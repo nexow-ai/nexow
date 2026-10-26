@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A savings goals tracker where every goal is a glass jar that fills as you put money in. A hero card shows the total saved across all goals, a stacked progress bar colored by goal, and a six-month bar chart of deposits. Each jar shows its percentage, amount saved versus target, and pacing: on track for a target date, how much to set aside per month to make it, or an estimated finish date at your recent pace. Tapping a jar opens a sheet with a big animated jar, quick +$25/+$50/+$100 deposits, withdrawals, goal editing and a month-grouped deposit history with undo; crossing 25/50/75/100% throws confetti. Goals have presets, a color and an optional deadline; the currency is selectable. First launch shows clearly marked example goals that can be cleared in one tap, and the empty state offers presets and a Try an example button. Everything is stored locally in the widget, nothing goes over the network.",
+    "at": 1792833747696,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Savings Goals was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Savings goals with progress gauges and what is left to put aside. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792833748696,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

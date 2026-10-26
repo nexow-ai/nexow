@@ -49,6 +49,15 @@ pack, in what order, on which screen, and whether they are still in it. One row 
 (there is no write policy at all); reads are public, because a signed-out visitor may be
 looking at a listing page for one.
 
+## The template library
+
+`starter/templates/` is a second folder in the same format: official templates that are
+published and registered exactly like the pack but with `widget_templates.starter =
+false`. They show in the Templates menu (which lists every `enabled` row) and are never
+seeded — first-run seeding reads `starter = true` rows and the manifest only. Every
+template, pack or library, carries a `cover.jpg` that becomes its listing's `media[0]`
+(see `starter/README.md` → Covers).
+
 ## The loop
 
 ```

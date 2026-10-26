@@ -1,0 +1,49 @@
+{
+  "slug": "net-worth",
+  "title": "Net Worth",
+  "description": "Assets minus liabilities, tracked month by month on a curve.",
+  "category": "money",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "6cd199b11693c9fd",
+  "lineage": {
+    "id": "858ce289-aa46-4c04-9633-784e59aae0c3",
+    "createdAt": 1792833791059,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833791059,
+      "origin": "manual",
+      "codeHash": "6cd199b11693c9fd",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833791059,
+      "prompt": "A personal balance sheet for your phone. List what you own (cash, investments, retirement, property, vehicles, crypto) and what you owe (mortgage, cards, loans), keep balances current with big tap-friendly entry and quick +/- steps, and the widget logs one snapshot per month automatically. A deep ink-navy statement card shows net worth with a tweened count-up, change since last month, and a scrubbable chart: net worth as a brass line on its own scale plus month-over-month change bars, with 6M / 1Y / 3Y / All ranges. Below: own-vs-owe split and asset mix, stat tiles (this month, past year, debt ratio, cash on hand), account lists with shares, and a monthly snapshot history you can prune. Privacy blur, display currency, undo on deletes, confetti on milestones and paid-off debts. First launch shows a clearly marked example balance sheet you can clear in one tap. No bank login: every number is typed by you and kept private to your account in the widget's own storage, synced across your devices.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6cd199b11693c9fd"
+      }
+    }
+  ],
+  "asset": {
+    "id": "9abdc47f-9a75-4daa-8bee-a8611de4eb33",
+    "rootId": "9abdc47f-9a75-4daa-8bee-a8611de4eb33",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:02:32.765489+00:00"
+  }
+}

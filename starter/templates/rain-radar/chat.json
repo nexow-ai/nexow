@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "An animated precipitation radar around your places, built on RainViewer's keyless public radar (frame list via ctx.data.http, 512 px radar tiles through ctx.image) drawn on a hand-made canvas map over ctx.map's 'dataviz' basemap. A full-bleed radar stage with a glass place pill, the last two hours of 10-minute scans playing as a smooth crossfaded loop with a scope-style sweep, dashed distance rings and a pulsing pin; drag to pan, pinch, double-tap or +/− to zoom (radar upscaled past zoom 7), a recenter button, and a tick timeline you can scrub with the scan time in the place's own time zone. Below, a 'Next 2 hours' card from Open-Meteo's 15-minute precipitation: a plain-English headline (rain likely in 20 min, easing around 7:45 PM, dry for 2 hours), expected amount, current condition and temperature, and a 15-minute bar chart with a Now marker. Saved places as cards showing raining / dry / rain in N min, a radar color legend with honest coverage notes, °F·mi or °C·km. First launch seeds eight sample cities and opens on whichever is wettest right now, clearly tagged Sample and removable in one tap with undo; city search via the Open-Meteo geocoder. Loading sweep and skeletons, Retry on every failure, light and dark, paused when off-screen.",
+    "at": 1792838033489,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rain Radar was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. An animated rain radar around you, from RainViewer. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792838034489,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

@@ -1,0 +1,49 @@
+{
+  "slug": "decision-wheel",
+  "title": "Decision Wheel",
+  "description": "Spin a wheel to decide, with lists you can save.",
+  "category": "fun",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "7da55ad979f0b84c",
+  "lineage": {
+    "id": "e0595bf0-23d9-4f9a-8343-a26b3e1a7878",
+    "createdAt": 1792850173776,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792850173776,
+      "origin": "manual",
+      "codeHash": "7da55ad979f0b84c",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792850173776,
+      "prompt": "A carnival-marquee prize wheel for everyday decisions. Tap the golden SPIN hub or flick the wheel with your finger: it spins with a satisfying ease-out, a pointer that ticks over every slice (with an optional click sound and a light buzz on Android), chasing marquee bulbs, then lands on a weighted random pick with a pop-in result card and a confetti burst. Save as many wheels as you like (each its own question), switch between them with chips, and edit one in a bottom sheet: rename it, add options one by one or paste several separated by commas, make a slice bigger (x1 to x3), remove options, and choose one of five palettes (Marquee, Sorbet, Neon, Lagoon, Ember). Classic mode, or Elimination mode where each pick leaves the wheel until you put everyone back; remove a winner from the list in one tap with Undo; shuffle the order. Each wheel keeps its recent spins with a tally of what came up most. First launch shows three example wheels, clearly tagged Example and removable in one tap; an empty library offers six ready-made templates or a blank wheel. Everything is stored on the device account (no network). Looks great in light and dark, and shrinks to a compact wheel on small cards.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "7da55ad979f0b84c"
+      }
+    }
+  ],
+  "asset": {
+    "id": "2c770341-12fa-41ed-b393-7d2a3342852c",
+    "rootId": "2c770341-12fa-41ed-b393-7d2a3342852c",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:05:42.056083+00:00"
+  }
+}

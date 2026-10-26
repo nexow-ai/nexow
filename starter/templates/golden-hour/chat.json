@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A phone-first light planner for photographers and sunset chasers. Pick a place and the hero card becomes that place's sky right now: its colours follow the sun's real altitude, from deep night navy through blue hour and amber golden hour to clear daylight, with stars fading in after dusk. Across it runs the day's sun curve, with the golden-hour (sun between −4° and +6°) and blue-hour (−6° to −4°) windows glowing as bands and the sun glowing where it is now; drag along the curve to scrub through the day and watch the sky and phase change. Above the curve a live countdown says what is next ('Evening golden hour in 1h 51m', or '46m 31s left' with a progress bar while it is happening), and below it sit sunrise, solar noon and sunset. Morning and evening tiles give the exact blue and golden windows with their lengths, a timeline lists every moment of the day's light (astronomical, nautical and civil twilight, sunrise, solar noon, sunset) with past moments dimmed and the next one flagged, a compass draws the sun's path with sunrise and sunset bearings to aim a shot, a daylight card shows today's length, the change since yesterday and a year curve with the longest and shortest days, and a week-ahead chart zooms on the same evening window each day so the drift of the light reads at a glance. Step through any day a year either way. Places are saved privately: search any town (keyless Open-Meteo geocoding through ctx.data.http, with loading, error and Retry states) or tap one of 40 popular spots, and every result already previews its evening golden hour. All times are shown in the place's own time zone, polar day and night are handled, and everything else is computed on the device. The first launch shows three clearly labelled example places (San Francisco, Reykjavík, Cape Town) that one tap removes; the empty state offers popular cities and 'Try an example'. Works in light and dark mode and adapts to a compact card.",
+    "at": 1792837303347,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Golden Hour was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Sunrise, sunset, golden hour and blue hour for where you are. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792837304347,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

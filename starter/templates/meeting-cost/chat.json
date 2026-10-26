@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A live taxi-meter for meetings with its own ink-and-chartreuse look. A dark meter slab shows a rolling odometer of what the meeting has cost so far, ticking once a second, with the elapsed time, a LIVE / PAUSED / OVERTIME status, the burn rate per minute and per second, and a 60-tick strip that fills through each minute. Pick a planned length (15 min to 1½ h, or open-ended) to get a progress track, the projected total and the budget; when you run over, the meter turns coral and shows how long and how much over you are. Below it: cost per person and rough equivalents in coffees and pizzas. List who's in the room as roles with a count stepper and an hourly rate or a yearly salary (converted over 2,080 hours), add roles from quick picks, or load a whole team in one tap (Standup, 1:1, Planning, All-hands, Exec offsite). Settings cover the meeting name, currency (USD, EUR, GBP, CHF, CAD, JPY) and an optional +25% / +40% overhead for the true cost of pay. Start, pause, resume, reset or end; ending opens a summary you can save to history, where the last seven days add up with a small daily bar chart. A coin burst marks round milestones. Time is kept from timestamps so the meter stays right in the background or after a reload. The first launch shows a clearly labeled example team and past meetings you can clear in one tap. Everything is calculated on the device, stored privately on the account, works in light and dark mode and adapts to a compact card.",
+    "at": 1792832358777,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Meeting Cost was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. A live counter of what a meeting costs, from the number of people and their rate. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792832359777,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

@@ -13,12 +13,24 @@
  * a bug, and saying so beats writing a half-pack.
  */
 
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 export const PACK_DIR = resolve(import.meta.dirname, '../..')
+/** The starter pack: seeded onto a new account's Examples workspace. */
 export const WIDGETS_DIR = resolve(PACK_DIR, 'widgets')
+/**
+ * The template LIBRARY: official templates published and registered exactly like the
+ * pack (`widget_templates`, starter = false), so they show in the Templates menu, but
+ * never seeded into a new account. Same folder format as `widgets/`. Kept apart because
+ * the app bundles `widgets/` eagerly (starterPackFiles.ts) and the manifest must place
+ * every folder there — neither is true of a library that only lives in the database.
+ */
+export const TEMPLATES_DIR = resolve(PACK_DIR, 'templates')
 export const MANIFEST_PATH = resolve(PACK_DIR, 'manifest.json')
+/** A widget's marketplace cover, next to its template.json: a square JPEG. */
+export const COVER_FILE = 'cover.jpg'
 
 export interface Placement {
   slug: string
@@ -109,17 +121,49 @@ export function manifestSlugs(manifest: Manifest = readManifest()): string[] {
   return manifest.screens.flatMap((s) => s.widgets.map((w) => w.slug))
 }
 
-/** Every slug that actually has a folder. */
-export function presentSlugs(): string[] {
-  if (!existsSync(WIDGETS_DIR)) return []
-  return readdirSync(WIDGETS_DIR, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(resolve(WIDGETS_DIR, e.name, 'template.json')))
+function slugsIn(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(resolve(dir, e.name, 'template.json')))
     .map((e) => e.name)
     .sort()
 }
 
+/** Every pack slug that actually has a folder. */
+export function presentSlugs(): string[] {
+  return slugsIn(WIDGETS_DIR)
+}
+
+/** Every slug of the template library (starter/templates). */
+export function librarySlugs(): string[] {
+  return slugsIn(TEMPLATES_DIR)
+}
+
+/** True for a library template: registered, but never part of the starter pack. */
+export function isLibrarySlug(slug: string): boolean {
+  return !existsSync(resolve(WIDGETS_DIR, slug, 'template.json'))
+    && existsSync(resolve(TEMPLATES_DIR, slug, 'template.json'))
+}
+
 export function widgetDir(slug: string): string {
-  return resolve(WIDGETS_DIR, slug)
+  return resolve(isLibrarySlug(slug) ? TEMPLATES_DIR : WIDGETS_DIR, slug)
+}
+
+/** The widget's cover bytes, or null when its folder has none. */
+export function readCover(slug: string): Buffer | null {
+  const path = resolve(widgetDir(slug), COVER_FILE)
+  return existsSync(path) ? readFileSync(path) : null
+}
+
+/**
+ * Where a cover is stored: the official account's own folder of the public
+ * `profile-posts` bucket — the bucket every other piece of public user media lives in —
+ * named by its content, so an unchanged cover maps to the same object (and URL) on
+ * every run and a changed one never overwrites what a published listing points at.
+ */
+export function coverObjectPath(userId: string, slug: string, bytes: Uint8Array): string {
+  const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+  return `${userId}/marketplace-media/${slug}-${digest}.jpg`
 }
 
 export function readWidget(slug: string): PackWidget {

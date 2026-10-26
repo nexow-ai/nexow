@@ -58,6 +58,9 @@ widgets/<slug>/
   template.json         metadata, asset stamp, version index, lineage + commit history
   chat.json             the build conversation (PublishedChatMessage[])
   v1.js … vN.js         every version's code, oldest first
+  cover.jpg             the marketplace cover (media[0]) — `starter:smoke --covers`
+templates/<slug>/       the template LIBRARY: same format, published and registered
+                        with `starter = false` — in the Templates menu, never seeded
 scripts/
   lib/                  shared: folder I/O and Supabase clients
   build.ts              briefs → folder (the real codegen loop)
@@ -98,6 +101,30 @@ app/onboarding/starterPackFiles.ts`, or restart.
 4. Add EN/ES copy if it needs a new screen name (`i18n/locales/*/account.json`).
 
 (Built it in the app instead? Publish it there and `bun run starter:pull --slug <slug>`.)
+
+## The template library
+
+`templates/<slug>/` holds official templates that are **not** part of the first-run
+pack: published by the official account and registered in `widget_templates` with
+`starter = false`, so the apps list them in the Templates menu but never put them on a
+new account's Examples workspace. Same folder format; no manifest placement; not bundled
+into the app (the pack's eager glob only reads `widgets/`). `starter:seed` applies both
+folders, and `starter:smoke --library` runs both.
+
+A library template written by hand says so: its versions carry `origin: "manual"` and
+its conversation is the brief it was written from plus a plain note that no model
+generated the code.
+
+## Covers
+
+Every folder ships a `cover.jpg`, which `starter:seed` uploads to the official
+account's folder of the public `profile-posts` bucket (content-addressed:
+`<uid>/marketplace-media/<slug>-<sha256>.jpg`) and publishes as the listing's
+`media[0]` — the cover the marketplace cards and the mobile Templates menu show. A cover
+added or changed on an already published template is set on that listing as an author
+`media` edit (what the app's listing editor does), not as a new version.
+`bun run starter:smoke --covers` captures them: each widget in the light theme at
+390×390, screenshotted once it has settled.
 
 Existing accounts are never re-seeded: they can add the pack from
 **Settings → General → Add example widgets**.

@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A polished air-quality app on the Open-Meteo air-quality API (Copernicus CAMS forecasts, keyless, via ctx.data.http) with city search through the Open-Meteo geocoder. A living hero card shows the current AQI with a tweened number, its category pill and main pollutant, a six-band gauge and plain-English advice, over a canvas 'air sample' whose drifting specks follow the real PM2.5 / PM10 load (tap to stir it); three quick verdicts for exercise, windows and masks. Toggle US AQI or European AQI. A 24-hour bar forecast coloured by category with finger scrub, the cleanest 3-hour window and the peak. Six pollutant tiles (PM2.5, PM10, O3, NO2, SO2, CO) measured against WHO guidelines, each opening a sheet with its 24-hour curve and what it is. Saved places as chips with their live AQI; first launch shows four example cities with live data, removable in one tap, with undo. Loading skeletons, Retry on errors, offline fallback to the last reading, light and dark.",
+    "at": 1792837038365,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Air Quality was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Air quality where you are: AQI, pollutants and the next 24 hours, from Open-Meteo. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792837039365,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

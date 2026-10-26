@@ -1,0 +1,49 @@
+{
+  "slug": "connect-four",
+  "title": "Connect Four",
+  "description": "Connect Four against a minimax AI with three levels, from forgiving to ruthless.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "de047919fa46a85c",
+  "lineage": {
+    "id": "6747f70e-f87f-4dbc-9237-d1d730d8fa98",
+    "createdAt": 1792831298040,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831298040,
+      "origin": "manual",
+      "codeHash": "de047919fa46a85c",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831298040,
+      "prompt": "A night-arcade Connect Four: you drop coral discs against a gold minimax AI with three levels — Chill (forgiving, it misses threats), Sharp (alpha-beta search six moves deep) and Ruthless (iterative-deepening alpha-beta under a time budget). Tap or drag across a column to aim, release to drop: discs fall behind the violet board face with a small bounce, and the winning four lights up with a glowing line and confetti. A versus bar shows whose turn it is and the AI \"thinking\" state, a status line warns when the AI threatens four, Undo takes back your last move and the AI's reply, and three hints per game mark your strongest column. Who starts alternates every game. Resigning or switching level mid-game counts as a loss. A result sheet offers a rematch or the next level up; your record per level (wins, losses, draws, streak, best streak, fastest win) and your recent games as mini boards are saved on the device, and a leaderboard of wins appears only when the widget is published. Adapts to a compact card layout, keyboard friendly (1–7, arrows, U, H, N), light and dark mode.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "de047919fa46a85c"
+      }
+    }
+  ],
+  "asset": {
+    "id": "378638eb-48ba-40eb-9976-fae40a322c67",
+    "rootId": "378638eb-48ba-40eb-9976-fae40a322c67",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:03:16.489598+00:00"
+  }
+}

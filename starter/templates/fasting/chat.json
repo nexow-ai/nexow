@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A phone-first intermittent fasting timer with a dusk-to-dawn look: pick a plan (12:12, 14:10, 16:8, 18:6, 20:4, one meal a day, 36 hours or a custom 1–72 hour fast), tap Start, and a big ring fills from night violet to sunrise amber as the hours pass, inside a sky card that brightens from starry night toward a sunrise glow. The centre shows the live elapsed time, the time left and the percentage of the goal; below it the start time (tap to correct it, or start a fast you began earlier with quick '30 min ago / 1 h ago' chips), the goal time, and the current milestone with a countdown to the next one. Typical milestones (blood sugar settles, fat burning ramps up, ketosis may begin, autophagy) are dotted on the ring and listed on a timeline, clearly marked as estimates rather than medical advice. When the goal is reached confetti falls once and an overtime arc keeps counting; ending a fast saves it with Undo and turns the ring into a sunlit eating-window clock that suggests when the next fast starts. A streak, 7-day average and longest fast sit above a 7-day bar chart with the goal line and today's fast in progress, and a history list lets you edit, delete or log past fasts in a swipe-to-dismiss bottom sheet. The timer stores the start timestamp, so it stays exact across backgrounding and reloads. The first launch shows a clearly labelled week of example fasts and a running example you can clear in one tap; the empty state offers 'Try an example'. Everything is computed on the device and stored privately on the account, works in light and dark mode and adapts to a compact card.",
+    "at": 1792832768471,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Fasting Timer was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Intermittent fasting timer (16:8, 18:6 and more) with a progress ring and history. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792832769471,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

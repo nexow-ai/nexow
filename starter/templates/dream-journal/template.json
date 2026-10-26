@@ -1,0 +1,49 @@
+{
+  "slug": "dream-journal",
+  "title": "Dreams",
+  "description": "Write your dreams down, tag them and search them later.",
+  "category": "journal",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "a9fb7ba347696a8d",
+  "lineage": {
+    "id": "285622cd-3cdd-4d3b-8dec-f8dce4dd1d59",
+    "createdAt": 1792833531262,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833531262,
+      "origin": "manual",
+      "codeHash": "a9fb7ba347696a8d",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833531262,
+      "prompt": "A dream journal for the first minutes after waking. Catch a dream in a bottom sheet: pick the night from a strip of recent mornings, give it an optional title (or let the first sentence become one), write what happened in a roomy auto-growing field, choose how it felt (Blissful, Peaceful, Strange, Anxious, Nightmare), flip a Lucid dream switch that answers with a pink sparkle, and add tags from your own recurring themes or quick suggestions; an unsent draft is kept if you close it. A deep lagoon-teal hero turns your tags into a floating bubble cloud sized by how often they come back (tap a bubble to read those dreams together, lucid themes carry a pink dot), shows the last 30 nights as dots (remembered, lucid glowing pink) and counts your dreams, lucid rate and night streak. Below, a sticky search bar with full-text and #tag search that highlights matches, filter chips for lucid dreams and each feeling, and a feed grouped by month where lucid dreams wear an iridescent border and a colored stripe shows the mood. Tap a dream to read it in full, edit it or delete it with undo. A Patterns card shows the mood mix, your top theme, lucid stats and the weekday you remember most. First launch shows clearly marked example dreams you can clear in one tap (or bring back with Try an example); everything is saved in the widget's storage, one key per dream.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "a9fb7ba347696a8d"
+      }
+    }
+  ],
+  "asset": {
+    "id": "bcc25599-d8c8-4495-95b6-15969ebfee5e",
+    "rootId": "bcc25599-d8c8-4495-95b6-15969ebfee5e",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:06:54.313172+00:00"
+  }
+}

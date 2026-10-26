@@ -26,9 +26,11 @@ import {
   type StarterEntry,
   type StarterTemplate
 } from '~/onboarding/starterPack'
+import { coverObjectPath } from '../../starter/scripts/lib/pack'
 
 const PACK = resolve(process.cwd(), 'starter')
 const WIDGETS = resolve(PACK, 'widgets')
+const TEMPLATES = resolve(PACK, 'templates')
 
 /** A minimal, valid template — the base every "what if this field is wrong" case
  *  varies one thing from. */
@@ -177,15 +179,59 @@ describe('starter pack format', () => {
 // The committed pack
 // ---------------------------------------------------------------------------
 
-function slugsOnDisk(): string[] {
-  if (!existsSync(WIDGETS)) return []
-  return readdirSync(WIDGETS, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(resolve(WIDGETS, e.name, 'template.json')))
+function slugsOnDisk(root = WIDGETS): string[] {
+  if (!existsSync(root)) return []
+  return readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(resolve(root, e.name, 'template.json')))
     .map((e) => e.name)
 }
 
 function json(path: string): unknown {
   return JSON.parse(readFileSync(path, 'utf8'))
+}
+
+/** A folder's `cover.jpg`, when it has one, must be a real JPEG — it is uploaded as one. */
+function expectJpegCover(dir: string) {
+  const path = resolve(dir, 'cover.jpg')
+  expect(existsSync(path), 'no cover.jpg — capture one with starter:smoke --covers').toBe(true)
+  const bytes = readFileSync(path)
+  expect([bytes[0], bytes[1], bytes[2]], 'cover.jpg is not a JPEG').toEqual([0xff, 0xd8, 0xff])
+  expect(bytes.length, 'cover.jpg is suspiciously large').toBeLessThan(400_000)
+}
+
+/** One folder through the app's own parser: what `starter:seed` publishes is runnable. */
+function expectPublishableFolder(dir: string, slug: string) {
+  const parsed = parseTemplate(json(resolve(dir, 'template.json')))
+  expect(parsed, 'template.json did not parse').not.toBeNull()
+  expect(parsed!.slug).toBe(slug)
+
+  const chat = parseStarterChat(json(resolve(dir, 'chat.json')))
+  const artifact = starterArtifact(
+    parsed!,
+    (file) => (existsSync(resolve(dir, file)) ? readFileSync(resolve(dir, file), 'utf8') : undefined),
+    chat
+  )
+  expect(artifact, 'no runnable version').not.toBeNull()
+  // Every version's body must be present: a rail with holes is what the writer's
+  // "stale .js files are removed" rule exists to prevent.
+  expect(artifact!.versions).toHaveLength(parsed!.versions.length)
+  // The whole point of the pack.
+  expect(artifact!.scope).toEqual({ versions: 'all', chat: true })
+  expect(chat.length, 'published without its build conversation').toBeGreaterThan(0)
+  // A turn that claims to have produced a version must name a real one.
+  const ids = new Set(parsed!.versions.map((v) => v.id))
+  for (const turn of chat) {
+    if (turn.versionId) expect(ids, `chat references unknown version ${turn.versionId}`).toContain(turn.versionId)
+  }
+  // The identity a seeded copy inherits. Without it every install would read as an
+  // unrelated widget that happened to share some code.
+  expect(parsed!.lineage?.id, 'no lineage — rebuild with starter:build').toBeTruthy()
+  // The stamp, when there is one, has to point somewhere.
+  if (parsed!.asset) {
+    expect(parsed!.asset.id).toBeTruthy()
+    expect(parsed!.asset.authorUsername).toBeTruthy()
+  }
+  return parsed!
 }
 
 describe('the committed starter pack', () => {
@@ -232,37 +278,10 @@ describe('the committed starter pack', () => {
   })
 
   it.each(present)('%s parses, runs and carries its conversation', (slug) => {
-    const dir = resolve(WIDGETS, slug)
-    const parsed = parseTemplate(json(resolve(dir, 'template.json')))
-    expect(parsed, 'template.json did not parse').not.toBeNull()
-    expect(parsed!.slug).toBe(slug)
-
-    const chat = parseStarterChat(json(resolve(dir, 'chat.json')))
-    const artifact = starterArtifact(
-      parsed!,
-      (file) => (existsSync(resolve(dir, file)) ? readFileSync(resolve(dir, file), 'utf8') : undefined),
-      chat
-    )
-    expect(artifact, 'no runnable version').not.toBeNull()
-    // Every version's body must be present: a rail with holes is what the writer's
-    // "stale .js files are removed" rule exists to prevent.
-    expect(artifact!.versions).toHaveLength(parsed!.versions.length)
-    // The whole point of the pack.
-    expect(artifact!.scope).toEqual({ versions: 'all', chat: true })
-    expect(chat.length, 'published without its build conversation').toBeGreaterThan(0)
-    // A turn that claims to have produced a version must name a real one.
-    const ids = new Set(parsed!.versions.map((v) => v.id))
-    for (const turn of chat) {
-      if (turn.versionId) expect(ids, `chat references unknown version ${turn.versionId}`).toContain(turn.versionId)
-    }
-    // The identity a seeded copy inherits. Without it every install would read as an
-    // unrelated widget that happened to share some code.
-    expect(parsed!.lineage?.id, 'no lineage — rebuild with starter:build').toBeTruthy()
-    // The stamp, when there is one, has to point somewhere.
-    if (parsed!.asset) {
-      expect(parsed!.asset.id).toBeTruthy()
-      expect(parsed!.asset.authorUsername).toBeTruthy()
-    }
+    expectPublishableFolder(resolve(WIDGETS, slug), slug)
+    // A cover is captured from the widget showing real data, so one whose source is
+    // down can go without until it is back; when there is one it must be a real JPEG.
+    if (existsSync(resolve(WIDGETS, slug, 'cover.jpg'))) expectJpegCover(resolve(WIDGETS, slug))
   })
 
   // `starter:seed` stamps every template it publishes, so a pack with SOME stamps is a
@@ -277,5 +296,59 @@ describe('the committed starter pack', () => {
       stamped.length === 0 || stamped.length === present.length,
       `${stamped.length}/${present.length} templates are published — publish the rest with starter:seed`
     ).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The template library (starter/templates)
+// ---------------------------------------------------------------------------
+
+describe('the committed template library', () => {
+  const library = slugsOnDisk(TEMPLATES)
+  const pack = new Set(slugsOnDisk(WIDGETS))
+  const listed = new Set(
+    parseManifest(json(resolve(PACK, 'manifest.json')))?.screens.flatMap((s) => s.widgets.map((w) => w.slug)) ?? []
+  )
+
+  // A slug is one row of widget_templates: the same slug in both folders would make
+  // the seed script publish one over the other.
+  it('shares no slug with the starter pack and is never placed on the Examples workspace', () => {
+    for (const slug of library) {
+      expect(pack.has(slug), `${slug} is in both starter/widgets and starter/templates`).toBe(false)
+      expect(listed.has(slug), `${slug} is a library template but the manifest places it`).toBe(false)
+    }
+  })
+
+  it.each(library)('%s parses, runs, carries its conversation and a cover', (slug) => {
+    const dir = resolve(TEMPLATES, slug)
+    const parsed = expectPublishableFolder(dir, slug)
+    expectJpegCover(dir)
+    // Hand-written, and said so: a library template never claims a model wrote it.
+    for (const v of parsed.versions) expect(v.provenance?.origin, `${slug} ${v.id} provenance`).toBe('manual')
+    expect(parsed.category, `${slug} has no category for the Templates menu`).toBeTruthy()
+    expect(parsed.description, `${slug} has no description`).toBeTruthy()
+  })
+
+  // Every template ships fully published or not at all, like the pack.
+  it.runIf(library.length > 0)('is stamped all-or-nothing', () => {
+    const stamped = library.filter((slug) => !!parseTemplate(json(resolve(TEMPLATES, slug, 'template.json')))?.asset?.id)
+    expect(
+      stamped.length === 0 || stamped.length === library.length,
+      `${stamped.length}/${library.length} library templates are published — publish the rest with starter:seed`
+    ).toBe(true)
+  })
+})
+
+describe('cover storage path', () => {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3])
+
+  it("lives in the official account's own media folder, named by slug and content", () => {
+    const path = coverObjectPath('user-1', 'snake', bytes)
+    expect(path).toMatch(/^user-1\/marketplace-media\/snake-[0-9a-f]{16}\.jpg$/)
+  })
+
+  it('is stable for the same bytes and moves when the cover changes', () => {
+    expect(coverObjectPath('u', 's', bytes)).toBe(coverObjectPath('u', 's', bytes))
+    expect(coverObjectPath('u', 's', new Uint8Array([0xff, 0xd8, 0xff, 9]))).not.toBe(coverObjectPath('u', 's', bytes))
   })
 })

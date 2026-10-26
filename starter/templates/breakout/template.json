@@ -1,0 +1,49 @@
+{
+  "slug": "breakout",
+  "title": "Breakout",
+  "description": "Breakout with a finger-driven paddle, tough bricks and power-ups.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "29289d248f522fd1",
+  "lineage": {
+    "id": "cfff3575-697f-4e6d-8321-a5befae06166",
+    "createdAt": 1792832569698,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832569698,
+      "origin": "manual",
+      "codeHash": "29289d248f522fd1",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832569698,
+      "prompt": "A glossy arcade brick-breaker for the phone: slide a finger anywhere on the field to steer a magenta-to-violet paddle (relative drag, so your thumb never hides it), tap to launch, and smash rows of spectrum-coloured glass bricks. Eight hand-built levels (Warm-up, Pyramid, Checkers, Fortress, Heart, Diamond, Stripes, Invader) and then endless generated sectors, with tough bricks that crack, unbreakable steel, gold star bricks and power bricks. Falling capsules to catch: wide paddle, multi-ball, slow-mo, twin lasers, fireball, extra life, and a shrink capsule to dodge, with live timers. Combos multiply points, shards and confetti fly, the bounce angle follows where the ball hits the paddle, and the speed ramps up. Lives, level intros and clear bonuses, pause on leave, an unfinished game you can continue later, best score, lifetime stats, power-up counts and a recent-games chart in a stats sheet, synthesised sounds with a mute toggle, light and dark looks. An attract-mode demo plays behind the title so it feels alive before your first tap. Top-10 leaderboard when the widget is published.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "29289d248f522fd1"
+      }
+    }
+  ],
+  "asset": {
+    "id": "e4bf75db-7c50-4685-adc2-7ec0c872e007",
+    "rootId": "e4bf75db-7c50-4685-adc2-7ec0c872e007",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:02:00.696628+00:00"
+  }
+}

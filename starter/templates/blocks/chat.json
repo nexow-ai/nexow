@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A falling-block line clearer built for the phone: tap the board to rotate, swipe left or right to slide, drag down to soft drop, flick down to slam a piece, flick up (or tap Hold) to keep one for later, with an on-screen pad for press-and-hold moves. A glossy candy-block set on a dark arcade screen whose tint shifts with every level, a ghost piece showing where you'll land, a 7-bag randomizer, wall kicks, lock delay, a three-piece preview and a hold slot. Clear 10 lines to level up and speed up; start at level 1, 5 or 10. Doubles, triples, quads, T-spins, combos, back-to-back bonuses and all clears each get their own pop, particles and shake. A self-playing demo runs behind the title so it feels alive before your first tap. Saved best score, a chart of recent games, lifetime stats, confetti on a new best, an unfinished game kept and resumed paused, and a top-10 leaderboard when the widget is published.",
+    "at": 1792831223984,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Blocks was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Falling-blocks puzzle with swipe controls: clear lines, chain combos, beat your best. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792831224984,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

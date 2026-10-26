@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A flags-and-capitals quiz by continent with a travel-passport identity. Country names, capitals, regions and subregions come from the open mledoze/countries dataset (the data behind REST Countries, read keyless through ctx.data.http from jsDelivr with a GitHub raw fallback) and every flag from flagcdn through ctx.image. Pick a destination (World, Europe, Asia, Africa, North America, South America, Oceania) and a mode (Flags: flag to country; Capitals: country to capital; Reverse: capital to country, with flag-tagged answers; Mixed), then fly a 10-question round with no timer, styled as a boarding pass: four answers, wrong ones shake and the right one lights up with a capital fact, a streak flame, progress dots, and a 'New stamp' mark on the right answer the first time you get a country right. Capitals named after their country (Vatican City, Kuwait City, Singapore) are asked as flags instead, so no question gives itself away. Distractors come from the same subregion so neighbours are tested against each other, and light spaced repetition brings missed and unseen countries back first. The end card counts the score, new stamps and best streak, shows all ten flags, lists what to review and offers to replay only the misses; confetti on near-perfect rounds. Home shows the passport (stamps out of every country, flights, best streak, accuracy, a bar strip of recent rounds), a one-tap Flag of the day with a day streak, per-continent progress rings, and an Atlas sheet to study every country's flag and capital filtered by stamped or to learn. Settings toggle territories and reset progress. Progress lives in ctx.store per continent; the round in progress and the last country list survive reloads; shimmer while loading and Retry on errors. Warm paper light theme and night-navy dark theme with a coral accent.",
+    "at": 1792838672538,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Capitals Quiz was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. A quiz on flags and capitals of the world. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792838673538,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]
