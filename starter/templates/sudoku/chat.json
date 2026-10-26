@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A polished ink-on-paper Sudoku with three levels — Easy, Medium and Hard — generated on the device: every puzzle has exactly one solution, and levels are graded by a human-style solver (Easy and Medium fall to singles, Hard needs pencil work). Tap a cell, then a number; mistakes turn red and are counted, correct digits lock in and clear matching pencil notes from the row, column and box. Notes mode for candidates, unlimited undo, erase, 3 hints per game, same-digit highlighting, remaining counts on the number pad, and a ripple when a row, column or box is completed. A timer that stops while paused or in the background, a Pause button that hides the board, and one saved game per level so switching levels or reopening the app resumes exactly where you left off. A win sheet with confetti, your time, mistakes and hints, plus a record of best and average times per level and your recent solves; a fastest-times leaderboard appears only when the widget is published. Adapts to a compact card layout, works in light and dark mode, keyboard friendly.",
+    "at": 1792830318510,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Sudoku was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Sudoku in three difficulties, with pencil notes, hints and an unfinished game that waits for you. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792830319510,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

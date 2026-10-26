@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A five-year diary in your pocket: write one line a day and see what you wrote on this same date in every other year. Today's page is a ruled paper card with a gold ribbon bookmark where you write up to 200 characters in a serif hand (a ring counts what's left, Enter keeps it) and the line inks itself in with a small ink-splash, bigger on streak milestones. Under it, \"On this day\" stacks the same date from past years as a timeline (1 year ago, 2 years ago…), each tappable to open that page; when there's nothing yet, a note promises today's line will be waiting there next year. A strip of the last three weeks lets you fill in or edit a missed day, \"Surprise me\" opens a random old page, and a year card shows lines this year, the current and best streak and month-by-month bars of days written. \"Lately\" lists the most recent pages and \"Every line\" opens a swipe-to-dismiss sheet with the whole archive grouped by month and searchable with highlighted matches. Edits and deletes come with Undo; an unsent line is kept as a draft. First launch shows clearly marked example lines you can clear in one tap. Everything is stored in the widget, one key per day, warm cranberry-on-paper in light and dark.",
+    "at": 1792833280573,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "One Line a Day was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. One line a day, and a look back at what you wrote on this day in past years. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792833281573,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

@@ -36,6 +36,19 @@ import { assertCredentialsAvailable, ConnectRequiredError } from '~/connections/
 import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { storeValueCopy } from '~/widgets/storeValue'
+import {
+  emptyBoard,
+  gameKeyFor,
+  isGameKey,
+  mobileScoresTransport,
+  normalizeLimit,
+  normalizePeriod,
+  normalizeScore,
+  parseBoard,
+  parseSubmit,
+  type ScoreBoard,
+  type ScoreSubmitResult
+} from '~/widgets/scores'
 import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { useWidgetDataCalls } from '~/composables/widgets/useWidgetDataCalls'
@@ -181,6 +194,10 @@ export function useWidgetBridge(opts: {
    *  community preview mount): lets ctx.room resolve the published widget's
    *  live room without a local widget record. */
   lineageId?: () => string | null
+  /** The ctx.scores game key when the host already knows it (the mobile embed
+   *  page reads it off the head server-side). Otherwise it is resolved from
+   *  lineageId / the widget record — see ~/widgets/scores. */
+  scoresGameKey?: () => string | null
   /** Display title for the consent/approval modals ctx.room/ctx.wallet raise. */
   title?: () => string
   /** Feed-preview mode: embed requests resolve without the web-embed plan gate
@@ -359,6 +376,22 @@ export function useWidgetBridge(opts: {
     try {
       const record = await getWidgetRecord(opts.widgetId())
       return record?.lineage?.id ?? null
+    } catch {
+      return null
+    }
+  }
+
+  /** The board ctx.scores reads and writes: the host's key, else the lineage,
+   *  else (a record that predates lineage) the widget's own id. A preview mount
+   *  with a synthetic widgetId and no lineage has no board. */
+  async function resolveScoresGame(): Promise<string | null> {
+    const pinned = opts.scoresGameKey?.()
+    if (isGameKey(pinned)) return pinned
+    const injected = opts.lineageId?.()
+    if (isGameKey(injected)) return injected
+    try {
+      const record = await getWidgetRecord(opts.widgetId())
+      return record ? gameKeyFor(record.lineage?.id, opts.widgetId()) : null
     } catch {
       return null
     }
@@ -1687,6 +1720,48 @@ export function useWidgetBridge(opts: {
         })
         .then((result) => post({ type: 'usage:response', reqId, result }))
         .catch((err) => post({ type: 'usage:response', reqId, error: String((err as Error)?.message ?? err) }))
+    },
+    'scores:request'(m) {
+      // ctx.scores — a mini-game's world leaderboard (0174, ~/widgets/scores).
+      // Every expected state resolves (ok:false / available:false), never
+      // rejects: a game must keep running when the board cannot be reached.
+      // Inside the app's WebView there is no cookie session, so the request goes
+      // to the app, which calls the same RPCs with its own session and queues
+      // offline scores; in a browser it is a plain RPC.
+      const reqId = m.reqId
+      const method = typeof m.method === 'string' ? m.method : ''
+      const params = (m.params && typeof m.params === 'object' ? m.params : {}) as Record<string, unknown>
+      const period = normalizePeriod(params.period)
+      Promise.resolve()
+        .then(async (): Promise<ScoreSubmitResult | ScoreBoard> => {
+          if (method !== 'submit' && method !== 'board') throw new Error(`ctx.scores: unknown method '${method}'`)
+          const game = await resolveScoresGame()
+          if (method === 'submit') {
+            const score = normalizeScore(params.score)
+            if (score === null) return { ok: false, reason: 'invalid' }
+            if (!game) return { ok: false, reason: 'unavailable' }
+            const app = mobileScoresTransport()
+            if (app) return parseSubmit(await app({ method: 'submit', game, score }))
+            if (!auth.isAuthenticated.value) return { ok: false, reason: 'signed_out' }
+            const { data, error } = await supabase.rpc('submit_game_score', { p_game: game, p_score: score })
+            if (error) return { ok: false, reason: 'unavailable' }
+            return parseSubmit(data)
+          }
+          if (!game) return emptyBoard(period)
+          const limit = normalizeLimit(params.limit)
+          const app = mobileScoresTransport()
+          if (app) {
+            const raw = await app({ method: 'board', game, period, limit })
+            if (!raw) return emptyBoard(period)
+            const viewer = (raw as { viewer?: unknown }).viewer
+            return parseBoard(raw, typeof viewer === 'string' ? viewer : null, period)
+          }
+          const { data, error } = await supabase.rpc('game_scores_board', { p_game: game, p_period: period, p_limit: limit })
+          if (error) return emptyBoard(period)
+          return parseBoard(data, auth.isAuthenticated.value ? auth.userId.value ?? null : null, period)
+        })
+        .then((result) => post({ type: 'scores:response', reqId, result }))
+        .catch((err) => post({ type: 'scores:response', reqId, error: String((err as Error)?.message ?? err) }))
     },
     'api:request'(m) {
       // ctx.api — call a published widget API with the VIEWER's session.

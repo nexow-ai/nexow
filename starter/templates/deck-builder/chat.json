@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A flashcards app for building your own decks and remembering them with spaced repetition. Create colour-tabbed decks, add cards one at a time or paste a whole list (tab, dash, semicolon or colon separated), then review on ruled index cards that flip in 3D: rate each card Again, Hard, Good or Easy (or swipe right/left) and an SM-2 style scheduler shows the next interval on every button and brings the card back right before you'd forget it. The home screen shows today's due count, a day streak, 7-day recall rate, a 7-day forecast of upcoming reviews and per-deck mastery bars; sessions end with a recall ring, grade breakdown and confetti. Example decks (world capitals, Spanish basics, biology) are clearly marked and removable in one tap, with a daily new-card limit in settings. Everything is stored locally per card so it syncs cleanly across devices.",
+    "at": 1792837789178,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Flashcards was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Build your own flashcard decks and learn them with spaced repetition. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792837790178,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

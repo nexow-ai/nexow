@@ -1,0 +1,49 @@
+{
+  "slug": "world-headlines",
+  "title": "World Headlines",
+  "description": "World headlines by country, from GDELT.",
+  "category": "news",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "f1c49d46ef8e8d4c",
+  "lineage": {
+    "id": "0b558e4c-9bf0-46da-8187-50c55da2f021",
+    "createdAt": 1792836989379,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792836989379,
+      "origin": "manual",
+      "codeHash": "f1c49d46ef8e8d4c",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792836989379,
+      "prompt": "A world news desk built on the keyless GDELT DOC API. Pick a country desk (World plus 33 countries, with a searchable picker) and a topic (Top, Politics, Business, Tech, Science, Climate, Health, Sports, Conflict, or your own followed keywords), and choose English-language outlets or the local press in any language. A desk card shows a dotted globe that turns to the chosen country and lights up where the coverage comes from, tweened counts of stories, outlets and countries, and a 24-hour bar strip of when the stories broke. Below, a lead story card with its photo and the other outlets running it, then the wire: serif headlines with wire-style datelines (country, outlet, age, language tag), thumbnails and '+N outlets' when the same story is syndicated. Tapping opens a sheet (swipe down to dismiss) with Read on the outlet, a translated-reading link for foreign-language stories, Save, and the full list of outlets also reporting. Long-press any headline to save it; saved stories and followed topics persist. Top/Latest sorting, a quiet-day fallback to three days, a snapshot of the last desk for instant relaunch, auto-refresh while visible, and GDELT's one-request-every-5-seconds rule handled with a request gate and an automatic retry countdown, with skeletons, empty states and Retry everywhere.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f1c49d46ef8e8d4c"
+      }
+    }
+  ],
+  "asset": {
+    "id": "498b0586-b3c7-4e45-a841-1b79fcb862da",
+    "rootId": "498b0586-b3c7-4e45-a841-1b79fcb862da",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T17:01:49.672676+00:00"
+  }
+}

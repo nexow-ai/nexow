@@ -11,6 +11,7 @@ import { REPL_RUNTIME_SRC } from '~/widgets/replRuntime'
 import { canonicalTree, type WidgetFile } from '~/widgets/files'
 import { linkableFiles } from '~/widgets/moduleGraph'
 import type { WidgetTheme } from '~/widgets/theme'
+import type { ScoreBoard, ScoreEntry, ScoreMe, ScoreSubmitResult, ScoresPeriod } from '~/widgets/scores'
 
 /** The person currently viewing/running a widget — sourced from the host's own
  *  auth session, never something widget code can set. Absent fields are null
@@ -363,6 +364,34 @@ export interface RenderCtx {
      *  leaderboard renders. Empty for a private/unpublished widget. */
     list: (opts?: { limit?: number }) => Promise<WidgetUsageEntry[]>
   }
+  /** The WORLD LEADERBOARD of a mini-game, shared by everyone playing the same
+   *  game (every copy of this widget's lineage, however it was installed). The
+   *  host names the game; widget code only hands over numbers. Integer scores,
+   *  higher is better. Nothing rejects for an expected state — signed out,
+   *  offline, a widget with no board — read `ok` / `available` instead. */
+  scores: {
+    /** Record a finished game's score for the viewer. The board keeps each
+     *  player's best (all time and this week). On the phone, a score sent while
+     *  offline resolves `{ ok: true, queued: true }` and is sent later. */
+    submit: (score: number) => Promise<ScoreSubmitResult>
+    /** The top N (default 10, max 50) and the viewer's place, in one read. */
+    board: (opts?: { period?: ScoresPeriod; limit?: number }) => Promise<ScoreBoard>
+    /** The top N rows: `{ rank, userId, name, handle, avatar, score, at, me }`. */
+    top: (limit?: number, opts?: { period?: ScoresPeriod }) => Promise<ScoreEntry[]>
+    /** The viewer's place: `{ rank, total, best, at }` (rank/best null before a
+     *  first score), or null when signed out. */
+    me: (opts?: { period?: ScoresPeriod }) => Promise<ScoreMe | null>
+    /** Draw a ready-made board (tabs, top N, "You are #N of M") into `el`, in the
+     *  app's theme colours. Call `refresh()` after a submit. */
+    render: (el: HTMLElement, opts?: {
+      period?: ScoresPeriod
+      limit?: number
+      tabs?: boolean
+      title?: string
+      format?: (score: number) => string
+      labels?: Record<string, string>
+    }) => { refresh: () => Promise<ScoreBoard | null>; setPeriod: (p: ScoresPeriod) => Promise<ScoreBoard | null>; destroy: () => void }
+  }
   /** The LIVE ROOM of a public widget: one shared key/value board plus realtime
    *  events and presence, shared by everyone running any installed copy of the
    *  same published widget (the audience is scoped by its author). Unlike
@@ -708,7 +737,12 @@ export function hash(s: string): string {
 // subscribe one.
 // v39: ctx.embed.phone and ctx.embed.pc — host overlays for the Phone element and
 // Insert PC, the way ctx.embed.web overlays a site. Additive.
-export const SANDBOX_VERSION = 'sandbox-v39'
+// v40: ctx.scores — a mini-game's world leaderboard (submit/board/top/me) plus
+// ctx.scores.render(el), a themed board drawn in the frame. One new iframe->host
+// message (scores:request, answered by scores:response through the pending map);
+// the host names the game. No CSP change: avatars load from the storage origin
+// img-src already allows, and fall back to initials when blocked.
+export const SANDBOX_VERSION = 'sandbox-v40'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1124,6 +1158,137 @@ function usageRequest(method, params){
 const usage = {
   record: (data) => usageRequest('record', data),
   list: (opts) => usageRequest('list', opts || {})
+};
+// ctx.scores — the world leaderboard of a mini-game (0174): ctx.scores.submit,
+// ctx.scores.board, ctx.scores.top, ctx.scores.me and ctx.scores.render. The host names the
+// game (the widget's lineage) and answers two methods, 'submit' and 'board'; the
+// widget only ever hands over a number. top() and me() are two views of one
+// board read, so calling both costs one round trip (a short reuse window), and a
+// submit drops what was cached so the next read shows the new score.
+function scoresRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'scores:request', reqId, method, params }, '*');
+  });
+}
+const scoreBoards = new Map();
+function scoresPeriod(o){ return (o && o.period === 'week') ? 'week' : 'all'; }
+function scoresLimit(n){ n = Math.round(Number(n)); return Number.isFinite(n) ? Math.min(Math.max(n, 1), 50) : 10; }
+function scoresBoard(opts){
+  const period = scoresPeriod(opts), limit = scoresLimit(opts && opts.limit != null ? opts.limit : 10);
+  const key = period + ':' + limit, hit = scoreBoards.get(key), now = Date.now();
+  if (hit && now - hit.at < 1500) return hit.p;
+  const p = scoresRequest('board', { period, limit }).catch((e) => { scoreBoards.delete(key); throw e; });
+  scoreBoards.set(key, { at: now, p });
+  return p;
+}
+function scoresSubmit(score){
+  scoreBoards.clear();
+  return scoresRequest('submit', { score }).then((r) => { scoreBoards.clear(); return r; });
+}
+const SCORE_TEXT = {
+  en: { title:'Leaderboard', all:'All time', week:'This week', you:'You are #{rank} of {total}', unranked:'Play a game to get on the board', best:'Best', empty:'No scores yet. Be the first!', signedOut:'Sign in to join the world leaderboard', stale:'Offline: showing the last leaderboard', off:'Leaderboard unavailable right now', player:'Player' },
+  es: { title:'Clasificación', all:'Siempre', week:'Esta semana', you:'Eres el n.º {rank} de {total}', unranked:'Juega una partida para entrar en la clasificación', best:'Récord', empty:'Aún no hay puntuaciones. ¡Sé el primero!', signedOut:'Inicia sesión para entrar en la clasificación mundial', stale:'Sin conexión: última clasificación cargada', off:'Clasificación no disponible ahora', player:'Jugador' }
+};
+function scoresLang(){ try { return String(navigator.language || 'en').toLowerCase().indexOf('es') === 0 ? 'es' : 'en'; } catch(e){ return 'en'; } }
+function scoresEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]); }
+// A ready-made board in the app's colours: tabs (all time / this week), the top
+// N with avatar, name, @handle and score, then the viewer's own place. Returns
+// { refresh, setPeriod, destroy }; call refresh() after a submit to redraw.
+function scoresRender(el, opts){
+  opts = opts || {};
+  if (!el || typeof el.appendChild !== 'function') throw new Error('ctx.scores.render: pass an element');
+  const lang = scoresLang(), T = Object.assign({}, SCORE_TEXT[lang], opts.labels || {});
+  const nf = (() => { try { return new Intl.NumberFormat(lang); } catch(e){ return { format: String }; } })();
+  const fmt = typeof opts.format === 'function' ? opts.format : (n) => nf.format(n);
+  const limit = scoresLimit(opts.limit != null ? opts.limit : 10);
+  let period = scoresPeriod(opts), alive = true, seq = 0;
+  const box = document.createElement('div'); box.className = 'nx-scores';
+  const style = document.createElement('style');
+  function css(){
+    const c = (currentTheme && currentTheme.colors) || {}, dark = !!(currentTheme && currentTheme.dark);
+    const tx = c.text || (dark ? '#e5e5e5' : '#171717'), ac = c.accent || (dark ? '#3b82f6' : '#2563eb'), ln = c.grid || (dark ? '#262626' : '#e5e5e5');
+    style.textContent = '.nx-scores{--nx-tx:' + tx + ';--nx-ac:' + ac + ';--nx-ln:' + ln + ';color:var(--nx-tx);font:15px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;text-align:left;padding:12px;box-sizing:border-box}'
+      + '.nx-scores .nx-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}'
+      + '.nx-scores .nx-t{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin:0}'
+      + '.nx-scores .nx-tabs{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:color-mix(in srgb,var(--nx-tx) 8%,transparent)}'
+      + '.nx-scores .nx-tab{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;opacity:.7}'
+      + '.nx-scores .nx-tab[aria-selected=true]{background:var(--nx-ac);color:#fff;opacity:1}'
+      + '.nx-scores ol{list-style:none;margin:0;padding:0}'
+      + '.nx-scores li{display:flex;align-items:center;gap:10px;min-height:38px;padding:3px 6px;border-radius:12px}'
+      + '.nx-scores li.me{background:color-mix(in srgb,var(--nx-ac) 14%,transparent);color:var(--nx-ac)}'
+      + '.nx-scores .nx-r{width:26px;text-align:right;font-weight:800;opacity:.6;flex:none}'
+      + '.nx-scores .nx-a{position:relative;width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff;background:var(--nx-ac);overflow:hidden}'
+      + '.nx-scores .nx-a img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}'
+      + '.nx-scores .nx-n{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15}'
+      + '.nx-scores .nx-n b,.nx-scores .nx-n small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+      + '.nx-scores .nx-n b{font-size:14.5px;font-weight:700}'
+      + '.nx-scores .nx-n small{font-size:12px;opacity:.6}'
+      + '.nx-scores .nx-s{font-weight:800;font-size:15px}'
+      + '.nx-scores .nx-me{margin-top:8px;padding:9px 12px;border-radius:12px;border:1px solid var(--nx-ln);font-size:13.5px;font-weight:600;display:flex;justify-content:space-between;gap:8px}'
+      + '.nx-scores .nx-note{font-size:13px;opacity:.65;padding:6px 2px;margin:0}';
+  }
+  css();
+  const onTheme = () => css();
+  themeCbs.push(onTheme);
+  el.appendChild(style); el.appendChild(box);
+  function initials(n){ const p = String(n || '?').trim().split(/\\s+/); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); }
+  function row(e){
+    return '<li class="' + (e.me ? 'me' : '') + '"><span class="nx-r">' + scoresEsc(nf.format(e.rank)) + '</span>'
+      + '<span class="nx-a">' + scoresEsc(initials(e.name)) + (e.avatar ? '<img alt="" src="' + scoresEsc(e.avatar) + '">' : '') + '</span>'
+      + '<span class="nx-n"><b>' + scoresEsc(e.name || T.player) + '</b>' + (e.handle ? '<small>@' + scoresEsc(e.handle) + '</small>' : '') + '</span>'
+      + '<span class="nx-s">' + scoresEsc(fmt(e.score)) + '</span></li>';
+  }
+  function draw(b){
+    const head = '<div class="nx-h"><p class="nx-t">' + scoresEsc(opts.title || T.title) + '</p>' + (opts.tabs === false ? '' : '<div class="nx-tabs" role="tablist"><button class="nx-tab" role="tab" data-p="all" aria-selected="' + (period === 'all') + '">' + scoresEsc(T.all) + '</button><button class="nx-tab" role="tab" data-p="week" aria-selected="' + (period === 'week') + '">' + scoresEsc(T.week) + '</button></div>') + '</div>';
+    if (!b || b.available === false){ box.innerHTML = head + '<p class="nx-note">' + scoresEsc(T.off) + '</p>'; return; }
+    let html = head;
+    if (b.stale) html += '<p class="nx-note">' + scoresEsc(T.stale) + '</p>';
+    html += b.top && b.top.length ? '<ol>' + b.top.map(row).join('') + '</ol>' : '<p class="nx-note">' + scoresEsc(T.empty) + '</p>';
+    const me = b.me;
+    if (!me) html += '<div class="nx-me">' + scoresEsc(T.signedOut) + '</div>';
+    else if (me.rank == null) html += '<div class="nx-me">' + scoresEsc(T.unranked) + '</div>';
+    else html += '<div class="nx-me"><span>' + scoresEsc(T.you.replace('{rank}', nf.format(me.rank)).replace('{total}', nf.format(me.total))) + '</span><span>' + scoresEsc(T.best) + ' <b>' + scoresEsc(fmt(me.best)) + '</b></span></div>';
+    box.innerHTML = html;
+    // A blocked or broken avatar falls back to the initials under it.
+    box.querySelectorAll('.nx-a img').forEach((img) => img.addEventListener('error', () => img.remove()));
+  }
+  box.addEventListener('click', (ev) => {
+    const t = ev.target && ev.target.closest ? ev.target.closest('[data-p]') : null;
+    if (t) handle.setPeriod(t.getAttribute('data-p'));
+  });
+  function refresh(){
+    if (!alive) return Promise.resolve(null);
+    const mine = ++seq;
+    return scoresBoard({ period, limit }).then(
+      (b) => { if (alive && mine === seq) draw(b); return b; },
+      () => { if (alive && mine === seq) draw(null); return null; }
+    );
+  }
+  const handle = {
+    refresh,
+    setPeriod(p){ period = p === 'week' ? 'week' : 'all'; return refresh(); },
+    destroy(){
+      if (!alive) return;
+      alive = false;
+      const i = themeCbs.indexOf(onTheme); if (i >= 0) themeCbs.splice(i, 1);
+      const j = cleanups.indexOf(handle.destroy); if (j >= 0) cleanups.splice(j, 1);
+      try { style.remove(); box.remove(); } catch(e){}
+    }
+  };
+  cleanups.push(handle.destroy);
+  refresh();
+  return handle;
+}
+const scores = {
+  submit: (score) => scoresSubmit(score),
+  board: (opts) => scoresBoard(opts || {}),
+  top: (limit, opts) => {
+    if (limit && typeof limit === 'object'){ opts = limit; limit = limit.limit; }
+    return scoresBoard(Object.assign({}, opts || {}, { limit: limit != null ? limit : 10 })).then((b) => (b && Array.isArray(b.top)) ? b.top : []);
+  },
+  me: (opts) => scoresBoard(opts || {}).then((b) => (b && b.me) ? b.me : null),
+  render: (el, opts) => scoresRender(el, opts)
 };
 // ctx.api — calling a widget's published HTTP API (its own, or someone else's).
 //
@@ -1628,7 +1793,7 @@ function buildWidgetCtx(user){
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
   const onPause = (cb) => { if (typeof cb === 'function') pauseCbs.push(cb); return () => { const i = pauseCbs.indexOf(cb); if (i >= 0) pauseCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, api, room, wallet, backend, app, realtime, db };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document
@@ -1738,7 +1903,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
   else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'scores:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // The app replies carry an { ok, result | error } envelope: ONLY ok:false rejects,
   // so a null/false/[] result (an environmental state) resolves as a value.
   else if (m.type === 'backend:response' || m.type === 'app:response' || m.type === 'db:response' || m.type === 'realtime:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.ok === false ? p.reject(new Error(typeof m.error === 'string' && m.error ? m.error : 'backend error')) : p.resolve(m.result === undefined ? null : m.result); }

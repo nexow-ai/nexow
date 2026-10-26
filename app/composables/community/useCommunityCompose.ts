@@ -22,6 +22,7 @@ import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublis
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetConnections } from '~/composables/widgets/useWidgetConnections'
 import { asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
+import { mentionsNexow } from '~/utils/community/nexowMention'
 import { extractFirstLink } from '~/utils/community/textTokens'
 import type { PostLinkArtifact } from '~/utils/community/postLink'
 import { notify } from '~/utils/notify'
@@ -366,6 +367,11 @@ export function useCommunityCompose() {
       if (rows.length) {
         const { error: mediaErr } = await supabase.from('profile_post_media').insert(rows)
         if (mediaErr) return { error: 'failed' }
+      }
+      // "@nexow …" in the post body: start the reply now, with the photos already
+      // attached (best effort — the per-minute sweep runs it otherwise).
+      if (mentionsNexow(text)) {
+        void $fetch('/api/nexow/replies/kick', { method: 'POST', body: { postId: post.id } }).catch(() => {})
       }
       return { postId: post.id }
     } finally {

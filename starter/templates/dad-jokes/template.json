@@ -1,0 +1,49 @@
+{
+  "slug": "dad-jokes",
+  "title": "Dad Jokes",
+  "description": "A random dad joke on tap, and the best ones saved as favourites.",
+  "category": "fun",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "60fedb904e03dcba",
+  "lineage": {
+    "id": "e5c9afe3-f5a5-4c84-bbd7-15346179d9a6",
+    "createdAt": 1792850180933,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792850180933,
+      "origin": "manual",
+      "codeHash": "60fedb904e03dcba",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792850180933,
+      "prompt": "A random dad joke on a mustard index card stacked on a tomato-and-sky-blue deck, with a mustache logo and the line 'Groan responsibly'. Jokes come live from the keyless icanhazdadjoke API (https://icanhazdadjoke.com/, Accept: application/json) through ctx.data.http, uncached so every tap is fresh, with the next joke prefetched so 'Another one' is instant and recently seen ids skipped to avoid repeats. Question-style jokes hold back the punchline behind a dashed 'Reveal the punchline' button that pops it into a speech bubble with a stamped 'ba-dum tss!' sticker and an optional synthesised rimshot (Web Audio, off by default); one-liners get the stamp on their own. Swipe the card sideways or tap 'Another one' to deal the next. Rate each joke on a five-bar Groan-o-meter (Mild smirk to Legendary, with a confetti burst at the top), keep favourites as 'Keepers' in ctx.store (one key per joke, with its rating) in a bottom sheet with 'Tell it' and remove, and find jokes by topic chips or any word through the API's search endpoint with paging and 'Surprise me'. Stat tiles for jokes heard today, all-time and average groan, a 'Recently told' list to retell or keep, share or copy a joke. First launch deals a live joke immediately; the empty Keepers sheet offers one-tap 'Try three examples' fetched live and clearly marked, removable in one tap. Shimmer skeleton while loading, Retry and 'Retell an old one' on errors, friendly copy for rate limits. Mustard, navy and tomato on warm cream in light; the same mustard card glowing on deep navy in dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "60fedb904e03dcba"
+      }
+    }
+  ],
+  "asset": {
+    "id": "91bc8b10-0938-46b0-bce4-5e3a8d585482",
+    "rootId": "91bc8b10-0938-46b0-bce4-5e3a8d585482",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:04:30.645668+00:00"
+  }
+}

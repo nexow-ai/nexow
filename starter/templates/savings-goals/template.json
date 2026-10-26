@@ -1,0 +1,49 @@
+{
+  "slug": "savings-goals",
+  "title": "Savings Goals",
+  "description": "Savings goals with progress gauges and what is left to put aside.",
+  "category": "money",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "3eeeca2eda0d3b18",
+  "lineage": {
+    "id": "cea9309f-f5a2-4cf0-9ac8-d6a67eeca7f1",
+    "createdAt": 1792833748696,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792833748696,
+      "origin": "manual",
+      "codeHash": "3eeeca2eda0d3b18",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792833748696,
+      "prompt": "A savings goals tracker where every goal is a glass jar that fills as you put money in. A hero card shows the total saved across all goals, a stacked progress bar colored by goal, and a six-month bar chart of deposits. Each jar shows its percentage, amount saved versus target, and pacing: on track for a target date, how much to set aside per month to make it, or an estimated finish date at your recent pace. Tapping a jar opens a sheet with a big animated jar, quick +$25/+$50/+$100 deposits, withdrawals, goal editing and a month-grouped deposit history with undo; crossing 25/50/75/100% throws confetti. Goals have presets, a color and an optional deadline; the currency is selectable. First launch shows clearly marked example goals that can be cleared in one tap, and the empty state offers presets and a Try an example button. Everything is stored locally in the widget, nothing goes over the network.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "3eeeca2eda0d3b18"
+      }
+    }
+  ],
+  "asset": {
+    "id": "9d414a16-77d1-48a8-b4c6-75ce23184b1f",
+    "rootId": "9d414a16-77d1-48a8-b4c6-75ce23184b1f",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:05:56.77012+00:00"
+  }
+}

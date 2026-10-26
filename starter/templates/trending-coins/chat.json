@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A live board of the coins people are searching for most on CoinGecko right now. The #1 trending coin gets a hero card with its price, 24h change and 7-day chart; a diverging pulse chart shows at a glance how the whole trending list is doing today, with hot sectors in a swipeable strip. Every coin has a 7-day sparkline, price and 24h change, with rank-movement badges (new, up, down) since your last visit and sorting by trend, gainers, losers or market cap. Tap any coin for a detail sheet with a scrubbable 7-day chart, 1h/24h/7d changes, 24h range, market cap, volume and distance from the all-time high. Star a coin to spot it at today's price and track how it performed after it trended. Data from CoinGecko's public API, refreshed every few minutes, with loading, error and retry states.",
+    "at": 1792834023469,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Trending Coins was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. The coins everyone is looking up right now, from CoinGecko's trending list. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792834024469,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

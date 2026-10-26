@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A 3D endless runner built with three.js: a glossy coral cube races down a three-lane neon track toward a striped synthwave sun, past a skyline and side towers that glow in dark mode (a pastel sunrise in light mode). Swipe left or right (or tap the sides) to switch lanes with a rolling flip, swipe up (or tap the middle) to jump the amber low bars, and grab spinning gold gems for bonus points. Speed ramps smoothly the longer you survive, patterns get trickier (walls, bar rows, mixed rows, zigzags) and every 600 m a new zone recolours the track with a toast and a chime. Crashes shatter the cube into bouncing shards with a camera shake, then a results card shows score, best, distance, gems, top speed and a bar chart of recent runs. A demo run plays behind the title so it is alive before your first tap. Saved best score and lifetime stats, confetti on a new record, synthesised sounds with a mute toggle, an automatic pause when you leave, and a top-10 leaderboard when the widget is published.",
+    "at": 1792831935922,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Cube Dash 3D was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. A 3D runner: slide your cube between lanes and dodge the blocks as the speed climbs. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792831936922,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

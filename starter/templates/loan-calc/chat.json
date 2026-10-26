@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A fixed-rate loan calculator with its own statement-navy and copper look. A navy slab shows the monthly payment with tweened numbers, a ring splitting the total cost into principal and interest, the number of payments, the payoff month, and the principal, interest and total cost. Set the loan with four tactile controls: amount (slider from $1K to $2M, or type it, even as 350k), interest rate (APR), term (3 to 30-year shortcuts or any number of years or months) and an optional extra payment each month, plus the month of the first payment; an extra payment shows how much sooner the loan ends and how much interest it saves. One-tap presets for a home, car, student or personal loan. A scrubbable amortization chart shows the balance left against the interest paid so far (with the no-extra path dashed and the tipping point where payments go mostly to principal), or a stacked principal / interest bar per calendar year. The schedule lists every year with principal, interest and balance and opens into its months, with totals. Save loans to a Compare list that shows each one's monthly payment and how much more or less interest it costs than the loan on screen; tap to load, delete with undo. Currency formatting for USD, EUR, GBP, CAD, AUD, CHF, JPY and INR. The first launch shows a clearly labeled example home loan and two example comparisons, cleared in one tap. Everything is calculated on the device, saved loans are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+    "at": 1792834124020,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Loan Calculator was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Monthly payment, total interest and the full amortisation schedule of a loan. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792834125020,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

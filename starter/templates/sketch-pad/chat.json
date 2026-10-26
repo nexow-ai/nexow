@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A finger-drawing sketchbook for phones: a sheet of cream paper (plain, dots, grid or lined, or a dark chalkboard) sits on a warm desk with a floating tool dock underneath. Four tools — a pen that thins and thickens with your speed (and with pressure on a stylus), a bold marker, a see-through highlighter and an eraser — each with its own brush size, set from a slider with a live stroke preview or five quick presets. Fourteen colors plus a custom picker, a mirror mode that reflects every stroke left to right, and full undo and redo from the buttons, Ctrl/Cmd+Z, a two-finger tap (undo) or a three-finger tap (redo); clearing the page is undoable too. Save drops the sketch into a gallery with a little fly-in animation; reopen any saved sketch to keep drawing or delete it with Undo. The sheet on the desk is autosaved, so nothing is lost on a reload. First launch draws a clearly labelled example doodle in front of you (one tap on Start fresh clears it), and the gallery offers three more examples to play with. Works in light and dark mode and as a compact card.",
+    "at": 1792850368467,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Sketch Pad was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Draw with your finger: colours, brush sizes and export. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792850369467,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

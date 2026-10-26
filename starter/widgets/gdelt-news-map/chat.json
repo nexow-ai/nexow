@@ -89,5 +89,18 @@
     "at": 1786831005380,
     "authorUsername": "nexow",
     "versionId": "v7"
+  },
+  {
+    "role": "user",
+    "content": "It now opens on \"Could not reach GDELT\" and an empty map: the GEO 2.0 endpoint (api/v2/geo/geo) answers 404 — GDELT has retired it. Rebuild the map on the DOC API, which still works, without losing the look: map, brushable timeline, article list. DOC answers slowly (often 15–20 s) and rate-limits erratically, so show a loading state, do not call it an error before GDELT has had time to answer, and retry a 429 instead of giving up.",
+    "at": 1792868413434,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt on the DOC 2.0 API, since GEO 2.0 is gone:\n\n- **Map by source country** — the article list (`mode=artlist`, 250 articles) carries each outlet's `sourcecountry`, so every country with coverage gets a bubble sized by its article count. Hover for the count, click to see its latest headlines and filter the list to it (click again, or the chip, to clear).\n- **Timeline** — drawn straight away from the listed articles, then replaced by the real volume over the whole window (`timelinevolraw`) and coloured by GDELT's average tone per period (`timelinetone`). The brush still filters both the map and the list.\n- **Slow and busy, handled** — requests allow 30 s (the proxy's ceiling) instead of the 10 s default that cut GDELT off mid-answer; a loading card sits on the map meanwhile. A 429 retries after 15, 25, 40 then 60 s, bypassing the cached busy answer, and whatever is already on screen stays. The three calls run one after another, spaced out.\n- **Honest messages** — no coverage, GDELT's own explanation of a query it will not run, and a real failure each get their own notice.\n- Narrow tiles stack the list under the map instead of squeezing the map away.",
+    "at": 1792868413434,
+    "authorUsername": "nexow",
+    "versionId": "v8"
   }
 ]

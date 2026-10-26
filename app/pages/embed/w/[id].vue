@@ -52,6 +52,7 @@ useHead(() => ({
           :initial-state="widget.state"
           :initial-store-items="widget.storeItems"
           :mobile-auth-token="mobileAccessToken"
+          :scores-game-key="widget.gameKey ?? null"
           fill-viewport
           stats="off"
         />

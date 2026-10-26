@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "An interactive compound-interest simulator with its own lagoon-cyan and orchid-magenta look, where the curve is the hero: a full-bleed stacked chart shows what you put in against the growth piling up on top, marks the snowball point where growth overtakes your own deposits, and can be scrubbed year by year while the big gradient balance above it follows your finger. Set the horizon by dragging a year ruler (1 to 60 years) or the plus and minus buttons, and tune the starting amount, monthly deposit and yearly return with sliders or by typing (even 25k), with one-tap return shortcuts (savings, bonds, stocks, bold) and daily, monthly, quarterly or yearly compounding. Flip on today's money to take inflation out and see the real value as a dashed line. A What if card prices the classic levers in one glance, start five years sooner, add 100 a month, earn 1% more, or wait five years, and applies any of them with a tap and undo. One-tap scenarios (retire rich, college fund, coffee habit, one lump sum, savings account), a year-by-year table with deposits, growth and balance, a Millionaire badge with a confetti burst when the plan crosses a million, and saved plans you can load, delete with undo, or pin to draw as a dashed comparison curve. Currency formatting for USD, EUR, GBP, CAD, AUD, CHF, JPY and INR. The first launch shows a clearly labeled example plan and two example saved plans, cleared in one tap. Everything is calculated on the device, saved plans are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+    "at": 1792834748718,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Compound Interest was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. An interactive compound-interest simulator: rate, duration, monthly deposits. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792834749718,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

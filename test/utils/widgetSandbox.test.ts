@@ -375,6 +375,17 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("user: (user && typeof user === 'object') ? user : null")
   })
 
+  it('wires the ctx.scores leaderboard channel (submit/board) onto ctx', () => {
+    expect(SANDBOX_SRCDOC).toContain("type:'scores:request'")
+    expect(SANDBOX_SRCDOC).toContain("scoresRequest('submit', { score })")
+    expect(SANDBOX_SRCDOC).toContain("scoresRequest('board', { period, limit })")
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'scores:response'")
+    expect(SANDBOX_SRCDOC).toContain('usage, scores, api,')
+    // render() escapes everything it draws from the board and never uses inline handlers.
+    expect(SANDBOX_SRCDOC).toContain("scoresEsc(e.name || T.player)")
+    expect(SANDBOX_SRCDOC).not.toContain('onerror=')
+  })
+
   it('wires the ctx.usage cross-player channel (record/list)', () => {
     expect(SANDBOX_SRCDOC).toContain("type:'usage:request'")
     expect(SANDBOX_SRCDOC).toContain("record: (data) => usageRequest('record', data)")

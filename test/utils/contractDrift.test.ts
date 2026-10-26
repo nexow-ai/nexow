@@ -52,7 +52,12 @@ const REQUIRED_CTX_METHODS = [
   'ctx.db.query',
   // Member realtime (sandbox-v38).
   'ctx.realtime.publish',
-  'ctx.realtime.presence'
+  'ctx.realtime.presence',
+  // The game leaderboard (sandbox-v40).
+  'ctx.scores.submit',
+  'ctx.scores.top',
+  'ctx.scores.me',
+  'ctx.scores.render'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {

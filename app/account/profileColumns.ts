@@ -16,7 +16,7 @@
  *  A string literal (not `.join` → `string`) so supabase-js can type the result as
  *  those columns rather than `GenericStringError`. */
 export const PROFILE_PUBLIC_COLUMNS =
-  'id, username, display_name, description, avatar_url, banner_url, country_code, accent_color, show_country_on_posts, show_accent_on_posts, default_post_visibility, profile_theme_preset, profile_theme, showcase_badges, storage_mode, updated_at' as const
+  'id, username, display_name, description, avatar_url, banner_url, country_code, accent_color, show_country_on_posts, show_accent_on_posts, default_post_visibility, profile_theme_preset, profile_theme, showcase_badges, storage_mode, is_official, updated_at' as const
 
 /** Columns of `profiles` revoked from anon/authenticated since 0138. */
 export type ProfilePrivateColumn =

@@ -31,6 +31,9 @@ const props = defineProps<{
   /** Published lineage id, for hosts whose widgetId is synthetic (marketplace /
    *  community previews) — lets ctx.room find the live room without a record. */
   lineageId?: string | null
+  /** The ctx.scores board key, when the host already resolved it (the mobile
+   *  embed page reads it off the head). See ~/widgets/scores. */
+  scoresGameKey?: string | null
   /** Display title for the consent/approval modals ctx.room/ctx.wallet raise. */
   title?: string
   /**
@@ -437,6 +440,7 @@ const bridge = useWidgetBridge({
   onBooted: onSandboxBooted,
   onContent: maybeHandOver,
   lineageId: () => props.lineageId ?? null,
+  scoresGameKey: () => props.scoresGameKey ?? null,
   title: () => props.title ?? '',
   inertEmbeds: () => !!props.embedsInert,
   demoData: () => props.demoData ?? null,

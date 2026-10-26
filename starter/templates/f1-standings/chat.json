@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A broadcast-style Formula 1 season companion on the keyless Jolpica Ergast API (via ctx.data.http). A dark 'next Grand Prix' card shows the round, circuit and a live countdown to lights-out, with five start lights that come on as the race approaches (a week, three days, a day, three hours, one hour) and an expandable weekend schedule in the viewer's time zone. Below: the last race podium, a 'follow a driver' card pinned to the top, and three tabs — a drivers' timing tower with team colour stripes, points bars, leader or interval gaps and live title-fight maths (races and sprints left, maximum points, who can still win); a constructors' table whose bars split each team's points between its drivers; and the season calendar with sprint badges and each round's winner. Tap a driver for a sheet with round-by-round finishing positions (scrubbable), a points build-up chart, podiums, DNFs, average finish and places gained; tap a finished round for the full classified result with grid gains. Loading skeletons, Retry on every error, offline fallback to the last snapshot. Light and dark, purple-sector accent.",
+    "at": 1792836403961,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "F1 Standings was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Formula 1 driver and constructor standings, and the next Grand Prix. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792836404961,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

@@ -1,0 +1,49 @@
+{
+  "slug": "day-planner",
+  "title": "Day Planner",
+  "description": "Plan your day in time blocks and see where you are right now.",
+  "category": "productivity",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "78fbb7fd5b6e47da",
+  "lineage": {
+    "id": "6d6d1e4f-9f76-4294-938e-666fe9a79abf",
+    "createdAt": 1792832167270,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832167270,
+      "origin": "manual",
+      "codeHash": "78fbb7fd5b6e47da",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832167270,
+      "prompt": "A phone-first day planner with its own dusk look (orchid to coral). A big date header with a seven-day strip (each day shows a little bar of how full it is) and prev / next / Today navigation. A gradient 'Now' card tells you what you should be doing right now with a live progress bar and time left, what's next and in how long, a 24-hour ribbon of the whole day with a now marker (tap it to jump to that hour), and how much is planned and done. Below, an hourly timeline with a live now-line that moves every minute, past time softly shaded and the current block outlined. Tap empty time to add a block there, or use the + button for the next free slot; the sheet has quick suggestions, a start time with -15 / +15 steppers, duration chips from 15 minutes to 4 hours, six colors (Work, Meeting, Health, Personal, Learning, Rest) and an overlap warning. Hold a block to lift and move it in 15-minute steps (the page auto-scrolls near the edges), drag its bottom grip to resize, tap its circle to check it off with a small burst (finishing the whole day sets off confetti), tap it to edit, mark done or delete with undo. Overlapping blocks sit side by side. Any day can be planned; an empty day offers one tap to copy the last planned day or to try an example day. The first launch shows a clearly labeled example day around the current time that clears in one tap. Everything is stored privately, one record per block, works in light and dark mode and shrinks to a Now card plus the next blocks on a small card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "78fbb7fd5b6e47da"
+      }
+    }
+  ],
+  "asset": {
+    "id": "76b5b296-2dc3-4b02-b05c-38f7b19168e0",
+    "rootId": "76b5b296-2dc3-4b02-b05c-38f7b19168e0",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:04:35.099434+00:00"
+  }
+}

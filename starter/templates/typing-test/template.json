@@ -1,0 +1,49 @@
+{
+  "slug": "typing-test",
+  "title": "Typing Speed",
+  "description": "Test your typing speed and accuracy in words per minute.",
+  "category": "learning",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "f5df3eb5d51c14a5",
+  "lineage": {
+    "id": "4a31478a-4a83-4a38-a1b7-97eb4a8c93e6",
+    "createdAt": 1792837886856,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837886856,
+      "origin": "manual",
+      "codeHash": "f5df3eb5d51c14a5",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837886856,
+      "prompt": "A typing speed test that feels like a sports car dashboard: a live WPM gauge with your personal best marked on the arc, a countdown and live accuracy while you type in a three-line monospace window with a glowing caret and red-highlighted mistakes. Choose timed Words tests (15, 30 or 60 seconds over the 200 most common English words) or untimed Passages from public-domain classics. Each run ends on a result card with net and raw WPM, accuracy, consistency, a per-second speed line with error marks and the keys you missed, plus a burst of confetti on a new best. Below: a progress chart, personal bests per test kind, the keys you miss most and a tappable history with a detail sheet and delete. First launch shows clearly marked example results you can hide and a one-tap Watch a demo that types a test by itself. Fully local, one store key per run.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f5df3eb5d51c14a5"
+      }
+    }
+  ],
+  "asset": {
+    "id": "5e5ece1d-afe1-462d-97cb-2816d7bd8783",
+    "rootId": "5e5ece1d-afe1-462d-97cb-2816d7bd8783",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:17:04.576781+00:00"
+  }
+}
