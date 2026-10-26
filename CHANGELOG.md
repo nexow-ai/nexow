@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.50.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.50.0...v0.50.1-dev.1) (2026-10-26)
+
+
+### Bug Fixes
+
+* **db:** let signed-in users write their profile again ([cb96421](https://github.com/nexow-ai/nexow/commit/cb9642198e7152b81f46107047083819d2d6022e))
+
 # [0.50.0](https://github.com/nexow-ai/nexow/compare/v0.49.0...v0.50.0) (2026-10-26)
 
 
