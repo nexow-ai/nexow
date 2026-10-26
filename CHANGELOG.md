@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.47.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.47.1-dev.3...v0.47.1-dev.4) (2026-10-26)
+
+
+### Bug Fixes
+
+* **starter:** give the Stack template the lineage it was published with ([42ba594](https://github.com/nexow-ai/nexow/commit/42ba594851d536f2d44cb660c067389609026958))
+
 ## [0.47.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.47.1-dev.2...v0.47.1-dev.3) (2026-10-26)
 
 
