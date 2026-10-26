@@ -55,8 +55,22 @@ create table if not exists public.game_boards (
   -- An operator's off switch for a board that was flooded: reads still work,
   -- submits answer 'closed'.
   disabled   boolean not null default false,
+  -- A game the app itself ships (the builder's wait games): anyone signed in may post
+  -- to it, with no widget of theirs behind the key. Seeded below, never by a submit.
+  builtin    boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- The five games the app offers while a widget builds (nexow-mobile
+-- lib/src/features/widgets/widgets/wait_games, WaitGameKind). Their scores are small
+-- counts (dots caught, steps repeated, seconds survived), so the bound is tight.
+insert into public.game_boards (game_key, max_score, builtin) values
+  ('wait-dots', 10000, true),
+  ('wait-simon', 10000, true),
+  ('wait-timing', 10000, true),
+  ('wait-colors', 10000, true),
+  ('wait-dodge', 10000, true)
+on conflict (game_key) do update set builtin = true, max_score = excluded.max_score;
 
 alter table public.game_boards enable row level security;
 -- No policies: the RPCs below read it as definer, the service role edits it.
@@ -125,6 +139,8 @@ as $$
       and (d.data -> 'lineage' ->> 'id' = p_game or d.doc_id = p_game)
   ) or exists (
     select 1 from public.marketplace_assets a where a.lineage_id = p_game
+  ) or exists (
+    select 1 from public.game_boards b where b.game_key = p_game and b.builtin
   );
 $$;
 

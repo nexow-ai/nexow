@@ -81,4 +81,14 @@ describe('0174 game scores', () => {
       expect(sql).toContain(`revoke all on function ${name} from public;`)
     }
   })
+
+  // The builder's wait games have a world board without any widget behind them: their
+  // boards are seeded as builtin, and only a builtin board lets a key through unowned.
+  it('opens the five wait games as builtin boards, and only those', () => {
+    for (const kind of ['dots', 'simon', 'timing', 'colors', 'dodge']) {
+      expect(sql).toMatch(new RegExp(`\\('wait-${kind}', 10000, true\\)`))
+    }
+    expect(fn('private.game_key_playable')).toContain('b.game_key = p_game and b.builtin')
+    expect(fn('public.submit_game_score')).not.toMatch(/builtin\s*=\s*true/)
+  })
 })
