@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.49.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.49.0...v0.49.1-dev.1) (2026-10-26)
+
+
+### Bug Fixes
+
+* **db:** grant the service role the tables 0174 and 0176 created ([c7ee98f](https://github.com/nexow-ai/nexow/commit/c7ee98fb71ad55e19165c57f12ca0246e49f7aff))
+
 # [0.49.0](https://github.com/nexow-ai/nexow/compare/v0.48.0...v0.49.0) (2026-10-26)
 
 
