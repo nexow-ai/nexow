@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.47.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.47.1-dev.1...v0.47.1-dev.2) (2026-10-26)
+
+
+### Bug Fixes
+
+* **widgets:** draw the leaderboard in the system font, inset from the edge ([9a46df1](https://github.com/nexow-ai/nexow/commit/9a46df15ce8813a4abbfc51390f7b2e16053205d))
+
+
+### Features
+
+* **community:** attach a widget to a comment ([31a0644](https://github.com/nexow-ai/nexow/commit/31a0644cc66b344b60e93a16d33af3e4c64a770f))
+* **db:** add game leaderboards behind bounded, rate-limited RPCs ([e7219a7](https://github.com/nexow-ai/nexow/commit/e7219a70f9da28167b4f2b6befd41789b22308e1))
+* **db:** open world boards for the builder's five wait games ([8bd1d4c](https://github.com/nexow-ai/nexow/commit/8bd1d4cc80ce0b724baa8e261ac25e364a174c22))
+* **starter:** add the Stack game template on ctx.scores ([e433e4a](https://github.com/nexow-ai/nexow/commit/e433e4ab1f47f6ebe4e61f67f1043602f4e87d98))
+* **widgets:** add ctx.scores world leaderboards for mini-games ([ec558c0](https://github.com/nexow-ai/nexow/commit/ec558c0f7fcc282dcf1a992a6c3f5716c0c6386c))
+
+## [0.47.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.47.0...v0.47.1-dev.1) (2026-10-26)
+
+
+### Bug Fixes
+
+* **starter:** let the seed ride out the hourly publish cap ([1546b04](https://github.com/nexow-ai/nexow/commit/1546b047094014dbe13d5806c8b36c504d3cd9af))
+* **starter:** publish only the active version when an example outgrows the artifact cap ([6520a11](https://github.com/nexow-ai/nexow/commit/6520a110457c19451d134b237eb0f90c719cb524))
+* **starter:** rebuild the world news map on the GDELT DOC API ([e27ad6b](https://github.com/nexow-ai/nexow/commit/e27ad6b9c5a5c6b358dd25df18f27012ee6e1898))
+
+
+### Features
+
+* **starter:** add 81 hand-written templates to the library ([38f1d98](https://github.com/nexow-ai/nexow/commit/38f1d98da12af16a3118c369977457eb53a48b72))
+* **starter:** add the Stack game, on the world leaderboard ([b893f01](https://github.com/nexow-ai/nexow/commit/b893f01238b4a9f9c7369e7f6bc87cec07f3a213))
+* **starter:** give the starter widgets a marketplace cover ([33ce0c9](https://github.com/nexow-ai/nexow/commit/33ce0c9009a70bbdeb16f6ba47493a1b4ea89a5e))
+* **starter:** publish a template library with listing covers ([3d22e91](https://github.com/nexow-ai/nexow/commit/3d22e91b7faf6c53504df5b37fdc202550e4ed59))
+
 # [0.47.0](https://github.com/nexow-ai/nexow/compare/v0.46.0...v0.47.0) (2026-10-25)
 
 

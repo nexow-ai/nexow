@@ -79,6 +79,36 @@ export function service(): SupabaseClient {
 }
 
 /**
+ * A signed-out client: reads exactly what any visitor can. The service role is NOT
+ * granted `marketplace_assets` (only the curation tables it writes), so a listing's
+ * public columns — its gallery, say — are read the way the catalogue reads them.
+ */
+export function publicClient(): SupabaseClient {
+  return createClient(projectUrl(), need('NUXT_PUBLIC_SUPABASE_KEY'), {
+    auth: { persistSession: false, autoRefreshToken: false }
+  })
+}
+
+/** The official account's user id, looked up by username with the service role. */
+export async function officialProfileId(): Promise<string> {
+  const { data, error } = await service()
+    .from('profiles')
+    .select('id')
+    .eq('username', OFFICIAL_USERNAME)
+    .maybeSingle()
+  if (error) {
+    console.error(`Could not look up @${OFFICIAL_USERNAME}: ${error.message}`)
+    process.exit(1)
+  }
+  if (!data?.id) {
+    console.error(`No account with username @${OFFICIAL_USERNAME} on project "${projectRef()}".`)
+    console.error('Create it with `bun run starter:seed --ensure-account --yes`, or set NEXOW_OFFICIAL_USERNAME.')
+    process.exit(1)
+  }
+  return data.id
+}
+
+/**
  * A signed-in session for the official account.
  *
  * NO PASSWORD NEEDED by default: the service key can mint a one-time link for its own
@@ -95,22 +125,8 @@ export async function official(): Promise<{ client: SupabaseClient; userId: stri
     auth: { persistSession: false, autoRefreshToken: false }
   })
 
-  const { data: profile, error: profileError } = await admin
-    .from('profiles')
-    .select('id')
-    .eq('username', OFFICIAL_USERNAME)
-    .maybeSingle()
-  if (profileError) {
-    console.error(`Could not look up @${OFFICIAL_USERNAME}: ${profileError.message}`)
-    process.exit(1)
-  }
-  if (!profile?.id) {
-    console.error(`No account with username @${OFFICIAL_USERNAME} on project "${projectRef()}".`)
-    console.error('Create it with `bun run starter:seed --ensure-account --yes`, or set NEXOW_OFFICIAL_USERNAME.')
-    process.exit(1)
-  }
-
-  const { data: found } = await admin.auth.admin.getUserById(profile.id)
+  const profileId = await officialProfileId()
+  const { data: found } = await admin.auth.admin.getUserById(profileId)
   const email = process.env.NEXOW_OFFICIAL_EMAIL?.trim() || found.user?.email || ''
   if (!email) {
     console.error(`@${OFFICIAL_USERNAME} has no email address to sign in with.`)

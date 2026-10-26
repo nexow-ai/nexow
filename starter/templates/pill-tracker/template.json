@@ -1,0 +1,49 @@
+{
+  "slug": "pill-tracker",
+  "title": "Pills",
+  "description": "Tick off today's medication, morning and evening, and never wonder if you took it.",
+  "category": "habits-health",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "2ee0a61ce9201249",
+  "lineage": {
+    "id": "99094896-6572-429b-a42a-66fcc05048ec",
+    "createdAt": 1792832889998,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832889998,
+      "origin": "manual",
+      "codeHash": "2ee0a61ce9201249",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832889998,
+      "prompt": "A fresh, pharmacy-green medication tracker for the phone. The hero is a weekly pill organizer: seven day columns (Sunday to Saturday) with a sunrise-amber Morning compartment and a dusk-violet Evening compartment each, filling with a check as every dose of that slot is taken, showing 2/3 when partly done, a red dot when a slot was missed and hatched lids for days still to come; above it, today's doses taken tween up next to a progress bar and a status line ('Evening · 2 doses to take', 'All done for today'). Below, Morning and Evening lists show each medication as a two-tone capsule in its own color with its dose and note; one tap on the round check marks it taken (with the time) with a bounce and a ring pulse, 'Take all' clears a slot at once, and unmarking can be undone from the toast. Finishing the day rains colorful capsules, with a bigger shower on streak milestones. Tapping a past day in the organizer lets you fix that day's check-offs. An overview shows the perfect-day streak, 30-day share of doses taken and the number of medications, and a 'Your list' strip opens a sheet (swipe down to dismiss) to add or edit a medication: name, dose, Morning / Evening / Both, capsule color and a note such as With food or Before bed; removing one keeps its past history. First launch shows clearly labeled example medications with three weeks of history, cleared in one tap; an empty pill box offers 'Add a medication' or 'Try an example'. Everything is stored privately, rolls over at midnight, includes a short not-medical-advice note, works in light and dark mode and shrinks to a compact card with Morning and Evening tiles, Take all buttons and a week of AM/PM bars.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "2ee0a61ce9201249"
+      }
+    }
+  ],
+  "asset": {
+    "id": "e269bc0b-1dfa-4783-b80d-cc0539a34255",
+    "rootId": "e269bc0b-1dfa-4783-b80d-cc0539a34255",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:03:41.089513+00:00"
+  }
+}

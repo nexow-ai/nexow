@@ -1,0 +1,49 @@
+{
+  "slug": "kanban",
+  "title": "Kanban",
+  "description": "A three-column board (to do, doing, done) with cards you drag between columns.",
+  "category": "productivity",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "d5a880959d7054ad",
+  "lineage": {
+    "id": "b711a237-6ba7-440d-9eea-ec50cafa1916",
+    "createdAt": 1792831646001,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831646001,
+      "origin": "manual",
+      "codeHash": "d5a880959d7054ad",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831646001,
+      "prompt": "A personal Kanban board with three columns — To do, Doing and Done — built for the phone. Columns sit side by side in a snapping horizontal board with a tab strip that shows each column's count; long-press a card (or grab its handle) to drag it between cards, across columns (hold at the screen edge to page to the next one) or straight onto a column tab, with a lifted ghost card, a dashed drop slot and smooth reflow. Each card has a title, optional details, colored labels and an optional due date (Today, Tomorrow, Next week or any date; overdue dates turn red), plus a one-tap Start / Done button that slides it to the next column with a little burst when it lands in Done. Labels can be created inline with a color, used to filter the board, and managed from the board menu, which also renames the board, sets a work-in-progress limit for Doing (the counter turns red when you go over), and clears finished cards. Every move, delete and clear can be undone from a toast. First launch offers a one-tap example board, clearly marked and removable in one tap. Cards, labels and board settings are saved per item so they sync cleanly across devices; it adapts to a compact three-column card view, and works in light and dark mode.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "d5a880959d7054ad"
+      }
+    }
+  ],
+  "asset": {
+    "id": "7b55c080-b23e-4ca1-a158-8798f41ae5da",
+    "rootId": "7b55c080-b23e-4ca1-a158-8798f41ae5da",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:11:41.503304+00:00"
+  }
+}

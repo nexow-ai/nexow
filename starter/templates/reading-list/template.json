@@ -1,0 +1,49 @@
+{
+  "slug": "reading-list",
+  "title": "Reading List",
+  "description": "Books to read, reading and read, with covers and details from Open Library.",
+  "category": "productivity",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "83fabf51e0afc4b3",
+  "lineage": {
+    "id": "760fb917-9901-4324-b759-befa0233ed20",
+    "createdAt": 1792832933993,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832933993,
+      "origin": "manual",
+      "codeHash": "83fabf51e0afc4b3",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832933993,
+      "prompt": "A warm, bookish reading tracker with its own claret-ink-on-paper look and serif titles. Your books live on three shelves — Reading, Up next and Finished — with real covers from Open Library (a generated cloth jacket stands in when a book has none). Search millions of books by title, author or ISBN through Open Library (no key, no account); before you type, the search sheet shows a few one-tap suggestions and what is trending on Open Library this week, with skeletons while it loads and a clear error with Retry if the network fails. Add a result to Up next in one tap, or open it to read its description and add it as Reading now or Already read; anything Open Library can't find can be added by hand. Reading cards show a progress bar, the current page and pages left, with a quick '+10 pages' button and a 'Finished' button; the book sheet has a page slider and page fields, a shelf switcher and a remove action with Undo. Finishing a book sets off a small confetti burst, drops a new spine onto your shelf and asks for a 1–5 star rating. A yearly goal card (default 12 books, editable with presets) draws every book finished this year as a colored spine on a wooden shelf, with dashed spaces for the ones still to go and an 'on track / ahead / behind' pace line. The Finished shelf is grouped by year with ratings, dates and page totals. The first launch shows clearly labeled sample books you can play with and clear in one tap. Everything is stored privately per book, works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "83fabf51e0afc4b3"
+      }
+    }
+  ],
+  "asset": {
+    "id": "316378ae-0d11-4fd0-b035-37ae70bcbd91",
+    "rootId": "316378ae-0d11-4fd0-b035-37ae70bcbd91",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:04:49.866469+00:00"
+  }
+}

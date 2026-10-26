@@ -1,0 +1,49 @@
+{
+  "slug": "air-now",
+  "title": "Air Quality",
+  "description": "Air quality where you are: AQI, pollutants and the next 24 hours, from Open-Meteo.",
+  "category": "weather-world",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "690646910ce24cb9",
+  "lineage": {
+    "id": "6ef55fc0-21b0-408f-9454-b5ee89729d75",
+    "createdAt": 1792837039365,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837039365,
+      "origin": "manual",
+      "codeHash": "690646910ce24cb9",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837039365,
+      "prompt": "A polished air-quality app on the Open-Meteo air-quality API (Copernicus CAMS forecasts, keyless, via ctx.data.http) with city search through the Open-Meteo geocoder. A living hero card shows the current AQI with a tweened number, its category pill and main pollutant, a six-band gauge and plain-English advice, over a canvas 'air sample' whose drifting specks follow the real PM2.5 / PM10 load (tap to stir it); three quick verdicts for exercise, windows and masks. Toggle US AQI or European AQI. A 24-hour bar forecast coloured by category with finger scrub, the cleanest 3-hour window and the peak. Six pollutant tiles (PM2.5, PM10, O3, NO2, SO2, CO) measured against WHO guidelines, each opening a sheet with its 24-hour curve and what it is. Saved places as chips with their live AQI; first launch shows four example cities with live data, removable in one tap, with undo. Loading skeletons, Retry on errors, offline fallback to the last reading, light and dark.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "690646910ce24cb9"
+      }
+    }
+  ],
+  "asset": {
+    "id": "eb067674-206c-4c27-add8-1cba744ef46a",
+    "rootId": "eb067674-206c-4c27-add8-1cba744ef46a",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:00:48.493105+00:00"
+  }
+}

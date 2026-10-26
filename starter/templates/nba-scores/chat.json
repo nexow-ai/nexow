@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "Live NBA scores and standings from ESPN's public site API (keyless, fetched through ctx.data.http). The hero is a navy courtside jumbotron with team-colour glows and faint court lines: it features your team's game, otherwise the closest live game, the next tip-off or the game of the night, with big tweened scores, the quarter and clock, a step-line game-flow chart of the margin, ESPN's live win probability (or the matchup predictor before tip-off) and the last play or recap. A date strip moves between game days (Yesterday / Today / Tomorrow labels, dots on days with games, a jump to the next game day when a date is empty). Games are grouped Live, Coming up and Final, each card with logos, records, scores (losers dimmed), status, a live progress bar and the last play; scores that change flash. Tapping a game opens a swipe-down sheet with the line score, a scrubbable game-flow chart, recent plays, top performers with headshots, team stat comparison bars and a full box score per team; before tip-off it shows the predictor, last-five form and season averages. Standings show East and West with play-in and lottery lines, streak colours and a team sheet with home/road/conference splits, last 10 and points for/against. Follow teams (one store key per team) from a first-run logo picker or the star button: their games pin to the top and take over the jumbotron. Polls every 20 s while games are live and pauses with the app. Skeleton loading, an offline view of the last real slate, error states with Retry, and a clearly labelled sample slate; court-orange accent, light and dark.",
+    "at": 1792836574631,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "NBA Scores was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. NBA scores, live games and the standings. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792836575631,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

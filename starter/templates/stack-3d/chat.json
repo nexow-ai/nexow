@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A one-tap 3D stacking arcade game in the spirit of Ketchapp's Stack, built with three.js: a slab slides back and forth over the tower and you tap to drop it. The overhang is sliced off and tumbles away, so the tower narrows with every miss; a perfect drop keeps the full size with a white ripple, a rising chime and a Perfect ×N chain, and three perfects in a row grow the slab back. Isometric camera that climbs with the tower and zooms out on game over, rainbow blocks and a background gradient that drift with the score, synthesised sounds with a mute toggle, best score and stats saved, confetti on a new best, pause on leave, and a world leaderboard on the game-over card (top 10 with names, your own place, all time and this week) through ctx.scores.",
+    "at": 1792929599000,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Stack was written by hand by the Nexow team from the brief above; no model generated this code. The game-over card submits each finished game to ctx.scores and draws the world board with ctx.scores.render.",
+    "at": 1792929600000,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

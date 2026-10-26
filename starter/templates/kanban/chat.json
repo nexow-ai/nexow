@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A personal Kanban board with three columns — To do, Doing and Done — built for the phone. Columns sit side by side in a snapping horizontal board with a tab strip that shows each column's count; long-press a card (or grab its handle) to drag it between cards, across columns (hold at the screen edge to page to the next one) or straight onto a column tab, with a lifted ghost card, a dashed drop slot and smooth reflow. Each card has a title, optional details, colored labels and an optional due date (Today, Tomorrow, Next week or any date; overdue dates turn red), plus a one-tap Start / Done button that slides it to the next column with a little burst when it lands in Done. Labels can be created inline with a color, used to filter the board, and managed from the board menu, which also renames the board, sets a work-in-progress limit for Doing (the counter turns red when you go over), and clears finished cards. Every move, delete and clear can be undone from a toast. First launch offers a one-tap example board, clearly marked and removable in one tap. Cards, labels and board settings are saved per item so they sync cleanly across devices; it adapts to a compact three-column card view, and works in light and dark mode.",
+    "at": 1792831645001,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Kanban was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. A three-column board (to do, doing, done) with cards you drag between columns. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792831646001,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

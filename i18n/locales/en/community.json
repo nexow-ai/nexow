@@ -371,6 +371,10 @@
       "edited": "edited",
       "empty": "No comments yet.",
       "showEarlier": "Show earlier comments",
+      "widget": {
+        "run": "Run",
+        "stop": "Stop"
+      },
       "errors": {
         "failed": "Could not post your comment.",
         "notSignedIn": "Sign in to comment.",

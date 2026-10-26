@@ -1,0 +1,49 @@
+{
+  "slug": "hiit-timer",
+  "title": "HIIT Timer",
+  "description": "Interval timer for work and rest rounds, with beeps and presets.",
+  "category": "sport",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "14388413b05e204c",
+  "lineage": {
+    "id": "5fc86c9d-59d0-4221-bf5a-261dfac343dc",
+    "createdAt": 1792835996248,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792835996248,
+      "origin": "manual",
+      "codeHash": "14388413b05e204c",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792835996248,
+      "prompt": "A phone-first HIIT interval timer with a volt-and-cyan scoreboard look: pick a preset (Tabata 20/10 × 8, a 45/15 circuit with named moves, a 40/20 burner in three sets, 30/30, EMOM 12, sprints 30/90) or dial your own with big hold-to-repeat steppers for work, rest, rounds, sets, the break between sets and a get-ready countdown, and save your own setups as presets. A dark scoreboard card shows the total time, the work and rest split and the whole workout as a bar strip (tall volt work blocks, shorter cyan rests, violet set breaks). Press Start and the screen floods with the colour of the phase while a giant countdown ticks down with a draining bar, the round and set, the current move and what comes next; 3-2-1 pips and a rising horn at every switch are synthesised on the device with Web Audio and scheduled on the audio clock, with optional spoken cues ('Work', 'Rest', the next move) and a vibration where supported. Pause, skip forward or go back an interval at any time; ending early asks whether to save the partial workout. The timer stores the start timestamp and paused time, so it stays exact across locking the phone, backgrounding and reloads, and it keeps the screen awake. Finished workouts get a confetti finish card, a 7-day minutes chart with workouts, minutes and rounds, and a history list where you can reload a setup or delete an entry with Undo. The first launch shows clearly labelled example workouts you can clear in one tap, and the empty history offers 'Try an example'. Everything runs on the device, is stored privately on the account, works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "14388413b05e204c"
+      }
+    }
+  ],
+  "asset": {
+    "id": "ea76182b-79d7-44ed-8a3e-e7b1e5f1784e",
+    "rootId": "ea76182b-79d7-44ed-8a3e-e7b1e5f1784e",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:10:31.930344+00:00"
+  }
+}

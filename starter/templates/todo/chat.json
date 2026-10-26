@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A focused, phone-first todo list for today with its own cobalt-ink look. A big 'Today' header with the weekday and date, a progress ring that fills as you finish tasks (it turns green when everything is done) and a seven-day strip of how many tasks you finished each day. Add tasks from a composer pinned to the bottom, with a priority flag that cycles High / Medium / Low / None (or end the text with !, !! or !!!). Tasks are sorted by priority with a colored rail and ring; swipe right to finish one (with a little burst), swipe left for Tomorrow or Delete, tap the circle to check off, tap the text to edit the wording, priority or day in a bottom sheet you can swipe down to dismiss. Unfinished tasks from earlier days carry over automatically and are tagged 'from yesterday' or 'since Wed', with a banner to keep them or let them go; tomorrow's tasks wait in a 'Coming up' section. Finished tasks stay in a collapsible Done list with their time, deletes and moves can be undone, and clearing the whole day sets off confetti. The first launch shows clearly labeled example tasks you can play with and clear in one tap; an empty day offers one-tap suggestions. Everything is stored privately on the device account, rolls over at midnight, works in light and dark mode and adapts to a compact card.",
+    "at": 1792831646399,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Today's Tasks was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Today's tasks with priorities: swipe one to finish it, and see what is left at a glance. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792831647399,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

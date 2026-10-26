@@ -1,0 +1,49 @@
+{
+  "slug": "meeting-cost",
+  "title": "Meeting Cost",
+  "description": "A live counter of what a meeting costs, from the number of people and their rate.",
+  "category": "productivity",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "d090608a57c69fd3",
+  "lineage": {
+    "id": "66867eb4-b46a-4f83-9a2a-e6d7dad74634",
+    "createdAt": 1792832359777,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832359777,
+      "origin": "manual",
+      "codeHash": "d090608a57c69fd3",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832359777,
+      "prompt": "A live taxi-meter for meetings with its own ink-and-chartreuse look. A dark meter slab shows a rolling odometer of what the meeting has cost so far, ticking once a second, with the elapsed time, a LIVE / PAUSED / OVERTIME status, the burn rate per minute and per second, and a 60-tick strip that fills through each minute. Pick a planned length (15 min to 1½ h, or open-ended) to get a progress track, the projected total and the budget; when you run over, the meter turns coral and shows how long and how much over you are. Below it: cost per person and rough equivalents in coffees and pizzas. List who's in the room as roles with a count stepper and an hourly rate or a yearly salary (converted over 2,080 hours), add roles from quick picks, or load a whole team in one tap (Standup, 1:1, Planning, All-hands, Exec offsite). Settings cover the meeting name, currency (USD, EUR, GBP, CHF, CAD, JPY) and an optional +25% / +40% overhead for the true cost of pay. Start, pause, resume, reset or end; ending opens a summary you can save to history, where the last seven days add up with a small daily bar chart. A coin burst marks round milestones. Time is kept from timestamps so the meter stays right in the background or after a reload. The first launch shows a clearly labeled example team and past meetings you can clear in one tap. Everything is calculated on the device, stored privately on the account, works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "d090608a57c69fd3"
+      }
+    }
+  ],
+  "asset": {
+    "id": "ece9062c-63d7-4d93-9696-d8905009d65a",
+    "rootId": "ece9062c-63d7-4d93-9696-d8905009d65a",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:01:24.185228+00:00"
+  }
+}

@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A mission-control style spaceflight app built on two keyless sources, Launch Library 2 (The Space Devs) and the Spaceflight News API. The next launch opens the page as a deep-space hero card (static starfield, a small planet with an orbiting satellite) with its status (Go, TBC, TBD, Hold, In flight), provider, rocket, mission, pad and a live T-minus clock in days, hours, minutes and seconds computed from the launch time, so it stays right after backgrounding; coarse launch dates show 'No earlier than' instead of a fake countdown. Below, a swipeable strip of launch tickets with Upcoming and Recent tabs (date, local time, rocket, mission, status color, relative time, outcome for past launches). Headlines come with topic chips (All, Starship, Artemis, Space Station, Mars, Moon, China, Europe, Telescopes), a big lead story and image rows, with infinite loading. Tapping a launch opens a sheet with the image, a countdown, the launch window, provider, pad and site, orbit, mission description, webcast and info links, and the news coverage linked to that launch; tapping an article opens a sheet with its summary, author, linked launches and a Read full story link. Watch launches and save articles into a persistent 'mission log' with live countdowns and undo; read stories fade. Skeletons, rate-limit aware error messages and Retry everywhere, light and dark themes.",
+    "at": 1792836477736,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Space News was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Spaceflight news and the next rocket launches. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792836478736,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

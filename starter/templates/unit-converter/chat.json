@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A tape-measure unit converter with its own tape-yellow and graphite look. A yellow tape card shows the value you type and its conversion in big tabular numbers; drag the ruler along its bottom edge to scrub the value tick by tick (with a flick of momentum and a red index mark), swap the direction in one tap, or pick any unit from a bottom sheet that previews the answer in every unit. Seven families: length, weight, temperature, cooking, speed, area and data. Cooking converts volume to weight through the density of the chosen ingredient (flour, sugar, brown sugar, butter, milk, honey, olive oil, rice, oats, cocoa, powdered sugar or water) and shows kitchen fractions like 1 ½ cups; feet and pounds also read as 5 ft 11 in or 7 lb 8 oz. Typing accepts 1 1/2, ¾ or 2.5k. Under the tape: a For scale comparison against everyday things (an apple, a school bus, a marathon, highway traffic, an MP3 song), a thermometer with freezing, body, boiling and oven marks for temperatures, one-tap quick picks, the value in every unit of the family, and pinned conversions with delete and undo. A Precise toggle shows up to 10 significant digits. The first launch opens on 5 km to miles with three clearly labeled example pins, cleared in one tap. Everything is calculated on the device, pins are stored privately on the account, it works in light and dark mode and adapts to a compact card.",
+    "at": 1792838691697,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Unit Converter was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Convert length, weight, temperature, cooking measures and more. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792838692697,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]

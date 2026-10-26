@@ -1,0 +1,49 @@
+{
+  "slug": "cube-dash-3d",
+  "title": "Cube Dash 3D",
+  "description": "A 3D runner: slide your cube between lanes and dodge the blocks as the speed climbs.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "b728a7587b4f8924",
+  "lineage": {
+    "id": "a8aa3aa3-94ba-4e47-a088-365ebdd8e766",
+    "createdAt": 1792831936922,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831936922,
+      "origin": "manual",
+      "codeHash": "b728a7587b4f8924",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831936922,
+      "prompt": "A 3D endless runner built with three.js: a glossy coral cube races down a three-lane neon track toward a striped synthwave sun, past a skyline and side towers that glow in dark mode (a pastel sunrise in light mode). Swipe left or right (or tap the sides) to switch lanes with a rolling flip, swipe up (or tap the middle) to jump the amber low bars, and grab spinning gold gems for bonus points. Speed ramps smoothly the longer you survive, patterns get trickier (walls, bar rows, mixed rows, zigzags) and every 600 m a new zone recolours the track with a toast and a chime. Crashes shatter the cube into bouncing shards with a camera shake, then a results card shows score, best, distance, gems, top speed and a bar chart of recent runs. A demo run plays behind the title so it is alive before your first tap. Saved best score and lifetime stats, confetti on a new record, synthesised sounds with a mute toggle, an automatic pause when you leave, and a top-10 leaderboard when the widget is published.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "b728a7587b4f8924"
+      }
+    }
+  ],
+  "asset": {
+    "id": "f74a68d3-6149-4811-bc7d-9648abbd7966",
+    "rootId": "f74a68d3-6149-4811-bc7d-9648abbd7966",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:04:26.739422+00:00"
+  }
+}

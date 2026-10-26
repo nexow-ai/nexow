@@ -1,0 +1,49 @@
+{
+  "slug": "time-zones",
+  "title": "Time Zones",
+  "description": "Find a meeting time that works across several time zones.",
+  "category": "weather-world",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "624e002740ae2d6b",
+  "lineage": {
+    "id": "a81dabef-7f04-4bee-844f-9282e6b4d149",
+    "createdAt": 1792837765901,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837765901,
+      "origin": "manual",
+      "codeHash": "624e002740ae2d6b",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837765901,
+      "prompt": "A phone-first call planner for teams spread across the world. Every city gets a 24-hour strip of its own local hours, coloured as a sun-and-night spectrum (sunny working hours, periwinkle early mornings and evenings, indigo nights) and lined up on the same instants, so one coral call bar dropped anywhere reads the time in every city at once. Drag sideways across the strips, or along the overlap ribbon pinned at the bottom (which glows where everyone is in working hours), to scrub through the day in 15-minute steps; Now snaps back to the live time. The hero shows the call in your home city's time with its end time and date, a ring of who is in working hours, and a verdict ('Working hours for everyone', or '2 of 4 in working hours · Tokyo 11:30 PM · asleep') with a one-tap Best button. Step through the next two weeks, cycle the call length (30 min to 2 hours), and a Best times list ranks the windows that suit the most people, each showing per-city fit. Tap a city to rename it, set its own workday hours, make it home or reorder it; add cities from a built-in list of 90 cities or any IANA time zone, each previewing its current time and offset. Copy times for this call puts a ready-to-paste summary with every city's local range on the clipboard. Next-day and previous-day labels are shown inline, half-hour and 45-minute offsets and daylight saving are handled by the device's time-zone database, and nothing touches the network. Cities are saved privately; the first launch shows your own city plus three clearly labelled example cities that one tap clears, and the empty state offers popular cities and 'Try an example'. 12/24-hour clock, light and dark mode, and a compact card layout.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "624e002740ae2d6b"
+      }
+    }
+  ],
+  "asset": {
+    "id": "7be37555-b570-4a4b-b5ea-dfd9662b0fa8",
+    "rootId": "7be37555-b570-4a4b-b5ea-dfd9662b0fa8",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T16:15:56.729499+00:00"
+  }
+}

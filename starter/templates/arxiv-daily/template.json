@@ -1,0 +1,49 @@
+{
+  "slug": "arxiv-daily",
+  "title": "arXiv Daily",
+  "description": "New arXiv papers in the fields you pick.",
+  "category": "news",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "dd29e834d34c79d7",
+  "lineage": {
+    "id": "30d7ea0b-dd49-4d1d-8b6a-30f15423b515",
+    "createdAt": 1792837432519,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837432519,
+      "origin": "manual",
+      "codeHash": "dd29e834d34c79d7",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837432519,
+      "prompt": "A daily edition of the newest arXiv preprints, read live from the keyless arXiv API. It opens on a For you feed that merges the fields you follow (five popular ones preselected, so the first launch is already full of real papers) with a horizontal rail of field chips, each carrying a count of papers that are new since your last visit. The newest paper leads as a large serif card with its abstract and a PDF button, followed by an \"In this edition\" bar showing the mix of fields, then day-grouped paper cards with colored category tags, New badges, abbreviated authors and a two-line abstract teaser; inline TeX in titles and abstracts is rendered as readable Unicode. Tapping a paper slides up a reader sheet (swipe down to dismiss) with the full author list, submission and revision dates, Read PDF and arXiv page buttons, the abstract set like a journal page with a drop cap, comments, journal reference, DOI, and every category it is listed in with one-tap Follow. Search titles and abstracts within the current field (with one-tap suggestions), pick up to ten fields from a filterable sheet grouped by discipline, and bookmark papers into a persistent reading list with unread counts and undo. Infinite scroll, gentle request spacing, a per-field fallback when arXiv chokes on the combined query, skeletons, and clear error messages with Retry everywhere.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "dd29e834d34c79d7"
+      }
+    }
+  ],
+  "asset": {
+    "id": "e42a0242-1c81-481a-8010-5d78c7d7df36",
+    "rootId": "e42a0242-1c81-481a-8010-5d78c7d7df36",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:00:50.137119+00:00"
+  }
+}

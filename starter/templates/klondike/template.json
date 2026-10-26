@@ -1,0 +1,49 @@
+{
+  "slug": "klondike",
+  "title": "Solitaire",
+  "description": "Classic Klondike solitaire, Draw 1 or Draw 3, with drag and drop, tap-to-move and undo.",
+  "category": "games",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "c788d8e804ae1981",
+  "lineage": {
+    "id": "c755dddd-323c-4914-ae6c-4f39b3591b46",
+    "createdAt": 1792831285102,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792831285102,
+      "origin": "manual",
+      "codeHash": "c788d8e804ae1981",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792831285102,
+      "prompt": "Classic Klondike solitaire on a rich claret card-room felt, made for a phone. Choose Draw 1 (relaxed) or Draw 3 (the classic challenge). Drag any face-up card or run of cards onto a column or a foundation with live drop highlighting, or simply tap a card and it jumps to the best legal spot — home first, then a column — with a little shake when it has nowhere to go. Tap the stock to turn cards (with a remaining-cards badge) and tap it again to recycle the waste. Face-down cards flip automatically, columns squeeze to fit the screen, and every move animates. Unlimited undo, a Hint button that glows the suggested card and its target, Windows-style scoring with floating +points, a move counter and a timer that only runs while you play and stops in the background. When every card is revealed an Auto-finish button sends everything home, and a win plays the bouncing-cards cascade before a results sheet with your time, moves, score and badges for new bests and streaks. Statistics per mode: games won, win rate, best time, fewest moves, current and best streak, recent wins, plus a fastest-players leaderboard that appears only when the widget is published. Restart the same deal or start a new one; the game in progress resumes exactly where you left it. Compact card layout, light and dark mode, keyboard shortcuts.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "c788d8e804ae1981"
+      }
+    }
+  ],
+  "asset": {
+    "id": "03156f25-adc5-4aab-9ff7-2f211caea556",
+    "rootId": "03156f25-adc5-4aab-9ff7-2f211caea556",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:11:43.274337+00:00"
+  }
+}

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest'
-import { assertSafePostId, postEmbedFromRow } from '~~/server/utils/postEmbed'
+import { assertSafePostId, commentEmbedFromRow, postEmbedFromRow } from '~~/server/utils/postEmbed'
 
 const row = (artifact: unknown, kind = 'widget') => ({
   id: 'post-1',
@@ -61,5 +61,22 @@ describe('assertSafePostId', () => {
     expect(assertSafePostId('E5823DD5-E2F4-4E76-B16B-270E0EAC98B1')).toBe('e5823dd5-e2f4-4e76-b16b-270e0eac98b1')
     expect(() => assertSafePostId('community:abc')).toThrow()
     expect(() => assertSafePostId('')).toThrow()
+  })
+})
+
+describe('commentEmbedFromRow (0174)', () => {
+  it('runs a comment widget with the same projection as a widget post', () => {
+    const embed = commentEmbedFromRow({
+      id: 'c1',
+      artifact: { kind: 'widget', title: 'Reply chart', activeVersionId: 'v1', versions: [{ id: 'v1', code: 'go()' }] },
+      updated_at: '2026-10-25T00:00:00Z'
+    })
+    expect(embed).toMatchObject({ id: 'c1', title: 'Reply chart', code: 'go()' })
+  })
+
+  it('has nothing to run for a plain comment or one without code', () => {
+    expect(commentEmbedFromRow(null)).toBeNull()
+    expect(commentEmbedFromRow({ id: 'c1', artifact: null })).toBeNull()
+    expect(commentEmbedFromRow({ id: 'c1', artifact: { kind: 'widget', versions: [{ id: 'v1', code: ' ' }] } })).toBeNull()
   })
 })

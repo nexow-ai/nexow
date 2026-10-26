@@ -1,0 +1,49 @@
+{
+  "slug": "deck-builder",
+  "title": "Flashcards",
+  "description": "Build your own flashcard decks and learn them with spaced repetition.",
+  "category": "learning",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "e7761ab859c29106",
+  "lineage": {
+    "id": "33ff588d-5b07-4a60-8755-1d827a9a624e",
+    "createdAt": 1792837790178,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792837790178,
+      "origin": "manual",
+      "codeHash": "e7761ab859c29106",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792837790178,
+      "prompt": "A flashcards app for building your own decks and remembering them with spaced repetition. Create colour-tabbed decks, add cards one at a time or paste a whole list (tab, dash, semicolon or colon separated), then review on ruled index cards that flip in 3D: rate each card Again, Hard, Good or Easy (or swipe right/left) and an SM-2 style scheduler shows the next interval on every button and brings the card back right before you'd forget it. The home screen shows today's due count, a day streak, 7-day recall rate, a 7-day forecast of upcoming reviews and per-deck mastery bars; sessions end with a recall ring, grade breakdown and confetti. Example decks (world capitals, Spanish basics, biology) are clearly marked and removable in one tap, with a daily new-card limit in settings. Everything is stored locally per card so it syncs cleanly across devices.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "e7761ab859c29106"
+      }
+    }
+  ],
+  "asset": {
+    "id": "7995e841-e739-4ec0-ae28-92d8d7d12f38",
+    "rootId": "7995e841-e739-4ec0-ae28-92d8d7d12f38",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:05:44.396892+00:00"
+  }
+}

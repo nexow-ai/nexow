@@ -357,6 +357,8 @@ export interface Database {
           profile_id: string
           parent_id: string | null
           body: string
+          // A widget attached to the comment (0174), sanitized at rest.
+          artifact: Json | null
           like_count: number
           created_at: string
           updated_at: string
@@ -367,6 +369,7 @@ export interface Database {
           profile_id: string
           parent_id?: string | null
           body: string
+          artifact?: Json | null
           like_count?: number
           created_at?: string
           updated_at?: string
@@ -377,6 +380,7 @@ export interface Database {
           profile_id?: string
           parent_id?: string | null
           body?: string
+          artifact?: Json | null
           like_count?: number
           created_at?: string
           updated_at?: string
@@ -4177,6 +4181,27 @@ export interface Database {
           data: Json
           updated_at: string
         }[]
+      }
+      /** ctx.scores.submit — the caller's score for a game key (0174). Expected
+       *  refusals are `{ ok: false, reason }`, never errors. */
+      submit_game_score: {
+        Args: { p_game: string; p_score: number }
+        Returns: Json
+      }
+      /** ctx.scores top + me in one read: `{ period, total, top, me }` (0174). */
+      game_scores_board: {
+        Args: { p_game: string; p_period?: string; p_limit?: number }
+        Returns: Json
+      }
+      /** The top N of a game's board alone (0174). */
+      game_scores_top: {
+        Args: { p_game: string; p_period?: string; p_limit?: number }
+        Returns: Json
+      }
+      /** The caller's own place on a game's board (0174). */
+      game_scores_me: {
+        Args: { p_game: string; p_period?: string }
+        Returns: Json
       }
       /** ctx.room — room config + the caller's standing, audience_tag withheld
        *  from non-owners (0127). */

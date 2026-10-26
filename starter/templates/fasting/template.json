@@ -1,0 +1,49 @@
+{
+  "slug": "fasting",
+  "title": "Fasting Timer",
+  "description": "Intermittent fasting timer (16:8, 18:6 and more) with a progress ring and history.",
+  "category": "habits-health",
+  "tags": [],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "feca8219ba983c6b",
+  "lineage": {
+    "id": "539674a7-9dd0-46ac-8d0c-bff525bfb561",
+    "createdAt": 1792832769471,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1792832769471,
+      "origin": "manual",
+      "codeHash": "feca8219ba983c6b",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1792832769471,
+      "prompt": "A phone-first intermittent fasting timer with a dusk-to-dawn look: pick a plan (12:12, 14:10, 16:8, 18:6, 20:4, one meal a day, 36 hours or a custom 1–72 hour fast), tap Start, and a big ring fills from night violet to sunrise amber as the hours pass, inside a sky card that brightens from starry night toward a sunrise glow. The centre shows the live elapsed time, the time left and the percentage of the goal; below it the start time (tap to correct it, or start a fast you began earlier with quick '30 min ago / 1 h ago' chips), the goal time, and the current milestone with a countdown to the next one. Typical milestones (blood sugar settles, fat burning ramps up, ketosis may begin, autophagy) are dotted on the ring and listed on a timeline, clearly marked as estimates rather than medical advice. When the goal is reached confetti falls once and an overtime arc keeps counting; ending a fast saves it with Undo and turns the ring into a sunlit eating-window clock that suggests when the next fast starts. A streak, 7-day average and longest fast sit above a 7-day bar chart with the goal line and today's fast in progress, and a history list lets you edit, delete or log past fasts in a swipe-to-dismiss bottom sheet. The timer stores the start timestamp, so it stays exact across backgrounding and reloads. The first launch shows a clearly labelled week of example fasts and a running example you can clear in one tap; the empty state offers 'Try an example'. Everything is computed on the device and stored privately on the account, works in light and dark mode and adapts to a compact card.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "feca8219ba983c6b"
+      }
+    }
+  ],
+  "asset": {
+    "id": "9d2f7906-16b0-4aca-9d25-941b9a515036",
+    "rootId": "9d2f7906-16b0-4aca-9d25-941b9a515036",
+    "version": 1,
+    "authorUsername": "nexow",
+    "originAuthorUsername": "nexow",
+    "publishedAt": "2026-10-24T15:08:06.554778+00:00"
+  }
+}

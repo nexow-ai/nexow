@@ -260,7 +260,10 @@ export type CommentAuthor = Pick<PublicProfile, 'username' | 'display_name' | 'a
   is_official?: boolean
 }
 
-export interface CommunityComment extends ProfileFeedComment {
+export interface CommunityComment extends Omit<ProfileFeedComment, 'artifact'> {
+  /** A widget the comment answered with (0174): raw jsonb, parsed client-side
+   *  like a post's artifact. Absent until 0174 is applied. */
+  artifact?: unknown
   author: CommentAuthor | null
   /** Whether the signed-in viewer likes this comment. Merged in by the thread
    *  (one lookup per loaded window), the way community_feed does for posts —

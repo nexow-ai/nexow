@@ -1,0 +1,15 @@
+[
+  {
+    "role": "user",
+    "content": "A strength-training log built for the gym floor: start a Push, Pull, Legs or Full body workout (or an empty one) and log every set in two taps. The set sheet draws the barbell loaded with real color-coded plates as you dial the weight (lb with a 45 lb bar or kg with a 20 kg bar, with the per-side breakdown spelled out), a dumbbell, a weight stack or a bodyweight figure for other lifts, pre-fills last time's numbers, and shows the estimated one-rep max live with a PR pace flag before you even save. Saving a set that beats every earlier set of that lift on e1RM (Epley, 1-12 reps) or on weight marks it PR with a confetti burst; bodyweight lifts track most reps. A rest timer slides up after each set (+30s / Skip, correct across backgrounding), and a graphite hero card tracks the workout clock, volume, sets and PRs, then sums it all up when you finish. Records shows the estimated Big 3 total, recent PRs and every lift with an e1RM sparkline and a scrubbable detail chart; History shows 12 weeks of volume bars and a month-grouped list of workouts you can reopen, edit or delete with undo. Search the 27-lift library or create your own, switch lb / kg any time. First launch shows clearly marked example workouts you can clear in one tap (or bring back with Try an example); everything is saved in the widget's storage, one key per workout.",
+    "at": 1792836005949,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Gym Log was written by hand by the Nexow team from the brief above — no model generated this code, so v1 is exactly what was written, tested on a phone and published. Sets, reps and weights for every exercise, with your personal records. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1792836006949,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  }
+]
