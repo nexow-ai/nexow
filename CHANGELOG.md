@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.47.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.47.1-dev.1...v0.47.1-dev.2) (2026-10-26)
+
+
+### Bug Fixes
+
+* **widgets:** draw the leaderboard in the system font, inset from the edge ([9a46df1](https://github.com/nexow-ai/nexow/commit/9a46df15ce8813a4abbfc51390f7b2e16053205d))
+
+
+### Features
+
+* **community:** attach a widget to a comment ([31a0644](https://github.com/nexow-ai/nexow/commit/31a0644cc66b344b60e93a16d33af3e4c64a770f))
+* **db:** add game leaderboards behind bounded, rate-limited RPCs ([e7219a7](https://github.com/nexow-ai/nexow/commit/e7219a70f9da28167b4f2b6befd41789b22308e1))
+* **db:** open world boards for the builder's five wait games ([8bd1d4c](https://github.com/nexow-ai/nexow/commit/8bd1d4cc80ce0b724baa8e261ac25e364a174c22))
+* **starter:** add the Stack game template on ctx.scores ([e433e4a](https://github.com/nexow-ai/nexow/commit/e433e4ab1f47f6ebe4e61f67f1043602f4e87d98))
+* **widgets:** add ctx.scores world leaderboards for mini-games ([ec558c0](https://github.com/nexow-ai/nexow/commit/ec558c0f7fcc282dcf1a992a6c3f5716c0c6386c))
+
 ## [0.47.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.47.0...v0.47.1-dev.1) (2026-10-26)
 
 
