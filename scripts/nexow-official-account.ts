@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * THE @nexow ACCOUNT — the official profile that answers "@nexow …" in threads
- * (supabase/migrations/0176_nexow_replies.sql) and publishes the starter pack.
+ * (supabase/migrations/0176_nexow_replies.sql). The starter pack and the template library
+ * are published by a separate account, @nexowstudio (starter/scripts/lib/supa.ts).
  *
  *   bun run nexow:account                 # dry run: say what would change, change nothing
  *   bun run nexow:account --yes           # create or mark it on the project in .env
