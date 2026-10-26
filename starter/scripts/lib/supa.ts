@@ -18,7 +18,7 @@
  * usually production, every write path demands `--yes`.
  *
  * Secrets: NUXT_PUBLIC_SUPABASE_URL/KEY and NUXT_SUPABASE_SECRET_KEY, all of which
- * `.env` already has. NEXOW_OFFICIAL_USERNAME (default `nexow`), NEXOW_OFFICIAL_EMAIL
+ * `.env` already has. NEXOW_OFFICIAL_USERNAME (default `nexowstudio`), NEXOW_OFFICIAL_EMAIL
  * and NEXOW_OFFICIAL_PASSWORD are optional overrides — see official() below.
  */
 
@@ -30,7 +30,14 @@ const ROOT = resolve(import.meta.dirname, '../../..')
 
 config({ path: resolve(ROOT, '.env') })
 
-export const OFFICIAL_USERNAME = (process.env.NEXOW_OFFICIAL_USERNAME || 'nexow').trim().toLowerCase()
+// The account the starter pack and the template library are published under. Not
+// `@nexow`: since 0176 that handle is the official account that answers "@nexow …" in
+// threads, and a publisher that also replied under its own templates read as a bot
+// talking to itself. Renamed in prod on 2026-10-26.
+export const OFFICIAL_USERNAME = (process.env.NEXOW_OFFICIAL_USERNAME || 'nexowstudio').trim().toLowerCase()
+const OFFICIAL_DISPLAY_NAME = OFFICIAL_USERNAME === 'nexow' ? 'Nexow' : 'Nexow Studio'
+/** Only the reserved `nexow` handle carries the official flag (see 0176). */
+const OFFICIAL_FLAG = OFFICIAL_USERNAME === 'nexow'
 
 function need(name: string): string {
   const value = process.env[name]?.trim()
@@ -116,7 +123,7 @@ export async function officialProfileId(): Promise<string> {
  * fewer secret to keep in `.env`. Set NEXOW_OFFICIAL_PASSWORD to sign in the ordinary
  * way instead (useful against a project whose service key you don't hold).
  *
- * The account is found by USERNAME, not by email — `@nexow` is the identity the pack is
+ * The account is found by USERNAME, not by email — `@nexowstudio` is the identity the pack is
  * published under, and it is the thing a reader sees.
  */
 export async function official(): Promise<{ client: SupabaseClient; userId: string }> {
@@ -178,7 +185,7 @@ export async function ensureOfficialAccount(): Promise<string> {
     .eq('username', OFFICIAL_USERNAME)
     .maybeSingle()
   if (existing.data?.id) {
-    if (existing.data.is_official !== true) {
+    if (OFFICIAL_FLAG && existing.data.is_official !== true) {
       const flagged = await admin.from('profiles').update({ is_official: true }).eq('id', existing.data.id)
       if (flagged.error) console.warn(`  ! could not mark @${OFFICIAL_USERNAME} official: ${flagged.error.message}`)
     }
@@ -190,7 +197,7 @@ export async function ensureOfficialAccount(): Promise<string> {
     email,
     password,
     email_confirm: true,
-    user_metadata: { display_name: 'Nexow' }
+    user_metadata: { display_name: OFFICIAL_DISPLAY_NAME }
   })
   if (created.error || !created.data.user) {
     console.error(`Could not create the official account: ${created.error?.message}`)
@@ -201,7 +208,7 @@ export async function ensureOfficialAccount(): Promise<string> {
   // pack would publish under an anonymous author and every install would credit nobody.
   const patched = await admin
     .from('profiles')
-    .update({ username: OFFICIAL_USERNAME, display_name: 'Nexow', is_official: true })
+    .update({ username: OFFICIAL_USERNAME, display_name: OFFICIAL_DISPLAY_NAME, is_official: OFFICIAL_FLAG })
     .eq('id', userId)
   if (patched.error) {
     console.error(`Created the account but could not stamp its username: ${patched.error.message}`)
