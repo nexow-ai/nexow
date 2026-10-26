@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.48.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.48.0...v0.48.1-dev.1) (2026-10-26)
+
+
+### Bug Fixes
+
+* **starter:** publish the template library as [@nexowstudio](https://github.com/nexowstudio) ([a063b14](https://github.com/nexow-ai/nexow/commit/a063b1468539419b9e0f89ba5905e340c9982ae1))
+
 # [0.48.0](https://github.com/nexow-ai/nexow/compare/v0.47.0...v0.48.0) (2026-10-26)
 
 
