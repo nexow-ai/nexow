@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.47.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.47.1-dev.2...v0.47.1-dev.3) (2026-10-26)
+
+
+### Features
+
+* **community:** show [@nexow](https://github.com/nexow) reply states and the official badge ([c5634ff](https://github.com/nexow-ai/nexow/commit/c5634ffc56b431bd5122ea5d5a7b89dc33fb8783))
+* **db:** queue [@nexow](https://github.com/nexow) replies and mark official accounts ([70afa79](https://github.com/nexow-ai/nexow/commit/70afa79b92d6941b22d316ddfe71a96fc1c0e848))
+* **nexow:** answer [@nexow](https://github.com/nexow) mentions from the official account ([b3dd6ca](https://github.com/nexow-ai/nexow/commit/b3dd6caa8de2537fd3fc2a8ca21b5338fe91a3ef))
+
 ## [0.47.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.47.1-dev.1...v0.47.1-dev.2) (2026-10-26)
 
 
