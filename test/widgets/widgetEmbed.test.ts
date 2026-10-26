@@ -92,6 +92,18 @@ describe('widgetEmbedFromDocs', () => {
     expect(none).not.toHaveProperty('venues')
   })
 
+  it('names the ctx.scores board: the head lineage, else the widget id', () => {
+    const version = { id: 'v1', prompt: '', code: 'render()', createdAt: 1 }
+    const withLineage = widgetEmbedFromDocs(
+      'widget-1',
+      { data: { activeVersionId: 'v1', lineage: { id: '6f1c2a40-0000-4000-8000-000000000001' } }, deleted: false },
+      [{ data: { version }, deleted: false }]
+    )
+    expect(withLineage?.gameKey).toBe('6f1c2a40-0000-4000-8000-000000000001')
+    const legacy = widgetEmbedFromDocs('widget-1', { data: { activeVersionId: 'v1' }, deleted: false }, [{ data: { version }, deleted: false }])
+    expect(legacy?.gameKey).toBe('widget-1')
+  })
+
   it('does not expose deleted or empty widgets', () => {
     expect(widgetEmbedFromDocs('widget-1', { data: {}, deleted: true }, [])).toBeNull()
     expect(widgetEmbedFromDocs('widget-1', { data: { activeVersionId: null }, deleted: false }, [])).toBeNull()
