@@ -26,7 +26,9 @@ const state = {
   manualRpc: false,
   pendingRpc: [] as Array<(result: RpcResult) => void>,
   profiles: [] as Row[],
-  profileLookups: [] as string[][]
+  profileLookups: [] as string[][],
+  /** The official @nexow row (`eq('username','nexow').eq('is_official',true)`). */
+  official: null as Row | null
 }
 
 const client = {
@@ -38,6 +40,8 @@ const client = {
   from: vi.fn((_table: string) => ({
     select: (_columns?: string) => {
       const chain: Record<string, unknown> = {
+        eq: () => chain,
+        maybeSingle: () => Promise.resolve({ data: state.official, error: null }),
         in: (_column: string, values: string[]) => {
           state.profileLookups.push(values)
           const rows = state.profiles.filter((p) => values.includes(String(p.username)))
@@ -92,6 +96,7 @@ describe('useMentionSuggestions', () => {
     state.pendingRpc = []
     state.profiles = []
     state.profileLookups = []
+    state.official = null
     vi.clearAllMocks()
     vi.useFakeTimers()
     text = ref('')
@@ -302,5 +307,29 @@ describe('useMentionSuggestions', () => {
 
     expect(api.open.value).toBe(false)
     expect(api.suggestions.value).toEqual([])
+  })
+
+  it('pins the official @nexow first from @n, below the two-character floor', async () => {
+    state.official = suggestion('nx', 'nexow')
+    await type('hey @n')
+    expect(state.rpcCalls).toHaveLength(0) // search_profiles still needs two characters
+    expect(api.open.value).toBe(true)
+    expect(api.suggestions.value.map((s) => s.username)).toEqual(['nexow'])
+
+    state.rpcRows = [suggestion('u1', 'nelly'), suggestion('nx', 'nexow')]
+    await type('hey @ne')
+    expect(api.suggestions.value.map((s) => s.username)).toEqual(['nexow', 'nelly'])
+  })
+
+  it('pins nothing once the query leaves the handle, or while the account does not exist', async () => {
+    state.official = suggestion('nx', 'nexow')
+    state.rpcRows = [suggestion('u1', 'nelly')]
+    await type('hey @nel')
+    expect(api.suggestions.value.map((s) => s.username)).toEqual(['nelly'])
+
+    state.official = null
+    api = await build()
+    await type('hey @n')
+    expect(api.open.value).toBe(false)
   })
 })

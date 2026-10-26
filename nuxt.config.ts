@@ -274,7 +274,8 @@ export default defineNuxtConfig({
         // teardown) — the production driver of server/utils/phones/advance.ts.
         // vms:meter debits running PCs per minute, auto-suspends on exhausted credits,
         // and reconciles stuck/removing VMs (server/tasks/vm/meter.ts).
-        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter'],
+        // nexow:replies answers @nexow mentions no client kicked (server/tasks/nexow/replies.ts).
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         '*/5 * * * *': ['billing:sweep'],

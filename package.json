@@ -58,6 +58,7 @@
     "starter:seed": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/seed.ts",
     "starter:smoke": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/smoke.ts",
     "review:account": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/store-review-account.ts",
+    "nexow:account": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/nexow-official-account.ts",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "pnpm stripe:push",
     "typecheck": "nuxt typecheck",

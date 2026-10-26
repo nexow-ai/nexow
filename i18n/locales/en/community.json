@@ -711,6 +711,17 @@
     },
     "reactions": {
       "who": "Reacted with {emoji}"
+    },
+    "nexow": {
+      "official": "Official",
+      "writing": "Nexow is writing…",
+      "failed": "Nexow couldn't reply.",
+      "retry": "Retry",
+      "rateLimited": "Limit reached, try again later.",
+      "busy": "Nexow is very busy right now. Try again later.",
+      "notPublic": "Nexow can only read public posts.",
+      "noCredits": "Nexow couldn't reply: you're out of credits.",
+      "getCredits": "Get credits"
     }
   }
 }

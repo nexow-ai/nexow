@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CommunityComment } from '~/types/profileFeed'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
+import { NEXOW_REPLIES_KEY } from '~/composables/community/useNexowReplies'
 
 export interface CommunityCommentBranch extends CommunityComment {
   children: CommunityCommentBranch[]
@@ -20,6 +21,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+// @nexow states under the message that asked (only threads that provide them).
+const nexow = inject(NEXOW_REPLIES_KEY, null)
+const nexowView = computed(() => nexow?.view(props.comment.id) ?? null)
 const { relativeTime } = useRelativeTime(() => t('community.time.now'), { coarsest: 'hour' })
 
 // Inline edit of an owned comment — the edit button (PostEditButton) only
@@ -92,6 +96,9 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
           <span class="truncate text-xs font-semibold text-highlighted group-hover/profile:underline">
             {{ authorName(comment) }}
           </span>
+          <span v-if="comment.author?.is_official" class="shrink-0 rounded-full bg-primary/15 px-1.5 text-[9px] font-semibold uppercase tracking-wide text-primary">
+            <UIcon name="i-lucide-badge-check" class="-mt-px mr-0.5 inline size-2.5" />{{ t('community.nexow.official') }}
+          </span>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
           <span v-if="edited" class="shrink-0 text-[10px] italic text-dimmed">· {{ t('community.comments.edited') }}</span>
         </p>
@@ -108,6 +115,9 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
         <p class="flex min-w-0 items-baseline gap-1.5">
           <span class="truncate text-xs font-semibold text-highlighted">
             {{ authorName(comment) }}
+          </span>
+          <span v-if="comment.author?.is_official" class="shrink-0 rounded-full bg-primary/15 px-1.5 text-[9px] font-semibold uppercase tracking-wide text-primary">
+            <UIcon name="i-lucide-badge-check" class="-mt-px mr-0.5 inline size-2.5" />{{ t('community.nexow.official') }}
           </span>
           <span class="shrink-0 text-[10px] text-dimmed">{{ relativeTime(comment.created_at) }}</span>
           <span v-if="edited" class="shrink-0 text-[10px] italic text-dimmed">· {{ t('community.comments.edited') }}</span>
@@ -130,6 +140,11 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
           :artifact="comment.artifact"
           :author-id="comment.profile_id"
           :author-username="comment.author?.username"
+        />
+        <CommunityNexowReplyStatus
+          v-if="nexowView"
+          :view="nexowView"
+          @retry="nexow?.retry(comment.id)"
         />
         <div v-if="!editing" class="mt-1 flex items-center gap-1">
           <UButton

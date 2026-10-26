@@ -255,7 +255,10 @@ export type ProfileFeedComment = Database['public']['Tables']['profile_post_comm
 
 // A comment joined to its author (fetched separately and merged, since the
 // hand-written Database types don't carry PostgREST embed relationships).
-export type CommentAuthor = Pick<PublicProfile, 'username' | 'display_name' | 'avatar_url'>
+export type CommentAuthor = Pick<PublicProfile, 'username' | 'display_name' | 'avatar_url'> & {
+  /** The official @nexow account (0176) — shown with a badge in threads. */
+  is_official?: boolean
+}
 
 export interface CommunityComment extends Omit<ProfileFeedComment, 'artifact'> {
   /** A widget the comment answered with (0174): raw jsonb, parsed client-side

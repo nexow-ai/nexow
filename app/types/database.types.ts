@@ -37,6 +37,8 @@ export interface Database {
           profile_theme: unknown
           showcase_badges: unknown
           storage_mode: string
+          /** Official Nexow account (the @nexow replier). Service-role managed (0176). */
+          is_official: boolean
           payout_wallet: string | null
           marketplace_terms_version: number | null
           marketplace_terms_wallet: string | null
@@ -60,6 +62,7 @@ export interface Database {
           profile_theme?: Json | null
           showcase_badges?: Json
           storage_mode?: string
+          is_official?: boolean
           payout_wallet?: string | null
           marketplace_terms_version?: number | null
           marketplace_terms_wallet?: string | null
@@ -83,6 +86,7 @@ export interface Database {
           profile_theme?: Json | null
           showcase_badges?: Json
           storage_mode?: string
+          is_official?: boolean
           payout_wallet?: string | null
           marketplace_terms_version?: number | null
           marketplace_terms_wallet?: string | null
@@ -665,6 +669,57 @@ export interface Database {
           iv?: string
           key_version?: number
           key_fingerprint?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      nexow_replies: {
+        Row: {
+          id: string
+          post_id: string
+          source_comment_id: string | null
+          requester_id: string
+          status: 'queued' | 'running' | 'done' | 'error' | 'skipped'
+          error_code: string | null
+          attempts: number
+          manual_retries: number
+          lease_until: string | null
+          reply_comment_id: string | null
+          model: string | null
+          usage: Json | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          post_id: string
+          source_comment_id?: string | null
+          requester_id: string
+          status?: 'queued' | 'running' | 'done' | 'error' | 'skipped'
+          error_code?: string | null
+          attempts?: number
+          manual_retries?: number
+          lease_until?: string | null
+          reply_comment_id?: string | null
+          model?: string | null
+          usage?: Json | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          post_id?: string
+          source_comment_id?: string | null
+          requester_id?: string
+          status?: 'queued' | 'running' | 'done' | 'error' | 'skipped'
+          error_code?: string | null
+          attempts?: number
+          manual_retries?: number
+          lease_until?: string | null
+          reply_comment_id?: string | null
+          model?: string | null
+          usage?: Json | null
+          created_at?: string
           updated_at?: string
         }
         Relationships: []
@@ -3594,6 +3649,14 @@ export interface Database {
       }
       username_available: {
         Args: { p_username: string }
+        Returns: boolean
+      }
+      post_nexow_reply: {
+        Args: { p_job: string; p_body: string; p_model?: string | null; p_usage?: Json | null; p_error_code?: string | null }
+        Returns: string | null
+      }
+      retry_nexow_reply: {
+        Args: { p_id: string }
         Returns: boolean
       }
       set_post_pinned: {

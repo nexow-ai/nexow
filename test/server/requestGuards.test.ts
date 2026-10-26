@@ -71,6 +71,7 @@ describe('guardScope', () => {
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')
     expect(guardScope('/api/newsletter')).toBe('community')
+    expect(guardScope('/api/nexow/replies/kick')).toBe('community')
 
   })
   it('maps phone routes to the phone scope and leaves the Twilio webhooks unguarded', () => {
