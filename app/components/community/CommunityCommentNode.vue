@@ -40,7 +40,8 @@ function cancelEdit() {
 function saveEdit() {
   const body = draft.value.trim()
   editing.value = false
-  if (!body || body === props.comment.body) return
+  // A widget comment may lose its words; a plain one may not.
+  if ((!body && !props.comment.artifact) || body === props.comment.body) return
   emit('edit', props.comment, body)
 }
 
@@ -120,9 +121,16 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
           @save="saveEdit"
           @cancel="cancelEdit"
         />
-        <p v-else class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
+        <p v-else-if="comment.body" class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
           <CommunityRichText :body="comment.body" />
         </p>
+        <CommunityCommentWidget
+          v-if="!editing && comment.artifact"
+          :comment-id="comment.id"
+          :artifact="comment.artifact"
+          :author-id="comment.profile_id"
+          :author-username="comment.author?.username"
+        />
         <div v-if="!editing" class="mt-1 flex items-center gap-1">
           <UButton
             :color="comment.liked_by_viewer ? 'error' : 'neutral'"

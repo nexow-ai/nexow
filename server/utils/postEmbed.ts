@@ -94,6 +94,32 @@ export async function readPostEmbed(event: H3Event, postId: string): Promise<Pos
   return postEmbedFromRow(data)
 }
 
+interface CommentRow {
+  id?: string | null
+  artifact?: unknown
+  updated_at?: string | null
+}
+
+/** A comment's widget (0174) in the post embed's shape: a comment's artifact is
+ *  the same sanitized widget artifact a widget post carries. */
+export function commentEmbedFromRow(row: CommentRow | null): PostEmbedPayload | null {
+  if (!row) return null
+  return postEmbedFromRow({ id: row.id, kind: 'widget', artifact: row.artifact, updated_at: row.updated_at })
+}
+
+/** The comment as the caller may see it — the comment's RLS follows its post's
+ *  visibility (0078), so this answers exactly when /p/<post> would show it. */
+export async function readCommentEmbed(event: H3Event, commentId: string): Promise<PostEmbedPayload | null> {
+  const db = await scopedClient(event)
+  const { data, error } = await db
+    .from('profile_post_comments')
+    .select('id, artifact, updated_at')
+    .eq('id', commentId)
+    .maybeSingle()
+  if (error) throw createError({ statusCode: 500, statusMessage: `Comment read failed: ${error.message}` })
+  return commentEmbedFromRow(data)
+}
+
 async function scopedClient(event: H3Event): Promise<Db> {
   const token = bearerTokenFromAuthorization(getRequestHeader(event, 'authorization'))
   if (!token) return await serverSupabaseClient<Database>(event)
