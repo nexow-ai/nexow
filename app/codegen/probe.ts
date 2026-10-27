@@ -40,8 +40,19 @@ export interface ProbeRequest {
   method?: 'POST'
   /** Verbatim request body — the query itself, never JSON-re-encoded. */
   body?: string
-  /** Only `content-type` survives; the proxy drops everything else anyway. */
+  /** The model's own `headers` plus a POST's `content-type`; the proxy keeps only its
+   *  safe subset (accept, accept-language, x-tenant…) and drops everything else. */
   headers?: Record<string, string>
+}
+
+/** The string-valued entries of the tool's `headers` input; anything else is ignored. */
+function probeHeaders(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v
+  }
+  return out
 }
 
 /** Normalize `probe_url` tool input into a ProbeRequest. */
@@ -50,6 +61,8 @@ export function probeRequestFrom(input: Record<string, unknown>): ProbeRequest {
     url: String(input?.url ?? ''),
     as: input?.as === 'text' ? 'text' : 'json'
   }
+  const headers = probeHeaders(input?.headers)
+  if (Object.keys(headers).length) req.headers = headers
   if (String(input?.method ?? '').toUpperCase() !== 'POST') return req
   req.method = 'POST'
   req.body = typeof input?.body === 'string' ? input.body : JSON.stringify(input?.body ?? {})
@@ -58,7 +71,7 @@ export function probeRequestFrom(input: Record<string, unknown>): ProbeRequest {
     // A body with no stated type is JSON far more often than not, and the proxy needs
     // one: a SPARQL endpoint handed `application/json` rejects the query outright.
     : 'application/json'
-  req.headers = { 'content-type': contentType }
+  req.headers = { ...headers, 'content-type': contentType }
   return req
 }
 
