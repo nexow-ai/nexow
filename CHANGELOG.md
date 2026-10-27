@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.53.0](https://github.com/nexow-ai/nexow/compare/v0.52.0...v0.53.0) (2026-10-27)
+
+
+### Bug Fixes
+
+* **codegen:** run the lighter build retry without thinking ([e439235](https://github.com/nexow-ai/nexow/commit/e43923530dd3bee9c11abfcc58b63290a90be99c))
+
 ## [0.52.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.52.0...v0.52.1-dev.1) (2026-10-27)
 
 
