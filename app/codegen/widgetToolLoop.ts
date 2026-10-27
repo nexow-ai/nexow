@@ -107,6 +107,14 @@ export const PROBE_URL_TOOL: ToolDef = {
         description:
           "The POST body's content type: 'application/sparql-query', 'text/plain' for Overpass QL, "
           + "'application/json' for GraphQL (the default)."
+      },
+      headers: {
+        type: 'object',
+        additionalProperties: { type: 'string' },
+        description:
+          'Optional request headers, the same safe subset ctx.data.http() forwards: accept, '
+          + 'accept-language and x-tenant (multi-tenant public APIs such as LiveTrail, which '
+          + "answers 'X-Tenant not provided' without it). Anything else is dropped."
       }
     },
     required: ['url']

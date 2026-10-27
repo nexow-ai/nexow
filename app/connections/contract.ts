@@ -678,8 +678,9 @@ export interface HttpParams {
    *  survives bytes which are not valid UTF-8 — prefer ctx.data.asset(), which wraps
    *  it and hands back a ready-to-use blob: URL. */
   as?: 'json' | 'text' | 'binary'
-  /** Request headers, restricted to a safe read-only subset (e.g. Accept). Anything
-   *  resembling a credential is dropped server-side. */
+  /** Request headers, restricted to a safe read-only subset (Accept, Accept-Language,
+   *  X-Tenant for multi-tenant public APIs such as LiveTrail). Anything resembling a
+   *  credential is dropped server-side. */
   headers?: Record<string, string>
   /** Cache TTL hint in seconds. The proxy clamps it; passing 0 asks for no caching.
    *  Ignored for POST, which is never cached (the query is in the body, not the key). */

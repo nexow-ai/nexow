@@ -161,6 +161,20 @@ describe('openHttpFetch', () => {
     expect(Object.keys(sent).map((k) => k.toLowerCase())).not.toContain('x-api-key')
   })
 
+  it('forwards x-tenant and keeps each tenant in its own cache entry', async () => {
+    // x-tenant selects a public dataset (LiveTrail: one API, one tenant per race), so it is
+    // forwarded — and two tenants on the same URL must never be served each other's body.
+    const spy = mockFetch((_url, init) => json({ tenant: (init?.headers as Record<string, string>)['x-tenant'] }))
+    const a = await openHttpFetch({ url: 'https://api.example.com/runners/1', headers: { 'X-Tenant': 'race_a' } })
+    const b = await openHttpFetch({ url: 'https://api.example.com/runners/1', headers: { 'X-Tenant': 'race_b' } })
+    const a2 = await openHttpFetch({ url: 'https://api.example.com/runners/1', headers: { 'X-Tenant': 'race_a' } })
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(a.data).toEqual({ tenant: 'race_a' })
+    expect(b.data).toEqual({ tenant: 'race_b' })
+    expect(a2.data).toEqual({ tenant: 'race_a' })
+    expect(a2.cached).toBe(true)
+  })
+
   it('caches and coalesces, so many widgets polling one endpoint make one request', async () => {
     // Without this, a dashboard of widgets polling the same public endpoint would hammer
     // someone else's API from our shared egress IP — which is how an app gets IP-banned.
