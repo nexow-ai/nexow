@@ -69,6 +69,25 @@ export const APP_BUILD_EFFORT = 'medium'
 /** The effort an app build retried after running out of wall clock runs at. */
 export const LIGHT_BUILD_EFFORT = 'low'
 
+/**
+ * Thinking and effort for a background build turn (executeBuildJob).
+ *
+ * The lighter retry after a timeout also switches thinking OFF where the model allows it.
+ * Effort 'low' alone did not bound the reasoning: measured in prod (2026-10-27), a Sonnet
+ * 4.6 build of a six-level language course thought 297 s on its first run AND on its lite
+ * retry, was cut off both times and never wrote a line. Without thinking the model goes
+ * straight to the module. Where thinking cannot be switched off, the retry stays at
+ * effort low (see widgetRequestBase).
+ */
+export function buildJobReasoning(
+  turn: { fast?: boolean; lite?: boolean; deep?: boolean; app?: boolean },
+  model: string
+): { thinking: boolean; effort?: string } {
+  const thinking = !turn.fast && !(turn.lite && !isAlwaysThinkingModel(model))
+  const effort = turn.lite ? LIGHT_BUILD_EFFORT : turn.deep ? 'high' : turn.app && thinking ? APP_BUILD_EFFORT : undefined
+  return { thinking, effort }
+}
+
 /** Thinking budget for the pre-adaptive models, which need an explicit token count.
  *  Sits well under CODEGEN_MAX_TOKENS, as the API requires. */
 export const CODEGEN_THINKING_BUDGET = 8000
