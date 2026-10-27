@@ -49,8 +49,11 @@ const MAX_CACHE_SECONDS = 300
  *  carry a credential — is dropped, so a generated widget cannot be tricked into
  *  authenticating as anybody. `content-type` is here only because a POST body is
  *  meaningless without it (a SPARQL endpoint needs
- *  `application/sparql-query`, a GraphQL one `application/json`). */
-const ALLOWED_HEADERS = new Set(['accept', 'accept-language', 'user-agent', 'content-type'])
+ *  `application/sparql-query`, a GraphQL one `application/json`). `x-tenant` names WHICH
+ *  public dataset a multi-tenant API serves, not who is asking: LiveTrail (the timing of
+ *  every UTMB race) answers 404 "X-Tenant not provided" without it, and its value
+ *  (`mallorcabyutmb_2026`) is printed in the race site's own public JavaScript. */
+const ALLOWED_HEADERS = new Set(['accept', 'accept-language', 'user-agent', 'content-type', 'x-tenant'])
 
 /** How many redirects any of the three proxies (this one, ./openImage, ./openStream)
  *  will follow before giving up.
@@ -302,7 +305,8 @@ const MAX_CACHE_BYTES = 32 * 1024 * 1024
 const MAX_CACHE_ENTRIES = 200
 
 function cacheKey(url: string, headers: Record<string, string>): string {
-  return `${url} ${headers.accept ?? ''} ${headers['accept-language'] ?? ''}`
+  // x-tenant picks the dataset, so two tenants on one URL are two different responses.
+  return `${url} ${headers.accept ?? ''} ${headers['accept-language'] ?? ''} ${headers['x-tenant'] ?? ''}`
 }
 
 function pruneCache(): void {

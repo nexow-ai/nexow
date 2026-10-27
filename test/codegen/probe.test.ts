@@ -28,6 +28,23 @@ describe('probeRequestFrom', () => {
     expect(probeRequestFrom({ url: 'https://a.co/x', method: 'DELETE' }).method).toBeUndefined()
   })
 
+  it('passes the model\'s string headers through for the proxy to filter', () => {
+    // LiveTrail answers 404 "X-Tenant not provided" without it, so a build that could
+    // not send it probed in circles and never wrote a widget.
+    expect(probeRequestFrom({
+      url: 'https://api.v3.livetrail.net/api/events/runners/273',
+      headers: { 'X-Tenant': 'mallorcabyutmb_2026', bogus: 42 }
+    })).toEqual({
+      url: 'https://api.v3.livetrail.net/api/events/runners/273',
+      as: 'json',
+      headers: { 'X-Tenant': 'mallorcabyutmb_2026' }
+    })
+    expect(probeRequestFrom({ url: 'https://a.co/x', headers: ['nope'] }).headers).toBeUndefined()
+    // A POST keeps them alongside its content type.
+    expect(probeRequestFrom({ url: 'https://a.co/q', method: 'POST', body: '{}', headers: { 'x-tenant': 't' } }).headers)
+      .toEqual({ 'x-tenant': 't', 'content-type': 'application/json' })
+  })
+
   it('carries a POST query body verbatim with its content type', () => {
     // The whole point: a SPARQL/Overpass query cannot be GET-probed, and re-encoding
     // it as JSON would make the endpoint reject it.

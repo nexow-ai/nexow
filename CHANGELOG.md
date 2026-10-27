@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.51.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.51.0...v0.51.1-dev.1) (2026-10-27)
+
+
+### Bug Fixes
+
+* **widgets:** forward x-tenant through the open-data proxy ([36b683b](https://github.com/nexow-ai/nexow/commit/36b683bb136b182bcf047ab419582317311ce9c6))
+
+
+### Features
+
+* **codegen:** let probe_url send request headers ([41c0f1e](https://github.com/nexow-ai/nexow/commit/41c0f1ebc8939b70d306e7d4f7bf5a8dc07f1038))
+
+# [0.51.0](https://github.com/nexow-ai/nexow/compare/v0.50.0...v0.51.0) (2026-10-26)
+
+
+### Bug Fixes
+
+* **db:** let signed-in users write their profile again ([cb96421](https://github.com/nexow-ai/nexow/commit/cb9642198e7152b81f46107047083819d2d6022e))
+
 ## [0.50.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.50.0...v0.50.1-dev.1) (2026-10-26)
 
 
