@@ -38,9 +38,8 @@ import { changeMeta, createRepoDraft, isRepoTool } from '../../app/codegen/repoD
 import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
 import {
   CODEGEN_MAX_TOKENS,
-  APP_BUILD_EFFORT,
   DEFAULT_CODEGEN_MODEL,
-  LIGHT_BUILD_EFFORT,
+  buildJobReasoning,
   codegenMinOutputTokens,
   isCodegenModel,
   turnModel
@@ -86,7 +85,8 @@ export interface WidgetBuildPayload {
    *  and a timeout gets a lighter run (retryLighterOrFail). Web turns never set it. */
   app?: boolean
   /** Set by retryLighterOrFail: this re-run follows a turn that ran out of wall clock,
-   *  and thinks at LIGHT_BUILD_EFFORT so it fits where the first one did not. */
+   *  and runs without thinking (LIGHT_BUILD_EFFORT where thinking cannot be switched
+   *  off — see buildJobReasoning) so it fits where the first one did not. */
   lite?: boolean
   /** Files the user @-mentioned (already inlined in `messages`; kept for the record). */
   mentionedFiles?: string[]
@@ -215,8 +215,8 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
  * the timed-out attempt was reused, so a turn that did not fit cost up to 4x and took
  * minutes to reach a terminal error. What does not fit, though, is almost always the
  * REASONING, not the code: a new widget is a few thousand tokens of module after many
- * more of thinking. So the one retry differs where it matters — LIGHT_BUILD_EFFORT —
- * and gets its own clock.
+ * more of thinking. So the one retry differs where it matters — no thinking where the
+ * model allows it, LIGHT_BUILD_EFFORT otherwise (buildJobReasoning) — and gets its own clock.
  *
  * Keyed on the payload's `lite` flag, not on `attempts`: a turn the sweep rescued from a
  * dropped connection (the phone locked) has already spent an attempt without ever having
@@ -738,7 +738,7 @@ async function runBuildJob(
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
   const maxRounds = 6 // chat mode (mirror of the route)
 
-  const thinkingOn = !payload.fast
+  const { thinking: thinkingOn, effort } = buildJobReasoning(payload, model)
 
   // Bill whoever paid for the live turn, not whoever owns the job row — see
   // createBuildJob's `payerId`.
@@ -851,7 +851,7 @@ async function runBuildJob(
       speed,
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
-      effort: payload.lite ? LIGHT_BUILD_EFFORT : payload.deep ? 'high' : payload.app && thinkingOn ? APP_BUILD_EFFORT : undefined,
+      effort,
       serverTools: payload.webSearch ? [WEB_SEARCH_TOOL] : undefined,
       system: WIDGET_CHAT_SYSTEM,
       userContent: '',
