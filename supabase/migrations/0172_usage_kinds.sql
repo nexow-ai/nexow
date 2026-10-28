@@ -12,4 +12,6 @@ alter table public.ai_usage_events
 
 alter table public.ai_usage_events
   add constraint ai_usage_events_kind_check
-  check (kind in ('widget', 'link', 'title', 'bot', 'agent', 'copilot', 'widget-app', 'phone', 'vm'));
+  -- Include 'nexow' (0176) so applying this after that migration does not
+  -- drop a kind that already has rows.
+  check (kind in ('widget', 'link', 'title', 'bot', 'agent', 'copilot', 'widget-app', 'phone', 'vm', 'nexow'));
