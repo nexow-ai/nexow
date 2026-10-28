@@ -46,11 +46,13 @@ const PANEL_OPEN_MS = 280
 /** A Detail drag would otherwise rebuild the mesh (~150ms) on every tick of the slider. */
 const RESOLUTION_SETTLE_MS = 200
 
+const stageEl = ref<HTMLElement | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
 /** Set when WebGL cannot start and the CPU preview is drawing the canvas instead. */
 let stopSoftware: (() => void) | null = null
 let resolutionTimer: ReturnType<typeof setTimeout> | null = null
+let stageObserver: ResizeObserver | null = null
 
 /** Chrome with hardware acceleration off reports no WebGL2 at all (no software
  *  fallback). Probe a throwaway canvas — never the panel's, or a failed probe
@@ -140,6 +142,7 @@ onMounted(async () => {
     // below do the rest.
     pushConfig()
     pushOrientation()
+    watchStage()
     status.value = 'ready'
   }
   catch (error) {
@@ -165,9 +168,36 @@ function mountSoftwareBlob() {
   }
 }
 
+/**
+ * Keep the GL scene the size of the STAGE, not of the canvas.
+ *
+ * The library's own ResizeObserver watches the canvas — but its resize goes through
+ * three's `renderer.setSize`, which writes a fixed pixel width and height onto that
+ * same canvas. From then on the canvas no longer follows its container: drag the
+ * panel narrower and the blob sits off-centre in a clipped canvas; maximize it and
+ * the blob stays postage-stamp sized in one corner. kwami-app hits the same thing
+ * and observes the canvas's parent instead (App.vue); so does this.
+ */
+function watchStage() {
+  const stage = stageEl.value
+  if (!stage || typeof ResizeObserver === 'undefined') return
+  stageObserver?.disconnect()
+  stageObserver = new ResizeObserver(() => {
+    const a = avatar.value
+    const { clientWidth: width, clientHeight: height } = stage
+    if (!a || width <= 0 || height <= 0) return
+    a.getScene().resize(width, height)
+    // The blob's screen-space anchor is computed from the canvas size.
+    a.getBlob()?.position.refresh()
+  })
+  stageObserver.observe(stage)
+}
+
 onBeforeUnmount(() => {
   // Drops the rAF loop, the GL context, the geometry, every skin material and the
-  // ResizeObserver (Avatar.dispose → BlobXyz.dispose → stopAnimation).
+  // library's ResizeObserver (Avatar.dispose → BlobXyz.dispose → stopAnimation).
+  stageObserver?.disconnect()
+  stageObserver = null
   if (resolutionTimer) clearTimeout(resolutionTimer)
   stopSoftware?.()
   stopSoftware = null
@@ -247,12 +277,11 @@ const linked = reactive<Record<VectorField, boolean>>({
   orientation: false
 })
 
-function scalarKnob(field: ScalarField, label: string, unit?: string): Knob {
+function scalarKnob(field: ScalarField, label: string): Knob {
   return {
     id: field,
     label,
     limit: BLOB_LIMITS[field],
-    unit,
     get: () => blobConfig.value[field],
     set: (v: number) => patchBlob({ [field]: v })
   }
@@ -415,6 +444,7 @@ function presetSwatch(preset: AvatarBlobPreset): string {
          color modes (it is a 3D viewport, like kwami-app's scene) — the `dark` class
          scopes Nuxt UI's tokens so the buttons and text on it match. -->
     <div
+      ref="stageEl"
       class="dark relative shrink-0 overflow-hidden border-b border-default"
       :style="{ height: 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
     >
