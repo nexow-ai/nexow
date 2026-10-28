@@ -822,8 +822,9 @@ describe.runIf(LIVE)('live: pancakeswap (keyless token chart via proxy transport
       `PancakeSwap now sends ACAO ${fresh.acao} on a cache MISS (cached-hit ACAO was ${acao}) — the proxy hop could be dropped`
     ).toBe(false)
     const candles = mapPancakeswapBuckets(json as PancakeswapBucket[])
-    // The 1W period buckets hourly, so the newest bucket is within a couple of hours.
-    expectRealCandles(candles, { min: 20, freshWithinSec: 3 * 3600 })
+    // The 1W period buckets hourly. The explorer's cache has been seen ~3.4h
+    // behind wall clock on a quiet CAKE chart, so allow a 4h window.
+    expectRealCandles(candles, { min: 20, freshWithinSec: 4 * 3600 })
   })
 })
 
