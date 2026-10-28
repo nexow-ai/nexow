@@ -33,8 +33,10 @@ const shellRevision = gitRef ? `${pkg.version}-${gitRef}` : pkg.version
 
 /** One built-in example's lazily-read content file (`starter/<folder>/<slug>/<file>?raw`)
  *  — see app/onboarding/starterPackFiles.ts. Group 1 is the slug. Used to give each
- *  example its own chunk and to keep those chunks out of prefetch and the precache. */
+ *  example its own chunk (manualChunks below). */
 const STARTER_CONTENT_RE = /(?:^|\/)starter\/(?:widgets|templates)\/([a-z0-9-]+)\/[^/?]+\?raw$/
+/** The chunk files those examples are emitted as (see chunkFileNames below). */
+const STARTER_CHUNK_FILE_RE = /(?:^|\/)starter\/starter-[a-z0-9-]+\.[^/]+\.js$/
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -565,10 +567,14 @@ export default defineNuxtConfig({
     // <link rel="prefetch"> (13 MB of banners and icons) racing the boot on a first
     // visit. The path -> URL map stays; only the hint goes.
     // The built-in examples' content chunks get the same treatment: they are fetched
-    // only when someone seeds that category, never speculatively.
+    // only when someone seeds that category, never speculatively. Matched by OUTPUT
+    // file, because manualChunks names them — the manifest keys them as
+    // `_starter-<slug>.<hash>.js`, not by any source path. Today they sit two dynamic
+    // imports deep, past the one level the renderer prefetches; this keeps 9 MB from
+    // turning into prefetch hints the day something imports the loader statically.
     'build:manifest': (manifest) => {
-      for (const [key, item] of Object.entries(manifest)) {
-        if (item.resourceType === 'image' || STARTER_CONTENT_RE.test(key)) item.prefetch = false
+      for (const item of Object.values(manifest)) {
+        if (item.resourceType === 'image' || STARTER_CHUNK_FILE_RE.test(item.file)) item.prefetch = false
       }
     }
   },
