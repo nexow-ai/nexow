@@ -236,6 +236,7 @@
         "testFail": "Falló la comprobación de la clave",
         "stored": "Hay una clave guardada en este navegador.",
         "privacyNote": "Tu clave se guarda solo en este navegador (IndexedDB) y se envía directamente a Anthropic. Nunca llega a nuestros servidores.",
+        "privacyNoteCloud": "Tu clave se guarda cifrada en el baúl de tu cuenta para que tus otros dispositivos puedan usarla. Los builds la envían desde este navegador directamente a Anthropic — tus prompts nunca pasan por nuestros servidores.",
         "getKey": "Conseguir una clave de API de Anthropic"
       },
       "backup": {

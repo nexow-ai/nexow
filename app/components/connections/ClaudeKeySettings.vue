@@ -9,10 +9,17 @@
 // venue's generic add-connection form is replaced by this.
 
 import { CODEGEN_MODELS } from '~/codegen/config'
+import { storageModeRef } from '~/sync/mode'
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, validateKey } = useApiKey()
+// Where the key is sealed depends on the storage mode: this browser only (privacy
+// mode) or the account vault (cloud) — the note has to say which.
+const storage = storageModeRef()
+const privacyNoteKey = computed(() =>
+  storage.value === 'local' ? 'settings.general.ai.privacyNote' : 'settings.general.ai.privacyNoteCloud'
+)
 
 // --- model ---
 const modelItems = CODEGEN_MODELS.map(m => ({ label: m.label, value: m.id }))
@@ -218,7 +225,7 @@ async function test() {
         <UIcon name="i-lucide-key-round" class="size-3.5" /> {{ t('settings.general.ai.stored') }}
       </p>
 
-      <p class="text-[11px] text-dimmed">{{ t('settings.general.ai.privacyNote') }}</p>
+      <p class="text-[11px] text-dimmed">{{ t(privacyNoteKey) }}</p>
       <a
         href="https://console.anthropic.com/settings/keys"
         target="_blank"

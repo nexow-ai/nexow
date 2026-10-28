@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ClaudeKeySettings from '~/components/connections/ClaudeKeySettings.vue'
+import { setStorageMode } from '~/sync/mode'
 
 // Drive the AI-key composable from the test so no IndexedDB / network is touched.
 const mode = ref<'platform' | 'private'>('private')
@@ -111,5 +112,24 @@ describe('ClaudeKeySettings (Connections → AI → Claude)', () => {
     expect(modelSelect).toBeTruthy()
     modelSelect.vm.$emit('update:modelValue', 'claude-sonnet-4-6')
     expect(setModel).toHaveBeenCalledWith('claude-sonnet-4-6')
+  })
+
+  // The note under the key field states where the key is sealed. In cloud mode that
+  // is the account vault, not this browser — saying "never reaches our servers"
+  // there was simply untrue.
+  it('says where the key lives for the storage mode the account is in', async () => {
+    try {
+      setStorageMode('local')
+      const local = await mountSuspended(ClaudeKeySettings)
+      expect(local.text()).toContain('stored only in this browser')
+      expect(local.text()).not.toContain('account vault')
+
+      setStorageMode('cloud')
+      const cloud = await mountSuspended(ClaudeKeySettings)
+      expect(cloud.text()).toContain('account vault')
+      expect(cloud.text()).not.toContain('never reaches our servers')
+    } finally {
+      setStorageMode('local')
+    }
   })
 })

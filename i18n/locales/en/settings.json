@@ -236,6 +236,7 @@
         "testFail": "Key check failed",
         "stored": "A key is saved in this browser.",
         "privacyNote": "Your key is stored only in this browser (IndexedDB) and is sent directly to Anthropic. It never reaches our servers.",
+        "privacyNoteCloud": "Your key is encrypted in your account vault so your other devices can use it. Builds send it from this browser straight to Anthropic — your prompts never pass through our servers.",
         "getKey": "Get an Anthropic API key"
       },
       "backup": {
