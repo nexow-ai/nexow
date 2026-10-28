@@ -19,6 +19,8 @@ import { readEventEnv } from '../runtimeEnv'
 import { appRpc, appTable, forgetDeployment, type DeploymentRow } from './deployments'
 import { totalTokens, type TokenUsage } from '~/codegen/usage'
 import { WaRefusal } from './waAuth'
+import { AI_CHAT_ENDPOINTS, isAiChatProvider, isProviderModelId, type AiChatProvider } from '../aiProviderChat'
+import { listConnections, openUserConnection } from '../copilotUserData'
 
 /** Output cap for one `ctx.ai.chat` call (the deployed-agent run cap). */
 export const WA_CHAT_MAX_TOKENS = 4096
@@ -61,6 +63,68 @@ export function resolveWidgetAppModel(manifest: AppManifest, requested: unknown)
     throw new WaRefusal(200, `model "${requested}" is not in app.json permissions.ai.models`, 'forbidden')
   }
   return requested
+}
+
+/**
+ * `ctx.ai.chat({ provider })` — which of the deployer's OWN model keys the call
+ * spends, or null for the platform Claude path. The provider must be one the app
+ * declared in `permissions.ai.providers` — the same declare-before-use rule as
+ * `permissions.connections`, so a key the app never named stays out of reach.
+ */
+export function resolveWidgetAppProvider(manifest: AppManifest, requested: unknown): AiChatProvider | null {
+  if (requested === undefined || requested === null || requested === '') return null
+  if (!isAiChatProvider(requested)) {
+    throw new WaRefusal(200, `provider "${String(requested)}" is not an AI provider (use ${Object.keys(AI_CHAT_ENDPOINTS).join(', ')})`, 'badRequest')
+  }
+  const ai = manifest.permissions?.ai
+  const declared = ai && Array.isArray(ai.providers) ? ai.providers : []
+  if (!declared.includes(requested)) {
+    throw new WaRefusal(200, `provider "${requested}" is not in app.json permissions.ai.providers`, 'forbidden')
+  }
+  return requested
+}
+
+/** A provider call names its model outright — model ids are the provider's own
+ *  and change too often for a platform default to stay true. */
+export function resolveProviderModel(provider: AiChatProvider, requested: unknown): string {
+  if (!isProviderModelId(requested)) {
+    throw new WaRefusal(200, `ctx.ai.chat({ provider: '${provider}' }) needs a model id from ${AI_CHAT_ENDPOINTS[provider].label}`, 'badRequest')
+  }
+  return requested
+}
+
+/**
+ * The deployer's key for an AI-tab provider, read from the account vault the way
+ * the server-side copilot opens a connection. A deployer may hold several keys for
+ * one provider; the one the Connections panel treats as default is used. Privacy-mode accounts keep keys in the browser only, so there
+ * is nothing a backend could spend — that refusal names the fix.
+ */
+function connectedAtOf(conn: object): number {
+  const at = (conn as { connectedAt?: unknown }).connectedAt
+  return typeof at === 'number' ? at : Number.MAX_SAFE_INTEGER
+}
+
+export async function openDeployerAiKey(
+  supabase: SupabaseClient<Database>,
+  deployerId: string,
+  provider: AiChatProvider
+): Promise<string> {
+  const label = AI_CHAT_ENDPOINTS[provider].label
+  // Oldest first — the order useConnections.connectionsForVenue uses for "default".
+  const conn = (await listConnections(supabase, deployerId))
+    .filter((c) => c.venueId === provider)
+    .sort((a, b) => connectedAtOf(a) - connectedAtOf(b))[0]
+  if (!conn) {
+    throw new WaRefusal(200, `the deployer has no ${label} key — add one in Connections → AI`, 'unavailable')
+  }
+  try {
+    const opened = await openUserConnection(supabase, deployerId, conn)
+    const apiKey = opened.credentials.apiKey?.trim()
+    if (!apiKey) throw new Error(`the ${label} connection "${conn.label}" holds no API key`)
+    return apiKey
+  } catch (err) {
+    throw new WaRefusal(200, err instanceof Error ? err.message : String(err), 'unavailable')
+  }
 }
 
 /** The rounds an agent loop may run: the request's ask, capped by the manifest,
