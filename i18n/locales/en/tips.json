@@ -622,7 +622,7 @@
         "toolbar": "Same for the toolbar: right-click it to restore any action you hid."
       },
       "codegenPrivateKey": {
-        "setting": "In Settings → General, pick Private — your API key. Builds then run in this browser and the key never leaves it."
+        "setting": "In Connectors → AI → Claude, pick Private — your API key. Builds then run in this browser and the key never leaves it."
       }
     }
   }

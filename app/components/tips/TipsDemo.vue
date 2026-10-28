@@ -10,6 +10,7 @@
 import { TIP_CATALOG } from '~/tips/catalog'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
+import { isConnectionsTab } from '~/connections/connectionCatalog'
 
 const { t } = useI18n({ useScope: 'global' })
 const demo = useTipDemo()
@@ -18,6 +19,7 @@ const { answers, active: onboardingActive } = useOnboarding()
 const stage = useOnboardingStage()
 const { libraryTab, openLibraryTab } = useWidgetLibrary()
 const { settingsTab } = useSettings()
+const { connectionsTab } = useConnectionsPanel()
 
 const accent = computed(() => answers.value.color)
 const displayName = computed(() => answers.value.name || t('account.onboarding.terminal.friend'))
@@ -35,7 +37,11 @@ const stop = computed(() => {
 // here — the FIRST value seen, so a two-step demo on one panel restores the
 // user's tab, not the demo's own previous one.
 
-let tabRestore: { library?: typeof libraryTab.value, settings?: typeof settingsTab.value } = {}
+let tabRestore: {
+  library?: typeof libraryTab.value
+  settings?: typeof settingsTab.value
+  connectors?: typeof connectionsTab.value
+} = {}
 
 function showTab(panel: string | undefined, tab: string | undefined) {
   if (!tab) return
@@ -49,11 +55,16 @@ function showTab(panel: string | undefined, tab: string | undefined) {
     if (!('settings' in tabRestore)) tabRestore.settings = settingsTab.value
     settingsTab.value = tab
   }
+  else if (panel === 'connectors' && isConnectionsTab(tab)) {
+    if (!('connectors' in tabRestore)) tabRestore.connectors = connectionsTab.value
+    connectionsTab.value = tab
+  }
 }
 
 function restoreTabs() {
   if (tabRestore.library) libraryTab.value = tabRestore.library
   if (tabRestore.settings) settingsTab.value = tabRestore.settings
+  if (tabRestore.connectors) connectionsTab.value = tabRestore.connectors
   tabRestore = {}
 }
 

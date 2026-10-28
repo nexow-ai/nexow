@@ -622,7 +622,7 @@
         "toolbar": "Lo mismo con la barra de herramientas: clic derecho para recuperar cualquier acción que ocultaste."
       },
       "codegenPrivateKey": {
-        "setting": "En Ajustes → General, elige Privado — tu clave de API. Los builds se ejecutan en este navegador y la clave nunca sale de él."
+        "setting": "En Conectores → IA → Claude, elige Privado — tu clave de API. Los builds se ejecutan en este navegador y la clave nunca sale de él."
       }
     }
   }

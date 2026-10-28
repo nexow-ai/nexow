@@ -1421,7 +1421,7 @@
         "privateLimit": "Private mode keeps prompts away from us — it does not hide them from Anthropic, who still receives and processes every request.",
         "platformLimit": "Platform mode means your prompt text passes through our server on its way to Anthropic. Switch to private mode with your own key if that matters to you.",
         "pinNudge": "Whichever you pick, the key is only as safe as the browser holding it — turn on App Lock to seal it behind a PIN.",
-        "manage": "Change the AI in General",
+        "manage": "Change the AI in Connectors",
         "manageStorage": "Change storage (Privacy mode)"
       },
       "alerts": {

@@ -211,6 +211,8 @@
       },
       "ai": {
         "title": "AI provider",
+        "moved": "Your Anthropic API key, the AI provider mode and the model now live in Connectors → AI → Claude.",
+        "openConnector": "Open Claude",
         "modePrivate": "Private — your API key",
         "modePrivateHint": "Runs in your browser. Your key goes straight to Anthropic and never touches our servers.",
         "modePlatform": "Platform keys",
