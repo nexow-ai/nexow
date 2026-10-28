@@ -10,6 +10,7 @@
 
 import { CODEGEN_MODELS } from '~/codegen/config'
 import { storageModeRef } from '~/sync/mode'
+import { BUILDER_PROVIDERS, BUILDER_PROVIDER_IDS, type BuilderProviderId } from '~/codegen/builderProviders'
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -17,6 +18,33 @@ const { mode, model, apiKey, hasKey, setMode, setModel, setKey, clearKey, valida
 // Where the key is sealed depends on the storage mode: this browser only (privacy
 // mode) or the account vault (cloud) — the note has to say which.
 const storage = storageModeRef()
+// --- build with: Claude, or another provider's model on its own key (private mode) ---
+const { builderProvider, providerModel, privateReady, setBuilderProvider, setProviderModel, whenProviderReady } = useBuilderProvider()
+const { openVenueConnector } = useVenueConnectorLink()
+onMounted(() => { void whenProviderReady() })
+const builderSpec = computed(() => (builderProvider.value === 'anthropic' ? null : BUILDER_PROVIDERS[builderProvider.value]))
+const onClaude = computed(() => !builderSpec.value)
+const builderItems = computed(() =>
+  BUILDER_PROVIDER_IDS.map((id) => ({
+    value: id,
+    label: id === 'anthropic' ? t('settings.general.ai.builderClaude') : BUILDER_PROVIDERS[id].label
+  }))
+)
+const selectedBuilder = computed({
+  get: () => builderProvider.value,
+  set: (id: BuilderProviderId) => {
+    setBuilderProvider(id)
+    void whenProviderReady()
+  }
+})
+// The model field commits on blur/enter so a half-typed id never becomes the model.
+const modelDraft = ref('')
+watch(providerModel, (m) => { modelDraft.value = m ?? '' }, { immediate: true })
+function commitProviderModel() {
+  if (builderSpec.value) setProviderModel(builderProvider.value, modelDraft.value)
+  modelDraft.value = providerModel.value ?? ''
+}
+
 const privacyNoteKey = computed(() =>
   storage.value === 'local' ? 'settings.general.ai.privacyNote' : 'settings.general.ai.privacyNoteCloud'
 )
@@ -149,8 +177,56 @@ async function test() {
       </button>
     </div>
 
-    <!-- Model (both modes) -->
-    <div class="flex flex-col gap-1">
+    <!-- Build with (private mode): Claude, or DeepSeek / Grok / OpenRouter on their own key -->
+    <div v-if="mode === 'private'" class="flex flex-col gap-1">
+      <label class="px-0.5 text-[11px] font-medium text-muted" for="builder-provider">
+        {{ t('settings.general.ai.builderTitle') }}
+      </label>
+      <USelect id="builder-provider" v-model="selectedBuilder" :items="builderItems" size="xs" class="w-full" />
+      <p class="px-0.5 text-[11px] text-dimmed">{{ t('settings.general.ai.builderHint') }}</p>
+
+      <template v-if="builderSpec">
+        <label class="mt-1 px-0.5 text-[11px] font-medium text-muted" for="builder-model">
+          {{ t('settings.general.ai.builderModel') }}
+        </label>
+        <UInput
+          id="builder-model"
+          v-model="modelDraft"
+          list="builder-model-suggestions"
+          autocomplete="off"
+          size="xs"
+          class="w-full font-mono"
+          @blur="commitProviderModel"
+          @keydown.enter.prevent="commitProviderModel"
+        />
+        <datalist id="builder-model-suggestions">
+          <option v-for="m in builderSpec.models" :key="m" :value="m" />
+        </datalist>
+        <p class="px-0.5 text-[11px] text-dimmed">{{ t('settings.general.ai.builderModelHint', { name: builderSpec.label }) }}</p>
+
+        <div
+          v-if="!privateReady"
+          class="mt-1 flex items-start justify-between gap-2 rounded-md border border-warning/30 bg-warning/10 px-2 py-1.5"
+        >
+          <span class="text-[11px] leading-4 text-toned">{{ t('settings.general.ai.builderNeedsKey', { name: builderSpec.label }) }}</span>
+          <UButton
+            size="3xs"
+            color="warning"
+            variant="soft"
+            class="shrink-0"
+            :label="t('settings.general.ai.builderAddKey', { name: builderSpec.label })"
+            @click="openVenueConnector(builderSpec.venueId)"
+          />
+        </div>
+        <p class="flex items-start gap-1 px-0.5 text-[11px] text-dimmed">
+          <UIcon name="i-lucide-info" class="mt-0.5 size-3 shrink-0" />
+          <span>{{ t('settings.general.ai.builderCaveat') }}</span>
+        </p>
+      </template>
+    </div>
+
+    <!-- Claude model: platform mode, and private mode when building with Claude -->
+    <div v-if="mode === 'platform' || onClaude" class="flex flex-col gap-1">
       <label class="px-0.5 text-[11px] font-medium text-muted" for="anthropic-model">
         {{ t('settings.general.ai.modelLabel') }}
       </label>
@@ -158,8 +234,8 @@ async function test() {
       <p class="px-0.5 text-[11px] text-dimmed">{{ modelHint }}</p>
     </div>
 
-    <!-- API key (private mode only) -->
-    <div v-if="mode === 'private'" class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
+    <!-- Anthropic API key (private mode, building with Claude) -->
+    <div v-if="mode === 'private' && onClaude" class="flex flex-col gap-1.5 rounded-lg border border-default p-2">
       <label class="text-[11px] font-medium text-muted" for="anthropic-key">
         {{ t('settings.general.ai.keyLabel') }}
       </label>

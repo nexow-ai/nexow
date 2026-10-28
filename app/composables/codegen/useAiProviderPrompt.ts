@@ -9,6 +9,7 @@
 
 import { ref, watch } from 'vue'
 import { useApiKey, type AiMode } from '~/composables/codegen/useApiKey'
+import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
 import { isCloudMode } from '~/sync/mode'
 
 const RESOLVED_KEY = 'nexow-ai-provider-resolved'
@@ -47,8 +48,12 @@ export async function ensurePlatformAiWhenSignedIn(): Promise<boolean> {
   // before deciding the default so an existing BYOK key is honoured.
   if (isCloudMode() && !hasKey.value) reloadFromStorage()
   await whenHydrated()
+  // Private mode may run on another builder provider's key (Connections → AI), not
+  // only on an Anthropic key — either keeps the user in private mode.
+  const builder = useBuilderProvider()
+  await builder.whenProviderReady()
 
-  if (mode.value === 'private' && !hasKey.value) {
+  if (mode.value === 'private' && !builder.privateReady.value) {
     setMode('platform')
     return true
   }

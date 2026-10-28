@@ -237,7 +237,15 @@
         "stored": "Hay una clave guardada en este navegador.",
         "privacyNote": "Tu clave se guarda solo en este navegador (IndexedDB) y se envía directamente a Anthropic. Nunca llega a nuestros servidores.",
         "privacyNoteCloud": "Tu clave se guarda cifrada en el baúl de tu cuenta para que tus otros dispositivos puedan usarla. Los builds la envían desde este navegador directamente a Anthropic — tus prompts nunca pasan por nuestros servidores.",
-        "getKey": "Conseguir una clave de API de Anthropic"
+        "getKey": "Conseguir una clave de API de Anthropic",
+        "builderTitle": "Construir con",
+        "builderHint": "El modelo con el que se ejecutan los builds, cables y el Copilot en modo privado. Nexow está afinado para Claude; los demás usan su API compatible con Anthropic con tu propia clave de Conectores → IA.",
+        "builderClaude": "Claude — tu clave de Anthropic",
+        "builderModel": "Modelo",
+        "builderModelHint": "Cualquier id de modelo que sirva {name}: las sugerencias son un punto de partida.",
+        "builderNeedsKey": "Aún no hay clave de {name}: los builds siguen bloqueados hasta que añadas una.",
+        "builderAddKey": "Añadir una clave de {name}",
+        "builderCaveat": "Sin Claude, los builds no usan razonamiento extendido, búsqueda web ni caché de prompts, y la calidad de los widgets depende del modelo que elijas."
       },
       "backup": {
         "title": "Copia de seguridad y restauración",
