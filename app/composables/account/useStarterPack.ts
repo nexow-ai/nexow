@@ -1,23 +1,25 @@
-// SEEDING THE EXAMPLES — putting the ten built-in widgets on a new account's canvas.
+// SEEDING THE EXAMPLES — putting the built-in widgets the user ASKED FOR on their canvas.
 //
 // A new account used to open on nothing: two empty workspaces and one prefilled
 // composer box. Whether the thing in front of you is any good was a question you had to
 // answer by building something yourself, before you had seen a single widget work.
 //
-// So a fresh account is given an "Examples" workspace — ten finished widgets, each one
-// carrying the real conversation that built it and its real commit history. Open one,
-// read the chat that argued it into shape, edit it, fork it. That is the tour that
-// actually teaches the product.
+// So the onboarding asks one question — what are you into? — as a grid of categories
+// (app/onboarding/templateCategories.ts), and this turns the picks into an "Examples"
+// workspace: one screen per category, each filled with that category's finished
+// widgets, every one carrying the real conversation that built it and its real commit
+// history. Open one, read the chat that argued it into shape, edit it, fork it. That is
+// the tour that actually teaches the product.
 //
 // THREE THINGS THIS DELIBERATELY DOES NOT DO:
 //
-//   It does not take the canvas. The active workspace stays the user's own, so the
-//   onboarding send-off still lands its prefilled box on an empty screen. The examples
-//   are one click away in the rail, not in the way.
+//   It does not touch an account that has already been used — unless asked. The
+//   automatic path is gated on `isDefaultLayout()` and on once-per-account:
+//   a pile of boxes arriving on a canvas somebody has been working on is vandalism,
+//   not a welcome. Settings → General (and the picker it opens) passes `force`.
 //
-//   It does not touch an account that has already been used. `isDefaultLayout()` is the
-//   gate: ten boxes arriving on a canvas somebody has been working on is vandalism, not
-//   a welcome.
+//   It does not download what nobody picked. Each example is its own lazy chunk
+//   (starterPackFiles.ts), so ticking "Games" fetches the games and nothing else.
 //
 //   It does not invent a provenance. Every seeded widget is stamped as the marketplace
 //   install it actually is — the official account's published asset, that version, that
@@ -28,6 +30,7 @@ import { createWidgetRecord, newId, setWidgetChat, type WidgetMeta } from '~/wid
 import { copiedLineage } from '~/widgets/lineage'
 import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
 import { starterInstall, starterOrigin, type StarterScreen } from '~/onboarding/starterPack'
+import { categoryGrid, categoryManifest, DEFAULT_CATEGORY_IDS, normalizeCategoryIds } from '~/onboarding/templateCategories'
 import { uniqueName } from '~/marketplace/install'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import type { Database } from '~/types/database.types'
@@ -59,11 +62,12 @@ export function useStarterPack() {
   async function resolveRows() {
     try {
       const supabase = useSupabaseClient<Database>()
+      // Every enabled row, not only `starter`: the categories draw on the template
+      // library too, and those are registered with starter = false.
       const { data } = await supabase
         .from('widget_templates')
         .select('slug, asset_id, root_id, version')
         .eq('enabled', true)
-        .eq('starter', true)
       if (!data?.length) return undefined
       return new Map(data.map((row) => [row.slug, row]))
     } catch {
@@ -107,44 +111,59 @@ export function useStarterPack() {
   }
 
   /**
-   * Add the Examples workspace. Returns its id, or null when there was nothing to add.
+   * Add the Examples workspace for the picked categories — one screen each. Returns its
+   * id, or null when there was nothing to add.
    *
-   * `force` is the manual path (Settings → General): an existing user asking for the
-   * examples gets them regardless of the once-per-account flag and regardless of what
-   * their canvas looks like, because they asked.
+   * `categories` defaults to DEFAULT_CATEGORY_IDS: what someone who skipped the
+   * question gets. `force` is the manual path (Settings → General): an existing user
+   * asking for examples gets them regardless of the once-per-account flag and
+   * regardless of what their canvas looks like, because they asked. `onProgress`
+   * reports each finished screen, so the onboarding can tick them off as they land.
    */
-  async function seedStarterPack(opts?: { force?: boolean }): Promise<string | null> {
+  async function seedStarterPack(opts?: {
+    force?: boolean
+    categories?: readonly string[]
+    onProgress?: (done: number, total: number) => void
+  }): Promise<string | null> {
     if (seeding.value) return null
     if (!opts?.force && (seeded.value || !isDefaultLayout(dashboards.workspaces.value))) return null
 
+    const picks = normalizeCategoryIds(opts?.categories ?? DEFAULT_CATEGORY_IDS)
+    if (!picks.length) return null
+
     seeding.value = true
     try {
-      const [{ starterScreens, starterWorkspaceIcon }, rows] = await Promise.all([
+      const manifest = categoryManifest(picks)
+      const [{ loadStarterScreens }, rows] = await Promise.all([
         import('~/onboarding/starterPackFiles'),
         resolveRows()
       ])
-      const screens = starterScreens(rows)
+      const screens = await loadStarterScreens(manifest, rows)
       if (!screens.length) return null
 
       const at = Date.now()
       const boards: Dashboard[] = []
       for (const screen of screens) {
+        // Re-tile to the examples that actually loaded: the manifest laid out the
+        // whole category, and one missing folder would otherwise leave a hole.
+        const grid = categoryGrid(screen.widgets.length)
         const widgets: Widget[] = []
-        for (const widget of screen.widgets) widgets.push(await materialize(widget, at))
-        if (!widgets.length) continue
+        for (const [i, widget] of screen.widgets.entries()) {
+          widgets.push(await materialize({ ...widget, placement: { slug: widget.slug, ...grid[i]! } }, at))
+        }
         boards.push({
           id: newId(),
-          name: t(`account.starterPack.screens.${screen.key}`),
+          name: t(`account.templateCategories.${screen.key}.name`),
           widgets,
-          // The pack is laid out by hand in starter/manifest.json, so tell the canvas
-          // not to re-tile it the first time something is added to the screen.
+          // Laid out deliberately (categoryGrid), so tell the canvas not to re-tile
+          // it the first time something is added to the screen.
           handArranged: true
         })
+        opts?.onProgress?.(boards.length, screens.length)
       }
-      if (!boards.length) return null
 
       // One undo step for the whole pack: a user who doesn't want it presses Ctrl+Z
-      // once, not ten times.
+      // once, not once per widget.
       dashboards.snapshot()
       const workspace: Workspace = {
         id: newId(),
@@ -154,7 +173,7 @@ export function useStarterPack() {
         ),
         dashboards: boards,
         activeDashboardId: boards[0]!.id,
-        ...(starterWorkspaceIcon() ? { icon: starterWorkspaceIcon()! } : {})
+        ...(manifest.workspace?.icon ? { icon: manifest.workspace.icon } : {})
       }
       dashboards.workspaces.value.push(workspace)
       seeded.value = true

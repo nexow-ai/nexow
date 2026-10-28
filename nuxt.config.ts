@@ -31,6 +31,11 @@ const gitRef = (() => {
 })()
 const shellRevision = gitRef ? `${pkg.version}-${gitRef}` : pkg.version
 
+/** One built-in example's lazily-read content file (`starter/<folder>/<slug>/<file>?raw`)
+ *  — see app/onboarding/starterPackFiles.ts. Group 1 is the slug. Used to give each
+ *  example its own chunk and to keep those chunks out of prefetch and the precache. */
+const STARTER_CONTENT_RE = /(?:^|\/)starter\/(?:widgets|templates)\/([a-z0-9-]+)\/[^/?]+\?raw$/
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: [
@@ -559,9 +564,11 @@ export default defineNuxtConfig({
     // vue-bundle-renderer prefetches a chunk's assets, so every shell shipped 198
     // <link rel="prefetch"> (13 MB of banners and icons) racing the boot on a first
     // visit. The path -> URL map stays; only the hint goes.
+    // The built-in examples' content chunks get the same treatment: they are fetched
+    // only when someone seeds that category, never speculatively.
     'build:manifest': (manifest) => {
-      for (const item of Object.values(manifest)) {
-        if (item.resourceType === 'image') item.prefetch = false
+      for (const [key, item] of Object.entries(manifest)) {
+        if (item.resourceType === 'image' || STARTER_CONTENT_RE.test(key)) item.prefetch = false
       }
     }
   },
@@ -753,7 +760,11 @@ export default defineNuxtConfig({
       // CCXT connection should ever pay for it — precaching would push it to every
       // install instead. It is fetched on demand and served network-first like any
       // uncached asset. `manualChunks` above is what makes this name stable.
-      globIgnores: ['**/ccxt*.js'],
+      // The built-in examples are the same story at a different scale: ~9 MB across
+      // ~120 per-example chunks, of which a new account installs only the categories
+      // it picked during onboarding. Precaching would download all of them on every
+      // install. (chunkFileNames above puts them under _nuxt/starter/.)
+      globIgnores: ['**/ccxt*.js', '**/_nuxt/starter/**'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy
@@ -840,10 +851,20 @@ export default defineNuxtConfig({
               || id.includes('__vite-browser-external')
             ) return 'chunk-helpers'
             if (id.includes('node_modules/ccxt/')) return 'ccxt'
+            // The built-in examples (app/onboarding/starterPackFiles.ts): every file of
+            // one example's folder — template, chat, every version — in ONE chunk, so
+            // seeding a widget is one request. Only the lazy `?raw` content reads match;
+            // the picker's eager title/cover imports must stay where they are.
+            const example = STARTER_CONTENT_RE.exec(id)
+            if (example) return `starter-${example[1]}`
             return undefined
           },
-          chunkFileNames: (chunk: { name?: string }) =>
-            chunk.name === 'ccxt' ? '_nuxt/ccxt.[hash].js' : '_nuxt/[hash].js'
+          chunkFileNames: (chunk: { name?: string }) => {
+            if (chunk.name === 'ccxt') return '_nuxt/ccxt.[hash].js'
+            // Named so the service worker can leave them out of the precache below.
+            if (chunk.name?.startsWith('starter-')) return '_nuxt/starter/[name].[hash].js'
+            return '_nuxt/[hash].js'
+          }
         }
       }
     },

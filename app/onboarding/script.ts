@@ -1,20 +1,21 @@
 // The onboarding script: what the robot asks, and where it walks the user next.
 //
 // Two acts, one continuous flow (see OnboardingTour.vue):
-//   1. TERMINAL — a CRT prompt where the robot asks four questions. Every answer
-//      is applied to real app state the moment it lands (useOnboardingApply), so
-//      the app visibly repaints while the conversation is still going.
-//   2. TOUR — the robot leaves the terminal, docks to a corner and walks the user
-//      through the chrome, opening and closing the real panels as it goes.
+//   1. SETUP — a few clicks, no typing required: a colour and a language (each applied
+//      to real app state the moment it is tapped, so the app repaints under the
+//      dialog — useOnboardingApply), then a big grid of example categories. The picks
+//      become an Examples workspace, one screen per category (useStarterPack).
+//   2. TOUR — the robot docks beside the real chrome and walks the user through it,
+//      opening and closing the real panels as it goes.
 //
 // Copy lives in i18n (`account.onboarding.*`); identity, anchors and the panels a
 // stop drives live here so the script stays one readable thing.
 
-/** What the robot collected. Persisted so a replayed tour can greet by name.
- *  The interview asks only what changes the experience — name, colour, language;
- *  `countryCode`, `spoken` and `picks` are no longer collected but stay in the
- *  shape so answers saved by earlier versions keep loading (the finale still
- *  shows them when present). */
+/** What the setup collected. Persisted so a replayed tour can greet by name.
+ *  The setup asks only what changes the experience — name, colour, language, and
+ *  which example categories to install; `countryCode`, `spoken` and `picks` are no
+ *  longer collected but stay in the shape so answers saved by earlier versions keep
+ *  loading (the finale still shows them when present). */
 export interface OnboardingAnswers {
   name: string
   /** Favorite color as a hex string — becomes the theme accent + profile accent. */
@@ -28,10 +29,14 @@ export interface OnboardingAnswers {
   /** Tour-stop picks. Legacy — the tour no longer asks; steers the starter
    *  widget when an old record has them (see starterPrompt). */
   picks: Record<string, string>
+  /** The example categories picked at setup (templateCategories ids). Optional:
+   *  records saved before the picker existed don't have it. Steers the first-widget
+   *  idea the send-off offers. */
+  categories?: string[]
 }
 
 export function emptyAnswers(): OnboardingAnswers {
-  return { name: '', color: null, countryCode: null, locale: null, spoken: [], picks: {} }
+  return { name: '', color: null, countryCode: null, locale: null, spoken: [], picks: {}, categories: [] }
 }
 
 export function isOnboardingAnswers(v: unknown): v is OnboardingAnswers {
@@ -46,6 +51,7 @@ export function isOnboardingAnswers(v: unknown): v is OnboardingAnswers {
     // `picks` was added after the first release — tolerate records saved without it
     // rather than throwing the whole (still perfectly good) answer set away.
     && (o.picks === undefined || (typeof o.picks === 'object' && o.picks !== null && !Array.isArray(o.picks)))
+    && (o.categories === undefined || (Array.isArray(o.categories) && o.categories.every(c => typeof c === 'string')))
   )
 }
 
@@ -68,7 +74,7 @@ export function starterSeed(picks: Record<string, string> | undefined): StarterS
   }
 }
 
-// ---- act 1: the color swatches -------------------------------------------
+// ---- act 1: the colour swatches ------------------------------------------
 
 /** Offered as chips on the color question. Any hex the user types wins over these;
  *  the labels come from i18n (`account.onboarding.colors.<id>`). */
@@ -148,9 +154,17 @@ export function panelAnchor(id: PanelKey): string {
 
 export const TOUR_STOPS: readonly TourStop[] = [
   {
+    // Points at a real example when the setup installed some (the canvas otherwise):
+    // "this is a widget" lands better next to one than over an empty screen.
     id: 'canvas',
-    anchor: '[data-tour="canvas"]',
+    anchor: ['[data-widget-id] .widget-hdr', '[data-widget-id]', '[data-tour="canvas"]'],
     icon: 'i-lucide-layout-dashboard',
+    side: 'bottom'
+  },
+  {
+    id: 'screens',
+    anchor: ['.chrome-tab-screen--active', '[data-tour="screen-tabs"]'],
+    icon: 'i-lucide-layers',
     side: 'bottom'
   },
   {
