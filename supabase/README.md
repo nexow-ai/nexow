@@ -43,6 +43,9 @@ never `supabase migration new`** (which would mint a timestamp again):
 | `0158_widget_direct_shares_private_prompt.sql` | Private widget shares (`0156`) stop carrying the sender's prompt: existing rows are cleared, a check keeps `prompt` null, `share_widget_direct` no longer writes it (nor uses it as a fallback title) and `accept_widget_share` files the recipient's copy with an empty prompt. The column stays so clients built against `0156` keep working; not deploy-order sensitive. |
 | `0159_widget_direct_share_icon.sql` | A private share carries the widget's chosen icon (the head's `icon`, `app/widgets/widgetIcon.ts`). `widget_direct_shares.icon` is filled by a BEFORE INSERT trigger from the sender's head (sanitized by `sanitize_widget_icon`, client values replaced), and an AFTER UPDATE trigger puts it on the recipient's copy when they accept — triggers, so it composes with any version of `share_widget_direct` / `accept_widget_share` (0158 rewrites both). Additive; clients without it keep the default icon. |
 | `0160_asset_media_url_check.sql` | Fix `sanitize_asset_media_item` (0087): its URL pattern used a `{3,1000}` bound, above Postgres' 255 limit, so ANY gallery item raised 2201B and failed the publish. Same rule, with the length checked apart from the pattern. |
+| `0161_user_docs_live_index.sql` | Partial index `user_docs_user_live_updated_idx` on live (`deleted = false`) rows for the cold boot's live-only scan — skips stepping past tombstones. |
+| `0162_purge_user_doc_tombstones.sql` | `purge_user_doc_tombstones(retention_days)` — drops tombstones older than the retention floor so long-lived accounts stop carrying every deleted doc forever. |
+| `0163_perf_samples.sql` | Anonymous `perf_samples` (+ summary view) for RUM / Core Web Vitals. Service-role only; no user identifiers. |
 | `0164_workspace_layouts_service_role.sql` | Grant `select, update` on `workspace_layouts` to `service_role`. Background Copilot runs read and edit the canvas there (0053 granted only `authenticated`), and without the grant every read failed with 42501, so the run reported "no workspace" over a full canvas. Additive; deploy before or after the app. |
 | `0166_widget_apps.sql` | **Widget apps — a widget's own backend.** `widget_app_deployments` (one per lineage × deployer: manifest snapshot, plan limits, sweep lease/health, `script_name` = `w-<id>`), `widget_app_jobs`, `widget_app_runs`, `widget_app_rows` + `widget_app_quota` (ctx.db: collections of jsonb documents, tombstones, plan row cap), `widget_app_members`, `widget_app_secrets` (service-role only, no client policy), `widget_app_payments`, `widget_app_usage`, `widget_app_signals`. Every table RLS-enabled, SELECT-only policies; the one `authenticated` RPC is `widget_app_join`. Reads of `widget_app_rows` are gated by `private.can_read_app_rows` from the manifest's `collections.<name>.read`; `widget-app:<id>:<channel>` private topics are authorized on `realtime.messages` by `private.widget_app_topic` / `can_join_widget_app_channel` / `can_publish_widget_app_channel` (never raise — 0129). Service-role RPCs: `widget_app_canonical`, `widget_app_role`, `resolve_widget_app`, `widget_app_rows_put/delete/find/count` (bounded `where` DSL), `widget_app_usage_bump`; `widget_app_info` for anon+authenticated discovery. Publication: signals, members, deployments, runs (NOT rows). Also: `bots.migrated_to` / `agent_deployments.migrated_to` + `'migrated'` pause reason, `'widget-app'` in `ai_usage_events_kind_check`, and `sanitize_widget_files` re-bounded to 48 files / 300k chars per file. Additive; deploy before the app. |
 | `0167_camera_roll.sql` | Private `camera-roll` bucket and a `camera_roll` index for the camera widget (kind, filter, duration, storage path). Owner-folder reads and uploads; deleting the account drops the rows, and `account_storage_objects` lists the bucket. Additive; deploy before the app. |
@@ -58,8 +61,15 @@ match its style).
 
 ## 2. Auth configuration (dashboard)
 
-- **Authentication → URL Configuration → Redirect URLs**: add
-  `http://localhost:3000/**` (dev) and your production origin (e.g. `https://app.nexow.ai/**`).
+- **Authentication → URL Configuration → Redirect URLs**: add every origin the
+  app is served from (OAuth / magic-link return targets). Today that is:
+  - `http://localhost:3000/**` (local `bun run dev`)
+  - `https://x-dev.nexow.ai/**` (Worker env `dev`)
+  - `https://x-stg.nexow.ai/**` (Worker env `stg`)
+  - `https://x.nexow.ai/**` (production)
+  - Site URL should stay the production origin (`https://x.nexow.ai`). Missing
+    preview origins make Google / magic-link bounce to production after sign-in
+    on x-dev / x-stg (#194 §2).
 - **Authentication → Providers → Email**: enable, keep **Confirm email** ON.
 - **Authentication → SMTP Settings — configure a custom SMTP provider.** This is
   required for confirmation + password-reset emails to actually arrive. Supabase's
@@ -72,7 +82,25 @@ match its style).
   ID + secret (create them in Google Cloud Console; authorized redirect URI is
   `https://<project-ref>.supabase.co/auth/v1/callback`).
 
-## 3. Environment keys
+## 3. One Supabase project for every environment (today)
+
+**x-dev, x-stg and production share the same Supabase project** (the URL in
+`NUXT_PUBLIC_SUPABASE_URL`). Consequences:
+
+- Testing on x-dev reads and writes **real production data** (layouts, `user_docs`,
+  the credentials vault). A buggy dev build can corrupt production rows.
+- Every migration lands straight in production — there is nowhere to try one first.
+- Auth is shared, which is why x-dev OAuth needs its own Redirect URL (section 2)
+  and still bounces to the production Site URL when that list is incomplete.
+- Server crons are disabled on the dev/stg Workers (`wrangler.jsonc`) partly so
+  preview deployments do not act on production data; detached Copilot runs therefore
+  never resume on x-dev.
+
+A separate project per environment (with its own keys in the deploy secrets and
+the same migrations applied) is the long-term fix (#194 §3). Until then, treat
+x-dev as production data with a different frontend build.
+
+## 4. Environment keys
 
 `.env` is committed encrypted with git-crypt. On a new machine, install git-crypt and run `git-crypt unlock ~/.config/git-crypt/nexow.ai/nexow.key` once. The working tree stays plaintext; the committed blob is ciphertext. See `.env.example`. In short:
 
@@ -81,3 +109,6 @@ match its style).
 - `NUXT_SUPABASE_SECRET_KEY` — server-only (email lookup). In dev it comes from `.env`;
   on Cloudflare Workers set it as a runtime secret instead:
   `wrangler secret put NUXT_SUPABASE_SECRET_KEY`.
+- `SUPABASE_DB_URL` (optional CI secret) — Postgres URL used by
+  `scripts/check-migration-drift.ts` so a PR that adds a migration fails when the
+  live project has not applied it yet.

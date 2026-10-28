@@ -7,9 +7,12 @@
 //   2. A waiting build is applied when the app is hidden (or offered while visible), but
 //      never while a screen recording would be lost to the reload.
 //   3. Coming back to the foreground checks for a new build, at most every 5 minutes.
+//   4. On the sign-in wall the waiting build is applied immediately — no Copilot turn to
+//      protect, and the AuthModal covers the toaster (#200).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
+import { __resetAppBoot, setBootState } from '~/composables/account/useAppBoot'
 
 const notifyMock = vi.fn()
 vi.mock('~/utils/notify', async (importOriginal) => ({
@@ -53,6 +56,8 @@ describe('pwa-update plugin', () => {
     visibility = 'visible'
     recorderIdle = true
     notifyMock.mockClear()
+    __resetAppBoot()
+    setBootState('ready')
   })
   afterEach(() => vi.useRealTimers())
 
@@ -71,6 +76,27 @@ describe('pwa-update plugin', () => {
     const { pwa } = boot()
     setVisibility('hidden')
     pwa.needRefresh = true
+    await nextTick()
+    expect(pwa.updateServiceWorker).toHaveBeenCalledWith(true)
+  })
+
+  it('applies a waiting build immediately on the sign-in wall', async () => {
+    setBootState('wall')
+    const { pwa } = boot()
+    pwa.needRefresh = true
+    await nextTick()
+    expect(pwa.updateServiceWorker).toHaveBeenCalledWith(true)
+    expect(notifyMock).not.toHaveBeenCalled()
+  })
+
+  it('applies a waiting build when boot settles on the wall', async () => {
+    const { pwa } = boot()
+    pwa.needRefresh = true
+    await nextTick()
+    expect(notifyMock).toHaveBeenCalled()
+    expect(pwa.updateServiceWorker).not.toHaveBeenCalled()
+
+    setBootState('wall')
     await nextTick()
     expect(pwa.updateServiceWorker).toHaveBeenCalledWith(true)
   })

@@ -51,6 +51,10 @@ const vitestQuietBoot = fileURLToPath(new URL('./test/nuxtVitestQuietBoot.module
 // the widget-app prelude sources for the Workers for Platforms engine. There is no
 // Nitro here, so point it at a shim that reads the same files from disk.
 const widgetAppsPrelude = fileURLToPath(new URL('./test/widgetApps/preludeVirtual.ts', import.meta.url))
+// Windows rejects the pseudo file URL @vite-pwa/nuxt mints for this virtual
+// module (`file:///@vite-plugin-pwa/...`). Point it at a stub so nuxt-environment
+// suites can load on Windows (#197 §3); tests never need a real service worker.
+const pwaRegisterStub = fileURLToPath(new URL('./test/pwaRegisterStub.ts', import.meta.url))
 
 export default defineVitestConfig({
   resolve: {
@@ -61,7 +65,8 @@ export default defineVitestConfig({
       '@@': root,
       '@vue/test-utils': vueTestUtils,
       '#supabase/server': supabaseServer,
-      '#nexow-widget-apps-prelude': widgetAppsPrelude
+      '#nexow-widget-apps-prelude': widgetAppsPrelude,
+      'virtual:pwa-register/vue': pwaRegisterStub
     },
     dedupe: ['vue', '@vue/runtime-core', '@vue/runtime-dom', '@vue/reactivity', '@vue/shared']
   },

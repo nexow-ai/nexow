@@ -19,7 +19,16 @@
 
 import { describe, it, expect } from 'vitest'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
-import { LIVE, NET, UA, corsAllowed, lazyShared, liveGet } from './liveHelpers'
+import {
+  LIVE,
+  NET,
+  UA,
+  corsAllowed,
+  lazyShared,
+  liveGet,
+  skipIfConnectFailure,
+  skipIfTransientServerError
+} from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -108,11 +117,14 @@ describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capabili
     }
   })
 
-  it('nasa: APOD answers with DEMO_KEY — the exact validate ping (CORS)', NET, async () => {
+  it('nasa: APOD answers with DEMO_KEY — the exact validate ping (CORS)', NET, async (ctx) => {
     // Same URL nasa.ts builds at connect time (DEMO_KEY: ~30 req/h/IP — this
     // suite sends exactly one).
     const url = 'https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY'
     const { status, acao, json } = await liveGet(url)
+    // api.nasa.gov has answered bare 500 "Internal Service Error" for days at a
+    // stretch; that is their outage, not a wrong ping URL in nasa.ts.
+    skipIfTransientServerError(ctx, 'NASA APOD', status)
     expect(status).toBe(200)
     expect(corsAllowed(acao), `nasa ACAO was ${acao}`).toBe(true)
     const body = json as { date?: string; title?: string; url?: string }
@@ -207,7 +219,7 @@ describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capabili
     expect(body.results?.bindings?.length).toBeGreaterThan(0)
   })
 
-  it('gdelt: an artgeo query returns a mappable FeatureCollection', NET, async () => {
+  it('gdelt: an artgeo query returns a mappable FeatureCollection', NET, async (ctx) => {
     // NOTE (report, 2026-08-08): GDELT rate-limits HARD — one request per 5 seconds
     // per IP, and it 429s a shared egress IP persistently regardless of backoff (a
     // 30s wait and a browser UA both still 429'd from this machine). The 429 body is
@@ -216,9 +228,18 @@ describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capabili
     // outcome, asserted explicitly rather than skipped, so a genuine 404/5xx (the
     // endpoint moving) still fails. This is also why the venue brief and GDELT.md
     // both tell widgets to pass a long cacheSeconds and never poll.
+    // Connect timeouts from GitHub runners are the same class as Jikan's: a path
+    // problem, not a wrong artgeo query shape.
     const url = 'https://api.gdeltproject.org/api/v2/doc/doc?query=' + encodeURIComponent('earthquake')
       + '&mode=artgeo&format=geojson&timespan=7d&maxrecords=20'
-    const { status, json } = await liveGet(url)
+    let status: number
+    let json: unknown
+    try {
+      ;({ status, json } = await liveGet(url))
+    } catch (err) {
+      skipIfConnectFailure(ctx, 'GDELT', err)
+      throw err
+    }
     expect([200, 429], `gdelt returned ${status}`).toContain(status)
     if (status !== 200) {
       expect(String(json)).toMatch(/limit requests/i)
