@@ -62,11 +62,41 @@ describe('HiggsfieldGenerateModal', () => {
     await flushPromises()
 
     expect(gen.submit).toHaveBeenCalledWith(state.conn, { kind: 'image', prompt: 'a fox in the snow', aspectRatio: '1:1' })
-    expect(gen.download).toHaveBeenCalled()
+    expect(gen.download).toHaveBeenCalledWith(
+      state.conn,
+      'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff',
+      'image',
+      expect.any(AbortSignal)
+    )
     const generated = w.emitted('generated')
     expect(generated?.[0]?.[0]).toBe('image')
     expect((generated?.[0]?.[1] as File).name).toBe('higgsfield-image-d7e6c0f3.png')
     expect(w.emitted('update:open')?.at(-1)).toEqual([false])
+    w.unmount()
+  })
+
+  it('does not emit generated when the modal is closed during the wait', async () => {
+    state.conn = { providerId: 'higgsfield', apiKey: 'kid', meta: { secret: 'ksec' } }
+    let resolveWait!: () => void
+    gen.wait.mockImplementationOnce((_c, _id, opts?: { signal?: AbortSignal }) => new Promise<void>((resolve, reject) => {
+      resolveWait = resolve
+      opts?.signal?.addEventListener('abort', () => reject(new DOMException('Stopped waiting', 'AbortError')), { once: true })
+    }))
+    const w = await mount()
+    const textarea = last<HTMLTextAreaElement>('textarea')!
+    textarea.value = 'a fox in the snow'
+    textarea.dispatchEvent(new Event('input'))
+    await flushPromises()
+    last<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await flushPromises()
+
+    await w.setProps({ open: false })
+    await flushPromises()
+    resolveWait()
+    await flushPromises()
+
+    expect(gen.download).not.toHaveBeenCalled()
+    expect(w.emitted('generated')).toBeUndefined()
     w.unmount()
   })
 })

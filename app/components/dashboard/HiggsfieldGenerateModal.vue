@@ -79,9 +79,11 @@ async function generate() {
       intervalMs: kind.value === 'video' ? 6000 : 3000,
       onStatus: (s) => { phase.value = s }
     })
+    // Closing aborts the wait; also refuse to start/finish a download after that
+    // so a completed fetch cannot emit `generated` into a closed modal.
+    if (signal.aborted) throw new DOMException('Stopped waiting', 'AbortError')
     phase.value = 'saving'
-    const file = await downloadGeneration(c, requestId, kind.value)
-    if (signal.aborted) return
+    const file = await downloadGeneration(c, requestId, kind.value, signal)
     emit('generated', kind.value, file)
     open.value = false
   } catch (e) {

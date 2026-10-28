@@ -79,11 +79,17 @@ export async function waitForGeneration(
 }
 
 /** The finished file, as a File the dashboard upload path takes like a picked one. */
-export async function downloadGeneration(conn: ProviderConnection, requestId: string, kind: HiggsfieldKind): Promise<File> {
+export async function downloadGeneration(
+  conn: ProviderConnection,
+  requestId: string,
+  kind: HiggsfieldKind,
+  signal?: AbortSignal
+): Promise<File> {
   const res = await fetch(ROUTE, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'download', ...credentials(conn), requestId })
+    body: JSON.stringify({ op: 'download', ...credentials(conn), requestId }),
+    signal
   })
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as { message?: string; statusMessage?: string } | null

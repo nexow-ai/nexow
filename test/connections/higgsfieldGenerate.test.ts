@@ -62,10 +62,22 @@ describe('higgsfieldGenerate', () => {
 
   it('downloads into a typed File named after the request', async () => {
     fetchMock.mockResolvedValue(new Response(new Blob([new Uint8Array([1, 2])], { type: 'video/mp4' }), { status: 200 }))
-    const file = await downloadGeneration(conn, REQ, 'video')
+    const ctl = new AbortController()
+    const file = await downloadGeneration(conn, REQ, 'video', ctl.signal)
     expect(file.name).toBe('higgsfield-video-d7e6c0f3.mp4')
     expect(file.type).toBe('video/mp4')
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(JSON.parse(String(init.body))).toEqual({ op: 'download', apiKey: 'kid', secret: 'ksec', requestId: REQ })
+    expect(init.signal).toBe(ctl.signal)
+  })
+
+  it('aborts the download fetch when the signal fires', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    }))
+    const ctl = new AbortController()
+    const download = downloadGeneration(conn, REQ, 'image', ctl.signal)
+    ctl.abort()
+    await expect(download).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
