@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.54.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.54.0...v0.54.1-dev.1) (2026-10-28)
+
+
+### Bug Fixes
+
+* **live:** skip cloud-IP blocks and transient venue outages ([01406e9](https://github.com/nexow-ai/nexow/commit/01406e9a9df9fba3d39f216e11f04af9e2307639))
+* **live:** skip GDELT when the runner cannot open a connection ([79d9dfe](https://github.com/nexow-ai/nexow/commit/79d9dfebc07e366416876070673816da041e8f01))
+* **live:** use it.for so starter-pack skips get a test context ([4242780](https://github.com/nexow-ai/nexow/commit/4242780b34e9105d7359aeab4af1fc3f0b18a33d))
+* **pwa:** apply waiting builds immediately on the sign-in wall ([605f409](https://github.com/nexow-ai/nexow/commit/605f40987c8ec75e49900995f0159974768d0ad9))
+* **supabase:** document shared project, redirects, and kind-check order ([0cc1182](https://github.com/nexow-ai/nexow/commit/0cc1182415bb75a3fda0c349b8f6f867d6270342))
+
 # [0.54.0](https://github.com/nexow-ai/nexow/compare/v0.53.0...v0.54.0) (2026-10-28)
 
 # [0.53.0](https://github.com/nexow-ai/nexow/compare/v0.52.0...v0.53.0) (2026-10-27)
