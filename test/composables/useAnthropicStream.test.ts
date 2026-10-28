@@ -18,7 +18,9 @@ const h = vi.hoisted(() => {
 vi.mock('~/composables/codegen/useApiKey', () => ({
   useApiKey: () => ({
     mode: { get value() { return h.state.mode } },
-    apiKey: { get value() { return h.state.apiKey } }
+    apiKey: { get value() { return h.state.apiKey } },
+    // Private-mode readiness (useBuilderProvider) reads this while Claude is the builder.
+    hasKey: { get value() { return !!h.state.apiKey } }
   }),
   createBrowserAnthropic: h.createBrowserAnthropic
 }))
