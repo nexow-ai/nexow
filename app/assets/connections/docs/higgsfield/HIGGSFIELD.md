@@ -24,7 +24,17 @@ encrypted vault when cloud sync is on.
 
 ## What it is used for
 
-A saved Higgsfield credential is verified and kept ready for features that
-generate images or video; nothing is sent to Higgsfield until one does, so no
-credits are spent by connecting. Widget code cannot read it — it is never
-exposed to `ctx.data`.
+**Generate with Higgsfield…** — right-click the canvas → *Insert element*, or
+the **Generate** chip on an empty screen. Describe an image or a short video:
+
+- **Images** use Higgsfield **Soul** (2K, aspect ratio of your choice).
+- **Videos** use **Kling 2.5 Turbo Pro** text-to-video (5 or 10 seconds).
+
+Nexow submits the request, waits for it (videos can take a few minutes), then
+copies the finished file into your own Nexow storage and places it on the screen
+as an image or video element — Higgsfield deletes outputs seven days after a
+request finishes, so the canvas keeps its own copy.
+
+Each generation is billed to your Higgsfield account. Closing the dialog only
+stops Nexow waiting; Higgsfield keeps generating (and charging) the request.
+Connecting costs nothing, and widget code never sees the credential.

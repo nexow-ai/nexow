@@ -1163,6 +1163,43 @@ async function insertBoardMedia(kind: 'image' | 'video', opts: { above?: boolean
   }
 }
 
+// "Generate with Higgsfield…": the modal produces a File, and from there it is the
+// same upload + insert as a picked image/video. A video can take minutes, so the
+// spot to land on (the right-click point, if any) and the above/under choice are
+// captured when the modal opens, not read back when the file arrives.
+const higgsfieldOpen = ref(false)
+let higgsfieldTarget: { point: { x: number; y: number } | null; above: boolean } = { point: null, above: false }
+
+function openHiggsfield(opts: { above?: boolean } = {}) {
+  if (!auth.userId.value) {
+    if (!auth.isAuthenticated.value) {
+      openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+    }
+    return
+  }
+  higgsfieldTarget = { point: menuClientPoint.value, above: !!opts.above }
+  higgsfieldOpen.value = true
+}
+
+async function onHiggsfieldGenerated(kind: 'image' | 'video', file: File) {
+  const userId = auth.userId.value
+  if (!userId) return
+  try {
+    const src = await uploadDashboardImage(file, userId)
+    menuClientPoint.value = higgsfieldTarget.point
+    insertBoardElement(kind, src, { above: higgsfieldTarget.above })
+  } catch {
+    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  }
+}
+
+function generateFromPalette() {
+  menuClientPoint.value = null
+  const occupied = visibleFreeWidgets.value.length > 0 || groups.value.length > 0
+  openHiggsfield({ above: occupied })
+}
+
 function onInsertBoardKind(kind: BoardElementKind, opts: { above?: boolean } = {}) {
   if (isBoardMediaKind(kind)) void insertBoardMedia(kind, opts)
   else insertBoardElement(kind, undefined, opts)
@@ -1209,11 +1246,18 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       label: t('widget.board.insert'),
       icon: 'i-lucide-shapes',
       disabled: locked.value,
-      children: BOARD_INSERT_MENU.map(({ kind, icon }) => ({
-        label: t(`widget.board.${kind}`),
-        icon,
-        onSelect: () => onInsertBoardKind(kind)
-      }))
+      children: [
+        ...BOARD_INSERT_MENU.map(({ kind, icon }) => ({
+          label: t(`widget.board.${kind}`),
+          icon,
+          onSelect: () => onInsertBoardKind(kind)
+        })),
+        {
+          label: t('widget.board.generateMenu'),
+          icon: 'i-lucide-wand-sparkles',
+          onSelect: () => openHiggsfield()
+        }
+      ]
     },
     {
       label: locked.value ? t('widget.unlockDashboard') : t('widget.lockDashboard'),
@@ -1566,6 +1610,7 @@ async function confirmRemoveWidget() {
           @add-widget="addWidget(props.dashboard.id)"
           @insert="insertFromPalette"
           @start="startFromPalette"
+          @generate="generateFromPalette"
         />
       </div>
 
@@ -1698,6 +1743,14 @@ async function confirmRemoveWidget() {
     @add-widget="addWidget(props.dashboard.id)"
     @insert="insertFromPalette"
     @start="startFromPalette"
+    @generate="generateFromPalette"
+  />
+
+  <!-- Mounted only while open: closing unmounts it, which stops its poll. -->
+  <DashboardHiggsfieldGenerateModal
+    v-if="higgsfieldOpen"
+    v-model:open="higgsfieldOpen"
+    @generated="onHiggsfieldGenerated"
   />
 
   <UiContextMenu

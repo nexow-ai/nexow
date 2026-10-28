@@ -8,6 +8,6 @@ import { aiProvider } from './lib/ai'
 export const higgsfield = aiProvider({
   id: 'higgsfield',
   name: 'Higgsfield',
-  description: 'Higgsfield Cloud API credential (key ID + secret) for image and video generation. Verified on add without spending credits; never exposed to widget code.',
+  description: 'Higgsfield Cloud API credential (key ID + secret) for "Generate with Higgsfield…" on the canvas (Soul images, Kling video). Verified on add without spending credits; never exposed to widget code.',
   secretLabel: 'API key secret'
 })

@@ -23,9 +23,9 @@ function notData(name: string): string {
   return `${name} is an AI model provider connection — it holds a model API key, not market data; there is no ctx.data surface for it.`
 }
 
-/** The provider's own reason, out of the Nitro error the proxy returned, instead
+/** The provider's own reason, out of the Nitro error a proxy returned, instead
  *  of ofetch's `[POST] "/api/connections/ai": 401 …` wrapper. */
-function checkErrorMessage(err: unknown): string {
+export function proxyErrorMessage(err: unknown): string {
   const e = err as { data?: { message?: string; statusMessage?: string }; statusMessage?: string; message?: string }
   return e?.data?.message || e?.data?.statusMessage || e?.statusMessage || e?.message || String(err)
 }
@@ -50,7 +50,7 @@ export function aiProvider(opts: AiProviderOpts): MarketProvider {
           body: { provider: opts.id, apiKey: key, ...(opts.secretLabel ? { secret } : {}) }
         })
       } catch (err) {
-        throw new Error(checkErrorMessage(err))
+        throw new Error(proxyErrorMessage(err))
       }
       return {}
     },
