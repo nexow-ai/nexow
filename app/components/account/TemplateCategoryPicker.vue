@@ -345,6 +345,17 @@ function toggleAll() {
   }
   .tcp-blurb,
   .tcp-names { display: none; }
+  /* Two columns leave no room for "Prediction markets" on one line, and the name is
+     all a phone card says — wrap it rather than cut it. */
+  .tcp-name {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
