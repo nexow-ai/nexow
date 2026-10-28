@@ -92,11 +92,19 @@ export function isConnectFailure(err: unknown): boolean {
   }
   walk(err)
   if (err instanceof Error && err.cause) walk(err.cause)
-  for (const code of ['ETIMEDOUT', 'ENETUNREACH', 'ECONNREFUSED', 'ECONNRESET', 'EAI_AGAIN', 'ENOTFOUND']) {
+  for (const code of [
+    'ETIMEDOUT',
+    'ENETUNREACH',
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'EAI_AGAIN',
+    'ENOTFOUND',
+    'UND_ERR_CONNECT_TIMEOUT'
+  ]) {
     if (codes.has(code)) return true
   }
   const text = err instanceof Error ? `${err.name} ${err.message}` : String(err)
-  return /\bfetch failed\b/i.test(text) || /\bAggregateError\b/i.test(text)
+  return /\bfetch failed\b/i.test(text) || /\bAggregateError\b/i.test(text) || /\bConnect Timeout Error\b/i.test(text)
 }
 
 /** Skip when the runner could not open a connection to the venue at all. */
