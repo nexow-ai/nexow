@@ -10,7 +10,7 @@ import type { ProviderConnection } from '~/connections/providers/lib/types'
 const state = vi.hoisted(() => ({ conn: null as ProviderConnection | null }))
 const gen = vi.hoisted(() => ({
   submit: vi.fn(async () => 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff'),
-  wait: vi.fn(async () => {}),
+  wait: vi.fn(async (_conn: unknown, _requestId: string, _opts?: { signal?: AbortSignal }) => {}),
   download: vi.fn(async () => new File([new Uint8Array([1])], 'higgsfield-image-d7e6c0f3.png', { type: 'image/png' }))
 }))
 const { openVenueConnector } = vi.hoisted(() => ({ openVenueConnector: vi.fn() }))

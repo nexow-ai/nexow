@@ -31,8 +31,8 @@ const conn = computed(() => runtimeConnFor('higgsfield'))
 
 const kind = ref<HiggsfieldKind>('image')
 const prompt = ref('')
-const aspectRatio = ref<string>('1:1')
-const duration = ref<number>(5)
+const aspectRatio = ref<(typeof HIGGSFIELD_ASPECT_RATIOS)[number]>('1:1')
+const duration = ref<(typeof HIGGSFIELD_VIDEO_DURATIONS)[number]>(5)
 
 type Phase = 'idle' | 'submitting' | HiggsfieldStatus | 'saving'
 const phase = ref<Phase>('idle')
