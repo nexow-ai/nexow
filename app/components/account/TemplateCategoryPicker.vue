@@ -115,6 +115,9 @@ function toggleAll() {
             </span>
           </span>
 
+          <!-- On the art, not beside the name: the name gets the whole row. -->
+          <span class="tcp-count">{{ t('account.templateCategories.count', { n: category.slugs.length }, category.slugs.length) }}</span>
+
           <span class="tcp-check" aria-hidden="true">
             <UIcon name="i-lucide-check" class="size-3.5" />
           </span>
@@ -123,7 +126,6 @@ function toggleAll() {
             <span class="tcp-head">
               <span class="tcp-icon" aria-hidden="true"><UIcon :name="category.icon" class="size-3.5" /></span>
               <span class="tcp-name">{{ t(`account.templateCategories.${category.id}.name`) }}</span>
-              <span class="tcp-count">{{ t('account.templateCategories.count', { n: category.slugs.length }, category.slugs.length) }}</span>
             </span>
             <span class="tcp-blurb">{{ t(`account.templateCategories.${category.id}.blurb`) }}</span>
             <span class="tcp-names">{{ namesLine(category.id) }}</span>
@@ -242,6 +244,7 @@ function toggleAll() {
   position: absolute;
   top: 9px;
   right: 9px;
+  z-index: 20;
   display: grid;
   place-items: center;
   width: 22px;
@@ -290,6 +293,7 @@ function toggleAll() {
 }
 
 .tcp-name {
+  min-width: 0;
   overflow: hidden;
   font-size: 0.86rem;
   font-weight: 600;
@@ -299,11 +303,18 @@ function toggleAll() {
 }
 
 .tcp-count {
-  flex: 0 0 auto;
-  margin-left: auto;
-  font-size: 0.68rem;
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 20;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-bg) 82%, transparent);
+  backdrop-filter: blur(6px);
+  font-size: 0.66rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--ui-text-dimmed);
+  color: var(--ui-text-muted);
 }
 
 .tcp-blurb {

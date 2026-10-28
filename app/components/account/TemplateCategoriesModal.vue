@@ -62,7 +62,9 @@ async function add() {
           data-action="add-examples"
           @click="add"
         >
-          {{ seeding ? t('account.templateCategories.adding') : t('account.templateCategories.add', { n: picks.length }, picks.length) }}
+          <template v-if="seeding">{{ t('account.templateCategories.adding') }}</template>
+          <template v-else-if="picks.length">{{ t('account.templateCategories.add', { n: picks.length }, picks.length) }}</template>
+          <template v-else>{{ t('account.templateCategories.addEmpty') }}</template>
         </UButton>
       </div>
     </template>

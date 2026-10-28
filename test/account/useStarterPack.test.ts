@@ -49,12 +49,18 @@ vi.mock('~/widgets/db', async (importOriginal) => ({
 
 const { screensSpy } = vi.hoisted(() => ({ screensSpy: vi.fn() }))
 
+// Answers like the real loader: the screens of the manifest it was handed, minus any
+// whose examples are missing (here: any category the fixture pack doesn't have).
 vi.mock('~/onboarding/starterPackFiles', () => ({
   loadStarterScreens: async (manifest: StarterManifest, rows: unknown) => {
     screensSpy(manifest, rows)
-    return pack
+    return pack.filter((screen) => manifest.screens.some((s) => s.key === screen.key))
   }
 }))
+
+/** Every category the seeder asked the loader for, in the order it asked. */
+const requestedKeys = () =>
+  screensSpy.mock.calls.flatMap(([manifest]) => (manifest as StarterManifest).screens.map((s) => s.key))
 
 const mockedCreate = vi.mocked(createWidgetRecord)
 const mockedChat = vi.mocked(setWidgetChat)
@@ -133,19 +139,26 @@ describe('useStarterPack', () => {
     expect(second!.widgets[0]).toMatchObject({ fx: 0, fy: 0, fw: 1, fh: 1 })
   })
 
-  it('asks only for the picked categories, in catalogue order', async () => {
+  it('asks only for the picked categories, in catalogue order, one at a time', async () => {
     await useStarterPack().seedStarterPack({ categories: ['games', 'nope', 'trading', 'games'] })
 
-    const manifest = screensSpy.mock.calls.at(-1)![0] as StarterManifest
-    // Unknown ids dropped, duplicates collapsed, the catalogue decides the order.
-    expect(manifest.screens.map((s) => s.key)).toEqual(['trading', 'games'])
-    expect(manifest.screens[1]!.widgets.map((w) => w.slug)).toEqual([...categoryById('games')!.slugs])
+    // Unknown ids dropped, duplicates collapsed, the catalogue decides the order —
+    // and each category is its own load, so progress can move while it downloads.
+    expect(screensSpy).toHaveBeenCalledTimes(2)
+    expect(requestedKeys()).toEqual(['trading', 'games'])
+    const games = screensSpy.mock.calls[1]![0] as StarterManifest
+    expect(games.screens[0]!.widgets.map((w) => w.slug)).toEqual([...categoryById('games')!.slugs])
   })
 
   it('falls back to the default categories when none are named', async () => {
     await useStarterPack().seedStarterPack()
-    const manifest = screensSpy.mock.calls.at(-1)![0] as StarterManifest
-    expect(manifest.screens.map((s) => s.key)).toEqual([...DEFAULT_CATEGORY_IDS])
+    expect(requestedKeys()).toEqual([...DEFAULT_CATEGORY_IDS])
+  })
+
+  it('skips a category none of whose examples could be read', async () => {
+    const id = await useStarterPack().seedStarterPack({ categories: ['trading', 'health', 'games'] })
+    const names = useDashboards().workspaces.value.find((w) => w.id === id)!.dashboards.map((d) => d.name)
+    expect(names).toEqual(['account.templateCategories.trading.name', 'account.templateCategories.games.name'])
   })
 
   it('adds nothing for an empty pick', async () => {
@@ -153,10 +166,13 @@ describe('useStarterPack', () => {
     expect(screensSpy).not.toHaveBeenCalled()
   })
 
-  it('reports each finished screen', async () => {
+  it('reports each category as it is done, skipped ones included', async () => {
     const progress: [number, number][] = []
-    await useStarterPack().seedStarterPack({ onProgress: (done, total) => progress.push([done, total]) })
-    expect(progress).toEqual([[1, 2], [2, 2]])
+    await useStarterPack().seedStarterPack({
+      categories: ['trading', 'health', 'games'],
+      onProgress: (done, total) => progress.push([done, total])
+    })
+    expect(progress).toEqual([[1, 3], [2, 3], [3, 3]])
   })
 
   it('writes every example with its conversation and its marketplace stamps', async () => {

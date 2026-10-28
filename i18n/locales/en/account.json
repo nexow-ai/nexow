@@ -1016,6 +1016,7 @@
       "modalTitle": "Example widgets",
       "modalSubtitle": "Pick categories and get a screen of working examples for each, with the conversation that built them.",
       "add": "Add {n} screen | Add {n} screens",
+      "addEmpty": "Add screens",
       "adding": "Adding…",
       "trading": {
         "name": "Trading",

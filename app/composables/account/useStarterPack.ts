@@ -118,7 +118,8 @@ export function useStarterPack() {
    * question gets. `force` is the manual path (Settings → General): an existing user
    * asking for examples gets them regardless of the once-per-account flag and
    * regardless of what their canvas looks like, because they asked. `onProgress`
-   * reports each finished screen, so the onboarding can tick them off as they land.
+   * reports each category as it is done (built, or skipped because none of its
+   * examples could be read), so the onboarding can tick them off as they land.
    */
   async function seedStarterPack(opts?: {
     force?: boolean
@@ -138,12 +139,18 @@ export function useStarterPack() {
         import('~/onboarding/starterPackFiles'),
         resolveRows()
       ])
-      const screens = await loadStarterScreens(manifest, rows)
-      if (!screens.length) return null
 
       const at = Date.now()
       const boards: Dashboard[] = []
-      for (const screen of screens) {
+      // One category at a time: downloading the examples is the slow part, so
+      // loading everything up front would hold the progress at zero until the very
+      // end. Each category's examples still load in parallel.
+      for (const [index, entry] of manifest.screens.entries()) {
+        const [screen] = await loadStarterScreens({ screens: [entry] }, rows)
+        if (!screen) {
+          opts?.onProgress?.(index + 1, manifest.screens.length)
+          continue
+        }
         // Re-tile to the examples that actually loaded: the manifest laid out the
         // whole category, and one missing folder would otherwise leave a hole.
         const grid = categoryGrid(screen.widgets.length)
@@ -159,8 +166,9 @@ export function useStarterPack() {
           // it the first time something is added to the screen.
           handArranged: true
         })
-        opts?.onProgress?.(boards.length, screens.length)
+        opts?.onProgress?.(index + 1, manifest.screens.length)
       }
+      if (!boards.length) return null
 
       // One undo step for the whole pack: a user who doesn't want it presses Ctrl+Z
       // once, not once per widget.

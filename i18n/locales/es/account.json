@@ -1016,6 +1016,7 @@
       "modalTitle": "Widgets de ejemplo",
       "modalSubtitle": "Elige categorías y recibe una pantalla de ejemplos que funcionan para cada una, con la conversación que los construyó.",
       "add": "Añadir {n} pantalla | Añadir {n} pantallas",
+      "addEmpty": "Añadir pantallas",
       "adding": "Añadiendo…",
       "trading": {
         "name": "Trading",

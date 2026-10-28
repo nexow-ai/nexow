@@ -26,7 +26,7 @@ const { answers, setAnswer } = useOnboarding()
 const { applyName, applyColor, applyLocale } = useOnboardingApply()
 const { profile } = useAuth()
 const { seedStarterPack } = useStarterPack()
-const { setActiveWorkspace } = useDashboards()
+const { workspaces, setActiveWorkspace } = useDashboards()
 
 type Step = 'you' | 'interests' | 'building' | 'ready'
 const step = ref<Step>('you')
@@ -107,11 +107,12 @@ async function build() {
     categories,
     onProgress: (done) => { built.value = done }
   }).catch(() => null)
-  if (workspaceId) {
+  const workspace = workspaceId ? workspaces.value.find(w => w.id === workspaceId) : undefined
+  if (workspace) {
     // Land them on it: the dialog's last step sits over their new screens.
-    setActiveWorkspace(workspaceId)
-    result.screens = built.value
-    result.widgets = countExamples(categories)
+    setActiveWorkspace(workspace.id)
+    result.screens = workspace.dashboards.length
+    result.widgets = workspace.dashboards.reduce((n, d) => n + d.widgets.length, 0)
   }
   else {
     failed.value = true
