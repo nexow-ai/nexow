@@ -11,6 +11,7 @@ import { TIP_CATALOG } from '~/tips/catalog'
 import { TIP_DEMOS, TIP_DEMO_ALIASES, tipDemoId } from '~/tips/demos'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
+import { isConnectionsTab } from '~/connections/connectionCatalog'
 
 type Json = { [k: string]: unknown }
 
@@ -60,6 +61,7 @@ describe('tip demos', () => {
         const where = `${id}.${step.id}`
         if (step.panel === 'library') expect(isLibraryTab(step.tab), where).toBe(true)
         else if (step.panel === 'settings') expect(isSettingsTab(step.tab), where).toBe(true)
+        else if (step.panel === 'connectors') expect(isConnectionsTab(step.tab), where).toBe(true)
         else expect.fail(`${where}: a tab on a panel the demo host can't switch (${step.panel})`)
       }
     }
