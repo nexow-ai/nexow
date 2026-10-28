@@ -74,7 +74,10 @@ export async function checkAiProviderKey(provider: string, apiKey: string, secre
   const accepted = spec.rejectOnly ? !spec.rejectOnly.includes(res.status) && res.status < 500 : res.ok
   if (accepted) return { ok: true }
 
-  const data: unknown = await res.json().catch(() => null)
+  let data: unknown = await res.json().catch(() => null)
+  // Higgsfield answers FastAPI-style `{ detail }`, a field proxyErrorResponse doesn't read.
+  const detailField = (data as { detail?: unknown } | null)?.detail
+  if (typeof detailField === 'string') data = { message: detailField }
   const { statusCode, statusMessage } = proxyErrorResponse({ statusCode: res.status, data }, spec.label)
   // A bad key comes back as 401/403 from most providers but 400 from Gemini and xAI;
   // all of them mean the same thing to the person pasting it.
