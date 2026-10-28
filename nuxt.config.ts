@@ -856,9 +856,12 @@ export default defineNuxtConfig({
         'idb',
         'marked',
         'tweetnacl',
+        'hls.js',
         // The Genymotion web player (UMD + lodash). Loaded lazily by PhoneEmbed; listed
         // here only so dev does not reload the page the first time a phone streams.
-        '@genymotion/device-web-player'
+        '@genymotion/device-web-player',
+        // Same for noVNC (PcEmbed) — avoid a one-shot page reload on first desktop stream.
+        '@novnc/novnc'
       ]
     }
   }
