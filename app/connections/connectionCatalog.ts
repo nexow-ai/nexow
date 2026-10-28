@@ -174,8 +174,9 @@ export interface CatalogVenue extends RawVenue {
 
 /** Venues verified end-to-end (live connect + data + trading). These keep the
  *  plain "Available" badge; every other available venue is surfaced as BETA until
- *  it has been exercised the same way. */
-const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda'])
+ *  it has been exercised the same way. Claude is the BYOK codegen key every
+ *  private-mode build already runs on, so it is the most-exercised path of all. */
+const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda', CLAUDE_KEY_VENUE_ID])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
 export const CAPABILITIES: Capability[] = [
