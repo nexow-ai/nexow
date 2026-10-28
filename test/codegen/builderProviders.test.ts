@@ -79,8 +79,9 @@ describe('builder providers', () => {
     const out = sanitizeRequest(claudeRequest(), deepseek, 'deepseek-chat')
     expect(Object.keys(out).sort()).toEqual(['max_tokens', 'messages', 'model', 'system', 'tools'])
     expect(out.model).toBe('deepseek-chat')
-    // DeepSeek's output ceiling.
+    // deepseek-chat's output ceiling; deepseek-reasoner's is higher.
     expect(out.max_tokens).toBe(8192)
+    expect(sanitizeRequest(claudeRequest(), deepseek, 'deepseek-reasoner').max_tokens).toBe(64000)
     expect(out.system).toEqual([{ type: 'text', text: 'You build widgets.' }])
     // The custom tool survives, bare; the server tool is gone.
     expect(out.tools).toEqual([{ name: 'write_widget', description: 'Write it', input_schema: { type: 'object' } }])

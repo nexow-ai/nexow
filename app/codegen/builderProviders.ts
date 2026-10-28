@@ -34,8 +34,9 @@ export interface BuilderProviderSpec {
   defaultModel: string
   /** Suggestions for the model field — ids change too often to pin a closed list. */
   models: string[]
-  /** A ceiling on max_tokens the provider enforces (requests above it 400). */
-  maxOutputTokens?: number
+  /** Output ceilings the provider enforces per model (a request above one is a 400).
+   *  Models not listed are sent the caller's max_tokens unchanged. */
+  maxOutputTokens?: Record<string, number>
 }
 
 export const BUILDER_PROVIDERS: Record<Exclude<BuilderProviderId, 'anthropic'>, BuilderProviderSpec> = {
@@ -46,7 +47,7 @@ export const BUILDER_PROVIDERS: Record<Exclude<BuilderProviderId, 'anthropic'>, 
     auth: 'key',
     defaultModel: 'deepseek-chat',
     models: ['deepseek-chat', 'deepseek-reasoner'],
-    maxOutputTokens: 8192
+    maxOutputTokens: { 'deepseek-chat': 8192, 'deepseek-reasoner': 65536 }
   },
   xai: {
     label: 'Grok',
@@ -141,7 +142,8 @@ export function sanitizeRequest(params: Record<string, unknown>, spec: BuilderPr
   for (const [k, v] of Object.entries(params)) if (KEPT_PARAMS.has(k)) out[k] = v
   out.model = model
   const max = Number(out.max_tokens)
-  if (spec.maxOutputTokens && Number.isFinite(max)) out.max_tokens = Math.min(max, spec.maxOutputTokens)
+  const ceiling = spec.maxOutputTokens?.[model]
+  if (ceiling && Number.isFinite(max)) out.max_tokens = Math.min(max, ceiling)
   if (Array.isArray(out.system)) out.system = out.system.map(stripBlock)
   if (Array.isArray(out.messages)) {
     out.messages = (out.messages as { role: string; content: unknown }[]).map((m) => ({ ...m, content: sanitizeContent(m.content) }))
