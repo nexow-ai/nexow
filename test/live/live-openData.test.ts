@@ -19,7 +19,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
-import { LIVE, NET, UA, corsAllowed, lazyShared, liveGet } from './liveHelpers'
+import { LIVE, NET, UA, corsAllowed, lazyShared, liveGet, skipIfTransientServerError } from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -108,11 +108,14 @@ describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capabili
     }
   })
 
-  it('nasa: APOD answers with DEMO_KEY — the exact validate ping (CORS)', NET, async () => {
+  it('nasa: APOD answers with DEMO_KEY — the exact validate ping (CORS)', NET, async (ctx) => {
     // Same URL nasa.ts builds at connect time (DEMO_KEY: ~30 req/h/IP — this
     // suite sends exactly one).
     const url = 'https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY'
     const { status, acao, json } = await liveGet(url)
+    // api.nasa.gov has answered bare 500 "Internal Service Error" for days at a
+    // stretch; that is their outage, not a wrong ping URL in nasa.ts.
+    skipIfTransientServerError(ctx, 'NASA APOD', status)
     expect(status).toBe(200)
     expect(corsAllowed(acao), `nasa ACAO was ${acao}`).toBe(true)
     const body = json as { date?: string; title?: string; url?: string }

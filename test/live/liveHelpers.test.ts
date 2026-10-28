@@ -9,7 +9,15 @@
 // runner the venue happens to block, which is never the machine you are editing on.
 
 import { describe, it, expect } from 'vitest'
-import { egressRefusedStatus, isEgressRefused, skipIfEgressRefused } from './liveHelpers'
+import {
+  egressRefusedStatus,
+  isConnectFailure,
+  isEgressRefused,
+  isTransientServerError,
+  skipIfConnectFailure,
+  skipIfEgressRefused,
+  skipIfTransientServerError
+} from './liveHelpers'
 
 describe('isEgressRefused', () => {
   it('claims only the two statuses that mean "not from this IP"', () => {
@@ -54,5 +62,38 @@ describe('skipIfEgressRefused', () => {
 
     // And against the real context: this test reaches its end, so a 0 did nothing.
     skipIfEgressRefused(ctx, 'Bybit', 0)
+  })
+})
+
+describe('isConnectFailure', () => {
+  it('recognises the connect errors GitHub runners see on firewalled hosts', () => {
+    const timedOut = Object.assign(new TypeError('fetch failed'), {
+      cause: Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' })
+    })
+    expect(isConnectFailure(timedOut)).toBe(true)
+    expect(isConnectFailure(new Error('ENOENT no such file'))).toBe(false)
+    expect(isConnectFailure(null)).toBe(false)
+  })
+})
+
+describe('isTransientServerError', () => {
+  it('covers the 5xx band only', () => {
+    expect(isTransientServerError(500)).toBe(true)
+    expect(isTransientServerError(503)).toBe(true)
+    expect(isTransientServerError(404)).toBe(false)
+    expect(isTransientServerError(429)).toBe(false)
+  })
+})
+
+describe('skipIfConnectFailure / skipIfTransientServerError', () => {
+  it('skips only on their own conditions', () => {
+    const calls: [boolean, string | undefined][] = []
+    const fake = { skip: ((c: boolean, note?: string) => { calls.push([c, note]) }) as never }
+
+    skipIfConnectFailure(fake, 'Jikan', new TypeError('fetch failed'))
+    skipIfConnectFailure(fake, 'Jikan', new Error('mapper blew up'))
+    skipIfTransientServerError(fake, 'NASA', 500)
+    skipIfTransientServerError(fake, 'NASA', 404)
+    expect(calls.map((c) => c[0])).toEqual([true, false, true, false])
   })
 })
