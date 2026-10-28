@@ -14,6 +14,7 @@ import {
   applyBlobConfig,
   applyBlobOrientation,
   blobConfigFromPreset,
+  fittedBlobScale,
   sanitizeBlobConfig,
   type BlobSetters
 } from '~/kwami/blobConfig'
@@ -213,6 +214,30 @@ describe('applyBlobConfig', () => {
     applyBlobConfig(blob, DEFAULT_BLOB_CONFIG)
     expect(calls.some(c => c.startsWith('setResolution'))).toBe(false)
     expect(calls.some(c => c.startsWith('getMesh'))).toBe(false)
+  })
+})
+
+describe('fittedBlobScale', () => {
+  it('leaves the saved size alone when the stage has room for it', () => {
+    // The default panel stage: 380px wide, ~400px tall.
+    expect(fittedBlobScale(DEFAULT_BLOB_CONFIG.scale, 380, 402)).toBe(DEFAULT_BLOB_CONFIG.scale)
+  })
+
+  it('shrinks the drawn blob on a narrow stage, so it is never cropped at the sides', () => {
+    const narrow = fittedBlobScale(DEFAULT_BLOB_CONFIG.scale, 240, 402)
+    expect(narrow).toBeLessThan(DEFAULT_BLOB_CONFIG.scale)
+    // A sphere this size (with its lobes) must subtend no more than the half-width.
+    const halfWidthAngle = Math.atan(Math.tan((50 * Math.PI) / 180) * (240 / 402))
+    expect(Math.asin((narrow * 1.2) / 6)).toBeLessThan(halfWidthAngle)
+  })
+
+  it('caps on the shorter axis, whichever it is', () => {
+    expect(fittedBlobScale(5, 1400, 300)).toBe(fittedBlobScale(5, 300, 300))
+    expect(fittedBlobScale(5, 300, 1400)).toBeLessThan(fittedBlobScale(5, 300, 300))
+  })
+
+  it('passes the size through before the stage has been measured', () => {
+    expect(fittedBlobScale(4.2, 0, 0)).toBe(4.2)
   })
 })
 

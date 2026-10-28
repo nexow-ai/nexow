@@ -32,10 +32,14 @@
 // never read back.
 import type { Avatar, AvatarBlobPreset, BlobSkinType } from 'kwami'
 import {
-  applyBlobConfig, applyBlobOrientation, blobConfigFromPreset, sanitizeBlobConfig,
+  applyBlobConfig, applyBlobOrientation, blobConfigFromPreset, fittedBlobScale, sanitizeBlobConfig,
   BLOB_LIMITS, type KwamiBlobConfig, type Limit, type Vec3
 } from '~/kwami/blobConfig'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
+
+/** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
+ *  column beside it — instead of a short stage over slider rows a screen wide. */
+defineProps<{ expanded?: boolean }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
@@ -53,6 +57,8 @@ const status = ref<'loading' | 'ready' | 'failed'>('loading')
 let stopSoftware: (() => void) | null = null
 let resolutionTimer: ReturnType<typeof setTimeout> | null = null
 let stageObserver: ResizeObserver | null = null
+/** Last measured stage, in CSS px — what the blob's drawn scale is fitted to. */
+const stage = { width: 0, height: 0 }
 
 /** Chrome with hardware acceleration off reports no WebGL2 at all (no software
  *  fallback). Probe a throwaway canvas — never the panel's, or a failed probe
@@ -179,18 +185,22 @@ function mountSoftwareBlob() {
  * and observes the canvas's parent instead (App.vue); so does this.
  */
 function watchStage() {
-  const stage = stageEl.value
-  if (!stage || typeof ResizeObserver === 'undefined') return
+  const el = stageEl.value
+  if (!el || typeof ResizeObserver === 'undefined') return
   stageObserver?.disconnect()
   stageObserver = new ResizeObserver(() => {
     const a = avatar.value
-    const { clientWidth: width, clientHeight: height } = stage
+    const { clientWidth: width, clientHeight: height } = el
     if (!a || width <= 0 || height <= 0) return
+    stage.width = width
+    stage.height = height
     a.getScene().resize(width, height)
     // The blob's screen-space anchor is computed from the canvas size.
     a.getBlob()?.position.refresh()
+    // A new stage shape can change how big the blob may be drawn.
+    pushConfig()
   })
-  stageObserver.observe(stage)
+  stageObserver.observe(el)
 }
 
 onBeforeUnmount(() => {
@@ -207,7 +217,9 @@ onBeforeUnmount(() => {
 
 function pushConfig() {
   const blob = avatar.value?.getBlob()
-  if (blob) applyBlobConfig(blob, blobConfig.value)
+  if (!blob) return
+  const config = blobConfig.value
+  applyBlobConfig(blob, { ...config, scale: fittedBlobScale(config.scale, stage.width, stage.height) })
 }
 
 function pushOrientation() {
@@ -437,16 +449,17 @@ function presetSwatch(preset: AvatarBlobPreset): string {
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-col">
+  <div class="flex min-h-0 min-w-0" :class="expanded ? 'flex-row' : 'flex-col'">
     <!-- Stage. Outside the scroller, so the blob stays in view while you drag a
-         slider four sections down, and a share of the body's height rather than a
-         fixed one, so the maximized sheet gets a hero-sized companion. Dark in both
-         color modes (it is a 3D viewport, like kwami-app's scene) — the `dark` class
+         slider four sections down: a share of the column's height in the side
+         panel, everything left of the settings when maximized. Dark in both color
+         modes (it is a 3D viewport, like kwami-app's scene) — the `dark` class
          scopes Nuxt UI's tokens so the buttons and text on it match. -->
     <div
       ref="stageEl"
-      class="dark relative shrink-0 overflow-hidden border-b border-default"
-      :style="{ height: 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
+      class="dark relative overflow-hidden"
+      :class="expanded ? 'h-full min-w-0 flex-1' : 'shrink-0 border-b border-default'"
+      :style="{ height: expanded ? undefined : 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
     >
       <canvas
         ref="canvasEl"
@@ -498,7 +511,10 @@ function presetSwatch(preset: AvatarBlobPreset): string {
       </p>
     </div>
 
-    <div class="flex min-h-0 min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto p-3">
+    <div
+      class="flex min-h-0 min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto p-3"
+      :class="expanded ? 'w-88 shrink-0 border-l border-default' : ''"
+    >
       <!-- Presets -->
       <section class="flex flex-col gap-2">
         <span class="text-xs font-medium text-highlighted">{{ t('kwami.presets') }}</span>

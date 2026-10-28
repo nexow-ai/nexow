@@ -292,6 +292,34 @@ export function applyBlobConfig(blob: BlobSetters, config: KwamiBlobConfig): voi
   blob.audioEffects.breathing = config.breathing
 }
 
+/** The library's default camera (Scene.createCamera: `fov || 100`, z = 6). */
+const CAMERA_HALF_FOV = (100 / 2) * (Math.PI / 180)
+const CAMERA_DISTANCE = 6
+/** How much of the stage's shorter half-extent the blob's outline may reach. */
+const STAGE_FILL = 0.9
+/** How far past `scale` the idle lobes typically reach: the displacement is
+ *  1 + 0.14 · depth · noise, so about 1.2 at the default depth. */
+const LOBE_REACH = 1.2
+
+/**
+ * The scale the blob is DRAWN at on a stage of this size: the saved size, capped so
+ * the whole blob stays in view — kwami-app's fitKwamiInView. The saved value is not
+ * touched; widen the panel again and the blob grows back to it. Without the cap a
+ * narrow panel crops a default-sized blob at both sides.
+ *
+ * Perspective-correct, unlike kwami-app's (which divides the visible plane at z=0):
+ * at this 100° field of view a big blob sits close enough to the camera to look far
+ * larger than its scale — a sphere of radius R at distance d spans asin(R/d) of the
+ * view, not R/d — and that is what cropped Midnight in a narrow panel.
+ */
+export function fittedBlobScale(scale: number, width: number, height: number): number {
+  if (width <= 0 || height <= 0) return scale
+  // The silhouette's allowed half-angle on the tighter axis…
+  const room = Math.atan(STAGE_FILL * Math.tan(CAMERA_HALF_FOV) * Math.min(1, width / height))
+  // …and the radius whose outline subtends exactly that from the camera.
+  return Math.min(scale, (CAMERA_DISTANCE * Math.sin(room)) / LOBE_REACH)
+}
+
 /** Turn the mesh to a config's pose. Structural for the same reason as BlobSetters. */
 export function applyBlobOrientation(
   mesh: { rotation: { set(x: number, y: number, z: number): unknown } },
