@@ -40,6 +40,23 @@ describe('useOnboardingStarter', () => {
     })
   })
 
+  it('builds it from the first example category picked at setup', async () => {
+    await withStarter((starter) => {
+      // Catalogue order decides "first", not click order: trading comes before games.
+      const prompt = starter.starterPrompt({ library: 'feeds' }, ['games', 'trading'])
+      expect(prompt).toContain('order-flow')
+      // The legacy picks are only the fallback — the category wins.
+      expect(prompt).not.toContain('headline feed')
+    })
+  })
+
+  it('falls back to the legacy picks when no known category was picked', async () => {
+    await withStarter((starter) => {
+      expect(starter.starterPrompt({ library: 'feeds' }, ['retired-category'])).toContain('headline feed')
+      expect(starter.starterPrompt({ library: 'feeds' }, [])).toContain('headline feed')
+    })
+  })
+
   it('still produces a sensible prompt when every question was skipped', async () => {
     await withStarter((starter) => {
       const prompt = starter.starterPrompt(undefined)

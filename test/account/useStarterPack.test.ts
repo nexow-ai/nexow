@@ -1,9 +1,12 @@
-// Seeding the built-in examples onto a new account.
+// Seeding the built-in examples the user picked onto their account.
 //
 // What is pinned here is everything that would be invisible until it hurt someone:
 //
-//   - the pack lands as its OWN workspace and does not touch the active one, so the
-//     onboarding send-off still puts its prefilled box on the user's empty screen;
+//   - the picks become ONE screen per category, in catalogue order, named after the
+//     category, tiled to the examples that actually loaded — and only the picked
+//     categories' examples are loaded at all;
+//   - the pack lands as its OWN workspace and does not touch the active one (the
+//     caller decides whether to switch to it);
 //   - each example keeps its conversation and its marketplace stamps, because a seeded
 //     copy that arrives anonymous makes the user who improves it start a rival lineage
 //     instead of continuing the official one;
@@ -16,7 +19,8 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { createWidgetRecord, setWidgetChat } from '~/widgets/db'
 import { useStarterPack } from '~/composables/account/useStarterPack'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import type { StarterScreen } from '~/onboarding/starterPack'
+import type { StarterManifest, StarterScreen } from '~/onboarding/starterPack'
+import { categoryById, DEFAULT_CATEGORY_IDS } from '~/onboarding/templateCategories'
 
 const { rowsResult } = vi.hoisted(() => ({
   rowsResult: { value: null as { data: unknown } | null }
@@ -46,11 +50,10 @@ vi.mock('~/widgets/db', async (importOriginal) => ({
 const { screensSpy } = vi.hoisted(() => ({ screensSpy: vi.fn() }))
 
 vi.mock('~/onboarding/starterPackFiles', () => ({
-  starterScreens: (rows: unknown) => {
-    screensSpy(rows)
+  loadStarterScreens: async (manifest: StarterManifest, rows: unknown) => {
+    screensSpy(manifest, rows)
     return pack
-  },
-  starterWorkspaceIcon: () => '✨'
+  }
 }))
 
 const mockedCreate = vi.mocked(createWidgetRecord)
@@ -84,8 +87,8 @@ describe('useStarterPack', () => {
     screensSpy.mockClear()
     rowsResult.value = null
     pack = [
-      { key: 'liveWorld', widgets: [widget('a', 0), widget('b', 0.5)] },
-      { key: 'markets', widgets: [widget('c', 0, false)] }
+      { key: 'trading', widgets: [widget('a', 0), widget('b', 0.5)] },
+      { key: 'games', widgets: [widget('c', 0, false)] }
     ]
     // Fresh layout + fresh flag for every case.
     const dashboards = useDashboards()
@@ -108,10 +111,52 @@ describe('useStarterPack', () => {
     const workspace = dashboards.workspaces.value.find((w) => w.id === id)!
     expect(workspace.icon).toBe('✨')
     expect(workspace.dashboards).toHaveLength(2)
+    // Each screen is named after its category (the stubbed t() echoes the key).
+    expect(workspace.dashboards.map((d) => d.name)).toEqual([
+      'account.templateCategories.trading.name',
+      'account.templateCategories.games.name'
+    ])
     expect(workspace.dashboards[0]!.widgets.map((w) => w.title)).toEqual(['Title a', 'Title b'])
-    // Laid out by hand in the manifest — the canvas must not re-tile it.
+    // Laid out deliberately — the canvas must not re-tile it.
     expect(workspace.dashboards[0]!.handArranged).toBe(true)
-    expect(workspace.dashboards[0]!.widgets[1]).toMatchObject({ fx: 0.5, fy: 0, fw: 0.5, fh: 1 })
+  })
+
+  it('tiles each screen to the examples that actually loaded', async () => {
+    const id = await useStarterPack().seedStarterPack()
+    const [first, second] = useDashboards().workspaces.value.find((w) => w.id === id)!.dashboards
+    // Two side by side, whatever the full category's grid would have been…
+    expect(first!.widgets.map(({ fx, fy, fw, fh }) => ({ fx, fy, fw, fh }))).toEqual([
+      { fx: 0, fy: 0, fw: 0.5, fh: 1 },
+      { fx: 0.5, fy: 0, fw: 0.5, fh: 1 }
+    ])
+    // …and one alone fills its screen rather than leaving holes.
+    expect(second!.widgets[0]).toMatchObject({ fx: 0, fy: 0, fw: 1, fh: 1 })
+  })
+
+  it('asks only for the picked categories, in catalogue order', async () => {
+    await useStarterPack().seedStarterPack({ categories: ['games', 'nope', 'trading', 'games'] })
+
+    const manifest = screensSpy.mock.calls.at(-1)![0] as StarterManifest
+    // Unknown ids dropped, duplicates collapsed, the catalogue decides the order.
+    expect(manifest.screens.map((s) => s.key)).toEqual(['trading', 'games'])
+    expect(manifest.screens[1]!.widgets.map((w) => w.slug)).toEqual([...categoryById('games')!.slugs])
+  })
+
+  it('falls back to the default categories when none are named', async () => {
+    await useStarterPack().seedStarterPack()
+    const manifest = screensSpy.mock.calls.at(-1)![0] as StarterManifest
+    expect(manifest.screens.map((s) => s.key)).toEqual([...DEFAULT_CATEGORY_IDS])
+  })
+
+  it('adds nothing for an empty pick', async () => {
+    expect(await useStarterPack().seedStarterPack({ categories: [] })).toBeNull()
+    expect(screensSpy).not.toHaveBeenCalled()
+  })
+
+  it('reports each finished screen', async () => {
+    const progress: [number, number][] = []
+    await useStarterPack().seedStarterPack({ onProgress: (done, total) => progress.push([done, total]) })
+    expect(progress).toEqual([[1, 2], [2, 2]])
   })
 
   it('writes every example with its conversation and its marketplace stamps', async () => {
@@ -143,7 +188,7 @@ describe('useStarterPack', () => {
 
     await useStarterPack().seedStarterPack()
 
-    const rows = screensSpy.mock.calls.at(-1)![0] as Map<string, { asset_id: string }>
+    const rows = screensSpy.mock.calls.at(-1)![1] as Map<string, { asset_id: string }>
     expect(rows.get('a')).toMatchObject({ asset_id: 'dev-a', root_id: 'dev-root-a' })
   })
 
@@ -153,7 +198,7 @@ describe('useStarterPack', () => {
     expect(await useStarterPack().seedStarterPack()).toBeTruthy()
     // No rows: the bundled ids are the best answer available, and seeding matters
     // more than the precision of the stamp.
-    expect(screensSpy.mock.calls.at(-1)![0]).toBeUndefined()
+    expect(screensSpy.mock.calls.at(-1)![1]).toBeUndefined()
   })
 
   it('seeds once per account', async () => {

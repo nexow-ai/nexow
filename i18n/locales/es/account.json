@@ -844,6 +844,34 @@
       "back": "Atrás",
       "start": "Empezar a explorar",
       "stepLabel": "Paso {n} de {total}",
+      "friend": "amigo",
+      "setup": {
+        "title": "Configuración rápida",
+        "steps": {
+          "you": "Tú",
+          "interests": "Intereses",
+          "build": "Listo"
+        },
+        "greet": "Hola, soy NEXO",
+        "intro": "Tres clics y tu espacio está listo. Todo cambia en directo y puedes cambiarlo cuando quieras.",
+        "nameLabel": "¿Cómo te llamo?",
+        "namePh": "Tu nombre",
+        "colorLabel": "Elige un color",
+        "colorHint": "Toda la app se repinta con él.",
+        "languageLabel": "Idioma",
+        "continue": "Continuar",
+        "build": "Crear mi espacio",
+        "skipExamples": "Saltar, empezar vacío",
+        "building": "Creando tu espacio…",
+        "buildingHint": "Instalando cada ejemplo con la conversación que lo construyó.",
+        "readyTitle": "Tu espacio está listo, {name}",
+        "readyBody": "{screens} pantallas y {widgets} widgets que funcionan, cada uno con el chat que lo construyó. Abre cualquiera y pide un cambio.",
+        "emptyTitle": "Todo listo, {name}",
+        "emptyBody": "Tu lienzo está vacío y esperando. Puedes añadir widgets de ejemplo cuando quieras desde Ajustes → General.",
+        "buildFailed": "No he podido traer los ejemplos ahora mismo. Puedes añadirlos cuando quieras desde Ajustes → General.",
+        "tourCta": "Enséñame la app (1 min)",
+        "exploreCta": "Exploraré por mi cuenta"
+      },
       "replay": {
         "title": "Tour guiado",
         "hint": "Vuelve a conocer a NEXO y recorre la app con él.",
@@ -876,44 +904,19 @@
         "hi": "Hindi",
         "ru": "Ruso"
       },
-      "terminal": {
-        "title": "nexo — configuración",
-        "send": "Enviar",
-        "friend": "amigo",
-        "boot1": "arrancando nexo v1.0 …",
-        "boot2": "cargando espacio de trabajo, widgets, conexiones … ok",
-        "boot3": "calentando el núcleo de personalidad … ok",
-        "greet": "¡Hola! Soy NEXO. Mantengo esto en orden y voy a dejarte todo listo.",
-        "qName": "Lo primero: ¿cómo te llamo?",
-        "replyName": "{name}. Anotado.",
-        "qColor": "Ahora elige un color favorito y te repinto la app entera con él. Elige uno, o escribe un nombre o un código hex.",
-        "colorUnknown": "Mmm, ese no está en mi caja de pinturas. Prueba con un nombre como «turquesa» o un hex como #10b981.",
-        "replyColor": "Repintando … listo. Mira alrededor: ese color ya es tuyo, en todas partes.",
-        "qLanguage": "¿En qué idioma te hablo?",
-        "replyLanguage": "Cambiado. Sigo en este.",
-        "outro": "Todo listo, {name}. ¿Te enseño la casa? Es cosa de un minuto y voy abriendo cosas por el camino.",
-        "tourCta": "Enséñame la app",
-        "exploreCta": "Exploro por mi cuenta",
-        "phName": "escribe tu nombre y pulsa enter",
-        "phColor": "turquesa, #10b981, …",
-        "status": {
-          "booting": "arrancando",
-          "listening": "escuchando",
-          "thinking": "pensando",
-          "talking": "hablando",
-          "ready": "listo",
-          "done": "todo listo"
-        }
-      },
       "tour": {
         "finish": "Terminar",
         "canvas": {
           "title": "Tu lienzo",
-          "body": "Este es el lienzo, {name}. Aquí viven los widgets y los arrastras donde quieras: nada se ajusta a una rejilla que no hayas elegido. Describe lo que quieres y la IA lo construye."
+          "body": "Este es el lienzo, {name}. Cada caja es un widget real y en vivo: abre uno para leer el chat que lo construyó, o pídele un cambio. Arrástralos donde quieras: nada se ajusta a una rejilla que no hayas elegido."
+        },
+        "screens": {
+          "title": "Pantallas",
+          "body": "Cada categoría que elegiste tiene su propia pantalla. Cambia entre ellas desde estas pestañas y añade tantas tuyas como quieras."
         },
         "workspaces": {
           "title": "Espacios",
-          "body": "Esta barra lateral guarda tus espacios de trabajo. Cada uno es un mundo aparte de pantallas: trading en uno, investigación en otro. Pulsa un cuadro para volar entre ellos. Te he dejado uno llamado Ejemplos: diez widgets que funcionan, cada uno con la conversación que lo construyó."
+          "body": "Esta barra guarda tus espacios de trabajo, cada uno un mundo aparte de pantallas: trading en uno, investigación en otro. Tus ejemplos viven en el llamado Ejemplos. Pulsa un cuadro para volar entre ellos."
         },
         "library": {
           "title": "Widgets",
@@ -989,23 +992,131 @@
     },
     "starterPack": {
       "workspace": "Ejemplos",
-      "screens": {
-        "liveWorld": "Mundo en vivo",
-        "markets": "Mercados",
-        "derivatives": "Derivados",
-        "exchanges": "Exchanges",
-        "onchain": "On-chain",
-        "odds": "Probabilidades",
-        "social": "Social",
-        "places": "Lugares",
-        "explore": "Explorar",
-        "makeAndPlay": "Crea y juega"
-      },
       "settingsTitle": "Widgets de ejemplo",
-      "settingsHint": "Un widget terminado por cada fuente de datos pública que la app puede leer, cada uno con la conversación que lo construyó, añadidos como un nuevo espacio Ejemplos.",
-      "settingsAction": "Añadir ejemplos",
+      "settingsHint": "Elige categorías y recibe una pantalla de widgets terminados para cada una, con la conversación que los construyó, en un nuevo espacio Ejemplos.",
+      "settingsAction": "Ver ejemplos",
       "added": "Espacio Ejemplos añadido",
       "addFailed": "No se pudieron añadir los ejemplos"
+    },
+    "templateCategories": {
+      "title": "¿Qué te interesa?",
+      "subtitle": "Elige unas cuantas. Cada una se convierte en una pantalla de widgets terminados que puedes abrir, editar y remezclar.",
+      "groups": {
+        "markets": "Dinero y mercados",
+        "live": "El mundo en vivo",
+        "everyday": "Día a día",
+        "play": "Juega y crea"
+      },
+      "count": "{n} widget | {n} widgets",
+      "selectAll": "Seleccionar todo",
+      "clear": "Quitar todo",
+      "summary": "{screens} pantalla · {widgets} widgets | {screens} pantallas · {widgets} widgets",
+      "none": "Elige al menos una categoría",
+      "more": "+{n}",
+      "modalTitle": "Widgets de ejemplo",
+      "modalSubtitle": "Elige categorías y recibe una pantalla de ejemplos que funcionan para cada una, con la conversación que los construyó.",
+      "add": "Añadir {n} pantalla | Añadir {n} pantallas",
+      "adding": "Añadiendo…",
+      "trading": {
+        "name": "Trading",
+        "blurb": "Libros de órdenes, velas, screeners y spreads entre exchanges.",
+        "idea": "Un widget de flujo de órdenes en vivo para BTC/USDT: escalera de profundidad, últimas operaciones y un medidor de presión compradora/vendedora."
+      },
+      "derivatives": {
+        "name": "Derivados",
+        "blurb": "Funding, interés abierto, sonrisas de opciones y curvas de base.",
+        "idea": "Un mapa de calor del funding que compare los perpetuos de BTC y ETH entre exchanges, con 8 horas de historial."
+      },
+      "crypto": {
+        "name": "Cripto y DeFi",
+        "blurb": "Mapas de calor, sentimiento, TVL, stablecoins y tokens on-chain.",
+        "idea": "Un mapa de calor de las 50 principales monedas, con el tamaño por capitalización y el color por cambio en 24 h."
+      },
+      "predictions": {
+        "name": "Mercados de predicción",
+        "blurb": "Probabilidades en vivo de elecciones, eventos y todo lo demás.",
+        "idea": "Un seguimiento de los mercados de predicción más negociados de la semana, con sus probabilidades y una minigráfica de 7 días."
+      },
+      "finance": {
+        "name": "Finanzas personales",
+        "blurb": "Patrimonio, metas de ahorro, suscripciones, préstamos y divisas.",
+        "idea": "Un control de presupuesto mensual con categorías, un donut de gastos y lo que queda hasta el día de cobro."
+      },
+      "realtime": {
+        "name": "Datos en tiempo real",
+        "blurb": "Terremotos, vuelos, la ISS, noticias del mundo y lluvia, en directo.",
+        "idea": "Un mapa mundial en vivo de los terremotos de las últimas 24 horas, con el tamaño por magnitud y una lista al lado."
+      },
+      "weather": {
+        "name": "Tiempo y cielo",
+        "blurb": "Previsiones, calidad del aire, auroras, hora dorada y la luna.",
+        "idea": "La previsión a 7 días de mi ciudad con temperatura por horas, probabilidad de lluvia, amanecer y atardecer."
+      },
+      "news": {
+        "name": "Noticias y lectura",
+        "blurb": "Titulares, Hacker News, Wikipedia, noticias del espacio y nuevos artículos científicos.",
+        "idea": "Un resumen de noticias que reúna los titulares de hoy en una lista, los más recientes primero, con sus fuentes."
+      },
+      "social": {
+        "name": "Social",
+        "blurb": "De qué se habla en Bluesky, Mastodon, Hacker News, Lemmy y DEV.",
+        "idea": "Un tablero de tendencias con lo que se comenta ahora mismo en Bluesky y Mastodon."
+      },
+      "places": {
+        "name": "Mapas y lugares",
+        "blurb": "Qué hay a tu alrededor, lugares marcados, festivos y un diario de viajes.",
+        "idea": "Un mapa de cafeterías y parques a menos de un kilómetro de mí, con una lista que pueda filtrar."
+      },
+      "productivity": {
+        "name": "Productividad",
+        "blurb": "Tareas, kanban, planificadores, notas y cuentas atrás.",
+        "idea": "Un tablero de enfoque con las tres prioridades de hoy, un temporizador pomodoro y una lista de hechos."
+      },
+      "health": {
+        "name": "Salud y hábitos",
+        "blurb": "Agua, sueño, respiración, meditación, ayuno y peso.",
+        "idea": "Un registro diario de hábitos para agua, sueño y pasos, con rachas y una gráfica semanal."
+      },
+      "sports": {
+        "name": "Deporte y fitness",
+        "blurb": "Resultados, clasificaciones, entrenos, carreras y temporizadores.",
+        "idea": "Un marcador en vivo de los partidos de fútbol de hoy, filtrable por liga."
+      },
+      "learning": {
+        "name": "Aprendizaje",
+        "blurb": "Palabra del día, cuestionarios, tarjetas y práctica de mecanografía.",
+        "idea": "Un mazo de tarjetas de verbos en inglés con repetición espaciada y una barra de progreso."
+      },
+      "journal": {
+        "name": "Diario",
+        "blurb": "Una línea al día, ideas para escribir, logros y sueños.",
+        "idea": "Un diario de gratitud con una pregunta nueva cada mañana y un calendario de entradas anteriores."
+      },
+      "tools": {
+        "name": "Herramientas",
+        "blurb": "Relojes, husos horarios, conversores, códigos QR y contraseñas.",
+        "idea": "Un reloj mundial con las ciudades con las que trabajo, que muestre quién está en horario de oficina ahora mismo."
+      },
+      "games": {
+        "name": "Juegos",
+        "blurb": "Clásicos arcade y juguetes 3D, hechos a la medida de un widget.",
+        "idea": "Un juego neón de bloques que caen, con pieza fantasma, hueco de reserva y tabla de récords."
+      },
+      "puzzles": {
+        "name": "Puzles y cartas",
+        "blurb": "Sudoku, buscaminas, solitario, juegos de palabras y memoria.",
+        "idea": "Un puzle de palabras diario con pistas y un contador de rachas."
+      },
+      "fun": {
+        "name": "Diversión y creatividad",
+        "blurb": "Dibuja, haz ritmos, tira dados, gira una ruleta.",
+        "idea": "Un juguete de arte generativo que pinte patrones fluidos que sigan a mi ratón."
+      },
+      "experiments": {
+        "name": "Experimentos",
+        "blurb": "Prueba cualquier API pública, pregunta a Wikidata, compara las economías del mundo.",
+        "idea": "Algo sorprendente hecho con una API pública de la que nunca haya oído hablar."
+      }
     },
     "auth": {
       "emailTitle": "Inicia sesión o crea una cuenta",

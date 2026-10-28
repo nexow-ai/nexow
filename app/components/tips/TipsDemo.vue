@@ -22,7 +22,7 @@ const { settingsTab } = useSettings()
 const { connectionsTab } = useConnectionsPanel()
 
 const accent = computed(() => answers.value.color)
-const displayName = computed(() => answers.value.name || t('account.onboarding.terminal.friend'))
+const displayName = computed(() => answers.value.name || t('account.onboarding.friend'))
 const icon = computed(() => TIP_CATALOG.find(tip => tip.id === tipId.value)?.icon ?? 'i-lucide-lightbulb')
 
 /** The step in the shape the spotlight takes. */

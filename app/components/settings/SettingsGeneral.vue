@@ -25,9 +25,7 @@ const { restart: replayOnboarding } = useOnboarding()
 const { settingsOpen } = useSettings()
 const { tipsEnabled } = useTips()
 const linkOpensWidget = useLinkOpensWidget()
-const { seedStarterPack, seeding: seedingExamples } = useStarterPack()
-const { setActiveWorkspace } = useDashboards()
-const toast = useToast()
+const { seeding: seedingExamples } = useStarterPack()
 
 /** Replaying the tour needs the chrome to itself — the robot opens and closes the
  *  panels as it goes, and it would immediately close this one anyway. */
@@ -36,20 +34,18 @@ function replayTour() {
   replayOnboarding()
 }
 
-/** Add the built-in examples on demand — for accounts that predate the pack, and for
- *  anyone who deleted the workspace and wants it back. Forced: they asked for it, so
- *  neither the once-per-account flag nor a canvas already in use should refuse them. */
-async function addExamples() {
-  const workspaceId = await seedStarterPack({ force: true })
-  if (!workspaceId) {
-    toast.add({ title: t('account.starterPack.addFailed'), icon: 'i-lucide-triangle-alert', color: 'error' })
-    return
-  }
-  // Land them on it: adding ten widgets they can't see is indistinguishable from
-  // nothing happening.
+/** The built-in examples on demand — for accounts that predate the pack, for anyone
+ *  who skipped them at setup, and for anyone who wants another category. Opens the
+ *  same category grid the onboarding shows; the modal seeds and lands them on it. */
+const examplesOpen = ref(false)
+/** Mounted on first open and kept, so closing still animates out. */
+const examplesMounted = ref(false)
+function openExamples() {
+  examplesMounted.value = true
+  examplesOpen.value = true
+}
+function onExamplesAdded() {
   settingsOpen.value = false
-  setActiveWorkspace(workspaceId)
-  toast.add({ title: t('account.starterPack.added'), icon: 'i-lucide-check', color: 'primary' })
 }
 
 // --- color mode ---
@@ -98,7 +94,7 @@ const selectedLocale = computed({
       </div>
     </section>
 
-    <!-- The built-in examples: ten finished widgets with the chats that built them -->
+    <!-- The built-in examples, by category, with the chats that built them -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('account.starterPack.settingsTitle') }}</div>
       <div class="flex items-start justify-between gap-2 px-1">
@@ -111,9 +107,10 @@ const selectedLocale = computed({
           variant="soft"
           class="shrink-0"
           :loading="seedingExamples"
-          @click="addExamples"
+          @click="openExamples"
         />
       </div>
+      <LazyAccountTemplateCategoriesModal v-if="examplesMounted" v-model:open="examplesOpen" @added="onExamplesAdded" />
     </section>
 
     <!-- Product tips: periodic toasts; can be turned off from a tip, reactivated here -->
