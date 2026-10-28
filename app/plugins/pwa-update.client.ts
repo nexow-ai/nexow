@@ -12,12 +12,16 @@
 //     nobody is looking instead of autoUpdate's reload mid-session (the "app loads
 //     twice" bug). Dashboards flush on hide (useDashboards) and panel state lives in the
 //     URL, so it comes back to the same view. A screen recording in flight holds it.
+//   * on the sign-in wall there is no Copilot turn to protect, and the AuthModal sits at
+//     z-130 above the toaster — so a waiting build is applied immediately there instead
+//     of relying on a toast the user cannot see (#200).
 //
 // $pwa is read on app:mounted, not at setup: @vite-pwa/nuxt's plugin is enforce 'post',
 // so it runs AFTER this one and $pwa does not exist yet at setup time. Reading it there
 // is how this plugin used to bail out on every boot and never offer an update at all.
 import type { NuxtApp } from '#app'
 import { notify } from '~/utils/notify'
+import { bootState } from '~/composables/account/useAppBoot'
 import { isScreenRecorderIdle } from '~/composables/ui-chrome/useScreenRecorder'
 
 export default defineNuxtPlugin((nuxtApp) => {
@@ -26,10 +30,19 @@ export default defineNuxtPlugin((nuxtApp) => {
     const { $pwa } = nuxtApp as NuxtApp
     if (!$pwa) return // PWA module inactive (dev with devOptions.enabled false)
 
+    const applyNow = () => {
+      void $pwa.updateServiceWorker(true)
+    }
+
     const applyIfAway = () => {
       if ($pwa.needRefresh && document.visibilityState === 'hidden' && isScreenRecorderIdle()) {
-        void $pwa.updateServiceWorker(true)
+        applyNow()
       }
+    }
+
+    // Signed-out wall: no session work to protect, and the toast is covered by the modal.
+    const applyIfWall = () => {
+      if ($pwa.needRefresh && bootState() === 'wall') applyNow()
     }
 
     // The browser just checked on this launch's navigation; each check after that
@@ -46,6 +59,10 @@ export default defineNuxtPlugin((nuxtApp) => {
       () => $pwa.needRefresh,
       (needsRefresh) => {
         if (!needsRefresh) return
+        if (bootState() === 'wall') {
+          applyNow()
+          return
+        }
         notify({
           level: 'info',
           title: 'Update ready',
@@ -57,9 +74,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           actions: [
             {
               label: 'Restart now',
-              onClick: () => {
-                void $pwa.updateServiceWorker(true)
-              }
+              onClick: applyNow
             }
           ]
         })
@@ -67,5 +82,8 @@ export default defineNuxtPlugin((nuxtApp) => {
       },
       { immediate: true }
     )
+
+    // needRefresh may already be true before boot settles on 'wall'.
+    watch(() => bootState(), applyIfWall)
   })
 })
