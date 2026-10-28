@@ -1,8 +1,10 @@
 # Built-in starter widgets
 
-A pack of finished widgets ships with the app. A new account is given them as an
-**Examples** workspace on first boot, and they are published to the marketplace under the
-official account so anyone can browse, install and fork them.
+A pack of finished widgets ships with the app — ~120 of them, filed into ~20 categories
+(Trading, Real-time data, Productivity, Games, Health…). The onboarding asks a new account
+what it is into, as a big grid of those categories, and gives it an **Examples** workspace
+with one screen per pick. They are also published to the marketplace under the official
+account so anyone can browse, install and fork them.
 
 Each one carries the **real conversation that built it** and its **real version
 history** — which is the point. A new user's first widget is not a blank box; it is a
@@ -31,8 +33,10 @@ connection at all.
 | `starter/` | the pack itself + its automation (see `starter/README.md`) |
 | `starter/briefs.ts` | what each example is asked for — the prompts that get sent |
 | `app/onboarding/starterPack.ts` | the on-disk format, parsing, and folder → `WidgetArtifact` |
-| `app/onboarding/starterPackFiles.ts` | the eager `?raw` glob — one lazily-imported chunk |
-| `app/composables/account/useStarterPack.ts` | seeding the Examples workspace |
+| `app/onboarding/templateCategories.ts` | the categories: which slug is filed where, in what order, and the screen grid |
+| `app/onboarding/starterPackFiles.ts` | the bytes: eager titles + cover URLs for the picker, lazy per-example content |
+| `app/composables/account/useStarterPack.ts` | seeding the picked categories as the Examples workspace |
+| `app/components/account/TemplateCategoryPicker.vue` | the category grid (onboarding setup + `TemplateCategoriesModal`) |
 | `supabase/migrations/0136_widget_templates.sql` | the curation registry |
 
 ## Not a second catalogue
@@ -53,10 +57,12 @@ looking at a listing page for one.
 
 `starter/templates/` is a second folder in the same format: official templates that are
 published and registered exactly like the pack but with `widget_templates.starter =
-false`. They show in the Templates menu (which lists every `enabled` row) and are never
-seeded — first-run seeding reads `starter = true` rows and the manifest only. Every
+false`. They show in the Templates menu (which lists every `enabled` row). In the app,
+both folders are one catalogue: the categories draw on either, and seeding resolves asset
+ids from every `enabled` row. `starter` and `manifest.json` now only drive the scripts
+(the `screen`/`sort` columns and which slugs `starter:seed` treats as the pack). Every
 template, pack or library, carries a `cover.jpg` that becomes its listing's `media[0]`
-(see `starter/README.md` → Covers).
+(see `starter/README.md` → Covers) and the card art in the category picker.
 
 ## The loop
 
@@ -66,7 +72,7 @@ template, pack or library, carries a `cover.jpg` that becomes its listing's `med
                           │                                       │
                           └──────────▶   starter/    ◀────────────┘
                                              │
-                          new account  ◀─────┘  (bundled, seeded at first boot)
+                          new account  ◀─────┘  (bundled, seeded by the categories it picks)
 ```
 
 `starter:build` runs each brief through **`runWidgetToolLoop`** — the same module the
@@ -88,20 +94,37 @@ append-only: a mistaken publish can be unlisted, never removed.
 
 ## Seeding, and what gates it
 
-`useStarterPack().seedStarterPack()` runs from `OnboardingTour.vue` on the same signal
-that opens the tour — boot `ready` + a genuinely new account. Three gates:
+`useStarterPack().seedStarterPack({ categories })` turns the picks into one screen per
+category (`categoryManifest` → `categoryGrid`), loading one category at a time so the
+setup's progress moves while it downloads. It runs from three places:
+
+1. **The onboarding setup's Build** (`OnboardingSetup.vue`) — the user's picks, `force`d
+   (they asked), and the user is switched to the new workspace.
+2. **Skipping the setup** (`OnboardingTour.vue`) — `DEFAULT_CATEGORY_IDS`, unforced, not
+   switched to, so nobody's first account is a blank canvas. "Skip, start empty" inside
+   the setup seeds nothing.
+3. **Settings → General → Browse examples** (`TemplateCategoriesModal.vue`) — the same
+   grid, `force`d, switched to.
+
+The unforced path has two gates:
 
 1. **`nexow-starter-seeded`** — a replicated settings key (`SETTINGS_DOC_KEYS`), so the
    pack arrives once per **account**, not once per device. Also re-read on account
    switch (`rehydrateWorkspace.ts`), or the outgoing account's flag would skip the
    incoming one.
 2. **`isDefaultLayout(workspaces)`** — never seed a canvas somebody has already used.
-3. **`force`** — Settings → General → *Add examples* overrides both, for accounts that
-   predate the pack and for anyone who deleted the workspace and wants it back.
 
-The active workspace is **not** changed: the examples land beside the user's own empty
-Workspace 1, so the onboarding send-off still puts its prefilled composer box on an empty
-screen. The whole pack is one undo step.
+The send-off's "build my first widget" goes back to the workspace the user started on,
+not onto an examples screen. The whole pack is one undo step.
+
+### What it downloads
+
+Only the picked categories. Each example's folder (template, chat, every version) is ONE
+lazy chunk, `_nuxt/starter/starter-<slug>.<hash>.js` (`manualChunks` in `nuxt.config.ts`),
+kept out of `<link rel="prefetch">` and out of the service worker's precache — the pack
+is ~9 MB and nobody should download the categories they didn't tick. The picker itself
+only needs titles (a named import of each `template.json`, so the rest tree-shakes) and
+cover URLs (`?url`, fetched by lazy `<img>`s).
 
 Every seeded widget is stamped as the marketplace install it actually is —
 `copiedLineage(lineage, starterInstall(...))` plus an `AssetOrigin` — so improving one
@@ -134,12 +157,15 @@ edited. There is no push-update path and there should not be one.
 | `bun run starter:smoke` | runs the whole pack in real Chrome and reports `smokeVerdict()` per widget — boot errors, runaway `requestAnimationFrame`, slow frames, blank renders — plus a screenshot each. Needs a dev server and `puppeteer-core`. |
 | `NEXOW_LIVE=1 bunx vitest run test/live/live-starterPack.test.ts` | every public endpoint the committed code names still answers. Derived from the code, so it never goes stale. |
 | `test/onboarding/starterPack.test.ts` | the format, and the integrity of the committed pack (placements don't overlap, every version has a body, every widget ships its conversation). |
+| `test/onboarding/templateCategories.test.ts` | every folder filed in exactly one category, EN/ES copy per category, the screen grid's geometry. |
 | `test/account/useStarterPack.test.ts` | where the pack lands, what it stamps, and the gates. |
 
 ## Adding another
 
-See `starter/README.md` — build, verify, publish, `starter:pull --slug <slug>`, place it
-in `starter/manifest.json`, and add EN/ES copy if it needs a new screen name.
+See `starter/README.md` — build, verify, publish, `starter:pull --slug <slug>`, then file
+it under a category in `app/onboarding/templateCategories.ts` (the category test fails
+until you do). A new category needs EN/ES `name`, `blurb` and `idea` under
+`account.templateCategories`.
 
 Rules an example has to meet:
 
