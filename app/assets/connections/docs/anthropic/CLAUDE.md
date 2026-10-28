@@ -28,3 +28,18 @@ You can switch at any time; the choice applies to this browser.
 
 The model picker applies in both modes. Larger models build more complex widgets
 but take longer and cost more per build.
+
+## Build with another provider
+
+In private mode, **Build with** can switch builds, wires and the Copilot from
+Claude to **DeepSeek**, **Grok** or **OpenRouter** — whose catalogue reaches GPT,
+Gemini, Kimi and more — on your own key for that provider (add it on its
+connector in this tab). Builds call that provider's Anthropic-compatible API
+straight from this browser.
+
+Claude remains the default and what Nexow is tuned for. On another provider,
+builds run without extended thinking, web search and prompt caching, the
+"Fast" toggle has no effect, and widget quality depends on the model you
+choose. Those turns are recorded in Account → Usage under the provider's model,
+with no Nexow credits.
+
