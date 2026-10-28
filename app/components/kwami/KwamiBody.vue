@@ -15,7 +15,8 @@
 //
 // The vector sections carry kwami-app's two header tools: a link that moves X, Y and
 // Z together, and a die that re-rolls just that section from the library's own
-// randomizers.
+// randomizers. The stage carries voice mode (see toggleListening): the blob moves
+// with your voice through the mic, on a button or a double-click.
 //
 // THIS IS THE ONLY PLACE THAT LOADS `kwami` AT RUNTIME, and it does it behind a
 // dynamic import inside onMounted. The library's entry does a bare `import "three"`,
@@ -149,6 +150,10 @@ onMounted(async () => {
     pushConfig()
     pushOrientation()
     watchStage()
+    // The library's own double-click starts its mic listener behind our back, with
+    // nothing on screen to say so; route it through the same toggle as the button.
+    const blob = avatar.value.getBlob()
+    if (blob) blob.onDoubleClick = toggleListening
     status.value = 'ready'
   }
   catch (error) {
@@ -225,6 +230,47 @@ function pushConfig() {
 function pushOrientation() {
   const mesh = avatar.value?.getBlob()?.getMesh()
   if (mesh) applyBlobOrientation(mesh, blobConfig.value.orientation)
+}
+
+// ---- voice -------------------------------------------------------------------
+
+/** Voice mode: the library's mic listener (getUserMedia into the analyser the
+ *  displacement already reads), so the blob moves with what you say — what makes
+ *  kwami-app's companion feel alive. Nothing is recorded or sent anywhere, and
+ *  closing the panel releases the mic (Avatar.dispose → KwamiAudio.dispose →
+ *  stopMicrophoneListening). */
+const listening = ref(false)
+const micBusy = ref(false)
+const micFailed = ref(false)
+
+async function toggleListening() {
+  const blob = avatar.value?.getBlob()
+  if (!blob || micBusy.value) return
+  if (listening.value) {
+    blob.stopListening()
+    listening.value = false
+    return
+  }
+  micBusy.value = true
+  micFailed.value = false
+  try {
+    await blob.startListening()
+    // Closed while the permission prompt was up: the dispose has already run and
+    // found no stream to stop, so this one would stay live. Release it here.
+    if (avatar.value?.getBlob() !== blob) {
+      blob.stopListening()
+      return
+    }
+    listening.value = true
+  }
+  catch (error) {
+    // Denied, no input device, or the device is busy — the library has logged it.
+    console.warn('[kwami] microphone unavailable', error)
+    micFailed.value = true
+  }
+  finally {
+    micBusy.value = false
+  }
 }
 
 watch(blobConfig, pushConfig, { deep: true })
@@ -480,6 +526,20 @@ function presetSwatch(preset: AvatarBlobPreset): string {
 
       <!-- Stage actions, over the canvas so they don't cost a row of the scroller. -->
       <div class="absolute right-2 top-2 flex items-center gap-1">
+        <!-- Only with the GL renderer: the CPU preview has no audio path. -->
+        <UButton
+          v-if="avatar"
+          icon="i-lucide-mic"
+          :color="listening ? 'primary' : 'neutral'"
+          :variant="listening ? 'solid' : 'soft'"
+          size="xs"
+          square
+          :loading="micBusy"
+          :aria-pressed="listening"
+          :aria-label="listening ? t('kwami.micStop') : t('kwami.micStart')"
+          :title="listening ? t('kwami.micStop') : t('kwami.micStart')"
+          @click="toggleListening()"
+        />
         <UButton
           icon="i-lucide-dices"
           color="neutral"
@@ -505,9 +565,12 @@ function presetSwatch(preset: AvatarBlobPreset): string {
 
       <p
         v-if="status === 'ready'"
-        class="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[10px] text-dimmed"
+        class="pointer-events-none absolute inset-x-0 bottom-2 flex items-center justify-center gap-1.5 px-3 text-center text-[10px]"
+        :class="listening ? 'text-highlighted' : micFailed ? 'text-error' : 'text-dimmed'"
+        role="status"
       >
-        {{ t('kwami.stageHint') }}
+        <span v-if="listening" class="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" />
+        {{ listening ? t('kwami.listening') : micFailed ? t('kwami.micFailed') : avatar ? t('kwami.stageHintVoice') : t('kwami.stageHint') }}
       </p>
     </div>
 
