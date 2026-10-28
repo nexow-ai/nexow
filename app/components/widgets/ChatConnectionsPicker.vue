@@ -63,9 +63,10 @@ interface PickerVenue {
 // data sources a widget reaches via ctx.data.http() and belong here, while the keyed
 // ones (browser tools, Guardian, FRED…) stay out — ctx.data.http() attaches no
 // credentials, so a widget cannot call them even once the user has connected them.
+// AI-provider keys (the AI tab) never belong: they are model credentials, not data.
 const allVenues = computed<PickerVenue[]>(() =>
   getCatalog()
-    .filter((v) => v.available && (v.kind !== 'service' || PROVIDERS[v.id]?.requiresKey === false))
+    .filter((v) => v.available && v.kind !== 'ai' && (v.kind !== 'service' || PROVIDERS[v.id]?.requiresKey === false))
     .map((v) => ({
       id: v.id,
       name: v.name,
