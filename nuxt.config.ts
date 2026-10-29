@@ -31,6 +31,13 @@ const gitRef = (() => {
 })()
 const shellRevision = gitRef ? `${pkg.version}-${gitRef}` : pkg.version
 
+/** One built-in example's lazily-read content file (`starter/<folder>/<slug>/<file>?raw`)
+ *  — see app/onboarding/starterPackFiles.ts. Group 1 is the slug. Used to give each
+ *  example its own chunk (manualChunks below). */
+const STARTER_CONTENT_RE = /(?:^|\/)starter\/(?:widgets|templates)\/([a-z0-9-]+)\/[^/?]+\?raw$/
+/** The chunk files those examples are emitted as (see chunkFileNames below). */
+const STARTER_CHUNK_FILE_RE = /(?:^|\/)starter\/starter-[a-z0-9-]+\.[^/]+\.js$/
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: [
@@ -559,9 +566,15 @@ export default defineNuxtConfig({
     // vue-bundle-renderer prefetches a chunk's assets, so every shell shipped 198
     // <link rel="prefetch"> (13 MB of banners and icons) racing the boot on a first
     // visit. The path -> URL map stays; only the hint goes.
+    // The built-in examples' content chunks get the same treatment: they are fetched
+    // only when someone seeds that category, never speculatively. Matched by OUTPUT
+    // file, because manualChunks names them — the manifest keys them as
+    // `_starter-<slug>.<hash>.js`, not by any source path. Today they sit two dynamic
+    // imports deep, past the one level the renderer prefetches; this keeps 9 MB from
+    // turning into prefetch hints the day something imports the loader statically.
     'build:manifest': (manifest) => {
       for (const item of Object.values(manifest)) {
-        if (item.resourceType === 'image') item.prefetch = false
+        if (item.resourceType === 'image' || STARTER_CHUNK_FILE_RE.test(item.file)) item.prefetch = false
       }
     }
   },
@@ -753,7 +766,11 @@ export default defineNuxtConfig({
       // CCXT connection should ever pay for it — precaching would push it to every
       // install instead. It is fetched on demand and served network-first like any
       // uncached asset. `manualChunks` above is what makes this name stable.
-      globIgnores: ['**/ccxt*.js'],
+      // The built-in examples are the same story at a different scale: ~9 MB across
+      // ~120 per-example chunks, of which a new account installs only the categories
+      // it picked during onboarding. Precaching would download all of them on every
+      // install. (chunkFileNames above puts them under _nuxt/starter/.)
+      globIgnores: ['**/ccxt*.js', '**/_nuxt/starter/**'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy
@@ -840,10 +857,20 @@ export default defineNuxtConfig({
               || id.includes('__vite-browser-external')
             ) return 'chunk-helpers'
             if (id.includes('node_modules/ccxt/')) return 'ccxt'
+            // The built-in examples (app/onboarding/starterPackFiles.ts): every file of
+            // one example's folder — template, chat, every version — in ONE chunk, so
+            // seeding a widget is one request. Only the lazy `?raw` content reads match;
+            // the picker's eager title/cover imports must stay where they are.
+            const example = STARTER_CONTENT_RE.exec(id)
+            if (example) return `starter-${example[1]}`
             return undefined
           },
-          chunkFileNames: (chunk: { name?: string }) =>
-            chunk.name === 'ccxt' ? '_nuxt/ccxt.[hash].js' : '_nuxt/[hash].js'
+          chunkFileNames: (chunk: { name?: string }) => {
+            if (chunk.name === 'ccxt') return '_nuxt/ccxt.[hash].js'
+            // Named so the service worker can leave them out of the precache below.
+            if (chunk.name?.startsWith('starter-')) return '_nuxt/starter/[name].[hash].js'
+            return '_nuxt/[hash].js'
+          }
         }
       }
     },
@@ -856,9 +883,12 @@ export default defineNuxtConfig({
         'idb',
         'marked',
         'tweetnacl',
+        'hls.js',
         // The Genymotion web player (UMD + lodash). Loaded lazily by PhoneEmbed; listed
         // here only so dev does not reload the page the first time a phone streams.
-        '@genymotion/device-web-player'
+        '@genymotion/device-web-player',
+        // Same for noVNC (PcEmbed) — avoid a one-shot page reload on first desktop stream.
+        '@novnc/novnc'
       ]
     }
   }

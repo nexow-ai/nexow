@@ -1,4 +1,4 @@
-// Onboarding state machine: the robot's terminal interview, then the guided tour.
+// Onboarding state machine: the click-through setup, then the guided tour.
 //
 // `seen` is persisted (and replicates with the account settings — see
 // SETTINGS_DOC_KEYS), so the flow fires once per account, not once per device.
@@ -23,8 +23,9 @@ import {
   usePersistedJsonState
 } from '~/composables/ui-chrome/usePersistedState'
 
-/** idle → terminal (the interview) → tour (the walkthrough) → finale → idle. */
-export type OnboardingPhase = 'idle' | 'terminal' | 'tour' | 'finale'
+/** idle → setup (colour, language, example categories) → tour (the walkthrough)
+ *  → finale → idle. */
+export type OnboardingPhase = 'idle' | 'setup' | 'tour' | 'finale'
 
 export function useOnboarding() {
   const seen = usePersistedBooleanState('nexow-onboarding-seen')
@@ -53,24 +54,24 @@ export function useOnboarding() {
     pendingNewAccount.value = true
   }
 
-  /** Open the interview. `show()` is kept as the legacy alias. */
+  /** Open the setup. `show()` is kept as the legacy alias. */
   function start() {
     stepIndex.value = 0
-    phase.value = 'terminal'
+    phase.value = 'setup'
   }
   const show = start
 
   /** Replay on demand (Settings → General). The answers are KEPT: the button
-   *  promises "the tour", so someone the robot already interviewed goes straight
-   *  to the walkthrough, greeted by name — being re-asked for a name it already
-   *  knows read as a bug. Only an account with no recorded interview (cleared
-   *  storage, imported profile) meets the terminal first. */
+   *  promises "the tour", so someone who already did the setup goes straight to
+   *  the walkthrough, greeted by name — being re-asked what it already knows read
+   *  as a bug. Only an account with no recorded setup (cleared storage, imported
+   *  profile) meets the setup first. */
   function restart() {
     if (answers.value.name) beginTour()
     else start()
   }
 
-  /** The interview is over — walk them around the app. */
+  /** The setup is over — walk them around the app. */
   function beginTour() {
     stepIndex.value = 0
     phase.value = 'tour'

@@ -67,7 +67,14 @@ export const RATE_BUCKET = {
    * hammering that route turns the author's venue quota into a denial-of-service
    * against the author.
    */
-  widgetAppConnection: 'widget-app-connection'
+  widgetAppConnection: 'widget-app-connection',
+  /**
+   * A widget app backend spending the DEPLOYER's own AI provider key
+   * (`ctx.ai.chat({ provider })`), per deployment. These calls skip the credit
+   * gate — the bill is the deployer's — so this ceiling is what stops a public
+   * route turning their OpenAI/Gemini/… account into a stranger's free model.
+   */
+  widgetAppAiProvider: 'widget-app-ai-provider'
 } as const
 
 export type RateBucket = (typeof RATE_BUCKET)[keyof typeof RATE_BUCKET]

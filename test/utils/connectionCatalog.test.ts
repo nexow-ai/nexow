@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  AI_VENUE_TYPES,
   CAPABILITIES,
+  CLAUDE_KEY_VENUE_ID,
+  FINANCE_CAPABILITIES,
   FINANCE_VENUE_TYPES,
   SERVICE_VENUE_TYPES,
   SOCIAL_VENUE_TYPES,
@@ -11,7 +14,10 @@ import {
   filterCatalog,
   getCatalog,
   getVenue,
+  searchOtherTabs,
+  tabForVenue,
   validCapabilitiesFor,
+  validVenueTypesFor,
   venueMatchesQuery,
   type ConnectionsTab
 } from '~/connections/connectionCatalog'
@@ -35,7 +41,10 @@ describe('connectionCatalog', () => {
       'web_search',
       'open_data',
       'observability',
-      'wallet_tracking'
+      'wallet_tracking',
+      'ai_text',
+      'ai_image',
+      'ai_video'
     ])
   })
 
@@ -509,6 +518,7 @@ describe('venue type registration', () => {
       ...FINANCE_VENUE_TYPES.map((vt) => vt.id),
       ...SOCIAL_VENUE_TYPES.map((vt) => vt.id),
       ...SERVICE_VENUE_TYPES.map((vt) => vt.id),
+      ...AI_VENUE_TYPES.map((vt) => vt.id),
       // The Data and Wallets tabs filter by kind rather than by a type facet.
       'database',
       'spreadsheet',
@@ -525,5 +535,77 @@ describe('venue type registration', () => {
       if (venue.kind !== 'service') continue
       expect(venue.capabilities.length, `${venue.id} has no capability`).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('the AI tab', () => {
+  /** The connectors the AI tab launched with, and what each one's models make. */
+  const AI_VENUES: Record<string, { name: string; capabilities: string[] }> = {
+    anthropic: { name: 'Claude', capabilities: ['ai_text'] },
+    openai: { name: 'OpenAI', capabilities: ['ai_text', 'ai_image', 'ai_video'] },
+    gemini: { name: 'Gemini', capabilities: ['ai_text', 'ai_image', 'ai_video'] },
+    xai: { name: 'Grok', capabilities: ['ai_text', 'ai_image'] },
+    deepseek: { name: 'DeepSeek', capabilities: ['ai_text'] },
+    kimi: { name: 'Kimi', capabilities: ['ai_text'] },
+    openrouter: { name: 'OpenRouter', capabilities: ['ai_text', 'ai_image'] },
+    higgsfield: { name: 'Higgsfield', capabilities: ['ai_image', 'ai_video'] }
+  }
+
+  it('lists exactly the AI venues, and nothing else', () => {
+    const ids = filterCatalog({ tab: 'ai' }).map((v) => v.id).sort()
+    expect(ids).toEqual(Object.keys(AI_VENUES).sort())
+  })
+
+  it('makes every one connectable, with its own icon, banner and doc', () => {
+    for (const [id, { name, capabilities }] of Object.entries(AI_VENUES)) {
+      const v = getVenue(id)
+      expect(v, id).toBeTruthy()
+      expect(v!.name, id).toBe(name)
+      expect(v!.kind, id).toBe('ai')
+      expect(v!.available, `${id} needs a registry adapter`).toBe(true)
+      expect(v!.capabilities, id).toEqual(capabilities)
+      expect(v!.logoUrl, `${id} logo`).toBeTruthy()
+      expect(v!.bannerLogoUrl, `${id} banner`).toBeTruthy()
+      expect(v!.docs[0], `${id} doc`).toBeTruthy()
+      expect(readFileSync(join(process.cwd(), 'app/assets/connections/docs', v!.docs[0]!), 'utf8').length).toBeGreaterThan(200)
+      expect(tabForVenue(v!), id).toBe('ai')
+    }
+    const logos = Object.keys(AI_VENUES).map((id) => getVenue(id)!.logoUrl)
+    const banners = Object.keys(AI_VENUES).map((id) => getVenue(id)!.bannerLogoUrl)
+    expect(new Set(logos).size).toBe(logos.length)
+    expect(new Set(banners).size).toBe(banners.length)
+  })
+
+  it('collects a key for every venue but Claude, whose key is the BYOK codegen key', () => {
+    expect(CLAUDE_KEY_VENUE_ID).toBe('anthropic')
+    expect(getVenue('anthropic')!.auth.fields).toEqual([])
+    for (const id of Object.keys(AI_VENUES).filter((id) => id !== 'anthropic')) {
+      const keys = getVenue(id)!.auth.fields.map((f) => f.key)
+      expect(keys, id).toContain('apiKey')
+      expect(getVenue(id)!.links?.apiKey?.url, `${id} key portal`).toMatch(/^https:\/\//)
+    }
+    // Higgsfield's credential is two parts: key ID + secret.
+    expect(getVenue('higgsfield')!.auth.fields.map((f) => f.key)).toEqual(['apiKey', 'secret'])
+  })
+
+  it('keeps AI out of the Finance tab and its facets', () => {
+    const finance = filterCatalog({ tab: 'finance' })
+    expect(finance.some((v) => v.kind === 'ai')).toBe(false)
+    expect(FINANCE_VENUE_TYPES.some((vt) => AI_VENUE_TYPES.some((a) => a.id === vt.id))).toBe(false)
+    expect(FINANCE_CAPABILITIES.some((c) => c.startsWith('ai_'))).toBe(false)
+  })
+
+  it('splits the tab by provider type and by what the models generate', () => {
+    expect([...validVenueTypesFor([], [], [], 'ai')].sort()).toEqual(['generative_media', 'llm_provider', 'model_router'])
+    expect([...validCapabilitiesFor([], [], [], 'ai')].sort()).toEqual(['ai_image', 'ai_text', 'ai_video'])
+    const video = filterCatalog({ tab: 'ai', capabilities: ['ai_video'] }).map((v) => v.id).sort()
+    expect(video).toEqual(['gemini', 'higgsfield', 'openai'])
+    const routers = filterCatalog({ tab: 'ai', venueTypes: ['model_router'] }).map((v) => v.id)
+    expect(routers).toEqual(['openrouter'])
+  })
+
+  it('surfaces AI venues from another tab\'s search', () => {
+    const groups = searchOtherTabs('finance', 'claude')
+    expect(groups.find((g) => g.tab === 'ai')?.venues.map((v) => v.id)).toEqual(['anthropic'])
   })
 })

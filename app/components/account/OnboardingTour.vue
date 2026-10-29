@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// The onboarding host: runs the robot's interview, then the guided tour, then the
-// send-off. Mounted once in AppWorkspace.
+// The onboarding host: runs the click-through setup (colour, language, example
+// categories → an Examples workspace), then the guided tour, then the send-off.
+// Mounted once in AppWorkspace; the setup itself is a lazy component, so the
+// category grid and its catalogue never ride the boot path.
 //
 // It opens on its own only for genuinely NEW accounts (the signup flows call
 // markNewAccount(); see useOnboarding) once the workspace has painted. Anyone
@@ -33,12 +35,13 @@ const { bootState } = useAppBoot()
 const stage = useOnboardingStage()
 const { starterPrompt, createStarterWidget } = useOnboardingStarter()
 // Resolved here, in setup: the composable reads i18n, so it cannot be built inside the
-// watcher callback below (which runs long after this component's setup has returned).
+// handlers below (which run long after this component's setup has returned).
 const { seedStarterPack } = useStarterPack()
+const dashboards = useDashboards()
 const signupBonus = useSignupBonus()
 
 const accent = computed(() => answers.value.color)
-const displayName = computed(() => answers.value.name || t('account.onboarding.terminal.friend'))
+const displayName = computed(() => answers.value.name || t('account.onboarding.friend'))
 
 // Open once the fresh account's workspace has painted (a beat after 'ready' so
 // the robot greets a visible canvas, not the splash).
@@ -53,22 +56,24 @@ watch(
   { immediate: true }
 )
 
-// The built-in examples, seeded before the robot says a word — so the workspaces stop
-// of the tour is pointing at a rail that already has them, and the account never sees
-// a version of itself with nothing on it.
-//
-// Deliberately NOT gated on `seen`/`phase` like the tour above: someone who skips the
-// interview should still get the examples. useStarterPack owns the real gates (once per
-// account, and only while the layout is untouched) and is safe to call twice.
-watch(
-  () => [bootState.value, pendingNewAccount.value] as const,
-  ([state, pending]) => {
-    if (state !== 'ready' || !pending) return
-    // Fire and forget: a pack that fails to seed must never hold up the welcome.
-    void seedStarterPack()
-  },
-  { immediate: true }
-)
+// The workspace the user was on when the setup opened — their own, empty one. The
+// setup switches to the new Examples workspace so they see what they picked; the
+// send-off's "build my first widget" goes back HERE, because a box squeezed onto a
+// full examples screen is not a first widget anyone wants.
+const homeWorkspaceId = ref<string | null>(null)
+watch(phase, (now) => {
+  if (now === 'setup') homeWorkspaceId.value = dashboards.activeWorkspaceId.value
+}, { immediate: true })
+
+/** Bailed out of the setup before choosing anything: they still get the default
+ *  examples, so nobody's first account is a blank canvas — quietly, in a workspace
+ *  of their own in the rail, not switched to. useStarterPack owns the gates (once per
+ *  account, only while the layout is untouched). Fire and forget: a pack that fails
+ *  to seed must never hold up closing the dialog. */
+function skipSetup() {
+  void seedStarterPack()
+  skip()
+}
 
 // ---- act 2: drive the chrome --------------------------------------------
 
@@ -117,12 +122,16 @@ function finish() {
  *  (locked screen), close quietly rather than claiming we built something. */
 function buildFirstWidget() {
   stage.restore()
-  createStarterWidget(answers.value.picks)
+  const home = homeWorkspaceId.value
+  if (home && home !== dashboards.activeWorkspaceId.value && dashboards.workspaces.value.some(w => w.id === home)) {
+    dashboards.setActiveWorkspace(home)
+  }
+  createStarterWidget(answers.value.picks, answers.value.categories)
   endOnboarding()
 }
 
 /** Shown on the send-off so the user sees what would be written before agreeing. */
-const firstWidgetPrompt = computed(() => starterPrompt(answers.value.picks))
+const firstWidgetPrompt = computed(() => starterPrompt(answers.value.picks, answers.value.categories))
 
 /** Bail out from anywhere. */
 function skip() {
@@ -162,10 +171,10 @@ const applied = computed<Applied[]>(() => {
 </script>
 
 <template>
-  <!-- Act 1: the interview. -->
-  <Teleport v-if="phase === 'terminal'" to="body">
+  <!-- Act 1: the setup — a few clicks, then the category grid. -->
+  <Teleport v-if="phase === 'setup'" to="body">
     <div class="ob-backdrop">
-      <AccountOnboardingTerminal @tour="beginTour" @done="skip" />
+      <LazyAccountOnboardingSetup @tour="beginTour" @done="skip" @skip="skipSetup" />
     </div>
   </Teleport>
 

@@ -18,7 +18,7 @@
 import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import type { BoardElementKind } from '~/utils/dashboard/boardElement'
 
-const emit = defineEmits<{ addWidget: []; insert: [BoardElementKind]; start: [PaletteStarter] }>()
+const emit = defineEmits<{ addWidget: []; insert: [BoardElementKind]; start: [PaletteStarter]; generate: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const quick = useQuickInsert()
@@ -37,6 +37,11 @@ function chooseBoardKind(kind: BoardElementKind) {
 function chooseStarter(kind: PaletteStarter) {
   quick.hide()
   emit('start', kind)
+}
+
+function chooseGenerate() {
+  quick.hide()
+  emit('generate')
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -82,7 +87,7 @@ onBeforeUnmount(() => {
           @focusin="quick.hold()"
           @focusout="quick.resume()"
         >
-          <DashboardAddPalette @add-widget="chooseWidget" @insert="chooseBoardKind" @start="chooseStarter" />
+          <DashboardAddPalette @add-widget="chooseWidget" @insert="chooseBoardKind" @start="chooseStarter" @generate="chooseGenerate" />
         </div>
       </div>
     </Transition>

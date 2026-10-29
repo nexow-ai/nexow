@@ -8,8 +8,8 @@
 // the limit of whichever mode it just praised. So every test below pins a
 // combination and checks the card describes that combination and no other.
 //
-// It changes nothing itself: one button hands off to General (the AI), the other
-// scrolls to the privacy switch (storage).
+// It changes nothing itself: one button hands off to the Claude connector
+// (Connections → AI — the AI), the other scrolls to the privacy switch (storage).
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { computed, ref } from 'vue'
@@ -17,8 +17,9 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import SecurityAiKeyCard from '~/components/account/SecurityAiKeyCard.vue'
 import { setStorageMode, type StorageMode } from '~/sync/mode'
 
-const { openSettingsMock } = vi.hoisted(() => ({
-  openSettingsMock: vi.fn((_tab?: string) => {})
+const { openSettingsMock, openVenueConnectorMock } = vi.hoisted(() => ({
+  openSettingsMock: vi.fn((_tab?: string) => {}),
+  openVenueConnectorMock: vi.fn((_venueId: string) => {})
 }))
 
 const aiMode = ref<'private' | 'platform'>('private')
@@ -34,6 +35,10 @@ mockNuxtImport('useSettings', () => () => ({
   settingsOpen: ref(false),
   settingsTab: ref('security'),
   openSettings: openSettingsMock
+}))
+
+mockNuxtImport('useVenueConnectorLink', () => () => ({
+  openVenueConnector: openVenueConnectorMock
 }))
 
 mockNuxtImport('useAppLock', () => () => ({
@@ -69,6 +74,7 @@ function mount({ ai = 'private', key = '', storage = 'local', appLock = false }:
 
 beforeEach(() => {
   openSettingsMock.mockClear()
+  openVenueConnectorMock.mockClear()
 })
 
 afterEach(() => {
@@ -165,12 +171,13 @@ describe('AccountSecurityAiKeyCard — the nudges and the hand-off', () => {
     expect(sealed.text()).not.toContain('turn on App Lock to seal it behind a PIN')
   })
 
-  it('changes nothing itself — the AI button sends you to General', async () => {
+  it('changes nothing itself — the AI button sends you to the Claude connector', async () => {
     const w = await mount()
-    const manage = w.findAll('button').find((b) => b.text().includes('Change the AI in General'))
+    const manage = w.findAll('button').find((b) => b.text().includes('Change the AI in Connectors'))
     expect(manage).toBeTruthy()
     await manage!.trigger('click')
-    expect(openSettingsMock).toHaveBeenCalledWith('general')
+    expect(openVenueConnectorMock).toHaveBeenCalledWith('anthropic')
+    expect(openSettingsMock).not.toHaveBeenCalled()
   })
 
   it('sends the storage question to the privacy switch, not to General', async () => {
@@ -187,6 +194,7 @@ describe('AccountSecurityAiKeyCard — the nudges and the hand-off', () => {
       await storage!.trigger('click')
       expect(scrollIntoView).toHaveBeenCalledTimes(1)
       expect(openSettingsMock).not.toHaveBeenCalled()
+      expect(openVenueConnectorMock).not.toHaveBeenCalled()
     } finally {
       section.remove()
     }

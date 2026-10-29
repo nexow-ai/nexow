@@ -7,12 +7,14 @@
 // `~/kwami/blobConfig` imports `kwami` for TYPES ONLY, which is what lets this run
 // in the node environment without pulling three.js — if someone turns one of those
 // into a runtime import, this file stops loading and says so.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   BLOB_LIMITS,
   DEFAULT_BLOB_CONFIG,
   applyBlobConfig,
+  applyBlobOrientation,
   blobConfigFromPreset,
+  fittedBlobScale,
   sanitizeBlobConfig,
   type BlobSetters
 } from '~/kwami/blobConfig'
@@ -54,6 +56,56 @@ describe('sanitizeBlobConfig', () => {
     expect(out.colors.y).toBe(DEFAULT_BLOB_CONFIG.colors.y)
     expect(out.colors.z).toBe('#AABBCC')
   })
+
+  it('wraps the pose instead of clamping it', () => {
+    const out = sanitizeBlobConfig({ orientation: { x: -10, y: 360, z: 725.4 } })
+    expect(out.orientation).toEqual({ x: 350, y: 0, z: 5 })
+  })
+
+  it('snaps the detail to the slider step, so a synced odd value costs no extra rebuild', () => {
+    expect(sanitizeBlobConfig({ resolution: 163 }).resolution).toBe(160)
+    expect(sanitizeBlobConfig({ resolution: 280 }).resolution).toBe(BLOB_LIMITS.resolution.max)
+  })
+
+  // The first version of the panel stored eight knobs, and its default was the flat
+  // disc this rewrite exists to fix.
+  const legacyDefault = {
+    skin: 'radial',
+    colors: { x: '#ff0066', y: '#00ff66', z: '#6600ff' },
+    scale: 3.2,
+    spikes: { x: 0.3, y: 0.3, z: 0.3 },
+    rotation: { x: 0.002, y: 0.003, z: 0.001 },
+    shininess: 80,
+    opacity: 1,
+    wireframe: false
+  }
+
+  it('moves an untouched first-version default to the new default', () => {
+    expect(sanitizeBlobConfig(legacyDefault)).toEqual(DEFAULT_BLOB_CONFIG)
+    // Key order is not part of the match: a synced doc may have been re-serialised.
+    const { wireframe, skin, ...rest } = legacyDefault
+    expect(sanitizeBlobConfig({ wireframe, ...rest, skin })).toEqual(DEFAULT_BLOB_CONFIG)
+  })
+
+  it('keeps a customised first-version record and fills only the new knobs', () => {
+    const out = sanitizeBlobConfig({ ...legacyDefault, skin: 'chrome', spikes: { x: 1, y: 2, z: 3 } })
+    expect(out.skin).toBe('chrome')
+    expect(out.spikes).toEqual({ x: 1, y: 2, z: 3 })
+    expect(out.amplitude).toEqual(DEFAULT_BLOB_CONFIG.amplitude)
+    expect(out.time).toEqual(DEFAULT_BLOB_CONFIG.time)
+    expect(out.resolution).toBe(DEFAULT_BLOB_CONFIG.resolution)
+  })
+
+  it('does not treat a current record that happens to match the old values as legacy', () => {
+    const out = sanitizeBlobConfig({ ...legacyDefault, amplitude: { x: 1, y: 1, z: 1 } })
+    expect(out.spikes).toEqual({ x: 0.3, y: 0.3, z: 0.3 })
+  })
+
+  it('hands back fresh objects, never the default\'s own vectors', () => {
+    const out = sanitizeBlobConfig(null)
+    expect(out.spikes).not.toBe(DEFAULT_BLOB_CONFIG.spikes)
+    expect(sanitizeBlobConfig(legacyDefault).spikes).not.toBe(DEFAULT_BLOB_CONFIG.spikes)
+  })
 })
 
 describe('blobConfigFromPreset', () => {
@@ -90,17 +142,36 @@ describe('blobConfigFromPreset', () => {
     }
   }
 
-  it('flattens a preset onto the panel knobs without clamping it', () => {
+  it('maps EVERY look knob of a preset, without clamping it', () => {
+    // The first version kept eight knobs and dropped amplitude, time, glow, pose,
+    // breathing and detail — which is what flattened every preset on the way in.
     expect(blobConfigFromPreset(rgbPulse)).toEqual({
       skin: 'radial',
       colors: { x: '#ff0066', y: '#00ff66', z: '#6600ff' },
       scale: 3.2,
       spikes: { x: 0.8, y: 1.2, z: 0.6 },
+      amplitude: { x: 1.5, y: 0.8, z: 1.2 },
+      time: { x: 12, y: 9, z: 14 },
       rotation: { x: 0.02, y: 0, z: 0 },
+      orientation: { x: 56, y: 208, z: 78 },
+      breathing: 0.02,
       shininess: 80,
+      lightIntensity: 1.3,
       opacity: 1,
-      wireframe: false
+      wireframe: false,
+      resolution: 200
     })
+  })
+
+  it('caps the glow where the shaders already saturate', () => {
+    // Midnight ships lightIntensity 200.5; every skin reads clamp(light / 2.5, 0, 3),
+    // so 7.5 renders identically and keeps the slider usable.
+    const midnight = blobConfigFromPreset({
+      ...rgbPulse,
+      blob: { ...rgbPulse.blob, skin: { ...rgbPulse.blob.skin, lightIntensity: 200.5 } }
+    })
+    expect(midnight.lightIntensity).toBe(BLOB_LIMITS.lightIntensity.max)
+    expect(BLOB_LIMITS.lightIntensity.max).toBe(7.5)
   })
 
   it('survives a preset that only sets part of the blob', () => {
@@ -114,16 +185,77 @@ describe('applyBlobConfig', () => {
     // BlobXyz.setSkin swaps in another pre-built material and carries the CURRENT
     // color/opacity/shininess/wireframe across. Applied last it would undo every
     // other setter in the same pass, so the order is the behavior under test.
-    const calls: string[] = []
-    const spy = new Proxy({} as BlobSetters, {
-      get: (_t, prop: string) => (...args: unknown[]) => calls.push(`${prop}:${args.join(',')}`)
-    })
+    const { blob, calls } = spyBlob()
 
-    applyBlobConfig(spy, { ...DEFAULT_BLOB_CONFIG, skin: 'chrome', wireframe: true })
+    applyBlobConfig(blob, { ...DEFAULT_BLOB_CONFIG, skin: 'chrome', wireframe: true })
 
     expect(calls[0]).toBe('setSkin:chrome')
     expect(calls).toContain('setColors:#ff0066,#00ff66,#6600ff')
     expect(calls).toContain('setWireframe:true')
     expect(calls.indexOf('setSkin:chrome')).toBeLessThan(calls.indexOf('setWireframe:true'))
   })
+
+  it('drives the noise field, the glow and the breathing', () => {
+    const { blob, calls } = spyBlob()
+
+    applyBlobConfig(blob, { ...DEFAULT_BLOB_CONFIG, lightIntensity: 1.5, breathing: 0.08 })
+
+    expect(calls).toContain('setSpikes:3.1,3.6,2.8')
+    expect(calls).toContain('setAmplitude:0.95,1,0.88')
+    expect(calls).toContain('setTime:1,1,1')
+    expect(calls).toContain('setLightIntensity:1.5')
+    expect(blob.audioEffects.breathing).toBe(0.08)
+  })
+
+  it('leaves the mesh detail and the pose alone — the panel applies those only on change', () => {
+    // A rebuild on every slider tick would hitch, and re-posing would snap the spin
+    // back; BlobSetters does not even offer the calls, and this pins that.
+    const { blob, calls } = spyBlob()
+    applyBlobConfig(blob, DEFAULT_BLOB_CONFIG)
+    expect(calls.some(c => c.startsWith('setResolution'))).toBe(false)
+    expect(calls.some(c => c.startsWith('getMesh'))).toBe(false)
+  })
 })
+
+describe('fittedBlobScale', () => {
+  it('leaves the saved size alone when the stage has room for it', () => {
+    // The default panel stage: 380px wide, ~400px tall.
+    expect(fittedBlobScale(DEFAULT_BLOB_CONFIG.scale, 380, 402)).toBe(DEFAULT_BLOB_CONFIG.scale)
+  })
+
+  it('shrinks the drawn blob on a narrow stage, so it is never cropped at the sides', () => {
+    const narrow = fittedBlobScale(DEFAULT_BLOB_CONFIG.scale, 240, 402)
+    expect(narrow).toBeLessThan(DEFAULT_BLOB_CONFIG.scale)
+    // A sphere this size (with its lobes) must subtend no more than the half-width.
+    const halfWidthAngle = Math.atan(Math.tan((50 * Math.PI) / 180) * (240 / 402))
+    expect(Math.asin((narrow * 1.2) / 6)).toBeLessThan(halfWidthAngle)
+  })
+
+  it('caps on the shorter axis, whichever it is', () => {
+    expect(fittedBlobScale(5, 1400, 300)).toBe(fittedBlobScale(5, 300, 300))
+    expect(fittedBlobScale(5, 300, 1400)).toBeLessThan(fittedBlobScale(5, 300, 300))
+  })
+
+  it('passes the size through before the stage has been measured', () => {
+    expect(fittedBlobScale(4.2, 0, 0)).toBe(4.2)
+  })
+})
+
+describe('applyBlobOrientation', () => {
+  it('turns the mesh to the pose in radians', () => {
+    const set = vi.fn()
+    applyBlobOrientation({ rotation: { set } }, { x: 180, y: 90, z: 0 })
+    expect(set).toHaveBeenCalledWith(Math.PI, Math.PI / 2, 0)
+  })
+})
+
+function spyBlob() {
+  const calls: string[] = []
+  const audioEffects: { breathing?: number } = {}
+  const blob = new Proxy({} as BlobSetters, {
+    get: (_t, prop: string) => prop === 'audioEffects'
+      ? audioEffects
+      : (...args: unknown[]) => calls.push(`${prop}:${args.join(',')}`)
+  })
+  return { blob, calls }
+}

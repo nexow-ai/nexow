@@ -3,6 +3,7 @@
     "title": "Conectores",
     "close": "Cerrar conectores",
     "tabMarkets": "Mercados",
+    "tabAi": "IA",
     "tabWallets": "Billeteras",
     "tabSocials": "Redes",
     "tabData": "Bases de datos",
@@ -44,7 +45,10 @@
         "open_data": "Datos abiertos",
         "observability": "Observabilidad",
         "payments": "Pagos",
-        "wallet_tracking": "Seguimiento de billetera"
+        "wallet_tracking": "Seguimiento de billetera",
+        "ai_text": "Texto y chat",
+        "ai_image": "Generación de imágenes",
+        "ai_video": "Generación de vídeo"
       },
       "allAssetClasses": "Todas las clases",
       "allInstrumentTypes": "Todos los instrumentos",
@@ -89,7 +93,10 @@
         "knowledge_service": "Servicio de conocimiento",
         "news_service": "Servicio de noticias",
         "observability": "Servicio de observabilidad",
-        "wallet": "Billetera"
+        "wallet": "Billetera",
+        "llm_provider": "Proveedor de modelos",
+        "model_router": "Enrutador de modelos",
+        "generative_media": "Medios generativos"
       },
       "descriptions": {
         "capabilities": {
@@ -109,7 +116,10 @@
           "open_data": "Datos públicos de solo lectura — clima, FX, indicadores, catálogos y otras APIs abiertas.",
           "observability": "Métricas de infraestructura, tasas de error, alertas e incidencias de una plataforma de monitorización.",
           "payments": "Saldos, pagos, transacciones y liquidación de una plataforma de pagos o banca.",
-          "wallet_tracking": "Saldos, tenencias y actividad en modo solo lectura para una dirección pública de billetera."
+          "wallet_tracking": "Saldos, tenencias y actividad en modo solo lectura para una dirección pública de billetera.",
+          "ai_text": "Modelos de lenguaje para chat, completado, código y razonamiento.",
+          "ai_image": "Modelos que generan o editan imágenes a partir de un prompt.",
+          "ai_video": "Modelos que generan clips de vídeo a partir de un prompt o una imagen."
         },
         "assetClasses": {
           "equities": "Acciones de empresas individuales y ETFs de renta variable.",
@@ -160,7 +170,10 @@
           "knowledge_service": "APIs enciclopédicas o de bases de conocimiento para artículos, resúmenes y consultas de referencia.",
           "news_service": "APIs públicas de noticias y periodismo para titulares y búsqueda de artículos.",
           "observability": "Plataformas de monitorización, métricas, seguimiento de errores e incidencias leídas mediante sus APIs.",
-          "wallet": "Billetera cripto seguida en modo solo lectura a través de su dirección pública."
+          "wallet": "Billetera cripto seguida en modo solo lectura a través de su dirección pública.",
+          "llm_provider": "Laboratorio de IA que sirve sus propios modelos de lenguaje con una clave de API que aportas tú (p. ej. Claude, OpenAI, Gemini).",
+          "model_router": "Una sola clave de API y un solo endpoint que enruta a los modelos de muchos proveedores (p. ej. OpenRouter).",
+          "generative_media": "Plataforma de generación de imagen y vídeo controlada por API (p. ej. Higgsfield)."
         },
         "connectivity": {
           "rest": "API HTTP de petición/respuesta: el transporte base para histórico, snapshots y órdenes.",

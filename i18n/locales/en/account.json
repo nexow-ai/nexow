@@ -844,6 +844,34 @@
       "back": "Back",
       "start": "Start exploring",
       "stepLabel": "Step {n} of {total}",
+      "friend": "friend",
+      "setup": {
+        "title": "Quick setup",
+        "steps": {
+          "you": "You",
+          "interests": "Interests",
+          "build": "Ready"
+        },
+        "greet": "Hi, I'm NEXO",
+        "intro": "Three quick clicks and your workspace is ready. Everything changes live, and you can change it all later.",
+        "nameLabel": "What should I call you?",
+        "namePh": "Your name",
+        "colorLabel": "Pick a colour",
+        "colorHint": "The whole app repaints around it.",
+        "languageLabel": "Language",
+        "continue": "Continue",
+        "build": "Build my workspace",
+        "skipExamples": "Skip, start empty",
+        "building": "Building your workspace…",
+        "buildingHint": "Installing each example with the conversation that built it.",
+        "readyTitle": "Your workspace is ready, {name}",
+        "readyBody": "{screens} screens and {widgets} working widgets, each with the chat that built it. Open any of them and ask for a change.",
+        "emptyTitle": "You're all set, {name}",
+        "emptyBody": "Your canvas is empty and waiting. You can add example widgets any time from Settings → General.",
+        "buildFailed": "I couldn't fetch the examples just now. You can add them any time from Settings → General.",
+        "tourCta": "Show me around (1 min)",
+        "exploreCta": "I'll explore myself"
+      },
       "replay": {
         "title": "Guided tour",
         "hint": "Meet NEXO again and get walked around the app.",
@@ -876,44 +904,19 @@
         "hi": "Hindi",
         "ru": "Russian"
       },
-      "terminal": {
-        "title": "nexo — setup",
-        "send": "Send",
-        "friend": "friend",
-        "boot1": "booting nexo v1.0 …",
-        "boot2": "loading workspace, widgets, connections … ok",
-        "boot3": "warming up personality core … ok",
-        "greet": "Hi! I'm NEXO. I keep this place tidy and I'm going to get you set up.",
-        "qName": "First things first — what should I call you?",
-        "replyName": "{name}. Got it. Noting that down.",
-        "qColor": "Now pick a favourite colour and I'll repaint the whole app around it. Tap one, or type a name or a hex code.",
-        "colorUnknown": "Hmm, that one's not in my paint box. Try a name like \"teal\", or a hex code like #10b981.",
-        "replyColor": "Repainting … done. Look around — that colour is yours now, everywhere.",
-        "qLanguage": "Which language should I speak?",
-        "replyLanguage": "Switched. I'll keep going in this one.",
-        "outro": "All set, {name}. Want me to show you around? It takes about a minute and I'll open things as we go.",
-        "tourCta": "Show me around",
-        "exploreCta": "I'll explore myself",
-        "phName": "type your name and hit enter",
-        "phColor": "teal, #10b981, …",
-        "status": {
-          "booting": "booting",
-          "listening": "listening",
-          "thinking": "thinking",
-          "talking": "talking",
-          "ready": "ready",
-          "done": "all set"
-        }
-      },
       "tour": {
         "finish": "Finish",
         "canvas": {
           "title": "Your canvas",
-          "body": "This is the canvas, {name}. Widgets live here and you drag them anywhere you like — nothing snaps to a grid you didn't choose. Describe what you want and the AI builds it."
+          "body": "This is the canvas, {name}. Every box here is a real, live widget: open one to read the chat that built it, or ask it for a change. Drag them anywhere; nothing snaps to a grid you didn't choose."
+        },
+        "screens": {
+          "title": "Screens",
+          "body": "Each category you picked got its own screen. Switch between them from these tabs, and add as many of your own as you like."
         },
         "workspaces": {
           "title": "Workspaces",
-          "body": "This rail down the side holds your workspaces. Each one is a separate world of screens — trading in one, research in another. Click a square to fly between them. I left you one called Examples: ten working widgets, each with the conversation that built it."
+          "body": "This rail holds your workspaces, each a separate world of screens: trading in one, research in another. Your examples live in the one called Examples. Click a square to fly between them."
         },
         "library": {
           "title": "Widgets",
@@ -989,23 +992,132 @@
     },
     "starterPack": {
       "workspace": "Examples",
-      "screens": {
-        "liveWorld": "Live world",
-        "markets": "Markets",
-        "derivatives": "Derivatives",
-        "exchanges": "Exchanges",
-        "onchain": "On-chain",
-        "odds": "Odds",
-        "social": "Social",
-        "places": "Places",
-        "explore": "Explore",
-        "makeAndPlay": "Make & play"
-      },
       "settingsTitle": "Example widgets",
-      "settingsHint": "One finished widget for every public data source the app can read, each with the conversation that built it, added as a new Examples workspace.",
-      "settingsAction": "Add examples",
+      "settingsHint": "Pick categories and get a screen of finished widgets for each, with the conversation that built them, in a new Examples workspace.",
+      "settingsAction": "Browse examples",
       "added": "Examples workspace added",
       "addFailed": "Could not add the examples"
+    },
+    "templateCategories": {
+      "title": "What are you into?",
+      "subtitle": "Pick a few. Each one becomes a screen of finished widgets you can open, edit and remix.",
+      "groups": {
+        "markets": "Money & markets",
+        "live": "Live world",
+        "everyday": "Everyday",
+        "play": "Play & create"
+      },
+      "count": "{n} widget | {n} widgets",
+      "selectAll": "Select all",
+      "clear": "Clear",
+      "summary": "{screens} screen · {widgets} widgets | {screens} screens · {widgets} widgets",
+      "none": "Pick at least one category",
+      "more": "+{n}",
+      "modalTitle": "Example widgets",
+      "modalSubtitle": "Pick categories and get a screen of working examples for each, with the conversation that built them.",
+      "add": "Add {n} screen | Add {n} screens",
+      "addEmpty": "Add screens",
+      "adding": "Adding…",
+      "trading": {
+        "name": "Trading",
+        "blurb": "Order books, candles, screeners and cross-exchange spreads.",
+        "idea": "A live order-flow widget for BTC/USDT: a depth ladder, the latest trades and a buy/sell pressure gauge."
+      },
+      "derivatives": {
+        "name": "Derivatives",
+        "blurb": "Funding, open interest, options smiles and basis curves.",
+        "idea": "A funding-rate heatmap comparing BTC and ETH perpetuals across exchanges, with an 8-hour history."
+      },
+      "crypto": {
+        "name": "Crypto & DeFi",
+        "blurb": "Market heatmaps, sentiment, TVL, stablecoins and on-chain tokens.",
+        "idea": "A heatmap of the top 50 coins, sized by market cap and coloured by 24h change."
+      },
+      "predictions": {
+        "name": "Prediction markets",
+        "blurb": "Live odds on elections, events and everything in between.",
+        "idea": "A tracker for this week's most-traded prediction markets, with the odds and a 7-day sparkline for each."
+      },
+      "finance": {
+        "name": "Personal finance",
+        "blurb": "Net worth, savings goals, subscriptions, loans and currencies.",
+        "idea": "A monthly budget tracker with categories, a spending donut and what's left until payday."
+      },
+      "realtime": {
+        "name": "Real-time data",
+        "blurb": "Earthquakes, flights, the ISS, world news and rain, as it happens.",
+        "idea": "A live world map of the last 24 hours of earthquakes, sized by magnitude, with a feed beside it."
+      },
+      "weather": {
+        "name": "Weather & sky",
+        "blurb": "Forecasts, air quality, auroras, golden hour and the moon.",
+        "idea": "A 7-day forecast for my city with hourly temperature, chance of rain, sunrise and sunset."
+      },
+      "news": {
+        "name": "News & reading",
+        "blurb": "Headlines, Hacker News, Wikipedia, space news and new papers.",
+        "idea": "A news digest that pulls today's top headlines into one list, newest first, with their sources."
+      },
+      "social": {
+        "name": "Social",
+        "blurb": "What Bluesky, Mastodon, Hacker News, Lemmy and DEV are talking about.",
+        "idea": "A trending board showing what Bluesky and Mastodon are talking about right now."
+      },
+      "places": {
+        "name": "Maps & places",
+        "blurb": "What's around you, pinned places, public holidays and a travel log.",
+        "idea": "A map of cafés and parks within a kilometre of me, with a list I can filter."
+      },
+      "productivity": {
+        "name": "Productivity",
+        "blurb": "Tasks, kanban, planners, notes and countdowns.",
+        "idea": "A focus board with today's three priorities, a pomodoro timer and a done list."
+      },
+      "health": {
+        "name": "Health & habits",
+        "blurb": "Water, sleep, breathing, meditation, fasting and weight.",
+        "idea": "A daily habit tracker for water, sleep and steps, with streaks and a weekly chart."
+      },
+      "sports": {
+        "name": "Sports & fitness",
+        "blurb": "Scores, standings, workouts, runs and interval timers.",
+        "idea": "A live scores board for today's football matches, filterable by league."
+      },
+      "learning": {
+        "name": "Learning",
+        "blurb": "Word of the day, quizzes, flashcards and typing practice.",
+        "idea": "A flashcard deck for Spanish verbs with spaced repetition and a progress bar."
+      },
+      "journal": {
+        "name": "Journal",
+        "blurb": "One line a day, writing prompts, wins and dreams.",
+        "idea": "A gratitude journal with a new prompt every morning and a calendar of past entries."
+      },
+      "tools": {
+        "name": "Tools",
+        "blurb": "Clocks, time zones, unit converters, QR codes and passwords.",
+        "idea": "A world clock for the cities I work with, showing who is in office hours right now."
+      },
+      "games": {
+        "name": "Games",
+        "blurb": "Arcade classics and 3D toys, built to fit a widget.",
+        "idea": "A neon falling-blocks game with a ghost piece, a hold slot and a high-score table."
+      },
+      "puzzles": {
+        "name": "Puzzles & cards",
+        "blurb": "Sudoku, minesweeper, solitaire, word games and memory.",
+        "idea": "A daily word puzzle with hints and a streak counter."
+      },
+      "fun": {
+        "name": "Fun & creative",
+        "blurb": "Sketch, make beats, roll dice, spin a wheel.",
+        "idea": "A generative art toy that paints flowing patterns that follow my mouse."
+      },
+      "experiments": {
+        "name": "Experiments",
+        "blurb": "Poke any public API, ask Wikidata, chart the world's economies.",
+        "idea": "Something surprising built on a public API I've never heard of."
+      }
     },
     "auth": {
       "emailTitle": "Sign in or create an account",
@@ -1421,7 +1533,7 @@
         "privateLimit": "Private mode keeps prompts away from us — it does not hide them from Anthropic, who still receives and processes every request.",
         "platformLimit": "Platform mode means your prompt text passes through our server on its way to Anthropic. Switch to private mode with your own key if that matters to you.",
         "pinNudge": "Whichever you pick, the key is only as safe as the browser holding it — turn on App Lock to seal it behind a PIN.",
-        "manage": "Change the AI in General",
+        "manage": "Change the AI in Connectors",
         "manageStorage": "Change storage (Privacy mode)"
       },
       "alerts": {

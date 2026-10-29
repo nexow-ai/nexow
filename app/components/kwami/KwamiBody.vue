@@ -1,13 +1,22 @@
 <script setup lang="ts">
-// The Kwami panel's body — a live blob from the npm `kwami` library on top, and one
-// scroller of controls under it:
+// The Kwami panel's body — a live blob from the npm `kwami` library on a dark stage,
+// and one scroller of controls under it, laid out like kwami-app's avatar panel:
 //
-//   Presets  — the library's own shipped blob presets (RGB Pulse, Ocean Wave, …)
-//   Skin     — the library's skin catalogue (radial, marble, chrome, hologram, …)
-//   Colors   — the blob's three axis colors
-//   Shape    — scale and per-axis spikes
-//   Surface  — shininess, opacity, wireframe
-//   Spin     — per-axis rotation speed
+//   Presets     — the library's own shipped blob presets (RGB Pulse, Ocean Wave, …)
+//   Skin        — the library's skin catalogue (radial, marble, chrome, hologram, …)
+//   Colors      — the blob's three axis colors
+//   Shape       — size and mesh detail
+//   Spikes      — noise frequency per axis (how many lobes)
+//   Depth       — noise amplitude per axis (how far they push)
+//   Flow        — noise speed per axis
+//   Spin        — rotation speed per axis
+//   Pose        — starting orientation
+//   Surface     — shine, glow, opacity, breathing, wireframe
+//
+// The vector sections carry kwami-app's two header tools: a link that moves X, Y and
+// Z together, and a die that re-rolls just that section from the library's own
+// randomizers. The stage carries voice mode (see toggleListening): the blob moves
+// with your voice through the mic, on a button or a double-click.
 //
 // THIS IS THE ONLY PLACE THAT LOADS `kwami` AT RUNTIME, and it does it behind a
 // dynamic import inside onMounted. The library's entry does a bare `import "three"`,
@@ -18,10 +27,20 @@
 // panel — and all of them go away again when they close it.
 //
 // The persisted config is the single source of truth: every control writes to it,
-// and ONE watcher pushes it at the renderer. The renderer is never read back.
-import type { Avatar, AvatarBlobPreset } from 'kwami'
-import { applyBlobConfig, blobConfigFromPreset, sanitizeBlobConfig, BLOB_LIMITS, type Limit } from '~/kwami/blobConfig'
+// and watchers push it at the renderer — one for the cheap setters, and one each for
+// the two fields that must only be applied when THEY change (resolution rebuilds the
+// mesh, orientation resets the pose the spin has carried it to). The renderer is
+// never read back.
+import type { Avatar, AvatarBlobPreset, BlobSkinType } from 'kwami'
+import {
+  applyBlobConfig, applyBlobOrientation, blobConfigFromPreset, fittedBlobScale, sanitizeBlobConfig,
+  BLOB_LIMITS, type KwamiBlobConfig, type Limit, type Vec3
+} from '~/kwami/blobConfig'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
+
+/** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
+ *  column beside it — instead of a short stage over slider rows a screen wide. */
+defineProps<{ expanded?: boolean }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
@@ -29,13 +48,18 @@ const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
 /** The panel's width transition (see PanelStack's PANEL_CLOSE_MS) plus a frame of slack. */
 const PANEL_OPEN_MS = 280
 
-/** Mesh segments per axis (library range 120–220, default 180). */
-const BLOB_RESOLUTION = 120
+/** A Detail drag would otherwise rebuild the mesh (~150ms) on every tick of the slider. */
+const RESOLUTION_SETTLE_MS = 200
 
+const stageEl = ref<HTMLElement | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
 /** Set when WebGL cannot start and the CPU preview is drawing the canvas instead. */
 let stopSoftware: (() => void) | null = null
+let resolutionTimer: ReturnType<typeof setTimeout> | null = null
+let stageObserver: ResizeObserver | null = null
+/** Last measured stage, in CSS px — what the blob's drawn scale is fitted to. */
+const stage = { width: 0, height: 0 }
 
 /** Chrome with hardware acceleration off reports no WebGL2 at all (no software
  *  fallback). Probe a throwaway canvas — never the panel's, or a failed probe
@@ -59,15 +83,19 @@ const avatar = shallowRef<Avatar | null>(null)
 const presets = shallowRef<AvatarBlobPreset[]>([])
 const skins = shallowRef<{ label: string, value: string }[]>([])
 
-/** Kept so Randomize can call the library's own randomizers rather than this panel
+/** Kept so the dice can call the library's own randomizers rather than this panel
  *  inventing ranges the library already owns. */
 const randomizers = shallowRef<{
-  skin: () => string
+  skin: () => BlobSkinType
   colors: () => { x: string, y: string, z: string }
   scale: () => number
-  spikes: () => { x: number, y: number, z: number }
-  rotation: () => { x: number, y: number, z: number }
-  surface: () => { shininess: number, opacity: number, wireframe: boolean }
+  spikes: () => Vec3
+  amplitude: () => Vec3
+  time: () => Vec3
+  rotation: () => Vec3
+  orientation: () => Vec3
+  breathing: () => number
+  surface: () => { shininess: number, lightIntensity: number, opacity: number, wireframe: boolean }
 } | null>(null)
 
 onMounted(async () => {
@@ -80,7 +108,11 @@ onMounted(async () => {
       colors: kwami.randomBlobColors,
       scale: kwami.randomBlobScale,
       spikes: () => kwami.randomBlobSpikes(false),
+      amplitude: () => kwami.randomBlobAmplitude(false),
+      time: () => kwami.randomBlobTime(false),
       rotation: () => kwami.randomBlobRotation(false),
+      orientation: () => kwami.randomBlobVector3Degrees(false),
+      breathing: kwami.randomBlobBreathing,
       surface: kwami.randomBlobSurface
     }
 
@@ -106,16 +138,23 @@ onMounted(async () => {
     avatar.value = new kwami.Avatar(canvasEl.value, {
       renderer: 'blob-xyz',
       // Transparent by default (the scene's renderer is always alpha:true), so the
-      // blob sits straight on the panel's own background in either color mode.
+      // blob sits straight on the stage's own backdrop.
       scene: { enableControls: true },
-      // The library's default mesh is 180×180 segments (~33k vertices) — built once on open
-      // AND re-displaced on the CPU every frame while the panel is up. The preview is ~300px
-      // wide; 120 is the library's own minimum, still smooth, and 2.25× fewer vertices.
-      blob: { resolution: BLOB_RESOLUTION }
+      // The mesh is built once here, at the saved detail; later changes go through
+      // the resolution watcher below.
+      blob: { resolution: blobConfig.value.resolution }
     })
     // One code path for "make the blob look like the config": the constructor is
-    // handed nothing but the renderer choice, and the watcher below does the rest.
+    // handed nothing but the renderer choice and the mesh size, and the watchers
+    // below do the rest.
     pushConfig()
+    pushOrientation()
+    watchStage()
+    // The library's own double-click starts its mic listener (and the damped
+    // listening shape) behind our back, with nothing on screen to say so; route it
+    // through the same toggle as the button.
+    const blob = avatar.value.getBlob()
+    if (blob) blob.onDoubleClick = toggleListening
     status.value = 'ready'
   }
   catch (error) {
@@ -141,9 +180,43 @@ function mountSoftwareBlob() {
   }
 }
 
+/**
+ * Keep the GL scene the size of the STAGE, not of the canvas.
+ *
+ * The library's own ResizeObserver watches the canvas — but its resize goes through
+ * three's `renderer.setSize`, which writes a fixed pixel width and height onto that
+ * same canvas. From then on the canvas no longer follows its container: drag the
+ * panel narrower and the blob sits off-centre in a clipped canvas; maximize it and
+ * the blob stays postage-stamp sized in one corner. kwami-app hits the same thing
+ * and observes the canvas's parent instead (App.vue); so does this.
+ */
+function watchStage() {
+  const el = stageEl.value
+  if (!el || typeof ResizeObserver === 'undefined') return
+  stageObserver?.disconnect()
+  stageObserver = new ResizeObserver(() => {
+    const a = avatar.value
+    const { clientWidth: width, clientHeight: height } = el
+    if (!a || width <= 0 || height <= 0) return
+    stage.width = width
+    stage.height = height
+    a.getScene().resize(width, height)
+    // The blob's screen-space anchor is computed from the canvas size.
+    a.getBlob()?.position.refresh()
+    // A new stage shape can change how big the blob may be drawn.
+    pushConfig()
+  })
+  stageObserver.observe(el)
+}
+
 onBeforeUnmount(() => {
   // Drops the rAF loop, the GL context, the geometry, every skin material and the
-  // ResizeObserver (Avatar.dispose → BlobXyz.dispose → stopAnimation).
+  // library's ResizeObserver (Avatar.dispose → BlobXyz.dispose → stopAnimation).
+  stageObserver?.disconnect()
+  stageObserver = null
+  // The library stops only the streams it opened; this one is ours.
+  releaseMic()
+  if (resolutionTimer) clearTimeout(resolutionTimer)
   stopSoftware?.()
   stopSoftware = null
   avatar.value?.dispose()
@@ -152,62 +225,256 @@ onBeforeUnmount(() => {
 
 function pushConfig() {
   const blob = avatar.value?.getBlob()
-  if (blob) applyBlobConfig(blob, blobConfig.value)
+  if (!blob) return
+  const config = blobConfig.value
+  applyBlobConfig(blob, { ...config, scale: fittedBlobScale(config.scale, stage.width, stage.height) })
+}
+
+function pushOrientation() {
+  const mesh = avatar.value?.getBlob()?.getMesh()
+  if (mesh) applyBlobOrientation(mesh, blobConfig.value.orientation)
+}
+
+// ---- voice -------------------------------------------------------------------
+
+/**
+ * Voice mode: the mic feeds the analyser the displacement already reads, so the blob
+ * bristles with what you say — what makes kwami-app's companion feel alive. Nothing
+ * is recorded or sent anywhere.
+ *
+ * NOT the library's `blob.startListening()`, on purpose. That also flips the blob
+ * into its "listening" shape, which pulls the idle motion inward and lets sound
+ * through at 0.4× — measured against speech-level input, the surface moved LESS
+ * than at rest (spread 0.056 → 0.045), the opposite of what the button promises.
+ * Wiring the stream in directly keeps the speaking shape: 0.056 → 0.074, peaks 0.083.
+ *
+ * And the stream is ours rather than KwamiAudio.startMicrophoneListening's, so it can
+ * always be stopped: that helper leaves the tracks live if connecting fails, which is
+ * exactly what happens when the panel closes during the permission prompt.
+ */
+const listening = ref(false)
+const micBusy = ref(false)
+const micFailed = ref(false)
+let micStream: MediaStream | null = null
+
+function releaseMic() {
+  micStream?.getTracks().forEach(track => track.stop())
+  micStream = null
+  listening.value = false
+}
+
+async function toggleListening() {
+  const a = avatar.value
+  if (!a || micBusy.value) return
+  if (listening.value) {
+    a.getAudio().disconnectMediaStream()
+    releaseMic()
+    return
+  }
+  micBusy.value = true
+  micFailed.value = false
+  let stream: MediaStream | null = null
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    })
+    // Closed while the permission prompt was up: nothing left to feed.
+    if (avatar.value !== a) {
+      stream.getTracks().forEach(track => track.stop())
+      return
+    }
+    await a.getAudio().connectMediaStream(stream)
+    micStream = stream
+    listening.value = true
+    // Unplugged, or the permission revoked mid-session: show it as off.
+    stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+      if (micStream === stream) releaseMic()
+    })
+  }
+  catch (error) {
+    // Denied, no input device, or the device is busy.
+    stream?.getTracks().forEach(track => track.stop())
+    console.warn('[kwami] microphone unavailable', error)
+    micFailed.value = true
+  }
+  finally {
+    micBusy.value = false
+  }
 }
 
 watch(blobConfig, pushConfig, { deep: true })
 
+watch(
+  () => { const o = blobConfig.value.orientation; return `${o.x},${o.y},${o.z}` },
+  pushOrientation
+)
+
+watch(() => blobConfig.value.resolution, (resolution) => {
+  if (resolutionTimer) clearTimeout(resolutionTimer)
+  resolutionTimer = setTimeout(() => {
+    resolutionTimer = null
+    avatar.value?.getBlob()?.setResolution(resolution)
+  }, RESOLUTION_SETTLE_MS)
+})
+
+// ---- stage -------------------------------------------------------------------
+
+/** kwami-app's scene: a near-black radial ground with two soft orbs — here tinted
+ *  with the blob's own X and Z colors, so the light around it reads as its glow. */
+const stageBackground = computed(() => {
+  const { x, z } = blobConfig.value.colors
+  return [
+    `radial-gradient(55% 50% at 26% 24%, ${x}2e, transparent 70%)`,
+    `radial-gradient(50% 48% at 76% 74%, ${z}33, transparent 70%)`,
+    'radial-gradient(120% 100% at 50% 45%, #0e0e18 0%, #07070b 55%, #000 100%)'
+  ].join(', ')
+})
+
 // ---- controls ---------------------------------------------------------------
 
-interface Knob { id: string, label: string, limit: Limit, get: () => number, set: (v: number) => void }
+interface Knob {
+  id: string
+  label: string
+  limit: Limit
+  unit?: string
+  get: () => number
+  set: (v: number) => void
+}
 
-/** The three axes of a vector knob (spikes, rotation) as one row each. */
-function axisKnobs(field: 'spikes' | 'rotation', limit: Limit): Knob[] {
+type VectorField = 'spikes' | 'amplitude' | 'time' | 'rotation' | 'orientation'
+type ScalarField = 'scale' | 'resolution' | 'shininess' | 'lightIntensity' | 'opacity' | 'breathing'
+
+interface Section {
+  key: string
+  title: string
+  description?: string
+  knobs: Knob[]
+  /** Vector sections get the link toggle. */
+  vector?: VectorField
+  roll?: () => void
+}
+
+/** Per-section "move X, Y and Z together". Panel-local on purpose: it is a way of
+ *  dragging, not part of how the blob looks, so it neither persists nor syncs. */
+const linked = reactive<Record<VectorField, boolean>>({
+  spikes: false,
+  amplitude: false,
+  time: false,
+  rotation: false,
+  orientation: false
+})
+
+function scalarKnob(field: ScalarField, label: string): Knob {
+  return {
+    id: field,
+    label,
+    limit: BLOB_LIMITS[field],
+    get: () => blobConfig.value[field],
+    set: (v: number) => patchBlob({ [field]: v })
+  }
+}
+
+/** The three axes of a vector knob as one row each. */
+function axisKnobs(field: VectorField, unit?: string): Knob[] {
   return (['x', 'y', 'z'] as const).map(axis => ({
     id: `${field}-${axis}`,
     label: axis.toUpperCase(),
-    limit,
+    limit: BLOB_LIMITS[field],
+    unit,
     get: () => blobConfig.value[field][axis],
-    set: (v: number) => patchBlob({ [field]: { ...blobConfig.value[field], [axis]: v } })
+    set: (v: number) => patchBlob({
+      [field]: linked[field] ? { x: v, y: v, z: v } : { ...blobConfig.value[field], [axis]: v }
+    })
   }))
 }
 
-const shapeKnobs = computed<Knob[]>(() => [
-  {
-    id: 'scale',
-    label: t('kwami.scale'),
-    limit: BLOB_LIMITS.scale,
-    get: () => blobConfig.value.scale,
-    set: (v: number) => patchBlob({ scale: v })
-  },
-  ...axisKnobs('spikes', BLOB_LIMITS.spikes)
-])
+/** Re-roll one section from the library's randomizers; a no-op until it has loaded. */
+function roll(make: (r: NonNullable<typeof randomizers.value>) => Partial<KwamiBlobConfig>) {
+  return () => {
+    const r = randomizers.value
+    if (r) patchBlob(make(r))
+  }
+}
 
-const surfaceKnobs = computed<Knob[]>(() => [
+const rollSkin = roll(r => ({ skin: r.skin() }))
+const rollColors = roll(r => ({ colors: r.colors() }))
+
+const sections = computed<Section[]>(() => [
   {
-    id: 'shininess',
-    label: t('kwami.shininess'),
-    limit: BLOB_LIMITS.shininess,
-    get: () => blobConfig.value.shininess,
-    set: (v: number) => patchBlob({ shininess: v })
+    key: 'shape',
+    title: t('kwami.shape'),
+    knobs: [scalarKnob('scale', t('kwami.scale')), scalarKnob('resolution', t('kwami.detail'))],
+    roll: roll(r => ({ scale: r.scale() }))
   },
   {
-    id: 'opacity',
-    label: t('kwami.opacity'),
-    limit: BLOB_LIMITS.opacity,
-    get: () => blobConfig.value.opacity,
-    set: (v: number) => patchBlob({ opacity: v })
+    key: 'spikes',
+    title: t('kwami.spikes'),
+    description: t('kwami.spikesDesc'),
+    knobs: axisKnobs('spikes'),
+    vector: 'spikes',
+    roll: roll(r => ({ spikes: r.spikes() }))
+  },
+  {
+    key: 'amplitude',
+    title: t('kwami.amplitude'),
+    description: t('kwami.amplitudeDesc'),
+    knobs: axisKnobs('amplitude'),
+    vector: 'amplitude',
+    roll: roll(r => ({ amplitude: r.amplitude() }))
+  },
+  {
+    key: 'flow',
+    title: t('kwami.flow'),
+    description: t('kwami.flowDesc'),
+    knobs: axisKnobs('time'),
+    vector: 'time',
+    roll: roll(r => ({ time: r.time() }))
+  },
+  {
+    key: 'spin',
+    title: t('kwami.spin'),
+    description: t('kwami.spinDesc'),
+    knobs: axisKnobs('rotation'),
+    vector: 'rotation',
+    roll: roll(r => ({ rotation: r.rotation() }))
+  },
+  {
+    key: 'orientation',
+    title: t('kwami.orientation'),
+    description: t('kwami.orientationDesc'),
+    knobs: axisKnobs('orientation', '°'),
+    vector: 'orientation',
+    roll: roll(r => ({ orientation: r.orientation() }))
+  },
+  {
+    key: 'surface',
+    title: t('kwami.surface'),
+    knobs: [
+      scalarKnob('shininess', t('kwami.shininess')),
+      scalarKnob('lightIntensity', t('kwami.glow')),
+      scalarKnob('opacity', t('kwami.opacity')),
+      scalarKnob('breathing', t('kwami.breathing'))
+    ],
+    roll: roll((r) => {
+      const s = r.surface()
+      return {
+        shininess: s.shininess,
+        lightIntensity: s.lightIntensity,
+        opacity: s.opacity,
+        wireframe: s.wireframe,
+        breathing: r.breathing()
+      }
+    })
   }
 ])
-
-const spinKnobs = computed<Knob[]>(() => axisKnobs('rotation', BLOB_LIMITS.rotation))
 
 const COLOR_AXES = ['x', 'y', 'z'] as const
 
 /** Decimals follow the knob's own step, so 0.001-step rotation doesn't read as "0". */
-function formatKnob(value: number, step: number): string {
+function formatKnob(knob: Knob): string {
+  const { step } = knob.limit
   const decimals = step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0
-  return value.toFixed(decimals)
+  return knob.get().toFixed(decimals) + (knob.unit ?? '')
 }
 
 function onSlider(knob: Knob, value: number | number[] | undefined) {
@@ -218,41 +485,62 @@ function setColor(axis: 'x' | 'y' | 'z', value: string) {
   patchBlob({ colors: { ...blobConfig.value.colors, [axis]: value } })
 }
 
+/** Everything but the size and the mesh detail — kwami-app's randomizeBlobState
+ *  leaves the size alone too, and a new detail would rebuild the mesh on every roll. */
 function randomize() {
   const r = randomizers.value
   if (!r) return
   const surface = r.surface()
   setBlob({
+    ...blobConfig.value,
     skin: r.skin(),
     colors: r.colors(),
-    scale: r.scale(),
     spikes: r.spikes(),
+    amplitude: r.amplitude(),
+    time: r.time(),
     rotation: r.rotation(),
+    orientation: r.orientation(),
+    breathing: r.breathing(),
     shininess: surface.shininess,
+    lightIntensity: surface.lightIntensity,
     opacity: surface.opacity,
     wireframe: surface.wireframe
   })
 }
 
-/** Highlights the preset whose flattened form matches the live config, so the grid
- *  still reads as "this is the one you are on" after a reload. */
+/** Highlights the preset whose config matches the live one, so the grid still
+ *  reads as "this is the one you are on" after a reload. */
 const activePresetId = computed(() => {
   const current = JSON.stringify(sanitizeBlobConfig(blobConfig.value))
   return presets.value.find(p => JSON.stringify(blobConfigFromPreset(p)) === current)?.id ?? null
 })
 
+/** A tiny lit sphere in the preset's colors. */
 function presetSwatch(preset: AvatarBlobPreset): string {
-  const c = blobConfigFromPreset(preset).colors
-  return `linear-gradient(135deg, ${c.x} 0%, ${c.y} 50%, ${c.z} 100%)`
+  const c = preset.blob.skin?.colors ?? blobConfig.value.colors
+  return `radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.55), transparent 45%), `
+    + `linear-gradient(135deg, ${c.x} 0%, ${c.y} 50%, ${c.z} 100%)`
 }
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-col">
-    <!-- Stage. Fixed height, outside the scroller, so the blob stays in view while
-         you drag a slider two sections down. -->
-    <div class="relative h-56 shrink-0 border-b border-default">
-      <canvas ref="canvasEl" class="block size-full" :class="status === 'ready' ? '' : 'invisible'" />
+  <div class="flex min-h-0 min-w-0" :class="expanded ? 'flex-row' : 'flex-col'">
+    <!-- Stage. Outside the scroller, so the blob stays in view while you drag a
+         slider four sections down: a share of the column's height in the side
+         panel, everything left of the settings when maximized. Dark in both color
+         modes (it is a 3D viewport, like kwami-app's scene) — the `dark` class
+         scopes Nuxt UI's tokens so the buttons and text on it match. -->
+    <div
+      ref="stageEl"
+      class="dark relative overflow-hidden"
+      :class="expanded ? 'h-full min-w-0 flex-1' : 'shrink-0 border-b border-default'"
+      :style="{ height: expanded ? undefined : 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
+    >
+      <canvas
+        ref="canvasEl"
+        class="block size-full cursor-pointer"
+        :class="status === 'ready' ? '' : 'invisible'"
+      />
 
       <div
         v-if="status !== 'ready'"
@@ -267,6 +555,20 @@ function presetSwatch(preset: AvatarBlobPreset): string {
 
       <!-- Stage actions, over the canvas so they don't cost a row of the scroller. -->
       <div class="absolute right-2 top-2 flex items-center gap-1">
+        <!-- Only with the GL renderer: the CPU preview has no audio path. -->
+        <UButton
+          v-if="avatar"
+          icon="i-lucide-mic"
+          :color="listening ? 'primary' : 'neutral'"
+          :variant="listening ? 'solid' : 'soft'"
+          size="xs"
+          square
+          :loading="micBusy"
+          :aria-pressed="listening"
+          :aria-label="listening ? t('kwami.micStop') : t('kwami.micStart')"
+          :title="listening ? t('kwami.micStop') : t('kwami.micStart')"
+          @click="toggleListening()"
+        />
         <UButton
           icon="i-lucide-dices"
           color="neutral"
@@ -289,9 +591,22 @@ function presetSwatch(preset: AvatarBlobPreset): string {
           @click="resetBlob()"
         />
       </div>
+
+      <p
+        v-if="status === 'ready'"
+        class="pointer-events-none absolute inset-x-0 bottom-2 flex items-center justify-center gap-1.5 px-3 text-center text-[10px]"
+        :class="listening ? 'text-highlighted' : micFailed ? 'text-error' : 'text-dimmed'"
+        role="status"
+      >
+        <span v-if="listening" class="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" />
+        {{ listening ? t('kwami.listening') : micFailed ? t('kwami.micFailed') : avatar ? t('kwami.stageHintVoice') : t('kwami.stageHint') }}
+      </p>
     </div>
 
-    <div class="flex min-h-0 min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto p-3">
+    <div
+      class="flex min-h-0 min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto p-3"
+      :class="expanded ? 'w-88 shrink-0 border-l border-default' : ''"
+    >
       <!-- Presets -->
       <section class="flex flex-col gap-2">
         <span class="text-xs font-medium text-highlighted">{{ t('kwami.presets') }}</span>
@@ -307,7 +622,7 @@ function presetSwatch(preset: AvatarBlobPreset): string {
             @click="setBlob(blobConfigFromPreset(preset))"
           >
             <span
-              class="size-4 shrink-0 rounded-full ring-1 ring-inset ring-black/10"
+              class="size-5 shrink-0 rounded-full shadow-sm ring-1 ring-inset ring-black/10"
               :style="{ background: presetSwatch(preset) }"
               aria-hidden="true"
             />
@@ -318,7 +633,20 @@ function presetSwatch(preset: AvatarBlobPreset): string {
 
       <!-- Skin -->
       <section class="flex flex-col gap-2">
-        <span class="text-xs font-medium text-highlighted">{{ t('kwami.skin') }}</span>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-highlighted">{{ t('kwami.skin') }}</span>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :disabled="!randomizers"
+            :aria-label="t('kwami.randomizeSection', { section: t('kwami.skin') })"
+            :title="t('kwami.randomizeSection', { section: t('kwami.skin') })"
+            @click="rollSkin()"
+          />
+        </div>
         <USelect
           :model-value="blobConfig.skin"
           :items="skins"
@@ -333,7 +661,20 @@ function presetSwatch(preset: AvatarBlobPreset): string {
       <!-- Colors. Native <input type="color"> on purpose: three swatches do not
            need the theme editor's popover machinery, and this gets the OS picker. -->
       <section class="flex flex-col gap-2">
-        <span class="text-xs font-medium text-highlighted">{{ t('kwami.colors') }}</span>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-highlighted">{{ t('kwami.colors') }}</span>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :disabled="!randomizers"
+            :aria-label="t('kwami.randomizeSection', { section: t('kwami.colors') })"
+            :title="t('kwami.randomizeSection', { section: t('kwami.colors') })"
+            @click="rollColors()"
+          />
+        </div>
         <div class="flex items-center gap-2">
           <label
             v-for="axis in COLOR_AXES"
@@ -352,17 +693,40 @@ function presetSwatch(preset: AvatarBlobPreset): string {
         </div>
       </section>
 
-      <!-- Shape / Surface / Spin: same row shape, so one block draws all three. -->
-      <section
-        v-for="group in [
-          { key: 'shape', title: t('kwami.shape'), knobs: shapeKnobs },
-          { key: 'surface', title: t('kwami.surface'), knobs: surfaceKnobs },
-          { key: 'spin', title: t('kwami.spin'), knobs: spinKnobs }
-        ]"
-        :key="group.key"
-        class="flex flex-col gap-2"
-      >
-        <span class="text-xs font-medium text-highlighted">{{ group.title }}</span>
+      <!-- Every slider section has the same shape, so one block draws them all. -->
+      <section v-for="group in sections" :key="group.key" class="flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-highlighted">{{ group.title }}</span>
+          <div class="flex items-center gap-0.5">
+            <UButton
+              v-if="group.vector"
+              :icon="linked[group.vector] ? 'i-lucide-link' : 'i-lucide-unlink'"
+              :color="linked[group.vector] ? 'primary' : 'neutral'"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-pressed="linked[group.vector]"
+              :aria-label="t('kwami.link')"
+              :title="t('kwami.link')"
+              @click="linked[group.vector] = !linked[group.vector]"
+            />
+            <UButton
+              v-if="group.roll"
+              icon="i-lucide-dices"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :disabled="!randomizers"
+              :aria-label="t('kwami.randomizeSection', { section: group.title })"
+              :title="t('kwami.randomizeSection', { section: group.title })"
+              @click="group.roll()"
+            />
+          </div>
+        </div>
+        <p v-if="group.description" class="-mt-1.5 text-[10px] text-dimmed">
+          {{ group.description }}
+        </p>
 
         <div v-for="knob in group.knobs" :key="knob.id" class="flex items-center gap-2">
           <span class="w-16 shrink-0 truncate text-[11px] text-muted">{{ knob.label }}</span>
@@ -373,11 +737,11 @@ function presetSwatch(preset: AvatarBlobPreset): string {
             :step="knob.limit.step"
             size="xs"
             class="min-w-0 flex-1"
-            :aria-label="knob.label"
+            :aria-label="group.vector ? `${group.title} ${knob.label}` : knob.label"
             @update:model-value="(v: number | number[] | undefined) => onSlider(knob, v)"
           />
-          <span class="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted">
-            {{ formatKnob(knob.get(), knob.limit.step) }}
+          <span class="w-11 shrink-0 text-right text-[11px] tabular-nums text-muted">
+            {{ formatKnob(knob) }}
           </span>
         </div>
 

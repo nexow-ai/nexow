@@ -22,7 +22,7 @@
 // Gated: only runs with NEXOW_LIVE=1 (hermetic CI collects + skips).
 
 import { describe, it, expect } from 'vitest'
-import { LIVE, NET, liveGet } from './liveHelpers'
+import { LIVE, NET, liveGet, skipIfConnectFailure } from './liveHelpers'
 
 type Rec = Record<string, unknown>
 
@@ -175,8 +175,17 @@ describe.runIf(LIVE)('live: endpoints the venue reference docs recommend', () =>
     expect(Array.isArray((json as { stats?: unknown }).stats)).toBe(true)
   })
 
-  it('jikan: top anime OR the documented MAL-down 504 with a JSON message', NET, async () => {
-    const { status, json } = await liveGet('https://api.jikan.moe/v4/top/anime?limit=2')
+  it('jikan: top anime OR the documented MAL-down 504 with a JSON message', NET, async (ctx) => {
+    let status: number
+    let json: unknown
+    try {
+      ;({ status, json } = await liveGet('https://api.jikan.moe/v4/top/anime?limit=2'))
+    } catch (err) {
+      // Jikan's host has been ETIMEDOUT / ENETUNREACH from GitHub runners for weeks —
+      // that is a path problem (or the whole host down), not a doc/URL drift.
+      skipIfConnectFailure(ctx, 'Jikan', err)
+      throw err
+    }
     expect([200, 429, 504]).toContain(status)
     if (status === 200) expect(typeof (json as { data?: Rec[] }).data?.[0]?.title).toBe('string')
     if (status === 504) expect(typeof (json as Rec).message).toBe('string') // the doc's caveat shape

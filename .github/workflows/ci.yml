@@ -1,10 +1,9 @@
 name: CI
 
 # Test depth follows the promote path:
-#   PR → dev   typecheck only (fast feedback)
-#   PR → stg   typecheck, then the full suite in 6 parallel shards whose
-#              merged report must meet the coverage floor (the production gate)
-#   push       no suite — stg already ran it, main just clones stg
+#   PR → dev   typecheck + the full suite (catch red before it lands on x-dev)
+#   PR → stg   typecheck + the full suite (the production gate; coverage floor)
+#   push       no suite — the PR already ran it, main just clones stg
 on:
   push:
     branches: [main, stg, dev]
@@ -13,7 +12,8 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: write
+  issues: write
 
 jobs:
   promotion:
@@ -98,12 +98,12 @@ jobs:
         run: bun run typecheck
 
 
-  # The full suite, only on the stg gate (PRs into `dev` stop after typecheck).
-  # Split across parallel runners: in one job it took ~50 minutes on a 2-core
-  # runner — ~540 of the files boot a Nuxt environment each. Every shard runs a
-  # slice with coverage ON but no floor (a slice cannot meet a whole-app floor)
-  # and uploads a blob report; `coverage` merges them and applies the floor in
-  # vitest.config.ts to the whole run, exactly as `bun run test:coverage` does.
+  # The full suite on every PR into `dev` or `stg`. Split across parallel runners:
+  # in one job it took ~50 minutes on a 2-core runner — ~540 of the files boot a
+  # Nuxt environment each. Every shard runs a slice with coverage ON but no floor
+  # (a slice cannot meet a whole-app floor) and uploads a blob report; `coverage`
+  # merges them and applies the floor in vitest.config.ts to the whole run,
+  # exactly as `bun run test:coverage` does.
   tests:
     name: Tests (${{ matrix.shard }}/6)
     needs: [promotion]
@@ -111,7 +111,7 @@ jobs:
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
       && github.event_name == 'pull_request'
-      && github.base_ref == 'stg'
+      && (github.base_ref == 'dev' || github.base_ref == 'stg')
     runs-on: ubuntu-latest
     strategy:
       # One red shard must not cancel the others: the merged report is what
@@ -175,12 +175,46 @@ jobs:
       - name: Merge the shards and check the coverage floor
         run: bunx vitest --merge-reports --reporter=default --coverage
 
+  # Compare the repo's supabase/migrations/*.sql against what the linked project
+  # has recorded. Needs SUPABASE_DB_URL (or DATABASE_URL) as a repo secret; when
+  # the secret is absent the step is skipped so forks and first-time setups stay
+  # green. A red result means code that depends on a migration can ship while the
+  # database is still behind (#197 §2 / #194).
+  migrations:
+    name: Migration drift
+    needs: [promotion]
+    if: >
+      always()
+      && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
+      && github.event_name == 'pull_request'
+      && (github.base_ref == 'dev' || github.base_ref == 'stg')
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Detect unapplied migrations
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}" ]; then
+            echo "::notice::No SUPABASE_DB_URL / DATABASE_URL secret — skipping drift check."
+            exit 0
+          fi
+          bun run scripts/check-migration-drift.ts
+
   # Push to dev/stg/main used to skip every job, so the workflow concluded
   # "skipped" and the old workflow_run Deploy never fired. Keep a green gate
   # on those pushes so branch status is success after a merge.
   gate:
     name: CI gate
-    needs: [promotion, checks, tests, coverage]
+    needs: [promotion, checks, tests, coverage, migrations]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -191,11 +225,55 @@ jobs:
           checks='${{ needs.checks.result }}'
           tests='${{ needs.tests.result }}'
           coverage='${{ needs.coverage.result }}'
-          echo "promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage}"
-          for r in "$promo" "$checks" "$tests" "$coverage"; do
+          migrations='${{ needs.migrations.result }}'
+          echo "promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage} migrations=${migrations}"
+          for r in "$promo" "$checks" "$tests" "$coverage" "$migrations"; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
-              echo "::error::CI failed (promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage})"
+              echo "::error::CI failed (promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage} migrations=${migrations})"
               exit 1
             fi
           done
+
+      # Without GitHub branch protection (private plan), a red gate is still
+      # MERGEABLE. Post a sticky reminder so a red PR is hard to ignore (#197 §1).
+      - name: Flag a red PR when branch protection is unavailable
+        if: >
+          always()
+          && github.event_name == 'pull_request'
+          && (needs.checks.result == 'failure'
+              || needs.tests.result == 'failure'
+              || needs.coverage.result == 'failure'
+              || needs.migrations.result == 'failure')
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- nexow-ci-red-gate -->'
+            const body = [
+              marker,
+              '⚠️ **CI gate is red on this PR.**',
+              '',
+              'This repository cannot enforce required checks (private plan without branch protection), so a red gate is still mergeable. Do not merge until Checks / Tests / Coverage / Migration drift are green.',
+            ].join('\n')
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            })
+            const existing = comments.find((c) => c.body && c.body.includes(marker))
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              })
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              })
+            }
 

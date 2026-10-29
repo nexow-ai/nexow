@@ -38,7 +38,7 @@ export function useKwamiPanel() {
 
   const blobConfig = usePersistedJsonState<KwamiBlobConfig>(
     KWAMI_CONFIG_KEY,
-    () => ({ ...DEFAULT_BLOB_CONFIG }),
+    () => structuredClone(DEFAULT_BLOB_CONFIG),
     isObjectLike
   )
 
@@ -61,7 +61,7 @@ export function useKwamiPanel() {
   }
 
   function resetBlob() {
-    blobConfig.value = { ...DEFAULT_BLOB_CONFIG }
+    blobConfig.value = structuredClone(DEFAULT_BLOB_CONFIG)
   }
 
   function openKwami() {
@@ -82,7 +82,7 @@ export function useKwamiPanel() {
 export function reloadKwamiBlob() {
   reloadPersistedJsonState<KwamiBlobConfig>(
     KWAMI_CONFIG_KEY,
-    () => ({ ...DEFAULT_BLOB_CONFIG }),
+    () => structuredClone(DEFAULT_BLOB_CONFIG),
     isObjectLike
   )
   const state = useState<KwamiBlobConfig>(KWAMI_CONFIG_KEY)

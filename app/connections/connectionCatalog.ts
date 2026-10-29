@@ -33,14 +33,15 @@ export interface VenueAuth {
 }
 
 /** Whether a venue is a market connector, database connector, social connector,
- *  service connector (browser/runtime tools rather than data feeds), or a
- *  crypto wallet tracked watch-only by its public address. */
-export type VenueKind = 'market' | 'db' | 'social' | 'service' | 'wallet'
+ *  service connector (browser/runtime tools rather than data feeds), a crypto
+ *  wallet tracked watch-only by its public address, or an AI model provider whose
+ *  API key the user brings (Claude, OpenAI, Gemini, …). */
+export type VenueKind = 'market' | 'db' | 'social' | 'service' | 'wallet' | 'ai'
 
 /** Top-level connections panel tabs. `apis` is not a venue kind — it browses the
  *  keyless Public APIs directory (see public_apis_directory.json), whose entries
  *  are individual APIs rather than connectable venues. */
-export const CONNECTIONS_TABS = ['finance', 'wallets', 'services', 'socials', 'data', 'apis'] as const
+export const CONNECTIONS_TABS = ['finance', 'ai', 'wallets', 'services', 'socials', 'data', 'apis'] as const
 export type ConnectionsTab = (typeof CONNECTIONS_TABS)[number]
 
 export function isConnectionsTab(s: string): s is ConnectionsTab {
@@ -50,6 +51,13 @@ export function isConnectionsTab(s: string): s is ConnectionsTab {
 /** The venue that stands in for the whole keyless public-API directory. Its detail
  *  view (docs) is reachable from the APIs tab, so it belongs to that tab too. */
 export const PUBLIC_APIS_VENUE_ID = 'public_apis'
+
+/** The Claude venue on the AI tab. Unlike every other venue its key is NOT a stored
+ *  Connection: it is the BYOK codegen key (useApiKey — the browser-direct "private
+ *  mode" transport, sealed in settingsDb / the account vault), so its detail view
+ *  hosts the AI-provider controls instead of the generic add-connection form, and
+ *  "connected" means "a key is saved" (see useVenueConnectionState). */
+export const CLAUDE_KEY_VENUE_ID = 'anthropic'
 /** Catalog capability facets — a market venue may carry several (market data + trading, etc.). */
 export type Capability =
   | 'market_data'
@@ -69,8 +77,13 @@ export type Capability =
   | 'observability'
   | 'payments'
   | 'wallet_tracking'
+  | 'ai_text'
+  | 'ai_image'
+  | 'ai_video'
 
 export type DbType = 'sql' | 'nosql' | 'vector' | 'sheet'
+
+export type AiModality = 'text' | 'image' | 'video'
 
 /** External link surfaced in the venue detail UI (label + URL from JSON). */
 export interface VenueLink {
@@ -132,6 +145,11 @@ export interface RawVenue {
   chains?: string[]
   /** How the wallet is reached: browser extension, mobile app, hardware device. */
   walletTypes?: string[]
+  /** What an AI venue generates — `text` (chat/completions), `image`, `video`.
+   *  Every AI venue is `global` + `rest`, so like `chains` on the Wallets tab this
+   *  is the axis that actually splits the AI tab (Higgsfield vs the LLMs); it
+   *  derives the ai_text / ai_image / ai_video capability facets. */
+  modalities?: AiModality[]
   /** Extra lowercase needles for venueMatchesQuery, so a prompt that never names
    *  the venue can still pull its codegen brief (e.g. "holidays" → the Public
    *  APIs directory). Single words match whole-word; phrases match substring. */
@@ -156,8 +174,9 @@ export interface CatalogVenue extends RawVenue {
 
 /** Venues verified end-to-end (live connect + data + trading). These keep the
  *  plain "Available" badge; every other available venue is surfaced as BETA until
- *  it has been exercised the same way. */
-const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda'])
+ *  it has been exercised the same way. Claude is the BYOK codegen key every
+ *  private-mode build already runs on, so it is the most-exercised path of all. */
+const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda', CLAUDE_KEY_VENUE_ID])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
 export const CAPABILITIES: Capability[] = [
@@ -177,7 +196,10 @@ export const CAPABILITIES: Capability[] = [
   'web_search',
   'open_data',
   'observability',
-  'wallet_tracking'
+  'wallet_tracking',
+  'ai_text',
+  'ai_image',
+  'ai_video'
 ]
 
 /** Capabilities that hide market asset/instrument facets when exclusively selected. */
@@ -197,6 +219,9 @@ export const SERVICE_CAPABILITIES_SET = new Set<Capability>([
 
 /** Capabilities exclusive to wallet venues (watch-only address tracking). */
 export const WALLET_CAPABILITIES_SET = new Set<Capability>(['wallet_tracking'])
+
+/** Capabilities exclusive to AI venues (what the provider's models generate). */
+export const AI_CAPABILITIES_SET = new Set<Capability>(['ai_text', 'ai_image', 'ai_video'])
 
 export function isDbCapability(cap: Capability): boolean {
   return DB_CAPABILITIES.has(cap)
@@ -281,7 +306,10 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
     class: 'bg-primary/15 text-primary'
   },
   payments: { labelKey: 'connections.catalog.capabilities.payments', class: 'bg-success/15 text-success' },
-  wallet_tracking: { labelKey: 'connections.catalog.capabilities.wallet_tracking', class: 'bg-success/15 text-success' }
+  wallet_tracking: { labelKey: 'connections.catalog.capabilities.wallet_tracking', class: 'bg-success/15 text-success' },
+  ai_text: { labelKey: 'connections.catalog.capabilities.ai_text', class: 'bg-primary/15 text-primary' },
+  ai_image: { labelKey: 'connections.catalog.capabilities.ai_image', class: 'bg-primary/15 text-primary' },
+  ai_video: { labelKey: 'connections.catalog.capabilities.ai_video', class: 'bg-primary/15 text-primary' }
 }
 
 /** i18n keys for facet tooltip descriptions in the connections catalog UI. */
@@ -358,6 +386,12 @@ function dbCapability(dbType: DbType): Capability {
   return 'db_sql'
 }
 
+const AI_MODALITY_CAPABILITY: Record<AiModality, Capability> = {
+  text: 'ai_text',
+  image: 'ai_image',
+  video: 'ai_video'
+}
+
 function deriveCapabilities(v: RawVenue): Capability[] {
   if (v.kind === 'db') return [dbCapability(resolveDbType(v))]
   if (v.kind === 'social') {
@@ -386,6 +420,7 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     return []
   }
   if (v.kind === 'wallet') return ['wallet_tracking']
+  if (v.kind === 'ai') return (v.modalities ?? ['text']).map((m) => AI_MODALITY_CAPABILITY[m])
   // Payments venues live on the Finance tab but carry no market feed — money
   // movement, not prices — so they get their own facet instead of `market_data`.
   if (v.venue_type === 'payments') return ['payments']
@@ -434,7 +469,10 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   open_data: 'i-lucide-database-zap',
   observability: 'i-lucide-activity',
   payments: 'i-lucide-credit-card',
-  wallet_tracking: 'i-lucide-wallet'
+  wallet_tracking: 'i-lucide-wallet',
+  ai_text: 'i-lucide-message-square-text',
+  ai_image: 'i-lucide-image',
+  ai_video: 'i-lucide-clapperboard'
 }
 
 export const INSTRUMENT_TYPE_ICONS: Record<string, string> = {
@@ -522,7 +560,10 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   news_service: 'i-lucide-newspaper',
   observability: 'i-lucide-activity',
   custom_api_service: 'i-lucide-plug',
-  wallet: 'i-lucide-wallet'
+  wallet: 'i-lucide-wallet',
+  llm_provider: 'i-lucide-sparkles',
+  model_router: 'i-lucide-route',
+  generative_media: 'i-lucide-wand-sparkles'
 }
 
 /** Display order for the provider-type facet chips. */
@@ -555,7 +596,10 @@ const VENUE_TYPE_ORDER = [
   'knowledge_service',
   'news_service',
   'observability',
-  'custom_api_service'
+  'custom_api_service',
+  'llm_provider',
+  'model_router',
+  'generative_media'
 ] as const
 
 export interface InstrumentType {
@@ -813,6 +857,8 @@ export function venueMatchesTab(v: CatalogVenue, tab: ConnectionsTab): boolean {
       return v.kind === 'social'
     case 'services':
       return v.kind === 'service'
+    case 'ai':
+      return v.kind === 'ai'
     // The APIs tab browses directory ENTRIES, not venues. Only the venue that owns
     // the directory belongs there, so opening its docs from that tab survives (the
     // panel closes a venue detail the active tab does not contain).
@@ -836,6 +882,8 @@ export function tabForVenue(v: CatalogVenue): ConnectionsTab {
       return 'socials'
     case 'service':
       return 'services'
+    case 'ai':
+      return 'ai'
     default:
       return 'finance'
   }
@@ -913,13 +961,17 @@ const SERVICE_VENUE_TYPE_IDS = new Set([
  *  product-analytics platforms queried the same way. */
 const DATA_VENUE_TYPE_IDS = new Set(['database', 'spreadsheet', 'analytics'])
 
+/** Provider types that belong to the AI tab. */
+const AI_VENUE_TYPE_IDS = new Set(['llm_provider', 'model_router', 'generative_media'])
+
 /** Market venue types shown on the Finance tab (database → Data, socials → Socials, wallet → Wallets). */
 export const FINANCE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter(
   (vt) =>
     !DATA_VENUE_TYPE_IDS.has(vt.id) &&
     vt.id !== 'wallet' &&
     !SOCIAL_VENUE_TYPE_IDS.has(vt.id) &&
-    !SERVICE_VENUE_TYPE_IDS.has(vt.id)
+    !SERVICE_VENUE_TYPE_IDS.has(vt.id) &&
+    !AI_VENUE_TYPE_IDS.has(vt.id)
 )
 
 /** Provider types shown on the Socials tab. */
@@ -928,13 +980,17 @@ export const SOCIAL_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter((vt) => SOCIAL
 /** Provider types shown on the Services tab. */
 export const SERVICE_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter((vt) => SERVICE_VENUE_TYPE_IDS.has(vt.id))
 
+/** Provider types shown on the AI tab. */
+export const AI_VENUE_TYPES: VenueType[] = VENUE_TYPES.filter((vt) => AI_VENUE_TYPE_IDS.has(vt.id))
+
 /** Capability facets for the Finance tab — excludes database, social, service and wallet buckets. */
 export const FINANCE_CAPABILITIES = CAPABILITIES.filter(
   (c) =>
     !DB_CAPABILITIES.has(c) &&
     !SOCIAL_CAPABILITIES_SET.has(c) &&
     !SERVICE_CAPABILITIES_SET.has(c) &&
-    !WALLET_CAPABILITIES_SET.has(c)
+    !WALLET_CAPABILITIES_SET.has(c) &&
+    !AI_CAPABILITIES_SET.has(c)
 )
 
 /** Capability facets for the Data tab — database buckets only. */
@@ -952,6 +1008,9 @@ export const SERVICE_CAPABILITIES: Capability[] = [
 
 /** Capability facets for the Wallets tab. */
 export const WALLET_CAPABILITIES = CAPABILITIES.filter((c) => WALLET_CAPABILITIES_SET.has(c))
+
+/** Capability facets for the AI tab. */
+export const AI_CAPABILITIES = CAPABILITIES.filter((c) => AI_CAPABILITIES_SET.has(c))
 
 /** Instrument types valid for the given selected asset classes (union). Empty
  *  selection => all instrument types. Used to suppress empty filter combos. */
@@ -987,6 +1046,7 @@ export function validVenueTypesFor(
     tab === 'finance' ? FINANCE_VENUE_TYPES
     : tab === 'socials' ? SOCIAL_VENUE_TYPES
     : tab === 'services' ? SERVICE_VENUE_TYPES
+    : tab === 'ai' ? AI_VENUE_TYPES
     : tab === 'data' || tab === 'wallets' || tab === 'apis' ? []
     : VENUE_TYPES
   for (const vt of venueTypes) {
@@ -1022,6 +1082,7 @@ export function validCapabilitiesFor(
     : tab === 'services' ? SERVICE_CAPABILITIES
     : tab === 'data' ? DATA_CAPABILITIES
     : tab === 'wallets' ? WALLET_CAPABILITIES
+    : tab === 'ai' ? AI_CAPABILITIES
     : tab === 'apis' ? []
     : CAPABILITIES
   for (const cap of capabilities) {

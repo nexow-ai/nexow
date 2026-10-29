@@ -18,6 +18,7 @@ import { getWidgetState } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
 import { generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
@@ -166,6 +167,7 @@ export function useCopilot() {
     : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { copilotOpen, copilotTab } = useCopilotPanel()
   const { apiKey, hasKey, mode, whenHydrated } = useApiKey()
+  const builder = useBuilderProvider()
   const auth = useAuth()
   const credits = useCredits()
   const capture = useWidgetCapture()
@@ -725,10 +727,11 @@ export function useCopilot() {
     }
   }
 
-  /** Platform mode needs a session; private/BYOK mode needs the user's key. */
+  /** Platform mode needs a session; private/BYOK mode needs the user's key (for
+   *  Claude, or for the chosen builder provider). */
   function needsAuthGate(): boolean {
     return (mode.value === 'platform' && !auth.isAuthenticated.value)
-      || (mode.value === 'private' && !hasKey.value)
+      || (mode.value === 'private' && !builder.privateReady.value)
   }
 
   // ── Compaction ───────────────────────────────────────────────────────────
@@ -776,7 +779,7 @@ export function useCopilot() {
     try {
       const client = mode.value === 'platform'
         ? createPlatformAnthropic()
-        : await createBrowserAnthropic(apiKey.value)
+        : await builder.createPrivateClient(apiKey.value)
       // Always the fast dial: this turn writes prose from material already in front of
       // it. Thinking about it would cost more than the compaction saves.
       const tuning = copilotTuningFor(model.value, 'fast')
@@ -1131,9 +1134,14 @@ export function useCopilot() {
         // Browser-owned loop: BYOK talks to Anthropic directly; platform without a
         // local key relays each round through /api/copilot/stream. Used for private
         // mode and as a fallback when the durable run cannot even start.
-        const client = mode.value === 'private' || hasKey.value
-          ? await createBrowserAnthropic(apiKey.value)
-          : createPlatformAnthropic()
+        // Private mode runs on the chosen builder provider (Claude, or DeepSeek / Grok /
+        // OpenRouter on their own key); the platform fallback with a local Anthropic key
+        // stays on Claude.
+        const client = mode.value === 'private'
+          ? await builder.createPrivateClient(apiKey.value)
+          : hasKey.value
+            ? await createBrowserAnthropic(apiKey.value)
+            : createPlatformAnthropic()
         const system = cachedSystem(buildCopilotSystemPrompt({
           connectionsSummary: toolDeps.connectionsSummary(),
           widgetsSummary: toolDeps.widgetsSummary(),

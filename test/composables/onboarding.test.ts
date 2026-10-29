@@ -1,6 +1,6 @@
 // @vitest-environment node
-// The onboarding flow's pure parts: the answer parsing the terminal does on typed
-// input, the tour script's shape, and the typewriter's cancellation contract.
+// The onboarding flow's pure parts: the colour parsing, the persisted answer shape,
+// the tour script's shape, and the typewriter's cancellation contract.
 // (The Vue surfaces are covered by the headless run; these are the bits with real
 // branching that must not regress silently.)
 
@@ -79,6 +79,17 @@ describe('answers persistence guard', () => {
     expect(isOnboardingAnswers({ ...emptyAnswers(), picks: [] })).toBe(false)
     expect(isOnboardingAnswers({ ...emptyAnswers(), picks: null })).toBe(false)
   })
+
+  it('still accepts records saved before the category picker existed', () => {
+    const { categories: _dropped, ...legacy } = emptyAnswers()
+    expect(isOnboardingAnswers(legacy)).toBe(true)
+  })
+
+  it('rejects categories that are not a list of ids', () => {
+    expect(isOnboardingAnswers({ ...emptyAnswers(), categories: 'games' })).toBe(false)
+    expect(isOnboardingAnswers({ ...emptyAnswers(), categories: [1] })).toBe(false)
+    expect(isOnboardingAnswers({ ...emptyAnswers(), categories: ['games'] })).toBe(true)
+  })
 })
 
 describe('starterSeed', () => {
@@ -124,6 +135,17 @@ describe('tour script', () => {
 
   it('asks nothing at any stop — questions cut into the walkthrough', () => {
     for (const stop of TOUR_STOPS) expect(stop.ask, stop.id).toBeUndefined()
+  })
+
+  // The setup has just installed the user's examples: the tour opens on one of them
+  // and on the screens they became, falling back to the canvas when they skipped.
+  it('opens on the examples the setup installed, then on their screens', () => {
+    const [first, second] = TOUR_STOPS
+    expect(first!.id).toBe('canvas')
+    expect([first!.anchor].flat()[0]).toContain('[data-widget-id]')
+    expect([first!.anchor].flat().at(-1)).toBe('[data-tour="canvas"]')
+    expect(second!.id).toBe('screens')
+    expect([second!.anchor].flat()).toContain('[data-tour="screen-tabs"]')
   })
 })
 

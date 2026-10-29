@@ -10,6 +10,7 @@
 import { panelAnchor, type PanelKey, type TourStop } from '~/onboarding/script'
 import type { LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
 import type { SettingsTab } from '~/composables/settings/useSettings'
+import type { ConnectionsTab } from '~/connections/connectionCatalog'
 
 export interface TipDemoStep {
   /** Copy key: `tips.demos.<tip>.<id>`. */
@@ -18,8 +19,8 @@ export interface TipDemoStep {
   anchor: TourStop['anchor']
   /** Panel to open while this step is up; the demo puts the chrome back after. */
   panel?: PanelKey
-  /** Tab to show inside `panel` (library and settings only), restored after. */
-  tab?: LibraryPanelTab | SettingsTab
+  /** Tab to show inside `panel` (library, settings and connectors only), restored after. */
+  tab?: LibraryPanelTab | SettingsTab | ConnectionsTab
   side: TourStop['side']
 }
 
@@ -147,7 +148,7 @@ export const TIP_DEMOS: Readonly<Record<string, readonly TipDemoStep[]>> = {
     { id: 'strip', anchor: PANEL_STRIP, side: 'bottom' },
     { id: 'toolbar', anchor: TOOLBAR, side: 'auto' }
   ],
-  codegenPrivateKey: [panelStep('setting', 'settings', 'general')]
+  codegenPrivateKey: [panelStep('setting', 'connectors', 'ai')]
 }
 
 /** The joke tips are about a real feature — Try shows that feature's demo. */

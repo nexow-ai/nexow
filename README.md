@@ -1,26 +1,93 @@
 # X by Nexow
 
-An AI-native workspace for live dashboards. Describe a widget in plain language
-and X generates its source, runs it in a sandboxed iframe, and lays it out on a
-free-form canvas. Live data arrives through pluggable connectors — brokers,
-exchanges, wallets, databases, social feeds, open data, and more. Cloud bots
-watch those sources while the tab is closed. A marketplace, community, and
-collaboration layer let people share, sell, and build together.
+<p>
+  <a href="https://x.nexow.ai" target="_blank" rel="noopener noreferrer"><img alt="App" src="https://img.shields.io/badge/App-111111?style=for-the-badge"></a>
+  <a href="https://x.nexow.ai/docs" target="_blank" rel="noopener noreferrer"><img alt="Docs" src="https://img.shields.io/badge/Docs-22863a?style=for-the-badge"></a>
+  <a href="https://x.nexow.ai/?marketplace" target="_blank" rel="noopener noreferrer"><img alt="Marketplace" src="https://img.shields.io/badge/Marketplace-008ECF?style=for-the-badge"></a>
+</p>
 
-The product name in the app is **X by Nexow**. This repository is the full
-application.
+[![CI](https://github.com/nexow-ai/nexow/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nexow-ai/nexow/actions/workflows/ci.yml)
+[![Deploy](https://github.com/nexow-ai/nexow/actions/workflows/deploy.yml/badge.svg)](https://github.com/nexow-ai/nexow/actions/workflows/deploy.yml)
+[![Release](https://img.shields.io/badge/release-v0.54.0-22863a)](https://github.com/nexow-ai/nexow/releases/latest)
+[![Nuxt](https://img.shields.io/badge/Nuxt-4-00DC82?logo=nuxt&logoColor=white)](https://nuxt.com)
+[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com)
+[![Supabase](https://img.shields.io/badge/Supabase-Postgres-3FCF8E?logo=supabase&logoColor=white)](https://supabase.com)
+[![bun](https://img.shields.io/badge/bun-package%20manager-000000?logo=bun&logoColor=white)](https://bun.sh)
+[![License](https://img.shields.io/badge/License-Proprietary-111111)](#)
+[![Security](https://img.shields.io/badge/Security-policy-B91C1C)](./docs/SECURITY.md)
+
+AI-native workspace for live dashboards, operated as **X by Nexow**.
+
+Describe a widget in plain language and X generates its source, runs it in a
+sandboxed iframe, and lays it out on a free-form canvas. Live data arrives
+through pluggable connectors — brokers, exchanges, wallets, databases, social
+feeds, open data, and more. Cloud bots watch those sources while the tab is
+closed. A marketplace, community, and collaboration layer let people share,
+sell, and build together. This repository is the full application.
 
 | | |
 |---|---|
-| Production | [app.nexow.ai](https://app.nexow.ai) |
-| Dev / staging | [x.nexow.ai](https://x.nexow.ai) |
+| Version | [Latest release](https://github.com/nexow-ai/nexow/releases/latest) — semantic-release on `dev` / `main` · [CHANGELOG](./CHANGELOG.md) |
+| Product | **X by Nexow** — signed-in SPA dashboard; public profiles and `/docs/**` are SSR |
+| Runtime | Node.js ≥ 22 · [Nuxt 4](https://nuxt.com) · Vue 3 · [@nuxt/ui](https://ui.nuxt.com) · Tailwind CSS 4 |
+| AI | Anthropic SDK (Claude) — browser BYOK or credit-gated Nitro routes |
+| Backend | Supabase (Auth, Postgres, Realtime, Storage) · Stripe · USDC on Solana |
+| Where it runs | production [`x.nexow.ai`](https://x.nexow.ai) · staging [`x-stg.nexow.ai`](https://x-stg.nexow.ai) · development [`x-dev.nexow.ai`](https://x-dev.nexow.ai) |
+| Deploy | Cloudflare Workers (`cloudflare_module`) · cron for bots, billing, docs purge |
+| Package manager | [bun](https://bun.sh) |
+| i18n | English · Spanish |
+| License | Proprietary |
+| Security | [docs/SECURITY.md](./docs/SECURITY.md) · [docs/PRIVACY.md](./docs/PRIVACY.md) |
 
-Built with [Nuxt 4](https://nuxt.com), Vue 3, [@nuxt/ui](https://ui.nuxt.com),
-Tailwind CSS, and the Anthropic SDK. Deployed to Cloudflare Workers, with
-Supabase for auth, Postgres, Realtime, and storage. The dashboard is a signed-in
-SPA; public profiles and docs are server-rendered.
+## Documentation
 
----
+This file is the product tour. Depth lives next to the subject — start in
+[`docs/`](./docs/). In-app docs while the process is up:
+[https://x.nexow.ai/docs](https://x.nexow.ai/docs).
+
+### Architecture and product
+
+| Document | Contents |
+|---|---|
+| [Architecture](./docs/architecture.md) | System context, layers, boot order, storage modes, sync engine, connector data flow |
+| [Connectors](./docs/connectors.md) | Venue index, adapter contract, four documentation layers, how to add a venue |
+| [Browser-direct connectors](./docs/browser-direct-connectors.md) | CORS-direct authenticated calls, per-venue matrix, security model |
+| [Cloud sync](./docs/cloud-sync.md) | Cloud-default vs privacy mode, hydration, outbox, realtime replication |
+| [Wires](./docs/wires.md) | Event graph between widgets, loop-free delivery (`scripts/wire-harness.mjs`) |
+| [Widget docs and files](./docs/widget-docs-and-files.md) | Per-build README, Docs tab, upload / download of a widget tree |
+| [Widget APIs](./docs/widget-apis.md) | Published endpoints under `/{user}/api/widgets/...`, auth scopes, lineage |
+| [Widget apps](./docs/widget-apps.md) | Widget app backends and Workers for Platforms dispatch |
+| [Web embeds](./docs/web-embeds.md) | iframe → server → remote-browser ladder |
+| [Virtual machines](./docs/virtual-machines.md) | Insert PC: cloud VMs streamed as noVNC widgets, metered by time |
+| [Deep links](./docs/deep-links.md) | URL contract for panels, workspaces, screens, marketplace listings |
+| [Starter widgets](./docs/starter-widgets.md) | How the Examples pack is built, smoked, and seeded |
+
+### Account, commerce, and device
+
+| Document | Contents |
+|---|---|
+| [Devices](./docs/devices.md) | Session ledger, revocation, IP geolocation / deny list, privacy-mode recording |
+| [App Lock](./docs/app-lock.md) | PIN that seals the device vault |
+| [Native capabilities](./docs/native-capabilities.md) | PWA device APIs and the capability registry |
+| [Sharing and selling](./docs/marketplace-payments.md) | Share dialog, what travels per kind, USDC-on-Solana rail |
+| [Marketplace social](./docs/marketplace-social.md) | Feed cards, installs, and social surface for listings |
+| [Deployment secrets](./docs/deployment-secrets.md) | Worker secrets, env surface, how to list and push keys |
+
+### Measurement and quality
+
+| Document | Contents |
+|---|---|
+| [Performance telemetry](./docs/performance-telemetry.md) | Client / Worker perf signals |
+| [Perf e2e](./docs/perf-e2e.md) | End-to-end performance lane |
+| [CHANGELOG](./CHANGELOG.md) | Versions cut by semantic-release |
+
+### Legal
+
+| Document | Contents |
+|---|---|
+| [SECURITY.md](./docs/SECURITY.md) | Security model, vaults, App Lock, reporting notes |
+| [PRIVACY.md](./docs/PRIVACY.md) | What is stored, where, and the privacy-mode choice |
 
 ## Contents
 
@@ -44,11 +111,11 @@ SPA; public profiles and docs are server-rendered.
 - [Deep links](#deep-links)
 - [How AI generation works](#how-ai-generation-works)
 - [Stack](#stack)
+- [Layout](#layout)
 - [Requirements](#requirements)
 - [Setup](#setup)
 - [Development](#development)
 - [Testing](#testing)
-- [Docs](#docs)
 - [Branch promotion](#branch-promotion)
 - [Releasing](#releasing)
 
@@ -626,6 +693,35 @@ draw from the same credit ledger (or the same private key).
 
 ---
 
+## Layout
+
+```
+app/                 Nuxt app: pages, panels, widgets, connectors, copilot, sync, themes
+  connections/       Venue adapters + catalog
+  widgets/           Canvas runtime, codegen bridge, docs/files helpers
+  sync/              Cloud outbox + realtime hydration
+  codegen/           Prompt loop, verifier, tool runners
+server/              Nitro API, middleware, scheduled tasks
+  api/               HTTP routes (auth-gated platform paths, public profiles, webhooks)
+  tasks/             Cron: bots, billing, docs purge, widget builds, agents, VMs
+  widgetApps/        Workers for Platforms dispatch helpers
+workers/             Sidecar Workers (e.g. widget-apps outbound)
+shared/              Cross-boundary types and constants
+starter/             Examples workspace pack: templates, build / smoke / seed scripts
+supabase/            Schema, migrations, local stack notes
+docs/                Architecture and product depth (see Documentation above)
+test/                Vitest: unit, components, server, live, performance
+scripts/             Ops helpers (secrets, Stripe, official account, harnesses)
+extension/           Browser extension companion
+i18n/                Locale catalogs (en, es)
+wrangler.jsonc       Cloudflare Workers deploy config (envs, crons, custom domains)
+```
+
+Single repo — not a monorepo. The signed-in dashboard is client-only; public
+profiles and `/docs/**` are server-rendered.
+
+---
+
 ## Requirements
 
 - Node.js ≥ 22
@@ -636,8 +732,14 @@ draw from the same credit ledger (or the same private key).
 ## Setup
 
 ```bash
+git-crypt unlock ~/.config/git-crypt/nexow.ai/nexow.key   # once per machine
 bun install
 ```
+
+`.env` is committed encrypted with git-crypt. The working tree stays plaintext;
+the blob in git is ciphertext. Plaintext `.env.*` overrides stay gitignored, and
+the key file is never committed. Without the unlock key, copy from
+[`.env.example`](./.env.example).
 
 No operator keys are required to run locally if users bring their own Anthropic
 key (Settings → General, private mode). Widget codegen then runs in the
@@ -655,66 +757,37 @@ NUXT_ANTHROPIC_API_KEY=sk-ant-...   # operator key, only spent in platform mode
 # NUXT_CODEGEN_SECRET=…             # optional: also require this header on those routes
 ```
 
-`.env` is committed encrypted with git-crypt. On a new machine, install git-crypt and run `git-crypt unlock ~/.config/git-crypt/nexow.ai/nexow.key` once. The working tree stays plaintext; the blob in git is ciphertext. Plaintext `.env.*` overrides stay gitignored, and the key file is never committed.
-
 ---
 
 ## Development
 
 ```bash
-bun run dev        # start the dev server on http://localhost:3000
-bun run build      # production build (Cloudflare Workers preset)
-bun run preview    # preview the production build
+bun run dev          # http://localhost:3000
+bun run build        # production build (Cloudflare Workers preset)
+bun run preview      # preview the production build
+bun run deploy:dev   # build + wrangler deploy --env dev
+bun run deploy:stg   # build + wrangler deploy --env stg
+bun run deploy:prod  # build + wrangler deploy (production)
 ```
+
+Local scheduled sweeps stay off under `nuxt dev` unless `NUXT_DEV_TASKS=1`.
 
 ---
 
 ## Testing
 
 ```bash
-bun run test            # watch mode
-bun run test:ci         # single run (CI)
-bun run test:coverage   # with coverage
-bun run typecheck       # nuxt typecheck
+bun run typecheck       # nuxt typecheck — what a PR into dev runs
+bun run test            # vitest watch
+bun run test:ci         # single run
+bun run test:coverage   # with coverage (the stg gate merges shards against a floor)
+bun run test:live       # opt-in live connectors / codegen (needs real keys)
+bun run test:perf       # opt-in UI performance harness
+bun run perf:budget     # bundle size budget
 ```
 
----
-
-## Docs
-
-Deeper architecture notes live in [`docs/`](docs/):
-
-- [Architecture](docs/architecture.md) — system context, layers, boot order,
-  storage modes, sync engine, and connector data flow.
-- [Connectors](docs/connectors.md) — the venue index: where connector code and
-  docs live, the four documentation layers, how to add a new venue, and the
-  full table of venues with their doc status.
-- [Browser-direct connectors](docs/browser-direct-connectors.md) —
-  how authenticated venue calls can bypass the Nitro proxy and run straight from
-  the browser where CORS allows, the per-venue CORS matrix, and the security
-  model.
-- [Cloud sync](docs/cloud-sync.md) — cloud-default vs privacy mode, hydration,
-  the outbox, and realtime replication.
-- [Devices](docs/devices.md) — the account's session ledger (Settings → Devices):
-  revocation, server-derived vs self-reported fields, IP geolocation, the
-  per-account IP deny list, and what privacy mode does and does not record.
-- [App Lock](docs/app-lock.md) — the PIN that seals the device vault.
-- [Deep links](docs/deep-links.md) — the URL contract. Every panel, dock popup,
-  workspace, screen and marketplace listing is addressable and round-trips.
-- [Sharing and selling](docs/marketplace-payments.md) — the one share dialog,
-  what travels per kind, listing pages, and the USDC-on-Solana payment rail.
-- [Starter widgets](docs/starter-widgets.md) — how the Examples pack is built,
-  smoked, and seeded.
-- [Widget docs and files](docs/widget-docs-and-files.md) — the README every build
-  keeps true, the Docs tab, and uploading / downloading a widget's source tree.
-- [Wires](docs/wires.md) — how an event travels from one widget to another, and
-  how the graph is kept loop-free without swallowing anything
-  (`node scripts/wire-harness.mjs` drives the whole loop in a real browser).
-- [Web embeds](docs/web-embeds.md) — the iframe / server / remote-browser ladder.
-- [Virtual machines](docs/virtual-machines.md) — Insert PC: cloud VMs (Windows/Ubuntu/Kali) streamed as noVNC PC widgets, metered by time.
-- [Native capabilities](docs/native-capabilities.md) — PWA device APIs and the
-  capability registry.
-- [Security](docs/SECURITY.md) · [Privacy](docs/PRIVACY.md)
+CI depth follows the promote path: PRs into `dev` typecheck only; PRs into
+`stg` typecheck then the full coverage suite. See [Branch promotion](#branch-promotion).
 
 ---
 

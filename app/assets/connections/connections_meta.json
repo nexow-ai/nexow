@@ -54,7 +54,10 @@
         "analytics": "Business-intelligence and product-analytics platforms queried for saved reports and metrics.",
         "payments": "Payments, banking, and money-movement platforms read for balances, transfers, and settlement.",
         "wallet": "Crypto wallet tracked watch-only through its public address.",
-        "custom_api_service": "Any other HTTP API, described by the user rather than shipped in this catalog."
+        "custom_api_service": "Any other HTTP API, described by the user rather than shipped in this catalog.",
+        "llm_provider": "AI lab serving its own language models through an API key the user brings (e.g. Claude, OpenAI, Gemini).",
+        "model_router": "One API key and endpoint that routes to many providers' models (e.g. OpenRouter).",
+        "generative_media": "Image and video generation platform driven by API (e.g. Higgsfield)."
       },
       "capability": {
         "market_data": "Any connector that streams prices, history, or market feeds.",
@@ -73,7 +76,10 @@
         "open_data": "Free read-only public data — weather, FX, indicators, catalogs, and other open APIs.",
         "observability": "Infrastructure metrics, error rates, alerts, and incidents from a monitoring platform.",
         "payments": "Balances, payouts, transactions, and settlement from a payments or banking platform.",
-        "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
+        "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address.",
+        "ai_text": "Language models for chat, completions, code, and reasoning.",
+        "ai_image": "Models that generate or edit images from a prompt.",
+        "ai_video": "Models that generate video clips from a prompt or an image."
       },
       "connectivity": {
         "rest": "Request/response HTTP API — the baseline transport for history, snapshots, and orders.",

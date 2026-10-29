@@ -75,6 +75,64 @@ export function skipIfEgressRefused(ctx: SkippableTest, venue: string, status: n
   )
 }
 
+/**
+ * True when fetch never got an HTTP response (DNS/TCP/TLS failed). Distinct from a
+ * 5xx from a live host: the runner may simply be unable to reach the venue (egress
+ * filter, IPv6 hole, venue firewalled from cloud IPs). A red run here would not say
+ * the connector's advertised URL is wrong.
+ */
+export function isConnectFailure(err: unknown): boolean {
+  const codes = new Set<string>()
+  const walk = (value: unknown) => {
+    if (!value || typeof value !== 'object') return
+    const rec = value as { code?: unknown; cause?: unknown; errors?: unknown[] }
+    if (typeof rec.code === 'string') codes.add(rec.code)
+    if (rec.cause) walk(rec.cause)
+    if (Array.isArray(rec.errors)) for (const nested of rec.errors) walk(nested)
+  }
+  walk(err)
+  if (err instanceof Error && err.cause) walk(err.cause)
+  for (const code of [
+    'ETIMEDOUT',
+    'ENETUNREACH',
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'EAI_AGAIN',
+    'ENOTFOUND',
+    'UND_ERR_CONNECT_TIMEOUT'
+  ]) {
+    if (codes.has(code)) return true
+  }
+  const text = err instanceof Error ? `${err.name} ${err.message}` : String(err)
+  return /\bfetch failed\b/i.test(text) || /\bAggregateError\b/i.test(text) || /\bConnect Timeout Error\b/i.test(text)
+}
+
+/** Skip when the runner could not open a connection to the venue at all. */
+export function skipIfConnectFailure(ctx: SkippableTest, venue: string, err: unknown): void {
+  ctx.skip(
+    isConnectFailure(err),
+    `${venue} was unreachable from this runner (${err instanceof Error ? err.message || err.name : String(err)}) `
+      + '— a network path problem, not a connector change.'
+  )
+}
+
+/**
+ * Volunteer / free-tier venues occasionally answer 5xx for hours. That is still
+ * "the venue is having a bad day", not "our connector advertises the wrong thing",
+ * so the live suite skips instead of keeping a tracking issue open for weeks.
+ * Retired endpoints (404/410) and new auth walls (401) still fail.
+ */
+export function isTransientServerError(status: number): boolean {
+  return status >= 500 && status <= 599
+}
+
+export function skipIfTransientServerError(ctx: SkippableTest, venue: string, status: number): void {
+  ctx.skip(
+    isTransientServerError(status),
+    `${venue} returned HTTP ${status} — transient upstream outage, not a connector change.`
+  )
+}
+
 export interface LiveResponse {
   status: number
   /** The Access-Control-Allow-Origin header on the ACTUAL response (what a

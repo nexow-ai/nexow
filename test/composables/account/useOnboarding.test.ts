@@ -50,10 +50,10 @@ describe('useOnboarding — markNewAccount', () => {
   })
 })
 
-// Replaying from Settings promises "the tour" — so an account the robot already
-// interviewed must NOT be re-asked for a name it knows. Answers are kept and the
-// walkthrough starts directly; only an account with no recorded interview
-// (cleared storage, imported profile) meets the terminal first.
+// Replaying from Settings promises "the tour" — so an account that already did the
+// setup must NOT be re-asked for a name it knows. Answers are kept and the
+// walkthrough starts directly; only an account with no recorded setup
+// (cleared storage, imported profile) meets the setup first.
 describe('useOnboarding — restart (replay)', () => {
   beforeEach(() => {
     __resetPersistedStateBindingsForTests()
@@ -72,12 +72,12 @@ describe('useOnboarding — restart (replay)', () => {
     })
   })
 
-  it('runs the interview first when there is no recorded name', async () => {
+  it('runs the setup first when there is no recorded name', async () => {
     await withOnboarding((o) => {
       // useState is shared across mounts within this file — start from a blank name.
       o.setAnswer('name', '')
       o.restart()
-      expect(o.phase.value).toBe('terminal')
+      expect(o.phase.value).toBe('setup')
     })
   })
 })
