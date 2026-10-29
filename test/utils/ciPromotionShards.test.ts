@@ -55,7 +55,7 @@ describe('the promotion suite in CI', () => {
 
   it('does not let the gate pass while tests failed or were cancelled', () => {
     const gate = job('gate')
-    expect(gate).toMatch(/needs: \[promotion, checks, tests, coverage\]/)
+    expect(gate).toMatch(/needs: \[promotion, checks, tests, coverage, migrations\]/)
     expect(gate).toContain('cancelled')
   })
 })
