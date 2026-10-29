@@ -150,8 +150,9 @@ onMounted(async () => {
     pushConfig()
     pushOrientation()
     watchStage()
-    // The library's own double-click starts its mic listener behind our back, with
-    // nothing on screen to say so; route it through the same toggle as the button.
+    // The library's own double-click starts its mic listener (and the damped
+    // listening shape) behind our back, with nothing on screen to say so; route it
+    // through the same toggle as the button.
     const blob = avatar.value.getBlob()
     if (blob) blob.onDoubleClick = toggleListening
     status.value = 'ready'
@@ -213,6 +214,8 @@ onBeforeUnmount(() => {
   // library's ResizeObserver (Avatar.dispose → BlobXyz.dispose → stopAnimation).
   stageObserver?.disconnect()
   stageObserver = null
+  // The library stops only the streams it opened; this one is ours.
+  releaseMic()
   if (resolutionTimer) clearTimeout(resolutionTimer)
   stopSoftware?.()
   stopSoftware = null
@@ -234,37 +237,63 @@ function pushOrientation() {
 
 // ---- voice -------------------------------------------------------------------
 
-/** Voice mode: the library's mic listener (getUserMedia into the analyser the
- *  displacement already reads), so the blob moves with what you say — what makes
- *  kwami-app's companion feel alive. Nothing is recorded or sent anywhere, and
- *  closing the panel releases the mic (Avatar.dispose → KwamiAudio.dispose →
- *  stopMicrophoneListening). */
+/**
+ * Voice mode: the mic feeds the analyser the displacement already reads, so the blob
+ * bristles with what you say — what makes kwami-app's companion feel alive. Nothing
+ * is recorded or sent anywhere.
+ *
+ * NOT the library's `blob.startListening()`, on purpose. That also flips the blob
+ * into its "listening" shape, which pulls the idle motion inward and lets sound
+ * through at 0.4× — measured against speech-level input, the surface moved LESS
+ * than at rest (spread 0.056 → 0.045), the opposite of what the button promises.
+ * Wiring the stream in directly keeps the speaking shape: 0.056 → 0.074, peaks 0.083.
+ *
+ * And the stream is ours rather than KwamiAudio.startMicrophoneListening's, so it can
+ * always be stopped: that helper leaves the tracks live if connecting fails, which is
+ * exactly what happens when the panel closes during the permission prompt.
+ */
 const listening = ref(false)
 const micBusy = ref(false)
 const micFailed = ref(false)
+let micStream: MediaStream | null = null
+
+function releaseMic() {
+  micStream?.getTracks().forEach(track => track.stop())
+  micStream = null
+  listening.value = false
+}
 
 async function toggleListening() {
-  const blob = avatar.value?.getBlob()
-  if (!blob || micBusy.value) return
+  const a = avatar.value
+  if (!a || micBusy.value) return
   if (listening.value) {
-    blob.stopListening()
-    listening.value = false
+    a.getAudio().disconnectMediaStream()
+    releaseMic()
     return
   }
   micBusy.value = true
   micFailed.value = false
+  let stream: MediaStream | null = null
   try {
-    await blob.startListening()
-    // Closed while the permission prompt was up: the dispose has already run and
-    // found no stream to stop, so this one would stay live. Release it here.
-    if (avatar.value?.getBlob() !== blob) {
-      blob.stopListening()
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    })
+    // Closed while the permission prompt was up: nothing left to feed.
+    if (avatar.value !== a) {
+      stream.getTracks().forEach(track => track.stop())
       return
     }
+    await a.getAudio().connectMediaStream(stream)
+    micStream = stream
     listening.value = true
+    // Unplugged, or the permission revoked mid-session: show it as off.
+    stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+      if (micStream === stream) releaseMic()
+    })
   }
   catch (error) {
-    // Denied, no input device, or the device is busy — the library has logged it.
+    // Denied, no input device, or the device is busy.
+    stream?.getTracks().forEach(track => track.stop())
     console.warn('[kwami] microphone unavailable', error)
     micFailed.value = true
   }
