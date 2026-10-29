@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.54.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.54.1-dev.1...v0.54.1-dev.2) (2026-10-29)
+
+
+### Bug Fixes
+
+* **build:** match starter chunks by output path for prefetch ([7393f88](https://github.com/nexow-ai/nexow/commit/7393f88f3bec7748d42c3f2e1122669a1392db3f))
+* **ci:** align gate and phones RLS tests with current workflow ([ad9217a](https://github.com/nexow-ai/nexow/commit/ad9217acbfefb1cc411df69da2a4d14f66999f4d))
+* **codegen:** apply DeepSeek output ceilings per model ([6b0f5ac](https://github.com/nexow-ai/nexow/commit/6b0f5acb32d38275e814f3d65f8e4dce0547d3de))
+* **connections:** mark Claude as a stable venue ([7104aa0](https://github.com/nexow-ai/nexow/commit/7104aa0f98da24ad9bc8c4e21dc15f27b984037a))
+* **connections:** surface Higgsfield's FastAPI detail on key check ([6552952](https://github.com/nexow-ai/nexow/commit/65529529be4c8eeeadec2a9d3a24db3e0e06035f))
+* **connections:** tell cloud users where the Anthropic key is sealed ([0fff353](https://github.com/nexow-ai/nexow/commit/0fff3535a8b9466201c3b83ecac21a93d161256b))
+* **dashboard:** abort Higgsfield downloads when the modal closes ([e688cde](https://github.com/nexow-ai/nexow/commit/e688cde7dd764c2e1dba2c6b5033fa94de752ce3))
+* **dashboard:** type Higgsfield aspect and duration from the enums ([90fb634](https://github.com/nexow-ai/nexow/commit/90fb634ae7b4bffaaf042d042656fb777bed523a))
+* **kwami:** drive the mic ourselves so voice mode stays lively ([33800a3](https://github.com/nexow-ai/nexow/commit/33800a37d743d11afe568c2e4278c228f31fee32))
+* **kwami:** resize the blob against the stage, not the canvas ([20c9797](https://github.com/nexow-ai/nexow/commit/20c97979588468a0b7389462b9012b96d4cb2a97))
+* **onboarding:** seed categories one at a time and report what landed ([a4acff6](https://github.com/nexow-ai/nexow/commit/a4acff62f3cd7483722b24de58d8c5cb53fecfa9))
+* **onboarding:** wrap category names on narrow phone cards ([9c2e1f7](https://github.com/nexow-ai/nexow/commit/9c2e1f7dd6f8026f6cd45860952b4269c9e44a71))
+
+
+### Features
+
+* **codegen:** let private builds run on DeepSeek, Grok or OpenRouter ([338c428](https://github.com/nexow-ai/nexow/commit/338c4288850b2b2b265549e54e88b6828953c7ea))
+* **connections:** add the AI tab with BYOK model providers ([ffd56e2](https://github.com/nexow-ai/nexow/commit/ffd56e20985d6d817038a7b0725a766b5a69eb39))
+* **connections:** host Claude BYOK controls on the AI venue ([5e158da](https://github.com/nexow-ai/nexow/commit/5e158da23177aa298b044aca5c7a317d8434a950))
+* **connections:** wire the AI tab into the catalog panel ([c0871d1](https://github.com/nexow-ai/nexow/commit/c0871d1a88de266874b22c6f9303950911fb8861))
+* **dashboard:** generate canvas images and video with Higgsfield ([a73ed76](https://github.com/nexow-ai/nexow/commit/a73ed769114af617d0c2683af55257785b0b4755))
+* **i18n:** label the AI tab and point key prompts at Claude ([eec594a](https://github.com/nexow-ai/nexow/commit/eec594ad7afd0b3cb9d6779a86d7c97d25ecf1cc))
+* **kwami:** cover the new shape knobs in copy and tests ([d8adacd](https://github.com/nexow-ai/nexow/commit/d8adacd9278a9152d41dfa6aea6c6fbf3a6ba9df))
+* **kwami:** expose the full blob shape knobs ([f193b1e](https://github.com/nexow-ai/nexow/commit/f193b1ef67cf64487452a7a35d6a7da52749c6b2))
+* **kwami:** fit the blob to the stage and sit beside controls when maximized ([1617ee6](https://github.com/nexow-ai/nexow/commit/1617ee69c72b011a855ff4dde264caa529bdb587))
+* **kwami:** let the blob listen to your voice ([703416d](https://github.com/nexow-ai/nexow/commit/703416d9805af4890cb822aa463fb5368f8ff987))
+* **kwami:** rebuild the panel controls around the full shape knobs ([08c9770](https://github.com/nexow-ai/nexow/commit/08c97708da70a9d317a9887715dce839d7291e85))
+* **onboarding:** replace the CRT interview with a category setup ([fc1b72f](https://github.com/nexow-ai/nexow/commit/fc1b72ff6e0b297279311788291b294f81bf50ad))
+* **onboarding:** seed examples by category with lazy starter chunks ([5bd4c5d](https://github.com/nexow-ai/nexow/commit/5bd4c5dadb3abaf84bb07c26f0bfde8784ed181b))
+* **widget-apps:** let backends spend the deployer's AI provider keys ([f970e55](https://github.com/nexow-ai/nexow/commit/f970e550a48765369b70ef19b37337b0fc509a1f))
+
 ## [0.54.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.54.0...v0.54.1-dev.1) (2026-10-28)
 
 
