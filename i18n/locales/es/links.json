@@ -91,10 +91,10 @@
       "deliveredOffscreen": "«{topic}» se reenvió a {name}, pero ese widget no está en pantalla para recibirlo."
     },
     "iframeTitle": "cable",
-    "aiUnavailable": "El servicio de IA no está disponible temporalmente — esto es cosa nuestra, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o añade tu propia clave de Anthropic en Ajustes → General.",
+    "aiUnavailable": "El servicio de IA no está disponible temporalmente — esto es cosa nuestra, no de tus créditos (no se te ha cobrado). Inténtalo de nuevo en un momento, o añade tu propia clave de Anthropic en Conectores → IA → Claude.",
     "aiInterrupted": "La conexión con la IA se cortó antes de que escribiera nada. No se te ha cobrado nada; inténtalo de nuevo.",
-    "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir generando cables, o añade tu propia clave de Anthropic en Ajustes → General.",
-    "needAuth": "Inicia sesión para generar cables con créditos de la plataforma, o añade tu propia clave de Anthropic en Ajustes → General.",
+    "needCredits": "Te has quedado sin créditos de IA. Recarga o mejora tu plan para seguir generando cables, o añade tu propia clave de Anthropic en Conectores → IA → Claude.",
+    "needAuth": "Inicia sesión para generar cables con créditos de la plataforma, o añade tu propia clave de Anthropic en Conectores → IA → Claude.",
     "wiredCount": "Cableado a {count} elemento | Cableado a {count} elementos",
     "nothingWiredYet": "Aún no hay nada cableado",
     "addWiring": "Añadir cable",

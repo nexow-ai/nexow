@@ -37,6 +37,7 @@ import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSea
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
 import { AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
 import { createBrowserAnthropic, useApiKey } from '~/composables/codegen/useApiKey'
+import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
 import { settleAiMode } from '~/composables/codegen/useAiProviderPrompt'
 import {
   useWidgetGeneration,
@@ -723,7 +724,9 @@ export function useWidgetAI(widgetId: string) {
     await settleAiMode()
     const run = turnModel(model.value, input.speed)
     if (mode.value === 'private') {
-      if (!apiKey.value) return null
+      // A prewarm only writes ANTHROPIC's prompt cache — another builder provider has
+      // nothing to warm (useBuilderProvider).
+      if (!apiKey.value || !useBuilderProvider().isClaude.value) return null
       const client = await createBrowserAnthropic(apiKey.value)
       const base = widgetRequestBase({
         model: run.model,

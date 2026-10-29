@@ -33,6 +33,8 @@ defineEmits<{
   addWidget: []
   insert: [BoardElementKind]
   start: [PaletteStarter]
+  /** Generate an image/video with the user's Higgsfield key (the host opens it). */
+  generate: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -115,6 +117,14 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
           variant="soft"
           :label="t(`widget.board.${kind}`)"
           @click="$emit('insert', kind)"
+        />
+        <UButton
+          icon="i-lucide-wand-sparkles"
+          size="sm"
+          color="neutral"
+          variant="soft"
+          :label="t('widget.board.generate')"
+          @click="$emit('generate')"
         />
       </div>
     </div>

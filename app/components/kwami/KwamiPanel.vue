@@ -58,11 +58,11 @@ const panelInfo = usePanelInfoMenu('kwami')
         </div>
       </header>
 
-      <!-- The body is a full-height column of its own (the canvas on top, one
-           scroller of control sections under it); the panel hands it the height
-           and stays out. -->
+      <!-- The body lays itself out (the canvas on top and one scroller of control
+           sections under it; side by side when maximized); the panel hands it the
+           height and the expanded flag and stays out. -->
       <div class="min-h-0 flex-1 overflow-hidden">
-        <KwamiBody v-if="kwamiOpen" class="h-full" />
+        <KwamiBody v-if="kwamiOpen" class="h-full" :expanded="expanded" />
       </div>
     </div>
   </aside>

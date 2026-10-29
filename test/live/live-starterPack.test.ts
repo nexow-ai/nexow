@@ -25,7 +25,15 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { LIVE, NET, liveGet, livePost } from './liveHelpers'
+import {
+  LIVE,
+  NET,
+  liveGet,
+  livePost,
+  skipIfConnectFailure,
+  skipIfEgressRefused,
+  skipIfTransientServerError
+} from './liveHelpers'
 import { extractHttpCallUrls } from '~/codegen/probe'
 import { parseTemplate } from '~/onboarding/starterPack'
 
@@ -128,11 +136,26 @@ describe.runIf(LIVE)('live: the data behind the built-in examples', () => {
     expect(targets.length).toBeGreaterThan(0)
   })
 
-  it.each(targets)('$slug → $url', NET, async ({ url, exact }) => {
+  // `it.for`, not `it.each`: only `for` hands the callback a test CONTEXT, and the
+  // egress / connect-failure / transient-5xx branches below need ctx.skip. With
+  // `each` the first argument is the case object (no .skip), so those helpers throw.
+  it.for(targets)('$slug → $url', NET, async ({ url, exact, slug }, ctx) => {
     const probe = postProbeFor(url)
-    const { status } = probe
-      ? await livePost(url, probe.body, { headers: { 'content-type': probe.contentType } })
-      : await liveGet(url)
+    let status: number
+    try {
+      ;({ status } = probe
+        ? await livePost(url, probe.body, { headers: { 'content-type': probe.contentType } })
+        : await liveGet(url))
+    } catch (err) {
+      skipIfConnectFailure(ctx, slug, err)
+      throw err
+    }
+    // BitMEX (and friends) refuse US cloud IPs with 403 — same class as Bybit in
+    // liveHelpers.isEgressRefused. That is a runner region block, not "needs a key".
+    skipIfEgressRefused(ctx, slug, status)
+    // Volunteer APIs (Overpass, …) answer 5xx on a bad day; skip rather than keep
+    // the tracking issue open for weeks when the advertised URL is still right.
+    skipIfTransientServerError(ctx, slug, status)
     // True for both: the host resolves, TLS works, and the service is not down.
     expect(status, `upstream returned ${status}`).toBeLessThan(500)
     // A keyless endpoint that starts demanding credentials breaks the pack's one

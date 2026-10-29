@@ -91,10 +91,10 @@
       "deliveredOffscreen": "Forwarded “{topic}” to {name}, but that widget isn't on screen to receive it."
     },
     "iframeTitle": "wire",
-    "aiUnavailable": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or add your own Anthropic key in Settings → General.",
+    "aiUnavailable": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or add your own Anthropic key in Connectors → AI → Claude.",
     "aiInterrupted": "The connection to the AI dropped before it wrote anything. Nothing was charged — try again.",
-    "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep generating wires — or add your own Anthropic key in Settings → General.",
-    "needAuth": "Sign in to generate wires on platform credits — or add your own Anthropic key in Settings → General.",
+    "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep generating wires — or add your own Anthropic key in Connectors → AI → Claude.",
+    "needAuth": "Sign in to generate wires on platform credits — or add your own Anthropic key in Connectors → AI → Claude.",
     "wiredCount": "Wired to {count} thing | Wired to {count} things",
     "nothingWiredYet": "Nothing wired up yet",
     "addWiring": "Add wire",

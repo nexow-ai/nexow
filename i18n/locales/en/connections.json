@@ -3,6 +3,7 @@
     "title": "Connectors",
     "close": "Close connectors",
     "tabMarkets": "Markets",
+    "tabAi": "AI",
     "tabWallets": "Wallets",
     "tabSocials": "Socials",
     "tabData": "Databases",
@@ -44,7 +45,10 @@
         "open_data": "Open data",
         "observability": "Observability",
         "payments": "Payments",
-        "wallet_tracking": "Wallet tracking"
+        "wallet_tracking": "Wallet tracking",
+        "ai_text": "Text & chat",
+        "ai_image": "Image generation",
+        "ai_video": "Video generation"
       },
       "allAssetClasses": "All asset classes",
       "allInstrumentTypes": "All instruments",
@@ -89,7 +93,10 @@
         "knowledge_service": "Knowledge service",
         "news_service": "News service",
         "observability": "Observability service",
-        "wallet": "Wallet"
+        "wallet": "Wallet",
+        "llm_provider": "Model provider",
+        "model_router": "Model router",
+        "generative_media": "Generative media"
       },
       "descriptions": {
         "capabilities": {
@@ -109,7 +116,10 @@
           "open_data": "Free read-only public data — weather, FX, indicators, catalogs, and other open APIs.",
           "observability": "Infrastructure metrics, error rates, alerts, and incidents from a monitoring platform.",
           "payments": "Balances, payouts, transactions, and settlement from a payments or banking platform.",
-          "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address."
+          "wallet_tracking": "Watch-only balances, holdings, and activity for a public wallet address.",
+          "ai_text": "Language models for chat, completions, code, and reasoning.",
+          "ai_image": "Models that generate or edit images from a prompt.",
+          "ai_video": "Models that generate video clips from a prompt or an image."
         },
         "assetClasses": {
           "equities": "Single-name company shares and equity ETFs.",
@@ -160,7 +170,10 @@
           "knowledge_service": "Encyclopedic or knowledge-base APIs for articles, summaries, and reference lookups.",
           "news_service": "Public news and journalism APIs for headlines and article search.",
           "observability": "Monitoring, metrics, error-tracking, and incident platforms read through their APIs.",
-          "wallet": "Crypto wallet tracked watch-only through its public address."
+          "wallet": "Crypto wallet tracked watch-only through its public address.",
+          "llm_provider": "AI lab serving its own language models through an API key you bring (e.g. Claude, OpenAI, Gemini).",
+          "model_router": "One API key and endpoint that routes to many providers' models (e.g. OpenRouter).",
+          "generative_media": "Image and video generation platform driven by API (e.g. Higgsfield)."
         },
         "connectivity": {
           "rest": "Request/response HTTP API — the baseline transport for history, snapshots, and orders.",

@@ -14,6 +14,7 @@ import {
   VENUE_TYPE_ICONS,
   venueTypeDescriptionKey,
   venueTypeLabelKey,
+  CLAUDE_KEY_VENUE_ID,
   type CatalogVenue
 } from '~/connections/connectionCatalog'
 import type { ConnectionEnv, ConnectionScope } from '~/connections/connectionTypes'
@@ -408,6 +409,10 @@ async function onAdd() {
         {{ $t('connections.detail.comingSoon') }}
       </div>
     </template>
+
+    <!-- Claude's key is the BYOK codegen key (useApiKey), not a stored Connection —
+         its own mode / model / key controls stand in for the add-connection form. -->
+    <ConnectionsClaudeKeySettings v-else-if="venue.id === CLAUDE_KEY_VENUE_ID" />
 
     <template v-else>
       <!-- Keyless venues still serve public market data without any connection. -->

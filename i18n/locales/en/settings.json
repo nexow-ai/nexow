@@ -211,6 +211,8 @@
       },
       "ai": {
         "title": "AI provider",
+        "moved": "Your Anthropic API key, the AI provider mode and the model now live in Connectors → AI → Claude.",
+        "openConnector": "Open Claude",
         "modePrivate": "Private — your API key",
         "modePrivateHint": "Runs in your browser. Your key goes straight to Anthropic and never touches our servers.",
         "modePlatform": "Platform keys",
@@ -234,7 +236,16 @@
         "testFail": "Key check failed",
         "stored": "A key is saved in this browser.",
         "privacyNote": "Your key is stored only in this browser (IndexedDB) and is sent directly to Anthropic. It never reaches our servers.",
-        "getKey": "Get an Anthropic API key"
+        "privacyNoteCloud": "Your key is encrypted in your account vault so your other devices can use it. Builds send it from this browser straight to Anthropic — your prompts never pass through our servers.",
+        "getKey": "Get an Anthropic API key",
+        "builderTitle": "Build with",
+        "builderHint": "Which model private-mode builds, wires and the Copilot run on. Claude is what Nexow is tuned for; the others use their Anthropic-compatible API on your own key from Connectors → AI.",
+        "builderClaude": "Claude — your Anthropic key",
+        "builderModel": "Model",
+        "builderModelHint": "Any model id {name} serves — the suggestions are a starting point.",
+        "builderNeedsKey": "No {name} key yet — builds stay blocked until you add one.",
+        "builderAddKey": "Add a {name} key",
+        "builderCaveat": "Without Claude, builds skip extended thinking, web search and prompt caching, and widget quality depends on the model you pick."
       },
       "backup": {
         "title": "Backup & restore",

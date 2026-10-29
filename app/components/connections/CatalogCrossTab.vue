@@ -5,7 +5,7 @@
 // cross-tab results for a query.
 
 import { tabForVenue, type ConnectionsTab, type CrossTabMatches, type CatalogVenue } from '~/connections/connectionCatalog'
-import { useConnections } from '~/composables/connections/useConnections'
+import { useVenueConnectionState } from '~/composables/connections/useVenueConnectionState'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 
 withDefaults(defineProps<{
@@ -16,11 +16,12 @@ withDefaults(defineProps<{
 }>(), { gridCols: 1, layout: 'row' })
 
 const { selectedVenueId, connectionsTab } = useConnectionsPanel()
-const { connectionsForVenue, isVenueConnected } = useConnections()
+const { connectionCount, connected } = useVenueConnectionState()
 
 /** Same i18n keys the panel's tab strip uses. */
 const TAB_LABEL_KEYS: Record<ConnectionsTab, string> = {
   finance: 'connections.tabMarkets',
+  ai: 'connections.tabAi',
   wallets: 'connections.tabWallets',
   services: 'connections.tabServices',
   socials: 'connections.tabSocials',
@@ -60,8 +61,8 @@ function open(venue: CatalogVenue) {
           :key="v.id"
           :venue="v"
           :layout="layout"
-          :connection-count="connectionsForVenue(v.id).length"
-          :connected="isVenueConnected(v.id)"
+          :connection-count="connectionCount(v.id)"
+          :connected="connected(v.id)"
           @select="open(v)"
         />
       </div>

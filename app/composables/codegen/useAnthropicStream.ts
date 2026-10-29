@@ -10,7 +10,8 @@
 // (with the full buffer so far) and resolve with the final raw text.
 
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
-import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
 import { settleAiMode } from '~/composables/codegen/useAiProviderPrompt'
 import type { WidgetFile } from '~/widgets/files'
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle, titleFromPrompt } from '~/codegen/titleContract'
@@ -174,12 +175,16 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   const { mode, apiKey } = useApiKey()
 
   if (mode.value === 'private') {
-    if (!apiKey.value) {
+    // Claude on the user's Anthropic key, or another provider's model on its own key
+    // (Connections → AI) — see useBuilderProvider.
+    const builder = useBuilderProvider()
+    await builder.whenProviderReady()
+    if (!builder.privateReady.value) {
       // The sign-in / add-your-own-key gate. A plain Error here was painted as
       // "Couldn't reach the AI — check your connection", which is a different failure.
       throw new AuthRequiredError()
     }
-    const client = await createBrowserAnthropic(apiKey.value)
+    const client = await builder.createPrivateClient(apiKey.value)
 
     // Tool-using path: run the SAME loop the platform proxy runs, but execute tool
     // calls in the browser (reads docs from the client glob). Key never leaves the
@@ -453,8 +458,10 @@ export async function generateTitle(prompt: string): Promise<string> {
   const deadline = deadlineSignal(undefined, TITLE_TIMEOUT_MS)
   try {
     if (mode.value === 'private') {
-      if (!apiKey.value) return titleFromPrompt(text)
-      const client = await createBrowserAnthropic(apiKey.value)
+      const builder = useBuilderProvider()
+      await builder.whenProviderReady()
+      if (!builder.privateReady.value) return titleFromPrompt(text)
+      const client = await builder.createPrivateClient(apiKey.value)
       const message = await client.messages.create(
         {
           model: TITLE_MODEL,
@@ -519,8 +526,10 @@ export async function summarizeWidgetChat(opts: {
   const deadline = deadlineSignal(opts.signal, SUMMARIZE_TIMEOUT_MS)
   try {
     if (mode.value === 'private') {
-      if (!apiKey.value) return { summary: '', usage: null }
-      const client = await createBrowserAnthropic(apiKey.value)
+      const builder = useBuilderProvider()
+      await builder.whenProviderReady()
+      if (!builder.privateReady.value) return { summary: '', usage: null }
+      const client = await builder.createPrivateClient(apiKey.value)
       const message = await client.messages.create(
         {
           model: opts.model,

@@ -11,7 +11,8 @@
       "dbType": "'sql' | 'nosql' | 'vector' — database engine class for kind=db connectors.",
       "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool).",
       "trading": "Whether the venue supports order execution (true) or is data-only (false).",
-      "news": "Whether the venue exposes headlines, sentiment, or news-wire feeds (true)."
+      "news": "Whether the venue exposes headlines, sentiment, or news-wire feeds (true).",
+      "modalities": "What a kind=ai venue's models generate: 'text' | 'image' | 'video'. Derives the AI tab's capability facets."
     }
   },
   "venues": [
@@ -8255,6 +8256,444 @@
             "label": "API key",
             "type": "password",
             "placeholder": "Paste your ACLED API key"
+          }
+        ]
+      }
+    },
+    {
+      "id": "anthropic",
+      "name": "Claude",
+      "kind": "ai",
+      "venue_type": "llm_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "text"
+      ],
+      "notes": "Anthropic's Claude models — the AI that builds your widgets, wires and Copilot answers. Bring your own Anthropic API key to run generation privately from this browser (the key goes straight to Anthropic), or use Nexow's platform credits.",
+      "status": "available",
+      "logo": "anthropic/claude-icon.png",
+      "bannerLogo": "anthropic/claude-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "anthropic/CLAUDE.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://console.anthropic.com/settings/keys",
+          "label": "Create an Anthropic API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.claude.com/",
+          "label": "Claude API documentation"
+        },
+        "website": {
+          "url": "https://claude.com/",
+          "label": "Claude"
+        }
+      },
+      "keywords": [
+        "anthropic",
+        "claude",
+        "byok"
+      ],
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "kind": "ai",
+      "venue_type": "llm_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "notes": "GPT models for chat, reasoning and code, plus image (GPT Image) and video (Sora) generation through the OpenAI API. Save your own API key here — it is checked against the API when you add it.",
+      "status": "available",
+      "logo": "openai/openai-icon.png",
+      "bannerLogo": "openai/openai-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "openai/OPENAI.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://platform.openai.com/api-keys",
+          "label": "Create an OpenAI API key"
+        },
+        "officialDocs": {
+          "url": "https://platform.openai.com/docs",
+          "label": "OpenAI API documentation"
+        },
+        "website": {
+          "url": "https://openai.com/",
+          "label": "OpenAI"
+        }
+      },
+      "keywords": [
+        "gpt",
+        "chatgpt",
+        "sora",
+        "dall-e"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "sk-…"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "kind": "ai",
+      "venue_type": "llm_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "notes": "Google's Gemini models through the Gemini API (Google AI Studio) — long-context chat and reasoning, image generation and Veo video. Save your own API key here — it is checked against the API when you add it.",
+      "status": "available",
+      "logo": "gemini/gemini-icon.png",
+      "bannerLogo": "gemini/gemini-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "gemini/GEMINI.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://aistudio.google.com/app/apikey",
+          "label": "Create a Gemini API key"
+        },
+        "officialDocs": {
+          "url": "https://ai.google.dev/gemini-api/docs",
+          "label": "Gemini API documentation"
+        },
+        "website": {
+          "url": "https://ai.google.dev/",
+          "label": "Google AI for Developers"
+        }
+      },
+      "keywords": [
+        "google",
+        "veo",
+        "imagen",
+        "ai studio"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "AIza…"
+          }
+        ]
+      }
+    },
+    {
+      "id": "xai",
+      "name": "Grok",
+      "kind": "ai",
+      "venue_type": "llm_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "notes": "xAI's Grok models for chat and reasoning with real-time knowledge, plus image generation, through the xAI API. Save your own API key here — it is checked against the API when you add it.",
+      "status": "available",
+      "logo": "xai/grok-icon.png",
+      "bannerLogo": "xai/grok-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "xai/GROK.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://console.x.ai/",
+          "label": "Create an xAI API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.x.ai/",
+          "label": "xAI API documentation"
+        },
+        "website": {
+          "url": "https://x.ai/api",
+          "label": "xAI API"
+        }
+      },
+      "keywords": [
+        "xai",
+        "grok"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "xai-…"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "kind": "ai",
+      "venue_type": "llm_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "text"
+      ],
+      "notes": "DeepSeek's chat and reasoning models through an OpenAI-compatible API, at a low price per token. Save your own API key here — it is checked against the API when you add it.",
+      "status": "available",
+      "logo": "deepseek/deepseek-icon.png",
+      "bannerLogo": "deepseek/deepseek-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "deepseek/DEEPSEEK.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://platform.deepseek.com/api_keys",
+          "label": "Create a DeepSeek API key"
+        },
+        "officialDocs": {
+          "url": "https://api-docs.deepseek.com/",
+          "label": "DeepSeek API documentation"
+        },
+        "website": {
+          "url": "https://www.deepseek.com/",
+          "label": "DeepSeek"
+        }
+      },
+      "keywords": [
+        "deepseek",
+        "reasoner"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "sk-…"
+          }
+        ]
+      }
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi",
+      "kind": "ai",
+      "venue_type": "llm_provider",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "text"
+      ],
+      "notes": "Moonshot AI's Kimi models — long-context chat, coding and agentic tool use — through an OpenAI-compatible API. Save your own API key here — it is checked against the API when you add it.",
+      "status": "available",
+      "logo": "kimi/kimi-icon.png",
+      "bannerLogo": "kimi/kimi-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "kimi/KIMI.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://platform.moonshot.ai/console/api-keys",
+          "label": "Create a Moonshot API key"
+        },
+        "officialDocs": {
+          "url": "https://platform.moonshot.ai/docs",
+          "label": "Kimi API documentation"
+        },
+        "website": {
+          "url": "https://www.kimi.com/",
+          "label": "Kimi"
+        }
+      },
+      "keywords": [
+        "moonshot",
+        "kimi"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "sk-…"
+          }
+        ]
+      }
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "kind": "ai",
+      "venue_type": "model_router",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "notes": "One API key for hundreds of models from every major lab — Claude, GPT, Gemini, Grok, DeepSeek, Llama and more — with automatic fallbacks and unified billing. Save your own API key here — it is checked against the API when you add it.",
+      "status": "available",
+      "logo": "openrouter/openrouter-icon.png",
+      "bannerLogo": "openrouter/openrouter-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "openrouter/OPENROUTER.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://openrouter.ai/settings/keys",
+          "label": "Create an OpenRouter API key"
+        },
+        "officialDocs": {
+          "url": "https://openrouter.ai/docs",
+          "label": "OpenRouter documentation"
+        },
+        "website": {
+          "url": "https://openrouter.ai/",
+          "label": "OpenRouter"
+        }
+      },
+      "keywords": [
+        "openrouter",
+        "router",
+        "llama",
+        "mistral"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "sk-or-…"
+          }
+        ]
+      }
+    },
+    {
+      "id": "higgsfield",
+      "name": "Higgsfield",
+      "kind": "ai",
+      "venue_type": "generative_media",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "modalities": [
+        "image",
+        "video"
+      ],
+      "notes": "Generative image and video platform for creators — cinematic image-to-video, camera motion presets and Higgsfield's own Soul image model, through the Higgsfield Cloud API. Add your API key ID and secret — they are checked against the API when you add them.",
+      "status": "available",
+      "logo": "higgsfield/higgsfield-icon.png",
+      "bannerLogo": "higgsfield/higgsfield-banner.webp",
+      "logoFit": "cover",
+      "docs": [
+        "higgsfield/HIGGSFIELD.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://cloud.higgsfield.ai/api-keys",
+          "label": "Create a Higgsfield API key"
+        },
+        "officialDocs": {
+          "url": "https://docs.higgsfield.ai/",
+          "label": "Higgsfield API documentation"
+        },
+        "website": {
+          "url": "https://higgsfield.ai/",
+          "label": "Higgsfield"
+        }
+      },
+      "keywords": [
+        "higgsfield",
+        "video generation",
+        "image to video"
+      ],
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key ID",
+            "type": "text",
+            "placeholder": "Your Higgsfield API key ID"
+          },
+          {
+            "key": "secret",
+            "label": "API key secret",
+            "type": "password",
+            "placeholder": "Your Higgsfield API key secret"
           }
         ]
       }

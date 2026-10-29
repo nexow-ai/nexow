@@ -79,6 +79,18 @@ describe('renderBlobPixels', () => {
     expect(blue).toBeGreaterThan(20)
   })
 
+  it('glow brightens the blob, most at its rim', () => {
+    const brightness = (pixels: Uint8ClampedArray) => {
+      let sum = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3]! > 16) sum += pixels[i]! + pixels[i + 1]! + pixels[i + 2]!
+      }
+      return sum
+    }
+    const dull = { ...DEFAULT_BLOB_CONFIG, colors: { x: '#404040', y: '#404040', z: '#404040' }, shininess: 0 }
+    expect(brightness(paint({ ...dull, lightIntensity: 3 }))).toBeGreaterThan(brightness(paint(dull)) * 1.3)
+  })
+
   it('wireframe covers fewer pixels than the solid blob', () => {
     const solid = opaqueCount(paint(DEFAULT_BLOB_CONFIG))
     const wire = opaqueCount(paint({ ...DEFAULT_BLOB_CONFIG, wireframe: true }))

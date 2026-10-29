@@ -240,13 +240,16 @@ describe.runIf(LIVE)('live: kraken (keyless OHLC via proxy transport)', () => {
 // bitmexBucketStart/bitmexBinSize + toCandle.
 // ---------------------------------------------------------------------------
 describe.runIf(LIVE)('live: bitmex (keyless bucketed trades via proxy transport)', () => {
-  it('/api/v1/trade/bucketed returns real buckets that map to fresh candles', NET, async () => {
+  it('/api/v1/trade/bucketed returns real buckets that map to fresh candles', NET, async (ctx) => {
     const symbol = bitmexSymbol('BTC/USDT') // -> XBT_USDT (spot; the swaps settled)
     expect(symbol, 'BitMEX only lists spot now — a concatenated symbol is a settled contract').toBe('XBT_USDT')
     const interval = '1h'
     const binSize = bitmexBinSize(interval)
     const url = `https://www.bitmex.com/api/v1/trade/bucketed?binSize=${binSize}&symbol=${symbol}&count=50&reverse=true&partial=true`
     const { status, json } = await liveGet(url)
+    // BitMEX now refuses US cloud IPs with 403 (same class as Bybit). Skip — a region
+    // block is not "the keyless bucketed endpoint retired".
+    skipIfEgressRefused(ctx, 'BitMEX', status)
     expect(status).toBe(200)
     const rows = json as { timestamp: string; open?: number; high?: number; low?: number; close?: number; volume?: number }[]
     expect(Array.isArray(rows)).toBe(true)
@@ -819,8 +822,9 @@ describe.runIf(LIVE)('live: pancakeswap (keyless token chart via proxy transport
       `PancakeSwap now sends ACAO ${fresh.acao} on a cache MISS (cached-hit ACAO was ${acao}) — the proxy hop could be dropped`
     ).toBe(false)
     const candles = mapPancakeswapBuckets(json as PancakeswapBucket[])
-    // The 1W period buckets hourly, so the newest bucket is within a couple of hours.
-    expectRealCandles(candles, { min: 20, freshWithinSec: 3 * 3600 })
+    // The 1W period buckets hourly. The explorer's cache has been seen ~3.4h
+    // behind wall clock on a quiet CAKE chart, so allow a 4h window.
+    expectRealCandles(candles, { min: 20, freshWithinSec: 4 * 3600 })
   })
 })
 

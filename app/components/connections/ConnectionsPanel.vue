@@ -13,6 +13,7 @@ const { t } = useI18n({ useScope: 'global' })
 
 const tabItems = computed(() => [
   { value: 'finance', label: t('connections.tabMarkets'), icon: 'i-lucide-landmark' },
+  { value: 'ai', label: t('connections.tabAi'), icon: 'i-lucide-sparkles' },
   { value: 'wallets', label: t('connections.tabWallets'), icon: 'i-lucide-wallet' },
   { value: 'services', label: t('connections.tabServices'), icon: 'i-lucide-globe-2' },
   { value: 'socials', label: t('connections.tabSocials'), icon: 'i-lucide-share-2' },
@@ -107,6 +108,7 @@ watch(connectionsSearch, (q) => {
               <ConnectionsCatalog v-else-if="connectionsTab === 'wallets'" tab="wallets" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'services'" tab="services" />
+              <ConnectionsCatalog v-else-if="connectionsTab === 'ai'" tab="ai" />
               <ConnectionsApiDirectory v-else-if="connectionsTab === 'apis'" />
               <ConnectionsCatalog v-else tab="socials" />
             </div>

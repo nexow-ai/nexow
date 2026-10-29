@@ -49,7 +49,7 @@ describe('useReleaseBanner', () => {
     await withBanner((b) => {
       // A brand-new account meets both at once; "what's new in v9.9.9" means
       // nothing to someone who arrived ten seconds ago.
-      onboarding.phase.value = 'terminal'
+      onboarding.phase.value = 'setup'
       expect(b.visible.value).toBe(false)
 
       onboarding.phase.value = 'tour'

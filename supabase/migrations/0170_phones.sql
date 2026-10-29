@@ -142,7 +142,10 @@ alter table public.ai_usage_events
 
 alter table public.ai_usage_events
   add constraint ai_usage_events_kind_check
-  check (kind in ('widget', 'link', 'title', 'bot', 'agent', 'copilot', 'widget-app', 'phone'));
+  -- Carry every kind this check has ever listed. The statement REPLACES the
+  -- constraint, and on projects where 0171/0176 already landed, omitting 'vm'
+  -- or 'nexow' fails against existing rows. 0172 / 0176 re-assert the full list.
+  check (kind in ('widget', 'link', 'title', 'bot', 'agent', 'copilot', 'widget-app', 'phone', 'vm', 'nexow'));
 
 -- Privacy-mode activation wipes the cloud, but a phone is a PAID resource at two
 -- providers that SQL cannot release. The client refuses to activate privacy mode

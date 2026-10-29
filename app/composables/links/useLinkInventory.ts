@@ -114,7 +114,7 @@ export function useLinkInventory(widgetId: () => string) {
 
   const connections = computed<LinkSourceCard[]>(() =>
     getCatalog()
-      .filter((v) => v.available && (v.kind !== 'service' || PROVIDERS[v.id]?.requiresKey === false))
+      .filter((v) => v.available && v.kind !== 'ai' && (v.kind !== 'service' || PROVIDERS[v.id]?.requiresKey === false))
       .map((v) => ({
         kind: 'connection' as const,
         id: v.id,

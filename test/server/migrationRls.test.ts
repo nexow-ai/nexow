@@ -104,9 +104,12 @@ describe('migration hygiene: row level security', () => {
     // and the hold sweep breaks for everyone (the 0036 incident).
     expect(m!.text).toMatch(/ai_usage_events_kind_check[\s\S]*'phone'/)
     // The constraint is REPLACED, so it must keep every other kind — including
-    // 'widget-app' from 0166_widget_apps, which merges from another branch.
-    const kinds = m!.text.match(/ai_usage_events_kind_check\s+check\s*\(kind in \(([^)]*)\)/i)?.[1] ?? ''
-    for (const kind of ['widget', 'link', 'title', 'bot', 'agent', 'copilot', 'widget-app', 'phone']) {
+    // 'widget-app' from 0166_widget_apps, and 'vm'/'nexow' from later migrations
+    // that may already have landed on a shared project. A SQL comment may sit
+    // between the constraint name and `check`, so allow anything short of the
+    // next `check (` rather than demanding adjacent whitespace.
+    const kinds = m!.text.match(/ai_usage_events_kind_check[\s\S]*?check\s*\(kind in \(([^)]*)\)/i)?.[1] ?? ''
+    for (const kind of ['widget', 'link', 'title', 'bot', 'agent', 'copilot', 'widget-app', 'phone', 'vm', 'nexow']) {
       expect(kinds).toContain(`'${kind}'`)
     }
     // The wipe refuses rather than orphaning paid provider resources.
