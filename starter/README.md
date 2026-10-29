@@ -1,8 +1,9 @@
 # `starter/` — the built-in example widgets
 
-Finished widgets that ship **with** the app: seeded onto an "Examples" workspace the
-first time an account boots, and published to the marketplace under the official account
-so anyone can browse, install and fork them.
+Finished widgets that ship **with** the app: filed into categories
+(`app/onboarding/templateCategories.ts`) that a new account picks from during onboarding —
+each pick becomes a screen of its "Examples" workspace — and published to the marketplace
+under the official account so anyone can browse, install and fork them.
 
 **One per keyless venue.** Everything a brand-new account can already read with nothing
 connected — every open-data venue, every keyless market venue, the prediction markets and
@@ -25,7 +26,7 @@ This folder is the **source of truth**. The database is derived from it.
                           │                                       │
                           └──────────▶  this folder  ◀────────────┘
                                              │
-                          new account  ◀─────┘  (bundled, seeded at first boot)
+                          new account  ◀─────┘  (bundled, seeded by the categories it picks)
 ```
 
 1. **Build.** `bun run starter:build` runs each brief in `briefs.ts` through the app's
@@ -73,9 +74,11 @@ Widget code lives here rather than under `app/` on purpose: `nuxt typecheck` inc
 `app/**/*` with `allowJs`, and model-authored widget code is not written against this
 repo's tsconfig.
 
-The app reads this folder through a compile-time `import.meta.glob`
-(`app/onboarding/starterPackFiles.ts`), so a dev server that was already running when
-you added a folder will not see it until that file is re-transformed — `touch
+The app reads `widgets/` AND `templates/` through compile-time `import.meta.glob`s
+(`app/onboarding/starterPackFiles.ts`): titles and cover URLs eagerly, for the category
+picker, and each example's content lazily, as one chunk per slug that only a user who
+picks its category downloads. A dev server that was already running when you added a
+folder will not see it until that file is re-transformed — `touch
 app/onboarding/starterPackFiles.ts`, or restart.
 
 ## Rules for an example
@@ -95,21 +98,24 @@ app/onboarding/starterPackFiles.ts`, or restart.
 ## Adding another
 
 1. Add a brief to `briefs.ts` — the ask, plus the follow-up turns that make it better.
-2. Place it in `manifest.json` with the screen and geometry it should occupy.
+2. Place it in `manifest.json` with the screen and geometry it should occupy (the
+   scripts' `screen`/`sort` and the `starter` flag come from there).
 3. `bun run starter:build --slug <slug>`, then smoke it, then
    `bun run starter:seed --slug <slug> --yes`.
-4. Add EN/ES copy if it needs a new screen name (`i18n/locales/*/account.json`).
+4. File it under a category in `app/onboarding/templateCategories.ts` —
+   `test/onboarding/templateCategories.test.ts` fails until every folder is filed. A new
+   category needs EN/ES `name`, `blurb` and `idea` under `account.templateCategories`.
 
 (Built it in the app instead? Publish it there and `bun run starter:pull --slug <slug>`.)
 
 ## The template library
 
-`templates/<slug>/` holds official templates that are **not** part of the first-run
+`templates/<slug>/` holds official templates that are **not** part of the manifest
 pack: published by the official account and registered in `widget_templates` with
-`starter = false`, so the apps list them in the Templates menu but never put them on a
-new account's Examples workspace. Same folder format; no manifest placement; not bundled
-into the app (the pack's eager glob only reads `widgets/`). `starter:seed` applies both
-folders, and `starter:smoke --library` runs both.
+`starter = false`, so the apps list them in the Templates menu. Same folder format; no
+manifest placement. In this app they are filed into the categories like any example,
+so a user who picks "Games" gets them on their Examples workspace. `starter:seed`
+applies both folders, and `starter:smoke --library` runs both.
 
 A library template written by hand says so: its versions carry `origin: "manual"` and
 its conversation is the brief it was written from plus a plain note that no model
@@ -126,8 +132,8 @@ added or changed on an already published template is set on that listing as an a
 `bun run starter:smoke --covers` captures them: each widget in the light theme at
 390×390, screenshotted once it has settled.
 
-Existing accounts are never re-seeded: they can add the pack from
-**Settings → General → Add example widgets**.
+Existing accounts are never re-seeded: they can pick categories from
+**Settings → General → Browse examples**.
 
 See `docs/starter-widgets.md` for how seeding is gated and what happens when a template
 is updated later.

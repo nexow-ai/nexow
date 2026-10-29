@@ -1,17 +1,19 @@
-// The onboarding host — three acts (interview → guided tour → send-off) and one
+// The onboarding host — three acts (setup → guided tour → send-off) and one
 // invariant that matters more than any of them: the tour BORROWS the workspace's
 // side panels and must hand them back by every exit route (finish, skip, Esc,
 // unmount). These tests pin that hand-back, the deliberate explicit closeAll on
 // entering the tour (the per-stop watcher can't do it — the first stops have no
 // panel, so its source never changes), the auto-open gate for genuinely new
-// accounts, and the send-off's promise to show the exact prompt it would write.
+// accounts, what skipping the setup still gives a new account, and the send-off's
+// promise to show the exact prompt it would write — and to write it on the user's
+// own workspace rather than over their examples.
 //
-// The interview terminal and the spotlight have their own suites; here they are
-// stubs that just fire the events the host wires up.
+// The setup and the spotlight have their own suites; here they are stubs that just
+// fire the events the host wires up.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, computed, defineComponent, h, type PropType } from 'vue'
-import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { mockComponent, mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import OnboardingTour from '~/components/account/OnboardingTour.vue'
 import { TOUR_STOPS, emptyAnswers, type OnboardingAnswers, type TourStop, type PanelKey } from '~/onboarding/script'
@@ -45,8 +47,17 @@ const stage = {
 
 const STARTER_PROMPT = 'A live chart of Bitcoin with candles, volume and a 24h change badge.'
 const starter = {
-  starterPrompt: vi.fn((_picks: Record<string, string> | undefined) => STARTER_PROMPT),
-  createStarterWidget: vi.fn((_picks: Record<string, string> | undefined): string | null => 'w1')
+  starterPrompt: vi.fn((_picks: Record<string, string> | undefined, _categories?: readonly string[]) => STARTER_PROMPT),
+  createStarterWidget: vi.fn((_picks: Record<string, string> | undefined, _categories?: readonly string[]): string | null => 'w1')
+}
+
+const seedStarterPack = vi.fn(async () => 'examples')
+
+/** Just the slice of the workspace store the host touches. */
+const dashboards = {
+  activeWorkspaceId: ref('home'),
+  workspaces: ref([{ id: 'home' }, { id: 'examples' }]),
+  setActiveWorkspace: vi.fn((id: string) => { dashboards.activeWorkspaceId.value = id })
 }
 
 const signupBonus = {
@@ -62,17 +73,18 @@ mockNuxtImport('useAppBoot', () => () => ({ bootState }))
 mockNuxtImport('useOnboardingStage', () => () => stage)
 mockNuxtImport('useOnboardingStarter', () => () => starter)
 mockNuxtImport('useSignupBonus', () => () => signupBonus)
-mockNuxtImport('useStarterPack', () => () => ({ seedStarterPack: vi.fn() }))
+mockNuxtImport('useStarterPack', () => () => ({ seedStarterPack }))
+mockNuxtImport('useDashboards', () => () => dashboards)
 
-const TerminalStub = defineComponent({
-  name: 'AccountOnboardingTerminal',
-  emits: ['tour', 'done'],
-  setup(_props, { emit }) {
-    return () => h('div', { class: 'terminal-stub' }, [
-      h('button', { class: 'term-tour', onClick: () => emit('tour') }, 'tour'),
-      h('button', { class: 'term-done', onClick: () => emit('done') }, 'done')
-    ])
-  }
+// The template asks for `LazyAccountOnboardingSetup`, which Nuxt resolves through the
+// component's own auto-import — so that source name is the one mocked.
+mockComponent('AccountOnboardingSetup', {
+  emits: ['tour', 'done', 'skip'],
+  template: `<div class="setup-stub">
+    <button class="setup-tour" @click="$emit('tour')">tour</button>
+    <button class="setup-done" @click="$emit('done')">done</button>
+    <button class="setup-skip" @click="$emit('skip')">skip</button>
+  </div>`
 })
 
 const SpotlightStub = defineComponent({
@@ -103,7 +115,6 @@ const SpotlightStub = defineComponent({
 })
 
 const stubs = {
-  AccountOnboardingTerminal: TerminalStub,
   AccountOnboardingSpotlight: SpotlightStub,
   AccountOnboardingRobot: true
 }
@@ -140,6 +151,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   starter.starterPrompt.mockReturnValue(STARTER_PROMPT)
   starter.createStarterWidget.mockReturnValue('w1')
+  dashboards.activeWorkspaceId.value = 'home'
+  dashboards.workspaces.value = [{ id: 'home' }, { id: 'examples' }]
 })
 
 afterEach(() => {
@@ -180,26 +193,50 @@ describe('OnboardingTour — auto-open', () => {
     await new Promise((r) => setTimeout(r, 1000))
     expect(onboarding.start).not.toHaveBeenCalled()
   })
+
+  // The examples follow the user's picks now: seeding at boot would hand every new
+  // account the default categories before they were asked what they want.
+  it('does not seed any examples just because a new account booted', async () => {
+    onboarding.pendingNewAccount.value = true
+    await mount()
+    await new Promise((r) => setTimeout(r, 1000))
+    expect(seedStarterPack).not.toHaveBeenCalled()
+  })
 })
 
-describe('OnboardingTour — act 1, the interview', () => {
-  it('teleports the terminal onto a backdrop', async () => {
+describe('OnboardingTour — act 1, the setup', () => {
+  it('teleports the setup onto a backdrop', async () => {
     const wrapper = await mount()
-    await setPhase(wrapper, 'terminal')
-    expect(body().querySelector('.ob-backdrop .terminal-stub')).not.toBeNull()
+    await setPhase(wrapper, 'setup')
+    await vi.waitFor(() => expect(body().querySelector('.ob-backdrop .setup-stub')).not.toBeNull())
   })
 
-  it('hands over to the tour when the interview asks for it', async () => {
+  it('hands over to the tour when the setup asks for it', async () => {
     const wrapper = await mount()
-    await setPhase(wrapper, 'terminal')
-    ;(body().querySelector('.term-tour') as HTMLButtonElement).click()
+    await setPhase(wrapper, 'setup')
+    await vi.waitFor(() => expect(body().querySelector('.setup-tour')).not.toBeNull())
+    ;(body().querySelector('.setup-tour') as HTMLButtonElement).click()
     expect(onboarding.beginTour).toHaveBeenCalledTimes(1)
   })
 
-  it('bailing out of the interview restores the chrome and closes for good', async () => {
+  it('finishing the setup without the tour closes for good, seeding nothing more', async () => {
     const wrapper = await mount()
-    await setPhase(wrapper, 'terminal')
-    ;(body().querySelector('.term-done') as HTMLButtonElement).click()
+    await setPhase(wrapper, 'setup')
+    await vi.waitFor(() => expect(body().querySelector('.setup-done')).not.toBeNull())
+    ;(body().querySelector('.setup-done') as HTMLButtonElement).click()
+    expect(stage.restore).toHaveBeenCalledTimes(1)
+    expect(onboarding.dismiss).toHaveBeenCalledTimes(1)
+    // The setup already built (or deliberately skipped) what the user picked.
+    expect(seedStarterPack).not.toHaveBeenCalled()
+  })
+
+  it('skipping the setup still leaves the default examples, then closes for good', async () => {
+    const wrapper = await mount()
+    await setPhase(wrapper, 'setup')
+    await vi.waitFor(() => expect(body().querySelector('.setup-skip')).not.toBeNull())
+    ;(body().querySelector('.setup-skip') as HTMLButtonElement).click()
+    // No options: the gated, unattended path — once per account, untouched layout only.
+    expect(seedStarterPack).toHaveBeenCalledWith()
     expect(stage.restore).toHaveBeenCalledTimes(1)
     expect(onboarding.dismiss).toHaveBeenCalledTimes(1)
   })
@@ -339,15 +376,41 @@ describe('OnboardingTour — act 3, the send-off', () => {
   })
 
   it('builds the first widget from the user\'s own picks, then gets out of the way', async () => {
-    onboarding.answers.value = { ...emptyAnswers(), picks: { library: 'feeds', connections: 'stocks' } }
+    onboarding.answers.value = {
+      ...emptyAnswers(),
+      picks: { library: 'feeds', connections: 'stocks' },
+      categories: ['games', 'health']
+    }
     const wrapper = await mount()
     await setPhase(wrapper, 'finale')
     bodyButton('Build this for me')!.click()
     await wrapper.vm.$nextTick()
 
-    expect(starter.createStarterWidget).toHaveBeenCalledWith({ library: 'feeds', connections: 'stocks' })
+    expect(starter.createStarterWidget).toHaveBeenCalledWith(
+      { library: 'feeds', connections: 'stocks' },
+      ['games', 'health']
+    )
     expect(stage.restore).toHaveBeenCalledTimes(1)
     expect(onboarding.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it('builds it on the workspace the user started on, not over their examples', async () => {
+    const wrapper = await mount()
+    // The setup opens on the user's own workspace, then lands them on the examples.
+    await setPhase(wrapper, 'setup')
+    dashboards.activeWorkspaceId.value = 'examples'
+    await setPhase(wrapper, 'finale')
+
+    starter.createStarterWidget.mockImplementation(() => {
+      // Asserted at the moment of building: the home workspace is already active.
+      expect(dashboards.activeWorkspaceId.value).toBe('home')
+      return 'w1'
+    })
+    bodyButton('Build this for me')!.click()
+    await wrapper.vm.$nextTick()
+
+    expect(dashboards.setActiveWorkspace).toHaveBeenCalledWith('home')
+    expect(starter.createStarterWidget).toHaveBeenCalledTimes(1)
   })
 
   it('the plain exit closes without building anything', async () => {

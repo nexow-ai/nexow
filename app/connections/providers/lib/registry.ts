@@ -102,6 +102,14 @@ import { overpass } from '../overpass'
 import { acled } from '../acled'
 import { opensky } from '../opensky'
 import { publicApis } from '../public-apis'
+import { anthropic } from '../anthropic'
+import { openai } from '../openai'
+import { gemini } from '../gemini'
+import { xai } from '../xai'
+import { deepseek } from '../deepseek'
+import { kimi } from '../kimi'
+import { openrouter } from '../openrouter'
+import { higgsfield } from '../higgsfield'
 
 export const PROVIDERS: Record<string, MarketProvider> = {
   oanda,
@@ -201,7 +209,16 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   gdelt,
   overpass,
   acled,
-  opensky
+  opensky,
+  // AI tab (kind: 'ai'): model credentials, never shown to the widget builder.
+  anthropic,
+  openai,
+  gemini,
+  xai,
+  deepseek,
+  kimi,
+  openrouter,
+  higgsfield
 }
 export const PROVIDER_LIST: MarketProvider[] = [
   oanda,
@@ -298,7 +315,15 @@ export const PROVIDER_LIST: MarketProvider[] = [
   gdelt,
   overpass,
   acled,
-  opensky
+  opensky,
+  anthropic,
+  openai,
+  gemini,
+  xai,
+  deepseek,
+  kimi,
+  openrouter,
+  higgsfield
 ]
 
 /**

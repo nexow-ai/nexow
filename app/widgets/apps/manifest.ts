@@ -39,6 +39,9 @@ export const DEFAULT_JOB_TIMEOUT_MS = 30_000
 export const MAX_JOB_TIMEOUT_MS = 60_000
 export const DEFAULT_AI_MAX_ROUNDS = 8
 export const MAX_AI_MAX_ROUNDS = 12
+/** The AI-tab connections `ctx.ai.chat({ provider })` may spend — the deployer's
+ *  OWN model keys (server/utils/aiProviderChat.ts serves exactly these ids). */
+export const AI_CHAT_PROVIDER_IDS = ['openai', 'gemini', 'xai', 'deepseek', 'kimi', 'openrouter'] as const
 export const MAX_TTL_SECONDS = 3600
 export const MAX_NAME_LEN = 48
 
@@ -103,6 +106,10 @@ export interface AiPermission {
   models?: string[]
   webSearch?: boolean
   maxRounds?: number
+  /** The deployer's own model keys `ctx.ai.chat({ provider })` may spend (AI-tab
+   *  connection venue ids). Unlisted, a provider call is refused — declare before
+   *  use, like `connections`. */
+  providers?: string[]
 }
 
 export interface WalletPermission {
@@ -310,6 +317,11 @@ function checkPermissions(raw: unknown, issues: ManifestIssue[]): void {
         max: 8,
         what: 'model ids',
         test: (m) => /^[a-z0-9][a-z0-9.-]{1,63}$/.test(m)
+      })
+      checkStringList(raw.ai.providers, `${at}.ai.providers`, issues, {
+        max: AI_CHAT_PROVIDER_IDS.length,
+        what: 'AI providers',
+        test: (p) => (AI_CHAT_PROVIDER_IDS as readonly string[]).includes(p)
       })
       if (raw.ai.webSearch !== undefined && typeof raw.ai.webSearch !== 'boolean') {
         issues.push({ at: `${at}.ai.webSearch`, message: 'webSearch must be a boolean' })

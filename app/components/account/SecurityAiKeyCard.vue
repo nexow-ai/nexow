@@ -2,8 +2,8 @@
 // Where your prompts go, and who holds the key that pays for them.
 //
 // This is the question people actually mean when they open a security panel in an
-// AI app, and until now the answer was scattered across Settings → General (the
-// provider switch) and the privacy section (where data lives). This card states it
+// AI app, and until now the answer was scattered across the provider switch (now
+// Connections → AI → Claude) and the privacy section (where data lives). This card states it
 // in one place, for the mode the account is ACTUALLY in, and links to the control
 // that changes it rather than duplicating it.
 //
@@ -20,10 +20,11 @@
 // wins teaches people to trust it for things it never claimed.
 import { computed } from 'vue'
 import { storageModeRef } from '~/sync/mode'
+import { CLAUDE_KEY_VENUE_ID } from '~/connections/connectionCatalog'
 
 const { t } = useI18n({ useScope: 'global' })
 const { mode, hasKey } = useApiKey()
-const { openSettings } = useSettings()
+const { openVenueConnector } = useVenueConnectorLink()
 const appLock = useAppLock()
 const storage = storageModeRef()
 
@@ -101,9 +102,10 @@ const keyHome = computed(() =>
       <span>{{ t('account.security.ai.pinNudge') }}</span>
     </p>
 
-    <!-- One control per axis. The AI provider lives in Settings → General; the storage
-         switch is the privacy section right below this card — sending people to
-         General for it left them hunting for a setting General does not have. -->
+    <!-- One control per axis. The AI provider lives on the Claude connector
+         (Connections → AI); the storage switch is the privacy section right below
+         this card — sending people to General for it left them hunting for a
+         setting General does not have. -->
     <div class="flex flex-wrap gap-2">
       <UButton
         :label="t('account.security.ai.manage')"
@@ -111,7 +113,7 @@ const keyHome = computed(() =>
         color="neutral"
         variant="subtle"
         size="xs"
-        @click="openSettings('general')"
+        @click="openVenueConnector(CLAUDE_KEY_VENUE_ID)"
       />
       <UButton
         :label="t('account.security.ai.manageStorage')"

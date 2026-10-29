@@ -5,11 +5,11 @@
 // is not an automatic fallback), and a WebGPU adapter is not there either — so
 // `new Avatar()` throws and the panel used to stop at "the renderer could not
 // start". The controls were already live. This draws the same config (skin,
-// colors, size, spikes, spin, shine, opacity, wireframe) into a 2D canvas so the
-// preview still moves.
+// colors, size, the spikes/depth/flow noise, pose, spin, breathing, shine, glow,
+// opacity, wireframe) into a 2D canvas so the preview still moves.
 //
-// The mesh is a fixed UV sphere displaced by a cheap trig noise — not the
-// library's simplex shader. It has to stay free of `kwami` and `three`: this
+// The mesh is a fixed UV sphere displaced by the library's idle formula over a
+// cheap trig field instead of simplex noise. It has to stay free of `kwami` and `three`: this
 // module is the path that runs precisely because those cannot start.
 
 import type { KwamiBlobConfig } from '~/kwami/blobConfig'
@@ -102,17 +102,33 @@ function skinColor(skin: string, nx: number, ny: number, nz: number, c: RGB[]): 
   }
 }
 
+/** A smooth signed field standing in for simplex noise: products of warped sines,
+ *  whose bumps are about one unit across like the library's `noise3D`. */
+function field(x: number, y: number, z: number): number {
+  return Math.sin(x * 3 + 1.7 * Math.sin(y * 2.1))
+    * Math.cos(y * 3 + 1.3)
+    * Math.sin(z * 3 + 0.6 * Math.cos(x * 2.3))
+}
+
+/** The library's idle displacement (animateBlobXyz with no audio), term for term:
+ *  spikes set the noise frequency, amplitude its depth per axis, time how fast the
+ *  sample point drifts through it. Only the noise function is cheaper. */
 function displace(p: Unit, config: KwamiBlobConfig, seconds: number): number {
-  const sx = 0.45 + config.spikes.x * 1.15
-  const sy = 0.45 + config.spikes.y * 1.15
-  const sz = 0.45 + config.spikes.z * 1.15
-  const n = Math.sin(p.x * sx + seconds * 0.9)
-    * Math.sin(p.y * sy * 1.25 + seconds * 0.65)
-    * Math.cos(p.z * sz + seconds * 0.8)
-  const n2 = Math.sin(p.x * sx * 2.1 - seconds * 1.1) * Math.cos(p.y * sy * 1.6 + seconds * 1.25)
-  // Keep the body in one piece: the spike knobs scallop the surface, they don't
-  // pinch it into separate lobes.
-  return 1 + n * 0.22 + n2 * 0.08
+  const { spikes, amplitude, time } = config
+  // The library's clock: performance.now() * 3e-5, per axis times the time knob.
+  const drift = seconds * 0.03
+  const tx = drift * time.x
+  const ty = drift * time.y
+  const tz = drift * time.z
+  const fx = Math.max(0.025, spikes.x)
+  const fy = Math.max(0.025, spikes.y)
+  const fz = Math.max(0.025, spikes.z)
+  const idle = field(p.x * fx * 0.5 + tx, p.y * fy * 0.5 + ty, p.z * fz * 0.5 + tz) * 0.6
+    + field(p.x * fx * 0.3 + tx * 0.7, p.y * fy * 0.3 + ty * 0.7, p.z * fz * 0.3 + tz * 0.7) * 0.4
+  const depth = Math.abs(p.x) * amplitude.x + Math.abs(p.y) * amplitude.y + Math.abs(p.z) * amplitude.z
+  // The library clamps the radius to 0.55–1.45 so a deep setting can't pinch the
+  // body into separate pieces.
+  return Math.min(1.45, Math.max(0.55, 1 + 0.14 * depth * idle))
 }
 
 function rotate(p: Unit, angles: BlobAngles): Unit {
@@ -134,7 +150,10 @@ function shade(base: RGB, nz: number, config: KwamiBlobConfig): { r: number, g: 
   const facing = Math.max(0, nz)
   const lambert = 0.42 + 0.58 * facing
   const spec = Math.pow(facing, 10 + config.shininess * 0.06) * (config.shininess / 420)
-  const rim = (1 - facing) * (1 - facing) * 0.16
+  const edge = (1 - facing) * (1 - facing)
+  // The skins' rim glow: color * (0.4 + rim * 0.6), scaled by clamp(light / 2.5, 0, 3).
+  const glow = Math.min(3, Math.max(0, config.lightIntensity / 2.5)) * (0.4 + edge * 0.6)
+  const rim = edge * 0.16 + glow
   return {
     r: Math.min(255, base.r * lambert + 255 * spec + base.r * rim),
     g: Math.min(255, base.g * lambert + 255 * spec + base.g * rim),
@@ -238,7 +257,9 @@ export function renderBlobPixels(
   const colors = [hex(config.colors.x), hex(config.colors.y), hex(config.colors.z)]
   const fit = Math.min(width, height) * 1.15
   const dist = 3.15
-  const scale = config.scale / 3.2
+  // The library's idle breathing: baseScale * (1 + breathing * 0.15 * sin(perf * 60)).
+  const breath = 1 + config.breathing * 0.15 * Math.sin(seconds * 1.8)
+  const scale = (config.scale / 3.2) * breath
   const screen: Screen[] = new Array(BASE.length)
 
   for (let i = 0; i < BASE.length; i++) {
@@ -297,12 +318,23 @@ export function startSoftwareBlob(
   let h = 0
   let buffer: Uint8ClampedArray | null = null
   let image: ImageData | null = null
-  const angles = { x: 0.4, y: 0.6, z: 0 }
+  const angles = { x: 0, y: 0, z: 0 }
+  let pose = ''
   const started = performance.now()
 
   const frame = () => {
     if (stopped) return
     const config = readConfig()
+    // Start from the config's pose, and go back to it whenever the pose itself
+    // changes (a preset, the orientation sliders) — the same rule the GL path uses.
+    const { x, y, z } = config.orientation
+    const key = `${x},${y},${z}`
+    if (key !== pose) {
+      pose = key
+      angles.x = x * Math.PI / 180
+      angles.y = y * Math.PI / 180
+      angles.z = z * Math.PI / 180
+    }
     angles.x += config.rotation.x
     angles.y += config.rotation.y
     angles.z += config.rotation.z

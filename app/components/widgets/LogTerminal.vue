@@ -503,9 +503,9 @@ function clearAll(): void {
 </template>
 
 <style scoped>
-/* var(--font-mono) is the real token (emitted by useAppearance). Note that
-   OnboardingTerminal.vue reaches for --nexow-font-mono, which is defined nowhere
-   in the repo and silently falls back — don't copy that. */
+/* var(--font-mono) is the real token (emitted by useAppearance). There is no
+   --nexow-font-mono — the old onboarding terminal reached for it and silently fell
+   back; don't copy that. */
 .tl-screen {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11px;
@@ -601,7 +601,7 @@ function clearAll(): void {
 
 /* The blend-mode grille and the glow force the whole scroller to recomposite on
    every appended row. A widget emitting 30 lines a second drags phone GPUs to a
-   crawl — same lesson as OnboardingTerminal's mobile block. */
+   crawl — same lesson as the old onboarding terminal's mobile block. */
 @media (max-width: 640px) {
   .tl-screen::after { display: none; }
   .dm-crt .tl-row--input .tl-text,

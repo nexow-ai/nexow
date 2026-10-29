@@ -252,6 +252,36 @@ describe('which venues reach the widget builder', () => {
     expect(binance!.capabilities?.http).toBeFalsy()
   })
 
+  // An AI-provider key (the AI tab) is a model credential, not a data source: no
+  // ctx.data method can call OpenAI with it. Advertised, the builder would write
+  // widgets against a venue that answers nothing — so it stays out even CONNECTED,
+  // and its brief stays out of the build context too.
+  it('never offers an AI provider to the builder, even once connected', () => {
+    const aiIds = Object.keys(PROVIDERS).filter((id) => getVenue(id)?.kind === 'ai')
+    expect(aiIds.length, 'the AI tab venues are missing from the registry').toBeGreaterThanOrEqual(8)
+
+    useConnections().connections.value = {
+      oa1: {
+        id: 'oa1',
+        venueId: 'openai',
+        label: 'OpenAI',
+        environment: null,
+        scope: 'data',
+        credentials: { apiKey: 'sk-test' },
+        status: 'active',
+        connectedAt: 1
+      }
+    }
+
+    const info = useConnections().providerInfo()
+    const leaked = aiIds.filter((id) => info.some((p) => p.id === id))
+    expect(leaked, 'AI venues offered to the builder').toEqual([])
+
+    vi.mocked(listDocs).mockReturnValue(['openai/OPENAI.md', 'binance/BINANCE.md'])
+    const docs = useConnections().connectedVenueDocs()
+    expect(docs.some((d) => d.id === 'openai'), 'a connected AI key dragged its brief into the build').toBe(false)
+  })
+
   // The universal fallback: the Public APIs directory's doc tree must reach the
   // builder for ANY topic — the wordings that need it ("tide times", "ISS
   // position") are exactly the ones no keyword list anticipates. Relevance gating

@@ -17,6 +17,8 @@ import {
   SOCIAL_VENUE_TYPES,
   SERVICE_CAPABILITIES,
   SERVICE_VENUE_TYPES,
+  AI_CAPABILITIES,
+  AI_VENUE_TYPES,
   WALLET_CAPABILITIES,
   INSTRUMENT_TYPES,
   INSTRUMENT_TYPE_ICONS,
@@ -54,6 +56,7 @@ import {
 } from '~/connections/connectionCatalog'
 import { PROVIDERS } from '~/connections'
 import { useConnections } from '~/composables/connections/useConnections'
+import { useVenueConnectionState } from '~/composables/connections/useVenueConnectionState'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 
@@ -61,7 +64,8 @@ const props = defineProps<{
   tab: ConnectionsTab
 }>()
 
-const { ensureLoaded, connectionsForVenue, isVenueConnected } = useConnections()
+const { ensureLoaded } = useConnections()
+const { connectionCount, connected } = useVenueConnectionState()
 const { selectedVenueId, connectionsSearch } = useConnectionsPanel()
 const { widthFor } = usePanelBehavior()
 
@@ -159,20 +163,22 @@ const tabCapabilities = computed(() =>
   props.tab === 'finance' ? FINANCE_CAPABILITIES
   : props.tab === 'socials' ? SOCIAL_CAPABILITIES
   : props.tab === 'services' ? SERVICE_CAPABILITIES
+  : props.tab === 'ai' ? AI_CAPABILITIES
   : props.tab === 'wallets' ? WALLET_CAPABILITIES
   : DATA_CAPABILITIES
 )
 
-// Finance, Socials, and Services browse by provider type; the Data tab does not.
+// Finance, AI, Socials, and Services browse by provider type; the Data tab does not.
 const tabVenueTypes = computed(() =>
   props.tab === 'socials' ? SOCIAL_VENUE_TYPES
   : props.tab === 'finance' ? FINANCE_VENUE_TYPES
   : props.tab === 'services' ? SERVICE_VENUE_TYPES
+  : props.tab === 'ai' ? AI_VENUE_TYPES
   : []
 )
 
 const showVenueTypeFacet = computed(
-  () => props.tab === 'finance' || props.tab === 'socials' || props.tab === 'services'
+  () => props.tab === 'finance' || props.tab === 'socials' || props.tab === 'services' || props.tab === 'ai'
 )
 
 // Same rule the secondary facets follow: a group offering a single chip every
@@ -205,7 +211,7 @@ function isPublicVenue(venueId: string): boolean {
 }
 
 function hasSavedConnection(venueId: string): boolean {
-  return connectionsForVenue(venueId).length > 0
+  return connectionCount(venueId) > 0
 }
 
 /** Quick chips: Available ANDs; Connected/Public OR when both are on. */
@@ -1046,8 +1052,8 @@ function filterChipClass(active: boolean) {
         :key="v.id"
         :venue="v"
         :layout="venueCardLayout"
-        :connection-count="connectionsForVenue(v.id).length"
-        :connected="isVenueConnected(v.id)"
+        :connection-count="connectionCount(v.id)"
+        :connected="connected(v.id)"
         @select="selectedVenueId = v.id"
       />
     </TransitionGroup>

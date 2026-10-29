@@ -1,12 +1,18 @@
-// POST /_wa/ai/chat — `ctx.ai.chat({ model?, system?, messages, maxTokens? })`.
+// POST /_wa/ai/chat — `ctx.ai.chat({ provider?, model?, system?, messages, maxTokens? })`.
 //
-// One non-streaming completion on the platform key, metered against the
-// DEPLOYER's credits: gate → call → settle, the title/summarize routes' lifecycle.
-// Nothing streams back to a backend (it reads a value), so the SDK's plain
-// `messages.create` is the right call and the usage object arrives with the
+// Without `provider`: one non-streaming completion on the platform key, metered
+// against the DEPLOYER's credits: gate → call → settle, the title/summarize routes'
+// lifecycle. Nothing streams back to a backend (it reads a value), so the SDK's
+// plain `messages.create` is the right call and the usage object arrives with the
 // message. A refused gate (402) pauses the deployment — see ai.ts.
 //
-// Result: `{ text, stopReason, model, usage }`.
+// With `provider` (openai, gemini, xai, deepseek, kimi, openrouter): the same call
+// on the deployer's OWN key for that provider, from Connections → AI. No credits
+// move — it is their bill — so the credit gate, which is otherwise the only bound
+// on what a public route can make a backend spend, is replaced by a per-deployment
+// rate limit. The provider must be declared in permissions.ai.providers.
+//
+// Result: `{ text, stopReason, model, usage }` (plus `provider` on a provider call).
 
 import Anthropic from '@anthropic-ai/sdk'
 import { defineEventHandler } from 'h3'
@@ -19,17 +25,64 @@ import {
   normalizeWidgetAppMaxTokens,
   normalizeWidgetAppMessages,
   normalizeWidgetAppSystem,
+  openDeployerAiKey,
   pauseDeploymentForCredits,
+  resolveProviderModel,
   resolveWidgetAppModel,
+  resolveWidgetAppProvider,
   widgetAppAnthropicKey
 } from '../../../utils/widgetApps/ai'
 import { WaRefusal, defineWaRoute } from '../../../utils/widgetApps/waAuth'
+import { AiProviderChatError, completeWithProvider, toChatTurns, type ChatTurn, type ProviderCompletion } from '../../../utils/aiProviderChat'
+import { RATE_BUCKET, hitSharedRateLimit } from '../../../utils/sharedRateLimit'
+import type { RateLimitState } from '../../../utils/rateLimit'
+
+/** Provider calls per deployment per hour on the deployer's own key. Generous for
+ *  an app answering its users; a public route being hammered stops here. */
+const BYOK_LIMIT = 300
+const BYOK_WINDOW_MS = 3_600_000
+const byokFallback = new Map<string, RateLimitState>()
 
 export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deployment, manifest, payload, userId, supabase }, event) => {
+  const req = body.req && typeof body.req === 'object' && !Array.isArray(body.req) ? (body.req as Record<string, unknown>) : {}
+
+  const provider = resolveWidgetAppProvider(manifest, req.provider)
+  if (provider) {
+    const model = resolveProviderModel(provider, req.model)
+    const system = normalizeWidgetAppSystem(req.system)
+    const { messages } = normalizeWidgetAppMessages(req.messages)
+    const maxTokens = normalizeWidgetAppMaxTokens(req.maxTokens)
+    let turns: ChatTurn[]
+    try {
+      turns = toChatTurns(messages as { role: 'user' | 'assistant'; content: unknown }[])
+    } catch (err) {
+      throw new WaRefusal(200, (err as Error).message, 'badRequest')
+    }
+
+    const budget = await hitSharedRateLimit(supabase, RATE_BUCKET.widgetAppAiProvider, deployment.id, BYOK_LIMIT, BYOK_WINDOW_MS, byokFallback)
+    if (!budget.allowed) {
+      throw new WaRefusal(429, `AI provider budget exhausted for this deployment — retry in ${budget.retryAfter}s`, 'rateLimited')
+    }
+
+    const apiKey = await openDeployerAiKey(supabase, userId, provider)
+    let result: ProviderCompletion
+    try {
+      result = await completeWithProvider({ provider, apiKey, model, system, messages: turns, maxTokens })
+    } catch (err) {
+      // The deployer's own key and account: their provider's reason IS actionable
+      // (bad key, no balance, unknown model), unlike an operator-side outage.
+      if (err instanceof AiProviderChatError) throw new WaRefusal(200, err.message, 'upstream')
+      throw err
+    }
+    // Counted against the app like any AI call. No Account → Usage row: that ledger
+    // prices tokens at Claude rates, which would misstate a bill paid elsewhere.
+    await bumpWidgetAppAiUsage(supabase, deployment, payload.t, totalTokens(result.usage))
+    return { text: result.text, stopReason: result.stopReason, model, provider, usage: result.usage }
+  }
+
   const apiKey = widgetAppAnthropicKey(event)
   if (!apiKey) throw new WaRefusal(503, 'platform AI is not configured on this server', 'unavailable')
 
-  const req = body.req && typeof body.req === 'object' && !Array.isArray(body.req) ? (body.req as Record<string, unknown>) : {}
   const model = resolveWidgetAppModel(manifest, req.model)
   const system = normalizeWidgetAppSystem(req.system)
   const { messages, chars } = normalizeWidgetAppMessages(req.messages)

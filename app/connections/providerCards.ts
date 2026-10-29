@@ -23,6 +23,9 @@ export interface ProviderCardInputs {
  */
 export function providerCards({ isVenueConnected, hasConnection }: ProviderCardInputs): GenProvider[] {
   return PROVIDER_LIST.filter((p) => {
+    // An AI provider's key (OpenAI, Gemini, …) is a model credential, not a data
+    // source: no ctx.data method can call it, so the builder never sees one.
+    if (getVenue(p.id)?.kind === 'ai') return false
     // A service venue with no typed capability of its own (Browserbase: browser
     // sessions, not data) serves nothing to a widget until it needs an unmet key
     // — advertise it only when keyless (open-data services). A service venue
@@ -104,6 +107,9 @@ export function contextVenueIds(storedVenueIds: Iterable<string>, relevantTo?: s
   const consider = (venueId: string) => {
     if (seen.has(venueId)) return
     seen.add(venueId)
+    // A stored AI-provider key is not something a widget can read from, so its
+    // brief has no place in the build context (same rule as providerCards).
+    if (getVenue(venueId)?.kind === 'ai') return
     if (relevantTo !== undefined && venueId !== 'public_apis' && !venueMatchesQuery(venueId, relevantTo)) return
     ids.push(venueId)
   }

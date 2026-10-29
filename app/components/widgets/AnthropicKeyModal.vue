@@ -1,11 +1,18 @@
 <script setup lang="ts">
 // Lightweight modal for adding a private Anthropic key from the widget chat gate.
-// Saves to IndexedDB, switches to private mode, and closes — no full Settings trip.
+// Saves it (this browser, or the account vault in cloud mode), switches to private
+// mode, and closes — no trip to the Claude connector.
+import { storageModeRef } from '~/sync/mode'
+
 const open = defineModel<boolean>('open', { default: false })
 
 const emit = defineEmits<{ saved: [] }>()
 
 const { apiKey, hasKey, setKey, setMode, validateKey } = useApiKey()
+const storage = storageModeRef()
+const privacyNoteKey = computed(() =>
+  storage.value === 'local' ? 'settings.general.ai.privacyNote' : 'settings.general.ai.privacyNoteCloud'
+)
 
 const keyDraft = ref('')
 const busy = ref(false)
@@ -120,7 +127,7 @@ async function test() {
           <span>{{ $t('settings.general.ai.testFail') }}<template v-if="testError">: {{ testError }}</template></span>
         </p>
 
-        <p class="text-xs text-dimmed">{{ $t('settings.general.ai.privacyNote') }}</p>
+        <p class="text-xs text-dimmed">{{ $t(privacyNoteKey) }}</p>
         <a
           href="https://console.anthropic.com/settings/keys"
           target="_blank"
