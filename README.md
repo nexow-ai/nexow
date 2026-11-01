@@ -517,8 +517,11 @@ A social layer beside the canvas — also available as a full-page feed.
 - **Reputation** — points and badges (Pioneer, Storyteller, Crowd pleaser, …)
   from posting, publishing, installing, and being part of the community.
   Levels from Bronze through Legend.
-- **DAO** — governance preview (propose / vote / treasury / creator rewards);
-  ballots are not live yet.
+- **DAO** — on-chain governance on Solana (SPL Governance). Your reputation level
+  is your vote (soulbound, can't be bought or moved); join with Phantom. Propose
+  roadmap items, USDC/credit grants, bounties and creator revenue share; voting is
+  free (Nexow pays the fee), proposals cost a refundable SOL deposit. Two
+  treasuries: on-chain USDC and a credits pool. A council can veto at launch.
 - Report posts, edit within an hour, copy links, native share.
 
 Public profiles are at `/{username}` (server-rendered). Shared dashboards are
