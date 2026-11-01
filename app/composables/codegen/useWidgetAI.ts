@@ -475,6 +475,13 @@ export function useWidgetAI(widgetId: string) {
     // see the build — it synthesizes a FALSE "interrupted — Retry" card (the stored thread
     // ends on a user message with nothing to explain it), and tapping Retry starts a second
     // separately-paid turn. The marker is presence only; the sweep never claims it.
+    //
+    // SETTLE THE MODE FIRST. Read before settleAiMode(), `mode` can still hold its signed-out
+    // default ('private') on a fresh session; the turn then announced a BYOK marker for a
+    // build that actually ran on the platform — and that marker took the turn's unique
+    // (user_id, turn_id) slot, so the route could not create the durable job: no checkpoints,
+    // no slices, back to one request with a hard limit.
+    await settleAiMode()
     const byokTurn = mode.value === 'private' && !!input.turnId
     if (byokTurn && input.turnId) {
       void announceByokBuild(widgetId, input.turnId)
