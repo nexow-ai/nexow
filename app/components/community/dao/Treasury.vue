@@ -7,8 +7,8 @@
 // Plus the bounty board and the treasury's recent on-chain activity.
 import type { DaoBountyView } from '~/dao/types'
 import { daoErrorCode, daoFetch } from '~/composables/dao/useDao'
-import { lamportsToSol } from '~/dao/display'
-import { explorerAddressUrl, explorerTxUrl, formatUsdc, fromBaseUnits, parsePrice, shortAddress } from '~/marketplace/usdc'
+import { lamportsToSol, usdcUnitsLabel } from '~/dao/display'
+import { explorerAddressUrl, explorerTxUrl, formatUsdc, parsePrice, shortAddress } from '~/marketplace/usdc'
 import { PayError, payWithPhantom } from '~/marketplace/solana'
 import { notify } from '~/utils/notify'
 
@@ -22,8 +22,8 @@ const { openAuth } = useAuthModal()
 
 const cluster = computed(() => dao.config.value?.cluster ?? 'mainnet-beta')
 const ov = computed(() => dao.overview.value)
-const treasuryUsdc = computed(() => fromBaseUnits(ov.value?.treasury.usdcUnits ?? '0'))
-const escrowUsdc = computed(() => fromBaseUnits(ov.value?.escrow.usdcUnits ?? '0'))
+const treasuryUsdc = computed(() => usdcUnitsLabel(ov.value?.treasury.usdcUnits))
+const escrowUsdc = computed(() => usdcUnitsLabel(ov.value?.escrow.usdcUnits))
 const feePct = computed(() => (ov.value?.feeBps ?? 0) / 100)
 
 const contribution = ref('')
@@ -98,9 +98,9 @@ function when(blockTime: number | null): string {
           class="text-[10px] tabular-nums text-dimmed hover:text-highlighted"
         >{{ shortAddress(dao.config.value.treasury.native, 5, 5) }}</a>
       </div>
-      <p class="mt-1 text-xl font-semibold tabular-nums text-highlighted">{{ formatUsdc(treasuryUsdc) }}</p>
+      <p class="mt-1 text-xl font-semibold tabular-nums text-highlighted">{{ treasuryUsdc }}</p>
       <p class="text-[11px] text-muted">
-        {{ t('community.dao.treasury.usdcBody', { sol: lamportsToSol(ov?.treasury.sol ?? 0), escrow: formatUsdc(escrowUsdc) }) }}
+        {{ t('community.dao.treasury.usdcBody', { sol: lamportsToSol(ov ? ov.treasury.sol : 0), escrow: escrowUsdc }) }}
       </p>
       <div class="mt-2.5 flex items-center gap-1.5">
         <UInput v-model="donation" size="xs" inputmode="decimal" class="w-28" :placeholder="t('community.dao.treasury.donatePlaceholder')" />

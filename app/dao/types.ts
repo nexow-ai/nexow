@@ -6,7 +6,8 @@ import type { DaoProposalState } from './states'
 export interface DaoConfig {
   enabled: boolean
   /** Why it is off: 'not_configured' (env), 'not_migrated' (tables missing). */
-  reason?: 'not_configured' | 'not_migrated'
+  /** rpc_blocked: on Cloudflare Workers with a public Solana RPC, which refuses Workers. */
+  reason?: 'not_configured' | 'not_migrated' | 'rpc_blocked'
   cluster: 'mainnet-beta' | 'devnet'
   programId: string
   realm: string
@@ -26,8 +27,9 @@ export interface DaoConfig {
 }
 
 export interface DaoOverview {
-  treasury: { sol: number; usdcUnits: string }
-  escrow: { sol: number; usdcUnits: string }
+  /** null = the chain could not be read just now (never shown as 0). */
+  treasury: { sol: number | null; usdcUnits: string | null }
+  escrow: { sol: number | null; usdcUnits: string | null }
   pool: { balance: number; reserved: number }
   members: number
   totalWeight: number

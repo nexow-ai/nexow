@@ -37,7 +37,13 @@ export default defineEventHandler(async (event): Promise<DaoConfig> => {
     cooloffTime: null
   }
   setResponseHeader(event, 'cache-control', 'public, max-age=60')
-  if (!settings.enabled) return base
+  if (!settings.enabled) {
+    if (settings.missing.includes('NEXOW_SOLANA_RPC_URL')) {
+      console.warn('[dao] off: public Solana RPCs refuse Cloudflare Workers; set NEXOW_SOLANA_RPC_URL to a provider')
+      return { ...base, reason: 'rpc_blocked' }
+    }
+    return base
+  }
 
   const { error } = await serviceRoleClient().from('dao_params').select('key').limit(1)
   if (isMissingTable(error)) return { ...base, reason: 'not_migrated' }
