@@ -285,7 +285,9 @@ export default defineNuxtConfig({
         '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
-        '*/5 * * * *': ['billing:sweep'],
+        // dao:sync mirrors DAO proposals from chain, finalizes/executes closed ones,
+        // applies their off-chain effects and syncs voting power (server/tasks/dao/sync.ts).
+        '*/5 * * * *': ['billing:sweep', 'dao:sync'],
         // Tombstone purge: user_docs keeps a dead row per deleted doc so offline devices learn
         // of the delete; nothing else removes them, and boot cost grows with them. Once a
         // day, off-peak (cron also declared in wrangler.jsonc).
