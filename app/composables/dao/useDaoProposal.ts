@@ -1,0 +1,153 @@
+// One DAO proposal: its detail (tallies, votes, bounty), voting, and keeping it
+// fresh while it is on screen.
+//
+// Freshness has two sources: realtime pings on this proposal's rows, and a refresh
+// call that asks the SERVER to sync it from chain (finalize/execute included) —
+// dev/stg have no cron, so an open detail view is what moves a closed vote along.
+
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { Database } from '~/types/database.types'
+import type { DaoBountyView, DaoBuiltProposal, DaoBuiltVote, DaoProposalView, DaoVoteView } from '~/dao/types'
+import { signAndSendBase64WithPhantom, signTransactionsWithPhantom } from '~/marketplace/solana'
+import { daoErrorCode, daoFetch } from './useDao'
+
+export interface DaoProposalDetail {
+  proposal: DaoProposalView
+  votes: DaoVoteView[]
+  bounty: DaoBountyView | null
+  myVote: DaoVoteView | null
+}
+
+let channelSeq = 0
+
+export function useDaoProposal(id: Ref<string | null>) {
+  const supabase = useSupabaseClient<Database>()
+  const detail = ref<DaoProposalDetail | null>(null)
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+  const voting = ref<'approve' | 'deny' | 'veto' | null>(null)
+  let channel: RealtimeChannel | null = null
+  let pollTimer: ReturnType<typeof setInterval> | null = null
+
+  async function load(): Promise<void> {
+    const current = id.value
+    if (!current) {
+      detail.value = null
+      return
+    }
+    loading.value = !detail.value
+    try {
+      const next = await daoFetch<DaoProposalDetail>(`/api/dao/proposals/${current}`)
+      if (id.value === current) detail.value = next
+      error.value = null
+    } catch (err) {
+      error.value = daoErrorCode(err)
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** Ask the server to sync this proposal from chain, then reload. */
+  async function refresh(): Promise<void> {
+    const current = id.value
+    if (!current) return
+    try {
+      await daoFetch<DaoProposalView>(`/api/dao/proposals/${current}/refresh`, { method: 'POST' })
+    } catch {
+      // A refresh that fails (rate limit, RPC hiccup) just leaves the mirror as is.
+    }
+    await load()
+  }
+
+  /**
+   * Vote. Members' approve/deny is SPONSORED: the wallet signs, the server checks the
+   * bytes, adds the fee payer's signature and broadcasts. A council veto (or a vote
+   * on a council payout) is paid by the council wallet, which sends it itself.
+   */
+  async function vote(choice: 'approve' | 'deny' | 'veto'): Promise<string | null> {
+    const current = id.value
+    if (!current) return 'invalid'
+    voting.value = choice
+    try {
+      const built = await daoFetch<DaoBuiltVote>('/api/dao/votes/build', { method: 'POST', body: { proposalId: current, choice } })
+      if (built.sponsored) {
+        const [signed] = await signTransactionsWithPhantom(built.transactions)
+        await daoFetch<DaoVoteView>('/api/dao/votes/submit', { method: 'POST', body: { voteId: built.voteId, transaction: signed } })
+      } else {
+        const signature = await signAndSendBase64WithPhantom(built.transactions[0]!)
+        await daoFetch<DaoVoteView>('/api/dao/votes/confirm', { method: 'POST', body: { voteId: built.voteId, signature } })
+      }
+      await load()
+      return null
+    } catch (err) {
+      return daoErrorCode(err)
+    } finally {
+      voting.value = null
+    }
+  }
+
+  function startRealtime(): void {
+    stopRealtime()
+    const current = id.value
+    if (!current || !import.meta.client) return
+    channel = supabase
+      .channel(`dao-proposal-${current}-${++channelSeq}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dao_proposals', filter: `id=eq.${current}` }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'dao_votes', filter: `proposal_id=eq.${current}` }, () => void load())
+      .subscribe()
+    // While a vote is still moving, nudge the chain mirror along (no cron on dev/stg).
+    pollTimer = setInterval(() => {
+      const state = detail.value?.proposal.state
+      if (state && ['submitting', 'voting', 'cooloff', 'succeeded', 'executing'].includes(state)) void refresh()
+    }, 30_000)
+  }
+
+  function stopRealtime(): void {
+    if (channel) void supabase.removeChannel(channel)
+    channel = null
+    if (pollTimer) clearInterval(pollTimer)
+    pollTimer = null
+  }
+
+  watch(id, () => {
+    detail.value = null
+    if (id.value) {
+      void refresh()
+      startRealtime()
+    } else {
+      stopRealtime()
+    }
+  }, { immediate: true })
+
+  onBeforeUnmount(stopRealtime)
+
+  return { detail, loading, error, voting, load, refresh, vote }
+}
+
+/**
+ * Draft → sign → submit, for a member proposal or a council bounty payout. If the
+ * wallet prompt sat open long enough for the blockhash to expire, the draft is
+ * rebuilt (same seed and content, fresh blockhash) and signed once more.
+ */
+export async function submitDaoDraft(built: Pick<DaoBuiltProposal, 'proposalId' | 'transactions'>): Promise<DaoProposalView> {
+  let transactions = built.transactions
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const signed = await signTransactionsWithPhantom(transactions)
+    try {
+      return await daoFetch<DaoProposalView>(`/api/dao/proposals/${built.proposalId}/submit`, {
+        method: 'POST',
+        body: { transactions: signed }
+      })
+    } catch (err) {
+      const e = err as { data?: { data?: { detail?: string } } }
+      const expired = daoErrorCode(err) === 'submit_failed' && /blockhash|expired|timeout/i.test(e?.data?.data?.detail ?? '')
+      if (!expired || attempt > 0) throw err
+      const rebuilt = await daoFetch<{ transactions: string[] }>(`/api/dao/proposals/${built.proposalId}/submit`, {
+        method: 'POST',
+        body: { rebuild: true }
+      })
+      transactions = rebuilt.transactions
+    }
+  }
+  throw new Error('unreachable')
+}
