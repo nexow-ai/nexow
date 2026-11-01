@@ -37,17 +37,23 @@ const DEVNET_RPC = 'https://api.devnet.solana.com'
  * the public endpoints below are a last resort and are aggressively rate-limited.
  */
 export function solanaSettings(event: H3Event): SolanaSettings {
+  return solanaSettingsFrom(name => readEventEnv(event, name))
+}
+
+/** The same settings from any env reader — for scheduled tasks, which have no request
+ *  event (the DAO sync reads the Workers bag from globalThis.__env__). */
+export function solanaSettingsFrom(read: (name: string) => string | undefined): SolanaSettings {
   const cluster: SolanaCluster =
-    (readEventEnv(event, 'NEXOW_SOLANA_CLUSTER') || '').trim().toLowerCase() === 'devnet'
+    (read('NEXOW_SOLANA_CLUSTER') || '').trim().toLowerCase() === 'devnet'
       ? 'devnet'
       : 'mainnet-beta'
   return {
     cluster,
     rpcUrl:
-      readEventEnv(event, 'NEXOW_SOLANA_RPC_URL')
+      read('NEXOW_SOLANA_RPC_URL')
       || (cluster === 'devnet' ? DEVNET_RPC : MAINNET_RPC),
     usdcMint:
-      readEventEnv(event, 'NEXOW_USDC_MINT')
+      read('NEXOW_USDC_MINT')
       || (cluster === 'devnet' ? USDC_MINT_DEVNET : USDC_MINT_MAINNET)
   }
 }
