@@ -3766,6 +3766,7 @@ export interface Database {
           tx_signature?: string | null
         }
         Update: {
+          wallet?: string
           choice?: 'approve' | 'deny' | 'veto'
           weight?: number
           message_sha256?: string | null

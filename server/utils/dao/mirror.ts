@@ -23,7 +23,7 @@ import { PublicKey, type TransactionInstruction } from '@solana/web3.js'
 import type { DaoSettings } from './settings'
 import { GOVERNANCE_PROGRAM_VERSION } from './settings'
 import { daoKeys, payloadInstructions, treasuryAddresses, type DaoKeys, type TreasuryAddresses } from './build'
-import { decodeGovernance, getAccounts, type RawAccount } from './chain'
+import { decodeGovernance, getAccounts } from './chain'
 import { Governance, Proposal, ProposalTransaction, createInstructionData, getProposalTransactionAddress } from './sdk'
 import type { Db, DaoProposalRow } from './db'
 import { asPayload, hashFromDescriptionLink, proposalHash, type DaoProposalContent } from '../../../app/dao/payload'
@@ -31,7 +31,7 @@ import { mapRealmsState, REALMS_STATE, votingWindows, type DaoProposalState } fr
 
 interface BNLike { toString(): string; toNumber?(): number }
 
-interface DecodedProposal {
+export interface DecodedProposal {
   governance: PublicKey
   governingTokenMint: PublicKey
   state: number
@@ -96,10 +96,9 @@ async function timingFor(ctx: MirrorContext, governance: PublicKey): Promise<{ b
   return timing
 }
 
-function sameInstruction(
-  got: ReturnType<DecodedProposalTx['getAllInstructions']>[number],
-  want: TransactionInstruction
-): boolean {
+export type DecodedInstruction = ReturnType<DecodedProposalTx['getAllInstructions']>[number]
+
+function sameInstruction(got: DecodedInstruction, want: TransactionInstruction): boolean {
   const w = createInstructionData(want)
   if (!got.programId.equals(w.programId)) return false
   if (got.accounts.length !== w.accounts.length) return false
@@ -131,7 +130,9 @@ export async function checkProposal(
   ctx: MirrorContext,
   row: DaoProposalRow,
   proposal: DecodedProposal,
-  txAccounts: (RawAccount | null)[],
+  /** Instructions of the proposal's transaction #0 as stored on chain (null when
+   *  that account does not exist). */
+  onChainInstructions: DecodedInstruction[] | null,
   timing: { baseVotingTime: number; votingCoolOffTime: number },
   nowSec = Math.floor(Date.now() / 1000)
 ): Promise<Omit<MirrorResult, 'onChain'> & { tallies: { yes: bigint; no: bigint; veto: bigint }; votingAt: number | null }> {
@@ -167,14 +168,9 @@ export async function checkProposal(
   if (pastDraft && option) {
     if (option.instructionsCount !== (expected.length ? 1 : 0)) fail('instruction_count')
     if (expected.length) {
-      const raw = txAccounts[0]
-      if (!raw) {
-        fail('transaction_missing')
-      } else {
-        const decoded = decodeGovernance<DecodedProposalTx>(ProposalTransaction, raw, ctx.settings.programId)
-        const got = decoded.getAllInstructions()
-        if (got.length !== expected.length || got.some((ix, i) => !sameInstruction(ix, expected[i]!))) fail('instructions')
-      }
+      const got = onChainInstructions
+      if (!got) fail('transaction_missing')
+      else if (got.length !== expected.length || got.some((ix, i) => !sameInstruction(ix, expected[i]!))) fail('instructions')
     }
   }
 
@@ -207,7 +203,10 @@ export async function fetchAndMirror(db: Db, ctx: MirrorContext, row: DaoProposa
   }
   const proposal = decodeGovernance<DecodedProposal>(Proposal, rawProposal, ctx.settings.programId)
   const timing = await timingFor(ctx, governance)
-  const result = await checkProposal(ctx, row, proposal, [rawTx ?? null], timing, nowSec)
+  const instructions = rawTx
+    ? decodeGovernance<DecodedProposalTx>(ProposalTransaction, rawTx, ctx.settings.programId).getAllInstructions()
+    : null
+  const result = await checkProposal(ctx, row, proposal, instructions, timing, nowSec)
   const windows = votingWindows({ votingAt: result.votingAt, ...timing })
   const toIso = (sec: number | null) => (sec == null ? null : new Date(sec * 1000).toISOString())
 

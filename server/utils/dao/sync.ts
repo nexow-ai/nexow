@@ -19,6 +19,7 @@ import { syncMemberWeights } from './members'
 import { getProposalDepositAddress } from './sdk'
 import type { Db, DaoProposalRow } from './db'
 import { LIVE_STATES } from '../../../app/dao/states'
+import type { Json } from '~/types/database.types'
 
 export interface ProposalSyncReport {
   id: string
@@ -35,7 +36,7 @@ async function readRow(db: Db, id: string): Promise<DaoProposalRow | null> {
 
 async function recordSignature(db: Db, row: DaoProposalRow, key: string, signature: string): Promise<void> {
   const signatures = { ...((row.tx_signatures ?? {}) as Record<string, unknown>), [key]: signature }
-  await db.from('dao_proposals').update({ tx_signatures: signatures }).eq('id', row.id)
+  await db.from('dao_proposals').update({ tx_signatures: signatures as Json }).eq('id', row.id)
 }
 
 export async function syncProposal(db: Db, ctx: MirrorContext, initial: DaoProposalRow, nowMs = Date.now()): Promise<ProposalSyncReport> {

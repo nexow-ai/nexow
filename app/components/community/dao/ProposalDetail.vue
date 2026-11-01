@@ -89,7 +89,7 @@ async function cast(choice: 'approve' | 'deny' | 'veto') {
           <span class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">{{ t(`community.dao.kinds.${p.kind}`) }}</span>
           <span v-if="p.authorUsername">{{ t('community.dao.detail.by', { name: `@${p.authorUsername}` }) }}</span>
           <span class="text-dimmed">· {{ new Date(p.createdAt).toLocaleDateString() }}</span>
-          <UButton class="ml-auto" size="2xs" variant="ghost" color="neutral" icon="i-lucide-refresh-cw" :aria-label="t('community.dao.detail.refresh')" @click="refresh" />
+          <UButton class="ml-auto" size="xs" variant="ghost" color="neutral" icon="i-lucide-refresh-cw" :aria-label="t('community.dao.detail.refresh')" @click="refresh" />
         </div>
 
         <div v-if="p.state === 'tampered'" class="flex items-start gap-2 rounded-lg border border-error/40 bg-error/10 p-2.5 text-[12px] text-error">

@@ -19,7 +19,7 @@
 // The account-age floor is the other half of the sybil defence: reputation can be
 // farmed, but not backdated.
 
-import type { ReputationLevelDef } from '~/utils/reputation'
+import type { ReputationLevelDef } from '../utils/reputation'
 
 type ReputationLevelId = ReputationLevelDef['id']
 

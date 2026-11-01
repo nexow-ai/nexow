@@ -212,11 +212,11 @@ export function useDao() {
   }
 
   return {
-    config: readonly(config),
-    overview: readonly(overview),
-    live: readonly(live),
-    closed: readonly(closed),
-    membership: readonly(membership),
+    config: computed(() => config.value),
+    overview: computed(() => overview.value),
+    live: computed(() => live.value),
+    closed: computed(() => closed.value),
+    membership: computed(() => membership.value),
     loading: readonly(loading),
     membershipLoading: readonly(membershipLoading),
     busy: readonly(busy),

@@ -12,7 +12,7 @@
 // Pure and shared: the composer validates with it client-side, the server validates
 // again (never trusting the client), and the mirror re-hashes with it.
 
-import { isSolanaAddress } from '~/marketplace/usdc'
+import { isSolanaAddress } from '../marketplace/usdc'
 
 export const DAO_PAYLOAD_VERSION = 1
 

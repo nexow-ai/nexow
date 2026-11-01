@@ -18,7 +18,7 @@ export default defineTask({
     name: 'dao:sync',
     description: 'Mirror DAO proposals from chain, finalize/execute/apply effects, sync member voting power'
   },
-  async run() {
+  async run(): Promise<{ result: unknown }> {
     const settings = daoSettings()
     if (!settings.enabled) return { result: { skipped: 'disabled' } }
     const db = serviceRoleClient()

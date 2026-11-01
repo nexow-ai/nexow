@@ -91,7 +91,7 @@ async function sync() {
           </a>
           <div class="flex shrink-0 items-center gap-1">
             <UButton
-              size="2xs"
+              size="xs"
               variant="ghost"
               color="neutral"
               icon="i-lucide-refresh-cw"
@@ -100,7 +100,7 @@ async function sync() {
               @click="sync"
             />
             <UButton
-              size="2xs"
+              size="xs"
               variant="ghost"
               color="neutral"
               :loading="dao.busy.value === 'leave'"
