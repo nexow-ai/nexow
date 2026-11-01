@@ -48,8 +48,11 @@ export default defineEventHandler(async (event): Promise<DaoBuiltProposal> => {
     // The recipient is named by username; their wallet comes from THEIR OWN DAO
     // membership (they consented to an on-chain identity by joining), never from
     // the proposer's request and never from a private payout wallet.
-    const username = typeof payloadIn.recipientUsername === 'string' ? payloadIn.recipientUsername.trim().replace(/^@/, '') : ''
-    const { data: profile } = await db.from('profiles').select('id').ilike('username', username).maybeSingle()
+    // Exact match: usernames are lowercase [a-z0-9_] (profiles_username_format), and
+    // an ilike would read `_` as a wildcard — "jo_n" must never resolve to "john".
+    const username = typeof payloadIn.recipientUsername === 'string' ? payloadIn.recipientUsername.trim().replace(/^@/, '').toLowerCase() : ''
+    if (!/^[a-z0-9_]{3,24}$/.test(username)) daoError(400, 'recipient_not_member')
+    const { data: profile } = await db.from('profiles').select('id').eq('username', username).maybeSingle()
     if (!profile) daoError(400, 'recipient_not_member')
     const recipient = await activeMember(db, profile.id)
     if (!recipient) daoError(400, 'recipient_not_member')
