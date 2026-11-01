@@ -1,22 +1,15 @@
 <script setup lang="ts">
 // The Kwami panel's body — a live blob from the npm `kwami` library on a dark stage,
-// and one scroller of controls under it, laid out like kwami-app's avatar panel:
+// and one scroller of collapsible sections under it, laid out like kwami-app's
+// avatar panel (components/panels/settings/avatar/BlobXyzSettings.vue):
 //
-//   Presets     — the library's own shipped blob presets (RGB Pulse, Ocean Wave, …)
-//   Skin        — the library's skin catalogue (radial, marble, chrome, hologram, …)
-//   Colors      — the blob's three axis colors
-//   Shape       — size and mesh detail
-//   Spikes      — noise frequency per axis (how many lobes)
-//   Depth       — noise amplitude per axis (how far they push)
-//   Flow        — noise speed per axis
-//   Spin        — rotation speed per axis
-//   Pose        — starting orientation
-//   Surface     — shine, glow, opacity, breathing, wireframe
+//   Presets · Skin style · Color palette · Material · Size · Orientation ·
+//   Deformation · Wave amplitude · Animation speed · Auto rotation · Idle breathing ·
+//   Click actions · Hover · Drag · Touch physics · Cursor follow
 //
-// The vector sections carry kwami-app's two header tools: a link that moves X, Y and
-// Z together, and a die that re-rolls just that section from the library's own
-// randomizers. The stage carries voice mode (see toggleListening): the blob moves
-// with your voice through the mic, on a button or a double-click.
+// Every control is wired to the renderer — including the four kwami-app only stores
+// (hover highlight, hover cursor, drag on/off, drag sensitivity), which here have
+// their own handlers below because the library has no setters for them.
 //
 // THIS IS THE ONLY PLACE THAT LOADS `kwami` AT RUNTIME, and it does it behind a
 // dynamic import inside onMounted. The library's entry does a bare `import "three"`,
@@ -27,19 +20,23 @@
 // panel — and all of them go away again when they close it.
 //
 // The persisted config is the single source of truth: every control writes to it,
-// and watchers push it at the renderer — one for the cheap setters, and one each for
-// the two fields that must only be applied when THEY change (resolution rebuilds the
-// mesh, orientation resets the pose the spin has carried it to). The renderer is
-// never read back.
+// and watchers push it at the renderer — the diff applier for the cheap setters,
+// one each for the two fields that must only be applied when THEY change (resolution
+// rebuilds the mesh, orientation resets the pose the spin has carried it to), and
+// one for the click bindings. The renderer is read back only once: a drag's end
+// pose, which becomes the saved orientation.
 import type { Avatar, AvatarBlobPreset, BlobSkinType } from 'kwami'
 import {
-  applyBlobConfig, applyBlobOrientation, blobConfigFromPreset, fittedBlobScale, sanitizeBlobConfig,
-  BLOB_LIMITS, type KwamiBlobConfig, type Limit, type Vec3
+  applyBlobConfigDiff, applyBlobOrientation, blobConfigFromPreset, blobLook, fittedBlobScale,
+  orientationFromRadians, BLOB_ACTIONS, BLOB_CAMERA, BLOB_CURSORS, BLOB_LIMITS, INTERACTION_LIMITS,
+  type BlobAction, type BlobClickBinding, type KwamiBlobConfig, type KwamiInteraction, type Limit, type Vec3
 } from '~/kwami/blobConfig'
+import { PALETTE_ICONS, PALETTE_IDS, paletteSwatch, rollPalette, type PaletteId } from '~/kwami/palettes'
+import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type SkinFilter } from '~/kwami/catalog'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
- *  column beside it — instead of a short stage over slider rows a screen wide. */
+ *  column beside it — instead of a short stage over a long scroller. */
 defineProps<{ expanded?: boolean }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -51,15 +48,28 @@ const PANEL_OPEN_MS = 280
 /** A Detail drag would otherwise rebuild the mesh (~150ms) on every tick of the slider. */
 const RESOLUTION_SETTLE_MS = 200
 
+/** The library's own drag factor (BlobXyz.enableClickInteraction), times the user's sensitivity. */
+const DRAG_RADIANS_PER_PX = 0.01
+
+/** Past this much pointer travel a press is a drag, and its trailing click must not poke. */
+const DRAG_CLICK_SLOP_PX = 4
+
+/** What the hover highlight adds to the rim glow (the shaders read glow / 2.5). */
+const HOVER_GLOW = 1.5
+
 const stageEl = ref<HTMLElement | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
-/** Set when WebGL cannot start and the CPU preview is drawing the canvas instead. */
+/** Which path is drawing: the library's WebGL renderer, or the CPU preview. */
+const renderPath = ref<'gl' | 'cpu' | null>(null)
 let stopSoftware: (() => void) | null = null
 let resolutionTimer: ReturnType<typeof setTimeout> | null = null
 let stageObserver: ResizeObserver | null = null
+let pixelRatioQuery: MediaQueryList | null = null
 /** Last measured stage, in CSS px — what the blob's drawn scale is fitted to. */
 const stage = { width: 0, height: 0 }
+/** What the renderer was last given (scale already fitted), for the diff applier. */
+let applied: KwamiBlobConfig | null = null
 
 /** Chrome with hardware acceleration off reports no WebGL2 at all (no software
  *  fallback). Probe a throwaway canvas — never the panel's, or a failed probe
@@ -77,43 +87,61 @@ function webgl2Available(): boolean {
   }
 }
 
+/**
+ * Drawing-buffer density: at least 2× even on a 1× screen. The blob is a single
+ * mesh of cheap fragment shaders, so supersampling is close to free on any GPU —
+ * and at 1× its lobed silhouette and the hologram/halftone/stepped skins' fine
+ * patterns alias into stair-steps and moiré. Capped at 3× for phones.
+ */
+function renderPixelRatio(): number {
+  return Math.min(3, Math.max(2, window.devicePixelRatio || 1))
+}
+
 // shallowRef: these are library objects, and deep-reactive proxies over a three.js
 // scene graph are both pointless and expensive.
 const avatar = shallowRef<Avatar | null>(null)
 const presets = shallowRef<AvatarBlobPreset[]>([])
-const skins = shallowRef<{ label: string, value: string }[]>([])
+const skinLabels = shallowRef<Record<string, string>>({})
+
+type BlobInstance = NonNullable<ReturnType<Avatar['getBlob']>>
+type Three = typeof import('three')
+let three: Three | null = null
 
 /** Kept so the dice can call the library's own randomizers rather than this panel
  *  inventing ranges the library already owns. */
 const randomizers = shallowRef<{
-  skin: () => BlobSkinType
   colors: () => { x: string, y: string, z: string }
   scale: () => number
-  spikes: () => Vec3
-  amplitude: () => Vec3
-  time: () => Vec3
-  rotation: () => Vec3
-  orientation: () => Vec3
+  spikes: (linked: boolean) => Vec3
+  amplitude: (linked: boolean) => Vec3
+  time: (linked: boolean) => Vec3
+  rotation: (linked: boolean) => Vec3
+  orientation: (linked: boolean) => Vec3
   breathing: () => number
   surface: () => { shininess: number, lightIntensity: number, opacity: number, wireframe: boolean }
+  touch: () => { strength: number, duration: number, maxPoints: number }
 } | null>(null)
 
 onMounted(async () => {
   try {
-    const kwami = await import('kwami')
+    const [kwami, threeModule] = await Promise.all([import('kwami'), import('three')])
+    three = threeModule
+    // The library logs at `info` by default, and BlobXyz.setScale alone writes two
+    // lines per call — on every slider tick and every stage resize.
+    kwami.logger.setLevel('warn')
     presets.value = kwami.avatarBlobPresets
-    skins.value = Object.entries(kwami.BLOB_SKIN_LABELS).map(([value, label]) => ({ value, label }))
+    skinLabels.value = { ...kwami.BLOB_SKIN_LABELS }
     randomizers.value = {
-      skin: kwami.randomBlobSkinType,
       colors: kwami.randomBlobColors,
       scale: kwami.randomBlobScale,
-      spikes: () => kwami.randomBlobSpikes(false),
-      amplitude: () => kwami.randomBlobAmplitude(false),
-      time: () => kwami.randomBlobTime(false),
-      rotation: () => kwami.randomBlobRotation(false),
-      orientation: () => kwami.randomBlobVector3Degrees(false),
+      spikes: kwami.randomBlobSpikes,
+      amplitude: kwami.randomBlobAmplitude,
+      time: kwami.randomBlobTime,
+      rotation: kwami.randomBlobRotation,
+      orientation: kwami.randomBlobVector3Degrees,
       breathing: kwami.randomBlobBreathing,
-      surface: kwami.randomBlobSurface
+      surface: kwami.randomBlobSurface,
+      touch: kwami.randomBlobTouch
     }
 
     // No WebGL2: skip the library renderer entirely. Its constructor throws while
@@ -135,26 +163,35 @@ onMounted(async () => {
     // has already run by then, so creating a context here would leak one.
     if (!canvasEl.value) return
 
-    avatar.value = new kwami.Avatar(canvasEl.value, {
+    const created = new kwami.Avatar(canvasEl.value, {
       renderer: 'blob-xyz',
-      // Transparent by default (the scene's renderer is always alpha:true), so the
-      // blob sits straight on the stage's own backdrop.
-      scene: { enableControls: true },
+      scene: {
+        // No OrbitControls: they orbit the CAMERA on the same drag the blob's own
+        // handler turns the MESH with, so one gesture did two rotations and threw
+        // the stage fit off. The mesh drag below is the only one.
+        enableControls: false,
+        // Two directional lights with 4048² and 5048² shadow maps (~170MB of VRAM,
+        // cleared every frame) that no blob skin samples — they are ShaderMaterials
+        // with their own lighting.
+        enableShadows: false,
+        fov: BLOB_CAMERA.fov,
+        cameraPosition: { x: 0, y: 0, z: BLOB_CAMERA.distance }
+      },
       // The mesh is built once here, at the saved detail; later changes go through
       // the resolution watcher below.
       blob: { resolution: blobConfig.value.resolution }
     })
+    avatar.value = created
+    created.getScene().renderer.setPixelRatio(renderPixelRatio())
+    renderPath.value = 'gl'
     // One code path for "make the blob look like the config": the constructor is
     // handed nothing but the renderer choice and the mesh size, and the watchers
     // below do the rest.
     pushConfig()
     pushOrientation()
+    bindClicks()
     watchStage()
-    // The library's own double-click starts its mic listener (and the damped
-    // listening shape) behind our back, with nothing on screen to say so; route it
-    // through the same toggle as the button.
-    const blob = avatar.value.getBlob()
-    if (blob) blob.onDoubleClick = toggleListening
+    watchPixelRatio()
     status.value = 'ready'
   }
   catch (error) {
@@ -172,6 +209,7 @@ function mountSoftwareBlob() {
   try {
     stopSoftware?.()
     stopSoftware = startSoftwareBlob(canvas, () => blobConfig.value)
+    renderPath.value = 'cpu'
     status.value = 'ready'
   }
   catch (error) {
@@ -195,18 +233,38 @@ function watchStage() {
   if (!el || typeof ResizeObserver === 'undefined') return
   stageObserver?.disconnect()
   stageObserver = new ResizeObserver(() => {
-    const a = avatar.value
     const { clientWidth: width, clientHeight: height } = el
-    if (!a || width <= 0 || height <= 0) return
+    if (width <= 0 || height <= 0) return
     stage.width = width
     stage.height = height
-    a.getScene().resize(width, height)
-    // The blob's screen-space anchor is computed from the canvas size.
-    a.getBlob()?.position.refresh()
-    // A new stage shape can change how big the blob may be drawn.
-    pushConfig()
+    resizeScene()
   })
   stageObserver.observe(el)
+}
+
+function resizeScene() {
+  const a = avatar.value
+  if (!a || stage.width <= 0) return
+  a.getScene().resize(stage.width, stage.height)
+  // The blob's screen-space anchor is computed from the canvas size.
+  a.getBlob()?.position.refresh()
+  // A new stage shape can change how big the blob may be drawn.
+  pushConfig()
+}
+
+/** Browser zoom and a move to another monitor change the device pixel ratio; the
+ *  renderer's was set once, so re-apply it or the blob goes soft. A resolution
+ *  media query fires once per change, so it is re-armed for the new ratio. */
+function watchPixelRatio() {
+  pixelRatioQuery?.removeEventListener('change', onPixelRatioChange)
+  pixelRatioQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+  pixelRatioQuery.addEventListener('change', onPixelRatioChange)
+}
+
+function onPixelRatioChange() {
+  avatar.value?.getScene().renderer.setPixelRatio(renderPixelRatio())
+  resizeScene()
+  watchPixelRatio()
 }
 
 onBeforeUnmount(() => {
@@ -214,26 +272,55 @@ onBeforeUnmount(() => {
   // library's ResizeObserver (Avatar.dispose → BlobXyz.dispose → stopAnimation).
   stageObserver?.disconnect()
   stageObserver = null
+  pixelRatioQuery?.removeEventListener('change', onPixelRatioChange)
+  pixelRatioQuery = null
   // The library stops only the streams it opened; this one is ours.
   releaseMic()
   if (resolutionTimer) clearTimeout(resolutionTimer)
+  if (thinkingTimer) clearTimeout(thinkingTimer)
+  if (hoverFrame) cancelAnimationFrame(hoverFrame)
+  if (glowFrame) cancelAnimationFrame(glowFrame)
   stopSoftware?.()
   stopSoftware = null
   avatar.value?.dispose()
   avatar.value = null
+  applied = null
 })
 
+function blob(): BlobInstance | null {
+  return avatar.value?.getBlob() ?? null
+}
+
 function pushConfig() {
-  const blob = avatar.value?.getBlob()
-  if (!blob) return
+  const b = blob()
+  if (!b) return
   const config = blobConfig.value
-  applyBlobConfig(blob, { ...config, scale: fittedBlobScale(config.scale, stage.width, stage.height) })
+  const next = { ...config, scale: fittedBlobScale(config.scale, stage.width, stage.height) }
+  applyBlobConfigDiff(b, applied, next)
+  applied = next
+  // A config write during a hover would otherwise leave the glow at its base.
+  if (glowMix > 0) b.setLightIntensity(hoverGlowValue())
 }
 
 function pushOrientation() {
-  const mesh = avatar.value?.getBlob()?.getMesh()
+  const mesh = blob()?.getMesh()
   if (mesh) applyBlobOrientation(mesh, blobConfig.value.orientation)
 }
+
+watch(blobConfig, pushConfig, { deep: true })
+
+watch(
+  () => { const o = blobConfig.value.orientation; return `${o.x},${o.y},${o.z}` },
+  pushOrientation
+)
+
+watch(() => blobConfig.value.resolution, (resolution) => {
+  if (resolutionTimer) clearTimeout(resolutionTimer)
+  resolutionTimer = setTimeout(() => {
+    resolutionTimer = null
+    blob()?.setResolution(resolution)
+  }, RESOLUTION_SETTLE_MS)
+})
 
 // ---- voice -------------------------------------------------------------------
 
@@ -302,19 +389,190 @@ async function toggleListening() {
   }
 }
 
-watch(blobConfig, pushConfig, { deep: true })
+// ---- click actions -------------------------------------------------------------
 
-watch(
-  () => { const o = blobConfig.value.orientation; return `${o.x},${o.y},${o.z}` },
-  pushOrientation
-)
+const thinking = ref(false)
+let thinkingTimer: ReturnType<typeof setTimeout> | null = null
 
-watch(() => blobConfig.value.resolution, (resolution) => {
-  if (resolutionTimer) clearTimeout(resolutionTimer)
-  resolutionTimer = setTimeout(() => {
-    resolutionTimer = null
-    avatar.value?.getBlob()?.setResolution(resolution)
-  }, RESOLUTION_SETTLE_MS)
+/** The library's thinking swirl, as a toggle; it ends itself after thinkingDuration. */
+function toggleThinking() {
+  const b = blob()
+  if (!b) return
+  if (thinkingTimer) clearTimeout(thinkingTimer)
+  if (thinking.value) {
+    b.stopThinking()
+    thinking.value = false
+    return
+  }
+  b.startThinking()
+  thinking.value = true
+  thinkingTimer = setTimeout(() => { thinking.value = false }, b.thinkingDuration)
+}
+
+function runAction(action: BlobAction) {
+  switch (action) {
+    case 'pulse': blob()?.triggerPulse(); break
+    case 'toggleListening': void toggleListening(); break
+    case 'think': toggleThinking(); break
+    case 'randomize': randomize(); break
+    case 'none': break
+  }
+}
+
+const noop = () => {}
+
+/**
+ * Hand the four bindings to the library's raycast-gated handlers (they fire only on
+ * the mesh, never on the stage around it). Every slot gets SOMETHING: an unset
+ * onDoubleClick makes the library start its own damped listening mode, and an unset
+ * onClick its own poke — which is exactly what `pulse` wants, so pulse leaves it
+ * unset and the dent lands where you clicked instead of at the centre.
+ */
+function bindClicks() {
+  const b = blob()
+  if (!b) return
+  const i = blobConfig.value.interaction
+  const handler = (binding: BlobClickBinding) =>
+    binding.enabled && binding.action !== 'none' ? () => runAction(binding.action) : noop
+  b.onClick = i.click.enabled && i.click.action === 'pulse' ? undefined : handler(i.click)
+  b.onDoubleClick = handler(i.doubleClick)
+  b.setRightClickCallback(handler(i.rightClick))
+  b.setDoubleRightClickCallback(handler(i.doubleRightClick))
+}
+
+watch(() => blobConfig.value.interaction, bindClicks, { deep: true })
+
+// ---- drag and hover ------------------------------------------------------------
+//
+// The library binds a mouse-only drag on the canvas with a fixed speed, and offers
+// no way to turn it off on its own (it comes and goes with click handling). So its
+// mousedown never reaches the canvas — the stage swallows it in the capture phase —
+// and this pointer-events drag does the turning instead: it honours the drag toggle
+// and sensitivity, works with touch and pens, and keeps the pose you leave it at.
+
+interface DragState { id: number, x: number, y: number, travel: number }
+let drag: DragState | null = null
+let swallowClick = false
+const dragging = ref(false)
+const overBlob = ref(false)
+let hoverFrame = 0
+let lastPointer: { x: number, y: number } | null = null
+
+function onStageMouseDown(e: MouseEvent) {
+  if (e.button === 0 && renderPath.value === 'gl') e.stopPropagation()
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (e.button !== 0 || !blob()) return
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 }
+  canvasEl.value?.setPointerCapture?.(e.pointerId)
+}
+
+function onPointerMove(e: PointerEvent) {
+  lastPointer = { x: e.clientX, y: e.clientY }
+  if (drag && e.pointerId === drag.id) {
+    const dx = e.clientX - drag.x
+    const dy = e.clientY - drag.y
+    drag.x = e.clientX
+    drag.y = e.clientY
+    drag.travel += Math.abs(dx) + Math.abs(dy)
+    const { enabled, sensitivity } = blobConfig.value.interaction.drag
+    const mesh = blob()?.getMesh()
+    if (enabled && mesh && drag.travel > DRAG_CLICK_SLOP_PX) {
+      dragging.value = true
+      const k = DRAG_RADIANS_PER_PX * sensitivity
+      mesh.rotation.y += dx * k
+      mesh.rotation.x += dy * k
+      mesh.rotation.z += (Math.abs(dx) > Math.abs(dy) ? dx : -dy) * k * 0.5
+    }
+    return
+  }
+  scheduleHover()
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (!drag || e.pointerId !== drag.id) return
+  const moved = drag.travel > DRAG_CLICK_SLOP_PX
+  drag = null
+  dragging.value = false
+  canvasEl.value?.releasePointerCapture?.(e.pointerId)
+  if (!moved) return
+  // The click that ends a drag is not a poke.
+  swallowClick = true
+  setTimeout(() => { swallowClick = false }, 0)
+  const mesh = blob()?.getMesh()
+  if (mesh && blobConfig.value.interaction.drag.enabled) {
+    // The pose you turned it to is the pose it reopens at.
+    patchBlob({ orientation: orientationFromRadians(mesh.rotation) })
+  }
+}
+
+function onStageClick(e: MouseEvent) {
+  if (!swallowClick) return
+  swallowClick = false
+  e.stopPropagation()
+}
+
+function onPointerLeave() {
+  lastPointer = null
+  setHover(false)
+}
+
+function scheduleHover() {
+  if (hoverFrame) return
+  hoverFrame = requestAnimationFrame(() => {
+    hoverFrame = 0
+    setHover(!!lastPointer && blobConfig.value.interaction.hover.enabled && hitsBlob(lastPointer.x, lastPointer.y))
+  })
+}
+
+const raycast = { caster: null as InstanceType<Three['Raycaster']> | null, ndc: null as InstanceType<Three['Vector2']> | null }
+
+/** The same test the library's click handler runs: does the pointer ray hit the mesh? */
+function hitsBlob(x: number, y: number): boolean {
+  const a = avatar.value
+  const b = blob()
+  const canvas = canvasEl.value
+  if (!a || !b || !canvas || !three) return false
+  raycast.caster ??= new three.Raycaster()
+  raycast.ndc ??= new three.Vector2()
+  const r = canvas.getBoundingClientRect()
+  raycast.ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1)
+  raycast.caster.setFromCamera(raycast.ndc, a.getScene().camera)
+  return raycast.caster.intersectObject(b.getMesh()).length > 0
+}
+
+// The hover highlight eases the rim glow up and back down over ~150ms, on top of
+// the saved glow — it never writes the config.
+let glowMix = 0
+let glowFrame = 0
+
+function hoverGlowValue(): number {
+  const base = applied?.lightIntensity ?? blobConfig.value.lightIntensity
+  return Math.min(BLOB_LIMITS.lightIntensity.max, base + HOVER_GLOW * glowMix)
+}
+
+function setHover(on: boolean) {
+  if (overBlob.value === on) return
+  overBlob.value = on
+  if (!blobConfig.value.interaction.hover.highlight && glowMix === 0) return
+  if (glowFrame) cancelAnimationFrame(glowFrame)
+  const target = on && blobConfig.value.interaction.hover.highlight ? 1 : 0
+  const step = () => {
+    glowMix += Math.sign(target - glowMix) * 0.12
+    if (Math.abs(target - glowMix) < 0.12) glowMix = target
+    blob()?.setLightIntensity(hoverGlowValue())
+    glowFrame = glowMix === target ? 0 : requestAnimationFrame(step)
+  }
+  glowFrame = requestAnimationFrame(step)
+}
+
+const stageCursor = computed(() => {
+  if (renderPath.value !== 'gl') return 'default'
+  const { hover, drag: d } = blobConfig.value.interaction
+  if (dragging.value) return 'grabbing'
+  if (overBlob.value && hover.enabled) return hover.cursor
+  return d.enabled ? 'grab' : 'default'
 })
 
 // ---- stage -------------------------------------------------------------------
@@ -330,29 +588,23 @@ const stageBackground = computed(() => {
   ].join(', ')
 })
 
-// ---- controls ---------------------------------------------------------------
+const actionLabel = (a: BlobAction) => t(`kwami.actions.${a}`)
 
-interface Knob {
-  id: string
-  label: string
-  limit: Limit
-  unit?: string
-  get: () => number
-  set: (v: number) => void
-}
+/** The stage hint says what the gestures actually do with the current bindings. */
+const stageHint = computed(() => {
+  if (renderPath.value !== 'gl') return t('kwami.cpuHint')
+  const i = blobConfig.value.interaction
+  const parts: string[] = []
+  if (i.click.enabled && i.click.action !== 'none') parts.push(t('kwami.hintClick', { action: actionLabel(i.click.action) }))
+  if (i.drag.enabled) parts.push(t('kwami.hintDrag'))
+  if (i.doubleClick.enabled && i.doubleClick.action !== 'none') parts.push(t('kwami.hintDoubleClick', { action: actionLabel(i.doubleClick.action) }))
+  return parts.join(' · ')
+})
+
+// ---- controls ---------------------------------------------------------------
 
 type VectorField = 'spikes' | 'amplitude' | 'time' | 'rotation' | 'orientation'
 type ScalarField = 'scale' | 'resolution' | 'shininess' | 'lightIntensity' | 'opacity' | 'breathing'
-
-interface Section {
-  key: string
-  title: string
-  description?: string
-  knobs: Knob[]
-  /** Vector sections get the link toggle. */
-  vector?: VectorField
-  roll?: () => void
-}
 
 /** Per-section "move X, Y and Z together". Panel-local on purpose: it is a way of
  *  dragging, not part of how the blob looks, so it neither persists nor syncs. */
@@ -364,142 +616,90 @@ const linked = reactive<Record<VectorField, boolean>>({
   orientation: false
 })
 
-function scalarKnob(field: ScalarField, label: string): Knob {
-  return {
-    id: field,
-    label,
-    limit: BLOB_LIMITS[field],
-    get: () => blobConfig.value[field],
-    set: (v: number) => patchBlob({ [field]: v })
+const AXES = ['x', 'y', 'z'] as const
+
+function setScalar(field: ScalarField, v: number) {
+  patchBlob({ [field]: v })
+}
+
+function setAxis(field: VectorField, axis: 'x' | 'y' | 'z', v: number) {
+  patchBlob({ [field]: linked[field] ? { x: v, y: v, z: v } : { ...blobConfig.value[field], [axis]: v } })
+}
+
+function toggleLink(field: VectorField) {
+  linked[field] = !linked[field]
+  // Linking snaps Y and Z to X, so the one slider left shows the truth.
+  if (linked[field]) {
+    const x = blobConfig.value[field].x
+    patchBlob({ [field]: { x, y: x, z: x } })
   }
 }
 
-/** The three axes of a vector knob as one row each. */
-function axisKnobs(field: VectorField, unit?: string): Knob[] {
-  return (['x', 'y', 'z'] as const).map(axis => ({
-    id: `${field}-${axis}`,
-    label: axis.toUpperCase(),
-    limit: BLOB_LIMITS[field],
-    unit,
-    get: () => blobConfig.value[field][axis],
-    set: (v: number) => patchBlob({
-      [field]: linked[field] ? { x: v, y: v, z: v } : { ...blobConfig.value[field], [axis]: v }
-    })
-  }))
+interface VectorSection {
+  field: VectorField
+  id: string
+  icon: string
+  title: string
+  description: string
+  unit?: string
 }
 
-/** Re-roll one section from the library's randomizers; a no-op until it has loaded. */
-function roll(make: (r: NonNullable<typeof randomizers.value>) => Partial<KwamiBlobConfig>) {
-  return () => {
-    const r = randomizers.value
-    if (r) patchBlob(make(r))
-  }
-}
-
-const rollSkin = roll(r => ({ skin: r.skin() }))
-const rollColors = roll(r => ({ colors: r.colors() }))
-
-const sections = computed<Section[]>(() => [
-  {
-    key: 'shape',
-    title: t('kwami.shape'),
-    knobs: [scalarKnob('scale', t('kwami.scale')), scalarKnob('resolution', t('kwami.detail'))],
-    roll: roll(r => ({ scale: r.scale() }))
-  },
-  {
-    key: 'spikes',
-    title: t('kwami.spikes'),
-    description: t('kwami.spikesDesc'),
-    knobs: axisKnobs('spikes'),
-    vector: 'spikes',
-    roll: roll(r => ({ spikes: r.spikes() }))
-  },
-  {
-    key: 'amplitude',
-    title: t('kwami.amplitude'),
-    description: t('kwami.amplitudeDesc'),
-    knobs: axisKnobs('amplitude'),
-    vector: 'amplitude',
-    roll: roll(r => ({ amplitude: r.amplitude() }))
-  },
-  {
-    key: 'flow',
-    title: t('kwami.flow'),
-    description: t('kwami.flowDesc'),
-    knobs: axisKnobs('time'),
-    vector: 'time',
-    roll: roll(r => ({ time: r.time() }))
-  },
-  {
-    key: 'spin',
-    title: t('kwami.spin'),
-    description: t('kwami.spinDesc'),
-    knobs: axisKnobs('rotation'),
-    vector: 'rotation',
-    roll: roll(r => ({ rotation: r.rotation() }))
-  },
-  {
-    key: 'orientation',
-    title: t('kwami.orientation'),
-    description: t('kwami.orientationDesc'),
-    knobs: axisKnobs('orientation', '°'),
-    vector: 'orientation',
-    roll: roll(r => ({ orientation: r.orientation() }))
-  },
-  {
-    key: 'surface',
-    title: t('kwami.surface'),
-    knobs: [
-      scalarKnob('shininess', t('kwami.shininess')),
-      scalarKnob('lightIntensity', t('kwami.glow')),
-      scalarKnob('opacity', t('kwami.opacity')),
-      scalarKnob('breathing', t('kwami.breathing'))
-    ],
-    roll: roll((r) => {
-      const s = r.surface()
-      return {
-        shininess: s.shininess,
-        lightIntensity: s.lightIntensity,
-        opacity: s.opacity,
-        wireframe: s.wireframe,
-        breathing: r.breathing()
-      }
-    })
-  }
+const vectorSections = computed<VectorSection[]>(() => [
+  { field: 'orientation', id: 'orientation', icon: 'i-lucide-compass', title: t('kwami.orientation'), description: t('kwami.orientationDesc'), unit: '°' },
+  { field: 'spikes', id: 'deformation', icon: 'i-lucide-asterisk', title: t('kwami.spikes'), description: t('kwami.spikesDesc') },
+  { field: 'amplitude', id: 'amplitude', icon: 'i-lucide-audio-waveform', title: t('kwami.amplitude'), description: t('kwami.amplitudeDesc') },
+  { field: 'time', id: 'speed', icon: 'i-lucide-timer', title: t('kwami.flow'), description: t('kwami.flowDesc') },
+  { field: 'rotation', id: 'rotation', icon: 'i-lucide-refresh-cw', title: t('kwami.spin'), description: t('kwami.spinDesc') }
 ])
 
-const COLOR_AXES = ['x', 'y', 'z'] as const
-
-/** Decimals follow the knob's own step, so 0.001-step rotation doesn't read as "0". */
-function formatKnob(knob: Knob): string {
-  const { step } = knob.limit
-  const decimals = step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0
-  return knob.get().toFixed(decimals) + (knob.unit ?? '')
+function rollVector(field: VectorField) {
+  const r = randomizers.value
+  if (r) patchBlob({ [field]: r[field](linked[field]) })
 }
 
-function onSlider(knob: Knob, value: number | number[] | undefined) {
-  if (typeof value === 'number') knob.set(value)
+function interactionPatch<K extends keyof KwamiInteraction>(key: K, patch: Partial<KwamiInteraction[K]>) {
+  const i = blobConfig.value.interaction
+  patchBlob({ interaction: { ...i, [key]: { ...i[key], ...patch } } })
 }
 
-function setColor(axis: 'x' | 'y' | 'z', value: string) {
-  patchBlob({ colors: { ...blobConfig.value.colors, [axis]: value } })
+// Presets
+
+/** Applied as a LOOK over the current config, so the interaction settings stay. */
+function applyPreset(preset: AvatarBlobPreset) {
+  setBlob({ ...blobConfig.value, ...blobConfigFromPreset(preset) })
 }
 
-/** Everything but the size and the mesh detail — kwami-app's randomizeBlobState
- *  leaves the size alone too, and a new detail would rebuild the mesh on every roll. */
+/** Highlights the preset whose look matches the live one, so the grid still reads
+ *  as "this is the one you are on" after a reload. */
+const activePresetId = computed(() => {
+  const current = JSON.stringify(blobLook(blobConfig.value))
+  return presets.value.find(p => JSON.stringify(blobConfigFromPreset(p)) === current)?.id ?? null
+})
+
+/** A tiny lit sphere in the preset's colors. */
+function presetSwatch(preset: AvatarBlobPreset): string {
+  const c = preset.blob.skin?.colors ?? blobConfig.value.colors
+  return `radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.5), transparent 46%), `
+    + `linear-gradient(135deg, ${c.x} 0%, ${c.y} 50%, ${c.z} 100%)`
+}
+
+/** Everything that shapes the look except the size and the mesh detail —
+ *  kwami-app's randomizeBlobState leaves the size alone too, and a new detail would
+ *  rebuild the mesh on every roll. The interaction settings are not a look. */
 function randomize() {
   const r = randomizers.value
   if (!r) return
   const surface = r.surface()
+  const pool = orderedSkins.value
   setBlob({
     ...blobConfig.value,
-    skin: r.skin(),
+    skin: (pool[Math.floor(Math.random() * pool.length)] ?? blobConfig.value.skin) as BlobSkinType,
     colors: r.colors(),
-    spikes: r.spikes(),
-    amplitude: r.amplitude(),
-    time: r.time(),
-    rotation: r.rotation(),
-    orientation: r.orientation(),
+    spikes: r.spikes(false),
+    amplitude: r.amplitude(false),
+    time: r.time(false),
+    rotation: r.rotation(false),
+    orientation: r.orientation(false),
     breathing: r.breathing(),
     shininess: surface.shininess,
     lightIntensity: surface.lightIntensity,
@@ -508,19 +708,67 @@ function randomize() {
   })
 }
 
-/** Highlights the preset whose config matches the live one, so the grid still
- *  reads as "this is the one you are on" after a reload. */
-const activePresetId = computed(() => {
-  const current = JSON.stringify(sanitizeBlobConfig(blobConfig.value))
-  return presets.value.find(p => JSON.stringify(blobConfigFromPreset(p)) === current)?.id ?? null
-})
+// Skins
 
-/** A tiny lit sphere in the preset's colors. */
-function presetSwatch(preset: AvatarBlobPreset): string {
-  const c = preset.blob.skin?.colors ?? blobConfig.value.colors
-  return `radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.55), transparent 45%), `
-    + `linear-gradient(135deg, ${c.x} 0%, ${c.y} 50%, ${c.z} 100%)`
+const skinFilter = ref<SkinFilter>('all')
+const orderedSkins = computed(() => orderSkins(Object.keys(skinLabels.value)))
+const visibleSkins = computed(() =>
+  skinFilter.value === 'all' ? orderedSkins.value : orderedSkins.value.filter(s => skinFamily(s) === skinFilter.value)
+)
+function skinCount(filter: SkinFilter): number {
+  return filter === 'all' ? orderedSkins.value.length : orderedSkins.value.filter(s => skinFamily(s) === filter).length
 }
+const skinName = (skin: string) => skinLabels.value[skin] ?? skin
+
+/** The dice picks inside the family you are looking at. */
+function rollSkin() {
+  const pool = visibleSkins.value.length ? visibleSkins.value : orderedSkins.value
+  const others = pool.filter(s => s !== blobConfig.value.skin)
+  const pick = (others.length ? others : pool)[Math.floor(Math.random() * (others.length || pool.length))]
+  if (pick) patchBlob({ skin: pick as BlobSkinType })
+}
+
+// Colors
+
+function setColor(axis: 'x' | 'y' | 'z', value: string | null) {
+  if (value) patchBlob({ colors: { ...blobConfig.value.colors, [axis]: value } })
+}
+
+function applyPalette(id: PaletteId) {
+  patchBlob({ colors: rollPalette(id) })
+}
+
+function paletteStyle(id: PaletteId): string {
+  const c = paletteSwatch(id)
+  return `linear-gradient(135deg, ${c.x} 0%, ${c.y} 50%, ${c.z} 100%)`
+}
+
+// Interactions
+
+const clickRows = computed<{ key: 'click' | 'doubleClick' | 'rightClick' | 'doubleRightClick', icon: string, label: string }[]>(() => [
+  { key: 'click', icon: 'i-lucide-mouse-pointer-click', label: t('kwami.clickSingle') },
+  { key: 'doubleClick', icon: 'i-lucide-pointer', label: t('kwami.clickDouble') },
+  { key: 'rightClick', icon: 'i-lucide-mouse-pointer-2', label: t('kwami.clickRight') },
+  { key: 'doubleRightClick', icon: 'i-lucide-mouse', label: t('kwami.clickDoubleRight') }
+])
+
+const actionItems = computed(() => BLOB_ACTIONS.map(a => ({ value: a, label: actionLabel(a) })))
+const cursorItems = computed(() => BLOB_CURSORS.map(c => ({ value: c, label: t(`kwami.cursors.${c}`) })))
+
+function rollTouch() {
+  const r = randomizers.value
+  if (r) interactionPatch('touch', r.touch())
+}
+
+/** kwami-app's follow dice: on about two times in three, at a moderate pull. */
+function rollFollow() {
+  interactionPatch('cursorFollow', {
+    enabled: Math.random() > 0.35,
+    sensitivity: Number((0.6 + Math.random() * 1.1).toFixed(2))
+  })
+}
+
+const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
 </script>
 
 <template>
@@ -529,17 +777,27 @@ function presetSwatch(preset: AvatarBlobPreset): string {
          slider four sections down: a share of the column's height in the side
          panel, everything left of the settings when maximized. Dark in both color
          modes (it is a 3D viewport, like kwami-app's scene) — the `dark` class
-         scopes Nuxt UI's tokens so the buttons and text on it match. -->
+         scopes Nuxt UI's tokens so the buttons and text on it match. Right-click
+         belongs to the blob here, not to the panel's info menu. -->
     <div
       ref="stageEl"
       class="dark relative overflow-hidden"
       :class="expanded ? 'h-full min-w-0 flex-1' : 'shrink-0 border-b border-default'"
       :style="{ height: expanded ? undefined : 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
+      @contextmenu.stop.prevent
+      @mousedown.capture="onStageMouseDown"
+      @click.capture="onStageClick"
     >
       <canvas
         ref="canvasEl"
-        class="block size-full cursor-pointer"
+        class="block size-full touch-none"
         :class="status === 'ready' ? '' : 'invisible'"
+        :style="{ cursor: stageCursor }"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+        @pointerleave="onPointerLeave"
       />
 
       <div
@@ -553,11 +811,18 @@ function presetSwatch(preset: AvatarBlobPreset): string {
         <span v-else>{{ t('kwami.failed') }}</span>
       </div>
 
-      <!-- Stage actions, over the canvas so they don't cost a row of the scroller. -->
-      <div class="absolute right-2 top-2 flex items-center gap-1">
-        <!-- Only with the GL renderer: the CPU preview has no audio path. -->
+      <!-- The CPU preview is a stand-in, and says so: without this it read as "the
+           blob is just ugly" rather than "this browser has no GPU access". -->
+      <UTooltip v-if="renderPath === 'cpu'" :text="t('kwami.cpuTooltip')">
+        <span class="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-warning ring-1 ring-warning/30">
+          <UIcon name="i-lucide-cpu" class="size-3" />
+          {{ t('kwami.cpuBadge') }}
+        </span>
+      </UTooltip>
+
+      <!-- Only with the GL renderer: the CPU preview has no audio path. -->
+      <div v-if="renderPath === 'gl'" class="absolute right-2 top-2 flex items-center gap-1">
         <UButton
-          v-if="avatar"
           icon="i-lucide-mic"
           :color="listening ? 'primary' : 'neutral'"
           :variant="listening ? 'solid' : 'soft'"
@@ -569,191 +834,502 @@ function presetSwatch(preset: AvatarBlobPreset): string {
           :title="listening ? t('kwami.micStop') : t('kwami.micStart')"
           @click="toggleListening()"
         />
-        <UButton
-          icon="i-lucide-dices"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          square
-          :disabled="!randomizers"
-          :aria-label="t('kwami.randomize')"
-          :title="t('kwami.randomize')"
-          @click="randomize()"
-        />
-        <UButton
-          icon="i-lucide-rotate-ccw"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          square
-          :aria-label="t('kwami.reset')"
-          :title="t('kwami.reset')"
-          @click="resetBlob()"
-        />
       </div>
 
       <p
         v-if="status === 'ready'"
         class="pointer-events-none absolute inset-x-0 bottom-2 flex items-center justify-center gap-1.5 px-3 text-center text-[10px]"
-        :class="listening ? 'text-highlighted' : micFailed ? 'text-error' : 'text-dimmed'"
+        :class="listening || thinking ? 'text-highlighted' : micFailed ? 'text-error' : 'text-dimmed'"
         role="status"
       >
-        <span v-if="listening" class="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" />
-        {{ listening ? t('kwami.listening') : micFailed ? t('kwami.micFailed') : avatar ? t('kwami.stageHintVoice') : t('kwami.stageHint') }}
+        <span v-if="listening || thinking" class="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" />
+        {{ listening ? t('kwami.listening') : thinking ? t('kwami.thinking') : micFailed ? t('kwami.micFailed') : stageHint }}
       </p>
     </div>
 
     <div
-      class="flex min-h-0 min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto p-3"
-      :class="expanded ? 'w-88 shrink-0 border-l border-default' : ''"
+      class="flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto"
+      :class="expanded ? 'w-96 shrink-0 border-l border-default' : 'flex-1'"
     >
-      <!-- Presets -->
-      <section class="flex flex-col gap-2">
-        <span class="text-xs font-medium text-highlighted">{{ t('kwami.presets') }}</span>
-        <div class="grid grid-cols-2 gap-1.5">
+      <!-- ============ PRESETS ============ -->
+      <KwamiSection id="presets" icon="i-lucide-wand-sparkles" :title="t('kwami.presets')" :description="t('kwami.presetsDesc')" default-open>
+        <div class="grid grid-cols-3 gap-1.5">
           <button
             v-for="preset in presets"
             :key="preset.id"
             type="button"
-            class="flex items-center gap-2 rounded-md border px-2 py-1.5 text-left transition-colors"
+            class="group/preset flex flex-col items-center gap-1.5 rounded-lg border px-1 pb-2 pt-2.5 transition-all hover:-translate-y-px"
             :class="activePresetId === preset.id
-              ? 'border-primary bg-primary/10'
-              : 'border-default hover:bg-elevated'"
-            @click="setBlob(blobConfigFromPreset(preset))"
+              ? 'border-primary bg-primary/10 shadow-[0_4px_16px_-6px] shadow-primary/50'
+              : 'border-transparent bg-elevated/60 hover:border-primary/50 hover:bg-elevated'"
+            :aria-pressed="activePresetId === preset.id"
+            @click="applyPreset(preset)"
           >
             <span
-              class="size-5 shrink-0 rounded-full shadow-sm ring-1 ring-inset ring-black/10"
+              class="relative grid size-8 place-items-center rounded-full shadow-md ring-1 ring-inset ring-black/15"
               :style="{ background: presetSwatch(preset) }"
               aria-hidden="true"
-            />
-            <span class="truncate text-[11px] text-default">{{ preset.name }}</span>
+            >
+              <UIcon :name="presetIcon(preset.icon)" class="size-3.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.6)]" />
+            </span>
+            <span
+              class="w-full truncate text-center text-[10px] font-medium"
+              :class="activePresetId === preset.id ? 'text-highlighted' : 'text-muted group-hover/preset:text-default'"
+            >{{ preset.name }}</span>
           </button>
         </div>
-      </section>
-
-      <!-- Skin -->
-      <section class="flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-highlighted">{{ t('kwami.skin') }}</span>
+        <div class="flex gap-2 border-t border-default/60 pt-3">
           <UButton
             icon="i-lucide-dices"
             color="neutral"
-            variant="ghost"
-            size="xs"
-            square
+            variant="outline"
+            size="sm"
+            block
+            class="flex-1"
             :disabled="!randomizers"
+            :title="t('kwami.randomizeAll')"
+            @click="randomize()"
+          >
+            {{ t('kwami.randomize') }}
+          </UButton>
+          <UButton
+            icon="i-lucide-rotate-ccw"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            block
+            class="flex-1"
+            :title="t('kwami.resetTitle')"
+            @click="resetBlob()"
+          >
+            {{ t('kwami.reset') }}
+          </UButton>
+        </div>
+      </KwamiSection>
+
+      <!-- ============ SKIN STYLE ============ -->
+      <KwamiSection id="skin" icon="i-lucide-paintbrush" :title="t('kwami.skin')" :description="t('kwami.skinDesc')" default-open>
+        <template #actions>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="outline"
+            size="3xs"
+            square
+            class="kwami-tool"
+            :disabled="!orderedSkins.length"
             :aria-label="t('kwami.randomizeSection', { section: t('kwami.skin') })"
             :title="t('kwami.randomizeSection', { section: t('kwami.skin') })"
             @click="rollSkin()"
           />
+        </template>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="filter in SKIN_FILTERS"
+            :key="filter"
+            type="button"
+            class="rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors"
+            :class="skinFilter === filter
+              ? 'border-primary bg-primary/10 text-primary'
+              : 'border-default text-muted hover:border-accented hover:text-default'"
+            :aria-pressed="skinFilter === filter"
+            @click="skinFilter = filter"
+          >
+            {{ t(`kwami.families.${filter}`) }} <span class="opacity-60">{{ skinCount(filter) }}</span>
+          </button>
         </div>
-        <USelect
-          :model-value="blobConfig.skin"
-          :items="skins"
-          value-key="value"
-          size="xs"
-          class="w-full"
-          :disabled="!skins.length"
-          @update:model-value="(v: string) => patchBlob({ skin: v as typeof blobConfig.skin })"
-        />
-      </section>
+        <p class="-mt-1 text-[10px] text-dimmed">
+          {{ t('kwami.currentSkin', { name: skinName(blobConfig.skin) }) }}
+        </p>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button
+            v-for="skin in visibleSkins"
+            :key="skin"
+            type="button"
+            class="group/skin flex flex-col items-center gap-1.5 rounded-lg border px-1 pb-2 pt-2.5 transition-all hover:-translate-y-px"
+            :class="blobConfig.skin === skin
+              ? 'border-primary bg-primary/10 shadow-[0_4px_16px_-6px] shadow-primary/50'
+              : 'border-transparent bg-elevated/60 hover:border-primary/50 hover:bg-elevated'"
+            :aria-pressed="blobConfig.skin === skin"
+            @click="patchBlob({ skin: skin as BlobSkinType })"
+          >
+            <span
+              class="size-8 rounded-full shadow-md ring-1 ring-inset ring-black/15"
+              :style="{ background: skinSwatch(skin, blobConfig.colors) }"
+              aria-hidden="true"
+            />
+            <span
+              class="w-full truncate text-center text-[10px] font-medium"
+              :class="blobConfig.skin === skin ? 'text-highlighted' : 'text-muted group-hover/skin:text-default'"
+            >{{ skinName(skin) }}</span>
+          </button>
+        </div>
+      </KwamiSection>
 
-      <!-- Colors. Native <input type="color"> on purpose: three swatches do not
-           need the theme editor's popover machinery, and this gets the OS picker. -->
-      <section class="flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-highlighted">{{ t('kwami.colors') }}</span>
+      <!-- ============ COLOR PALETTE ============ -->
+      <KwamiSection id="colors" icon="i-lucide-palette" :title="t('kwami.colors')" :description="t('kwami.colorsDesc')" default-open>
+        <template #actions>
           <UButton
             icon="i-lucide-dices"
             color="neutral"
-            variant="ghost"
-            size="xs"
+            variant="outline"
+            size="3xs"
             square
+            class="kwami-tool"
             :disabled="!randomizers"
             :aria-label="t('kwami.randomizeSection', { section: t('kwami.colors') })"
             :title="t('kwami.randomizeSection', { section: t('kwami.colors') })"
-            @click="rollColors()"
+            @click="randomizers && patchBlob({ colors: randomizers.colors() })"
           />
-        </div>
-        <div class="flex items-center gap-2">
-          <label
-            v-for="axis in COLOR_AXES"
+        </template>
+        <div class="grid grid-cols-3 gap-2">
+          <div
+            v-for="axis in AXES"
             :key="axis"
-            class="flex flex-1 items-center gap-1.5 rounded-md border border-default px-2 py-1"
+            class="flex items-center gap-2 rounded-lg bg-elevated/60 p-1.5"
           >
-            <input
-              :value="blobConfig.colors[axis]"
-              type="color"
-              class="size-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
-              :aria-label="t('kwami.colorAxis', { axis: axis.toUpperCase() })"
-              @input="setColor(axis, ($event.target as HTMLInputElement).value)"
-            >
-            <span class="text-[10px] uppercase tabular-nums text-muted">{{ axis }}</span>
-          </label>
+            <ThemesColorPopover
+              :model-value="blobConfig.colors[axis]"
+              swatch-class="size-7 rounded-md shadow-md"
+              @update:model-value="(v: string | null) => setColor(axis, v)"
+            />
+            <div class="flex min-w-0 flex-col leading-tight">
+              <span class="text-[10px] font-semibold uppercase text-muted">{{ axis }}</span>
+              <span class="truncate font-mono text-[10px] uppercase text-dimmed">{{ blobConfig.colors[axis] }}</span>
+            </div>
+          </div>
         </div>
-      </section>
+        <div class="flex flex-col gap-2 border-t border-default/60 pt-3">
+          <span class="text-[10px] text-dimmed">{{ t('kwami.quickPalettes') }}</span>
+          <div class="grid grid-cols-6 gap-1.5">
+            <button
+              v-for="id in PALETTE_IDS"
+              :key="id"
+              type="button"
+              class="group/pal relative grid aspect-square place-items-center overflow-hidden rounded-md ring-1 ring-inset ring-black/20 transition-transform hover:scale-110"
+              :style="{ background: paletteStyle(id) }"
+              :title="t(`kwami.palettes.${id}`)"
+              :aria-label="t(`kwami.palettes.${id}`)"
+              @click="applyPalette(id)"
+            >
+              <UIcon :name="PALETTE_ICONS[id]" class="size-3.5 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.7)]" />
+            </button>
+          </div>
+        </div>
+      </KwamiSection>
 
-      <!-- Every slider section has the same shape, so one block draws them all. -->
-      <section v-for="group in sections" :key="group.key" class="flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-highlighted">{{ group.title }}</span>
-          <div class="flex items-center gap-0.5">
-            <UButton
-              v-if="group.vector"
-              :icon="linked[group.vector] ? 'i-lucide-link' : 'i-lucide-unlink'"
-              :color="linked[group.vector] ? 'primary' : 'neutral'"
-              variant="ghost"
+      <!-- ============ MATERIAL ============ -->
+      <KwamiSection id="material" icon="i-lucide-shapes" :title="t('kwami.material')" :description="t('kwami.materialDesc')">
+        <template #actions>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="outline"
+            size="3xs"
+            square
+            class="kwami-tool"
+            :disabled="!randomizers"
+            :aria-label="t('kwami.randomizeSection', { section: t('kwami.material') })"
+            :title="t('kwami.randomizeSection', { section: t('kwami.material') })"
+            @click="randomizers && patchBlob(randomizers.surface())"
+          />
+        </template>
+        <KwamiSlider :label="t('kwami.opacity')" :model-value="blobConfig.opacity" :limit="L.opacity" @update:model-value="v => setScalar('opacity', v)" />
+        <KwamiSlider :label="t('kwami.shininess')" :model-value="blobConfig.shininess" :limit="L.shininess" @update:model-value="v => setScalar('shininess', v)" />
+        <KwamiSlider :label="t('kwami.glow')" :model-value="blobConfig.lightIntensity" :limit="L.lightIntensity" @update:model-value="v => setScalar('lightIntensity', v)" />
+        <KwamiSlider :label="t('kwami.detail')" :model-value="blobConfig.resolution" :limit="L.resolution" @update:model-value="v => setScalar('resolution', v)" />
+        <label class="flex items-center justify-between gap-2 rounded-lg bg-elevated/60 px-2.5 py-2">
+          <span class="text-[11px] font-medium text-default">{{ t('kwami.wireframe') }}</span>
+          <USwitch :model-value="blobConfig.wireframe" size="sm" @update:model-value="(v: boolean) => patchBlob({ wireframe: v })" />
+        </label>
+      </KwamiSection>
+
+      <!-- ============ SIZE ============ -->
+      <KwamiSection id="size" icon="i-lucide-scaling" :title="t('kwami.size')" :description="t('kwami.sizeDesc')">
+        <template #actions>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="outline"
+            size="3xs"
+            square
+            class="kwami-tool"
+            :disabled="!randomizers"
+            :aria-label="t('kwami.randomizeSection', { section: t('kwami.size') })"
+            :title="t('kwami.randomizeSection', { section: t('kwami.size') })"
+            @click="randomizers && patchBlob({ scale: randomizers.scale() })"
+          />
+        </template>
+        <KwamiSlider :label="t('kwami.scale')" :model-value="blobConfig.scale" :limit="L.scale" @update:model-value="v => setScalar('scale', v)" />
+      </KwamiSection>
+
+      <!-- ============ ORIENTATION · DEFORMATION · AMPLITUDE · SPEED · ROTATION ============ -->
+      <KwamiSection
+        v-for="sec in vectorSections"
+        :id="sec.id"
+        :key="sec.id"
+        :icon="sec.icon"
+        :title="sec.title"
+        :description="sec.description"
+      >
+        <template #actions>
+          <UButton
+            :icon="linked[sec.field] ? 'i-lucide-link' : 'i-lucide-unlink'"
+            :color="linked[sec.field] ? 'primary' : 'neutral'"
+            :variant="linked[sec.field] ? 'soft' : 'outline'"
+            size="3xs"
+            square
+            :aria-pressed="linked[sec.field]"
+            :aria-label="t('kwami.link')"
+            :title="t('kwami.link')"
+            @click="toggleLink(sec.field)"
+          />
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="outline"
+            size="3xs"
+            square
+            class="kwami-tool"
+            :disabled="!randomizers"
+            :aria-label="t('kwami.randomizeSection', { section: sec.title })"
+            :title="t('kwami.randomizeSection', { section: sec.title })"
+            @click="rollVector(sec.field)"
+          />
+        </template>
+        <div
+          class="flex flex-col gap-3"
+          :class="linked[sec.field] ? 'rounded-lg border border-primary/25 bg-primary/5 p-2.5' : ''"
+        >
+          <template v-if="linked[sec.field]">
+            <KwamiSlider
+              :label="t('kwami.axesLinked')"
+              :model-value="blobConfig[sec.field].x"
+              :limit="L[sec.field]"
+              :unit="sec.unit"
+              :aria-label="`${sec.title} ${t('kwami.axesLinked')}`"
+              @update:model-value="v => setAxis(sec.field, 'x', v)"
+            />
+          </template>
+          <template v-else>
+            <KwamiSlider
+              v-for="axis in AXES"
+              :key="axis"
+              :label="t('kwami.axis', { axis: axis.toUpperCase() })"
+              :model-value="blobConfig[sec.field][axis]"
+              :limit="L[sec.field]"
+              :unit="sec.unit"
+              :aria-label="`${sec.title} ${axis.toUpperCase()}`"
+              @update:model-value="v => setAxis(sec.field, axis, v)"
+            />
+          </template>
+        </div>
+      </KwamiSection>
+
+      <!-- ============ IDLE BREATHING ============ -->
+      <KwamiSection id="breathing" icon="i-lucide-wind" :title="t('kwami.breathing')" :description="t('kwami.breathingDesc')">
+        <template #actions>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="outline"
+            size="3xs"
+            square
+            class="kwami-tool"
+            :disabled="!randomizers"
+            :aria-label="t('kwami.randomizeSection', { section: t('kwami.breathing') })"
+            :title="t('kwami.randomizeSection', { section: t('kwami.breathing') })"
+            @click="randomizers && patchBlob({ breathing: randomizers.breathing() })"
+          />
+        </template>
+        <KwamiSlider :label="t('kwami.breathingIntensity')" :model-value="blobConfig.breathing" :limit="L.breathing" @update:model-value="v => setScalar('breathing', v)" />
+      </KwamiSection>
+
+      <!-- ============ CLICK ACTIONS ============ -->
+      <KwamiSection id="clicks" icon="i-lucide-mouse-pointer-click" :title="t('kwami.clickActions')" :description="t('kwami.clickActionsDesc')">
+        <div
+          v-for="row in clickRows"
+          :key="row.key"
+          class="flex flex-col gap-2 rounded-lg bg-elevated/60 p-2.5"
+        >
+          <label class="flex items-center gap-2">
+            <UIcon :name="row.icon" class="size-4 shrink-0 text-primary" />
+            <span class="flex-1 text-[11px] font-medium text-default">{{ row.label }}</span>
+            <USwitch
+              :model-value="blobConfig.interaction[row.key].enabled"
+              size="sm"
+              @update:model-value="(v: boolean) => interactionPatch(row.key, { enabled: v })"
+            />
+          </label>
+          <div v-if="blobConfig.interaction[row.key].enabled" class="flex items-center gap-1.5 border-t border-default/60 pt-2">
+            <USelect
+              :model-value="blobConfig.interaction[row.key].action"
+              :items="actionItems"
+              value-key="value"
               size="xs"
-              square
-              :aria-pressed="linked[group.vector]"
-              :aria-label="t('kwami.link')"
-              :title="t('kwami.link')"
-              @click="linked[group.vector] = !linked[group.vector]"
+              class="min-w-0 flex-1"
+              :aria-label="t('kwami.actionFor', { gesture: row.label })"
+              @update:model-value="(v: BlobAction) => interactionPatch(row.key, { action: v })"
             />
             <UButton
-              v-if="group.roll"
-              icon="i-lucide-dices"
-              color="neutral"
-              variant="ghost"
+              icon="i-lucide-play"
+              color="primary"
+              variant="soft"
               size="xs"
               square
-              :disabled="!randomizers"
-              :aria-label="t('kwami.randomizeSection', { section: group.title })"
-              :title="t('kwami.randomizeSection', { section: group.title })"
-              @click="group.roll()"
+              :disabled="!avatar || blobConfig.interaction[row.key].action === 'none'"
+              :aria-label="t('kwami.testAction')"
+              :title="t('kwami.testAction')"
+              @click="runAction(blobConfig.interaction[row.key].action)"
             />
           </div>
         </div>
-        <p v-if="group.description" class="-mt-1.5 text-[10px] text-dimmed">
-          {{ group.description }}
-        </p>
+      </KwamiSection>
 
-        <div v-for="knob in group.knobs" :key="knob.id" class="flex items-center gap-2">
-          <span class="w-16 shrink-0 truncate text-[11px] text-muted">{{ knob.label }}</span>
-          <USlider
-            :model-value="knob.get()"
-            :min="knob.limit.min"
-            :max="knob.limit.max"
-            :step="knob.limit.step"
-            size="xs"
-            class="min-w-0 flex-1"
-            :aria-label="group.vector ? `${group.title} ${knob.label}` : knob.label"
-            @update:model-value="(v: number | number[] | undefined) => onSlider(knob, v)"
-          />
-          <span class="w-11 shrink-0 text-right text-[11px] tabular-nums text-muted">
-            {{ formatKnob(knob) }}
-          </span>
+      <!-- ============ HOVER ============ -->
+      <KwamiSection id="hover" icon="i-lucide-mouse-pointer" :title="t('kwami.hover')" :description="t('kwami.hoverDesc')">
+        <div class="flex flex-col gap-2 rounded-lg bg-elevated/60 p-2.5">
+          <label class="flex items-center gap-2">
+            <UIcon name="i-lucide-mouse-pointer" class="size-4 shrink-0 text-primary" />
+            <span class="flex-1 text-[11px] font-medium text-default">{{ t('kwami.hoverEnable') }}</span>
+            <USwitch
+              :model-value="blobConfig.interaction.hover.enabled"
+              size="sm"
+              @update:model-value="(v: boolean) => interactionPatch('hover', { enabled: v })"
+            />
+          </label>
+          <div v-if="blobConfig.interaction.hover.enabled" class="flex flex-col gap-2 border-t border-default/60 pt-2">
+            <label class="flex items-center justify-between gap-2">
+              <span class="text-[11px] text-muted">{{ t('kwami.hoverHighlight') }}</span>
+              <USwitch
+                :model-value="blobConfig.interaction.hover.highlight"
+                size="sm"
+                @update:model-value="(v: boolean) => interactionPatch('hover', { highlight: v })"
+              />
+            </label>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] text-muted">{{ t('kwami.hoverCursor') }}</span>
+              <USelect
+                :model-value="blobConfig.interaction.hover.cursor"
+                :items="cursorItems"
+                value-key="value"
+                size="xs"
+                class="w-32"
+                :aria-label="t('kwami.hoverCursor')"
+                @update:model-value="(v: typeof BLOB_CURSORS[number]) => interactionPatch('hover', { cursor: v })"
+              />
+            </div>
+          </div>
         </div>
+      </KwamiSection>
 
-        <label v-if="group.key === 'surface'" class="flex items-center justify-between gap-2">
-          <span class="text-[11px] text-muted">{{ t('kwami.wireframe') }}</span>
-          <USwitch
-            :model-value="blobConfig.wireframe"
-            size="xs"
-            @update:model-value="(v: boolean) => patchBlob({ wireframe: v })"
+      <!-- ============ DRAG ============ -->
+      <KwamiSection id="drag" icon="i-lucide-hand-grab" :title="t('kwami.drag')" :description="t('kwami.dragDesc')">
+        <div class="flex flex-col gap-2 rounded-lg bg-elevated/60 p-2.5">
+          <label class="flex items-center gap-2">
+            <UIcon name="i-lucide-hand-grab" class="size-4 shrink-0 text-primary" />
+            <span class="flex-1 text-[11px] font-medium text-default">{{ t('kwami.dragEnable') }}</span>
+            <USwitch
+              :model-value="blobConfig.interaction.drag.enabled"
+              size="sm"
+              @update:model-value="(v: boolean) => interactionPatch('drag', { enabled: v })"
+            />
+          </label>
+          <div v-if="blobConfig.interaction.drag.enabled" class="border-t border-default/60 pt-2">
+            <KwamiSlider
+              :label="t('kwami.sensitivity')"
+              :model-value="blobConfig.interaction.drag.sensitivity"
+              :limit="INTERACTION_LIMITS.dragSensitivity"
+              @update:model-value="v => interactionPatch('drag', { sensitivity: v })"
+            />
+          </div>
+        </div>
+      </KwamiSection>
+
+      <!-- ============ TOUCH PHYSICS ============ -->
+      <KwamiSection id="touch" icon="i-lucide-pointer" :title="t('kwami.touch')" :description="t('kwami.touchDesc')">
+        <template #actions>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="outline"
+            size="3xs"
+            square
+            class="kwami-tool"
+            :disabled="!randomizers"
+            :aria-label="t('kwami.randomizeSection', { section: t('kwami.touch') })"
+            :title="t('kwami.randomizeSection', { section: t('kwami.touch') })"
+            @click="rollTouch()"
           />
-        </label>
-      </section>
+        </template>
+        <KwamiSlider
+          :label="t('kwami.touchStrength')"
+          :model-value="blobConfig.interaction.touch.strength"
+          :limit="INTERACTION_LIMITS.touchStrength"
+          @update:model-value="v => interactionPatch('touch', { strength: v })"
+        />
+        <KwamiSlider
+          :label="t('kwami.touchDuration')"
+          :model-value="blobConfig.interaction.touch.duration"
+          :limit="INTERACTION_LIMITS.touchDuration"
+          unit=" ms"
+          @update:model-value="v => interactionPatch('touch', { duration: v })"
+        />
+        <KwamiSlider
+          :label="t('kwami.touchPoints')"
+          :model-value="blobConfig.interaction.touch.maxPoints"
+          :limit="INTERACTION_LIMITS.touchPoints"
+          @update:model-value="v => interactionPatch('touch', { maxPoints: v })"
+        />
+      </KwamiSection>
+
+      <!-- ============ CURSOR FOLLOW ============ -->
+      <KwamiSection id="follow" icon="i-lucide-locate" :title="t('kwami.follow')" :description="t('kwami.followDesc')">
+        <template #actions>
+          <UButton
+            icon="i-lucide-dices"
+            color="neutral"
+            variant="outline"
+            size="3xs"
+            square
+            class="kwami-tool"
+            :aria-label="t('kwami.randomizeSection', { section: t('kwami.follow') })"
+            :title="t('kwami.randomizeSection', { section: t('kwami.follow') })"
+            @click="rollFollow()"
+          />
+        </template>
+        <div class="flex flex-col gap-2 rounded-lg bg-elevated/60 p-2.5">
+          <label class="flex items-center gap-2">
+            <UIcon name="i-lucide-locate" class="size-4 shrink-0 text-primary" />
+            <span class="flex-1 text-[11px] font-medium text-default">{{ t('kwami.followEnable') }}</span>
+            <USwitch
+              :model-value="blobConfig.interaction.cursorFollow.enabled"
+              size="sm"
+              @update:model-value="(v: boolean) => interactionPatch('cursorFollow', { enabled: v })"
+            />
+          </label>
+          <div v-if="blobConfig.interaction.cursorFollow.enabled" class="border-t border-default/60 pt-2">
+            <KwamiSlider
+              :label="t('kwami.sensitivity')"
+              :model-value="blobConfig.interaction.cursorFollow.sensitivity"
+              :limit="INTERACTION_LIMITS.followSensitivity"
+              @update:model-value="v => interactionPatch('cursorFollow', { sensitivity: v })"
+            />
+          </div>
+        </div>
+      </KwamiSection>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* kwami-app's dice: a little twist on hover, so a re-roll feels like a throw. */
+.kwami-tool {
+  transition: transform 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.kwami-tool:not(:disabled):hover {
+  transform: rotate(15deg) scale(1.1);
+  color: var(--ui-primary);
+  border-color: color-mix(in oklab, var(--ui-primary) 60%, transparent);
+}
+</style>
