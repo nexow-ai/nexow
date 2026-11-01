@@ -352,7 +352,10 @@
         "title": "How this payment splits",
         "seller": "{name} — seller",
         "royalty": "{name} — {percent}% royalty",
-        "oneTransaction": "All of it moves in one transaction. You pay the listed price; nothing is added on top."
+        "oneTransaction": "All of it moves in one transaction. You pay the listed price; nothing is added on top.",
+        "oneTransactionDao": "All of it moves in one transaction. The seller receives the full listed price; the DAO fee is added on top and goes to the community treasury.",
+        "dao": "Nexow DAO treasury — {percent}% fee voted by the community",
+        "total": "You pay"
       }
     },
     "item": {

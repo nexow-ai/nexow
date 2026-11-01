@@ -352,7 +352,10 @@
         "title": "Cómo se reparte este pago",
         "seller": "{name} — vendedor",
         "royalty": "{name} — {percent}% de regalía",
-        "oneTransaction": "Todo se mueve en una sola transacción. Pagas el precio indicado; no se añade nada encima."
+        "oneTransaction": "Todo se mueve en una sola transacción. Pagas el precio indicado; no se añade nada encima.",
+        "oneTransactionDao": "Todo se mueve en una sola transacción. El vendedor recibe el precio completo; la comisión del DAO se suma aparte y va a la tesorería de la comunidad.",
+        "dao": "Tesorería del DAO de Nexow — comisión del {percent}% votada por la comunidad",
+        "total": "Pagas"
       }
     },
     "item": {
