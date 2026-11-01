@@ -78,11 +78,26 @@ export type DaoRevenueSharePayload =
 
 export type DaoPayload = DaoRoadmapPayload | DaoGrantPayload | DaoBountyPayload | DaoRevenueSharePayload
 
+/** INTERNAL kind: built by the server when the council pays out a bounty, never
+ *  composed by a member (validateDaoProposal rejects it). Voted on by the council
+ *  alone, on the Bounty governance. */
+export interface DaoBountyPayoutPayload {
+  kind: 'bounty_payout'
+  bountyId: string
+  claimantUserId: string | null
+  claimantWallet: string
+  usdcCents: number
+  credits: number
+}
+
+export type DaoAnyPayload = DaoPayload | DaoBountyPayoutPayload
+export type DaoAnyKind = DaoProposalKind | 'bounty_payout'
+
 export interface DaoProposalContent {
-  kind: DaoProposalKind
+  kind: DaoAnyKind
   title: string
   body: string
-  payload: DaoPayload
+  payload: DaoAnyPayload
 }
 
 export type DaoPayloadError =
@@ -215,15 +230,26 @@ export function validateDaoProposal(input: unknown, now = Date.now()): DaoValida
   return { ok: true, content: { kind: kind as DaoProposalKind, title, body, payload } }
 }
 
-/** USDC this proposal moves out of the treasury ON CHAIN (cents). */
-export function proposalUsdcCents(payload: DaoPayload): number {
-  if (payload.kind === 'grant' || payload.kind === 'bounty') return payload.usdcCents
+/** Read a stored payload back (from the database's jsonb) — no validation beyond the
+ *  shape; the hash comparison is what proves it is the committed one. */
+export function asPayload(value: unknown): DaoAnyPayload | null {
+  if (!value || typeof value !== 'object') return null
+  const kind = (value as { kind?: unknown }).kind
+  if (kind === 'roadmap' || kind === 'grant' || kind === 'bounty' || kind === 'revenue_share' || kind === 'bounty_payout') {
+    return value as DaoAnyPayload
+  }
+  return null
+}
+
+/** USDC this proposal moves ON CHAIN (cents). */
+export function proposalUsdcCents(payload: DaoAnyPayload): number {
+  if (payload.kind === 'grant' || payload.kind === 'bounty' || payload.kind === 'bounty_payout') return payload.usdcCents
   return 0
 }
 
 /** Credits this proposal pays out of the DAO pool (off chain, as an effect). */
-export function proposalCredits(payload: DaoPayload): number {
-  if (payload.kind === 'grant' || payload.kind === 'bounty') return payload.credits
+export function proposalCredits(payload: DaoAnyPayload): number {
+  if (payload.kind === 'grant' || payload.kind === 'bounty' || payload.kind === 'bounty_payout') return payload.credits
   if (payload.kind === 'revenue_share' && payload.mode === 'reward_round') {
     return payload.recipients.reduce((sum, r) => sum + r.credits, 0)
   }
@@ -232,7 +258,7 @@ export function proposalCredits(payload: DaoPayload): number {
 
 /** Does this proposal carry on-chain instructions (and so end in Completed, not
  *  Succeeded)? */
-export function hasOnChainTransactions(payload: DaoPayload): boolean {
+export function hasOnChainTransactions(payload: DaoAnyPayload): boolean {
   return proposalUsdcCents(payload) > 0
 }
 

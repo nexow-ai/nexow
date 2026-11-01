@@ -456,11 +456,12 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
           post_id: string | null
           comment_id: string | null
           request_id: string | null
           collab_session_id: string | null
+          dao_proposal_id: string | null
           read: boolean
           created_at: string
         }
@@ -468,11 +469,12 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
           collab_session_id?: string | null
+          dao_proposal_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -480,11 +482,12 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
           collab_session_id?: string | null
+          dao_proposal_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -3599,6 +3602,302 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Nexow DAO members (0179): a Nexow account proven to own a Solana wallet. Server-written. */
+      dao_members: {
+        Row: {
+          id: string
+          user_id: string | null
+          wallet: string
+          link_version: number
+          link_signature: string
+          linked_at: string
+          unlinked_at: string | null
+          is_council: boolean
+          reputation_points: number
+          level: string
+          target_weight: number
+          minted_weight: number
+          weight_eligible_at: string | null
+          token_owner_record: string | null
+          last_synced_at: string | null
+          sync_error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string | null
+          wallet: string
+          link_version?: number
+          link_signature: string
+          linked_at?: string
+          unlinked_at?: string | null
+          is_council?: boolean
+          reputation_points?: number
+          level?: string
+          target_weight?: number
+          minted_weight?: number
+          weight_eligible_at?: string | null
+          token_owner_record?: string | null
+          last_synced_at?: string | null
+          sync_error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string | null
+          link_version?: number
+          link_signature?: string
+          linked_at?: string
+          unlinked_at?: string | null
+          is_council?: boolean
+          reputation_points?: number
+          level?: string
+          target_weight?: number
+          minted_weight?: number
+          weight_eligible_at?: string | null
+          token_owner_record?: string | null
+          last_synced_at?: string | null
+          sync_error?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Nexow DAO proposals (0179): index of on-chain Realms proposals + committed content. */
+      dao_proposals: {
+        Row: {
+          id: string
+          kind: 'roadmap' | 'bounty' | 'grant' | 'revenue_share' | 'bounty_payout'
+          governance: 'treasury' | 'bounty'
+          author_id: string | null
+          author_wallet: string
+          title: string
+          body: string
+          payload: Json
+          payload_hash: string
+          description_link: string
+          proposal_seed: string
+          onchain_pubkey: string
+          token_owner_record: string
+          state: 'draft' | 'submitting' | 'voting' | 'cooloff' | 'succeeded' | 'defeated' | 'vetoed' | 'executing' | 'completed' | 'cancelled' | 'tampered' | 'failed'
+          tampered_reason: string | null
+          yes_weight: number
+          no_weight: number
+          veto_weight: number
+          voter_count: number
+          voting_at: string | null
+          voting_ends_at: string | null
+          cooloff_ends_at: string | null
+          tx_signatures: Json
+          post_id: string | null
+          last_synced_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          kind: 'roadmap' | 'bounty' | 'grant' | 'revenue_share' | 'bounty_payout'
+          governance?: 'treasury' | 'bounty'
+          author_id?: string | null
+          author_wallet: string
+          title: string
+          body?: string
+          payload: Json
+          payload_hash: string
+          description_link: string
+          proposal_seed: string
+          onchain_pubkey: string
+          token_owner_record: string
+          state?: 'draft' | 'submitting' | 'voting' | 'cooloff' | 'succeeded' | 'defeated' | 'vetoed' | 'executing' | 'completed' | 'cancelled' | 'tampered' | 'failed'
+          tampered_reason?: string | null
+          yes_weight?: number
+          no_weight?: number
+          veto_weight?: number
+          voter_count?: number
+          voting_at?: string | null
+          voting_ends_at?: string | null
+          cooloff_ends_at?: string | null
+          tx_signatures?: Json
+          post_id?: string | null
+          last_synced_at?: string | null
+        }
+        Update: {
+          state?: 'draft' | 'submitting' | 'voting' | 'cooloff' | 'succeeded' | 'defeated' | 'vetoed' | 'executing' | 'completed' | 'cancelled' | 'tampered' | 'failed'
+          tampered_reason?: string | null
+          yes_weight?: number
+          no_weight?: number
+          veto_weight?: number
+          voter_count?: number
+          voting_at?: string | null
+          voting_ends_at?: string | null
+          cooloff_ends_at?: string | null
+          tx_signatures?: Json
+          post_id?: string | null
+          last_synced_at?: string | null
+        }
+        Relationships: []
+      }
+      /** Votes cast through Nexow (0179) — a mirror of on-chain VoteRecords. */
+      dao_votes: {
+        Row: {
+          id: string
+          proposal_id: string
+          voter_id: string | null
+          wallet: string
+          choice: 'approve' | 'deny' | 'veto'
+          weight: number
+          message_sha256: string | null
+          built_at: string
+          status: 'built' | 'sent' | 'confirmed' | 'failed'
+          tx_signature: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          proposal_id: string
+          voter_id?: string | null
+          wallet: string
+          choice: 'approve' | 'deny' | 'veto'
+          weight?: number
+          message_sha256?: string | null
+          built_at?: string
+          status?: 'built' | 'sent' | 'confirmed' | 'failed'
+          tx_signature?: string | null
+        }
+        Update: {
+          choice?: 'approve' | 'deny' | 'veto'
+          weight?: number
+          message_sha256?: string | null
+          built_at?: string
+          status?: 'built' | 'sent' | 'confirmed' | 'failed'
+          tx_signature?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Off-chain effects of passed proposals, each applied once (0179). */
+      dao_effects: {
+        Row: {
+          id: string
+          proposal_id: string
+          effect_key: string
+          kind: 'credits' | 'param' | 'bounty_open' | 'bounty_paid'
+          status: 'pending' | 'applied' | 'failed'
+          detail: Json
+          error: string | null
+          applied_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          proposal_id: string
+          effect_key: string
+          kind: 'credits' | 'param' | 'bounty_open' | 'bounty_paid'
+          status?: 'pending' | 'applied' | 'failed'
+          detail?: Json
+          error?: string | null
+          applied_at?: string | null
+        }
+        Update: {
+          status?: 'pending' | 'applied' | 'failed'
+          detail?: Json
+          error?: string | null
+          applied_at?: string | null
+        }
+        Relationships: []
+      }
+      /** Governance-set parameters (0179); dao_fee_bps capped at 500 in SQL. */
+      dao_params: {
+        Row: { key: 'dao_fee_bps' | 'treasury_owner'; value: Json; set_by_proposal: string | null; updated_at: string }
+        Insert: { key: 'dao_fee_bps' | 'treasury_owner'; value: Json; set_by_proposal?: string | null; updated_at?: string }
+        Update: { value?: Json; set_by_proposal?: string | null; updated_at?: string }
+        Relationships: []
+      }
+      dao_leases: {
+        Row: { name: string; holder: string; expires_at: string }
+        Insert: { name: string; holder: string; expires_at: string }
+        Update: { holder?: string; expires_at?: string }
+        Relationships: []
+      }
+      /** The DAO credits pool (0180): one row. */
+      dao_credit_pool: {
+        Row: { id: number; balance: number; reserved: number; updated_at: string }
+        Insert: { id?: number; balance?: number; reserved?: number; updated_at?: string }
+        Update: { balance?: number; reserved?: number; updated_at?: string }
+        Relationships: []
+      }
+      dao_credit_pool_ledger: {
+        Row: {
+          id: string
+          kind: 'contribution' | 'payout' | 'reserve' | 'release'
+          user_id: string | null
+          proposal_id: string | null
+          amount: number
+          balance_after: number
+          reserved_after: number
+          idempotency_key: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          kind: 'contribution' | 'payout' | 'reserve' | 'release'
+          user_id?: string | null
+          proposal_id?: string | null
+          amount: number
+          balance_after: number
+          reserved_after: number
+          idempotency_key: string
+          created_at?: string
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
+      /** Funded DAO bounties (0181). */
+      dao_bounties: {
+        Row: {
+          id: string
+          proposal_id: string
+          status: 'funding' | 'open' | 'claimed' | 'submitted' | 'paying' | 'paid' | 'cancelled'
+          usdc_cents: number
+          credits: number
+          deadline: string
+          claimant_id: string | null
+          claimant_wallet: string | null
+          claimed_at: string | null
+          submission_url: string | null
+          submission_asset_id: string | null
+          submission_note: string | null
+          submitted_at: string | null
+          payout_proposal_id: string | null
+          payout_tx: string | null
+          paid_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          proposal_id: string
+          status?: 'funding' | 'open' | 'claimed' | 'submitted' | 'paying' | 'paid' | 'cancelled'
+          usdc_cents?: number
+          credits?: number
+          deadline: string
+        }
+        Update: {
+          status?: 'funding' | 'open' | 'claimed' | 'submitted' | 'paying' | 'paid' | 'cancelled'
+          claimant_id?: string | null
+          claimant_wallet?: string | null
+          claimed_at?: string | null
+          submission_url?: string | null
+          submission_asset_id?: string | null
+          submission_note?: string | null
+          submitted_at?: string | null
+          payout_proposal_id?: string | null
+          payout_tx?: string | null
+          paid_at?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -4633,6 +4932,30 @@ export interface Database {
           p_ai_tokens: number
         }
         Returns: undefined
+      }
+      dao_set_param: {
+        Args: { p_key: string; p_value: Json; p_proposal: string | null }
+        Returns: undefined
+      }
+      dao_take_lease: {
+        Args: { p_name: string; p_holder: string; p_seconds: number }
+        Returns: boolean
+      }
+      dao_contribute_credits: {
+        Args: { p_user_id: string; p_amount: number; p_key: string }
+        Returns: number
+      }
+      dao_pool_reserve: {
+        Args: { p_proposal: string | null; p_amount: number; p_key: string }
+        Returns: boolean
+      }
+      dao_pool_release: {
+        Args: { p_proposal: string | null; p_amount: number; p_key: string }
+        Returns: boolean
+      }
+      dao_pool_payout: {
+        Args: { p_proposal: string | null; p_user_id: string; p_amount: number; p_key: string; p_from_reserved?: boolean }
+        Returns: string | null
       }
     }
     Enums: {
