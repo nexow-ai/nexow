@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// The "Add a phone" flow inside the empty-widget hero: pick a country, read and
-// accept the terms, create. Two steps, inline, in the box the phone will live in.
+// The "Add a phone" flow inside the empty-widget hero, inline in the box the phone
+// will live in: choose what to make — a phone WITH a real number, or just the
+// cloud Android device — then (numbers only) a country, then read and accept the
+// terms and create. The device-only path skips the country and the monthly rent.
 //
 // What it decides is only what to OFFER. The server re-checks the plan, the caps
 // and the balance on POST /api/phones, so a stale tier here costs nothing but a
@@ -11,9 +13,19 @@ import { PhoneApiError, usePhones, type PhoneCountry } from '~/composables/phone
 
 const props = defineProps<{ widgetId: string; disabled?: boolean }>()
 
+interface PhoneCreated {
+  id: string
+  /** False for the Android device alone: no country, no number. */
+  withNumber: boolean
+  countryCode: string | null
+  countryName: string | null
+}
+
+type PhoneKind = 'number' | 'device'
+
 const emit = defineEmits<{
   /** The phone exists; the hero writes the starter code and reshapes the box. */
-  created: [{ id: string; countryCode: string; countryName: string }]
+  created: [PhoneCreated]
   cancel: []
 }>()
 
@@ -23,8 +35,10 @@ const access = usePhoneAccess()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 
-const step = ref<'country' | 'terms'>('country')
+const step = ref<'kind' | 'country' | 'terms'>('kind')
+const kind = ref<PhoneKind>('number')
 const countries = ref<PhoneCountry[]>([])
+const numbersAvailable = ref(false)
 const termsVersion = ref('')
 const minuteCredits = ref(0)
 const loadingCountries = ref(false)
@@ -74,15 +88,32 @@ const options = computed(() =>
 
 const selectedCountry = computed(() => countries.value.find((c) => c.cc === selected.value) ?? null)
 
+/** Numbers can be offered: the deployment sells them and some country is open. */
+const numberOffered = computed(() => numbersAvailable.value && countries.value.some((c) => c.available))
+
+/** "from $1.15/month" — the cheapest open country, for the kind card. */
+const cheapestMonthly = computed(() => {
+  const open = countries.value.filter((c) => c.available && c.monthlyCents > 0)
+  if (!open.length) return ''
+  return priceOf(Math.min(...open.map((c) => c.monthlyCents)))
+})
+
+const kindReady = computed(() =>
+  !loadingCountries.value && !!termsVersion.value && (kind.value === 'device' || numberOffered.value)
+)
+
 async function loadCountries(force = false): Promise<void> {
   loadingCountries.value = true
   countriesError.value = false
   try {
     const res = await phones.countries(force)
     countries.value = res.countries
+    numbersAvailable.value = res.numbersAvailable
     termsVersion.value = res.termsVersion
     minuteCredits.value = res.minuteCredits
     if (!selected.value) selected.value = res.countries.find((c) => c.available)?.cc ?? ''
+    // Nothing to buy a number with: preselect the device rather than a dead card.
+    if (!numberOffered.value) kind.value = 'device'
   } catch (err) {
     countriesError.value = true
     if (err instanceof PhoneApiError && err.code === 'not_configured') error.value = t('phones.create.errors.notConfigured')
@@ -91,9 +122,20 @@ async function loadCountries(force = false): Promise<void> {
   }
 }
 
+function chooseKind(): void {
+  if (!kindReady.value) return
+  error.value = ''
+  step.value = kind.value === 'number' ? 'country' : 'terms'
+}
+
 function next(): void {
   if (!selectedCountry.value?.available) return
   step.value = 'terms'
+}
+
+function backFromTerms(): void {
+  error.value = ''
+  step.value = kind.value === 'number' ? 'country' : 'kind'
 }
 
 function errorFor(err: unknown): string {
@@ -106,7 +148,9 @@ function errorFor(err: unknown): string {
       case 'phone_limit':
         return t('phones.create.errors.capReached')
       case 'insufficient_credits':
-        return t('phones.create.errors.insufficientCredits')
+        return kind.value === 'device' ? t('phones.create.errors.insufficientCreditsDevice') : t('phones.create.errors.insufficientCredits')
+      case 'numbers_not_configured':
+        return t('phones.create.errors.numbersNotConfigured')
       default:
         return t('phones.create.errors.generic')
     }
@@ -115,7 +159,9 @@ function errorFor(err: unknown): string {
 }
 
 async function submit(): Promise<void> {
-  if (submitting.value || !accepted.value || !selectedCountry.value) return
+  if (submitting.value || !accepted.value) return
+  const withNumber = kind.value === 'number'
+  if (withNumber && !selectedCountry.value) return
   if (!auth.isAuthenticated.value) {
     openAuth('email')
     return
@@ -123,8 +169,11 @@ async function submit(): Promise<void> {
   submitting.value = true
   error.value = ''
   try {
-    const row = await phones.create({ countryCode: selectedCountry.value.cc, termsVersion: termsVersion.value })
-    emit('created', { id: row.id, countryCode: row.country_code, countryName: countryName(row.country_code) })
+    const row = withNumber && selectedCountry.value
+      ? await phones.create({ withNumber: true, countryCode: selectedCountry.value.cc, termsVersion: termsVersion.value })
+      : await phones.create({ withNumber: false, termsVersion: termsVersion.value })
+    const cc = row.country_code ?? null
+    emit('created', { id: row.id, withNumber: !!cc, countryCode: cc, countryName: cc ? countryName(cc) : null })
   } catch (err) {
     error.value = errorFor(err)
   } finally {
@@ -157,11 +206,69 @@ onMounted(() => {
       <button type="button" class="phone-create-btn" @click="emit('cancel')">{{ t('phones.create.cancel') }}</button>
     </div>
 
-    <!-- Step 1: country. -->
-    <template v-else-if="step === 'country'">
+    <!-- Step 1: what to make — a phone with a number, or the device alone. -->
+    <template v-else-if="step === 'kind'">
       <div class="flex flex-col items-center gap-0.5">
         <UIcon name="i-lucide-smartphone" class="size-5 text-dimmed" />
         <h4 class="text-xs font-semibold text-highlighted">{{ t('phones.create.title') }}</h4>
+        <p class="text-[11px] leading-relaxed text-muted">{{ t('phones.create.kindSubtitle') }}</p>
+      </div>
+      <div class="flex w-full flex-col gap-1.5" role="radiogroup" :aria-label="t('phones.create.title')">
+        <button
+          type="button"
+          role="radio"
+          class="phone-create-kind"
+          :class="{ 'phone-create-kind--on': kind === 'number' }"
+          :aria-checked="kind === 'number'"
+          :disabled="!numberOffered || submitting || disabled"
+          data-phone-kind="number"
+          @click="kind = 'number'"
+        >
+          <UIcon name="i-lucide-smartphone" class="size-4 shrink-0 text-highlighted" />
+          <span class="flex min-w-0 flex-col">
+            <span class="text-xs font-semibold text-highlighted">{{ t('phones.create.kind.number.title') }}</span>
+            <span class="text-[10px] leading-snug text-muted">
+              {{ loadingCountries
+                ? t('phones.create.countriesLoading')
+                : numberOffered
+                  ? (cheapestMonthly ? t('phones.create.kind.number.bodyFrom', { price: cheapestMonthly }) : t('phones.create.kind.number.body'))
+                  : t('phones.create.kind.number.unavailable') }}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          class="phone-create-kind"
+          :class="{ 'phone-create-kind--on': kind === 'device' }"
+          :aria-checked="kind === 'device'"
+          :disabled="submitting || disabled"
+          data-phone-kind="device"
+          @click="kind = 'device'"
+        >
+          <UIcon name="i-simple-icons-android" class="size-4 shrink-0 text-highlighted" />
+          <span class="flex min-w-0 flex-col">
+            <span class="text-xs font-semibold text-highlighted">{{ t('phones.create.kind.device.title') }}</span>
+            <span class="text-[10px] leading-snug text-muted">{{ t('phones.create.kind.device.body') }}</span>
+          </span>
+        </button>
+      </div>
+      <p v-if="minuteCredits" class="text-[10px] text-muted">{{ t('phones.create.perMinute', { credits: minuteCredits.toLocaleString() }) }}</p>
+      <p v-if="countriesError" class="text-[11px] text-error">
+        {{ error || t('phones.create.countriesError') }}
+        <button type="button" class="ml-1 underline" @click="loadCountries(true)">{{ t('phones.create.retry') }}</button>
+      </p>
+      <div class="flex items-center gap-1.5">
+        <button type="button" class="phone-create-btn" :disabled="submitting" @click="emit('cancel')">{{ t('phones.create.cancel') }}</button>
+        <button type="button" class="phone-create-btn phone-create-btn--primary" :disabled="!kindReady || disabled" @click="chooseKind">{{ t('phones.create.next') }}</button>
+      </div>
+    </template>
+
+    <!-- Step 2 (numbers only): the country. -->
+    <template v-else-if="step === 'country'">
+      <div class="flex flex-col items-center gap-0.5">
+        <UIcon name="i-lucide-smartphone" class="size-5 text-dimmed" />
+        <h4 class="text-xs font-semibold text-highlighted">{{ t('phones.create.countryTitle') }}</h4>
         <p class="text-[11px] leading-relaxed text-muted">{{ t('phones.create.subtitle') }}</p>
       </div>
       <label class="flex w-full flex-col gap-1 text-left">
@@ -177,17 +284,13 @@ onMounted(() => {
         </select>
       </label>
       <p v-if="minuteCredits" class="text-[10px] text-muted">{{ t('phones.create.perMinute', { credits: minuteCredits.toLocaleString() }) }}</p>
-      <p v-if="countriesError" class="text-[11px] text-error">
-        {{ error || t('phones.create.countriesError') }}
-        <button type="button" class="ml-1 underline" @click="loadCountries(true)">{{ t('phones.create.retry') }}</button>
-      </p>
       <div class="flex items-center gap-1.5">
-        <button type="button" class="phone-create-btn" :disabled="submitting" @click="emit('cancel')">{{ t('phones.create.cancel') }}</button>
+        <button type="button" class="phone-create-btn" :disabled="submitting" @click="step = 'kind'">{{ t('phones.create.back') }}</button>
         <button type="button" class="phone-create-btn phone-create-btn--primary" :disabled="!selectedCountry?.available || disabled" @click="next">{{ t('phones.create.next') }}</button>
       </div>
     </template>
 
-    <!-- Step 2: terms. -->
+    <!-- Last step: terms. -->
     <template v-else>
       <h4 class="text-xs font-semibold text-highlighted">{{ t('phones.terms.title') }}</h4>
       <div class="phone-create-terms max-h-32 w-full overflow-y-auto overscroll-contain rounded-lg border border-default bg-elevated/30 px-2.5 py-2 text-left">
@@ -199,14 +302,14 @@ onMounted(() => {
       </label>
       <p v-if="error" class="text-[11px] text-error">{{ error }}</p>
       <div class="flex items-center gap-1.5">
-        <button type="button" class="phone-create-btn" :disabled="submitting" @click="step = 'country'">{{ t('phones.create.back') }}</button>
+        <button type="button" class="phone-create-btn" :disabled="submitting" @click="backFromTerms">{{ t('phones.create.back') }}</button>
         <button
           type="button"
           class="phone-create-btn phone-create-btn--primary"
           :disabled="!accepted || submitting || disabled"
           @click="submit"
         >
-          {{ submitting ? t('phones.create.creating') : t('phones.create.confirm') }}
+          {{ submitting ? t('phones.create.creating') : kind === 'device' ? t('phones.create.confirmDevice') : t('phones.create.confirm') }}
         </button>
       </div>
       <button
@@ -241,6 +344,33 @@ onMounted(() => {
 .phone-create-btn--primary {
   background: var(--ui-primary);
   color: var(--ui-bg);
+}
+.phone-create-kind {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in oklab, var(--ui-bg-elevated) 30%, transparent);
+  padding: 0.5rem 0.625rem;
+  text-align: left;
+  transition: border-color 120ms, background-color 120ms;
+}
+.phone-create-kind:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ui-bg-elevated) 60%, transparent);
+}
+.phone-create-kind:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ui-primary) 60%, transparent);
+}
+.phone-create-kind--on {
+  border-color: var(--ui-primary);
+  background: color-mix(in oklab, var(--ui-primary) 10%, transparent);
+}
+.phone-create-kind:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .phone-create-btn--primary:hover:not(:disabled) {
   background: var(--ui-primary);

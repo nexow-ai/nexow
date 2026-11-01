@@ -16,7 +16,9 @@
 //   * idle, the session cap and an explicit power-off all SAVE (never stop-disposable),
 //     and the final tick settles the remainder when the device is OFFLINE;
 //   * teardown runs in order, tolerates "already gone", and deletes the row last;
-//   * a write that finds the lease gone throws rather than clobbering the new holder.
+//   * a write that finds the lease gone throws rather than clobbering the new holder;
+//   * a phone WITHOUT a number (no country — the Android device alone) never charges
+//     rent, never calls the number provider, and is never suspended.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { advancePhone, PhoneLeaseLost, type PhoneDeps } from '~~/server/utils/phones/advance'
@@ -127,7 +129,7 @@ let existingNumber: { sid: string; phoneNumber: string } | null
 let buyError: Error | null
 let startError: Error | null
 
-function makeDeps(): PhoneDeps {
+function makeDeps(): PhoneDeps & { twilio: TwilioClient } {
   const twilio: TwilioClient = {
     listCountries: vi.fn(async () => []),
     searchNumbers: vi.fn(async () => {
@@ -221,7 +223,7 @@ function phoneRow(overrides: Partial<PhoneRow> = {}): PhoneRow {
   return row
 }
 
-const step = (row: PhoneRow, deps = makeDeps()) => advancePhone(db, row, LEASE, deps, 'test')
+const step = (row: PhoneRow, deps: PhoneDeps = makeDeps()) => advancePhone(db, row, LEASE, deps, 'test')
 const stored = () => tables.phones[0] as PhoneRow | undefined
 
 beforeEach(() => {
@@ -564,6 +566,100 @@ describe('deleting', () => {
     expect(next?.status).toBe('deleting')
     expect(next?.twilio_number_sid).toBe('PN1')
     expect(next?.attempts).toBe(1)
+  })
+})
+
+// ---- the Android device alone (no number) --------------------------------------------------------
+
+describe('device only', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const deviceRow = (extra: Partial<PhoneRow> = {}) =>
+    phoneRow({ country_code: null, number_type: null, phase: 'image', ...extra })
+  /** Deps for a deployment with no number provider at all. */
+  const noNumbers = () => ({ ...makeDeps(), twilio: null })
+
+  it('provisions straight from the device image: no rent, no number provider', async () => {
+    const { row: next } = await step(deviceRow(), noNumbers())
+    expect(charges).toEqual([])
+    expect(twilioCalls).toEqual([])
+    expect(genyCalls).toEqual(['dup:nexow-phone-p1'])
+    expect(next?.phase).toBe('image_wait')
+    expect(next?.rent_paid_until).toBeNull()
+  })
+
+  it('lands on ready with nothing due for a day, rather than on a rent date', async () => {
+    const { row: next } = await step(deviceRow({ phase: 'image_wait', geny_image_uuid: 'img1' }), noNumbers())
+    expect(next?.status).toBe('ready')
+    expect(next?.geny_recipe_uuid).toBe('rec1')
+    expect(next?.next_run_at).toBe(iso(now + DAY))
+  })
+
+  it('charges no rent while off', async () => {
+    const { row: next } = await step(deviceRow({ status: 'ready', phase: null, geny_image_uuid: 'img1', geny_recipe_uuid: 'rec1' }), noNumbers())
+    expect(charges).toEqual([])
+    expect(next?.status).toBe('ready')
+    expect(next?.next_run_at).toBe(iso(now + DAY))
+  })
+
+  it('meters device minutes while online, and only those', async () => {
+    instances.inst1 = { uuid: 'inst1', name: 'phone-p1', state: 'ONLINE', webrtcUrl: 'wss://x', adbUrl: null, recipeUuid: 'rec1' }
+    const { row: next } = await step(deviceRow({
+      status: 'online',
+      power: 'on',
+      phase: null,
+      geny_image_uuid: 'img1',
+      geny_recipe_uuid: 'rec1',
+      geny_instance_uuid: 'inst1',
+      instance_state: 'ONLINE',
+      online_since: minutesAgo(30),
+      last_seen_at: iso(now),
+      billed_until: minutesAgo(3)
+    }), noNumbers())
+    expect(charges).toEqual([expect.objectContaining({ key: `phone:p1:on:${minutesAgo(3)}`, credits: deviceMinutesCredits(3, 6), model: 'genymotion-android' })])
+    expect(charges[0]?.label).toBe('Phone Android device · 3 min')
+    expect(next?.status).toBe('online')
+  })
+
+  it('comes back to ready, never suspended, once a session ends', async () => {
+    const { row: next } = await step(deviceRow({
+      status: 'stopping',
+      power: 'off',
+      phase: null,
+      geny_image_uuid: 'img1',
+      geny_recipe_uuid: 'rec1',
+      geny_instance_uuid: 'inst1',
+      instance_state: 'SAVING',
+      online_since: minutesAgo(10),
+      billed_until: iso(now - 90_000)
+    }), noNumbers())
+    expect(next?.status).toBe('ready')
+    expect(next?.pause_reason).toBeNull()
+    expect(next?.next_run_at).toBe(iso(now + DAY))
+  })
+
+  it('lifts a suspension, since it owes no rent', async () => {
+    const { row: next } = await step(deviceRow({ status: 'suspended', pause_reason: 'rent', phase: null, rent_grace_until: iso(now + DAY) }), noNumbers())
+    expect(next?.status).toBe('ready')
+    expect(next?.pause_reason).toBeNull()
+    expect(charges).toEqual([])
+  })
+
+  it('tears down without touching the number provider', async () => {
+    let row: PhoneRow | null = deviceRow({ status: 'deleting', phase: null, geny_image_uuid: 'img1', geny_recipe_uuid: 'rec1' })
+    row = (await step(row, noNumbers())).row
+    row = (await step(row!, noNumbers())).row
+    expect(row).toBeNull()
+    expect(genyCalls).toEqual(['delRecipe:rec1'])
+    expect(twilioCalls).toEqual([])
+  })
+
+  it('a phone WITH a number on a deployment that lost the number provider retries, buying nothing', async () => {
+    const { row: next } = await step(phoneRow({ rent_paid_until: iso(now + DAY), phase: 'number' }), noNumbers())
+    expect(next?.status).toBe('provisioning')
+    expect(next?.error).toBe('numbers_not_configured')
+    expect(next?.attempts).toBe(1)
+    expect(refunds).toEqual([])
+    expect(genyCalls).toEqual([])
   })
 })
 

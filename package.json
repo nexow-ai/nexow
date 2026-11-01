@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.55.0",
+  "version": "0.55.1-dev.2",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -13,6 +13,7 @@
     "@nuxt/ui": "^4.8.2",
     "@nuxtjs/i18n": "^10.4.0",
     "@nuxtjs/supabase": "^2.0.9",
+    "@realms-today/spl-governance": "0.3.33",
     "@solana/spl-token": "^0.4.9",
     "@solana/web3.js": "^1.98.0",
     "ccxt": "^4.5.69",

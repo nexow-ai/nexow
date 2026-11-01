@@ -87,7 +87,8 @@ describe('renderBlobPixels', () => {
       }
       return sum
     }
-    const dull = { ...DEFAULT_BLOB_CONFIG, colors: { x: '#404040', y: '#404040', z: '#404040' }, shininess: 0 }
+    // Glow off explicitly: the default look carries a little rim glow of its own.
+    const dull = { ...DEFAULT_BLOB_CONFIG, colors: { x: '#404040', y: '#404040', z: '#404040' }, shininess: 0, lightIntensity: 0 }
     expect(brightness(paint({ ...dull, lightIntensity: 3 }))).toBeGreaterThan(brightness(paint(dull)) * 1.3)
   })
 

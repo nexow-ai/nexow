@@ -91,13 +91,9 @@ function panelFlags() {
     useConnectionsPanel().connectionsOpen,
     useWidgetLibrary().libraryOpen,
     useCopilotPanel().copilotOpen,
-    useKwamiPanel().kwamiOpen,
     useAccount().accountOpen,
-    useReputationPanel().reputationOpen,
     communityOpen,
     useMarketplacePanel().marketplaceOpen,
-    useStorePanel().storeOpen,
-    useThemesPanel().themesOpen,
     useMonitorPanel().monitorOpen,
     useSettings().settingsOpen
   ]

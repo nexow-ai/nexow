@@ -592,26 +592,40 @@ const canvasOverflowClass = computed(() => {
   return 'overflow-hidden'
 })
 
+// How far content must reach past the viewport before it counts as overflow.
+// Anything closer is rounding (fractions × size carry float noise, zoom divides
+// the viewport into a non-integer length) — see scrollContentStyle.
+const SCROLL_SLACK_PX = 1
+
 const scrollContentStyle = computed(() => {
   if (reflow.value) return { width: '100%', minWidth: '100%', minHeight: '100%' }
   const cs = contentSize.value
   const z = zoom.value
   const vw = size.value.w
   const vh = size.value.h
-  // A percentage of this layer resolves against the shrink-wrapped boxes once
-  // the canvas is overflow:auto, so `100%` becomes "as far as the widgets
-  // reach" — the dots stop there and the empty screen is not the canvas (no
-  // pattern, and a right-click never hits this layer's menu). A length taken
-  // from the measured scrollport is definite: at least the screen, and further
-  // on a scroll axis when something sits past the fold. `min-*` stays a
-  // percentage so a scrollport that grows before the next measure still covers
-  // when that percentage does resolve. Divided by zoom so scale() still reaches
-  // every edge.
+  // This layer must never be bigger than the scrollport unless something really
+  // sits past the fold, because the canvas measures itself from the scrollport:
+  // one stray pixel of overflow brings up a scrollbar, the scrollbar shrinks
+  // clientWidth/clientHeight, every box re-derives from the smaller size, the
+  // overflow is gone, the scrollbar goes, and the next measure starts it all
+  // over — the screen and its widgets vibrating, one relayout per frame. That
+  // pixel used to come from `Math.ceil` over float noise ((fx + fw) * w landing
+  // at 1000.0000001 → 1001px), from ceil(viewport / zoom) * zoom overshooting
+  // the scrollport, and from the boxes' own overhang (edge grips and the link
+  // port straddle the border, a box mid-glide is still at its old size).
+  //
+  // So: covering the screen is a percentage, which resolves against the exact
+  // (fractional) scrollport of this out-of-flow layer's containing block — not
+  // a rounded clientWidth. A pixel length is used only when the content runs
+  // past the viewport by more than the slack, i.e. on a real scroll. And
+  // `overflow: clip` keeps descendants' overhang out of the scrollable area:
+  // the scroll extent is this layer's box, which the code above decides, never
+  // a grip or a tooltip that happens to poke past the last widget. Divided by
+  // zoom so scale() still reaches every edge.
+  const cover = `${100 / z}%`
   const axis = (enabled: boolean, content: number, viewport: number) => {
-    if (!viewport) return `${100 / z}%`
-    const cover = viewport / z
-    const need = enabled ? Math.max(content, cover) : cover
-    return `${Math.ceil(need)}px`
+    if (!enabled || !viewport) return cover
+    return content - viewport / z > SCROLL_SLACK_PX ? `${Math.ceil(content)}px` : cover
   }
   return {
     // Out of flow, so the explicit length is the size — the boxes cannot
@@ -621,8 +635,9 @@ const scrollContentStyle = computed(() => {
     left: '0',
     width: axis(allowXScroll.value, cs.w, vw),
     height: axis(allowYScroll.value, cs.h, vh),
-    minWidth: `${100 / z}%`,
-    minHeight: `${100 / z}%`,
+    minWidth: cover,
+    minHeight: cover,
+    overflow: 'clip' as const,
     // Left off entirely at 100% rather than written as scale(1): a transform
     // makes this element the containing block for any fixed-position descendant,
     // and the default path should keep behaving exactly as it always has.

@@ -3,7 +3,7 @@
 // ProfileThemeSelection — presets carry their id (back-compat column) AND a
 // resolved snapshot; user themes carry a canonical snapshot only, frozen at
 // save time (later edits to the source theme don't retro-change the profile).
-// Uses the same pluggable ThemeGrid as the Themes panel (labeled tiles here).
+// Uses the same pluggable ThemeGrid as Settings → Themes (labeled tiles here).
 import type { ThemeGridItem } from '~/components/themes/ThemeGrid.vue'
 import {
   useAppearance, canonicalLook, sanitizePrefs, sameLook,

@@ -5,7 +5,7 @@ import type { H3Event } from 'h3'
 import { deviceMinutesCredits, numberRentCredits } from '~/billing/phonePricing'
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 import { requestUserId } from '../requestUser'
-import type { PhonesConfig } from './config'
+import { phoneNumbersEnabled, type PhonesConfig } from './config'
 import type { TwilioClient } from './twilio'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -36,6 +36,9 @@ export interface PhoneCountriesResponse {
   termsVersion: string
   minuteCents: number
   minuteCredits: number
+  /** False on a deployment without the number provider: the form offers the
+   *  Android device only, and `countries` is empty. */
+  numbersAvailable: boolean
   countries: PhoneCountryOffer[]
 }
 
@@ -80,8 +83,15 @@ async function monthlyCents(twilio: TwilioClient, cc: string, type: 'local' | 'm
   return cents
 }
 
-/** The countries the hero form may offer: configured ∩ sold by Twilio, priced. */
-export async function phoneCountryOffers(config: PhonesConfig, twilio: TwilioClient): Promise<PhoneCountriesResponse> {
+/** The countries the hero form may offer: configured ∩ sold by Twilio, priced.
+ *  `twilio` is null when numbers are not configured — no countries, device only. */
+export async function phoneCountryOffers(config: PhonesConfig, twilio: TwilioClient | null): Promise<PhoneCountriesResponse> {
+  const base = {
+    termsVersion: PHONE_TERMS_VERSION,
+    minuteCents: config.genymotion.minuteCents,
+    minuteCredits: deviceMinutesCredits(1, config.genymotion.minuteCents)
+  }
+  if (!twilio || !phoneNumbersEnabled(config)) return { ...base, numbersAvailable: false, countries: [] }
   let types: Map<string, string[]> | null = null
   try {
     types = await twilioCountryTypes(twilio)
@@ -102,12 +112,7 @@ export async function phoneCountryOffers(config: PhonesConfig, twilio: TwilioCli
       available: sold && cents > 0
     })
   }
-  return {
-    termsVersion: PHONE_TERMS_VERSION,
-    minuteCents: config.genymotion.minuteCents,
-    minuteCredits: deviceMinutesCredits(1, config.genymotion.minuteCents),
-    countries
-  }
+  return { ...base, numbersAvailable: true, countries }
 }
 
 /** `available - held` for the account, or 0 when the row is missing/unreadable. */

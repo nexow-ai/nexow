@@ -8,7 +8,7 @@ import type { WidgetChatMessage, WidgetVersion } from '~/widgets/db'
 import type { ChatNote } from '~/composables/widgets/useWidgetChat'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
-import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
+import { useWidgetBuildLive, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { provideChatExpansion } from '~/composables/widgets/useWidgetChatExpansion'
 import { useWidgetChatBackground } from '~/composables/widgets/useWidgetChatBackground'
 
@@ -52,13 +52,15 @@ const bgStyle = computed(() => {
 })
 const generation = useWidgetGeneration(props.widgetId)
 const builds = useWidgetBuildState()
-/** The rows of the pending turn: this tab's live timeline while it owns the turn,
- *  otherwise the job's checkpointed progress (a build running after the tab closed, or
- *  on another device). Event ids are the row keys on both, so the hand-over to the
- *  stored message re-uses the same rows instead of flashing. */
+const buildLive = useWidgetBuildLive()
+/** The rows of the pending turn: this tab's live timeline while it owns the turn; then the
+ *  continued slice this tab is streaming (a long build, record by record); otherwise the
+ *  job's checkpointed progress (a build running after the tab closed, or on another
+ *  device). Event ids are the row keys throughout, so the hand-overs re-use the same rows
+ *  instead of flashing. */
 const liveEvents = computed(() => {
   if (generation.generating.value) return generation.events.value
-  return builds.value[props.widgetId]?.events ?? generation.events.value
+  return buildLive.value[props.widgetId] ?? builds.value[props.widgetId]?.events ?? generation.events.value
 })
 const { el: threadEl, atBottom, onScroll, scrollToBottom, follow } = useChatScroll()
 const threadInner = ref<HTMLElement | null>(null)

@@ -40,7 +40,7 @@ const bootState = ref<AppBootState>('ready')
 
 const stage = {
   snapshot: vi.fn(),
-  showOnly: vi.fn((_panel: PanelKey | undefined) => {}),
+  showOnly: vi.fn((_panel: PanelKey | undefined, _tab?: string) => {}),
   closeAll: vi.fn(),
   restore: vi.fn()
 }
@@ -287,6 +287,16 @@ describe('OnboardingTour — act 2, the walkthrough', () => {
     stepIndex.value = copilot
     await wrapper.vm.$nextTick()
     expect(stage.showOnly).toHaveBeenLastCalledWith('copilot')
+  })
+
+  it('opens Settings on its Themes tab for the themes stop', async () => {
+    // Themes is a Settings tab now (2026-11-01), so the stop names both.
+    const wrapper = await mount()
+    await setPhase(wrapper, 'tour')
+
+    stepIndex.value = TOUR_STOPS.findIndex((s) => s.id === 'themes')
+    await wrapper.vm.$nextTick()
+    expect(stage.showOnly).toHaveBeenLastCalledWith('settings', 'themes')
   })
 
   it('wires the spotlight\'s navigation and its question back to the state machine', async () => {

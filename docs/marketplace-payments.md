@@ -17,7 +17,7 @@ under the same label and the same share-arrow icon:
 | `workspace` | Library → Workspaces → a saved workspace's menu |
 | `bot` | Bots panel → a bot's menu |
 | `agent` | Agents panel → footer → **Share** |
-| `theme` | Themes panel → My themes → a theme's menu |
+| `theme` | Settings → Themes → a theme's menu |
 
 The dialog asks five questions, in the order people actually ask them:
 
@@ -473,8 +473,8 @@ treated as a real surface (`MarketplaceEmptyShelf`, `MarketplaceEmptyArt`):
 - **Two states, told apart.** *Filtered* (the shelf has things, this view doesn't)
   shows the filters themselves, each liftable on its own, plus clear-everything.
   *Unpublished* (nobody has made one) shows the way to publish THIS kind — the
-  library tab for widgets/screens/workspaces, the Bots/Agents/Themes panel for the
-  rest, since a catalogue panel cannot publish anything itself.
+  library tab for widgets/screens/workspaces, Settings → Themes for themes, since a
+  catalogue panel cannot publish anything itself.
 - **Where else to look.** While a shelf is empty the catalogue probes every other
   kind under the *current* filters (capped at 9, cached per filter combination) and
   offers the ones with hits. So searching "binance" on Widgets can answer "2 on

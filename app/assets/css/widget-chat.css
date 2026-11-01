@@ -268,6 +268,65 @@
 }
 .wc-row--nested { --wc-gutter: 1.1rem; }
 .wc-task-report { max-height: 12rem; }
+/* a build agent's owned files: ✓ once written, a pen while it is writing one */
+.wc-task-files {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 3px;
+  padding-left: 1.1rem;
+}
+.wc-task-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 14rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--wc-dim);
+}
+.wc-task-file--done { color: var(--wc-ok); border-color: color-mix(in oklch, var(--wc-ok) 40%, var(--ui-border)); }
+/* the latest line of a working agent's log, under its head */
+.wc-task-latest {
+  grid-column: 2;
+  margin: 2px 0 0;
+  padding-left: 1.1rem;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* parallel agents: one board */
+.wc-row--team { row-gap: 2px; }
+.wc-team-bar {
+  grid-column: 2;
+  height: 3px;
+  margin: 4px 0 2px 1.1rem;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--wc-dim) 22%, transparent);
+  overflow: hidden;
+}
+.wc-team-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--wc-run);
+  transition: width 0.4s ease;
+}
+.wc-row--team[data-working="0"] .wc-team-bar-fill { background: var(--wc-ok); }
+.wc-team-bar-fill--err { background: var(--wc-err) !important; }
+.wc-team-lanes {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--ui-border);
+}
 
 /* diff + code */
 .wc-diff {
@@ -541,6 +600,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wc-bullet--run { animation: none; }
+  .wc-team-bar-fill { transition: none; }
   .wc-mark-icon, .wc-mark-ring { animation: none; }
   .wc-mark-ring { border-top-color: color-mix(in oklch, var(--ui-primary) 28%, transparent); }
   .wc-suggest-enter-active, .wc-suggest-leave-active { transition: none; }

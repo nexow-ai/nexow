@@ -997,6 +997,8 @@ describe('toolsets', () => {
       'move_file',
       'set_todos',
       'run_agent',
+      // A whole team of agents in one call — parallel by construction.
+      'run_agents',
       // The agent's own console and inline charts (see replTool.ts) — chat-only, like the
       // planning tools above, and before the deprecated alias for the same reason.
       'run_js',
@@ -1184,5 +1186,30 @@ describe('build effort', () => {
       widgetRequestBase({ model: 'claude-sonnet-4-6', thinking: true, effort, system: 's', tools: [] })
     expect(base()).not.toHaveProperty('output_config')
     expect(base('medium').output_config).toEqual({ effort: 'medium' })
+  })
+})
+
+// A round that only streams a large tool call (eight detailed agent specs) produces no text,
+// no reasoning and no code patch — but it is NOT silent, and the caller's stall watchdog must
+// see that. Measured live: without this, such a round was cut every 3 minutes, forever.
+describe('runWidgetToolLoop — onActivity', () => {
+  it('fires for every raw stream event, including tool-input JSON chunks', async () => {
+    const chunks = Array.from({ length: 50 }, (_, i) => (i === 0 ? '{"agents":[' : '{"role":"build","task":"x"},'))
+    const { client } = fakeClient([
+      { text: [], events: toolEvents(0, 'run_agents', chunks), content: [{ type: 'text', text: 'ok' }] }
+    ])
+    let activity = 0
+    await runWidgetToolLoop({
+      client,
+      model: 'claude-sonnet-4-6',
+      maxTokens: 64_000,
+      system: 's',
+      userContent: 'u',
+      tools: [],
+      executeTool: async () => '',
+      onDelta: () => {},
+      onActivity: () => { activity++ }
+    })
+    expect(activity).toBe(51) // the block start + every input_json_delta
   })
 })

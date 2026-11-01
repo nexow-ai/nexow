@@ -22,7 +22,7 @@
 // Gated: only runs with NEXOW_LIVE=1 (hermetic CI collects + skips).
 
 import { describe, it, expect } from 'vitest'
-import { LIVE, NET, liveGet, skipIfConnectFailure } from './liveHelpers'
+import { LIVE, NET, liveGet, skipIfConnectFailure, skipIfTransientServerError } from './liveHelpers'
 
 type Rec = Record<string, unknown>
 
@@ -86,11 +86,13 @@ describe.runIf(LIVE)('live: endpoints the venue reference docs recommend', () =>
     expect(typeof ev?.text).toBe('string')
   })
 
-  it('nager.date: LongWeekend + AvailableCountries answer the documented shapes', NET, async () => {
+  it('nager.date: LongWeekend + AvailableCountries answer the documented shapes', NET, async (ctx) => {
     const lw = await liveGet('https://date.nager.at/api/v3/LongWeekend/2026/US')
+    skipIfTransientServerError(ctx, 'nager.date LongWeekend', lw.status)
     expect(lw.status).toBe(200)
     expect(typeof (lw.json as Rec[])[0]?.startDate).toBe('string')
     const ac = await liveGet('https://date.nager.at/api/v3/AvailableCountries')
+    skipIfTransientServerError(ctx, 'nager.date AvailableCountries', ac.status)
     expect(ac.status).toBe(200)
     expect(typeof (ac.json as Rec[])[0]?.countryCode).toBe('string')
   })

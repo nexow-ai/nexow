@@ -86,6 +86,19 @@ describe('mapDevtoArticles', () => {
     expect(mapDevtoArticles(undefined)).toEqual([])
     expect(mapDevtoArticles([{}] as never)).toEqual([])
   })
+
+  it('keeps an external canonical url when the API syndicates off-site', () => {
+    const [post] = mapDevtoArticles([
+      {
+        id: 4935495,
+        title: 'Cross-post',
+        url: 'https://blog.example.com/post-slug',
+        published_at: '2026-10-01T12:00:00Z',
+        user: { username: 'mlh' }
+      }
+    ])
+    expect(post!.url).toBe('https://blog.example.com/post-slug')
+  })
 })
 
 describe('normalizeDevtoTag', () => {

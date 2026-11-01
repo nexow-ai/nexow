@@ -1,6 +1,6 @@
-// Deployment configuration for Phones: the two provider accounts (Twilio for the
-// number, Genymotion SaaS for the Android device), the countries ops has cleared,
-// and the operating constants the step function runs on.
+// Deployment configuration for Phones: the two provider accounts (Genymotion SaaS
+// for the Android device, Twilio for the optional number), the countries ops has
+// cleared, and the operating constants the step function runs on.
 //
 // Everything is read through runtimeConfig (NUXT_TWILIO_*, NUXT_GENYMOTION_*,
 // NUXT_PHONES_*) because the phones:tick sweep is a Nitro task with no request
@@ -8,9 +8,11 @@
 // the raw secret names as a fallback, the way server/utils/billing/stripe.ts does.
 //
 // "Not configured" is a first-class answer (null), and the routes turn it into a
-// 503 — the pattern every optional platform integration here follows. Nothing
-// about a phone may run on a half-configured deployment: a number bought without a
-// device, or a device started without a number, is a bill with no product.
+// 503 — the pattern every optional platform integration here follows. The DEVICE
+// is the product, so Genymotion is required; numbers are a second, optional tier:
+// without the Twilio account or a cleared country, `twilio` is null, phones are
+// device-only (phoneNumbersEnabled is false), and a request for a number is a 503
+// of its own. A number is never bought without a device to put it in.
 
 import type { H3Event } from 'h3'
 import { readEventEnv } from '../runtimeEnv'
@@ -29,15 +31,18 @@ export interface PhoneCountryConfig {
   monthlyCents?: number
 }
 
+export interface PhonesTwilioConfig {
+  accountSid: string
+  apiKeySid: string
+  apiKeySecret: string
+  authToken: string
+  /** Fixed public origin the webhook URLs are built from (signature canonical URL). */
+  webhookBaseUrl: string
+}
+
 export interface PhonesConfig {
-  twilio: {
-    accountSid: string
-    apiKeySid: string
-    apiKeySecret: string
-    authToken: string
-    /** Fixed public origin the webhook URLs are built from (signature canonical URL). */
-    webhookBaseUrl: string
-  }
+  /** Null when the number provider is not configured: device-only phones. */
+  twilio: PhonesTwilioConfig | null
   genymotion: {
     apiToken: string
     goldenImageUuid: string
@@ -141,14 +146,17 @@ export function phonesConfig(event?: H3Event): PhonesConfig | null {
   const gm = runtime.genymotion ?? {}
   const ph = runtime.phones ?? {}
 
+  const twilio: PhonesTwilioConfig = {
+    accountSid: str(tw.accountSid) || env('TWILIO_ACCOUNT_SID'),
+    apiKeySid: str(tw.apiKeySid) || env('TWILIO_API_KEY_SID'),
+    apiKeySecret: str(tw.apiKeySecret) || env('TWILIO_API_KEY_SECRET'),
+    authToken: str(tw.authToken) || env('TWILIO_AUTH_TOKEN'),
+    webhookBaseUrl: (str(tw.webhookBaseUrl) || env('TWILIO_WEBHOOK_BASE_URL')).replace(/\/+$/, '')
+  }
+  const twilioComplete = !!(twilio.accountSid && twilio.apiKeySid && twilio.apiKeySecret && twilio.authToken && twilio.webhookBaseUrl)
+
   const config: PhonesConfig = {
-    twilio: {
-      accountSid: str(tw.accountSid) || env('TWILIO_ACCOUNT_SID'),
-      apiKeySid: str(tw.apiKeySid) || env('TWILIO_API_KEY_SID'),
-      apiKeySecret: str(tw.apiKeySecret) || env('TWILIO_API_KEY_SECRET'),
-      authToken: str(tw.authToken) || env('TWILIO_AUTH_TOKEN'),
-      webhookBaseUrl: (str(tw.webhookBaseUrl) || env('TWILIO_WEBHOOK_BASE_URL')).replace(/\/+$/, '')
-    },
+    twilio: twilioComplete ? twilio : null,
     genymotion: {
       apiToken: str(gm.apiToken) || env('GENYMOTION_API_TOKEN'),
       goldenImageUuid: str(gm.goldenImageUuid) || env('GENYMOTION_GOLDEN_IMAGE_UUID'),
@@ -166,12 +174,15 @@ export function phonesConfig(event?: H3Event): PhonesConfig | null {
     }
   }
 
-  const t = config.twilio
   const g = config.genymotion
-  if (!t.accountSid || !t.apiKeySid || !t.apiKeySecret || !t.authToken || !t.webhookBaseUrl) return null
   if (!g.apiToken || !g.goldenImageUuid || !g.hardwareProfileUuid) return null
-  if (!config.phones.countries.length) return null
   return config
+}
+
+/** Can phones on this deployment come with a number? The Twilio account AND at
+ *  least one cleared country — either alone sells nothing. */
+export function phoneNumbersEnabled(config: PhonesConfig): config is PhonesConfig & { twilio: PhonesTwilioConfig } {
+  return !!config.twilio && config.phones.countries.length > 0
 }
 
 /** The configuration, or a 503 the routes hand straight to the caller. */
@@ -184,16 +195,16 @@ export function requirePhonesConfig(event?: H3Event): PhonesConfig {
 }
 
 /** The configured entry for a country code, or null when ops has not cleared it. */
-export function phoneCountry(config: PhonesConfig, cc: string): PhoneCountryConfig | null {
+export function phoneCountry(config: PhonesConfig, cc: string | null): PhoneCountryConfig | null {
   const code = String(cc ?? '').toUpperCase()
   return config.phones.countries.find((c) => c.cc === code) ?? null
 }
 
 /** The webhook URLs a purchased number is pointed at — fixed, never derived from a
  *  request host, because the signature check canonicalises against the same string. */
-export function phoneWebhookUrls(config: PhonesConfig): { sms: string; voice: string } {
+export function phoneWebhookUrls(twilio: PhonesTwilioConfig): { sms: string; voice: string } {
   return {
-    sms: `${config.twilio.webhookBaseUrl}/api/phones/twilio/sms`,
-    voice: `${config.twilio.webhookBaseUrl}/api/phones/twilio/voice`
+    sms: `${twilio.webhookBaseUrl}/api/phones/twilio/sms`,
+    voice: `${twilio.webhookBaseUrl}/api/phones/twilio/voice`
   }
 }

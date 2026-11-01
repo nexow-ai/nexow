@@ -221,9 +221,9 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // per-key 'nexow-appearance-theme-<id>' (prefix rule in isSettingsDocKey).
   'nexow-appearance-themes',
   'nexow-shortcut-overrides',
-  // The Kwami panel's blob (skin, colors, shape, surface, spin). A per-account
-  // preference in the same sense as a theme — your companion should look the same
-  // on your other device — so it syncs, while `nexow-kwami-open` stays per-window.
+  // The Kwami blob (Copilot → Kwami: skin, colors, shape, surface, spin). A
+  // per-account preference in the same sense as a theme — your companion should
+  // look the same on your other device — so it syncs.
   'nexow-kwami-blob',
   'nexow-panels-hidden',
   'nexow-panel-button-labels',

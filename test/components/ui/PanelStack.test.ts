@@ -29,29 +29,21 @@ mockNuxtImport('reloadNuxtApp', () => reloadNuxtApp)
 /** Panel id → the component the stack renders for it. */
 const COMPONENT_FOR: Record<string, string> = {
   account: 'account-panel-stub',
-  reputation: 'reputation-panel-stub',
   community: 'community-panel-stub',
   marketplace: 'marketplace-panel-stub',
-  store: 'store-panel-stub',
   copilot: 'copilot-panel-stub',
-  kwami: 'kwami-panel-stub',
   library: 'library-panel-stub',
   connectors: 'connections-panel-stub',
-  themes: 'themes-panel-stub',
   monitor: 'monitor-panel-stub',
   settings: 'settings-panel-stub'
 }
 
 mockComponent('AccountPanel', { template: '<account-panel-stub />' })
-mockComponent('AccountReputationPanel', { template: '<reputation-panel-stub />' })
 mockComponent('CommunityPanel', { template: '<community-panel-stub />' })
 mockComponent('MarketplacePanel', { template: '<marketplace-panel-stub />' })
-mockComponent('MarketplaceStorePanel', { template: '<store-panel-stub />' })
 mockComponent('CopilotPanel', { template: '<copilot-panel-stub />' })
-mockComponent('KwamiPanel', { template: '<kwami-panel-stub />' })
 mockComponent('LibraryPanel', { template: '<library-panel-stub />' })
 mockComponent('ConnectionsPanel', { template: '<connections-panel-stub />' })
-mockComponent('ThemesPanel', { template: '<themes-panel-stub />' })
 mockComponent('MonitorPanel', { template: '<monitor-panel-stub />' })
 mockComponent('SettingsPanel', { template: '<settings-panel-stub />' })
 

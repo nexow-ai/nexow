@@ -28,7 +28,6 @@ function resetAllPanels() {
   useCopilotPanel().copilotOpen.value = false
   useAccount().accountOpen.value = false
   useCommunity().communityOpen.value = false
-  useThemesPanel().themesOpen.value = false
   useSettings().settingsOpen.value = false
 }
 
@@ -129,8 +128,8 @@ describe('useDock items and popup anchoring', () => {
     expect(dock.isItemVisible('messages')).toBe(true)
 
     dock.toggleItem('copilot') // re-show a default item
-    dock.toggleItem('themes') // opt a panel shortcut in
-    expect(dock.visibleItems.value).toEqual(['copilot', 'themes', 'messages'])
+    dock.toggleItem('monitor') // opt a panel shortcut in
+    expect(dock.visibleItems.value).toEqual(['copilot', 'monitor', 'messages'])
   })
 
   it('anchors popups to the pill, clamped fully on-screen', async () => {

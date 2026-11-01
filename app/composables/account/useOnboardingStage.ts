@@ -3,36 +3,30 @@
 // ends. The tour borrows the user's workspace — it must not redecorate it.
 //
 // Every panel is a plain boolean composable (see ui-chrome/*), so driving them is
-// just flipping refs; the panel stack animates on its own.
+// just flipping refs; the panel stack animates on its own. A stop may also name a
+// Settings tab (Themes lives there), which is remembered and put back the same way.
 
 import type { PanelKey } from '~/onboarding/script'
+import type { SettingsTab } from '~/composables/settings/useSettings'
 
 export function useOnboardingStage() {
   const { libraryOpen } = useWidgetLibrary()
   const { connectionsOpen } = useConnectionsPanel()
   const { copilotOpen } = useCopilotPanel()
-  const { kwamiOpen } = useKwamiPanel()
   const { marketplaceOpen } = useMarketplacePanel()
-  const { storeOpen } = useStorePanel()
   const { communityOpen } = useCommunity()
-  const { themesOpen } = useThemesPanel()
-  const { settingsOpen } = useSettings()
+  const { settingsOpen, settingsTab } = useSettings()
   const { accountOpen } = useAccount()
-  const { reputationOpen } = useReputationPanel()
   const { monitorOpen } = useMonitorPanel()
 
   const panels: Record<PanelKey, Ref<boolean>> = {
     library: libraryOpen,
     connectors: connectionsOpen,
     copilot: copilotOpen,
-    kwami: kwamiOpen,
     marketplace: marketplaceOpen,
-    store: storeOpen,
     community: communityOpen,
-    themes: themesOpen,
     settings: settingsOpen,
     account: accountOpen,
-    reputation: reputationOpen,
     monitor: monitorOpen
   }
 
@@ -41,16 +35,20 @@ export function useOnboardingStage() {
   // What was open before the tour took over. Module-free (per-call) is fine: the
   // host component owns one instance for the whole tour.
   let restorePoint: Partial<Record<PanelKey, boolean>> | null = null
+  let tabRestore: SettingsTab | null = null
 
   /** Remember the chrome as the user left it. Idempotent — a re-entered tour
    *  keeps the ORIGINAL snapshot rather than snapshotting its own mess. */
   function snapshot() {
     if (restorePoint) return
     restorePoint = Object.fromEntries(keys.map(k => [k, panels[k].value]))
+    tabRestore = settingsTab.value
   }
 
-  /** Close everything the tour can drive, then open just this one. */
-  function showOnly(panel: PanelKey | undefined) {
+  /** Close everything the tour can drive, then open just this one — on `tab`,
+   *  when the stop names one (Settings only). */
+  function showOnly(panel: PanelKey | undefined, tab?: SettingsTab) {
+    if (panel === 'settings' && tab && settingsTab.value !== tab) settingsTab.value = tab
     for (const k of keys) {
       const want = k === panel
       if (panels[k].value !== want) panels[k].value = want
@@ -68,7 +66,9 @@ export function useOnboardingStage() {
       const was = restorePoint[k]
       if (was !== undefined && panels[k].value !== was) panels[k].value = was
     }
+    if (tabRestore && settingsTab.value !== tabRestore) settingsTab.value = tabRestore
     restorePoint = null
+    tabRestore = null
   }
 
   return { snapshot, showOnly, closeAll, restore }

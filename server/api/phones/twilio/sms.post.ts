@@ -16,13 +16,13 @@ const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>
 const MAX_BODY_CHARS = 4000
 
 export default defineEventHandler(async (event) => {
-  const config = phonesConfig(event)
-  if (!config) throw createError({ statusCode: 503, statusMessage: 'Phones are not configured on this deployment' })
+  const twilio = phonesConfig(event)?.twilio
+  if (!twilio) throw createError({ statusCode: 503, statusMessage: 'Phone numbers are not configured on this deployment' })
 
   const raw = (await readRawBody(event, 'utf8')) ?? ''
   const params = parseTwilioForm(raw)
   const signature = getRequestHeader(event, 'x-twilio-signature')
-  const ok = await validateTwilioSignature(config.twilio.authToken, phoneWebhookUrls(config).sms, params, signature)
+  const ok = await validateTwilioSignature(twilio.authToken, phoneWebhookUrls(twilio).sms, params, signature)
   if (!ok) {
     console.warn('[phones] webhook signature rejected', params.MessageSid ?? '(no sid)')
     throw createError({ statusCode: 403, statusMessage: 'Invalid signature' })

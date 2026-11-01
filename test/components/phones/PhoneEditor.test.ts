@@ -120,6 +120,19 @@ describe('PhoneEditor', () => {
     await vi.waitFor(() => expect(wrapper!.emitted('deleted')).toBeTruthy())
   })
 
+  it('shows a phone without a number as the device alone: no number, no inbox, no rent', async () => {
+    fake.rows[PHONE] = { ...fake.rows[PHONE], country_code: null, number_type: null, phone_number: null, rent_paid_until: null }
+    wrapper = await mountSuspended(PhoneEditor, { props: { widgetId: 'w1', phoneId: PHONE, widgetTitle: 'Android device' } })
+    const text = wrapper.text()
+    expect(wrapper.find('[data-phone-device-only]').exists()).toBe(true)
+    expect(text).toContain('Android device only')
+    expect(wrapper.find('[data-phone-number]').exists()).toBe(false)
+    expect(wrapper.find('[data-phone-inbox]').exists()).toBe(false)
+    expect(text).not.toContain('Rent paid until')
+    expect(text).toContain('Destroys the device and everything on it')
+    expect(text).not.toContain('Releases the number')
+  })
+
   it('goes back to the running phone', async () => {
     wrapper = await mountSuspended(PhoneEditor, { props: { widgetId: 'w1', phoneId: PHONE, widgetTitle: 'Phone' } })
     await button(wrapper, 'Show phone').trigger('click')

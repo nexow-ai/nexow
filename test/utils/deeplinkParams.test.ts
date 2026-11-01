@@ -104,6 +104,42 @@ describe('reading a link', () => {
     })
   })
 
+  // Kwami, Reputation, Store and Themes folded into Copilot, Account, Marketplace
+  // and Settings (2026-11-01). A link from before still lands on the same thing.
+  describe('the panels that folded into another', () => {
+    it('reads each old key as its host, on the tab that names it', () => {
+      expect(readDeepLink({ kwami: '' }).surfaces).toEqual({ copilot: 'kwami' })
+      expect(readDeepLink({ reputation: 'history' }).surfaces).toEqual({ account: 'reputation' })
+      expect(readDeepLink({ store: '' }).surfaces).toEqual({ marketplace: 'store' })
+      expect(readDeepLink({ themes: 'theme-abc' }).surfaces).toEqual({ settings: 'themes' })
+    })
+
+    it('keeps a Store shelf, which names itself under the Marketplace', () => {
+      expect(readDeepLink({ store: 'purchases' }).surfaces).toEqual({ marketplace: 'purchases' })
+      expect(readDeepLink({ store: 'nonsense' }).surfaces).toEqual({ marketplace: 'store' })
+    })
+
+    it('honours the legacy ?panel=<old id> form the same way', () => {
+      expect(readDeepLink({ panel: 'kwami' }).surfaces).toEqual({ copilot: 'kwami' })
+      expect(readDeepLink({ panel: 'store', tab: 'royalties' }).surfaces).toEqual({ marketplace: 'royalties' })
+    })
+
+    it('lets an explicit host key in the same link win', () => {
+      expect(readDeepLink({ store: 'purchases', marketplace: 'theme' }).surfaces.marketplace).toBe('theme')
+      expect(readDeepLink({ reputation: '', account: 'plans' }).surfaces.account).toBe('plans')
+    })
+
+    it('drops the old keys on every write, and strips them with the rest', () => {
+      const old = { kwami: '', reputation: 'history', store: 'purchases', themes: 'x', utm_source: 'x' }
+      expect(writeDeepLink(old, { surfaces: {} })).toEqual({ utm_source: 'x' })
+      expect(stripDeepLink(old)).toEqual({ utm_source: 'x' })
+    })
+
+    it('no longer counts them as panel keys', () => {
+      for (const key of ['kwami', 'reputation', 'store', 'themes']) expect(isPanelKey(key)).toBe(false)
+    })
+  })
+
   it('ignores keys this build does not know', () => {
     const state = readDeepLink({ teleporter: 'on', utm_source: 'x' })
     expect(Object.keys(state.surfaces)).toHaveLength(0)
@@ -162,8 +198,8 @@ describe('writing a link', () => {
   })
 
   it('says nothing about surfaces the caller did not mention', () => {
-    const next = writeDeepLink({ themes: '' }, { surfaces: { marketplace: '' } })
-    expect(next.themes).toBe('')
+    const next = writeDeepLink({ monitor: '' }, { surfaces: { marketplace: '' } })
+    expect(next.monitor).toBe('')
   })
 
   it('rewrites the legacy pair into the bare key', () => {

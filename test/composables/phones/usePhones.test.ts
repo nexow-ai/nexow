@@ -257,7 +257,7 @@ describe('usePhones — API client', () => {
     const codeOf = async (err: unknown) => {
       fetchMock.mockRejectedValueOnce(err)
       try {
-        await store.create({ countryCode: 'US', termsVersion: '2026-10' })
+        await store.create({ withNumber: true, countryCode: 'US', termsVersion: '2026-11' })
       } catch (e) {
         expect(e).toBeInstanceOf(PhoneApiError)
         return (e as PhoneApiError).code
@@ -267,6 +267,7 @@ describe('usePhones — API client', () => {
     expect(await codeOf(httpError(402, { error: 'plan_required', requiredTier: 'sponsor' }))).toBe('plan_required')
     expect(await codeOf(httpError(402, { error: 'phone_limit' }))).toBe('phone_limit')
     expect(await codeOf(httpError(503))).toBe('not_configured')
+    expect(await codeOf(httpError(503, { error: 'numbers_not_configured' }))).toBe('numbers_not_configured')
     expect(await codeOf(httpError(404))).toBe('not_found')
     expect(await codeOf(httpError(500, { error: 'something new' }))).toBe('unknown')
   })

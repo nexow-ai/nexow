@@ -152,6 +152,21 @@ describe('PhoneEmbed', () => {
     expect(player.setups).toEqual([])
   })
 
+  it('calls a phone without a number what it is, and still powers it on', async () => {
+    const w = await mount({ country_code: null, number_type: null, phone_number: null, rent_paid_until: null })
+    await vi.waitFor(() => expect(w.text()).toContain('Android device'))
+    expect(w.text()).not.toContain('Number pending')
+    await button(w, 'Power on').trigger('click')
+    await vi.waitFor(() => expect(fake.calls.power).toEqual([[PHONE, true]]))
+  })
+
+  it('sets a device-only phone up without a number step', async () => {
+    const w = await mount({ status: 'provisioning', phase: 'image', country_code: null, number_type: null, phone_number: null, rent_paid_until: null })
+    await vi.waitFor(() => expect(w.text()).toContain('Setting up your Android device'))
+    expect(w.text()).toContain('Preparing the device image')
+    expect(w.text()).not.toContain('Reserving a number')
+  })
+
   it('walks the provisioning steps from the row\'s phase', async () => {
     const w = await mount({ status: 'provisioning', phase: 'image_wait', phone_number: null })
     await vi.waitFor(() => expect(w.text()).toContain('Setting up your phone'))

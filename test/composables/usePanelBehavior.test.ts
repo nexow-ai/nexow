@@ -16,7 +16,7 @@ interface PanelProbe {
   connectionsOpen: Ref<boolean>
   libraryOpen: Ref<boolean>
   marketplaceOpen: Ref<boolean>
-  kwamiOpen: Ref<boolean>
+  copilotOpen: Ref<boolean>
   overlayActive: ComputedRef<boolean>
   overlayLocked: ComputedRef<boolean>
   panelOverlay: Ref<boolean>
@@ -34,11 +34,9 @@ function resetAllPanels() {
   useConnectionsPanel().connectionsOpen.value = false
   useWidgetLibrary().libraryOpen.value = false
   useMarketplacePanel().marketplaceOpen.value = false
-  useKwamiPanel().kwamiOpen.value = false
   useCopilotPanel().copilotOpen.value = false
   useAccount().accountOpen.value = false
   useCommunity().communityOpen.value = false
-  useThemesPanel().themesOpen.value = false
   useSettings().settingsOpen.value = false
   useState<string[]>('nexow-panels-open-order').value = []
 }
@@ -57,7 +55,7 @@ async function mountPanels(viewport: number, seed?: (p: PanelProbe) => void): Pr
         connectionsOpen: useConnectionsPanel().connectionsOpen,
         libraryOpen: useWidgetLibrary().libraryOpen,
         marketplaceOpen: useMarketplacePanel().marketplaceOpen,
-        kwamiOpen: useKwamiPanel().kwamiOpen,
+        copilotOpen: useCopilotPanel().copilotOpen,
         overlayActive: pb.overlayActive,
         overlayLocked: pb.overlayLocked,
         panelOverlay: pb.panelOverlay,
@@ -154,12 +152,12 @@ describe('usePanelBehavior panel overflow', () => {
     await nextTick()
     expect(p.openPanelsWidth.value).toBe(740)
 
-    p.kwamiOpen.value = true // +380 → 1120 > 864, so the most recent other (marketplace) is evicted
+    p.copilotOpen.value = true // +380 → 1120 > 864, so the most recent other (marketplace) is evicted
     await nextTick()
 
     expect(p.libraryOpen.value).toBe(true)
     expect(p.marketplaceOpen.value).toBe(false)
-    expect(p.kwamiOpen.value).toBe(true)
+    expect(p.copilotOpen.value).toBe(true)
     expect(p.openPanelsWidth.value).toBe(700)
   })
 
@@ -183,9 +181,9 @@ describe('usePanelBehavior panel overflow', () => {
     expect(p.openPanelsWidth.value).toBe(320)
   })
 
-  it('counts the themes panel in openPanelsWidth', async () => {
+  it('counts the settings panel in openPanelsWidth', async () => {
     const p = await mountPanels(1200)
-    useThemesPanel().themesOpen.value = true
+    useSettings().settingsOpen.value = true
     await nextTick()
     expect(p.openPanelsWidth.value).toBe(320)
   })
@@ -241,7 +239,7 @@ describe('usePanelBehavior same-size panels', () => {
 
     expect(p.widthFor('library')).toBe(500)
     expect(p.widthFor('marketplace')).toBe(500)
-    expect(p.widthFor('kwami')).toBe(500)
+    expect(p.widthFor('copilot')).toBe(500)
     expect(p.widthFor('settings')).toBe(500)
   })
 

@@ -289,7 +289,13 @@ export async function runServerWidgetTurn(db: Db, userId: string, input: ServerW
   if (error || !job) throw new Error(`could not record the widget build: ${error?.message ?? 'no row'}`)
   input.onJob?.(job.id)
 
-  await executeBuildJob(db, job)
+  const outcome = await executeBuildJob(db, job)
+  // A big build hands over to further slices (the widgets:build sweep, or the user's tab)
+  // and finishes on its own — the same answer adoptInFlightBuild gives past its wait.
+  if (outcome.status === 'continued') {
+    throw new Error('The widget is still building in the background (a large build, continuing in parts) — it will appear when done.')
+  }
+  if (outcome.status === 'stopped') throw new Error(`Widget build stopped: ${outcome.reason}`)
   return await readBuildOutcome(db, userId, input.widgetId, turnId)
 }
 

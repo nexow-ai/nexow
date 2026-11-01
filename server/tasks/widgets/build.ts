@@ -25,10 +25,9 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { BuildTimeoutError, executeBuildJob, markJobError, retryLighterOrFail, BUILD_LEASE_MS, BUILD_TRUNCATED_MESSAGE } from '../../utils/widgetBuildJobs'
-import { CodegenOutputTruncatedError } from '../../../app/codegen/credits'
+import { claimBuildJob, executeBuildJob, isParkedPhase, markJobError, parkForRetry } from '../../utils/widgetBuildJobs'
 
-// Builds are heavy (a model stream up to WIDGET_BUILD_TIMEOUT_MS each). BATCH is also the
+// Builds are heavy (a slice runs up to WIDGET_BUILD_TIMEOUT_MS). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
 // a Worker invocation's simultaneous-connection allowance with room for each build's
 // probe/doc/DB subrequests; leftovers stay due and the next minute's sweep picks
@@ -68,6 +67,8 @@ export default defineTask({
       reaped?: number
       /** Due jobs left for the next sweep because this one ran out of wall clock. */
       deferred?: number
+      /** Long builds this sweep advanced by one slice and handed to the next. */
+      continued?: number
       error?: string
     } = {
       due: 0,
@@ -87,7 +88,9 @@ export default defineTask({
 
     // The ISO timestamp is double-quoted: colons are reserved characters in
     // PostgREST's or= filter grammar and break the parse unquoted.
-    const dueFilter = `status.eq.queued,and(status.eq.running,lease_until.lt."${nowIso}")`
+    // Due = queued, PARKED for its next slice or a retry (see PARKED_PHASES — 'running' on a
+    // far-future lease so pre-slicing sweep code never takes it), or running on a lapsed lease.
+    const dueFilter = `status.eq.queued,and(status.eq.running,phase.eq.continuing),and(status.eq.running,phase.eq.retrying),and(status.eq.running,lease_until.lt."${nowIso}")`
     const { data, error } = await supabase
       .from('widget_build_jobs')
       .select('*')
@@ -126,12 +129,14 @@ export default defineTask({
     if (rows.length) {
       const { data: running, error: runningError } = await supabase
         .from('widget_build_jobs')
-        .select('widget_id')
+        .select('widget_id, phase')
         .eq('status', 'running')
         .gte('lease_until', nowIso)
         .is('cancelled_at', null)
       if (runningError) console.warn('[widgets:build] busy-widget scan failed', runningError.message)
-      else busyWidgets = new Set((running ?? []).map((r) => r.widget_id))
+      // A PARKED row is waiting, not running: its far-future lease must not mark its own
+      // widget busy, or the turn would defer itself forever.
+      else busyWidgets = new Set((running ?? []).filter((r) => !isParkedPhase(r.phase)).map((r) => r.widget_id))
     }
 
     // ── Claim phase: sequential, oldest first ─────────────────────────────────
@@ -152,32 +157,14 @@ export default defineTask({
         summary.deferred = (summary.deferred ?? 0) + 1
         continue
       }
-      // Optimistic claim: take the lease only if the job is still due. A raced
-      // (already-claimed) job comes back empty and is skipped.
-      //
-      // NO `.or()` here: PostgREST v14 rejects logic-tree filters on UPDATE
-      // (42703 "column does not exist" — verified live 2026-07-27; this claim
-      // silently failed on every sweep until then, so detached builds were
-      // never re-run). The SELECT already told us which dueFilter branch the
-      // row satisfied — re-assert that branch with plain filters: a raced
-      // claim flips status/lease, so any interleaving makes this UPDATE miss.
-      const claimQuery = supabase
-        .from('widget_build_jobs')
-        .update({
-          status: 'running',
-          attempts: row.attempts + 1,
-          lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
-        })
-        .eq('id', row.id)
-        .is('cancelled_at', null)
-      const { data: claimed, error: claimError } = await (
-        row.status === 'queued'
-          ? claimQuery.eq('status', 'queued')
-          : claimQuery.eq('status', 'running').lt('lease_until', nowIso)
-      ).select('id, attempts')
-      if (claimError || !claimed?.length) continue
+      // Optimistic claim: take the lease only if the job is still due — the branch that made
+      // it due (queued / parked phase / lapsed lease) is re-asserted in the UPDATE, so a
+      // raced claim (another sweep, the owner's tab) comes back empty and is skipped. A
+      // continuation costs no attempt; a fresh run or a retry does. See claimBuildJob.
+      const claimed = await claimBuildJob(supabase, row, nowIso)
+      if (!claimed) continue
 
-      const attempts = claimed[0]!.attempts
+      const attempts = claimed.attempts
       if (attempts > MAX_ATTEMPTS) {
         await markJobError(supabase, row.id, 'build kept failing — retry from the widget chat')
         summary.failed++
@@ -202,42 +189,23 @@ export default defineTask({
       [...groups.values()].map(async (jobs) => {
         for (const job of jobs) {
           try {
-            await executeBuildJob(supabase, job)
-            summary.ok++
+            // One SLICE. A long build hands over to the next slice from its checkpoint
+            // (the next sweep, or the user's tab driving it) — running long is never a
+            // failure. A cut-off mid-round resumes too; executeBuildJob decides that itself.
+            const outcome = await executeBuildJob(supabase, job)
+            if (outcome?.status === 'continued') summary.continued = (summary.continued ?? 0) + 1
+            else if (outcome?.status === 'stopped') summary.failed++
+            else summary.ok++
           } catch (err) {
-            // A turn that ran out of wall clock is never re-run AS IS — treating it as
-            // transient is what turned one over-budget build into four full model runs
-            // across ten minutes, each opening its own credit gate. A web turn is
-            // terminal on the spot; an app turn gets one lighter run (less thinking,
-            // which is what overran there), then it is terminal.
-            if (err instanceof BuildTimeoutError) {
-              const payload = job.payload as { app?: boolean; lite?: boolean } | null
-              if (payload?.app === true && payload.lite !== true) {
-                await retryLighterOrFail(supabase, job.id, job.payload)
-                summary.requeued++
-              } else {
-                await markJobError(supabase, job.id, err.message)
-                summary.failed++
-              }
-              continue
-            }
-            // A turn that ran out of OUTPUT BUDGET is terminal on the spot: the cap is a
-            // function of the request, so the re-run truncates at the same point.
-            if (err instanceof CodegenOutputTruncatedError) {
-              await markJobError(supabase, job.id, BUILD_TRUNCATED_MESSAGE)
-              summary.failed++
-              continue
-            }
             // Terminal on the last allowed attempt; otherwise back to the queue for the
-            // next sweep (transient upstream failures usually clear within a minute).
+            // next sweep (transient upstream failures usually clear within a minute). The
+            // checkpoint stays on the payload, so the retry resumes from the last round.
             if (job.attempts >= MAX_ATTEMPTS) {
               await markJobError(supabase, job.id, err instanceof Error ? err.message : String(err))
               summary.failed++
             } else {
-              await supabase
-                .from('widget_build_jobs')
-                .update({ status: 'queued', lease_until: null })
-                .eq('id', job.id)
+              // PARKED for the retry (not 'queued'): see PARKED_PHASES.
+              await parkForRetry(supabase, job.id)
               summary.requeued++
             }
           }

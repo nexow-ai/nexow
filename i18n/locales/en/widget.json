@@ -776,7 +776,17 @@
           "probing": "probing {count} endpoint | probing {count} endpoints",
           "issues": "{count} issue found | {count} issues found",
           "clean": "checks passed",
-          "endpoints": "{count} endpoint | {count} endpoints"
+          "endpoints": "{count} endpoint | {count} endpoints",
+          "build": "Build",
+          "writing": "writing {path}",
+          "filesWritten": "{count} file written | {count} files written",
+          "log": "Agent log",
+          "phase": {
+            "thinking": "thinking…",
+            "reading-docs": "reading…",
+            "writing": "writing…",
+            "repairing": "fixing…"
+          }
         },
         "todo": "Tasks",
         "queued": "queued",
@@ -866,7 +876,15 @@
             "abstract": "Abstract",
             "retro": "Retro"
           }
-        }
+        },
+        "team": {
+          "title": "Team",
+          "parallel": "{count} agent in parallel | {count} agents in parallel",
+          "progress": "{done}/{total} done",
+          "failed": "{count} failed | {count} failed"
+        },
+        "slice": "Continued in a fresh worker · part {n}",
+        "sliceResumed": "Resumed after an interruption · part {n}"
       }
     },
     "needKey": {
