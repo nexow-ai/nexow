@@ -105,9 +105,11 @@ type VectorKnob = 'spikes' | 'amplitude' | 'time' | 'rotation' | 'orientation'
  *    every skin's shader reads it as `clamp(lightIntensity / 2.5, 0, 3)`, so 7.5 is
  *    already full glow and anything above it renders identically.
  *  - `resolution` is the library's own 120–220 (blob-xyz config), not kwami-app's
- *    32–512. The mesh is re-displaced on the CPU every frame and that cost is linear
- *    in the vertex count (measured: 260 costs 2.5× what 160 does), so Ice's 280
- *    would buy no visible smoothness at panel size for a much busier main thread.
+ *    32–512. The mesh is re-displaced on the CPU every frame, on the main thread,
+ *    and that cost is linear in the vertex count — measured with rendering stubbed
+ *    out: ~6ms a frame at 120, ~11ms at 160, ~13ms at 180, ~24ms at 220. Ice's 280
+ *    would buy no visible smoothness at panel size for a main thread with no frame
+ *    budget left.
  *  - `scale` stays at the randomizer's 1.5–5: past 5 the blob leaves the stage. */
 export const BLOB_LIMITS: Record<ScalarKnob | VectorKnob, Limit> = {
   scale: { min: 1.5, max: 5, step: 0.1 },
@@ -147,7 +149,10 @@ export const DEFAULT_INTERACTION: KwamiInteraction = {
   cursorFollow: { enabled: false, sensitivity: 1 }
 }
 
-/** kwami-app's blob defaults (stores/avatar.blob-xyz.ts), resolution included. */
+/** kwami-app's blob defaults (stores/avatar.blob-xyz.ts), except the resolution:
+ *  its workspace uses 180, but that is ~24% more main-thread time every frame than
+ *  160 (see BLOB_LIMITS) for a difference the 2× supersampled panel stage doesn't
+ *  show. kwami-app's own login screen draws at 160 too. */
 export const DEFAULT_BLOB_CONFIG: KwamiBlobConfig = {
   skin: 'radial',
   colors: { x: '#ff0066', y: '#00ff66', z: '#6600ff' },
@@ -162,7 +167,7 @@ export const DEFAULT_BLOB_CONFIG: KwamiBlobConfig = {
   lightIntensity: 0,
   opacity: 1,
   wireframe: false,
-  resolution: 180,
+  resolution: 160,
   interaction: DEFAULT_INTERACTION
 }
 

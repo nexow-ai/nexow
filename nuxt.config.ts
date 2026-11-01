@@ -888,7 +888,13 @@ export default defineNuxtConfig({
         // here only so dev does not reload the page the first time a phone streams.
         '@genymotion/device-web-player',
         // Same for noVNC (PcEmbed) — avoid a one-shot page reload on first desktop stream.
-        '@novnc/novnc'
+        '@novnc/novnc',
+        // And for the Kwami panel's blob (KwamiBody loads both behind a dynamic import):
+        // without these, the first time anyone opens the panel in dev, Vite discovers
+        // them, re-optimizes and RELOADS THE PAGE — the panel came back empty-handed and
+        // read as "the blob is broken". Production chunking is unaffected.
+        'kwami',
+        'three'
       ]
     }
   }

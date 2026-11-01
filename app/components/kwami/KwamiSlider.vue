@@ -45,10 +45,21 @@ function commit() {
 function onSlider(v: number | number[] | undefined) {
   if (typeof v === 'number') emit('update:modelValue', v)
 }
+
+// USlider hard-codes aria-label="Thumb" on its thumb — the element that actually
+// carries role="slider" — so every knob in the panel announced itself as "Thumb".
+// The root's aria-label never reaches it; name the thumb directly. Vue only
+// rewrites an attribute when its vnode value changes, so this sticks across renders.
+const rootEl = ref<HTMLElement | null>(null)
+function labelThumb() {
+  rootEl.value?.querySelector('[role="slider"]')?.setAttribute('aria-label', props.ariaLabel ?? props.label)
+}
+onMounted(labelThumb)
+onUpdated(labelThumb)
 </script>
 
 <template>
-  <div class="group/slider flex flex-col gap-1.5">
+  <div ref="rootEl" class="group/slider flex flex-col gap-1.5">
     <div class="flex items-center justify-between gap-2">
       <span class="truncate text-[11px] font-medium text-muted transition-colors group-hover/slider:text-default">
         {{ label }}

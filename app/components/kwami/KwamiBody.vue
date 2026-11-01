@@ -567,6 +567,15 @@ function setHover(on: boolean) {
   glowFrame = requestAnimationFrame(step)
 }
 
+// Switching the highlight off mid-hover drops the extra glow at once.
+watch(() => blobConfig.value.interaction.hover.highlight, (on) => {
+  if (on || glowMix === 0) return
+  if (glowFrame) cancelAnimationFrame(glowFrame)
+  glowFrame = 0
+  glowMix = 0
+  blob()?.setLightIntensity(hoverGlowValue())
+})
+
 const stageCursor = computed(() => {
   if (renderPath.value !== 'gl') return 'default'
   const { hover, drag: d } = blobConfig.value.interaction
