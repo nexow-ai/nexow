@@ -27,13 +27,14 @@
 // pose, which becomes the saved orientation.
 import type { Avatar, AvatarBlobPreset, BlobSkinType } from 'kwami'
 import {
-  applyBlobConfigDiff, applyBlobOrientation, blobConfigFromPreset, blobLook, fittedBlobScale,
+  applyBlobConfigDiff, applyBlobOrientation, blobConfigFromPreset, blobLook, fittedBlobScale, stagePixelRatio,
   orientationFromRadians, BLOB_ACTIONS, BLOB_CAMERA, BLOB_CURSORS, BLOB_LIMITS, INTERACTION_LIMITS,
   type BlobAction, type BlobClickBinding, type KwamiBlobConfig, type KwamiInteraction, type Limit, type Vec3
 } from '~/kwami/blobConfig'
 import { PALETTE_ICONS, PALETTE_IDS, paletteSwatch, rollPalette, type PaletteId } from '~/kwami/palettes'
 import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type SkinFilter } from '~/kwami/catalog'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
+import { displacementHz, throttleDisplacement } from '~/kwami/displacementThrottle'
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
  *  column beside it — instead of a short stage over a long scroller. */
@@ -66,6 +67,8 @@ let stopSoftware: (() => void) | null = null
 let resolutionTimer: ReturnType<typeof setTimeout> | null = null
 let stageObserver: ResizeObserver | null = null
 let pixelRatioQuery: MediaQueryList | null = null
+/** Undoes the surface-rate cap (see ~/kwami/displacementThrottle). */
+let stopThrottle: (() => void) | null = null
 /** Last measured stage, in CSS px — what the blob's drawn scale is fitted to. */
 const stage = { width: 0, height: 0 }
 /** What the renderer was last given (scale already fitted), for the diff applier. */
@@ -87,14 +90,16 @@ function webgl2Available(): boolean {
   }
 }
 
-/**
- * Drawing-buffer density: at least 2× even on a 1× screen. The blob is a single
- * mesh of cheap fragment shaders, so supersampling is close to free on any GPU —
- * and at 1× its lobed silhouette and the hologram/halftone/stepped skins' fine
- * patterns alias into stair-steps and moiré. Capped at 3× for phones.
- */
+/** The drawing-buffer density for the current stage (see stagePixelRatio). */
 function renderPixelRatio(): number {
-  return Math.min(3, Math.max(2, window.devicePixelRatio || 1))
+  return stagePixelRatio(window.devicePixelRatio || 1, stage.width, stage.height)
+}
+
+/** Re-apply the density only when it moves: setPixelRatio reallocates the buffer. */
+function applyPixelRatio() {
+  const renderer = avatar.value?.getScene().renderer
+  const ratio = renderPixelRatio()
+  if (renderer && renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
 }
 
 // shallowRef: these are library objects, and deep-reactive proxies over a three.js
@@ -182,7 +187,14 @@ onMounted(async () => {
       blob: { resolution: blobConfig.value.resolution }
     })
     avatar.value = created
-    created.getScene().renderer.setPixelRatio(renderPixelRatio())
+    applyPixelRatio()
+    // The surface re-shape is the main-thread cost of this panel (~11ms a frame at
+    // 160 segments); cap it at 30Hz idle while the spin and the draw stay at the
+    // display's rate. Uncapped in voice mode, 60Hz for fast-flowing looks.
+    stopThrottle = throttleDisplacement(
+      created.getAudio(),
+      () => displacementHz({ listening: listening.value, time: blobConfig.value.time })
+    )
     renderPath.value = 'gl'
     // One code path for "make the blob look like the config": the constructor is
     // handed nothing but the renderer choice and the mesh size, and the watchers
@@ -245,6 +257,8 @@ function watchStage() {
 function resizeScene() {
   const a = avatar.value
   if (!a || stage.width <= 0) return
+  // A bigger stage (maximized) gets a lower supersampling factor — see stagePixelRatio.
+  applyPixelRatio()
   a.getScene().resize(stage.width, stage.height)
   // The blob's screen-space anchor is computed from the canvas size.
   a.getBlob()?.position.refresh()
@@ -262,7 +276,6 @@ function watchPixelRatio() {
 }
 
 function onPixelRatioChange() {
-  avatar.value?.getScene().renderer.setPixelRatio(renderPixelRatio())
   resizeScene()
   watchPixelRatio()
 }
@@ -274,6 +287,8 @@ onBeforeUnmount(() => {
   stageObserver = null
   pixelRatioQuery?.removeEventListener('change', onPixelRatioChange)
   pixelRatioQuery = null
+  stopThrottle?.()
+  stopThrottle = null
   // The library stops only the streams it opened; this one is ours.
   releaseMic()
   if (resolutionTimer) clearTimeout(resolutionTimer)

@@ -10,8 +10,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   BLOB_CAMERA,
+  BLOB_CONFIG_REV,
   BLOB_LIMITS,
   DEFAULT_BLOB_CONFIG,
+  STAGE_PIXEL_BUDGET,
   DEFAULT_INTERACTION,
   INTERACTION_LIMITS,
   applyBlobConfig,
@@ -23,6 +25,7 @@ import {
   orientationFromRadians,
   sanitizeBlobConfig,
   sanitizeInteraction,
+  stagePixelRatio,
   type BlobSetters,
   type KwamiBlobConfig
 } from '~/kwami/blobConfig'
@@ -194,6 +197,7 @@ describe('blobConfigFromPreset', () => {
     })
     const look = blobConfigFromPreset(rgbPulse)
     expect('interaction' in look).toBe(false)
+    expect('rev' in look).toBe(false)
     const next = sanitizeBlobConfig({ ...mine, ...look })
     expect(next.interaction).toEqual(mine.interaction)
     expect(next.spikes).toEqual(rgbPulse.blob.shape.spikes)
@@ -271,6 +275,30 @@ describe('BLOB_CAMERA', () => {
   })
 })
 
+describe('stagePixelRatio', () => {
+  it('supersamples the side-panel stage to 2× on a ~1× screen', () => {
+    expect(stagePixelRatio(1.1, 380, 400)).toBe(2)
+    expect(stagePixelRatio(1, 380, 400)).toBe(2)
+  })
+
+  it('tapers on a big (maximized) stage to stay inside the pixel budget', () => {
+    const ratio = stagePixelRatio(1.1, 1030, 876)
+    expect(ratio).toBeLessThan(2)
+    expect(ratio).toBeGreaterThan(1.1)
+    expect((1030 * ratio) * (876 * ratio)).toBeLessThanOrEqual(STAGE_PIXEL_BUDGET + 1)
+  })
+
+  it('never drops below the screen\'s own density — that would blur a hi-dpi screen', () => {
+    expect(stagePixelRatio(2, 1400, 1000)).toBe(2)
+    expect(stagePixelRatio(2.5, 1400, 1000)).toBe(2.5)
+  })
+
+  it('caps at 3×, and defaults to 2× before the stage is measured', () => {
+    expect(stagePixelRatio(4, 300, 300)).toBe(3)
+    expect(stagePixelRatio(1, 0, 0)).toBe(2)
+  })
+})
+
 describe('applyBlobOrientation', () => {
   it('turns the mesh to the pose in radians', () => {
     const set = vi.fn()
@@ -283,6 +311,45 @@ describe('orientationFromRadians', () => {
   it('turns a spun-on mesh pose back into whole, wrapped degrees', () => {
     expect(orientationFromRadians({ x: Math.PI, y: -Math.PI / 2, z: 4 * Math.PI + 0.01 }))
       .toEqual({ x: 180, y: 270, z: 1 })
+  })
+})
+
+describe('the rev-3 default move', () => {
+  // The rev-2 default look — kwami-app's flat radial color wheel, no glow — as a
+  // record written before rev existed.
+  const rev2Default = {
+    ...blobLook(DEFAULT_BLOB_CONFIG),
+    skin: 'radial',
+    lightIntensity: 0,
+    interaction: { ...DEFAULT_INTERACTION, drag: { enabled: false, sensitivity: 2 } }
+  }
+
+  it('moves an untouched old default to the new look, keeping its interactions', () => {
+    const out = sanitizeBlobConfig(rev2Default)
+    expect(blobLook(out)).toEqual(blobLook(DEFAULT_BLOB_CONFIG))
+    expect(out.skin).toBe('plasma')
+    expect(out.interaction.drag).toEqual({ enabled: false, sensitivity: 2 })
+    expect(out.rev).toBe(BLOB_CONFIG_REV)
+  })
+
+  it('moves it ONCE: picking the radial look again afterwards sticks', () => {
+    // sanitize runs on every slider tick, so without the rev stamp nobody could
+    // ever choose the old default look again — it would keep bouncing to plasma.
+    const migrated = sanitizeBlobConfig(rev2Default)
+    const chosen = sanitizeBlobConfig({ ...migrated, skin: 'radial', lightIntensity: 0 })
+    expect(chosen.skin).toBe('radial')
+    expect(chosen.lightIntensity).toBe(0)
+  })
+
+  it('leaves a customised old record alone', () => {
+    const out = sanitizeBlobConfig({ ...rev2Default, shininess: 51 })
+    expect(out.skin).toBe('radial')
+    expect(out.shininess).toBe(51)
+  })
+
+  it('stamps every record it writes with the current rev', () => {
+    expect(sanitizeBlobConfig({ skin: 'chrome' }).rev).toBe(BLOB_CONFIG_REV)
+    expect(DEFAULT_BLOB_CONFIG.rev).toBe(BLOB_CONFIG_REV)
   })
 })
 
@@ -323,7 +390,7 @@ describe('applyBlobConfigDiff', () => {
   it('does a full apply, skin first, when nothing has been applied yet', () => {
     const { blob, calls } = spyBlob()
     applyBlobConfigDiff(blob, null, base())
-    expect(calls[0]).toBe('setSkin:radial')
+    expect(calls[0]).toBe('setSkin:plasma')
     expect(calls).toContain('setTouchStrength:1')
     expect(calls).toContain('setCursorFollowEnabled:false')
   })

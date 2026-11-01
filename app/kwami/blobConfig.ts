@@ -90,7 +90,20 @@ export interface KwamiInteraction {
 
 export interface KwamiBlobConfig extends KwamiBlobLook {
   interaction: KwamiInteraction
+  /** Which default this record was written against (see BLOB_CONFIG_REV). */
+  rev: number
 }
+
+/**
+ * Bumped when the DEFAULT look changes, so a record that still sits on the old
+ * default can be moved to the new one exactly once. Without it the move could
+ * only key on "looks like the old default" — and then nobody could ever pick
+ * that look again: sanitize runs on every slider tick and would keep swapping it.
+ *   2 → the radial look (kwami-app's default), up to 2026-11-01
+ *   3 → Plasma Storm with a soft rim glow
+ */
+export const BLOB_CONFIG_REV = 3
+
 
 export interface Limit { min: number, max: number, step: number }
 
@@ -149,12 +162,19 @@ export const DEFAULT_INTERACTION: KwamiInteraction = {
   cursorFollow: { enabled: false, sensitivity: 1 }
 }
 
-/** kwami-app's blob defaults (stores/avatar.blob-xyz.ts), except the resolution:
- *  its workspace uses 180, but that is ~24% more main-thread time every frame than
- *  160 (see BLOB_LIMITS) for a difference the 2× supersampled panel stage doesn't
- *  show. kwami-app's own login screen draws at 160 too. */
+/** kwami-app's blob defaults (stores/avatar.blob-xyz.ts), with two deliberate
+ *  departures:
+ *  - the skin and glow. kwami-app opens on `radial`, an UNLIT color wheel: on the
+ *    panel stage it read as a flat cut-out ("disgusting" was the word). The lit
+ *    single-color skins (gloss, metal, chrome, jade) only use the X color, so with
+ *    these colors they render as a red ball. Plasma keeps all three colors and,
+ *    with a little rim glow, reads as a lit orb — side-by-side renders of a dozen
+ *    candidates in the default colors were the deciding evidence.
+ *  - the resolution: kwami-app's workspace uses 180, but that is ~24% more
+ *    main-thread time every frame than 160 (see BLOB_LIMITS) for a difference the
+ *    2× supersampled panel stage doesn't show. */
 export const DEFAULT_BLOB_CONFIG: KwamiBlobConfig = {
-  skin: 'radial',
+  skin: 'plasma',
   colors: { x: '#ff0066', y: '#00ff66', z: '#6600ff' },
   scale: 3.2,
   spikes: { x: 3.1, y: 3.6, z: 2.8 },
@@ -164,11 +184,19 @@ export const DEFAULT_BLOB_CONFIG: KwamiBlobConfig = {
   orientation: { x: 0, y: 0, z: 0 },
   breathing: 0.035,
   shininess: 50,
-  lightIntensity: 0,
+  lightIntensity: 1.5,
   opacity: 1,
   wireframe: false,
   resolution: 160,
-  interaction: DEFAULT_INTERACTION
+  interaction: DEFAULT_INTERACTION,
+  rev: BLOB_CONFIG_REV
+}
+
+/** The rev-2 default look: everything as now, but the radial skin with no glow. */
+const REV2_DEFAULT_LOOK: KwamiBlobLook = {
+  ...blobLookOf(DEFAULT_BLOB_CONFIG),
+  skin: 'radial',
+  lightIntensity: 0
 }
 
 /** The first version's default, field for field. A stored record that still IS this
@@ -305,6 +333,18 @@ export function sanitizeBlobConfig(input: unknown): KwamiBlobConfig {
   const o = asRecord(input)
   const d = DEFAULT_BLOB_CONFIG
   if (isLegacyDefault(o)) return structuredClone(d)
+  const out = sanitizeFields(o)
+  // A record from before rev 3 that still sits exactly on the old default look was
+  // never customised: move its look to the new default, keep its interactions.
+  const rev = typeof o.rev === 'number' ? o.rev : 0
+  if (rev < BLOB_CONFIG_REV && JSON.stringify(blobLook(out)) === JSON.stringify(REV2_DEFAULT_LOOK)) {
+    return { ...structuredClone(blobLook(d)), interaction: out.interaction, rev: BLOB_CONFIG_REV }
+  }
+  return out
+}
+
+function sanitizeFields(o: Record<string, unknown>): KwamiBlobConfig {
+  const d = DEFAULT_BLOB_CONFIG
   const colors = asRecord(o.colors)
   const pose = asRecord(o.orientation)
   return {
@@ -332,14 +372,20 @@ export function sanitizeBlobConfig(input: unknown): KwamiBlobConfig {
     // Snapped to the slider's step as well as clamped: every distinct value is a
     // geometry rebuild, so a synced 163 should not cost one the slider can't undo.
     resolution: Math.round(clampNum(o.resolution, BLOB_LIMITS.resolution, d.resolution) / 10) * 10,
-    interaction: sanitizeInteraction(o.interaction)
+    interaction: sanitizeInteraction(o.interaction),
+    rev: BLOB_CONFIG_REV
   }
 }
 
 /** The look half of a config — what a preset sets and what "is this preset the one
  *  you're on" compares. */
 export function blobLook(config: KwamiBlobConfig): KwamiBlobLook {
-  const { interaction: _behaviour, ...look } = config
+  return blobLookOf(config)
+}
+
+// A function declaration, so it is hoisted above REV2_DEFAULT_LOOK, which needs it.
+function blobLookOf(config: KwamiBlobConfig): KwamiBlobLook {
+  const { interaction: _behaviour, rev: _rev, ...look } = config
   return look
 }
 
@@ -476,6 +522,29 @@ export function applyBlobConfigDiff(blob: BlobSetters, prev: KwamiBlobConfig | n
  * highlight instead of a streak).
  */
 export const BLOB_CAMERA = { fov: 40, distance: 14 } as const
+
+/** Most pixels the blob's drawing buffer may hold. Measured on an Intel UHD (CML GT2)
+ *  with the panel maximized (1030×876 CSS px): 2× (3.6 Mpx) dropped frames, 1.6×
+ *  (2.3 Mpx) held 60fps. */
+export const STAGE_PIXEL_BUDGET = 2_400_000
+/** The supersampling factor the panel aims for on a 1× screen. */
+const STAGE_SUPERSAMPLE = 2
+
+/**
+ * Drawing-buffer density for a stage of this CSS size. Supersampled to 2× even on a
+ * 1× screen: the blob is one mesh of cheap fragment shaders, and at 1× its lobed
+ * silhouette and the halftone/stepped/hologram skins alias into stair-steps and
+ * moiré. But fill cost grows with the stage, so a big (maximized) stage tapers
+ * toward the pixel budget instead — never below the screen's own density, which
+ * would blur it, and never above 3×.
+ */
+export function stagePixelRatio(devicePixelRatio: number, width: number, height: number): number {
+  const native = Math.max(1, devicePixelRatio)
+  const area = width * height
+  const affordable = area > 0 ? Math.sqrt(STAGE_PIXEL_BUDGET / area) : STAGE_SUPERSAMPLE
+  const target = Math.min(STAGE_SUPERSAMPLE, affordable)
+  return Math.min(3, Math.max(native, target))
+}
 
 const CAMERA_HALF_FOV = (BLOB_CAMERA.fov / 2) * (Math.PI / 180)
 /** How much of the stage's shorter half-extent the blob's outline may reach. */
