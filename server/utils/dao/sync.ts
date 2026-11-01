@@ -182,6 +182,10 @@ export async function runDaoSync(db: Db, settings: DaoSettings, opts: { maxPropo
     }
   }
 
+  // Drafts nobody signed (the composer's Back button, a closed wallet prompt) are
+  // private and never reached chain; keep a day for a retry, then drop them.
+  await db.from('dao_proposals').delete().eq('state', 'draft').lt('created_at', new Date(Date.now() - 86_400_000).toISOString())
+
   // Members: never synced, stale for a day, or orphaned/unlinked with weight left.
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString()
   const { data: members } = await db
