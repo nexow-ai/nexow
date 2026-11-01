@@ -120,8 +120,9 @@ describe.runIf(LIVE)('live: devto (public articles API, keyless)', () => {
     const posts = mapDevtoArticles(json as Parameters<typeof mapDevtoArticles>[0], { limit: 25 })
     expectRealFeed(posts, 'devto', { min: 10, freshWithinSec: 7 * 24 * 3600 })
     // The mapper folds title + description + tags into `text` and keeps the
-    // canonical article URL — both are what a widget renders.
-    expect(posts.every((p) => p.url?.startsWith('https://dev.to/'))).toBe(true)
+    // canonical article URL — both are what a widget renders. Cross-posted Forem
+    // articles can point at an external canonical (e.g. org blogs), not dev.to.
+    expect(posts.every((p) => typeof p.url === 'string' && /^https:\/\//.test(p.url))).toBe(true)
   })
 
   it('a tag listing filters server-side on the normalized tag', { timeout: 20_000, retry: 1 }, async () => {
