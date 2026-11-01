@@ -378,7 +378,7 @@ export function useWidgetChat(widgetId: () => string) {
         ...builds.value,
         [id]: {
           jobId,
-          status: 'queued',
+          status: 'running',
           phase: 'continuing',
           updatedAt: Date.now(),
           createdAt: startedAt,

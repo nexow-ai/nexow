@@ -154,6 +154,15 @@ export function useWidgetBuildLive() {
 // stall. One driver per widget per tab; the claim is exclusive server-side, so two tabs or
 // a tab and the sweep never both run a slice (the loser gets a 409 and just follows).
 
+/**
+ * A row PARKED for its next slice or a retry (server/utils/widgetBuildJobs.ts PARKED_PHASES):
+ * status 'running' on a far-future lease so pre-slicing sweep code never takes it. It is
+ * waiting, not working — quiet by design, so it is never dropped as stale, and it is due.
+ */
+export function isParkedBuild(b: { phase?: string | null }): boolean {
+  return b.phase === 'continuing' || b.phase === 'retrying'
+}
+
 /** widget id → the slice being streamed here. */
 const _driving = new Map<string, { jobId: string; controller: AbortController }>()
 /** job id → recent drive failures, for backoff (the sweep covers anything we give up on). */
@@ -327,13 +336,13 @@ export function useWidgetBuildJobs() {
     const now = Date.now()
     // A row whose timestamp did not parse has no measurable silence — leave it to the
     // server-side settle rather than reaping it on a guess.
-    const expired = (b: ActiveWidgetBuild) => Number.isFinite(b.updatedAt) && now - b.updatedAt > STALE_BUILD_MS
+    const expired = (b: ActiveWidgetBuild) => !isParkedBuild(b) && Number.isFinite(b.updatedAt) && now - b.updatedAt > STALE_BUILD_MS
     const live = entries.filter(([, b]) => !expired(b))
     if (live.length !== entries.length) builds.value = Object.fromEntries(live)
 
     let soonest = Infinity
     for (const [, b] of live) {
-      if (Number.isFinite(b.updatedAt)) soonest = Math.min(soonest, b.updatedAt + STALE_BUILD_MS - now)
+      if (!isParkedBuild(b) && Number.isFinite(b.updatedAt)) soonest = Math.min(soonest, b.updatedAt + STALE_BUILD_MS - now)
     }
     if (!Number.isFinite(soonest)) return
     staleTimer = setTimeout(() => {
@@ -417,7 +426,7 @@ export function useWidgetBuildJobs() {
       // releases THIS device's lock; if the sweep does eventually finish the turn, the
       // result still arrives through replication (and persistBuildResult is idempotent
       // on the turn id, so nothing duplicates).
-      if (Number.isFinite(updatedAt) && now - updatedAt > STALE_BUILD_MS) continue
+      if (!isParkedBuild(row) && Number.isFinite(updatedAt) && now - updatedAt > STALE_BUILD_MS) continue
       const createdAt = Date.parse((row as { created_at?: string }).created_at ?? '')
       const progress = parseProgress((row as { progress?: unknown }).progress)
       const pendingTool = (row as { pending_tool?: unknown }).pending_tool
@@ -440,7 +449,7 @@ export function useWidgetBuildJobs() {
     }
     // A build WAITING for its next slice: claim it from here and stream it (see drive()).
     for (const [widgetId, b] of Object.entries(next)) {
-      if (b.status === 'queued' && !_driving.has(widgetId) && driveBackoffOk(b.jobId)) drive(widgetId, b.jobId)
+      if ((b.status === 'queued' || isParkedBuild(b)) && !_driving.has(widgetId) && driveBackoffOk(b.jobId)) drive(widgetId, b.jobId)
     }
     // Arm the clock for whatever is left: this refresh is the last thing guaranteed to
     // happen for a job that goes on to strand itself.

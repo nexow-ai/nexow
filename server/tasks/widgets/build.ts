@@ -25,7 +25,7 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { executeBuildJob, isContinuation, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
+import { claimBuildJob, executeBuildJob, isParkedPhase, markJobError, parkForRetry } from '../../utils/widgetBuildJobs'
 
 // Builds are heavy (a slice runs up to WIDGET_BUILD_TIMEOUT_MS). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
@@ -88,7 +88,9 @@ export default defineTask({
 
     // The ISO timestamp is double-quoted: colons are reserved characters in
     // PostgREST's or= filter grammar and break the parse unquoted.
-    const dueFilter = `status.eq.queued,and(status.eq.running,lease_until.lt."${nowIso}")`
+    // Due = queued, PARKED for its next slice or a retry (see PARKED_PHASES — 'running' on a
+    // far-future lease so pre-slicing sweep code never takes it), or running on a lapsed lease.
+    const dueFilter = `status.eq.queued,and(status.eq.running,phase.eq.continuing),and(status.eq.running,phase.eq.retrying),and(status.eq.running,lease_until.lt."${nowIso}")`
     const { data, error } = await supabase
       .from('widget_build_jobs')
       .select('*')
@@ -127,12 +129,14 @@ export default defineTask({
     if (rows.length) {
       const { data: running, error: runningError } = await supabase
         .from('widget_build_jobs')
-        .select('widget_id')
+        .select('widget_id, phase')
         .eq('status', 'running')
         .gte('lease_until', nowIso)
         .is('cancelled_at', null)
       if (runningError) console.warn('[widgets:build] busy-widget scan failed', runningError.message)
-      else busyWidgets = new Set((running ?? []).map((r) => r.widget_id))
+      // A PARKED row is waiting, not running: its far-future lease must not mark its own
+      // widget busy, or the turn would defer itself forever.
+      else busyWidgets = new Set((running ?? []).filter((r) => !isParkedPhase(r.phase)).map((r) => r.widget_id))
     }
 
     // ── Claim phase: sequential, oldest first ─────────────────────────────────
@@ -153,35 +157,14 @@ export default defineTask({
         summary.deferred = (summary.deferred ?? 0) + 1
         continue
       }
-      // Optimistic claim: take the lease only if the job is still due. A raced
-      // (already-claimed) job comes back empty and is skipped.
-      //
-      // NO `.or()` here: PostgREST v14 rejects logic-tree filters on UPDATE
-      // (42703 "column does not exist" — verified live 2026-07-27; this claim
-      // silently failed on every sweep until then, so detached builds were
-      // never re-run). The SELECT already told us which dueFilter branch the
-      // row satisfied — re-assert that branch with plain filters: a raced
-      // claim flips status/lease, so any interleaving makes this UPDATE miss.
-      // A CONTINUATION (a long build handing over to its next slice) is not an attempt:
-      // `attempts` meters failures, and a build that needs ten slices has not failed ten
-      // times. Only a fresh run or a rescue after a failure spends one.
-      const claimQuery = supabase
-        .from('widget_build_jobs')
-        .update({
-          status: 'running',
-          attempts: row.attempts + (row.status === 'queued' && isContinuation(row) ? 0 : 1),
-          lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
-        })
-        .eq('id', row.id)
-        .is('cancelled_at', null)
-      const { data: claimed, error: claimError } = await (
-        row.status === 'queued'
-          ? claimQuery.eq('status', 'queued')
-          : claimQuery.eq('status', 'running').lt('lease_until', nowIso)
-      ).select('id, attempts')
-      if (claimError || !claimed?.length) continue
+      // Optimistic claim: take the lease only if the job is still due — the branch that made
+      // it due (queued / parked phase / lapsed lease) is re-asserted in the UPDATE, so a
+      // raced claim (another sweep, the owner's tab) comes back empty and is skipped. A
+      // continuation costs no attempt; a fresh run or a retry does. See claimBuildJob.
+      const claimed = await claimBuildJob(supabase, row, nowIso)
+      if (!claimed) continue
 
-      const attempts = claimed[0]!.attempts
+      const attempts = claimed.attempts
       if (attempts > MAX_ATTEMPTS) {
         await markJobError(supabase, row.id, 'build kept failing — retry from the widget chat')
         summary.failed++
@@ -221,10 +204,8 @@ export default defineTask({
               await markJobError(supabase, job.id, err instanceof Error ? err.message : String(err))
               summary.failed++
             } else {
-              await supabase
-                .from('widget_build_jobs')
-                .update({ status: 'queued', phase: 'retrying', lease_until: null })
-                .eq('id', job.id)
+              // PARKED for the retry (not 'queued'): see PARKED_PHASES.
+              await parkForRetry(supabase, job.id)
               summary.requeued++
             }
           }

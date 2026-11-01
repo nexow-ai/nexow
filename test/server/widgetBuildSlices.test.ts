@@ -94,6 +94,9 @@ function makeDb() {
           eq(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] === val); return api },
           in(col: keyof JobRow, vals: unknown[]) { filters.push((j) => vals.includes(j[col])); return api },
           is(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] === val); return api },
+          // SQL semantics: NULL <> 'x' is not true, so a null column never matches neq.
+          neq(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] != null && j[col] !== val); return api },
+          lt(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] != null && String(j[col]) < String(val)); return api },
           async maybeSingle() {
             const hit = store.jobs.find((j) => filters.every((f) => f(j)))
             return { data: hit ?? null, error: null }
@@ -206,7 +209,7 @@ describe('executeBuildJob — durable slices', () => {
     expect(first).toEqual({ status: 'continued', slice: 2 })
     expect(model.requests).toHaveLength(1)
     // Handed over — not failed, not done — with everything the next slice needs.
-    expect(job).toMatchObject({ status: 'queued', phase: 'continuing', error: null })
+    expect(job).toMatchObject({ status: 'running', phase: 'continuing', error: null })
     expect(isContinuation(job)).toBe(true)
     const resume = (job.payload as { resume: { slices: number; loop: { rounds: number; tail: unknown[] }; files: { path: string }[]; events: { type: string }[] } }).resume
     expect(resume.slices).toBe(1)
@@ -262,7 +265,7 @@ describe('executeBuildJob — durable slices', () => {
       model.turns.push({ ...oversized })
       const out = await executeBuildJob(makeDb(), job as never)
       expect(out.status).toBe('continued')
-      expect(job.status).toBe('queued')
+      expect(job).toMatchObject({ status: 'running', phase: 'continuing' })
       expect(job.error).toBeNull()
       expect((job.payload as { resume: { idle: number } }).resume.idle).toBe(n)
     }
@@ -280,5 +283,32 @@ describe('executeBuildJob — durable slices', () => {
     job.status = 'running'
     model.turns.push({ text: ['Done — split into modules.'] })
     expect((await executeBuildJob(makeDb(), job as never)).status).toBe('done')
+  })
+})
+
+describe('executeBuildJob — cut-offs escalate even when a short round completes first', () => {
+  // Seen live: each slice completed a short round, then the same big step was cut. `idle`
+  // stayed 0 (a round had completed), so escalation never kicked in — a loop. `cuts` counts
+  // consecutive slices ending in a cut-off regardless, and escalates on it.
+  it('escalates on consecutive cut-off slices', async () => {
+    const { executeBuildJob, ESCALATE_AFTER_IDLE_SLICES } = await import('~~/server/utils/widgetBuildJobs')
+    const job = seedJob({ payload: { messages: [stable, { role: 'user', content: 'big' }], turnId: 'turn-1', userText: 'big' } })
+    const shortRound = { content: [{ type: 'tool_use', id: 'l', name: 'list_files', input: {} }] }
+    const bigCut = { content: [{ type: 'tool_use', id: 'w', name: 'write_file', input: { path: 'index.js', content: 'x' } }], stopReason: 'max_tokens' }
+    for (let n = 1; n <= ESCALATE_AFTER_IDLE_SLICES; n++) {
+      job.status = 'running'
+      model.turns.push({ ...shortRound }, { ...bigCut })
+      expect((await executeBuildJob(makeDb(), job as never)).status).toBe('continued')
+      const resume = (job.payload as { resume: { idle: number; cuts: number } }).resume
+      expect(resume.idle).toBe(0) // a round completed every time…
+      expect(resume.cuts).toBe(n) // …but the step keeps getting cut
+    }
+    job.status = 'running'
+    const before = model.requests.length
+    model.turns.push({ text: ['Done in smaller pieces.'] })
+    expect((await executeBuildJob(makeDb(), job as never)).status).toBe('done')
+    // The escalated slice ran with reasoning off.
+    expect(model.requests[before]!.thinking).toBeUndefined()
+    expect(model.requests[0]!.thinking).toBeTruthy()
   })
 })

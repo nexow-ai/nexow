@@ -1188,3 +1188,28 @@ describe('build effort', () => {
     expect(base('medium').output_config).toEqual({ effort: 'medium' })
   })
 })
+
+// A round that only streams a large tool call (eight detailed agent specs) produces no text,
+// no reasoning and no code patch — but it is NOT silent, and the caller's stall watchdog must
+// see that. Measured live: without this, such a round was cut every 3 minutes, forever.
+describe('runWidgetToolLoop — onActivity', () => {
+  it('fires for every raw stream event, including tool-input JSON chunks', async () => {
+    const chunks = Array.from({ length: 50 }, (_, i) => (i === 0 ? '{"agents":[' : '{"role":"build","task":"x"},'))
+    const { client } = fakeClient([
+      { text: [], events: toolEvents(0, 'run_agents', chunks), content: [{ type: 'text', text: 'ok' }] }
+    ])
+    let activity = 0
+    await runWidgetToolLoop({
+      client,
+      model: 'claude-sonnet-4-6',
+      maxTokens: 64_000,
+      system: 's',
+      userContent: 'u',
+      tools: [],
+      executeTool: async () => '',
+      onDelta: () => {},
+      onActivity: () => { activity++ }
+    })
+    expect(activity).toBe(51) // the block start + every input_json_delta
+  })
+})

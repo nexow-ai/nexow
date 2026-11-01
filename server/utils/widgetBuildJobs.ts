@@ -64,7 +64,7 @@ import { loadServerDoc } from './connectionDocs'
 import { loadServerPublicApiDirectory } from './publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
-import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars, widgetBuildSliceMs } from './requestGuards'
+import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars, widgetBuildSliceMs, widgetBuildStallMs } from './requestGuards'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
 import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
 
@@ -134,6 +134,10 @@ export interface BuildCheckpoint {
   slices: number
   /** Consecutive slices that ended without completing a round (a step that never fits). */
   idle: number
+  /** Consecutive slices that ended in a CUT-OFF (backstop, stall, output cap) — whether or not
+   *  an earlier round of them completed. A slice that completes a short round and is then cut
+   *  on the same big step, again and again, never goes `idle`; this is what catches it. */
+  cuts?: number
   probedUrls: string[]
   probeWarned: boolean
   /** When this checkpoint was written. */
@@ -205,11 +209,36 @@ export async function createBuildJob(
       turn_id: input.turnId ?? null,
       payer_id: input.payerId ?? null,
       collab_session_id: input.collabSessionId ?? null,
+      // Never null on a row this code runs: the lease heartbeat and the phase writes filter
+      // on `phase` to stay off PARKED rows, and SQL's NULL <> 'x' would exclude a null one.
+      phase: 'starting',
       lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
     })
     .select('id')
     .single()
   if (error) {
+    // The turn's slot is taken by a BYOK PRESENCE MARKER for the same turn (a client that
+    // decided "private" before its AI mode had settled — see useWidgetAI.chat). This request
+    // is the real, platform build: adopt the row instead of running without durability.
+    if (error.code === '23505' && input.turnId) {
+      const { data: adopted, error: adoptError } = await db
+        .from('widget_build_jobs')
+        .update({
+          byok: false,
+          status: 'running',
+          phase: 'starting',
+          payload: input.payload as unknown as Json,
+          payer_id: input.payerId ?? null,
+          collab_session_id: input.collabSessionId ?? null,
+          lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
+        })
+        .eq('user_id', input.userId)
+        .eq('turn_id', input.turnId)
+        .eq('byok', true)
+        .is('cancelled_at', null)
+        .select('id')
+      if (!adoptError && adopted?.length) return adopted[0]!.id
+    }
     // Job bookkeeping is durability, not correctness: a jobs-table outage must not
     // block a generation the user is watching. Log loudly and degrade.
     console.error('[widget-build] job insert failed', error)
@@ -255,27 +284,95 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
 }
 
 /**
- * Hand a turn to its NEXT SLICE: back to 'queued' with the checkpoint already on the
- * payload, phase 'continuing' so every device can tell a hand-over from a disconnect.
+ * PARKED rows. A turn waiting for its next slice (or for a retry after a failed one) is NOT
+ * put back to 'queued': it stays 'running' on a far-future lease, with its phase saying why.
  *
- * Distinct from requeueJob in one way that matters: the next claim must not count an
- * attempt. `attempts` meters FAILURES (MAX_ATTEMPTS); a long build that hands over ten
- * times has not failed ten times. The sweep and the continue route recognise a
- * continuation by `payload.resume` and claim it without incrementing.
- *
- * Resolves true when the row was handed over (still live, not cancelled).
+ * The reason is every deployment that shares this database. Only production runs the
+ * widgets:build cron, and until it runs THIS code it claims what the old code claims —
+ * 'queued' rows and 'running' rows whose lease expired — and re-runs them from scratch under
+ * the old 300 s limit, which is exactly the "did not finish inside the time limit" failure
+ * this design exists to end. A parked row matches neither, so old code leaves it alone; the
+ * new sweep, the continue route and the tab's driver claim it BY PHASE (see claimBuildJob).
  */
-export async function requeueContinuation(db: Db, jobId: string): Promise<boolean> {
+export const PARKED_PHASES = ['continuing', 'retrying'] as const
+export type ParkedPhase = (typeof PARKED_PHASES)[number]
+/** How long a parked row's lease reads as live to old code: far past any real wait. */
+export const PARKED_LEASE_MS = 30 * 24 * 60 * 60_000
+
+export function isParkedPhase(phase: string | null | undefined): phase is ParkedPhase {
+  return phase === 'continuing' || phase === 'retrying'
+}
+
+/** Park a live slice's row for its next claimant. Resolves true when parked (the row was
+ *  still running and not cancelled — a Stop always wins). */
+async function parkJob(db: Db, jobId: string, phase: ParkedPhase): Promise<boolean> {
   const { data, error } = await db
     .from('widget_build_jobs')
-    .update({ status: 'queued', phase: 'continuing', lease_until: null })
+    .update({ status: 'running', phase, lease_until: new Date(Date.now() + PARKED_LEASE_MS).toISOString() })
     .eq('id', jobId)
     // As requeueJob: never revive a turn that settled or was cancelled meanwhile.
     .eq('status', 'running')
     .is('cancelled_at', null)
     .select('id')
-  if (error) console.error('[widget-build] continuation requeue failed', jobId, error)
+  if (error) console.error('[widget-build] park failed', jobId, phase, error)
   return !error && !!data?.length
+}
+
+/**
+ * Hand a turn to its NEXT SLICE: parked with phase 'continuing' and the checkpoint already
+ * on the payload. Not an attempt — `attempts` meters FAILURES (MAX_ATTEMPTS), and a long
+ * build that hands over ten times has not failed ten times.
+ */
+export function requeueContinuation(db: Db, jobId: string): Promise<boolean> {
+  return parkJob(db, jobId, 'continuing')
+}
+
+/** A slice FAILED (an upstream error): parked for a retry, which does count as an attempt;
+ *  the checkpoint stays, so the retry resumes from the last completed round. */
+export function parkForRetry(db: Db, jobId: string): Promise<boolean> {
+  return parkJob(db, jobId, 'retrying')
+}
+
+/** Is this row due for a claim right now — waiting (queued or parked), or abandoned by a
+ *  worker whose lease ran out? */
+export function isDueBuildJob(row: { status: string; phase?: string | null; lease_until?: string | null }, nowIso: string): boolean {
+  if (row.status === 'queued') return true
+  if (row.status !== 'running') return false
+  return isParkedPhase(row.phase) || (!!row.lease_until && row.lease_until < nowIso)
+}
+
+/**
+ * Claim a due row for one slice — the sweep, the continue route and nothing else take a job
+ * this way. Optimistic: the UPDATE re-asserts the exact branch that made the row due (its
+ * status, its parked phase, or its expired lease), so of two claimants only one matches.
+ * A continuation costs no attempt; anything else does. Resolves the claimed attempt count,
+ * or null when someone else got there first.
+ */
+export async function claimBuildJob(
+  db: Db,
+  row: { id: string; status: string; phase?: string | null; attempts: number; payload?: unknown; lease_until?: string | null },
+  nowIso: string
+): Promise<{ attempts: number } | null> {
+  const parked = row.status === 'running' && isParkedPhase(row.phase)
+  const q = db
+    .from('widget_build_jobs')
+    .update({
+      status: 'running',
+      phase: 'resumed',
+      attempts: row.attempts + (isContinuation(row) ? 0 : 1),
+      lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
+    })
+    .eq('id', row.id)
+    .is('cancelled_at', null)
+  // NO `.or()` on an UPDATE (PostgREST rejects logic trees there) — plain filters per branch.
+  const branch = row.status === 'queued'
+    ? q.eq('status', 'queued')
+    : parked
+      ? q.eq('status', 'running').eq('phase', row.phase as string)
+      : q.eq('status', 'running').lt('lease_until', nowIso)
+  const { data, error } = await branch.select('id, attempts')
+  if (error || !data?.length) return null
+  return { attempts: data[0]!.attempts }
 }
 
 /** Is this row a turn that handed over to a next slice (claim it without an attempt)?
@@ -353,11 +450,36 @@ export function startLeaseHeartbeat(db: Db, jobId: string): () => void {
       .update({ lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString() })
       .eq('id', jobId)
       .eq('status', 'running')
+      // A beat landing after the row was PARKED must not shorten its lease back to minutes —
+      // that would hand it to old sweep code once it lapsed.
+      .neq('phase', 'continuing')
+      .neq('phase', 'retrying')
       .then(({ error }) => {
         if (error) console.warn('[widget-build] lease renewal failed', jobId, error.message)
       })
   }, BUILD_HEARTBEAT_MS)
   return () => clearInterval(timer)
+}
+
+/**
+ * The STALL watchdog of a slice: `touch()` on every sign of life (a token, a reasoning delta,
+ * a tool or agent event); `onStall` fires once nothing has moved for `ms`. A long round that
+ * keeps streaming is never stalled — only a stuck one is. `ms <= 0` disables it.
+ */
+export function createStallWatch(ms: number, onStall: () => void): { touch: () => void; stop: () => void } {
+  if (ms <= 0) return { touch: () => {}, stop: () => {} }
+  let last = Date.now()
+  let fired = false
+  const timer = setInterval(() => {
+    if (fired || Date.now() - last < ms) return
+    fired = true
+    clearInterval(timer)
+    onStall()
+  }, Math.min(15_000, Math.max(1_000, Math.floor(ms / 4))))
+  return {
+    touch: () => { last = Date.now() },
+    stop: () => clearInterval(timer)
+  }
 }
 
 /**
@@ -448,6 +570,9 @@ function pushPhase(db: Db, jobId: string, phase: string): void {
     .from('widget_build_jobs')
     .update({ phase })
     .eq('id', jobId)
+    // A late write must never un-park a row (its phase is what makes it claimable).
+    .neq('phase', 'continuing')
+    .neq('phase', 'retrying')
     .then(({ error }) => {
       if (error) console.warn('[widget-build] phase update failed', jobId, error.message)
     })
@@ -813,6 +938,10 @@ export interface BuildSink {
 export interface ExecuteBuildOptions {
   /** Stream the slice live (see BuildSink). */
   sink?: BuildSink
+  /** This slice's hard wall clock. The sweep's default (WIDGET_BUILD_TIMEOUT_MS) fits a
+   *  cron invocation; an attached slice passes WIDGET_BUILD_ATTACHED_MAX_MS and relies on the
+   *  stall watchdog instead (see WIDGET_BUILD_STALL_MS). */
+  hardCapMs?: number
   /** Aborted by the caller (the watching client went away): the slice hands over from its
    *  last checkpoint instead of failing. */
   signal?: AbortSignal
@@ -889,7 +1018,7 @@ async function runBuildJob(
 
   // A step cut off again and again runs with reasoning off (see ESCALATE_AFTER_IDLE_SLICES):
   // the same output budget then goes to the files, and the step is shorter.
-  const escalated = (resume?.idle ?? 0) >= ESCALATE_AFTER_IDLE_SLICES
+  const escalated = Math.max(resume?.idle ?? 0, resume?.cuts ?? 0) >= ESCALATE_AFTER_IDLE_SLICES
   const { thinking: thinkingOn, effort } = buildJobReasoning(escalated ? { ...payload, lite: true } : payload, model)
 
   // Bill whoever paid for the live turn, not whoever owns the job row — see
@@ -1005,11 +1134,14 @@ async function runBuildJob(
       : { t: 'widget', code: capturedCode })
   }
 
-  // Our own clock: the slice backstop. The caller's signal (a watching client that left)
-  // aborts too, and is told apart by `detached` below.
+  // Our own clocks: the slice's hard cap, and the stall watchdog (a stuck round, not a long
+  // one). The caller's signal (a watching client that left) aborts too, told apart below.
   const ac = new AbortController()
   let timedOut = false
-  const timeout = setTimeout(() => { timedOut = true; ac.abort() }, WIDGET_BUILD_TIMEOUT_MS)
+  const hardCapMs = opts.hardCapMs ?? WIDGET_BUILD_TIMEOUT_MS
+  const timeout = setTimeout(() => { timedOut = true; ac.abort() }, hardCapMs)
+  const stall = createStallWatch(widgetBuildStallMs(), () => { timedOut = true; ac.abort() })
+  const alive = () => stall.touch()
   const onCallerAbort = () => ac.abort()
   opts.signal?.addEventListener('abort', onCallerAbort)
   let usage = zeroUsage()
@@ -1083,7 +1215,7 @@ async function runBuildJob(
       // persisted turn. Plan mode is honoured; delegation is armed (build agents
       // included) with this slice's backstop as the deadline.
       plan: payload.plan === true,
-      agents: { deadlineAt: sliceStartedAt + WIDGET_BUILD_TIMEOUT_MS, outputLeft: () => budget.outputLeft() },
+      agents: { deadlineAt: sliceStartedAt + hardCapMs, outputLeft: () => budget.outputLeft() },
       slice: {
         resume: resume?.loop ?? undefined,
         onCheckpoint: (loop) => {
@@ -1098,24 +1230,28 @@ async function runBuildJob(
         snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
       },
       signal: ac.signal,
-      onDelta: (delta) => { outChars += delta.length; recorder.text(delta); pump.note(false); sink?.text(delta) },
-      onTurnBoundary: () => { recorder.textBoundary(); pump.note(false); sink?.boundary() },
-      onThinking: (delta) => { thinking += delta; recorder.thinking(delta); pump.note(false); sink?.event({ t: 'thinking', d: delta }) },
-      onPhase: (p) => { pushPhase(db, job.id, p); sink?.event({ t: 'phase', phase: p }) },
-      onAgent: (ev) => { recorder.agent(ev); pump.note(true); sink?.event({ t: 'agent', ...ev }) },
+      onActivity: alive,
+      onDelta: (delta) => { alive(); outChars += delta.length; recorder.text(delta); pump.note(false); sink?.text(delta) },
+      onTurnBoundary: () => { alive(); recorder.textBoundary(); pump.note(false); sink?.boundary() },
+      onThinking: (delta) => { alive(); thinking += delta; recorder.thinking(delta); pump.note(false); sink?.event({ t: 'thinking', d: delta }) },
+      onPhase: (p) => { alive(); pushPhase(db, job.id, p); sink?.event({ t: 'phase', phase: p }) },
+      onAgent: (ev) => { alive(); recorder.agent(ev); pump.note(true); sink?.event({ t: 'agent', ...ev }) },
       onAgentLog: (ev) => {
+        alive()
         recorder.agentLog(ev)
         pump.note(ev.kind === 'write' || ev.kind === 'boundary')
         sink?.event({ t: 'agent-log', ...ev })
       },
-      onTodo: (items) => { recorder.todo(items); pump.note(true); sink?.event({ t: 'todo', items }) },
-      onPlot: (spec) => { recorder.plot(spec); pump.note(true); sink?.event({ t: 'plot', spec }) },
+      onTodo: (items) => { alive(); recorder.todo(items); pump.note(true); sink?.event({ t: 'todo', items }) },
+      onPlot: (spec) => { alive(); recorder.plot(spec); pump.note(true); sink?.event({ t: 'plot', spec }) },
       onToolStart: (e) => {
+        alive()
         recorder.toolStart(e)
         pump.note(true)
         sink?.event({ t: 'tool', name: e.name, input: toolInputLabel(e.input), ...(e.id ? { id: e.id } : {}), args: boundToolInput(e.name, e.input), ...(e.agent ? { agent: e.agent } : {}) })
       },
       onToolEnd: (e) => {
+        alive()
         recorder.toolEnd(e)
         pump.note(true)
         sink?.event({
@@ -1133,22 +1269,26 @@ async function runBuildJob(
         })
       },
       onSearchStart: ({ toolUseId, query, agent }) => {
+        alive()
         recorder.searchStart({ id: toolUseId, query, agent })
         pump.note(true)
         sink?.event({ t: 'search', id: toolUseId, query, ...(agent ? { agent } : {}) })
       },
       onSearchResult: ({ toolUseId, results, error, agent }) => {
+        alive()
         recorder.searchEnd({ id: toolUseId, results, error, agent })
         pump.note(true)
         sink?.event({ t: 'search', id: toolUseId, done: true, results, error, ...(agent ? { agent } : {}) })
       },
       onWidgetCodeDelta: (patch) => {
+        alive()
         if (!sink) return
         sink.event('replace' in patch
           ? { t: 'widget-delta', code: patch.replace, ...(patch.path ? { path: patch.path } : {}) }
           : { t: 'widget-append', d: patch.append })
       },
       onUsage: (u, info) => {
+        alive()
         usage = addUsage(usage, u)
         budget.note(u)
         recorder.usage(u, info)
@@ -1192,7 +1332,7 @@ async function runBuildJob(
     // A CLEAN HAND-OVER: the slice did its share (clock or credit hold). The checkpoint
     // carries the turn into the next slice.
     if (err instanceof LoopYield) {
-      const handed = await handOver(checkpointWith(err.checkpoint, { slices: sliceNo }))
+      const handed = await handOver(checkpointWith(err.checkpoint, { slices: sliceNo, cuts: 0 }))
       return handed ? { status: 'continued', slice: sliceNo + 1 } : { status: 'stopped', reason: 'cancelled' }
     }
     pump.stop()
@@ -1208,11 +1348,13 @@ async function runBuildJob(
       // output-capped write count toward escalation.
       const callerLeft = !timedOut && !truncated && !!opts.signal?.aborted
       const idle = progressed || callerLeft ? 0 : (resume?.idle ?? 0) + 1
+      const cuts = callerLeft ? (resume?.cuts ?? 0) : (resume?.cuts ?? 0) + 1
       const loop = last?.loop ?? resume?.loop ?? null
-      const note = resumeNoteFor(truncated ? 'truncated' : 'cut', capturedFiles, idle)
+      const note = resumeNoteFor(truncated ? 'truncated' : 'cut', capturedFiles, Math.max(idle, cuts))
       const cp = checkpointWith(loop ? { ...loop, note } : null, {
         slices: sliceNo,
         idle,
+        cuts,
         // The timeline as of the last completed round: the cut-off round's rows belong
         // to a step that is about to be re-run.
         events: last?.events ?? resume?.events ?? recorder.events()
@@ -1228,6 +1370,7 @@ async function runBuildJob(
     throw err
   } finally {
     clearTimeout(timeout)
+    stall.stop()
     opts.signal?.removeEventListener('abort', onCallerAbort)
   }
 }

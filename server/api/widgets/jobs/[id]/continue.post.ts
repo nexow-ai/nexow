@@ -1,7 +1,7 @@
 // Drive the NEXT SLICE of a durable widget build from the tab that is watching it.
 //
 // A long build runs as slices (see WIDGET_BUILD_SLICE_MS): when one hands over, its job
-// goes back to 'queued' with the checkpoint on its payload, and the every-minute
+// is PARKED (phase 'continuing') with the checkpoint on its payload, and the every-minute
 // widgets:build sweep resumes it. That works with every window closed — but it means up
 // to a minute of nothing between slices, and in plain `nuxt dev` (no scheduled tasks) it
 // never resumes at all. So the owner's tab, when it sees its build waiting, claims the
@@ -23,7 +23,8 @@ import { BUILD_STREAM_KEEPALIVE_MS } from '../../../../../app/codegen/streamWatc
 import { requestUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 import { closeAiTextStream, failAiTextStream } from '../../../../utils/aiStreamFrames'
-import { BUILD_LEASE_MS, executeBuildJob, isContinuation, markJobError } from '../../../../utils/widgetBuildJobs'
+import { claimBuildJob, executeBuildJob, isDueBuildJob, markJobError, parkForRetry } from '../../../../utils/widgetBuildJobs'
+import { WIDGET_BUILD_ATTACHED_MAX_MS } from '../../../../utils/requestGuards'
 
 /** Failed slices allowed before the row is failed (mirror of the sweep's MAX_ATTEMPTS). */
 const MAX_ATTEMPTS = 3
@@ -44,26 +45,13 @@ export default defineEventHandler(async (event) => {
   // A BYOK marker has no server-side key to run with; a cancelled or settled turn is over.
   if (row.byok || row.cancelled_at) throw createError({ statusCode: 409, statusMessage: 'not_claimable' })
 
-  // The same optimistic claim the sweep makes — status (and for a dead worker, an expired
-  // lease) re-asserted in the UPDATE, so a tab and the sweep can never both run a slice.
+  // The same optimistic claim the sweep makes (claimBuildJob) — the branch that made the row
+  // due is re-asserted in the UPDATE, so a tab and the sweep can never both run a slice.
   const nowIso = new Date().toISOString()
-  const due = row.status === 'queued' || (row.status === 'running' && !!row.lease_until && row.lease_until < nowIso)
-  if (!due) throw createError({ statusCode: 409, statusMessage: 'not_claimable' })
-  const continuation = row.status === 'queued' && isContinuation(row)
-  const claim = db
-    .from('widget_build_jobs')
-    .update({
-      status: 'running',
-      attempts: row.attempts + (continuation ? 0 : 1),
-      lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
-    })
-    .eq('id', id)
-    .is('cancelled_at', null)
-  const { data: claimed, error: claimError } = await (
-    row.status === 'queued' ? claim.eq('status', 'queued') : claim.eq('status', 'running').lt('lease_until', nowIso)
-  ).select('id, attempts')
-  if (claimError || !claimed?.length) throw createError({ statusCode: 409, statusMessage: 'not_claimable' })
-  const job = { ...row, status: 'running', attempts: claimed[0]!.attempts }
+  if (!isDueBuildJob(row, nowIso)) throw createError({ statusCode: 409, statusMessage: 'not_claimable' })
+  const claimed = await claimBuildJob(db, row, nowIso)
+  if (!claimed) throw createError({ statusCode: 409, statusMessage: 'not_claimable' })
+  const job = { ...row, status: 'running', phase: 'resumed', attempts: claimed.attempts }
   if (job.attempts > MAX_ATTEMPTS) {
     await markJobError(db, id, 'build kept failing — retry from the widget chat')
     throw createError({ statusCode: 409, statusMessage: 'build_failed' })
@@ -89,6 +77,9 @@ export default defineEventHandler(async (event) => {
       try {
         const work = executeBuildJob(db, job, {
           signal: ac.signal,
+          // Attached: no platform wall clock while the tab is connected — a long round runs
+          // to its end; only a STALLED one is cut (see WIDGET_BUILD_STALL_MS).
+          hardCapMs: WIDGET_BUILD_ATTACHED_MAX_MS,
           sink: {
             event: (ev) => send(encodeActivity(ev)),
             text: (delta) => send(delta),
@@ -115,7 +106,7 @@ export default defineEventHandler(async (event) => {
         if (job.attempts >= MAX_ATTEMPTS) {
           await markJobError(db, id, err instanceof Error ? err.message : String(err))
         } else {
-          await db.from('widget_build_jobs').update({ status: 'queued', phase: 'retrying', lease_until: null }).eq('id', id).eq('status', 'running')
+          await parkForRetry(db, id)
         }
         if (!gone) failAiTextStream(controller, err, '/api/widgets/jobs/continue')
       } finally {

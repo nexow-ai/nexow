@@ -8,6 +8,8 @@ import {
   CODEGEN_TIMEOUT_MS,
   WIDGET_BUILD_TIMEOUT_MS,
   WIDGET_BUILD_SLICE_MS,
+  WIDGET_BUILD_STALL_MS,
+  WIDGET_BUILD_ATTACHED_MAX_MS,
   DETACH_MAX_REMAINING_MS,
   MAX_BODY_BYTES,
   guardScope,
@@ -23,6 +25,7 @@ import {
   validateCopilotLikeBody
 } from '~~/server/utils/requestGuards'
 import { MAX_FILES, MAX_FILE_CHARS, MAX_TREE_CHARS } from '~/widgets/files'
+import { BROWSER_TOOL_TIMEOUT_MS } from '~/codegen/replTool'
 
 describe('guardScope', () => {
   it('maps codegen routes to the codegen scope', () => {
@@ -179,6 +182,11 @@ describe('validateWidgetChatBody', () => {
     expect(WIDGET_BUILD_TIMEOUT_MS).toBeGreaterThan(WIDGET_BUILD_SLICE_MS)
     expect(WIDGET_BUILD_TIMEOUT_MS).toBeLessThanOrEqual(15 * 60_000 - 2 * 60_000)
     expect(BUILD_LEASE_MS).toBeGreaterThan(2 * BUILD_HEARTBEAT_MS)
+    // An ATTACHED slice is cut only when STUCK: the stall window must clear the longest
+    // legitimate silent wait (a browser tool round trip) with room, and sit far under the
+    // attached runaway cap.
+    expect(WIDGET_BUILD_STALL_MS).toBeGreaterThan(4 * BROWSER_TOOL_TIMEOUT_MS)
+    expect(WIDGET_BUILD_ATTACHED_MAX_MS).toBeGreaterThan(4 * WIDGET_BUILD_TIMEOUT_MS)
     expect(AI_STREAM_BUILD_STALL_MS).toBeGreaterThan(3 * BUILD_STREAM_KEEPALIVE_MS)
     // The shared window still covers every OTHER route's deadline.
     expect(AI_STREAM_STALL_MS).toBeGreaterThan(CODEGEN_TIMEOUT_MS)

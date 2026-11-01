@@ -27,7 +27,7 @@ import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 import { drainActivity } from '~/codegen/activity'
 import { MAX_FILE_CHARS } from '~/widgets/files'
-import { WIDGET_BUILD_TIMEOUT_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
+import { WIDGET_BUILD_ATTACHED_MAX_MS, WIDGET_BUILD_STALL_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
 // `useRuntimeConfig` is auto-imported from `#app/nuxt`; replace it with a stub
@@ -85,7 +85,12 @@ const jobFns = vi.hoisted(() => ({
   resumeNoteFor: vi.fn((kind: string) => `[note:${kind}]`),
   startLeaseHeartbeat: vi.fn(() => () => {})
 }))
-vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
+// Partial: the side-effecting job functions are fakes; the pure helpers (the stall watch)
+// stay real, so a test that moves fake time exercises the actual watchdog.
+vi.mock('~~/server/utils/widgetBuildJobs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/widgetBuildJobs')>()),
+  ...jobFns
+}))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
 
 // The run_js round trip parks on the job row and polls it (covered by
@@ -199,6 +204,7 @@ beforeEach(() => {
   setHeaderMock.mockClear()
   delete process.env.ANTHROPIC_API_KEY
   delete process.env.NEXOW_DETACH_WIDGET_BUILD
+  delete process.env.NEXOW_WIDGET_BUILD_STALL_MS
   jobFns.createBuildJob.mockClear().mockResolvedValue('job-1')
   jobFns.finishGenerationResult.mockClear().mockResolvedValue({ versionId: 'v1' })
   jobFns.jobWasCancelled.mockClear().mockResolvedValue(false)
@@ -716,7 +722,9 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     streamState.finalMessage = vi.fn(() => new Promise((_, reject) => { fail = reject }))
     const result = await handler(fakeEvent()) as ReadableStream
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(WIDGET_BUILD_TIMEOUT_MS + 1)
+    // Nothing streams after the open: the STALL watchdog cuts the round (a long round that
+    // keeps streaming would not be cut at all).
+    vi.advanceTimersByTime(WIDGET_BUILD_STALL_MS + 30_000)
     fail(new Error('aborted'))
     vi.useRealTimers()
     return records(await drain(result))
@@ -734,6 +742,35 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const cp = checkpointWriter.saved.at(-1) as { loop: { note?: string }; idle: number }
     expect(cp.loop.note).toBe('[note:cut]')
     expect(cp.idle).toBe(1) // no round completed in this slice
+  })
+
+  // Measured live: a builder writing eight detailed agent specs spent ~10 minutes in ONE
+  // round. An attached slice has no platform wall clock, so a round that keeps streaming is
+  // never cut — the old fixed 12-minute backstop would have thrown it away.
+  it('lets an attached round that keeps streaming run past the old 12-minute backstop', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    let emit!: (d: string) => void
+    let finish!: (m: unknown) => void
+    streamFn.mockImplementationOnce((args: unknown) => {
+      streamState.streamArgs = args
+      return {
+        on(event: string, cb: (delta: string) => void) { if (event === 'text') emit = cb; return this },
+        finalMessage: () => new Promise((resolve) => { finish = resolve })
+      }
+    })
+    const result = await handler(fakeEvent()) as ReadableStream
+    await awaitStreamOpen(result)
+    for (let minute = 0; minute < 20; minute++) {
+      vi.advanceTimersByTime(60_000)
+      emit('more of a very long answer… ')
+    }
+    finish({ id: 'm1', content: [{ type: 'text', text: 'Done.' }] })
+    vi.useRealTimers()
+    const events = records(await drain(result))
+    expect(jobFns.requeueContinuation).not.toHaveBeenCalled()
+    expect(events.some((e) => e.t === 'continue' || e.t === 'error')).toBe(false)
+    expect(events).toContainEqual(expect.objectContaining({ t: 'done' }))
   })
 
   it('an app turn is handed over the same way', async () => {
@@ -803,11 +840,16 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     await result.cancel('client went away')
     await Promise.all(tasks)
 
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    // PARKED for its next slice even with nothing done — never a plain 'queued' row that a
+    // sweep still running pre-slicing code could take and re-run under the old time limit.
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.requeueJob).not.toHaveBeenCalled()
     expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
   })
 
   it('a late disconnect within the detach window finishes and persists instead of throwing the work away', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
     const resolveFinal = hangFinalMessage()
@@ -822,7 +864,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     // Land inside the detach-eligible window. Derived from the constants rather than
     // written out: this used to be a literal 110_000, which silently stopped meaning
     // "late" the moment the build ceiling moved.
-    vi.advanceTimersByTime(WIDGET_BUILD_TIMEOUT_MS - DETACH_MAX_REMAINING_MS + 1)
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1)
     await result.cancel('client went away')
     // The generation was still genuinely in flight when the disconnect happened —
     // it was NOT aborted, and resolves normally afterward.
@@ -841,6 +883,8 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
   })
 
   it('an explicit Stop is honored even inside the detach window — nothing is persisted', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
     jobFns.jobWasCancelled.mockResolvedValue(true) // the client already called /api/widgets/cancel
@@ -850,7 +894,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     const result = await handler(event)
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(110_000)
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1)
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
     await Promise.all(tasks)
@@ -861,6 +905,8 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
   })
 
   it('falls back to requeuing for the sweep when the detached finish itself fails', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
     jobFns.finishGenerationResult.mockRejectedValueOnce(new Error('persist failed'))
@@ -871,16 +917,19 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     const result = await handler(event)
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(110_000)
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1)
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'Built it.' }] })
     await Promise.all(tasks)
     spy.mockRestore()
 
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    // Handed to the next slice, PARKED (not a plain 'queued' row).
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 
   it('the NEXOW_DETACH_WIDGET_BUILD=0 escape hatch falls back to the old abort+requeue behavior', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     process.env.NEXOW_DETACH_WIDGET_BUILD = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
@@ -890,13 +939,13 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     const result = await handler(event)
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(110_000) // inside the window — the flag alone must suppress detaching
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1) // inside the window — the flag alone must suppress detaching
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
     await Promise.all(tasks)
 
     expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 })
 
@@ -1028,7 +1077,7 @@ describe('POST /api/widgets/generate — progress checkpoints', () => {
     resolveFinal({ id: 'm0', content: [{ type: 'tool_use', id: 'tu1', name: 'list_files', input: {} }] })
     await new Promise((r) => setTimeout(r, 20))
     expect(jobFns.pushProgress.mock.calls.length).toBe(before)
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 })
 

@@ -382,7 +382,7 @@ describe('useWidgetChat.send — a build that continues in a new slice', () => {
     // The pending bubble is handed to the background build; no error card replaces it.
     expect(thread().some((m) => m.role === 'assistant' && (m.error || m.interrupted))).toBe(false)
     expect(thread().find((m) => m.role === 'user')).toMatchObject({ content: 'a full trading terminal' })
-    expect(useWidgetBuildState().value[WID]).toMatchObject({ jobId: 'job-9', status: 'queued', phase: 'continuing' })
+    expect(useWidgetBuildState().value[WID]).toMatchObject({ jobId: 'job-9', status: 'running', phase: 'continuing' })
     expect(h.driven).toEqual([{ widgetId: WID, jobId: 'job-9' }])
     // Not "settled" here — the server owns the outcome from now on.
     expect(settledTurns).toHaveLength(0)

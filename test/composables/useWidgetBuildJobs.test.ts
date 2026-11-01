@@ -353,3 +353,31 @@ describe('useWidgetBuildJobs — driving a continued build', () => {
     expect(live.value['w-1']).toBeUndefined()
   })
 })
+
+describe('useWidgetBuildJobs — parked builds', () => {
+  beforeEach(() => {
+    useWidgetBuildJobs().stop()
+    reset()
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  // A hand-over is PARKED: 'running' on a far-future lease (old sweep code never takes it),
+  // untouched until someone claims it. Quiet by design — never "stale" — and it is due.
+  it('drives a parked row and keeps it mirrored however long it has been quiet', async () => {
+    const fetchMock = vi.fn(async (_url: string) => ({ ok: false, status: 409, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    const longAgo = new Date(Date.now() - 6 * 60 * 60_000).toISOString()
+    state.rows = [
+      { id: 'job-p', widget_id: 'w-p', status: 'running', phase: 'continuing', updated_at: longAgo },
+      { id: 'job-s', widget_id: 'w-s', status: 'running', phase: 'writing', updated_at: longAgo }
+    ]
+    const { start, builds } = useWidgetBuildJobs()
+    start('user-1')
+    for (let i = 0; i < 10; i++) await flush()
+    expect(builds.value['w-p']).toMatchObject({ jobId: 'job-p', phase: 'continuing' })
+    // A really running row nothing touched for hours IS stale — it would lock the composer forever.
+    expect(builds.value['w-s']).toBeUndefined()
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/widgets/jobs/job-p/continue'])
+  })
+})

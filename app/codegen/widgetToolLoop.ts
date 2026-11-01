@@ -615,6 +615,14 @@ export interface WidgetToolLoopOptions {
    *  its task card. Never routed to the builder's onDelta / onThinking. */
   onAgentLog?: (e: AgentLogActivity) => void
   /**
+   * Any raw stream event at all — a token, a reasoning delta, a chunk of a tool call's input
+   * JSON, the API's own pings — from the builder or any subagent (children inherit it). The
+   * caller's STALL watchdog keys on this: a round busy writing a large tool call (eight
+   * detailed agent specs, measured live at several minutes) streams nothing else, and must
+   * never be mistaken for a stuck one.
+   */
+  onActivity?: () => void
+  /**
    * DURABLE SLICING (the server executors). A long build is not one request: it runs as
    * slices, each in a fresh worker with a fresh clock, resuming from a checkpoint — so a
    * build of any size finishes instead of hitting a wall-clock limit.
@@ -1616,6 +1624,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     const rawInput: string[] = []
     let live: { index: number; source: (raw: string) => string | null; path: (raw: string) => string | null } | null = null
     stream.on('streamEvent', (ev) => {
+      opts.onActivity?.()
       if (typeof ev.index !== 'number') return
       if (ev.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
         const key = ev.content_block.name === 'write_file' ? 'content' : ev.content_block.name === 'write_widget' ? 'code' : null

@@ -180,6 +180,28 @@ export const WIDGET_BUILD_SLICE_MS = 8 * 60_000
 export const WIDGET_BUILD_TIMEOUT_MS = 12 * 60_000
 
 /**
+ * An ATTACHED slice — one a tab is streaming (the generate route, /jobs/:id/continue) — has
+ * no platform wall clock: an HTTP request on Workers runs as long as its client stays
+ * connected. So it is never cut for a ROUND being long (a builder writing eight detailed
+ * agent specs legitimately takes ~10 minutes in one round, measured live), only for being
+ * STUCK: no stream activity at all for WIDGET_BUILD_STALL_MS — no token, no reasoning, no
+ * tool or agent event (the longest legitimate silent wait, a browser tool, is 30 s).
+ * WIDGET_BUILD_ATTACHED_MAX_MS bounds a runaway. A cron-run slice (the widgets:build sweep)
+ * keeps WIDGET_BUILD_TIMEOUT_MS, because Cloudflare ends a cron invocation at 15 minutes.
+ */
+export const WIDGET_BUILD_STALL_MS = 3 * 60_000
+export const WIDGET_BUILD_ATTACHED_MAX_MS = 60 * 60_000
+
+/** The stall window in force; NEXOW_WIDGET_BUILD_STALL_MS overrides it ('0' disables the
+ *  watchdog — tests that move fake time across a long silence). */
+export function widgetBuildStallMs(): number {
+  const raw = process.env.NEXOW_WIDGET_BUILD_STALL_MS
+  if (raw === undefined || raw === '') return WIDGET_BUILD_STALL_MS
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : WIDGET_BUILD_STALL_MS
+}
+
+/**
  * The slice length in force: WIDGET_BUILD_SLICE_MS, or a SHORTER one from the
  * NEXOW_WIDGET_BUILD_SLICE_MS env var (an ops knob — e.g. to hand over sooner on a host
  * with a tight CPU budget, or to exercise hand-overs in a test). Never longer than the

@@ -120,6 +120,9 @@ function makeDb() {
           eq(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] === val); return api },
           in(col: keyof JobRow, vals: unknown[]) { filters.push((j) => vals.includes(j[col])); return api },
           is(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] === val); return api },
+          // SQL semantics: NULL <> 'x' is not true, so a null column never matches neq.
+          neq(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] != null && j[col] !== val); return api },
+          lt(col: keyof JobRow, val: unknown) { filters.push((j) => j[col] != null && String(j[col]) < String(val)); return api },
           async maybeSingle() {
             const hit = store.jobs.find((j) => filters.every((f) => f(j)))
             return { data: hit ?? null, error: null }
@@ -559,7 +562,10 @@ describe('job lifecycle', () => {
     const resume = { v: 1, loop: null, files: null, events: [], usage: {}, thinking: '', outChars: 0, startedAt: 1, slices: 1, idle: 0, probedUrls: [], probeWarned: false, at: 2 }
     const job = seedJob({ id: 'j-long', status: 'running', attempts: 1, payload: { messages: [], resume } })
     expect(await requeueContinuation(db, job.id)).toBe(true)
-    expect(job).toMatchObject({ status: 'queued', phase: 'continuing', lease_until: null, attempts: 1 })
+    // PARKED: still 'running', on a lease far in the future — so pre-slicing sweep code
+    // (which takes 'queued' rows and lapsed leases) never re-runs it from scratch.
+    expect(job).toMatchObject({ status: 'running', phase: 'continuing', attempts: 1 })
+    expect(Date.parse(job.lease_until!) - Date.now()).toBeGreaterThan(7 * 24 * 60 * 60_000)
     // The next claim recognises it — and only with BOTH the phase and a checkpoint.
     expect(isContinuation(job)).toBe(true)
     expect(isContinuation({ ...job, phase: 'retrying' })).toBe(false)
@@ -713,5 +719,140 @@ describe('pushProgress — the live checkpoint column', () => {
     await pushProgress(makeDb(), 'job-p', { events: [{ id: 'x', type: 'text', text: 'hi', done: false }], at: 42 })
     expect((job as unknown as { progress: { at: number } }).progress).toEqual({ events: [{ id: 'x', type: 'text', text: 'hi', done: false }], at: 42 })
     await expect(pushProgress({ from: () => { throw new Error('db down') } } as never, 'job-p', { events: [], at: 1 })).resolves.toBeUndefined()
+  })
+})
+
+// The hand-over has to survive EVERY deployment sharing this database — including one whose
+// sweep still runs the code from before slicing, which claims 'queued' rows and 'running' rows
+// on a lapsed lease and re-runs them from scratch under the old 300 s limit.
+describe('parked hand-overs — invisible to old sweep code, claimable by the new', () => {
+  const oldSweepWouldTake = (j: JobRow, nowIso: string) =>
+    j.status === 'queued' || (j.status === 'running' && !!j.lease_until && j.lease_until < nowIso)
+
+  it('a parked row matches nothing the old sweep scans for — now or for weeks', async () => {
+    const { requeueContinuation, parkForRetry } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const a = seedJob({ id: 'j-a', status: 'running', phase: 'writing' })
+    const b = seedJob({ id: 'j-b', status: 'running', phase: 'writing' })
+    await requeueContinuation(db, a.id)
+    await parkForRetry(db, b.id)
+    for (const days of [0, 1, 14]) {
+      const nowIso = new Date(Date.now() + days * 86_400_000).toISOString()
+      expect(oldSweepWouldTake(a, nowIso)).toBe(false)
+      expect(oldSweepWouldTake(b, nowIso)).toBe(false)
+    }
+    expect(b.phase).toBe('retrying')
+  })
+
+  it('isDueBuildJob + claimBuildJob take a parked row once — a continuation for free, a retry for an attempt', async () => {
+    const { claimBuildJob, isDueBuildJob, requeueContinuation, parkForRetry } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb()
+    const resume = { v: 1, loop: null, files: null, events: [], usage: {}, thinking: '', outChars: 0, startedAt: 1, slices: 1, idle: 0, probedUrls: [], probeWarned: false, at: 2 }
+    const cont = seedJob({ id: 'j-c', status: 'running', phase: 'writing', attempts: 1, payload: { messages: [], resume } })
+    const retry = seedJob({ id: 'j-r', status: 'running', phase: 'writing', attempts: 1, payload: { messages: [], resume } })
+    await requeueContinuation(db, cont.id)
+    await parkForRetry(db, retry.id)
+    const nowIso = new Date().toISOString()
+    expect(isDueBuildJob(cont, nowIso)).toBe(true)
+    expect(isDueBuildJob(retry, nowIso)).toBe(true)
+
+    const snapshot = { ...cont }
+    expect(await claimBuildJob(db, snapshot, nowIso)).toEqual({ attempts: 1 })
+    expect(cont).toMatchObject({ status: 'running', phase: 'resumed' })
+    expect(Date.parse(cont.lease_until!) - Date.now()).toBeLessThan(10 * 60_000)
+    // A second claimant holding the same snapshot loses: the parked phase is gone.
+    expect(await claimBuildJob(db, snapshot, nowIso)).toBeNull()
+
+    expect(await claimBuildJob(db, { ...retry }, nowIso)).toEqual({ attempts: 2 })
+  })
+
+  it('a heartbeat or phase write that lands after parking cannot undo it', async () => {
+    const { requeueContinuation } = await import('~~/server/utils/widgetBuildJobs')
+    const db = makeDb() as unknown as { from: (t: string) => { update: (p: object) => { eq: (c: string, v: unknown) => { eq: (c: string, v: unknown) => { neq: (c: string, v: unknown) => { neq: (c: string, v: unknown) => Promise<unknown> } } } } } }
+    const job = seedJob({ id: 'j-p', status: 'running', phase: 'writing' })
+    await requeueContinuation(db as never, job.id)
+    const parkedLease = job.lease_until
+    // The same filtered UPDATE startLeaseHeartbeat sends.
+    await db.from('widget_build_jobs').update({ lease_until: new Date().toISOString() }).eq('id', job.id).eq('status', 'running').neq('phase', 'continuing').neq('phase', 'retrying')
+    expect(job.lease_until).toBe(parkedLease)
+    expect(job.phase).toBe('continuing')
+  })
+})
+
+// A browser that decided "private" before its AI mode settled announced a BYOK marker for
+// the same turn, which took the turn's unique slot: the platform build then ran with NO job
+// — no checkpoints, no slices, one request with a hard limit. The route adopts the marker.
+describe('createBuildJob — adopts a stray BYOK marker for the same turn', () => {
+  function insertCollidingDb(marker: Record<string, unknown> | null) {
+    const updates: { patch: Record<string, unknown>; filters: Record<string, unknown> }[] = []
+    return {
+      updates,
+      db: {
+        from: () => ({
+          insert: () => ({
+            select: () => ({
+              single: async () => ({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "widget_build_jobs_turn_idx"' } })
+            })
+          }),
+          update: (patch: Record<string, unknown>) => {
+            const filters: Record<string, unknown> = {}
+            const chain = {
+              eq: (c: string, v: unknown) => { filters[c] = v; return chain },
+              is: (c: string, v: unknown) => { filters[c] = v; return chain },
+              select: async () => {
+                updates.push({ patch, filters })
+                const hit = marker && filters.byok === true && filters.turn_id === marker.turn_id
+                return { data: hit ? [{ id: marker!.id }] : [], error: null }
+              }
+            }
+            return chain
+          }
+        })
+      } as never
+    }
+  }
+
+  it('turns the marker into the platform job and returns its id', async () => {
+    const { createBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const { db, updates } = insertCollidingDb({ id: 'marker-1', turn_id: 'turn-9' })
+    const id = await createBuildJob(db, { userId: 'u1', widgetId: 'w1', turnId: 'turn-9', payload: { messages: [] } })
+    expect(id).toBe('marker-1')
+    expect(updates[0]!.patch).toMatchObject({ byok: false, status: 'running', phase: 'starting' })
+    expect(updates[0]!.filters).toMatchObject({ user_id: 'u1', turn_id: 'turn-9', byok: true, cancelled_at: null })
+  })
+
+  it('still degrades (no job) when the slot is held by a real platform job', async () => {
+    const { createBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { db } = insertCollidingDb(null)
+    expect(await createBuildJob(db, { userId: 'u1', widgetId: 'w1', turnId: 'turn-9', payload: { messages: [] } })).toBeNull()
+    err.mockRestore()
+  })
+})
+
+describe('createStallWatch — a stuck round, never a long one', () => {
+  it('fires only after a full window of silence; every sign of life restarts it; 0 disables it', async () => {
+    vi.useFakeTimers()
+    try {
+      const { createStallWatch } = await import('~~/server/utils/widgetBuildJobs')
+      const onStall = vi.fn()
+      const watch = createStallWatch(60_000, onStall)
+      // Twenty minutes of a long round that keeps streaming: never stalled.
+      for (let i = 0; i < 40; i++) { vi.advanceTimersByTime(30_000); watch.touch() }
+      expect(onStall).not.toHaveBeenCalled()
+      // Then a minute of nothing.
+      vi.advanceTimersByTime(75_000)
+      expect(onStall).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(600_000)
+      expect(onStall).toHaveBeenCalledTimes(1)
+      watch.stop()
+
+      const off = vi.fn()
+      createStallWatch(0, off)
+      vi.advanceTimersByTime(3_600_000)
+      expect(off).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

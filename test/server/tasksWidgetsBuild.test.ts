@@ -505,10 +505,10 @@ describe('widgets:build — failures never strand a job', () => {
     const res = await sweep.run()
 
     expect(res.result).toMatchObject({ due: 1, ok: 0, failed: 0, requeued: 1 })
-    // Left 'running' with a dead lease it would still be rescued eventually — but only after
-    // the lease expired, and it would look "building…" on every device until then.
-    expect(job.status).toBe('queued')
-    expect(job.lease_until).toBeNull()
+    // Not left on its dying lease (rescued only after it lapsed, "building…" everywhere until
+    // then): PARKED for a retry — due for the next sweep at once, invisible to old sweep code.
+    expect(job).toMatchObject({ status: 'running', phase: 'retrying' })
+    expect(Date.parse(String(job.lease_until)) - NOW.getTime()).toBeGreaterThan(7 * 86_400_000)
     expect(job.attempts).toBe(1)
     expect(job.error).toBeNull() // nothing terminal is shown to the user yet
   })
@@ -535,26 +535,41 @@ describe('widgets:build — failures never strand a job', () => {
   it('counts a slice that handed over as continued, not as a failure', async () => {
     const job = seedJob({ id: 'j1' })
     executeBuildJob.mockImplementationOnce(async () => {
-      // What executeBuildJob leaves behind on a hand-over (requeueContinuation).
-      Object.assign(job, { status: 'queued', phase: 'continuing', lease_until: null })
+      // What executeBuildJob leaves behind on a hand-over (requeueContinuation: parked).
+      Object.assign(job, { status: 'running', phase: 'continuing', lease_until: at(30 * 86_400_000) })
       return { status: 'continued', slice: 2 } as never
     })
 
     const res = await sweep.run()
 
     expect(res.result).toMatchObject({ due: 1, ok: 0, failed: 0, requeued: 0, continued: 1 })
-    expect(job.status).toBe('queued')
+    expect(job.phase).toBe('continuing')
     expect(job.error ?? null).toBeNull()
   })
 
   it('claims a continuation without spending an attempt', async () => {
     const resume = { v: 1, loop: null, files: null, events: [], usage: {}, thinking: '', outChars: 0, startedAt: NOW.getTime() - 600_000, slices: 3, idle: 0, probedUrls: [], probeWarned: false, at: NOW.getTime() }
-    const job = seedJob({ id: 'j1', attempts: 1, phase: 'continuing', payload: { messages: [], resume } })
+    // PARKED: 'running' on a far-future lease — due by its phase.
+    const job = seedJob({ id: 'j1', attempts: 1, status: 'running', phase: 'continuing', lease_until: at(30 * 86_400_000), payload: { messages: [], resume } })
 
     await sweep.run()
 
     expect(executeBuildJob).toHaveBeenCalledTimes(1)
     expect(job.attempts).toBe(1)
+    expect(job.phase).toBe('resumed')
+  })
+
+  it("a parked row never marks its own widget busy, but a really running one still does", async () => {
+    const parked = seedJob({ id: 'p1', widget_id: 'w1', status: 'running', phase: 'continuing', lease_until: at(30 * 86_400_000) })
+    seedJob({ id: 'live', widget_id: 'w2', status: 'running', phase: 'writing', lease_until: at(60_000) })
+    const behind = seedJob({ id: 'q2', widget_id: 'w2' })
+
+    const res = await sweep.run()
+
+    expect(ranIds()).toEqual(['p1'])
+    expect(parked.status).toBe('running')
+    expect(behind.status).toBe('queued')
+    expect(res.result.deferred).toBe(1)
   })
 
   it('a failure requeued WITH its checkpoint still spends an attempt on the next claim', async () => {
@@ -564,8 +579,8 @@ describe('widgets:build — failures never strand a job', () => {
 
     await sweep.run()
 
-    // Requeued as a RETRY, so a slice that always throws cannot loop forever for free.
-    expect(job).toMatchObject({ status: 'queued', phase: 'retrying', attempts: 2 })
+    // Parked as a RETRY, so a slice that always throws cannot loop forever for free.
+    expect(job).toMatchObject({ status: 'running', phase: 'retrying', attempts: 2 })
   })
 
   it('counts a slice that stopped on its own (deleted widget, stuck step) as failed', async () => {
@@ -605,7 +620,7 @@ describe('widgets:build — failures never strand a job', () => {
 
     expect(ranIds()).toEqual(['fine', 'transient', 'terminal'])
     expect(res.result).toMatchObject({ due: 3, ok: 1, requeued: 1, failed: 1 })
-    expect(jobById('transient')).toMatchObject({ status: 'queued', lease_until: null, attempts: 1 })
+    expect(jobById('transient')).toMatchObject({ status: 'running', phase: 'retrying', attempts: 1 })
     expect(jobById('terminal')).toMatchObject({
       status: 'error', phase: 'error', error: 'model refused', lease_until: null
     })
@@ -741,7 +756,7 @@ describe('widgets:build — batch concurrency', () => {
 
     expect(ranIds()).toEqual(['s1', 's2'])
     expect(res.result).toMatchObject({ due: 2, ok: 1, requeued: 1, failed: 0 })
-    expect(jobById('s1')).toMatchObject({ status: 'queued', lease_until: null, attempts: 1 })
+    expect(jobById('s1')).toMatchObject({ status: 'running', phase: 'retrying', attempts: 1 })
     expect(jobById('s2')).toMatchObject({ status: 'running', attempts: 1 })
   })
 })

@@ -42,7 +42,8 @@ import { loadServerDoc } from '../../utils/connectionDocs'
 import { loadServerPublicApiDirectory } from '../../utils/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../../app/codegen/publicApiSearch'
 import {
-  WIDGET_BUILD_TIMEOUT_MS,
+  WIDGET_BUILD_ATTACHED_MAX_MS,
+  widgetBuildStallMs,
   DETACH_MAX_REMAINING_MS,
   chatInputChars,
   validateWidgetGenerateBody,
@@ -65,6 +66,7 @@ import {
   createBuildJob,
   createCheckpointWriter,
   createSliceBudget,
+  createStallWatch,
   finishGenerationResult,
   makeBuildCheckpoint,
   pushProgress,
@@ -438,15 +440,16 @@ export default defineEventHandler(async (event) => {
    * the last completed round, told what happened.
    */
   function handOverCheckpoint(err: unknown, cause: 'error' | 'disconnect'): BuildCheckpoint | null {
-    if (err instanceof LoopYield) return routeCheckpoint(err.checkpoint, { slices: 1 })
+    if (err instanceof LoopYield) return routeCheckpoint(err.checkpoint, { slices: 1, cuts: 0 })
     const truncated = err instanceof CodegenOutputTruncatedError
     if (cause === 'error' && !timedOut && !truncated) return null
     // Never a failure: a step cut off here resumes, and escalates if it keeps happening
     // (see ESCALATE_AFTER_IDLE_SLICES). A dropped client is not the step's fault.
     const idle = cause === 'disconnect' || lastLoopCheckpoint ? 0 : 1
-    const note = resumeNoteFor(truncated ? 'truncated' : 'cut', capturedFiles, idle)
+    const cuts = cause === 'disconnect' ? 0 : 1
+    const note = resumeNoteFor(truncated ? 'truncated' : 'cut', capturedFiles, Math.max(idle, cuts))
     const loop = lastLoopCheckpoint ? { ...lastLoopCheckpoint, note } : freshLoop(note)
-    return routeCheckpoint(loop, { slices: 1, idle, events: checkpoints?.latest()?.events ?? recorder.events() })
+    return routeCheckpoint(loop, { slices: 1, idle, cuts, events: checkpoints?.latest()?.events ?? recorder.events() })
   }
 
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')
@@ -460,7 +463,12 @@ export default defineEventHandler(async (event) => {
   let cancelled = false
   const requestStartedAt = Date.now()
   let timedOut = false
-  const timeout = setTimeout(() => { timedOut = true; ac.abort() }, WIDGET_BUILD_TIMEOUT_MS)
+  // An attached slice has no platform wall clock while the client is connected: a long
+  // ROUND runs to its end; only a STALLED one (no stream activity for WIDGET_BUILD_STALL_MS)
+  // or a runaway past WIDGET_BUILD_ATTACHED_MAX_MS is cut — and either hands over.
+  const timeout = setTimeout(() => { timedOut = true; ac.abort() }, WIDGET_BUILD_ATTACHED_MAX_MS)
+  const stall = createStallWatch(isChat ? widgetBuildStallMs() : 0, () => { timedOut = true; ac.abort() })
+  const alive = () => stall.touch()
 
   // Accumulated across the whole tool loop (all turns) — settled once at the end.
   // Hoisted so the cancel() disconnect path can settle the partial spend too.
@@ -574,8 +582,13 @@ export default defineEventHandler(async (event) => {
         }
         if (cancelled) {
           // cancel() ran while we were inserting and may not have seen jobId yet —
-          // hand the row to the sweep ourselves.
-          if (jobDb && jobId) event.waitUntil?.(requeueJob(jobDb, jobId))
+          // hand the row on ourselves, PARKED (nothing ran yet, so the claim re-runs the turn
+          // from its start — and old sweep code never sees it; see PARKED_PHASES).
+          if (jobDb && jobId) {
+            const db = jobDb
+            const id = jobId
+            event.waitUntil?.(requeueContinuation(db, id).then((parked) => (parked ? undefined : requeueJob(db, id))))
+          }
           return
         }
         if (jobDb && jobId) {
@@ -640,7 +653,7 @@ export default defineEventHandler(async (event) => {
           // run the turn into the route timeout.
           plan: isChat && body.plan === true,
           agents: isChat
-            ? { deadlineAt: requestStartedAt + WIDGET_BUILD_TIMEOUT_MS, outputLeft: () => sliceBudget?.outputLeft() ?? Number.POSITIVE_INFINITY }
+            ? { deadlineAt: requestStartedAt + WIDGET_BUILD_ATTACHED_MAX_MS, outputLeft: () => sliceBudget?.outputLeft() ?? Number.POSITIVE_INFINITY }
             : undefined,
           // Durable slicing — only with a job to carry the turn to its next slice.
           slice: isChat && checkpoints
@@ -653,33 +666,40 @@ export default defineEventHandler(async (event) => {
               }
             : undefined,
           onAgent: (ev) => {
+            alive()
             recorder.agent(ev)
             pump?.note(true)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'agent', ...ev })))
           },
           // A subagent's own live log (prose, reasoning, the file it opened) — its card.
           onAgentLog: (ev) => {
+            alive()
             recorder.agentLog(ev)
             pump?.note(ev.kind === 'write' || ev.kind === 'boundary')
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'agent-log', ...ev })))
           },
           onPlot: (spec) => {
+            alive()
             recorder.plot(spec)
             pump?.note(true)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'plot', spec })))
           },
           onTodo: (items) => {
+            alive()
             recorder.todo(items)
             pump?.note(true)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'todo', items })))
           },
           signal: ac.signal,
+          onActivity: alive,
           onTurnBoundary: () => {
+            alive()
             recorder.textBoundary()
             pump?.note(false)
             if (!cancelled) controller.enqueue(encoder.encode(TURN_RESET))
           },
           onDelta: (delta) => {
+            alive()
             outChars += delta.length
             recorder.text(delta)
             pump?.note(false)
@@ -689,13 +709,15 @@ export default defineEventHandler(async (event) => {
           // "what it's doing" feed (thinking / reading docs / writing). The client
           // strips these before the code text is parsed (see codegen/activity.ts).
           onThinking: (delta) => {
+            alive()
             capturedThinking += delta
             recorder.thinking(delta)
             pump?.note(false)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'thinking', d: delta })))
           },
-          onPhase: (p) => { if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))) },
+          onPhase: (p) => { alive(); if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'phase', phase: p }))) },
           onToolStart: ({ id, name, input, agent }) => {
+            alive()
             // The activity record's `input` is the human-facing label (the doc path for
             // get_venue_doc, the probed URL for probe_url) — kept for older clients;
             // `args` is the bounded structured input the transcript row renders.
@@ -711,6 +733,7 @@ export default defineEventHandler(async (event) => {
             }
           },
           onToolEnd: ({ id, name, input, ok, result, meta, ms, agent }) => {
+            alive()
             const toolLabel = toolInputLabel(input)
             recorder.toolEnd({ id, name, input, ok, result, meta, ms, agent })
             pump?.note(true)
@@ -731,11 +754,13 @@ export default defineEventHandler(async (event) => {
             }
           },
           onSearchStart: ({ toolUseId, query, agent }) => {
+            alive()
             recorder.searchStart({ id: toolUseId, query, agent })
             pump?.note(true)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', id: toolUseId, query, ...(agent ? { agent } : {}) })))
           },
           onSearchResult: ({ toolUseId, results, error, agent }) => {
+            alive()
             recorder.searchEnd({ id: toolUseId, results, error, agent })
             pump?.note(true)
             if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'search', id: toolUseId, done: true, results, error, ...(agent ? { agent } : {}) })))
@@ -743,6 +768,7 @@ export default defineEventHandler(async (event) => {
           // A patch, never a snapshot: forwarding the whole module per chunk made
           // this enqueue O(module²) bytes and was what stalled large builds.
           onWidgetCodeDelta: (patch) => {
+            alive()
             if (cancelled) return
             const record = 'replace' in patch
               ? ({ t: 'widget-delta', code: patch.replace, ...(patch.path ? { path: patch.path } : {}) } as const)
@@ -750,6 +776,7 @@ export default defineEventHandler(async (event) => {
             controller.enqueue(encoder.encode(encodeActivity(record)))
           },
           onUsage: (u, info) => {
+            alive()
             usage = addUsage(usage, u)
             sliceBudget?.note(u)
             recorder.usage(u, info)
@@ -827,6 +854,7 @@ export default defineEventHandler(async (event) => {
         }
       } finally {
         clearTimeout(timeout)
+        stall.stop()
         if (keepalive) clearInterval(keepalive)
         stopHeartbeat?.()
       }
@@ -849,7 +877,7 @@ export default defineEventHandler(async (event) => {
       // from scratch. Any earlier disconnect still falls back to the unchanged
       // abort+requeue path below — checkpointing an early disconnect's partial
       // progress would need a materially bigger change than this one.
-      const remainingMs = WIDGET_BUILD_TIMEOUT_MS - (Date.now() - requestStartedAt)
+      const remainingMs = WIDGET_BUILD_ATTACHED_MAX_MS - (Date.now() - requestStartedAt)
       const detachEligible =
         !!(jobDb && jobId && widgetId && loopPromise && gate) &&
         remainingMs <= DETACH_MAX_REMAINING_MS &&
@@ -857,6 +885,7 @@ export default defineEventHandler(async (event) => {
 
       if (!detachEligible) {
         clearTimeout(timeout)
+        stall.stop()
         ac.abort()
         // The sweep (or nobody) owns the row from here: no checkpoint from this attempt
         // may land on top of what it writes.
@@ -875,9 +904,11 @@ export default defineEventHandler(async (event) => {
         const p = Promise.resolve(settleGate(usage, outChars)).then(async () => {
           if (!jobDb || !jobId) return
           if (await jobWasCancelled(jobDb, jobId)) return
-          // Progress made (a completed round, or files written): the next slice resumes from
-          // it — a dropped connection is not a failed attempt. Nothing yet: a fresh re-run.
-          if (checkpoints && (lastLoopCheckpoint || capturedFiles)) {
+          // ALWAYS a parked hand-over, progress or not: the next slice resumes from whatever
+          // completed (from the start of the turn if nothing did). A dropped connection is not
+          // a failed attempt — and a plain 'queued' row would be fair game for any sweep still
+          // running pre-slicing code against this database (see PARKED_PHASES).
+          if (checkpoints) {
             const cp = handOverCheckpoint(null, 'disconnect')
             if (cp) {
               checkpoints.save(cp)
@@ -898,6 +929,7 @@ export default defineEventHandler(async (event) => {
           // before this disconnect fired. Honor it — don't keep spending on a turn the
           // user retracted, detach-eligible or not.
           clearTimeout(timeout)
+          stall.stop()
           ac.abort()
           pump?.stop()
           await openGate.finish({ usage, outChars, label })
@@ -945,12 +977,13 @@ export default defineEventHandler(async (event) => {
             checkpoints.save(cp)
             await checkpoints.flush()
             if (!(await requeueContinuation(jobDb!, jobId!))) await requeueJob(jobDb!, jobId!)
-          } else {
+          } else if (!(await requeueContinuation(jobDb!, jobId!))) {
             await requeueJob(jobDb!, jobId!)
           }
           console.error('[widget-build] detached finish failed — handed to the next slice', jobId, err)
         } finally {
           clearTimeout(timeout)
+          stall.stop()
         }
       })()
       event.waitUntil?.(p)
