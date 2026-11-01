@@ -71,7 +71,7 @@ async function sync() {
           <p class="text-[10px] text-dimmed">{{ m.linked ? t('community.dao.join.votesHeld') : t('community.dao.join.votesEarned') }}</p>
         </div>
         <div class="min-w-0 flex-1 text-[11px] leading-snug text-muted">
-          <p>{{ t('community.dao.join.level', { level: t(`account.reputation.levels.${m.level}`, m.level), points: m.points.toLocaleString() }) }}</p>
+          <p>{{ t('community.dao.join.level', { level: t(`account.reputation.level.${m.level}`, m.level), points: m.points.toLocaleString() }) }}</p>
           <p v-if="m.linked && m.targetWeight !== m.mintedWeight" class="text-primary">{{ t('community.dao.join.pending', { n: m.targetWeight }) }}</p>
           <p v-if="reasonText" class="text-warning">{{ reasonText }}</p>
         </div>
@@ -118,7 +118,7 @@ async function sync() {
         <ul class="mt-2 grid grid-cols-5 gap-1 text-center">
           <li v-for="[level, weight] in levels" :key="level" class="rounded-md bg-elevated/60 px-1 py-1" :class="level === m.level ? 'ring-1 ring-primary/60' : ''">
             <p class="text-[11px] font-semibold tabular-nums text-highlighted">{{ weight }}</p>
-            <p class="truncate text-[9px] text-dimmed">{{ t(`account.reputation.levels.${level}`, level) }}</p>
+            <p class="truncate text-[9px] text-dimmed">{{ t(`account.reputation.level.${level}`, level) }}</p>
           </li>
         </ul>
         <p class="mt-2 flex items-start gap-1.5 text-[10px] leading-snug text-dimmed">

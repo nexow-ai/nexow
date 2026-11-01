@@ -18,7 +18,9 @@ const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const osNotify = useOsNotifications()
-const { openCommunityProfile } = useCommunity()
+const { openCommunityProfile, openCommunityTab } = useCommunity()
+const router = useRouter()
+const route = useRoute()
 const { openInboxSection } = useAccount()
 const modalPostId = ref<string | null>(null)
 
@@ -39,6 +41,9 @@ function iconFor(type: CommunityNotification['type']): string {
   if (type === 'connection_request') return 'i-lucide-user-round-plus'
   if (type === 'connection_accepted') return 'i-lucide-handshake'
   if (type === 'collab_invite') return 'i-lucide-users'
+  if (type === 'dao_result') return 'i-lucide-landmark'
+  if (type === 'dao_bounty') return 'i-lucide-badge-dollar-sign'
+  if (type === 'dao_alert') return 'i-lucide-shield-alert'
   return 'i-lucide-user-plus'
 }
 
@@ -57,6 +62,13 @@ function onRowClick(n: CommunityNotification) {
   // find it.
   if (n.type === 'collab_invite' && n.collab_session_id) {
     void useCollabWorkspace().open(n.collab_session_id)
+    emit('close')
+    return
+  }
+  // DAO notifications open the proposal in the Community panel's DAO tab.
+  if (n.dao_proposal_id) {
+    openCommunityTab('dao')
+    void router.replace({ path: '/', query: { ...route.query, community: 'dao', proposal: n.dao_proposal_id } })
     emit('close')
     return
   }

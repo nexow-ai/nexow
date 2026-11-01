@@ -142,6 +142,9 @@ const { urlSync } = useUrlBehavior()
 // "Open"/"Join" buttons) opens straight into that room instead of Main.
 // Read-only here — ChatTab owns clearing/consuming the request.
 const requestedRoomId = computed(() => (tab.value === 'chat' && route.query.room) ? String(route.query.room) : null)
+// /?community=dao&proposal=<id> (the link committed into every on-chain proposal's
+// descriptionLink) opens that proposal's detail. DaoTab owns clearing it.
+const requestedProposalId = computed(() => (tab.value === 'dao' && route.query.proposal) ? String(route.query.proposal) : null)
 const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 // Legacy exclusive-filter deep links land on the mosaic with that kind selected.
@@ -642,7 +645,7 @@ watch(
           ref="searchPopover"
         />
         <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" />
-        <CommunityDaoTab v-else />
+        <CommunityDaoTab v-else :initial-proposal-id="requestedProposalId" />
         </div>
         </Transition>
       </div>

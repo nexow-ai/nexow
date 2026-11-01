@@ -1,0 +1,184 @@
+<script setup lang="ts">
+// Both treasuries:
+//   * the on-chain USDC treasury — a Realms native treasury no key controls; only a
+//     passed proposal can move it. Anyone can donate to it from Phantom.
+//   * the credits pool — Nexow credits members contribute; passed grants, bounties
+//     and creator reward rounds pay out of it.
+// Plus the bounty board and the treasury's recent on-chain activity.
+import type { DaoBountyView } from '~/dao/types'
+import { daoErrorCode, daoFetch } from '~/composables/dao/useDao'
+import { lamportsToSol } from '~/dao/display'
+import { explorerAddressUrl, explorerTxUrl, formatUsdc, fromBaseUnits, parsePrice, shortAddress } from '~/marketplace/usdc'
+import { PayError, payWithPhantom } from '~/marketplace/solana'
+import { notify } from '~/utils/notify'
+
+const emit = defineEmits<{ open: [id: string] }>()
+
+const { t } = useI18n({ useScope: 'global' })
+const dao = useDao()
+const auth = useAuth()
+const wallet = useSolanaWallet()
+const { openAuth } = useAuthModal()
+
+const cluster = computed(() => dao.config.value?.cluster ?? 'mainnet-beta')
+const ov = computed(() => dao.overview.value)
+const treasuryUsdc = computed(() => fromBaseUnits(ov.value?.treasury.usdcUnits ?? '0'))
+const escrowUsdc = computed(() => fromBaseUnits(ov.value?.escrow.usdcUnits ?? '0'))
+const feePct = computed(() => (ov.value?.feeBps ?? 0) / 100)
+
+const contribution = ref('')
+const donation = ref('')
+const donating = ref(false)
+const bounties = ref<(DaoBountyView & { title: string })[]>([])
+
+async function loadBounties() {
+  try {
+    bounties.value = await daoFetch('/api/dao/bounties', { query: { status: 'active' } })
+  } catch {
+    bounties.value = []
+  }
+}
+onMounted(() => {
+  void dao.loadOverview()
+  void loadBounties()
+})
+
+async function contribute() {
+  if (!auth.isAuthenticated.value) return openAuth('email')
+  const amount = Math.floor(Number(contribution.value))
+  if (!Number.isFinite(amount) || amount <= 0) return
+  const code = await dao.contribute(amount)
+  if (code) notify({ level: 'error', title: t(`community.dao.errors.${code}`, t('community.dao.errors.unknown')) })
+  else {
+    contribution.value = ''
+    notify({ level: 'success', title: t('community.dao.treasury.contributed', { n: amount.toLocaleString() }) })
+  }
+}
+
+async function donate() {
+  const amount = parsePrice(donation.value)
+  const treasury = dao.config.value?.treasury.native
+  const mint = dao.config.value?.usdcMint
+  if (!amount || !treasury || !mint) return
+  donating.value = true
+  try {
+    await wallet.connect()
+    const signature = await payWithPhantom({ sellerWallet: treasury, amount, orderId: 'dao-donation', mint })
+    donation.value = ''
+    notify({
+      level: 'success',
+      title: t('community.dao.treasury.donated', { amount: formatUsdc(amount) }),
+      actions: [{ label: t('community.dao.detail.viewTx'), onClick: () => window.open(explorerTxUrl(signature, cluster.value), '_blank', 'noopener') }]
+    })
+    setTimeout(() => void dao.loadOverview(), 4000)
+  } catch (err) {
+    if (err instanceof PayError && err.code === 'rejected') return
+    notify({ level: 'error', title: t(`community.dao.errors.${daoErrorCode(err)}`, t('community.dao.errors.unknown')) })
+  } finally {
+    donating.value = false
+  }
+}
+
+function when(blockTime: number | null): string {
+  return blockTime ? new Date(blockTime * 1000).toLocaleString() : ''
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-3">
+    <!-- On-chain USDC -->
+    <section class="rounded-xl border border-default bg-elevated/30 p-3">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">{{ t('community.dao.treasury.usdcTitle') }}</p>
+        <a
+          v-if="dao.config.value?.treasury.native"
+          :href="explorerAddressUrl(dao.config.value.treasury.native, cluster)"
+          target="_blank"
+          rel="noopener"
+          class="text-[10px] tabular-nums text-dimmed hover:text-highlighted"
+        >{{ shortAddress(dao.config.value.treasury.native, 5, 5) }}</a>
+      </div>
+      <p class="mt-1 text-xl font-semibold tabular-nums text-highlighted">{{ formatUsdc(treasuryUsdc) }}</p>
+      <p class="text-[11px] text-muted">
+        {{ t('community.dao.treasury.usdcBody', { sol: lamportsToSol(ov?.treasury.sol ?? 0), escrow: formatUsdc(escrowUsdc) }) }}
+      </p>
+      <div class="mt-2.5 flex items-center gap-1.5">
+        <UInput v-model="donation" size="xs" inputmode="decimal" class="w-28" :placeholder="t('community.dao.treasury.donatePlaceholder')" />
+        <UButton
+          size="xs"
+          icon="i-lucide-heart-handshake"
+          :loading="donating"
+          :disabled="!wallet.installed.value || !parsePrice(donation)"
+          :label="t('community.dao.treasury.donate')"
+          @click="donate"
+        />
+      </div>
+      <p v-if="!wallet.installed.value" class="mt-1 text-[10px] text-dimmed">{{ t('community.dao.treasury.needsPhantom') }}</p>
+    </section>
+
+    <!-- Credits pool -->
+    <section class="rounded-xl border border-default bg-elevated/30 p-3">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">{{ t('community.dao.treasury.poolTitle') }}</p>
+      <p class="mt-1 text-xl font-semibold tabular-nums text-highlighted">{{ (ov?.pool.balance ?? 0).toLocaleString() }}</p>
+      <p class="text-[11px] text-muted">{{ t('community.dao.treasury.poolBody', { reserved: (ov?.pool.reserved ?? 0).toLocaleString() }) }}</p>
+      <div class="mt-2.5 flex items-center gap-1.5">
+        <UInput v-model="contribution" size="xs" inputmode="numeric" class="w-28" :placeholder="t('community.dao.treasury.contributePlaceholder')" />
+        <UButton
+          size="xs"
+          icon="i-lucide-coins"
+          :loading="dao.busy.value === 'contribute'"
+          :disabled="!(Number(contribution) > 0)"
+          :label="t('community.dao.treasury.contribute')"
+          @click="contribute"
+        />
+      </div>
+    </section>
+
+    <!-- Governance-set marketplace fee -->
+    <section class="flex items-center justify-between gap-2 rounded-xl border border-default bg-elevated/30 px-3 py-2.5">
+      <div class="min-w-0">
+        <p class="text-[12px] font-medium text-highlighted">{{ t('community.dao.treasury.feeTitle') }}</p>
+        <p class="text-[11px] text-muted">{{ t('community.dao.treasury.feeBody') }}</p>
+      </div>
+      <span class="shrink-0 text-sm font-semibold tabular-nums text-primary">{{ feePct }}%</span>
+    </section>
+
+    <!-- Bounty board -->
+    <section v-if="bounties.length" class="flex flex-col gap-1.5">
+      <p class="px-0.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">{{ t('community.dao.treasury.bounties') }}</p>
+      <button
+        v-for="b in bounties"
+        :key="b.id"
+        type="button"
+        class="flex items-center justify-between gap-2 rounded-lg border border-default bg-elevated/30 px-3 py-2 text-left hover:border-primary/40"
+        @click="emit('open', b.proposalId)"
+      >
+        <span class="min-w-0 truncate text-[12px] text-highlighted">{{ b.title }}</span>
+        <span class="flex shrink-0 items-center gap-1.5 text-[10px] tabular-nums text-muted">
+          <span v-if="b.usdcCents">{{ formatUsdc(b.usdcCents / 100) }}</span>
+          <span v-if="b.credits">{{ t('community.dao.credits', { n: b.credits.toLocaleString() }) }}</span>
+          <UBadge size="sm" variant="subtle" color="neutral">{{ t(`community.dao.bounty.status.${b.status}`) }}</UBadge>
+        </span>
+      </button>
+    </section>
+
+    <!-- Activity -->
+    <section v-if="ov?.activity.length" class="flex flex-col gap-1">
+      <p class="px-0.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">{{ t('community.dao.treasury.activity') }}</p>
+      <a
+        v-for="a in ov.activity"
+        :key="a.signature"
+        :href="explorerTxUrl(a.signature, cluster)"
+        target="_blank"
+        rel="noopener"
+        class="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-elevated/60 hover:text-highlighted"
+      >
+        <span class="flex min-w-0 items-center gap-1.5">
+          <UIcon :name="a.ok ? 'i-lucide-arrow-left-right' : 'i-lucide-circle-x'" class="size-3 shrink-0" />
+          <span class="truncate tabular-nums">{{ shortAddress(a.signature, 6, 6) }}</span>
+        </span>
+        <span class="shrink-0 text-[10px] text-dimmed">{{ when(a.blockTime) }}</span>
+      </a>
+    </section>
+  </div>
+</template>
