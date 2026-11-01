@@ -82,6 +82,27 @@ export async function getAccounts(settings: SolanaSettings, pubkeys: string[]): 
   return out
 }
 
+/** getProgramAccounts with memcmp filters. Heavy on the RPC side — public endpoints
+ *  often refuse it for big programs, so callers treat a failure as "could not scan",
+ *  never as "nothing there". */
+export async function getProgramAccounts(
+  settings: SolanaSettings,
+  programId: string,
+  memcmp: { offset: number; bytes: string }[]
+): Promise<RawAccount[]> {
+  const res = await rpcCall<{ pubkey: string; account: RpcAccountValue }[]>(settings, 'getProgramAccounts', [
+    programId,
+    { encoding: 'base64', commitment: 'confirmed', filters: memcmp.map(m => ({ memcmp: m })) }
+  ], 2)
+  return res.map(({ pubkey, account }) => ({
+    pubkey,
+    lamports: account.lamports,
+    owner: account.owner,
+    data: Buffer.from(account.data[0], 'base64'),
+    executable: account.executable
+  }))
+}
+
 export async function getAccount(settings: SolanaSettings, pubkey: string): Promise<RawAccount | null> {
   return (await getAccounts(settings, [pubkey]))[0] ?? null
 }

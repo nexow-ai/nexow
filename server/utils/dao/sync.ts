@@ -16,6 +16,7 @@ import { feePayerKey } from './keys'
 import { fetchAndMirror, governanceFor, mirrorContext, type MirrorContext } from './mirror'
 import { applyEffects, settleFailedBounty } from './effects'
 import { syncMemberWeights } from './members'
+import { detectForeignProposals, type ForeignReport } from './foreign'
 import { getProposalDepositAddress } from './sdk'
 import type { Db, DaoProposalRow } from './db'
 import { LIVE_STATES } from '../../../app/dao/states'
@@ -151,6 +152,7 @@ export async function syncProposal(db: Db, ctx: MirrorContext, initial: DaoPropo
 export interface DaoSyncReport {
   proposals: ProposalSyncReport[]
   members: { synced: number; changed: number; errors: number }
+  foreign?: ForeignReport[]
   supply?: { onChain: string; minted: number; ok: boolean }
   skipped?: 'lease_held' | 'disabled'
 }
@@ -175,6 +177,28 @@ export async function runDaoSync(db: Db, settings: DaoSettings, opts: { maxPropo
     .in('state', [...LIVE_STATES, 'failed'])
     .order('last_synced_at', { ascending: true, nullsFirst: true })
     .limit(opts.maxProposals ?? 12)
+  // Flagged proposals stay mirrored while their veto window is open, so the council
+  // sees live tallies and the window's end (their state is final; tallies are not).
+  const { data: flagged } = await db
+    .from('dao_proposals')
+    .select('*')
+    .eq('state', 'tampered')
+    .gt('cooloff_ends_at', new Date().toISOString())
+    .limit(10)
+  for (const row of flagged ?? []) {
+    try {
+      await fetchAndMirror(db, ctx, row)
+    } catch (err) {
+      console.warn('[dao] could not mirror a flagged proposal', row.id, err)
+    }
+  }
+
+  try {
+    report.foreign = await detectForeignProposals(db, ctx)
+  } catch (err) {
+    console.error('[dao] foreign-proposal check failed', err)
+  }
+
   for (const row of rows ?? []) {
     try {
       report.proposals.push(await syncProposal(db, ctx, row))
