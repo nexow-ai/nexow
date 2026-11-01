@@ -93,12 +93,12 @@ watch(phase, (now, before) => {
   }
 })
 
-// Each stop opens its panel (and closes the previous one).
+// Each stop opens its panel (and closes the previous one), on its tab if it names one.
 watch(
-  () => (phase.value === 'tour' ? stop.value?.panel : undefined),
-  (panel) => {
+  () => (phase.value === 'tour' ? [stop.value?.panel, stop.value?.tab] as const : [undefined, undefined] as const),
+  ([panel, tab]) => {
     if (phase.value !== 'tour') return
-    stage.showOnly(panel)
+    stage.showOnly(panel, tab)
   },
   { immediate: true }
 )

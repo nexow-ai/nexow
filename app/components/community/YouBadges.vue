@@ -4,7 +4,7 @@
 // every badge, filterable, each one expanding in place to say what it means,
 // why it matters and since when they have had it.
 //
-// The Reputation panel keeps the chronological unlock history; this
+// Account → Reputation keeps the chronological unlock history; this
 // section links to it rather than growing a second copy.
 
 const { t } = useI18n({ useScope: 'global' })

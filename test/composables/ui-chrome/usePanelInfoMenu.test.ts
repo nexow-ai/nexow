@@ -100,11 +100,11 @@ describe('usePanelInfoMenu', () => {
 
   it('close() only closes its own card', () => {
     const marketplace = usePanelInfoMenu('marketplace')
-    const themes = usePanelInfoMenu('themes')
+    const settings = usePanelInfoMenu('settings')
 
     marketplace.onContextMenu(rightClick(3, 3))
 
-    themes.close()
+    settings.close()
     expect(marketplace.open.value).toBe(true)
 
     marketplace.close()
@@ -121,12 +121,12 @@ describe('usePanelInfoMenu', () => {
 
     // The same component is reused for another panel: it must stop claiming the
     // card that belongs to the old id.
-    panelId.value = 'themes'
+    panelId.value = 'settings'
     expect(menu.open.value).toBe(false)
     expect(useOverlayContextMenu().openKey.value).toBe('panel-info:copilot')
 
     menu.onContextMenu(rightClick(10, 11))
-    expect(useOverlayContextMenu().openKey.value).toBe('panel-info:themes')
+    expect(useOverlayContextMenu().openKey.value).toBe('panel-info:settings')
     expect(menu.open.value).toBe(true)
   })
 })

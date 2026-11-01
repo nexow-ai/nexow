@@ -3,20 +3,25 @@ import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import MarketplacePanel from '~/components/marketplace/MarketplacePanel.vue'
 import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
+import { isStoreTab, useStorePanel } from '~/composables/ui-chrome/useStorePanel'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
 // The panel shell is under test — catalogue RPCs and the live activity channel
 // are other suites. Stub them so opening the panel does not subscribe realtime.
 const stubs = {
   MarketplaceCatalogue: true,
-  MarketplaceActivityFeed: true
+  MarketplaceActivityFeed: true,
+  MarketplaceMyListings: true
 }
 
 const mount = () => mountSuspended(MarketplacePanel, { global: { stubs } })
 
 describe('MarketplacePanel', () => {
   beforeEach(() => {
-    useMarketplacePanel().marketplaceOpen.value = false
+    const marketplace = useMarketplacePanel()
+    marketplace.marketplaceOpen.value = false
+    marketplace.marketplaceView.value = 'browse'
+    useStorePanel().storeTab.value = 'listings'
     usePersistedBooleanState('nexow-marketplace-live-open', true).value = true
   })
 
@@ -77,5 +82,72 @@ describe('MarketplacePanel', () => {
     await nextTick()
 
     expect(wrapper.find('button[aria-expanded]').attributes('aria-expanded')).toBe('true')
+  })
+
+  // Store — YOUR side of the marketplace — was a panel of its own until 2026-11-01.
+  // The ledger is MarketplaceMyListings (its own suite, and a stack of Supabase
+  // calls), so it is stubbed: this protects how the Marketplace HOSTS it.
+  describe('Store view', () => {
+    it('offers Browse and Store, and switches to the ledger', async () => {
+      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
+      marketplaceOpen.value = true
+      const wrapper = await mount()
+      expect(wrapper.find('button[aria-label="Browse"]').exists()).toBe(true)
+      expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(false)
+
+      await wrapper.find('button[aria-label="Store"]').trigger('click')
+      expect(marketplaceView.value).toBe('store')
+      expect(wrapper.find('marketplace-my-listings-stub').exists()).toBe(true)
+      expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(false)
+      // The live strip is about the shop, not your ledger.
+      expect(wrapper.find('.marketplace-live-slot').exists()).toBe(false)
+      // Refresh is chrome: it belongs to the bar, on every shelf.
+      expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(true)
+    })
+
+    it('mounts no ledger while the panel is closed, even on the Store view', async () => {
+      useMarketplacePanel().marketplaceView.value = 'store'
+      const wrapper = await mount()
+      expect(wrapper.find('marketplace-my-listings-stub').exists()).toBe(false)
+    })
+
+    it('openStore lands on a named shelf and leaves the shelf alone without one', () => {
+      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
+      const { storeOpen, storeTab, openStore } = useStorePanel()
+      openStore('royalties')
+      expect(marketplaceOpen.value).toBe(true)
+      expect(marketplaceView.value).toBe('store')
+      expect(storeOpen.value).toBe(true)
+      expect(storeTab.value).toBe('royalties')
+
+      // No shelf named = "just open it", not "reset it".
+      openStore()
+      expect(storeTab.value).toBe('royalties')
+    })
+
+    it('openMarketplace always means browse — it never lands on the ledger', () => {
+      const { marketplaceView, openMarketplace } = useMarketplacePanel()
+      useStorePanel().openStore()
+      openMarketplace('theme')
+      expect(marketplaceView.value).toBe('browse')
+    })
+
+    it('closing the Store closes the panel only while it is showing the Store', () => {
+      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
+      const { storeOpen } = useStorePanel()
+      marketplaceOpen.value = true
+      storeOpen.value = false
+      expect(marketplaceOpen.value).toBe(true)
+
+      marketplaceView.value = 'store'
+      storeOpen.value = false
+      expect(marketplaceOpen.value).toBe(false)
+    })
+
+    it('only knows its own shelves', () => {
+      expect(isStoreTab('purchases')).toBe(true)
+      expect(isStoreTab('listings')).toBe(true)
+      expect(isStoreTab('mine')).toBe(false)
+    })
   })
 })

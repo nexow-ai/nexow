@@ -1,4 +1,4 @@
-// The badge wall shared by the Reputation panel and Community → You. What it
+// The badge wall shared by Account → Reputation and Community → You. What it
 // promises: every family on screen with honest earned counts, a card that says
 // SINCE WHEN it was earned (and admits when the log is older than the badge),
 // an expand-in-place detail that explains what it means / why it matters / how

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AccountPanel from '~/components/account/AccountPanel.vue'
 import { useAccount } from '~/composables/ui-chrome/useAccount'
+import { useReputationPanel } from '~/composables/ui-chrome/useReputationPanel'
 
 async function openPanel() {
   const { accountOpen } = useAccount()
@@ -85,11 +86,69 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
   })
 
-  it('has no Reputation or Store tab — both are top-level panels now', async () => {
+  it('has a Reputation tab but no Store tab — Store lives in the Marketplace', async () => {
     useAccount().accountTab.value = 'profile'
     const wrapper = await openPanel()
-    expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Reputation"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Store"]').exists()).toBe(false)
+  })
+
+  describe('Reputation tab', () => {
+    // The wall is AccountReputationTab (its own suite, and a Supabase fan-out), so
+    // it is stubbed: what this protects is how Account HOSTS it.
+    const stubs = { AccountReputationTab: true }
+
+    it('shows the wall and wears its refresh in the title bar', async () => {
+      const { accountOpen, accountTab } = useAccount()
+      accountTab.value = 'profile'
+      accountOpen.value = true
+      const wrapper = await mountSuspended(AccountPanel, { global: { stubs } })
+      expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(false)
+
+      await tabButton(wrapper, 'Reputation').trigger('click')
+      expect(accountTab.value).toBe('reputation')
+      expect(wrapper.find('account-reputation-tab-stub').exists()).toBe(true)
+      expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(true)
+    })
+
+    it('mounts no wall while the panel is closed, even on its tab', async () => {
+      // The stack warms every panel at boot; a closed one must not pay for the fan-out.
+      const { accountOpen, accountTab } = useAccount()
+      accountTab.value = 'reputation'
+      accountOpen.value = false
+      const wrapper = await mountSuspended(AccountPanel, { global: { stubs } })
+      expect(wrapper.find('account-reputation-tab-stub').exists()).toBe(false)
+    })
+
+    it('openReputation opens Account on the wall — a badge toast, the profile strip', () => {
+      const { accountOpen, accountTab } = useAccount()
+      accountOpen.value = false
+      accountTab.value = 'inbox'
+      const { reputationOpen, reputationTab, openReputation } = useReputationPanel()
+      openReputation('history')
+      expect(accountOpen.value).toBe(true)
+      expect(accountTab.value).toBe('reputation')
+      expect(reputationTab.value).toBe('history')
+      expect(reputationOpen.value).toBe(true)
+
+      // No shelf named = "just open it", never "reset where I was".
+      openReputation()
+      expect(reputationTab.value).toBe('history')
+      reputationTab.value = 'badges'
+    })
+
+    it('closing the wall closes Account only while Account is showing it', () => {
+      const { accountOpen, accountTab } = useAccount()
+      const { reputationOpen } = useReputationPanel()
+      accountOpen.value = true
+      accountTab.value = 'inbox'
+      reputationOpen.value = false
+      expect(accountOpen.value).toBe(true)
+
+      accountTab.value = 'reputation'
+      reputationOpen.value = false
+      expect(accountOpen.value).toBe(false)
+    })
   })
 
   it('the close button collapses the panel', async () => {

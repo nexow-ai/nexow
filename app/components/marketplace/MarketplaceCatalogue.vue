@@ -5,7 +5,7 @@
 // viewer's fleet), AGENTS (a described harness, installed undeployed) and THEMES
 // (an appearance snapshot, installed but never auto-applied) — with category chips,
 // text search, connector filter, a free/paid filter and install/recency sort.
-// Seller/buyer ledgers live in the Store panel.
+// Seller/buyer ledgers live in the panel's Store view (MarketplaceMyListings).
 //
 // It is a UNIFORM GRID, not a list. A single column gave a four-colour theme swatch
 // exactly as much room as a live trading widget somebody is deciding whether to buy,
@@ -246,8 +246,8 @@ watch(kind, () => {
   void fetchPage(true)
   void loadConnectors()
 })
-// Another surface can send someone straight to a shelf ("browse themes" from the
-// Themes panel). The request is consumed once so it does not re-hijack the tab on
+// Another surface can send someone straight to a shelf ("browse themes" from
+// Settings → Themes). The request is consumed once so it does not re-hijack the tab on
 // every reopen.
 const { marketplaceTab, marketplaceKind, marketplaceQuery, openMarketItem } = useMarketplacePanel()
 watch(

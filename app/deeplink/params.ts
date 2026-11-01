@@ -8,10 +8,13 @@
 //   /?marketplace                open the Marketplace panel
 //   /?connectors=binance         open Connections, focused on Binance
 //   /?account=profile            open Account on the Profile tab
+//   /?account=reputation         open Account on the Reputation tab
 //   /?account=plans              open Account on the Plans tab
 //   /?account=tokenPacks         legacy: open Account → Plans → Packs
-//   /?reputation=history         open Reputation on the unlock log
-//   /?store=purchases            open Store on the Purchases shelf
+//   /?marketplace=store          open Marketplace on the Store view
+//   /?marketplace=purchases      open Marketplace → Store on the Purchases shelf
+//   /?copilot=kwami              open Copilot on the Kwami tab
+//   /?settings=themes            open Settings on the Themes tab
 //   /?monitor=backends           open Monitor on the Backends (fleet) tab
 //   /?notifications              open the dock's notifications bubble
 //   /?x=1&y=2                    show the 1st screen of the 2nd workspace
@@ -38,15 +41,11 @@ export type DeepLinkQuery = Record<string, string | (string | null)[] | null | u
  */
 export const PANEL_KEYS = [
   'account',
-  'reputation',
   'community',
   'marketplace',
-  'store',
   'copilot',
-  'kwami',
   'library',
   'connectors',
-  'themes',
   'monitor',
   'settings'
 ] as const
@@ -139,6 +138,41 @@ export const MONITOR_BACKENDS_SUB = 'backends'
 export const LEGACY_AGENTS_KEY = 'agents'
 export const LEGACY_AUTOMATION_KEYS = [LEGACY_BOTS_KEY, LEGACY_AGENTS_KEY] as const
 
+/** The Store's shelves — `?store=purchases` keeps its shelf by becoming
+ *  `?marketplace=purchases`. (Mirrors STORE_TABS in useStorePanel; this module is
+ *  pure, so it can't import the composable.) */
+const LEGACY_STORE_SHELVES: readonly string[] = ['listings', 'purchases', 'royalties']
+
+/**
+ * Panels that folded INTO another panel (2026-11-01, to thin the header strip),
+ * each mapped to the host key it now lives under and the sub-state that names it
+ * there. Read, never written — like the other legacy keys, the writer drops them
+ * and encodes the host instead:
+ *
+ *   ?kwami                → ?copilot=kwami
+ *   ?reputation[=<shelf>] → ?account=reputation
+ *   ?store                → ?marketplace=store
+ *   ?store=purchases      → ?marketplace=purchases   (a Store shelf names itself)
+ *   ?themes[=<id>]        → ?settings=themes
+ *
+ * The old `?themes=<id>` value (the theme selected in the editor) and
+ * `?reputation=history` shelf are not carried over: the host tab is the place,
+ * and both are one tap away once there.
+ */
+export const LEGACY_NESTED_PANELS = {
+  kwami: { host: 'copilot', sub: () => 'kwami' },
+  reputation: { host: 'account', sub: () => 'reputation' },
+  store: {
+    host: 'marketplace',
+    sub: (value: string) => (LEGACY_STORE_SHELVES.includes(value) ? value : 'store')
+  },
+  themes: { host: 'settings', sub: () => 'themes' }
+} as const satisfies Record<string, { host: PanelKey, sub: (value: string) => string }>
+
+export type LegacyNestedKey = keyof typeof LEGACY_NESTED_PANELS
+
+export const LEGACY_NESTED_KEYS = Object.keys(LEGACY_NESTED_PANELS) as LegacyNestedKey[]
+
 /** The pre-bare-key form, still honoured: `/?panel=marketplace`. */
 export const LEGACY_PANEL_KEY = 'panel'
 /** Sub-state of the legacy form: `/?panel=community&tab=discover`.
@@ -161,7 +195,8 @@ export const DEEP_LINK_KEYS: readonly string[] = [
   COLLAB_KEY,
   SEARCH_KEY,
   LEGACY_PANEL_KEY,
-  ...LEGACY_AUTOMATION_KEYS
+  ...LEGACY_AUTOMATION_KEYS,
+  ...LEGACY_NESTED_KEYS
 ]
 
 function isSurfaceKey(value: string): value is SurfaceKey {
@@ -340,6 +375,18 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     if (hasKey(query, key)) surfaces[key] = queryValue(query[key]).trim()
   }
 
+  // `?kwami` / `?reputation` / `?store` / `?themes` (and their `?panel=` form): those
+  // panels live inside another one now. A host key in the same link is the newer,
+  // more specific thing the sender typed, so it wins.
+  for (const key of LEGACY_NESTED_KEYS) {
+    let value: string | null = null
+    if (hasKey(query, key)) value = queryValue(query[key]).trim()
+    else if (legacy === key) value = queryValue(query[LEGACY_TAB_KEY]).trim()
+    if (value === null) continue
+    const { host, sub } = LEGACY_NESTED_PANELS[key]
+    surfaces[host] ??= sub(value)
+  }
+
   const intents: Partial<Record<IntentKey, string>> = {}
   for (const key of INTENT_KEYS) {
     if (hasKey(query, key)) intents[key] = queryValue(query[key]).trim()
@@ -447,6 +494,7 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
   delete next[LEGACY_WORKSPACE_KEY]
   delete next[LEGACY_SCREEN_KEY]
   for (const key of LEGACY_AUTOMATION_KEYS) delete next[key]
+  for (const key of LEGACY_NESTED_KEYS) delete next[key]
 
   return next
 }

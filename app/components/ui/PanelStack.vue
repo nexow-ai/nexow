@@ -423,14 +423,10 @@ watch(
          one arrives, so a panel that mounts early can't jump the queue. -->
     <LazyLibraryPanel v-if="mounts('library')" :class="paneClass('library')" :style="paneStyle('library')" />
     <LazyCopilotPanel v-if="mounts('copilot')" :class="paneClass('copilot')" :style="paneStyle('copilot')" />
-    <LazyKwamiPanel v-if="mounts('kwami')" :class="paneClass('kwami')" :style="paneStyle('kwami')" />
     <LazyAccountPanel v-if="mounts('account')" :class="paneClass('account')" :style="paneStyle('account')" />
-    <LazyAccountReputationPanel v-if="mounts('reputation')" :class="paneClass('reputation')" :style="paneStyle('reputation')" />
     <LazyCommunityPanel v-if="mounts('community')" :class="paneClass('community')" :style="paneStyle('community')" />
     <LazyMarketplacePanel v-if="mounts('marketplace')" :class="paneClass('marketplace')" :style="paneStyle('marketplace')" />
-    <LazyMarketplaceStorePanel v-if="mounts('store')" :class="paneClass('store')" :style="paneStyle('store')" />
     <LazyConnectionsPanel v-if="mounts('connectors')" :class="paneClass('connectors')" :style="paneStyle('connectors')" />
-    <LazyThemesPanel v-if="mounts('themes')" :class="paneClass('themes')" :style="paneStyle('themes')" />
     <LazyMonitorPanel v-if="mounts('monitor')" :class="paneClass('monitor')" :style="paneStyle('monitor')" />
     <LazySettingsPanel v-if="mounts('settings')" :class="paneClass('settings')" :style="paneStyle('settings')" />
     <!-- User-created custom panels, after the catalogue. One component for all of

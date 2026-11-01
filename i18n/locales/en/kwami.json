@@ -1,7 +1,6 @@
 {
   "kwami": {
     "title": "Kwami",
-    "close": "Close Kwami",
     "loading": "Waking your Kwami…",
     "failed": "The 3D renderer could not start here. Your settings are still saved.",
     "cpuBadge": "CPU preview",

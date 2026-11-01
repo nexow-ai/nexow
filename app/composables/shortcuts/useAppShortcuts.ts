@@ -138,6 +138,9 @@ function useShortcutActions(): Record<string, () => void> {
     'copilot-reasoning-balanced': () => { if (copilotOpen.value) setReasoning('balanced') },
     'copilot-reasoning-deep': () => { if (copilotOpen.value) setReasoning('deep') },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
+    // Kwami / Reputation / Store / Themes live INSIDE another panel now (Copilot /
+    // Account / Marketplace / Settings). Their facades read "open" as "the host is
+    // open on that tab", so these still toggle the view the shortcut names.
     'toggle-kwami': () => { kwamiOpen.value = !kwamiOpen.value },
     'toggle-reputation': () => { reputationOpen.value = !reputationOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
@@ -153,17 +156,15 @@ function isOverlayOpen(): boolean {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { copilotOpen } = useCopilotPanel()
-  const { kwamiOpen } = useKwamiPanel()
   const { accountOpen } = useAccount()
-  const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
-  const { storeOpen } = useStorePanel()
-  const { themesOpen } = useThemesPanel()
   const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
   const { anyOpen: customPanelOpen } = useCustomPanels()
-  return connectionsOpen.value || libraryOpen.value || copilotOpen.value || kwamiOpen.value || accountOpen.value || reputationOpen.value || communityOpen.value || marketplaceOpen.value || storeOpen.value || themesOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
+  // Kwami / Reputation / Store / Themes are tabs of these hosts, so the hosts'
+  // flags already cover them.
+  return connectionsOpen.value || libraryOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || marketplaceOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
 }
 
 function shortcutAllowedWhileOverlay(id: string): boolean {

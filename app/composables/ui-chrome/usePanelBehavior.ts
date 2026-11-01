@@ -10,8 +10,8 @@
 //     the most recently opened panel(s) close until everything fits
 //
 // Open/close state itself still lives in the individual panel composables
-// (useConnectionsPanel / useWidgetLibrary / useAccount / useReputationPanel /
-// useCommunity / useStorePanel / useSettings); this only coordinates them.
+// (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
+// useMarketplacePanel / useSettings / …); this only coordinates them.
 // Persistence reuses the idioms in usePersistedState.ts and the map-persist
 // pattern in usePanels.ts.
 //
@@ -48,25 +48,16 @@ const MIN_APP_COLUMN_W = 560
 const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
   library: 320,
-  // Copilot is a chat surface — a touch wider so messages + attachments breathe.
+  // Copilot is a chat surface — a touch wider so messages + attachments breathe
+  // (and its Kwami tab's 3D stage reads as a scene rather than a thumbnail).
   copilot: 380,
-  // Kwami leads with a 3D stage over a column of sliders: the stage wants room to
-  // read as a scene rather than a thumbnail, and the preset grid is two columns.
-  kwami: 380,
   account: 320,
-  // Reputation leads with a level medallion over a two-column badge wall — the
-  // grid needs the same room the marketplace mosaic does to read as a grid.
-  reputation: 380,
   community: 320,
   // Marketplace is a card MOSAIC, not a list: at 420 it opens on two columns, which
   // is the narrowest width where the grid reads as a grid.
   marketplace: 420,
-  // Store is a ledger of rows carrying a price, a wallet and a date — narrower
-  // than the catalogue, wider than a list.
-  store: 380,
-  themes: 320,
-  // Monitor stacks three chart cards plus readout rows — same room Reputation's
-  // grid gets, so the sparklines aren't slivers.
+  // Monitor stacks three chart cards plus readout rows — room enough that the
+  // sparklines aren't slivers.
   monitor: 380,
   settings: 320
 }
@@ -83,13 +74,9 @@ export function usePanelBehavior() {
   const { connectionsOpen } = useConnectionsPanel()
   const { libraryOpen } = useWidgetLibrary()
   const { copilotOpen } = useCopilotPanel()
-  const { kwamiOpen } = useKwamiPanel()
   const { accountOpen } = useAccount()
-  const { reputationOpen } = useReputationPanel()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
-  const { storeOpen } = useStorePanel()
-  const { themesOpen } = useThemesPanel()
   const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
 
@@ -103,13 +90,9 @@ export function usePanelBehavior() {
     connectors: connectionsOpen,
     library: libraryOpen,
     copilot: copilotOpen,
-    kwami: kwamiOpen,
     account: accountOpen,
-    reputation: reputationOpen,
     community: communityOpen,
     marketplace: marketplaceOpen,
-    store: storeOpen,
-    themes: themesOpen,
     monitor: monitorOpen,
     settings: settingsOpen
   }

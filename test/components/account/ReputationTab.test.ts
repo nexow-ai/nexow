@@ -1,4 +1,4 @@
-// AccountReputationTab (the Reputation panel's body): gathers the signed-in user's stats and renders points,
+// AccountReputationTab (Account → Reputation): gathers the signed-in user's stats and renders points,
 // level and the tiered badge wall (earned + locked with progress).
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
@@ -58,7 +58,7 @@ describe('AccountReputationTab', () => {
     state.countByTable = {}
     vi.clearAllMocks()
     __resetBadgeRewardsForTests()
-    // The shelf is shared state (`?reputation=history` reads it back), so it
+    // The shelf is shared state (openReputation('history') sets it), so it
     // survives between tests unless it is put back.
     useReputationPanel().reputationTab.value = 'badges'
   })
