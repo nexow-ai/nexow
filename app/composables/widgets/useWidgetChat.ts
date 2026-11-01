@@ -30,6 +30,7 @@ import {
   AiStreamInterruptedError,
   AiUnavailableError,
   AuthRequiredError,
+  BuildContinuesError,
   CodegenOutputTruncatedError,
   InsufficientCreditsError
 } from '~/codegen/credits'
@@ -363,6 +364,33 @@ export function useWidgetChat(widgetId: () => string) {
   /** A detached (server-side) build is running for this widget — started here before
    *  a disconnect, or on another device entirely. */
   const backgroundBuilding = computed(() => !!builds.value[widgetId()] && !generating.value)
+
+  /**
+   * This tab's turn handed over to a server-side slice (see BuildContinuesError). Mirror
+   * the job at once — the realtime refetch lands a moment later, and until it does the
+   * thread must already read "building", not "interrupted" — with the live timeline as
+   * its rows, then let the background bubble own the tail and drive the next slice.
+   */
+  function followContinuedBuild(jobId: string, asstId: string, startedAt: number): void {
+    const id = widgetId()
+    if (!builds.value[id]) {
+      builds.value = {
+        ...builds.value,
+        [id]: {
+          jobId,
+          status: 'queued',
+          phase: 'continuing',
+          updatedAt: Date.now(),
+          createdAt: startedAt,
+          events: liveEvents?.value?.length ? liveEvents.value.slice() : undefined
+        }
+      }
+    }
+    chatMessages.value = chatMessages.value.filter((m) => m.id !== asstId)
+    persist()
+    void hydrateWidgetThread(id)
+    useWidgetBuildJobs().drive(id, jobId)
+  }
 
   function patch(id: string, changes: Partial<(typeof chatMessages.value)[number]>): void {
     chatMessages.value = chatMessages.value.map((m) => (m.id === id ? { ...m, ...changes } : m))
@@ -1124,6 +1152,16 @@ export function useWidgetChat(widgetId: () => string) {
       void ackTurn(turnId)
       return { builtVersion: false }
     } catch (e) {
+      // A LONG BUILD handed over to its next slice. Not an error and not an answer: the
+      // turn goes on server-side from its checkpoint, and from here on the server owns its
+      // outcome (it persists the finished turn; replication delivers it). Follow the job —
+      // the background bubble paints its timeline, and this tab drives the next slice so the
+      // agents' rows keep moving without waiting for the sweep.
+      if (e instanceof BuildContinuesError) {
+        followContinuedBuild(e.jobId, asstId, startedAt)
+        if (staged.length) attachments.clear()
+        return null
+      }
       // A user cancel (Stop) is not an error: drop the empty placeholder and the user
       // turn so the thread doesn't strand a blank bubble. The user turn was already
       // persisted at send time — retract it from the stored copy too. Gated on the turn
@@ -1274,6 +1312,9 @@ export function useWidgetChat(widgetId: () => string) {
     // reach it. Harmless when nothing is folding.
     compactController?.abort()
     ai.abort(turnId ?? undefined)
+    // A continued build this tab is driving: the cancel above is what makes it final (the
+    // slice reads it), and dropping the stream stops the slice now.
+    useWidgetBuildJobs().stopDriving(widgetId())
     clearBuildMirror()
     return returned
   }

@@ -137,7 +137,7 @@ export function creditsFor(usage: TokenUsage, model: string): number {
 }
 
 /** Continuous credits-per-output-token for a model (used to size reservations / caps). */
-function creditsPerOutputToken(model: string): number {
+export function creditsPerOutputToken(model: string): number {
   return (CREDIT_MARGIN * rateFor(model).output) / PEG_CENTS
 }
 
@@ -278,6 +278,22 @@ export class AiStreamInterruptedError extends Error {
   constructor() {
     super('ai_stream_interrupted')
     this.name = 'AiStreamInterruptedError'
+  }
+}
+
+/**
+ * Thrown by the platform transport when a build's stream ended with a `continue` record:
+ * this SLICE of a long build is over and the turn goes on server-side from its checkpoint
+ * (see server/utils/widgetBuildJobs.ts). Not a failure and not an answer — whatever text
+ * or code the slice streamed is NOT the turn's result, so nothing may be committed from
+ * it. The caller follows the job instead (useWidgetBuildJobs drives the next slice).
+ */
+export class BuildContinuesError extends Error {
+  jobId: string
+  constructor(jobId: string) {
+    super('build_continues')
+    this.name = 'BuildContinuesError'
+    this.jobId = jobId
   }
 }
 

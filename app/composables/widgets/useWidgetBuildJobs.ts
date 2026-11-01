@@ -15,9 +15,11 @@
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import type { WidgetTurnEvent } from '~/codegen/turnEvents'
+import { createTurnRecorder, settledSeed, type TurnRecorder, type WidgetTurnEvent } from '~/codegen/turnEvents'
 import { onWake } from '~/sync/wake'
 import { isPendingBrowserTool, type PendingBrowserTool } from '~/codegen/replTool'
+import { createActivityReplayer } from '~/codegen/activityReplay'
+import { AI_STREAM_BUILD_STALL_MS, AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 
 export interface ActiveWidgetBuild {
   jobId: string
@@ -135,6 +137,53 @@ export function useWidgetBuildState() {
 }
 
 /**
+ * The LIVE timeline of a continued build slice this tab is streaming (widget id → rows),
+ * fed record by record from /api/widgets/jobs/:id/continue. Preferred over the row's
+ * throttled `progress` while present, so the agents' cards move per token, not per
+ * checkpoint. Cleared once the job leaves the active set.
+ */
+export function useWidgetBuildLive() {
+  return useState<Record<string, WidgetTurnEvent[]>>('nexow-widget-build-live', () => ({}))
+}
+
+// ── Driving continued slices from this tab ──────────────────────────────────────────
+//
+// A long build hands over between slices (server/utils/widgetBuildJobs.ts). The sweep
+// resumes it within a minute — but the tab that is looking at it can claim the next slice
+// at once and stream it live, so there is no gap and (in dev, where no sweep runs) no
+// stall. One driver per widget per tab; the claim is exclusive server-side, so two tabs or
+// a tab and the sweep never both run a slice (the loser gets a 409 and just follows).
+
+/** widget id → the slice being streamed here. */
+const _driving = new Map<string, { jobId: string; controller: AbortController }>()
+/** job id → recent drive failures, for backoff (the sweep covers anything we give up on). */
+const _driveFailures = new Map<string, { n: number; at: number }>()
+const DRIVE_BACKOFF_MS = [3_000, 15_000, 45_000, 120_000]
+/** Slices one drive loop runs back to back before handing back to the refresh cycle. */
+const MAX_DRIVEN_SLICES = 50
+
+function driveBackoffOk(jobId: string): boolean {
+  const f = _driveFailures.get(jobId)
+  if (!f) return true
+  const wait = DRIVE_BACKOFF_MS[Math.min(f.n - 1, DRIVE_BACKOFF_MS.length - 1)]!
+  return Date.now() - f.at >= wait
+}
+
+function noteDriveFailure(jobId: string): void {
+  const f = _driveFailures.get(jobId)
+  _driveFailures.set(jobId, { n: (f?.n ?? 0) + 1, at: Date.now() })
+  if (_driveFailures.size > 50) {
+    const oldest = _driveFailures.keys().next().value
+    if (oldest !== undefined) _driveFailures.delete(oldest)
+  }
+}
+
+/** Is this tab streaming a continued slice of `widgetId`'s build right now? */
+export function isDrivingWidgetBuild(widgetId: string): boolean {
+  return _driving.has(widgetId)
+}
+
+/**
  * The last terminal build failure per widget, for the chat's error card.
  *
  * A settled job leaves the active map and the thread grows a retryable card — but the
@@ -152,6 +201,107 @@ export function useWidgetBuildJobs() {
   const supabase = useSupabaseClient<Database>()
   const builds = useWidgetBuildState()
   const failures = useWidgetBuildFailures()
+  const live = useWidgetBuildLive()
+
+  /** Only a tab the user is looking at drives: a hidden one is throttled, and the sweep
+   *  covers every window being closed. */
+  function canDrive(): boolean {
+    if (!import.meta.client || typeof document === 'undefined') return false
+    return document.visibilityState === 'visible'
+  }
+
+  /**
+   * Claim and stream `jobId`'s next slice, then the next, until the turn finishes, fails,
+   * or someone else holds it. Never throws; at most one per widget per tab.
+   */
+  function drive(widgetId: string, jobId: string): void {
+    if (_driving.has(widgetId) || !canDrive()) return
+    const controller = new AbortController()
+    _driving.set(widgetId, { jobId, controller })
+    void (async () => {
+      let finished = false
+      try {
+        for (let i = 0; i < MAX_DRIVEN_SLICES && !controller.signal.aborted; i++) {
+          const outcome = await driveSlice(widgetId, jobId, controller.signal)
+          if (outcome === 'continue') continue
+          finished = outcome === 'persisted'
+          if (outcome === 'failed') noteDriveFailure(jobId)
+          break
+        }
+      } finally {
+        if (_driving.get(widgetId)?.controller === controller) _driving.delete(widgetId)
+        // Rows of a stream that did not reach its end are not the truth — the job row is.
+        if (!finished && live.value[widgetId]) {
+          const next = { ...live.value }
+          delete next[widgetId]
+          live.value = next
+        }
+        const uid = channelUserId
+        if (uid) scheduleRefresh(uid)
+      }
+    })()
+  }
+
+  /** Stop streaming a widget's slice (Stop pressed / the widget went away). The server
+   *  side hands the turn over from its last round — or, after a cancel, ends it. */
+  function stopDriving(widgetId: string): void {
+    const d = _driving.get(widgetId)
+    if (!d) return
+    d.controller.abort()
+    _driving.delete(widgetId)
+  }
+
+  /** One slice over /api/widgets/jobs/:id/continue → what to do next. */
+  async function driveSlice(widgetId: string, jobId: string, signal: AbortSignal): Promise<'continue' | 'persisted' | 'busy' | 'failed'> {
+    const open = deadlineSignal(signal, AI_STREAM_OPEN_MS)
+    let res: Response
+    try {
+      res = await fetch(`/api/widgets/jobs/${encodeURIComponent(jobId)}/continue`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+        signal: open.signal
+      })
+    } catch {
+      return 'failed'
+    } finally {
+      open.settle()
+    }
+    // Someone else runs this slice (the sweep, another tab) or it already settled: follow.
+    if (res.status === 409 || res.status === 404) return 'busy'
+    if (!res.ok || !res.body) return 'failed'
+
+    // The live rows: seeded from what this tab already shows, replaced by the server's own
+    // starting timeline (`snapshot`) the moment it arrives — then extended record by record.
+    let recorder: TurnRecorder = seedRecorder(widgetId, live.value[widgetId] ?? builds.value[widgetId]?.events ?? [])
+    const replayer = createActivityReplayer({
+      recorder: () => recorder,
+      onSnapshot: (events) => { recorder = seedRecorder(widgetId, events) }
+    })
+    const reader = stallGuarded(res.body.getReader(), AI_STREAM_BUILD_STALL_MS)
+    const decoder = new TextDecoder()
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        replayer.feed(decoder.decode(value, { stream: true }))
+      }
+      replayer.feed(decoder.decode())
+      replayer.end()
+    } catch {
+      return signal.aborted ? 'busy' : 'failed'
+    }
+    const o = replayer.outcome
+    if (o.continued) return 'continue'
+    if (o.persisted) return 'persisted'
+    return 'failed'
+  }
+
+  /** A recorder writing into the live store for `widgetId`, starting from `events`. */
+  function seedRecorder(widgetId: string, events: readonly WidgetTurnEvent[]): TurnRecorder {
+    live.value = { ...live.value, [widgetId]: settledSeed(events) }
+    return createTurnRecorder({ getEvents: () => live.value[widgetId] })
+  }
 
   /**
    * Enforce STALE_BUILD_MS against the CLOCK rather than against the next realtime event.
@@ -282,6 +432,16 @@ export function useWidgetBuildJobs() {
       }
     }
     builds.value = next
+    // A live stream's rows outlive nothing: once its job left the active set, the settled
+    // turn (arriving through replication) is what the thread shows.
+    const liveRows = live.value
+    if (Object.keys(liveRows).some((w) => !next[w] && !_driving.has(w))) {
+      live.value = Object.fromEntries(Object.entries(liveRows).filter(([w]) => next[w] || _driving.has(w)))
+    }
+    // A build WAITING for its next slice: claim it from here and stream it (see drive()).
+    for (const [widgetId, b] of Object.entries(next)) {
+      if (b.status === 'queued' && !_driving.has(widgetId) && driveBackoffOk(b.jobId)) drive(widgetId, b.jobId)
+    }
     // Arm the clock for whatever is left: this refresh is the last thing guaranteed to
     // happen for a job that goes on to strand itself.
     pruneStale()
@@ -400,11 +560,13 @@ export function useWidgetBuildJobs() {
       channel = null
     }
     channelUserId = null
+    for (const w of [..._driving.keys()]) stopDriving(w)
     builds.value = {}
+    live.value = {}
     // Failures are per-account too: an account switch that carried the previous
     // account's build errors would explain one user's silence with another's.
     failures.value = {}
   }
 
-  return { builds, failures, start, stop, refresh }
+  return { builds, failures, live, start, stop, refresh, drive, stopDriving }
 }

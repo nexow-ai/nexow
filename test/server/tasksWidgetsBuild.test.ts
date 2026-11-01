@@ -40,7 +40,7 @@
 // but every claim/requeue/fail decision around it is, and markJobError runs for real.
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { BUILD_LEASE_MS, BuildTimeoutError } from '~~/server/utils/widgetBuildJobs'
+import { BUILD_LEASE_MS } from '~~/server/utils/widgetBuildJobs'
 
 type Row = Record<string, any>
 
@@ -529,46 +529,52 @@ describe('widgets:build — failures never strand a job', () => {
     })
   })
 
-  // A build that ran out of wall clock will not fit on the retry either. Retrying it
-  // anyway cost four full model runs (route + three sweeps) across ten minutes, each
-  // opening its own credit gate, before the user was told anything at all.
-  it('fails a timed-out build on the spot instead of spending the attempt budget', async () => {
+  // A LONG BUILD is not a failure. A slice that hands over (its clock or its credit hold
+  // ran out) goes back to the queue with its checkpoint, and the next claim continues it
+  // WITHOUT spending an attempt — a build that needs ten slices has not failed ten times.
+  it('counts a slice that handed over as continued, not as a failure', async () => {
     const job = seedJob({ id: 'j1' })
-    executeBuildJob.mockRejectedValueOnce(new BuildTimeoutError())
+    executeBuildJob.mockImplementationOnce(async () => {
+      // What executeBuildJob leaves behind on a hand-over (requeueContinuation).
+      Object.assign(job, { status: 'queued', phase: 'continuing', lease_until: null })
+      return { status: 'continued', slice: 2 } as never
+    })
 
     const res = await sweep.run()
 
-    expect(res.result).toMatchObject({ due: 1, ok: 0, failed: 1, requeued: 0 })
-    expect(job.status).toBe('error')
-    expect(job.attempts).toBe(1) // NOT driven up to MAX_ATTEMPTS by pointless re-runs
-    // …and the row carries a reason the chat card can actually show.
-    expect(job.error).toMatch(/time limit/i)
-  })
-
-  // An APP build that ran out of wall clock gets one lighter run — less thinking, which
-  // is what overran there — then it is terminal.
-  it('re-runs a timed-out app build once, lighter, instead of spending the attempt budget', async () => {
-    const job = seedJob({ id: 'j1', payload: { messages: [], app: true } })
-    executeBuildJob.mockRejectedValueOnce(new BuildTimeoutError())
-
-    const res = await sweep.run()
-
-    expect(res.result).toMatchObject({ due: 1, ok: 0, failed: 0, requeued: 1 })
+    expect(res.result).toMatchObject({ due: 1, ok: 0, failed: 0, requeued: 0, continued: 1 })
     expect(job.status).toBe('queued')
-    expect((job.payload as { lite?: boolean }).lite).toBe(true)
+    expect(job.error ?? null).toBeNull()
   })
 
-  it('fails a lighter run that timed out too, with a reason', async () => {
-    const job = seedJob({ id: 'j1', payload: { messages: [], app: true, lite: true } })
-    executeBuildJob.mockRejectedValueOnce(new BuildTimeoutError())
+  it('claims a continuation without spending an attempt', async () => {
+    const resume = { v: 1, loop: null, files: null, events: [], usage: {}, thinking: '', outChars: 0, startedAt: NOW.getTime() - 600_000, slices: 3, idle: 0, probedUrls: [], probeWarned: false, at: NOW.getTime() }
+    const job = seedJob({ id: 'j1', attempts: 1, phase: 'continuing', payload: { messages: [], resume } })
+
+    await sweep.run()
+
+    expect(executeBuildJob).toHaveBeenCalledTimes(1)
+    expect(job.attempts).toBe(1)
+  })
+
+  it('a failure requeued WITH its checkpoint still spends an attempt on the next claim', async () => {
+    const resume = { v: 1, loop: null, files: null, events: [], usage: {}, thinking: '', outChars: 0, startedAt: NOW.getTime() - 600_000, slices: 1, idle: 0, probedUrls: [], probeWarned: false, at: NOW.getTime() }
+    const job = seedJob({ id: 'j1', attempts: 1, payload: { messages: [], resume } })
+    executeBuildJob.mockRejectedValueOnce(new Error('upstream 529'))
+
+    await sweep.run()
+
+    // Requeued as a RETRY, so a slice that always throws cannot loop forever for free.
+    expect(job).toMatchObject({ status: 'queued', phase: 'retrying', attempts: 2 })
+  })
+
+  it('counts a slice that stopped on its own (deleted widget, stuck step) as failed', async () => {
+    seedJob({ id: 'j1' })
+    executeBuildJob.mockImplementationOnce(async () => ({ status: 'stopped', reason: 'widget deleted' }) as never)
 
     const res = await sweep.run()
 
     expect(res.result).toMatchObject({ due: 1, ok: 0, failed: 1, requeued: 0 })
-    expect(job.status).toBe('error')
-    expect(job.attempts).toBe(1) // NOT driven up to MAX_ATTEMPTS by pointless re-runs
-    // …and the row carries a reason the chat card can actually show.
-    expect(job.error).toMatch(/time limit/i)
   })
 
   it('stops paying for a job past the attempt cap instead of re-running it', async () => {

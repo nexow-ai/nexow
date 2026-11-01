@@ -25,10 +25,9 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { BuildTimeoutError, executeBuildJob, markJobError, retryLighterOrFail, BUILD_LEASE_MS, BUILD_TRUNCATED_MESSAGE } from '../../utils/widgetBuildJobs'
-import { CodegenOutputTruncatedError } from '../../../app/codegen/credits'
+import { executeBuildJob, isContinuation, markJobError, BUILD_LEASE_MS } from '../../utils/widgetBuildJobs'
 
-// Builds are heavy (a model stream up to WIDGET_BUILD_TIMEOUT_MS each). BATCH is also the
+// Builds are heavy (a slice runs up to WIDGET_BUILD_TIMEOUT_MS). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
 // a Worker invocation's simultaneous-connection allowance with room for each build's
 // probe/doc/DB subrequests; leftovers stay due and the next minute's sweep picks
@@ -68,6 +67,8 @@ export default defineTask({
       reaped?: number
       /** Due jobs left for the next sweep because this one ran out of wall clock. */
       deferred?: number
+      /** Long builds this sweep advanced by one slice and handed to the next. */
+      continued?: number
       error?: string
     } = {
       due: 0,
@@ -161,11 +162,14 @@ export default defineTask({
       // never re-run). The SELECT already told us which dueFilter branch the
       // row satisfied — re-assert that branch with plain filters: a raced
       // claim flips status/lease, so any interleaving makes this UPDATE miss.
+      // A CONTINUATION (a long build handing over to its next slice) is not an attempt:
+      // `attempts` meters failures, and a build that needs ten slices has not failed ten
+      // times. Only a fresh run or a rescue after a failure spends one.
       const claimQuery = supabase
         .from('widget_build_jobs')
         .update({
           status: 'running',
-          attempts: row.attempts + 1,
+          attempts: row.attempts + (row.status === 'queued' && isContinuation(row) ? 0 : 1),
           lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
         })
         .eq('id', row.id)
@@ -202,41 +206,24 @@ export default defineTask({
       [...groups.values()].map(async (jobs) => {
         for (const job of jobs) {
           try {
-            await executeBuildJob(supabase, job)
-            summary.ok++
+            // One SLICE. A long build hands over to the next slice from its checkpoint
+            // (the next sweep, or the user's tab driving it) — running long is never a
+            // failure. A cut-off mid-round resumes too; executeBuildJob decides that itself.
+            const outcome = await executeBuildJob(supabase, job)
+            if (outcome?.status === 'continued') summary.continued = (summary.continued ?? 0) + 1
+            else if (outcome?.status === 'stopped') summary.failed++
+            else summary.ok++
           } catch (err) {
-            // A turn that ran out of wall clock is never re-run AS IS — treating it as
-            // transient is what turned one over-budget build into four full model runs
-            // across ten minutes, each opening its own credit gate. A web turn is
-            // terminal on the spot; an app turn gets one lighter run (less thinking,
-            // which is what overran there), then it is terminal.
-            if (err instanceof BuildTimeoutError) {
-              const payload = job.payload as { app?: boolean; lite?: boolean } | null
-              if (payload?.app === true && payload.lite !== true) {
-                await retryLighterOrFail(supabase, job.id, job.payload)
-                summary.requeued++
-              } else {
-                await markJobError(supabase, job.id, err.message)
-                summary.failed++
-              }
-              continue
-            }
-            // A turn that ran out of OUTPUT BUDGET is terminal on the spot: the cap is a
-            // function of the request, so the re-run truncates at the same point.
-            if (err instanceof CodegenOutputTruncatedError) {
-              await markJobError(supabase, job.id, BUILD_TRUNCATED_MESSAGE)
-              summary.failed++
-              continue
-            }
             // Terminal on the last allowed attempt; otherwise back to the queue for the
-            // next sweep (transient upstream failures usually clear within a minute).
+            // next sweep (transient upstream failures usually clear within a minute). The
+            // checkpoint stays on the payload, so the retry resumes from the last round.
             if (job.attempts >= MAX_ATTEMPTS) {
               await markJobError(supabase, job.id, err instanceof Error ? err.message : String(err))
               summary.failed++
             } else {
               await supabase
                 .from('widget_build_jobs')
-                .update({ status: 'queued', lease_until: null })
+                .update({ status: 'queued', phase: 'retrying', lease_until: null })
                 .eq('id', job.id)
               summary.requeued++
             }

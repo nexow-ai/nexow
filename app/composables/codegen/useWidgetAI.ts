@@ -15,7 +15,7 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { widgetGenerationTools, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import { CHAT_MAX_ROUNDS, widgetGenerationTools, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
 import {
   formatProbeFailure,
   formatProbeResult,
@@ -28,6 +28,7 @@ import {
 } from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS, turnModel } from '~/codegen/config'
 import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
+import { BuildContinuesError } from '~/codegen/credits'
 import { addUsage, usageFromMessage, type TokenUsage } from '~/codegen/usage'
 import type { WidgetChatAction } from '~/widgets/db'
 import { createTurnRecorder, type ToolCallContext, type ToolExecution, type WidgetTurnEvent } from '~/codegen/turnEvents'
@@ -49,6 +50,9 @@ import {
 /** Doc bodies fed back to the model are capped so one reference can't blow the
  *  context; the brief already covers the overview, this is the precise detail. */
 const MAX_DOC_CHARS = 16000
+/** How long a BYOK (in-browser) build may keep starting subagents. No worker clock applies
+ *  in the tab; this only stops a runaway from spawning agents forever. */
+const BYOK_AGENT_WINDOW_MS = 60 * 60_000
 
 export interface GenerateInput {
   prompt: string
@@ -521,8 +525,13 @@ export function useWidgetAI(widgetId: string) {
         executeTool,
         signal: controller.signal,
         plan: input.plan,
-        // The browser loop's own deadline for spawning subagents (mirrors the route's).
-        deadlineAt: Date.now() + 300_000,
+        // The browser loop's own deadline for spawning subagents. A BYOK build runs in this
+        // tab with no worker clock to slice around, so the only bound is generous; the
+        // rounds cap matches the platform builder's.
+        deadlineAt: Date.now() + BYOK_AGENT_WINDOW_MS,
+        maxRounds: CHAT_MAX_ROUNDS,
+        // A subagent's own log → its task card (never the builder's prose / reasoning).
+        onAgentLog: (ev) => { recorder.agentLog(ev) },
         onText: (full) => {
           if (full.startsWith(lastFull)) {
             const delta = full.slice(lastFull.length)
@@ -602,7 +611,20 @@ export function useWidgetAI(widgetId: string) {
         // Concurrent agent lanes (the verifier, subagents) for the task cards.
         onAgent: (ev) => {
           applyAgent(ev)
-          recorder.agent({ id: ev.id, state: ev.state, role: ev.role as 'research' | 'review' | 'verifier' | undefined, title: ev.title, count: ev.count, issues: ev.issues, tokens: ev.tokens, ms: ev.ms, summary: ev.summary })
+          recorder.agent({
+            id: ev.id,
+            state: ev.state,
+            role: ev.role,
+            title: ev.title,
+            count: ev.count,
+            issues: ev.issues,
+            tokens: ev.tokens,
+            ms: ev.ms,
+            summary: ev.summary,
+            files: ev.files,
+            phase: ev.phase,
+            rounds: ev.rounds
+          })
         },
         onApiSpec: input.onApiSpec,
         // The verifier: lints the written module (provider-aware in BYOK mode) and
@@ -667,6 +689,13 @@ export function useWidgetAI(widgetId: string) {
       if (controller.signal.aborted) {
         // Keep what the timeline has: the stopped turn is shown as it ended.
         events.value = recorder.settle({ stopped: true })
+        throw e
+      }
+      // A long build handed over to a server-side slice: no error, nothing settled here —
+      // the caller follows the job, whose timeline continues these very rows.
+      if (e instanceof BuildContinuesError) {
+        events.value = recorder.settle()
+        phase.value = 'idle'
         throw e
       }
       events.value = recorder.settle()

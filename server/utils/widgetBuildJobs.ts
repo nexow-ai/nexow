@@ -21,8 +21,21 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatAction, WidgetChatMessage, WidgetRecord, WidgetVersion } from '~/widgets/db'
 import { WIDGET_CHAT_SYSTEM, buildVerifierLint, parseAssistantOptions } from '../../app/codegen/widgetPrompt'
-import { runWidgetToolLoop, SUBAGENT_ROUND_BUDGET, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '../../app/codegen/widgetToolLoop'
-import { createTurnRecorder, type ToolCallContext, type ToolExecution, type WidgetTurnEvent } from '../../app/codegen/turnEvents'
+import {
+  BUILD_AGENT_ROUND_BUDGET,
+  CHAT_MAX_ROUNDS,
+  CHAT_SLICE_ROUNDS,
+  LoopYield,
+  runWidgetToolLoop,
+  SUBAGENT_ROUND_BUDGET,
+  WIDGET_CHAT_TOOLS,
+  WEB_SEARCH_TOOL,
+  type ChatTurn,
+  type LoopCheckpoint
+} from '../../app/codegen/widgetToolLoop'
+import { boundToolInput, capTurnEvents, createTurnRecorder, type ToolCallContext, type ToolExecution, type WidgetTurnEvent } from '../../app/codegen/turnEvents'
+import { TOOL_RESULT_WIRE_CHARS, toolInputLabel, type ActivityEvent } from '../../app/codegen/activity'
+import { CodegenOutputTruncatedError, creditsFor, creditsPerOutputToken } from '../../app/codegen/credits'
 import { createProgressPump, type WidgetBuildProgress } from './widgetBuildProgress'
 import { sanitizeCode, sanitizeTree } from '../../app/codegen/sanitize'
 import {
@@ -51,7 +64,7 @@ import { loadServerDoc } from './connectionDocs'
 import { loadServerPublicApiDirectory } from './publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
-import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars } from './requestGuards'
+import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars, widgetBuildSliceMs } from './requestGuards'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
 import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
 
@@ -81,28 +94,79 @@ export interface WidgetBuildPayload {
   turnId?: string | null
   /** Plan mode: the re-run refuses the write tools too. */
   plan?: boolean
-  /** The turn came from the mobile app (it sent `turn`): it thinks at APP_BUILD_EFFORT,
-   *  and a timeout gets a lighter run (retryLighterOrFail). Web turns never set it. */
+  /** The turn came from the mobile app (it sent `turn`): it thinks at APP_BUILD_EFFORT.
+   *  Web turns never set it. */
   app?: boolean
-  /** Set by retryLighterOrFail: this re-run follows a turn that ran out of wall clock,
-   *  and runs without thinking (LIGHT_BUILD_EFFORT where thinking cannot be switched
-   *  off — see buildJobReasoning) so it fits where the first one did not. */
+  /** Legacy: rows written by the old "lighter retry after a timeout" path run without
+   *  thinking (see buildJobReasoning). A build that runs long now continues instead. */
   lite?: boolean
   /** Files the user @-mentioned (already inlined in `messages`; kept for the record). */
   mentionedFiles?: string[]
+  /** Where the turn stands after its last completed round — set by every slice, read by
+   *  the next one (see BuildCheckpoint). Absent until the first round completes. */
+  resume?: BuildCheckpoint
+}
+
+/**
+ * A durable build's progress, as a later slice resumes it.
+ *
+ * Written onto the job's payload after every completed round (the payload already is
+ * "everything a detached re-run needs"; a checkpoint is exactly that), so whichever worker
+ * runs the next slice — the widgets:build sweep, the tab driving /jobs/:id/continue, the
+ * route after a reconnect — starts from the last round instead of from scratch.
+ */
+export interface BuildCheckpoint {
+  v: 1
+  /** The tool loop's own state; null when no round of this turn has completed yet. */
+  loop: LoopCheckpoint | null
+  /** The repo draft as it stands — null when the turn has not changed a file. */
+  files: WidgetFile[] | null
+  /** The turn's timeline so far (capped as a message's is). */
+  events: WidgetTurnEvent[]
+  /** What every slice so far has spent — the turn's displayed / recorded usage. Each slice
+   *  bills its OWN spend through its own credit gate; this is never billed again. */
+  usage: TokenUsage
+  thinking: string
+  outChars: number
+  /** When the turn began (the settled message's duration spans every slice). */
+  startedAt: number
+  /** Slices that ran to a hand-over so far. */
+  slices: number
+  /** Consecutive slices that ended without completing a round (a step that never fits). */
+  idle: number
+  probedUrls: string[]
+  probeWarned: boolean
+  /** When this checkpoint was written. */
+  at: number
 }
 
 const MAX_DOC_CHARS = 16000
 
-// The route holds the job lease for the attached run; the sweep re-leases per
-// attempt. Must comfortably exceed WIDGET_BUILD_TIMEOUT_MS so a live run is never
-// double-claimed, while an evicted worker's job is rescued within ~1 minute after
-// its timeout would have fired anyway.
-export const BUILD_LEASE_MS = WIDGET_BUILD_TIMEOUT_MS + 60_000
+/**
+ * The job lease. Short, and RENEWED by a heartbeat (startLeaseHeartbeat) for as long as a
+ * worker is demonstrably alive — the route and every runner beat it. A live run is never
+ * double-claimed, and a worker that dies (evicted, a deploy, a CPU limit) has its turn
+ * rescued from the last checkpoint within a few minutes rather than after a whole slice.
+ */
+export const BUILD_LEASE_MS = 3 * 60_000
+/** How often a live run renews its lease. */
+export const BUILD_HEARTBEAT_MS = 45_000
 
-/** What a build that ran out of its own wall-clock budget tells the user. One
- *  constant because the route and the sweep both reach this outcome and a build
- *  should not describe itself two different ways depending on which one got there. */
+/**
+ * A build is NEVER failed for being long or for a step that keeps getting cut off. When
+ * the same step is cut off again and again (no round completes across consecutive slices),
+ * the resumed step ESCALATES instead: from this many idle slices on it runs with reasoning
+ * off (more of the output budget for the files, a shorter step) and is told, more firmly
+ * each time, to write in smaller pieces and delegate. The bound on a turn is the user's
+ * credits and the builder's rounds (CHAT_MAX_ROUNDS) — not a clock and not a slice count.
+ */
+export const ESCALATE_AFTER_IDLE_SLICES = 2
+/** A slice hands over once it has spent this fraction of its credit hold: the next slice
+ *  reserves again, so a build of any size proceeds slice by slice within what the user can
+ *  pay for, and no slice outspends its own hold. */
+export const SLICE_SPEND_FRACTION = 0.85
+
+/** @deprecated a build that runs long now CONTINUES in a new slice; kept for older rows. */
 export const BUILD_TIMEOUT_MESSAGE =
   'this build did not finish inside the time limit — try asking for a smaller change'
 
@@ -112,22 +176,6 @@ export const BUILD_TIMEOUT_MESSAGE =
  *  the answer is a smaller change or a bigger balance, never the same request again. */
 export const BUILD_TRUNCATED_MESSAGE =
   'this build ran past the model\'s output limit and the half-written code was discarded — ask for a smaller change'
-
-/**
- * The build hit WIDGET_BUILD_TIMEOUT_MS rather than failing.
- *
- * Typed because the two are worth opposite reactions and were indistinguishable: a
- * transient upstream error is worth another attempt, while a turn that does not FIT
- * in the budget will not fit on the retry either. The sweep read every failure as the
- * first kind, so a too-big build was re-run until MAX_ATTEMPTS — four full model runs,
- * ten minutes, four times the spend, to reach the answer the first one already had.
- */
-export class BuildTimeoutError extends Error {
-  constructor() {
-    super(BUILD_TIMEOUT_MESSAGE)
-    this.name = 'BuildTimeoutError'
-  }
-}
 
 /** Insert the job row for a starting chat build turn ('running', route-held lease). */
 export async function createBuildJob(
@@ -207,78 +255,155 @@ export async function requeueJob(db: Db, jobId: string): Promise<void> {
 }
 
 /**
- * An APP turn hit OUR OWN timeout: run it once more, thinking less — or, if that was already
- * the lighter run, fail it with a reason.
+ * Hand a turn to its NEXT SLICE: back to 'queued' with the checkpoint already on the
+ * payload, phase 'continuing' so every device can tell a hand-over from a disconnect.
  *
- * Re-running the same request was pointless and used to happen up to MAX_ATTEMPTS times:
- * each attempt opened a fresh credit gate and spent a full turn's tokens, and nothing from
- * the timed-out attempt was reused, so a turn that did not fit cost up to 4x and took
- * minutes to reach a terminal error. What does not fit, though, is almost always the
- * REASONING, not the code: a new widget is a few thousand tokens of module after many
- * more of thinking. So the one retry differs where it matters — no thinking where the
- * model allows it, LIGHT_BUILD_EFFORT otherwise (buildJobReasoning) — and gets its own clock.
+ * Distinct from requeueJob in one way that matters: the next claim must not count an
+ * attempt. `attempts` meters FAILURES (MAX_ATTEMPTS); a long build that hands over ten
+ * times has not failed ten times. The sweep and the continue route recognise a
+ * continuation by `payload.resume` and claim it without incrementing.
  *
- * Keyed on the payload's `lite` flag, not on `attempts`: a turn the sweep rescued from a
- * dropped connection (the phone locked) has already spent an attempt without ever having
- * timed out, and still deserves its lighter retry. The sweep's MAX_ATTEMPTS still bounds
- * the total.
- *
- * Resolves true when the lighter run was queued — the turn is still under way.
+ * Resolves true when the row was handed over (still live, not cancelled).
  */
-export async function retryLighterOrFail(db: Db, jobId: string, payload?: unknown): Promise<boolean> {
-  let current = payload
-  if (current === undefined) {
-    const { data, error } = await db
-      .from('widget_build_jobs')
-      .select('payload')
-      .eq('id', jobId)
-      .maybeSingle()
-    if (error) return false
-    current = data?.payload
-  }
-  const body = (current && typeof current === 'object' ? current : {}) as WidgetBuildPayload
-  if (body.lite === true) {
-    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
-    return false
-  }
+export async function requeueContinuation(db: Db, jobId: string): Promise<boolean> {
   const { data, error } = await db
     .from('widget_build_jobs')
-    .update({ status: 'queued', lease_until: null, payload: { ...body, lite: true } as unknown as Json })
+    .update({ status: 'queued', phase: 'continuing', lease_until: null })
     .eq('id', jobId)
     // As requeueJob: never revive a turn that settled or was cancelled meanwhile.
     .eq('status', 'running')
     .is('cancelled_at', null)
     .select('id')
-  if (error) console.error('[widget-build] lighter requeue failed', jobId, error)
+  if (error) console.error('[widget-build] continuation requeue failed', jobId, error)
   return !error && !!data?.length
 }
 
+/** Is this row a turn that handed over to a next slice (claim it without an attempt)?
+ *  The phase is what tells a hand-over from a failure requeued with its checkpoint still
+ *  on the payload — that one IS an attempt, or a slice that always throws would retry
+ *  forever. */
+export function isContinuation(row: { payload?: unknown; phase?: string | null }): boolean {
+  if (row.phase !== 'continuing') return false
+  const resume = (row.payload as { resume?: unknown } | null | undefined)?.resume
+  return isBuildCheckpoint(resume)
+}
+
+export function isBuildCheckpoint(v: unknown): v is BuildCheckpoint {
+  if (!v || typeof v !== 'object') return false
+  const c = v as Partial<BuildCheckpoint>
+  return c.v === 1 && Array.isArray(c.events) && typeof c.startedAt === 'number' && typeof c.slices === 'number'
+}
+
+/** Assemble a checkpoint (events capped like a stored message's, so it stays small). */
+export function makeBuildCheckpoint(args: Omit<BuildCheckpoint, 'v' | 'at' | 'events'> & { events: readonly WidgetTurnEvent[] }): BuildCheckpoint {
+  return { v: 1, ...args, events: capTurnEvents(args.events), at: Date.now() }
+}
+
 /**
- * Requeue a turn that hit OUR OWN timeout — at most once, then fail it with a reason.
- *
- * A timeout was previously classified as transient and identical to a dead connection, so the
- * sweep re-ran the whole turn up to MAX_ATTEMPTS times. Each attempt opened a fresh credit gate
- * and spent a full turn's tokens, and nothing from the timed-out attempt was reused (no partial
- * text, no captured code) — so a prompt that simply does not fit in WIDGET_BUILD_TIMEOUT_MS cost up
- * to 4x and took minutes to reach a terminal error. Re-running it was never going to make it fit.
- *
- * One retry is still worth having: a genuinely stalled upstream (a slow provider, a hung
- * connection) often succeeds on a second try. Beyond that the honest answer is to stop and say
- * so, which is also actionable — "ask for a smaller change" is advice the user can act on,
- * whereas "build kept failing" after four charges is not.
+ * Write checkpoints onto the job payload: one write in flight, the LATEST pending one
+ * written next (an older checkpoint is never written after a newer one), flushable before
+ * a hand-over. Best effort — a failed write leaves the previous checkpoint, which only
+ * means a resume repeats a round.
  */
-export async function requeueTimeoutOnce(db: Db, jobId: string): Promise<void> {
-  const { data, error } = await db
-    .from('widget_build_jobs')
-    .select('attempts')
-    .eq('id', jobId)
-    .maybeSingle()
-  if (error) return
-  if ((data?.attempts ?? 0) >= 1) {
-    await markJobError(db, jobId, BUILD_TIMEOUT_MESSAGE)
-    return
+export function createCheckpointWriter(db: Db, jobId: string, payload: WidgetBuildPayload) {
+  let pending: BuildCheckpoint | null = null
+  let inflight: Promise<void> | null = null
+  let last: BuildCheckpoint | null = isBuildCheckpoint(payload.resume) ? payload.resume : null
+  const write = (): Promise<void> => {
+    if (inflight || !pending) return inflight ?? Promise.resolve()
+    const cp = pending
+    pending = null
+    inflight = (async () => {
+      try {
+        const { error } = await db
+          .from('widget_build_jobs')
+          .update({ payload: { ...payload, resume: cp } as unknown as Json })
+          .eq('id', jobId)
+        if (error) console.warn('[widget-build] checkpoint write failed', jobId, error.message)
+        else last = cp
+      } catch (err) {
+        console.warn('[widget-build] checkpoint write failed', jobId, err)
+      }
+    })().then(() => {
+      inflight = null
+      if (pending) return write()
+    })
+    return inflight
   }
-  await requeueJob(db, jobId)
+  return {
+    save(cp: BuildCheckpoint): void {
+      pending = cp
+      void write()
+    },
+    async flush(): Promise<void> {
+      while (inflight || pending) await (inflight ?? write())
+    },
+    /** The newest checkpoint known to be on the row (or handed in with the payload). */
+    latest(): BuildCheckpoint | null {
+      return pending ?? last
+    }
+  }
+}
+
+/** Renew the job lease while a run is alive. Returns the stop function. */
+export function startLeaseHeartbeat(db: Db, jobId: string): () => void {
+  const timer = setInterval(() => {
+    void db
+      .from('widget_build_jobs')
+      .update({ lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString() })
+      .eq('id', jobId)
+      .eq('status', 'running')
+      .then(({ error }) => {
+        if (error) console.warn('[widget-build] lease renewal failed', jobId, error.message)
+      })
+  }, BUILD_HEARTBEAT_MS)
+  return () => clearInterval(timer)
+}
+
+/**
+ * A slice's clock and purse: hand over once it has run WIDGET_BUILD_SLICE_MS or spent
+ * SLICE_SPEND_FRACTION of its credit hold, and tell the loop how much output the hold can
+ * still pay for (clamping the build agents).
+ */
+export function createSliceBudget(opts: { startedAt: number; granted: number; model: string; sliceMs?: number }) {
+  const sliceMs = opts.sliceMs ?? widgetBuildSliceMs()
+  let credits = 0
+  return {
+    note(u: TokenUsage): void {
+      credits += creditsFor(u, opts.model)
+    },
+    shouldYield(): boolean {
+      if (Date.now() - opts.startedAt >= sliceMs) return true
+      return opts.granted > 0 && credits >= SLICE_SPEND_FRACTION * opts.granted
+    },
+    outputLeft(): number {
+      if (opts.granted <= 0) return Number.POSITIVE_INFINITY
+      const perTok = creditsPerOutputToken(opts.model)
+      return perTok > 0 ? Math.max(0, (opts.granted - credits) / perTok) : Number.POSITIVE_INFINITY
+    },
+    get credits(): number {
+      return credits
+    }
+  }
+}
+
+/**
+ * What a resumed slice is told when the previous one ended OUTSIDE a clean hand-over —
+ * appended once to the conversation's last user message (see appendResumeNote). `idle` is
+ * how many slices in a row this step has been cut off: the advice gets firmer each time,
+ * because repeating the same oversized step is the only way a build could stall.
+ */
+export function resumeNoteFor(kind: 'cut' | 'truncated', files: readonly WidgetFile[] | null, idle = 1): string {
+  const tree = files?.length
+    ? files.map((f) => `${f.path} (${f.code.split('\n').length} lines)`).join(', ')
+    : 'no files changed yet'
+  const escalation = idle >= ESCALATE_AFTER_IDLE_SLICES
+    ? ` This same step has now been cut off ${idle} times. Change approach: keep every write_file under ~250 lines (write a file in parts — write_file the first part, then edit_file to append the rest), split the work into more modules, and hand whole modules to parallel build agents (run_agent role build) so no single step is large. Keep going until everything the user asked for exists — never drop features.`
+    : ''
+  if (kind === 'truncated') {
+    return `[Build note: your last step was cut off at the model's output limit while writing, so it was discarded. Write smaller pieces: split big files into modules (lib/…), one write_file per module, or delegate modules to build agents. The files as they stand: ${tree}. Continue from here.${escalation}]`
+  }
+  return `[Build note: your last step was interrupted before it finished and was resumed by a fresh worker. Files written in that step are kept. The files as they stand: ${tree}. Check with list_files / read_file what is already done, don't redo finished work, and continue.${escalation}]`
 }
 
 /** Mark a turn cancelled from server code (the route's own cancel path can also reach
@@ -605,13 +730,18 @@ export async function finishGenerationResult(
     thinking: string
     actions: WidgetChatAction[]
     events?: WidgetTurnEvent[]
+    /** THIS slice's spend — what the gate settles. */
     usage: TokenUsage
+    /** The whole turn's spend across slices — what the stored message and the usage event
+     *  show. Defaults to `usage` (a turn that ran in one slice). */
+    persistUsage?: TokenUsage
     outChars: number
     durationMs: number
   }
 ): Promise<{ versionId: string | null }> {
   try {
     await gate.finish({ usage: args.usage, outChars: args.outChars, label: args.label })
+    const shownUsage = args.persistUsage ?? args.usage
 
     // NOTHING came back — no prose, no code. Recording that as a finished build writes
     // a blank assistant turn into the durable thread and marks the job done, so every
@@ -639,7 +769,7 @@ export async function finishGenerationResult(
       thinking: args.thinking,
       actions: args.actions,
       events: args.events,
-      usage: totalTokens(args.usage) > 0 ? args.usage : null,
+      usage: totalTokens(shownUsage) > 0 ? shownUsage : null,
       durationMs: args.durationMs
     })
     await markJobDone(db, job.id, versionId)
@@ -660,36 +790,52 @@ export async function finishGenerationResult(
   }
 }
 
+/** How one slice of a durable build ended. Failures still THROW (the caller meters them
+ *  against MAX_ATTEMPTS); these are the outcomes that are not failures. */
+export type BuildRunOutcome =
+  | { status: 'done'; versionId: string | null }
+  /** The slice handed over: the turn continues from its checkpoint (`slice` runs next). */
+  | { status: 'continued'; slice: number }
+  /** Terminal, already recorded on the row (deleted widget, a step that never fits). */
+  | { status: 'stopped'; reason: string }
+
 /**
- * Re-run one detached job end-to-end: credit gate → the same chat tool loop the
- * route runs → persist the result into user_docs → job 'done'. Throws on failure;
- * the sweep decides between requeue and terminal error by attempt count.
+ * Where a slice run by executeBuildJob streams its activity, when someone is watching it
+ * live (the /jobs/:id/continue route): the same activity records the generate route
+ * emits, the builder's prose, and its round boundaries.
  */
-export async function executeBuildJob(db: Db, job: JobRow): Promise<void> {
+export interface BuildSink {
+  event: (ev: ActivityEvent) => void
+  text: (delta: string) => void
+  boundary: () => void
+}
+
+export interface ExecuteBuildOptions {
+  /** Stream the slice live (see BuildSink). */
+  sink?: BuildSink
+  /** Aborted by the caller (the watching client went away): the slice hands over from its
+   *  last checkpoint instead of failing. */
+  signal?: AbortSignal
+}
+
+/**
+ * Run one SLICE of a durable job: credit gate → the same chat tool loop the route runs,
+ * resumed from the job's checkpoint when it has one → either the finished turn persisted
+ * into user_docs (job 'done'), or a hand-over to the next slice. Throws on failure; the
+ * sweep decides between requeue and terminal error by attempt count.
+ */
+export async function executeBuildJob(db: Db, job: JobRow, opts: ExecuteBuildOptions = {}): Promise<BuildRunOutcome> {
   const payload = (job.payload ?? {}) as unknown as WidgetBuildPayload
   const messages = Array.isArray(payload.messages) ? payload.messages : []
   if (!messages.length) throw new Error('job payload has no messages')
 
-  // LEASE HEARTBEAT. The claim takes a BUILD_LEASE_MS lease and nothing ever renewed it, so a
-  // run that legitimately outlived its lease became visible to the next sweep as "a running job
-  // whose worker died" and could be claimed AGAIN — two workers running the same paid turn. The
-  // turn-id idempotency in persistBuildResult stops that duplicating a version, but it does not
-  // stop it being charged twice. Renewing while we are demonstrably alive is the actual fix.
-  const heartbeat = setInterval(() => {
-    void db
-      .from('widget_build_jobs')
-      .update({ lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString() })
-      .eq('id', job.id)
-      .eq('status', 'running')
-      .then(({ error }) => {
-        if (error) console.warn('[widget-build] lease renewal failed', job.id, error.message)
-      })
-  }, Math.max(15_000, Math.floor(BUILD_LEASE_MS / 3)))
-
+  // LEASE HEARTBEAT. The claim takes a short lease; renewing it while we are demonstrably
+  // alive is what stops a second worker claiming (and charging for) a run that is fine.
+  const stopHeartbeat = startLeaseHeartbeat(db, job.id)
   try {
-    return await runBuildJob(db, job, payload, messages)
+    return await runBuildJob(db, job, payload, messages, opts)
   } finally {
-    clearInterval(heartbeat)
+    stopHeartbeat()
   }
 }
 
@@ -711,20 +857,23 @@ async function activeVersionForJob(db: Db, job: JobRow): Promise<WidgetVersion |
   }
 }
 
-/** The body of a detached run. Split out so executeBuildJob can own the lease heartbeat. */
+/** The body of a slice. Split out so executeBuildJob can own the lease heartbeat. */
 async function runBuildJob(
   db: Db,
   job: JobRow,
   payload: WidgetBuildPayload,
-  messages: ChatTurn[]
-): Promise<void> {
+  messages: ChatTurn[],
+  opts: ExecuteBuildOptions
+): Promise<BuildRunOutcome> {
 
   // A deleted widget must not be resurrected by a straggler build.
   const doc = await readWidgetDoc(db, job.user_id, job.widget_id)
   if (doc === null) {
     await markJobError(db, job.id, 'widget deleted')
-    return
+    return { status: 'stopped', reason: 'widget deleted' }
   }
+
+  const resume = isBuildCheckpoint(payload.resume) ? payload.resume : null
 
   const config = useRuntimeConfig() as { anthropicApiKey?: string }
   const apiKey = config.anthropicApiKey || process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY
@@ -736,19 +885,22 @@ async function runBuildJob(
   )
   const inputChars = chatInputChars(messages)
   const label = (payload.label ?? '').trim().slice(0, 200) || 'widget chat'
-  const maxRounds = 6 // chat mode (mirror of the route)
+  const maxRounds = CHAT_MAX_ROUNDS // chat mode (mirror of the route)
 
-  const { thinking: thinkingOn, effort } = buildJobReasoning(payload, model)
+  // A step cut off again and again runs with reasoning off (see ESCALATE_AFTER_IDLE_SLICES):
+  // the same output budget then goes to the files, and the step is shorter.
+  const escalated = (resume?.idle ?? 0) >= ESCALATE_AFTER_IDLE_SLICES
+  const { thinking: thinkingOn, effort } = buildJobReasoning(escalated ? { ...payload, lite: true } : payload, model)
 
   // Bill whoever paid for the live turn, not whoever owns the job row — see
-  // createBuildJob's `payerId`.
+  // createBuildJob's `payerId`. Each slice holds and settles its OWN spend.
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
     model: billingModel,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
-    // +1: the verifier may spend one automatic in-turn repair round; + the subagent
-    // budget (mirror of the generate route — the hold must not depend on who runs the turn).
-    rounds: maxRounds + 1 + SUBAGENT_ROUND_BUDGET,
+    // A slice's rounds: the builder's share + the verifier's repair + the subagent budget
+    // (mirror of the generate route — the hold must not depend on who runs the turn).
+    rounds: CHAT_SLICE_ROUNDS + 1 + SUBAGENT_ROUND_BUDGET,
     kind: 'widget',
     route: 'task:widgets:build',
     // The same output floor the route enforces. Omitting it here was not a harmless
@@ -757,21 +909,28 @@ async function runBuildJob(
   })
 
   const allowed = new Set((payload.docIndex ?? []).flatMap((d) => d.paths ?? []))
-  let capturedCode: string | null = null
-  let capturedFiles: WidgetFile[] | null = null
-  // Seeded from the widget's CURRENT stored tree, so a rescued turn edits the same repo
-  // the client was editing rather than starting from an empty one.
-  const draft = createRepoDraft(versionFiles(await activeVersionForJob(db, job)))
+  // Seeded from the checkpoint's tree when the turn already changed files, else from the
+  // widget's CURRENT stored tree, so a rescued turn edits the same repo the client was
+  // editing rather than starting from an empty one.
+  const seedFiles = resume?.files ?? versionFiles(await activeVersionForJob(db, job))
+  let capturedFiles: WidgetFile[] | null = resume?.files ?? null
+  let capturedCode: string | null = capturedFiles ? entryCode({ files: capturedFiles }) : null
+  const draft = createRepoDraft(seedFiles)
   // The turn's timeline — the same recorder the browser and the route feed, so a
   // rescued turn carries the transcript a connected tab would have recorded — and the
-  // live checkpoint of it, so a device looking at this widget sees the rows arrive.
-  const recorder = createTurnRecorder()
+  // live checkpoint of it, so a device looking at this widget sees the rows arrive. A
+  // resumed slice continues the earlier slices' timeline, marked where it picked up.
+  const recorder = createTurnRecorder(resume ? { seed: resume.events } : {})
+  const sliceNo = (resume?.slices ?? 0) + 1
+  if (resume) recorder.slice(sliceNo, resume.idle > 0 ? 'resume' : 'time')
   const pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, job.id, p) })
+  const checkpoints = createCheckpointWriter(db, job.id, payload)
+  const sink = opts.sink
 
   // Mirrors the generate route: probe bookkeeping so write_widget flags any
   // ctx.data.http() endpoint the code ships unverified (once per turn).
-  const probedUrls: string[] = []
-  let probeWarned = false
+  const probedUrls: string[] = resume ? [...resume.probedUrls] : []
+  let probeWarned = resume?.probeWarned ?? false
   const executeTool = async (name: string, input: Record<string, unknown>, ctx?: ToolCallContext): Promise<string | ToolExecution> => {
     if (isRepoTool(name)) {
       const before = draft.revision
@@ -784,6 +943,7 @@ async function runBuildJob(
       if (draft.revision !== before) {
         capturedFiles = draft.snapshot()
         capturedCode = entryCode({ files: capturedFiles })
+        emitTree()
       }
       // Only a WRITE earns the nudge (see the generate route's executor).
       if (draft.revision === before) return execution(result)
@@ -804,6 +964,7 @@ async function runBuildJob(
         if (draft.revision === before) return refusal
         capturedFiles = draft.snapshot()
         capturedCode = entryCode({ files: capturedFiles })
+        emitTree()
       }
       const unprobed = unprobedHttpUrls(code, probedUrls)
       const result = writeWidgetToolResult(unprobed, probeWarned)
@@ -836,13 +997,70 @@ async function runBuildJob(
     if (text == null) return `Document '${path}' not found.`
     return text.length > MAX_DOC_CHARS ? `${text.slice(0, MAX_DOC_CHARS)}\n…(truncated)` : text
   }
+  /** A watching client gets the tree as it changes (the same `widget` record the route sends). */
+  function emitTree(): void {
+    if (!sink || capturedCode == null) return
+    sink.event(capturedFiles && capturedFiles.length > 1
+      ? { t: 'widget', code: capturedCode, files: capturedFiles }
+      : { t: 'widget', code: capturedCode })
+  }
 
+  // Our own clock: the slice backstop. The caller's signal (a watching client that left)
+  // aborts too, and is told apart by `detached` below.
   const ac = new AbortController()
-  const timeout = setTimeout(() => ac.abort(), WIDGET_BUILD_TIMEOUT_MS)
+  let timedOut = false
+  const timeout = setTimeout(() => { timedOut = true; ac.abort() }, WIDGET_BUILD_TIMEOUT_MS)
+  const onCallerAbort = () => ac.abort()
+  opts.signal?.addEventListener('abort', onCallerAbort)
   let usage = zeroUsage()
-  let thinking = ''
-  let outChars = 0
-  const startedAt = Date.now()
+  const priorUsage = resume?.usage ?? zeroUsage()
+  let thinking = resume?.thinking ?? ''
+  let outChars = resume?.outChars ?? 0
+  const sliceStartedAt = Date.now()
+  const startedAt = resume?.startedAt ?? sliceStartedAt
+  const budget = createSliceBudget({ startedAt: sliceStartedAt, granted: gate.granted, model: billingModel })
+  // Whether this slice completed a round (and so moved the turn forward).
+  let progressed = false
+  // The user pressed Stop while this slice ran (on any device). Read at every round
+  // boundary: a long build must stop within a round, not run to the end of its slice and
+  // then persist a turn the user retracted.
+  let cancelledByUser = false
+  const pollCancelled = () => {
+    void jobWasCancelled(db, job.id).then((c) => {
+      if (c && !cancelledByUser) {
+        cancelledByUser = true
+        ac.abort()
+      }
+    })
+  }
+
+  const checkpointWith = (loop: LoopCheckpoint | null, extra: Partial<BuildCheckpoint> = {}): BuildCheckpoint =>
+    makeBuildCheckpoint({
+      loop,
+      files: capturedFiles,
+      events: recorder.events(),
+      usage: addUsage(priorUsage, usage),
+      thinking,
+      outChars,
+      startedAt,
+      slices: resume?.slices ?? 0,
+      idle: 0,
+      probedUrls,
+      probeWarned,
+      ...extra
+    })
+
+  if (sink) sink.event({ t: 'snapshot', events: capTurnEvents(recorder.events()) })
+
+  /** Hand the turn to the next slice from `cp`. Resolves false when the row was no longer
+   *  ours to hand over (cancelled / settled meanwhile). */
+  const handOver = async (cp: BuildCheckpoint): Promise<boolean> => {
+    checkpoints.save(cp)
+    await checkpoints.flush()
+    await pump.flush()
+    pump.stop()
+    return requeueContinuation(db, job.id)
+  }
 
   try {
     const text = await runWidgetToolLoop({
@@ -862,27 +1080,84 @@ async function runBuildJob(
       // The verifier runs on rescued builds too — a detached turn's code deserves
       // the same lint + endpoint probes + one repair round the live route gets.
       // Headless: no stream to carry events — the recorder keeps the timeline for the
-      // persisted turn. Plan mode is honoured; delegation is NOT re-armed on a re-run
-      // (`agents` unset → run_agent is refused): a turn that timed out with subagents
-      // must not spend them all again, bounded exactly like a turn without them.
+      // persisted turn. Plan mode is honoured; delegation is armed (build agents
+      // included) with this slice's backstop as the deadline.
       plan: payload.plan === true,
+      agents: { deadlineAt: sliceStartedAt + WIDGET_BUILD_TIMEOUT_MS, outputLeft: () => budget.outputLeft() },
+      slice: {
+        resume: resume?.loop ?? undefined,
+        onCheckpoint: (loop) => {
+          progressed = true
+          checkpoints.save(checkpointWith(loop))
+          pollCancelled()
+        },
+        shouldYield: () => budget.shouldYield()
+      },
       verify: {
         lint: buildVerifierLint(),
         snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
       },
       signal: ac.signal,
-      onDelta: (delta) => { outChars += delta.length; recorder.text(delta); pump.note(false) },
-      onTurnBoundary: () => { recorder.textBoundary(); pump.note(false) },
-      onThinking: (delta) => { thinking += delta; recorder.thinking(delta); pump.note(false) },
-      onPhase: (p) => pushPhase(db, job.id, p),
-      onAgent: (ev) => { recorder.agent(ev); pump.note(true) },
-      onTodo: (items) => { recorder.todo(items); pump.note(true) },
-      onPlot: (spec) => { recorder.plot(spec); pump.note(true) },
-      onToolStart: (e) => { recorder.toolStart(e); pump.note(true) },
-      onToolEnd: (e) => { recorder.toolEnd(e); pump.note(true) },
-      onSearchStart: ({ toolUseId, query, agent }) => { recorder.searchStart({ id: toolUseId, query, agent }); pump.note(true) },
-      onSearchResult: ({ toolUseId, results, error, agent }) => { recorder.searchEnd({ id: toolUseId, results, error, agent }); pump.note(true) },
-      onUsage: (u, info) => { usage = addUsage(usage, u); recorder.usage(u, info); pump.note(true) }
+      onDelta: (delta) => { outChars += delta.length; recorder.text(delta); pump.note(false); sink?.text(delta) },
+      onTurnBoundary: () => { recorder.textBoundary(); pump.note(false); sink?.boundary() },
+      onThinking: (delta) => { thinking += delta; recorder.thinking(delta); pump.note(false); sink?.event({ t: 'thinking', d: delta }) },
+      onPhase: (p) => { pushPhase(db, job.id, p); sink?.event({ t: 'phase', phase: p }) },
+      onAgent: (ev) => { recorder.agent(ev); pump.note(true); sink?.event({ t: 'agent', ...ev }) },
+      onAgentLog: (ev) => {
+        recorder.agentLog(ev)
+        pump.note(ev.kind === 'write' || ev.kind === 'boundary')
+        sink?.event({ t: 'agent-log', ...ev })
+      },
+      onTodo: (items) => { recorder.todo(items); pump.note(true); sink?.event({ t: 'todo', items }) },
+      onPlot: (spec) => { recorder.plot(spec); pump.note(true); sink?.event({ t: 'plot', spec }) },
+      onToolStart: (e) => {
+        recorder.toolStart(e)
+        pump.note(true)
+        sink?.event({ t: 'tool', name: e.name, input: toolInputLabel(e.input), ...(e.id ? { id: e.id } : {}), args: boundToolInput(e.name, e.input), ...(e.agent ? { agent: e.agent } : {}) })
+      },
+      onToolEnd: (e) => {
+        recorder.toolEnd(e)
+        pump.note(true)
+        sink?.event({
+          t: 'tool',
+          name: e.name,
+          input: toolInputLabel(e.input),
+          done: true,
+          ...(e.id ? { id: e.id } : {}),
+          args: boundToolInput(e.name, e.input),
+          ok: e.ok,
+          ms: e.ms,
+          result: e.result.length > TOOL_RESULT_WIRE_CHARS ? `${e.result.slice(0, TOOL_RESULT_WIRE_CHARS)}…` : e.result,
+          ...(e.meta ? { meta: e.meta } : {}),
+          ...(e.agent ? { agent: e.agent } : {})
+        })
+      },
+      onSearchStart: ({ toolUseId, query, agent }) => {
+        recorder.searchStart({ id: toolUseId, query, agent })
+        pump.note(true)
+        sink?.event({ t: 'search', id: toolUseId, query, ...(agent ? { agent } : {}) })
+      },
+      onSearchResult: ({ toolUseId, results, error, agent }) => {
+        recorder.searchEnd({ id: toolUseId, results, error, agent })
+        pump.note(true)
+        sink?.event({ t: 'search', id: toolUseId, done: true, results, error, ...(agent ? { agent } : {}) })
+      },
+      onWidgetCodeDelta: (patch) => {
+        if (!sink) return
+        sink.event('replace' in patch
+          ? { t: 'widget-delta', code: patch.replace, ...(patch.path ? { path: patch.path } : {}) }
+          : { t: 'widget-append', d: patch.append })
+      },
+      onUsage: (u, info) => {
+        usage = addUsage(usage, u)
+        budget.note(u)
+        recorder.usage(u, info)
+        pump.note(true)
+        sink?.event({
+          t: 'usage', round: info.round, ...(info.agent ? { agent: info.agent } : {}),
+          input: u.inputTokens, output: u.outputTokens, cacheRead: u.cacheReadTokens, cacheWrite: u.cacheWriteTokens
+        })
+      }
     })
     // The last checkpoint — of the settled timeline — before the stored turn replaces
     // it, then no more writes: a late write landing after markJobDone would resurrect
@@ -890,7 +1165,12 @@ async function runBuildJob(
     const events = recorder.settle()
     await pump.flush()
     pump.stop()
-    await finishGenerationResult(db, gate, job, {
+    // Stopped on purpose meanwhile: settle the spend, persist nothing.
+    if (cancelledByUser || (await jobWasCancelled(db, job.id))) {
+      await gate.finish({ usage, outChars, label })
+      return { status: 'stopped', reason: 'cancelled' }
+    }
+    const { versionId } = await finishGenerationResult(db, gate, job, {
       label,
       userText: (payload.userText ?? '').trim(),
       model: billingModel,
@@ -902,19 +1182,52 @@ async function runBuildJob(
       actions: recorder.actions(),
       events,
       usage,
+      persistUsage: addUsage(priorUsage, usage),
       outChars,
       durationMs: Date.now() - startedAt
     })
+    return { status: 'done', versionId }
   } catch (err) {
-    pump.stop()
     await gate.finish({ usage, outChars, label })
-    // Nothing else can abort a detached run — there is no client on the other end —
-    // so an aborted signal here means the budget ran out, not that anything broke.
-    // Say so in the type: the sweep must not spend the rest of the attempt budget
-    // re-running a turn that cannot fit.
-    if (ac.signal.aborted) throw new BuildTimeoutError()
+    // A CLEAN HAND-OVER: the slice did its share (clock or credit hold). The checkpoint
+    // carries the turn into the next slice.
+    if (err instanceof LoopYield) {
+      const handed = await handOver(checkpointWith(err.checkpoint, { slices: sliceNo }))
+      return handed ? { status: 'continued', slice: sliceNo + 1 } : { status: 'stopped', reason: 'cancelled' }
+    }
+    pump.stop()
+    if (cancelledByUser) return { status: 'stopped', reason: 'cancelled' }
+    // Cut off mid-round — our own backstop, the watching client leaving, or a module too
+    // long for one write. None of these fails the turn, ever: it resumes from the last
+    // completed round, told what happened — and a step cut off repeatedly escalates
+    // (reasoning off, firmer instructions to write smaller and delegate) rather than stop.
+    const truncated = err instanceof CodegenOutputTruncatedError
+    if (ac.signal.aborted || truncated) {
+      const last = checkpoints.latest()
+      // A watching client leaving is not the step's fault; only our backstop and an
+      // output-capped write count toward escalation.
+      const callerLeft = !timedOut && !truncated && !!opts.signal?.aborted
+      const idle = progressed || callerLeft ? 0 : (resume?.idle ?? 0) + 1
+      const loop = last?.loop ?? resume?.loop ?? null
+      const note = resumeNoteFor(truncated ? 'truncated' : 'cut', capturedFiles, idle)
+      const cp = checkpointWith(loop ? { ...loop, note } : null, {
+        slices: sliceNo,
+        idle,
+        // The timeline as of the last completed round: the cut-off round's rows belong
+        // to a step that is about to be re-run.
+        events: last?.events ?? resume?.events ?? recorder.events()
+      })
+      // A turn with no completed round yet resumes from the start of its history — the
+      // note still rides along so the model knows the files it may already have.
+      if (!loop) cp.loop = { v: 1, tail: [], rounds: 0, roundNo: 0, budget: maxRounds + 1 + SUBAGENT_ROUND_BUDGET, buildBudget: BUILD_AGENT_ROUND_BUDGET, spawned: 0, spawnedBuild: 0, lastTodos: null, lastTurnText: '', probed: [...probedUrls], thoughtBefore: false, note }
+      const handed = await handOver(cp)
+      if (!handed) return { status: 'stopped', reason: 'cancelled' }
+      if (timedOut) console.warn('[widget-build] slice backstop hit mid-round — resuming from the last round', job.id, sliceNo)
+      return { status: 'continued', slice: sliceNo + 1 }
+    }
     throw err
   } finally {
     clearTimeout(timeout)
+    opts.signal?.removeEventListener('abort', onCallerAbort)
   }
 }

@@ -287,3 +287,69 @@ describe('useWidgetBuildJobs', () => {
     expect(builds.value['w-1']).toMatchObject({ jobId: 'job-1' })
   })
 })
+
+// A long build hands over between slices; the tab looking at it claims the next slice and
+// streams it LIVE (/api/widgets/jobs/:id/continue) instead of waiting for the sweep — which
+// in dev never runs at all.
+describe('useWidgetBuildJobs — driving a continued build', () => {
+  const ACT = '\x1e'
+  const rec = (ev: object) => ACT + JSON.stringify(ev) + '\n'
+  const body = (chunks: string[]) => {
+    let i = 0
+    const enc = new TextEncoder()
+    return { getReader: () => ({ read: async () => (i < chunks.length ? { value: enc.encode(chunks[i++]!), done: false } : { value: undefined, done: true }) }) }
+  }
+
+  beforeEach(() => {
+    useWidgetBuildJobs().stop()
+    reset()
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('claims a queued build, paints its slice live, and keeps going while it continues', async () => {
+    const posts: string[] = []
+    const replies = [
+      // Slice 2: the server's starting rows, an agent at work, then a hand-over.
+      [
+        rec({ t: 'snapshot', events: [{ id: 'old', type: 'text', text: 'Splitting the work.', done: true }] }),
+        rec({ t: 'agent', id: 'tuA', state: 'working', role: 'build', files: ['lib/a.js'] }),
+        rec({ t: 'agent-log', id: 'tuA', kind: 'text', d: 'writing a.js' }),
+        rec({ t: 'continue', jobId: 'job-1', slice: 3 })
+      ],
+      // Slice 3: finishes and persists server-side.
+      ['Wired.', rec({ t: 'persisted', versionId: 'v1' }), rec({ t: 'done' })]
+    ]
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      posts.push(url)
+      return { ok: true, status: 200, body: body(replies.shift() ?? []) }
+    }))
+    state.rows = [{ id: 'job-1', widget_id: 'w-1', status: 'queued', phase: 'continuing', updated_at: fresh() }]
+    const { start, live } = useWidgetBuildJobs()
+    start('user-1')
+    for (let i = 0; i < 20 && posts.length < 2; i++) await flush()
+    for (let i = 0; i < 5; i++) await flush()
+
+    expect(posts).toEqual(['/api/widgets/jobs/job-1/continue', '/api/widgets/jobs/job-1/continue'])
+    const rows = live.value['w-1'] ?? []
+    expect(rows.map((r) => r.type)).toEqual(['text', 'agent', 'text', 'text'])
+    expect(rows[1]).toMatchObject({ role: 'build', files: ['lib/a.js'] })
+    expect(rows[2]).toMatchObject({ agent: 'tuA', text: 'writing a.js' })
+    expect(rows[3]).toMatchObject({ text: 'Wired.' })
+  })
+
+  it('backs off when another worker holds the slice, and never claims a running build', async () => {
+    const fetchMock = vi.fn(async (_url: string) => ({ ok: false, status: 409, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    state.rows = [
+      { id: 'job-1', widget_id: 'w-1', status: 'queued', phase: 'continuing', updated_at: fresh() },
+      { id: 'job-2', widget_id: 'w-2', status: 'running', phase: 'writing', updated_at: fresh() }
+    ]
+    const { start, live } = useWidgetBuildJobs()
+    start('user-1')
+    for (let i = 0; i < 10; i++) await flush()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/widgets/jobs/job-1/continue')
+    expect(live.value['w-1']).toBeUndefined()
+  })
+})

@@ -22,7 +22,7 @@ import {
   type ServerToolSpec,
   type WidgetSearchResult
 } from '~/codegen/widgetToolLoop'
-import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity } from '~/codegen/activity'
+import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity, type AgentLogActivity } from '~/codegen/activity'
 import type { ToolCallContext, ToolExecution, WidgetTodoItem, WidgetToolMeta } from '~/codegen/turnEvents'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
@@ -40,6 +40,7 @@ import { useCredits } from '~/composables/account/useCredits'
 import {
   AiStreamInterruptedError,
   AuthRequiredError,
+  BuildContinuesError,
   InsufficientCreditsError,
   aiErrorFromFrame,
   aiTransportError
@@ -100,6 +101,11 @@ export interface StreamOptions {
   /** A concurrent build agent (the verifier, a subagent) changed state. Wired identically
    *  in both modes: loop callback (private) or decoded `agent` activity records. */
   onAgent?: (ev: AgentActivity) => void
+  /** A subagent's live log line (its prose / reasoning / round boundary / file opened) —
+   *  loop callback (private) or decoded `agent-log` records (platform). */
+  onAgentLog?: (ev: AgentLogActivity) => void
+  /** The builder's round cap for the tool loop (private mode; the platform route sets its own). */
+  maxRounds?: number
   /** The model replaced its todo list (set_todos). */
   onTodo?: (items: WidgetTodoItem[]) => void
   /** The model drew a chart inline (plot_data) — see ~/codegen/replTool. */
@@ -210,6 +216,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         executeTool: opts.executeTool,
         plan: opts.plan,
         agents: opts.deadlineAt ? { deadlineAt: opts.deadlineAt } : undefined,
+        ...(opts.maxRounds ? { maxRounds: opts.maxRounds } : {}),
+        onAgentLog: opts.onAgentLog,
         signal: opts.signal,
         onTurnBoundary: () => {
           turnBuf = ''
@@ -325,6 +333,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // from here as a perfectly ordinary empty generation.
   let failure: Extract<ActivityEvent, { t: 'error' }> | null = null
   let sawDone = false
+  // The server handed this build to its next slice (a long build): not the answer.
+  let continuesAs: string | null = null
   let sawWidgetCode = false
   // The module reassembled from the stream's code patches — 'widget-delta' opens it,
   // 'widget-append' extends it. Callers are handed the accumulated snapshot.
@@ -346,6 +356,11 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       const { t: _t, ...agent } = ev
       opts.onAgent?.(agent)
     }
+    else if (ev.t === 'agent-log') {
+      const { t: _t, ...line } = ev
+      opts.onAgentLog?.(line)
+    }
+    else if (ev.t === 'continue') continuesAs = ev.jobId
     else if (ev.t === 'todo') opts.onTodo?.(ev.items)
     else if (ev.t === 'plot') opts.onPlot?.(ev.spec)
     else if (ev.t === 'browser-tool') opts.onBrowserTool?.({ jobId: ev.jobId, toolUseId: ev.toolUseId, name: ev.name, input: ev.input })
@@ -413,6 +428,10 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // releases its hold in full) — sync the balance before deciding the outcome.
   useCredits().refresh()
 
+  // A long build's first slice ended and the turn goes on server-side from its checkpoint.
+  // Whatever this slice streamed is work in progress, never the turn's result — the caller
+  // must not commit it (see BuildContinuesError); it follows the job instead.
+  if (continuesAs) throw new BuildContinuesError(continuesAs)
   // The proxy told us it failed, in the only channel it had left. Re-type the frame so
   // the caller sees the same typed error a pre-stream HTTP failure would have raised.
   if (failure) throw aiErrorFromFrame(failure, 'Generation failed')

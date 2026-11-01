@@ -997,6 +997,8 @@ describe('toolsets', () => {
       'move_file',
       'set_todos',
       'run_agent',
+      // A whole team of agents in one call — parallel by construction.
+      'run_agents',
       // The agent's own console and inline charts (see replTool.ts) — chat-only, like the
       // planning tools above, and before the deprecated alias for the same reason.
       'run_js',

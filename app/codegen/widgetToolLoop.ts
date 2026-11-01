@@ -12,8 +12,8 @@ import { PLOT_DATA_TOOL, RUN_JS_TOOL, parsePlotSpec, type PlotSpec } from './rep
 import { FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
 import { CodegenOutputTruncatedError } from './credits'
 import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from './usage'
-import type { ActivityLoopPhase, AgentActivity } from './activity'
-import { SUBAGENT_MAX_ROUNDS, SUBAGENT_TOOLS, buildAgentBrief, stripFencedCode, type SubagentRole } from './agentBrief'
+import type { ActivityLoopPhase, AgentActivity, AgentLogActivity } from './activity'
+import { SUBAGENT_MAX_ROUNDS, SUBAGENT_TOOLS, buildAgentBrief, normalizeOwnedFiles, ownedPath, stripFencedCode, type SubagentRole } from './agentBrief'
 import { toolMetaFromResult, type ToolCallContext, type ToolExecution, type WidgetTodoItem, type WidgetToolMeta } from './turnEvents'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
 import { canonicalTree, scannableCode, type WidgetFile } from '~/widgets/files'
@@ -332,31 +332,100 @@ export const SET_TODOS_TOOL: ToolDef = {
 export const RUN_AGENT_TOOL: ToolDef = {
   name: 'run_agent',
   description:
-    'Delegate a self-contained task to an agent that shares your context but cannot write files, '
-    + "delegate or set todos. role 'research': find AND verify a data source or API shape; returns "
-    + "ENDPOINT / VERIFIED SHAPE / GOTCHAS / UNRESOLVED. role 'review': read the current files and "
-    + 'report defects as numbered findings, or NO ISSUES. The agent sees none of this conversation: '
-    + "put everything it needs in task (venue, URL, file names, the user's words). Calls in one "
-    + 'message run in parallel. Max 3 per turn.',
+    'Delegate a self-contained task to an agent that shares your context (contract, tools) but '
+    + "sees none of this conversation. role 'research': find AND verify a data source or API "
+    + "shape; returns ENDPOINT / VERIFIED SHAPE / GOTCHAS / UNRESOLVED. role 'review': read the "
+    + "current files and report defects as numbered findings, or NO ISSUES. role 'build': WRITE "
+    + 'the files listed in `files` (only those) — for a large widget, split the work into modules '
+    + 'and run several build agents in ONE message so they write in parallel; give each the exact '
+    + 'exports/signatures it must implement and the shared data shapes, then wire their modules '
+    + "together yourself. Put everything the agent needs in task (venue, URL, file names, the user's "
+    + 'words, interfaces). Calls in one message run in parallel. Per turn: up to 3 research/review '
+    + 'agents and up to 8 build agents.',
   input_schema: {
     type: 'object',
     properties: {
-      role: { type: 'string', enum: ['research', 'review'] },
-      task: { type: 'string', description: 'Everything the agent needs, self-contained. Under 2000 characters.' }
+      role: { type: 'string', enum: ['research', 'review', 'build'] },
+      task: {
+        type: 'string',
+        description: 'Everything the agent needs, self-contained. Under 2000 characters (6000 for build: include the interface contract).'
+      },
+      files: {
+        type: 'array',
+        maxItems: 8,
+        items: { type: 'string' },
+        description: "role 'build' only: the files this agent owns and writes (e.g. lib/chart.js; a folder ending in / owns everything in it). No two agents may own the same file."
+      }
     },
     required: ['role', 'task']
   }
 }
 
-/** Subagents one turn may spawn. */
+/**
+ * A TEAM in one call: every entry is a run_agent, and they all start at once.
+ *
+ * Parallelism used to depend on the model putting several run_agent calls in ONE message
+ * — and in a live build it did not: it said "launching all four agents in one shot", then
+ * emitted one run_agent per message, so four modules were written one after another. One
+ * tool call that carries the whole team makes parallel structural instead of hoped-for.
+ */
+export const RUN_AGENTS_TOOL: ToolDef = {
+  name: 'run_agents',
+  description:
+    'Launch a TEAM of agents that run IN PARALLEL, in one call — the way to build a large widget: '
+    + "one entry per module, each a build agent with the `files` it alone owns (or a research/review "
+    + 'agent). Same fields and rules as run_agent. Every agent starts at once and you get all the '
+    + 'reports back together, so the team takes as long as its slowest member. Use this — not one '
+    + 'run_agent per message — whenever 2+ agents can work at the same time.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      agents: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 8,
+        items: {
+          type: 'object',
+          properties: {
+            role: { type: 'string', enum: ['research', 'review', 'build'] },
+            task: { type: 'string', description: 'Everything this agent needs, self-contained (for build: the exact exports/signatures and shared data shapes).' },
+            files: { type: 'array', maxItems: 8, items: { type: 'string' }, description: "build only: the files this agent alone owns and writes." }
+          },
+          required: ['role', 'task']
+        }
+      }
+    },
+    required: ['agents']
+  }
+}
+
+/** Research/review subagents one turn may spawn. */
 export const MAX_SUBAGENTS_PER_TURN = 3
 /** Model rounds the turn's subagents may spend between them, on top of the parent's
  *  maxRounds + 1 repair round. The credit gate reserves the same number (route + sweep). */
 export const SUBAGENT_ROUND_BUDGET = 10
+/** Parallel BUILD agents one turn may spawn (all slices together). */
+export const MAX_BUILD_AGENTS_PER_TURN = 8
+/** Model rounds the turn's build agents may spend between them — their own pool, so a
+ *  team of writers can never eat the builder's integration rounds (or the other way). */
+export const BUILD_AGENT_ROUND_BUDGET = MAX_BUILD_AGENTS_PER_TURN * SUBAGENT_MAX_ROUNDS.build
+/** The builder's own rounds for a chat turn. Large builds take many — plan, delegate,
+ *  integrate, review, fix — and a durable build spreads them over as many slices as it
+ *  needs (see LoopCheckpoint), so this bounds a runaway, not a big request. Each build
+ *  agent has its own rounds on top (BUILD_AGENT_ROUND_BUDGET). */
+export const CHAT_MAX_ROUNDS = 100
+/** With this many builder rounds left, the builder is told so — while it can still use
+ *  them to finish what the user asked, instead of the turn simply running out. */
+const ROUNDS_LEFT_NOTICE = 4
+/** The builder rounds ONE slice's credit hold is sized for (route + sweep). A slice that
+ *  spends its hold hands over to the next, which reserves again — so this sizes a hold,
+ *  never a build. */
+export const CHAT_SLICE_ROUNDS = 12
 /** Rounds the parent always keeps for itself (its answer + the verifier's repair). */
 const PARENT_RESERVE = 2
-/** Wall-clock box per child; research probes real endpoints, review only reads. */
-const SUBAGENT_TIMEOUT_MS: Record<SubagentRole, number> = { research: 100_000, review: 60_000 }
+/** Wall-clock box per child; research probes real endpoints, review only reads, build
+ *  writes whole modules. */
+const SUBAGENT_TIMEOUT_MS: Record<SubagentRole, number> = { research: 100_000, review: 60_000, build: 6 * 60_000 }
 /** No child starts with less than this left in the turn: it would time out, then the
  *  route's timeout would requeue the WHOLE turn to the sweep and spend it all again. */
 const MIN_SUBAGENT_TIME_MS = 120_000
@@ -365,6 +434,8 @@ const SUBAGENT_DEADLINE_MARGIN_MS = 15_000
 /** A parent whose output budget was capped this low by the credit gate runs alone. */
 const SUBAGENT_MIN_PARENT_MAX_TOKENS = 16_000
 const SUBAGENT_MAX_TOKENS = 8_000
+/** A build agent writes modules: it needs a real output budget (capped by the parent's). */
+const BUILD_AGENT_MAX_TOKENS = 32_000
 const SUBAGENT_RESULT_MAX_CHARS = 4_000
 const SUBAGENT_SUMMARY_MAX_CHARS = 1_500
 const SUBAGENT_TITLE_MAX_CHARS = 80
@@ -378,6 +449,7 @@ export const WIDGET_CHAT_TOOLS: ToolDef[] = [
   ...REPO_TOOLS,
   SET_TODOS_TOOL,
   RUN_AGENT_TOOL,
+  RUN_AGENTS_TOOL,
   RUN_JS_TOOL,
   PLOT_DATA_TOOL,
   // Kept, and kept LAST, as a deprecated alias that writes the entry file. The
@@ -532,7 +604,31 @@ export interface WidgetToolLoopOptions {
   /** Arms run_agent (chat mode). `deadlineAt` is the turn's hard end (epoch ms): no child
    *  starts without MIN_SUBAGENT_TIME_MS left, and every child's box is clamped to it.
    *  Absent = delegation is off for this run (one-shot mode, the sweep's re-runs). */
-  agents?: { deadlineAt: number; budget?: RoundBudget }
+  agents?: {
+    deadlineAt: number
+    budget?: RoundBudget
+    /** Output tokens the turn can still pay for, across every lane (the credit hold). A
+     *  child's max_tokens is clamped to it, so a team of agents cannot outspend the hold. */
+    outputLeft?: () => number
+  }
+  /** A subagent's live log line (its prose, reasoning, round boundaries, file opens) — for
+   *  its task card. Never routed to the builder's onDelta / onThinking. */
+  onAgentLog?: (e: AgentLogActivity) => void
+  /**
+   * DURABLE SLICING (the server executors). A long build is not one request: it runs as
+   * slices, each in a fresh worker with a fresh clock, resuming from a checkpoint — so a
+   * build of any size finishes instead of hitting a wall-clock limit.
+   *
+   * `onCheckpoint` fires after every completed round with everything needed to resume;
+   * `shouldYield` is asked before each new round (never before the slice's first): true →
+   * the loop throws LoopYield carrying the checkpoint, and the caller hands the turn to the
+   * next slice. `resume` seeds the loop from a previous slice's checkpoint.
+   */
+  slice?: {
+    resume?: LoopCheckpoint
+    onCheckpoint?: (cp: LoopCheckpoint) => void
+    shouldYield?: () => boolean
+  }
   /** The VERIFIER agent (chat mode): as soon as write_widget lands, lint the module
    *  and probe its unverified ctx.data.http() endpoints — concurrently with the
    *  model writing its prose — then spend up to `maxRepairRounds` automatic extra
@@ -642,24 +738,87 @@ export function createRoundBudget(total: number): RoundBudget {
 }
 
 /** A refusal for a tool the current lane may not call, or null to proceed. */
-type ToolPolicy = (name: string) => string | null
+type ToolPolicy = (name: string, input: Record<string, unknown>) => string | null
+
+/**
+ * Everything a later slice needs to carry a chat turn on exactly where this one stopped.
+ *
+ * `tail` is the conversation AFTER the seeded history — every completed round's assistant
+ * content (thinking blocks with their signatures, tool_use blocks) and tool results, the
+ * same bytes the next request would have sent. The history itself is not repeated: the
+ * caller stores it once (the job payload) and the resumed loop re-seeds from it, which keeps
+ * a checkpoint small and the cached prefix byte-identical across slices.
+ */
+export interface LoopCheckpoint {
+  v: 1
+  tail: MessageParam[]
+  /** Main-loop rounds already run (the next slice continues the count toward maxRounds). */
+  rounds: number
+  /** Model calls numbered so far (usage rows keep counting). */
+  roundNo: number
+  /** The shared research/review/builder round budget left. */
+  budget: number
+  /** The build agents' round pool left. */
+  buildBudget: number
+  spawned: number
+  spawnedBuild: number
+  lastTodos: string | null
+  lastTurnText: string
+  probed: string[]
+  thoughtBefore: boolean
+  /** Text added to the last user message on resume (e.g. "this step was cut off — the files
+   *  now stand as …"). Consumed once. */
+  note?: string
+}
+
+/** Thrown by runWidgetToolLoop when `slice.shouldYield` asks it to stop: not a failure —
+ *  the turn continues in the next slice from `checkpoint`. */
+export class LoopYield extends Error {
+  constructor(public readonly checkpoint: LoopCheckpoint) {
+    super('widget build slice yielded')
+    this.name = 'LoopYield'
+  }
+}
+
+/** Add `note` to the end of the conversation's last user message (string or blocks). A
+ *  trailing assistant message (a pause_turn resume) is left alone. Pure — returns a copy. */
+export function appendResumeNote(messages: MessageParam[], note: string): MessageParam[] {
+  const text = note.trim()
+  if (!text || !messages.length) return messages
+  const last = messages[messages.length - 1]!
+  if (last.role !== 'user') return messages
+  const content: unknown[] = typeof last.content === 'string'
+    ? [{ type: 'text', text: last.content }]
+    : Array.isArray(last.content) ? [...last.content] : [last.content]
+  content.push({ type: 'text', text })
+  return [...messages.slice(0, -1), { ...last, content }]
+}
 
 const WRITE_TOOL_NAMES = new Set(['write_file', 'edit_file', 'delete_file', 'move_file', 'write_widget', 'write_api_spec'])
 
 /** Plan mode: nothing that changes the widget. */
-function planModePolicy(name: string): string | null {
+function planModePolicy(name: string, _input?: Record<string, unknown>): string | null {
   return WRITE_TOOL_NAMES.has(name)
     ? 'Plan mode: this turn plans and does not change files. Put this change in set_todos and the approach; the user will answer "Build it" to run it.'
     : null
 }
 
-/** A subagent lane: its role's whitelist, and never delegation or todos. */
-function rolePolicy(role: SubagentRole): ToolPolicy {
+/** A subagent lane: its role's whitelist, never delegation or todos — and for a build
+ *  agent, writes only inside the files it owns. */
+function rolePolicy(role: SubagentRole, owned: readonly string[] = []): ToolPolicy {
   const allowed = SUBAGENT_TOOLS[role]
-  return (name) => {
-    if (name === 'run_agent') return 'Agents cannot delegate. Finish your own task and report.'
-    if (allowed.includes(name)) return null
-    return `Tool '${name}' is not available to the ${role} agent. Use only: ${allowed.join(', ')}. If you already have what you need, reply with your report now.`
+  return (name, input) => {
+    if (name === 'run_agent' || name === 'run_agents') return 'Agents cannot delegate. Finish your own task and report.'
+    if (!allowed.includes(name)) {
+      return `Tool '${name}' is not available to the ${role} agent. Use only: ${allowed.join(', ')}. If you already have what you need, reply with your report now.`
+    }
+    if (role === 'build' && (name === 'write_file' || name === 'edit_file')) {
+      const path = typeof input.path === 'string' ? input.path : ''
+      if (!ownedPath(owned, path)) {
+        return `You do not own ${path || 'that file'} — another agent or the builder does. You may write only: ${owned.join(', ')}. Note what you need from ${path || 'it'} in your report instead.`
+      }
+    }
+    return null
   }
 }
 
@@ -688,6 +847,9 @@ interface LoopInternals {
   depth: number
   budget: RoundBudget
   policy: ToolPolicy | null
+  /** Rounds this lane must leave in `budget` (PARENT_RESERVE for a shared pool, 0 for a
+   *  lane with a pool of its own). */
+  reserve?: number
 }
 
 /**
@@ -960,20 +1122,35 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // Chat mode seeds the loop with the full conversation; one-shot mode with a single
   // built user message. Either way the loop appends assistant/tool turns from here.
   const isChat = Boolean(opts.history?.length)
-  const messages: MessageParam[] = isChat
+  // Who this loop is: the builder (depth 0) or a subagent lane. Only the builder slices.
+  const depth = internals?.depth ?? 0
+  const resume = depth === 0 ? opts.slice?.resume : undefined
+  const seeded: MessageParam[] = isChat
     ? opts.history!.map((m) => ({ role: m.role, content: m.content }))
     : [{ role: 'user', content: opts.userContent }]
+  // A resumed slice continues the SAME conversation: history, then every round the earlier
+  // slices completed, then (once) the resume note.
+  const historyLen = seeded.length
+  let messages: MessageParam[] = resume ? [...seeded, ...resume.tail] : seeded
+  if (resume?.note) messages = appendResumeNote(messages, resume.note)
   const maxRounds = opts.maxRounds ?? 4
-  let lastTurnText = ''
-  // Who this loop is: the builder (depth 0) or a subagent lane. The round budget is
-  // shared down the tree; the policy is the lane's tool whitelist (or plan mode's).
-  const depth = internals?.depth ?? 0
-  const budget = internals?.budget ?? opts.agents?.budget ?? createRoundBudget(maxRounds + 1 + SUBAGENT_ROUND_BUDGET)
+  let lastTurnText = resume?.lastTurnText ?? ''
+  // The round budget is shared down the tree; the policy is the lane's tool whitelist (or
+  // plan mode's).
+  const budget = internals?.budget
+    ?? opts.agents?.budget
+    ?? createRoundBudget(resume ? resume.budget : maxRounds + 1 + SUBAGENT_ROUND_BUDGET)
+  const buildBudget = createRoundBudget(resume ? resume.buildBudget : BUILD_AGENT_ROUND_BUDGET)
+  const reserve = internals?.reserve ?? (depth > 0 ? PARENT_RESERVE : 0)
   const policy: ToolPolicy | null = internals?.policy ?? (opts.plan ? planModePolicy : null)
   const timeLeft = () => (opts.agents?.deadlineAt ?? Number.POSITIVE_INFINITY) - Date.now()
-  let roundNo = 0
-  let spawned = 0
-  let lastTodos: string | null = null
+  let roundNo = resume?.roundNo ?? 0
+  let spawned = resume?.spawned ?? 0
+  let spawnedBuild = resume?.spawnedBuild ?? 0
+  let lastTodos: string | null = resume?.lastTodos ?? null
+  // Files a RUNNING build agent owns (path → lane) — two concurrent writers of one file
+  // would silently overwrite each other, so the second spawn is refused.
+  const ownership = new Map<string, string>()
   // Model, thinking, effort, system and tools — the cache prefix, shared with the
   // pre-warm (see widgetRequestBase). write_api_spec is offered ONLY when the caller
   // passed onApiSpec, so an executor that cannot persist a spec never invites the model
@@ -984,12 +1161,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   const searchesEmitted = new Set<string>()
   // Whether an earlier round already streamed reasoning — each round's summary then
   // starts a new paragraph instead of running on from the last sentence.
-  let thoughtBefore = false
+  let thoughtBefore = resume?.thoughtBefore ?? false
 
   // ── Verifier bookkeeping ──────────────────────────────────────────────────
   // Every probe_url URL dispatched this turn — the model's own probes AND the
   // verifier's — so the verifier never re-probes what was already checked.
-  const probed: string[] = []
+  const probed: string[] = resume ? [...resume.probed] : []
   // The latest write_widget module (for executors with no `snapshot`), and the identity
   // of the tree the in-flight verification covers — canonicalTree(files) for a tree, the
   // bare source for a lone module, so the two never collide.
@@ -1089,7 +1266,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     // the lane's policy — a plan-mode write or a subagent reaching past its whitelist.
     const bad = invalidToolInput(tools.find((t) => t.name === name) as ToolDef | undefined, tu.input, raw)
     if (bad) return refuse(bad)
-    const refusal = policy?.(name) ?? null
+    const refusal = policy?.(name, input) ?? null
     if (refusal) return refuse(refusal)
     if (name === 'probe_url' && typeof input.url === 'string') probed.push(input.url)
     if (name === 'write_widget' && typeof input.code === 'string' && input.code.trim()) writtenCode = input.code
@@ -1126,6 +1303,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       return { type: 'tool_result' as const, tool_use_id: tu.id, content: msg }
     }
     if (name === 'run_agent') return runSubagent(tu, input, end)
+    if (name === 'run_agents') return runTeam(tu, input, end)
     let out: ToolExecution
     try {
       // The tool_use id rides along so a browser-executed tool (run_js) can be keyed by it.
@@ -1140,6 +1318,45 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // Identical (role, task) calls in one round share a single child — the model
   // occasionally asks twice; both get the same report.
   let roundAgents = new Map<string, Promise<ToolResultBlock>>()
+
+  /**
+   * run_agents: start every entry as its own subagent lane AT ONCE (lane ids
+   * `<tool_use id>~<n>`), then hand the builder one result with every report. Each entry
+   * goes through runSubagent, so the caps, the ownership rules and plan mode apply per
+   * agent exactly as for run_agent — a refused entry is reported, its siblings still run.
+   */
+  const runTeam = (
+    tu: ContentBlock,
+    input: Record<string, unknown>,
+    end: (ok: boolean, result: string, meta?: WidgetToolMeta) => void
+  ): Promise<ToolResultBlock> => {
+    const entries = Array.isArray(input.agents) ? input.agents.slice(0, MAX_BUILD_AGENTS_PER_TURN) : []
+    if (!entries.length) {
+      const content = 'run_agents needs agents: [{ role, task, files? }, …] — one entry per agent.'
+      end(false, content)
+      return Promise.resolve({ type: 'tool_result', tool_use_id: tu.id, is_error: true, content })
+    }
+    const base = tu.id ?? `team-${roundNo}`
+    // Started in order and synchronously up to their first await, so ownership and the caps
+    // see the earlier siblings before a later one is admitted.
+    const runs = entries.map((entry, i) => {
+      const e = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>
+      return runSubagent({ ...tu, id: `${base}~${i + 1}` }, e, () => {})
+    })
+    return Promise.all(runs).then((results) => {
+      const label = (e: unknown) => {
+        const o = (e && typeof e === 'object' ? e : {}) as { role?: unknown; files?: unknown }
+        const files = Array.isArray(o.files) ? o.files.filter((f) => typeof f === 'string').join(', ') : ''
+        return `${typeof o.role === 'string' ? o.role : 'agent'}${files ? ` — ${files}` : ''}`
+      }
+      const content = results
+        .map((r, i) => `## Agent ${i + 1} (${label(entries[i])})${r.is_error ? ' — not run' : ''}\n${r.content}`)
+        .join('\n\n')
+      const ok = results.some((r) => !r.is_error)
+      end(ok, content)
+      return { type: 'tool_result' as const, tool_use_id: tu.id, content, ...(ok ? {} : { is_error: true }) }
+    })
+  }
 
   /**
    * Delegate to a subagent: a NESTED loop over the same client with the same request
@@ -1159,13 +1376,17 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       end(false, content)
       return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content }
     }
-    const role: SubagentRole = input.role === 'review' ? 'review' : 'research'
+    const role: SubagentRole = input.role === 'review' ? 'review' : input.role === 'build' ? 'build' : 'research'
+    const isBuild = role === 'build'
     const task = typeof input.task === 'string' ? input.task.trim() : ''
+    const files = isBuild ? normalizeOwnedFiles(input.files) : []
     if (!isChat || depth > 0) return Promise.resolve(refuse('Agents cannot delegate. Finish your own task and report.'))
     if (!opts.agents) return Promise.resolve(refuse('Delegation is off for this run — research with probe_url / search_public_apis / get_venue_doc yourself.'))
     if (!task) return Promise.resolve(refuse('run_agent needs a task: everything the agent must know, self-contained.'))
     if (opts.maxTokens < SUBAGENT_MIN_PARENT_MAX_TOKENS) return Promise.resolve(refuse('Delegation is off for this turn (output budget too small). Continue yourself.'))
-    const key = `${role}\n${task}`
+    if (isBuild && opts.plan) return Promise.resolve(refuse('Plan mode: build agents write files, and this turn changes nothing. Put the split into set_todos instead.'))
+    if (isBuild && !files.length) return Promise.resolve(refuse("A build agent needs files: the paths it owns and writes (e.g. ['lib/chart.js']). Give each agent different files."))
+    const key = `${role}\n${task}\n${files.join(',')}`
     const shared = roundAgents.get(key)
     if (shared) {
       return shared.then((r) => {
@@ -1173,15 +1394,25 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
         return { ...r, tool_use_id: tu.id }
       })
     }
-    if (spawned >= MAX_SUBAGENTS_PER_TURN) {
+    if (isBuild) {
+      if (spawnedBuild >= MAX_BUILD_AGENTS_PER_TURN) {
+        return Promise.resolve(refuse(`The build-agent budget for this turn is used up (${MAX_BUILD_AGENTS_PER_TURN} agents). Write the remaining files yourself.`))
+      }
+      const clash = files.find((f) => [...ownership.keys()].some((o) => ownedPath([o], f) || ownedPath([f], o)))
+      if (clash) {
+        return Promise.resolve(refuse(`${clash} is already owned by another build agent running now. Give this agent different files, or wait for that one's report.`))
+      }
+    } else if (spawned >= MAX_SUBAGENTS_PER_TURN) {
       return Promise.resolve(refuse(`Delegation budget for this turn is used up (${MAX_SUBAGENTS_PER_TURN} agents). Continue the work yourself with probe_url / search_public_apis / get_venue_doc.`))
     }
     const left = timeLeft()
     if (left < MIN_SUBAGENT_TIME_MS) {
-      return Promise.resolve(refuse(`Not enough time is left in this turn to run an agent (${Math.max(0, Math.round(left / 1000))}s). Continue yourself; probe what you must and ship.`))
+      return Promise.resolve(refuse(`Not enough time is left in this step to run an agent (${Math.max(0, Math.round(left / 1000))}s). End this round briefly (the build continues in a fresh step with a full clock), or continue yourself.`))
     }
-    spawned++
-    const laneId = tu.id ?? `agent-${spawned}`
+    if (isBuild) spawnedBuild++
+    else spawned++
+    const laneId = tu.id ?? `agent-${spawned + spawnedBuild}`
+    for (const f of files) ownership.set(f, laneId)
     const run = (async (): Promise<ToolResultBlock> => {
       const began = Date.now()
       // A real AbortController: the child's stream must STOP when its box ends — an
@@ -1192,40 +1423,72 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       const box = Math.min(SUBAGENT_TIMEOUT_MS[role], Math.max(1000, timeLeft() - SUBAGENT_DEADLINE_MARGIN_MS))
       const timer = setTimeout(() => ac.abort(), box)
       let childUsage = zeroUsage()
+      // Rounds the child ran: one per boundary after its first round (a response without a
+      // usage object still counts — every round is one model call).
+      let childRounds = 0
+      let childBoundaries = 0
       let report = ''
       let failed = false
-      opts.onAgent?.({ id: laneId, role, title: task.slice(0, SUBAGENT_TITLE_MAX_CHARS), state: 'working' })
+      // What a build agent actually wrote — the parent needs it to integrate, whatever the
+      // report says (and even when the agent ran out of time mid-report).
+      const wrote = new Map<string, number | undefined>()
+      const floor = codegenMinOutputTokens(opts.model, Boolean(opts.thinking))
+      const roleCap = isBuild ? BUILD_AGENT_MAX_TOKENS : SUBAGENT_MAX_TOKENS
+      const affordable = opts.agents?.outputLeft?.() ?? Number.POSITIVE_INFINITY
+      const childMax = Math.max(floor, Math.min(opts.maxTokens, Math.max(roleCap, floor), Math.floor(affordable)))
+      const log = (e: Omit<AgentLogActivity, 'id'>) => opts.onAgentLog?.({ id: laneId, ...e })
+      opts.onAgent?.({
+        id: laneId,
+        role,
+        title: task.slice(0, SUBAGENT_TITLE_MAX_CHARS),
+        state: 'working',
+        ...(files.length ? { files } : {})
+      })
       try {
         report = await runWidgetToolLoop(
           {
             ...opts,
-            history: [opts.history![0]!, { role: 'user', content: buildAgentBrief({ role, task, webSearch: Boolean(opts.serverTools?.length) }) }],
+            history: [opts.history![0]!, { role: 'user', content: buildAgentBrief({ role, task, files, webSearch: Boolean(opts.serverTools?.length) }) }],
             maxRounds: SUBAGENT_MAX_ROUNDS[role],
-            maxTokens: Math.min(opts.maxTokens, Math.max(SUBAGENT_MAX_TOKENS, codegenMinOutputTokens(opts.model, Boolean(opts.thinking)))),
+            maxTokens: childMax,
             executeTool: (n, i, c) => opts.executeTool(n, i, { ...c, agent: laneId }),
             plan: undefined,
             agents: undefined,
+            slice: undefined,
             verify: undefined,
             onApiSpec: undefined,
             onTodo: undefined,
             onPlot: undefined,
-            onWidgetCodeDelta: undefined,
-            onPhase: undefined,
-            onThinking: undefined,
-            onTurnBoundary: undefined,
             onAgent: undefined,
-            onDelta: () => {},
+            onAgentLog: undefined,
+            // The child's live log: its prose, reasoning and round boundaries go to ITS card,
+            // and a file it opens shows as a running write row there.
+            onDelta: (d) => log({ kind: 'text', d }),
+            onThinking: (d) => log({ kind: 'thinking', d }),
+            onTurnBoundary: () => { childBoundaries++; log({ kind: 'boundary' }) },
+            onWidgetCodeDelta: isBuild
+              ? (patch) => { if ('replace' in patch && patch.path) log({ kind: 'write', path: patch.path }) }
+              : undefined,
+            onPhase: (phase) => log({ kind: 'phase', phase }),
             onToolStart: (e) => opts.onToolStart?.({ ...e, agent: laneId }),
-            onToolEnd: (e) => opts.onToolEnd?.({ ...e, agent: laneId }),
+            onToolEnd: (e) => {
+              if (isBuild && e.ok && (e.name === 'write_file' || e.name === 'edit_file') && typeof e.input.path === 'string') {
+                wrote.set(e.input.path, e.meta?.lines)
+              }
+              opts.onToolEnd?.({ ...e, agent: laneId })
+            },
             onSearchStart: (e) => opts.onSearchStart?.({ ...e, agent: laneId }),
             onSearchResult: (e) => opts.onSearchResult?.({ ...e, agent: laneId }),
             onUsage: (u, info) => {
               childUsage = addUsage(childUsage, u)
+              childRounds++
               opts.onUsage?.(u, { round: info.round, agent: laneId })
             },
             signal: ac.signal
           },
-          { depth: depth + 1, budget, policy: rolePolicy(role) }
+          isBuild
+            ? { depth: depth + 1, budget: buildBudget, policy: rolePolicy(role, files), reserve: 0 }
+            : { depth: depth + 1, budget, policy: rolePolicy(role) }
         )
       } catch {
         // Timed out, aborted, or the API failed: the model gets what the child managed.
@@ -1233,19 +1496,30 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       } finally {
         clearTimeout(timer)
         opts.signal?.removeEventListener('abort', onParentAbort)
+        for (const f of files) if (ownership.get(f) === laneId) ownership.delete(f)
       }
       let text = report.trim()
       if (role === 'review' && text) text = stripFencedCode(text)
       if (text.length > SUBAGENT_RESULT_MAX_CHARS) {
         text = `${text.slice(0, SUBAGENT_RESULT_MAX_CHARS)}\n…(trimmed to ${SUBAGENT_RESULT_MAX_CHARS} chars — ask for a narrower task if you need more)`
       }
+      const summary = text
+      if (isBuild) {
+        const list = [...wrote].map(([p, lines]) => (typeof lines === 'number' ? `${p} (${lines} lines)` : p))
+        const written = list.length ? `Files written: ${list.join(', ')}.` : 'It wrote no files.'
+        const missing = files.filter((f) => !f.endsWith('/') && !wrote.has(f))
+        const gaps = missing.length ? ` Not written: ${missing.join(', ')} — write them yourself or re-delegate.` : ''
+        const stopped = failed ? 'The agent stopped before finishing (its time box or the API ended it). ' : ''
+        text = `${stopped}${written}${gaps}${text ? `\n\n${text}` : ''}`
+      }
       opts.onAgent?.({
         id: laneId,
         role,
-        state: failed && !text ? 'failed' : 'done',
+        state: failed && !summary && !wrote.size ? 'failed' : 'done',
         ms: Date.now() - began,
         tokens: childUsage.outputTokens,
-        ...(text ? { summary: text.slice(0, SUBAGENT_SUMMARY_MAX_CHARS) } : {})
+        rounds: Math.max(childRounds, childBoundaries + 1),
+        ...(summary ? { summary: summary.slice(0, SUBAGENT_SUMMARY_MAX_CHARS) } : {})
       })
       if (!text) {
         end(false, 'The agent produced no report.')
@@ -1426,14 +1700,47 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     return 'tools'
   }
 
-  for (let round = 0; round < maxRounds; round++) {
+  /** The resumable state at a round boundary (see LoopCheckpoint). */
+  const checkpoint = (rounds: number): LoopCheckpoint => ({
+    v: 1,
+    tail: messages.slice(historyLen),
+    rounds,
+    roundNo,
+    budget: budget.remaining,
+    buildBudget: buildBudget.remaining,
+    spawned,
+    spawnedBuild,
+    lastTodos,
+    lastTurnText,
+    probed: [...probed],
+    thoughtBefore
+  })
+
+  // A resumed slice re-verifies the tree it inherits: the run that was checking it died
+  // with the previous worker, and a tree nobody verified must not ship unverified.
+  if (resume && opts.verify) {
+    const snap = opts.verify.snapshot?.()
+    if (snap && snap.code.trim()) startVerification(snap.code, snap.files)
+  }
+
+  const firstRound = resume?.rounds ?? 0
+  for (let round = firstRound; round < maxRounds; round++) {
     // Stop before opening another turn if the consumer went away or we timed out.
     if (opts.signal?.aborted) throw new Error('Generation aborted')
+    // This slice has done its share (its clock or its credit hold): hand the turn to the
+    // next one at this clean boundary. Never before the slice's first round, so every
+    // slice makes progress.
+    if (depth === 0 && round > firstRound && opts.slice?.shouldYield?.()) throw new LoopYield(checkpoint(round))
     // The shared budget: a child leaves PARENT_RESERVE rounds for the builder and stops
     // (reporting what it has) when they are all that is left.
-    if (!budget.take(depth > 0 ? PARENT_RESERVE : 0)) break
+    if (!budget.take(reserve)) break
+    // Rounds running out (a very long chat turn): say so while there is room to finish.
+    if (depth === 0 && isChat && round > 0 && maxRounds - round === ROUNDS_LEFT_NOTICE && messages.at(-1)?.role === 'user') {
+      messages = appendResumeNote(messages, `[Build note: ${ROUNDS_LEFT_NOTICE} model rounds remain in this turn. Finish every remaining part the user asked for now — delegate what is left to parallel build agents if it is large — wire it up, then reply.]`)
+    }
     if (round > 0) opts.onTurnBoundary?.()
     const r = await runRound()
+    if (depth === 0 && r !== 'final') opts.slice?.onCheckpoint?.(checkpoint(round + 1))
     if (r === 'final') break
   }
 

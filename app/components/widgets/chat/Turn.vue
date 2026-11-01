@@ -59,7 +59,7 @@ const items = computed(() => groupEvents(timeline.value))
 const lastTextId = computed(() => {
   for (let i = timeline.value.length - 1; i >= 0; i--) {
     const ev = timeline.value[i]!
-    if (ev.type === 'text') return ev.id
+    if (ev.type === 'text' && !ev.agent) return ev.id
   }
   return null
 })
@@ -220,11 +220,19 @@ const liveStatusThinkingId = computed(() => {
     <WidgetsAiGateBanner v-if="message.authRequired" class="w-full" @resolved="emit('retry')" />
 
     <template v-else>
-      <template v-for="item in items" :key="item.kind === 'task' ? item.agent.id : item.event.id">
+      <template v-for="item in items" :key="item.kind === 'task' ? item.agent.id : item.kind === 'team' ? item.id : item.event.id">
+        <WidgetsChatAgentTeam
+          v-if="item.kind === 'team'"
+          :id="item.id"
+          :tasks="item.tasks"
+          :streamed-code="streamedCode"
+          :stream-path="streamPath"
+        />
         <WidgetsChatTaskCard
-          v-if="item.kind === 'task'"
+          v-else-if="item.kind === 'task'"
           :agent="item.agent"
           :tools="item.tools"
+          :rows="item.rows"
           :streamed-code="streamedCode"
           :stream-path="streamPath"
         />
@@ -255,6 +263,11 @@ const liveStatusThinkingId = computed(() => {
           <WidgetsChatPlot :spec="item.event.spec" />
         </div>
         <WidgetsChatNoteRow v-else-if="item.event.type === 'interrupted'" kind="interrupted" />
+        <WidgetsChatNoteRow
+          v-else-if="item.event.type === 'slice'"
+          kind="info"
+          :text="item.event.reason === 'resume' ? t('widget.chat.cli.sliceResumed', { n: item.event.n }) : t('widget.chat.cli.slice', { n: item.event.n })"
+        />
         <WidgetsChatNoteRow v-else-if="item.event.type === 'error'" kind="error" :text="item.event.message" />
       </template>
 

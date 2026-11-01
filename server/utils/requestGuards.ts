@@ -157,26 +157,39 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
 export const CODEGEN_TIMEOUT_MS = 120_000
 
 /**
- * The same budget for a WIDGET BUILD, which needs longer than everything else here.
+ * A widget build's WALL CLOCK is per SLICE, not per turn.
  *
- * A build turn's cost is dominated by output, and output is the one thing no amount of
- * caching or streaming can shorten: `write_widget` has to emit the COMPLETE module, so
- * editing a 40KB widget means the model generating 40KB before the turn can end. At
- * 120s that was not a slow build, it was an impossible one — the turn was aborted
- * mid-module every time, however many times it was retried, and the user got "Build
- * interrupted" on a request that was simply larger than the clock.
+ * A build turn's cost is dominated by output, and a large widget — many modules, several
+ * build agents, an integration pass, a review — legitimately takes longer than any single
+ * worker should live. The turn used to be one request with one ceiling (300s), and a build
+ * that did not fit failed with "did not finish inside the time limit — try asking for a
+ * smaller change". That was the wrong answer: nothing was wrong with the request.
  *
- * Split from CODEGEN_TIMEOUT_MS rather than raising it: the Copilot, links, bots and
- * agent routes share that constant, and the agent tick in particular runs on a cron
- * whose invocation budget should not quietly grow because widgets need room.
+ * So a build runs as SLICES. The tool loop checkpoints after every round (the
+ * conversation so far, the file tree, the timeline, the spend) onto the job row; once a
+ * slice has run WIDGET_BUILD_SLICE_MS it stops opening new rounds and hands the turn to a
+ * fresh worker, which resumes from the checkpoint with a fresh clock (and a fresh CPU
+ * budget, and a fresh credit hold). Completed rounds are never re-run.
  *
- * Sized for the model, not the transport. Streaming keeps the connection alive
- * throughout, so the ceiling only has to exceed how long a large module legitimately
- * takes to write; a runaway turn is still bounded, just at a length a real build can
- * reach. BUILD_LEASE_MS and the client's build-stream stall window are both derived
- * from this — raising it alone would let a live run outlast its own lease.
+ * WIDGET_BUILD_TIMEOUT_MS is the per-slice BACKSTOP: a round still running then (a hung
+ * upstream) is aborted and the turn resumes from its last checkpoint — never failed for
+ * running long. It stays under the 15-minute wall-time cap of a Cloudflare Cron
+ * invocation, so the widgets:build sweep can run any slice the route can.
  */
-export const WIDGET_BUILD_TIMEOUT_MS = 300_000
+export const WIDGET_BUILD_SLICE_MS = 8 * 60_000
+export const WIDGET_BUILD_TIMEOUT_MS = 12 * 60_000
+
+/**
+ * The slice length in force: WIDGET_BUILD_SLICE_MS, or a SHORTER one from the
+ * NEXOW_WIDGET_BUILD_SLICE_MS env var (an ops knob — e.g. to hand over sooner on a host
+ * with a tight CPU budget, or to exercise hand-overs in a test). Never longer than the
+ * default and never under 20s, so a typo cannot turn a build into a hand-over per round.
+ */
+export function widgetBuildSliceMs(): number {
+  const raw = Number(process.env.NEXOW_WIDGET_BUILD_SLICE_MS)
+  if (!Number.isFinite(raw) || raw <= 0) return WIDGET_BUILD_SLICE_MS
+  return Math.min(WIDGET_BUILD_SLICE_MS, Math.max(20_000, Math.floor(raw)))
+}
 
 /**
  * On a client disconnect, only attempt to finish an ALREADY-IN-FLIGHT generation

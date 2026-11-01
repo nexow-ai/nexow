@@ -16,8 +16,8 @@
 //   * It records the SPEND. Detached builds wrote no usage event, so background builds were
 //     missing from the user's own spend history while the credit ledger had charged them.
 //   * requeueJob must never resurrect a turn the user cancelled on purpose.
-//   * A timeout is requeued at most ONCE — it used to be retried up to MAX_ATTEMPTS times, each
-//     a full paid re-run, for a prompt that was never going to fit in the time limit.
+//   * A long build is never failed for running long: a slice hands the turn over with its
+//     checkpoint (requeueContinuation), and the next claim continues it without an attempt.
 //
 // Harness follows test/server/vault.test.ts: Nitro auto-imports on globalThis, an in-memory
 // service-role table, and no network.
@@ -553,56 +553,80 @@ describe('job lifecycle', () => {
     expect(await jobWasCancelled(db, 'j2')).toBe(true)
   })
 
-  it('a timeout is requeued ONCE, then failed with a reason', async () => {
-    const { requeueTimeoutOnce } = await import('~~/server/utils/widgetBuildJobs')
+  it('requeueContinuation hands a live slice to the next one, marked as a hand-over', async () => {
+    const { requeueContinuation, isContinuation } = await import('~~/server/utils/widgetBuildJobs')
     const db = makeDb()
-
-    // First timeout: worth one retry — a stalled upstream often clears.
-    const first = seedJob({ id: 'j-fresh', status: 'running', attempts: 0 })
-    await requeueTimeoutOnce(db, first.id)
-    expect(first.status).toBe('queued')
-
-    // Second: re-running was never going to make an over-long prompt fit, and each attempt is a
-    // full paid turn. Stop, and say something the user can act on.
-    const again = seedJob({ id: 'j-again', status: 'running', attempts: 1 })
-    await requeueTimeoutOnce(db, again.id)
-    expect(again.status).toBe('error')
-    expect(again.error).toMatch(/time limit/i)
+    const resume = { v: 1, loop: null, files: null, events: [], usage: {}, thinking: '', outChars: 0, startedAt: 1, slices: 1, idle: 0, probedUrls: [], probeWarned: false, at: 2 }
+    const job = seedJob({ id: 'j-long', status: 'running', attempts: 1, payload: { messages: [], resume } })
+    expect(await requeueContinuation(db, job.id)).toBe(true)
+    expect(job).toMatchObject({ status: 'queued', phase: 'continuing', lease_until: null, attempts: 1 })
+    // The next claim recognises it — and only with BOTH the phase and a checkpoint.
+    expect(isContinuation(job)).toBe(true)
+    expect(isContinuation({ ...job, phase: 'retrying' })).toBe(false)
+    expect(isContinuation({ ...job, payload: { messages: [] } })).toBe(false)
   })
 
-  it('an app timeout gets ONE lighter run, then fails with a reason', async () => {
-    const { retryLighterOrFail } = await import('~~/server/utils/widgetBuildJobs')
+  it('requeueContinuation never revives a turn that was cancelled or settled meanwhile', async () => {
+    const { requeueContinuation } = await import('~~/server/utils/widgetBuildJobs')
     const db = makeDb()
-
-    // First timeout: re-run, thinking less — the reasoning is what overran.
-    const first = seedJob({ id: 'j-fresh', status: 'running', attempts: 0, payload: { messages: [] } })
-    expect(await retryLighterOrFail(db, first.id)).toBe(true)
-    expect(first.status).toBe('queued')
-    expect((first.payload as { lite?: boolean }).lite).toBe(true)
-
-    // The lighter run timed out too: each attempt is a full paid turn. Stop, and say
-    // something the user can act on.
-    first.status = 'running'
-    expect(await retryLighterOrFail(db, first.id)).toBe(false)
-    expect(first.status).toBe('error')
-    expect(first.error).toMatch(/time limit/i)
+    const stopped = seedJob({ id: 'j-stop', status: 'cancelled', cancelled_at: new Date().toISOString() })
+    const done = seedJob({ id: 'j-done', status: 'done' })
+    expect(await requeueContinuation(db, stopped.id)).toBe(false)
+    expect(await requeueContinuation(db, done.id)).toBe(false)
+    expect(stopped.status).toBe('cancelled')
+    expect(done.status).toBe('done')
   })
 
-  it('a turn rescued from a dropped connection still gets its lighter run', async () => {
-    const { retryLighterOrFail } = await import('~~/server/utils/widgetBuildJobs')
+  it('the checkpoint writer lands the newest checkpoint on the payload, never an older one after it', async () => {
+    const { createCheckpointWriter, makeBuildCheckpoint } = await import('~~/server/utils/widgetBuildJobs')
     const db = makeDb()
-    // attempts: 1 — the sweep took it over when the phone locked; it never timed out before.
-    const job = seedJob({ id: 'j-rescued', status: 'running', attempts: 1, payload: { messages: [] } })
-    expect(await retryLighterOrFail(db, job.id, job.payload)).toBe(true)
-    expect(job.status).toBe('queued')
+    const job = seedJob({ id: 'j-cp', status: 'running', payload: { messages: [{ role: 'user', content: 'hi' }], label: 'x' } })
+    const writer = createCheckpointWriter(db, job.id, job.payload as never)
+    const cp = (n: number) => makeBuildCheckpoint({
+      loop: null, files: null, events: [], usage: { inputTokens: n, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      thinking: '', outChars: 0, startedAt: 1, slices: 0, idle: 0, probedUrls: [], probeWarned: false
+    })
+    writer.save(cp(1))
+    writer.save(cp(2))
+    writer.save(cp(3))
+    await writer.flush()
+    const stored = job.payload as { messages: unknown[]; label: string; resume: { usage: { inputTokens: number } } }
+    expect(stored.resume.usage.inputTokens).toBe(3)
+    // The rest of the payload rides along untouched — the next slice needs all of it.
+    expect(stored.messages).toHaveLength(1)
+    expect(stored.label).toBe('x')
+    expect(writer.latest()?.usage.inputTokens).toBe(3)
   })
 
-  it('never revives a turn cancelled while it timed out', async () => {
-    const { retryLighterOrFail } = await import('~~/server/utils/widgetBuildJobs')
-    const db = makeDb()
-    const job = seedJob({ id: 'j-stop', status: 'cancelled', cancelled_at: new Date().toISOString(), payload: { messages: [] } })
-    expect(await retryLighterOrFail(db, job.id)).toBe(false)
-    expect(job.status).toBe('cancelled')
+  it('a slice hands over on its clock or on most of its credit hold — never sooner', async () => {
+    const { createSliceBudget, SLICE_SPEND_FRACTION } = await import('~~/server/utils/widgetBuildJobs')
+    const { WIDGET_BUILD_SLICE_MS } = await import('~~/server/utils/requestGuards')
+    const { creditsFor } = await import('~/codegen/credits')
+    const model = 'claude-sonnet-4-6'
+    const out = (n: number) => ({ inputTokens: 0, outputTokens: n, cacheReadTokens: 0, cacheWriteTokens: 0 })
+    const granted = creditsFor(out(10_000), model)
+
+    const fresh = createSliceBudget({ startedAt: Date.now(), granted, model })
+    expect(fresh.shouldYield()).toBe(false)
+    fresh.note(out(Math.floor(10_000 * SLICE_SPEND_FRACTION) + 50))
+    expect(fresh.shouldYield()).toBe(true)
+
+    const old = createSliceBudget({ startedAt: Date.now() - WIDGET_BUILD_SLICE_MS - 1, granted, model })
+    expect(old.shouldYield()).toBe(true)
+
+    // Ungated (NEXOW_CREDIT_GATE=0 → granted 0): only the clock hands over.
+    const ungated = createSliceBudget({ startedAt: Date.now(), granted: 0, model })
+    ungated.note(out(1_000_000))
+    expect(ungated.shouldYield()).toBe(false)
+    expect(ungated.outputLeft()).toBe(Number.POSITIVE_INFINITY)
+    expect(fresh.outputLeft()).toBeLessThan(10_000)
+  })
+
+  it('a resumed step is told what happened and what the files are', async () => {
+    const { resumeNoteFor } = await import('~~/server/utils/widgetBuildJobs')
+    const files = [{ path: 'index.js', code: 'a\nb' }, { path: 'lib/chart.js', code: 'x' }]
+    expect(resumeNoteFor('cut', files)).toMatch(/interrupted.*index\.js \(2 lines\), lib\/chart\.js \(1 lines\)/s)
+    expect(resumeNoteFor('truncated', null)).toMatch(/output limit.*split big files/s)
   })
 })
 

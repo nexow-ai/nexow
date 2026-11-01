@@ -66,33 +66,77 @@ export function legacyEvents(m: WidgetChatMessage): WidgetTurnEvent[] {
   return out
 }
 
+export type TaskItem = {
+  kind: 'task'
+  agent: Extract<WidgetTurnEvent, { type: 'agent' }>
+  /** The lane's tool rows (kept for counts and older callers). */
+  tools: Extract<WidgetTurnEvent, { type: 'tool' }>[]
+  /** The lane's whole log in order — its reasoning, its prose and its tool rows. */
+  rows: WidgetTurnEvent[]
+}
+
 export type TranscriptItem =
   | { kind: 'event'; event: WidgetTurnEvent }
-  | { kind: 'task'; agent: Extract<WidgetTurnEvent, { type: 'agent' }>; tools: Extract<WidgetTurnEvent, { type: 'tool' }>[] }
+  | TaskItem
+  /** Agents the builder ran IN PARALLEL (spawned in one round): one board, one card each. */
+  | { kind: 'team'; id: string; tasks: TaskItem[] }
 
-/** Rows in display order: tool rows tagged with an agent nest under that agent's card
- *  (`agent:<lane>` — the recorder's deterministic id); usage rows are not rows;
- *  everything else renders where it is. */
+/**
+ * Rows in display order: a subagent's rows — tool calls, reasoning, prose — nest under
+ * that agent's card (`agent:<lane>` — the recorder's deterministic id); the builder's
+ * run_agent call folds into the card it spawned; usage rows are not rows; everything
+ * else renders where it is. Two or more agents spawned back to back (the same round) are
+ * gathered into one `team` item, so a parallel build reads as one board.
+ */
 export function groupEvents(events: readonly WidgetTurnEvent[]): TranscriptItem[] {
-  const tasks = new Map<string, Extract<TranscriptItem, { kind: 'task' }>>()
+  const tasks = new Map<string, TaskItem>()
+  const lanes = new Set(events.filter((e) => e.type === 'agent').map((e) => e.id))
+  // A run_agent spawns lane `<id>`; a run_agents team spawns `<id>~1`, `<id>~2`, …
+  const spawned = (name: string, id: string) =>
+    name === 'run_agent' ? lanes.has(`agent:${id}`) : name === 'run_agents' && [...lanes].some((l) => l.startsWith(`agent:${id}~`))
   const out: TranscriptItem[] = []
   for (const ev of events) {
     if (ev.type === 'usage') continue
     if (ev.type === 'agent') {
-      const task = { kind: 'task' as const, agent: ev, tools: [] }
+      const task: TaskItem = { kind: 'task', agent: ev, tools: [], rows: [] }
       tasks.set(ev.id, task)
       out.push(task)
       continue
     }
-    if (ev.type === 'tool' && ev.agent) {
-      const task = tasks.get(`agent:${ev.agent}`)
+    // The builder's run_agent row says the same thing the card does — once is enough.
+    if (ev.type === 'tool' && !ev.agent && ev.spawns && spawned(ev.name, ev.spawns)) continue
+    const lane = (ev.type === 'tool' || ev.type === 'text' || ev.type === 'thinking') ? ev.agent : undefined
+    if (lane) {
+      const task = tasks.get(`agent:${lane}`)
       if (task) {
-        task.tools.push(ev)
+        if (ev.type === 'tool') task.tools.push(ev)
+        task.rows.push(ev)
         continue
       }
     }
     out.push({ kind: 'event', event: ev })
   }
+  return withTeams(out)
+}
+
+/** Gather runs of 2+ consecutive model-subagent cards (not the verifier) into a team. */
+function withTeams(items: TranscriptItem[]): TranscriptItem[] {
+  const out: TranscriptItem[] = []
+  let run: TaskItem[] = []
+  const flush = () => {
+    if (run.length >= 2) out.push({ kind: 'team', id: `team:${run[0]!.agent.id}`, tasks: run })
+    else out.push(...run)
+    run = []
+  }
+  for (const item of items) {
+    if (item.kind === 'task' && item.agent.role !== 'verifier') {
+      run.push(item)
+      continue
+    }
+    flush()
+    out.push(item)
+  }
+  flush()
   return out
 }
 
@@ -127,6 +171,10 @@ export function toolTitle(ev: Extract<WidgetTurnEvent, { type: 'tool' }>): { nam
     const code = typeof input.code === 'string' ? input.code : ''
     const first = code.split('\n').map((l) => l.trim()).find(Boolean) ?? ''
     return { name: ev.name, arg: clip(note || first, 72) }
+  }
+  if (ev.name === 'run_agents') {
+    const n = typeof input.count === 'number' ? input.count : 0
+    return { name: 'Team', arg: n ? `${n} agents` : '' }
   }
   if (ev.name === 'run_agent') {
     const role = typeof input.role === 'string' ? input.role : ''

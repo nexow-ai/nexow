@@ -74,7 +74,7 @@ describe('groupEvents', () => {
       tool({ id: 'v1', name: 'probe_url', agent: 'verifier' })
     ]
     const items = groupEvents(events)
-    expect(items.map((i) => (i.kind === 'task' ? `task:${i.agent.role}:${i.tools.length}` : i.event.id))).toEqual([
+    expect(items.map((i) => (i.kind === 'task' ? `task:${i.agent.role}:${i.tools.length}` : i.kind === 'team' ? i.id : i.event.id))).toEqual([
       't0', 'task:research:2', 'orphan', 'main', 'task:verifier:1'
     ])
   })
@@ -97,5 +97,47 @@ describe('toolTitle / resultSummary', () => {
     expect(resultSummary(tool({ name: 'list_files', meta: { lines: 1 } }))).toEqual({ text: '1 file', tone: 'muted' })
     expect(resultSummary(tool({ name: 'delete_file', result: 'Deleted a.js. 3 files left.' }))).toEqual({ text: 'Deleted a.js. 3 files left.', tone: 'muted' })
     expect(resultSummary(tool({ status: 'error' }))).toEqual({ text: 'error', tone: 'error' })
+  })
+})
+
+describe('groupEvents — agents', () => {
+  it("nests a lane's prose and reasoning in its card, folds its run_agent call, and boards parallel agents as a team", () => {
+    const events: WidgetTurnEvent[] = [
+      { id: 'p', type: 'text', text: 'Splitting.', done: true },
+      tool({ id: 'r1', name: 'run_agent', spawns: 'tuA', input: { role: 'build', task: 'a' } }),
+      { id: 'agent:tuA', type: 'agent', role: 'build', status: 'working', files: ['lib/a.js'] },
+      tool({ id: 'r2', name: 'run_agent', spawns: 'tuB', input: { role: 'build', task: 'b' } }),
+      { id: 'agent:tuB', type: 'agent', role: 'build', status: 'done' },
+      { id: 'th', type: 'thinking', text: 'axes', agent: 'tuA', done: true },
+      tool({ id: 'w', name: 'write_file', agent: 'tuA', input: { path: 'lib/a.js' } }),
+      { id: 'rep', type: 'text', text: 'FILES: lib/a.js', agent: 'tuA', done: true },
+      { id: 'fin', type: 'text', text: 'Wired.', done: true }
+    ]
+    const items = groupEvents(events)
+    expect(items.map((i) => i.kind)).toEqual(['event', 'team', 'event'])
+    const team = items[1] as Extract<(typeof items)[number], { kind: 'team' }>
+    expect(team.tasks.map((t) => t.agent.id)).toEqual(['agent:tuA', 'agent:tuB'])
+    expect(team.tasks[0]!.rows.map((r) => r.id)).toEqual(['th', 'w', 'rep'])
+    expect(team.tasks[0]!.tools.map((r) => r.id)).toEqual(['w'])
+  })
+
+  it('leaves a lone agent as a card, and an old run_agent row without `spawns` in place', () => {
+    const events: WidgetTurnEvent[] = [
+      tool({ id: 'old', name: 'run_agent', input: { role: 'research', task: 'x' } }),
+      { id: 'agent:tu9', type: 'agent', role: 'research', status: 'done' }
+    ]
+    expect(groupEvents(events).map((i) => i.kind)).toEqual(['event', 'task'])
+  })
+})
+
+describe('groupEvents — run_agents', () => {
+  it("folds a team call into the board its lanes (<id>~n) form, and titles an unfolded one", () => {
+    const events: WidgetTurnEvent[] = [
+      tool({ id: 'call', name: 'run_agents', spawns: 'tm', input: { count: 2 } }),
+      { id: 'agent:tm~1', type: 'agent', role: 'build', status: 'done' },
+      { id: 'agent:tm~2', type: 'agent', role: 'build', status: 'working' }
+    ]
+    expect(groupEvents(events).map((i) => i.kind)).toEqual(['team'])
+    expect(toolTitle(tool({ name: 'run_agents', input: { count: 3 } }))).toEqual({ name: 'Team', arg: '3 agents' })
   })
 })
