@@ -35,6 +35,7 @@ import { PALETTE_ICONS, PALETTE_IDS, paletteSwatch, rollPalette, type PaletteId 
 import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type SkinFilter } from '~/kwami/catalog'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
 import { displacementCap, throttleDisplacement } from '~/kwami/displacementThrottle'
+import { keepAnalyserOffSpeakers } from '~/kwami/micRouting'
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
  *  column beside it — instead of a short stage over a long scroller. */
@@ -69,6 +70,8 @@ let stageObserver: ResizeObserver | null = null
 let pixelRatioQuery: MediaQueryList | null = null
 /** Undoes the surface-rate cap (see ~/kwami/displacementThrottle). */
 let stopThrottle: (() => void) | null = null
+/** The analyser as kwami hands it out, unthrottled — for the mic guard in toggleListening. */
+let readAnalyser: (() => AnalyserNode | null) | null = null
 /** Last measured stage, in CSS px — what the blob's drawn scale is fitted to. */
 const stage = { width: 0, height: 0 }
 /** What the renderer was last given (scale already fitted), for the diff applier. */
@@ -193,7 +196,10 @@ onMounted(async () => {
     // display's rate — unless this kwami re-shapes in a worker, which lifts the cap.
     // See ~/kwami/displacementThrottle for the measurements.
     const createdBlob = created.getBlob()
-    stopThrottle = throttleDisplacement(created.getAudio(), () => displacementCap(createdBlob))
+    const createdAudio = created.getAudio()
+    // Taken before the throttle wraps getAnalyser, which answers null between ticks.
+    readAnalyser = createdAudio.getAnalyser.bind(createdAudio)
+    stopThrottle = throttleDisplacement(createdAudio, () => displacementCap(createdBlob))
     renderPath.value = 'gl'
     // One code path for "make the blob look like the config": the constructor is
     // handed nothing but the renderer choice and the mesh size, and the watchers
@@ -288,6 +294,7 @@ onBeforeUnmount(() => {
   pixelRatioQuery = null
   stopThrottle?.()
   stopThrottle = null
+  readAnalyser = null
   // The library stops only the streams it opened; this one is ours.
   releaseMic()
   if (resolutionTimer) clearTimeout(resolutionTimer)
@@ -384,7 +391,11 @@ async function toggleListening() {
       stream.getTracks().forEach(track => track.stop())
       return
     }
+    // kwami ≤2.2.0 routes this analyser to the speakers, so the mic would play back —
+    // cut that edge before the mic joins it, and again after (see ~/kwami/micRouting).
+    keepAnalyserOffSpeakers(readAnalyser?.())
     await a.getAudio().connectMediaStream(stream)
+    keepAnalyserOffSpeakers(readAnalyser?.())
     micStream = stream
     listening.value = true
     // Unplugged, or the permission revoked mid-session: show it as off.
