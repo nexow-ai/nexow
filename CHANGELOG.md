@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.55.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.55.1-dev.1...v0.55.1-dev.2) (2026-11-01)
+
+
+### Bug Fixes
+
+* **canvas:** stop the scrollbar feedback loop that made screens vibrate ([f349e03](https://github.com/nexow-ai/nexow/commit/f349e034f5f1365e7ff8bb0f1530b7365ba0321d))
+* **dao:** match grant recipients by exact username ([07781cc](https://github.com/nexow-ai/nexow/commit/07781ccb5b00aec22ad2a44eb7cc9c1919eafe88))
+* **dao:** show unread treasury balances as unknown and flag blocked public RPCs ([efa3d63](https://github.com/nexow-ai/nexow/commit/efa3d6329e794dd17f9fc81fa0583180597bb81c))
+* **onboarding:** open Settings on its Themes tab for the themes stop ([85296e1](https://github.com/nexow-ai/nexow/commit/85296e1876acfbae2a737f8fad8a9620da168dd0))
+* **widgets:** cut an attached build only when it stalls, and park hand-overs ([483252c](https://github.com/nexow-ai/nexow/commit/483252c6209f6db61eb0a07c8af63cf0991a034d))
+* **widgets:** settle the AI mode before announcing a BYOK build ([dac1e64](https://github.com/nexow-ai/nexow/commit/dac1e648f7dab60d6406282246cec76f782f1c3f))
+
+
+### Features
+
+* **panels:** fold Kwami, Reputation, Store and Themes into their host panels ([ccae51f](https://github.com/nexow-ai/nexow/commit/ccae51fde005ce8cffff7c45a861f965e096f360))
+* **phones:** offer an Android device without a phone number ([ee95fd1](https://github.com/nexow-ai/nexow/commit/ee95fd1e762af05132caf05a26b95ea40395e56a))
+* **widgets:** run long builds as resumable slices with parallel build agents ([a4d1345](https://github.com/nexow-ai/nexow/commit/a4d13453f8b7f08dfe842b17e29d1b89a17f1d8d))
+
 ## [0.55.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.55.0...v0.55.1-dev.1) (2026-11-01)
 
 
