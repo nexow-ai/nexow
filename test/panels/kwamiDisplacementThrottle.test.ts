@@ -6,12 +6,7 @@
 // while the spin and the draw keep the display's. These pin the cadence it produces
 // on real display rates, and that it can never starve the blob.
 import { describe, it, expect } from 'vitest'
-import {
-  FAST_DISPLACEMENT_HZ,
-  IDLE_DISPLACEMENT_HZ,
-  displacementHz,
-  throttleDisplacement
-} from '~/kwami/displacementThrottle'
+import { DISPLACEMENT_HZ, throttleDisplacement } from '~/kwami/displacementThrottle'
 
 const ANALYSER = { fft: true }
 
@@ -46,7 +41,7 @@ describe('throttleDisplacement', () => {
     expect(displaced.length).toBe(60)
   })
 
-  it('passes every frame through when the cap is 0 (voice mode)', () => {
+  it('passes every frame through when the cap is 0', () => {
     expect(run(1000 / 60, 60, () => 0).displaced.length).toBe(60)
   })
 
@@ -58,7 +53,7 @@ describe('throttleDisplacement', () => {
     const at = (ms: number) => { t = ms; return source.getAnalyser() === ANALYSER }
     expect(at(0)).toBe(true)
     expect(at(16.7)).toBe(false)
-    hz = 0 // the mic just turned on
+    hz = 0 // the caller lifted the cap
     expect(at(33.4)).toBe(true)
     expect(at(50.1)).toBe(true)
   })
@@ -78,17 +73,10 @@ describe('throttleDisplacement', () => {
   })
 })
 
-describe('displacementHz', () => {
-  const slow = { x: 1, y: 1, z: 1 }
-  it('runs the default look at the idle rate', () => {
-    expect(displacementHz({ listening: false, time: slow })).toBe(IDLE_DISPLACEMENT_HZ)
-  })
-
-  it('gives a fast-flowing look (RGB Pulse flows at 12/9/14) the full 60', () => {
-    expect(displacementHz({ listening: false, time: { x: 12, y: 9, z: 14 } })).toBe(FAST_DISPLACEMENT_HZ)
-  })
-
-  it('is uncapped while it listens to your voice', () => {
-    expect(displacementHz({ listening: true, time: slow })).toBe(0)
+describe('DISPLACEMENT_HZ', () => {
+  it('re-shapes at 30Hz — every other frame at 60, every fourth at 120', () => {
+    expect(DISPLACEMENT_HZ).toBe(30)
+    expect(run(1000 / 60, 60, () => DISPLACEMENT_HZ).displaced.length).toBe(30)
+    expect(run(1000 / 120, 120, () => DISPLACEMENT_HZ).displaced.length).toBe(30)
   })
 })

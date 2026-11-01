@@ -15,9 +15,11 @@
 // expensive half of the frame while the spin, the draw and the touch/think timers
 // keep running at the display's rate. The displacement reads `performance.now()`,
 // so a skipped frame costs no motion, only resolution in time: the surface flows at
-// 30Hz while the blob still turns at 60. When the analyser IS returned, the idle
-// spin step is the same 1× the null branch uses, so throttling does not change the
-// spin speed.
+// 30Hz while the blob still turns at the display's rate. At rest the spin step is
+// the same 1× on both branches, so throttling does not change the spin speed. While
+// sound drives the surface (voice mode) the library slows displaced frames' spin to
+// 0.4×, and skipped frames turn at 1× — so the spin averages ~0.7× instead of 0.4×
+// while you talk: a touch livelier, never jerky at 30/60.
 //
 // If a future kwami version stops gating on getAnalyser, this degrades to a no-op
 // (every frame displaces) — it can never freeze the blob, because the wrapper always
@@ -25,37 +27,27 @@
 //
 // Pure (no `kwami`, no `three`), so it is unit-tested directly.
 
-import type { Vec3 } from '~/kwami/blobConfig'
-
 export interface AnalyserSource<T> {
   getAnalyser(): T | null
 }
 
-/** Idle surface rate. Slow noise (the default flows at 1) shows no steps at 30Hz. */
-export const IDLE_DISPLACEMENT_HZ = 30
-/** Fast-flowing looks (RGB Pulse flows at 9–14) step visibly at 30Hz; give them 60. */
-export const FAST_DISPLACEMENT_HZ = 60
-/** Flow speed above which a look counts as fast. */
-export const FAST_FLOW = 4
+/**
+ * How often the surface re-shapes, in Hz — in every state, voice mode and
+ * fast-flowing looks included. Measured on an Intel UHD (CML GT2) laptop with the
+ * real GPU, panel-sized stage, 160 segments: re-shaping every frame held 36–53fps
+ * (idle, voice and fast looks alike) once the machine had any other load; at 30Hz
+ * the page held 58–60fps in all three. A blob whose spin and draw stay smooth reads
+ * better than one whose surface is smooth while the whole thing stutters.
+ */
+export const DISPLACEMENT_HZ = 30
 
 /** A frame landing a hair early (vsync jitter) must still count as the next tick. */
 const JITTER_MS = 2
 
 /**
- * How often the surface may re-shape, in Hz; 0 means every frame.
- * Voice mode is uncapped: there the surface IS the response to your voice, and
- * every frame of it matters more than the main-thread time it costs.
- */
-export function displacementHz(state: { listening: boolean, time: Vec3 }): number {
-  if (state.listening) return 0
-  const { x, y, z } = state.time
-  return Math.max(x, y, z) > FAST_FLOW ? FAST_DISPLACEMENT_HZ : IDLE_DISPLACEMENT_HZ
-}
-
-/**
  * Wrap `source.getAnalyser` so it returns null between displacement ticks of at most
- * `maxHz()` per second. `maxHz` is read on every frame, so the cap follows the live
- * state (voice mode, flow speed). Returns the undo.
+ * `maxHz()` per second (0 = every frame). `maxHz` is read on every frame, so a caller
+ * can change the cap live. Returns the undo.
  */
 export function throttleDisplacement<T>(
   source: AnalyserSource<T>,

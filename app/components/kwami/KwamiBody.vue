@@ -34,7 +34,7 @@ import {
 import { PALETTE_ICONS, PALETTE_IDS, paletteSwatch, rollPalette, type PaletteId } from '~/kwami/palettes'
 import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type SkinFilter } from '~/kwami/catalog'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
-import { displacementHz, throttleDisplacement } from '~/kwami/displacementThrottle'
+import { DISPLACEMENT_HZ, throttleDisplacement } from '~/kwami/displacementThrottle'
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
  *  column beside it — instead of a short stage over a long scroller. */
@@ -189,12 +189,9 @@ onMounted(async () => {
     avatar.value = created
     applyPixelRatio()
     // The surface re-shape is the main-thread cost of this panel (~11ms a frame at
-    // 160 segments); cap it at 30Hz idle while the spin and the draw stay at the
-    // display's rate. Uncapped in voice mode, 60Hz for fast-flowing looks.
-    stopThrottle = throttleDisplacement(
-      created.getAudio(),
-      () => displacementHz({ listening: listening.value, time: blobConfig.value.time })
-    )
+    // 160 segments); cap it at 30Hz while the spin and the draw stay at the
+    // display's rate. See ~/kwami/displacementThrottle for the measurements.
+    stopThrottle = throttleDisplacement(created.getAudio(), () => DISPLACEMENT_HZ)
     renderPath.value = 'gl'
     // One code path for "make the blob look like the config": the constructor is
     // handed nothing but the renderer choice and the mesh size, and the watchers
@@ -688,16 +685,24 @@ function interactionPatch<K extends keyof KwamiInteraction>(key: K, patch: Parti
 
 // Presets
 
-/** Applied as a LOOK over the current config, so the interaction settings stay. */
+/** Applied as a LOOK over the current config, so the interaction settings stay —
+ *  and so does the mesh detail. Presets ship their own (RGB Pulse 200, Ice 280→220),
+ *  but detail is a performance setting, not a look: at panel size 200 segments draw
+ *  no smoother than 160 and cost ~1.5× the main-thread time every frame. */
 function applyPreset(preset: AvatarBlobPreset) {
-  setBlob({ ...blobConfig.value, ...blobConfigFromPreset(preset) })
+  setBlob({ ...blobConfig.value, ...blobConfigFromPreset(preset), resolution: blobConfig.value.resolution })
+}
+
+/** A look, minus the mesh detail (which presets no longer carry — see applyPreset). */
+function presetKey(look: ReturnType<typeof blobLook>): string {
+  return JSON.stringify({ ...look, resolution: 0 })
 }
 
 /** Highlights the preset whose look matches the live one, so the grid still reads
  *  as "this is the one you are on" after a reload. */
 const activePresetId = computed(() => {
-  const current = JSON.stringify(blobLook(blobConfig.value))
-  return presets.value.find(p => JSON.stringify(blobConfigFromPreset(p)) === current)?.id ?? null
+  const current = presetKey(blobLook(blobConfig.value))
+  return presets.value.find(p => presetKey(blobConfigFromPreset(p)) === current)?.id ?? null
 })
 
 /** A tiny lit sphere in the preset's colors. */
