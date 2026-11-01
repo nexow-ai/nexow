@@ -8,8 +8,10 @@
 //     throwing the link away;
 //   * `?connectors=<venue>` switches to the shelf holding the venue as well as
 //     selecting it (the panel closes a detail its active tab does not include);
-//   * `?themes=<id>` SELECTS a theme for the editor and never applies it — following
-//     a link must not repaint someone's whole UI;
+//   * the panels that folded into a host (Kwami → Copilot, Reputation → Account,
+//     Store → Marketplace, Themes → Settings) open their host on the right tab from
+//     the old keys and the new spellings alike — and an old `?themes=<id>` still
+//     never repaints someone's whole UI;
 //   * one-shot intents fire once and are stripped from the URL, and a sign-in prompt
 //     is never aimed at someone who is already signed in;
 //   * the canvas is addressed as a COORDINATE (`?x=1&y=2`), resolved y before x, with
@@ -34,7 +36,7 @@ const auth = vi.hoisted(() => ({
 }))
 mockNuxtImport('useSupabaseUser', () => () => auth.user)
 mockNuxtImport('useSupabaseSession', () => () => auth.session)
-// useAppearance (reached through the themes surface) reads the color-mode module.
+// useAppearance (the old-?themes test reads it) reads the color-mode module.
 const colorModeState = reactive({ value: 'light', preference: 'system' })
 mockNuxtImport('useColorMode', () => () => colorModeState)
 
@@ -56,6 +58,7 @@ import { useUrlBehavior } from '~/composables/settings/useUrlBehavior'
 import { useThemesPanel } from '~/composables/ui-chrome/useThemesPanel'
 import { useMonitorPanel } from '~/composables/ui-chrome/useMonitorPanel'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
+import { useKwamiPanel } from '~/composables/ui-chrome/useKwamiPanel'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { useAuthModal } from '~/composables/account/useAuthModal'
 import { useDashboards } from '~/composables/widgets/useDashboards'
@@ -81,6 +84,7 @@ const copilot = () => useCopilotPanel()
 const library = () => useWidgetLibrary()
 const connections = () => useConnectionsPanel()
 const themes = () => useThemesPanel()
+const kwami = () => useKwamiPanel()
 const settings = () => useSettings()
 const notifications = () => useNotificationsPopup()
 const messages = () => useMessagesPopup()
@@ -96,6 +100,7 @@ function closeAll() {
   marketplace().marketItemId.value = null
   marketplace().marketplaceQuery.value = ''
   marketplace().marketplaceTab.value = null
+  marketplace().marketplaceView.value = 'browse'
   appearance().editingThemeId.value = null
   hashtag().activeTag.value = null
   authModal().open.value = false
@@ -189,26 +194,34 @@ describe('URL → state: surfaces', () => {
     expect(marketplace().marketplaceTab.value).toBe('theme')
   })
 
-  it('routes every legacy spelling of Mine / Store to the Store panel', () => {
+  it('routes every spelling of Mine / Store to the Marketplace Store view', () => {
+    links.applyQuery({ marketplace: 'store' })
+    expect(store().storeOpen.value).toBe(true)
+    expect(marketplace().marketplaceView.value).toBe('store')
+
+    closeAll()
     links.applyQuery({ marketplace: 'mine' })
     expect(store().storeOpen.value).toBe(true)
-    expect(marketplace().marketplaceOpen.value).toBe(false)
-    expect(account().accountOpen.value).toBe(false)
 
-    // Store and Reputation used to be Account tabs — the old links now open the
-    // panels they named instead of the account sheet.
+    // Store used to be an Account tab — the old link opens the Marketplace's
+    // Store view instead of the account sheet.
     closeAll()
     links.applyQuery({ account: 'store' })
     expect(store().storeOpen.value).toBe(true)
     expect(account().accountOpen.value).toBe(false)
 
+    // The old top-level `?store` key folds into the Marketplace too.
     closeAll()
-    links.applyQuery({ account: 'reputation' })
-    expect(reputation().reputationOpen.value).toBe(true)
-    expect(account().accountOpen.value).toBe(false)
+    links.applyQuery({ store: null })
+    expect(store().storeOpen.value).toBe(true)
   })
 
-  it('opens the Store panel on a named shelf, and still opens on one it does not know', () => {
+  it('opens the Store on a named shelf, old key or new, and on one it does not know', () => {
+    links.applyQuery({ marketplace: 'royalties' })
+    expect(store().storeOpen.value).toBe(true)
+    expect(store().storeTab.value).toBe('royalties')
+
+    closeAll()
     links.applyQuery({ store: 'purchases' })
     expect(store().storeOpen.value).toBe(true)
     expect(store().storeTab.value).toBe('purchases')
@@ -218,6 +231,38 @@ describe('URL → state: surfaces', () => {
     expect(store().storeOpen.value).toBe(true)
     // A shelf this build doesn't understand is ignored, not obeyed.
     expect(store().storeTab.value).toBe('purchases')
+  })
+
+  it('a bare ?marketplace keeps the view it was on; a named shelf means browse', () => {
+    store().openStore()
+    closeAll()
+    marketplace().marketplaceView.value = 'store'
+    links.applyQuery({ marketplace: null })
+    expect(store().storeOpen.value).toBe(true)
+
+    links.applyQuery({ marketplace: 'widget' })
+    expect(marketplace().marketplaceView.value).toBe('browse')
+  })
+
+  it('opens Account on Reputation — the old ?reputation key and ?account=reputation alike', () => {
+    links.applyQuery({ account: 'reputation' })
+    expect(account().accountOpen.value).toBe(true)
+    expect(reputation().reputationOpen.value).toBe(true)
+
+    closeAll()
+    links.applyQuery({ reputation: 'history' })
+    expect(account().accountTab.value).toBe('reputation')
+    expect(reputation().reputationOpen.value).toBe(true)
+  })
+
+  it('opens the Copilot on Kwami — the old ?kwami key and ?copilot=kwami alike', () => {
+    links.applyQuery({ copilot: 'kwami' })
+    expect(kwami().kwamiOpen.value).toBe(true)
+
+    closeAll()
+    links.applyQuery({ kwami: null })
+    expect(copilot().copilotTab.value).toBe('kwami')
+    expect(kwami().kwamiOpen.value).toBe(true)
   })
 
   it('opens a listing page without opening the catalogue behind it', () => {
@@ -333,13 +378,18 @@ describe('URL ↔ state: the Monitor panel', () => {
 })
 
 describe('URL → state: themes', () => {
-  it('?themes=<id> opens the theme in the editor but never repaints the app', () => {
+  it('?settings=themes opens Settings on its Themes tab', () => {
+    links.applyQuery({ settings: 'themes' })
+    expect(settings().settingsTab.value).toBe('themes')
+    expect(themes().themesOpen.value).toBe(true)
+  })
+
+  it('an old ?themes=<id> opens Settings → Themes but never repaints the app', () => {
     const before = JSON.stringify(appearance().prefs.value)
 
     links.applyQuery({ themes: 'theme-abc' })
 
     expect(themes().themesOpen.value).toBe(true)
-    expect(appearance().editingThemeId.value).toBe('theme-abc')
     // Repainting someone's whole UI because they followed a link is the hostile
     // move the installer also refuses to make.
     expect(JSON.stringify(appearance().prefs.value)).toBe(before)
@@ -562,6 +612,24 @@ describe('state → URL', () => {
     const next = links.nextQuery({})
     expect(next.library).toBe('groups')
     expect(next.settings).toBe('devices')
+  })
+
+  it('writes a folded panel as its host, and rewrites the old key into it', () => {
+    links.applyQuery({ kwami: null, reputation: '', store: 'purchases', themes: 'theme-abc' })
+    const next = links.nextQuery({ kwami: '', reputation: '', store: 'purchases', themes: 'theme-abc' })
+    expect(next.copilot).toBe('kwami')
+    expect(next.account).toBe('reputation')
+    expect(next.marketplace).toBe('purchases')
+    expect(next.settings).toBe('themes')
+    for (const key of ['kwami', 'reputation', 'store', 'themes']) expect(key in next).toBe(false)
+  })
+
+  it('writes the Store view on its first shelf as ?marketplace=store', () => {
+    store().openStore('listings')
+    expect(links.nextQuery({}).marketplace).toBe('store')
+    marketplace().marketplaceView.value = 'browse'
+    marketplace().marketplaceKind.value = 'theme'
+    expect(links.nextQuery({}).marketplace).toBe('theme')
   })
 })
 

@@ -1,11 +1,6 @@
 {
   "themes": {
     "title": "Themes",
-    "close": "Close Themes panel",
-    "tabs": {
-      "myThemes": "My Themes",
-      "discover": "Discover"
-    },
     "empty": {
       "title": "Create Your First Theme",
       "subtitle": "Save appearance presets with colors, fonts, radius, and more for quick switching between experiences.",
@@ -320,9 +315,7 @@
     },
     "shareUpdate": "Publish update",
     "shareSummary": "Publishes this theme’s colours, fonts and spacing",
-    "discoverMovedTitle": "Community themes live in the Marketplace",
-    "discoverMovedBody": "Themes now sit in the same catalogue as widgets, screens, bots and agents — with version history, credit to their creator, and the option to be free or priced in USDC.",
-    "browseMarketplace": "Browse themes",
+    "browseMarketplace": "Browse themes in the Marketplace",
     "needsTier": "Renders fully on {tier}"
   }
 }

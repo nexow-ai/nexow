@@ -38,7 +38,7 @@ export const PHONE_CAPS: Record<AppearanceTier, PhoneCaps> = {
 
 /** Bumping this invalidates every acceptance: a changed terms text means every
  *  new phone re-asks. Existing phones keep the version they accepted. */
-export const PHONE_TERMS_VERSION = '2026-10'
+export const PHONE_TERMS_VERSION = '2026-11'
 
 export function phoneTier(feature: PhoneFeature): AppearanceTier {
   return PHONE_FEATURE_TIER[feature]

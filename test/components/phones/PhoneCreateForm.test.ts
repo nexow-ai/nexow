@@ -1,7 +1,8 @@
 // @vitest-environment nuxt
 //
-// The "Add a phone" form inside the empty hero: what each plan is shown, that the
-// terms gate the create, and what the server's refusals turn into.
+// The "Add a phone" form inside the empty hero: what each plan is shown, the
+// number-or-device choice, that the terms gate the create, and what the server's
+// refusals turn into.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
@@ -49,6 +50,7 @@ const COUNTRIES = {
   termsVersion: PHONE_TERMS_VERSION,
   minuteCents: 6,
   minuteCredits: 4000,
+  numbersAvailable: true,
   countries: [
     { cc: 'US', type: 'local', monthlyCents: 115, monthlyCredits: 76667, available: true },
     { cc: 'GB', type: 'mobile', monthlyCents: 150, monthlyCredits: 100000, available: false }
@@ -61,6 +63,14 @@ function button(w: VueWrapper, label: string) {
   const btn = w.findAll('button').find((b) => b.text().trim() === label)
   if (!btn) throw new Error(`no "${label}" button`)
   return btn
+}
+
+/** Past the first step with "Phone with a number" chosen, at the country list. */
+async function toCountryStep(w: VueWrapper) {
+  await vi.waitFor(() => expect(button(w, 'Continue').attributes('disabled')).toBeUndefined())
+  await w.find('[data-phone-kind="number"]').trigger('click')
+  await button(w, 'Continue').trigger('click')
+  await vi.waitFor(() => expect(w.findAll('option').length).toBeGreaterThanOrEqual(2))
 }
 
 describe('PhoneCreateForm', () => {
@@ -99,9 +109,22 @@ describe('PhoneCreateForm', () => {
     expect(wrapper.find('select').exists()).toBe(false)
   })
 
+  it('opens on the choice between a phone with a number and the Android device alone', async () => {
+    wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
+    await vi.waitFor(() => expect(button(wrapper!, 'Continue').attributes('disabled')).toBeUndefined())
+    const number = wrapper.find('[data-phone-kind="number"]')
+    const device = wrapper.find('[data-phone-kind="device"]')
+    expect(number.text()).toContain('Phone with a number')
+    expect(number.text()).toContain('From $1.15/month')
+    expect(number.attributes('aria-checked')).toBe('true')
+    expect(device.text()).toContain('Android device only')
+    expect(device.text()).toContain('no monthly rent')
+    expect(wrapper.find('select').exists()).toBe(false)
+  })
+
   it('lists the countries with their monthly price and disables the unavailable ones', async () => {
     wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
-    await vi.waitFor(() => expect(wrapper!.findAll('option').length).toBeGreaterThanOrEqual(2))
+    await toCountryStep(wrapper)
     const options = wrapper.findAll('option')
     const us = options.find((o) => o.text().includes('United States'))!
     const gb = options.find((o) => o.text().includes('United Kingdom'))!
@@ -115,7 +138,7 @@ describe('PhoneCreateForm', () => {
   it('gates Create on the terms checkbox and posts the country + terms version', async () => {
     phonesMock.create.mockResolvedValue({ id: 'p-1', country_code: 'US' })
     wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
-    await vi.waitFor(() => expect(wrapper!.findAll('option').length).toBeGreaterThanOrEqual(2))
+    await toCountryStep(wrapper)
     await button(wrapper, 'Continue').trigger('click')
     expect(wrapper.text()).toContain('Phone terms')
     const create = button(wrapper, 'Create phone')
@@ -124,9 +147,48 @@ describe('PhoneCreateForm', () => {
     expect(button(wrapper, 'Create phone').attributes('disabled')).toBeUndefined()
     await button(wrapper, 'Create phone').trigger('click')
     await vi.waitFor(() => expect(phonesMock.create).toHaveBeenCalled())
-    expect(phonesMock.create).toHaveBeenCalledWith({ countryCode: 'US', termsVersion: PHONE_TERMS_VERSION })
+    expect(phonesMock.create).toHaveBeenCalledWith({ withNumber: true, countryCode: 'US', termsVersion: PHONE_TERMS_VERSION })
     await vi.waitFor(() => expect(wrapper!.emitted('created')).toBeTruthy())
-    expect(wrapper.emitted('created')![0]![0]).toMatchObject({ id: 'p-1', countryCode: 'US', countryName: 'United States' })
+    expect(wrapper.emitted('created')![0]![0]).toMatchObject({ id: 'p-1', withNumber: true, countryCode: 'US', countryName: 'United States' })
+  })
+
+  it('launches the Android device alone: no country step, no number', async () => {
+    phonesMock.create.mockResolvedValue({ id: 'p-2', country_code: null })
+    wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
+    await vi.waitFor(() => expect(button(wrapper!, 'Continue').attributes('disabled')).toBeUndefined())
+    await wrapper.find('[data-phone-kind="device"]').trigger('click')
+    expect(wrapper.find('[data-phone-kind="device"]').attributes('aria-checked')).toBe('true')
+    await button(wrapper, 'Continue').trigger('click')
+    // Straight to the terms — the country list never shows.
+    expect(wrapper.text()).toContain('Phone terms')
+    expect(wrapper.find('select').exists()).toBe(false)
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await button(wrapper, 'Launch device').trigger('click')
+    await vi.waitFor(() => expect(phonesMock.create).toHaveBeenCalled())
+    expect(phonesMock.create).toHaveBeenCalledWith({ withNumber: false, termsVersion: PHONE_TERMS_VERSION })
+    await vi.waitFor(() => expect(wrapper!.emitted('created')).toBeTruthy())
+    expect(wrapper.emitted('created')![0]![0]).toEqual({ id: 'p-2', withNumber: false, countryCode: null, countryName: null })
+  })
+
+  it('Back from the device-only terms returns to the choice', async () => {
+    wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
+    await vi.waitFor(() => expect(button(wrapper!, 'Continue').attributes('disabled')).toBeUndefined())
+    await wrapper.find('[data-phone-kind="device"]').trigger('click')
+    await button(wrapper, 'Continue').trigger('click')
+    await button(wrapper, 'Back').trigger('click')
+    expect(wrapper.find('[data-phone-kind="device"]').exists()).toBe(true)
+  })
+
+  it('offers only the device when the deployment sells no numbers', async () => {
+    phonesMock.countries.mockReset().mockResolvedValue({ ...COUNTRIES, numbersAvailable: false, countries: [] })
+    wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
+    await vi.waitFor(() => expect(button(wrapper!, 'Continue').attributes('disabled')).toBeUndefined())
+    const number = wrapper.find('[data-phone-kind="number"]')
+    expect(number.attributes('disabled')).toBeDefined()
+    expect(number.text()).toContain("Numbers aren't available on this deployment yet")
+    expect(wrapper.find('[data-phone-kind="device"]').attributes('aria-checked')).toBe('true')
+    await button(wrapper, 'Continue').trigger('click')
+    expect(wrapper.text()).toContain('Phone terms')
   })
 
   it('turns the server\'s refusals into their own copy', async () => {
@@ -140,7 +202,7 @@ describe('PhoneCreateForm', () => {
     for (const [code, copy] of cases) {
       phonesMock.create.mockRejectedValueOnce(new PhoneApiError(402, code as never, code))
       wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
-      await vi.waitFor(() => expect(wrapper!.findAll('option').length).toBeGreaterThanOrEqual(2))
+      await toCountryStep(wrapper)
       await button(wrapper, 'Continue').trigger('click')
       await wrapper.find('input[type="checkbox"]').setValue(true)
       await button(wrapper, 'Create phone').trigger('click')

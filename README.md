@@ -406,7 +406,9 @@ Controls on every chat: connectors, widgets, web, trading, and reasoning
 (fast / balanced / deep). Compact older turns to free context. Attach images
 or widget data. CRT mode is optional chrome.
 
-History is a list of threads you can reopen. Skills live on their own tab.
+History is a list of threads you can reopen. Skills live on their own tab, and
+so does **Kwami** — a live 3D companion (from the `kwami` library) you shape, and
+that reacts to your voice.
 Copilot uses the same AI billing as widget codegen — platform credits or your
 own Anthropic key.
 
@@ -465,7 +467,8 @@ Appearance is a first-class object, not a pile of settings. A theme covers:
 
 Create, duplicate, export, apply, and publish. Installing a marketplace theme
 adds it to the library and **never auto-applies** — you choose when to paint
-the UI. Discover community themes from the Themes panel.
+the UI. Themes live in Settings → Themes; community themes are on the
+Marketplace's Themes shelf.
 
 ---
 
@@ -486,7 +489,7 @@ One share dialog, six kinds: **widget, screen, workspace, bot, agent, theme**.
   author before anything ships.
 - Browse by kind, category, connector, or search; sort by installs or recency;
   preview widgets live; install onto the canvas.
-- Your listings, purchases, and earnings live under Account → Store.
+- Your listings, purchases, and earnings live under Marketplace → Store.
 - Paid listings are not announced on the community feed (a feed card installs
   in one tap, which is the wrong door for something people pay for). Free
   listings can optionally post there.
@@ -517,8 +520,11 @@ A social layer beside the canvas — also available as a full-page feed.
 - **Reputation** — points and badges (Pioneer, Storyteller, Crowd pleaser, …)
   from posting, publishing, installing, and being part of the community.
   Levels from Bronze through Legend.
-- **DAO** — governance preview (propose / vote / treasury / creator rewards);
-  ballots are not live yet.
+- **DAO** — on-chain governance on Solana (SPL Governance). Your reputation level
+  is your vote (soulbound, can't be bought or moved); join with Phantom. Propose
+  roadmap items, USDC/credit grants, bounties and creator revenue share; voting is
+  free (Nexow pays the fee), proposals cost a refundable SOL deposit. Two
+  treasuries: on-chain USDC and a credits pool. A council can veto at launch.
 - Report posts, edit within an hour, copy links, native share.
 
 Public profiles are at `/{username}` (server-rendered). Shared dashboards are
@@ -561,8 +567,8 @@ the public copy until you publish again.
 
 ## Account, plans, and credits
 
-The Account panel is profile, inbox, contacts, reputation, plans, usage, store,
-and security notices.
+The Account panel is profile, reputation, inbox, contacts, usage, notices, and
+plans. Your marketplace ledger lives in Marketplace → Store; security in Settings.
 
 **Cloud sync** is the default. Changes on any device converge in realtime
 (widgets, layout, settings, connections). The header chip shows live /

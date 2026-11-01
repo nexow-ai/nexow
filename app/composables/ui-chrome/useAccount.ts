@@ -1,16 +1,18 @@
 /** Tabs of the account side panel (AccountPanel). Profile is first — the same
  *  public self-surface the world sees, plus editing and board creation for the
- *  owner. Inbox groups the owner-only surfaces Profile used to carry (answerable
+ *  owner. Reputation is your points, level and badge wall (its Badges / History
+ *  shelf lives in useReputationPanel, so any surface can point at one). Inbox
+ *  groups the owner-only surfaces Profile used to carry (answerable
  *  notifications, connection requests, saved links) as subtabs. Contacts is the
  *  private address book of friends grouped by friend tags. Notices is durable
  *  platform-notice history (useNoticeHistory over app/account/noticeDb). Plans
  *  hosts Plans / Packs / Billing as subtabs.
  *
- *  Reputation and Store used to be tabs here. Both are top-level panels now
- *  (useReputationPanel / useStorePanel) — they are destinations you keep open
- *  beside the canvas, and jumping to either one should not evict the account tab
- *  you were on. Their old deep links are rerouted in useDeepLinks. */
-export type AccountPanelTab = 'profile' | 'inbox' | 'contacts' | 'usage' | 'notices' | 'plans'
+ *  Reputation was a top-level panel for a while (2026-08-30 → 2026-11-01); it
+ *  folded back in here to thin the header strip. Store, which left with it, now
+ *  lives inside the Marketplace panel — its old deep links are rerouted in
+ *  useDeepLinks. */
+export type AccountPanelTab = 'profile' | 'reputation' | 'inbox' | 'contacts' | 'usage' | 'notices' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
  *  'feed' is the legacy name of Posts — kept so older callers still land right. */
@@ -22,13 +24,13 @@ export type InboxSection = 'inbox' | 'requests' | 'saved'
 /** Subtabs of Account → Plans (subscription plans, credit packs, invoice history). */
 export type PlansSection = 'plans' | 'packs' | 'billing'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'contacts', 'usage', 'notices', 'plans']
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'reputation', 'inbox', 'contacts', 'usage', 'notices', 'plans']
 
 /** Legacy `tokenPacks` (`/?account=tokenPacks`) resolves to Plans (Packs subtab via
  *  openPlansSection — callers that only need the tab use this).
  *
- *  `reputation` / `store` / `mine` deliberately resolve to NOTHING here: they name
- *  panels of their own now, and useDeepLinks routes them there before asking. */
+ *  `store` / `mine` deliberately resolve to NOTHING here: they name the Store view
+ *  of the Marketplace panel now, and useDeepLinks routes them there before asking. */
 export function resolveAccountTab(value: string): AccountPanelTab | null {
   if (value === 'tokenPacks') return 'plans'
   return isAccountTab(value) ? value : null

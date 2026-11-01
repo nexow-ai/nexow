@@ -1,21 +1,22 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Widgets / Copilot / Account / Reputation / Community / Marketplace / Store /
-// Connectors / Themes / Settings). Each button can be hidden/shown from the panel
+// (Widgets / Copilot / Account / Community / Marketplace / Connectors / Monitor /
+// Settings). Each button can be hidden/shown from the panel
 // strip's right-click menu; open/close state lives in the individual panel
 // composables, while this owns only the button catalogue, per-button visibility
 // and the user's own left-to-right order (dragged in the strip, reset from the
 // same right-click menu).
 //
-// Bots and Agents stay in PANEL_ACTIONS — the stack, deep links, dock and
-// shortcuts still address them — but `headerButton: false` keeps them off this
-// strip and out of its show/hide menu.
+// Some surfaces that were panels of their own now live INSIDE another panel and
+// are not in this catalogue at all (2026-11-01, to thin the strip): Kwami is a
+// Copilot tab, Reputation an Account tab, Themes a Settings tab and Store a
+// Marketplace view. Their composables (useKwamiPanel / useReputationPanel /
+// useThemesPanel / useStorePanel) open the host panel on the right tab.
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
 
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
-import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 
 export interface PanelActionDef {
   id: string
@@ -38,33 +39,23 @@ export interface PanelActionDef {
 // for entries with a header toggle, the strip and the show/hide menu.
 export const PANEL_ACTIONS: PanelActionDef[] = [
   { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
-  // Copilot: the AI chat assistant (currently a "Coming soon" mock).
+  // Copilot: the AI assistant — chat, history, skills, and the Kwami companion tab.
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
-  // Kwami: the 3D companion from the npm `kwami` library — a live blob you shape
-  // from the panel. Sits with the other AI surfaces rather than with the system
-  // ones; it is a presence, not a readout.
-  { id: 'kwami', labelKey: 'kwami', icon: KWAMI_ICON },
+  // Account: you — profile, reputation, inbox, contacts, usage, notices, plans.
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user', pinEnd: true },
-  // Reputation: your points, level and badge wall. Sits next to Account — it is
-  // still about you, it just outgrew being a tab of the account sheet.
-  { id: 'reputation', labelKey: 'reputation', icon: 'i-lucide-award' },
   { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON },
   // Marketplace: the browsable catalogue of community-published widgets (used to
-  // be a tab of the widgets panel). Sits next to Community — one panel for the
-  // social feed, one for the things people share.
+  // be a tab of the widgets panel), plus Store — YOUR side of it: listings,
+  // purchases, royalties. Sits next to Community — one panel for the social feed,
+  // one for the things people share.
   { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store' },
-  // Store: YOUR side of the marketplace — listings, purchases, royalties. Next
-  // to the catalogue so the two can be open side by side, and deliberately not
-  // the same icon: a shopfront you browse vs. the bag you carry out of it.
-  { id: 'store', labelKey: 'store', icon: 'i-lucide-shopping-bag' },
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
-  // Themes: user-created appearance themes (colors, fonts, radius, density, etc.)
-  // that can be published to and installed from the community marketplace.
-  { id: 'themes', labelKey: 'themes', icon: 'i-lucide-swatch-book' },
   // Monitor: real-time consumption of the app and the dashboard (main-thread
   // load, memory, network, per-widget breakdown). Next to Settings — it is a
   // system surface, not a content one.
   { id: 'monitor', labelKey: 'monitor', icon: 'i-lucide-activity' },
+  // Settings: general, themes (the library + appearance editor), security,
+  // devices and shortcuts.
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
 ]
 

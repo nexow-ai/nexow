@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The General tab body: app language (i18n), color mode + canvas/panel behavior
-// (the theme LOOK itself lives in the Themes panel). The AI provider mode, model and
+// (the theme LOOK itself lives in the Themes tab next door). The AI provider mode, model and
 // the user's own Anthropic key moved to Connections → AI → Claude
 // (ConnectionsClaudeKeySettings); this tab only points there.
 
@@ -20,7 +20,7 @@ const { panelSwitcher, panelOverlay, panelResizable, panelSameSize, switcherActi
 const { resizeNeighbors } = useWidgetBehavior()
 const { urlSync } = useUrlBehavior()
 const { sharePerformance } = useSharePerformance()
-const { themesOpen } = useThemesPanel()
+const { openThemes } = useThemesPanel()
 const { restart: replayOnboarding } = useOnboarding()
 const { settingsOpen } = useSettings()
 const { tipsEnabled } = useTips()
@@ -147,7 +147,7 @@ const selectedLocale = computed({
       </div>
     </section>
 
-    <!-- Color mode; the full look (colors, fonts, radius, …) is themed in the Themes panel -->
+    <!-- Color mode; the full look (colors, fonts, radius, …) is themed in the Themes tab -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.mode') }}</div>
       <div class="px-1">
@@ -165,7 +165,7 @@ const selectedLocale = computed({
             color="neutral"
             variant="subtle"
             class="shrink-0"
-            @click="themesOpen = true"
+            @click="openThemes()"
           />
         </div>
       </div>

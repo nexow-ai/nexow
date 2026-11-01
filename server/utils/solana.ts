@@ -30,24 +30,45 @@ export interface SolanaSettings {
 const MAINNET_RPC = 'https://api.mainnet-beta.solana.com'
 const DEVNET_RPC = 'https://api.devnet.solana.com'
 
+/** Solana's own public endpoints (api.mainnet-beta / api.devnet / api.testnet). */
+export function isPublicSolanaRpc(rpcUrl: string): boolean {
+  try {
+    return /^api\.[a-z-]+\.solana\.com$/i.test(new URL(rpcUrl).host)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Cluster + endpoint + mint for this deployment. Defaults to mainnet with Circle's
  * USDC; a staging environment sets NEXOW_SOLANA_CLUSTER=devnet to move play money.
  * NEXOW_SOLANA_RPC_URL points at whichever paid RPC provider the deployment uses —
  * the public endpoints below are a last resort and are aggressively rate-limited.
+ *
+ * ON CLOUDFLARE WORKERS THE PUBLIC ENDPOINTS DO NOT WORK AT ALL: Cloudflare adds a
+ * `CF-Worker` header to every outbound fetch, and api.{mainnet-beta,devnet}.solana.com
+ * answer any request carrying it with 403 "Your IP or provider is blocked from this
+ * endpoint" (verified 2026-11-01 under workerd). A deployed Worker needs
+ * NEXOW_SOLANA_RPC_URL; bun scripts and `nuxt dev` (Node) can use the public ones.
  */
 export function solanaSettings(event: H3Event): SolanaSettings {
+  return solanaSettingsFrom(name => readEventEnv(event, name))
+}
+
+/** The same settings from any env reader — for scheduled tasks, which have no request
+ *  event (the DAO sync reads the Workers bag from globalThis.__env__). */
+export function solanaSettingsFrom(read: (name: string) => string | undefined): SolanaSettings {
   const cluster: SolanaCluster =
-    (readEventEnv(event, 'NEXOW_SOLANA_CLUSTER') || '').trim().toLowerCase() === 'devnet'
+    (read('NEXOW_SOLANA_CLUSTER') || '').trim().toLowerCase() === 'devnet'
       ? 'devnet'
       : 'mainnet-beta'
   return {
     cluster,
     rpcUrl:
-      readEventEnv(event, 'NEXOW_SOLANA_RPC_URL')
+      read('NEXOW_SOLANA_RPC_URL')
       || (cluster === 'devnet' ? DEVNET_RPC : MAINNET_RPC),
     usdcMint:
-      readEventEnv(event, 'NEXOW_USDC_MINT')
+      read('NEXOW_USDC_MINT')
       || (cluster === 'devnet' ? USDC_MINT_DEVNET : USDC_MINT_MAINNET)
   }
 }
@@ -65,7 +86,13 @@ export async function solanaRpc<T = unknown>(
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
   })
   if (!response.ok) {
-    throw createError({ statusCode: 502, statusMessage: `Solana RPC ${response.status}` })
+    const blocked = response.status === 403 && /blocked/i.test(await response.text().catch(() => ''))
+    throw createError({
+      statusCode: 502,
+      statusMessage: blocked
+        ? 'Solana RPC 403: the endpoint blocks this server (public Solana RPCs refuse Cloudflare Workers); set NEXOW_SOLANA_RPC_URL'
+        : `Solana RPC ${response.status}`
+    })
   }
   return (await response.json()) as { result?: T; error?: { code: number; message: string } }
 }

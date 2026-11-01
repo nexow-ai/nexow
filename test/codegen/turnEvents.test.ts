@@ -302,3 +302,71 @@ describe('capTurnEvents', () => {
     expect(capTurnEvents(events)).toHaveLength(TURN_EVENT_CAPS.eventsPerMessage)
   })
 })
+
+describe('createTurnRecorder — subagent lanes and slices', () => {
+  it("keeps a subagent's prose and reasoning in its OWN lane, never the builder's", () => {
+    const r = createTurnRecorder()
+    r.text('Splitting the work.')
+    r.agent({ id: 'tuA', state: 'working', role: 'build', title: 'chart', files: ['lib/chart.js'] })
+    r.agentLog({ id: 'tuA', kind: 'thinking', d: 'Plan the axes.' })
+    r.agentLog({ id: 'tuA', kind: 'text', d: 'FILES: lib/chart.js' })
+    r.agentLog({ id: 'tuA', kind: 'phase', phase: 'writing' })
+    // The builder's own prose block is still open: a lane's rows never split it.
+    r.text(' Two agents are on it.')
+    const ev = r.events()
+    expect(ev[0]).toMatchObject({ type: 'text', text: 'Splitting the work. Two agents are on it.' })
+    expect(ev.find((e) => e.type === 'thinking')).toMatchObject({ agent: 'tuA', text: 'Plan the axes.' })
+    expect(ev.find((e) => e.type === 'text' && e.agent)).toMatchObject({ agent: 'tuA', text: 'FILES: lib/chart.js' })
+    expect(ev.find((e) => e.type === 'agent')).toMatchObject({ role: 'build', files: ['lib/chart.js'], phase: 'writing' })
+    // What the reply stores is the BUILDER's last prose, not an agent's report.
+    expect(r.lastText()).toBe('Splitting the work. Two agents are on it.')
+    // Finishing the lane closes its blocks and drops the live phase.
+    r.agent({ id: 'tuA', state: 'done', rounds: 3 })
+    const lane = r.events().find((e) => e.type === 'agent')!
+    expect(lane).toMatchObject({ status: 'done', rounds: 3 })
+    expect(lane).not.toHaveProperty('phase')
+    const laneBlocks = r.events().filter((e) => (e.type === 'text' || e.type === 'thinking') && e.agent === 'tuA')
+    expect(laneBlocks.every((e) => (e as { done?: boolean }).done)).toBe(true)
+  })
+
+  it("opens a lane's write row on 'write' and lets that lane's tool start adopt it", () => {
+    const r = createTurnRecorder()
+    r.agent({ id: 'tuA', state: 'working', role: 'build' })
+    r.agentLog({ id: 'tuA', kind: 'write', path: 'lib/a.js' })
+    r.toolStart({ id: 'w1', name: 'write_file', input: { path: 'lib/a.js', content: 'x' }, agent: 'tuA' })
+    r.toolEnd({ id: 'w1', name: 'write_file', input: { path: 'lib/a.js' }, ok: true, result: 'Wrote lib/a.js (1 lines, 1 chars).', agent: 'tuA' })
+    const writes = r.events().filter((e) => e.type === 'tool')
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({ name: 'write_file', agent: 'tuA', status: 'done' })
+  })
+
+  it('marks the run_agent call with the lane it spawned', () => {
+    const r = createTurnRecorder()
+    r.toolStart({ id: 'tuA', name: 'run_agent', input: { role: 'build', task: 't' } })
+    expect(r.events()[0]).toMatchObject({ type: 'tool', name: 'run_agent', spawns: 'tuA' })
+  })
+
+  it('resumes from a seeded timeline: rows kept and settled, lanes found by id, slice marked', () => {
+    const seed: WidgetTurnEvent[] = [
+      { id: 'x1', type: 'text', text: 'part one', done: false },
+      { id: 'agent:tuA', type: 'agent', role: 'build', status: 'working', phase: 'writing' },
+      { id: 'x2', type: 'tool', name: 'write_file', status: 'running', agent: 'tuA' }
+    ]
+    const r = createTurnRecorder({ seed })
+    r.slice(2, 'time')
+    r.agent({ id: 'tuA', state: 'done', summary: 'FILES: a.js' })
+    const ev = r.events()
+    expect(ev[0]).toMatchObject({ type: 'text', done: true })
+    expect(ev.filter((e) => e.type === 'agent')).toHaveLength(1) // the seeded lane, not a second one
+    expect(ev.find((e) => e.id === 'x2')).toMatchObject({ status: 'error' })
+    expect(ev.find((e) => e.type === 'slice')).toMatchObject({ n: 2, reason: 'time' })
+    // The seed itself is never mutated (it is the checkpoint's copy).
+    expect(seed[0]).toMatchObject({ done: false })
+  })
+
+  it('trims a long agent narration when the message is over its size cap — last', () => {
+    const big = 'y'.repeat(TURN_EVENT_CAPS.agentTextBlock + 500)
+    const out = capTurnEvents([{ id: 'a', type: 'text', text: big, agent: 'tuA' }])
+    expect((out[0] as { text: string }).text.length).toBeLessThanOrEqual(TURN_EVENT_CAPS.agentTextBlock + 1)
+  })
+})

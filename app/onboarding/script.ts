@@ -11,6 +11,8 @@
 // Copy lives in i18n (`account.onboarding.*`); identity, anchors and the panels a
 // stop drives live here so the script stays one readable thing.
 
+import type { SettingsTab } from '~/composables/settings/useSettings'
+
 /** What the setup collected. Persisted so a replayed tour can greet by name.
  *  The setup asks only what changes the experience — name, colour, language, and
  *  which example categories to install; `countryCode`, `spoken` and `picks` are no
@@ -127,6 +129,9 @@ export interface TourStop {
   /** Panel to open on arrival and close on departure. Omitted for chrome that is
    *  always on screen (canvas, workspace rail). */
   panel?: PanelKey
+  /** Tab to show inside `panel` — Settings only (Themes is a Settings tab). The
+   *  stage puts the user's own tab back when the tour ends. */
+  tab?: SettingsTab
   icon: string
   /** Preferred side for the robot's speech bubble relative to the spotlight.
    *  'auto' takes whichever side has the most room — for chrome the user can
@@ -140,12 +145,14 @@ export interface TourStop {
 }
 
 /** Panels the tour can drive — mirrors the boolean composables in ui-chrome.
- *  Not every one gets a stop: Reputation, Store and Kwami are here so the stage can
- *  CLOSE them, which is what keeps a stray open panel out of the walkthrough. */
+ *  Not every one gets a stop: Account and Monitor are here so the stage can CLOSE
+ *  them, which is what keeps a stray open panel out of the walkthrough. (Kwami,
+ *  Reputation, Store and Themes are tabs of Copilot / Account / Marketplace /
+ *  Settings now, so closing their host covers them.) */
 export type PanelKey =
-  | 'library' | 'connectors' | 'copilot' | 'kwami'
-  | 'marketplace' | 'store' | 'community' | 'themes' | 'settings'
-  | 'account' | 'reputation' | 'monitor'
+  | 'library' | 'connectors' | 'copilot'
+  | 'marketplace' | 'community' | 'settings'
+  | 'account' | 'monitor'
 
 /** Selector for a header panel toggle (HeaderPanels.vue stamps these). */
 export function panelAnchor(id: PanelKey): string {
@@ -209,9 +216,12 @@ export const TOUR_STOPS: readonly TourStop[] = [
     side: 'left'
   },
   {
+    // Themes is a tab of Settings, so the spotlight lands on the Settings toggle
+    // and the stage opens Settings on that tab.
     id: 'themes',
-    anchor: panelAnchor('themes'),
-    panel: 'themes',
+    anchor: panelAnchor('settings'),
+    panel: 'settings',
+    tab: 'themes',
     icon: 'i-lucide-swatch-book',
     side: 'left'
   }

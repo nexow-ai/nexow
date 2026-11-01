@@ -2,6 +2,10 @@
   "marketplace": {
     "title": "Mercado",
     "close": "Cerrar mercado",
+    "views": {
+      "browse": "Explorar",
+      "store": "Tienda"
+    },
     "searchPlaceholder": "Busca en el marketplace, etiquetas, creadores…",
     "sortLabel": "Ordenar por",
     "connectorLabel": "Conector",
@@ -46,7 +50,7 @@
       },
       "theme": {
         "title": "Aún no hay temas publicados",
-        "body": "Un tema viaja como un aspecto — colores, tipografías, radio, densidad — y nunca se aplica solo a quien lo instala. Publica uno desde el panel de Temas.",
+        "body": "Un tema viaja como un aspecto — colores, tipografías, radio, densidad — y nunca se aplica solo a quien lo instala. Publica uno desde Ajustes → Temas.",
         "cta": "Publicar un tema"
       },
       "listings": {
@@ -247,7 +251,7 @@
     "agentAdded": "Agente heredado convertido — ahora es un widget",
     "agentAddFailed": "No se pudo guardar ese agente — inicia sesión e inténtalo de nuevo",
     "themeContents": "Tema de apariencia",
-    "themeAdded": "Tema guardado en tu biblioteca — aplícalo desde el panel de Temas",
+    "themeAdded": "Tema guardado en tu biblioteca — aplícalo desde Ajustes → Temas",
     "themeAddFailed": "No se pudo guardar ese tema — puede que hayas llegado al límite",
     "purchaseGate": {
       "title": "Esta publicación no es gratis",
@@ -352,7 +356,10 @@
         "title": "Cómo se reparte este pago",
         "seller": "{name} — vendedor",
         "royalty": "{name} — {percent}% de regalía",
-        "oneTransaction": "Todo se mueve en una sola transacción. Pagas el precio indicado; no se añade nada encima."
+        "oneTransaction": "Todo se mueve en una sola transacción. Pagas el precio indicado; no se añade nada encima.",
+        "oneTransactionDao": "Todo se mueve en una sola transacción. El vendedor recibe el precio completo; la comisión del DAO se suma aparte y va a la tesorería de la comunidad.",
+        "dao": "Tesorería del DAO de Nexow — comisión del {percent}% votada por la comunidad",
+        "total": "Pagas"
       }
     },
     "item": {
@@ -463,8 +470,6 @@
       "comments": "{n} comentario | {n} comentarios"
     },
     "store": {
-      "close": "Cerrar tienda",
-      "browse": "Ver el marketplace",
       "refresh": "Actualizar",
       "listings": "Publicaciones",
       "purchases": "Compras",

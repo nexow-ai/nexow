@@ -1,4 +1,4 @@
-// The Reputation panel's unlock log. The badge wall says WHAT you own; this says
+// Account → Reputation's unlock log. The badge wall says WHAT you own; this says
 // WHEN you got it, and it is built from notice history rows rather than from the
 // summary — which is the whole reason it can be empty while the wall is full. The
 // promises worth holding it to: read the durable log back and group it by calendar

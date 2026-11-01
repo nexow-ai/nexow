@@ -33,16 +33,14 @@ it into the same result, and the writer rewrites it into the bare key.
 
 | Key | Opens | Value |
 | --- | --- | --- |
-| `account` | Account panel | `reputation` · `usage` · `notices` · `plans` (legacy `tokenPacks` opens Plans → Packs) |
-| `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people` |
-| `marketplace` | Marketplace panel | an asset kind, or `mine` |
-| `copilot` | Copilot panel | `chat` · `history` · `prompts` |
+| `account` | Account panel | `profile` · `reputation` · `inbox` · `contacts` · `usage` · `notices` · `plans` (legacy `tokenPacks` opens Plans → Packs; legacy `store` / `mine` open Marketplace → Store) |
+| `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people`. Sub-keys: `&room=<id>` with `chat`; `&proposal=<id>` with `dao` opens that proposal (the link committed into every on-chain proposal's `descriptionLink`, so it must keep working) |
+| `marketplace` | Marketplace panel | an asset kind (the Browse view), or `store` for the Store view — on another Store shelf the shelf names itself: `purchases` · `royalties` (legacy `mine` opens the Store) |
+| `copilot` | Copilot panel | `chat` · `history` · `skills` · `kwami` |
 | `library` | Widgets panel | `on-canvas` · `library` · `groups` · `screens` · `workspaces` · `links` |
-| `bots` | Bots panel | a bot id, or `mission` for Mission Control |
-| `agents` | Agents panel | an agent id |
-| `themes` | Themes panel | a theme id (**selects** it — never applies it) |
 | `connectors` | Connections panel | a **venue id** (`binance`) or a tab (`wallets`) |
-| `settings` | Settings panel | `general` · `shortcuts` · `security` · `devices` |
+| `monitor` | Monitor panel | bare for the Overview, `backends` for the fleet view |
+| `settings` | Settings panel | `general` · `themes` · `security` · `device` · `devices` · `shortcuts` |
 | `notifications` / `messages` | the dock's popups | — |
 | `x` | the active screen | 1-based position in the tab strip |
 | `y` | the workspace holding it | 1-based position in the rail |
@@ -53,10 +51,26 @@ it into the same result, and the writer rewrites it into the bare key.
 `connectors` kept its old id through the connectors→connections rename precisely so
 links like `?connectors=binance` never broke.
 
-`?themes=<id>` **selects** a theme (opens it in the editor — the Themes panel *is*
-the editor). It deliberately does not apply it: repainting someone's whole UI
-because they followed a link is the same hostile move the marketplace installer
-refuses to make.
+### Keys that were panels
+
+Some surfaces were panels of their own and have since moved — four now live inside
+another panel (2026-11-01), and Bots / Agents became widgets. Their old keys are
+still **read** — links live in year-old chat threads — and rewritten into
+the host's key on the first write, like the legacy `?panel=` pair
+(`LEGACY_NESTED_PANELS` / `LEGACY_AUTOMATION_KEYS` in `app/deeplink/params.ts`):
+
+| Old key | Lands on | Rewritten as |
+| --- | --- | --- |
+| `kwami` | Copilot → Kwami | `?copilot=kwami` |
+| `reputation` | Account → Reputation | `?account=reputation` |
+| `store` | Marketplace → Store, on the named shelf if there is one | `?marketplace=store` / `?marketplace=purchases` |
+| `themes` | Settings → Themes | `?settings=themes` |
+| `bots` / `agents` | the widget the bot or agent became (`?widget=<id>`); `?bots=mission` opens `?monitor=backends`; a bare key opens Account → Notices | — |
+
+An old `?themes=<id>` used to **select** that theme in the editor; it now just
+opens the Themes tab. It never applied the theme, and still doesn't: repainting
+someone's whole UI because they followed a link is the same hostile move the
+marketplace installer refuses to make.
 
 ### The canvas is a coordinate
 

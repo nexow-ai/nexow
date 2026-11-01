@@ -13,19 +13,14 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
-import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
 // Pulses the Library toggle when a widget's thumbnail lands in it (ghost fly / a
 // re-generated preview while the panel is closed).
 const { landing: libraryLanding } = useWidgetFly()
-const { themesOpen } = useThemesPanel()
 const { copilotOpen } = useCopilotPanel()
-const { kwamiOpen } = useKwamiPanel()
 const { accountOpen } = useAccount()
-const { reputationOpen } = useReputationPanel()
-const { storeOpen } = useStorePanel()
 const { communityOpen } = useCommunity()
 const { marketplaceOpen } = useMarketplacePanel()
 const { monitorOpen } = useMonitorPanel()
@@ -82,15 +77,6 @@ function panelButton(id: string): PanelDesc | null {
         isOpen: () => libraryOpen.value,
         toggle: () => { libraryOpen.value = !libraryOpen.value }
       }
-    case 'themes':
-      return {
-        id,
-        icon: 'i-lucide-swatch-book',
-        label: t('header.themes'),
-        kbds: kbdsFor('toggle-themes'),
-        isOpen: () => themesOpen.value,
-        toggle: () => { themesOpen.value = !themesOpen.value }
-      }
     case 'copilot':
       return {
         id,
@@ -111,15 +97,6 @@ function panelButton(id: string): PanelDesc | null {
         avatar: accountAvatar.value,
         avatarAlt: accountAvatarAlt.value
       }
-    case 'reputation':
-      return {
-        id,
-        icon: 'i-lucide-award',
-        label: t('header.reputation'),
-        kbds: kbdsFor('toggle-reputation'),
-        isOpen: () => reputationOpen.value,
-        toggle: () => { reputationOpen.value = !reputationOpen.value }
-      }
     case 'community':
       return {
         id,
@@ -137,24 +114,6 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-marketplace'),
         isOpen: () => marketplaceOpen.value,
         toggle: () => { marketplaceOpen.value = !marketplaceOpen.value }
-      }
-    case 'store':
-      return {
-        id,
-        icon: 'i-lucide-shopping-bag',
-        label: t('header.store'),
-        kbds: kbdsFor('toggle-store'),
-        isOpen: () => storeOpen.value,
-        toggle: () => { storeOpen.value = !storeOpen.value }
-      }
-    case 'kwami':
-      return {
-        id,
-        icon: KWAMI_ICON,
-        label: t('header.kwami'),
-        kbds: kbdsFor('toggle-kwami'),
-        isOpen: () => kwamiOpen.value,
-        toggle: () => { kwamiOpen.value = !kwamiOpen.value }
       }
     case 'monitor':
       return {

@@ -27,7 +27,7 @@ import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 import { drainActivity } from '~/codegen/activity'
 import { MAX_FILE_CHARS } from '~/widgets/files'
-import { WIDGET_BUILD_TIMEOUT_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
+import { WIDGET_BUILD_ATTACHED_MAX_MS, WIDGET_BUILD_STALL_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
 // `useRuntimeConfig` is auto-imported from `#app/nuxt`; replace it with a stub
@@ -58,17 +58,39 @@ vi.mock('~~/server/utils/billing/credits', () => ({
 // Durable-build bookkeeping — stubbed so the disconnect-handling tests below exercise
 // ONLY the route's own dispatch logic (which branch runs, with what arguments), not
 // widgetBuildJobs.ts's internals (covered by test/server/widgetBuildJobs.test.ts).
+const checkpointWriter = vi.hoisted(() => ({
+  saved: [] as Record<string, unknown>[],
+  save: vi.fn((cp: Record<string, unknown>) => { checkpointWriter.saved.push(cp) }),
+  flush: vi.fn(async () => {}),
+  latest: vi.fn(() => null)
+}))
+const sliceState = vi.hoisted(() => ({ yieldAfter: Infinity, asked: 0 }))
 const jobFns = vi.hoisted(() => ({
   createBuildJob: vi.fn(async () => 'job-1'),
+  createCheckpointWriter: vi.fn(() => checkpointWriter),
+  // The slice's clock + purse: `shouldYield` answers true once it was asked `yieldAfter` times.
+  createSliceBudget: vi.fn(() => ({
+    note: vi.fn(),
+    shouldYield: () => ++sliceState.asked > sliceState.yieldAfter,
+    outputLeft: () => Number.POSITIVE_INFINITY,
+    credits: 0
+  })),
   finishGenerationResult: vi.fn(async () => ({ versionId: 'v1' })),
   jobWasCancelled: vi.fn(async () => false),
+  makeBuildCheckpoint: vi.fn((a: Record<string, unknown>) => ({ v: 1, at: 0, ...a })),
   markJobError: vi.fn(async () => {}),
   pushProgress: vi.fn(async () => {}),
+  requeueContinuation: vi.fn(async () => true),
   requeueJob: vi.fn(async () => {}),
-  requeueTimeoutOnce: vi.fn(async () => {}),
-  retryLighterOrFail: vi.fn(async () => {})
+  resumeNoteFor: vi.fn((kind: string) => `[note:${kind}]`),
+  startLeaseHeartbeat: vi.fn(() => () => {})
 }))
-vi.mock('~~/server/utils/widgetBuildJobs', () => jobFns)
+// Partial: the side-effecting job functions are fakes; the pure helpers (the stall watch)
+// stay real, so a test that moves fake time exercises the actual watchdog.
+vi.mock('~~/server/utils/widgetBuildJobs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/widgetBuildJobs')>()),
+  ...jobFns
+}))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
 
 // The run_js round trip parks on the job row and polls it (covered by
@@ -182,14 +204,20 @@ beforeEach(() => {
   setHeaderMock.mockClear()
   delete process.env.ANTHROPIC_API_KEY
   delete process.env.NEXOW_DETACH_WIDGET_BUILD
+  delete process.env.NEXOW_WIDGET_BUILD_STALL_MS
   jobFns.createBuildJob.mockClear().mockResolvedValue('job-1')
   jobFns.finishGenerationResult.mockClear().mockResolvedValue({ versionId: 'v1' })
   jobFns.jobWasCancelled.mockClear().mockResolvedValue(false)
   jobFns.markJobError.mockClear().mockResolvedValue(undefined)
   jobFns.pushProgress.mockClear().mockResolvedValue(undefined)
   jobFns.requeueJob.mockClear().mockResolvedValue(undefined)
-  jobFns.requeueTimeoutOnce.mockClear().mockResolvedValue(undefined)
-  jobFns.retryLighterOrFail.mockClear().mockResolvedValue(undefined)
+  jobFns.requeueContinuation.mockClear().mockResolvedValue(true)
+  jobFns.startLeaseHeartbeat.mockClear()
+  checkpointWriter.saved = []
+  checkpointWriter.save.mockClear()
+  checkpointWriter.latest.mockClear().mockReturnValue(null)
+  sliceState.yieldAfter = Infinity
+  sliceState.asked = 0
 })
 
 afterEach(() => {
@@ -684,40 +712,101 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     vi.useRealTimers()
   })
 
-  // The route's own clock ran out on an APP turn (it sent `turn`). The job gets one
-  // lighter run, and the stream must not say "failed" over a build still under way:
-  // ending with no outcome is what makes the app follow the job.
-  async function timeOut(body: Record<string, unknown>, lighterQueued = false) {
+  // The slice's own BACKSTOP fired mid-round. That is not a failed build any more — the old
+  // answer was "did not finish inside the time limit — try asking for a smaller change". The
+  // turn hands over to its next slice from the last checkpoint and the stream says so.
+  async function timeOut(body: Record<string, unknown>) {
     vi.useFakeTimers()
     bodyToReturn = body
     let fail!: (e: unknown) => void
     streamState.finalMessage = vi.fn(() => new Promise((_, reject) => { fail = reject }))
-    jobFns.retryLighterOrFail.mockResolvedValue(lighterQueued as never)
     const result = await handler(fakeEvent()) as ReadableStream
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(WIDGET_BUILD_TIMEOUT_MS + 1)
+    // Nothing streams after the open: the STALL watchdog cuts the round (a long round that
+    // keeps streaming would not be cut at all).
+    vi.advanceTimersByTime(WIDGET_BUILD_STALL_MS + 30_000)
     fail(new Error('aborted'))
     vi.useRealTimers()
     return records(await drain(result))
   }
   const appBody = () => ({ ...chatBodyWithWidget(), turn: { text: 'a BTC chart' } })
 
-  it('a timed-out app turn handed a lighter run ends with no outcome, so the app follows it', async () => {
-    const events = await timeOut(appBody(), true)
-    expect(jobFns.retryLighterOrFail).toHaveBeenCalledWith(expect.anything(), 'job-1')
-    expect(events.some((e) => e.t === 'error' || e.t === 'done')).toBe(false)
-  })
-
-  it('a timed-out app turn with no retry left says so on the wire', async () => {
-    const events = await timeOut(appBody(), false)
-    expect(events.some((e) => e.t === 'error')).toBe(true)
-  })
-
-  it('a timed-out web turn keeps its old handling', async () => {
+  it('a slice cut off by its backstop hands over with a `continue` record — never a time-limit failure', async () => {
     const events = await timeOut(chatBodyWithWidget())
-    expect(jobFns.retryLighterOrFail).not.toHaveBeenCalled()
-    expect(jobFns.requeueTimeoutOnce).toHaveBeenCalledWith(expect.anything(), 'job-1')
-    expect(events.some((e) => e.t === 'error')).toBe(true)
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.markJobError).not.toHaveBeenCalled()
+    expect(events).toContainEqual(expect.objectContaining({ t: 'continue', jobId: 'job-1' }))
+    // No outcome on the wire: the client follows the job instead of committing partial work.
+    expect(events.some((e) => e.t === 'error' || e.t === 'done')).toBe(false)
+    // …and the resumed step is told it was cut off.
+    const cp = checkpointWriter.saved.at(-1) as { loop: { note?: string }; idle: number }
+    expect(cp.loop.note).toBe('[note:cut]')
+    expect(cp.idle).toBe(1) // no round completed in this slice
+  })
+
+  // Measured live: a builder writing eight detailed agent specs spent ~10 minutes in ONE
+  // round. An attached slice has no platform wall clock, so a round that keeps streaming is
+  // never cut — the old fixed 12-minute backstop would have thrown it away.
+  it('lets an attached round that keeps streaming run past the old 12-minute backstop', async () => {
+    vi.useFakeTimers()
+    bodyToReturn = chatBodyWithWidget()
+    let emit!: (d: string) => void
+    let finish!: (m: unknown) => void
+    streamFn.mockImplementationOnce((args: unknown) => {
+      streamState.streamArgs = args
+      return {
+        on(event: string, cb: (delta: string) => void) { if (event === 'text') emit = cb; return this },
+        finalMessage: () => new Promise((resolve) => { finish = resolve })
+      }
+    })
+    const result = await handler(fakeEvent()) as ReadableStream
+    await awaitStreamOpen(result)
+    for (let minute = 0; minute < 20; minute++) {
+      vi.advanceTimersByTime(60_000)
+      emit('more of a very long answer… ')
+    }
+    finish({ id: 'm1', content: [{ type: 'text', text: 'Done.' }] })
+    vi.useRealTimers()
+    const events = records(await drain(result))
+    expect(jobFns.requeueContinuation).not.toHaveBeenCalled()
+    expect(events.some((e) => e.t === 'continue' || e.t === 'error')).toBe(false)
+    expect(events).toContainEqual(expect.objectContaining({ t: 'done' }))
+  })
+
+  it('an app turn is handed over the same way', async () => {
+    const events = await timeOut(appBody())
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(events).toContainEqual(expect.objectContaining({ t: 'continue' }))
+  })
+
+  it('a slice that did its share yields at a ROUND BOUNDARY with the loop checkpoint', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    // Round 1 asks for a tool; the slice is told to yield before round 2.
+    sliceState.yieldAfter = 0
+    streamState.finalMessage = vi.fn(async () => ({ id: 'm0', content: [{ type: 'tool_use', id: 't1', name: 'list_files', input: {} }] }))
+    const events = records(await drain(await handler(fakeEvent()) as ReadableStream))
+
+    expect(streamFn).toHaveBeenCalledTimes(1)
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(events).toContainEqual(expect.objectContaining({ t: 'continue', jobId: 'job-1' }))
+    // The checkpoint carries round 1 — its tool_use and its result — for the next slice.
+    const cp = checkpointWriter.saved.at(-1) as { loop: { rounds: number; tail: { role: string }[] }; slices: number }
+    expect(cp.slices).toBe(1)
+    expect(cp.loop.rounds).toBe(1)
+    expect(cp.loop.tail.map((m) => m.role)).toEqual(['assistant', 'user'])
+    expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
+  })
+
+  it('every completed round is checkpointed while the slice runs', async () => {
+    bodyToReturn = chatBodyWithWidget()
+    let turn = 0
+    streamState.finalMessage = vi.fn(async () => (turn++ === 0
+      ? { id: 'm0', content: [{ type: 'tool_use', id: 't1', name: 'list_files', input: {} }] }
+      : { id: 'm1', content: [{ type: 'text', text: 'Done.' }] }))
+    await drain(await handler(fakeEvent()) as ReadableStream)
+    expect(checkpointWriter.saved.length).toBeGreaterThanOrEqual(1)
+    expect((checkpointWriter.saved[0] as { loop: { rounds: number } }).loop.rounds).toBe(1)
+    expect(jobFns.requeueContinuation).not.toHaveBeenCalled()
   })
 
   // Only the app's builds think at medium: the web keeps the API's default.
@@ -738,7 +827,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     expect(payload).not.toHaveProperty('app')
   })
 
-  it('an early disconnect still aborts and hands the job to the sweep (unchanged)', async () => {
+  it('an early disconnect with no progress still aborts and hands the job to the sweep', async () => {
     bodyToReturn = chatBodyWithWidget()
     hangFinalMessage() // never resolved — irrelevant to this branch, which doesn't await it
     const { event, tasks } = fakeEventCapturingWaitUntil()
@@ -751,11 +840,16 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     await result.cancel('client went away')
     await Promise.all(tasks)
 
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    // PARKED for its next slice even with nothing done — never a plain 'queued' row that a
+    // sweep still running pre-slicing code could take and re-run under the old time limit.
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.requeueJob).not.toHaveBeenCalled()
     expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
   })
 
   it('a late disconnect within the detach window finishes and persists instead of throwing the work away', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
     const resolveFinal = hangFinalMessage()
@@ -770,7 +864,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     // Land inside the detach-eligible window. Derived from the constants rather than
     // written out: this used to be a literal 110_000, which silently stopped meaning
     // "late" the moment the build ceiling moved.
-    vi.advanceTimersByTime(WIDGET_BUILD_TIMEOUT_MS - DETACH_MAX_REMAINING_MS + 1)
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1)
     await result.cancel('client went away')
     // The generation was still genuinely in flight when the disconnect happened —
     // it was NOT aborted, and resolves normally afterward.
@@ -789,6 +883,8 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
   })
 
   it('an explicit Stop is honored even inside the detach window — nothing is persisted', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
     jobFns.jobWasCancelled.mockResolvedValue(true) // the client already called /api/widgets/cancel
@@ -798,7 +894,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     const result = await handler(event)
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(110_000)
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1)
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
     await Promise.all(tasks)
@@ -809,6 +905,8 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
   })
 
   it('falls back to requeuing for the sweep when the detached finish itself fails', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
     jobFns.finishGenerationResult.mockRejectedValueOnce(new Error('persist failed'))
@@ -819,16 +917,19 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     const result = await handler(event)
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(110_000)
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1)
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'Built it.' }] })
     await Promise.all(tasks)
     spy.mockRestore()
 
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    // Handed to the next slice, PARKED (not a plain 'queued' row).
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 
   it('the NEXOW_DETACH_WIDGET_BUILD=0 escape hatch falls back to the old abort+requeue behavior', async () => {
+    // Fake time crosses an hour of silence on purpose: the stall watchdog is not under test.
+    process.env.NEXOW_WIDGET_BUILD_STALL_MS = '0'
     process.env.NEXOW_DETACH_WIDGET_BUILD = '0'
     vi.useFakeTimers()
     bodyToReturn = chatBodyWithWidget()
@@ -838,13 +939,13 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
     const result = await handler(event)
     await awaitStreamOpen(result)
-    vi.advanceTimersByTime(110_000) // inside the window — the flag alone must suppress detaching
+    vi.advanceTimersByTime(WIDGET_BUILD_ATTACHED_MAX_MS - DETACH_MAX_REMAINING_MS + 1) // inside the window — the flag alone must suppress detaching
     await result.cancel('client went away')
     resolveFinal({ id: 'm1', content: [{ type: 'text', text: 'ignored' }] })
     await Promise.all(tasks)
 
     expect(jobFns.finishGenerationResult).not.toHaveBeenCalled()
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 })
 
@@ -909,10 +1010,12 @@ describe('POST /api/widgets/generate — transcript records', () => {
     ])
     expect(codeChannel(streamed)).toContain('Planned.')
 
-    // The hold covers the parent's rounds, the repair round and the subagent budget.
+    // The hold covers ONE SLICE's builder rounds, the repair round and the subagent budget
+    // — a slice that spends it hands over and the next slice reserves again.
     const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    const { CHAT_SLICE_ROUNDS, SUBAGENT_ROUND_BUDGET } = await import('~/codegen/widgetToolLoop')
     const gateOpts = (openCreditGate as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1)![1] as { rounds: number }
-    expect(gateOpts.rounds).toBe(6 + 1 + 10)
+    expect(gateOpts.rounds).toBe(CHAT_SLICE_ROUNDS + 1 + SUBAGENT_ROUND_BUDGET)
     // The durable job carries what a rescue needs to re-run the same turn.
     const jobArgs = (jobFns.createBuildJob as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1)![1] as { payload: { plan?: boolean; mentionedFiles?: string[] } }
     expect(jobArgs.payload.plan).toBe(true)
@@ -974,7 +1077,7 @@ describe('POST /api/widgets/generate — progress checkpoints', () => {
     resolveFinal({ id: 'm0', content: [{ type: 'tool_use', id: 'tu1', name: 'list_files', input: {} }] })
     await new Promise((r) => setTimeout(r, 20))
     expect(jobFns.pushProgress.mock.calls.length).toBe(before)
-    expect(jobFns.requeueJob).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
   })
 })
 

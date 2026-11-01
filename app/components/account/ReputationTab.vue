@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The Reputation panel's body: the signed-in user's points, level and achievement
+// Account → Reputation: the signed-in user's points, level and achievement
 // badges — GitHub-achievements style, three tiers per badge (bronze → silver →
 // gold), computed client-side from their own activity (useReputation). The wall
 // itself is AccountBadgeGrid, shared with Account → Profile so a badge reads the
@@ -7,11 +7,11 @@
 // carried.
 //
 // LAYOUT. Three bands, not one long scroll: the level card is PINNED (points and
-// the distance to the next level are the reason the panel is open — they must not
+// the distance to the next level are the reason the tab is open — they must not
 // scroll away under the wall), the shelf tabs stand under it, and only the shelf
 // scrolls. The unlock log used to sit below ~20 badge cards, which meant nobody
 // who had not already scrolled the whole wall knew it existed; it is a shelf of
-// its own now, addressable as `?reputation=history`.
+// its own now, which `openReputation('history')` can open directly.
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -32,7 +32,7 @@ const tabItems = computed(() => [
   { value: 'history', label: t('account.reputation.tabHistory'), icon: 'i-lucide-history' }
 ])
 
-// The panel's title bar owns the refresh control — it is chrome, not content, and
+// The Account panel's title bar owns the refresh control — it is chrome, not content, and
 // down here it would scroll away with everything else.
 defineExpose({ refresh: () => { void load() }, loading })
 </script>

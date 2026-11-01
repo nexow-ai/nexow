@@ -39,7 +39,7 @@ async function writeUsageDoc(db: SupabaseClient<Database>, userId: string, doc: 
 /** The production dependency set. Tests build their own `PhoneDeps`. */
 export function phoneDeps(db: PhoneDb, config: PhonesConfig): PhoneDeps {
   return {
-    twilio: twilioClient(config.twilio),
+    twilio: config.twilio ? twilioClient(config.twilio) : null,
     geny: genymotionClient(config.genymotion.apiToken),
     config,
     charge: (userId, input) => chargeFlatCredits(db, userId, input),

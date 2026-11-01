@@ -3,8 +3,20 @@
 // is shared, persisted state so the header strip button, the dock shortcut and the
 // in-flow panel stay in sync. Browsing is public — the catalogue reads
 // `browse_widget_posts`, so signed-out users can open it too.
+//
+// The panel has two views: Browse (the catalogue) and Store (YOUR side of the
+// marketplace — listings, purchases, royalties; see useStorePanel). Store was a
+// top-level panel of its own until 2026-11-01.
+
+export const MARKETPLACE_VIEWS = ['browse', 'store'] as const
+
+export type MarketplaceView = (typeof MARKETPLACE_VIEWS)[number]
+
 export function useMarketplacePanel() {
   const marketplaceOpen = usePersistedBooleanState('nexow-marketplace-open')
+  // Browse or Store. Not persisted, like the account tab: the URL mirrors it
+  // (`/?marketplace=store`), which is what brings it back on a reload.
+  const marketplaceView = useState<MarketplaceView>('nexow-marketplace-view', () => 'browse')
   // Which tab the catalogue should show. Not persisted — it exists so another
   // surface can send someone to the RIGHT shelf ("browse themes") instead of
   // dropping them on Widgets and making them hunt.
@@ -22,8 +34,11 @@ export function useMarketplacePanel() {
   // and signed out.
   const marketItemId = useState<string | null>('nexow-market-item', () => null)
 
+  /** Open the catalogue — always the Browse view: every caller is sending
+   *  someone to SHOP (optionally on one shelf), never to their own ledger. */
   function openMarketplace(tab?: string) {
     if (tab) marketplaceTab.value = tab
+    marketplaceView.value = 'browse'
     marketplaceOpen.value = true
   }
 
@@ -39,6 +54,7 @@ export function useMarketplacePanel() {
 
   return {
     marketplaceOpen,
+    marketplaceView,
     marketplaceTab,
     marketplaceKind,
     marketplaceQuery,

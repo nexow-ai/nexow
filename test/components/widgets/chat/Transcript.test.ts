@@ -6,9 +6,11 @@ import WidgetsChatTranscript from '~/components/widgets/chat/Transcript.vue'
 const gen = { generating: ref(false), events: ref<any[]>([]), streamedCode: ref(''), streamPath: ref(''), startedAt: ref<number | null>(null) }
 vi.mock('~/composables/codegen/useWidgetGeneration', () => ({ useWidgetGeneration: () => gen }))
 const builds = ref<Record<string, any>>({})
+const buildLive = ref<Record<string, any[]>>({})
 vi.mock('~/composables/widgets/useWidgetBuildJobs', () => ({
   useWidgetBuildState: () => builds,
-  useWidgetBuildJobs: () => ({ start: vi.fn(), stop: vi.fn(), refresh: vi.fn() }),
+  useWidgetBuildLive: () => buildLive,
+  useWidgetBuildJobs: () => ({ start: vi.fn(), stop: vi.fn(), refresh: vi.fn(), drive: vi.fn(), stopDriving: vi.fn() }),
   useWidgetBuildFailures: () => ref({}),
   markWidgetTurnSettled: vi.fn()
 }))
@@ -26,6 +28,7 @@ const mount = (props: any) =>
 beforeEach(() => {
   gen.generating.value = false
   builds.value = {}
+  buildLive.value = {}
   gen.events.value = []
   gen.streamedCode.value = ''
   gen.streamPath.value = ''

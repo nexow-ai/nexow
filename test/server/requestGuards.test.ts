@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { BUILD_LEASE_MS } from '~~/server/utils/widgetBuildJobs'
-import { AI_STREAM_STALL_MS, AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
+import { BUILD_HEARTBEAT_MS, BUILD_LEASE_MS } from '~~/server/utils/widgetBuildJobs'
+import { AI_STREAM_STALL_MS, AI_STREAM_BUILD_STALL_MS, BUILD_STREAM_KEEPALIVE_MS } from '~/codegen/streamWatchdog'
 import {
   FIELD_CAPS,
   RATE_RULES,
   CODEGEN_TIMEOUT_MS,
   WIDGET_BUILD_TIMEOUT_MS,
+  WIDGET_BUILD_SLICE_MS,
+  WIDGET_BUILD_STALL_MS,
+  WIDGET_BUILD_ATTACHED_MAX_MS,
   DETACH_MAX_REMAINING_MS,
   MAX_BODY_BYTES,
   guardScope,
@@ -22,6 +25,7 @@ import {
   validateCopilotLikeBody
 } from '~~/server/utils/requestGuards'
 import { MAX_FILES, MAX_FILE_CHARS, MAX_TREE_CHARS } from '~/widgets/files'
+import { BROWSER_TOOL_TIMEOUT_MS } from '~/codegen/replTool'
 
 describe('guardScope', () => {
   it('maps codegen routes to the codegen scope', () => {
@@ -167,14 +171,23 @@ describe('validateWidgetChatBody', () => {
     const messages = Array.from({ length: FIELD_CAPS.historyItems + 1 }, () => ({ role: 'user', content: 'h' }))
     expect(validateWidgetChatBody({ messages })).toBeNull()
   })
-  // These four move together or not at all. The client's silence deadline has to
-  // outlast the route's own deadline (otherwise the guard meant to catch dead
-  // connections aborts healthy long builds), and the job lease has to outlast the run
-  // (otherwise the sweep claims a build that is still going and runs it twice).
-  it('keeps the build ceiling, the job lease and the client stall window ordered', () => {
+  // These move together or not at all. A build runs as SLICES: the soft clock hands over
+  // before the backstop, and the backstop fits a Cloudflare cron invocation (15 min) with
+  // room for the persist. The job lease is RENEWED by a heartbeat, so it only has to
+  // outlast a couple of missed beats (a live run is never claimed twice). The client's
+  // silence deadline has to outlast the stream's KEEPALIVE — a live slice is never quiet
+  // longer than that — so the guard catches dead connections, never long builds.
+  it('keeps the slice clocks, the job lease and the client stall window ordered', () => {
     expect(WIDGET_BUILD_TIMEOUT_MS).toBeGreaterThan(CODEGEN_TIMEOUT_MS)
-    expect(BUILD_LEASE_MS).toBeGreaterThan(WIDGET_BUILD_TIMEOUT_MS)
-    expect(AI_STREAM_BUILD_STALL_MS).toBeGreaterThan(WIDGET_BUILD_TIMEOUT_MS)
+    expect(WIDGET_BUILD_TIMEOUT_MS).toBeGreaterThan(WIDGET_BUILD_SLICE_MS)
+    expect(WIDGET_BUILD_TIMEOUT_MS).toBeLessThanOrEqual(15 * 60_000 - 2 * 60_000)
+    expect(BUILD_LEASE_MS).toBeGreaterThan(2 * BUILD_HEARTBEAT_MS)
+    // An ATTACHED slice is cut only when STUCK: the stall window must clear the longest
+    // legitimate silent wait (a browser tool round trip) with room, and sit far under the
+    // attached runaway cap.
+    expect(WIDGET_BUILD_STALL_MS).toBeGreaterThan(4 * BROWSER_TOOL_TIMEOUT_MS)
+    expect(WIDGET_BUILD_ATTACHED_MAX_MS).toBeGreaterThan(4 * WIDGET_BUILD_TIMEOUT_MS)
+    expect(AI_STREAM_BUILD_STALL_MS).toBeGreaterThan(3 * BUILD_STREAM_KEEPALIVE_MS)
     // The shared window still covers every OTHER route's deadline.
     expect(AI_STREAM_STALL_MS).toBeGreaterThan(CODEGEN_TIMEOUT_MS)
     // A detached finish must fit inside waitUntil's ~30s extension.
@@ -477,5 +490,27 @@ describe('validateWidgetChatBody — mentionedFiles', () => {
     const many = Array.from({ length: FIELD_CAPS.mentionedFiles + 1 }, (_, i) => `f${i}.js`)
     expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: many })?.statusCode).toBe(413)
     expect(validateWidgetChatBody({ messages: [{ role: 'user', content: 'x' }], mentionedFiles: ['x'.repeat(FIELD_CAPS.mentionedPath + 1)] })?.statusCode).toBe(413)
+  })
+})
+
+describe('widgetBuildSliceMs — the ops knob only ever shortens a slice', () => {
+  it('defaults, clamps to [20s, default], and ignores junk', async () => {
+    const { widgetBuildSliceMs } = await import('~~/server/utils/requestGuards')
+    const prev = process.env.NEXOW_WIDGET_BUILD_SLICE_MS
+    try {
+      delete process.env.NEXOW_WIDGET_BUILD_SLICE_MS
+      expect(widgetBuildSliceMs()).toBe(WIDGET_BUILD_SLICE_MS)
+      process.env.NEXOW_WIDGET_BUILD_SLICE_MS = '60000'
+      expect(widgetBuildSliceMs()).toBe(60_000)
+      process.env.NEXOW_WIDGET_BUILD_SLICE_MS = '5'
+      expect(widgetBuildSliceMs()).toBe(20_000)
+      process.env.NEXOW_WIDGET_BUILD_SLICE_MS = String(WIDGET_BUILD_SLICE_MS * 10)
+      expect(widgetBuildSliceMs()).toBe(WIDGET_BUILD_SLICE_MS)
+      process.env.NEXOW_WIDGET_BUILD_SLICE_MS = 'soon'
+      expect(widgetBuildSliceMs()).toBe(WIDGET_BUILD_SLICE_MS)
+    } finally {
+      if (prev === undefined) delete process.env.NEXOW_WIDGET_BUILD_SLICE_MS
+      else process.env.NEXOW_WIDGET_BUILD_SLICE_MS = prev
+    }
   })
 })

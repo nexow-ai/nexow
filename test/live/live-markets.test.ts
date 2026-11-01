@@ -118,7 +118,8 @@ import {
   lazyShared,
   liveGet,
   livePost,
-  skipIfEgressRefused
+  skipIfEgressRefused,
+  skipIfTransientServerError
 } from './liveHelpers'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
@@ -539,8 +540,9 @@ describe.runIf(LIVE)('live: lmax + lmax digital (browser-direct ticker seed; WS 
     cases.map((c) => [c.host, lazyShared(() => liveGet(`${c.host}/v1/ticker/${lmaxInstrumentId(c.symbol, c.fallback)}`))])
   )
 
-  it.each(cases)('$name /v1/instruments carries every symbol the adapter advertises', NET, async ({ host, provider }) => {
+  it.for(cases)('$name /v1/instruments carries every symbol the adapter advertises', NET, async ({ host, provider }, ctx) => {
     const { status, acao, json } = await catalogs.get(host)!()
+    skipIfTransientServerError(ctx, host, status)
     expect(status).toBe(200)
     expect(corsAllowed(acao), `${host} instruments ACAO was ${acao}`).toBe(true)
     const rows = json as LmaxInstrument[]
@@ -556,9 +558,10 @@ describe.runIf(LIVE)('live: lmax + lmax digital (browser-direct ticker seed; WS 
     }
   })
 
-  it.each(cases)('$name /v1/ticker either quotes live or reports a closed session', NET, async (c) => {
+  it.for(cases)('$name /v1/ticker either quotes live or reports a closed session', NET, async (c, ctx) => {
     const instrument = lmaxInstrumentId(c.symbol, c.fallback)
     const { status, acao, json } = await tickers.get(c.host)!()
+    skipIfTransientServerError(ctx, c.host, status)
     expect(corsAllowed(acao), `${c.host} ACAO was ${acao}`).toBe(true)
 
     if (status === 204) {

@@ -1,6 +1,9 @@
-// The countries a phone can be created in, with the monthly number price — the
-// hero form's first step. Configured countries only (ops clears a country once its
-// Twilio regulatory bundle is approved), intersected with what Twilio sells today.
+// What the hero form may offer: the per-minute device price, whether numbers are
+// available at all, and the countries a number can come from with its monthly
+// price. Configured countries only (ops clears a country once its Twilio
+// regulatory bundle is approved), intersected with what Twilio sells today. A
+// deployment with the device provider but no number provider answers with
+// `numbersAvailable: false` — the form then offers the Android device only.
 
 import { requirePhonesConfig } from '../../utils/phones/config'
 import { phoneCountryOffers, requirePhoneUser } from '../../utils/phones/routes'
@@ -10,5 +13,5 @@ export default defineEventHandler(async (event) => {
   await requirePhoneUser(event)
   const config = requirePhonesConfig(event)
   setResponseHeader(event, 'cache-control', 'no-store')
-  return phoneCountryOffers(config, twilioClient(config.twilio))
+  return phoneCountryOffers(config, config.twilio ? twilioClient(config.twilio) : null)
 })

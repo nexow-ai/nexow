@@ -44,7 +44,7 @@ describe('MarketplaceEmptyShelf', () => {
     expect(libraryTab.value).toBe('library')
   })
 
-  it('sends a theme publisher to the Themes panel instead', async () => {
+  it('sends a theme publisher to Settings → Themes instead', async () => {
     const wrapper = await mountSuspended(EmptyShelf, { props: { kind: 'theme' } })
 
     await wrapper.findAll('button').find((b) => b.text().includes('Publish a theme'))!.trigger('click')

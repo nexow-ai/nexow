@@ -5,7 +5,10 @@
 // it is stubbed, so these tests pin the ROUTES' refusals:
 //
 //   * every user route is 401 before anything else, and 503 on a deployment
-//     without the provider config;
+//     without the device provider config;
+//   * a phone may be the Android device alone (`withNumber: false`): no country,
+//     no rent in the credit floor — and it is the only kind a deployment without
+//     the number provider can make;
 //   * creating and powering on are plan-gated (402 `plan_required`) and refuse a
 //     caller past the caps or without the credits — before any row is written;
 //   * a session is handed out only for an ONLINE phone the caller owns, and never
@@ -18,6 +21,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { createError, defineEventHandler, getQuery, getRequestHeader, getRouterParam, setResponseHeader } from 'h3'
 import { twilioSignature } from '~~/server/utils/phones/twilio'
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
+import { deviceMinutesCredits } from '~/billing/phonePricing'
 
 type Row = Record<string, any>
 
@@ -108,6 +112,8 @@ vi.mock('~~/server/utils/accountTier', () => ({ readAccountTier: vi.fn(async () 
 const AUTH_TOKEN = 'auth-token'
 const cfgState = vi.hoisted(() => ({
   configured: true,
+  /** False: Genymotion configured, Twilio not — device-only phones. */
+  numbers: true,
   runtimeConfig: {} as Record<string, unknown>
 }))
 const FULL_CONFIG = {
@@ -115,7 +121,9 @@ const FULL_CONFIG = {
   genymotion: { apiToken: 'GENY-SECRET', goldenImageUuid: 'golden', hardwareProfileUuid: 'hw', maxOnline: 2, minuteCents: 6 },
   phones: { countries: JSON.stringify([{ cc: 'US', type: 'local', monthlyCents: 115 }]) }
 }
-vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => (cfgState.configured ? FULL_CONFIG : {}) }))
+const DEVICE_ONLY_CONFIG = { genymotion: FULL_CONFIG.genymotion }
+const runtimeConfig = () => (cfgState.configured ? (cfgState.numbers ? FULL_CONFIG : DEVICE_ONLY_CONFIG) : {})
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => runtimeConfig() }))
 
 // The step function is covered by phonesAdvance.test.ts; here it must only not run.
 const steps = vi.hoisted(() => ({ calls: 0 }))
@@ -149,7 +157,7 @@ beforeAll(() => {
   g.getQuery = getQuery
   g.readBody = vi.fn(async () => h3State.body)
   g.readRawBody = vi.fn(async () => h3State.raw)
-  g.useRuntimeConfig = () => (cfgState.configured ? FULL_CONFIG : {})
+  g.useRuntimeConfig = () => runtimeConfig()
 })
 
 type Handler = (event: any) => Promise<any>
@@ -217,6 +225,7 @@ beforeEach(() => {
   authState.userId = 'u1'
   tierState.tier = 'sponsor'
   cfgState.configured = true
+  cfgState.numbers = true
   h3State.body = undefined
   h3State.raw = ''
   steps.calls = 0
@@ -290,9 +299,67 @@ describe('gates', () => {
   it('creates a provisioning row and runs the first steps inline', async () => {
     h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
     const res = await create(event())
-    expect(res.phone).toMatchObject({ user_id: 'u1', status: 'provisioning', power: 'off', country_code: 'US', number_type: 'local', terms_version: PHONE_TERMS_VERSION })
+    expect(res.phone).toMatchObject({ user_id: 'u1', status: 'provisioning', phase: 'rent', power: 'off', country_code: 'US', number_type: 'local', terms_version: PHONE_TERMS_VERSION })
     expect(db.tables.phones).toHaveLength(1)
     expect(steps.calls).toBe(1)
+  })
+})
+
+describe('Android device only', () => {
+  it('creates a row with no country, starting at the device image', async () => {
+    // A country sent alongside is ignored: the choice is the device alone.
+    h3State.body = { withNumber: false, countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    const res = await create(event())
+    expect(res.phone).toMatchObject({ user_id: 'u1', status: 'provisioning', phase: 'image', country_code: null, number_type: null })
+    expect(db.tables.phones).toHaveLength(1)
+    expect(steps.calls).toBe(1)
+  })
+
+  it('needs credits for a few minutes of device time, but no rent', async () => {
+    const tenMinutes = deviceMinutesCredits(10, FULL_CONFIG.genymotion.minuteCents)
+    db.tables.credit_accounts = [{ user_id: 'u1', balance: tenMinutes, held: 0 }]
+    h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'insufficient_credits' })
+    h3State.body = { withNumber: false, termsVersion: PHONE_TERMS_VERSION }
+    expect((await create(event())).phone).toMatchObject({ country_code: null })
+    db.tables.credit_accounts = [{ user_id: 'u1', balance: tenMinutes - 1, held: 0 }]
+    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'insufficient_credits' })
+  })
+
+  it('still needs the plan, the cap and the current terms', async () => {
+    h3State.body = { withNumber: false, termsVersion: 'old' }
+    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'terms_required' })
+    tierState.tier = 'supporter'
+    h3State.body = { withNumber: false, termsVersion: PHONE_TERMS_VERSION }
+    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'plan_required' })
+    tierState.tier = 'sponsor'
+    seedPhone({ id: 'a' })
+    seedPhone({ id: 'b', country_code: null, number_type: null, phone_number: null })
+    seedPhone({ id: 'c' })
+    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'phone_limit' })
+  })
+
+  it('is all a deployment without the number provider offers', async () => {
+    cfgState.numbers = false
+    const offers = await countries(event())
+    expect(offers).toMatchObject({ termsVersion: PHONE_TERMS_VERSION, numbersAvailable: false, countries: [] })
+    expect(offers.minuteCredits).toBe(deviceMinutesCredits(1, FULL_CONFIG.genymotion.minuteCents))
+
+    h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
+    const err = await caught(() => create(event()))
+    expect(err.statusCode).toBe(503)
+    expect(err.data).toMatchObject({ error: 'numbers_not_configured' })
+    expect(db.tables.phones).toEqual([])
+
+    h3State.body = { withNumber: false, termsVersion: PHONE_TERMS_VERSION }
+    expect((await create(event())).phone).toMatchObject({ phase: 'image', country_code: null })
+  })
+
+  it('leaves the number webhooks closed when there is no number provider', async () => {
+    cfgState.numbers = false
+    h3State.raw = 'MessageSid=SM1&To=%2B15550001111&From=%2B15559998888&Body=hi'
+    expect((await caught(() => sms(event()))).statusCode).toBe(503)
+    expect(db.tables.phone_messages).toEqual([])
   })
 })
 

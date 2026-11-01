@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The Store panel's body: the seller/buyer ledger for marketplace assets — what you
+// Marketplace → Store: the seller/buyer ledger for marketplace assets — what you
 // have listed, what it has earned, what you have bought, and royalties from remakes.
 //
 // It exists because publishing without this is a one-way door — you press Share and
@@ -17,7 +17,7 @@ const wallet = useSolanaWallet()
 const { openMarketplace, openMarketItem } = useMarketplacePanel()
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 
-// The shelf lives in useStorePanel, not here, so `?store=purchases` can both
+// The shelf lives in useStorePanel, not here, so `?marketplace=purchases` can both
 // drive it and read it back — a ref inside this component could do neither.
 const { storeTab: tab } = useStorePanel()
 const listings = ref<MyListing[]>([])

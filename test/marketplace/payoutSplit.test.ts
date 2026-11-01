@@ -40,6 +40,12 @@ describe('parsePayouts', () => {
     expect(legs[2]).toMatchObject({ kind: 'royalty', wallet: LIN, bps: 500, depth: 2 })
   })
 
+  it('keeps the DAO treasury leg (0180) — a surcharge the buyer must pay too', () => {
+    const legs = parsePayouts([leg(), leg({ kind: 'dao', wallet: LIN, username: 'Nexow DAO', amountUsdc: 0.25, bps: 250 })])
+    expect(legs.map(l => l.kind)).toEqual(['seller', 'dao'])
+    expect(payoutTotalUnits(legs)).toBe(17_250_000n)
+  })
+
   it('drops a leg with no usable address — a transfer nobody can receive is not a leg', () => {
     expect(parsePayouts([leg({ wallet: 'not-an-address' })])).toEqual([])
     expect(parsePayouts([leg({ wallet: '' })])).toEqual([])

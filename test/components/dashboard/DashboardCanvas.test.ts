@@ -610,12 +610,13 @@ describe('DashboardCanvas', () => {
     })
   })
   describe('scrollable canvas', () => {
-    // The paper must cover the whole scrollport, not just the boxes. A percentage
-    // of this layer resolves against those boxes once the canvas scrolls, so the
-    // dots (and the right-click that opens the canvas menu) used to stop where
-    // the widgets stopped. The length is the live measure: the scrollport, or
-    // the content when that runs past the fold. min-height stays a percentage so
-    // a scrollport that grows before the next measure still covers.
+    // The paper must cover the whole scrollport, not just the boxes. The layer is
+    // out of flow, so a percentage resolves against the scrollport itself (not
+    // against the boxes, the bug an in-flow layer had) and covers it exactly. A
+    // pixel length appears only when content runs past the fold: a layer even
+    // 1px bigger than the scrollport brings up a scrollbar, which shrinks the
+    // measured size, which removes the overflow, which removes the scrollbar —
+    // the screen vibrating forever.
     function stubCanvasSize(w: number, h: number) {
       for (const [prop, value] of [['clientWidth', w], ['clientHeight', h]] as const) {
         Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, get: () => value })
@@ -643,8 +644,8 @@ describe('DashboardCanvas', () => {
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
         // The box only occupies the corner. Both axes still reach the scrollport,
         // or the empty screen is not part of the canvas.
-        expect(style).toMatch(/width:\s*1440px/)
-        expect(style).toMatch(/height:\s*900px/)
+        expect(style).toMatch(/(?<!-)width:\s*100%/)
+        expect(style).toMatch(/(?<!-)height:\s*100%/)
         expect(style).toMatch(/min-height:\s*100%/)
         expect(style).toContain('position: absolute')
         expect(wrapper.find('.canvas-grid').classes()).toContain('overflow-y-auto')
@@ -667,8 +668,8 @@ describe('DashboardCanvas', () => {
           global: { stubs: { DashboardWidgetBox: true } }
         })
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).toMatch(/width:\s*1440px/)
-        expect(style).toMatch(/height:\s*900px/)
+        expect(style).toMatch(/(?<!-)width:\s*100%/)
+        expect(style).toMatch(/(?<!-)height:\s*100%/)
       } finally {
         restore()
       }
@@ -691,7 +692,7 @@ describe('DashboardCanvas', () => {
         // 0.8 + 0.5 = 1.3 viewports: the paper runs past the fold, and the
         // cross axis still covers the full scrollport.
         expect(style).toMatch(/height:\s*1170px/)
-        expect(style).toMatch(/width:\s*1440px/)
+        expect(style).toMatch(/(?<!-)width:\s*100%/)
       } finally {
         restore()
       }
@@ -739,9 +740,80 @@ describe('DashboardCanvas', () => {
         const root = wrapper.find('.canvas-grid')
         expect(root.classes()).toContain('overflow-y-auto')
         const style = wrapper.find('.no-callout').attributes('style') ?? ''
-        expect(style).toMatch(/width:\s*1440px/)
-        expect(style).toMatch(/height:\s*900px/)
+        expect(style).toMatch(/(?<!-)width:\s*100%/)
+        expect(style).toMatch(/(?<!-)height:\s*100%/)
         expect(style).toMatch(/min-height:\s*100%/)
+      } finally {
+        restore()
+      }
+    })
+
+    it('does not grow the paper for rounding noise at the edge of the scrollport', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowXScroll: true,
+              allowYScroll: true,
+              // A full-bleed box whose fractions carry float noise (its right
+              // edge lands at 1440.0000000000014px), and a box half a pixel past
+              // the bottom. Math.ceil turned each into a 1px overflow — enough
+              // for a scrollbar, and the scrollbar is what started the loop.
+              widgets: [
+                { id: 'w1', fx: 0.6, fy: 0, fw: 0.4 + 1e-15, fh: 0.5, title: 'A' },
+                { id: 'w2', fx: 0, fy: 0.5, fw: 0.3, fh: 0.5 + 0.5 / 900, title: 'B' }
+              ]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).toMatch(/(?<!-)width:\s*100%/)
+        expect(style).toMatch(/(?<!-)height:\s*100%/)
+        expect(style).not.toMatch(/(?<!-)(width|height):\s*\d+px/)
+      } finally {
+        restore()
+      }
+    })
+
+    it('grows the paper once content runs past the scrollport by more than a pixel', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowXScroll: false,
+              allowYScroll: true,
+              widgets: [{ id: 'w1', fx: 0, fy: 0.5, fw: 0.5, fh: 0.5 + 2 / 900, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        const style = wrapper.find('.no-callout').attributes('style') ?? ''
+        expect(style).toMatch(/(?<!-)height:\s*902px/)
+      } finally {
+        restore()
+      }
+    })
+
+    it('clips its own descendants so their overhang never adds scroll area', async () => {
+      const restore = stubCanvasSize(1440, 900)
+      try {
+        const wrapper = await mountSuspended(DashboardCanvas, {
+          props: {
+            dashboard: makeDashboard({
+              allowXScroll: true,
+              allowYScroll: true,
+              // Touching the bottom-right corner: the box's resize grips and
+              // link port straddle that edge and used to stretch the scroll
+              // area 12px past it.
+              widgets: [{ id: 'w1', fx: 0.5, fy: 0.5, fw: 0.5, fh: 0.5, title: 'A' }]
+            })
+          },
+          global: { stubs: { DashboardWidgetBox: true } }
+        })
+        expect(wrapper.find('.no-callout').attributes('style') ?? '').toContain('overflow: clip')
       } finally {
         restore()
       }

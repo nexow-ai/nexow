@@ -1,0 +1,162 @@
+// Shapes the DAO API returns (server/api/dao/*), shared with the composables.
+
+import type { DaoAnyKind, DaoAnyPayload } from './payload'
+import type { DaoProposalState } from './states'
+
+export interface DaoConfig {
+  enabled: boolean
+  /** Why it is off: 'not_configured' (env), 'not_migrated' (tables missing). */
+  /** rpc_blocked: on Cloudflare Workers with a public Solana RPC, which refuses Workers. */
+  reason?: 'not_configured' | 'not_migrated' | 'rpc_blocked'
+  cluster: 'mainnet-beta' | 'devnet'
+  programId: string
+  realm: string
+  communityMint: string
+  councilMint: string
+  usdcMint: string
+  treasuryGovernance: string
+  bountyGovernance: string
+  treasury: { native: string; usdc: string }
+  escrow: { native: string; usdc: string }
+  feePayer: string
+  councilWallets: string[]
+  proposeMinWeight: number
+  /** Seconds, read from the Treasury governance on chain (null if unavailable). */
+  votingTime: number | null
+  cooloffTime: number | null
+}
+
+export interface DaoOverview {
+  /** null = the chain could not be read just now (never shown as 0). */
+  treasury: { sol: number | null; usdcUnits: string | null }
+  escrow: { sol: number | null; usdcUnits: string | null }
+  pool: { balance: number; reserved: number }
+  members: number
+  totalWeight: number
+  feeBps: number
+  activeProposals: number
+  activity: { signature: string; blockTime: number | null; ok: boolean }[]
+}
+
+export interface DaoMembership {
+  linked: boolean
+  wallet: string | null
+  isCouncil: boolean
+  mintedWeight: number
+  targetWeight: number
+  level: string
+  points: number
+  /** Why the target is what it is (app/dao/weight.ts). */
+  reason: 'ok' | 'too_new' | 'bronze' | 'unknown'
+  eligibleAt: string | null
+  canPropose: boolean
+  lastSyncedAt: string | null
+  syncError: string | null
+  /** Has a proposal in voting right now (one active proposal per member). */
+  activeProposalId: string | null
+}
+
+export interface DaoProposalView {
+  id: string
+  kind: DaoAnyKind
+  governance: 'treasury' | 'bounty'
+  authorId: string | null
+  authorUsername: string | null
+  authorWallet: string
+  title: string
+  body: string
+  payload: DaoAnyPayload
+  payloadHash: string
+  descriptionLink: string
+  onchainPubkey: string
+  state: DaoProposalState
+  tamperedReason: string | null
+  yesWeight: number
+  noWeight: number
+  vetoWeight: number
+  voterCount: number
+  votingAt: string | null
+  votingEndsAt: string | null
+  cooloffEndsAt: string | null
+  txSignatures: Record<string, string>
+  postId: string | null
+  createdAt: string
+}
+
+export interface DaoVoteView {
+  id: string
+  voterId: string | null
+  username: string | null
+  wallet: string
+  choice: 'approve' | 'deny' | 'veto'
+  weight: number
+  txSignature: string | null
+  createdAt: string
+}
+
+export interface DaoBountyView {
+  id: string
+  proposalId: string
+  status: 'funding' | 'open' | 'claimed' | 'submitted' | 'paying' | 'paid' | 'cancelled'
+  usdcCents: number
+  credits: number
+  deadline: string
+  claimantId: string | null
+  claimantUsername: string | null
+  submissionUrl: string | null
+  submissionAssetId: string | null
+  submissionNote: string | null
+  payoutProposalId: string | null
+  payoutTx: string | null
+}
+
+/** Unsigned transactions handed to the wallet, base64 of the wire format. */
+export interface DaoUnsignedTxs {
+  transactions: string[]
+}
+
+export interface DaoBuiltProposal extends DaoUnsignedTxs {
+  proposalId: string
+  onchainPubkey: string
+  /** Lamports the author needs (rent + refundable deposit + fees), estimated. */
+  estimatedCostLamports: number
+}
+
+export interface DaoBuiltVote extends DaoUnsignedTxs {
+  voteId: string
+  /** true when Nexow pays (member votes); false for a council veto. */
+  sponsored: boolean
+}
+
+export interface DaoRewardPreview {
+  windowDays: number
+  totalCredits: number
+  recipients: { userId: string; username: string; credits: number; installs: number }[]
+}
+
+export type DaoErrorCode =
+  | 'dao_not_configured'
+  | 'dao_not_migrated'
+  | 'not_member'
+  | 'wallet_taken'
+  | 'already_linked'
+  | 'wallet_settling'
+  | 'signature_invalid'
+  | 'weight_too_low'
+  | 'active_proposal'
+  | 'proposal_not_found'
+  | 'proposal_not_open'
+  | 'already_voted'
+  | 'no_weight'
+  | 'build_expired'
+  | 'cosign_refused'
+  | 'simulation_failed'
+  | 'sponsor_budget'
+  | 'not_council'
+  | 'insufficient_credits'
+  | 'pool_insufficient'
+  | 'bounty_not_open'
+  | 'recipient_not_member'
+  | 'treasury_insufficient'
+  | 'submit_failed'
+  | 'invalid'

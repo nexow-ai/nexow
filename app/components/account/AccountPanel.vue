@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The account side panel shell: header + Profile / Inbox / Contacts / Usage /
-// Notices / Plans tab bar and the active tab body (mirrors LibraryPanel). Plans
-// hosts Plans / Packs / Billing as subtabs. Security lives in Settings, and
-// Reputation and Store are top-level panels of their own now (see
-// AccountReputationPanel / MarketplaceStorePanel).
+// The account side panel shell: header + Profile / Reputation / Inbox / Contacts /
+// Usage / Notices / Plans tab bar and the active tab body (mirrors LibraryPanel).
+// Plans hosts Plans / Packs / Billing as subtabs. Security lives in Settings, and
+// Store lives in the Marketplace panel. Reputation was a top-level panel until
+// 2026-11-01 and folded back in here as a tab.
 import { notify } from '~/utils/notify'
 import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
@@ -37,6 +37,15 @@ const inboxBadge = computed(() =>
 // wired by CommunityPanel now.
 // Shared with useAccount so `/?account=plans` can both drive and read it.
 const tab = accountTab
+
+// The Reputation tab's body exposes its refresh, which the title bar wears while
+// that tab is showing (the house pattern: chrome actions live in the title bar).
+// The wall is a Supabase fan-out (posts, follows, comments, boards, bots) plus the
+// notice log, so it is mounted only while the panel is OPEN on that tab — the
+// stack warms every panel at boot, and a closed one must not pay for the wall.
+// Reopening reloads, which is also how the wall stays honest about a badge that
+// was earned while it was closed.
+const wall = ref<{ refresh: () => void, loading: boolean } | null>(null)
 
 // Outside surfaces can request a specific tab while opening the panel.
 watch(accountTabRequest, (req) => {
@@ -110,6 +119,7 @@ async function signOutBanked() {
 }
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-circle-user' },
+  { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'inbox', label: t('account.tabInbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } },
   { value: 'contacts', label: t('account.tabContacts'), icon: 'i-lucide-contact' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
@@ -193,6 +203,18 @@ const tabItems = computed(() => [
           </UTooltip>
         </div>
         <div class="flex shrink-0 items-center gap-1">
+          <UTooltip v-if="tab === 'reputation'" :text="t('account.reputation.refresh')">
+            <UButton
+              icon="i-lucide-refresh-cw"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :loading="wall?.loading === true"
+              :aria-label="t('account.reputation.refresh')"
+              @click="wall?.refresh()"
+            />
+          </UTooltip>
           <UTooltip :text="$t('account.security.signOut')">
             <UButton
               icon="i-lucide-log-out"
@@ -225,12 +247,16 @@ const tabItems = computed(() => [
            so the row stands on a rule of its own. -->
       <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />
 
-      <!-- Active tab body. Profile owns its own scroll/padding; the rest share a pad. -->
+      <!-- Active tab body. Profile and Reputation own their own scroll/padding
+           (Reputation pins its score header over one scroller); the rest share a pad. -->
       <div
         class="min-h-0 flex-1"
-        :class="tab === 'profile' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+        :class="tab === 'profile' || tab === 'reputation' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />
+        <template v-else-if="tab === 'reputation'">
+          <AccountReputationTab v-if="accountOpen" ref="wall" />
+        </template>
         <AccountInboxTab v-else-if="tab === 'inbox'" />
         <AccountContactsTab v-else-if="tab === 'contacts'" />
         <AccountUsageTab v-else-if="tab === 'usage'" />

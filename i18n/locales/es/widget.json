@@ -776,7 +776,17 @@
           "probing": "probando {count} endpoint | probando {count} endpoints",
           "issues": "{count} problema encontrado | {count} problemas encontrados",
           "clean": "comprobaciones superadas",
-          "endpoints": "{count} endpoint | {count} endpoints"
+          "endpoints": "{count} endpoint | {count} endpoints",
+          "build": "Construcción",
+          "writing": "escribiendo {path}",
+          "filesWritten": "{count} archivo escrito | {count} archivos escritos",
+          "log": "Registro del agente",
+          "phase": {
+            "thinking": "pensando…",
+            "reading-docs": "leyendo…",
+            "writing": "escribiendo…",
+            "repairing": "corrigiendo…"
+          }
         },
         "todo": "Tareas",
         "queued": "en cola",
@@ -866,7 +876,15 @@
             "abstract": "Abstracto",
             "retro": "Retro"
           }
-        }
+        },
+        "team": {
+          "title": "Equipo",
+          "parallel": "{count} agente en paralelo | {count} agentes en paralelo",
+          "progress": "{done}/{total} listos",
+          "failed": "{count} falló | {count} fallaron"
+        },
+        "slice": "Continuado en un nuevo proceso · parte {n}",
+        "sliceResumed": "Reanudado tras una interrupción · parte {n}"
       }
     },
     "needKey": {

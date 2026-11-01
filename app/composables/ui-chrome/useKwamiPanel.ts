@@ -1,14 +1,13 @@
-// Open/close flag and blob settings for the Kwami side panel — the 3D companion
-// from the npm `kwami` library, rendered live in the panel and configured from it.
-// Follows the useMonitorPanel / useReputationPanel pattern: one shared persisted
-// flag so the header button, the dock shortcut, the deep link and the panel itself
-// read a single source of truth.
+// Blob settings and the opener for Kwami — the 3D companion from the npm `kwami`
+// library, rendered live and configured from the Copilot panel's Kwami tab. It was
+// a top-level side panel until 2026-11-01, when its header button moved inside the
+// Copilot; the composable kept its name and API so the body, the deep links and the
+// `toggle-kwami` shortcut don't have to know where it is hosted.
 //
-// The `-open` suffix is load-bearing: windowScope routes it to sessionStorage,
-// which is what keeps open-panels per-window and out of the sync bundle. The blob
-// CONFIG has no such suffix on purpose — it is a per-account preference (the look
-// of your companion should follow you to another device), so it stays in
-// localStorage and rides the settings sync (see SETTINGS_DOC_KEYS in ~/sync/docTypes).
+// Whether it is SHOWING is the Copilot's open flag + tab (no flag of its own). The
+// blob CONFIG is a per-account preference (the look of your companion should
+// follow you to another device), so it lives in localStorage and rides the settings
+// sync (see SETTINGS_DOC_KEYS in ~/sync/docTypes).
 //
 // Nothing here imports `kwami` at runtime, only its types through ~/kwami/blobConfig
 // — this composable is reachable from the header strip and the deep links, i.e. the
@@ -34,7 +33,20 @@ function isObjectLike(v: unknown): v is KwamiBlobConfig {
 let _normalized = false
 
 export function useKwamiPanel() {
-  const kwamiOpen = usePersistedBooleanState('nexow-kwami-open')
+  const { copilotOpen, copilotTab } = useCopilotPanel()
+
+  const showing = () => copilotOpen.value && copilotTab.value === 'kwami'
+
+  /** True while the Copilot is open on its Kwami tab. Writable so a toggle reads
+   *  naturally: true opens it there; false closes the Copilot, but only when it is
+   *  showing Kwami — never someone's chat. */
+  const kwamiOpen = computed<boolean>({
+    get: showing,
+    set: (open) => {
+      if (open) openKwami()
+      else if (showing()) copilotOpen.value = false
+    }
+  })
 
   const blobConfig = usePersistedJsonState<KwamiBlobConfig>(
     KWAMI_CONFIG_KEY,
@@ -65,7 +77,8 @@ export function useKwamiPanel() {
   }
 
   function openKwami() {
-    kwamiOpen.value = true
+    copilotTab.value = 'kwami'
+    copilotOpen.value = true
   }
 
   return { kwamiOpen, openKwami, blobConfig, setBlob, patchBlob, resetBlob }

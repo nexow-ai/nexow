@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Compact reputation strip (the You tab): level medallion + points + the
 // earned badges in a row. Clicking the strip chrome opens the full wall —
-// the Reputation panel by default, or, with `inline`, wherever the host puts it
+// Account → Reputation by default, or, with `inline`, wherever the host puts it
 // (the You tab keeps the user in Community and opens its Badges section).
 // Individual earned badges open the detail modal, dated from the unlock log.
 import type { AchievementState, PrestigeState } from '~/utils/reputation'

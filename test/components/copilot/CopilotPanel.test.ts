@@ -3,11 +3,14 @@ import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CopilotPanel from '~/components/copilot/CopilotPanel.vue'
 import { useCopilotPanel } from '~/composables/ui-chrome/useCopilotPanel'
+import { useKwamiPanel } from '~/composables/ui-chrome/useKwamiPanel'
 
 const stubs = {
   CopilotChatTab: { template: '<div data-testid="chat-tab" />' },
   CopilotHistoryTab: { template: '<div data-testid="history-tab" />' },
-  CopilotSkillsTab: { template: '<div data-testid="skills-tab" />' }
+  CopilotSkillsTab: { template: '<div data-testid="skills-tab" />' },
+  // The real body creates a WebGL context — its own suite's business.
+  KwamiBody: { template: '<div data-testid="kwami-tab" />' }
 }
 
 describe('CopilotPanel', () => {
@@ -50,5 +53,44 @@ describe('CopilotPanel', () => {
     const wrapper = await mountSuspended(CopilotPanel, { global: { stubs } })
     await wrapper.find('button[aria-label="Close"]').trigger('click')
     expect(copilotOpen.value).toBe(false)
+  })
+
+  // Kwami was a top-level panel until 2026-11-01; its header button moved in here.
+  it('hosts Kwami as a tab, mounted only while the panel is open', async () => {
+    const { copilotOpen, copilotTab } = useCopilotPanel()
+    copilotOpen.value = true
+    copilotTab.value = 'chat'
+
+    const wrapper = await mountSuspended(CopilotPanel, { global: { stubs } })
+    await tabButton(wrapper, 'Kwami').trigger('click')
+    await nextTick()
+    expect(copilotTab.value).toBe('kwami')
+    expect(wrapper.find('[data-testid="kwami-tab"]').exists()).toBe(true)
+
+    // A closed panel must not hold a GL context or paint frames.
+    copilotOpen.value = false
+    await nextTick()
+    expect(wrapper.find('[data-testid="kwami-tab"]').exists()).toBe(false)
+    copilotTab.value = 'chat'
+  })
+
+  it('openKwami opens the Copilot on Kwami; closing it spares the chat', () => {
+    const { copilotOpen, copilotTab } = useCopilotPanel()
+    const { kwamiOpen, openKwami } = useKwamiPanel()
+    copilotOpen.value = false
+    copilotTab.value = 'chat'
+    openKwami()
+    expect(copilotOpen.value).toBe(true)
+    expect(copilotTab.value).toBe('kwami')
+    expect(kwamiOpen.value).toBe(true)
+
+    copilotTab.value = 'chat'
+    kwamiOpen.value = false
+    expect(copilotOpen.value).toBe(true)
+
+    copilotTab.value = 'kwami'
+    kwamiOpen.value = false
+    expect(copilotOpen.value).toBe(false)
+    copilotTab.value = 'chat'
   })
 })

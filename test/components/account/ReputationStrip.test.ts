@@ -3,7 +3,7 @@
 // summary exists (an empty chrome row above the profile is worse than no row), show
 // the score and the level medallion, say something when nothing has been earned
 // yet, and route two different taps to two different places — the strip chrome
-// opens the Reputation panel, an individual badge opens the detail modal for THAT
+// opens Account → Reputation, an individual badge opens the detail modal for THAT
 // badge. Prestige medals sort ahead of tiered badges so the rarest thing you own is
 // the first thing anyone sees.
 //
@@ -162,7 +162,7 @@ describe('CommunityReputationStrip — the summary line', () => {
     expect(wrapper.findAll('.hex')).toHaveLength(1)
   })
 
-  it('opens the Reputation panel from the strip chrome', async () => {
+  it('opens Account → Reputation from the strip chrome', async () => {
     summaryRef.value = summary({ points: 10 })
     const wrapper = await mount()
     const buttons = wrapper.findAll('button')
@@ -175,8 +175,8 @@ describe('CommunityReputationStrip — the summary line', () => {
   })
 
   it('hands the chrome taps to the host when it hosts the wall itself', async () => {
-    // Community → You shows the badges section in-tab; opening the Reputation
-    // panel over it would be a worse answer than the one already on screen.
+    // Community → You shows the badges section in-tab; opening Account →
+    // Reputation over it would be a worse answer than the one already on screen.
     summaryRef.value = summary({ points: 10 })
     const wrapper = await mount({ inline: true })
     const buttons = wrapper.findAll('button')

@@ -23,8 +23,10 @@ export interface PhoneRow {
   phase: string | null
   power: 'off' | 'on'
   label: string | null
-  country_code: string
-  number_type: string
+  /** Null for a phone without a number (the Android device alone) — see
+   *  ~/utils/phones/phoneKind. */
+  country_code: string | null
+  number_type: string | null
   phone_number: string | null
   instance_state: string | null
   online_since: string | null
@@ -61,6 +63,8 @@ export interface PhoneCountries {
   termsVersion: string
   minuteCents: number
   minuteCredits: number
+  /** False when the deployment has no number provider: device-only phones. */
+  numbersAvailable: boolean
   countries: PhoneCountry[]
 }
 
@@ -82,6 +86,7 @@ export type PhoneApiCode =
   | 'not_ready'
   | 'terms_required'
   | 'country_unavailable'
+  | 'numbers_not_configured'
   | 'not_found'
   | 'unknown'
 
@@ -119,7 +124,7 @@ function apiErrorFrom(err: unknown): PhoneApiError {
   const raw = typeof data.error === 'string' ? data.error : ''
   const known: PhoneApiCode[] = [
     'plan_required', 'not_configured', 'phone_limit', 'online_limit', 'no_slots', 'insufficient_credits',
-    'rent_unpaid', 'not_online', 'not_ready', 'terms_required', 'country_unavailable'
+    'rent_unpaid', 'not_online', 'not_ready', 'terms_required', 'country_unavailable', 'numbers_not_configured'
   ]
   let code: PhoneApiCode = (known as string[]).includes(raw) ? (raw as PhoneApiCode) : 'unknown'
   if (code === 'unknown' && status === 503) code = 'not_configured'
@@ -202,7 +207,11 @@ export function usePhones() {
     return absorb(await call<{ phone: PhoneRow | null }>(`/api/phones/${id}/sync`, { method: 'POST', body: {} }), id)
   }
 
-  async function create(input: { countryCode: string; termsVersion: string; label?: string }): Promise<PhoneRow> {
+  /** A phone with a number from `countryCode`, or (`withNumber: false`) the
+   *  Android device alone. */
+  async function create(
+    input: { withNumber: true; countryCode: string; termsVersion: string; label?: string } | { withNumber: false; termsVersion: string; label?: string }
+  ): Promise<PhoneRow> {
     const res = await call<{ phone: PhoneRow }>('/api/phones', { method: 'POST', body: input })
     upsertRow(res.phone)
     return res.phone

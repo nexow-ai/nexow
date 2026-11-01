@@ -43,6 +43,8 @@ const h = vi.hoisted(() => ({
   },
   /** Every commitGeneratedCode call, in order. */
   commits: [] as Record<string, unknown>[],
+  /** Continued builds the chat asked this tab to drive. */
+  driven: [] as { widgetId: string; jobId: string }[],
   throws: null as unknown,
   /** Text streamed through onText BEFORE the turn ends — what is on screen when the
    *  user reaches for Stop. */
@@ -176,7 +178,11 @@ vi.mock('~/composables/widgets/useWidgetBuildJobs', async () => {
   const builds = ref({} as Record<string, unknown>)
   return {
     useWidgetBuildState: () => builds,
-    useWidgetBuildJobs: () => ({ refresh: (userId: string) => h.refreshBuilds(builds, userId) }),
+    useWidgetBuildJobs: () => ({
+      refresh: (userId: string) => h.refreshBuilds(builds, userId),
+      drive: (widgetId: string, jobId: string) => h.driven.push({ widgetId, jobId }),
+      stopDriving: () => {}
+    }),
     markWidgetTurnSettled: (id: string) => settledTurns.push(id)
   }
 })
@@ -272,7 +278,7 @@ vi.mock('~/composables/account/useAuth', async () => {
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
-import { AiStreamInterruptedError, AiUnavailableError, InsufficientCreditsError } from '~/codegen/credits'
+import { AiStreamInterruptedError, AiUnavailableError, BuildContinuesError, InsufficientCreditsError } from '~/codegen/credits'
 
 const WID = 'widget-1'
 const shared = useWidgetGeneration(WID) as unknown as {
@@ -307,6 +313,7 @@ beforeEach(() => {
   h.persisted = []
   h.reply = { text: 'built it', code: null, files: null, usage: null, thinking: '', actions: [] }
   h.commits = []
+  h.driven = []
   h.refreshBuilds = async () => {}
   h.compactions = []
   h.chatCalls = []
@@ -357,6 +364,27 @@ describe('useWidgetChat.send — a turn that answers', () => {
   it('leaves a FAILED turn alone: its job really may still be re-run for the user', async () => {
     h.throws = new AiStreamInterruptedError()
     await chat().send('Build it')
+    expect(settledTurns).toHaveLength(0)
+  })
+})
+
+// A LONG BUILD's first slice ended and the turn goes on server-side from its checkpoint.
+// It must never be committed from this slice's partial output, never painted as a
+// failure, and never left as an "interrupted" card: the tab follows the job and drives it.
+describe('useWidgetChat.send — a build that continues in a new slice', () => {
+  it('commits nothing, shows no error, mirrors the job at once and drives its next slice', async () => {
+    h.reply = { text: 'half', code: 'export async function render() {}', files: null, usage: null, thinking: '', actions: [] }
+    h.throws = new BuildContinuesError('job-9')
+
+    await expect(chat().send('a full trading terminal')).resolves.toBeNull()
+
+    expect(h.commits).toHaveLength(0)
+    // The pending bubble is handed to the background build; no error card replaces it.
+    expect(thread().some((m) => m.role === 'assistant' && (m.error || m.interrupted))).toBe(false)
+    expect(thread().find((m) => m.role === 'user')).toMatchObject({ content: 'a full trading terminal' })
+    expect(useWidgetBuildState().value[WID]).toMatchObject({ jobId: 'job-9', status: 'running', phase: 'continuing' })
+    expect(h.driven).toEqual([{ widgetId: WID, jobId: 'job-9' }])
+    // Not "settled" here — the server owns the outcome from now on.
     expect(settledTurns).toHaveLength(0)
   })
 })

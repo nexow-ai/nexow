@@ -133,7 +133,7 @@ describe('AccountProfileTab', () => {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
     // Owner-only surfaces with no public equivalent moved to Account → Inbox;
-    // badges live in the Reputation panel (and optionally pinned via Edit profile).
+    // badges live in Account → Reputation (and optionally pinned via Edit profile).
     for (const label of ['Inbox', 'Requests', 'Saved']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
@@ -143,7 +143,7 @@ describe('AccountProfileTab', () => {
 
     // Posts is the landing tab: the owner's empty-feed prompt.
     expect(wrapper.text()).toContain('Your public feed is empty')
-    // Reputation strip left Profile — the trophy case is the Reputation panel.
+    // Reputation strip left Profile — the trophy case is Account → Reputation.
     expect(wrapper.find('button[aria-label="Open your badges"]').exists()).toBe(false)
   })
 

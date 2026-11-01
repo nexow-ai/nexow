@@ -37,7 +37,6 @@
       "signIn": "Sign in"
     },
     "reputation": {
-      "close": "Close reputation",
       "refresh": "Refresh",
       "tabBadges": "Badges",
       "tabHistory": "History",

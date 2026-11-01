@@ -13,6 +13,7 @@ import { usePhones, type PhoneMessage } from '~/composables/phones/usePhones'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { usePhonePlayer } from '~/composables/phones/usePhonePlayer'
 import { fitAspect, type LetterboxRect } from '~/utils/phones/letterbox'
+import { phoneHasNumber } from '~/utils/phones/phoneKind'
 import { basebandSmsCommand } from '~/utils/phones/sms'
 
 const props = defineProps<{ phoneId: string; widgetId: string; paused?: boolean }>()
@@ -28,6 +29,12 @@ const { openAccountTab } = useAccount()
 
 const phone = computed(() => phones.get(props.phoneId))
 const messages = phones.messages(props.phoneId)
+/** A row without a country is the Android device alone — no number to show. */
+const hasNumber = computed(() => !phone.value || phoneHasNumber(phone.value))
+/** What the chip and the off screen call the phone. */
+const phoneTag = computed(() =>
+  hasNumber.value ? (phone.value?.phone_number ?? t('phones.embed.noNumberYet')) : t('phones.embed.androidOnly')
+)
 
 // Plain refs, not useTemplateRef — the latter breaks mountSuspended.
 const rootEl = ref<HTMLElement | null>(null)
@@ -107,17 +114,18 @@ const view = computed<View>(() => {
   }
 })
 
-const provisioningSteps = ['number', 'image', 'recipe'] as const
+const provisioningSteps = computed(() =>
+  hasNumber.value ? (['number', 'image', 'recipe'] as const) : (['image', 'recipe'] as const)
+)
 const provisioningIndex = computed(() => {
-  const phase = phone.value?.phase ?? 'rent'
-  if (phase === 'rent' || phase === 'number') return 0
-  if (phase === 'image' || phase === 'image_wait') return 1
-  return 2
+  const phase = phone.value?.phase ?? (hasNumber.value ? 'rent' : 'image')
+  const step = phase === 'rent' || phase === 'number' ? 'number' : phase === 'image' || phase === 'image_wait' ? 'image' : 'recipe'
+  return Math.max(0, (provisioningSteps.value as readonly string[]).indexOf(step))
 })
 
 const errorText = computed(() => {
   const code = phone.value?.error ?? ''
-  const known = ['insufficient_credits', 'regulatory', 'no_numbers', 'country_unavailable', 'image_timeout', 'image_failed', 'no_slots', 'start_timeout', 'device_lost', 'save_failed']
+  const known = ['insufficient_credits', 'regulatory', 'no_numbers', 'country_unavailable', 'numbers_not_configured', 'image_timeout', 'image_failed', 'no_slots', 'start_timeout', 'device_lost', 'save_failed']
   return known.includes(code) ? t(`phones.embed.errors.${code}`) : code || t('phones.embed.errors.generic')
 })
 
@@ -311,7 +319,7 @@ onBeforeUnmount(() => {
       class="phone-embed-chip pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2"
     >
       <span class="pointer-events-auto rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur">
-        {{ phone?.phone_number ?? t('phones.embed.noNumberYet') }}
+        {{ phoneTag }}
       </span>
       <button
         type="button"
@@ -347,7 +355,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="view === 'provisioning'">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/70" />
-        <p class="text-xs font-medium text-white/90">{{ t('phones.provisioning.title') }}</p>
+        <p class="text-xs font-medium text-white/90">{{ hasNumber ? t('phones.provisioning.title') : t('phones.provisioning.titleDevice') }}</p>
         <ol class="flex flex-col gap-0.5 text-[11px]">
           <li
             v-for="(step, i) in provisioningSteps"
@@ -362,8 +370,8 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else-if="view === 'off'">
-        <UIcon name="i-lucide-smartphone" class="size-7 text-white/60" />
-        <p class="text-sm font-semibold text-white">{{ phone?.phone_number ?? t('phones.embed.noNumberYet') }}</p>
+        <UIcon :name="hasNumber ? 'i-lucide-smartphone' : 'i-simple-icons-android'" class="size-7 text-white/60" />
+        <p class="text-sm font-semibold text-white">{{ phoneTag }}</p>
         <button type="button" class="phone-embed-btn phone-embed-btn--primary" :disabled="busy" @click="powerOn">
           <UIcon name="i-lucide-power" class="size-3.5" />
           {{ t('phones.embed.powerOn') }}

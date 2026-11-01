@@ -30,7 +30,7 @@ import {
   type BlockscoutAddress,
   type BlockscoutTokenBalance
 } from '~/connections/providers/lib/evmWallet'
-import { LIVE, NET, corsAllowed, liveGet } from './liveHelpers'
+import { LIVE, NET, corsAllowed, liveGet, skipIfTransientServerError } from './liveHelpers'
 
 /** Binance's Solana hot wallet — one of the busiest addresses on the chain. */
 const SOLANA_ADDRESS = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
@@ -78,8 +78,9 @@ describe.runIf(LIVE)('live: phantom (Jupiter lite-api, browser-direct keyless)',
 describe.runIf(LIVE)('live: metamask + evm wallets (Blockscout, browser-direct keyless)', () => {
   const chain = EVM_CHAINS.ethereum!
 
-  it('/addresses/{hash} returns a priced native balance nativeHolding maps (CORS *)', NET, async () => {
+  it('/addresses/{hash} returns a priced native balance nativeHolding maps (CORS *)', NET, async (ctx) => {
     const { status, acao, json } = await liveGet(`${chain.base}/api/v2/addresses/${EVM_ADDRESS}`)
+    skipIfTransientServerError(ctx, 'Blockscout address', status)
     expect(status).toBe(200)
     expect(corsAllowed(acao), `Blockscout address ACAO was ${acao}`).toBe(true)
     const holding = nativeHolding(json as BlockscoutAddress, chain)
@@ -91,8 +92,9 @@ describe.runIf(LIVE)('live: metamask + evm wallets (Blockscout, browser-direct k
     expect(holding!.native).toBe(true)
   })
 
-  it('/addresses/{hash}/token-balances yields priced ERC-20s via mapBlockscoutToken (CORS *)', NET, async () => {
+  it('/addresses/{hash}/token-balances yields priced ERC-20s via mapBlockscoutToken (CORS *)', NET, async (ctx) => {
     const { status, acao, json } = await liveGet(`${chain.base}/api/v2/addresses/${EVM_ADDRESS}/token-balances`)
+    skipIfTransientServerError(ctx, 'Blockscout token-balances', status)
     expect(status).toBe(200)
     expect(corsAllowed(acao), `Blockscout token-balances ACAO was ${acao}`).toBe(true)
     const rows = json as BlockscoutTokenBalance[]

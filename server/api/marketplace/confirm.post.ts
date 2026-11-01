@@ -73,8 +73,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Could not read the order' })
   }
 
+  // Every leg that is not the seller's is checked like a royalty: an upstream author's
+  // share, or the DAO treasury's fee (0180). A payment that skips the treasury leg did
+  // not pay what it was quoted.
   const royalties = (payouts ?? [])
-    .filter((p) => p.kind === 'royalty')
+    .filter((p) => p.kind === 'royalty' || p.kind === 'dao')
     .map((p) => ({ wallet: p.recipient_wallet, amount: p.amount_usdc as unknown as string }))
 
   // The seller's own leg. Orders quoted before royalties existed have no payout rows at
