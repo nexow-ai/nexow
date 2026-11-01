@@ -62,6 +62,10 @@ interface PhantomProvider {
   connect(options?: { onlyIfTrusted?: boolean }): Promise<{ publicKey: { toBase58(): string } }>
   disconnect(): Promise<void>
   signAndSendTransaction(tx: unknown): Promise<{ signature: string }>
+  /** Sign WITHOUT sending — the DAO's sponsored votes, where the server adds the fee
+   *  payer's signature after checking the bytes and broadcasts. */
+  signTransaction?(tx: unknown): Promise<unknown>
+  signAllTransactions?(txs: unknown[]): Promise<unknown[]>
   /** Sign arbitrary bytes. Costs nothing and touches no chain — used for consent
    *  (the seller terms), never for value. */
   signMessage?(message: Uint8Array, encoding?: string): Promise<{ signature: Uint8Array }>
@@ -478,4 +482,64 @@ export async function buildTransferForLink(input: PayInput, payer: string): Prom
   const tx = await buildUsdcTransfer(input, payer)
   const bytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
   return base58(new Uint8Array(bytes))
+}
+
+// ---------------------------------------------------------------------------------
+// DAO: sign server-built transactions
+// ---------------------------------------------------------------------------------
+
+/**
+ * Sign transactions the SERVER built (DAO proposals, sponsored votes) without
+ * sending them, and return them base64-encoded for the server to relay or co-sign.
+ *
+ * The wallet signs FIRST and the server last: a sponsored vote's fee payer is a
+ * Nexow key, so the wallet cannot broadcast it alone, and the server co-signs only
+ * if the bytes match what it built (server/utils/dao/cosign.ts). Anything the
+ * wallet changes (it may not, because the fee payer is not the user) would fail
+ * that check rather than move value.
+ */
+export async function signTransactionsWithPhantom(base64s: string[]): Promise<string[]> {
+  const provider = phantomProvider()
+  if (!provider) throw new PayError('noWallet')
+  const address = await connectPhantom()
+  if (!address) throw new PayError('rejected')
+  const [{ Transaction }, { Buffer }] = await Promise.all([import('@solana/web3.js'), import('buffer')])
+  const txs = base64s.map(b64 => Transaction.from(Buffer.from(b64, 'base64')))
+  try {
+    let signed: unknown[]
+    if (txs.length > 1 && typeof provider.signAllTransactions === 'function') {
+      signed = await provider.signAllTransactions(txs)
+    } else if (typeof provider.signTransaction === 'function') {
+      signed = []
+      for (const tx of txs) signed.push(await provider.signTransaction(tx))
+    } else {
+      throw new PayError('failed', 'signTransaction unsupported')
+    }
+    return signed.map(tx =>
+      Buffer.from((tx as { serialize(o: object): Uint8Array }).serialize({ requireAllSignatures: false, verifySignatures: false })).toString('base64')
+    )
+  } catch (err) {
+    if (err instanceof PayError) throw err
+    if (isUserRejection(err)) throw new PayError('rejected')
+    throw new PayError('failed', errorText(err))
+  }
+}
+
+/** Sign AND send a server-built transaction the wallet pays for itself (council
+ *  vetoes and payout approvals). Returns the signature. */
+export async function signAndSendBase64WithPhantom(base64: string): Promise<string> {
+  const provider = phantomProvider()
+  if (!provider) throw new PayError('noWallet')
+  const address = await connectPhantom()
+  if (!address) throw new PayError('rejected')
+  const [{ Transaction }, { Buffer }] = await Promise.all([import('@solana/web3.js'), import('buffer')])
+  const tx = Transaction.from(Buffer.from(base64, 'base64'))
+  try {
+    const { signature } = await provider.signAndSendTransaction(tx)
+    return signature
+  } catch (err) {
+    if (isUserRejection(err)) throw new PayError('rejected')
+    if (/insufficient/i.test(errorText(err))) throw new PayError('insufficient')
+    throw new PayError('failed', errorText(err))
+  }
 }

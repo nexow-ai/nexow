@@ -34,7 +34,7 @@ it into the same result, and the writer rewrites it into the bare key.
 | Key | Opens | Value |
 | --- | --- | --- |
 | `account` | Account panel | `reputation` · `usage` · `notices` · `plans` (legacy `tokenPacks` opens Plans → Packs) |
-| `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people` |
+| `community` | Community panel | `discover` · `you` · `dao` · `following` · `contacts` · `people`. Sub-keys: `&room=<id>` with `chat`; `&proposal=<id>` with `dao` opens that proposal (the link committed into every on-chain proposal's `descriptionLink`, so it must keep working) |
 | `marketplace` | Marketplace panel | an asset kind, or `mine` |
 | `copilot` | Copilot panel | `chat` · `history` · `prompts` |
 | `library` | Widgets panel | `on-canvas` · `library` · `groups` · `screens` · `workspaces` · `links` |

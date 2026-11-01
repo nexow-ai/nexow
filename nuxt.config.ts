@@ -285,7 +285,9 @@ export default defineNuxtConfig({
         '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
-        '*/5 * * * *': ['billing:sweep'],
+        // dao:sync mirrors DAO proposals from chain, finalizes/executes closed ones,
+        // applies their off-chain effects and syncs voting power (server/tasks/dao/sync.ts).
+        '*/5 * * * *': ['billing:sweep', 'dao:sync'],
         // Tombstone purge: user_docs keeps a dead row per deleted doc so offline devices learn
         // of the delete; nothing else removes them, and boot cost grows with them. Once a
         // day, off-peak (cron also declared in wrangler.jsonc).
@@ -888,7 +890,13 @@ export default defineNuxtConfig({
         // here only so dev does not reload the page the first time a phone streams.
         '@genymotion/device-web-player',
         // Same for noVNC (PcEmbed) — avoid a one-shot page reload on first desktop stream.
-        '@novnc/novnc'
+        '@novnc/novnc',
+        // And for the Kwami panel's blob (KwamiBody loads both behind a dynamic import):
+        // without these, the first time anyone opens the panel in dev, Vite discovers
+        // them, re-optimizes and RELOADS THE PAGE — the panel came back empty-handed and
+        // read as "the blob is broken". Production chunking is unaffected.
+        'kwami',
+        'three'
       ]
     }
   }

@@ -51,11 +51,20 @@ const price = computed(() => quote.value?.amountUsdc ?? props.priceUsdc)
  *  the line above it already says. */
 const royaltyLegs = computed(() => (quote.value?.payouts ?? []).filter((leg) => leg.kind === 'royalty'))
 
-/** Seller first, then each royalty by how close it is in the lineage — the same order
- *  the transaction pays them in. */
+/** The marketplace fee the DAO voted for (0180) — a surcharge to the on-chain
+ *  treasury ON TOP of the price; the seller still receives the full listed price. */
+const daoLeg = computed(() => (quote.value?.payouts ?? []).find((leg) => leg.kind === 'dao') ?? null)
+
+/** What the buyer actually spends: the price plus the DAO fee, if any. */
+const total = computed(() => Math.round((price.value + (daoLeg.value?.amountUsdc ?? 0)) * 100) / 100)
+
+const legRank = (kind: string) => (kind === 'seller' ? 0 : kind === 'royalty' ? 1 : 2)
+
+/** Seller first, then each royalty by how close it is in the lineage, then the DAO
+ *  fee — the same order the transaction pays them in. */
 const splitRows = computed(() =>
   [...(quote.value?.payouts ?? [])].sort(
-    (a, b) => (a.kind === 'seller' ? 0 : 1) - (b.kind === 'seller' ? 0 : 1) || a.depth - b.depth
+    (a, b) => legRank(a.kind) - legRank(b.kind) || a.depth - b.depth
   )
 )
 
@@ -234,7 +243,7 @@ function close() {
                are paying the quoted price — but they are signing a transfer to people
                they did not pick, and a payment should never name recipients only in a
                wallet popup. -->
-          <div v-if="royaltyLegs.length" class="flex flex-col gap-1.5 rounded-lg border border-default p-2.5">
+          <div v-if="royaltyLegs.length || daoLeg" class="flex flex-col gap-1.5 rounded-lg border border-default p-2.5">
             <p class="text-[11px] font-medium text-highlighted">{{ t('marketplace.buy.split.title') }}</p>
             <div
               v-for="(leg, i) in splitRows"
@@ -244,14 +253,22 @@ function close() {
               <span class="min-w-0 truncate text-muted">
                 {{ leg.kind === 'seller'
                   ? t('marketplace.buy.split.seller', { name: leg.username || shortAddress(leg.wallet, 4, 4) })
-                  : t('marketplace.buy.split.royalty', {
-                    name: leg.username || shortAddress(leg.wallet, 4, 4),
-                    percent: bpsToPercent(leg.bps)
-                  }) }}
+                  : leg.kind === 'dao'
+                    ? t('marketplace.buy.split.dao', { percent: bpsToPercent(leg.bps) })
+                    : t('marketplace.buy.split.royalty', {
+                      name: leg.username || shortAddress(leg.wallet, 4, 4),
+                      percent: bpsToPercent(leg.bps)
+                    }) }}
               </span>
               <span class="shrink-0 tabular-nums text-highlighted">{{ formatUsdc(leg.amountUsdc) }}</span>
             </div>
-            <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.buy.split.oneTransaction') }}</p>
+            <div v-if="daoLeg" class="flex items-baseline justify-between gap-2 border-t border-default pt-1.5 text-[11px] font-medium leading-4">
+              <span class="text-highlighted">{{ t('marketplace.buy.split.total') }}</span>
+              <span class="shrink-0 tabular-nums text-highlighted">{{ formatUsdc(total) }}</span>
+            </div>
+            <p class="text-[11px] leading-4 text-dimmed">
+              {{ daoLeg ? t('marketplace.buy.split.oneTransactionDao') : t('marketplace.buy.split.oneTransaction') }}
+            </p>
           </div>
 
           <!-- Paid but not settled: reassurance plus the one useful button. -->

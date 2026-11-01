@@ -112,9 +112,9 @@ export function memoMatchesOrder(memo: string | null | undefined, orderId: strin
 export const MAX_ROYALTY_BPS = 3000
 
 /** Most legs one payment may carry (mirrors marketplace_royalty_chain's cap plus the
- *  seller). Bounded because every leg costs transaction bytes and can cost the buyer
- *  an account rent. */
-export const MAX_PAYOUT_LEGS = 5
+ *  seller, plus the DAO treasury leg from 0180). Bounded because every leg costs
+ *  transaction bytes and can cost the buyer an account rent. */
+export const MAX_PAYOUT_LEGS = 6
 
 /**
  * One recipient of one payment, exactly as create_marketplace_order quoted it.
@@ -124,8 +124,10 @@ export const MAX_PAYOUT_LEGS = 5
  * transaction has to satisfy every leg or the order does not settle.
  */
 export interface PayoutLeg {
-  /** 'seller' is the remainder; 'royalty' is an upstream author's claim. */
-  kind: 'seller' | 'royalty'
+  /** 'seller' is the remainder; 'royalty' is an upstream author's claim; 'dao' is the
+   *  marketplace fee the DAO voted for, paid to the on-chain treasury ON TOP of the
+   *  price (0180) — the seller and royalties are computed from the price unchanged. */
+  kind: 'seller' | 'royalty' | 'dao'
   wallet: string
   /** Display name of the recipient (may be empty for an account with no username). */
   username: string
@@ -159,7 +161,7 @@ export function parsePayouts(value: unknown): PayoutLeg[] {
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') continue
     const r = raw as Record<string, unknown>
-    const kind = r.kind === 'royalty' ? 'royalty' : r.kind === 'seller' ? 'seller' : null
+    const kind = r.kind === 'royalty' ? 'royalty' : r.kind === 'seller' ? 'seller' : r.kind === 'dao' ? 'dao' : null
     const wallet = typeof r.wallet === 'string' ? r.wallet.trim() : ''
     const amountUsdc = Number(r.amountUsdc ?? 0)
     if (!kind || !isSolanaAddress(wallet)) continue

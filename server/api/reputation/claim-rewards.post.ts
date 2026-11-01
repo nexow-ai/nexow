@@ -16,8 +16,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import type { Database } from '~/types/database.types'
-import { badgeRewardKey, computeReputation, earnedBadgeRewards } from '~/utils/reputation'
-import { queryReputationStats } from '~/utils/reputationQueries'
+import { badgeRewardKey, earnedBadgeRewards } from '~/utils/reputation'
+import { serverReputation } from '../../utils/reputation'
 
 type Db = SupabaseClient<Database>
 
@@ -36,26 +36,6 @@ export interface ClaimRewardsResponse {
   available: number
 }
 
-/** The account's creation date, from GoTrue — the same created_at the client reads
- *  off its session. Null when the admin lookup fails: the age badges then read 0
- *  days and simply are not verified this time. */
-async function accountCreatedAt(db: Db, userId: string): Promise<string | null> {
-  try {
-    const { data, error } = await db.auth.admin.getUserById(userId)
-    if (error) return null
-    return data.user?.created_at ?? null
-  } catch {
-    return null
-  }
-}
-
-/** Built widgets per the replicated library docs (reputation_widgets_built). */
-async function widgetsBuilt(db: Db, userId: string): Promise<number> {
-  const { data, error } = await db.rpc('reputation_widgets_built', { p_user_id: userId })
-  if (error) return 0
-  return Math.max(0, Number(data ?? 0))
-}
-
 async function readBalance(db: Db, userId: string): Promise<{ balance: number; available: number }> {
   const { data } = await db.from('credit_accounts').select('balance, held').eq('user_id', userId).maybeSingle()
   const balance = Number(data?.balance ?? 0)
@@ -71,9 +51,8 @@ export default defineEventHandler(async (event): Promise<ClaimRewardsResponse> =
 
   const db = serviceRoleClient()
 
-  const createdAt = await accountCreatedAt(db, userId)
-  const stats = await queryReputationStats(db, userId, createdAt, () => widgetsBuilt(db, userId))
-  const earned = earnedBadgeRewards(computeReputation(stats))
+  const { summary } = await serverReputation(db, userId)
+  const earned = earnedBadgeRewards(summary)
 
   const { data: paid, error: paidError } = await db
     .from('badge_rewards')

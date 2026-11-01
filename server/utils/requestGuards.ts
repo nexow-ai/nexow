@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp' | 'vm' | 'phone'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp' | 'vm' | 'phone' | 'dao'
 
 export interface RateRule {
   limit: number
@@ -90,7 +90,12 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // Phones: the busiest call is the viewer heartbeat (one per streaming phone every
   // 30 s) plus a 3–5 s /sync poll while a phone starts or stops. The Twilio
   // webhooks are exempt (signature-authenticated, Twilio's egress IPs).
-  phone: { limit: 90, windowMs: 60_000 }
+  phone: { limit: 90, windowMs: 60_000 },
+  // DAO: linking a wallet, building/submitting votes and proposals, refreshing a
+  // proposal from chain. Each refresh or submit costs Solana RPC calls (and a
+  // sponsored vote costs Nexow SOL), so a moderate per-IP budget; the routes add
+  // their own per-account caps on top.
+  dao: { limit: 60, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -140,7 +145,10 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // widget's files from user_docs itself, never from the body).
   widgetApp: 64 * 1024,
   // A phone body is a country code + terms version, or a power state — tiny.
-  phone: 8 * 1024
+  phone: 8 * 1024,
+  // A proposal (title + ≤8000-char body + payload) or a couple of signed
+  // transactions in base64 — comfortably under this.
+  dao: 48 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -298,6 +306,8 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/billing/')) return 'billing'
   // Badge credit rewards: auth-gated, grants into the same ledger — same modest budget.
   if (p.startsWith('/api/reputation/')) return 'billing'
+  // The DAO: wallet links, proposals, sponsored votes, chain refreshes.
+  if (p.startsWith('/api/dao/')) return 'dao'
   if (p.startsWith('/api/vault/')) return 'vault'
   if (p.startsWith('/api/devices/')) return 'device'
   if (p.startsWith('/api/security/')) return 'security'
