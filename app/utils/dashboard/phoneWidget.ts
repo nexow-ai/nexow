@@ -45,6 +45,9 @@ export function phoneWidgetTitle(countryName: string): string {
   return name ? `Phone · ${name}` : 'Phone'
 }
 
+/** The box title of a phone without a number — the Android device alone. */
+export const ANDROID_WIDGET_TITLE = 'Android device'
+
 export function phoneWidgetCode(input: PhoneWidgetInput): string {
   const phone = { phoneId: input.phoneId }
 

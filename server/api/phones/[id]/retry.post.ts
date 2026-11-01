@@ -2,6 +2,7 @@
 // bought or created — the steps adopt it), or clear a provider failure on a ready
 // phone. Plan-gated like create: this can spend.
 
+import { phoneHasNumber } from '~/utils/phones/phoneKind'
 import { requirePhoneTier } from '../../../utils/phones/access'
 import { requirePhonesConfig } from '../../../utils/phones/config'
 import { loadOwnedPhone, phoneDeps, runPhoneSteps } from '../../../utils/phones/runner'
@@ -24,7 +25,7 @@ export default defineEventHandler(async (event) => {
     .from('phones')
     .update({
       status: back ? 'provisioning' : 'ready',
-      phase: back ? (row.rent_paid_until ? 'number' : 'rent') : null,
+      phase: back ? (!phoneHasNumber(row) ? 'image' : row.rent_paid_until ? 'number' : 'rent') : null,
       attempts: 0,
       error: null,
       pause_reason: null,

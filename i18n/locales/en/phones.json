@@ -3,7 +3,21 @@
     "tile": "Add a phone",
     "create": {
       "title": "New phone",
-      "subtitle": "A real number and a cloud Android device, inside this widget.",
+      "subtitle": "Pick the country the number comes from. It rents monthly.",
+      "kindSubtitle": "A cloud Android device inside this widget — with a real phone number, or on its own.",
+      "countryTitle": "Choose a number",
+      "kind": {
+        "number": {
+          "title": "Phone with a number",
+          "body": "A real number plus the Android device. Rents monthly.",
+          "bodyFrom": "A real number plus the Android device. From {price}/month.",
+          "unavailable": "Numbers aren't available on this deployment yet."
+        },
+        "device": {
+          "title": "Android device only",
+          "body": "Just the Android device — no number, no monthly rent."
+        }
+      },
       "countryLabel": "Country",
       "countryPlaceholder": "Choose a country",
       "countriesLoading": "Loading countries…",
@@ -21,29 +35,32 @@
       "cancel": "Cancel",
       "accept": "I accept the phone terms",
       "confirm": "Create phone",
+      "confirmDevice": "Launch device",
       "creating": "Creating…",
       "signIn": "Sign in to add a phone.",
       "orphaned": "The phone was created but couldn't be attached to this widget, so it was removed.",
       "errors": {
         "planRequired": "Phones are part of {tier}.",
         "notConfigured": "Phones aren't available on this deployment yet.",
+        "numbersNotConfigured": "Phone numbers aren't available on this deployment — you can still launch an Android device.",
         "capReached": "You've reached your plan's phone limit.",
         "insufficientCredits": "Not enough credits for the first month and a few minutes of use.",
+        "insufficientCreditsDevice": "Not enough credits for a few minutes of use.",
         "generic": "Couldn't create the phone. Try again."
       }
     },
     "locked": {
       "title": "Phones are part of {tier}",
-      "body": "A real phone number and a cloud Android device, right on your canvas.",
+      "body": "A cloud Android device — with a real phone number if you want one — right on your canvas.",
       "seePlans": "See plans",
       "cap": "Your plan includes {count} phones — delete one to add another."
     },
     "terms": {
       "title": "Phone terms",
       "body": [
-        "A phone is a real phone number plus a cloud Android device that Nexow rents from its providers on your behalf. You are responsible for everything done with it.",
-        "Device time is billed in credits per minute from the moment you power the phone on until it has been saved and stopped. The number is billed in credits every 30 days; if the rent cannot be paid the phone is suspended and, after a grace period, the number is released and cannot be recovered.",
-        "An idle phone is saved and powered off automatically. Apps, accounts and settings persist on the device between sessions. Deleting the phone releases the number and destroys the device permanently.",
+        "A phone is a cloud Android device that Nexow rents from its providers on your behalf, with or without a real phone number. You are responsible for everything done with it.",
+        "Device time is billed in credits per minute from the moment you power the phone on until it has been saved and stopped. A number, if you chose one, is billed in credits every 30 days; if the rent cannot be paid the phone is suspended and, after a grace period, the number is released and cannot be recovered.",
+        "An idle phone is saved and powered off automatically. Apps, accounts and settings persist on the device between sessions. Deleting the phone releases its number, if it has one, and destroys the device permanently.",
         "No emergency calls, no voice calls and no outbound messages are possible yet. Some services refuse verification codes sent to virtual numbers; Nexow cannot guarantee that any given app or service will accept this number.",
         "Use the phone lawfully and only for accounts you are entitled to hold. Spam, fraud, harassment, impersonation and any use that violates the providers' acceptable-use policies will end the phone and may end your account.",
         "Incoming messages are stored so they can be shown in the inbox and delivered to the device. Do not use the phone for anything you would not want stored with your account."
@@ -61,6 +78,7 @@
     },
     "provisioning": {
       "title": "Setting up your phone",
+      "titleDevice": "Setting up your Android device",
       "steps": {
         "rent": "Reserving the first month",
         "number": "Reserving a number",
@@ -74,6 +92,7 @@
       "powerOff": "Power off",
       "costPerMinute": "≈ {credits} credits/min while on",
       "noNumberYet": "Number pending",
+      "androidOnly": "Android device",
       "starting": "Starting the device…",
       "saving": "Saving the device…",
       "deleting": "Deleting…",
@@ -104,6 +123,7 @@
         "regulatory": "This country needs regulatory approval that isn't in place yet.",
         "no_numbers": "No numbers are available in this country right now.",
         "country_unavailable": "This country is not available.",
+        "numbers_not_configured": "Phone numbers aren't available on this deployment right now.",
         "image_timeout": "The device image took too long to prepare.",
         "image_failed": "The device image could not be prepared.",
         "no_slots": "No cloud phone slot is free right now.",
@@ -133,6 +153,8 @@
       "number": "Number",
       "copyNumber": "Copy number",
       "copied": "Number copied",
+      "deviceOnly": "Android device only",
+      "noNumber": "No phone number.",
       "country": "Country",
       "power": "Power",
       "inbox": "Inbox",
@@ -152,6 +174,7 @@
       "danger": "Danger zone",
       "delete": "Delete phone",
       "deleteBody": "Releases the number and destroys the device. This cannot be undone.",
+      "deleteBodyDevice": "Destroys the device and everything on it. This cannot be undone.",
       "deleteConfirm": "Delete phone",
       "deleteFailed": "Couldn't delete the phone."
     },
@@ -165,6 +188,7 @@
     "close": {
       "title": "Close this phone widget?",
       "body": "The phone keeps its number (and its rent) until you delete it. You can bring it back from the Library.",
+      "bodyDevice": "The device keeps its apps and data until you delete it. You can bring it back from the Library.",
       "keep": "Close widget, keep phone",
       "delete": "Delete phone",
       "cancel": "Cancel"

@@ -1022,7 +1022,8 @@ export interface Database {
         }
         Relationships: []
       }
-      /** Phones: a Twilio number + a Genymotion cloud Android device (0170). */
+      /** Phones: a Genymotion cloud Android device, with or without a Twilio number
+       *  (0170; number optional since 0182 — `country_code` null means no number). */
       phones: {
         Row: {
           id: string
@@ -1031,8 +1032,8 @@ export interface Database {
           phase: string | null
           power: string
           label: string | null
-          country_code: string
-          number_type: string
+          country_code: string | null
+          number_type: string | null
           phone_number: string | null
           twilio_number_sid: string | null
           geny_image_uuid: string | null
@@ -1061,8 +1062,8 @@ export interface Database {
           phase?: string | null
           power?: string
           label?: string | null
-          country_code: string
-          number_type: string
+          country_code?: string | null
+          number_type?: string | null
           phone_number?: string | null
           twilio_number_sid?: string | null
           geny_image_uuid?: string | null
@@ -1091,8 +1092,8 @@ export interface Database {
           phase?: string | null
           power?: string
           label?: string | null
-          country_code?: string
-          number_type?: string
+          country_code?: string | null
+          number_type?: string | null
           phone_number?: string | null
           twilio_number_sid?: string | null
           geny_image_uuid?: string | null

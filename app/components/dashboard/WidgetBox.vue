@@ -21,6 +21,7 @@ import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { usePhones } from '~/composables/phones/usePhones'
+import { phoneHasNumber } from '~/utils/phones/phoneKind'
 import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -135,7 +136,10 @@ const phoneSection = computed<ContextMenuItem | null>(() => {
     canOff
       ? { label: t('phones.menu.powerOff'), icon: 'i-lucide-power-off', onSelect: () => phonePower(false) }
       : { label: t('phones.menu.powerOn'), icon: 'i-lucide-power', disabled: !canOn, onSelect: () => phonePower(true) },
-    { label: t('phones.menu.copyNumber'), icon: 'i-lucide-copy', disabled: !row?.phone_number, onSelect: () => { void copyPhoneNumber() } },
+    // A device-only phone has no number to copy, so the item is not offered at all.
+    ...(row && !phoneHasNumber(row)
+      ? []
+      : [{ label: t('phones.menu.copyNumber'), icon: 'i-lucide-copy', disabled: !row?.phone_number, onSelect: () => { void copyPhoneNumber() } }]),
     { label: t('phones.menu.fit'), icon: 'i-lucide-smartphone', disabled: isLocked.value, onSelect: fitPhone },
     { label: t('phones.menu.delete'), icon: 'i-lucide-trash-2', color: 'error', disabled: isLocked.value, onSelect: () => { phoneCloseOpen.value = true } }
   ]

@@ -122,4 +122,14 @@ describe('migration hygiene: row level security', () => {
       expect(wipe).toMatch(new RegExp(`delete\\s+from\\s+public\\.${table}\\b`))
     }
   })
+
+  it('lets a phone be the device alone, but never a number without a country (0182)', () => {
+    const m = sql.find((s) => s.file.startsWith('0182_'))
+    expect(m, '0182_phones_device_only.sql is missing').toBeDefined()
+    expect(m!.text).toMatch(/alter\s+column\s+country_code\s+drop\s+not\s+null/i)
+    expect(m!.text).toMatch(/alter\s+column\s+number_type\s+drop\s+not\s+null/i)
+    // A numberless row that somehow got a Twilio SID would be rent nobody charges.
+    expect(m!.text).toMatch(/\(country_code is null\) = \(number_type is null\)/)
+    expect(m!.text).toMatch(/country_code is not null or \(twilio_number_sid is null and phone_number is null\)/)
+  })
 })
