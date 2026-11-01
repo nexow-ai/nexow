@@ -19,6 +19,7 @@ import { feePayerKey } from '../../../utils/dao/keys'
 import { sha256Hex } from '../../../utils/dao/cosign'
 import { sponsorshipAvailable } from '../../../utils/dao/votes'
 import { readEventEnv } from '../../../utils/runtimeEnv'
+import { vetoWindowOpen } from '../../../../app/dao/states'
 import type { DaoBuiltVote } from '../../../../app/dao/types'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -39,8 +40,7 @@ export default defineEventHandler(async (event): Promise<DaoBuiltVote> => {
   const keys = daoKeys(settings)
   const now = Date.now()
   const votingOpen = proposal.state === 'voting' && (!proposal.voting_ends_at || Date.parse(proposal.voting_ends_at) > now)
-  const vetoOpen = (proposal.state === 'voting' || proposal.state === 'cooloff')
-    && (!proposal.cooloff_ends_at || Date.parse(proposal.cooloff_ends_at) > now)
+  const vetoOpen = vetoWindowOpen(proposal.state, proposal.cooloff_ends_at, now)
   const councilOnly = proposal.governance === 'bounty'
 
   let sponsored = false

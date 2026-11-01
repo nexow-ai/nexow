@@ -85,6 +85,17 @@ export const LIVE_STATES: readonly DaoProposalState[] = ['submitting', 'voting',
 /** States that will never change again. */
 export const FINAL_STATES: readonly DaoProposalState[] = ['defeated', 'vetoed', 'completed', 'cancelled', 'tampered', 'failed']
 
+/**
+ * Is the council's veto window still open? `tampered` counts: a proposal Nexow has
+ * flagged (edited behind its back, or created outside Nexow) is exactly the one the
+ * council must still be able to veto, as long as the chain's window is open.
+ */
+export function vetoWindowOpen(state: DaoProposalState, cooloffEndsAt: string | null, now = Date.now()): boolean {
+  if (state !== 'voting' && state !== 'cooloff' && state !== 'tampered') return false
+  if (!cooloffEndsAt) return state !== 'tampered'
+  return Date.parse(cooloffEndsAt) > now
+}
+
 export function isOpenForVotes(state: DaoProposalState): boolean {
   return state === 'voting'
 }

@@ -5,6 +5,7 @@
 // content hash), the bounty lifecycle, and the discussion thread.
 import { explorerAddressUrl, explorerTxUrl, formatUsdc, shortAddress } from '~/marketplace/usdc'
 import { daoStateColor, daoTimeLeft } from '~/dao/display'
+import { vetoWindowOpen } from '~/dao/states'
 import { notify } from '~/utils/notify'
 
 const proposalId = defineModel<string | null>('proposalId', { default: null })
@@ -39,7 +40,7 @@ const canVote = computed(() =>
 )
 const canVeto = computed(() =>
   !!p.value && !councilOnly.value && !!member.value?.isCouncil && !myVote.value
-  && (p.value.state === 'voting' || p.value.state === 'cooloff')
+  && vetoWindowOpen(p.value.state, p.value.cooloffEndsAt)
 )
 const voteHint = computed(() => {
   if (!p.value || myVote.value) return ''
