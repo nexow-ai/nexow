@@ -9,14 +9,22 @@
 // into a runtime import, this file stops loading and says so.
 import { describe, it, expect, vi } from 'vitest'
 import {
+  BLOB_CAMERA,
   BLOB_LIMITS,
   DEFAULT_BLOB_CONFIG,
+  DEFAULT_INTERACTION,
+  INTERACTION_LIMITS,
   applyBlobConfig,
+  applyBlobConfigDiff,
   applyBlobOrientation,
   blobConfigFromPreset,
+  blobLook,
   fittedBlobScale,
+  orientationFromRadians,
   sanitizeBlobConfig,
-  type BlobSetters
+  sanitizeInteraction,
+  type BlobSetters,
+  type KwamiBlobConfig
 } from '~/kwami/blobConfig'
 
 describe('sanitizeBlobConfig', () => {
@@ -176,7 +184,19 @@ describe('blobConfigFromPreset', () => {
 
   it('survives a preset that only sets part of the blob', () => {
     const out = blobConfigFromPreset({ id: 'x', name: 'X', icon: '', blob: {} })
-    expect(out).toEqual(DEFAULT_BLOB_CONFIG)
+    expect(out).toEqual(blobLook(DEFAULT_BLOB_CONFIG))
+  })
+
+  it('is a LOOK only — applying it over a config keeps the interaction settings', () => {
+    // Picking "Lava" must not switch your right-click back on.
+    const mine = sanitizeBlobConfig({
+      interaction: { rightClick: { enabled: false, action: 'none' }, drag: { enabled: false, sensitivity: 2 } }
+    })
+    const look = blobConfigFromPreset(rgbPulse)
+    expect('interaction' in look).toBe(false)
+    const next = sanitizeBlobConfig({ ...mine, ...look })
+    expect(next.interaction).toEqual(mine.interaction)
+    expect(next.spikes).toEqual(rgbPulse.blob.shape.spikes)
   })
 })
 
@@ -227,8 +247,9 @@ describe('fittedBlobScale', () => {
     const narrow = fittedBlobScale(DEFAULT_BLOB_CONFIG.scale, 240, 402)
     expect(narrow).toBeLessThan(DEFAULT_BLOB_CONFIG.scale)
     // A sphere this size (with its lobes) must subtend no more than the half-width.
-    const halfWidthAngle = Math.atan(Math.tan((50 * Math.PI) / 180) * (240 / 402))
-    expect(Math.asin((narrow * 1.2) / 6)).toBeLessThan(halfWidthAngle)
+    const halfFov = (BLOB_CAMERA.fov / 2) * (Math.PI / 180)
+    const halfWidthAngle = Math.atan(Math.tan(halfFov) * (240 / 402))
+    expect(Math.asin((narrow * 1.2) / BLOB_CAMERA.distance)).toBeLessThan(halfWidthAngle)
   })
 
   it('caps on the shorter axis, whichever it is', () => {
@@ -241,11 +262,108 @@ describe('fittedBlobScale', () => {
   })
 })
 
+describe('BLOB_CAMERA', () => {
+  it('is a real lens, not the library\'s 100° fisheye — and the default blob fits the panel', () => {
+    expect(BLOB_CAMERA.fov).toBeLessThan(60)
+    // The near side of the blob must stay well clear of the lens.
+    expect(BLOB_CAMERA.distance).toBeGreaterThan(BLOB_LIMITS.scale.max * 2)
+    expect(fittedBlobScale(DEFAULT_BLOB_CONFIG.scale, 380, 402)).toBe(DEFAULT_BLOB_CONFIG.scale)
+  })
+})
+
 describe('applyBlobOrientation', () => {
   it('turns the mesh to the pose in radians', () => {
     const set = vi.fn()
     applyBlobOrientation({ rotation: { set } }, { x: 180, y: 90, z: 0 })
     expect(set).toHaveBeenCalledWith(Math.PI, Math.PI / 2, 0)
+  })
+})
+
+describe('orientationFromRadians', () => {
+  it('turns a spun-on mesh pose back into whole, wrapped degrees', () => {
+    expect(orientationFromRadians({ x: Math.PI, y: -Math.PI / 2, z: 4 * Math.PI + 0.01 }))
+      .toEqual({ x: 180, y: 270, z: 1 })
+  })
+})
+
+describe('sanitizeInteraction', () => {
+  it('gives a record from before interactions existed the defaults', () => {
+    const out = sanitizeBlobConfig({ skin: 'chrome', spikes: { x: 1, y: 1, z: 1 } })
+    expect(out.interaction).toEqual(DEFAULT_INTERACTION)
+    expect(out.interaction).not.toBe(DEFAULT_INTERACTION)
+  })
+
+  it('keeps good keys, clamps numbers and refuses unknown actions and cursors', () => {
+    const out = sanitizeInteraction({
+      click: { enabled: false, action: 'switchRenderer' },
+      rightClick: { action: 'think' },
+      hover: { highlight: true, cursor: 'zoom-in' },
+      drag: { sensitivity: 99 },
+      touch: { strength: -1, duration: 1234.6, maxPoints: 7.4 },
+      cursorFollow: { enabled: 'yes', sensitivity: 0 }
+    })
+    // An action this panel cannot run falls back, the toggle beside it survives.
+    expect(out.click).toEqual({ enabled: false, action: DEFAULT_INTERACTION.click.action })
+    expect(out.rightClick).toEqual({ enabled: true, action: 'think' })
+    expect(out.hover).toEqual({ enabled: true, highlight: true, cursor: 'pointer' })
+    expect(out.drag.sensitivity).toBe(INTERACTION_LIMITS.dragSensitivity.max)
+    expect(out.touch).toEqual({ strength: INTERACTION_LIMITS.touchStrength.min, duration: 1235, maxPoints: 7 })
+    expect(out.cursorFollow).toEqual({ enabled: false, sensitivity: INTERACTION_LIMITS.followSensitivity.min })
+  })
+
+  it('survives junk', () => {
+    expect(sanitizeInteraction(null)).toEqual(DEFAULT_INTERACTION)
+    expect(sanitizeInteraction([1, 2])).toEqual(DEFAULT_INTERACTION)
+  })
+})
+
+describe('applyBlobConfigDiff', () => {
+  const base = (): KwamiBlobConfig => sanitizeBlobConfig(null)
+
+  it('does a full apply, skin first, when nothing has been applied yet', () => {
+    const { blob, calls } = spyBlob()
+    applyBlobConfigDiff(blob, null, base())
+    expect(calls[0]).toBe('setSkin:radial')
+    expect(calls).toContain('setTouchStrength:1')
+    expect(calls).toContain('setCursorFollowEnabled:false')
+  })
+
+  it('calls only the setter of the knob that moved — a slider tick is one setter, not twelve', () => {
+    const { blob, calls } = spyBlob()
+    const prev = base()
+    applyBlobConfigDiff(blob, prev, { ...prev, spikes: { x: 2, y: 3.6, z: 2.8 } })
+    expect(calls).toEqual(['setSpikes:2,3.6,2.8'])
+  })
+
+  it('does nothing when nothing changed (a stage resize that keeps the fitted size)', () => {
+    const { blob, calls } = spyBlob()
+    const prev = base()
+    applyBlobConfigDiff(blob, prev, { ...prev })
+    expect(calls).toEqual([])
+  })
+
+  it('re-applies everything on a skin change, because setSkin carries state across', () => {
+    // setSkin reads the shininess off the OUTGOING material (50 if it has none), so
+    // a skin swap alone would quietly lose the saved shine.
+    const { blob, calls } = spyBlob()
+    const prev = base()
+    applyBlobConfigDiff(blob, prev, { ...prev, skin: 'glossy', shininess: 120 })
+    expect(calls[0]).toBe('setSkin:glossy')
+    expect(calls).toContain('setShininess:120')
+    expect(calls).toContain('setColors:#ff0066,#00ff66,#6600ff')
+  })
+
+  it('pushes the touch and follow settings, and the breathing without a setter', () => {
+    const { blob, calls, audioEffects } = spyBlob()
+    const prev = base()
+    const next = sanitizeBlobConfig({
+      ...prev,
+      breathing: 0.1,
+      interaction: { ...prev.interaction, touch: { strength: 2, duration: 500, maxPoints: 3 }, cursorFollow: { enabled: true, sensitivity: 1 } }
+    })
+    applyBlobConfigDiff(blob, prev, next)
+    expect(calls).toEqual(['setTouchStrength:2', 'setTouchDuration:500', 'setMaxTouchPoints:3', 'setCursorFollowEnabled:true'])
+    expect(audioEffects.breathing).toBe(0.1)
   })
 })
 
@@ -257,5 +375,5 @@ function spyBlob() {
       ? audioEffects
       : (...args: unknown[]) => calls.push(`${prop}:${args.join(',')}`)
   })
-  return { blob, calls }
+  return { blob, calls, audioEffects }
 }
