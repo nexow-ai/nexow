@@ -41,6 +41,21 @@ export interface AnalyserSource<T> {
  */
 export const DISPLACEMENT_HZ = 30
 
+/**
+ * The cap for one frame. kwami releases that re-shape the surface in a Web Worker report it
+ * through `blob.isDisplacementOffMainThread()`; for those the main-thread cost this file
+ * exists for is gone, so the cap lifts (0 = every frame) and the surface moves at whatever
+ * rate the worker sustains. Read every frame, so a worker that fails later — and drops the
+ * blob back onto the main thread — brings the cap straight back. kwami 2.1.1 has no such
+ * method, so it stays capped.
+ */
+export function displacementCap(blob: unknown): number {
+  const b = blob as { isDisplacementOffMainThread?: () => boolean } | null | undefined
+  return typeof b?.isDisplacementOffMainThread === 'function' && b.isDisplacementOffMainThread()
+    ? 0
+    : DISPLACEMENT_HZ
+}
+
 /** A frame landing a hair early (vsync jitter) must still count as the next tick. */
 const JITTER_MS = 2
 

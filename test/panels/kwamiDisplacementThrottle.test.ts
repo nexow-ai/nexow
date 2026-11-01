@@ -6,7 +6,7 @@
 // while the spin and the draw keep the display's. These pin the cadence it produces
 // on real display rates, and that it can never starve the blob.
 import { describe, it, expect } from 'vitest'
-import { DISPLACEMENT_HZ, throttleDisplacement } from '~/kwami/displacementThrottle'
+import { DISPLACEMENT_HZ, displacementCap, throttleDisplacement } from '~/kwami/displacementThrottle'
 
 const ANALYSER = { fft: true }
 
@@ -78,5 +78,24 @@ describe('DISPLACEMENT_HZ', () => {
     expect(DISPLACEMENT_HZ).toBe(30)
     expect(run(1000 / 60, 60, () => DISPLACEMENT_HZ).displaced.length).toBe(30)
     expect(run(1000 / 120, 120, () => DISPLACEMENT_HZ).displaced.length).toBe(30)
+  })
+})
+
+describe('displacementCap', () => {
+  it('caps kwami 2.1.1, which re-shapes on the main thread and has no way to say otherwise', () => {
+    expect(displacementCap({})).toBe(DISPLACEMENT_HZ)
+    expect(displacementCap(null)).toBe(DISPLACEMENT_HZ)
+  })
+
+  it('lifts the cap for a kwami that re-shapes in a worker', () => {
+    expect(displacementCap({ isDisplacementOffMainThread: () => true })).toBe(0)
+  })
+
+  it('puts the cap back the moment that worker falls back to the main thread', () => {
+    let offThread = true
+    const blob = { isDisplacementOffMainThread: () => offThread }
+    expect(displacementCap(blob)).toBe(0)
+    offThread = false
+    expect(displacementCap(blob)).toBe(DISPLACEMENT_HZ)
   })
 })

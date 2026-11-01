@@ -34,7 +34,7 @@ import {
 import { PALETTE_ICONS, PALETTE_IDS, paletteSwatch, rollPalette, type PaletteId } from '~/kwami/palettes'
 import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type SkinFilter } from '~/kwami/catalog'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
-import { DISPLACEMENT_HZ, throttleDisplacement } from '~/kwami/displacementThrottle'
+import { displacementCap, throttleDisplacement } from '~/kwami/displacementThrottle'
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
  *  column beside it — instead of a short stage over a long scroller. */
@@ -190,8 +190,10 @@ onMounted(async () => {
     applyPixelRatio()
     // The surface re-shape is the main-thread cost of this panel (~11ms a frame at
     // 160 segments); cap it at 30Hz while the spin and the draw stay at the
-    // display's rate. See ~/kwami/displacementThrottle for the measurements.
-    stopThrottle = throttleDisplacement(created.getAudio(), () => DISPLACEMENT_HZ)
+    // display's rate — unless this kwami re-shapes in a worker, which lifts the cap.
+    // See ~/kwami/displacementThrottle for the measurements.
+    const createdBlob = created.getBlob()
+    stopThrottle = throttleDisplacement(created.getAudio(), () => displacementCap(createdBlob))
     renderPath.value = 'gl'
     // One code path for "make the blob look like the config": the constructor is
     // handed nothing but the renderer choice and the mesh size, and the watchers
