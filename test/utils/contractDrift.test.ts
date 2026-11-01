@@ -117,6 +117,9 @@ describe('planning + delegation tools ↔ prompt', () => {
       expect(widgetGenerationTools(false).some((x) => x.name === t.name)).toBe(false)
     }
     expect(RUN_AGENT_TOOL.input_schema.properties).toHaveProperty('role')
-    expect((RUN_AGENT_TOOL.input_schema.properties as { role: { enum: string[] } }).role.enum).toEqual(['research', 'review'])
+    expect((RUN_AGENT_TOOL.input_schema.properties as { role: { enum: string[] } }).role.enum).toEqual(['research', 'review', 'build'])
+    // A build agent is told which files it owns — the schema and the directive agree.
+    expect(RUN_AGENT_TOOL.input_schema.properties).toHaveProperty('files')
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('role \`build\`')
   })
 })

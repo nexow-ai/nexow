@@ -3,12 +3,13 @@
 //
 // A phone widget's code is a fixed module around one phone id (see
 // utils/dashboard/phoneWidget), and the thing its owner wants to manage is the
-// PHONE — its number, its power, its inbox, its cost — so View.vue routes the
+// PHONE — its number (if it has one), its power, its inbox, its cost — so View.vue routes the
 // prompt view here, the way it routes a website widget to EmbedEditor. There is
 // deliberately no way through to the builder: the module is bound to a billed
 // resource, and "Delete phone" is the way out.
 import { computed, onMounted, ref } from 'vue'
 import { usePhones } from '~/composables/phones/usePhones'
+import { phoneHasNumber } from '~/utils/phones/phoneKind'
 import { notify } from '~/utils/notify'
 
 const props = defineProps<{ widgetId: string; phoneId: string; widgetTitle: string }>()
@@ -27,12 +28,15 @@ const credits = useCredits()
 const { openAccountTab } = useAccount()
 
 const phone = computed(() => phones.get(props.phoneId))
+/** No country, no number: the Android device alone — no inbox, no rent. */
+const hasNumber = computed(() => !phone.value || phoneHasNumber(phone.value))
 const title = ref(props.widgetTitle)
 const busy = ref(false)
 const confirmOpen = ref(false)
 const deleteError = ref('')
 
-function countryName(cc: string): string {
+function countryName(cc: string | null): string {
+  if (!cc) return ''
   try {
     return new Intl.DisplayNames([locale.value], { type: 'region' }).of(cc) ?? cc
   } catch {
@@ -54,6 +58,8 @@ const sessionMinutes = computed(() => {
   if (!since || (phone.value?.status !== 'online' && phone.value?.status !== 'starting')) return null
   return Math.max(0, Math.round((Date.now() - Date.parse(since)) / 60_000))
 })
+
+const deleteBody = computed(() => (hasNumber.value ? t('phones.editor.deleteBody') : t('phones.editor.deleteBodyDevice')))
 
 const canPowerOn = computed(() => phone.value?.status === 'ready' && !busy.value)
 const canPowerOff = computed(() => (phone.value?.status === 'online' || phone.value?.status === 'starting') && phone.value?.power === 'on' && !busy.value)
@@ -102,8 +108,9 @@ function commitTitle(): void {
 }
 
 onMounted(() => {
-  void phones.ensure(props.phoneId)
-  void phones.loadMessages(props.phoneId)
+  void phones.ensure(props.phoneId).then((row) => {
+    if (!row || phoneHasNumber(row)) void phones.loadMessages(props.phoneId)
+  })
   void credits.load()
 })
 </script>
@@ -133,7 +140,14 @@ onMounted(() => {
           {{ t(`phones.status.${phone.status}`) }}
         </UBadge>
       </div>
-      <div class="mt-1.5 flex items-center justify-between gap-2">
+      <div v-if="!hasNumber" class="mt-1.5 flex items-center gap-2" data-phone-device-only>
+        <UIcon name="i-simple-icons-android" class="size-4 shrink-0 text-muted" />
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-highlighted">{{ t('phones.editor.deviceOnly') }}</p>
+          <p class="text-[11px] text-muted">{{ t('phones.editor.noNumber') }}</p>
+        </div>
+      </div>
+      <div v-else class="mt-1.5 flex items-center justify-between gap-2">
         <div class="min-w-0">
           <p class="text-[10px] font-medium uppercase tracking-wide text-muted">{{ t('phones.editor.number') }}</p>
           <p class="truncate text-sm font-semibold text-highlighted" data-phone-number>{{ phone?.phone_number ?? t('phones.embed.noNumberYet') }}</p>
@@ -162,8 +176,8 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- Inbox -->
-    <section class="mb-3 rounded-lg border border-default bg-elevated/30 p-2.5">
+    <!-- Inbox (a number receives texts; the device alone has none) -->
+    <section v-if="hasNumber" class="mb-3 rounded-lg border border-default bg-elevated/30 p-2.5">
       <p class="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-muted">{{ t('phones.editor.inbox') }}</p>
       <PhonesPhoneInbox :phone-id="phoneId" />
       <p class="mt-1.5 text-[10px] text-dimmed">{{ t('phones.editor.resendQueued') }}</p>
@@ -196,7 +210,7 @@ onMounted(() => {
     <!-- Danger zone -->
     <section class="rounded-lg border border-error/40 bg-error/5 p-2.5">
       <p class="mb-1 text-[10px] font-medium uppercase tracking-wide text-error">{{ t('phones.editor.danger') }}</p>
-      <p class="mb-2 text-[11px] leading-relaxed text-muted">{{ t('phones.editor.deleteBody') }}</p>
+      <p class="mb-2 text-[11px] leading-relaxed text-muted">{{ deleteBody }}</p>
       <UButton size="xs" color="error" variant="soft" icon="i-lucide-trash-2" :disabled="busy" @click="confirmOpen = true">{{ t('phones.editor.delete') }}</UButton>
       <p v-if="deleteError" class="mt-1 text-[11px] text-error">{{ deleteError }}</p>
     </section>
@@ -204,7 +218,7 @@ onMounted(() => {
     <UiConfirmModal
       :open="confirmOpen"
       :title="t('phones.editor.delete')"
-      :description="t('phones.editor.deleteBody')"
+      :description="deleteBody"
       :confirm-label="t('phones.editor.deleteConfirm')"
       confirm-icon="i-lucide-trash-2"
       @update:open="confirmOpen = $event"

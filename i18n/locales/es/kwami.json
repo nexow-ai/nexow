@@ -1,7 +1,6 @@
 {
   "kwami": {
     "title": "Kwami",
-    "close": "Cerrar Kwami",
     "loading": "Despertando a tu Kwami…",
     "failed": "El renderizador 3D no ha podido arrancar aquí. Tus ajustes siguen guardados.",
     "cpuBadge": "Vista por CPU",

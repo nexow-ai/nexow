@@ -93,12 +93,20 @@ watch(phase, (now, before) => {
   }
 })
 
-// Each stop opens its panel (and closes the previous one).
+// Each stop opens its panel (and closes the previous one), on its tab if it names one.
+// The source is a primitive on purpose: a panel-less stop must read undefined →
+// undefined and NOT fire (see the explicit closeAll above), which a fresh
+// [panel, tab] tuple per evaluation would break.
 watch(
-  () => (phase.value === 'tour' ? stop.value?.panel : undefined),
-  (panel) => {
+  () => {
+    if (phase.value !== 'tour' || !stop.value?.panel) return undefined
+    return stop.value.tab ? `${stop.value.panel}:${stop.value.tab}` : stop.value.panel
+  },
+  () => {
     if (phase.value !== 'tour') return
-    stage.showOnly(panel)
+    const s = stop.value
+    if (s?.panel && s.tab) stage.showOnly(s.panel, s.tab)
+    else stage.showOnly(s?.panel)
   },
   { immediate: true }
 )

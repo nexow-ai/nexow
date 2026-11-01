@@ -16,7 +16,7 @@
 
 import type { H3Event } from 'h3'
 import { readEventEnv } from '../runtimeEnv'
-import { solanaSettingsFrom, type SolanaSettings } from '../solana'
+import { isPublicSolanaRpc, solanaSettingsFrom, type SolanaSettings } from '../solana'
 import { isSolanaAddress } from '../../../app/marketplace/usdc'
 
 export const GOVERNANCE_PROGRAM_ID = 'GovER5Lthms3bLBqWub97yVrMmEogzX7xNjdXpPPCVZw'
@@ -116,6 +116,10 @@ export function daoSettings(event?: H3Event): DaoSettings {
   need('NEXOW_DAO_FEE_PAYER_SECRET', feePayerSecret, false)
   need('NEXOW_DAO_MINT_AUTHORITY_SECRET', mintAuthoritySecret, false)
   if (readOff(read('NEXOW_DAO_ENABLED'))) missing.push('NEXOW_DAO_ENABLED=off')
+  // A Worker cannot reach Solana's public RPCs at all (they 403 every request that
+  // carries Cloudflare's CF-Worker header — see server/utils/solana.ts). Rather than
+  // run a DAO whose every chain read fails, report it as not configured.
+  if (inWorkersRuntime() && isPublicSolanaRpc(solana.rpcUrl)) missing.push('NEXOW_SOLANA_RPC_URL')
 
   const origin = (read('NEXOW_DAO_PUBLIC_ORIGIN') || runtimeOrigin() || 'https://x.nexow.ai').replace(/\/+$/, '')
 
@@ -135,6 +139,13 @@ export function daoSettings(event?: H3Event): DaoSettings {
     origin,
     devnetWeights: solana.cluster === 'devnet' ? parseDevnetWeights(read('NEXOW_DAO_DEVNET_WEIGHTS')) : null
   }
+}
+
+/** Cloudflare's documented runtime marker (deployed or `wrangler dev`). The same check
+ *  as widgetApps/engine.ts's onCloudflareWorkers, kept local so the DAO doesn't import
+ *  the widget-app engines. */
+function inWorkersRuntime(): boolean {
+  return (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent === 'Cloudflare-Workers'
 }
 
 function readOff(value: string | undefined): boolean {

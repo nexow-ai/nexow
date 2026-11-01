@@ -1,6 +1,7 @@
 // Small display helpers shared by the DAO components.
 
 import type { DaoProposalState } from './states'
+import { formatUsdc, fromBaseUnits } from '../marketplace/usdc'
 
 type BadgeColor = 'primary' | 'success' | 'warning' | 'error' | 'neutral' | 'info'
 
@@ -35,7 +36,18 @@ export function daoTimeLeft(iso: string, t: Translate, now = Date.now()): string
   return t('community.dao.time.minutes', { m: Math.max(1, mins) })
 }
 
-/** Lamports → SOL with 3 decimals. */
-export function lamportsToSol(lamports: number): string {
+/** Shown for a balance the chain could not be read for — never a fake 0. */
+export const UNKNOWN_BALANCE = '—'
+
+/** Lamports → SOL with 3 decimals; null (unread) → UNKNOWN_BALANCE. */
+export function lamportsToSol(lamports: number | null): string {
+  if (lamports == null) return UNKNOWN_BALANCE
   return (lamports / 1_000_000_000).toLocaleString(undefined, { maximumFractionDigits: 3 })
+}
+
+/** USDC base units → "12.5 USDC"; null (unread) → UNKNOWN_BALANCE; undefined (not
+ *  loaded yet) → 0, as before. */
+export function usdcUnitsLabel(units: string | null | undefined): string {
+  if (units === null) return UNKNOWN_BALANCE
+  return formatUsdc(fromBaseUnits(units ?? '0'))
 }

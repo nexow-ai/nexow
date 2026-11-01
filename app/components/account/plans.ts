@@ -3,7 +3,7 @@
 // the non-localised bits: quotas and which plan each builds on.
 // Dollar amounts come from ~/billing/plans (Stripe sync source of truth); each
 // tier's ICON and ACCENT HUE come from ~/themes/tiers, the same table the theme
-// editor's gates and badges read — so a Supporter control in the Themes panel and
+// editor's gates and badges read — so a Supporter control in Settings → Themes and
 // the Supporter card here are the same violet, always.
 import { AI_BACKEND_ICON, BACKEND_ICON } from '~/widgets/apps/icons'
 import { AI_DEPLOYMENT_QUOTAS, DEPLOYMENT_QUOTAS } from '~/widgets/apps/plans'

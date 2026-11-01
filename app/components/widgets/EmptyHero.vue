@@ -13,7 +13,7 @@ import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
 import { pcWidgetCode } from '~/utils/dashboard/pcWidget'
 import type { VmOs } from '~/widgets/vm/types'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
-import { phoneWidgetCode, phoneWidgetTitle } from '~/utils/dashboard/phoneWidget'
+import { ANDROID_WIDGET_TITLE, phoneWidgetCode, phoneWidgetTitle } from '~/utils/dashboard/phoneWidget'
 import { usePhones } from '~/composables/phones/usePhones'
 import { DASHBOARD_MEDIA_ACCEPT, dashboardMediaKind, isDashboardImageFile } from '~/utils/dashboard/mediaInput'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
@@ -248,9 +248,10 @@ function openEmbedForm() {
   void nextTick(() => embedInputEl.value?.focus())
 }
 
-// ---- Phone tile: swaps the grid for the two-step create form (country, terms).
-// The server creates the phone; this widget gets the starter module that shows it,
-// and the box is reshaped to a handset. A signed-out click asks to sign in, like
+// ---- Phone tile: swaps the grid for the create form (a number from a country,
+// or the Android device alone; then the terms). The server creates the phone; this
+// widget gets the starter module that shows it, and the box is reshaped to a
+// handset. A signed-out click asks to sign in, like
 // the photo tile; the form itself shows the plan lock. ----
 const showPhoneForm = ref(false)
 const phones = usePhones()
@@ -271,14 +272,14 @@ function cancelPhoneForm() {
   showPhoneForm.value = false
 }
 
-async function onPhoneCreated(created: { id: string; countryCode: string; countryName: string }) {
-  const title = phoneWidgetTitle(created.countryName)
+async function onPhoneCreated(created: { id: string; withNumber: boolean; countryCode: string | null; countryName: string | null }) {
+  const title = created.withNumber && created.countryName ? phoneWidgetTitle(created.countryName) : ANDROID_WIDGET_TITLE
   busy.value = true
   let ok = false
   try {
     ok = await applyStarterCode(props.widgetId, {
       code: phoneWidgetCode({ phoneId: created.id }),
-      prompt: `Phone: ${created.countryName}`,
+      prompt: created.withNumber && created.countryName ? `Phone: ${created.countryName}` : ANDROID_WIDGET_TITLE,
       title
     })
   } finally {
@@ -506,8 +507,9 @@ const ctaGradient = {
       </div>
     </div>
 
-    <!-- Phone form: country + terms, then the server creates the phone and the
-         starter module lands on this widget (see onPhoneCreated). -->
+    <!-- Phone form: number-or-device, country (numbers only), terms; then the
+         server creates the phone and the starter module lands on this widget
+         (see onPhoneCreated). -->
     <PhonesPhoneCreateForm
       v-else-if="showPhoneForm"
       :widget-id="widgetId"

@@ -1,7 +1,9 @@
-export type CopilotTab = 'chat' | 'history' | 'skills'
+// 'kwami' is the 3D companion (see useKwamiPanel) — a top-level panel of its own
+// until 2026-11-01, when its header button moved inside the Copilot.
+export type CopilotTab = 'chat' | 'history' | 'skills' | 'kwami'
 
 export function isCopilotTab(s: string): s is CopilotTab {
-  return s === 'chat' || s === 'history' || s === 'skills'
+  return s === 'chat' || s === 'history' || s === 'skills' || s === 'kwami'
 }
 
 /** Sparkles — panel chrome, header toggle, widget context menus. */

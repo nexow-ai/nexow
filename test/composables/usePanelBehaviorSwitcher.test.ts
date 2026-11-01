@@ -27,9 +27,7 @@ function resetAll() {
   useCopilotPanel().copilotOpen.value = false
   useWidgetLibrary().libraryOpen.value = false
   useMarketplacePanel().marketplaceOpen.value = false
-  useKwamiPanel().kwamiOpen.value = false
   useConnectionsPanel().connectionsOpen.value = false
-  useThemesPanel().themesOpen.value = false
   useSettings().settingsOpen.value = false
   useState<string[]>('nexow-panels-open-order').value = []
   useState('nexow-panels-viewport-w').value = 1200

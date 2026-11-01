@@ -2,6 +2,10 @@
   "marketplace": {
     "title": "Marketplace",
     "close": "Close marketplace",
+    "views": {
+      "browse": "Browse",
+      "store": "Store"
+    },
     "searchPlaceholder": "Search the marketplace, tags, creators…",
     "sortLabel": "Sort by",
     "connectorLabel": "Connector",
@@ -46,7 +50,7 @@
       },
       "theme": {
         "title": "No themes published yet",
-        "body": "A theme travels as a look — colours, fonts, radius, density — and never auto-applies for whoever installs it. Publish one from the Themes panel.",
+        "body": "A theme travels as a look — colours, fonts, radius, density — and never auto-applies for whoever installs it. Publish one from Settings → Themes.",
         "cta": "Publish a theme"
       },
       "listings": {
@@ -247,7 +251,7 @@
     "agentAdded": "Legacy agent converted — it is a widget now",
     "agentAddFailed": "Couldn’t save that agent — sign in and try again",
     "themeContents": "Appearance theme",
-    "themeAdded": "Theme saved to your library — apply it from the Themes panel",
+    "themeAdded": "Theme saved to your library — apply it from Settings → Themes",
     "themeAddFailed": "Couldn’t save that theme — you may be at the theme limit",
     "purchaseGate": {
       "title": "This listing isn’t free",
@@ -466,8 +470,6 @@
       "comments": "{n} comment | {n} comments"
     },
     "store": {
-      "close": "Close store",
-      "browse": "Browse marketplace",
       "refresh": "Refresh",
       "listings": "Listings",
       "purchases": "Purchases",

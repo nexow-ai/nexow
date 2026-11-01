@@ -2,10 +2,15 @@
 // 'devices' (the account's session ledger). They answer different questions —
 // "what can this thing do" vs "what is signed in to my account" — and the tab
 // labels say so ("This device" / "Devices").
-export type SettingsTab = 'general' | 'shortcuts' | 'security' | 'device' | 'devices'
+//
+// 'themes' is the theme library + appearance editor (see useThemesPanel); it was a
+// top-level panel of its own until 2026-11-01.
+export type SettingsTab = 'general' | 'themes' | 'shortcuts' | 'security' | 'device' | 'devices'
+
+const SETTINGS_TABS: readonly SettingsTab[] = ['general', 'themes', 'shortcuts', 'security', 'device', 'devices']
 
 export function isSettingsTab(s: string): s is SettingsTab {
-  return s === 'general' || s === 'shortcuts' || s === 'security' || s === 'device' || s === 'devices'
+  return (SETTINGS_TABS as readonly string[]).includes(s)
 }
 
 export function useSettings() {

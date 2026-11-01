@@ -26,7 +26,7 @@ vi.mock('~/composables/codegen/useApiKey', () => ({
 }))
 
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
-import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError } from '~/codegen/credits'
+import { AiStreamInterruptedError, AiUnavailableError, AuthRequiredError, BuildContinuesError } from '~/codegen/credits'
 import { ACTIVITY_MARKER as ACTIVITY } from '~/codegen/activity'
 
 const enc = (s: string) => new TextEncoder().encode(s)
@@ -415,6 +415,37 @@ describe('streamCompletion — platform transcript records', () => {
     const out = await streamCompletion({ ...baseOpts, onText: () => {}, onTurnBoundary: () => { boundaries++ } })
     expect(boundaries).toBe(2)
     expect(out).toBe('Built.')
+  })
+
+  it("forwards a subagent's live log lines to onAgentLog, never to the builder's channels", async () => {
+    const body = [
+      rec({ t: 'agent-log', id: 'tuA', kind: 'thinking', d: 'plan' }),
+      rec({ t: 'agent-log', id: 'tuA', kind: 'text', d: 'FILES: a.js' }),
+      rec({ t: 'ping' }),
+      'Wired.'
+    ]
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(body), text: async () => '' })))
+    const logs: unknown[] = []
+    const thinking: string[] = []
+    const out = await streamCompletion({ ...baseOpts, onText: () => {}, onThinking: (d) => thinking.push(d), onAgentLog: (e) => logs.push(e) })
+    expect(logs).toEqual([{ id: 'tuA', kind: 'thinking', d: 'plan' }, { id: 'tuA', kind: 'text', d: 'FILES: a.js' }])
+    expect(thinking).toEqual([])
+    expect(out).toBe('Wired.')
+  })
+
+  // A long build's first slice ended and the turn goes on server-side. Whatever the slice
+  // streamed — prose, even a module — is work in progress: returning it as the answer would
+  // let the caller commit a half-built widget while the server keeps building.
+  it('throws BuildContinuesError on a `continue` record, whatever text or code came before it', async () => {
+    const body = [
+      'Writing the modules…',
+      rec({ t: 'widget', code: 'export async function render(){}' }),
+      rec({ t: 'continue', jobId: 'job-7', slice: 2 })
+    ]
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(body), text: async () => '' })))
+    const err = await streamCompletion({ ...baseOpts, onText: () => {} }).catch((e) => e)
+    expect(err).toBeInstanceOf(BuildContinuesError)
+    expect((err as BuildContinuesError).jobId).toBe('job-7')
   })
 
   it('ignores a record kind it does not know (a newer server), keeping the text intact', async () => {

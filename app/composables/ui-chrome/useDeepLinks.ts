@@ -41,7 +41,6 @@ import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
 import { isMonitorTab } from '~/composables/ui-chrome/useMonitorPanel'
 import { isStoreTab } from '~/composables/ui-chrome/useStorePanel'
-import { isReputationTab } from '~/composables/ui-chrome/useReputationPanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
 import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
@@ -118,21 +117,17 @@ function layoutTarget(state: DeepLinkState): LayoutTarget {
 
 export function useDeepLinks() {
   const account = useAccount()
-  const reputation = useReputationPanel()
   const community = useCommunity()
   const marketplace = useMarketplacePanel()
   const store = useStorePanel()
   const copilot = useCopilotPanel()
-  const kwami = useKwamiPanel()
   const library = useWidgetLibrary()
   const connections = useConnectionsPanel()
-  const themes = useThemesPanel()
   const monitor = useMonitorPanel()
   const settings = useSettings()
   const notifications = useNotificationsPopup()
   const messages = useMessagesPopup()
   const dashboards = useDashboards()
-  const appearance = useAppearance()
   const fullscreen = useFullscreen()
   const hashtag = useCommunityHashtag()
   const { openAuth } = useAuthModal()
@@ -151,13 +146,9 @@ export function useDeepLinks() {
           account.openPlansSection('packs')
           return
         }
-        // Legacy: Reputation and Store were Account tabs; they are panels now, so
-        // an old link opens the panel it named rather than the account sheet.
-        if (sub === 'reputation') {
-          account.accountOpen.value = false
-          reputation.openReputation()
-          return
-        }
+        // Legacy: Store was an Account tab; it is the Marketplace's Store view now,
+        // so an old link opens that rather than the account sheet. (Reputation was
+        // a tab, then a panel, and is a tab again — resolveAccountTab takes it.)
         if (sub === 'mine' || sub === 'store') {
           account.accountOpen.value = false
           store.openStore()
@@ -170,16 +161,9 @@ export function useDeepLinks() {
       readSub: () => account.accountTab.value
     },
 
-    // `?reputation=history` opens the wall on the unlock log; a value this doesn't
-    // know just opens the panel where it was, rather than forcing it back to the wall.
-    reputation: {
-      isOpen: () => reputation.reputationOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) return void (reputation.reputationOpen.value = false)
-        reputation.openReputation(isReputationTab(sub) ? sub : undefined)
-      },
-      readSub: () => reputation.reputationTab.value
-    },
+    // There is no `reputation` / `store` / `themes` / `kwami` surface any more:
+    // those panels live inside Account / Marketplace / Settings / Copilot, and
+    // deeplink/params folds their old keys into the host's (LEGACY_NESTED_PANELS).
 
     // Open + tab only. The feed view and the focused post stay with CommunityPanel,
     // which knows when they are meaningful.
@@ -199,32 +183,27 @@ export function useDeepLinks() {
       readSub: () => community.communityUrlTab.value
     },
 
+    // Two views. Browse is addressed by its shelf (`?marketplace=theme`); the
+    // Store view by `?marketplace=store`, or by the shelf it is on when that is not
+    // the first one (`?marketplace=purchases`) — Store shelves and asset kinds are
+    // disjoint words, so one key carries both without a grammar. `mine` is the
+    // legacy name of the Store (Marketplace → Mine, before it went to Account).
     marketplace: {
       isOpen: () => marketplace.marketplaceOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
-        // Legacy: Marketplace → Mine went to Account → Store, which is its own
-        // panel now — so both old spellings land on the same place.
-        if (sub === 'mine' || sub === 'store') {
-          marketplace.marketplaceOpen.value = false
-          store.openStore()
-          return
-        }
+        if (sub === 'mine' || sub === 'store') return store.openStore()
+        if (isStoreTab(sub)) return store.openStore(sub)
         const shelf = (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
-        marketplace.openMarketplace(shelf || undefined)
+        // A bare `?marketplace` (or a shelf this build doesn't know) opens the panel
+        // on whichever view it was; only a named shelf means "browse".
+        if (shelf) marketplace.openMarketplace(shelf)
+        else marketplace.marketplaceOpen.value = true
       },
-      readSub: () => marketplace.marketplaceKind.value
-    },
-
-    // `?store=purchases` opens the ledger on one of its shelves; a value this
-    // build doesn't know still opens the panel, on whatever shelf it was.
-    store: {
-      isOpen: () => store.storeOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) return void (store.storeOpen.value = false)
-        store.openStore(isStoreTab(sub) ? sub : undefined)
-      },
-      readSub: () => store.storeTab.value
+      readSub: () => {
+        if (marketplace.marketplaceView.value !== 'store') return marketplace.marketplaceKind.value
+        return store.storeTab.value === 'listings' ? 'store' : store.storeTab.value
+      }
     },
 
     // There is no `bots` / `agents` surface any more: the panels became widgets.
@@ -269,29 +248,6 @@ export function useDeepLinks() {
         connections.connectionsOpen.value = true
       },
       readSub: () => connections.selectedVenueId.value || connections.connectionsTab.value
-    },
-
-    // `?themes=<id>` SELECTS a theme (opens it in the editor — the Themes panel is
-    // the editor); it deliberately does not APPLY it. Repainting someone's entire
-    // UI because they followed a link is the same hostile move the installer
-    // refuses to make.
-    themes: {
-      isOpen: () => themes.themesOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) return void (themes.themesOpen.value = false)
-        if (sub) appearance.editingThemeId.value = sub
-        themes.themesOpen.value = true
-      },
-      readSub: () => appearance.editingThemeId.value || ''
-    },
-
-    // `?kwami` — the whole address. The blob's look is an account PREFERENCE, not
-    // a place: encoding it here would make a shared link repaint the recipient's
-    // own companion, the same hostile move `?themes=<id>` refuses to make.
-    kwami: {
-      isOpen: () => kwami.kwamiOpen.value,
-      setOpen: (open) => { kwami.kwamiOpen.value = open },
-      readSub: () => ''
     },
 
     // `?monitor` is the Overview (the live scroller); `?monitor=backends` the fleet

@@ -4,16 +4,47 @@
 // needs, including which tools it may use and the report format the parent will parse,
 // lives here. Pure: the loop interpolates, the tests pin the wording.
 
-export type SubagentRole = 'research' | 'review'
+export type SubagentRole = 'research' | 'review' | 'build'
 
 export const SUBAGENT_TASK_MAX_CHARS = 2_000
+/** A build agent's task carries the interface contract it must implement — longer. */
+export const BUILD_TASK_MAX_CHARS = 6_000
 export const SUBAGENT_REPORT_MAX_CHARS = 3_000
+/** Paths one build agent may own. */
+export const BUILD_AGENT_MAX_FILES = 8
 /** The tools each role may call; everything else is refused by the loop with a steer. */
 export const SUBAGENT_TOOLS: Record<SubagentRole, readonly string[]> = {
   research: ['search_public_apis', 'get_venue_doc', 'probe_url', 'run_js', 'read_file', 'list_files'],
-  review: ['list_files', 'read_file', 'probe_url']
+  review: ['list_files', 'read_file', 'probe_url'],
+  // A build agent WRITES — but only the files it owns (the loop enforces the ownership;
+  // see ownedPath). No delete/move: restructuring the tree is the builder's call.
+  build: ['list_files', 'read_file', 'write_file', 'edit_file', 'probe_url', 'get_venue_doc', 'search_public_apis']
 }
-export const SUBAGENT_MAX_ROUNDS: Record<SubagentRole, number> = { research: 4, review: 3 }
+export const SUBAGENT_MAX_ROUNDS: Record<SubagentRole, number> = { research: 4, review: 3, build: 8 }
+
+/**
+ * Normalize a build agent's ownership list: trimmed relative paths (a trailing '/' owns a
+ * whole folder), de-duplicated, capped. Invalid entries are dropped rather than refused —
+ * the loop refuses an agent that ends up owning nothing.
+ */
+export function normalizeOwnedFiles(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const v of raw) {
+    if (typeof v !== 'string') continue
+    const p = v.trim().replace(/^\.\//, '')
+    if (!p || p.startsWith('/') || p.split('/').includes('..') || p.length > 200) continue
+    if (!out.includes(p)) out.push(p)
+    if (out.length >= BUILD_AGENT_MAX_FILES) break
+  }
+  return out
+}
+
+/** Does `owned` (exact paths, or folders ending in '/') cover `path`? */
+export function ownedPath(owned: readonly string[], path: string): boolean {
+  const p = path.trim().replace(/^\.\//, '')
+  return owned.some((o) => (o.endsWith('/') ? p.startsWith(o) : p === o))
+}
 
 export interface AgentBriefOptions {
   role: SubagentRole
@@ -22,12 +53,34 @@ export interface AgentBriefOptions {
   reportMax?: number
   /** The turn carries the web_search server tool (research may use it; the loop cannot refuse a server tool). */
   webSearch?: boolean
+  /** A build agent's files — the only ones it may write. */
+  files?: readonly string[]
 }
 
 export function buildAgentBrief(o: AgentBriefOptions): string {
-  const task = o.task.trim().slice(0, SUBAGENT_TASK_MAX_CHARS)
+  const task = o.task.trim().slice(0, o.role === 'build' ? BUILD_TASK_MAX_CHARS : SUBAGENT_TASK_MAX_CHARS)
   const maxRounds = o.maxRounds ?? SUBAGENT_MAX_ROUNDS[o.role]
   const reportMax = o.reportMax ?? SUBAGENT_REPORT_MAX_CHARS
+  if (o.role === 'build') {
+    const files = (o.files ?? []).map((f) => `- ${f}${f.endsWith('/') ? ' (any file in this folder)' : ''}`).join('\n')
+    return [
+      "You are a BUILD agent of the widget builder. Several build agents are writing this widget IN PARALLEL, each owning different files; the builder wires them together afterwards. Write the files you own — completely and correctly, following the widget contract in your context (CSP, ctx.* only, cleanup in ctx.onCleanup, loading/empty/error states). Do not address the user; your report goes to the builder.",
+      '',
+      'FILES YOU OWN (the only ones you may write or edit):',
+      files || '- (none)',
+      '',
+      `TASK: ${task}`,
+      '',
+      `Method: if the task names shared files (another agent's module, an existing lib), read_file them first and code against what is really there; if they are not written yet, code against the interface the task states, exactly. Export precisely the names the task specifies — the builder imports them by name. Use relative ESM imports with the .js extension. Probe any endpoint your code fetches (probe_url) and parse what the probe RETURNED. Write each file with write_file in full; use edit_file only for small fixes. Never touch a file you do not own — ask for it in your report instead. You have at most ${maxRounds} tool rounds: write early, refine after.`,
+      '',
+      `When your files are written, reply with ONLY this report, under ${reportMax} characters:`,
+      'FILES: <one line per file: path — what it exports (names + signatures)>',
+      'INTEGRATION: <exactly how the builder imports and calls your code; events, options, required DOM, cleanup>',
+      'VERIFIED: <endpoints probed and their real shape, or "none">',
+      'UNRESOLVED: <anything you could not finish or verify, or "none">',
+      'Never paste the code itself into the report — it is already in the files.'
+    ].join('\n')
+  }
   if (o.role === 'review') {
     return [
       "You are the REVIEW agent of the widget builder. Read the widget's current files and report defects; you cannot change anything. Tools you may use: list_files, read_file, probe_url. Do not search the web. Do not address the user; your report goes to the builder.",

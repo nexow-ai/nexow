@@ -9,8 +9,8 @@
 //               its own, next to a clear-everything button.
 //   EMPTY     — nobody has published one of these yet. The fix is to publish, so
 //               the button goes to where THIS kind is published from (the library
-//               tab for widgets/screens/workspaces, the Bots/Agents/Themes panel
-//               for the rest) — and, when the catalogue has probed the other
+//               tab for widgets/screens/workspaces, Settings → Themes for
+//               themes) — and, when the catalogue has probed the other
 //               shelves, chips point at the ones that do have something.
 //
 // Both states get the animated art (MarketplaceEmptyArt), which is the part that
@@ -45,7 +45,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 const { openLibraryTab } = useWidgetLibrary()
-const { themesOpen } = useThemesPanel()
+const { openThemes } = useThemesPanel()
 
 const title = computed(() =>
   props.filtered ? t('marketplace.empty.filteredTitle') : t(`marketplace.empty.${props.kind}.title`)
@@ -73,7 +73,7 @@ function onCta() {
       openLibraryTab('workspaces')
       break
     case 'theme':
-      themesOpen.value = true
+      openThemes()
       break
     case 'purchases':
       emit('pick', 'widget')

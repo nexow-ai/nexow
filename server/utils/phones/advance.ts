@@ -19,7 +19,10 @@
 //     is OFFLINE, so the cursor starts at start-disposable and the final tick
 //     runs when OFFLINE is observed;
 //   * Genymotion's own inactivity timeout stops WITHOUT saving. Idle phones are
-//     saved by us first; the provider timeouts are backstops set well past ours.
+//     saved by us first; the provider timeouts are backstops set well past ours;
+//   * a phone WITHOUT a number (phoneHasNumber false — the "Android device only"
+//     choice) never charges rent and never reaches the number provider: it
+//     provisions straight from the device image and is never suspended for rent.
 //
 // Pure in the ways that matter for tests: every provider, the ledger and the
 // clock arrive through `PhoneDeps`.
@@ -27,6 +30,7 @@
 import type { Json } from '~/types/database.types'
 import { deviceMinutesCredits, numberRentCredits } from '~/billing/phonePricing'
 import { backoffMs } from '~/bots/health'
+import { phoneHasNumber } from '~/utils/phones/phoneKind'
 import type { FlatChargeInput, FlatChargeResult } from '../billing/credits'
 import type { PhoneDb, PhoneRow } from './claim'
 import { phoneCountry, phoneWebhookUrls, type PhonesConfig } from './config'
@@ -53,7 +57,8 @@ export interface PhoneUsageDoc {
 }
 
 export interface PhoneDeps {
-  twilio: TwilioClient
+  /** Null when the number provider is not configured (device-only deployments). */
+  twilio: TwilioClient | null
   geny: GenymotionClient
   config: PhonesConfig
   charge: (userId: string, input: FlatChargeInput) => Promise<FlatChargeResult>
@@ -81,6 +86,8 @@ const STEP_IMAGE_WAIT_MS = 15_000
 const STEP_ONLINE_MS = 60_000
 const STEP_NO_SLOT_MS = 60_000
 const STEP_SUSPENDED_MS = 24 * 60 * 60 * 1000
+/** A device-only phone that is off has nothing due; a daily look is plenty. */
+const STEP_OFF_DEVICE_MS = 24 * 60 * 60 * 1000
 const RENT_PERIOD_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_STEP_ATTEMPTS = 5
 const BACKOFF_BASE_MS = 60_000
@@ -115,6 +122,25 @@ function imageName(row: PhoneRow): string {
 
 function instanceName(row: PhoneRow): string {
   return `phone-${row.id}`
+}
+
+/** What a charge line calls the phone: its number, else its country, else what
+ *  it is — a device-only phone has neither. */
+function phoneLabel(row: PhoneRow): string {
+  return row.phone_number ?? row.country_code ?? 'Android device'
+}
+
+/** When an OFF phone next needs a step: the rent date with a number, a slow
+ *  re-check without one (there is no rent to fall due). */
+function offNextRun(deps: PhoneDeps, row: PhoneRow): string {
+  if (!phoneHasNumber(row)) return iso(deps.now() + STEP_OFF_DEVICE_MS)
+  return row.rent_paid_until ?? iso(deps.now())
+}
+
+/** The number provider, or an error the step's own handling turns into a retry. */
+function numberProvider(deps: PhoneDeps): TwilioClient {
+  if (!deps.twilio) throw new Error('numbers_not_configured')
+  return deps.twilio
 }
 
 function zeroUsage() {
@@ -155,6 +181,7 @@ async function failStep(
 async function rentCents(deps: PhoneDeps, row: PhoneRow): Promise<number | null> {
   const country = phoneCountry(deps.config, row.country_code)
   if (country?.monthlyCents) return country.monthlyCents
+  if (!deps.twilio || !row.country_code) return null
   return deps.twilio.monthlyPriceCents(row.country_code, row.number_type === 'mobile' ? 'mobile' : 'local')
 }
 
@@ -173,7 +200,7 @@ async function chargeRent(
     min: credits,
     kind: 'phone',
     model: RENT_MODEL,
-    label: `Phone number rent ${row.phone_number ?? row.country_code}`,
+    label: `Phone number rent ${phoneLabel(row)}`,
     route,
     idempotencyKey: key,
     usage: { ...zeroUsage(), phone: { phoneId: row.id, kind: 'rent', cents, number: row.phone_number ?? null } }
@@ -185,7 +212,7 @@ async function chargeRent(
     kind: 'phone',
     mode: 'platform',
     model: RENT_MODEL,
-    label: `Phone number rent ${row.phone_number ?? row.country_code}`,
+    label: `Phone number rent ${phoneLabel(row)}`,
     phoneId: row.id,
     credits,
     usage: zeroUsage(),
@@ -219,7 +246,7 @@ async function meter(
     min: 1,
     kind: 'phone',
     model: MINUTE_MODEL,
-    label: `Phone ${row.phone_number ?? row.country_code} · ${minutes} min`,
+    label: `Phone ${phoneLabel(row)} · ${minutes} min`,
     route,
     idempotencyKey: `phone:${row.id}:on:${row.billed_until}`,
     usage: {
@@ -244,7 +271,7 @@ async function meter(
     kind: 'phone',
     mode: 'platform',
     model: MINUTE_MODEL,
-    label: `Phone ${row.phone_number ?? row.country_code} · ${sessionMinutes} min`,
+    label: `Phone ${phoneLabel(row)} · ${sessionMinutes} min`,
     phoneId: row.id,
     credits: deviceMinutesCredits(sessionMinutes, deps.config.genymotion.minuteCents),
     usage: zeroUsage(),
@@ -264,8 +291,9 @@ async function endSession(
   extra: Partial<PhoneRow>
 ): Promise<PhoneRow> {
   const { billedUntil } = await meter(deps, row, route, true)
-  const stillRentPaid = (ms(row.rent_paid_until) ?? 0) > deps.now()
-  const status = row.pause_reason === 'rent' || !stillRentPaid ? 'suspended' : 'ready'
+  // No number, no rent: a device-only phone always comes back to ready.
+  const stillRentPaid = !phoneHasNumber(row) || (ms(row.rent_paid_until) ?? 0) > deps.now()
+  const status = phoneHasNumber(row) && (row.pause_reason === 'rent' || !stillRentPaid) ? 'suspended' : 'ready'
   return patch(db, row, lease, {
     status,
     power: 'off',
@@ -275,7 +303,7 @@ async function endSession(
     billed_until: null,
     last_seen_at: null,
     attempts: 0,
-    next_run_at: status === 'suspended' ? iso(deps.now()) : (row.rent_paid_until ?? iso(deps.now())),
+    next_run_at: status === 'suspended' ? iso(deps.now()) : offNextRun(deps, row),
     ...extra,
     ...(status === 'suspended'
       ? {
@@ -315,8 +343,9 @@ async function beginStop(
 
 async function stepProvisioning(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: string, route: string): Promise<PhoneRow> {
   const now = deps.now()
+  const withNumber = phoneHasNumber(row)
 
-  if (!row.rent_paid_until) {
+  if (withNumber && !row.rent_paid_until) {
     const rent = await chargeRent(deps, row, `phone:${row.id}:rent:first`, route)
     if (!rent.ok) {
       return patch(db, row, lease, {
@@ -329,21 +358,23 @@ async function stepProvisioning(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lea
     return patch(db, row, lease, { rent_paid_until: iso(now + RENT_PERIOD_MS), phase: 'number', attempts: 0, error: null, next_run_at: iso(now) })
   }
 
-  if (!row.twilio_number_sid) {
+  if (withNumber && !row.twilio_number_sid) {
     const country = phoneCountry(deps.config, row.country_code)
     if (!country) return patch(db, row, lease, { status: 'error', error: 'country_unavailable', phase: 'number' })
     try {
-      let bought = await deps.twilio.findByFriendlyName(friendlyName(row))
+      const twilio = numberProvider(deps)
+      let bought = await twilio.findByFriendlyName(friendlyName(row))
       if (!bought) {
         const type = country.type
-        const candidates = await deps.twilio.searchNumbers(row.country_code, type, 5)
+        const candidates = await twilio.searchNumbers(country.cc, type, 5)
         const pick = candidates.find((c) => c.capabilities.sms) ?? candidates[0]
         if (!pick) {
           await deps.refund(row.user_id, { credits: numberRentCredits((await rentCents(deps, row)) ?? 0), idempotencyKey: `phone:${row.id}:rent:first:refund`, label: 'Phone number rent refund' })
           return patch(db, row, lease, { status: 'error', error: 'no_numbers', phase: 'number', rent_paid_until: null })
         }
-        const urls = phoneWebhookUrls(deps.config)
-        bought = await deps.twilio.buyNumber({
+        if (!deps.config.twilio) throw new Error('numbers_not_configured')
+        const urls = phoneWebhookUrls(deps.config.twilio)
+        bought = await twilio.buyNumber({
           phoneNumber: pick.phoneNumber,
           friendlyName: friendlyName(row),
           smsUrl: urls.sms,
@@ -408,7 +439,7 @@ async function stepProvisioning(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lea
       phase: null,
       attempts: 0,
       error: null,
-      next_run_at: row.rent_paid_until ?? iso(now)
+      next_run_at: offNextRun(deps, row)
     })
   } catch (err) {
     return failStep(db, deps, row, lease, err instanceof Error ? err.message : String(err), { status: 'error', phase: 'recipe' })
@@ -448,13 +479,14 @@ async function stepReady(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: str
         return patch(db, row, lease, { attempts, error: 'no_slots', next_run_at: iso(now + STEP_NO_SLOT_MS) })
       }
       if (noSlot) {
-        return patch(db, row, lease, { power: 'off', pause_reason: 'session_cap', error: 'no_slots', attempts: 0, next_run_at: row.rent_paid_until ?? iso(now) })
+        return patch(db, row, lease, { power: 'off', pause_reason: 'session_cap', error: 'no_slots', attempts: 0, next_run_at: offNextRun(deps, row) })
       }
       return failStep(db, deps, row, lease, err instanceof Error ? err.message : String(err), { power: 'off', pause_reason: 'provider' })
     }
   }
 
-  // Off: only the rent can be due.
+  // Off: only the rent can be due — and only with a number.
+  if (!phoneHasNumber(row)) return patch(db, row, lease, { next_run_at: offNextRun(deps, row) })
   const paidUntil = ms(row.rent_paid_until) ?? 0
   if (paidUntil <= now) {
     const rent = await chargeRent(deps, row, `phone:${row.id}:rent:${row.rent_paid_until}`, route)
@@ -512,7 +544,7 @@ async function stepOnline(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: st
   const capMs = deps.config.phones.maxSessionMinutes * 60_000
   if (now - (ms(row.online_since) ?? now) > capMs) return beginStop(db, deps, row, lease, route, 'session_cap', billedUntil)
 
-  if ((ms(row.rent_paid_until) ?? 0) <= now) {
+  if (phoneHasNumber(row) && (ms(row.rent_paid_until) ?? 0) <= now) {
     const rent = await chargeRent(deps, row, `phone:${row.id}:rent:${row.rent_paid_until}`, route)
     if (!rent.ok) return beginStop(db, deps, row, lease, route, 'rent', billedUntil)
     row = await patch(db, row, lease, { rent_paid_until: iso(now + RENT_PERIOD_MS), rent_grace_until: null, billed_until: billedUntil })
@@ -550,6 +582,10 @@ async function stepStopping(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: 
 
 async function stepSuspended(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: string, route: string): Promise<PhoneRow> {
   const now = deps.now()
+  // Suspension is for unpaid rent; a phone without a number owes none.
+  if (!phoneHasNumber(row)) {
+    return patch(db, row, lease, { status: 'ready', pause_reason: null, rent_grace_until: null, next_run_at: offNextRun(deps, row) })
+  }
   if ((ms(row.rent_grace_until) ?? Number.POSITIVE_INFINITY) <= now) {
     return patch(db, row, lease, { status: 'deleting', power: 'off', phase: null, next_run_at: iso(now) })
   }
@@ -582,7 +618,7 @@ async function stepDeleting(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: 
       return patch(db, row, lease, { geny_image_uuid: null, phase: 'number', next_run_at: iso(now) })
     }
     if (row.twilio_number_sid) {
-      await deps.twilio.releaseNumber(row.twilio_number_sid)
+      await numberProvider(deps).releaseNumber(row.twilio_number_sid)
       return patch(db, row, lease, { twilio_number_sid: null, phase: null, next_run_at: iso(now) })
     }
   } catch (err) {

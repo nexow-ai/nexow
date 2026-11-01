@@ -43,8 +43,8 @@ describe('usePanels order', () => {
 
   it('drops a button past the one it was dragged onto, rightwards', async () => {
     const p = await mountPanels()
-    p.movePanel('library', 'kwami')
-    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['copilot', 'kwami', 'library'])
+    p.movePanel('library', 'community')
+    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['copilot', 'community', 'library'])
     expect(p.customOrder.value).toBe(true)
   })
 
@@ -75,11 +75,12 @@ describe('usePanels order', () => {
 
   it('appends panels that shipped after the saved order, and drops stale ids', async () => {
     const p = await mountPanels()
-    // A saved order from an older build: two known ids, one panel since removed.
-    useState<string[]>('nexow-panels-order').value = ['settings', 'gone', 'reputation']
+    // A saved order from an older build: two known ids, and panels since removed —
+    // `reputation` folded into Account (2026-11-01), so it drops like any stale id.
+    useState<string[]>('nexow-panels-order').value = ['settings', 'gone', 'reputation', 'monitor']
     await nextTick()
     const ids = p.orderedPanels.value.map(a => a.id)
-    expect(ids.slice(0, 2)).toEqual(['settings', 'reputation'])
+    expect(ids.slice(0, 2)).toEqual(['settings', 'monitor'])
     expect(ids).toHaveLength(DEFAULT_IDS.length)
     expect(new Set(ids)).toEqual(new Set(DEFAULT_IDS))
   })

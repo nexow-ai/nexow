@@ -1,5 +1,9 @@
 <script setup lang="ts">
+// The Copilot side panel: Chat / History / Skills, and Kwami — the 3D companion
+// from the npm `kwami` library, which was a top-level panel of its own until
+// 2026-11-01 and moved in here as a tab (its header button with it).
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
@@ -19,7 +23,8 @@ const newChatKbds = computed(() => kbdsFor('copilot-new-chat'))
 const tabItems = computed(() => [
   { value: 'chat', label: t('copilot.tabChat'), icon: 'i-lucide-message-circle' },
   { value: 'history', label: t('copilot.tabHistory'), icon: 'i-lucide-history' },
-  { value: 'skills', label: t('copilot.tabSkills'), icon: 'i-lucide-scroll-text' }
+  { value: 'skills', label: t('copilot.tabSkills'), icon: 'i-lucide-scroll-text' },
+  { value: 'kwami', label: t('copilot.tabKwami'), icon: KWAMI_ICON }
 ])
 </script>
 
@@ -84,7 +89,14 @@ const tabItems = computed(() => [
           <div :key="copilotTab" class="h-full min-h-0 overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />
             <CopilotHistoryTab v-else-if="copilotTab === 'history'" />
-            <CopilotSkillsTab v-else />
+            <CopilotSkillsTab v-else-if="copilotTab === 'skills'" />
+            <!-- Kwami creates a WebGL context and drives a requestAnimationFrame loop
+                 for as long as it is mounted, so it exists only while the panel is
+                 OPEN on this tab — the stack warms every panel at boot, and a closed
+                 one must not hold a GL context or paint frames. Same DOM when
+                 maximized (never a remount), which matters here: a remount would
+                 drop the GL context. -->
+            <KwamiBody v-else-if="copilotOpen" class="h-full" :expanded="expanded" />
           </div>
         </Transition>
       </div>

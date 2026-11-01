@@ -4,6 +4,7 @@
     "close": "Close settings",
     "tabs": {
       "general": "General",
+      "themes": "Themes",
       "shortcuts": "Shortcuts",
       "security": "Security",
       "devices": "Devices",

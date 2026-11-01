@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // The DAO at a glance: the on-chain USDC treasury, the credits pool, voting members
 // and the caller's own voting power.
-import { formatUsdc, fromBaseUnits } from '~/marketplace/usdc'
+import { usdcUnitsLabel } from '~/dao/display'
 
 const { t } = useI18n({ useScope: 'global' })
 const dao = useDao()
 
-const usdc = computed(() => fromBaseUnits(dao.overview.value?.treasury.usdcUnits ?? '0'))
+const usdc = computed(() => usdcUnitsLabel(dao.overview.value?.treasury.usdcUnits))
 const credits = computed(() => dao.overview.value?.pool.balance ?? 0)
 const members = computed(() => dao.overview.value?.members ?? 0)
 const myWeight = computed(() => dao.membership.value?.mintedWeight ?? 0)
@@ -29,7 +29,7 @@ const isDevnet = computed(() => dao.config.value?.cluster === 'devnet')
     </div>
     <div class="mt-3 grid grid-cols-4 gap-1.5">
       <div class="stat">
-        <p class="stat-value">{{ formatUsdc(usdc) }}</p>
+        <p class="stat-value">{{ usdc }}</p>
         <p class="stat-label">{{ t('community.dao.stats.treasury') }}</p>
       </div>
       <div class="stat">

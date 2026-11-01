@@ -47,6 +47,17 @@ export const AI_STREAM_STALL_MS = 150_000
 export const AI_STREAM_BUILD_STALL_MS = 330_000
 
 /**
+ * How often a widget-build stream sends a keepalive `ping` record while it has nothing
+ * else to say (a long tool call, a slow upstream prefill).
+ *
+ * A build SLICE now runs up to WIDGET_BUILD_TIMEOUT_MS (12 min) — longer than the stall
+ * window above — so "the server always ends the turn before the window" no longer holds by
+ * itself. The keepalive is what makes the window mean "dead connection" again: a live
+ * route is never silent for longer than this, whatever its deadline.
+ */
+export const BUILD_STREAM_KEEPALIVE_MS = 20_000
+
+/**
  * How long an AI request may take to ANSWER AT ALL — i.e. to deliver response headers.
  *
  * The stall guard below wraps the body READER, so it only starts protecting once there

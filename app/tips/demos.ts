@@ -86,7 +86,7 @@ export const TIP_DEMOS: Readonly<Record<string, readonly TipDemoStep[]>> = {
   marketplace: [panelStep('browse', 'marketplace')],
   copilot: [panelStep('ask', 'copilot')],
   connectors: [panelStep('connect', 'connectors')],
-  themes: [panelStep('pick', 'themes')],
+  themes: [panelStep('pick', 'settings', 'themes')],
   autohide: [headerStep('header'), { id: 'rail', anchor: RAIL, side: 'right' }],
   fullscreen: [headerStep('header')],
   panelButtons: [{ id: 'strip', anchor: PANEL_STRIP, side: 'bottom' }],

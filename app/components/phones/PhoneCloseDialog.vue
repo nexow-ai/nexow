@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Closing a phone widget is not closing a phone. The box can go (the phone comes
-// back from the Library), but the number keeps renting until the phone itself is
-// deleted — so the close asks which of the two was meant.
-import { ref } from 'vue'
+// back from the Library), but the number keeps renting — and the device keeps its
+// data — until the phone itself is deleted, so the close asks which was meant.
+import { computed, ref } from 'vue'
 import { usePhones } from '~/composables/phones/usePhones'
+import { phoneHasNumber } from '~/utils/phones/phoneKind'
 
 const props = defineProps<{ open: boolean; phoneId: string }>()
 
@@ -19,6 +20,11 @@ const { t } = useI18n({ useScope: 'global' })
 const phones = usePhones()
 const busy = ref(false)
 const error = ref('')
+
+const body = computed(() => {
+  const row = phones.get(props.phoneId)
+  return !row || phoneHasNumber(row) ? t('phones.close.body') : t('phones.close.bodyDevice')
+})
 
 function cancel(): void {
   emit('update:open', false)
@@ -46,7 +52,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <UModal :open="open" :title="t('phones.close.title')" :description="t('phones.close.body')" @update:open="emit('update:open', $event)">
+  <UModal :open="open" :title="t('phones.close.title')" :description="body" @update:open="emit('update:open', $event)">
     <template #body>
       <p v-if="error" class="mb-2 text-xs text-error">{{ error }}</p>
       <div class="flex flex-wrap items-center justify-end gap-2">

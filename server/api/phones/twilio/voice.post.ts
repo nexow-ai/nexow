@@ -7,13 +7,13 @@ import { parseTwilioForm, validateTwilioSignature } from '../../../utils/phones/
 const REJECT_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>'
 
 export default defineEventHandler(async (event) => {
-  const config = phonesConfig(event)
-  if (!config) throw createError({ statusCode: 503, statusMessage: 'Phones are not configured on this deployment' })
+  const twilio = phonesConfig(event)?.twilio
+  if (!twilio) throw createError({ statusCode: 503, statusMessage: 'Phone numbers are not configured on this deployment' })
   const raw = (await readRawBody(event, 'utf8')) ?? ''
   const params = parseTwilioForm(raw)
   const ok = await validateTwilioSignature(
-    config.twilio.authToken,
-    phoneWebhookUrls(config).voice,
+    twilio.authToken,
+    phoneWebhookUrls(twilio).voice,
     params,
     getRequestHeader(event, 'x-twilio-signature')
   )

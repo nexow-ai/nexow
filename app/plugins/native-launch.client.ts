@@ -48,7 +48,6 @@ export default defineNuxtPlugin(() => {
 
   const { setLaunchedFile } = useLaunchedFile()
   const { openSettings } = useSettings()
-  const { themesOpen } = useThemesPanel()
 
   queue.setConsumer((params) => {
     const handle = params.files?.[0]
@@ -72,7 +71,7 @@ export default defineNuxtPlugin(() => {
 
         if (looksLikeTheme(text)) {
           setLaunchedFile({ name: file.name, text, kind: 'theme' })
-          themesOpen.value = true
+          openSettings('themes')
           return
         }
 

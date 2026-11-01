@@ -21,7 +21,7 @@ import type { TokenUsage } from './usage'
 import { addUsage, zeroUsage } from './usage'
 import type { WidgetChatAction } from '~/widgets/db'
 import { probeHostLabel } from './probe'
-import { toolInputLabel, venueFromDocPath } from './activity'
+import { toolInputLabel, venueFromDocPath, type ActivityLoopPhase, type AgentLogActivity } from './activity'
 import type { PlotSpec } from './replTool'
 
 export type WidgetTodoStatus = 'pending' | 'in_progress' | 'done'
@@ -30,7 +30,7 @@ export interface WidgetTodoItem {
   status: WidgetTodoStatus
 }
 
-export type WidgetAgentRole = 'research' | 'review' | 'verifier'
+export type WidgetAgentRole = 'research' | 'review' | 'verifier' | 'build'
 export type WidgetAgentStatus = 'working' | 'done' | 'failed'
 export type WidgetToolStatus = 'running' | 'done' | 'error'
 
@@ -54,7 +54,9 @@ export interface WidgetToolMeta {
 }
 
 export type WidgetTurnEvent =
-  | { id: string; type: 'text'; text: string; done?: boolean }
+  /** `agent`: a subagent's own prose (its narration / report) — nested under its card,
+   *  never the builder's reply. Absent = the builder. */
+  | { id: string; type: 'text'; text: string; done?: boolean; agent?: string }
   /** `ms`: first delta to latest — the block's own reasoning time, not the turn's. */
   | { id: string; type: 'thinking'; text: string; done?: boolean; agent?: string; ms?: number }
   | {
@@ -68,6 +70,9 @@ export type WidgetTurnEvent =
       ms?: number
       /** The lane this call ran in — a subagent's tool_use id or 'verifier'. Absent = the builder. */
       agent?: string
+      /** A builder run_agent call: the lane it spawned (its tool_use id), so the transcript
+       *  can fold the call into that agent's card instead of printing both. */
+      spawns?: string
     }
   | {
       id: string
@@ -80,12 +85,21 @@ export type WidgetTurnEvent =
       tokens?: number
       ms?: number
       summary?: string
+      /** A build agent's owned files. */
+      files?: string[]
+      /** What a working lane is doing now. */
+      phase?: ActivityLoopPhase
+      /** Model rounds the lane spent. */
+      rounds?: number
     }
   | { id: string; type: 'todo'; items: WidgetTodoItem[] }
   /** A chart the agent drew inline (plot_data, or a `{ plot }` returned by run_js). */
   | { id: string; type: 'plot'; spec: PlotSpec }
   | { id: string; type: 'usage'; round: number; agent?: string; usage: TokenUsage }
   | { id: string; type: 'interrupted' }
+  /** A long build crossed into a new SLICE — a fresh worker resumed it from its checkpoint
+   *  (its clock ran out, or the connection dropped). `n` is the slice now running (2, 3, …). */
+  | { id: string; type: 'slice'; n: number; reason?: 'time' | 'resume' }
   | { id: string; type: 'error'; code?: string; message: string }
 
 /** Size caps — a message is one replicated doc, so a turn's transcript must stay small
@@ -97,6 +111,9 @@ export const TURN_EVENT_CAPS = {
   toolResult: 600,
   agentSummary: 1_500,
   agentTitle: 80,
+  /** One block of a subagent's own prose (its narration and report). */
+  agentTextBlock: 6_000,
+  agentFiles: 8,
   todoItems: 30,
   todoText: 200,
   thinkingBlock: 20_000,
@@ -188,6 +205,9 @@ export function boundToolInput(name: string, input: Record<string, unknown> | un
       break
     case 'run_agent':
       take('role'); take('task', 500)
+      break
+    case 'run_agents':
+      if (Array.isArray(i.agents)) out.count = i.agents.length
       break
     case 'set_todos':
     case 'write_api_spec':
@@ -304,8 +324,11 @@ export function capTurnEvents(events: readonly WidgetTurnEvent[]): WidgetTurnEve
         return {
           ...ev,
           ...(ev.title ? { title: cap(ev.title, C.agentTitle) } : {}),
-          ...(ev.summary ? { summary: cap(ev.summary, C.agentSummary) } : {})
+          ...(ev.summary ? { summary: cap(ev.summary, C.agentSummary) } : {}),
+          ...(ev.files ? { files: ev.files.slice(0, C.agentFiles) } : {})
         }
+      case 'text':
+        return ev.agent ? { ...ev, text: cap(ev.text, C.agentTextBlock) } : { ...ev }
       case 'todo':
         return { ...ev, items: ev.items.slice(0, C.todoItems).map((it) => ({ text: cap(it.text, C.todoText), status: it.status })) }
       case 'thinking':
@@ -332,6 +355,14 @@ export function capTurnEvents(events: readonly WidgetTurnEvent[]): WidgetTurnEve
   }
   for (const ev of out) {
     if (ev.type === 'thinking') {
+      ev.text = cap(ev.text, C.trimmedThinkingBlock)
+      if (size() <= C.messageJson) return out
+    }
+  }
+  // A subagent's narration last: the card keeps its summary (the report's head), so a
+  // shortened log still says what the agent concluded.
+  for (const ev of out) {
+    if (ev.type === 'text' && ev.agent) {
       ev.text = cap(ev.text, C.trimmedThinkingBlock)
       if (size() <= C.messageJson) return out
     }
@@ -366,17 +397,25 @@ export interface TurnAgentUpdate {
   tokens?: number
   ms?: number
   summary?: string
+  files?: string[]
+  phase?: ActivityLoopPhase
+  rounds?: number
 }
 
 export interface TurnRecorder {
   /** A thinking delta. Opens a thinking block when none is open for that lane; the loop's
    *  '\n\n' separator between rounds never opens an empty block. */
   thinking: (delta: string, agent?: string) => void
-  /** A prose delta of the builder. Opens a text block LAZILY; closes an open thinking block. */
-  text: (delta: string) => void
+  /** A prose delta of the builder (or of a subagent lane). Opens a text block LAZILY; closes
+   *  the lane's open thinking block. A lane's prose never touches the builder's blocks. */
+  text: (delta: string, agent?: string) => void
   /** TURN_RESET ('\f'): the open text block is finished. Never opens one — the loop sends
    *  the boundary eagerly before every main round, tools-only rounds included. */
-  textBoundary: () => void
+  textBoundary: (agent?: string) => void
+  /** One line of a subagent's live log (see AgentLogActivity). */
+  agentLog: (e: AgentLogActivity) => void
+  /** The build continued in a new slice (see the 'slice' event). */
+  slice: (n: number, reason?: 'time' | 'resume') => void
   /** A file's content began streaming (the builder's eager tool input). Opens its write
    *  row now, which the tool start then adopts: the loop reports a call only once its
    *  input is complete, which for a write is after the whole file has streamed. */
@@ -403,22 +442,44 @@ export interface TurnRecorder {
   actions: () => WidgetChatAction[]
 }
 
+/** An earlier slice's timeline as a resumed recorder starts from it: a plain copy with
+ *  every block closed and nothing left running — those rows belong to a worker that is
+ *  gone, and a row nothing will ever close would spin forever. */
+export function settledSeed(seed: readonly WidgetTurnEvent[]): WidgetTurnEvent[] {
+  const out = JSON.parse(JSON.stringify(seed)) as WidgetTurnEvent[]
+  for (const ev of out) {
+    if ((ev.type === 'text' || ev.type === 'thinking') && !ev.done) ev.done = true
+    if (ev.type === 'tool' && ev.status === 'running') ev.status = 'error'
+    if (ev.type === 'agent' && ev.status === 'working') {
+      ev.status = 'failed'
+      delete ev.phase
+    }
+  }
+  return out
+}
+
 /**
  * Build a recorder over `getEvents()` — the array to append to / mutate in place. A
  * getter, so the browser resolves the live message's reactive array on every event;
  * with no getter the recorder keeps its own array (the sweep, tests).
  */
-export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] | undefined; now?: () => number } = {}): TurnRecorder {
-  const own: WidgetTurnEvent[] = []
+export function createTurnRecorder(opts: {
+  getEvents?: () => WidgetTurnEvent[] | undefined
+  now?: () => number
+  /** Start from an earlier slice's timeline (a resumed build): its rows are kept, settled,
+   *  and later records of the same lanes / tool ids land on them. */
+  seed?: readonly WidgetTurnEvent[]
+} = {}): TurnRecorder {
+  const own: WidgetTurnEvent[] = opts.seed ? settledSeed(opts.seed) : []
   const now = opts.now ?? (() => Date.now())
   const events = (): WidgetTurnEvent[] => opts.getEvents?.() ?? own
   // tool_use id / agent id → event id, plus when each tool row (for `ms` when the
   // executor reports none) and each open reasoning block started.
   const byKey = new Map<string, string>()
   const startedAt = new Map<string, number>()
-  let openText: string | null = null
+  const openTexts = new Map<string, string>() // lane ('' = builder) → event id
   const openThinking = new Map<string, string>() // lane ('' = builder) → event id
-  let todoId: string | null = null
+  let todoId: string | null = (opts.seed ? [...opts.seed].reverse().find((e) => e.type === 'todo')?.id : null) ?? null
 
   const find = (eventId: string | undefined | null): WidgetTurnEvent | undefined =>
     eventId ? events().find((e) => e.id === eventId) : undefined
@@ -428,10 +489,10 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     // mutations must go through that proxy to paint.
     return events()[events().length - 1]!
   }
-  const closeText = () => {
-    const e = find(openText)
+  const closeText = (lane = '') => {
+    const e = find(openTexts.get(lane))
     if (e?.type === 'text') e.done = true
-    openText = null
+    openTexts.delete(lane)
   }
   const closeThinking = (lane: string) => {
     const e = find(openThinking.get(lane))
@@ -455,67 +516,71 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     }
     const first = delta.replace(/^\s+/, '')
     if (!first) return
-    if (!agent) closeText()
+    closeText(lane)
     const ev = push({ id: uid(), type: 'thinking', text: first, done: false, ms: 0, ...(agent ? { agent } : {}) })
     openThinking.set(lane, ev.id)
     startedAt.set(ev.id, now())
   }
 
-  const text = (delta: string) => {
-    const open = find(openText)
+  const text = (delta: string, agent?: string) => {
+    const lane = agent ?? ''
+    const open = find(openTexts.get(lane))
     if (open?.type === 'text') {
       open.text += delta
       return
     }
     if (!delta) return
-    closeThinking('')
-    const ev = push({ id: uid(), type: 'text', text: delta, done: false })
-    openText = ev.id
+    closeThinking(lane)
+    const ev = push({ id: uid(), type: 'text', text: delta, done: false, ...(agent ? { agent } : {}) })
+    openTexts.set(lane, ev.id)
   }
 
-  const textBoundary = () => closeText()
+  const textBoundary = (agent?: string) => closeText(agent ?? '')
 
   const toolKey = (e: TurnToolStart) => (e.id ? `tool:${e.id}` : null)
 
-  // path → the write row opened while that file streams, until its tool start adopts it.
-  // '' is the single-file write_widget, which streams without a path.
+  // lane + path → the write row opened while that file streams, until its tool start
+  // adopts it. '' is the single-file write_widget, which streams without a path.
   const streaming = new Map<string, string>()
   const streamName = (path: string) => (path ? 'write_file' : 'write_widget')
+  const streamKey = (path: string, agent?: string) => `${agent ?? ''}\n${path}`
 
-  const writeStream = (path: string) => {
-    if (streaming.has(path)) return
-    closeText()
-    closeThinking('')
-    const ev = push({ id: uid(), type: 'tool', name: streamName(path), input: path ? { path } : {}, status: 'running' })
-    streaming.set(path, ev.id)
+  const writeStream = (path: string, agent?: string) => {
+    const key = streamKey(path, agent)
+    if (streaming.has(key)) return
+    closeText(agent ?? '')
+    closeThinking(agent ?? '')
+    const ev = push({ id: uid(), type: 'tool', name: streamName(path), input: path ? { path } : {}, status: 'running', ...(agent ? { agent } : {}) })
+    streaming.set(key, ev.id)
     startedAt.set(ev.id, now())
   }
 
   const toolStart = (e: TurnToolStart) => {
-    if (!e.agent && (e.name === 'write_file' || e.name === 'write_widget')) {
+    if (e.name === 'write_file' || e.name === 'write_widget') {
       const path = typeof e.input?.path === 'string' ? e.input.path : ''
-      const open = find(streaming.get(path))
-      streaming.delete(path)
+      const key = streamKey(path, e.agent)
+      const open = find(streaming.get(key))
+      streaming.delete(key)
       if (open?.type === 'tool' && open.name === e.name) {
         open.input = boundToolInput(e.name, e.input)
-        const key = toolKey(e)
-        if (key) byKey.set(key, open.id)
+        const idKey = toolKey(e)
+        if (idKey) byKey.set(idKey, open.id)
         return
       }
     }
-    // A builder tool call means its text/thinking blocks are over; a lane's (verifier,
-    // subagent) runs concurrently with the builder's prose and must not split it.
-    if (!e.agent) {
-      closeText()
-      closeThinking('')
-    }
+    // A tool call means the calling lane's text/thinking blocks are over. A lane's
+    // (verifier, subagent) runs concurrently with the builder's prose and must not split
+    // it — it closes only its OWN blocks.
+    closeText(e.agent ?? '')
+    closeThinking(e.agent ?? '')
     const ev = push({
       id: uid(),
       type: 'tool',
       name: e.name,
       input: boundToolInput(e.name, e.input),
       status: 'running',
-      ...(e.agent ? { agent: e.agent } : {})
+      ...(e.agent ? { agent: e.agent } : {}),
+      ...((e.name === 'run_agent' || e.name === 'run_agents') && e.id && !e.agent ? { spawns: e.id } : {})
     })
     const key = toolKey(e)
     if (key) byKey.set(key, ev.id)
@@ -573,7 +638,9 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
   const agent = (e: TurnAgentUpdate) => {
     const key = `agent:${e.id}`
     const role: WidgetAgentRole = e.role ?? (e.id === 'verifier' ? 'verifier' : 'research')
-    let ev = find(byKey.get(key))
+    // The event id IS the lane key, so a lane recorded by an earlier slice (a seeded
+    // timeline) is found by id even though this recorder never registered it.
+    let ev = find(byKey.get(key) ?? key)
     if (ev?.type !== 'agent') {
       // The event id IS the lane key: tool rows carry `agent: <lane>` and the transcript
       // nests them under `agent:<lane>` with no second lookup.
@@ -589,7 +656,13 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     if (typeof e.issues === 'number') ev.issues = e.issues
     if (typeof e.tokens === 'number') ev.tokens = e.tokens
     if (typeof e.summary === 'string' && e.summary) ev.summary = cap(e.summary, TURN_EVENT_CAPS.agentSummary)
+    if (Array.isArray(e.files) && e.files.length) ev.files = e.files.slice(0, TURN_EVENT_CAPS.agentFiles)
+    if (typeof e.rounds === 'number') ev.rounds = e.rounds
+    if (e.state === 'working' && e.phase) ev.phase = e.phase
     if (e.state !== 'working') {
+      delete ev.phase
+      closeText(e.id)
+      closeThinking(e.id)
       const began = startedAt.get(ev.id)
       const ms = typeof e.ms === 'number' ? e.ms : began !== undefined ? now() - began : undefined
       if (ms !== undefined) ev.ms = Math.max(0, ms)
@@ -618,13 +691,31 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     push({ id: uid(), type: 'usage', round: info?.round ?? 0, ...(info?.agent ? { agent: info.agent } : {}), usage: { ...u } })
   }
 
+  const agentLog = (e: AgentLogActivity) => {
+    if (!e.id) return
+    if (e.kind === 'text' && e.d) text(e.d, e.id)
+    else if (e.kind === 'thinking' && e.d) thinking(e.d, e.id)
+    else if (e.kind === 'boundary') { closeText(e.id); closeThinking(e.id) }
+    else if (e.kind === 'write' && typeof e.path === 'string') writeStream(e.path, e.id)
+    else if (e.kind === 'phase' && e.phase) {
+      const lane = find(byKey.get(`agent:${e.id}`) ?? `agent:${e.id}`)
+      if (lane?.type === 'agent' && lane.status === 'working') lane.phase = e.phase
+    }
+  }
+
+  const slice = (n: number, reason?: 'time' | 'resume') => {
+    closeText()
+    closeThinking('')
+    push({ id: uid(), type: 'slice', n, ...(reason ? { reason } : {}) })
+  }
+
   const interrupted = () => { push({ id: uid(), type: 'interrupted' }) }
   const error = (code: string | undefined, message: string) => {
     push({ id: uid(), type: 'error', ...(code ? { code } : {}), message: cap(message, 500) })
   }
 
   const settle = (o?: { stopped?: boolean }) => {
-    closeText()
+    for (const lane of Array.from(openTexts.keys())) closeText(lane)
     for (const lane of Array.from(openThinking.keys())) closeThinking(lane)
     for (const ev of events()) {
       if (ev.type === 'tool' && ev.status === 'running') ev.status = 'error'
@@ -638,7 +729,7 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     const list = events()
     for (let i = list.length - 1; i >= 0; i--) {
       const ev = list[i]!
-      if (ev.type === 'text') return ev.text
+      if (ev.type === 'text' && !ev.agent) return ev.text
     }
     return ''
   }
@@ -647,6 +738,8 @@ export function createTurnRecorder(opts: { getEvents?: () => WidgetTurnEvent[] |
     thinking,
     text,
     textBoundary,
+    agentLog,
+    slice,
     toolStart,
     toolEnd,
     searchStart,

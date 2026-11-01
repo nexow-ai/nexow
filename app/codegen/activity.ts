@@ -24,7 +24,7 @@
 // the code text reaches sanitizeCode / the turn-reset / usage-trailer logic. A server
 // that emits no records parses identically to plain text (backward compatible).
 
-import type { WidgetTodoItem, WidgetToolMeta } from './turnEvents'
+import type { WidgetTodoItem, WidgetToolMeta, WidgetTurnEvent } from './turnEvents'
 import type { PlotSpec } from './replTool'
 
 /** Characters of a tool result carried on the wire — the row shows a summary; the model
@@ -51,8 +51,9 @@ export interface AgentActivity {
   /** The lane: 'verifier', or a subagent's run_agent tool_use id. */
   id: string
   state: 'working' | 'done' | 'failed'
-  /** What kind of lane; absent on old streams (= the verifier). */
-  role?: 'research' | 'review' | 'verifier'
+  /** What kind of lane; absent on old streams (= the verifier). 'build' = a parallel
+   *  build agent writing the files it owns. */
+  role?: 'research' | 'review' | 'verifier' | 'build'
   /** A subagent's task, shortened. */
   title?: string
   count?: number
@@ -61,6 +62,28 @@ export interface AgentActivity {
   tokens?: number
   ms?: number
   summary?: string
+  /** A build agent's owned files (paths, or folders ending in '/'). */
+  files?: string[]
+  /** What a working lane is doing right now (thinking / reading-docs / writing). */
+  phase?: ActivityLoopPhase
+  /** Model rounds the lane has spent so far. */
+  rounds?: number
+}
+
+/** One line of a subagent's live log: its prose, its reasoning, a round boundary, or the
+ *  file it started writing. Rendered inside the agent's task card — the builder's own
+ *  text and thinking channels never carry a child's. */
+export interface AgentLogActivity {
+  /** The lane (the run_agent tool_use id). */
+  id: string
+  kind: 'text' | 'thinking' | 'boundary' | 'write' | 'phase'
+  /** The delta (text / thinking). */
+  d?: string
+  /** The file a 'write' opened. */
+  path?: string
+  /** What the lane is doing now ('phase'). The lane's lifecycle stays on `agent` records —
+   *  one 'working' when it starts, one 'done'/'failed' when it ends. */
+  phase?: ActivityLoopPhase
 }
 
 export type ActivityEvent =
@@ -86,6 +109,19 @@ export type ActivityEvent =
     }
   // A concurrent build agent changed state (see AgentActivity).
   | ({ t: 'agent' } & AgentActivity)
+  // A subagent's live log line (see AgentLogActivity). Its own kind, not a tagged
+  // 'thinking'/'text': an older client would paint a child's reasoning into the builder's.
+  | ({ t: 'agent-log' } & AgentLogActivity)
+  // This slice of a long build ended and the turn CONTINUES server-side from its
+  // checkpoint (a fresh worker, a fresh clock) — not a failure, not the end. The client
+  // follows the job (and may drive the next slice itself via /api/widgets/jobs/:id/continue).
+  | { t: 'continue'; jobId: string; slice?: number }
+  // A continued slice finished the turn and persisted it server-side: the version and the
+  // chat turn arrive through replication. Carries the version id for the hand-over.
+  | { t: 'persisted'; versionId?: string | null }
+  // A continued slice's starting timeline (the earlier slices' rows, as resumed): a client
+  // following the job replaces what it shows with this, then applies the live records.
+  | { t: 'snapshot'; events: WidgetTurnEvent[] }
   // A web_search server-tool call: the `start` record carries the query; the `done`
   // record carries the results (or an error). Emitted by the platform proxy so the
   // browser records the same web searches BYOK mode observes from the SDK directly.
@@ -125,6 +161,9 @@ export type ActivityEvent =
   // through /api/widgets/jobs/:id/tool-result; the loop polls the job row meanwhile.
   | { t: 'browser-tool'; jobId: string; toolUseId: string; name: 'run_js'; input: Record<string, unknown> }
   | { t: 'done' }
+  // A keepalive from a long build stream with nothing else to say (BUILD_STREAM_KEEPALIVE_MS):
+  // it carries no meaning — its bytes reset the client's stall window, nothing more.
+  | { t: 'ping' }
   // A terminal upstream failure that happened AFTER the response headers went out.
   // Streaming routes answer 200 the moment they open the stream, so from then on an
   // HTTP status can no longer be sent: erroring the stream instead produced a
