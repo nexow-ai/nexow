@@ -1,4 +1,4 @@
-// Shared number-crunching for the Monitor panel. Pure, no DOM, no Vue — the
+// Shared number-crunching for Settings → Performance. Pure, no DOM, no Vue — the
 // same helpers feed app-level tails, per-widget rings, and connector latency.
 
 /** Linear-interpolated percentile. `p` is 0–100. Empty in → null. */

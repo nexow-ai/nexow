@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The Monitor panel's body — one scroller of sections:
+// Settings → Performance → Overview (the old Monitor panel's body) — one scroller of sections:
 //
 //   Application — live cards (main-thread load, memory, network) over 2-minute
 //     sparklines, sampled at 1s by useAppStats while this body is mounted.

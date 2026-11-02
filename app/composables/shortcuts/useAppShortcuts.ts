@@ -138,9 +138,10 @@ function useShortcutActions(): Record<string, () => void> {
     'copilot-reasoning-balanced': () => { if (copilotOpen.value) setReasoning('balanced') },
     'copilot-reasoning-deep': () => { if (copilotOpen.value) setReasoning('deep') },
     'toggle-account': () => { accountOpen.value = !accountOpen.value },
-    // Kwami / Reputation / Store / Themes live INSIDE another panel now (Copilot /
-    // Account / Marketplace / Settings). Their facades read "open" as "the host is
-    // open on that tab", so these still toggle the view the shortcut names.
+    // Kwami / Reputation / Store / Themes / Monitor live INSIDE another panel now
+    // (Copilot / Account / Marketplace / Settings; Monitor is Settings → Performance).
+    // Their facades read "open" as "the host is open on that tab", so these still
+    // toggle the view the shortcut names.
     'toggle-kwami': () => { kwamiOpen.value = !kwamiOpen.value },
     'toggle-reputation': () => { reputationOpen.value = !reputationOpen.value },
     'toggle-community': () => { communityOpen.value = !communityOpen.value },
@@ -159,12 +160,11 @@ function isOverlayOpen(): boolean {
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
-  const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
   const { anyOpen: customPanelOpen } = useCustomPanels()
-  // Kwami / Reputation / Store / Themes are tabs of these hosts, so the hosts'
-  // flags already cover them.
-  return connectionsOpen.value || libraryOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || marketplaceOpen.value || monitorOpen.value || settingsOpen.value || customPanelOpen.value
+  // Kwami / Reputation / Store / Themes / Monitor are tabs of these hosts, so the
+  // hosts' flags already cover them.
+  return connectionsOpen.value || libraryOpen.value || copilotOpen.value || accountOpen.value || communityOpen.value || marketplaceOpen.value || settingsOpen.value || customPanelOpen.value
 }
 
 function shortcutAllowedWhileOverlay(id: string): boolean {

@@ -1,7 +1,5 @@
 {
   "monitor": {
-    "title": "Monitor",
-    "close": "Close monitor",
     "now": "now",
     "tabs": {
       "overview": "Overview",

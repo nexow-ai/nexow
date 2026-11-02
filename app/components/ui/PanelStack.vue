@@ -302,7 +302,6 @@ const CHUNK_MARK: Record<string, string> = {
   store: 'marketplace/StorePanel',
   connectors: 'ConnectionsPanel',
   themes: 'ThemesPanel',
-  monitor: 'MonitorPanel',
   settings: 'SettingsPanel'
 }
 
@@ -427,7 +426,6 @@ watch(
     <LazyCommunityPanel v-if="mounts('community')" :class="paneClass('community')" :style="paneStyle('community')" />
     <LazyMarketplacePanel v-if="mounts('marketplace')" :class="paneClass('marketplace')" :style="paneStyle('marketplace')" />
     <LazyConnectionsPanel v-if="mounts('connectors')" :class="paneClass('connectors')" :style="paneStyle('connectors')" />
-    <LazyMonitorPanel v-if="mounts('monitor')" :class="paneClass('monitor')" :style="paneStyle('monitor')" />
     <LazySettingsPanel v-if="mounts('settings')" :class="paneClass('settings')" :style="paneStyle('settings')" />
     <!-- User-created custom panels, after the catalogue. One component for all of
          them; each panel's heavy part (the widget runtime) is v-if'd on its open

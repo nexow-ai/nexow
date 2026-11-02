@@ -19,16 +19,23 @@ const props = withDefaults(defineProps<{
   limit?: number
   /** Compact rows for a side panel. */
   dense?: boolean
-}>(), { actorId: undefined, lineageId: undefined, limit: 30, dense: false })
+  /** Only events about this kind of asset — the Marketplace panel shelves widgets
+   *  alone, so its live strip should not announce a theme nobody can browse. */
+  assetKind?: AssetKind
+}>(), { actorId: undefined, lineageId: undefined, limit: 30, dense: false, assetKind: undefined })
 
 const emit = defineEmits<{ open: [assetId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { events, loading, load, start } = useMarketplaceActivity(() => ({
+const { events: allEvents, loading, load, start } = useMarketplaceActivity(() => ({
   ...(props.actorId ? { actorId: props.actorId } : {}),
   ...(props.lineageId ? { lineageId: props.lineageId } : {}),
   limit: props.limit
 }))
+
+const events = computed(() =>
+  props.assetKind ? allEvents.value.filter((e) => e.assetKind === props.assetKind) : allEvents.value
+)
 
 onMounted(() => {
   void load()

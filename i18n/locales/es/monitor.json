@@ -1,7 +1,5 @@
 {
   "monitor": {
-    "title": "Monitor",
-    "close": "Cerrar monitor",
     "now": "ahora",
     "tabs": {
       "overview": "Resumen",

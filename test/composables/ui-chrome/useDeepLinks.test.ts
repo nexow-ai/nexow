@@ -9,7 +9,7 @@
 //   * `?connectors=<venue>` switches to the shelf holding the venue as well as
 //     selecting it (the panel closes a detail its active tab does not include);
 //   * the panels that folded into a host (Kwami → Copilot, Reputation → Account,
-//     Store → Marketplace, Themes → Settings) open their host on the right tab from
+//     Store → Marketplace, Themes and Monitor → Settings) open their host on the right tab from
 //     the old keys and the new spellings alike — and an old `?themes=<id>` still
 //     never repaints someone's whole UI;
 //   * one-shot intents fire once and are stripped from the URL, and a sign-in prompt
@@ -323,8 +323,8 @@ describe('URL → state: the automation panels that became widgets', () => {
     expect(readDeepLink({ bots: 'bot-7', widget: 'Chart' }).intents.widget).toBe('Chart')
   })
 
-  it('?bots=mission opens the Monitor panel on Backends — Mission Control folded into it', () => {
-    expect(readDeepLink({ bots: 'mission' }).surfaces.monitor).toBe('backends')
+  it('?bots=mission opens Settings → Performance on Backends — Mission Control folded into it', () => {
+    expect(readDeepLink({ bots: 'mission' }).surfaces.settings).toBe('backends')
     useMonitorPanel().monitorTab.value = 'overview'
     links.applyQuery({ bots: 'mission' })
     expect(useMonitorPanel().monitorOpen.value).toBe(true)
@@ -344,36 +344,65 @@ describe('URL → state: the automation panels that became widgets', () => {
   })
 })
 
-describe('URL ↔ state: the Monitor panel', () => {
-  it('?monitor=backends opens the fleet tab and, signed in, writes it back', () => {
+// Performance was the top-level Monitor panel until 2026-11-02; it is a Settings tab
+// now, and its two sub-tabs are addressed by the word that names them.
+describe('URL ↔ state: Settings → Performance', () => {
+  it('?settings=backends opens the fleet sub-tab and, signed in, writes it back', () => {
     auth.user.value = { sub: 'me' }
-    links.applyQuery({ monitor: 'backends' })
+    links.applyQuery({ settings: 'backends' })
+    expect(settings().settingsOpen.value).toBe(true)
+    expect(settings().settingsTab.value).toBe('performance')
     expect(useMonitorPanel().monitorOpen.value).toBe(true)
     expect(useMonitorPanel().monitorTab.value).toBe('backends')
-    expect(links.nextQuery({}).monitor).toBe('backends')
+    expect(links.nextQuery({}).settings).toBe('backends')
   })
 
-  it('a bare ?monitor is the Overview, and an unknown tab keeps the one showing', () => {
+  it('?settings=performance is the Overview, and writes back as itself', () => {
     useMonitorPanel().monitorTab.value = 'backends'
-    links.applyQuery({ monitor: '' })
+    links.applyQuery({ settings: 'performance' })
+    expect(settings().settingsTab.value).toBe('performance')
     expect(useMonitorPanel().monitorTab.value).toBe('overview')
-
-    closeAll()
-    useMonitorPanel().monitorTab.value = 'backends'
-    links.applyQuery({ monitor: 'not-a-tab' })
-    expect(useMonitorPanel().monitorOpen.value).toBe(true)
-    expect(useMonitorPanel().monitorTab.value).toBe('backends')
+    expect(links.nextQuery({}).settings).toBe('performance')
   })
 
   // Backends is signed-in only: a signed-out viewer SEES the Overview, so the address
   // bar says so too — while the choice survives for the session landing a beat later.
-  it('writes a signed-out Backends choice as the bare key, and keeps the choice', () => {
-    links.applyQuery({ monitor: 'backends' })
-    expect(links.nextQuery({}).monitor).toBe('')
+  it('writes a signed-out Backends choice as the Overview, and keeps the choice', () => {
+    links.applyQuery({ settings: 'backends' })
+    expect(links.nextQuery({}).settings).toBe('performance')
     expect(useMonitorPanel().monitorTab.value).toBe('backends')
 
     auth.session.value = { access_token: 't' }
-    expect(links.nextQuery({}).monitor).toBe('backends')
+    expect(links.nextQuery({}).settings).toBe('backends')
+  })
+
+  it('an old ?monitor link opens Settings → Performance and is rewritten', () => {
+    useMonitorPanel().monitorTab.value = 'backends'
+    links.applyQuery({ monitor: '' })
+    expect(settings().settingsTab.value).toBe('performance')
+    expect(useMonitorPanel().monitorTab.value).toBe('overview')
+    const next = links.nextQuery({ monitor: '' })
+    expect(next).not.toHaveProperty('monitor')
+    expect(next.settings).toBe('performance')
+
+    closeAll()
+    auth.user.value = { sub: 'me' }
+    links.applyQuery({ monitor: 'backends' })
+    expect(useMonitorPanel().monitorOpen.value).toBe(true)
+    expect(useMonitorPanel().monitorTab.value).toBe('backends')
+    expect(links.nextQuery({ monitor: 'backends' })).toMatchObject({ settings: 'backends' })
+
+    // A tab this build doesn't know still lands on the Performance Overview.
+    closeAll()
+    links.applyQuery({ monitor: 'not-a-tab' })
+    expect(useMonitorPanel().monitorOpen.value).toBe(true)
+    expect(useMonitorPanel().monitorTab.value).toBe('overview')
+  })
+
+  it('a host ?settings= in the same link wins over the old ?monitor', () => {
+    links.applyQuery({ monitor: 'backends', settings: 'security' })
+    expect(settings().settingsTab.value).toBe('security')
+    expect(useMonitorPanel().monitorOpen.value).toBe(false)
   })
 })
 

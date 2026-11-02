@@ -94,7 +94,6 @@ function panelFlags() {
     useAccount().accountOpen,
     communityOpen,
     useMarketplacePanel().marketplaceOpen,
-    useMonitorPanel().monitorOpen,
     useSettings().settingsOpen
   ]
 }

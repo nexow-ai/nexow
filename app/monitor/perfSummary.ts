@@ -1,4 +1,4 @@
-// Derived performance statistics for the Monitor panel. Built from the same
+// Derived performance statistics for Settings → Performance. Built from the same
 // AppStatsSample ring the live charts plot — averages and tails over the
 // visible window, plus a one-shot boot/navigation readout.
 

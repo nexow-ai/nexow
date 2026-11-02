@@ -128,8 +128,8 @@ describe('useDock items and popup anchoring', () => {
     expect(dock.isItemVisible('messages')).toBe(true)
 
     dock.toggleItem('copilot') // re-show a default item
-    dock.toggleItem('monitor') // opt a panel shortcut in
-    expect(dock.visibleItems.value).toEqual(['copilot', 'monitor', 'messages'])
+    dock.toggleItem('settings') // opt a panel shortcut in
+    expect(dock.visibleItems.value).toEqual(['copilot', 'settings', 'messages'])
   })
 
   it('anchors popups to the pill, clamped fully on-screen', async () => {

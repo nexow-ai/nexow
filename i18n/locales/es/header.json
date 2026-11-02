@@ -13,7 +13,6 @@
     "account": "Cuenta",
     "community": "Comunidad",
     "marketplace": "Mercado",
-    "monitor": "Monitor",
     "settings": "Ajustes",
     "customPanel": "Panel personalizado",
     "moreActions": "Más acciones",
@@ -30,8 +29,7 @@
       "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
       "community": "Explora y comparte paneles y widgets de la comunidad.",
       "marketplace": "Explora los widgets compartidos por la comunidad — busca por categoría o conector, pruébalos en vivo y añádelos a tu panel.",
-      "monitor": "Consumo en tiempo real de la aplicación y tu panel — carga del hilo principal, memoria, red y la parte de cada widget en ejecución.",
-      "settings": "Apariencia, idioma, atajos de teclado y privacidad.",
+      "settings": "Apariencia, idioma, atajos de teclado, privacidad y rendimiento.",
       "customPanel": "Un widget que promoviste a panel propio — una bifurcación con todo su historial, viviendo en la barra de paneles."
     },
     "info": {

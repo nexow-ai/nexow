@@ -15,7 +15,8 @@
 //   /?marketplace=purchases      open Marketplace → Store on the Purchases shelf
 //   /?copilot=kwami              open Copilot on the Kwami tab
 //   /?settings=themes            open Settings on the Themes tab
-//   /?monitor=backends           open Monitor on the Backends (fleet) tab
+//   /?settings=performance       open Settings on the Performance tab (Overview)
+//   /?settings=backends          open Settings → Performance on the Backends (fleet) tab
 //   /?notifications              open the dock's notifications bubble
 //   /?x=1&y=2                    show the 1st screen of the 2nd workspace
 //   /?market=<asset-id>          open one marketplace listing
@@ -46,7 +47,6 @@ export const PANEL_KEYS = [
   'copilot',
   'library',
   'connectors',
-  'monitor',
   'settings'
 ] as const
 
@@ -127,14 +127,19 @@ export type IntentKey = (typeof INTENT_KEYS)[number]
  * The two automation panels that became widgets (2026-10). A bot or agent converted
  * to a widget KEEPS its id, so `?bots=<id>` and `?agents=<id>` now mean
  * `?widget=<id>`; `?bots=mission` (Mission Control, the fleet cockpit) means
- * `?monitor=backends`, the Monitor tab that took over the fleet view; a bare
+ * `?settings=backends`, the Performance tab's fleet view that took it over; a bare
  * `?bots` / `?agents` (the old PWA shortcut, a push from a bot
  * that pre-dates the move) lands on Account → Notices, where their alerts now live.
  * Read, never written — the writer drops them like the other legacy pairs.
  */
 export const LEGACY_BOTS_KEY = 'bots'
-/** `?monitor=backends` — the Monitor panel's fleet tab, where `?bots=mission` lands. */
+/** `?settings=backends` — Settings → Performance's fleet sub-tab, where
+ *  `?bots=mission` (and the old `?monitor=backends`) lands. Settings tabs and the
+ *  Performance sub-tabs are disjoint words, so one key carries both without a
+ *  grammar — the same trick as `?marketplace=purchases`. */
 export const MONITOR_BACKENDS_SUB = 'backends'
+/** `?settings=performance` — the Performance tab on its Overview. */
+export const SETTINGS_PERFORMANCE_SUB = 'performance'
 export const LEGACY_AGENTS_KEY = 'agents'
 export const LEGACY_AUTOMATION_KEYS = [LEGACY_BOTS_KEY, LEGACY_AGENTS_KEY] as const
 
@@ -144,16 +149,18 @@ export const LEGACY_AUTOMATION_KEYS = [LEGACY_BOTS_KEY, LEGACY_AGENTS_KEY] as co
 const LEGACY_STORE_SHELVES: readonly string[] = ['listings', 'purchases', 'royalties']
 
 /**
- * Panels that folded INTO another panel (2026-11-01, to thin the header strip),
- * each mapped to the host key it now lives under and the sub-state that names it
- * there. Read, never written — like the other legacy keys, the writer drops them
- * and encodes the host instead:
+ * Panels that folded INTO another panel (2026-11-01, to thin the header strip;
+ * Monitor followed on 2026-11-02), each mapped to the host key it now lives under
+ * and the sub-state that names it there. Read, never written — like the other
+ * legacy keys, the writer drops them and encodes the host instead:
  *
  *   ?kwami                → ?copilot=kwami
  *   ?reputation[=<shelf>] → ?account=reputation
  *   ?store                → ?marketplace=store
  *   ?store=purchases      → ?marketplace=purchases   (a Store shelf names itself)
  *   ?themes[=<id>]        → ?settings=themes
+ *   ?monitor              → ?settings=performance
+ *   ?monitor=backends     → ?settings=backends       (the fleet sub-tab names itself)
  *
  * The old `?themes=<id>` value (the theme selected in the editor) and
  * `?reputation=history` shelf are not carried over: the host tab is the place,
@@ -166,7 +173,11 @@ export const LEGACY_NESTED_PANELS = {
     host: 'marketplace',
     sub: (value: string) => (LEGACY_STORE_SHELVES.includes(value) ? value : 'store')
   },
-  themes: { host: 'settings', sub: () => 'themes' }
+  themes: { host: 'settings', sub: () => 'themes' },
+  monitor: {
+    host: 'settings',
+    sub: (value: string) => (value === MONITOR_BACKENDS_SUB ? MONITOR_BACKENDS_SUB : SETTINGS_PERFORMANCE_SUB)
+  }
 } as const satisfies Record<string, { host: PanelKey, sub: (value: string) => string }>
 
 export type LegacyNestedKey = keyof typeof LEGACY_NESTED_PANELS
@@ -375,7 +386,7 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     if (hasKey(query, key)) surfaces[key] = queryValue(query[key]).trim()
   }
 
-  // `?kwami` / `?reputation` / `?store` / `?themes` (and their `?panel=` form): those
+  // `?kwami` / `?reputation` / `?store` / `?themes` / `?monitor` (and their `?panel=` form): those
   // panels live inside another one now. A host key in the same link is the newer,
   // more specific thing the sender typed, so it wins.
   for (const key of LEGACY_NESTED_KEYS) {
@@ -399,7 +410,7 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     else if (legacy === key) sub = queryValue(query[LEGACY_TAB_KEY]).trim()
     if (sub === null) continue
     if (key === LEGACY_BOTS_KEY && sub === 'mission') {
-      surfaces.monitor ??= MONITOR_BACKENDS_SUB
+      surfaces.settings ??= MONITOR_BACKENDS_SUB
     } else if (sub) {
       // An explicit `?widget=` in the same link is the newer, more specific thing.
       intents.widget ??= sub
