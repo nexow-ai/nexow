@@ -88,14 +88,16 @@ describe('MarketplacePanel', () => {
   // The ledger is MarketplaceMyListings (its own suite, and a stack of Supabase
   // calls), so it is stubbed: this protects how the Marketplace HOSTS it.
   describe('Store view', () => {
-    it('offers Browse and Store, and switches to the ledger', async () => {
+    // No tab row (2026-11-02): browsing is the panel's job, so the Store is a bag
+    // button in the title bar and the way back is an arrow in the same place.
+    it('opens the Store from the title bar and comes back to the shelf', async () => {
       const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
       marketplaceOpen.value = true
       const wrapper = await mount()
-      expect(wrapper.find('button[aria-label="Browse"]').exists()).toBe(true)
+      expect(wrapper.find('button[aria-label="Browse"]').exists()).toBe(false)
       expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(false)
 
-      await wrapper.find('button[aria-label="Store"]').trigger('click')
+      await wrapper.find('header button[aria-label="Store"]').trigger('click')
       expect(marketplaceView.value).toBe('store')
       expect(wrapper.find('marketplace-my-listings-stub').exists()).toBe(true)
       expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(false)
@@ -103,6 +105,12 @@ describe('MarketplacePanel', () => {
       expect(wrapper.find('.marketplace-live-slot').exists()).toBe(false)
       // Refresh is chrome: it belongs to the bar, on every shelf.
       expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(true)
+      // The Store button gives way to the arrow back.
+      expect(wrapper.find('header button[aria-label="Store"]').exists()).toBe(false)
+
+      await wrapper.find('header button[aria-label="Browse"]').trigger('click')
+      expect(marketplaceView.value).toBe('browse')
+      expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(true)
     })
 
     it('mounts no ledger while the panel is closed, even on the Store view', async () => {

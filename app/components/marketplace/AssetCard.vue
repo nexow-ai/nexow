@@ -38,11 +38,16 @@ const props = defineProps<{
   /** Parsed previews come from the catalogue's cache — the widget branch mounts a
    *  real runtime, and rebuilding it per render would restart the widget. */
   widgetPreview: WidgetArtifact | null
-  screenPreview: ScreenAssetPreview | null
-  workspacePreview: WorkspaceAssetPreview | null
-  botPreview: BotAssetPreview | null
-  agentPreview: AgentAssetPreview | null
-  themePreview: ThemeAssetPreview | null
+  /** The legacy kinds' previews. The catalogue shelves widgets only, so it passes
+   *  none of these; the listing page and profiles still show older listings. */
+  screenPreview?: ScreenAssetPreview | null
+  workspacePreview?: WorkspaceAssetPreview | null
+  botPreview?: BotAssetPreview | null
+  agentPreview?: AgentAssetPreview | null
+  themePreview?: ThemeAssetPreview | null
+  /** Overrides the line under the title. The widget shelf passes what the widget
+   *  connects to — "Widget" under every card on a widgets-only shelf says nothing. */
+  subtitle?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -115,6 +120,7 @@ const categoryIcon = computed(() => CATEGORY_ICONS[props.row.category] ?? 'i-luc
 
 /** What the card says it contains, under its title. */
 const contents = computed(() => {
+  if (props.subtitle) return props.subtitle
   const row = props.row
   if (row.kind === 'bot') {
     return props.botPreview

@@ -4,7 +4,9 @@
     "close": "Cerrar mercado",
     "views": {
       "browse": "Explorar",
-      "store": "Tienda"
+      "store": "Tienda",
+      "openStore": "Tu tienda — publicaciones, compras, regalías",
+      "backToBrowse": "Volver al marketplace"
     },
     "searchPlaceholder": "Busca en el marketplace, etiquetas, creadores…",
     "sortLabel": "Ordenar por",
@@ -15,6 +17,16 @@
     "allCategories": "Todos",
     "categoriesLabel": "Categorías",
     "filtersLabel": "Filtros",
+    "card": {
+      "published": "Publicado · {time}"
+    },
+    "filters": {
+      "search": "Busca widgets, etiquetas, creadores…",
+      "clearSearch": "Borrar búsqueda",
+      "popular": "Populares",
+      "newest": "Nuevos",
+      "worksWith": "Funciona con"
+    },
     "empty": {
       "filteredTitle": "Nada coincide con esos filtros",
       "filteredBody": "Quita uno y este estante vuelve a llenarse.",
