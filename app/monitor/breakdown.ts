@@ -1,4 +1,4 @@
-// Inventory + grouping for the Monitor panel's Connectors / Widgets / Screens /
+// Inventory + grouping for Settings → Performance's Connectors / Widgets / Screens /
 // Workspaces breakdown. Pure: the panel walks useDashboards + useWidgetStats
 // and hands the result in; these helpers never touch Vue.
 

@@ -115,6 +115,19 @@ describe('MarketplaceAssetCard content', () => {
     expect(wrapper.text()).toContain('#binance')
   })
 
+  // On the widgets-only shelf the catalogue says what the widget connects to; the
+  // kind word ("Widget") under every card would say nothing.
+  it('wears the subtitle it is handed in place of the kind word', async () => {
+    const plain = await mount({}, widget)
+    expect(plain.text()).toContain('Widget')
+
+    const wrapper = await mountSuspended(AssetCard, {
+      props: { row: row(), busy: null, widgetPreview: widget, subtitle: 'Binance · OANDA' },
+      global: { stubs }
+    })
+    expect(wrapper.text()).toContain('Binance · OANDA')
+  })
+
   it('carries the creator and the version', async () => {
     const wrapper = await mount({}, widget)
     expect(wrapper.find('button[aria-label="Open Ada Lovelace\'s profile"]').exists()).toBe(true)

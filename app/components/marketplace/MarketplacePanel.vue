@@ -7,7 +7,10 @@
 //
 // Store — YOUR side of the marketplace: listings, purchases, royalties — was a
 // top-level panel of its own until 2026-11-01; it is the second view here now, so
-// the shop and your ledger share one place in the header strip.
+// the shop and your ledger share one place in the header strip. There is NO tab row
+// for the two (2026-11-02): browsing is the panel's job, so the Store is a bag
+// button in the title bar, and while it is showing the title bar wears a back
+// arrow to the shelf instead.
 //
 // Both bodies are mounted only while the panel is open, so browsing costs its RPCs
 // on open (as the tab did on tab switch) instead of on every app boot, and the
@@ -21,11 +24,6 @@ const { isPanelExpanded } = usePanelExpand()
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 const expanded = computed(() => marketplaceOpen.value && isPanelExpanded('marketplace'))
 const panelInfo = usePanelInfoMenu('marketplace')
-
-const viewItems = computed(() => [
-  { value: 'browse', label: t('marketplace.views.browse'), icon: 'i-lucide-store' },
-  { value: 'store', label: t('marketplace.views.store'), icon: 'i-lucide-shopping-bag' }
-])
 
 // The Store body exposes its refresh, which the title bar wears while that view
 // is showing — chrome, not content.
@@ -67,11 +65,37 @@ function onCatalogueScroll(event: Event) {
       :style="expanded ? undefined : { width: widthFor('marketplace') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
+        <div v-if="view === 'store'" class="flex min-w-0 items-center gap-1">
+          <UTooltip :text="t('marketplace.views.backToBrowse')">
+            <UButton
+              icon="i-lucide-arrow-left"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('marketplace.views.browse')"
+              @click="view = 'browse'"
+            />
+          </UTooltip>
+          <UIcon name="i-lucide-shopping-bag" class="size-4 shrink-0 text-muted" />
+          <span class="truncate text-sm font-semibold text-highlighted">{{ t('marketplace.views.store') }}</span>
+        </div>
+        <div v-else class="flex items-center gap-2">
           <UIcon name="i-lucide-store" class="size-4 text-muted" />
           <span class="text-sm font-semibold text-highlighted">{{ $t('marketplace.title') }}</span>
         </div>
         <div class="flex items-center gap-1">
+          <UTooltip v-if="view === 'browse'" :text="t('marketplace.views.openStore')">
+            <UButton
+              icon="i-lucide-shopping-bag"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('marketplace.views.store')"
+              @click="view = 'store'"
+            />
+          </UTooltip>
           <UTooltip v-if="view === 'store'" :text="t('marketplace.store.refresh')">
             <UButton
               icon="i-lucide-refresh-cw"
@@ -97,8 +121,6 @@ function onCatalogueScroll(event: Event) {
         </div>
       </header>
 
-      <UiPanelTabs v-model="view" :items="viewItems" />
-
       <!-- What is happening in the marketplace right now: publications, installs and
            forks, streaming in. Mounted only while the panel is open, like the
            catalogue, so it costs nothing on boot. Browse only — it is about the
@@ -123,7 +145,7 @@ function onCatalogueScroll(event: Event) {
         >
           <div class="marketplace-live-slot-inner">
             <div class="max-h-48 overflow-y-auto px-1 pb-1.5">
-              <MarketplaceActivityFeed dense :limit="12" @open="openMarketItem" />
+              <MarketplaceActivityFeed dense asset-kind="widget" :limit="12" @open="openMarketItem" />
             </div>
           </div>
         </div>

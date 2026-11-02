@@ -1,6 +1,5 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Widgets / Copilot / Account / Community / Marketplace / Connectors / Monitor /
-// Settings). Each button can be hidden/shown from the panel
+// (Widgets / Copilot / Account / Community / Marketplace / Connectors / Settings). Each button can be hidden/shown from the panel
 // strip's right-click menu; open/close state lives in the individual panel
 // composables, while this owns only the button catalogue, per-button visibility
 // and the user's own left-to-right order (dragged in the strip, reset from the
@@ -9,8 +8,9 @@
 // Some surfaces that were panels of their own now live INSIDE another panel and
 // are not in this catalogue at all (2026-11-01, to thin the strip): Kwami is a
 // Copilot tab, Reputation an Account tab, Themes a Settings tab and Store a
-// Marketplace view. Their composables (useKwamiPanel / useReputationPanel /
-// useThemesPanel / useStorePanel) open the host panel on the right tab.
+// Marketplace view; Monitor followed on 2026-11-02 as Settings → Performance. Their
+// composables (useKwamiPanel / useReputationPanel / useThemesPanel / useStorePanel /
+// useMonitorPanel) open the host panel on the right tab.
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
@@ -50,12 +50,8 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // one for the things people share.
   { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store' },
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
-  // Monitor: real-time consumption of the app and the dashboard (main-thread
-  // load, memory, network, per-widget breakdown). Next to Settings — it is a
-  // system surface, not a content one.
-  { id: 'monitor', labelKey: 'monitor', icon: 'i-lucide-activity' },
   // Settings: general, themes (the library + appearance editor), security,
-  // devices and shortcuts.
+  // devices, shortcuts and performance (the app's resource meter + backend fleet).
   { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
 ]
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Monitor → Backends: the fleet view over every widget backend the signed-in account
+// Settings → Performance → Backends: the fleet view over every widget backend the signed-in account
 // has deployed — what took over from the Bots panel's Mission Control.
 //
 //   Stat bar — live / paused / failing deployments, then today's metered totals
@@ -13,8 +13,8 @@
 //     with each run's backend named.
 //
 // Data and live refresh are useWidgetAppFleet's (one Realtime channel while this tab is
-// mounted). Container queries, not viewport breakpoints: this lives in a ~380px side
-// panel that can also be maximised.
+// mounted). Container queries, not viewport breakpoints: this lives in a narrow side
+// panel (Settings) that can also be maximised.
 import { botHealth } from '~/widgets/apps/health'
 import { deploymentAttention, deploymentNeedsAttention, fleetStats, jobHealthInput } from '~/widgets/apps/fleet'
 import type { AppRunRow } from '~/widgets/apps/api'
@@ -198,7 +198,8 @@ async function openDeployment(d: FleetDeployment): Promise<void> {
     if (!(widgetView.get(widgetId) === 'prompt' && editorTabs.get(widgetId) === 'backend')) {
       editorTabs.open(widgetId, 'backend')
     }
-    // On a phone the panel covers the canvas: get out of the way of what was just opened.
+    // On a phone the panel covers the canvas: get out of the way of what was just opened
+    // (closes Settings, since that is the panel showing this tab).
     if (isPhone.value) monitorOpen.value = false
   } finally {
     opening.value = null

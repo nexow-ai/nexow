@@ -1,4 +1,4 @@
-// useAppStats — the shared home of the Monitor panel's app-level samples.
+// useAppStats — the shared home of Settings → Performance's app-level samples.
 //
 // Mirrors useWidgetStats' live half: a ring of 1s samples in useState so any
 // reader (the panel body, a future toolbar chip) sees the same series. No

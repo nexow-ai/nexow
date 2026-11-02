@@ -4,10 +4,12 @@
 // labels say so ("This device" / "Devices").
 //
 // 'themes' is the theme library + appearance editor (see useThemesPanel); it was a
-// top-level panel of its own until 2026-11-01.
-export type SettingsTab = 'general' | 'themes' | 'shortcuts' | 'security' | 'device' | 'devices'
+// top-level panel of its own until 2026-11-01. 'performance' is the app's resource
+// meter + the fleet view over deployed widget backends (see useMonitorPanel); it was
+// the top-level Monitor panel until 2026-11-02.
+export type SettingsTab = 'general' | 'themes' | 'shortcuts' | 'performance' | 'security' | 'device' | 'devices'
 
-const SETTINGS_TABS: readonly SettingsTab[] = ['general', 'themes', 'shortcuts', 'security', 'device', 'devices']
+const SETTINGS_TABS: readonly SettingsTab[] = ['general', 'themes', 'shortcuts', 'performance', 'security', 'device', 'devices']
 
 export function isSettingsTab(s: string): s is SettingsTab {
   return (SETTINGS_TABS as readonly string[]).includes(s)

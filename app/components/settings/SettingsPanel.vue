@@ -20,7 +20,8 @@ const tabItems = computed(() => [
   { value: 'security', label: t('settings.tabs.security'), icon: 'i-lucide-shield' },
   { value: 'device', label: t('settings.tabs.device'), icon: 'i-lucide-smartphone' },
   { value: 'devices', label: t('settings.tabs.devices'), icon: 'i-lucide-monitor-smartphone' },
-  { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' }
+  { value: 'shortcuts', label: t('settings.tabs.shortcuts'), icon: 'i-lucide-keyboard' },
+  { value: 'performance', label: t('settings.tabs.performance'), icon: 'i-lucide-activity' }
 ])
 
 interface ShortcutRow {
@@ -175,11 +176,6 @@ watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: 
 // tree in the panel, and the stack warms every panel at boot.
 const themesSeen = ref(tab.value === 'themes')
 watch(tab, (v) => { if (v === 'themes') themesSeen.value = true }, { immediate: true })
-
-// Community themes live in the ONE marketplace catalogue with everything else —
-// same cards, same lineage, same option to carry a price — so the Themes tab
-// points there from the title bar instead of keeping a second, diverging shelf.
-const { openMarketplace } = useMarketplacePanel()
 </script>
 
 <template>
@@ -207,17 +203,6 @@ const { openMarketplace } = useMarketplacePanel()
           <span class="text-sm font-semibold text-highlighted">{{ $t('settings.title') }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <UTooltip v-if="tab === 'themes'" :text="t('themes.browseMarketplace')">
-            <UButton
-              icon="i-lucide-store"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              square
-              :aria-label="t('themes.browseMarketplace')"
-              @click="openMarketplace('theme')"
-            />
-          </UTooltip>
           <UButton
             v-if="canReset"
             :label="t('settings.reset.shortcuts')"
@@ -244,8 +229,9 @@ const { openMarketplace } = useMarketplacePanel()
       <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- Tab content. Themes owns its own scroller (its Save / Revert bar is
-           pinned under it), so it gets the height instead of the shared scroll. -->
-      <div class="min-h-0 flex-1" :class="tab === 'themes' ? 'overflow-hidden' : 'overflow-y-auto'">
+           pinned under it) and so does Performance (its sub-tabs, then one
+           scroller per body), so they get the height instead of the shared scroll. -->
+      <div class="min-h-0 flex-1" :class="tab === 'themes' || tab === 'performance' ? 'overflow-hidden' : 'overflow-y-auto'">
         <!-- Tabs stay mounted and toggle with v-show: tab bodies host UModals
              (Teleport) whose unmount mid-switch crashes Vue, and keeping them
              mounted also preserves scroll position. -->
@@ -328,6 +314,12 @@ const { openMarketplace } = useMarketplacePanel()
             </div>
           </div>
         </div>
+
+        <!-- Performance (the old Monitor panel): mounted ONLY while Settings is open
+             on it — v-if, not the v-show its siblings use. Overview runs a 1s
+             sampler + rAF loop and Backends a Realtime channel, so a hidden tab or
+             a closed panel must tear them down rather than keep them running. -->
+        <SettingsPerformance v-if="settingsOpen && tab === 'performance'" class="h-full" />
       </div>
     </div>
 

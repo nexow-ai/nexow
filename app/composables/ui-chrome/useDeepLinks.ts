@@ -25,6 +25,8 @@
 
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import {
+  MONITOR_BACKENDS_SUB,
+  SETTINGS_PERFORMANCE_SUB,
   SURFACE_KEYS,
   readDeepLink,
   resolveNamed,
@@ -39,7 +41,6 @@ import {
 import { getVenue, isConnectionsTab, tabForVenue } from '~/connections/connectionCatalog'
 import { resolveAccountTab } from '~/composables/ui-chrome/useAccount'
 import { isCopilotTab } from '~/composables/ui-chrome/useCopilotPanel'
-import { isMonitorTab } from '~/composables/ui-chrome/useMonitorPanel'
 import { isStoreTab } from '~/composables/ui-chrome/useStorePanel'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { isSettingsTab } from '~/composables/settings/useSettings'
@@ -161,8 +162,8 @@ export function useDeepLinks() {
       readSub: () => account.accountTab.value
     },
 
-    // There is no `reputation` / `store` / `themes` / `kwami` surface any more:
-    // those panels live inside Account / Marketplace / Settings / Copilot, and
+    // There is no `reputation` / `store` / `themes` / `kwami` / `monitor` surface any
+    // more: those panels live inside Account / Marketplace / Settings / Copilot, and
     // deeplink/params folds their old keys into the host's (LEGACY_NESTED_PANELS).
 
     // Open + tab only. The feed view and the focused post stay with CommunityPanel,
@@ -208,7 +209,7 @@ export function useDeepLinks() {
 
     // There is no `bots` / `agents` surface any more: the panels became widgets.
     // `?bots=<id>` / `?agents=<id>` / `?bots=mission` are read by deeplink/params as
-    // the `widget` intent and `?monitor=backends` (see LEGACY_AUTOMATION_KEYS).
+    // the `widget` intent and `?settings=backends` (see LEGACY_AUTOMATION_KEYS).
 
     copilot: {
       isOpen: () => copilot.copilotOpen.value,
@@ -250,29 +251,30 @@ export function useDeepLinks() {
       readSub: () => connections.selectedVenueId.value || connections.connectionsTab.value
     },
 
-    // `?monitor` is the Overview (the live scroller); `?monitor=backends` the fleet
-    // view over the account's widget backends — also where the retired
-    // `?bots=mission` lands. Backends is signed-in only: a signed-out viewer is shown
-    // (and written back as) the Overview, while the choice itself is kept for when
-    // the session lands a beat later. A value this build doesn't know still opens
-    // the panel, on whichever tab it was.
-    monitor: {
-      isOpen: () => monitor.monitorOpen.value,
-      setOpen: (open, sub) => {
-        if (!open) return void (monitor.monitorOpen.value = false)
-        monitor.openMonitor(sub === '' ? 'overview' : isMonitorTab(sub) ? sub : undefined)
-      },
-      readSub: () =>
-        monitor.monitorTab.value === 'backends' && (user.value || session.value) ? 'backends' : ''
-    },
-
+    // A tab name opens that tab. The Performance tab (the old Monitor panel) has two
+    // sub-tabs of its own, addressed by the word that names them since Settings tabs
+    // and they are disjoint: `?settings=performance` is the Overview (the live
+    // scroller), `?settings=backends` the fleet view over the account's widget
+    // backends — also where `?monitor=backends` and the retired `?bots=mission`
+    // land. Backends is signed-in only: a signed-out viewer is shown (and written
+    // back as) the Overview, while the choice itself is kept for when the session
+    // lands a beat later. A value this build doesn't know still opens the panel, on
+    // whichever tab it was.
     settings: {
       isOpen: () => settings.settingsOpen.value,
       setOpen: (open, sub) => {
         if (!open) return void (settings.settingsOpen.value = false)
+        if (sub === MONITOR_BACKENDS_SUB) return monitor.openMonitor('backends')
+        if (sub === SETTINGS_PERFORMANCE_SUB) return monitor.openMonitor('overview')
         settings.openSettings(isSettingsTab(sub) ? sub : undefined)
       },
-      readSub: () => settings.settingsTab.value
+      readSub: () => {
+        const tab = settings.settingsTab.value
+        if (tab !== SETTINGS_PERFORMANCE_SUB) return tab
+        return monitor.monitorTab.value === 'backends' && (user.value || session.value)
+          ? MONITOR_BACKENDS_SUB
+          : SETTINGS_PERFORMANCE_SUB
+      }
     },
 
     // The dock's two bubbles. They are mutually exclusive popovers, so opening one

@@ -1,4 +1,4 @@
-// Session ring of ctx.data traffic for the Monitor panel's Connectors breakdown.
+// Session ring of ctx.data traffic for Settings → Performance's Connectors breakdown.
 //
 // The widget bridge records here as each data:response (and each live tick)
 // crosses the host. No Vue, no persistence: this is a glance-at-it-now meter,

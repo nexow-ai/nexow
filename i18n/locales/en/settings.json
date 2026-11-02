@@ -8,7 +8,8 @@
       "shortcuts": "Shortcuts",
       "security": "Security",
       "devices": "Devices",
-      "device": "This device"
+      "device": "This device",
+      "performance": "Performance"
     },
     "devices": {
       "intro": "Every browser signed in to your account. Sign one out, or block the address it connects from.",
@@ -156,7 +157,7 @@
         "toggle-marketplace": "Marketplace",
         "toggle-store": "Store",
         "toggle-themes": "Themes",
-        "toggle-monitor": "Monitor",
+        "toggle-monitor": "Performance",
         "toggle-settings": "Settings",
         "copilot-new-chat": "New Copilot chat",
         "copilot-toggle-controls": "Toggle chat settings",

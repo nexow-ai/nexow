@@ -13,7 +13,6 @@
     "account": "Account",
     "community": "Community",
     "marketplace": "Marketplace",
-    "monitor": "Monitor",
     "settings": "Settings",
     "customPanel": "Custom panel",
     "moreActions": "More actions",
@@ -30,8 +29,7 @@
       "account": "Your profile, plan, token usage and cloud sync.",
       "community": "Explore and share dashboards and widgets from the community.",
       "marketplace": "Browse widgets shared by the community — search by category or connector, preview them live and add them to your canvas.",
-      "monitor": "Real-time consumption of the app and your dashboard — main-thread load, memory, network, and each running widget's share.",
-      "settings": "Appearance, language, keyboard shortcuts and privacy.",
+      "settings": "Appearance, language, keyboard shortcuts, privacy and performance.",
       "customPanel": "A widget you promoted to its own panel — a fork with its full history, living in the panel strip."
     },
     "info": {

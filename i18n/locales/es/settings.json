@@ -8,7 +8,8 @@
       "shortcuts": "Atajos",
       "security": "Seguridad",
       "devices": "Dispositivos",
-      "device": "Este dispositivo"
+      "device": "Este dispositivo",
+      "performance": "Rendimiento"
     },
     "devices": {
       "intro": "Todos los navegadores con sesión iniciada en tu cuenta. Cierra la sesión de uno o bloquea la dirección desde la que se conecta.",
@@ -156,7 +157,7 @@
         "toggle-marketplace": "Mercado",
         "toggle-store": "Tienda",
         "toggle-themes": "Temas",
-        "toggle-monitor": "Monitor",
+        "toggle-monitor": "Rendimiento",
         "toggle-settings": "Ajustes",
         "copilot-new-chat": "Nuevo chat de Copilot",
         "copilot-toggle-controls": "Mostrar/ocultar ajustes del chat",

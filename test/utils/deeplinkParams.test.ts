@@ -79,13 +79,14 @@ describe('reading a link', () => {
       expect(readDeepLink({ panel: 'agents' }).surfaces.account).toBe('notices')
     })
 
-    // Mission Control's fleet view lives on as the Monitor panel's Backends tab.
-    it('reads ?bots=mission as the Monitor panel on its Backends tab', () => {
-      expect(readDeepLink({ bots: 'mission' }).surfaces).toEqual({ monitor: 'backends' })
+    // Mission Control's fleet view lives on as Settings → Performance → Backends.
+    it('reads ?bots=mission as Settings on the Performance Backends sub-tab', () => {
+      expect(readDeepLink({ bots: 'mission' }).surfaces).toEqual({ settings: 'backends' })
     })
 
-    it('lets an explicit ?monitor win over the ?bots=mission redirect', () => {
-      expect(readDeepLink({ bots: 'mission', monitor: '' }).surfaces.monitor).toBe('')
+    it('lets an explicit ?settings (or old ?monitor) win over the ?bots=mission redirect', () => {
+      expect(readDeepLink({ bots: 'mission', settings: 'general' }).surfaces.settings).toBe('general')
+      expect(readDeepLink({ bots: 'mission', monitor: '' }).surfaces.settings).toBe('performance')
     })
 
     it('reads a bare ?bots / ?agents as Account → Notices', () => {
@@ -105,13 +106,21 @@ describe('reading a link', () => {
   })
 
   // Kwami, Reputation, Store and Themes folded into Copilot, Account, Marketplace
-  // and Settings (2026-11-01). A link from before still lands on the same thing.
+  // and Settings (2026-11-01), and Monitor into Settings → Performance (2026-11-02).
+  // A link from before still lands on the same thing.
   describe('the panels that folded into another', () => {
     it('reads each old key as its host, on the tab that names it', () => {
       expect(readDeepLink({ kwami: '' }).surfaces).toEqual({ copilot: 'kwami' })
       expect(readDeepLink({ reputation: 'history' }).surfaces).toEqual({ account: 'reputation' })
       expect(readDeepLink({ store: '' }).surfaces).toEqual({ marketplace: 'store' })
       expect(readDeepLink({ themes: 'theme-abc' }).surfaces).toEqual({ settings: 'themes' })
+      expect(readDeepLink({ monitor: '' }).surfaces).toEqual({ settings: 'performance' })
+    })
+
+    it('keeps the Performance Backends sub-tab, which names itself under Settings', () => {
+      expect(readDeepLink({ monitor: 'backends' }).surfaces).toEqual({ settings: 'backends' })
+      expect(readDeepLink({ monitor: 'overview' }).surfaces).toEqual({ settings: 'performance' })
+      expect(readDeepLink({ monitor: 'nonsense' }).surfaces).toEqual({ settings: 'performance' })
     })
 
     it('keeps a Store shelf, which names itself under the Marketplace', () => {
@@ -122,21 +131,23 @@ describe('reading a link', () => {
     it('honours the legacy ?panel=<old id> form the same way', () => {
       expect(readDeepLink({ panel: 'kwami' }).surfaces).toEqual({ copilot: 'kwami' })
       expect(readDeepLink({ panel: 'store', tab: 'royalties' }).surfaces).toEqual({ marketplace: 'royalties' })
+      expect(readDeepLink({ panel: 'monitor', tab: 'backends' }).surfaces).toEqual({ settings: 'backends' })
     })
 
     it('lets an explicit host key in the same link win', () => {
       expect(readDeepLink({ store: 'purchases', marketplace: 'theme' }).surfaces.marketplace).toBe('theme')
       expect(readDeepLink({ reputation: '', account: 'plans' }).surfaces.account).toBe('plans')
+      expect(readDeepLink({ monitor: 'backends', settings: 'security' }).surfaces.settings).toBe('security')
     })
 
     it('drops the old keys on every write, and strips them with the rest', () => {
-      const old = { kwami: '', reputation: 'history', store: 'purchases', themes: 'x', utm_source: 'x' }
+      const old = { kwami: '', reputation: 'history', store: 'purchases', themes: 'x', monitor: 'backends', utm_source: 'x' }
       expect(writeDeepLink(old, { surfaces: {} })).toEqual({ utm_source: 'x' })
       expect(stripDeepLink(old)).toEqual({ utm_source: 'x' })
     })
 
     it('no longer counts them as panel keys', () => {
-      for (const key of ['kwami', 'reputation', 'store', 'themes']) expect(isPanelKey(key)).toBe(false)
+      for (const key of ['kwami', 'reputation', 'store', 'themes', 'monitor']) expect(isPanelKey(key)).toBe(false)
     })
   })
 
@@ -198,8 +209,8 @@ describe('writing a link', () => {
   })
 
   it('says nothing about surfaces the caller did not mention', () => {
-    const next = writeDeepLink({ monitor: '' }, { surfaces: { marketplace: '' } })
-    expect(next.monitor).toBe('')
+    const next = writeDeepLink({ settings: 'shortcuts' }, { surfaces: { marketplace: '' } })
+    expect(next.settings).toBe('shortcuts')
   })
 
   it('rewrites the legacy pair into the bare key', () => {
