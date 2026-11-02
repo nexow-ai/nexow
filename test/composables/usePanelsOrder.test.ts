@@ -76,11 +76,13 @@ describe('usePanels order', () => {
   it('appends panels that shipped after the saved order, and drops stale ids', async () => {
     const p = await mountPanels()
     // A saved order from an older build: two known ids, and panels since removed —
-    // `reputation` folded into Account (2026-11-01), so it drops like any stale id.
-    useState<string[]>('nexow-panels-order').value = ['settings', 'gone', 'reputation', 'monitor']
+    // `reputation` folded into Account (2026-11-01) and `monitor` into Settings
+    // (2026-11-02), so they drop like any stale id.
+    useState<string[]>('nexow-panels-order').value = ['settings', 'gone', 'reputation', 'monitor', 'connectors']
     await nextTick()
     const ids = p.orderedPanels.value.map(a => a.id)
-    expect(ids.slice(0, 2)).toEqual(['settings', 'monitor'])
+    expect(ids.slice(0, 2)).toEqual(['settings', 'connectors'])
+    expect(ids).not.toContain('monitor')
     expect(ids).toHaveLength(DEFAULT_IDS.length)
     expect(new Set(ids)).toEqual(new Set(DEFAULT_IDS))
   })

@@ -23,7 +23,6 @@ const { copilotOpen } = useCopilotPanel()
 const { accountOpen } = useAccount()
 const { communityOpen } = useCommunity()
 const { marketplaceOpen } = useMarketplacePanel()
-const { monitorOpen } = useMonitorPanel()
 const { settingsOpen } = useSettings()
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
@@ -114,15 +113,6 @@ function panelButton(id: string): PanelDesc | null {
         kbds: kbdsFor('toggle-marketplace'),
         isOpen: () => marketplaceOpen.value,
         toggle: () => { marketplaceOpen.value = !marketplaceOpen.value }
-      }
-    case 'monitor':
-      return {
-        id,
-        icon: 'i-lucide-activity',
-        label: t('header.monitor'),
-        kbds: kbdsFor('toggle-monitor'),
-        isOpen: () => monitorOpen.value,
-        toggle: () => { monitorOpen.value = !monitorOpen.value }
       }
     case 'settings':
       return {

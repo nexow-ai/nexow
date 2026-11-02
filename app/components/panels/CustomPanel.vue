@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A user-created custom panel: one widget, promoted off the canvas into the
 // side-panel strip ("Turn into panel"). The shell is the house panel chrome
-// (MonitorPanel's skeleton, parameterized by the panel's id); the body runs the
+// (SettingsPanel's skeleton, parameterized by the panel's id); the body runs the
 // panel's own FORKED widget record through the normal sandbox Runtime — same
 // code path as a canvas tile, so connections, state and stats all just work.
 //

@@ -145,14 +145,14 @@ export interface TourStop {
 }
 
 /** Panels the tour can drive — mirrors the boolean composables in ui-chrome.
- *  Not every one gets a stop: Account and Monitor are here so the stage can CLOSE
- *  them, which is what keeps a stray open panel out of the walkthrough. (Kwami,
- *  Reputation, Store and Themes are tabs of Copilot / Account / Marketplace /
+ *  Not every one gets a stop: Account is here so the stage can CLOSE it, which is
+ *  what keeps a stray open panel out of the walkthrough. (Kwami, Reputation,
+ *  Store, Themes and Monitor are tabs of Copilot / Account / Marketplace /
  *  Settings now, so closing their host covers them.) */
 export type PanelKey =
   | 'library' | 'connectors' | 'copilot'
   | 'marketplace' | 'community' | 'settings'
-  | 'account' | 'monitor'
+  | 'account'
 
 /** Selector for a header panel toggle (HeaderPanels.vue stamps these). */
 export function panelAnchor(id: PanelKey): string {

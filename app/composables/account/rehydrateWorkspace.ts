@@ -192,7 +192,6 @@ export async function rehydrateWorkspace(): Promise<void> {
   reloadPersistedBooleanState('nexow-copilot-open')
   reloadPersistedBooleanState('nexow-copilot-crt', true)
   reloadPersistedBooleanState('nexow-account-open')
-  reloadPersistedBooleanState('nexow-monitor-open')
   reloadPersistedBooleanState('nexow-community-open')
   reloadPersistedBooleanState('nexow-settings-open')
   // Custom panels: re-read the new account's registry (per-key localStorage

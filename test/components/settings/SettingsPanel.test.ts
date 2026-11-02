@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
+import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import SettingsPanel from '~/components/settings/SettingsPanel.vue'
 import { useSettings } from '~/composables/settings/useSettings'
 import { useThemesPanel } from '~/composables/ui-chrome/useThemesPanel'
+import { useMonitorPanel } from '~/composables/ui-chrome/useMonitorPanel'
 import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 import { FIXED_SHORTCUTS, SHORTCUT_DEFS, SHORTCUT_GROUPS } from '~/composables/shortcuts/useShortcutConfig'
 
@@ -13,6 +15,7 @@ const stubs = {
   AccountSecurityTab: true,
   SettingsDevices: true,
   ThemesTab: true,
+  SettingsPerformance: true,
   UiConfirmModal: true
 }
 
@@ -27,7 +30,7 @@ describe('SettingsPanel', () => {
   it('renders the settings header and every tab', async () => {
     const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(wrapper.text()).toContain('Settings')
-    for (const label of ['General', 'Themes', 'Shortcuts', 'Security', 'Devices']) {
+    for (const label of ['General', 'Themes', 'Shortcuts', 'Performance', 'Security', 'Devices']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
   })
@@ -52,20 +55,14 @@ describe('SettingsPanel', () => {
       expect(wrapper.findComponent({ name: 'ThemesTab' }).exists()).toBe(true)
     })
 
-    it('points at the marketplace Themes shelf from the title bar', async () => {
+    // The marketplace shelves widgets only (2026-11-02), so there is no Themes shelf
+    // for the title bar to point at — a button there would land on widgets.
+    it('does not point at a marketplace Themes shelf any more', async () => {
       const { settingsOpen, settingsTab } = useSettings()
       settingsOpen.value = true
       settingsTab.value = 'themes'
       const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
-      const browse = wrapper.find('header button[aria-label="Browse themes in the Marketplace"]')
-      expect(browse.exists()).toBe(true)
-
-      const { marketplaceOpen, marketplaceTab } = useMarketplacePanel()
-      marketplaceOpen.value = false
-      await browse.trigger('click')
-      expect(marketplaceOpen.value).toBe(true)
-      expect(marketplaceTab.value).toBe('theme')
-      marketplaceOpen.value = false
+      expect(wrapper.find('header button[aria-label="Browse themes in the Marketplace"]').exists()).toBe(false)
     })
 
     it('openThemes opens Settings on Themes; closing it spares other tabs', () => {
@@ -86,6 +83,79 @@ describe('SettingsPanel', () => {
       themesOpen.value = false
       expect(settingsOpen.value).toBe(false)
       settingsTab.value = 'general'
+    })
+  })
+
+  it('puts Performance right after Shortcuts, as the last tab', async () => {
+    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
+    const labels = wrapper.findAll('button[aria-label]')
+      .filter((b) => !b.element.closest('[aria-hidden="true"]'))
+      .map((b) => b.attributes('aria-label'))
+    const shortcuts = labels.indexOf('Shortcuts')
+    expect(shortcuts).toBeGreaterThan(-1)
+    expect(labels[shortcuts + 1]).toBe('Performance')
+    for (const tab of ['General', 'Themes', 'Security', 'This device', 'Devices']) {
+      expect(labels.indexOf(tab), tab).toBeLessThan(shortcuts)
+    }
+  })
+
+  // Performance was the top-level Monitor panel until 2026-11-02. Its bodies have
+  // their own suites (SettingsPerformance / MonitorBody / MonitorBackendsTab); this
+  // protects how Settings HOSTS it: the sampler and the Realtime channel must only
+  // exist while Settings is open ON this tab.
+  describe('Performance tab', () => {
+    it('mounts its body only while Settings is open on it', async () => {
+      const { settingsOpen, settingsTab } = useSettings()
+      settingsOpen.value = true
+      settingsTab.value = 'general'
+      const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
+      const body = () => wrapper.findComponent({ name: 'SettingsPerformance' }).exists()
+      expect(body()).toBe(false)
+
+      await tabButton(wrapper, 'Performance').trigger('click')
+      expect(settingsTab.value).toBe('performance')
+      expect(body()).toBe(true)
+
+      // Unlike Themes / Devices it is NOT kept mounted once seen.
+      await tabButton(wrapper, 'Shortcuts').trigger('click')
+      expect(body()).toBe(false)
+
+      settingsTab.value = 'performance'
+      await nextTick()
+      expect(body()).toBe(true)
+      settingsOpen.value = false
+      await nextTick()
+      expect(body()).toBe(false)
+      settingsTab.value = 'general'
+    })
+
+    it('openMonitor opens Settings on Performance; closing it spares other tabs', () => {
+      const { settingsOpen, settingsTab } = useSettings()
+      const { monitorOpen, monitorTab, openMonitor } = useMonitorPanel()
+      settingsOpen.value = false
+      settingsTab.value = 'general'
+      monitorTab.value = 'overview'
+      openMonitor('backends')
+      expect(settingsOpen.value).toBe(true)
+      expect(settingsTab.value).toBe('performance')
+      expect(monitorTab.value).toBe('backends')
+      expect(monitorOpen.value).toBe(true)
+
+      settingsTab.value = 'shortcuts'
+      expect(monitorOpen.value).toBe(false)
+      monitorOpen.value = false
+      expect(settingsOpen.value).toBe(true)
+
+      settingsTab.value = 'performance'
+      monitorOpen.value = false
+      expect(settingsOpen.value).toBe(false)
+
+      monitorOpen.value = true
+      expect(settingsOpen.value).toBe(true)
+      expect(settingsTab.value).toBe('performance')
+      settingsOpen.value = false
+      settingsTab.value = 'general'
+      monitorTab.value = 'overview'
     })
   })
 

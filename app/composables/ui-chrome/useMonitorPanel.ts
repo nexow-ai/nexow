@@ -1,17 +1,18 @@
-// Open/close flag + sub-tab for the top-level Monitor side panel — the app's own
-// resource meter (main-thread load, memory, network, per-widget breakdown) and, for a
-// signed-in account, the fleet view over its deployed widget backends (the Backends
-// tab, which took over from the Bots panel's Mission Control). Follows the
-// useStorePanel pattern: one shared flag so the header button, the dock shortcut, the
-// deep link and the panel itself read a single source of truth.
+// The Performance view — the app's own resource meter (main-thread load, memory,
+// network, per-widget breakdown) and, for a signed-in account, the fleet view over
+// its deployed widget backends (the Backends sub-tab, which took over from the Bots
+// panel's Mission Control) — as it lives inside the Settings panel (Settings →
+// Performance). It was the top-level Monitor panel until 2026-11-02; it folded into
+// Settings to thin the header strip, and this composable kept its name (code says
+// `monitor`, the UI says Performance) so callers — the `toggle-monitor` shortcut, the
+// Backends tab's phone hand-off, the deep-link engine — don't have to know where it
+// is hosted. Same facade shape as useThemesPanel.
 //
-// The `-open` suffix is load-bearing: windowScope routes it to sessionStorage,
-// which is what keeps open-panels per-window and out of the sync bundle.
-//
-// The tab lives here rather than inside MonitorPanel so `?monitor=backends` (and the
-// legacy `?bots=mission`) can drive it and read it back. Overview is the bare
-// `?monitor`; the Backends tab is signed-in only, so the panel and the URL writer both
-// fold a signed-out viewer back onto Overview without forgetting the choice.
+// The sub-tab lives here rather than inside the tab body so `?settings=backends`
+// (and the legacy `?monitor=backends` / `?bots=mission`) can drive it and read it
+// back. Overview is `?settings=performance`; Backends is signed-in only, so the tab
+// body and the URL writer both fold a signed-out viewer back onto Overview without
+// forgetting the choice.
 
 export const MONITOR_TABS = ['overview', 'backends'] as const
 
@@ -22,13 +23,26 @@ export function isMonitorTab(value: string): value is MonitorTab {
 }
 
 export function useMonitorPanel() {
-  const monitorOpen = usePersistedBooleanState('nexow-monitor-open')
+  const { settingsOpen, settingsTab, openSettings } = useSettings()
   const monitorTab = useState<MonitorTab>('nexow-monitor-tab', () => 'overview')
 
-  /** Open the monitor, optionally on one of its tabs. */
+  const showing = () => settingsOpen.value && settingsTab.value === 'performance'
+
+  /** True while Settings is open on its Performance tab. Writable so a toggle reads
+   *  naturally: true opens it there; false closes Settings, but only when it is
+   *  showing Performance — never someone's Shortcuts or Security tab. */
+  const monitorOpen = computed<boolean>({
+    get: showing,
+    set: (open) => {
+      if (open) openSettings('performance')
+      else if (showing()) settingsOpen.value = false
+    }
+  })
+
+  /** Open Settings → Performance, optionally on one of its sub-tabs. */
   function openMonitor(tab?: MonitorTab) {
     if (tab) monitorTab.value = tab
-    monitorOpen.value = true
+    openSettings('performance')
   }
 
   return { monitorOpen, monitorTab, openMonitor }

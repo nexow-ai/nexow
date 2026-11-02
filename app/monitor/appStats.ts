@@ -1,4 +1,4 @@
-// App-level resource probe for the Monitor panel — the whole-app counterpart of
+// App-level resource probe for Settings → Performance — the whole-app counterpart of
 // the per-widget sampler in widgets/stats (bridge.perfProbe). Same shape of
 // contract: accumulate counters continuously, hand back a snapshot-and-reset
 // DELTA per read, so a slow or missed tick widens the window instead of losing

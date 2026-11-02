@@ -56,9 +56,6 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   // Marketplace is a card MOSAIC, not a list: at 420 it opens on two columns, which
   // is the narrowest width where the grid reads as a grid.
   marketplace: 420,
-  // Monitor stacks three chart cards plus readout rows — room enough that the
-  // sparklines aren't slivers.
-  monitor: 380,
   settings: 320
 }
 
@@ -77,7 +74,6 @@ export function usePanelBehavior() {
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
   const { marketplaceOpen } = useMarketplacePanel()
-  const { monitorOpen } = useMonitorPanel()
   const { settingsOpen } = useSettings()
 
   // User-created custom panels: no per-id composables — their open state is one
@@ -93,7 +89,6 @@ export function usePanelBehavior() {
     account: accountOpen,
     community: communityOpen,
     marketplace: marketplaceOpen,
-    monitor: monitorOpen,
     settings: settingsOpen
   }
 

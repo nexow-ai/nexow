@@ -17,7 +17,6 @@ export function useOnboardingStage() {
   const { communityOpen } = useCommunity()
   const { settingsOpen, settingsTab } = useSettings()
   const { accountOpen } = useAccount()
-  const { monitorOpen } = useMonitorPanel()
 
   const panels: Record<PanelKey, Ref<boolean>> = {
     library: libraryOpen,
@@ -26,8 +25,7 @@ export function useOnboardingStage() {
     marketplace: marketplaceOpen,
     community: communityOpen,
     settings: settingsOpen,
-    account: accountOpen,
-    monitor: monitorOpen
+    account: accountOpen
   }
 
   const keys = Object.keys(panels) as PanelKey[]
