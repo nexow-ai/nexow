@@ -127,7 +127,7 @@ export type CopilotRunFrame =
 
 // ───────────────────────────── validation ────────────────────────────────
 
-const MAX_HISTORY_MESSAGES = 400
+export const COPILOT_MAX_HISTORY_MESSAGES = 400
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
@@ -147,7 +147,7 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
 
   const history = Array.isArray(body.history) ? body.history : []
   if (!history.length) return { ok: false, message: 'Missing history' }
-  if (history.length > MAX_HISTORY_MESSAGES) return { ok: false, message: 'History too long' }
+  if (history.length > COPILOT_MAX_HISTORY_MESSAGES) return { ok: false, message: 'History too long' }
   for (const m of history) {
     if (!isRecord(m) || (m.role !== 'user' && m.role !== 'assistant') || m.content == null) {
       return { ok: false, message: 'Malformed history' }
