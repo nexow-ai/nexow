@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.57.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.57.1-dev.2...v0.57.1-dev.3) (2026-11-05)
+
+
+### Bug Fixes
+
+* **copilot:** report failed cancellation and confirmation writes ([2717ddf](https://github.com/nexow-ai/nexow/commit/2717ddfdb2576ebe2d8915ad179e7b5bbf5ad4d9))
+
+
+### Features
+
+* **copilot:** support authenticated mobile clients ([99e84ce](https://github.com/nexow-ai/nexow/commit/99e84ce3e2a993092f6b7767cf3bb6462e886e6f))
+
 ## [0.57.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.57.1-dev.1...v0.57.1-dev.2) (2026-11-05)
 
 
