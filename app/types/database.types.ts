@@ -2354,6 +2354,72 @@ export interface Database {
         }
         Relationships: []
       }
+      dm_group_events: {
+        Row: {
+          id: string
+          group_id: string
+          creator_id: string
+          title: string
+          note: string | null
+          all_day: boolean
+          starts_on: string
+          ends_on: string
+          starts_at: string | null
+          ends_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          group_id: string
+          creator_id: string
+          title: string
+          note?: string | null
+          all_day?: boolean
+          starts_on: string
+          ends_on: string
+          starts_at?: string | null
+          ends_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          title?: string
+          note?: string | null
+          all_day?: boolean
+          starts_on?: string
+          ends_on?: string
+          starts_at?: string | null
+          ends_at?: string | null
+        }
+        Relationships: []
+      }
+      dm_group_event_attendees: {
+        Row: {
+          event_id: string
+          profile_id: string
+          created_at: string
+        }
+        Insert: {
+          event_id: string
+          profile_id: string
+          created_at?: string
+        }
+        Update: {
+          event_id?: string
+          profile_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'dm_group_event_attendees_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'dm_group_events'
+            referencedColumns: ['id']
+          }
+        ]
+      }
       dm_group_members: {
         Row: {
           group_id: string
@@ -4779,6 +4845,20 @@ export interface Database {
       }
       create_dm_group: {
         Args: { p_title: string; p_members: string[] }
+        Returns: string
+      }
+      create_dm_group_event: {
+        Args: {
+          p_group: string
+          p_title: string
+          p_starts_on: string
+          p_ends_on: string
+          p_all_day?: boolean
+          p_starts_at?: string | null
+          p_ends_at?: string | null
+          p_note?: string | null
+          p_announce?: boolean
+        }
         Returns: string
       }
       send_dm_group_message: {
