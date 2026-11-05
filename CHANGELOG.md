@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.58.0](https://github.com/nexow-ai/nexow/compare/v0.57.0...v0.58.0) (2026-11-05)
+
+
+### Bug Fixes
+
+* **copilot:** report failed cancellation and confirmation writes ([2717ddf](https://github.com/nexow-ai/nexow/commit/2717ddfdb2576ebe2d8915ad179e7b5bbf5ad4d9))
+* **widgets:** reserve standalone app route namespaces ([10539d4](https://github.com/nexow-ai/nexow/commit/10539d47da255acec8d794e0cf11fd68603d8676))
+
+
+### Features
+
+* **copilot:** support authenticated mobile clients ([99e84ce](https://github.com/nexow-ai/nexow/commit/99e84ce3e2a993092f6b7767cf3bb6462e886e6f))
+* **db:** add emoji reactions on group messages ([3b80300](https://github.com/nexow-ai/nexow/commit/3b803005714d071929251fdfaae1e1431d9879a8))
+* **db:** add shared calendars to group DMs ([c99adfb](https://github.com/nexow-ai/nexow/commit/c99adfb46acb46a794b88a8f1daf93dc4beca7c0))
+* **messages:** add a shared calendar to group chats ([28bc6d7](https://github.com/nexow-ai/nexow/commit/28bc6d7343eca8cb48a5d61163568dfb921378be))
+* **messages:** react to group messages ([372723e](https://github.com/nexow-ai/nexow/commit/372723e76de6523cd807f2aa2dffd99008ba42c4))
+* **messages:** show added dates as cards in group threads ([c728d60](https://github.com/nexow-ai/nexow/commit/c728d606d304cb7927f7be40bb86ed1220705f6f))
+* **widgets:** install individual widgets as web apps ([6ccf88c](https://github.com/nexow-ai/nexow/commit/6ccf88cf88df1c29eef57e86ece2c608e37f5fd1))
+
 ## [0.57.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.57.1-dev.2...v0.57.1-dev.3) (2026-11-05)
 
 
