@@ -9,6 +9,7 @@
 import { jumboBody } from '~/utils/community/chatEmoji'
 import type { DmAttachment } from '~/utils/community/dmMedia'
 import { widgetShareHosts, widgetShareIn } from '~/utils/community/widgetShareUrl'
+import { groupEventMarkOf, type GroupEventMark } from '~/utils/community/groupEvents'
 
 /** The minimum a thread message must expose to be laid out. */
 export interface ChatEntry {
@@ -45,6 +46,9 @@ export interface BubbleContent {
   /** A widget sent privately (/ws/<id>, 0156): drawn as a card that opens it,
    *  with the message's other text as its title — the mobile app's shape. */
   widgetShare?: { shareId: string, title: string | null } | null
+  /** A date added to the group calendar (0184): drawn as a card that opens
+   *  the calendar on that day. */
+  groupEvent?: GroupEventMark | null
 }
 
 export type ChatRow<T> =
@@ -109,6 +113,9 @@ export function parseBody(body: string, shareHosts: readonly string[] = widgetSh
   if (share) {
     return { jumbo: null, segments: [], images: [], widgetShare: { shareId: share.shareId, title: share.rest } }
   }
+  // create_dm_group_event writes `📅 <title>\n#event:<id>:<from>:<to>`.
+  const groupEvent = groupEventMarkOf(body)
+  if (groupEvent) return { jumbo: null, segments: [], images: [], groupEvent }
 
   const images: string[] = []
   const segments: BodySegment[] = []
