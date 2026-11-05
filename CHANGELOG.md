@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.57.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.57.1-dev.1...v0.57.1-dev.2) (2026-11-05)
+
+
+### Bug Fixes
+
+* **widgets:** reserve standalone app route namespaces ([10539d4](https://github.com/nexow-ai/nexow/commit/10539d47da255acec8d794e0cf11fd68603d8676))
+
+
+### Features
+
+* **widgets:** install individual widgets as web apps ([6ccf88c](https://github.com/nexow-ai/nexow/commit/6ccf88cf88df1c29eef57e86ece2c608e37f5fd1))
+
 ## [0.57.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.57.0...v0.57.1-dev.1) (2026-11-05)
 
 
