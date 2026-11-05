@@ -138,6 +138,19 @@ function onPickCompose(value: string, kind: EmojiPickKind, meta?: EmojiPickMeta)
   else draft.value += value
 }
 
+// The group's calendar replaces the thread while open; a date's card opens it
+// on that day with the date picked out.
+const calendar = ref<{ day: string | null, eventId: string | null } | null>(null)
+
+function openCalendar(day: string | null = null, eventId: string | null = null) {
+  calendar.value = { day, eventId }
+}
+
+function closeCalendar() {
+  calendar.value = null
+  void nextTick(() => scrollToBottom())
+}
+
 function onLoadOlder() {
   void prepend(() => chat.loadOlder())
 }
@@ -156,7 +169,15 @@ watch(() => chat.messages.value.length, () => {
 </script>
 
 <template>
-  <div class="dm-surface flex h-full min-h-0 flex-col" :class="{ 'dm-crt': crt }">
+  <AccountMessagesGroupCalendar
+    v-if="calendar"
+    :group="group"
+    :initial-day="calendar.day"
+    :focus-event-id="calendar.eventId"
+    :class="{ 'dm-crt': crt }"
+    @back="closeCalendar"
+  />
+  <div v-else class="dm-surface flex h-full min-h-0 flex-col" :class="{ 'dm-crt': crt }">
     <!-- Header -->
     <div class="flex shrink-0 items-center gap-2.5 border-b border-default px-2.5 py-2">
       <UButton
@@ -172,6 +193,16 @@ watch(() => chat.messages.value.length, () => {
         <UIcon name="i-lucide-users-round" class="dm-glow size-4 text-primary" />
       </span>
       <span class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">{{ group.title }}</span>
+      <UButton
+        icon="i-lucide-calendar-days"
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        square
+        :aria-label="t('community.groups.calendar.open')"
+        data-testid="group-calendar-open"
+        @click="openCalendar()"
+      />
     </div>
 
     <!-- Messages -->
@@ -303,6 +334,7 @@ watch(() => chat.messages.value.length, () => {
                         :animate="row.animate"
                         :author-name="!row.mine && row.firstOfGroup ? senderName(row.item) : null"
                         @media-load="follow"
+                        @open-event="(id: string, day: string) => openCalendar(day, id)"
                       />
                     </div>
 
