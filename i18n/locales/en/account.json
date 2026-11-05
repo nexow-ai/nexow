@@ -528,6 +528,7 @@
       "deleted": "This message was deleted",
       "deletedMine": "You deleted this message",
       "react": "React with {emoji}",
+      "reactFailed": "Could not update the reaction.",
       "emoji": {
         "open": "Emoji, stickers & GIFs",
         "more": "More reactions",

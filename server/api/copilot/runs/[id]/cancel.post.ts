@@ -6,15 +6,13 @@
 // A run nobody is executing right now (queued, or a dead worker's) is settled here
 // with what its checkpoint holds, so the conversation shows a finished answer.
 
-import { serverSupabaseUser } from '#supabase/server'
-import { authUserId } from '../../../../utils/authUserId'
+import { requestUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 import { cancelDetachedCopilotRun } from '../../../../utils/copilotRunner'
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-  const userId = authUserId(user)
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
   const id = getRouterParam(event, 'id') ?? ''
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: 'Bad run id' })
 
@@ -28,7 +26,8 @@ export default defineEventHandler(async (event) => {
   const liveLease = !!run.lease_until && Date.parse(run.lease_until) > Date.now()
   if (run.status === 'running' && liveLease) {
     // A worker is on it: flag the row, the attempt settles itself at its next check.
-    await db.from('copilot_runs').update({ cancelled_at: now }).eq('id', id).is('cancelled_at', null)
+    const { error: cancelError } = await db.from('copilot_runs').update({ cancelled_at: now }).eq('id', id).is('cancelled_at', null)
+    if (cancelError) throw createError({ statusCode: 503, statusMessage: 'Could not cancel the run' })
     return { ok: true, status: 'cancelling' }
   }
   // Nobody is executing it — settle it here.

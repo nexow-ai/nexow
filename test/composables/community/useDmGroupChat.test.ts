@@ -59,6 +59,9 @@ const state = {
   rpcData: 'm-sent' as unknown,
   removedFiles: [] as string[][],
   rpcError: null as { message: string } | null,
+  reactions: [] as Array<{ message_id: string, group_id: string, user_id: string, emoji: string }>,
+  reactionWrites: [] as Array<{ op: string, args: Record<string, unknown> }>,
+  reactionError: null as { message: string } | null,
   topics: [] as string[],
   bindings: [] as Array<Record<string, unknown>>,
   handlers: [] as Handler[]
@@ -107,10 +110,36 @@ const channelMock = {
   subscribe: vi.fn(() => channelMock)
 }
 
+function reactionTable() {
+  return {
+    select: () => ({
+      in: (_column: string, ids: string[]) => Promise.resolve({
+        data: state.reactions.filter((r) => ids.includes(r.message_id)),
+        error: null
+      })
+    }),
+    insert: (args: Record<string, unknown>) => {
+      state.reactionWrites.push({ op: 'insert', args })
+      return Promise.resolve({ error: state.reactionError })
+    },
+    delete: () => {
+      const args: Record<string, unknown> = {}
+      const links: Record<string, unknown> = {
+        eq: (column: string, value: unknown) => { args[column] = value; return links },
+        then: (...rest: Parameters<Promise<unknown>['then']>) => {
+          state.reactionWrites.push({ op: 'delete', args })
+          return Promise.resolve({ error: state.reactionError }).then(...rest)
+        }
+      }
+      return links
+    }
+  }
+}
+
 const client = {
-  from: vi.fn((table: string) => ({
-    select: () => (table === 'profiles' ? profileChain() : messageChain())
-  })),
+  from: vi.fn((table: string) => (table === 'dm_group_message_reactions'
+    ? reactionTable()
+    : { select: () => (table === 'profiles' ? profileChain() : messageChain()) })),
   rpc: vi.fn((fn: string, args: Record<string, unknown>) => {
     state.rpcCalls.push({ fn, args })
     return Promise.resolve({ data: state.rpcError ? null : state.rpcData, error: state.rpcError })
@@ -175,6 +204,9 @@ describe('useDmGroupChat', () => {
     state.rpcData = 'm-sent'
     state.rpcError = null
     state.removedFiles = []
+    state.reactions = []
+    state.reactionWrites = []
+    state.reactionError = null
     state.topics = []
     state.bindings = []
     state.handlers = []
@@ -415,6 +447,49 @@ describe('useDmGroupChat', () => {
 
     state.handlers[1]!({ new: { ...state.rows[2], body: 'changed', edited_at: 'e3' } })
     expect(api.messages.value[1]).toMatchObject({ body: 'changed', editedAt: 'e3' })
+  })
+
+  it('loads reactions with the thread and toggles the viewer\'s own optimistically (0183)', async () => {
+    state.rows = history(2)
+    state.reactions = [{ message_id: 'm1', group_id: 'g1', user_id: 'peer-a', emoji: '👍' }]
+    mountChat()
+    await api.load()
+    expect(api.reactions.value.m1).toEqual([{ message_id: 'm1', group_id: 'g1', user_id: 'peer-a', emoji: '👍' }])
+
+    await expect(api.toggleReaction('m2', '❤️')).resolves.toEqual({})
+    expect(state.reactionWrites.at(-1)).toEqual({
+      op: 'insert', args: { message_id: 'm2', group_id: 'g1', user_id: 'viewer-1', emoji: '❤️' }
+    })
+    expect(api.reactions.value.m2).toHaveLength(1)
+
+    await api.toggleReaction('m2', '❤️')
+    expect(state.reactionWrites.at(-1)).toEqual({
+      op: 'delete', args: { message_id: 'm2', user_id: 'viewer-1', emoji: '❤️' }
+    })
+    expect(api.reactions.value.m2).toEqual([])
+
+    // A refused write rolls the optimistic change back.
+    state.reactionError = { message: 'rate_limited' }
+    await expect(api.toggleReaction('m1', '🔥')).resolves.toEqual({ error: 'failed' })
+    expect(api.reactions.value.m1!.map((r) => r.emoji)).toEqual(['👍'])
+  })
+
+  it('applies other members\' reactions live, ignoring other groups', async () => {
+    state.rows = history(1)
+    mountChat()
+    await api.load()
+    api.startRealtime()
+    const insertAt = state.bindings.findIndex((b) => b.table === 'dm_group_message_reactions' && b.event === 'INSERT')
+    const deleteAt = state.bindings.findIndex((b) => b.table === 'dm_group_message_reactions' && b.event === 'DELETE')
+    expect(state.bindings[insertAt]).toMatchObject({ filter: 'group_id=eq.g1' })
+
+    const row = { message_id: 'm1', group_id: 'g1', user_id: 'peer-a', emoji: '🎉' }
+    state.handlers[insertAt]!({ new: row })
+    expect(api.reactions.value.m1).toHaveLength(1)
+    state.handlers[deleteAt]!({ old: { ...row, group_id: 'other' } } as never)
+    expect(api.reactions.value.m1).toHaveLength(1)
+    state.handlers[deleteAt]!({ old: row } as never)
+    expect(api.reactions.value.m1).toEqual([])
   })
 
   it('stopRealtime is safe when nothing was ever subscribed', () => {

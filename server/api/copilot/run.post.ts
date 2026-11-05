@@ -17,10 +17,8 @@
 // Failures ride IN BAND (`__error` frames): the route has answered 200 by the time
 // the model can fail (see server/utils/aiStreamFrames.ts).
 
-import { serverSupabaseUser } from '#supabase/server'
 import { validateCopilotRunBody, type CopilotRunFrame } from '../../../app/copilot/copilotRun'
-import { authUserId } from '../../utils/authUserId'
-import { requestClient } from '../../utils/requestUser'
+import { requestClient, requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { COPILOT_RUN_LEASE_MS, createCopilotRun, executeCopilotRun, requeueCopilotRun, runWasCancelled, type AbortReason } from '../../utils/copilotRunner'
@@ -30,15 +28,14 @@ import { COPILOT_RUN_LEASE_MS, createCopilotRun, executeCopilotRun, requeueCopil
 const DETACH_GRACE_MS = 20_000
 
 export default defineEventHandler(async (event) => {
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
+
   const config = useRuntimeConfig(event)
   const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw createError({ statusCode: 500, statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)' })
   }
-
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
-  const userId = authUserId(user)
 
   const parsed = validateCopilotRunBody(await readBody(event))
   if (!parsed.ok) throw createError({ statusCode: 400, statusMessage: parsed.message })

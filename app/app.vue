@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isWidgetAppRoute } from '~/widgets/pwa/contract'
+
 // Apply the saved theme before either the workspace or public profile route paints.
 useAppearance()
 
@@ -26,12 +28,20 @@ useAppLock().initAppLock()
 
 const route = useRoute()
 const isEmbedRoute = computed(() => route.path.startsWith('/embed/'))
+const isWidgetApp = computed(() => isWidgetAppRoute(route.path))
 const toaster = { position: 'bottom-left' as const }
 </script>
 
 <template>
-  <NuxtPwaManifest v-if="!isEmbedRoute" />
-  <UApp v-if="isEmbedRoute" :toaster="toaster">
+  <NuxtPwaManifest v-if="!isEmbedRoute && !isWidgetApp" />
+  <UApp v-if="isWidgetApp" :toaster="toaster">
+    <NuxtPage />
+    <AccountAuthModal />
+    <WidgetsOrderConfirmHost />
+    <AccountAppLockOverlay />
+    <UiCookieConsent />
+  </UApp>
+  <UApp v-else-if="isEmbedRoute" :toaster="toaster">
     <NuxtPage />
   </UApp>
   <UApp v-else :toaster="toaster">

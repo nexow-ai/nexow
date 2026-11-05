@@ -5,6 +5,8 @@
 // `private.dm_unsend_window`): these only decide which menu items to show,
 // the RPCs refuse anything outside them whatever a client offers.
 
+import { groupEventMarkOf } from '~/utils/community/groupEvents'
+
 /** The author edits a message's text for this long after sending it. */
 export const EDIT_WINDOW_MS = 15 * 60_000
 
@@ -35,9 +37,11 @@ export function messageActions(
   const age = now - Date.parse(message.createdAt)
   // A sticker is a picture, not text to copy or correct.
   const hasText = message.body.trim().length > 0 && !isStickerOnly(message.body)
+  // A calendar line is the date's card: it changes from the calendar (0184).
+  const isEvent = groupEventMarkOf(message.body) !== null
   return {
-    copy: !deleted && hasText,
-    edit: mine && !deleted && age <= EDIT_WINDOW_MS && hasText,
+    copy: !deleted && hasText && !isEvent,
+    edit: mine && !deleted && age <= EDIT_WINDOW_MS && hasText && !isEvent,
     deleteForMe: true,
     deleteForEveryone: mine && !deleted && age <= UNSEND_WINDOW_MS
   }
