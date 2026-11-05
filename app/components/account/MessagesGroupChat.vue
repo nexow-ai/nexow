@@ -9,11 +9,14 @@
 //
 // Group-specific bits that stay here: the member label on the first line of
 // another person's run, and the read cursor (advanced on open and as messages
-// arrive while the thread is visible).
+// arrive while the thread is visible). Reactions (0183) work as in the 1:1
+// thread: the hover bar, the chips under the bubble, and a double click to
+// heart a line.
 import { notify } from '~/utils/notify'
 import type { DmGroup } from '~/composables/community/useDmGroups'
 import type { DmGroupMessage } from '~/composables/community/useDmGroupChat'
 import { useChatScroll } from '~/composables/community/useChatScroll'
+import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
@@ -51,6 +54,41 @@ const rows = computed(() => buildChatRows<DmGroupMessage>(
   }),
   { viewerId: auth.userId.value, openedAt }
 ))
+
+// ── Reactions ───────────────────────────────────────────────────────────────
+interface ReactionChip { emoji: string, count: number, mine: boolean }
+
+const pickerFor = ref<string | null>(null)
+const menuFor = ref<string | null>(null)
+
+const chipsByMessage = computed<Record<string, ReactionChip[]>>(() => {
+  const out: Record<string, ReactionChip[]> = {}
+  for (const [messageId, list] of Object.entries(chat.reactions.value)) {
+    const map = new Map<string, ReactionChip>()
+    for (const r of list) {
+      const chip = map.get(r.emoji) ?? { emoji: r.emoji, count: 0, mine: false }
+      chip.count += 1
+      if (r.user_id === auth.userId.value) chip.mine = true
+      map.set(r.emoji, chip)
+    }
+    if (map.size) out[messageId] = [...map.values()]
+  }
+  return out
+})
+
+async function onReact(id: string, emoji: string) {
+  const { error } = await chat.toggleReaction(id, emoji)
+  if (error) notify({ level: 'error', title: t('account.messages.reactFailed') })
+}
+function onPickReaction(id: string, emoji: string) {
+  void onReact(id, emoji)
+  pickerFor.value = null
+}
+/** Double click hearts a line, or takes the viewer's heart back. */
+function onHeart(id: string, deleted?: string | null) {
+  if (deleted) return
+  void onReact(id, '❤️')
+}
 
 function senderName(message: DmGroupMessage): string {
   return message.sender?.display_name || message.sender?.username || t('community.post.unnamed')
@@ -204,53 +242,93 @@ watch(() => chat.messages.value.length, () => {
                     />
                   </div>
 
-                  <!-- The viewer's own lines keep their menu on the left, the
-                       others' on the right: always on the side facing the room. -->
-                  <UDropdownMenu
-                    v-if="row.mine"
-                    :items="menuItems(row.entry)"
-                    :content="{ align: 'end' }"
-                  >
-                    <UButton
-                      icon="i-lucide-ellipsis"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      square
-                      class="self-center opacity-0 transition group-hover/msg:opacity-100 focus-visible:opacity-100"
-                      :aria-label="t('account.messages.messageMenu')"
-                    />
-                  </UDropdownMenu>
-                  <div class="flex max-w-[80%] flex-col" :class="row.mine ? 'items-end' : 'items-start'">
-                    <AccountMessagesBubble
-                      :content="row.content"
-                      :mine="row.mine"
-                      :tail="row.lastOfGroup"
-                      :mid="!row.firstOfGroup"
-                      :animate="row.animate"
-                      :author-name="!row.mine && row.firstOfGroup ? senderName(row.item) : null"
-                      @media-load="follow"
-                    />
+                  <div class="relative flex max-w-[80%] flex-col" :class="row.mine ? 'items-end' : 'items-start'">
+                    <!-- Reaction quick-bar and menu, as in the 1:1 thread. Hidden
+                         bars keep pointer-events off so they can't swallow clicks. -->
+                    <div
+                      class="absolute -top-6 z-20 flex items-center gap-0.5 rounded-full border border-default bg-default/95 px-1 py-0.5 shadow-sm backdrop-blur transition group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+                      :class="[
+                        row.mine ? 'right-0' : 'left-0',
+                        pickerFor === row.entry.id || menuFor === row.entry.id ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+                      ]"
+                    >
+                      <template v-if="!row.entry.deletedAt">
+                        <button
+                          v-for="e in QUICK_REACTIONS"
+                          :key="e"
+                          type="button"
+                          class="rounded-full px-0.5 text-sm leading-none transition hover:scale-125"
+                          :aria-label="t('account.messages.react', { emoji: e })"
+                          @click="onReact(row.entry.id, e)"
+                        >{{ e }}</button>
+                        <span class="mx-0.5 h-3.5 w-px bg-border" />
+                        <AccountMessagesEmojiPicker
+                          :open="pickerFor === row.entry.id"
+                          :stickers="false"
+                          side="top"
+                          :align="row.mine ? 'end' : 'start'"
+                          @update:open="pickerFor = $event ? row.entry.id : null"
+                          @select="onPickReaction(row.entry.id, $event)"
+                        >
+                          <button
+                            type="button"
+                            class="flex size-4 items-center justify-center rounded-full text-dimmed transition hover:text-default"
+                            :aria-label="t('account.messages.emoji.more')"
+                          >
+                            <UIcon name="i-lucide-smile-plus" class="size-3.5" />
+                          </button>
+                        </AccountMessagesEmojiPicker>
+                      </template>
+                      <UDropdownMenu
+                        :items="menuItems(row.entry)"
+                        :content="{ align: row.mine ? 'end' : 'start' }"
+                        @update:open="menuFor = $event ? row.entry.id : null"
+                      >
+                        <button
+                          type="button"
+                          class="ml-0.5 flex size-4 items-center justify-center rounded-full text-dimmed transition hover:text-default"
+                          :aria-label="t('account.messages.messageMenu')"
+                        >
+                          <UIcon name="i-lucide-ellipsis" class="size-3.5" />
+                        </button>
+                      </UDropdownMenu>
+                    </div>
+
+                    <div @dblclick="onHeart(row.entry.id, row.entry.deletedAt)">
+                      <AccountMessagesBubble
+                        :content="row.content"
+                        :mine="row.mine"
+                        :tail="row.lastOfGroup"
+                        :mid="!row.firstOfGroup"
+                        :animate="row.animate"
+                        :author-name="!row.mine && row.firstOfGroup ? senderName(row.item) : null"
+                        @media-load="follow"
+                      />
+                    </div>
+
+                    <div
+                      v-if="chipsByMessage[row.entry.id]"
+                      class="relative -mt-1 flex flex-wrap gap-0.5"
+                      :class="row.mine ? 'justify-end' : ''"
+                    >
+                      <button
+                        v-for="chip in chipsByMessage[row.entry.id]"
+                        :key="chip.emoji"
+                        type="button"
+                        class="flex items-center gap-0.5 rounded-full border px-1.5 py-px text-[11px] leading-tight shadow-sm transition"
+                        :class="chip.mine ? 'border-primary/60 bg-primary/10 text-primary' : 'border-default bg-default text-muted hover:text-default'"
+                        @click="onReact(row.entry.id, chip.emoji)"
+                      >
+                        <span>{{ chip.emoji }}</span>
+                        <span class="tabular-nums">{{ chip.count }}</span>
+                      </button>
+                    </div>
+
                     <span
                       v-if="row.lastOfGroup"
                       class="mt-0.5 font-mono text-[9.5px] tabular-nums text-dimmed"
                     >{{ clockTime(row.entry.createdAt) }}</span>
                   </div>
-                  <UDropdownMenu
-                    v-if="!row.mine"
-                    :items="menuItems(row.entry)"
-                    :content="{ align: 'start' }"
-                  >
-                    <UButton
-                      icon="i-lucide-ellipsis"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      square
-                      class="self-center opacity-0 transition group-hover/msg:opacity-100 focus-visible:opacity-100"
-                      :aria-label="t('account.messages.messageMenu')"
-                    />
-                  </UDropdownMenu>
                 </li>
               </template>
             </ul>

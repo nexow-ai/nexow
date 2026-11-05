@@ -2299,6 +2299,31 @@ export interface Database {
         }
         Relationships: []
       }
+      dm_group_message_reactions: {
+        Row: {
+          message_id: string
+          group_id: string
+          user_id: string
+          emoji: string
+          created_at: string
+        }
+        Insert: {
+          message_id: string
+          /** Filled from the message by a trigger; any value sent is replaced. */
+          group_id: string
+          user_id: string
+          emoji: string
+          created_at?: string
+        }
+        Update: {
+          message_id?: string
+          group_id?: string
+          user_id?: string
+          emoji?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       dm_groups: {
         Row: {
           id: string
