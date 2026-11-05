@@ -219,6 +219,9 @@ export default defineNuxtConfig({
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.
     '/share': { ssr: false },
+    '/widget-install': { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } },
+    '/widget-app/**': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
+    '/api/widget-app/**': { headers: { 'cache-control': 'private, no-store' } },
     // A widget sent privately to one person (0156). Client-only for the same
     // reasons as /share — it only ever renders through the viewer's own session,
     // so there is nothing a server render could show — and never indexed: the
@@ -761,7 +764,7 @@ export default defineNuxtConfig({
       // a Bearer header the server reads to render the widget and hand the frame
       // its token. The cached shell has neither, so a WebView that once installed
       // the worker would boot a tokenless frame.
-      navigateFallbackDenylist: [/^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      navigateFallbackDenylist: [/^\/widget-app\//, /^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a
@@ -801,7 +804,7 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/png', href: '/favicon-black.png', media: '(prefers-color-scheme: light)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png', media: '(prefers-color-scheme: dark)' },
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },
-        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
+        { key: 'nexow-touch-icon', rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' }
       ],
       meta: [
         // The app is a fixed, non-scrolling surface, so the default keyboard

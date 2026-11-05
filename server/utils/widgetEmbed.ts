@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { WidgetDataItem, WidgetVersion } from '~/widgets/db'
 import type { WidgetFile } from '~/widgets/files'
+import { parseWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import { WIDGET_CHILD_SEP, widgetChildId } from '~/sync/docTypes'
 import { gameKeyFor } from '~/widgets/scores'
 
@@ -20,6 +21,7 @@ export interface WidgetEmbedPayload {
   id: string
   versionId: string
   title: string
+  icon?: WidgetIconSpec
   code: string
   files?: WidgetFile[]
   state: Record<string, unknown>
@@ -156,6 +158,7 @@ export function widgetEmbedFromDocs(
     id: widgetId,
     versionId: version.id,
     title: titleFromHead(head, version),
+    ...(parseWidgetIcon(head?.icon) ? { icon: parseWidgetIcon(head?.icon)! } : {}),
     code: version.code,
     ...(version.files?.length ? { files: version.files } : {}),
     state: stateFromRow(stateRow),
