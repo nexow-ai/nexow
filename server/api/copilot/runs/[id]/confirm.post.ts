@@ -5,10 +5,9 @@
 // wins. The runner polls the row and executes ONLY on 'approved' — a decline, a
 // timeout, or a cancel all mean the trade is not placed.
 
-import { serverSupabaseUser } from '#supabase/server'
 import type { Json } from '~/types/database.types'
 import type { CopilotRunConfirm } from '../../../../../app/copilot/copilotRun'
-import { authUserId } from '../../../../utils/authUserId'
+import { requestUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 
 interface ConfirmBody {
@@ -17,9 +16,8 @@ interface ConfirmBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-  const userId = authUserId(user)
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
   const id = getRouterParam(event, 'id') ?? ''
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: 'Bad run id' })
   const body = await readBody<ConfirmBody>(event)
