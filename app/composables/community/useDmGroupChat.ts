@@ -1,6 +1,7 @@
 // One group DM thread (per-instance, argument groupId): history, send, live
-// inserts. Sends go through the send_dm_group_message RPC (member check +
-// preview denormalization + rate guard); realtime is filtered to this group.
+// inserts, and emoji reactions (0183). Sends go through the
+// send_dm_group_message RPC (member check + preview denormalization + rate
+// guard); realtime is filtered to this group, reactions included.
 
 import { onBeforeUnmount, ref } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -22,6 +23,12 @@ export interface DmGroupMessage {
   sender: CommentAuthor | null
 }
 
+export interface DmGroupReaction {
+  message_id: string
+  user_id: string
+  emoji: string
+}
+
 // History window, both for the initial open and for each "load older" step.
 const PAGE_SIZE = 50
 
@@ -39,6 +46,8 @@ export function useDmGroupChat(groupId: string) {
    *  load as "no messages yet", which is what swallowing the error did. */
   const error = ref<string | null>(null)
   const sending = ref(false)
+  /** Reactions by message id. Empty, never an error, before 0183 is pushed. */
+  const reactions = ref<Record<string, DmGroupReaction[]>>({})
 
   let channel: RealtimeChannel | null = null
   const senders = new Map<string, CommentAuthor | null>()
@@ -95,6 +104,7 @@ export function useDmGroupChat(groupId: string) {
       const rows = (data ?? []) as GroupRow[]
       hasMore.value = rows.length > PAGE_SIZE
       messages.value = await toMessages(rows.slice(0, PAGE_SIZE).reverse())
+      await loadReactions()
     } finally {
       loading.value = false
     }
@@ -120,6 +130,7 @@ export function useDmGroupChat(groupId: string) {
       if (!older.length) { hasMore.value = false; return }
       const seen = new Set(messages.value.map((m) => m.id))
       messages.value = [...older.filter((m) => !seen.has(m.id)), ...messages.value]
+      await loadReactions()
     } finally {
       loadingMore.value = false
     }
@@ -178,6 +189,62 @@ export function useDmGroupChat(groupId: string) {
     return {}
   }
 
+  // ── Reactions (0183) ─────────────────────────────────────────────────────
+  // Wrapped like the 1:1 thread's: a missing table degrades to "no reactions".
+
+  async function loadReactions(): Promise<void> {
+    const ids = messages.value.map((m) => m.id)
+    if (!ids.length) { reactions.value = {}; return }
+    try {
+      const { data, error: err } = await supabase
+        .from('dm_group_message_reactions')
+        .select('message_id, user_id, emoji')
+        .in('message_id', ids)
+      if (err) return
+      const next: Record<string, DmGroupReaction[]> = {}
+      for (const r of (data ?? []) as DmGroupReaction[]) (next[r.message_id] ??= []).push(r)
+      reactions.value = next
+    } catch { /* table not migrated yet */ }
+  }
+
+  function putReaction(r: DmGroupReaction, present: boolean): void {
+    const list = reactions.value[r.message_id] ?? []
+    const has = list.some((x) => x.user_id === r.user_id && x.emoji === r.emoji)
+    if (present === has) return
+    reactions.value = {
+      ...reactions.value,
+      [r.message_id]: present
+        ? [...list, r]
+        : list.filter((x) => !(x.user_id === r.user_id && x.emoji === r.emoji))
+    }
+  }
+
+  /** Add or remove the viewer's emoji on a message, optimistically. */
+  async function toggleReaction(messageId: string, emoji: string): Promise<{ error?: string }> {
+    const uid = auth.userId.value
+    if (!uid) return { error: 'notSignedIn' }
+    const mine: DmGroupReaction = { message_id: messageId, user_id: uid, emoji }
+    const had = (reactions.value[messageId] ?? []).some((r) => r.user_id === uid && r.emoji === emoji)
+    putReaction(mine, !had)
+    try {
+      const { error: err } = had
+        ? await supabase
+          .from('dm_group_message_reactions')
+          .delete()
+          .eq('message_id', messageId)
+          .eq('user_id', uid)
+          .eq('emoji', emoji)
+        : await supabase
+          .from('dm_group_message_reactions')
+          .insert({ message_id: messageId, group_id: groupId, user_id: uid, emoji })
+      if (err) { putReaction(mine, had); return { error: 'failed' } }
+      return {}
+    } catch {
+      putReaction(mine, had)
+      return { error: 'failed' }
+    }
+  }
+
   /** Send a message. Returns an i18n error code on failure. */
   async function send(text: string): Promise<{ error?: string }> {
     const uid = auth.userId.value
@@ -224,6 +291,24 @@ export function useDmGroupChat(groupId: string) {
           applyChange(payload.new as GroupRow)
         }
       )
+      // Any member's reactions (replica identity full, so deletes carry the row).
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'dm_group_message_reactions', filter: `group_id=eq.${groupId}` },
+        (payload) => {
+          const row = payload.new as Partial<DmGroupReaction>
+          if (row.message_id && row.user_id && row.emoji) putReaction(row as DmGroupReaction, true)
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'dm_group_message_reactions' },
+        (payload) => {
+          const old = (payload.old ?? {}) as Partial<DmGroupReaction> & { group_id?: string }
+          if (old.group_id !== groupId || !old.message_id || !old.user_id || !old.emoji) return
+          putReaction(old as DmGroupReaction, false)
+        }
+      )
       .subscribe()
   }
 
@@ -236,11 +321,13 @@ export function useDmGroupChat(groupId: string) {
     hasMore,
     error,
     sending,
+    reactions,
     load,
     loadOlder,
     send,
     edit,
     remove,
+    toggleReaction,
     startRealtime,
     stopRealtime
   }

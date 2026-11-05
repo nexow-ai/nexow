@@ -31,6 +31,8 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'docs',
   'share',
   'ws',
+  'widget-app',
+  'widget-install',
   'community',
   'embed',
   'oauth',
