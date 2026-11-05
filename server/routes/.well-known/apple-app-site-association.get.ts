@@ -31,6 +31,8 @@ export default defineEventHandler((event) => {
     {
       appIDs: [appId],
       components: [
+        { '/': '/widget-app/*', exclude: true, comment: 'individual widget PWAs stay in the browser' },
+        { '/': '/widget-install*', exclude: true, comment: 'widget installation stays in the browser' },
         // Auth callbacks belong to the browser that started them.
         { '/': '/auth/*', exclude: true, comment: 'sign-in redirects stay in the browser' },
         { '/': '/p/*', comment: 'post permalinks' },
