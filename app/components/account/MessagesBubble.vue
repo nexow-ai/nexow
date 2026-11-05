@@ -10,6 +10,7 @@
 // burst of messages reads as one column instead of four identical slabs.
 import type { BubbleContent } from '~/utils/community/chatRows'
 import { widgetSharePath } from '~/utils/community/widgetShareUrl'
+import { parseDay } from '~/utils/community/groupEvents'
 
 defineProps<{
   content: BubbleContent
@@ -23,9 +24,19 @@ defineProps<{
 
 // Images arrive with unknown dimensions, so the list grows after layout has
 // already settled — the thread re-runs its follow() on this.
-const emit = defineEmits<{ 'media-load': [] }>()
+const emit = defineEmits<{ 'media-load': [], 'open-event': [eventId: string, day: string] }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
+
+function eventDates(from: string, to: string): string {
+  const a = parseDay(from)
+  const b = parseDay(to)
+  if (!a || !b) return from
+  const fmt = new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' })
+  return from === to
+    ? new Intl.DateTimeFormat(locale.value, { weekday: 'short', month: 'short', day: 'numeric' }).format(a)
+    : `${fmt.format(a)} – ${fmt.format(b)}`
+}
 </script>
 
 <template>
@@ -86,6 +97,23 @@ const { t } = useI18n({ useScope: 'global' })
       </span>
       <UIcon name="i-lucide-chevron-right" class="ml-auto size-4 shrink-0" />
     </NuxtLink>
+    <button
+      v-if="content.groupEvent"
+      type="button"
+      class="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition"
+      :class="mine ? 'bg-white/15 hover:bg-white/25' : 'bg-primary/10 hover:bg-primary/15'"
+      :aria-label="`${content.groupEvent.title || t('community.groups.calendar.title')}. ${t('community.groups.calendar.card')}`"
+      data-testid="group-event-card"
+      @click="emit('open-event', content.groupEvent.eventId, content.groupEvent.startsOn)"
+    >
+      <UIcon name="i-lucide-calendar-days" class="size-4.5 shrink-0" :class="mine ? '' : 'text-primary'" />
+      <span class="flex min-w-0 flex-col">
+        <span class="truncate text-[13px] font-semibold">{{ content.groupEvent.title || t('community.groups.calendar.title') }}</span>
+        <span class="text-[11px] opacity-75">{{ eventDates(content.groupEvent.startsOn, content.groupEvent.endsOn) }}</span>
+        <span class="text-[11px] font-semibold opacity-90">{{ t('community.groups.calendar.card') }}</span>
+      </span>
+      <UIcon name="i-lucide-chevron-right" class="ml-auto size-4 shrink-0" />
+    </button>
     <p v-if="content.segments.length" class="whitespace-pre-wrap">
       <template v-for="(seg, i) in content.segments" :key="i">
         <a
