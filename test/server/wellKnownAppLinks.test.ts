@@ -93,6 +93,12 @@ describe('apple-app-site-association', () => {
     expect(auth?.exclude).toBe(true)
   })
 
+  it('keeps widget PWA launches and installation in the browser', () => {
+    const components = aasa({}).applinks.details[0].components as { '/': string, exclude?: boolean }[]
+    expect(components.find(c => c['/'] === '/widget-app/*')?.exclude).toBe(true)
+    expect(components.find(c => c['/'] === '/widget-install*')?.exclude).toBe(true)
+  })
+
   it('names the app id from config', () => {
     const body = aasa({})
     expect(body.applinks.details[0].appIDs).toEqual(['TEAMID123.ai.nexow.nexowMobile'])
