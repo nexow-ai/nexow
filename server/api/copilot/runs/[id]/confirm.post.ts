@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
     decision: body?.approved === true ? 'approved' : 'declined',
     decidedAt: Date.now()
   }
-  await db.from('copilot_runs').update({ pending_confirm: decided as unknown as Json }).eq('id', id)
+  const { error: confirmError } = await db.from('copilot_runs').update({ pending_confirm: decided as unknown as Json }).eq('id', id)
+  if (confirmError) throw createError({ statusCode: 503, statusMessage: 'Could not record the confirmation' })
   return { ok: true, decision: decided.decision, first: true }
 })

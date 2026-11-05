@@ -26,7 +26,8 @@ export default defineEventHandler(async (event) => {
   const liveLease = !!run.lease_until && Date.parse(run.lease_until) > Date.now()
   if (run.status === 'running' && liveLease) {
     // A worker is on it: flag the row, the attempt settles itself at its next check.
-    await db.from('copilot_runs').update({ cancelled_at: now }).eq('id', id).is('cancelled_at', null)
+    const { error: cancelError } = await db.from('copilot_runs').update({ cancelled_at: now }).eq('id', id).is('cancelled_at', null)
+    if (cancelError) throw createError({ statusCode: 503, statusMessage: 'Could not cancel the run' })
     return { ok: true, status: 'cancelling' }
   }
   // Nobody is executing it — settle it here.
