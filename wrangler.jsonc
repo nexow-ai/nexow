@@ -39,8 +39,12 @@
   //   main → nexow      → x.nexow.ai
   //   stg  → nexow-stg  → x-stg.nexow.ai
   //   dev  → nexow-dev  → x-dev.nexow.ai
+  // Each also answers apps[-env].nexow.ai, the host installed widgets run on: an app
+  // nested under x.nexow.ai would get no install prompt once Nexow itself is installed
+  // (see app/widgets/pwa/origin.ts).
   "routes": [
-    { "pattern": "x.nexow.ai", "custom_domain": true }
+    { "pattern": "x.nexow.ai", "custom_domain": true },
+    { "pattern": "apps.nexow.ai", "custom_domain": true }
   ],
   // Widget app backends need a Workers for Platforms DISPATCHER binding
   // (server/utils/widgetApps/wfpEngine.ts). This Cloudflare account does not
@@ -62,7 +66,8 @@
       "workers_dev": true,
       "triggers": { "crons": [] },
       "routes": [
-        { "pattern": "x-dev.nexow.ai", "custom_domain": true }
+        { "pattern": "x-dev.nexow.ai", "custom_domain": true },
+        { "pattern": "apps-dev.nexow.ai", "custom_domain": true }
       ]
     },
     "stg": {
@@ -70,7 +75,8 @@
       "workers_dev": true,
       "triggers": { "crons": [] },
       "routes": [
-        { "pattern": "x-stg.nexow.ai", "custom_domain": true }
+        { "pattern": "x-stg.nexow.ai", "custom_domain": true },
+        { "pattern": "apps-stg.nexow.ai", "custom_domain": true }
       ]
     }
   }

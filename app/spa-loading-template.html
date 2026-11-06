@@ -445,7 +445,67 @@
   }
 </style>
 <script>
+  // Installed widgets (app/widgets/pwa/origin.ts). This runs before any bundle, which is
+  // the only place these can happen in time:
+  //   - '/' on the apps host is a static file the Worker never sees, so it can't redirect.
+  //   - Registering the root service worker would download the whole app's precache and
+  //     put an outer scope around every widget app. Refusing just that URL leaves $pwa
+  //     defined for plugins/pwa-update.client.ts.
+  //   - The first frame of a launch is the widget's own icon on its colour. The Nexow
+  //     splash would also wait for a boot and a cookie banner this route never has.
+  // Keep the host pattern in step with WIDGET_APP_HOST_RE (test/widgets/widgetPwaOrigin.test.ts).
+  window.__nexowWidgetApp = (() => {
+    const host = /^(x|apps)(-dev|-stg)?\.(nexow\.ai|localhost)$/.exec(location.hostname)
+    const onAppsHost = host?.[1] === 'apps'
+    const path = location.pathname
+    const isWidgetRoute = path === '/widget-install' || path.startsWith('/widget-app/')
+    if (onAppsHost && !isWidgetRoute) {
+      location.replace(`${location.protocol}//x${host[2] || ''}.${host[3]}${location.port ? `:${location.port}` : ''}${path}${location.search}${location.hash}`)
+      return true
+    }
+    if (!isWidgetRoute) return false
+
+    const worker = navigator.serviceWorker
+    if (worker) {
+      const register = worker.register.bind(worker)
+      worker.register = (url, options) => new URL(url, location.href).pathname === '/sw.js'
+        ? Promise.reject(new Error('The root service worker does not run on widget apps'))
+        : register(url, options)
+    }
+
+    document.getElementById('nexow-splash')?.remove()
+    document.getElementById('nexow-splash-styles')?.remove()
+
+    let saved = null
+    try {
+      const id = path.split('/')[2]
+      saved = id ? JSON.parse(localStorage.getItem(`nexow-widget-app:${decodeURIComponent(id)}`) || 'null') : null
+    } catch {}
+    const accent = /^#[0-9a-f]{6}$/i.test(saved?.accent || '') ? saved.accent : '#18181b'
+    const icon = /^data:image\/png;base64,/.test(saved?.icon || '') ? saved.icon : ''
+
+    const overlay = document.createElement('div')
+    overlay.id = 'nexow-widget-splash'
+    overlay.setAttribute('role', 'status')
+    overlay.setAttribute('aria-busy', 'true')
+    overlay.setAttribute('aria-label', saved?.name ? String(saved.name) : 'Loading')
+    overlay.style.cssText = `position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:${accent};transition:opacity .28s ease`
+    if (icon) {
+      const image = document.createElement('img')
+      image.src = icon
+      image.alt = ''
+      image.style.cssText = 'width:112px;height:112px;border-radius:25px;box-shadow:0 18px 50px rgba(0,0,0,.28)'
+      overlay.appendChild(image)
+    }
+    document.body.appendChild(overlay)
+    document.documentElement.style.backgroundColor = accent
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', accent)
+    return true
+  })()
+</script>
+<script>
   (() => {
+    if (window.__nexowWidgetApp) return
     const ACCOUNT_SWITCH_KEY = 'nexow-accounts-switching'
 
     let switchLabel = null
