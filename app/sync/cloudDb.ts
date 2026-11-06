@@ -40,6 +40,7 @@ import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { normalizeWidgetAppState, type WidgetAppState } from '~/widgets/apps/record'
 import { collectWidgetIcons, type WidgetIconSpec } from '~/widgets/widgetIcon'
+import type { WidgetPwaIdentity } from '~/widgets/pwa/identity'
 import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { UsageEvent } from '~/account/usageDb'
@@ -244,6 +245,22 @@ export async function setWidgetApp(widgetId: string, state: WidgetAppState | nul
   } satisfies WidgetRecord)
 }
 
+/** Replace (or clear) this widget's installed-app identity — see WidgetRecord.pwa. Head-only. */
+export async function setWidgetPwa(widgetId: string, identity: WidgetPwaIdentity | null): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!head) return
+  enqueueDoc('widget', widgetId, { ...headOnly({ ...head, widgetId }), pwa: identity ?? undefined } satisfies WidgetRecord)
+}
+
+/** Replace (or clear) the icon the owner chose — see WidgetRecord.icon. Head-only. */
+export async function setWidgetIcon(widgetId: string, icon: WidgetIconSpec | null): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!head) return
+  enqueueDoc('widget', widgetId, { ...headOnly({ ...head, widgetId }), icon: icon ?? undefined } satisfies WidgetRecord)
+}
+
 /** Store (or clear) the unsent composer text. Head-only, so it costs one small doc. */
 export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
   decomposeLegacy(widgetId)
@@ -311,7 +328,9 @@ export async function createWidgetRecord(
   ancestry?: PublicCommit[],
   origin?: AssetOrigin,
   /** The source's declared API, carried as a DRAFT — see the IndexedDB twin. */
-  api?: WidgetApiSpec
+  api?: WidgetApiSpec,
+  /** The picture its owner chose — see the IndexedDB twin. */
+  icon?: WidgetIconSpec
 ): Promise<void> {
   versions = pruneVersions(clone(versions), activeVersionId)
   const idMap = new Map<string, string>()
@@ -337,7 +356,8 @@ export async function createWidgetRecord(
         }),
     ...(ancestry?.length ? { ancestry: clone(ancestry) } : {}),
     ...(origin ? { origin: clone(origin) } : {}),
-    ...(api ? { api: clone(api) } : {})
+    ...(api ? { api: clone(api) } : {}),
+    ...(icon ? { icon: clone(icon) } : {})
   })
 }
 
