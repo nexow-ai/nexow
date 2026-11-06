@@ -1834,6 +1834,39 @@
         "contactTitle": "Can't sign in?",
         "contactBody": "If you can no longer access your account, contact us from the email address on the account and we will delete it for you."
       }
+    },
+    "connectedApps": {
+      "title": "Connected apps",
+      "intro": "Apps you allowed to use your Nexow account, such as Claude. They act with your account's access until you disconnect them.",
+      "empty": "No app is connected to your account.",
+      "grantedOn": "Connected {date}",
+      "disconnect": "Disconnect",
+      "disconnected": "{name} was disconnected",
+      "loadFailed": "Could not load your connected apps.",
+      "disconnectFailed": "Could not disconnect this app. Try again."
+    },
+    "oauthConsent": {
+      "pageTitle": "Allow access · Nexow",
+      "loading": "Checking the request…",
+      "title": "{name} wants to use your Nexow account",
+      "signedInAs": "Signed in as {email}",
+      "willAllow": "If you allow it, {name} will be able to:",
+      "canRead": "Read your workspaces, dashboards, widgets and their saved data",
+      "canWrite": "Create and rename widgets and change their saved data",
+      "canSpend": "Build widgets with your AI credits",
+      "canPost": "Publish community posts when you ask it to",
+      "cannot": "It never sees your passwords, connection keys or vault secrets.",
+      "redirect": "You will be sent back to {uri}.",
+      "revoke": "You can disconnect it at any time in Settings → Security → Connected apps.",
+      "allow": "Allow",
+      "deny": "Cancel",
+      "signIn": "Sign in to continue",
+      "signInDetail": "Sign in to the Nexow account you want to connect.",
+      "secondFactor": "Enter your two-factor code to continue",
+      "secondFactorDetail": "This account uses two-factor authentication. Confirm it before allowing access.",
+      "missing": "This link is incomplete. Start the connection again from the app that sent you here.",
+      "failed": "This request expired or is no longer valid. Start the connection again from the app that sent you here.",
+      "switchAccount": "Use another account"
     }
   }
 }
