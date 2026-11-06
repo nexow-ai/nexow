@@ -207,6 +207,27 @@ export function widgetBuildStallMs(): number {
  * with a tight CPU budget, or to exercise hand-overs in a test). Never longer than the
  * default and never under 20s, so a typo cannot turn a build into a hand-over per round.
  */
+/** The front door (see turnPlanner) runs unless NEXOW_BUILD_PLANNER turns it off: an ops
+ *  kill switch, and the speed tests' way of timing a turn without it. */
+export function buildPlannerEnabled(): boolean {
+  const raw = (process.env.NEXOW_BUILD_PLANNER ?? '').trim().toLowerCase()
+  return raw !== 'off' && raw !== '0' && raw !== 'false'
+}
+
+/** NEXOW_BUILD_MODEL / NEXOW_BUILD_EFFORT: the speed tests' knobs, server env only, so no
+ *  request can pin a model the allow-list refuses. Every lane and pre-warm reads the same
+ *  value, which keeps their cached prefixes matching. */
+export function buildModelOverride(): string | null {
+  return (process.env.NEXOW_BUILD_MODEL ?? '').trim() || null
+}
+
+/** `effort` unless NEXOW_BUILD_EFFORT overrides it ('default' = send none, the API's own). */
+export function buildEffortOverride(effort: string | undefined): string | undefined {
+  const raw = (process.env.NEXOW_BUILD_EFFORT ?? '').trim().toLowerCase()
+  if (!raw) return effort
+  return raw === 'default' ? undefined : raw
+}
+
 export function widgetBuildSliceMs(): number {
   const raw = Number(process.env.NEXOW_WIDGET_BUILD_SLICE_MS)
   if (!Number.isFinite(raw) || raw <= 0) return WIDGET_BUILD_SLICE_MS

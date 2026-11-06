@@ -21,7 +21,7 @@ import type { TokenUsage } from './usage'
 import { addUsage, zeroUsage } from './usage'
 import type { WidgetChatAction } from '~/widgets/db'
 import { probeHostLabel } from './probe'
-import { toolInputLabel, venueFromDocPath, type ActivityLoopPhase, type AgentLogActivity } from './activity'
+import { toolInputLabel, venueFromDocPath, type ActivityLoopPhase, type AgentLogActivity, type PlanActivity } from './activity'
 import type { PlotSpec } from './replTool'
 
 export type WidgetTodoStatus = 'pending' | 'in_progress' | 'done'
@@ -31,7 +31,9 @@ export interface WidgetTodoItem {
 }
 
 export type WidgetAgentRole = 'research' | 'review' | 'verifier' | 'build'
-export type WidgetAgentStatus = 'working' | 'done' | 'failed'
+/** 'stopped': its worker went away mid-run and the build carried on from a checkpoint. Not a
+ *  failure — the builder picks up whatever the lane left unfinished. */
+export type WidgetAgentStatus = 'working' | 'done' | 'failed' | 'stopped'
 export type WidgetToolStatus = 'running' | 'done' | 'error'
 
 export interface WidgetSearchHit {
@@ -56,9 +58,11 @@ export interface WidgetToolMeta {
 export type WidgetTurnEvent =
   /** `agent`: a subagent's own prose (its narration / report) — nested under its card,
    *  never the builder's reply. Absent = the builder. */
-  | { id: string; type: 'text'; text: string; done?: boolean; agent?: string }
+  /** `ack`: the front door's acknowledgement (see turnPlanner). On screen, but never the
+   *  builder's reply: `content` and the turn's options are parsed from the builder's text. */
+  | { id: string; type: 'text'; text: string; done?: boolean; agent?: string; ack?: boolean; at?: number }
   /** `ms`: first delta to latest — the block's own reasoning time, not the turn's. */
-  | { id: string; type: 'thinking'; text: string; done?: boolean; agent?: string; ms?: number }
+  | { id: string; type: 'thinking'; text: string; done?: boolean; agent?: string; ms?: number; at?: number }
   | {
       id: string
       type: 'tool'
@@ -70,6 +74,8 @@ export type WidgetTurnEvent =
       ms?: number
       /** The lane this call ran in — a subagent's tool_use id or 'verifier'. Absent = the builder. */
       agent?: string
+      /** When a lane's row began (epoch ms): the board's segments. A lane's rows only. */
+      at?: number
       /** A builder run_agent call: the lane it spawned (its tool_use id), so the transcript
        *  can fold the call into that agent's card instead of printing both. */
       spawns?: string
@@ -91,7 +97,16 @@ export type WidgetTurnEvent =
       phase?: ActivityLoopPhase
       /** Model rounds the lane spent. */
       rounds?: number
+      /** The team this lane ran in (see AgentActivity.team). */
+      team?: string
+      /** When the lane really started (epoch ms): the board's time axis. */
+      startedAt?: number
+      /** What a working lane is writing now. Live only: capTurnEvents strips it, so it never
+       *  reaches a stored turn or a checkpoint. */
+      live?: { path?: string; line?: string; lines?: number }
     }
+  /** A planned team: announced before its agents start, so the board shows them waiting. */
+  | { id: string; type: 'plan'; team: string; title: string; agents: { id: string; title: string; files: string[] }[]; at: number }
   | { id: string; type: 'todo'; items: WidgetTodoItem[] }
   /** A chart the agent drew inline (plot_data, or a `{ plot }` returned by run_js). */
   | { id: string; type: 'plot'; spec: PlotSpec }
@@ -308,7 +323,18 @@ export function sumTurnUsage(events: readonly WidgetTurnEvent[]): TokenUsage {
  */
 export function capTurnEvents(events: readonly WidgetTurnEvent[]): WidgetTurnEvent[] {
   const C = TURN_EVENT_CAPS
-  const out: WidgetTurnEvent[] = events.slice(-C.eventsPerMessage).map((ev) => {
+  // Past the row cap the oldest rows go, but never a plan or an agent: their rows nest under
+  // them, so losing one flattens a whole lane out of the board.
+  const excess = events.length - C.eventsPerMessage
+  let droppable = excess
+  const kept = excess > 0
+    ? events.filter((ev) => {
+        if (ev.type === 'plan' || ev.type === 'agent' || droppable <= 0) return true
+        droppable--
+        return false
+      })
+    : events
+  const out: WidgetTurnEvent[] = kept.map((ev) => {
     switch (ev.type) {
       case 'tool': {
         const next = { ...ev }
@@ -320,13 +346,16 @@ export function capTurnEvents(events: readonly WidgetTurnEvent[]): WidgetTurnEve
         if (next.result) next.result = cap(next.result, C.toolResult)
         return next
       }
-      case 'agent':
+      case 'agent': {
+        // Never stored: see the event's `live`.
+        const { live: _live, ...lane } = ev
         return {
-          ...ev,
+          ...lane,
           ...(ev.title ? { title: cap(ev.title, C.agentTitle) } : {}),
           ...(ev.summary ? { summary: cap(ev.summary, C.agentSummary) } : {}),
           ...(ev.files ? { files: ev.files.slice(0, C.agentFiles) } : {})
         }
+      }
       case 'text':
         return ev.agent ? { ...ev, text: cap(ev.text, C.agentTextBlock) } : { ...ev }
       case 'todo':
@@ -400,9 +429,15 @@ export interface TurnAgentUpdate {
   files?: string[]
   phase?: ActivityLoopPhase
   rounds?: number
+  team?: string
+  at?: number
 }
 
 export interface TurnRecorder {
+  /** A delta of the front door's acknowledgement: one text row of its own. */
+  ack: (delta: string) => void
+  /** A planned team was accepted. */
+  plan: (plan: PlanActivity) => void
   /** A thinking delta. Opens a thinking block when none is open for that lane; the loop's
    *  '\n\n' separator between rounds never opens an empty block. */
   thinking: (delta: string, agent?: string) => void
@@ -451,8 +486,9 @@ export function settledSeed(seed: readonly WidgetTurnEvent[]): WidgetTurnEvent[]
     if ((ev.type === 'text' || ev.type === 'thinking') && !ev.done) ev.done = true
     if (ev.type === 'tool' && ev.status === 'running') ev.status = 'error'
     if (ev.type === 'agent' && ev.status === 'working') {
-      ev.status = 'failed'
+      ev.status = 'stopped'
       delete ev.phase
+      delete ev.live
     }
   }
   return out
@@ -517,7 +553,7 @@ export function createTurnRecorder(opts: {
     const first = delta.replace(/^\s+/, '')
     if (!first) return
     closeText(lane)
-    const ev = push({ id: uid(), type: 'thinking', text: first, done: false, ms: 0, ...(agent ? { agent } : {}) })
+    const ev = push({ id: uid(), type: 'thinking', text: first, done: false, ms: 0, ...(agent ? { agent, at: now() } : {}) })
     openThinking.set(lane, ev.id)
     startedAt.set(ev.id, now())
   }
@@ -531,11 +567,26 @@ export function createTurnRecorder(opts: {
     }
     if (!delta) return
     closeThinking(lane)
-    const ev = push({ id: uid(), type: 'text', text: delta, done: false, ...(agent ? { agent } : {}) })
+    const ev = push({ id: uid(), type: 'text', text: delta, done: false, ...(agent ? { agent, at: now() } : {}) })
     openTexts.set(lane, ev.id)
   }
 
   const textBoundary = (agent?: string) => closeText(agent ?? '')
+
+  let ackId: string | null = null
+  const ack = (delta: string) => {
+    if (!delta) return
+    const open = find(ackId)
+    if (open?.type === 'text') {
+      open.text += delta
+      return
+    }
+    ackId = push({ id: uid(), type: 'text', text: delta, done: true, ack: true }).id
+  }
+
+  const plan = (p: PlanActivity) => {
+    push({ id: `plan:${p.team}`, type: 'plan', team: p.team, title: cap(p.title, TURN_EVENT_CAPS.agentTitle), agents: p.agents.map((a) => ({ id: a.id, title: cap(a.title, TURN_EVENT_CAPS.agentTitle), files: a.files.slice(0, TURN_EVENT_CAPS.agentFiles) })), at: now() })
+  }
 
   const toolKey = (e: TurnToolStart) => (e.id ? `tool:${e.id}` : null)
 
@@ -550,7 +601,7 @@ export function createTurnRecorder(opts: {
     if (streaming.has(key)) return
     closeText(agent ?? '')
     closeThinking(agent ?? '')
-    const ev = push({ id: uid(), type: 'tool', name: streamName(path), input: path ? { path } : {}, status: 'running', ...(agent ? { agent } : {}) })
+    const ev = push({ id: uid(), type: 'tool', name: streamName(path), input: path ? { path } : {}, status: 'running', ...(agent ? { agent, at: now() } : {}) })
     streaming.set(key, ev.id)
     startedAt.set(ev.id, now())
   }
@@ -579,7 +630,7 @@ export function createTurnRecorder(opts: {
       name: e.name,
       input: boundToolInput(e.name, e.input),
       status: 'running',
-      ...(e.agent ? { agent: e.agent } : {}),
+      ...(e.agent ? { agent: e.agent, at: now() } : {}),
       ...((e.name === 'run_agent' || e.name === 'run_agents') && e.id && !e.agent ? { spawns: e.id } : {})
     })
     const key = toolKey(e)
@@ -644,12 +695,13 @@ export function createTurnRecorder(opts: {
     if (ev?.type !== 'agent') {
       // The event id IS the lane key: tool rows carry `agent: <lane>` and the transcript
       // nests them under `agent:<lane>` with no second lookup.
-      ev = push({ id: key, type: 'agent', role, status: e.state, ...(e.title ? { title: cap(e.title, TURN_EVENT_CAPS.agentTitle) } : {}) })
+      ev = push({ id: key, type: 'agent', role, status: e.state, startedAt: e.at ?? now(), ...(e.title ? { title: cap(e.title, TURN_EVENT_CAPS.agentTitle) } : {}) })
       byKey.set(key, ev.id)
       startedAt.set(ev.id, now())
     }
     if (ev.type !== 'agent') return
     ev.status = e.state
+    if (e.team) ev.team = e.team
     if (e.role) ev.role = e.role
     if (e.title && !ev.title) ev.title = cap(e.title, TURN_EVENT_CAPS.agentTitle)
     if (typeof e.count === 'number') ev.count = e.count
@@ -661,6 +713,7 @@ export function createTurnRecorder(opts: {
     if (e.state === 'working' && e.phase) ev.phase = e.phase
     if (e.state !== 'working') {
       delete ev.phase
+      delete ev.live
       closeText(e.id)
       closeThinking(e.id)
       const began = startedAt.get(ev.id)
@@ -701,6 +754,10 @@ export function createTurnRecorder(opts: {
       const lane = find(byKey.get(`agent:${e.id}`) ?? `agent:${e.id}`)
       if (lane?.type === 'agent' && lane.status === 'working') lane.phase = e.phase
     }
+    else if (e.kind === 'code') {
+      const lane = find(byKey.get(`agent:${e.id}`) ?? `agent:${e.id}`)
+      if (lane?.type === 'agent' && lane.status === 'working') lane.live = { path: e.path, line: e.line, lines: e.lines }
+    }
   }
 
   const slice = (n: number, reason?: 'time' | 'resume') => {
@@ -729,12 +786,14 @@ export function createTurnRecorder(opts: {
     const list = events()
     for (let i = list.length - 1; i >= 0; i--) {
       const ev = list[i]!
-      if (ev.type === 'text' && !ev.agent) return ev.text
+      if (ev.type === 'text' && !ev.agent && !ev.ack) return ev.text
     }
     return ''
   }
 
   return {
+    ack,
+    plan,
     thinking,
     text,
     textBoundary,

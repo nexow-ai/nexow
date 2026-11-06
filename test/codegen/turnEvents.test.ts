@@ -6,6 +6,7 @@ import {
   boundToolInput,
   capTurnEvents,
   createTurnRecorder,
+  settledSeed,
   sumTurnUsage,
   toolMetaFromResult,
   type WidgetTurnEvent
@@ -368,5 +369,78 @@ describe('createTurnRecorder — subagent lanes and slices', () => {
     const big = 'y'.repeat(TURN_EVENT_CAPS.agentTextBlock + 500)
     const out = capTurnEvents([{ id: 'a', type: 'text', text: big, agent: 'tuA' }])
     expect((out[0] as { text: string }).text.length).toBeLessThanOrEqual(TURN_EVENT_CAPS.agentTextBlock + 1)
+  })
+})
+
+describe('createTurnRecorder — the front door and the board', () => {
+  it('keeps the acknowledgement on one row of its own, which is never the reply', () => {
+    const r = createTurnRecorder()
+    r.ack('On ')
+    r.ack('it.')
+    r.text('The answer.')
+    const rows = r.events().filter((e) => e.type === 'text')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ text: 'On it.', ack: true })
+    expect(r.lastText()).toBe('The answer.')
+  })
+
+  it('leaves the reply empty when only the acknowledgement was written', () => {
+    const r = createTurnRecorder()
+    r.ack('On it.')
+    expect(r.lastText()).toBe('')
+  })
+
+  it('records a plan, and a lane\'s team and real start time', () => {
+    const r = createTurnRecorder({ now: () => 50 })
+    r.plan({ team: 'plan', title: 'Desk', agents: [{ id: 'plan~1', title: 'A', files: ['a.js'] }] })
+    r.agent({ id: 'plan~1', state: 'working', role: 'build', team: 'plan', at: 42 })
+    expect(r.events()[0]).toMatchObject({ type: 'plan', team: 'plan', at: 50 })
+    expect(r.events()[1]).toMatchObject({ type: 'agent', team: 'plan', startedAt: 42 })
+  })
+
+  it('stamps a lane\'s rows with when they began, and the builder\'s with nothing', () => {
+    const r = createTurnRecorder({ now: () => 7 })
+    r.agent({ id: 'x', state: 'working', role: 'build' })
+    r.thinking('hm', 'x')
+    r.toolStart({ id: 't', name: 'read_file', input: {}, agent: 'x' })
+    r.toolStart({ id: 'b', name: 'read_file', input: {} })
+    expect(r.events().find((e) => e.id !== 'agent:x' && e.type === 'thinking')).toMatchObject({ at: 7 })
+    const tools = r.events().filter((e) => e.type === 'tool')
+    expect(tools[0]).toMatchObject({ at: 7 })
+    expect(tools[1]).not.toHaveProperty('at')
+  })
+
+  it('shows the line a working lane is on, and forgets it when the lane ends', () => {
+    const r = createTurnRecorder()
+    r.agent({ id: 'x', state: 'working', role: 'build' })
+    r.agentLog({ id: 'x', kind: 'code', path: 'a.js', line: 'const a = 1', lines: 12 })
+    expect(r.events()[0]).toMatchObject({ live: { path: 'a.js', line: 'const a = 1', lines: 12 } })
+    r.agent({ id: 'x', state: 'done' })
+    expect(r.events()[0]).not.toHaveProperty('live')
+  })
+
+  it('marks a lane in flight at a hand-over as stopped, because the build carries on', () => {
+    const seed = [{ id: 'agent:x', type: 'agent', role: 'build', status: 'working', phase: 'writing', live: { line: 'x' } }] as never
+    expect(settledSeed(seed)[0]).toEqual({ id: 'agent:x', type: 'agent', role: 'build', status: 'stopped' })
+  })
+})
+
+describe('capTurnEvents — a board survives the row cap', () => {
+  it('drops the oldest plain rows first, never a plan or an agent', () => {
+    const rows = [
+      { id: 'plan:p', type: 'plan', team: 'p', title: 't', agents: [], at: 1 },
+      { id: 'agent:a', type: 'agent', role: 'build', status: 'done' },
+      ...Array.from({ length: TURN_EVENT_CAPS.eventsPerMessage + 5 }, (_, i) => ({ id: `t${i}`, type: 'tool', name: 'read_file', status: 'done' }))
+    ] as never[]
+    const out = capTurnEvents(rows)
+    expect(out).toHaveLength(TURN_EVENT_CAPS.eventsPerMessage)
+    expect(out[0]).toMatchObject({ type: 'plan' })
+    expect(out[1]).toMatchObject({ type: 'agent' })
+    expect(out.at(-1)).toMatchObject({ id: `t${TURN_EVENT_CAPS.eventsPerMessage + 4}` })
+  })
+
+  it('never carries a live line into anything stored', () => {
+    const out = capTurnEvents([{ id: 'agent:a', type: 'agent', role: 'build', status: 'working', live: { line: 'x' } }] as never[])
+    expect(out[0]).not.toHaveProperty('live')
   })
 })

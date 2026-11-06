@@ -136,6 +136,9 @@ function seedJob(over: Partial<JobRow> = {}): JobRow {
 }
 
 
+// The front door has its own suite (widgetPlannedTeam); these script the builder's requests.
+process.env.NEXOW_BUILD_PLANNER = 'off'
+
 vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
 vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
 vi.mock('~~/server/utils/widgetAutoTitle', async (importOriginal) => ({

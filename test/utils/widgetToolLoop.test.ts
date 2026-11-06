@@ -775,7 +775,10 @@ describe('runWidgetToolLoop verifier', () => {
       // Round 2: it confirms in prose — the verifier probes meanwhile.
       { text: ['Built it.'], content: [] },
       // Round 3 (the automatic repair): it rewrites against a working endpoint.
-      { text: [''], content: [{ type: 'tool_use', id: 'w2', name: 'write_widget', input: { code: goodCode } }] }
+      { text: [''], content: [{ type: 'tool_use', id: 'w2', name: 'write_widget', input: { code: goodCode } }] },
+      // Round 4: the repair reads its result and is done. Stopping at round 3 would leave a
+      // repair that needs a second step unfinished, with its results never seen.
+      { text: [''], content: [] }
     ])
     const probedUrls: string[] = []
     let captured = ''
@@ -811,10 +814,10 @@ describe('runWidgetToolLoop verifier', () => {
     expect(last.role).toBe('user')
     expect(lastText).toContain('Automatic verification')
     expect(lastText).toContain('HTTP 404')
-    // The rewrite landed and was itself re-verified clean (no fourth round).
+    // The rewrite landed and was itself re-verified clean (no second repair).
     expect(captured).toBe(goodCode)
     expect(probedUrls).toContain('https://api.fixed.example/v2/data')
-    expect(streamArgs).toHaveLength(3)
+    expect(streamArgs).toHaveLength(4)
     // A tools-only repair keeps the settled prose.
     expect(out).toBe('Built it.')
     // The lane told the whole story: working → issues found → working → clean.
@@ -858,7 +861,9 @@ describe('runWidgetToolLoop verifier', () => {
       // Round 2: prose — the verifier probes meanwhile.
       { text: ['Built it.'], content: [] },
       // Round 3 (the automatic repair): a targeted edit_file, not a rewrite.
-      { text: [''], content: [{ type: 'tool_use', id: 'f2', name: 'edit_file', input: { path: 'index.js', old_string: 'api.broken.example/v1', new_string: 'api.fixed.example/v2' } }] }
+      { text: [''], content: [{ type: 'tool_use', id: 'f2', name: 'edit_file', input: { path: 'index.js', old_string: 'api.broken.example/v1', new_string: 'api.fixed.example/v2' } }] },
+      // Round 4: it reads the edit's result and is done.
+      { text: [''], content: [] }
     ])
     const tree = new Map<string, string>()
     const probedUrls: string[] = []
@@ -896,7 +901,7 @@ describe('runWidgetToolLoop verifier', () => {
     // The edit landed, was re-verified against the fixed endpoint, and came back clean.
     expect(tree.get('index.js')).toBe(goodCode)
     expect(probedUrls).toContain('https://api.fixed.example/v2/data')
-    expect(streamArgs).toHaveLength(3)
+    expect(streamArgs).toHaveLength(4)
     expect(out).toBe('Built it.')
     expect(agentEvents).toEqual([
       { id: 'verifier', state: 'working', count: 1 },
@@ -932,7 +937,7 @@ describe('runWidgetToolLoop verifier', () => {
     expect(agentEvents[0]).toEqual({ id: 'verifier', state: 'working', count: 0 })
   })
 
-  it('feeds lint findings into the repair round and replaces the prose when the repair answers in text', async () => {
+  it('feeds lint findings into the repair round, and keeps the reply when the repair talks about itself', async () => {
     const { client, streamArgs } = fakeClient([
       { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: 'const broken = true' } }] },
       { text: ['Built it.'], content: [] },
@@ -940,18 +945,39 @@ describe('runWidgetToolLoop verifier', () => {
       { text: ['Fixed the export.'], content: [] }
     ])
     const boundaries: number[] = []
+    const logged: string[] = []
+    const deltas: string[] = []
     const out = await runWidgetToolLoop({
       ...chatBase,
       client,
       verify: { lint: (code) => (code.includes('render') ? [] : ['The widget has no `render` export.']) },
       onTurnBoundary: () => boundaries.push(1),
+      onAgentLog: (e) => { if (e.kind === 'text') logged.push(`${e.id}:${e.d}`) },
       executeTool: async () => 'saved',
-      onDelta: () => {}
+      onDelta: (d) => { deltas.push(d) }
     })
     const repairMsgs = streamArgs[2]!.messages as { role: string; content: unknown }[]
     expect(JSON.stringify(repairMsgs[repairMsgs.length - 1]!.content)).toContain('render')
-    // New prose REPLACES the settled turn's: a boundary fired before its first delta.
-    expect(boundaries).toHaveLength(2) // one between rounds 1-2, one in the repair
+    // The user reads what was built. "Fixed the export." is the verifier's log.
+    expect(out).toBe('Built it.')
+    expect(deltas.join('')).not.toContain('Fixed the export.')
+    expect(logged).toEqual(['verifier:Fixed the export.'])
+    expect(boundaries).toHaveLength(1) // between rounds 1-2 only: nothing replaced the reply
+  })
+
+  it('lets a repair answer when no reply had settled, since there is nothing else to read', async () => {
+    const { client } = fakeClient([
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: 'const broken = true' } }] },
+      { text: [''], content: [] },
+      { text: ['Fixed the export.'], content: [] }
+    ])
+    const out = await runWidgetToolLoop({
+      ...chatBase,
+      client,
+      verify: { lint: (code) => (code.includes('render') ? [] : ['The widget has no `render` export.']) },
+      executeTool: async () => 'saved',
+      onDelta: () => {}
+    })
     expect(out).toBe('Fixed the export.')
   })
 
@@ -1070,7 +1096,7 @@ describe('runWidgetToolLoop verifier — a finding survives a later edit', () =>
     const text = JSON.stringify(repair[repair.length - 1]!.content)
     expect(text).toContain('Automatic verification')
     expect(text).toContain('https://api.broken.example/v1/data')
-    expect(out).toBe('Fixed the endpoint.')
+    expect(out).toBe('Built it.')
   })
 
   it('drops a carried finding once the code stops calling that endpoint', async () => {
@@ -1178,8 +1204,8 @@ describe('fast mode (Turbo)', () => {
   })
 })
 
-// The request base adds no effort of its own: the web leaves the API's default, and the
-// app's medium (APP_BUILD_EFFORT) is chosen by the route, which knows where a turn came from.
+// The request base adds no effort of its own: buildTurnEffort chooses it, once, for the
+// route, the sweep and both pre-warms.
 describe('build effort', () => {
   it('sends only the effort a turn asks for', () => {
     const base = (effort?: string) =>

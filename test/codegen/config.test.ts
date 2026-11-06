@@ -8,7 +8,7 @@ import {
   CODEGEN_MAX_TOKENS,
   CODEGEN_MODELS,
   CODEGEN_THINKING_BUDGET,
-  buildJobReasoning,
+  buildJobReasoning, buildTurnEffort,
   codegenMinOutputTokens,
   isAdaptiveCodegenModel,
   turnModel,
@@ -85,22 +85,29 @@ describe('turnModel', () => {
   })
 })
 
+describe('buildTurnEffort', () => {
+  it('runs a balanced turn at medium, a deep one at high, and a fast one at nothing', () => {
+    expect(buildTurnEffort({})).toBe('medium')
+    expect(buildTurnEffort({ deep: true })).toBe('high')
+    expect(buildTurnEffort({ fast: true })).toBeUndefined()
+  })
+})
+
 describe('buildJobReasoning', () => {
-  it('thinks at medium on an app build, and keeps web builds on the API default', () => {
-    expect(buildJobReasoning({ app: true }, 'claude-sonnet-4-6')).toEqual({ thinking: true, effort: 'medium' })
-    expect(buildJobReasoning({}, 'claude-sonnet-4-6')).toEqual({ thinking: true, effort: undefined })
-    expect(buildJobReasoning({ app: true, deep: true }, 'claude-sonnet-4-6')).toEqual({ thinking: true, effort: 'high' })
+  it('thinks at the same effort the generate route and the pre-warms use', () => {
+    expect(buildJobReasoning({}, 'claude-sonnet-4-6')).toEqual({ thinking: true, effort: 'medium' })
+    expect(buildJobReasoning({ deep: true }, 'claude-sonnet-4-6')).toEqual({ thinking: true, effort: 'high' })
   })
 
   it('runs the lighter retry without thinking — effort low alone still overran the clock', () => {
-    expect(buildJobReasoning({ app: true, lite: true }, 'claude-sonnet-4-6')).toEqual({ thinking: false, effort: 'low' })
+    expect(buildJobReasoning({ lite: true }, 'claude-sonnet-4-6')).toEqual({ thinking: false, effort: 'low' })
   })
 
   it('keeps thinking on a model that cannot switch it off, at effort low', () => {
-    expect(buildJobReasoning({ app: true, lite: true }, 'claude-opus-5-5')).toEqual({ thinking: true, effort: 'low' })
+    expect(buildJobReasoning({ lite: true }, 'claude-opus-5-5')).toEqual({ thinking: true, effort: 'low' })
   })
 
   it('never thinks on a fast turn', () => {
-    expect(buildJobReasoning({ app: true, fast: true }, 'claude-sonnet-4-6')).toEqual({ thinking: false, effort: undefined })
+    expect(buildJobReasoning({ fast: true }, 'claude-sonnet-4-6')).toEqual({ thinking: false, effort: undefined })
   })
 })
