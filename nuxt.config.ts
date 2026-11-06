@@ -764,7 +764,9 @@ export default defineNuxtConfig({
       // a Bearer header the server reads to render the widget and hand the frame
       // its token. The cached shell has neither, so a WebView that once installed
       // the worker would boot a tokenless frame.
-      navigateFallbackDenylist: [/^\/widget-app\//, /^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      // /widget-install always goes to the network, query or not: a cached shell from
+      // an older deploy has no such route and renders it as the profile "@widget-install".
+      navigateFallbackDenylist: [/^\/widget-app\//, /^\/widget-install(?:$|[/?])/, /^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a
