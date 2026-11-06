@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.59.0](https://github.com/nexow-ai/nexow/compare/v0.58.0...v0.59.0) (2026-11-06)
+
+
+### Bug Fixes
+
+* **widgets:** keep widget install out of a stale service worker shell ([8273a49](https://github.com/nexow-ai/nexow/commit/8273a49cf3687fb68cd41fb7661149c2cc30dcd9))
+
+
+### Features
+
+* **widgets:** show Home Screen steps for Chrome and other browsers ([1f0cd78](https://github.com/nexow-ai/nexow/commit/1f0cd781da77443aa8d1374ac73beda42e2e7d31))
+
 ## [0.58.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.58.0...v0.58.1-dev.1) (2026-11-06)
 
 
