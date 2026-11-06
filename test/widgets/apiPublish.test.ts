@@ -14,7 +14,8 @@ import {
   planApiPublish,
   resolveStepConnection,
   publishConsequences,
-  type PublishConnection
+  type PublishConnection,
+  holdCredentialedEndpoints
 } from '~/widgets/apiPublish'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 
@@ -224,5 +225,45 @@ describe('publishConsequences', () => {
   it('is empty for a plan that commits nothing', () => {
     const plan = planApiPublish({ version: 1, controllers: [] }, [])
     expect(publishConsequences(plan)).toEqual([])
+  })
+})
+
+describe('holdCredentialedEndpoints — what an automatic publish may open', () => {
+  const row = (name: string, auth: string, steps: unknown[]) => ({
+    controller: 'c', name, method: 'GET' as const, auth, audience: 'everyone', audienceTag: null, summary: null, params: [], steps: steps as never, respond: null, ttlSeconds: 0
+  })
+  const venue = { op: 'venue', as: 'a', method: 'account', venue: 'oanda' }
+  const records = { op: 'records.query', as: 'r', collection: 'x' }
+
+  it('EXPLOIT: an unattended build must not put the owner\'s account behind a public URL', () => {
+    const { rows, held } = holdCredentialedEndpoints([row('balance', 'public', [venue])], [])
+    expect(rows[0]!.auth).toBe('owner')
+    expect(held).toEqual(['c/balance'])
+  })
+
+  it('holds a signed-in tier too: any other account is still not the owner', () => {
+    expect(holdCredentialedEndpoints([row('balance', 'user', [venue])], []).rows[0]!.auth).toBe('owner')
+  })
+
+  it('leaves an endpoint that spends no credential alone', () => {
+    const { rows, held } = holdCredentialedEndpoints([row('list', 'public', [records])], [])
+    expect(rows[0]!.auth).toBe('public')
+    expect(held).toEqual([])
+  })
+
+  it('does not close again what the owner already opened', () => {
+    const { rows, held } = holdCredentialedEndpoints([row('balance', 'public', [venue])], [{ controller: 'c', name: 'balance', auth: 'public' }])
+    expect(rows[0]!.auth).toBe('public')
+    expect(held).toEqual([])
+  })
+
+  it('EXPLOIT: approval of one tier is not approval of a wider one', () => {
+    const { rows } = holdCredentialedEndpoints([row('balance', 'public', [venue])], [{ controller: 'c', name: 'balance', auth: 'user' }])
+    expect(rows[0]!.auth).toBe('owner')
+  })
+
+  it('EXPLOIT: an endpoint held last time stays held, since owner-only is not a yes', () => {
+    const { rows } = holdCredentialedEndpoints([row('balance', 'public', [venue])], [{ controller: 'c', name: 'balance', auth: 'owner' }])
+    expect(rows[0]!.auth).toBe('owner')
   })
 })
