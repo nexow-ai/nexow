@@ -28,8 +28,7 @@ import { fetchOpenTrades } from '../venueAccount'
 import { fetchKeylessWallet } from '../botRuntime'
 import { withDeadline } from '../withDeadline'
 import { openCloudConnection, type OpenedConnection } from './ownerConnections'
-import { isKeylessProvider } from '~/connections/keylessProviders'
-import { isWalletBotProvider } from '~/widgets/apps/processors'
+import { isKeylessConnectionId } from './holds'
 import type { SinkRow } from '~/bots/contract'
 import { MAX_SINK_ROWS, writeSinkRows } from './connectionSink'
 
@@ -51,12 +50,6 @@ export interface DeployerConnection extends OpenedConnection {
   source: 'cloud' | 'vault' | 'keyless'
 }
 
-/** A "connection id" that is really a public venue or wallet provider: the converted
- *  bots declare `binance` / `metamask` in permissions.connections and call it like a
- *  connection, exactly as the bot runner read keyless sources. */
-export function isKeylessConnectionId(id: string): boolean {
-  return isKeylessProvider(id) || isWalletBotProvider(id)
-}
 
 /**
  * Open the deployer's connection by id: cloud store first, vault second. A
@@ -146,7 +139,8 @@ export async function callDeployerConnection(i: {
       case 'sinkInsert': {
         const table = typeof params.table === 'string' ? params.table : ''
         if (!table) throw new Error('sinkInsert needs params.table')
-        const rowsIn = Array.isArray(params.rows) ? params.rows : []
+        if (!Array.isArray(params.rows)) throw new Error('sinkInsert needs params.rows (an array)')
+        const rowsIn: unknown[] = params.rows
         if (rowsIn.length > MAX_SINK_ROWS) throw new Error(`sinkInsert writes at most ${MAX_SINK_ROWS} rows per call`)
         // Rows arrive either as emitted signals ({ topic, payload }) or as the fixed
         // sink shape a converted bot already builds ({ bot_id, topic, fired_at,

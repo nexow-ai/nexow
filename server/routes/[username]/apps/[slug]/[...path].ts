@@ -32,7 +32,7 @@ import { clientIp } from '../../../../utils/deviceGeo'
 import { findBlockingRule } from '../../../../utils/ipBlocks'
 import { cachedIpBlocks } from '../../../../utils/ipBlockCache'
 import { ApiRequestError, classifyBearer, hashApiToken } from '../../../../utils/widgetApi/request'
-import { appAuthSatisfied, appRoleOf } from '../../../../utils/widgetApps/appRoutes'
+import { appAuthSatisfied, appRoleOf, appUsernameOf } from '../../../../utils/widgetApps/appRoutes'
 import {
   appRpc,
   invokeDeployment,
@@ -269,6 +269,9 @@ export default defineEventHandler(async (event) => {
     }
 
     // ---- 9. Invoke. ---------------------------------------------------------------
+    // Down here, not where the session resolved: only a request that will really run
+    // pays for this read. A token already carries the name; an anonymous call has none.
+    if (callerId && callerUsername === null) callerUsername = await appUsernameOf(supabase, callerId)
     const caller = callerId ? { id: callerId, username: callerUsername, role } : null
     const startedAt = new Date(now).toISOString()
     const { envelope, durationMs } = await invokeDeployment({

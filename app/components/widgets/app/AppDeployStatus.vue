@@ -155,7 +155,7 @@ function onUndeployConfirmed() {
     </div>
 
     <p v-if="!hasOwn && loaded" class="text-[11px] text-muted">{{ t('widget.app.notDeployedHint') }}</p>
-    <p v-if="errorText" class="truncate font-mono text-[11px] text-error" :title="errorText">{{ errorText }}</p>
+    <p v-if="errorText" class="max-h-32 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11px] text-error">{{ errorText }}</p>
 
     <div v-if="canSwitchTarget" class="flex flex-wrap items-center gap-2 border-t border-default pt-2">
       <span class="text-[11px] text-muted">{{ t('widget.app.target.label') }}</span>

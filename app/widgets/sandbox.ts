@@ -1390,7 +1390,7 @@ function appRpc(type, fields){
   });
 }
 const backend = {
-  // ctx.backend.call('quote', { symbol }) -> api.quote(ctx, input) in backend/index.js
+  // ctx.backend.call('quote', { symbol }) -> api.quote(req, ctx) in backend/index.js
   call: (name, input) => appRpc('backend:call', { name: name, input: input === undefined ? null : input })
 };
 const app = {

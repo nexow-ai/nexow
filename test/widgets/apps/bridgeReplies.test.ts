@@ -23,6 +23,8 @@ import {
   checkAppPublish,
   DB_QUERY_MAX_LIMIT,
   DB_UNSUPPORTED_OP,
+  backendNotDeployedLog,
+  isBackendNotDeployedLog,
   isValidChannelName,
   membersMayPublish,
   pageFromRows,
@@ -30,6 +32,7 @@ import {
   resolveAppTarget,
   toAppMember
 } from '~/widgets/apps/bridgeReplies'
+import { NAME_RE } from '~/widgets/apps/manifest'
 
 describe('backendReply — the reply envelope', () => {
   it('passes a result through, nulling an absent one', () => {
@@ -134,10 +137,22 @@ describe('planDbQuery — the client-side DSL', () => {
     })
   })
 
+  it('reads { op: "eq", value } as equality, the spelling the backend DSL documents', () => {
+    const r = planDbQuery('orders', { where: { status: { op: 'eq', value: 'open' } } })
+    expect(r).toEqual({ ok: true, plan: expect.objectContaining({ eq: [['status', 'open']] }) })
+  })
+
   it('refuses every non-equality operator with the message that names the fix', () => {
-    for (const where of [{ score: { gt: 10 } }, { id: { in: ['a'] } }, { score: { eq: 1, lt: 5 } }]) {
+    for (const where of [
+      { score: { gt: 10 } }, { id: { in: ['a'] } }, { score: { eq: 1, lt: 5 } },
+      { score: { op: 'gt', value: 10 } }, { score: { op: 'bogus', value: 1 } }, { name: { like: 'a%' } }, { score: { $gt: 1 } }
+    ]) {
       expect(planDbQuery('orders', { where })).toEqual({ ok: false, error: DB_UNSUPPORTED_OP })
     }
+  })
+
+  it('refuses a filter on id, which is a column and never in the stored document', () => {
+    expect(planDbQuery('orders', { where: { id: 'a' } })).toEqual({ ok: false, error: expect.stringMatching(/ctx\.db\.query: where\.id/) })
   })
 
   it('maps sort spellings onto a column and direction', () => {
@@ -150,6 +165,7 @@ describe('planDbQuery — the client-side DSL', () => {
     expect(sortOf({ field: 'price', dir: 'desc' })).toEqual({ column: 'data->>price', ascending: false })
     expect(sortOf('createdAt')).toEqual({ column: 'created_at', ascending: true })
     expect(sortOf('-updated_at')).toEqual({ column: 'updated_at', ascending: false })
+    expect(sortOf('id')).toEqual({ column: 'id', ascending: true })
   })
 
   it('rejects a field name that could not be spliced safely into an order clause', () => {
@@ -169,12 +185,37 @@ describe('planDbQuery — the client-side DSL', () => {
     expect(planDbQuery('orders', { cursor: 'eyJhIjoxfQ==' })).toMatchObject({ ok: false })
   })
 
+  it('accepts every collection name a manifest can declare', () => {
+    for (const name of ['orders', 'user-scores', 'user_scores', '2fa', 'a', 'a'.repeat(48)]) {
+      expect(NAME_RE.test(name), name).toBe(true)
+      expect(planDbQuery(name, {}), name).toMatchObject({ ok: true, plan: { collection: name } })
+    }
+    expect(planDbQuery('_state', {})).toMatchObject({ ok: false })
+    expect(planDbQuery('-x', {})).toMatchObject({ ok: false })
+    expect(planDbQuery('a'.repeat(49), {})).toMatchObject({ ok: false })
+  })
+
   it('refuses a collection name outside the manifest key shape, and a non-object query', () => {
     expect(planDbQuery('Orders', {})).toMatchObject({ ok: false })
     expect(planDbQuery('orders; drop', {})).toMatchObject({ ok: false })
     expect(planDbQuery('', {})).toMatchObject({ ok: false })
     expect(planDbQuery('orders', 'status=open')).toMatchObject({ ok: false })
     expect(planDbQuery('orders', { where: ['status', 'open'] })).toMatchObject({ ok: false })
+  })
+})
+
+describe('the backend-not-deployed log line', () => {
+  it('is recognisable, names the call, and says what to do for each kind of widget', () => {
+    const app = backendNotDeployedLog('ctx.db.query', 'orders', true)
+    expect(isBackendNotDeployedLog(app)).toBe(true)
+    expect(app).toContain("ctx.db.query('orders') resolved an empty page")
+    expect(app).toContain('Backend tab')
+    const none = backendNotDeployedLog('ctx.backend.call', 'quote', false)
+    expect(isBackendNotDeployedLog(none)).toBe(true)
+    expect(none).toContain("ctx.backend.call('quote') resolved null")
+    expect(none).toContain('app.json')
+    expect(isBackendNotDeployedLog('TypeError: boom')).toBe(false)
+    expect(isBackendNotDeployedLog(undefined)).toBe(false)
   })
 })
 

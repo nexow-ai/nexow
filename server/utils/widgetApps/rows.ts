@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
+import { parseWhere, sortToSqlArg, whereToSqlArg } from '~/widgets/apps/queryDsl'
 import { appRpc, appTable } from './deployments'
 import { WaRefusal } from './waAuth'
 
@@ -92,21 +93,20 @@ export function requireRowDoc(value: unknown, what = 'data'): AppRowDoc {
   return value
 }
 
-/** Bound a find/count query. `where` is handed to the SQL DSL as-is beyond the
- *  field-count cap — the function validates operators and rejects what it does
- *  not know, and a bad query is a legible SQL error, not a 500. */
+/** Bound a find/count query and rewrite it into what the SQL DSL reads. A filter or
+ *  a sort that cannot run is refused by name here: handed through as written it would
+ *  compile to a predicate that quietly matches nothing. */
 export function parseAppRowQuery(value: unknown): AppRowQuery {
-  const q = isPlainObject(value) ? value : {}
-  const where = isPlainObject(q.where) ? q.where : {}
-  if (Object.keys(where).length > WHERE_MAX_FIELDS) {
-    throw new WaRefusal(200, `where may name at most ${WHERE_MAX_FIELDS} fields`, 'badRequest')
+  if (value !== undefined && value !== null && !isPlainObject(value)) {
+    throw new WaRefusal(200, 'the query must be an object of { where, sort, limit, offset }', 'badRequest')
   }
+  const q = isPlainObject(value) ? value : {}
+  const where = parseAppRowWhere(q.where)
   let sort: string | null = null
   if (q.sort !== undefined && q.sort !== null) {
-    if (typeof q.sort !== 'string' || !q.sort || q.sort.length > SORT_MAX_CHARS) {
-      throw new WaRefusal(200, 'sort must be a field name, optionally prefixed with "-"', 'badRequest')
-    }
-    sort = q.sort
+    const normalized = typeof q.sort === 'string' && q.sort.length <= SORT_MAX_CHARS ? sortToSqlArg(q.sort) : null
+    if (!normalized) throw new WaRefusal(200, 'sort must be a field name, optionally prefixed with "-"', 'badRequest')
+    sort = normalized
   }
   const limitRaw = Number(q.limit ?? FIND_DEFAULT_LIMIT)
   const offsetRaw = Number(q.offset ?? 0)
@@ -116,11 +116,14 @@ export function parseAppRowQuery(value: unknown): AppRowQuery {
 }
 
 export function parseAppRowWhere(value: unknown): Record<string, unknown> {
-  const where = isPlainObject(value) ? value : {}
-  if (Object.keys(where).length > WHERE_MAX_FIELDS) {
+  if (value === undefined || value === null) return {}
+  if (!isPlainObject(value)) throw new WaRefusal(200, 'where must be an object of field → value', 'badRequest')
+  if (Object.keys(value).length > WHERE_MAX_FIELDS) {
     throw new WaRefusal(200, `where may name at most ${WHERE_MAX_FIELDS} fields`, 'badRequest')
   }
-  return where
+  const parsed = parseWhere(value)
+  if (!parsed.ok) throw new WaRefusal(200, parsed.error, 'badRequest')
+  return whereToSqlArg(parsed.clauses)
 }
 
 function rpcFailed(what: string, error: { message: string } | null): WaRefusal {
