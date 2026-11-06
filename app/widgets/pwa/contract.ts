@@ -24,6 +24,19 @@ export function widgetAppManifest(id: string, title: string, icon?: string | nul
   }
 }
 
+/**
+ * The install entry carries the widget id in the fragment (`/widget-install#widget=<id>`):
+ * workbox matches navigations on pathname + search, so a query string would slip
+ * past the single-segment denylist of every dashboard worker already installed and
+ * boot that worker's cached — possibly older — shell, which may not know this route.
+ * `?widget=` stays accepted for links minted before the switch.
+ */
+export function widgetInstallId(hash: string, query: unknown): string {
+  const fromHash = new URLSearchParams(hash.replace(/^#/, '')).get('widget')
+  if (fromHash) return fromHash
+  return typeof query === 'string' ? query : ''
+}
+
 export function isWidgetAppRoute(path: string): boolean {
   return path === '/widget-install' || path.startsWith('/widget-app/')
 }

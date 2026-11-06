@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { widgetAppManifest, widgetAppPath, isWidgetAppRoute } from '~/widgets/pwa/contract'
+import { widgetAppManifest, widgetAppPath, isWidgetAppRoute, widgetInstallId } from '~/widgets/pwa/contract'
 import { widgetEmbedFromDocs } from '~~/server/utils/widgetEmbed'
 
 describe('individual widget PWA identity', () => {
@@ -13,6 +13,12 @@ describe('individual widget PWA identity', () => {
     expect(a).toMatchObject({ start_url: a.id, scope: a.id, display: 'standalone', name: 'Markets' })
     expect(a.start_url).not.toBe('/')
     expect(a.icons.map(i => i.sizes)).toEqual(['192x192', '512x512'])
+  })
+  it('reads the install id from the fragment, falling back to the legacy query', () => {
+    expect(widgetInstallId('#widget=widget-123', undefined)).toBe('widget-123')
+    expect(widgetInstallId('#widget=widget-123', 'other-456')).toBe('widget-123')
+    expect(widgetInstallId('', 'widget-123')).toBe('widget-123')
+    expect(widgetInstallId('', ['a', 'b'])).toBe('')
   })
   it('rejects invalid ids rather than widening the worker scope', () => {
     for (const id of ['../other', '', 'x?a=b', 'a/b', 'x#x']) expect(() => widgetAppPath(id)).toThrow()
