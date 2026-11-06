@@ -756,6 +756,31 @@
         "results": "{count} results"
       },
       "unknownAuthor": "Unknown author",
+      "outcome": {
+        "copy": "Copy URL",
+        "fix": "Fix it with AI",
+        "approve": "Approve",
+        "publish": "Publish",
+        "fixPrompt": "The backend failed to deploy with this error, please fix it:\n{error}",
+        "unreachable": "unreachable",
+        "needsUsername": "Set a username in your Account to get a public URL.",
+        "missingSecrets": "Add {names} in the Backend tab for it to work.",
+        "heldJobs": "Waiting for your OK: scheduled job {names}. It uses AI and will spend your credits while nobody is watching.",
+        "heldRoutes": "Waiting for your OK: {names} reads through your connected accounts, so it is owner-only until you open it.",
+        "heldEndpoints": "Waiting for your OK: {names} reads through your connected accounts, so it is owner-only until you open it.",
+        "backend": {
+          "live": "Backend live",
+          "deploying": "Deploying the backend…",
+          "failed": "The backend did not deploy",
+          "off": "Backend hosting is not available here yet",
+          "none": ""
+        },
+        "api": {
+          "live": "Public API live",
+          "publishing": "Publishing the API…",
+          "draft": "API not published"
+        }
+      },
       "cli": {
         "thinking": "Thinking…",
         "thought": "Thought",
@@ -768,6 +793,7 @@
         "collapse": "Hide details",
         "toolUses": "{count} tool use | {count} tool uses",
         "task": {
+          "stopped": "stopped",
           "research": "Research",
           "review": "Review",
           "verifier": "Verifier",
@@ -878,6 +904,25 @@
           }
         },
         "team": {
+          "waiting": "waiting",
+          "thinking": "thinking",
+          "workIn": "{work} of work in {wall}",
+          "lines": "+{count}",
+          "stopped": "stopped",
+          "agents": "{count} agent | {count} agents",
+          "stage": {
+            "plan": "Plan",
+            "agents": "Agents",
+            "wire": "Wire",
+            "verify": "Verify",
+            "deploy": "Deploy"
+          },
+          "segment": {
+            "think": "thinking",
+            "write": "writing code",
+            "tool": "using tools",
+            "text": "writing its report"
+          },
           "title": "Team",
           "parallel": "{count} agent in parallel | {count} agents in parallel",
           "progress": "{done}/{total} done",
@@ -1226,6 +1271,8 @@
       "behind": "Redeploy to update",
       "deployedAt": "Deployed {when}",
       "notDeployedHint": "Deploy to start its jobs and open its routes under your account.",
+      "heldStrip": "{names} is waiting for your OK: it would spend your credits or read your accounts",
+      "notDeployedStrip": "Backend not deployed",
       "target": {
         "label": "Backend",
         "canonical": "Author's deployment",

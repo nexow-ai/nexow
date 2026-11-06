@@ -756,6 +756,31 @@
         "results": "{count} resultados"
       },
       "unknownAuthor": "Autor desconocido",
+      "outcome": {
+        "copy": "Copiar URL",
+        "fix": "Arreglarlo con IA",
+        "approve": "Aprobar",
+        "publish": "Publicar",
+        "fixPrompt": "El backend no se pudo desplegar con este error, arréglalo por favor:\n{error}",
+        "unreachable": "sin respuesta",
+        "needsUsername": "Elige un nombre de usuario en tu Cuenta para tener una URL pública.",
+        "missingSecrets": "Añade {names} en la pestaña Backend para que funcione.",
+        "heldJobs": "Pendiente de tu aprobación: la tarea programada {names}. Usa IA y gastará tus créditos sin que nadie la supervise.",
+        "heldRoutes": "Pendiente de tu aprobación: {names} lee a través de tus cuentas conectadas, así que solo tú puedes usarla hasta que la abras.",
+        "heldEndpoints": "Pendiente de tu aprobación: {names} lee a través de tus cuentas conectadas, así que solo tú puedes usarla hasta que la abras.",
+        "backend": {
+          "live": "Backend activo",
+          "deploying": "Desplegando el backend…",
+          "failed": "El backend no se pudo desplegar",
+          "off": "El alojamiento de backends aún no está disponible aquí",
+          "none": ""
+        },
+        "api": {
+          "live": "API pública activa",
+          "publishing": "Publicando la API…",
+          "draft": "API sin publicar"
+        }
+      },
       "cli": {
         "thinking": "Pensando…",
         "thought": "Pensó",
@@ -768,6 +793,7 @@
         "collapse": "Ocultar detalles",
         "toolUses": "{count} herramienta usada | {count} herramientas usadas",
         "task": {
+          "stopped": "detenido",
           "research": "Investigación",
           "review": "Revisión",
           "verifier": "Verificador",
@@ -878,6 +904,25 @@
           }
         },
         "team": {
+          "waiting": "en espera",
+          "thinking": "pensando",
+          "workIn": "{work} de trabajo en {wall}",
+          "lines": "+{count}",
+          "stopped": "detenido",
+          "agents": "{count} agente | {count} agentes",
+          "stage": {
+            "plan": "Plan",
+            "agents": "Agentes",
+            "wire": "Conectar",
+            "verify": "Verificar",
+            "deploy": "Desplegar"
+          },
+          "segment": {
+            "think": "pensando",
+            "write": "escribiendo código",
+            "tool": "usando herramientas",
+            "text": "escribiendo su informe"
+          },
           "title": "Equipo",
           "parallel": "{count} agente en paralelo | {count} agentes en paralelo",
           "progress": "{done}/{total} listos",
@@ -1226,6 +1271,8 @@
       "behind": "Redespliega para actualizar",
       "deployedAt": "Desplegado {when}",
       "notDeployedHint": "Despliega para iniciar sus tareas y abrir sus rutas bajo tu cuenta.",
+      "heldStrip": "{names} espera tu aprobación: gastaría tus créditos o leería tus cuentas",
+      "notDeployedStrip": "Backend sin desplegar",
       "target": {
         "label": "Backend",
         "canonical": "Despliegue del autor",
