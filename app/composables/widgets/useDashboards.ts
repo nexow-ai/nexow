@@ -43,6 +43,7 @@ import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 import { useGroupLibrary } from '~/composables/library/useGroupLibrary'
 import type { GroupLibraryEntry } from '~/widgets/db'
+import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { cloudHydrated, registerWorkspacesAdopter } from '~/sync/replicator'
 import { queueCollabPush, type CollabScreenNode } from '~/sync/collabLayoutSync'
@@ -1883,9 +1884,20 @@ export function useDashboards() {
       }
     }
     if (import.meta.client && removed) {
-      if (opts.archive === false) void deleteWidgetRecord(widgetId)
+      if (opts.archive === false) void deleteUnlessInstalled(widgetId)
       else void recycleAndArchive(removed)
     }
+  }
+
+  /** An installed app points at its record, so even a delete that skips the archive spares it. */
+  async function deleteUnlessInstalled(widgetId: string): Promise<void> {
+    let installed = false
+    try {
+      installed = !!(await getWidgetRecord(widgetId))?.pwa
+    } catch {
+      /* An unreadable record is deleted as it always was. */
+    }
+    if (!installed) await deleteWidgetRecord(widgetId)
   }
 
   /**
@@ -1944,13 +1956,15 @@ export function useDashboards() {
     /** The source's declared API, carried onto the copy as a DRAFT (see
      *  WidgetRecord.api). A copy is the same widget somewhere else, so it arrives
      *  with the spec its author wrote — publishing it is the holder's own act. */
-    api?: WidgetApiSpec
+    api?: WidgetApiSpec,
+    /** The picture its owner chose. A copy still looks like the widget it came from. */
+    icon?: WidgetIconSpec
   ) {
     const d = activeDashboard.value
     if (!d || d.locked) return
     snapshot()
     const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin, api)
+    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin, api, icon)
     // Resuming a draft: the conversation IS the payload, so write it explicitly.
     // View.vue then finds a chat with no code and opens the thread rather than the
     // welcome hero, so the user picks the build up where they left off.
@@ -1996,7 +2010,8 @@ export function useDashboards() {
       entry.lineage,
       entry.ancestry,
       entry.origin,
-      entry.api
+      entry.api,
+      entry.icon
     )
   }
 
@@ -2236,7 +2251,7 @@ export function useDashboards() {
     const src = dashboards.value.flatMap((d) => d.widgets).find((w) => w.id === widgetId)
     if (!src) return
     const rec = await getWidgetRecord(widgetId)
-    await placeCopy(src.title, rec?.versions ?? [], rec?.activeVersionId ?? null, at, widgetId)
+    await placeCopy(src.title, rec?.versions ?? [], rec?.activeVersionId ?? null, at, widgetId, undefined, undefined, undefined, undefined, undefined, undefined, rec?.icon)
   }
 
   // Widget id currently highlighted from the side panel (hover, or a "locate"
