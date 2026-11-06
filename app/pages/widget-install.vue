@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { widgetAppPath } from '~/widgets/pwa/contract'
+import { widgetAppPath, widgetInstallId } from '~/widgets/pwa/contract'
 import { registerWidgetApp } from '~/widgets/pwa/register'
 
 definePageMeta({ layout: false })
@@ -9,10 +9,13 @@ const failed = ref(false)
 async function prepare() {
   failed.value = false
   try {
-    const id = typeof route.query.widget === 'string' ? route.query.widget : ''
+    const id = widgetInstallId(route.hash, route.query.widget)
     const path = widgetAppPath(id)
-    await registerWidgetApp(id)
-    // This single-segment entry escapes even an older dashboard SW's fallback.
+    // A worker that cannot register (some in-app/third-party browsers) must not block
+    // the install page: Home Screen apps on iOS don't need it, and the app page retries.
+    await registerWidgetApp(id).catch(() => {})
+    // This single-segment, query-less entry (the id rides in the #fragment) escapes
+    // even an older dashboard SW's fallback.
     // Its nested worker is active before the first navigation into the app scope.
     window.location.replace(`${path}?install=1`)
   } catch { failed.value = true }

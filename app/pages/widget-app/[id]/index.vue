@@ -19,6 +19,9 @@ const online = ref(true)
 const standalone = ref(false)
 const running = ref(false)
 const ios = ref(false)
+// iOS browsers other than Safari: Chrome (CriOS), Edge (EdgiOS) and Firefox (FxiOS)
+// all add to the Home Screen since iOS 16.4, but through their own Share button.
+const iosBrowser = ref<'safari' | 'chrome' | 'other'>('safari')
 const installed = ref(false)
 const installing = ref(false)
 const installError = ref(false)
@@ -33,7 +36,9 @@ const t = computed(() => String(locale.value).startsWith('fr') ? {
   add: 'Ajouter à l’écran d’accueil', by: 'Une app par Nexow',
   detail: 'Ouvrez ce widget directement depuis votre écran d’accueil.',
   ios: 'Dans Safari, touchez Partager, puis « Sur l’écran d’accueil ». Gardez « Ouvrir comme app web » activé si proposé, puis touchez Ajouter.',
-  other: 'Dans le menu du navigateur, choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ». Si cette option manque, ouvrez ce lien dans Safari sur iPhone ou Chrome sur Android.',
+  iosChrome: 'Dans Chrome, touchez Partager (dans la barre d’adresse), puis « Sur l’écran d’accueil » et Ajouter. Nécessite iOS 16.4 ou plus récent.',
+  iosOther: 'Dans le menu Partager du navigateur, choisissez « Sur l’écran d’accueil ». Si l’option manque, ouvrez ce lien dans Safari ou Chrome.',
+  other: 'Dans le menu ⋮ de Chrome, choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ». Si cette option manque, ouvrez ce lien dans Chrome sur Android, ou dans Safari ou Chrome sur iPhone.',
   login: 'Se connecter', loginDetail: 'Connectez-vous au compte qui possède ce widget. La session de l’app mobile ne se transfère pas au navigateur.',
   unavailable: 'Widget indisponible', unavailableDetail: 'Ce widget a été supprimé, n’a pas de version exécutable ou n’est pas accessible avec ce compte.',
   failure: 'Impossible de charger ce widget', retry: 'Réessayer',
@@ -46,7 +51,9 @@ const t = computed(() => String(locale.value).startsWith('fr') ? {
   add: 'Add to Home Screen', by: 'An app by Nexow',
   detail: 'Open this widget directly from your Home Screen.',
   ios: 'In Safari, tap Share, then “Add to Home Screen”. Keep “Open as Web App” enabled if offered, then tap Add.',
-  other: 'In your browser menu, choose “Install app” or “Add to Home Screen”. If unavailable, open this link in Safari on iPhone or Chrome on Android.',
+  iosChrome: 'In Chrome, tap Share (in the address bar), then “Add to Home Screen” and Add. Requires iOS 16.4 or later.',
+  iosOther: 'In your browser’s Share menu, choose “Add to Home Screen”. If it is missing, open this link in Safari or Chrome.',
+  other: 'In Chrome’s ⋮ menu, choose “Install app” or “Add to Home screen”. If unavailable, open this link in Chrome on Android, or in Safari or Chrome on iPhone.',
   login: 'Sign in', loginDetail: 'Sign in to the account that owns this widget. Your mobile app session does not transfer to the browser.',
   unavailable: 'Widget unavailable', unavailableDetail: 'This widget was deleted, has no runnable version, or is not accessible with this account.',
   failure: 'Unable to load this widget', retry: 'Retry',
@@ -98,6 +105,7 @@ let stopAuth: (() => void) | undefined
 onMounted(async () => {
   online.value = navigator.onLine
   ios.value = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  iosBrowser.value = /CriOS\//.test(navigator.userAgent) ? 'chrome' : /FxiOS\/|EdgiOS\/|OPiOS\//.test(navigator.userAgent) ? 'other' : 'safari'
   display = window.matchMedia('(display-mode: standalone)')
   onDisplay()
   display.addEventListener('change', onDisplay)
@@ -107,7 +115,7 @@ onMounted(async () => {
   window.addEventListener('offline', onConnection)
   // Auth changes invalidate the previous account's runtime immediately.
   stopAuth = watch(token, () => { void load() })
-  void registerWidgetApp(id.value).then(() => { workerReady.value = true }).catch(() => { installError.value = true })
+  void registerWidgetApp(id.value).then(() => { workerReady.value = true }).catch(() => { if (!ios.value) installError.value = true })  // iOS Home Screen apps install without it
   await load()
 })
 onBeforeUnmount(() => {
@@ -165,7 +173,7 @@ useHead(() => ({
       </div>
       <h2 class="text-lg font-medium">{{ t.add }}</h2>
       <p class="text-muted">{{ t.detail }}</p>
-      <p class="rounded-xl border border-default bg-elevated p-4 leading-relaxed">{{ ios ? t.ios : t.other }}</p>
+      <p class="rounded-xl border border-default bg-elevated p-4 leading-relaxed">{{ !ios ? t.other : iosBrowser === 'chrome' ? t.iosChrome : iosBrowser === 'other' ? t.iosOther : t.ios }}</p>
       <UButton v-if="prompt && workerReady" :loading="installing" block icon="i-lucide-download" @click="install">{{ t.install }}</UButton>
       <p v-if="installed" role="status" class="text-sm text-success">{{ t.done }}</p>
       <p v-if="installError" role="alert" class="text-sm text-error">{{ t.installError }}</p>
