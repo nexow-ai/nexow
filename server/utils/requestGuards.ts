@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp' | 'vm' | 'phone' | 'dao'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao'
 
 export interface RateRule {
   limit: number
@@ -85,6 +85,9 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // connection-like budget rather than codegen's. Carved out of the generic
   // widgets prefix so a platform-codegen kill-switch cannot block a deploy.
   widgetApp: { limit: 60, windowMs: 60_000 },
+  // One-time sign-in links for installed widgets. A person installs a handful at a time;
+  // anything faster is someone probing, and the peek and redeem routes answer anonymously.
+  widgetAppTicket: { limit: 20, windowMs: 60_000 },
   // Launching/suspending a PC provisions a real paid machine — a tight per-IP budget.
   vm: { limit: 30, windowMs: 60_000 },
   // Phones: the busiest call is the viewer heartbeat (one per streaming phone every
@@ -144,6 +147,8 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // `call` carries a route input; neither is a code tree (the server reads the
   // widget's files from user_docs itself, never from the body).
   widgetApp: 64 * 1024,
+  // A widget id and a kind, or a ticket. Nothing here is ever larger than that.
+  widgetAppTicket: 2 * 1024,
   // A phone body is a country code + terms version, or a power state — tiny.
   phone: 8 * 1024,
   // A proposal (title + ≤8000-char body + payload) or a couple of signed
@@ -329,6 +334,7 @@ export function guardScope(path: string): GuardScope | null {
   // prefix so the platform-codegen kill-switch (NEXOW_PLATFORM_CODEGEN=off) cannot
   // take deploys and backend calls down with it.
   if (p.startsWith('/api/widgets/apps/')) return 'widgetApp'
+  if (p.startsWith('/api/widget-app/')) return 'widgetAppTicket'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   // Bot codegen spends the operator key, so it shares the codegen scope (and its
   // platform-mode off-switch); the run path is its own lighter scope. Match the

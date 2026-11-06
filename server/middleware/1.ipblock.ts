@@ -46,8 +46,12 @@ import { serviceRoleClient } from '../utils/supabaseService'
  * profile/post readers are the signed-out web surface — an account's deny list is
  * about ITS sessions, not about who may read a page it published. `/api/auth/` is
  * pre-session by definition (an email-existence lookup has no account to check).
+ *
+ * A one-time sign-in link is judged against the rules of the account it signs in to, inside
+ * the route (assertWidgetAppTicketOwnerAllowed). A cookie it happens to carry belongs to
+ * whoever was signed in on that host before, whose rules aren't the question.
  */
-const EXEMPT = ['/api/billing/webhook', '/api/phones/twilio/', '/api/public-profile', '/api/public-post', '/api/auth/', '/api/health']
+const EXEMPT = ['/api/billing/webhook', '/api/phones/twilio/', '/api/public-profile', '/api/public-post', '/api/auth/', '/api/health', '/api/widget-app/tickets/peek', '/api/widget-app/tickets/redeem']
 
 /** Cheap "could there be a session?" test — avoids resolving claims for anonymous
  *  traffic. Supabase auth cookies are `sb-<ref>-auth-token`; the prefix is

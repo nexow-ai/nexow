@@ -71,6 +71,7 @@ const RPM_ENV: Record<GuardScope, string> = {
   scrape: 'NEXOW_SCRAPE_RPM',
   rum: 'NEXOW_RUM_RPM',
   widgetApp: 'NEXOW_WIDGET_APP_RPM',
+  widgetAppTicket: 'NEXOW_WIDGET_APP_TICKET_RPM',
   phone: 'NEXOW_PHONE_RPM'
 }
 
