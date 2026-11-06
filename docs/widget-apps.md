@@ -165,7 +165,7 @@ route (the route deploys from the cloud copy of the widget; an undrained first b
 | `app/codegen/{backendPrompt,backendLint}.ts` | what the builder is told, and what the verifier checks |
 
 Operator steps before the first deploy: enable Workers for Platforms; create the dispatch
-namespaces (`wrangler dispatch-namespace create nexow-widgets`, `-stg`, `-dev`); the outbound
+namespaces (one, shared by every environment: `wrangler dispatch-namespace create nexow-widgets`); the outbound
 Worker deploys first (the workflow does it); set `NUXT_CF_ACCOUNT_ID`, `NUXT_CF_API_TOKEN`
 (namespace-scoped) and `NUXT_WIDGET_APPS_SIGNING_KEY` per Worker; apply migration 0166.
 Related: [widget APIs](./widget-apis.md) (the declarative predecessor, still served),

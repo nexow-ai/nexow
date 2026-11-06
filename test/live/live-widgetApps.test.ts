@@ -22,7 +22,7 @@ const API_TOKEN = process.env.NUXT_CF_API_TOKEN ?? ''
 const ENABLED = process.env.NEXOW_LIVE === '1' && !!API_TOKEN && !!ACCOUNT_ID
 
 const names = resolveWfpNames({
-  namespace: process.env.NUXT_WIDGET_APPS_NAMESPACE || 'nexow-widgets-stg',
+  namespace: process.env.NUXT_WIDGET_APPS_NAMESPACE || 'nexow-widgets',
   serviceName: process.env.NUXT_WIDGET_APPS_SERVICE_NAME || ''
 })
 const CONFIG: WfpConfig = { accountId: ACCOUNT_ID, apiToken: API_TOKEN, ...names }
@@ -47,7 +47,7 @@ async function cfGet(url: string): Promise<{ status: number; body: any }> {
   return { status: res.status, body }
 }
 
-describe.runIf(ENABLED)('live: widget apps on Workers for Platforms (stg namespace)', () => {
+describe.runIf(ENABLED)('live: widget apps on Workers for Platforms (the shared namespace)', () => {
   const engine = wfpEngine(null, CONFIG)
 
   afterAll(async () => {
