@@ -220,6 +220,14 @@ export function useWidgetBridge(opts: {
   /** Access token for mobile-only state/store endpoints. It is intentionally not a
    *  refresh token; the WebView can reload to get a fresh access token from Flutter. */
   mobileAuthToken?: () => string | null
+  /** True only when lineageId is the viewer's OWN widget, read from their own docs. Elsewhere
+   *  (a community preview) the injected lineage is just a claim on a stranger's post, which
+   *  nothing verifies, so it must not reach writes made with the viewer's credentials. */
+  lineageOwned?: () => boolean
+  /** Held open while a widget runs from its on-device copy, because that copy's state may
+   *  be older than the server's. Writes wait here: they go out if it resolves, and are
+   *  dropped if it rejects (the host found newer data and is remounting). */
+  mobileWriteGate?: () => Promise<void> | null
   /** 'repl' = a Terminal frame (the Logs tab): the same ctx, built by a sandbox
    *  that never imports the widget module. Every data/store/room/wallet request it
    *  makes is answered exactly as a widget's would be — reusing this bridge is the
@@ -297,6 +305,7 @@ export function useWidgetBridge(opts: {
   }
 
   async function mobileStoreRequest(method: 'list' | 'get' | 'put' | 'delete', key?: string, value?: unknown): Promise<unknown> {
+    if (method === 'put' || method === 'delete') await opts.mobileWriteGate?.()
     const token = mobileToken()
     if (!token) throw new Error('Mobile widget session expired')
     const res = await $fetch<{ result: unknown }>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/store`, {
@@ -308,6 +317,7 @@ export function useWidgetBridge(opts: {
   }
 
   async function persistMobileState(state: Record<string, unknown>): Promise<void> {
+    await opts.mobileWriteGate?.()
     const token = mobileToken()
     if (!token) throw new Error('Mobile widget session expired')
     await $fetch<unknown>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
@@ -384,6 +394,14 @@ export function useWidgetBridge(opts: {
     } catch {
       return null
     }
+  }
+
+  /** The lineage to act on with the viewer's own credentials. See lineageOwned for why this is
+   *  stricter than resolveRoomLineage, whose writes each ask for consent first. */
+  async function resolveOwnLineage(): Promise<string | null> {
+    const injected = opts.lineageOwned?.() ? opts.lineageId?.() : null
+    if (injected) return injected
+    return (await getWidgetRecord(opts.widgetId()))?.lineage?.id ?? null
   }
 
   /** The board ctx.scores reads and writes: the host's key, else the lineage,
@@ -1699,8 +1717,7 @@ export function useWidgetBridge(opts: {
       const method = typeof m.method === 'string' ? m.method : ''
       Promise.resolve()
         .then(async (): Promise<unknown> => {
-          const record = await getWidgetRecord(opts.widgetId())
-          const lineageId = record?.lineage?.id
+          const lineageId = await resolveOwnLineage()
           if (!lineageId) return method === 'list' ? [] : false
 
           if (method === 'record') {
@@ -1803,8 +1820,7 @@ export function useWidgetBridge(opts: {
       Promise.resolve()
         .then(async (): Promise<unknown> => {
           if (method === 'info') {
-            const record = await getWidgetRecord(opts.widgetId())
-            const lineageId = record?.lineage?.id
+            const lineageId = await resolveOwnLineage()
             if (!lineageId) return { enabled: false, endpoints: [] }
             const { data } = await (supabase.rpc as unknown as (
               fn: string, args: Record<string, unknown>
@@ -1828,8 +1844,7 @@ export function useWidgetBridge(opts: {
             if (parts.length !== 2) {
               throw new Error("ctx.api.self: path must be '<controller>/<endpoint>'")
             }
-            const record = await getWidgetRecord(opts.widgetId())
-            const lineageId = record?.lineage?.id
+            const lineageId = await resolveOwnLineage()
             if (!lineageId) throw new Error('ctx.api.self: this widget has no published API')
             const { data } = await (supabase.rpc as unknown as (
               fn: string, args: Record<string, unknown>

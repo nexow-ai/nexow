@@ -1,3 +1,4 @@
+import { isWidgetAppRoute } from '~/widgets/pwa/contract'
 // Boot the ambient half of the native layer — the parts that run for the whole
 // session rather than being called from a component.
 //
@@ -24,15 +25,19 @@ export default defineNuxtPlugin(() => {
   const { shakeEnabled, shakeSupported, startShakeWatch, stopShakeWatch } = useShakeGesture()
   const { show: showReportBug } = useReportBugModal()
 
+  // An installed widget is its own app: Nexow's unread count doesn't belong on its icon, and
+  // the bug-report modal a shake opens isn't mounted on its route.
+  const isWidgetApp = isWidgetAppRoute(window.location.pathname)
+
   startWakeLockManager()
-  startAppBadgeSync()
+  if (!isWidgetApp) startAppBadgeSync()
   startNetworkWatch()
 
   // Shake is opt-in AND revocable mid-session, so it follows the preference
   // rather than being started once. The iOS permission was already granted when
   // the user flipped the switch (that tap was the required gesture).
   watch(shakeEnabled, (on) => {
-    if (on && shakeSupported.value) startShakeWatch(showReportBug)
+    if (on && shakeSupported.value && !isWidgetApp) startShakeWatch(showReportBug)
     else stopShakeWatch()
   }, { immediate: true })
 
