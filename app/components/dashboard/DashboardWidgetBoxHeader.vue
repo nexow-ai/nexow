@@ -49,6 +49,7 @@ const emit = defineEmits<{
   rerender: []
   share: []
   sendPrivately: []
+  installApp: []
   remove: []
   toggleLock: []
   jumpOffScreen: [entry: OffScreenLinkEntry]
@@ -238,6 +239,11 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
           icon: 'i-lucide-lock',
           label: t('widget.sendPrivately.menu'),
           onSelect: () => emit('sendPrivately')
+        }, {
+          id: 'installApp',
+          icon: 'i-lucide-monitor-smartphone',
+          label: t('widget.install.menu'),
+          onSelect: () => emit('installApp')
         }]
       : []),
     ...(shows('rerender')
