@@ -4,7 +4,12 @@ export function widgetAppPath(id: string): string {
   return `/widget-app/${encodeURIComponent(id)}/`
 }
 
-export function widgetAppManifest(id: string, title: string, icon?: string | null) {
+/** Where the Home Screen icon is served: chosen icon, else last still, else Nexow's. */
+export function widgetAppIconPath(id: string): string {
+  return `${widgetAppPath(id)}icon`
+}
+
+export function widgetAppManifest(id: string, title: string, icon?: string | null, thumbnailType?: string | null) {
   const path = widgetAppPath(id)
   return {
     id: path,
@@ -17,7 +22,9 @@ export function widgetAppManifest(id: string, title: string, icon?: string | nul
     theme_color: '#18181b',
     icons: icon
       ? [{ src: icon, sizes: 'any', purpose: 'any' }]
-      : [
+      : thumbnailType
+        ? [{ src: widgetAppIconPath(id), sizes: 'any', type: thumbnailType, purpose: 'any' }]
+        : [
           { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
         ]
