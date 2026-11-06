@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { WidgetEmbedPayload } from '~~/server/utils/widgetEmbed'
-import { widgetAppPath } from '~/widgets/pwa/contract'
+import { widgetAppIconPath, widgetAppPath } from '~/widgets/pwa/contract'
 import { registerWidgetApp } from '~/widgets/pwa/register'
 
 definePageMeta({ layout: false })
@@ -32,6 +32,9 @@ interface InstallPrompt extends Event {
 }
 const prompt = shallowRef<InstallPrompt | null>(null)
 const token = computed(() => session.value?.access_token ?? null)
+// The chosen icon, else the widget's last still (served by icon.get.ts), so the
+// Home Screen shows what the app's grid shows instead of the Nexow logo.
+const homeIcon = computed(() => widget.value?.icon?.url ?? widgetAppIconPath(id.value))
 const t = computed(() => String(locale.value).startsWith('fr') ? {
   add: 'Ajouter à l’écran d’accueil', by: 'Une app par Nexow',
   detail: 'Ouvrez ce widget directement depuis votre écran d’accueil.',
@@ -138,7 +141,7 @@ useHead(() => ({
   ],
   link: widget.value ? [
     { rel: 'manifest', href: `${path.value}manifest.webmanifest`, crossorigin: 'use-credentials' as const },
-    { key: 'nexow-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: widget.value.icon?.url ?? '/apple-touch-icon.png' },
+    { key: 'nexow-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: homeIcon.value },
   ] : [],
 }))
 </script>
@@ -166,7 +169,7 @@ useHead(() => ({
       </div>
     </template>
     <section v-else class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 p-6">
-      <img :src="widget.icon?.url ?? '/pwa-192x192.png'" alt="" class="size-20 rounded-2xl object-cover">
+      <img :src="homeIcon" alt="" class="size-20 rounded-2xl object-cover">
       <div>
         <p class="text-sm text-muted">{{ t.by }}</p>
         <h1 class="mt-1 text-2xl font-semibold break-words">{{ widget.title }}</h1>
