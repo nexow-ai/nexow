@@ -25,7 +25,8 @@ const state = vi.hoisted(() => ({
   queue: vi.fn(),
   addWidget: vi.fn(),
   rename: vi.fn(),
-  remove: vi.fn()
+  remove: vi.fn(),
+  persist: vi.fn()
 }))
 
 /** A tiny PostgREST look-alike: eq filters, order/limit, maybeSingle/single, insert,
@@ -112,6 +113,11 @@ vi.mock('~~/server/utils/sharedRateLimit', async original => ({
   ...await original<typeof import('~~/server/utils/sharedRateLimit')>(),
   hitSharedRateLimit: async () => state.rate
 }))
+vi.mock('~~/server/utils/widgetBuildJobs', () => ({ persistBuildResult: state.persist }))
+vi.mock('~~/server/utils/mcp/examples', async original => ({
+  ...await original<typeof import('~~/server/utils/mcp/examples')>(),
+  loadWidgetExample: async (slug: string) => (slug === 'water' ? '// nexow:mobile-ready\nexport async function render(ctx) {}' : null)
+}))
 vi.mock('~~/server/utils/copilotWidgetBuild', () => ({
   addWidgetToScreen: state.addWidget,
   queueServerWidgetTurn: state.queue,
@@ -147,6 +153,7 @@ beforeEach(() => {
   state.addWidget.mockReset().mockResolvedValue({ widget: { id: 'new-widget', title: 'BTC price' } })
   state.rename.mockReset().mockResolvedValue(undefined)
   state.remove.mockReset().mockResolvedValue(undefined)
+  state.persist.mockReset().mockResolvedValue({ versionId: 'v-new' })
   state.claimsByToken = {
     'tok-a': claims(),
     'tok-session': claims({ client_id: undefined }),
@@ -264,12 +271,15 @@ describe('the JSON-RPC surface', () => {
     const tools = (res.result as { tools: { name: string, inputSchema: { type: string }, annotations: Record<string, boolean> }[] }).tools
     expect(tools.map(t => t.name)).toEqual([
       'whoami', 'list_workspaces', 'list_dashboards', 'list_widgets', 'get_widget', 'get_widget_state', 'list_my_posts',
-      'get_credit_balance', 'create_widget_from_prompt', 'get_build_job', 'rename_widget', 'update_widget_state', 'publish_post'
+      'get_credit_balance', 'create_widget_from_prompt', 'get_widget_authoring_guide', 'get_widget_example', 'create_widget_from_code', 'update_widget_code',
+      'get_build_job', 'rename_widget', 'update_widget_state', 'publish_post'
     ])
     for (const t of tools) expect(t.inputSchema.type).toBe('object')
     const byName = Object.fromEntries(tools.map(t => [t.name, t.annotations]))
     for (const name of ['whoami', 'list_widgets', 'get_widget', 'get_credit_balance', 'get_build_job']) expect(byName[name]!.readOnlyHint).toBe(true)
-    for (const name of ['create_widget_from_prompt', 'rename_widget', 'update_widget_state', 'publish_post']) expect(byName[name]!.readOnlyHint).toBe(false)
+    for (const name of ['create_widget_from_prompt', 'create_widget_from_code', 'update_widget_code', 'rename_widget', 'update_widget_state', 'publish_post']) expect(byName[name]!.readOnlyHint).toBe(false)
+    expect(byName.get_widget_authoring_guide!.readOnlyHint).toBe(true)
+    expect(byName.get_widget_example!.readOnlyHint).toBe(true)
     expect(byName.update_widget_state!.destructiveHint).toBe(true)
     expect(tools.some(t => /delete|remove/.test(t.name))).toBe(false)
   })
@@ -347,6 +357,67 @@ describe('tools, scoped to the caller', () => {
     expect(r.isError).toBe(true)
     expect(r.text).not.toContain('jobs table down')
     expect(state.remove).toHaveBeenCalledWith(expect.anything(), USER, 'd-1', 'new-widget')
+  })
+
+  it('serves the authoring guide page by page', async () => {
+    const first = await call('get_widget_authoring_guide', {})
+    expect(first.text).toMatch(/^Page 1 of (\d+)/)
+    const pages = Number(/^Page 1 of (\d+)/.exec(first.text)![1])
+    expect(pages).toBeGreaterThan(1)
+    expect(first.text).toContain('index.js')
+    const last = await call('get_widget_authoring_guide', { page: pages })
+    expect(last.text).toContain('(last page)')
+    expect((await call('get_widget_authoring_guide', { page: pages + 1 })).isError).toBe(true)
+  })
+
+  it('puts the phone-first bar in the guide and serves reference widgets', async () => {
+    expect((await call('get_widget_authoring_guide', {})).text).toContain('PHONE-FIRST QUALITY BAR')
+    const list = await call('get_widget_example', {})
+    const examples = (list.data!.examples as { slug: string, approxTokens: number }[])
+    expect(examples.map(e => e.slug)).toContain('water')
+    expect(examples.every(e => e.approxTokens > 1000)).toBe(true)
+    expect((await call('get_widget_example', { slug: 'water' })).text).toContain('nexow:mobile-ready')
+    expect((await call('get_widget_example', { slug: 'nope' })).isError).toBe(true)
+  })
+
+  it('creates a widget from code without spending credits or queueing a build', async () => {
+    state.tables.credit_accounts![0]!.balance = 0
+    const r = await call('create_widget_from_code', { title: 'Clock', code: 'export async function render(ctx) {}' })
+    expect(r.isError).toBeFalsy()
+    expect(r.data).toMatchObject({ widgetId: 'new-widget', dashboardId: 'd-1', versionId: 'v-new', files: ['index.js'] })
+    // A bare render() misses the phone-first bar: the result says what to fix.
+    expect((r.data!.qualityIssues as string[]).join(' ')).toContain('nexow:mobile-ready')
+    expect(r.data!.next).toMatch(/update_widget_code/)
+    expect(state.addWidget).toHaveBeenCalledWith(expect.anything(), USER, 'd-1', { title: 'Clock' })
+    const [db, input] = state.persist.mock.calls[0]!
+    expect(db).toBeTruthy()
+    expect(input).toMatchObject({ userId: USER, widgetId: 'new-widget', code: 'export async function render(ctx) {}', usage: null })
+    expect(state.queue).not.toHaveBeenCalled()
+  })
+
+  it('accepts a multi-file tree and refuses unsafe or entry-less ones', async () => {
+    const ok = await call('create_widget_from_code', { title: 'Multi', files: [{ path: 'lib/util.js', code: 'export const a = 1' }, { path: 'index.js', code: 'import "./lib/util.js"' }] })
+    expect(ok.data).toMatchObject({ files: ['index.js', 'lib/util.js'] })
+    expect((await call('create_widget_from_code', { title: 'x', files: [{ path: '../evil.js', code: 'x' }, { path: 'index.js', code: 'x' }] })).isError).toBe(true)
+    expect((await call('create_widget_from_code', { title: 'x', files: [{ path: 'lib/a.js', code: 'x' }] })).isError).toBe(true)
+    expect((await call('create_widget_from_code', { title: 'x' })).isError).toBe(true)
+    expect((await call('create_widget_from_code', { title: 'x', code: 'y'.repeat(300_001) })).isError).toBe(true)
+    expect(state.persist).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes the box back off the dashboard when saving the code fails', async () => {
+    state.persist.mockRejectedValueOnce(new Error('write failed'))
+    expect((await call('create_widget_from_code', { title: 'Clock', code: 'x' })).isError).toBe(true)
+    expect(state.remove).toHaveBeenCalledWith(expect.anything(), USER, 'd-1', 'new-widget')
+  })
+
+  it('saves new code as a version, only for the caller\'s widgets', async () => {
+    expect((await call('update_widget_code', { widget_id: 'w-b', code: 'x' })).isError).toBe(true)
+    const r = await call('update_widget_code', { widget_id: 'w-1', code: 'export async function render() {}', note: 'Dark mode' })
+    expect(r.data).toMatchObject({ widgetId: 'w-1', versionId: 'v-new', files: ['index.js'] })
+    expect(Array.isArray(r.data!.qualityIssues)).toBe(true)
+    expect(state.persist).toHaveBeenCalledTimes(1)
+    expect(state.persist.mock.calls[0]![1]).toMatchObject({ widgetId: 'w-1', userText: 'Dark mode' })
   })
 
   it('publishes a post as the caller with the chosen audience', async () => {

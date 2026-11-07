@@ -12,14 +12,16 @@ import { hitSharedRateLimit, RATE_BUCKET } from '../utils/sharedRateLimit'
 import { hasClearedSecondFactor, secondFactorHidesRows } from '../utils/sessionAal'
 import type { RateLimitState } from '../utils/rateLimit'
 
-const MAX_BODY_BYTES = 256 * 1024
+// Room for a full widget tree (300 000 source characters) once JSON-escaped.
+const MAX_BODY_BYTES = 1024 * 1024
 const CALLS_PER_MINUTE = 60
 const fallbackRate = new Map<string, RateLimitState>()
 
 const INSTRUCTIONS = [
   'Nexow is the user\'s workspace of live widgets arranged on dashboards (screens) inside workspaces.',
   'Start with list_widgets or list_workspaces to find ids, then read details with get_widget / get_widget_state.',
-  'create_widget_from_prompt spends the user\'s AI credits and builds in the background: poll get_build_job.',
+  'To build a widget yourself at no Nexow credit cost, read get_widget_authoring_guide (all pages), then call create_widget_from_code or update_widget_code.',
+  'create_widget_from_prompt instead has Nexow build it with the user\'s Nexow AI credits, in the background: poll get_build_job.',
   'Never publish a community post without the user confirming the exact text first.'
 ].join(' ')
 
