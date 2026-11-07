@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.63.0](https://github.com/nexow-ai/nexow/compare/v0.62.0...v0.63.0) (2026-11-07)
+
+
+### Features
+
+* **mcp:** let Claude write phone-first widgets itself and hand them to Nexow ([9095639](https://github.com/nexow-ai/nexow/commit/90956399589bc2b59a2910fb2ab32f6df19b029e))
+
 ## [0.58.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.4...v0.58.1-dev.5) (2026-11-07)
 
 
