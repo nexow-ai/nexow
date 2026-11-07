@@ -30,7 +30,7 @@ const route = useRoute()
 const isEmbedRoute = computed(() => route.path.startsWith('/embed/'))
 // The OAuth consent step of a connected app (Claude) is a bare page too: no dock,
 // no panels, only the auth modal it needs to sign in or clear 2FA.
-const isWidgetApp = computed(() => isWidgetAppRoute(route.path) || route.path === '/oauth/consent')
+const isWidgetApp = computed(() => isWidgetAppRoute(route.path) || route.path === '/docs/oauth/consent')
 const toaster = { position: 'bottom-left' as const }
 </script>
 
