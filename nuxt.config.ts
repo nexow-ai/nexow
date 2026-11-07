@@ -219,6 +219,7 @@ export default defineNuxtConfig({
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.
     '/share': { ssr: false },
+    '/oauth/consent': { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'x-frame-options': 'DENY' } },
     '/widget-install': { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } },
     '/widget-app/**': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
     '/api/widget-app/**': { headers: { 'cache-control': 'private, no-store' } },
@@ -764,9 +765,12 @@ export default defineNuxtConfig({
       // a Bearer header the server reads to render the widget and hand the frame
       // its token. The cached shell has neither, so a WebView that once installed
       // the worker would boot a tokenless frame.
+      // /oauth/consent (the Claude connector's consent step), /mcp and /.well-known/*
+      // are server-owned too; the consent page arrives with ?authorization_id=…, which
+      // would otherwise slip past the single-segment rule below into the cached shell.
       // /widget-install always goes to the network, query or not: a cached shell from
       // an older deploy has no such route and renders it as the profile "@widget-install".
-      navigateFallbackDenylist: [/^\/widget-app\//, /^\/widget-install(?:$|[/?])/, /^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      navigateFallbackDenylist: [/^\/widget-app\//, /^\/widget-install(?:$|[/?])/, /^\/oauth\/consent(?:$|[/?])/, /^\/mcp(?:$|[/?])/, /^\/\.well-known\//, /^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a

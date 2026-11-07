@@ -74,7 +74,14 @@ export const RATE_BUCKET = {
    * gate — the bill is the deployer's — so this ceiling is what stops a public
    * route turning their OpenAI/Gemini/… account into a stranger's free model.
    */
-  widgetAppAiProvider: 'widget-app-ai-provider'
+  widgetAppAiProvider: 'widget-app-ai-provider',
+  /**
+   * MCP requests from a connected app (Claude), per user and app. Shared because
+   * every connected app reaches us from its vendor's egress range — a per-IP or
+   * per-isolate count would either lump all users together or multiply by the
+   * number of instances.
+   */
+  mcpCall: 'mcp-call'
 } as const
 
 export type RateBucket = (typeof RATE_BUCKET)[keyof typeof RATE_BUCKET]

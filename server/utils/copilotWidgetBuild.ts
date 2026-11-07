@@ -234,6 +234,74 @@ export interface ServerWidgetTurnInput {
  * a browser build writes.
  */
 export async function runServerWidgetTurn(db: Db, userId: string, input: ServerWidgetTurnInput): Promise<ServerBuildOutcome> {
+  const { payload, turnId } = await serverTurnPayload(db, userId, input)
+
+  // The job row FIRST, 'running' on our own lease: every open device shows the box
+  // "building…" through useWidgetBuildJobs, and if this worker dies the widgets:build
+  // sweep finishes the turn — nothing about the build depends on this run surviving.
+  const { data: job, error } = await db
+    .from('widget_build_jobs')
+    .insert({
+      user_id: userId,
+      widget_id: input.widgetId,
+      status: 'running',
+      payload: payload as unknown as Json,
+      turn_id: turnId,
+      lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
+    })
+    .select('*')
+    .single()
+  if (error || !job) throw new Error(`could not record the widget build: ${error?.message ?? 'no row'}`)
+  input.onJob?.(job.id)
+
+  const outcome = await executeBuildJob(db, job)
+  // A big build hands over to further slices (the widgets:build sweep, or the user's tab)
+  // and finishes on its own — the same answer adoptInFlightBuild gives past its wait.
+  if (outcome.status === 'continued') {
+    throw new Error('The widget is still building in the background (a large build, continuing in parts) — it will appear when done.')
+  }
+  if (outcome.status === 'stopped') throw new Error(`Widget build stopped: ${outcome.reason}`)
+  return await readBuildOutcome(db, userId, input.widgetId, turnId)
+}
+
+/**
+ * Record ONE widget-chat turn as a QUEUED build job and return at once.
+ *
+ * For a caller that cannot hold a request open for minutes (the MCP endpoint answers
+ * within one Worker request). The row is the same one runServerWidgetTurn writes,
+ * only 'queued' instead of running here: the widgets:build sweep — or any open tab of
+ * the account, through useWidgetBuildJobs — claims it and runs it through
+ * executeBuildJob, credit gate included. `db` reads the account's docs (the caller's
+ * own client is fine); `jobDb` writes the job row, which only the service role may.
+ */
+export async function queueServerWidgetTurn(
+  db: Db,
+  jobDb: Db,
+  userId: string,
+  input: Omit<ServerWidgetTurnInput, 'onJob'>
+): Promise<{ jobId: string, turnId: string }> {
+  const { payload, turnId } = await serverTurnPayload(db, userId, input)
+  const { data, error } = await jobDb
+    .from('widget_build_jobs')
+    .insert({
+      user_id: userId,
+      widget_id: input.widgetId,
+      status: 'queued',
+      payload: payload as unknown as Json,
+      turn_id: turnId
+    })
+    .select('id')
+    .single()
+  if (error || !data) throw new Error(`could not queue the widget build: ${error?.message ?? 'no row'}`)
+  return { jobId: data.id, turnId }
+}
+
+/** The build payload of one widget-chat turn, assembled as useWidgetChat.send does. */
+async function serverTurnPayload(
+  db: Db,
+  userId: string,
+  input: Omit<ServerWidgetTurnInput, 'onJob'>
+): Promise<{ payload: WidgetBuildPayload, turnId: string }> {
   const text = input.prompt.trim()
   if (!text) throw new Error('A widget prompt is required')
   const record = await readWidgetDoc(db, userId, input.widgetId)
@@ -270,33 +338,7 @@ export async function runServerWidgetTurn(db: Db, userId: string, input: ServerW
     userText: text,
     turnId
   }
-
-  // The job row FIRST, 'running' on our own lease: every open device shows the box
-  // "building…" through useWidgetBuildJobs, and if this worker dies the widgets:build
-  // sweep finishes the turn — nothing about the build depends on this run surviving.
-  const { data: job, error } = await db
-    .from('widget_build_jobs')
-    .insert({
-      user_id: userId,
-      widget_id: input.widgetId,
-      status: 'running',
-      payload: payload as unknown as Json,
-      turn_id: turnId,
-      lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
-    })
-    .select('*')
-    .single()
-  if (error || !job) throw new Error(`could not record the widget build: ${error?.message ?? 'no row'}`)
-  input.onJob?.(job.id)
-
-  const outcome = await executeBuildJob(db, job)
-  // A big build hands over to further slices (the widgets:build sweep, or the user's tab)
-  // and finishes on its own — the same answer adoptInFlightBuild gives past its wait.
-  if (outcome.status === 'continued') {
-    throw new Error('The widget is still building in the background (a large build, continuing in parts) — it will appear when done.')
-  }
-  if (outcome.status === 'stopped') throw new Error(`Widget build stopped: ${outcome.reason}`)
-  return await readBuildOutcome(db, userId, input.widgetId, turnId)
+  return { payload, turnId }
 }
 
 /** What a finished (or asked-back) turn left in the widget's thread. */

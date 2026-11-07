@@ -30,6 +30,7 @@ vi.mock('#supabase/server', () => ({
 }))
 
 vi.mock('~~/server/utils/widgetEmbed', () => ({
+  assertNotConnectedAppToken: () => {},
   bearerTokenFromAuthorization: (value: string | null | undefined) =>
     /^Bearer\s+(.+)$/i.exec(value?.trim() ?? '')?.[1]?.trim() || null,
   userIdFromBearerToken: async (token: string) => {
