@@ -373,6 +373,13 @@ export default defineNuxtConfig({
       {
         baseName: 'connection-docs',
         dir: fileURLToPath(new URL('./app/assets/connections/docs', import.meta.url))
+      },
+      {
+        // The reference widgets the MCP connector's get_widget_example serves — only the
+        // slugs listed in server/utils/mcp/examples.ts, not the whole template library.
+        baseName: 'widget-examples',
+        dir: fileURLToPath(new URL('./starter/templates', import.meta.url)),
+        pattern: '{todo,water,minesweeper,stack-3d,fx-rates,trending-coins}/v*.js'
       }
     ]
   },

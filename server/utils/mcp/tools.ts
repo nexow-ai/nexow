@@ -15,6 +15,11 @@ import { parseWidgetIcon } from '~/widgets/widgetIcon'
 import { readWidgetEmbed, writeWidgetState } from '../widgetEmbed'
 import { listAllWidgets, readLayout, readWidgetState, resolveActiveScreen } from '../copilotUserData'
 import { addWidgetToScreen, queueServerWidgetTurn, removeWidgetFromScreen, renameWidgetOnScreen } from '../copilotWidgetBuild'
+import { persistBuildResult } from '../widgetBuildJobs'
+import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
+import { ENTRY_PATH, MAX_FILES, MAX_TREE_CHARS, isValidPath, normalizeFiles, type WidgetFile } from '~/widgets/files'
+import { PHONE_FIRST_BAR, widgetQualityIssues } from './quality'
+import { WIDGET_EXAMPLES, loadWidgetExample } from './examples'
 import { ToolError, type McpTool } from './protocol'
 
 type Db = SupabaseClient<Database>
@@ -51,6 +56,21 @@ function obj(properties: Record<string, unknown>, required: string[] = []) {
   return { type: 'object', properties, required, additionalProperties: false }
 }
 
+/** The dashboard a new widget goes on: the one named (if it is the caller's), else
+ *  the one the user last opened. */
+async function targetDashboard(ctx: McpToolContext, dashboardId: string | undefined): Promise<string> {
+  if (dashboardId) {
+    const row = await readLayout(ctx.db, ctx.userId)
+    if (!row?.layout.workspaces.some(ws => ws.dashboards.some(d => d.id === dashboardId))) {
+      throw new ToolError(`No dashboard with id ${dashboardId}. Call list_dashboards to see them.`)
+    }
+    return dashboardId
+  }
+  const screenId = (await resolveActiveScreen(ctx.db, ctx.userId, {}))?.screenId
+  if (!screenId) throw new ToolError('The user has no dashboard yet. Ask them to open Nexow once to create one.')
+  return screenId
+}
+
 const ID = (what: string) => ({ type: 'string', description: `The ${what} id, as returned by another Nexow tool.`, maxLength: 128 })
 
 /** The widget heads' status fields, without the (large) version bodies. */
@@ -67,6 +87,57 @@ async function widgetHeads(db: Db, userId: string): Promise<Map<string, { active
     out.set(r.doc_id, { active: typeof r.active === 'string' ? r.active : null, icon: parseWidgetIcon(r.icon)?.url ?? null })
   }
   return out
+}
+
+/** The authoring guide, served in pages: the full widget contract the Nexow builder
+ *  itself follows (~100 KB) does not fit in one tool result. */
+const GUIDE_PAGE_CHARS = 40_000
+const GUIDE_PREFACE = `You are writing a Nexow widget yourself, to hand it over with create_widget_from_code or update_widget_code. Everything below is the contract Nexow's own builder follows — the runtime, the ctx API, data access, styling and the rules a widget must respect. Read every page before writing code. Ignore the parts about tools, tool turns and output format: you return the files as the tool's arguments instead (the entry file must be "${ENTRY_PATH}"). Building here costs the user no Nexow credits.
+
+`
+const GUIDE = `${GUIDE_PREFACE}${PHONE_FIRST_BAR}\n\nTo see the bar met, read ONE reference widget with get_widget_example (pick the closest kind; each is ~15k tokens, so one is enough).\n\n${WIDGET_CONTRACT_PROMPT}`
+const GUIDE_PAGES = Math.ceil(GUIDE.length / GUIDE_PAGE_CHARS)
+
+/** A widget's source from the tool arguments: one `code` string (the entry file), or a
+ *  `files` tree whose entry is index.js. Validated with the app's own path rules. */
+function widgetSource(args: Record<string, unknown>): { code: string, files: WidgetFile[] } {
+  let files: WidgetFile[]
+  if (Array.isArray(args.files) && args.files.length) {
+    if (args.files.length > MAX_FILES) throw new ToolError(`A widget has at most ${MAX_FILES} files`)
+    files = args.files.map((f, i) => {
+      const file = f as { path?: unknown, code?: unknown }
+      if (typeof file?.path !== 'string' || typeof file?.code !== 'string') throw new ToolError(`files[${i}] needs a "path" and a "code" string`)
+      if (!isValidPath(file.path)) throw new ToolError(`files[${i}].path "${file.path}" is not a valid widget file path (relative, letters/digits/._-/, a .js/.css/.json/… extension, no "..")`)
+      return { path: file.path, code: file.code }
+    })
+  } else if (typeof args.code === 'string' && args.code.trim()) {
+    files = [{ path: ENTRY_PATH, code: args.code }]
+  } else {
+    throw new ToolError(`Send the widget source as "code" (the ${ENTRY_PATH} entry) or as "files"`)
+  }
+  const tree = normalizeFiles(files)
+  const entry = tree.find(f => f.path === ENTRY_PATH)
+  if (!entry || !entry.code.trim()) throw new ToolError(`The widget needs a non-empty ${ENTRY_PATH} entry file`)
+  if (tree.reduce((n, f) => n + f.code.length, 0) > MAX_TREE_CHARS) throw new ToolError(`The widget source is too large (max ${MAX_TREE_CHARS} characters)`)
+  return { code: entry.code, files: tree }
+}
+
+/** The phone-first check, phrased for the model: fix and save again, or tell the user. */
+function qualityReport(files: readonly WidgetFile[]) {
+  const issues = widgetQualityIssues(files)
+  return issues.length
+    ? { qualityIssues: issues, next: 'The widget is saved, but it misses parts of the phone-first quality bar. Fix these and save again with update_widget_code (it keeps the history) before handing it to the user.' }
+    : { qualityIssues: [] as string[] }
+}
+
+const SOURCE_SCHEMA = {
+  code: { type: 'string', description: `The complete ${ENTRY_PATH} entry module, for a single-file widget.` },
+  files: {
+    type: 'array',
+    description: `For a multi-file widget: every file of the tree, ${ENTRY_PATH} included. Use either code or files.`,
+    maxItems: MAX_FILES,
+    items: { type: 'object', properties: { path: { type: 'string' }, code: { type: 'string' } }, required: ['path', 'code'], additionalProperties: false }
+  }
 }
 
 async function findWidget(ctx: McpToolContext, widgetId: string) {
@@ -241,16 +312,7 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
         throw new ToolError('The user has no Nexow AI credits left. They can top up in Nexow → Plans.')
       }
 
-      let screenId = dashboardId
-      if (screenId) {
-        const row = await readLayout(ctx.db, ctx.userId)
-        if (!row?.layout.workspaces.some(ws => ws.dashboards.some(d => d.id === screenId))) {
-          throw new ToolError(`No dashboard with id ${screenId}. Call list_dashboards to see them.`)
-        }
-      } else {
-        screenId = (await resolveActiveScreen(ctx.db, ctx.userId, {}))?.screenId
-        if (!screenId) throw new ToolError('The user has no dashboard yet. Ask them to open Nexow once to create one.')
-      }
+      const screenId = await targetDashboard(ctx, dashboardId)
 
       let widget
       try {
@@ -278,6 +340,107 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
         await removeWidgetFromScreen(ctx.db, ctx.userId, screenId, widget.id).catch(() => {})
         throw err
       }
+    }
+  },
+  {
+    name: 'get_widget_authoring_guide',
+    title: 'Get the widget authoring guide',
+    description: `How to write a Nexow widget yourself: the runtime, the ctx API, data access and the rules Nexow's own builder follows. Read ALL pages (page 1 to ${GUIDE_PAGES}) before calling create_widget_from_code or update_widget_code.`,
+    inputSchema: obj({ page: { type: 'integer', minimum: 1, maximum: GUIDE_PAGES, description: `Page 1 to ${GUIDE_PAGES}.` } }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    async run(_ctx, args) {
+      const page = Number.isInteger(args.page) ? Number(args.page) : 1
+      if (page < 1 || page > GUIDE_PAGES) throw new ToolError(`"page" must be between 1 and ${GUIDE_PAGES}`)
+      const text = GUIDE.slice((page - 1) * GUIDE_PAGE_CHARS, page * GUIDE_PAGE_CHARS)
+      return `Page ${page} of ${GUIDE_PAGES}${page < GUIDE_PAGES ? ` — continue with page ${page + 1}` : ' (last page)'}\n\n${text}`
+    }
+  },
+  {
+    name: 'get_widget_example',
+    title: 'Get a reference widget',
+    description: 'The full code of one widget from Nexow\'s template library, built to the phone-first quality bar — the level to match. Without slug: the list of examples (kind, what it does, size). With slug: its code. Each is large (~15k tokens), so read ONE, the closest to what you are building.',
+    inputSchema: obj({ slug: { type: 'string', enum: WIDGET_EXAMPLES.map(e => e.slug), description: 'Which example.' } }),
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    async run(_ctx, args) {
+      const slug = str(args, 'slug', { max: 64 })
+      if (!slug) return { examples: WIDGET_EXAMPLES.map(({ slug, title, kind, description, chars }) => ({ slug, title, kind, description, approxTokens: Math.round(chars / 4) })) }
+      const example = WIDGET_EXAMPLES.find(e => e.slug === slug)
+      if (!example) throw new ToolError(`Unknown example "${slug}". Call get_widget_example without a slug for the list.`)
+      const code = await loadWidgetExample(slug)
+      if (!code) throw new Error(`widget example ${slug} is missing from the server assets`)
+      return `// Reference widget "${example.title}" (${example.kind}) from Nexow's template library.\n${code}`
+    }
+  },
+  {
+    name: 'create_widget_from_code',
+    title: 'Create a widget from code',
+    description: 'Add a widget you wrote yourself to one of the user\'s dashboards. No Nexow credits are spent: Nexow only stores and runs the code. Read get_widget_authoring_guide first. The result lists qualityIssues against the phone-first bar: fix them with update_widget_code. Without dashboard_id the widget goes on the dashboard the user last opened. Returns the widget id and its first version id.',
+    inputSchema: obj({
+      title: { type: 'string', description: 'The widget title.', maxLength: MAX_TITLE_CHARS },
+      ...SOURCE_SCHEMA,
+      dashboard_id: ID('dashboard')
+    }, ['title']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    async run(ctx, args) {
+      const title = str(args, 'title', { required: true, max: MAX_TITLE_CHARS })!
+      const source = widgetSource(args)
+      const screenId = await targetDashboard(ctx, str(args, 'dashboard_id', { max: 128 }))
+      let widget
+      try {
+        ;({ widget } = await addWidgetToScreen(ctx.db, ctx.userId, screenId, { title }))
+      } catch (err) {
+        throw new ToolError(err instanceof Error ? err.message : 'Could not add a widget to that dashboard')
+      }
+      try {
+        const { versionId } = await persistBuildResult(ctx.db, {
+          userId: ctx.userId,
+          widgetId: widget.id,
+          userText: `Created in Claude: ${title}`,
+          text: 'Built in Claude and added through the Nexow connector.',
+          code: source.code,
+          files: source.files,
+          thinking: '',
+          actions: [],
+          usage: null,
+          durationMs: 0,
+          turnId: crypto.randomUUID()
+        })
+        return { widgetId: widget.id, title: widget.title, dashboardId: screenId, versionId, files: source.files.map(f => f.path), ...qualityReport(source.files) }
+      } catch (err) {
+        await removeWidgetFromScreen(ctx.db, ctx.userId, screenId, widget.id).catch(() => {})
+        throw err
+      }
+    }
+  },
+  {
+    name: 'update_widget_code',
+    title: 'Update a widget\'s code',
+    description: 'Save new code for one of the user\'s widgets as a NEW version (earlier versions are kept and can be restored in Nexow). No Nexow credits are spent. Read the current code with get_widget and the guide with get_widget_authoring_guide first; send the complete source, not a diff.',
+    inputSchema: obj({
+      widget_id: ID('widget'),
+      ...SOURCE_SCHEMA,
+      note: { type: 'string', description: 'One line on what changed, shown in the widget history.', maxLength: 200 }
+    }, ['widget_id']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    async run(ctx, args) {
+      const id = str(args, 'widget_id', { required: true, max: 128 })!
+      const note = str(args, 'note', { max: 200 }) ?? 'Updated in Claude'
+      const source = widgetSource(args)
+      await findWidget(ctx, id)
+      const { versionId } = await persistBuildResult(ctx.db, {
+        userId: ctx.userId,
+        widgetId: id,
+        userText: note,
+        text: 'New version written in Claude and saved through the Nexow connector.',
+        code: source.code,
+        files: source.files,
+        thinking: '',
+        actions: [],
+        usage: null,
+        durationMs: 0,
+        turnId: crypto.randomUUID()
+      })
+      return { widgetId: id, versionId, files: source.files.map(f => f.path), ...qualityReport(source.files) }
     }
   },
   {
