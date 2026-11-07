@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Settings → Security → Connected apps: the apps (Claude, other MCP clients) the
-// user let into their account through /oauth/consent, and the one control that
+// user let into their account through /docs/oauth/consent, and the one control that
 // matters — disconnect.
 //
 // The grants are Supabase Auth's (its OAuth 2.1 server keeps them); revoking one
