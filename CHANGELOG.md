@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.61.0](https://github.com/nexow-ai/nexow/compare/v0.60.0...v0.61.0) (2026-11-07)
+
+
+### Features
+
+* **account:** add the OAuth consent page and connected apps settings ([6230421](https://github.com/nexow-ai/nexow/commit/623042188a30b0a3db4fd91081e9ed674a06882b))
+* **mcp:** add the Nexow MCP server for Claude connectors ([4bb6f73](https://github.com/nexow-ai/nexow/commit/4bb6f73d6612cee47e251176d01e68f431d5bb64))
+* **security:** keep connected-app tokens away from the API and secrets ([97e1829](https://github.com/nexow-ai/nexow/commit/97e1829f643595ee3063ef7f0b983165248eefdd))
+
 ## [0.58.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.2...v0.58.1-dev.3) (2026-11-06)
 
 
