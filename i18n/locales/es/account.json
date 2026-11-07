@@ -1834,6 +1834,39 @@
         "contactTitle": "¿No puedes iniciar sesión?",
         "contactBody": "Si ya no puedes acceder a tu cuenta, escríbenos desde el correo de la cuenta y la eliminaremos por ti."
       }
+    },
+    "connectedApps": {
+      "title": "Apps conectadas",
+      "intro": "Apps a las que permitiste usar tu cuenta de Nexow, como Claude. Actúan con el acceso de tu cuenta hasta que las desconectes.",
+      "empty": "Ninguna app está conectada a tu cuenta.",
+      "grantedOn": "Conectada {date}",
+      "disconnect": "Desconectar",
+      "disconnected": "{name} se desconectó",
+      "loadFailed": "No se pudieron cargar tus apps conectadas.",
+      "disconnectFailed": "No se pudo desconectar esta app. Inténtalo de nuevo."
+    },
+    "oauthConsent": {
+      "pageTitle": "Permitir acceso · Nexow",
+      "loading": "Comprobando la solicitud…",
+      "title": "{name} quiere usar tu cuenta de Nexow",
+      "signedInAs": "Sesión iniciada como {email}",
+      "willAllow": "Si lo permites, {name} podrá:",
+      "canRead": "Leer tus espacios de trabajo, paneles, widgets y sus datos guardados",
+      "canWrite": "Crear y renombrar widgets y cambiar sus datos guardados",
+      "canSpend": "Construir widgets con tus créditos de IA",
+      "canPost": "Publicar en la comunidad cuando se lo pidas",
+      "cannot": "Nunca ve tus contraseñas, claves de conexión ni secretos de la bóveda.",
+      "redirect": "Volverás a {uri}.",
+      "revoke": "Puedes desconectarla cuando quieras en Ajustes → Seguridad → Apps conectadas.",
+      "allow": "Permitir",
+      "deny": "Cancelar",
+      "signIn": "Inicia sesión para continuar",
+      "signInDetail": "Inicia sesión en la cuenta de Nexow que quieres conectar.",
+      "secondFactor": "Introduce tu código de doble factor para continuar",
+      "secondFactorDetail": "Esta cuenta usa autenticación de doble factor. Confírmala antes de permitir el acceso.",
+      "missing": "Este enlace está incompleto. Vuelve a iniciar la conexión desde la app que te envió aquí.",
+      "failed": "Esta solicitud caducó o ya no es válida. Vuelve a iniciar la conexión desde la app que te envió aquí.",
+      "switchAccount": "Usar otra cuenta"
     }
   }
 }

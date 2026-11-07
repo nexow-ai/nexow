@@ -36,6 +36,7 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'community',
   'embed',
   'oauth',
+  'mcp',
   '_nuxt',
   '__nuxt',
   '_ipx',
