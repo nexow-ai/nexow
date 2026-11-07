@@ -8,6 +8,15 @@
 // after which Supabase redirects back to the client with a code or access_denied.
 //
 // The page is the Supabase project's "authorization path", on the Site URL host.
+//
+// It lives under /docs/ on purpose. Supabase sends the browser here with a query
+// string, and Workbox matches navigations on path + query, so in any browser whose
+// installed dashboard service worker predates this page, a path outside that
+// worker's denylist (/oauth/consent was) is answered with the worker's CACHED
+// shell — an older build that renders it as the /oauth/[venue] popup page
+// ("Authorization received"), and the connection silently never completes.
+// /docs/ has been denylisted (sent to the network) since July 2026, so every
+// installed worker hands this page to the server and the current build.
 // It must be signed in, and — for an account with 2FA — signed in WITH the second
 // factor: the token the client receives carries this session's assurance level,
 // and the database's second-factor policies (0101) would hide every row from an

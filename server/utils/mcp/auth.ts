@@ -3,7 +3,7 @@
 //
 // The authorization server is Supabase Auth's OAuth 2.1 server: Claude (or any MCP
 // client) registers itself (DCR), sends the user through Supabase's /oauth/authorize,
-// which hands the consent step to our /oauth/consent page, and receives an ordinary
+// which hands the consent step to our /docs/oauth/consent page, and receives an ordinary
 // Supabase access token that additionally carries a `client_id` claim. Nothing here
 // issues or stores tokens; this module only VERIFIES them and publishes the RFC 9728
 // metadata that points clients at Supabase.
