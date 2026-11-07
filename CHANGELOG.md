@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.58.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.3...v0.58.1-dev.4) (2026-11-07)
+
+
+### Bug Fixes
+
+* **account:** serve the OAuth consent page under /docs/ so stale PWA shells skip it ([dd84ff8](https://github.com/nexow-ai/nexow/commit/dd84ff8e56003534183d0e867ece5fa5112ab7a6))
+
 ## [0.58.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.2...v0.58.1-dev.3) (2026-11-06)
 
 
