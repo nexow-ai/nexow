@@ -742,7 +742,10 @@ export function hash(s: string): string {
 // message (scores:request, answered by scores:response through the pending map);
 // the host names the game. No CSP change: avatars load from the storage origin
 // img-src already allows, and fall back to initials when blocked.
-export const SANDBOX_VERSION = 'sandbox-v40'
+// v41: ctx.glance.set(payload) / ctx.glance.clear() — the summary the native home
+// screen widgets draw. One new iframe->host message (glance:request, answered by
+// glance:response through the pending map). Additive, no CSP change.
+export const SANDBOX_VERSION = 'sandbox-v41'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1145,6 +1148,20 @@ const store = {
   get: (key) => storeRequest('get', key),
   list: () => storeRequest('list'),
   delete: (key) => storeRequest('delete', key)
+};
+// ctx.glance.set / ctx.glance.clear — the summary the native home screen widgets draw (see
+// app/native/glanceContract.ts). Same postMessage-RPC shape as store: the host
+// validates the payload (a bad one rejects HERE, so the author sees why), then
+// coalesces rapid calls and stores the last one for the widget's owner only.
+function glanceRequest(method, payload){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'glance:request', reqId, method, payload }, '*');
+  });
+}
+const glance = {
+  set: (payload) => glanceRequest('set', payload),
+  clear: () => glanceRequest('clear')
 };
 // ctx.usage — cross-player data for a PUBLISHED widget (the leaderboard channel).
 // Same postMessage-RPC shape as store above; the host resolves 'record'/'list'
@@ -1793,7 +1810,7 @@ function buildWidgetCtx(user){
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
   const onPause = (cb) => { if (typeof cb === 'function') pauseCbs.push(cb); return () => { const i = pauseCbs.indexOf(cb); if (i >= 0) pauseCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db, glance };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document
@@ -1903,7 +1920,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
   else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'usage:response' || m.type === 'scores:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'glance:response' || m.type === 'usage:response' || m.type === 'scores:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // The app replies carry an { ok, result | error } envelope: ONLY ok:false rejects,
   // so a null/false/[] result (an environmental state) resolves as a value.
   else if (m.type === 'backend:response' || m.type === 'app:response' || m.type === 'db:response' || m.type === 'realtime:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.ok === false ? p.reject(new Error(typeof m.error === 'string' && m.error ? m.error : 'backend error')) : p.resolve(m.result === undefined ? null : m.result); }
