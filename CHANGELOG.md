@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.65.0](https://github.com/nexow-ai/nexow/compare/v0.64.0...v0.65.0) (2026-11-08)
+
+
+### Features
+
+* **mcp:** tell connected apps to add ctx.glance ([c2cb3ed](https://github.com/nexow-ai/nexow/commit/c2cb3ed8ae14203c71e1ded615001f337cd08d66))
+* **starter:** publish a glance from five templates ([1c9242c](https://github.com/nexow-ai/nexow/commit/1c9242c24b88a521ecfce4b69280f9a28483cd73))
+* **widget-apps:** let a backend publish its widget's glance ([a163374](https://github.com/nexow-ai/nexow/commit/a1633744d918731202bb8ee78b30495f81939fad))
+* **widgets:** add ctx.glance for native home screen widgets ([af35807](https://github.com/nexow-ai/nexow/commit/af35807d84a1f012c77ecd31f56e5627f9fb6fc8))
+* **widgets:** add the glance feed for home screen widgets ([5b7f421](https://github.com/nexow-ai/nexow/commit/5b7f421b21ae48f1f5ef2d80c1e76375b54b2b40))
+
 ## [0.64.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.64.0...v0.64.1-dev.1) (2026-11-08)
 
 
