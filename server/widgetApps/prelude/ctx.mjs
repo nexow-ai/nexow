@@ -302,6 +302,13 @@ export function buildBackendCtx(options) {
     return nexow('notify', { notice: typeof notice === 'string' ? { message: notice } : notice ?? {} })
   }
   const emit = async (topic, payload) => nexow('emit', { topic: requireString(topic, 'topic'), payload: payload ?? null })
+  // ctx.glance.set / ctx.glance.clear — the deployer's NATIVE HOME SCREEN WIDGET
+  // summary, the same contract as the frontend's (app/native/glanceContract.ts).
+  // From a job, it keeps that widget fresh while nobody has the app open.
+  const glance = {
+    set: async (payload) => nexow('glance', { glance: payload ?? null }),
+    clear: async () => nexow('glance', { glance: null })
+  }
   const declaredChannels = manifest.channels && typeof manifest.channels === 'object' ? manifest.channels : {}
   const realtime = {
     async publish(channel, event, payload) {
@@ -349,6 +356,7 @@ export function buildBackendCtx(options) {
     ai,
     notify,
     emit,
+    glance,
     realtime,
     members,
     wallet,
