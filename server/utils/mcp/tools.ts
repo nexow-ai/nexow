@@ -292,57 +292,6 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
     }
   },
   {
-    name: 'create_widget_from_prompt',
-    title: 'Create a widget',
-    description: 'Create a new widget on one of the user\'s dashboards from a natural-language description, and start building it. Spends the user\'s Nexow AI credits. Returns at once with the widget id and a build job id: the build takes one to several minutes — poll get_build_job, then read the result with get_widget. Without dashboard_id the widget goes on the dashboard the user last opened.',
-    inputSchema: obj({
-      prompt: { type: 'string', description: 'What the widget should show or do.', maxLength: MAX_PROMPT_CHARS },
-      title: { type: 'string', description: 'Optional widget title.', maxLength: MAX_TITLE_CHARS },
-      dashboard_id: ID('dashboard')
-    }, ['prompt']),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async run(ctx, args) {
-      const prompt = str(args, 'prompt', { required: true, max: MAX_PROMPT_CHARS })!
-      const title = str(args, 'title', { max: MAX_TITLE_CHARS })
-      const dashboardId = str(args, 'dashboard_id', { max: 128 })
-
-      const { data: credits } = await ctx.db.from('credit_accounts').select('balance, held').eq('user_id', ctx.userId).maybeSingle()
-      const c = credits as { balance?: number, held?: number } | null
-      if (Number(c?.balance ?? 0) - Number(c?.held ?? 0) <= 0) {
-        throw new ToolError('The user has no Nexow AI credits left. They can top up in Nexow → Plans.')
-      }
-
-      const screenId = await targetDashboard(ctx, dashboardId)
-
-      let widget
-      try {
-        ;({ widget } = await addWidgetToScreen(ctx.db, ctx.userId, screenId, { title }))
-      } catch (err) {
-        throw new ToolError(err instanceof Error ? err.message : 'Could not add a widget to that dashboard')
-      }
-      try {
-        const { jobId } = await queueServerWidgetTurn(ctx.db, ctx.service(), ctx.userId, {
-          widgetId: widget.id,
-          prompt,
-          reasoningLevel: 'balanced',
-          webSearch: false
-        })
-        return {
-          widgetId: widget.id,
-          title: widget.title,
-          dashboardId: screenId,
-          jobId,
-          status: 'queued',
-          next: 'Poll get_build_job with this jobId until status is "done" or "error", then call get_widget.'
-        }
-      } catch (err) {
-        // Nothing will build it: take the empty box back off the dashboard.
-        await removeWidgetFromScreen(ctx.db, ctx.userId, screenId, widget.id).catch(() => {})
-        throw err
-      }
-    }
-  },
-  {
     name: 'get_widget_authoring_guide',
     title: 'Get the widget authoring guide',
     description: `How to write a Nexow widget yourself: the runtime, the ctx API, data access and the rules Nexow's own builder follows. Read ALL pages (page 1 to ${GUIDE_PAGES}) before calling create_widget_from_code or update_widget_code.`,
@@ -373,8 +322,8 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
   },
   {
     name: 'create_widget_from_code',
-    title: 'Create a widget from code',
-    description: 'Add a widget you wrote yourself to one of the user\'s dashboards. No Nexow credits are spent: Nexow only stores and runs the code. Read get_widget_authoring_guide first. The result lists qualityIssues against the phone-first bar: fix them with update_widget_code. Without dashboard_id the widget goes on the dashboard the user last opened. Returns the widget id and its first version id.',
+    title: 'Create a widget (you write the code)',
+    description: 'THE DEFAULT WAY TO CREATE A WIDGET whenever the user asks for one. You write the code and Nexow stores and runs it: no Nexow credits are spent. Read get_widget_authoring_guide (all pages) and one get_widget_example first. The result lists qualityIssues against the phone-first bar: fix them with update_widget_code. Without dashboard_id the widget goes on the dashboard the user last opened. Returns the widget id and its first version id.',
     inputSchema: obj({
       title: { type: 'string', description: 'The widget title.', maxLength: MAX_TITLE_CHARS },
       ...SOURCE_SCHEMA,
@@ -441,6 +390,57 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
         turnId: crypto.randomUUID()
       })
       return { widgetId: id, versionId, files: source.files.map(f => f.path), ...qualityReport(source.files) }
+    }
+  },
+  {
+    name: 'create_widget_from_prompt',
+    title: 'Have Nexow build a widget (uses Nexow credits)',
+    description: 'NOT the default way to create a widget. Spends the user\'s Nexow AI credits. By default, build the widget yourself for free: get_widget_authoring_guide, then create_widget_from_code. Use this tool only when the widget needs the user\'s Nexow connections (a broker, a database, an API key they connected), when the user explicitly asks Nexow to build it, or after your own version failed — and say that it costs Nexow credits before calling it. It creates the widget from a natural-language description and starts Nexow\'s builder. Returns at once with the widget id and a build job id: the build takes one to several minutes — poll get_build_job, then read the result with get_widget. Without dashboard_id the widget goes on the dashboard the user last opened.',
+    inputSchema: obj({
+      prompt: { type: 'string', description: 'What the widget should show or do.', maxLength: MAX_PROMPT_CHARS },
+      title: { type: 'string', description: 'Optional widget title.', maxLength: MAX_TITLE_CHARS },
+      dashboard_id: ID('dashboard')
+    }, ['prompt']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    async run(ctx, args) {
+      const prompt = str(args, 'prompt', { required: true, max: MAX_PROMPT_CHARS })!
+      const title = str(args, 'title', { max: MAX_TITLE_CHARS })
+      const dashboardId = str(args, 'dashboard_id', { max: 128 })
+
+      const { data: credits } = await ctx.db.from('credit_accounts').select('balance, held').eq('user_id', ctx.userId).maybeSingle()
+      const c = credits as { balance?: number, held?: number } | null
+      if (Number(c?.balance ?? 0) - Number(c?.held ?? 0) <= 0) {
+        throw new ToolError('The user has no Nexow AI credits left. They can top up in Nexow → Plans.')
+      }
+
+      const screenId = await targetDashboard(ctx, dashboardId)
+
+      let widget
+      try {
+        ;({ widget } = await addWidgetToScreen(ctx.db, ctx.userId, screenId, { title }))
+      } catch (err) {
+        throw new ToolError(err instanceof Error ? err.message : 'Could not add a widget to that dashboard')
+      }
+      try {
+        const { jobId } = await queueServerWidgetTurn(ctx.db, ctx.service(), ctx.userId, {
+          widgetId: widget.id,
+          prompt,
+          reasoningLevel: 'balanced',
+          webSearch: false
+        })
+        return {
+          widgetId: widget.id,
+          title: widget.title,
+          dashboardId: screenId,
+          jobId,
+          status: 'queued',
+          next: 'Poll get_build_job with this jobId until status is "done" or "error", then call get_widget.'
+        }
+      } catch (err) {
+        // Nothing will build it: take the empty box back off the dashboard.
+        await removeWidgetFromScreen(ctx.db, ctx.userId, screenId, widget.id).catch(() => {})
+        throw err
+      }
     }
   },
   {
