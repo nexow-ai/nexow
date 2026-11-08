@@ -9,8 +9,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "12f0fb8c848fdb4d",
+  "activeVersionId": "v2",
+  "codeHash": "ea75c2e7c70b57ee",
   "lineage": {
     "id": "cc9c4e41-9105-4260-a56e-440807a5a00f",
     "createdAt": 1792834024469,
@@ -23,6 +23,13 @@
       "codeHash": "12f0fb8c848fdb4d",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1794139200000,
+      "origin": "manual",
+      "codeHash": "ea75c2e7c70b57ee",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -35,6 +42,17 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "12f0fb8c848fdb4d"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794139200000,
+      "prompt": "Show the top trending coins on my phone's home screen widget.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "ea75c2e7c70b57ee"
       }
     }
   ],

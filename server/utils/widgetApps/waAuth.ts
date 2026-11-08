@@ -40,6 +40,7 @@ export type WaOp =
   | 'ai/agent'
   | 'notify'
   | 'emit'
+  | 'glance'
   | 'realtime'
   | 'members'
   | 'wallet/intent'
@@ -191,6 +192,10 @@ export function checkManifestGrant(op: WaOp, manifest: AppManifest, payload: Inv
       if (!permissions.notify) throw forbidden('notify requires app.json permissions.notify: true')
       return
     case 'emit':
+      return
+    // The deployer's own home screen widget summary: no permission to declare,
+    // it writes nothing but the glance of the widget this deployment serves.
+    case 'glance':
       return
     case 'realtime': {
       const channel = body.channel

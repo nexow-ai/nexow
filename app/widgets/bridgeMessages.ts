@@ -33,6 +33,8 @@ export type BridgeMessage =
   | { type: 'data:request'; reqId: unknown; method: unknown; params?: unknown }
   // ctx.store — durable per-widget key/value items (put/get/list/delete).
   | { type: 'store:request'; reqId: unknown; method: unknown; key?: unknown; value?: unknown }
+  // ctx.glance — the summary the native home screen widgets draw (set/clear).
+  | { type: 'glance:request'; reqId: unknown; method: unknown; payload?: unknown }
   // ctx.usage — cross-player data for a PUBLISHED widget (record/list).
   | { type: 'usage:request'; reqId: unknown; method: unknown; params?: unknown }
   // ctx.scores — a mini-game's world leaderboard (submit/board).
@@ -115,6 +117,7 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'embed:request',
   'data:request',
   'store:request',
+  'glance:request',
   'usage:request',
   'scores:request',
   'api:request',

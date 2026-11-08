@@ -11,5 +11,18 @@
     "at": 1792834047386,
     "authorUsername": "nexow",
     "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Show my currency pair and its trend on my phone's home screen widget.",
+    "at": 1794139200000,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "v2 was written by hand by the Nexow team: it adds one ctx.glance.set call, the summary the Nexow app's native home screen widget shows. Nothing else changed.",
+    "at": 1794139200000,
+    "authorUsername": "nexow",
+    "versionId": "v2"
   }
 ]

@@ -94,6 +94,8 @@ async function widgetHeads(db: Db, userId: string): Promise<Map<string, { active
 const GUIDE_PAGE_CHARS = 40_000
 const GUIDE_PREFACE = `You are writing a Nexow widget yourself, to hand it over with create_widget_from_code or update_widget_code. Everything below is the contract Nexow's own builder follows — the runtime, the ctx API, data access, styling and the rules a widget must respect. Read every page before writing code. Ignore the parts about tools, tool turns and output format: you return the files as the tool's arguments instead (the entry file must be "${ENTRY_PATH}"). Building here costs the user no Nexow credits.
 
+Every new widget with a headline number, a progress, a short list, a trend or a date should call ctx.glance.set (see the ctx API): it is what the user's phone home screen widget shows. When the user wants an EXISTING widget on their phone's home screen with live data, add a fitting ctx.glance.set to its code with update_widget_code — that is free, where asking the Nexow app to do it spends credits.
+
 `
 const GUIDE = `${GUIDE_PREFACE}${PHONE_FIRST_BAR}\n\nTo see the bar met, read ONE reference widget with get_widget_example (pick the closest kind; each is ~15k tokens, so one is enough).\n\n${WIDGET_CONTRACT_PROMPT}`
 const GUIDE_PAGES = Math.ceil(GUIDE.length / GUIDE_PAGE_CHARS)

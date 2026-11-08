@@ -30,6 +30,10 @@ export type DocCollection =
   // last-write-wins over one blob. Authored content — journalled, fast tier.
   | 'widget-data'
   | 'thumbnail' // rendered preview (small JPEG data URL)
+  // The native home screen widget summary (ctx.glance.set). Written by the SERVER
+  // (POST /api/widgets/glance validates it), never by this client; registered so
+  // deleting a widget can tombstone it with the rest. See app/native/glanceContract.ts.
+  | 'glance'
   | 'usage' // token-usage events (append-only)
   // Platform notices (append-only): every badge unlock, promo, tip, alert and error the
   // platform surfaced. Account history, not chrome — see app/account/noticeDb.ts.
@@ -141,6 +145,7 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   connection: 500,
   state: 3000,
   thumbnail: 5000,
+  glance: 5000,
   usage: 3000,
   // Rare (a handful per session) and each row is a fact about the account's history, so
   // there is nothing to coalesce and little to save by waiting — but it is never
