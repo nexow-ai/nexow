@@ -9,8 +9,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "44abf0a92aeaa63d",
+  "activeVersionId": "v2",
+  "codeHash": "04bb13772b173a31",
   "lineage": {
     "id": "6c0fa8dc-39f1-42ae-bdef-605a1321bc06",
     "createdAt": 1792834047386,
@@ -23,6 +23,13 @@
       "codeHash": "44abf0a92aeaa63d",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1794139200000,
+      "origin": "manual",
+      "codeHash": "04bb13772b173a31",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -35,6 +42,17 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "44abf0a92aeaa63d"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794139200000,
+      "prompt": "Show my currency pair and its trend on my phone's home screen widget.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "04bb13772b173a31"
       }
     }
   ],

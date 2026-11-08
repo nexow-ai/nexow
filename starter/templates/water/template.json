@@ -9,8 +9,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "b5e3d6e76767f216",
+  "activeVersionId": "v2",
+  "codeHash": "8a4029342d4aeb3b",
   "lineage": {
     "id": "6f7e17d7-02cb-4bf2-bfed-3f87850f9e35",
     "createdAt": 1792832789310,
@@ -23,6 +23,13 @@
       "codeHash": "b5e3d6e76767f216",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1794139200000,
+      "origin": "manual",
+      "codeHash": "8a4029342d4aeb3b",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -35,6 +42,17 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "b5e3d6e76767f216"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794139200000,
+      "prompt": "Show today's glasses against the goal on my phone's home screen widget.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "8a4029342d4aeb3b"
       }
     }
   ],

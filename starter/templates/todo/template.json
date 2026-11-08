@@ -9,8 +9,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "59a18c1a1693f1a6",
+  "activeVersionId": "v2",
+  "codeHash": "825a05b544ca2232",
   "lineage": {
     "id": "65f8c2c1-96fa-4856-94e3-360f6b6c9ffa",
     "createdAt": 1792831647399,
@@ -23,6 +23,13 @@
       "codeHash": "59a18c1a1693f1a6",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1794139200000,
+      "origin": "manual",
+      "codeHash": "825a05b544ca2232",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -35,6 +42,17 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "59a18c1a1693f1a6"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794139200000,
+      "prompt": "Show today's open tasks on my phone's home screen widget.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "825a05b544ca2232"
       }
     }
   ],
