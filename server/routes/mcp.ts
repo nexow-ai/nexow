@@ -20,8 +20,8 @@ const fallbackRate = new Map<string, RateLimitState>()
 const INSTRUCTIONS = [
   'Nexow is the user\'s workspace of live widgets arranged on dashboards (screens) inside workspaces.',
   'Start with list_widgets or list_workspaces to find ids, then read details with get_widget / get_widget_state.',
-  'To build a widget yourself at no Nexow credit cost, read get_widget_authoring_guide (all pages), then call create_widget_from_code or update_widget_code.',
-  'create_widget_from_prompt instead has Nexow build it with the user\'s Nexow AI credits, in the background: poll get_build_job.',
+  'When the user asks for a widget, build it YOURSELF by default: read get_widget_authoring_guide (all pages) and one get_widget_example, then call create_widget_from_code, and fix any qualityIssues with update_widget_code. This costs no Nexow credits.',
+  'Only use create_widget_from_prompt (Nexow builds it with the user\'s Nexow AI credits) when the widget needs the user\'s Nexow connections, when the user asks Nexow to build it, or after your own version failed — and say it costs Nexow credits first.',
   'Never publish a community post without the user confirming the exact text first.'
 ].join(' ')
 
