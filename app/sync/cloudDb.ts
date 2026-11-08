@@ -286,6 +286,7 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   for (const [docId] of childEntries('widget-data', widgetId)) enqueueDoc('widget-data', docId, null)
   enqueueDoc('state', widgetId, null)
   enqueueDoc('thumbnail', widgetId, null)
+  enqueueDoc('glance', widgetId, null)
   if (record) for (const v of record.versions) _logs.delete(v.id)
   for (const link of linksTouching(widgetId)) enqueueDoc('link', link.id, null)
   for (const attachment of attachmentsTouching(widgetId)) enqueueDoc('attachment', attachment.id, null)
