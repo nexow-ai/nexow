@@ -36,6 +36,8 @@ import { assertCredentialsAvailable, ConnectRequiredError } from '~/connections/
 import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import { storeValueCopy } from '~/widgets/storeValue'
+import { createGlancePublisher } from '~/widgets/glancePublisher'
+import { normalizeGlance } from '~/native/glanceContract'
 import {
   emptyBoard,
   gameKeyFor,
@@ -1204,6 +1206,28 @@ export function useWidgetBridge(opts: {
   // we debounce the IndexedDB write so a flurry of updates collapses into one.
   let stateTimer: ReturnType<typeof setTimeout> | null = null
   let pendingState: Record<string, unknown> | null = null
+
+  // ctx.glance — the summary the owner's native home screen widgets draw. Only
+  // the owner's own copy publishes: the mobile private embed (it holds the
+  // owner's token) or a widget on this account's canvas. Previews, public pages
+  // and collab guests run the same code with no local record, so their set()
+  // validates and resolves false without a request. The server checks ownership
+  // again (404) — this only avoids asking.
+  const glancePublisher = createGlancePublisher({
+    send: async (glance) => {
+      await $fetch('/api/widgets/glance', {
+        method: 'POST',
+        headers: mobileHeaders(),
+        body: { widgetId: opts.widgetId(), glance }
+      })
+    }
+  })
+
+  async function canPublishGlance(): Promise<boolean> {
+    if (mobileToken()) return true
+    if (opts.inertEmbeds?.()) return false
+    return !!(await getWidgetRecord(opts.widgetId()).catch(() => null))
+  }
   function flushState() {
     if (stateTimer) {
       clearTimeout(stateTimer)
@@ -1666,6 +1690,26 @@ export function useWidgetBridge(opts: {
         })
         .then((result) => post({ type: 'store:response', reqId, result }))
         .catch((err) => post({ type: 'store:response', reqId, error: String((err as Error)?.message ?? err) }))
+    },
+    'glance:request'(m) {
+      const reqId = m.reqId
+      const method = typeof m.method === 'string' ? m.method : ''
+      Promise.resolve()
+        .then(async (): Promise<boolean> => {
+          if (method === 'set') {
+            const check = normalizeGlance(m.payload)
+            if (!check.ok) throw new Error(check.error)
+            if (!(await canPublishGlance())) return false
+            return glancePublisher.set(m.payload)
+          }
+          if (method === 'clear') {
+            if (!(await canPublishGlance())) return false
+            return glancePublisher.clear()
+          }
+          throw new Error(`ctx.glance: unknown method '${method}'`)
+        })
+        .then((result) => post({ type: 'glance:response', reqId, result }))
+        .catch((err) => post({ type: 'glance:response', reqId, error: String((err as Error)?.message ?? err) }))
     },
     'usage:request'(m) {
       // ctx.usage — cross-player data for a PUBLISHED widget (the leaderboard

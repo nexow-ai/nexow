@@ -57,7 +57,10 @@ const REQUIRED_CTX_METHODS = [
   'ctx.scores.submit',
   'ctx.scores.top',
   'ctx.scores.me',
-  'ctx.scores.render'
+  'ctx.scores.render',
+  // The native home screen widget summary (sandbox-v41).
+  'ctx.glance.set',
+  'ctx.glance.clear'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {
