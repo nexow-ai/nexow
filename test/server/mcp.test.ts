@@ -271,8 +271,8 @@ describe('the JSON-RPC surface', () => {
     const tools = (res.result as { tools: { name: string, inputSchema: { type: string }, annotations: Record<string, boolean> }[] }).tools
     expect(tools.map(t => t.name)).toEqual([
       'whoami', 'list_workspaces', 'list_dashboards', 'list_widgets', 'get_widget', 'get_widget_state', 'list_my_posts',
-      'get_credit_balance', 'create_widget_from_prompt', 'get_widget_authoring_guide', 'get_widget_example', 'create_widget_from_code', 'update_widget_code',
-      'get_build_job', 'rename_widget', 'update_widget_state', 'publish_post'
+      'get_credit_balance', 'get_widget_authoring_guide', 'get_widget_example', 'create_widget_from_code', 'update_widget_code',
+      'create_widget_from_prompt', 'get_build_job', 'rename_widget', 'update_widget_state', 'publish_post'
     ])
     for (const t of tools) expect(t.inputSchema.type).toBe('object')
     const byName = Object.fromEntries(tools.map(t => [t.name, t.annotations]))
@@ -280,6 +280,12 @@ describe('the JSON-RPC surface', () => {
     for (const name of ['create_widget_from_prompt', 'create_widget_from_code', 'update_widget_code', 'rename_widget', 'update_widget_state', 'publish_post']) expect(byName[name]!.readOnlyHint).toBe(false)
     expect(byName.get_widget_authoring_guide!.readOnlyHint).toBe(true)
     expect(byName.get_widget_example!.readOnlyHint).toBe(true)
+    // Claude reads tool descriptions, not always the server instructions: the free path
+    // must be the stated default, the paid one explicitly not.
+    const described = Object.fromEntries((res.result as { tools: { name: string, description: string, title: string }[] }).tools.map(t => [t.name, t]))
+    expect(described.create_widget_from_code!.description).toMatch(/DEFAULT WAY TO CREATE A WIDGET/)
+    expect(described.create_widget_from_prompt!.description).toMatch(/^NOT the default/)
+    expect(described.create_widget_from_prompt!.title).toMatch(/Nexow credits/)
     expect(byName.update_widget_state!.destructiveHint).toBe(true)
     expect(tools.some(t => /delete|remove/.test(t.name))).toBe(false)
   })
