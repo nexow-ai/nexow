@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// The install entry for links from outside the dashboard, such as the mobile app. The server
-// has already moved this request to the apps host. Getting the app's worker active first means
-// the very first navigation into its scope is already handled by it.
-import { widgetAppPath } from '~/widgets/pwa/contract'
+// The install entry for links from outside the dashboard, such as the mobile app
+// (`/widget-install#widget=<id>`, see widgetInstallId). The server has already moved this
+// request to the apps host, and a redirect keeps the fragment. Getting the app's worker active
+// first means the very first navigation into its scope is already handled by it.
+import { widgetAppPath, widgetInstallId } from '~/widgets/pwa/contract'
 import { registerWidgetApp } from '~/widgets/pwa/register'
 
 definePageMeta({ layout: false })
@@ -14,10 +15,17 @@ const failed = ref(false)
 async function prepare() {
   failed.value = false
   try {
-    const id = typeof route.query.widget === 'string' ? route.query.widget : ''
+    const id = widgetInstallId(route.hash, route.query.widget)
     const path = widgetAppPath(id)
-    await registerWidgetApp(id)
-    window.location.replace(`${path}?install=1${window.location.hash}`)
+    // A worker that can't register (some in-app and third-party browsers) must not block the
+    // install page: iOS Home Screen apps don't need it, and the app page registers it again.
+    await registerWidgetApp(id).catch(() => undefined)
+    // The rest of the fragment (a sign-in link, the cookie answer) is for the app page. The id
+    // already is the path there.
+    const rest = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    rest.delete('widget')
+    const hash = rest.toString()
+    window.location.replace(`${path}?install=1${hash ? `#${hash}` : ''}`)
   } catch {
     failed.value = true
     document.getElementById('nexow-widget-splash')?.remove()

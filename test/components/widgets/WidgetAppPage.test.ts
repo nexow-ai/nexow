@@ -178,6 +178,45 @@ describe('installed widget launch', () => {
     expect(opener.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'nexow:widget-app-installed', widgetId: 'widget-123' }), expect.any(String))
   })
 
+  describe('a widget that arrives with no icons drawn, as from the mobile app', () => {
+    async function installPage(still: { ok: boolean; redirected: boolean; blob?: () => Promise<Blob> }, over: Record<string, unknown> = {}) {
+      state.standalone = false
+      const { renderWidgetIcons } = await import('~/widgets/pwa/iconRender')
+      vi.mocked(renderWidgetIcons).mockClear()
+      const fetchStill = vi.fn().mockResolvedValue(still)
+      vi.stubGlobal('fetch', fetchStill)
+      // happy-dom's object URLs don't take Node's Blob.
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:still')
+      vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined)
+      state.api.mockImplementation(async (path: string) => {
+        if (String(path).startsWith('/api/widget-app/widget-123')) return payload({ pwa: null, ...over })
+        throw new Error(`unexpected ${path}`)
+      })
+      const page = await mount('/widget-app/widget-123/?install=1')
+      await settle()
+      return { page, fetchStill, render: vi.mocked(renderWidgetIcons) }
+    }
+
+    it('draws them from its last still, the picture the mobile grid shows', async () => {
+      const jpeg = new Blob([new Uint8Array([0xFF, 0xD8, 0xFF])], { type: 'image/jpeg' })
+      const { fetchStill, render } = await installPage({ ok: true, redirected: false, blob: async () => jpeg })
+      expect(fetchStill).toHaveBeenCalledWith('/widget-app/widget-123/icon', expect.objectContaining({ credentials: 'same-origin' }))
+      expect(render).toHaveBeenCalledWith({ kind: 'image', url: 'blob:still' })
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:still')
+    })
+
+    it('uses a symbol on a colour when there is no still', async () => {
+      const { render } = await installPage({ ok: true, redirected: true })
+      expect(render).toHaveBeenCalledWith(expect.objectContaining({ kind: 'glyph' }))
+    })
+
+    it('uses the icon chosen on the phone without fetching the still', async () => {
+      const { fetchStill, render } = await installPage({ ok: true, redirected: false }, { icon: { kind: 'image', url: 'https://cdn.example/phone.png' } })
+      expect(fetchStill).not.toHaveBeenCalled()
+      expect(render).toHaveBeenCalledWith({ kind: 'image', url: 'https://cdn.example/phone.png' })
+    })
+  })
+
   it('never mounts the runtime without a token, because its writes would vanish', async () => {
     state.session = null
     liveSession.value = null

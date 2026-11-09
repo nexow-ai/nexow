@@ -793,6 +793,36 @@ export interface Database {
         }
         Relationships: []
       }
+      glance_feed_tokens: {
+        Row: {
+          id: string
+          user_id: string
+          token_hash: string
+          label: string | null
+          created_at: string
+          last_used_at: string | null
+          revoked_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          token_hash: string
+          label?: string | null
+          created_at?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          token_hash?: string
+          label?: string | null
+          created_at?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+        }
+        Relationships: []
+      }
       widget_build_reports: {
         Row: {
           id: string

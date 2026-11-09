@@ -1,12 +1,16 @@
-import { createError, setHeader, type H3Event } from 'h3'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { createError, getQuery, setHeader, type H3Event } from 'h3'
 import { serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { widgetAppPath } from '~/widgets/pwa/contract'
-import { assertSafeWidgetId, readWidgetEmbed, type WidgetEmbedPayload } from './widgetEmbed'
+import { widgetAppIconPath, widgetAppPath } from '~/widgets/pwa/contract'
+import type { WidgetPwaIdentity } from '~/widgets/pwa/identity'
+import { assertSafeWidgetId, readWidgetAppIdentity, readWidgetEmbed, type WidgetEmbedPayload } from './widgetEmbed'
 import { cloudSecretsConfigured, hmacWithSecretsKey } from './secretBox'
 import { requestUserClaims } from './requestUser'
 import { secondFactorHidesRows } from './sessionAal'
 import { serviceRoleClient } from './supabaseService'
+
+type Db = SupabaseClient<Database>
 
 const MANIFEST_PURPOSE = 'widget-app-manifest:v1'
 
@@ -63,8 +67,26 @@ export async function widgetAppManifestSignatureValid(
   return difference === 0
 }
 
+/** The widget's last rendered still, as served for a Home Screen icon. */
+export interface WidgetAppThumbnail { type: string, bytes: Uint8Array }
+
+// The web stores a widget's last frame as a small square data URL (360×360 JPEG
+// today). Anything else, or anything implausibly large, is not served as an icon.
+const THUMBNAIL_RE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/
+const MAX_THUMBNAIL_CHARS = 1_500_000
+
+export function decodeWidgetThumbnail(dataUrl: unknown): WidgetAppThumbnail | null {
+  if (typeof dataUrl !== 'string' || dataUrl.length > MAX_THUMBNAIL_CHARS) return null
+  const m = THUMBNAIL_RE.exec(dataUrl)
+  if (!m) return null
+  const binary = atob(m[2]!)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return { type: m[1]!, bytes }
+}
+
 /** Cookie session validated by Auth; all reads use the caller's RLS client. */
-export async function readWidgetApp(event: H3Event, rawId: string): Promise<WidgetAppPayload> {
+async function widgetAppSession(event: H3Event, rawId: string) {
   setHeader(event, 'cache-control', 'private, no-store')
   setHeader(event, 'vary', 'Cookie')
   const id = assertSafeWidgetId(rawId)
@@ -84,9 +106,14 @@ export async function readWidgetApp(event: H3Event, rawId: string): Promise<Widg
     }
     throw createError({ statusCode: 404, statusMessage: 'Widget unavailable or access not granted' })
   }
+  return { db, userId: data.user.id, id, widget }
+}
+
+export async function readWidgetApp(event: H3Event, rawId: string): Promise<WidgetAppPayload> {
+  const { db, userId, id, widget } = await widgetAppSession(event, rawId)
   const [manifestUrl, appearance] = await Promise.all([
-    widgetAppManifestUrl(event, data.user.id, id),
-    readWidgetAppAppearance(db, data.user.id)
+    widgetAppManifestUrl(event, userId, id),
+    readWidgetAppAppearance(db, userId)
   ])
   return { ...widget, ...appearance, manifestUrl }
 }
@@ -110,4 +137,68 @@ export async function readWidgetAppVersion(event: H3Event, rawId: string): Promi
   if (!data || data.deleted) throw createError({ statusCode: 404, statusMessage: 'Widget unavailable or access not granted' })
   const active = (data.data as { activeVersionId?: unknown } | null)?.activeVersionId
   return { versionId: typeof active === 'string' ? active : null }
+}
+
+/** The widget's last still, the picture the mobile grid shows, if it has a usable one. */
+async function readWidgetThumbnail(db: Db, userId: string, id: string): Promise<WidgetAppThumbnail | null> {
+  const { data } = await db
+    .from('user_docs')
+    .select('data, deleted')
+    .eq('user_id', userId)
+    .eq('collection', 'thumbnail')
+    .eq('doc_id', id)
+    .maybeSingle()
+  const row = data as { data?: { dataUrl?: unknown } | null, deleted?: boolean } | null
+  return row && !row.deleted ? decodeWidgetThumbnail(row.data?.dataUrl) : null
+}
+
+export interface WidgetAppIcon {
+  title: string
+  pwa: WidgetPwaIdentity | null
+  /** The icon chosen on the phone (`head.icon`). */
+  iconUrl: string | null
+  /** Only read when neither of the above exists. */
+  thumbnail: WidgetAppThumbnail | null
+}
+
+/**
+ * What the Home Screen icon is: icons drawn for the app, else the icon chosen on the phone, else
+ * the widget's last still, so the icon matches what the mobile grid shows.
+ *
+ * Two ways in. The install page's own `<link>` uses the browser's session cookie. The manifest
+ * has no cookie (see widgetAppManifestUrl), so it links here with the same signature it was
+ * fetched with, which already grants this widget's name and icon. Head-only reads either way:
+ * an icon has no reason to load every version's code.
+ */
+export async function readWidgetAppIcon(event: H3Event, rawId: string): Promise<WidgetAppIcon> {
+  setHeader(event, 'cache-control', 'private, no-store')
+  setHeader(event, 'vary', 'Cookie')
+  const id = assertSafeWidgetId(rawId)
+  const query = getQuery(event)
+  let db: Db
+  let userId: string
+  if (typeof query.sig === 'string') {
+    userId = typeof query.u === 'string' ? query.u : ''
+    if (!await widgetAppManifestSignatureValid(event, userId, id, query.sig)) {
+      throw createError({ statusCode: 403, statusMessage: 'Invalid icon link' })
+    }
+    db = serviceRoleClient() as unknown as Db
+  } else {
+    db = await serverSupabaseClient<Database>(event)
+    const { data, error } = await db.auth.getUser()
+    if (error && (error.status === 0 || (error.status ?? 0) >= 500)) {
+      throw createError({ statusCode: 503, statusMessage: 'Sign-in service temporarily unavailable' })
+    }
+    if (error || !data.user) throw createError({ statusCode: 401, statusMessage: 'Sign in to open this widget' })
+    userId = data.user.id
+  }
+  const identity = await readWidgetAppIdentity(db, userId, id)
+  if (!identity) throw createError({ statusCode: 404, statusMessage: 'Widget unavailable or access not granted' })
+  const thumbnail = identity.pwa || identity.iconUrl ? null : await readWidgetThumbnail(db, userId, id)
+  return { ...identity, thumbnail }
+}
+
+/** The manifest's link to the icon above, carrying the manifest's own signature. */
+export function widgetAppSignedIconPath(widgetId: string, userId: string, signature: string): string {
+  return `${widgetAppIconPath(widgetId)}?u=${encodeURIComponent(userId)}&sig=${encodeURIComponent(signature)}`
 }

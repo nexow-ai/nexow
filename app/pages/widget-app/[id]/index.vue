@@ -7,6 +7,7 @@ import { deviceKey } from '~/devices/deviceIdentity'
 import { isIos, isStandalonePwa } from '~/native/capabilities'
 import { pinBrowserThemeColor } from '~/composables/settings/useBrowserThemeColor'
 import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
+import { widgetAppIconPath } from '~/widgets/pwa/contract'
 import { registerWidgetApp } from '~/widgets/pwa/register'
 import { mainAppOrigin } from '~/widgets/pwa/origin'
 import { WIDGET_PWA_DEFAULT_ACCENT, cleanAppName, shortAppName, widgetPwaIconsStale } from '~/widgets/pwa/identity'
@@ -39,7 +40,10 @@ const pwa = computed(() => widget.value?.pwa ?? null)
 const saved = readWidgetAppSplash(id.value)
 const title = computed(() => pwa.value?.name ?? widget.value?.title ?? peek.value?.title ?? saved?.name ?? '')
 const accent = computed(() => pwa.value?.accent ?? peek.value?.accent ?? saved?.accent ?? WIDGET_PWA_DEFAULT_ACCENT)
-const icon = computed(() => pwa.value?.icons.any512 ?? widget.value?.icon?.url ?? peek.value?.iconUrl ?? (saved?.icon || null))
+// The last fallback is the widget's last still (icon.get.ts), what the mobile grid shows. It needs
+// the session cookie, so only once the widget has loaded.
+const homeIcon = computed(() => widget.value ? widgetAppIconPath(widget.value.id) : null)
+const icon = computed(() => pwa.value?.icons.any512 ?? widget.value?.icon?.url ?? peek.value?.iconUrl ?? (saved?.icon || null) ?? homeIcon.value)
 
 const strategy = computed(() => installStrategy(readInstallContext(navigator.userAgent, {
   maxTouchPoints: navigator.maxTouchPoints,
@@ -64,8 +68,11 @@ const launchExtras = computed(() => {
 })
 
 const manifestHref = computed(() => {
-  const base = widget.value?.manifestUrl
-  if (!base) return null
+  const signed = widget.value?.manifestUrl
+  if (!signed) return null
+  // A new href is what makes the browser read the manifest again, so icons drawn while the page
+  // is open reach the install prompt. The route ignores `v`.
+  const base = pwa.value ? `${signed}&v=${pwa.value.updatedAt}` : signed
   return launchTicket.value ? `${base}&launch=${launchTicket.value}${launchExtras.value}` : base
 })
 
@@ -97,7 +104,11 @@ useHead(() => ({
           { key: 'nexow-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: pwa.value.icons.apple180 },
           { rel: 'icon', type: 'image/png', sizes: '192x192', href: pwa.value.icons.any192 }
         ]
-      : [])
+      // iOS reads this at Add to Home Screen. Before icons are drawn, the phone's icon or the last
+      // still beats a screenshot of the page.
+      : homeIcon.value
+        ? [{ key: 'nexow-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: widget.value?.icon?.url ?? homeIcon.value }]
+        : [])
   ]
 }))
 
@@ -114,18 +125,27 @@ onMounted(() => {
  * Nexow logo can't be taken back without uninstalling.
  */
 let preparingFor: string | null = null
+/** While icons are drawn, the prompt waits: Chrome would otherwise offer the fallback icon. */
+const drawingIcons = ref(false)
 async function ensureIdentity(): Promise<void> {
   const current = widget.value
   if (!current || view.value !== 'install' || !navigator.onLine) return
   if (!widgetPwaIconsStale(current.pwa ?? null, current.icon?.url) || preparingFor === current.id) return
   preparingFor = current.id
+  drawingIcons.value = true
+  let still: string | null = null
   try {
     const { data } = await client.auth.getSession()
     const userId = data.session?.user.id
     if (!userId) return
+    // The phone's icon, else the last still (so the Home Screen shows what the mobile grid
+    // shows), else a symbol on a colour.
+    still = current.icon?.url ? null : await lastStillUrl(current.id)
     const choice: WidgetIconChoice = current.icon?.url
       ? { kind: 'image', url: current.icon.url }
-      : defaultWidgetIconChoice(current.id, WIDGET_ICON_GLYPH_NAMES)
+      : still
+        ? { kind: 'image', url: still }
+        : defaultWidgetIconChoice(current.id, WIDGET_ICON_GLYPH_NAMES)
     const rendered = await renderWidgetIcons(choice)
     const uploaded = await uploadWidgetIcons(client.storage as unknown as IconStorage, userId, current.id, rendered)
     const now = Date.now()
@@ -146,7 +166,22 @@ async function ensureIdentity(): Promise<void> {
     })
     if (widget.value?.id === current.id) widget.value = { ...widget.value, pwa: saved }
   } catch {
-    // The manifest still answers with the Nexow icons, so install keeps working.
+    // The manifest still answers with the fallback icons, so install keeps working.
+  } finally {
+    if (still) URL.revokeObjectURL(still)
+    drawingIcons.value = false
+  }
+}
+
+/** The widget's last still as a local URL, or null when it has none (icon.get.ts redirects then). */
+async function lastStillUrl(widgetId: string): Promise<string | null> {
+  try {
+    const response = await fetch(widgetAppIconPath(widgetId), { credentials: 'same-origin', cache: 'no-store' })
+    if (!response.ok || response.redirected) return null
+    const blob = await response.blob()
+    return blob.type.startsWith('image/') ? URL.createObjectURL(blob) : null
+  } catch {
+    return null
   }
 }
 
@@ -259,7 +294,7 @@ function openNexow(): void {
         :strategy="strategy"
         :peek="peek"
         :confirming="confirming"
-        :can-prompt="!!prompt"
+        :can-prompt="!!prompt && !drawingIcons"
         :installing="installing"
         :installed="installed"
         :install-failed="installFailed"

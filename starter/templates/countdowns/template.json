@@ -9,8 +9,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "bfd139caf2d7fb03",
+  "activeVersionId": "v2",
+  "codeHash": "f24931dc5d27b889",
   "lineage": {
     "id": "2233ba5b-41d2-46c1-a5c6-a4aed0b64bc9",
     "createdAt": 1792832150347,
@@ -23,6 +23,13 @@
       "codeHash": "bfd139caf2d7fb03",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1794139200000,
+      "origin": "manual",
+      "codeHash": "f24931dc5d27b889",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -35,6 +42,17 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "bfd139caf2d7fb03"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794139200000,
+      "prompt": "Count down to my next event on my phone's home screen widget.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f24931dc5d27b889"
       }
     }
   ],

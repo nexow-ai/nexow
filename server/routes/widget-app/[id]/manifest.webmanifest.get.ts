@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getQuery, getRouterParam, setHeader } from 'h3'
 import { assertSafeWidgetId, readWidgetAppIdentity } from '~~/server/utils/widgetEmbed'
-import { widgetAppManifestSignatureValid } from '~~/server/utils/widgetApp'
+import { widgetAppManifestSignatureValid, widgetAppSignedIconPath } from '~~/server/utils/widgetApp'
 import { serviceRoleClient } from '~~/server/utils/supabaseService'
 import { widgetAppManifest } from '~/widgets/pwa/contract'
 
@@ -23,6 +23,11 @@ export default defineEventHandler(async (event) => {
     pwa: identity.pwa,
     launch: typeof query.launch === 'string' ? query.launch : null,
     device: typeof query.d === 'string' ? query.d : null,
-    consent: query.c === '1'
+    consent: query.c === '1',
+    // Until icons are drawn for it: the phone's icon, else the last still through icon.get.ts,
+    // which redirects to Nexow's own icon when there's neither.
+    fallbackIcon: identity.pwa
+      ? null
+      : { src: identity.iconUrl ?? widgetAppSignedIconPath(id, userId, signature) }
   })
 })

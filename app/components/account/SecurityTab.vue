@@ -201,6 +201,8 @@ async function dismissRecovery(id?: string): Promise<void> {
         <span class="text-xs font-medium text-muted">{{ t('account.security.sections.data') }}</span>
       </div>
       <AccountSecurityAiKeyCard />
+      <!-- Apps the user let in through /docs/oauth/consent (Claude's connector). -->
+      <AccountSecurityConnectedApps />
       <!-- Storage mode: cloud (default) vs privacy/local, with the two move flows. -->
       <AccountPrivacySection />
     </section>

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { widgetAppManifest, widgetAppPath, isWidgetAppRoute } from '~/widgets/pwa/contract'
+import { widgetAppManifest, widgetAppPath, isWidgetAppRoute, widgetInstallId } from '~/widgets/pwa/contract'
 import { parseWidgetPwa, shortAppName, widgetPwaIconsStale, type WidgetPwaIdentity } from '~/widgets/pwa/identity'
 import { accentFromPixels, centeredCrop, iconInk } from '~/widgets/pwa/iconRender'
 import { WIDGET_ICON_GLYPH_NAMES, widgetIconGlyphSvg } from '~/widgets/pwa/glyphs'
@@ -25,6 +25,13 @@ describe('individual widget PWA identity', () => {
     expect(a.id).not.toBe(b.id)
     expect(a).toMatchObject({ start_url: a.id, scope: a.id, display: 'standalone', name: 'Markets' })
     expect(a.start_url).not.toBe('/')
+  })
+
+  it('reads the install id from the fragment, falling back to the legacy query', () => {
+    expect(widgetInstallId('#widget=widget-123', undefined)).toBe('widget-123')
+    expect(widgetInstallId('#widget=widget-123', 'other-456')).toBe('widget-123')
+    expect(widgetInstallId('', 'widget-123')).toBe('widget-123')
+    expect(widgetInstallId('', ['a', 'b'])).toBe('')
   })
 
   it('rejects invalid ids rather than widening the worker scope', () => {
@@ -57,6 +64,16 @@ describe('widget app manifest', () => {
     const manifest = widgetAppManifest('widget-123', 'Markets')
     expect(manifest.icons.map((i) => i.sizes)).toEqual(['192x192', '512x512'])
     expect(manifest.icons.every((i) => i.type === 'image/png')).toBe(true)
+  })
+
+  it('leads with the phone icon or last still before an identity exists, keeping the PNG sizes', () => {
+    const still = '/widget-app/widget-123/icon?u=user-1&sig=abc'
+    const manifest = widgetAppManifest('widget-123', 'Markets', { fallbackIcon: { src: still } })
+    expect(manifest.icons[0]).toEqual({ src: still, sizes: 'any', purpose: 'any' })
+    expect(manifest.icons.slice(1).map((i) => i.sizes)).toEqual(['192x192', '512x512'])
+    // Drawn icons replace it entirely.
+    const drawn = widgetAppManifest('widget-123', 'Markets', { pwa: identity, fallbackIcon: { src: still } })
+    expect(drawn.icons.map((i) => i.src)).not.toContain(still)
   })
 
   it('puts a launch ticket in start_url only, so it never changes the identity', () => {

@@ -17,14 +17,23 @@ export interface InstallContext {
   standalone: boolean
   /** Safari 26 moved Share behind the ••• menu, and the steps have to say so. */
   safariMajor: number | null
+  /**
+   * Which iOS browser, when it isn't Safari. Every iOS browser adds to the Home Screen since
+   * 16.4, but from its own Share button, and Chrome keeps that in its address bar.
+   */
+  iosBrowser?: 'chrome' | 'other'
+  /** iOS version from the user agent as major * 100 + minor, which iOS 26 freezes at 18.6. */
+  iosVersion?: number | null
 }
+
+export type IosBrowser = 'safari' | 'chrome' | 'other'
 
 export type InstallStrategy =
   /** The browser's own install prompt, on the install page in a new window. */
   | { kind: 'prompt'; surface: 'popup' | 'tab' }
   /** From inside installed Nexow on Android: leave for Chrome, where the prompt can fire. */
   | { kind: 'android-intent' }
-  | { kind: 'ios-steps'; shareInMenu: boolean }
+  | { kind: 'ios-steps'; shareInMenu: boolean; browser: IosBrowser }
   | { kind: 'mac-safari-steps' }
   | { kind: 'firefox-android-steps' }
   /** Nothing can install from here, but this device's browser could. */
@@ -49,12 +58,16 @@ export function readInstallContext(
         ? 'safari'
         : 'other'
   const version = browser === 'safari' ? /Version\/(\d+)/.exec(userAgent) : null
+  const iosBrowser = os !== 'ios' ? undefined : /CriOS\//.test(userAgent) ? 'chrome' : /FxiOS\/|EdgiOS\/|OPiOS\/|GSA\/|DuckDuckGo\//.test(userAgent) ? 'other' : undefined
+  const iosVersion = os === 'ios' ? /OS (\d+)_(\d+)/.exec(userAgent) : null
   return {
     os,
     browser,
     inApp: IN_APP_BROWSERS.test(userAgent),
     standalone: !!device.standalone,
-    safariMajor: version ? Number(version[1]) : null
+    safariMajor: version ? Number(version[1]) : null,
+    ...(iosBrowser ? { iosBrowser } : {}),
+    ...(os === 'ios' ? { iosVersion: iosVersion ? Number(iosVersion[1]) * 100 + Number(iosVersion[2]) : null } : {})
   }
 }
 
@@ -68,7 +81,12 @@ export function installStrategy(context: InstallContext): InstallStrategy {
     // could open a small app-owned window, where no install prompt fires.
     return { kind: 'prompt', surface: 'tab' }
   }
-  if (os === 'ios') return { kind: 'ios-steps', shareInMenu: (safariMajor ?? 0) >= 26 }
+  if (os === 'ios') {
+    const iosBrowser = context.iosBrowser ?? 'safari'
+    // Before 16.4 only Safari could add to the Home Screen.
+    if (iosBrowser !== 'safari' && context.iosVersion && context.iosVersion < 1604) return { kind: 'open-in-browser', browser: 'safari' }
+    return { kind: 'ios-steps', shareInMenu: iosBrowser === 'safari' && (safariMajor ?? 0) >= 26, browser: iosBrowser }
+  }
   if (os === 'android') return browser === 'firefox' ? { kind: 'firefox-android-steps' } : { kind: 'prompt', surface: 'tab' }
   if (os === 'mac' && browser === 'safari') return { kind: 'mac-safari-steps' }
   if (browser === 'firefox') return { kind: 'use-another-browser' }

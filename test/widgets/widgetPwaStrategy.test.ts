@@ -16,6 +16,9 @@ const UA = {
   safariIphone18: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
   safariIphone26: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
   chromeIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1',
+  chromeIphone163: 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/110.0.0.0 Mobile/15E148 Safari/604.1',
+  firefoxIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/140.0 Mobile/15E148 Safari/605.1.15',
+  edgeIphone26: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 EdgiOS/140.0.0.0 Mobile/15E148 Safari/605.1.15',
   ipad: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15',
   tiktokIphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_40.0.0 BytedanceWebview/d8a21c6',
   instagramAndroid: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 Instagram 350.0.0'
@@ -41,15 +44,24 @@ describe('install strategy', () => {
   })
 
   it('walks iPhone Safari through Add to Home Screen', () => {
-    expect(strategyFor(UA.safariIphone18)).toEqual({ kind: 'ios-steps', shareInMenu: false })
+    expect(strategyFor(UA.safariIphone18)).toEqual({ kind: 'ios-steps', shareInMenu: false, browser: 'safari' })
   })
 
   it('knows Safari 26 moved Share behind the menu, though its OS version is frozen at 18', () => {
-    expect(strategyFor(UA.safariIphone26)).toEqual({ kind: 'ios-steps', shareInMenu: true })
+    expect(strategyFor(UA.safariIphone26)).toEqual({ kind: 'ios-steps', shareInMenu: true, browser: 'safari' })
   })
 
   it('walks Chrome on iPhone through it too, which can add since iOS 16.4', () => {
-    expect(strategyFor(UA.chromeIphone).kind).toBe('ios-steps')
+    expect(strategyFor(UA.chromeIphone)).toEqual({ kind: 'ios-steps', shareInMenu: false, browser: 'chrome' })
+  })
+
+  it('walks the other iOS browsers through their own Share menu, never Safari 26 menu steps', () => {
+    expect(strategyFor(UA.firefoxIphone)).toEqual({ kind: 'ios-steps', shareInMenu: false, browser: 'other' })
+    expect(strategyFor(UA.edgeIphone26)).toEqual({ kind: 'ios-steps', shareInMenu: false, browser: 'other' })
+  })
+
+  it('sends a browser other than Safari on iOS before 16.4 to Safari, the only one that could add', () => {
+    expect(strategyFor(UA.chromeIphone163)).toEqual({ kind: 'open-in-browser', browser: 'safari' })
   })
 
   it('recognises an iPad, which reports itself as a Mac', () => {

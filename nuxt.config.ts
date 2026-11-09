@@ -219,6 +219,7 @@ export default defineNuxtConfig({
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.
     '/share': { ssr: false },
+    '/docs/oauth/consent': { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'x-frame-options': 'DENY' } },
     '/widget-install': { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } },
     // Client-only: a server render would put the session state into HTML the app's service
     // worker then caches, and the static shell is what makes a launch instant.
@@ -374,6 +375,13 @@ export default defineNuxtConfig({
       {
         baseName: 'connection-docs',
         dir: fileURLToPath(new URL('./app/assets/connections/docs', import.meta.url))
+      },
+      {
+        // The reference widgets the MCP connector's get_widget_example serves — only the
+        // slugs listed in server/utils/mcp/examples.ts, not the whole template library.
+        baseName: 'widget-examples',
+        dir: fileURLToPath(new URL('./starter/templates', import.meta.url)),
+        pattern: '{todo,water,minesweeper,stack-3d,fx-rates,trending-coins}/v*.js'
       }
     ]
   },
@@ -766,7 +774,12 @@ export default defineNuxtConfig({
       // a Bearer header the server reads to render the widget and hand the frame
       // its token. The cached shell has neither, so a WebView that once installed
       // the worker would boot a tokenless frame.
-      navigateFallbackDenylist: [/^\/widget-app\//, /^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
+      // /mcp and /.well-known/* are server-owned too. The connector's consent page is
+      // /docs/oauth/consent precisely so that the /docs/ rule covers it in workers
+      // installed long before it existed (see that page's header).
+      // /widget-install always goes to the network, query or not: a cached shell from
+      // an older deploy has no such route and renders it as the profile "@widget-install".
+      navigateFallbackDenylist: [/^\/widget-app\//, /^\/widget-install(?:$|[/?])/, /^\/mcp(?:$|[/?])/, /^\/\.well-known\//, /^\/api\//, /^\/embed\//, /^\/p\//, /^\/r\//, /^\/docs\//, /^\/(?!share(?:$|[/?]))[^/?]+$/],
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
       // The CCXT chunk (~5 MB, one adapter per supported exchange) is deliberately
       // NOT precached: the connector imports it lazily, so only someone who adds a

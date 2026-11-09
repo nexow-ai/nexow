@@ -14,11 +14,14 @@ import { createClient, type JwtPayload, type SupabaseClient } from '@supabase/su
 import { serverSupabaseUser, serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { authUserId } from './authUserId'
-import { bearerTokenFromAuthorization, userIdFromBearerToken } from './widgetEmbed'
+import { assertNotConnectedAppToken, bearerTokenFromAuthorization, userIdFromBearerToken } from './widgetEmbed'
 
 /** The Authorization header, read defensively: node tests hand routes a bare `{}`. */
 function bearerOf(event: H3Event): string | null {
-  return bearerTokenFromAuthorization((event as Partial<H3Event>).headers?.get('authorization'))
+  const token = bearerTokenFromAuthorization((event as Partial<H3Event>).headers?.get('authorization'))
+  // A connected app's token (Claude's) is for /mcp only — see assertNotConnectedAppToken.
+  if (token) assertNotConnectedAppToken(token)
+  return token
 }
 
 /**

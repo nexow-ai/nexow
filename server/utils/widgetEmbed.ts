@@ -54,15 +54,48 @@ export function bearerTokenFromAuthorization(value: string | null | undefined): 
   return match?.[1]?.trim() || null
 }
 
+/**
+ * Was this token minted for a CONNECTED APP (Claude and other MCP clients, through
+ * Supabase's OAuth server)? Those carry a `client_id` claim a session token never
+ * has. Read without verifying the signature, which is safe for this one use: the
+ * answer can only ever REFUSE a request — a forged claim gains nothing — and the
+ * routes that then accept a token still verify it.
+ */
+export function isConnectedAppToken(token: string): boolean {
+  const part = token.split('.')[1]
+  if (!part) return false
+  try {
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='))
+    const claims = JSON.parse(json) as { client_id?: unknown }
+    return typeof claims.client_id === 'string' && claims.client_id.length > 0
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Connected-app tokens are accepted at /mcp only, where every tool is a reviewed,
+ * bounded surface. Everywhere else a Bearer token means the Nexow mobile app, and
+ * a token Claude holds must not open the vault, billing, security or device routes
+ * just because they also take one.
+ */
+export function assertNotConnectedAppToken(token: string): void {
+  if (isConnectedAppToken(token)) {
+    throw createError({ statusCode: 403, statusMessage: 'Connected-app tokens can only be used with the Nexow MCP connector' })
+  }
+}
+
 export function requireBearerToken(event: H3Event): string {
   const token = bearerTokenFromAuthorization(getRequestHeader(event, 'authorization'))
   if (!token) {
     throw createError({ statusCode: 401, statusMessage: 'Missing mobile session token' })
   }
+  assertNotConnectedAppToken(token)
   return token
 }
 
 export async function userIdFromBearerToken(token: string): Promise<string> {
+  assertNotConnectedAppToken(token)
   const { data, error } = await publicAuthClient().auth.getUser(token)
   if (error || !data.user?.id) {
     throw createError({ statusCode: 401, statusMessage: 'Invalid mobile session token' })

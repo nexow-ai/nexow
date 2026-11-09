@@ -5,13 +5,14 @@ import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { runInNewContext } from 'node:vm'
 
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), read: vi.fn(), identity: vi.fn(), service: vi.fn(), db: {} }))
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), read: vi.fn(), identity: vi.fn(), service: vi.fn(), thumb: vi.fn(), db: {} as Record<string, unknown> }))
 vi.mock('#supabase/server', () => ({ serverSupabaseClient: async () => ({ ...mocks.db, auth: { getUser: mocks.getUser } }) }))
 vi.mock('~~/server/utils/widgetEmbed', async (original) => ({
   ...await original<typeof import('~~/server/utils/widgetEmbed')>(), readWidgetEmbed: mocks.read, readWidgetAppIdentity: mocks.identity,
 }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: mocks.service }))
-import { readWidgetApp, widgetAppManifestUrl } from '~~/server/utils/widgetApp'
+import { decodeWidgetThumbnail, readWidgetApp, widgetAppManifestUrl } from '~~/server/utils/widgetApp'
+import iconHandler from '~~/server/routes/widget-app/[id]/icon.get'
 import manifestHandler from '~~/server/routes/widget-app/[id]/manifest.webmanifest.get'
 import workerHandler from '~~/server/routes/widget-app/[id]/sw.js.get'
 
@@ -30,7 +31,13 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue({ data: { user: { id: 'owner-123' } }, error: null })
   mocks.read.mockResolvedValue({ id: 'widget-123', title: 'My chart', code: 'privateCode()', state: { private: true } })
   mocks.identity.mockResolvedValue({ title: 'My chart', pwa: null, iconUrl: null })
+  mocks.thumb.mockResolvedValue({ data: null, error: null })
+  const query: Record<string, unknown> = {}
+  for (const k of ['select', 'eq']) query[k] = vi.fn(() => query)
+  query.maybeSingle = mocks.thumb
+  mocks.db.from = vi.fn(() => query)
 })
+const JPEG = 'data:image/jpeg;base64,/9j/4AAQ'
 
 describe('widget app authorization', () => {
   it('rejects an invalid browser session before reading any documents', async () => {
@@ -124,7 +131,89 @@ describe('signed manifest', () => {
     expect(manifest.start_url).toBe(`/widget-app/widget-123/?launch=${launch}`)
   })
 })
+describe('widget app Home Screen icon', () => {
+  const signedIcon = async (userId = 'owner-123') => {
+    const manifestUrl = (await widgetAppManifestUrl(event(), userId, 'widget-123'))!
+    return `/widget-app/widget-123/icon${manifestUrl.slice(manifestUrl.indexOf('?'))}`
+  }
 
+  it('redirects to the icon the owner chose without reading the thumbnail', async () => {
+    mocks.identity.mockResolvedValue({ title: 'My chart', pwa: null, iconUrl: 'https://cdn.example/icon.png' })
+    const ev = event('/widget-app/widget-123/icon')
+    await iconHandler(ev)
+    expect(ev.node.res.statusCode).toBe(302)
+    expect(ev.node.res.getHeader('location')).toBe('https://cdn.example/icon.png')
+    expect(mocks.thumb).not.toHaveBeenCalled()
+  })
+
+  it('prefers the icons drawn for the app', async () => {
+    const pwa = { name: 'My chart', shortName: 'My chart', accent: '#0D9488', installedAt: 1, updatedAt: 2, icons: { any192: 'https://cdn.example/a192.png', any512: 'https://cdn.example/a512.png', maskable512: 'https://cdn.example/m512.png', apple180: 'https://cdn.example/i180.png' } }
+    mocks.identity.mockResolvedValue({ title: 'My chart', pwa, iconUrl: 'https://cdn.example/icon.png' })
+    const ev = event('/widget-app/widget-123/icon')
+    await iconHandler(ev)
+    expect(ev.node.res.getHeader('location')).toBe('https://cdn.example/a512.png')
+    expect(mocks.thumb).not.toHaveBeenCalled()
+  })
+
+  it('serves the last rendered still when no icon was chosen, privately, from a head-only read', async () => {
+    mocks.thumb.mockResolvedValue({ data: { data: { dataUrl: JPEG }, deleted: false }, error: null })
+    const ev = event('/widget-app/widget-123/icon')
+    const body = await iconHandler(ev) as Uint8Array
+    expect(ev.node.res.getHeader('content-type')).toBe('image/jpeg')
+    expect(ev.node.res.getHeader('cache-control')).toBe('private, no-store')
+    expect(ev.node.res.getHeader('x-content-type-options')).toBe('nosniff')
+    expect([...body.slice(0, 3)]).toEqual([0xFF, 0xD8, 0xFF])
+    expect(mocks.read).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the Nexow icon without a still, or with a deleted one', async () => {
+    for (const row of [null, { data: { dataUrl: JPEG }, deleted: true }]) {
+      mocks.thumb.mockResolvedValue({ data: row, error: null })
+      const ev = event('/widget-app/widget-123/icon')
+      await iconHandler(ev)
+      expect(ev.node.res.getHeader('location')).toBe('/apple-touch-icon.png')
+    }
+  })
+
+  it('refuses anything that is not a plausible image data URL', () => {
+    for (const bad of [null, 42, 'https://evil.example/x.png', 'data:text/html;base64,PGgxPg==', 'data:image/svg+xml;base64,PHN2Zz4=', `data:image/jpeg;base64,${'A'.repeat(1_500_000)}`]) {
+      expect(decodeWidgetThumbnail(bad)).toBeNull()
+    }
+  })
+
+  it('asks for a session before serving any picture', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: new Error('Expired') })
+    await expect(iconHandler(event('/widget-app/widget-123/icon'))).rejects.toMatchObject({ statusCode: 401 })
+    expect(mocks.identity).not.toHaveBeenCalled()
+    expect(mocks.thumb).not.toHaveBeenCalled()
+  })
+
+  it('serves the manifest its icon on the manifest signature, with no session', async () => {
+    mocks.service.mockReturnValue(mocks.db)
+    mocks.thumb.mockResolvedValue({ data: { data: { dataUrl: JPEG }, deleted: false }, error: null })
+    const ev = event(await signedIcon())
+    const body = await iconHandler(ev) as Uint8Array
+    expect(mocks.getUser).not.toHaveBeenCalled()
+    expect(mocks.identity).toHaveBeenCalledWith(mocks.db, 'owner-123', 'widget-123')
+    expect([...body.slice(0, 3)]).toEqual([0xFF, 0xD8, 0xFF])
+  })
+
+  it('refuses a signature made for another account, and reads nothing', async () => {
+    const url = (await signedIcon('someone-else')).replace('someone-else', 'owner-123')
+    await expect(iconHandler(event(url))).rejects.toMatchObject({ statusCode: 403 })
+    await expect(iconHandler(event('/widget-app/widget-123/icon?u=owner-123&sig=AAAA'))).rejects.toMatchObject({ statusCode: 403 })
+    expect(mocks.identity).not.toHaveBeenCalled()
+  })
+
+  it('links the manifest to that icon until icons are drawn, and to the phone icon when there is one', async () => {
+    const manifestUrl = (await widgetAppManifestUrl(event(), 'owner-123', 'widget-123'))!
+    const manifest = await manifestHandler(event(manifestUrl))
+    expect(manifest.icons.map(i => i.src)).toEqual([await signedIcon(), '/pwa-192x192.png', '/pwa-512x512.png'])
+    mocks.identity.mockResolvedValue({ title: 'My chart', pwa: null, iconUrl: 'https://cdn.example/icon.png' })
+    expect((await manifestHandler(event(manifestUrl))).icons[0]!.src).toBe('https://cdn.example/icon.png')
+    expect(mocks.thumb).not.toHaveBeenCalled()
+  })
+})
 describe('widget app worker', () => {
   /** The worker script, run in a sandbox with fake caches and network. */
   async function worker(network: (input: unknown, init?: unknown) => Promise<Response>) {

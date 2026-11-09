@@ -14,6 +14,14 @@ interface Step {
 
 const steps = computed<Step[]>(() => {
   const s = props.strategy
+  if (s.kind === 'ios-steps' && s.browser !== 'safari') {
+    return [
+      { icon: 'i-lucide-share', text: t(s.browser === 'chrome' ? 'widget.install.guide.iosChromeShare' : 'widget.install.guide.iosOtherShare') },
+      { icon: 'i-lucide-square-plus', text: t('widget.install.guide.iosAdd') },
+      { icon: 'i-lucide-smartphone', text: t('widget.install.guide.iosWebApp') },
+      { icon: 'i-lucide-check', text: t('widget.install.guide.iosConfirm', { name: props.name }) }
+    ]
+  }
   if (s.kind === 'ios-steps') {
     return [
       s.shareInMenu
@@ -53,7 +61,10 @@ onMounted(() => {
 })
 onBeforeUnmount(() => clearInterval(timer))
 
-const pointsDown = computed(() => props.strategy.kind === 'ios-steps')
+// Safari's toolbar is at the bottom. Other iOS browsers keep Share where their user put it.
+const pointsDown = computed(() => props.strategy.kind === 'ios-steps' && props.strategy.browser === 'safari')
+/** Some iOS browsers hide Add to Home Screen, and the two that don't are worth naming. */
+const note = computed(() => props.strategy.kind === 'ios-steps' && props.strategy.browser === 'other' ? t('widget.install.guide.iosOtherMissing') : null)
 </script>
 
 <template>
@@ -71,6 +82,7 @@ const pointsDown = computed(() => props.strategy.kind === 'ios-steps')
         <span class="min-w-0">{{ step.text }}</span>
       </li>
     </ol>
+    <p v-if="note" class="px-1 text-xs text-muted">{{ note }}</p>
     <div v-if="pointsDown" class="install-arrow flex justify-center pt-1 text-primary" aria-hidden="true">
       <UIcon name="i-lucide-arrow-down" class="size-6" />
     </div>

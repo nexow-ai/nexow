@@ -2,6 +2,91 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.65.0](https://github.com/nexow-ai/nexow/compare/v0.64.0...v0.65.0) (2026-11-08)
+
+
+### Features
+
+* **mcp:** tell connected apps to add ctx.glance ([c2cb3ed](https://github.com/nexow-ai/nexow/commit/c2cb3ed8ae14203c71e1ded615001f337cd08d66))
+* **starter:** publish a glance from five templates ([1c9242c](https://github.com/nexow-ai/nexow/commit/1c9242c24b88a521ecfce4b69280f9a28483cd73))
+* **widget-apps:** let a backend publish its widget's glance ([a163374](https://github.com/nexow-ai/nexow/commit/a1633744d918731202bb8ee78b30495f81939fad))
+* **widgets:** add ctx.glance for native home screen widgets ([af35807](https://github.com/nexow-ai/nexow/commit/af35807d84a1f012c77ecd31f56e5627f9fb6fc8))
+* **widgets:** add the glance feed for home screen widgets ([5b7f421](https://github.com/nexow-ai/nexow/commit/5b7f421b21ae48f1f5ef2d80c1e76375b54b2b40))
+
+## [0.64.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.64.0...v0.64.1-dev.1) (2026-11-08)
+
+
+### Features
+
+* **mcp:** tell connected apps to add ctx.glance ([c2cb3ed](https://github.com/nexow-ai/nexow/commit/c2cb3ed8ae14203c71e1ded615001f337cd08d66))
+* **starter:** publish a glance from five templates ([1c9242c](https://github.com/nexow-ai/nexow/commit/1c9242c24b88a521ecfce4b69280f9a28483cd73))
+* **widget-apps:** let a backend publish its widget's glance ([a163374](https://github.com/nexow-ai/nexow/commit/a1633744d918731202bb8ee78b30495f81939fad))
+* **widgets:** add ctx.glance for native home screen widgets ([af35807](https://github.com/nexow-ai/nexow/commit/af35807d84a1f012c77ecd31f56e5627f9fb6fc8))
+* **widgets:** add the glance feed for home screen widgets ([5b7f421](https://github.com/nexow-ai/nexow/commit/5b7f421b21ae48f1f5ef2d80c1e76375b54b2b40))
+
+# [0.64.0](https://github.com/nexow-ai/nexow/compare/v0.63.0...v0.64.0) (2026-11-08)
+
+
+### Features
+
+* **mcp:** make Claude build widgets itself by default ([aea5dbc](https://github.com/nexow-ai/nexow/commit/aea5dbc03f8d04577894d6d9534d423fb172962b))
+
+## [0.63.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.63.0...v0.63.1-dev.1) (2026-11-08)
+
+
+### Features
+
+* **mcp:** make Claude build widgets itself by default ([aea5dbc](https://github.com/nexow-ai/nexow/commit/aea5dbc03f8d04577894d6d9534d423fb172962b))
+
+# [0.63.0](https://github.com/nexow-ai/nexow/compare/v0.62.0...v0.63.0) (2026-11-07)
+
+
+### Features
+
+* **mcp:** let Claude write phone-first widgets itself and hand them to Nexow ([9095639](https://github.com/nexow-ai/nexow/commit/90956399589bc2b59a2910fb2ab32f6df19b029e))
+
+## [0.58.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.4...v0.58.1-dev.5) (2026-11-07)
+
+
+### Features
+
+* **mcp:** let Claude write phone-first widgets itself and hand them to Nexow ([9095639](https://github.com/nexow-ai/nexow/commit/90956399589bc2b59a2910fb2ab32f6df19b029e))
+
+## [0.58.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.3...v0.58.1-dev.4) (2026-11-07)
+
+
+### Bug Fixes
+
+* **account:** serve the OAuth consent page under /docs/ so stale PWA shells skip it ([dd84ff8](https://github.com/nexow-ai/nexow/commit/dd84ff8e56003534183d0e867ece5fa5112ab7a6))
+
+## [0.58.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.2...v0.58.1-dev.3) (2026-11-06)
+
+
+### Features
+
+* **account:** add the OAuth consent page and connected apps settings ([6230421](https://github.com/nexow-ai/nexow/commit/623042188a30b0a3db4fd91081e9ed674a06882b))
+* **mcp:** add the Nexow MCP server for Claude connectors ([4bb6f73](https://github.com/nexow-ai/nexow/commit/4bb6f73d6612cee47e251176d01e68f431d5bb64))
+* **security:** keep connected-app tokens away from the API and secrets ([97e1829](https://github.com/nexow-ai/nexow/commit/97e1829f643595ee3063ef7f0b983165248eefdd))
+
+## [0.58.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.58.1-dev.1...v0.58.1-dev.2) (2026-11-06)
+
+
+### Features
+
+* **widgets:** use the widget's last still as its Home Screen icon ([b878f78](https://github.com/nexow-ai/nexow/commit/b878f78dd73e394754ad49ae7e0b49393e68070c))
+
+## [0.58.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.58.0...v0.58.1-dev.1) (2026-11-06)
+
+
+### Bug Fixes
+
+* **widgets:** keep widget install out of a stale service worker shell ([8273a49](https://github.com/nexow-ai/nexow/commit/8273a49cf3687fb68cd41fb7661149c2cc30dcd9))
+
+
+### Features
+
+* **widgets:** show Home Screen steps for Chrome and other browsers ([1f0cd78](https://github.com/nexow-ai/nexow/commit/1f0cd781da77443aa8d1374ac73beda42e2e7d31))
+
 # [0.58.0](https://github.com/nexow-ai/nexow/compare/v0.57.0...v0.58.0) (2026-11-05)
 
 
