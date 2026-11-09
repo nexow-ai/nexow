@@ -127,7 +127,13 @@ const stageIndex = computed(() => STAGES.findIndex((s) => s.key === stage.value)
 
 /** Errors that mean "your money is fine, try the last step again". */
 const RETRYABLE = new Set(['stillPending', 'verifyFailed', 'notFound'])
-const canRetryVerify = computed(() => !!signature.value && step.value === 'error')
+/** The server looked at the signed payment and refused it for good (wrong amount, a test
+ *  network, a reused signature...). Finishing again can only be refused again, so neither
+ *  the "your money is safe, finish the purchase" banner nor the button may show. */
+const settleRefused = computed(
+  () => !!signature.value && step.value === 'error' && !!error.value && !RETRYABLE.has(error.value)
+)
+const canRetryVerify = computed(() => !!signature.value && step.value === 'error' && !settleRefused.value)
 
 const errorText = computed(() =>
   error.value ? t(`marketplace.buy.errors.${error.value}`, t('marketplace.buy.errors.failed')) : ''
@@ -273,7 +279,7 @@ function close() {
 
           <!-- Paid but not settled: reassurance plus the one useful button. -->
           <div
-            v-if="paidButUnverified && step !== 'verifying'"
+            v-if="paidButUnverified && step !== 'verifying' && !settleRefused"
             class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2.5"
           >
             <UIcon name="i-lucide-clock" class="mt-0.5 size-4 shrink-0 text-warning" />
