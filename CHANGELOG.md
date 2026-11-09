@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.65.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.2...v0.65.1-dev.3) (2026-11-09)
+
+
+### Bug Fixes
+
+* **widget-apps:** keep an app's suffixed address on redeploy ([0d78440](https://github.com/nexow-ai/nexow/commit/0d784408c0de066fe83109cb2b366948fa85aed6))
+* **widget-apps:** read shorthand handlers in the backend lint ([ad507a4](https://github.com/nexow-ai/nexow/commit/ad507a467d9705d030f7db2843666a879d586ee1))
+* **widget-apps:** refuse queries the frontend would answer differently ([48c85db](https://github.com/nexow-ai/nexow/commit/48c85db1bafe33a080c1fcd6cf4bf41452c2aa20))
+* **widgets:** flag browser storage the widget sandbox does not have ([fd98ddf](https://github.com/nexow-ai/nexow/commit/fd98ddf2628378801efdd02920745afb8572696a))
+
+
+### Features
+
+* **codegen:** build widgets with Claude Sonnet 5.5 by default ([8ff6529](https://github.com/nexow-ai/nexow/commit/8ff6529a7d68637f2dbd034027092ee8803c62d9))
+* **widgets:** carry the browser's sign-in to the apps host from /widget-install ([8bcae06](https://github.com/nexow-ai/nexow/commit/8bcae0687ed07a0ab42d53414878198c4eef7967))
+
+
+### Performance Improvements
+
+* **widgets:** keep install-as-app code out of the first-visit bundle ([ca44a42](https://github.com/nexow-ai/nexow/commit/ca44a42ca8be6cfee92ba1e62b913df4bb003f14)), closes [#272](https://github.com/nexow-ai/nexow/issues/272)
+
 ## [0.65.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.1...v0.65.1-dev.2) (2026-11-09)
 
 
