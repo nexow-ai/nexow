@@ -26,7 +26,9 @@ const state = vi.hoisted(() => ({
   addWidget: vi.fn(),
   rename: vi.fn(),
   remove: vi.fn(),
-  persist: vi.fn()
+  persist: vi.fn(),
+  deploy: vi.fn(),
+  engine: 'wfp' as string
 }))
 
 /** A tiny PostgREST look-alike: eq filters, order/limit, maybeSingle/single, insert,
@@ -118,6 +120,11 @@ vi.mock('~~/server/utils/mcp/examples', async original => ({
   ...await original<typeof import('~~/server/utils/mcp/examples')>(),
   loadWidgetExample: async (slug: string) => (slug === 'water' ? '// nexow:mobile-ready\nexport async function render(ctx) {}' : null)
 }))
+vi.mock('~~/server/utils/widgetApps/deployService', () => ({ deployWidgetApp: state.deploy }))
+vi.mock('~~/server/utils/widgetApps/engine', async original => ({
+  ...await original<typeof import('~~/server/utils/widgetApps/engine')>(),
+  chooseEngine: () => state.engine
+}))
 vi.mock('~~/server/utils/copilotWidgetBuild', () => ({
   addWidgetToScreen: state.addWidget,
   queueServerWidgetTurn: state.queue,
@@ -154,6 +161,8 @@ beforeEach(() => {
   state.rename.mockReset().mockResolvedValue(undefined)
   state.remove.mockReset().mockResolvedValue(undefined)
   state.persist.mockReset().mockResolvedValue({ versionId: 'v-new' })
+  state.engine = 'wfp'
+  state.deploy.mockReset().mockResolvedValue({ ok: true, deployment: { status: 'active', slug: 'clock', manifest: { name: 'Clock' } } })
   state.claimsByToken = {
     'tok-a': claims(),
     'tok-session': claims({ client_id: undefined }),
@@ -417,6 +426,46 @@ describe('tools, scoped to the caller', () => {
     expect(state.remove).toHaveBeenCalledWith(expect.anything(), USER, 'd-1', 'new-widget')
   })
 
+  // A tree with a backend goes online as a Nexow build's does: the guide Claude reads says
+  // "it deploys by itself once your files are committed".
+  const APP_TREE = [
+    { path: 'index.js', code: 'export async function render(ctx) {}' },
+    { path: 'app.json', code: '{"name":"Clock"}' },
+    { path: 'backend/index.js', code: 'export default {}' }
+  ]
+
+  it('deploys a backend Claude wrote, holding what needs the owner\'s yes', async () => {
+    state.deploy.mockResolvedValueOnce({ ok: true, deployment: { status: 'active', slug: 'clock', manifest: { name: 'Clock', permissions: { ai: true }, jobs: { tick: { schedule: '1h' } }, heldRoutes: { feed: 'public' } } } })
+    const r = await call('create_widget_from_code', { title: 'Clock', files: APP_TREE })
+    expect(r.isError).toBeFalsy()
+    expect(state.deploy).toHaveBeenCalledTimes(1)
+    expect(state.deploy.mock.calls[0]![0]).toMatchObject({ userId: USER, widgetId: 'new-widget', versionId: 'v-new', holdRisky: true, autoSlug: true })
+    expect(r.data!.backend).toMatchObject({ status: 'active', slug: 'clock', heldRoutes: ['feed'], aiJobsNeedOwnerApproval: true })
+    expect((r.data!.backend as { next: string }).next).toMatch(/owner/)
+  })
+
+  it('reports a refused deploy so Claude can fix it, and keeps the widget', async () => {
+    state.deploy.mockResolvedValueOnce({ ok: false, reason: 'invalidManifest', status: 400, message: 'app.json: name is required', issues: ['name: required'] })
+    const r = await call('update_widget_code', { widget_id: 'w-1', files: APP_TREE })
+    expect(r.isError).toBeFalsy()
+    expect(r.data!.backend).toMatchObject({ status: 'not_deployed', reason: 'invalidManifest', issues: ['name: required'] })
+    state.deploy.mockRejectedValueOnce(new Error('engine exploded'))
+    const crashed = await call('create_widget_from_code', { title: 'Clock', files: APP_TREE })
+    expect(crashed.isError).toBeFalsy()
+    expect(crashed.data!.backend).toMatchObject({ status: 'not_deployed' })
+    expect(state.remove).not.toHaveBeenCalled()
+  })
+
+  it('says so instead of deploying where backends cannot run, and leaves frontend-only widgets alone', async () => {
+    state.engine = 'off'
+    const off = await call('create_widget_from_code', { title: 'Clock', files: APP_TREE })
+    expect(off.data!.backend).toMatchObject({ status: 'unavailable' })
+    state.engine = 'wfp'
+    const plain = await call('create_widget_from_code', { title: 'Clock', code: 'export async function render(ctx) {}' })
+    expect(plain.data!.backend).toBeUndefined()
+    expect(state.deploy).not.toHaveBeenCalled()
+  })
+
   it('saves new code as a version, only for the caller\'s widgets', async () => {
     expect((await call('update_widget_code', { widget_id: 'w-b', code: 'x' })).isError).toBe(true)
     const r = await call('update_widget_code', { widget_id: 'w-1', code: 'export async function render() {}', note: 'Dark mode' })
@@ -473,6 +522,14 @@ describe('connected-app tokens stay at /mcp', () => {
     const token = jwt({ sub: 'u', client_id: 'claude' })
     expect(() => embed.assertNotConnectedAppToken(token)).toThrow(/MCP connector/)
     await expect(embed.userIdFromBearerToken(token)).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('refuses them on the mobile post embed, which reads through the token\'s RLS', async () => {
+    const { readPostEmbed, readCommentEmbed } = await import('~~/server/utils/postEmbed')
+    const token = jwt({ sub: 'u', client_id: 'claude' })
+    const ev = event({ method: 'GET', url: '/api/mobile/posts/p-1/embed', token })
+    await expect(readPostEmbed(ev, 'p-1')).rejects.toMatchObject({ statusCode: 403 })
+    await expect(readCommentEmbed(ev, 'c-1')).rejects.toMatchObject({ statusCode: 403 })
   })
 
   it('accepts only OAuth tokens from our issuer as an MCP caller', () => {
