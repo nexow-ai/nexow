@@ -260,3 +260,35 @@ describe('linkWidgetFiles', () => {
     expect(checked).toBeGreaterThanOrEqual(30)
   })
 })
+
+// A string is not an import. Each of these failed to link, or bought a builder a bogus repair
+// round, with a missing-file error about a file nothing ever imported.
+describe('what counts as an import', () => {
+  const tree = (code: string) => [{ path: 'index.js', code }]
+  const links = (code: string) => linkWidgetFiles(tree(`export async function render() {}\n${code}`)).ok
+
+  it.each([
+    ['an exported constant', "export const NAME = './not-a-module.js'"],
+    ['a function whose text says from', "export function say(x) { return `moved from './y.js' to ${x}` }"],
+    ['a function with from in a quoted string', "export function say() { return \"moved from './y.js'\" }"],
+    ['a default export of a string', "export default './y.js'"],
+    ['a class with from in it', "export class A { from() { return './y.js' } }"],
+    ['import.meta', "export const u = import.meta.url + './y.js'"]
+  ])('does not read %s as one', (_label, code) => {
+    expect(links(code)).toBe(true)
+  })
+
+  it('still reads every real form', () => {
+    const files = [
+      { path: 'index.js', code: "import a from './a.js'\nimport * as b from './b.js'\nimport { c,\n  d } from './c.js'\nimport './s.js'\nexport { e } from './e.js'\nexport * from './f.js'\nexport * as g from './g.js'\nexport async function render() { await import('./h.js') }" },
+      ...['a', 'b', 'c', 's', 'e', 'f', 'g', 'h'].map((n) => ({ path: `${n}.js`, code: 'export default 1; export const c = 1, d = 2, e = 3' }))
+    ]
+    const linked = linkWidgetFiles(files)
+    expect(linked.ok ? null : linked.error).toBeNull()
+    // Take one away and the link has to notice, for every form.
+    for (const missing of ['a', 'b', 'c', 's', 'e', 'f', 'g', 'h']) {
+      const out = linkWidgetFiles(files.filter((f) => f.path !== `${missing}.js`))
+      expect(out.ok, missing).toBe(false)
+    }
+  })
+})

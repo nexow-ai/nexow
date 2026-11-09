@@ -44,6 +44,8 @@ import {
 } from '~/composables/account/useProfilePostInteractions'
 
 const { t } = useI18n({ useScope: 'global' })
+const widgetInstall = useWidgetInstall()
+const savedLibrary = useWidgetLibrary()
 const { item, loading, missing, refresh, close } = useMarketItem()
 const { openMarketItem } = useMarketplacePanel()
 const { installOrPrice } = useAssetInstall()
@@ -201,13 +203,27 @@ async function install(target: 'canvas' | 'library') {
       return
     }
     if (!installed) throw new Error('unavailable')
-    notify({ level: 'success', title: installedTitle(installed, target) })
+    const assetId = current.assetId
+    notify({
+      level: 'success',
+      title: installedTitle(installed, target),
+      // A copy saved to the Library can go straight on to the device.
+      ...(installed === 'widget' && target === 'library'
+        ? { actions: [{ label: t('widget.install.menu'), onClick: () => void installSavedCopy(assetId) }] }
+        : {})
+    })
     await refresh()
   } catch {
     notify({ level: 'error', title: t('marketplace.item.installFailed') })
   } finally {
     busy.value = false
   }
+}
+
+async function installSavedCopy(assetId: string): Promise<void> {
+  await savedLibrary.loadLibrary()
+  const entry = savedLibrary.library.value.find((e) => e.origin?.assetId === assetId)
+  if (entry) widgetInstall.start({ entry, title: entry.title })
 }
 
 function installedTitle(installed: AssetKind, target: 'canvas' | 'library'): string {

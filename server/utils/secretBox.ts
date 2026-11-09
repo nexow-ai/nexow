@@ -89,6 +89,24 @@ export async function keyFingerprint(event?: H3Event): Promise<string> {
   return cachedFingerprint
 }
 
+/**
+ * HMAC-SHA256 of `message`, base64url, under a key derived for one `purpose`, so a
+ * signature made for one feature can never be replayed against another and this never
+ * shares key material with the AES key above. Throws when no key is configured: callers
+ * fail closed.
+ */
+export async function hmacWithSecretsKey(purpose: string, message: string, event?: H3Event): Promise<string> {
+  const material = secretMaterial(event)
+  if (!material) throw new Error('Signing is not configured (set NUXT_SECRETS_KEY)')
+  const encoder = new TextEncoder()
+  const hmac = { name: 'HMAC', hash: 'SHA-256' }
+  const root = await crypto.subtle.importKey('raw', encoder.encode(material), hmac, false, ['sign'])
+  const derived = await crypto.subtle.sign('HMAC', root, encoder.encode(`nexow:hmac:${purpose}`))
+  const key = await crypto.subtle.importKey('raw', derived, hmac, false, ['sign'])
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message)))
+  return toB64(signature).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+}
+
 function toB64(bytes: Uint8Array): string {
   let s = ''
   for (const b of bytes) s += String.fromCharCode(b)

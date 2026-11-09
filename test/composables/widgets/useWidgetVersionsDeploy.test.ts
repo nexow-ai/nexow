@@ -1,6 +1,6 @@
 // Deploy on commit: once an app widget has a deployment, every commit of its tree
-// redeploys it, so the backend never runs code the editor no longer shows. The FIRST
-// deploy is the explicit button, so a widget with no deployment is never touched.
+// redeploys it, so the backend never runs code the editor no longer shows. An edit from
+// anywhere but the builder never deploys a widget for the first time.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
@@ -48,12 +48,36 @@ describe('useWidgetVersions: deploy on commit', () => {
     const versions = useWidgetVersions(() => id)
     await versions.refresh()
     await versions.saveCode(ENTRY.replace('v1', 'v2'))
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // After the outbox has flushed: the server reads the tree from the cloud.
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { method: string; body: { widgetId: string; versionId: string } }]
     expect(url).toBe('/api/widgets/apps/deploy')
     expect(init.method).toBe('POST')
     expect(init.body.widgetId).toBe(id)
     expect(init.body.versionId).toBe(versions.activeVersion.value?.id)
+  })
+
+  it('holds what needs the owner\'s yes on every deploy nobody pressed a button for', async () => {
+    const id = nextId()
+    await addVersion(id, { prompt: 'first', code: ENTRY, files: APP_FILES })
+    await setWidgetApp(id, { target: 'own', deploymentId: 'd1', status: { state: 'live', versionId: 'old', at: 1 } })
+    const versions = useWidgetVersions(() => id)
+    await versions.refresh()
+    await versions.saveCode(ENTRY.replace('v1', 'v2'))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: { auto?: boolean } }]
+    expect(init.body.auto).toBe(true)
+  })
+
+  it('retries a deploy that lost to one already running, so that commit is not lost', async () => {
+    const id = nextId()
+    await addVersion(id, { prompt: 'first', code: ENTRY, files: APP_FILES })
+    await setWidgetApp(id, { target: 'own', deploymentId: 'd1', status: { state: 'live', versionId: 'old', at: 1 } })
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('busy'), { statusCode: 409 }))
+    const versions = useWidgetVersions(() => id)
+    await versions.refresh()
+    await versions.saveCode(ENTRY.replace('v1', 'v2'))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2), { timeout: 6_000 })
   })
 
   it('never deploys a widget that was not deployed yet, nor a tree without a backend', async () => {

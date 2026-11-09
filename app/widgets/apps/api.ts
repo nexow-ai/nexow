@@ -8,6 +8,8 @@
 import type { WidgetAppStatusState, WidgetAppTarget } from '~/widgets/apps/record'
 
 /** widget_app_deployments.status as the server reports it. */
+import type { AppManifest } from '~/widgets/apps/manifest'
+
 export type DeploymentStatus = 'deploying' | 'active' | 'failed' | 'paused' | 'removed'
 
 export type RunStatus = 'ok' | 'error' | 'timeout'
@@ -57,6 +59,9 @@ export interface AppSecretRow {
 /** The viewer's OWN deployment of a lineage (null when they never deployed it). */
 export interface OwnDeployment {
   id: string
+  /** What is deployed. `heldRoutes`: routes served owner-only until the owner approves. */
+  manifest?: AppManifest & { heldRoutes?: Record<string, string> }
+  slug?: string
   status: DeploymentStatus
   status_error: string | null
   version_id: string | null
@@ -84,6 +89,8 @@ export interface CanonicalDeployment {
 }
 
 export interface AppStatusResponse {
+  /** Absent from an older server, which means nothing is known either way. */
+  engine?: 'node' | 'wfp' | 'off'
   own: OwnDeployment | null
   canonical: CanonicalDeployment | null
 }
@@ -91,6 +98,10 @@ export interface AppStatusResponse {
 export interface DeployResponse {
   ok: boolean
   deployment?: Partial<OwnDeployment> & { id: string }
+  /** A refusal: deploy.post.ts answers `{ ok: false, reason, message, issues? }`. */
+  reason?: string
+  message?: string
+  issues?: string[]
   error?: string
 }
 

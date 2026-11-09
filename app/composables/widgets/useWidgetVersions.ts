@@ -33,6 +33,10 @@ import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 import { isAppVersion } from '~/widgets/apps/tree'
 import { markWidgetApp, useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
+import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
+import { flushOutbox } from '~/sync/outbox'
+import { isCloudMode } from '~/sync/mode'
+import { widgetCollabId } from '~/sync/collabRouting'
 
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */
@@ -78,7 +82,7 @@ export interface UseWidgetVersions {
   /** Persist code produced OUT OF BAND (the chat's write_widget tool) as a new
    *  version, then commit (bumps revision → the running widget reloads + snapshots).
    *  The AI turn already streamed/accounted itself; this only writes the result. */
-  commitGeneratedCode(args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean; model?: string }): Promise<{ savedVersion: boolean } | null>
+  commitGeneratedCode(args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean; model?: string; deployBackend?: boolean }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
   /** Roll back to a previous version (sets it active). Resolves false when that version no
@@ -98,6 +102,10 @@ export interface UseWidgetVersions {
   /** Cancel the in-flight generation (Stop button). */
   cancel(): void
 }
+
+/** Tries one deploy-on-commit gets, and the wait between them: a little over a deploy's lease. */
+const DEPLOY_ATTEMPTS = 4
+const DEPLOY_RETRY_MS = 4_000
 
 export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // One AI instance owns the whole generation lifecycle; the panel reads its
@@ -119,6 +127,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   const record = ref<WidgetRecord | null>(null)
   // Captured here (setup context) because refresh() runs from async continuations.
   const appState = useWidgetAppState()
+  const deployAttempts = useWidgetDeployAttempts()
 
   const activeVersion = computed<WidgetVersion | null>(() => {
     const r = record.value
@@ -222,7 +231,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // any other panel instance) watches `revision` to reload the running code once
   // the new version is actually persisted — note this fires AFTER addVersion, not
   // when streaming ends, so observers never read a half-written record.
-  async function commit(): Promise<void> {
+  async function commit(opts: { fromBuilder?: boolean } = {}): Promise<void> {
     // A new version lands: the editor follows it. Leaving the pick in place would
     // leave the builder reading v4 while the widget it just built runs v9.
     picks.clear(widgetId())
@@ -231,24 +240,59 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     // Tell other tabs this widget's code changed so their mounted runtime reloads
     // it from IndexedDB (reload / last-writer-wins, not a merge).
     broadcastStoreChange('widgets', widgetId())
-    redeployIfLive()
+    deployCommitted(Boolean(opts.fromBuilder))
   }
 
-  // DEPLOY ON COMMIT. The FIRST deploy is always the explicit button in the Backend
-  // tab — it starts jobs running under the user's account, which no edit should do
-  // on its own. Once a deployment exists, every commit of an app tree redeploys it,
-  // so the backend never silently runs code the editor no longer shows. Fire and
-  // forget: the deployments row flips to `deploying` and the Backend tab's live
-  // refresh carries the outcome; a failure here is the tab's to show, not the
-  // commit's to block on.
-  function redeployIfLive(): void {
+  // DEPLOY ON COMMIT. A backend the builder wrote goes live with its commit, first deploy
+  // included: the user asked for it by asking for what needs it. Anything that would act on
+  // its own with their money or their accounts waits for one click (holdRisky, on the
+  // server). An edit from anywhere else only redeploys what is already deployed, so the
+  // backend never runs code the editor no longer shows, and never starts by surprise.
+  //
+  // Fire and forget: the deployments row flips to `deploying` and the chat's result card and
+  // the Backend tab carry the outcome; a failure there is not the commit's to block on.
+  function deployCommitted(fromBuilder: boolean): void {
     const head = record.value
     const active = activeVersion.value
     if (!head || !active || !isAppVersion(active)) return
     const state = head.app?.status?.state
-    if (state !== 'live' && state !== 'error' && state !== 'deploying') return
-    void $fetch<unknown>('/api/widgets/apps/deploy', { method: 'POST', body: { widgetId: widgetId(), versionId: active.id } })
-      .catch((err: unknown) => { console.warn('[nexow] widget app redeploy on commit failed', err) })
+    const deployed = state === 'live' || state === 'error' || state === 'deploying'
+    // A guest's build on someone else's screen, or a local-only widget, deploys nothing by
+    // itself: the server cannot read a tree it was never given, and a guest does not get to
+    // start jobs on the owner's account.
+    const auto = fromBuilder && isCloudMode() && !widgetCollabId(widgetId())
+    if (!deployed && !auto) return
+    void deployVersion(active.id, auto)
+  }
+
+  /** The server reads the tree from the cloud, so the commit has to get there first, or the
+   *  version is not found. A deploy already in flight gets a retry too: without it, a commit
+   *  landing during one would simply never be deployed. */
+  async function deployVersion(versionId: string, auto: boolean): Promise<void> {
+    const id = widgetId()
+    if (auto) deployAttempts.begin(id)
+    await flushOutbox().catch(() => false)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await $fetch<{ ok?: boolean; message?: string; issues?: string[] }>('/api/widgets/apps/deploy', {
+          method: 'POST',
+          // Every deploy-on-commit is one nobody pressed a button for, so all of them hold.
+          body: { widgetId: id, versionId, auto: true }
+        })
+        if (auto) deployAttempts.settle(id, res?.ok === false ? { message: res.message ?? 'Deploy failed', issues: res.issues } : null)
+        return
+      } catch (err) {
+        const status = (err as { statusCode?: number })?.statusCode
+        if ((status === 409 || status === 404) && attempt < DEPLOY_ATTEMPTS) {
+          await new Promise((resolve) => setTimeout(resolve, DEPLOY_RETRY_MS))
+          continue
+        }
+        console.warn('[nexow] widget app deploy on commit failed', err)
+        const message = (err as { statusMessage?: string; message?: string })?.statusMessage ?? (err as Error)?.message ?? 'Deploy failed'
+        if (auto) deployAttempts.settle(id, { message })
+        return
+      }
+    }
   }
 
   async function generate(promptText: string): Promise<{ savedVersion: boolean } | null> {
@@ -320,6 +364,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       auto?: boolean
       /** What the turn ran on, when not the picked model — the usage record prices by it. */
       model?: string
+      /** The builder wrote this: a backend in it goes live with the commit (deployCommitted). */
+      deployBackend?: boolean
     }
   ): Promise<{ savedVersion: boolean } | null> {
     const code = args.code.trim()
@@ -338,7 +384,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
       usage: args.usage ?? undefined,
       provenance: aiStamp(args.model)
     })
-    await commit()
+    await commit({ fromBuilder: args.deployBackend })
     // Arm runtime auto-repair. `auto` marks a version an auto-repair turn itself
     // built — ineligible for another automatic turn, so repairs can never chain.
     markAiBuild(widgetId(), version.id, { auto: args.auto })
@@ -375,7 +421,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     await setActiveVersion(widgetId(), versionId)
     await refresh()
     broadcastStoreChange('widgets', widgetId())
-    redeployIfLive()
+    deployCommitted(false)
     return true
   }
 
@@ -421,7 +467,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
-    redeployIfLive()
+    deployCommitted(false)
     return { savedVersion: true }
   }
 
@@ -454,7 +500,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
-    redeployIfLive()
+    deployCommitted(false)
     return { savedVersion: true }
   }
 
@@ -493,7 +539,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     picks.clear(widgetId())
     await refresh()
     broadcastStoreChange('widgets', widgetId())
-    redeployIfLive()
+    deployCommitted(false)
     return { ...plan, savedVersion: true }
   }
 

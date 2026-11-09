@@ -1,24 +1,35 @@
 <script setup lang="ts">
+// The install entry for links from outside the dashboard, such as the mobile app
+// (`/widget-install#widget=<id>`, see widgetInstallId). The server has already moved this
+// request to the apps host, and a redirect keeps the fragment. Getting the app's worker active
+// first means the very first navigation into its scope is already handled by it.
 import { widgetAppPath, widgetInstallId } from '~/widgets/pwa/contract'
 import { registerWidgetApp } from '~/widgets/pwa/register'
 
 definePageMeta({ layout: false })
-useHead({ title: 'Install widget · Nexow', meta: [{ name: 'robots', content: 'noindex,nofollow' }] })
+const { t } = useI18n({ useScope: 'global' })
+useHead({ title: () => t('widget.install.defaultName'), meta: [{ name: 'robots', content: 'noindex,nofollow' }] })
 const route = useRoute()
 const failed = ref(false)
+
 async function prepare() {
   failed.value = false
   try {
     const id = widgetInstallId(route.hash, route.query.widget)
     const path = widgetAppPath(id)
-    // A worker that cannot register (some in-app/third-party browsers) must not block
-    // the install page: Home Screen apps on iOS don't need it, and the app page retries.
-    await registerWidgetApp(id).catch(() => {})
-    // This single-segment, query-less entry (the id rides in the #fragment) escapes
-    // even an older dashboard SW's fallback.
-    // Its nested worker is active before the first navigation into the app scope.
-    window.location.replace(`${path}?install=1`)
-  } catch { failed.value = true }
+    // A worker that can't register (some in-app and third-party browsers) must not block the
+    // install page: iOS Home Screen apps don't need it, and the app page registers it again.
+    await registerWidgetApp(id).catch(() => undefined)
+    // The rest of the fragment (a sign-in link, the cookie answer) is for the app page. The id
+    // already is the path there.
+    const rest = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    rest.delete('widget')
+    const hash = rest.toString()
+    window.location.replace(`${path}?install=1${hash ? `#${hash}` : ''}`)
+  } catch {
+    failed.value = true
+    document.getElementById('nexow-widget-splash')?.remove()
+  }
 }
 onMounted(prepare)
 </script>
@@ -26,10 +37,11 @@ onMounted(prepare)
 <template>
   <main class="flex min-h-dvh items-center justify-center bg-default p-6 text-default">
     <div class="max-w-sm space-y-4 text-center">
-      <h1 class="text-xl font-semibold">Nexow</h1>
-      <p>{{ failed ? 'Unable to prepare this widget. Check the link and your connection.' : 'Preparing your widget…' }}</p>
-      <UButton v-if="failed" @click="prepare">Retry</UButton>
-      <UIcon v-else name="i-lucide-loader-circle" class="size-6 animate-spin" />
+      <template v-if="failed">
+        <p>{{ t('widget.install.prepareFailed') }}</p>
+        <UButton :label="t('widget.install.state.retry')" @click="prepare" />
+      </template>
+      <UIcon v-else name="i-lucide-loader-circle" class="size-6 animate-spin" :aria-label="t('common.loading')" />
     </div>
   </main>
 </template>

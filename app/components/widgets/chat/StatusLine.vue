@@ -5,7 +5,7 @@
 // progress when the build runs elsewhere (a closed tab's sweep, another device).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
-import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
+import { useWidgetBuildLive, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { sumTurnUsage } from '~/codegen/turnEvents'
 import { formatTokens } from '~/codegen/usage'
 import { probeHostLabel } from '~/codegen/probe'
@@ -21,6 +21,7 @@ const emit = defineEmits<{ stop: [] }>()
 const { t, tm, rt } = useI18n({ useScope: 'global' })
 const generation = useWidgetGeneration(props.widgetId)
 const builds = useWidgetBuildState()
+const buildLive = useWidgetBuildLive()
 
 const now = ref(Date.now())
 const verb = ref('')
@@ -58,7 +59,8 @@ onBeforeUnmount(() => {
 const build = computed(() => builds.value[props.widgetId])
 /** This tab owns the turn (its events are live); otherwise the job's progress paints. */
 const local = computed(() => generation.generating.value)
-const timeline = computed(() => (local.value ? generation.events.value : (build.value?.events ?? generation.events.value)))
+/** Off-tab rows: the slice this tab is streaming beats the job's throttled checkpoint. */
+const timeline = computed(() => (local.value ? generation.events.value : (buildLive.value[props.widgetId] ?? build.value?.events ?? generation.events.value)))
 const startedAt = computed(() => (local.value ? generation.startedAt.value : null) ?? build.value?.createdAt ?? build.value?.updatedAt ?? generation.startedAt.value ?? null)
 const elapsed = computed(() => {
   const from = startedAt.value

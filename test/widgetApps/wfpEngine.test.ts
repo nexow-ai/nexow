@@ -258,10 +258,10 @@ describe('wfpEngine.remove', () => {
 })
 
 describe('wfp helpers', () => {
-  it('namespace and service name resolve from each other', () => {
+  it('one namespace serves every environment, each with its own service name', () => {
     expect(resolveWfpNames({})).toEqual({ namespace: 'nexow-widgets', serviceName: 'nexow' })
-    expect(resolveWfpNames({ namespace: 'nexow-widgets-stg' })).toEqual({ namespace: 'nexow-widgets-stg', serviceName: 'nexow-stg' })
-    expect(resolveWfpNames({ serviceName: 'nexow-dev' })).toEqual({ namespace: 'nexow-widgets-dev', serviceName: 'nexow-dev' })
+    // The database is shared and only production runs crons: one namespace for all of them.
+    expect(resolveWfpNames({ serviceName: 'nexow-dev' })).toEqual({ namespace: 'nexow-widgets', serviceName: 'nexow-dev' })
     expect(resolveWfpNames({ namespace: 'custom-ns', serviceName: 'custom' })).toEqual({ namespace: 'custom-ns', serviceName: 'custom' })
     expect(resolveWfpNames({ namespace: 'custom-ns' })).toEqual({ namespace: 'custom-ns', serviceName: 'nexow' })
   })

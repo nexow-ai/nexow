@@ -15,7 +15,7 @@ import type { H3Event } from 'h3'
 import { createError, getRequestHeader } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import { GLANCE_VERSION, type Glance } from '~/native/glanceContract'
+import { GLANCE_VERSION, normalizeGlance, type Glance } from '~/native/glanceContract'
 import { GLANCE_COLLECTION } from './widgetGlance'
 
 type Db = SupabaseClient<Database>
@@ -166,7 +166,13 @@ export async function readGlanceFeed(db: Db, userId: string, now: number = Date.
   for (const row of (glances.data ?? []) as { doc_id: string, data: unknown }[]) {
     if (!live.has(row.doc_id)) continue
     const g = row.data as Glance | null
-    if (g && typeof g === 'object' && g.v === GLANCE_VERSION) out[row.doc_id] = g
+    if (!g || typeof g !== 'object' || g.v !== GLANCE_VERSION) continue
+    // Checked against the contract again on the way out. These rows are the account's own, which
+    // its session can also write straight through PostgREST, and an extension handed something
+    // its template can't draw shows a blank widget. Keeps the stored stamp: normalizing twice is
+    // a no-op, and it's the server's own clock from the first time.
+    const checked = normalizeGlance(g, Number.isFinite(g.updatedAt) ? g.updatedAt : 0)
+    if (checked.ok) out[row.doc_id] = checked.glance
   }
   return { v: GLANCE_VERSION, at: now, glances: out }
 }

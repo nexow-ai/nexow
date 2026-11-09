@@ -11,6 +11,7 @@ import { serviceRoleClient } from '../utils/supabaseService'
 import { hitSharedRateLimit, RATE_BUCKET } from '../utils/sharedRateLimit'
 import { hasClearedSecondFactor, secondFactorHidesRows } from '../utils/sessionAal'
 import type { RateLimitState } from '../utils/rateLimit'
+import { appCloudflareEnv } from '../utils/widgetApps/appRoutes'
 
 // Room for a full widget tree (300 000 source characters) once JSON-escaped.
 const MAX_BODY_BYTES = 1024 * 1024
@@ -76,7 +77,7 @@ async function handlePost(event: H3Event) {
     if (!hasClearedSecondFactor(caller.claims) && await secondFactorHidesRows(caller.claims, service, caller.userId)) {
       throw new ToolError('This Nexow account uses two-factor authentication, and the connection was approved without the second factor. Remove the Nexow connector in Claude, add it again, and complete the 2FA code when Nexow asks for it.')
     }
-    return { userId: caller.userId, email: caller.email, clientId: caller.clientId, db: caller.db, service: () => service }
+    return { userId: caller.userId, email: caller.email, clientId: caller.clientId, db: caller.db, service: () => service, env: appCloudflareEnv(event) }
   })())
 
   const response = await handleMcpMessage(message, {

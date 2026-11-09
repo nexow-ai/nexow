@@ -4,6 +4,7 @@ import type { Database } from '~/types/database.types'
 import type { WidgetDataItem, WidgetVersion } from '~/widgets/db'
 import type { WidgetFile } from '~/widgets/files'
 import { parseWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
+import { parseWidgetPwa, type WidgetPwaIdentity } from '~/widgets/pwa/identity'
 import { WIDGET_CHILD_SEP, widgetChildId } from '~/sync/docTypes'
 import { gameKeyFor } from '~/widgets/scores'
 
@@ -22,6 +23,11 @@ export interface WidgetEmbedPayload {
   versionId: string
   title: string
   icon?: WidgetIconSpec
+  /** How it presents itself once installed (~/widgets/pwa/identity). Absent until then. */
+  pwa?: WidgetPwaIdentity
+  /** What the widget IS, across copies (~/widgets/lineage). `ctx.room`, `ctx.usage` and
+   *  `ctx.api` are keyed on it, and the embed page has no local record to resolve it from. */
+  lineageId?: string
   code: string
   files?: WidgetFile[]
   state: Record<string, unknown>
@@ -34,6 +40,11 @@ export interface WidgetEmbedPayload {
    *  local record to resolve it from. */
   gameKey?: string
   updatedAt?: string | null
+  /** When the state last changed on the server. A cached launch compares it before it may
+   *  write, so stale state can't overwrite newer edits. Absent when there is no state yet. */
+  stateUpdatedAt?: string | null
+  /** The same, for the widget's store items: the newest row, deletions included. */
+  storeUpdatedAt?: string | null
 }
 
 export type WidgetStoreMethod = 'list' | 'get' | 'put' | 'delete'
@@ -185,21 +196,51 @@ export function widgetEmbedFromDocs(
     ?? versions[versions.length - 1]
   if (!version) return null
   const venues = arrayValue(head?.venues).filter((v): v is string => typeof v === 'string' && v.length > 0)
-  const gameKey = gameKeyFor(stringValue(objectValue(head?.lineage)?.id), widgetId)
+  const lineageId = stringValue(objectValue(head?.lineage)?.id)
+  const gameKey = gameKeyFor(lineageId, widgetId)
+  const pwa = parseWidgetPwa(head?.pwa)
+  const newestStore = dataRows.reduce<string | null>((max, row) => (row.updated_at && (!max || row.updated_at > max) ? row.updated_at : max), null)
 
   return {
     id: widgetId,
     versionId: version.id,
-    title: titleFromHead(head, version),
+    title: pwa?.name ?? titleFromHead(head, version),
     ...(parseWidgetIcon(head?.icon) ? { icon: parseWidgetIcon(head?.icon)! } : {}),
+    ...(pwa ? { pwa } : {}),
+    ...(lineageId ? { lineageId } : {}),
     code: version.code,
     ...(version.files?.length ? { files: version.files } : {}),
     state: stateFromRow(stateRow),
     storeItems: storeItemsFromRows(widgetId, dataRows),
     ...(venues.length ? { venues } : {}),
     ...(gameKey ? { gameKey } : {}),
-    updatedAt: headRow?.updated_at ?? null
+    updatedAt: headRow?.updated_at ?? null,
+    ...(stateRow?.updated_at ? { stateUpdatedAt: stateRow.updated_at } : {}),
+    ...(newestStore ? { storeUpdatedAt: newestStore } : {})
   }
+}
+
+/**
+ * Just what a manifest shows, from the head alone: no version code, state or store rows are
+ * read, so a manifest fetch stays cheap and cannot leak them. Null when the widget is gone.
+ */
+export async function readWidgetAppIdentity(
+  db: Db,
+  userId: string,
+  widgetId: string
+): Promise<{ title: string; pwa: WidgetPwaIdentity | null; iconUrl: string | null } | null> {
+  const { data, error } = await db
+    .from('user_docs')
+    .select('data, deleted')
+    .eq('user_id', userId)
+    .eq('collection', 'widget')
+    .eq('doc_id', widgetId)
+    .maybeSingle()
+  if (error) throw createError({ statusCode: 500, statusMessage: `Widget read failed: ${error.message}` })
+  if (!data || data.deleted) return null
+  const head = objectValue(data.data)
+  const pwa = parseWidgetPwa(head?.pwa)
+  return { title: pwa?.name ?? titleFromHead(head, null), pwa, iconUrl: parseWidgetIcon(head?.icon)?.url ?? null }
 }
 
 export async function writeWidgetState(
@@ -285,12 +326,12 @@ export async function runWidgetStoreMethod(
   return true
 }
 
-function titleFromHead(head: Record<string, unknown> | null, version: WidgetVersion): string {
+function titleFromHead(head: Record<string, unknown> | null, version: WidgetVersion | null): string {
   const meta = objectValue(head?.meta)
   return stringValue(head?.title)
     ?? stringValue(meta?.title)
     ?? stringValue(meta?.name)
-    ?? stringValue(version.prompt)?.slice(0, 72)
+    ?? stringValue(version?.prompt)?.slice(0, 72)
     ?? 'Widget'
 }
 

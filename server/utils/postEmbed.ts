@@ -17,7 +17,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
-import { bearerTokenFromAuthorization } from './widgetEmbed'
+import { assertNotConnectedAppToken, bearerTokenFromAuthorization } from './widgetEmbed'
 
 type Db = SupabaseClient<Database>
 
@@ -123,6 +123,8 @@ export async function readCommentEmbed(event: H3Event, commentId: string): Promi
 async function scopedClient(event: H3Event): Promise<Db> {
   const token = bearerTokenFromAuthorization(getRequestHeader(event, 'authorization'))
   if (!token) return await serverSupabaseClient<Database>(event)
+  // The mobile app's session, never a connected app's (Claude's): those are for /mcp only.
+  assertNotConnectedAppToken(token)
 
   const config = useRuntimeConfig() as unknown as { public: { supabase?: { url?: string; key?: string } } }
   const url = config.public.supabase?.url

@@ -3,6 +3,7 @@ import { ref, computed, defineComponent, h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import WidgetView from '~/components/widgets/View.vue'
+import AppNotDeployedStrip from '~/components/widgets/app/AppNotDeployedStrip.vue'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
@@ -10,6 +11,9 @@ import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 import { rememberPoster, resetPosters } from '~/widgets/posters'
 import { composerState } from '~/widgets/chatComposerState'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { backendNotDeployedLog } from '~/widgets/apps/bridgeReplies'
+import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
@@ -399,5 +403,69 @@ describe('WidgetView — version run prompt', () => {
       const wrapper = await mount({ widget: { ...widget, id: 'post4' } })
       expect(wrapper.text()).toContain('Build anything you imagine!')
     })
+  })
+})
+
+describe('WidgetView — the backend-not-deployed strip', () => {
+  const strip = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent(AppNotDeployedStrip)
+  const running = { WidgetsRuntime: { name: 'WidgetsRuntime', emits: ['log', 'backendMissing'], template: '<div class="runtime-stub" />' } }
+
+  beforeEach(() => {
+    activeCode.value = 'export function render() {}'
+    activeFiles.value = [{ path: 'index.js', code: activeCode.value }]
+    vi.stubGlobal('$fetch', vi.fn(async () => ({ own: null, canonical: null })))
+  })
+
+  it('never mounts for a pure-UI widget', async () => {
+    const w = await mountSuspended(WidgetView, { props: { widget: { ...widget, id: 'pure' } }, global: { stubs: { ...stubs, ...running } } })
+    await flushPromises()
+    expect(strip(w).exists()).toBe(false)
+  })
+
+  it('mounts for an app widget, hears the bridge, and reboots the widget after a deploy', async () => {
+    useWidgetAppState().value = { ...useWidgetAppState().value, wapp: { isApp: true } }
+    const w = await mountSuspended(WidgetView, { props: { widget: { ...widget, id: 'wapp' } }, global: { stubs: { ...stubs, ...running } } })
+    await vi.waitFor(() => expect(strip(w).exists()).toBe(true), { timeout: 10_000 })
+    expect(strip(w).props('missed')).toBe(false)
+
+    w.findComponent({ name: 'WidgetsRuntime' }).vm.$emit('backendMissing')
+    await flushPromises()
+    expect(strip(w).props('missed')).toBe(true)
+
+    const before = useWidgetRerender().rev('wapp')
+    strip(w).vm.$emit('deployed')
+    await flushPromises()
+    expect(useWidgetRerender().rev('wapp')).toBe(before + 1)
+    expect(strip(w).props('missed')).toBe(false)
+  })
+
+  it('stays out of the editor', async () => {
+    useWidgetAppState().value = { ...useWidgetAppState().value, wedit: { isApp: true } }
+    useWidgetView().set('wedit', 'prompt')
+    const w = await mountSuspended(WidgetView, { props: { widget: { ...widget, id: 'wedit' } }, global: { stubs } })
+    await flushPromises()
+    expect(strip(w).exists()).toBe(false)
+  })
+})
+
+describe('WidgetView — the backend-not-deployed line', () => {
+  it('reaches the log but never claims a repair turn: an AI turn cannot deploy anything', async () => {
+    activeCode.value = 'export function render() {}'
+    activeFiles.value = [{ path: 'index.js', code: activeCode.value }]
+    const claim = vi.spyOn(await import('~/widgets/autoRepair'), 'claimAutoRepair')
+    const { useWidgetLogs } = await import('~/composables/widgets/useWidgetLogs')
+    const onLog = vi.fn()
+    vi.mocked(useWidgetLogs).mockReturnValue({
+      logs: ref<any[]>([]), activeVersionId: ref<string | null>('v1'), onLog, clearLogs: vi.fn(async () => {}), flushLogs: vi.fn(async () => {}), hydrateFor: vi.fn(async () => {})
+    } as never)
+    const w = await mountSuspended(WidgetView, { props: { widget: { ...widget, id: 'wlog' } }, global: { stubs: { ...stubs, WidgetsRuntime: { name: 'WidgetsRuntime', emits: ['log', 'backendMissing'], template: '<div class="runtime-stub" />' } } } })
+    await flushPromises()
+    const runtime = w.findComponent({ name: 'WidgetsRuntime' })
+    runtime.vm.$emit('log', { level: 'error', message: backendNotDeployedLog('ctx.db.query', 'orders', true), time: 1 })
+    expect(onLog).toHaveBeenCalledTimes(1)
+    expect(claim).not.toHaveBeenCalled()
+    runtime.vm.$emit('log', { level: 'error', message: 'TypeError: boom', time: 2 })
+    expect(claim).toHaveBeenCalledTimes(1)
+    claim.mockRestore()
   })
 })

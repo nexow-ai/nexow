@@ -29,6 +29,14 @@ import { ref, useHead } from '#imports'
 export const FALLBACK_THEME_COLOR = { light: '#ffffff', dark: '#18181b' } as const
 
 const themeColor = ref<string>(FALLBACK_THEME_COLOR.dark)
+/** Set on an installed widget: its title bar is its own colour, not the theme's surface. */
+let pinnedColor: string | null = null
+
+/** Hold the OS chrome on this colour, whatever the theme does next. */
+export function pinBrowserThemeColor(color: string) {
+  pinnedColor = color
+  themeColor.value = color
+}
 
 /** Read `--ui-bg` as an actual color. Reading the custom property directly hands
  *  back whatever the theme author (or Tailwind) wrote — `oklch(…)`,
@@ -77,7 +85,7 @@ function toSrgbHex(color: string, fallback: string): string {
  *  from the appearance apply layer, so it re-runs on every theme edit, mode flip
  *  and profile-theme override. */
 export function syncBrowserThemeColor(activeKey: 'light' | 'dark') {
-  if (!import.meta.client) return
+  if (!import.meta.client || pinnedColor) return
   const fallback = FALLBACK_THEME_COLOR[activeKey]
   try {
     const surface = readSurfaceColor()

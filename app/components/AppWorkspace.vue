@@ -32,6 +32,7 @@ useAppShortcuts()
 
 // "Send privately" (0156): one dialog for every widget box, mounted below.
 const { target: sendPrivatelyTarget } = sendPrivatelyState()
+const { target: widgetInstallTarget } = useWidgetInstall()
 
 // Layout reads only. The coordinator's global watches are wired at the app root
 // (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
@@ -160,6 +161,9 @@ watch(
   <!-- "Send privately": a widget to one person, as a DM — same hoisting as the
        share host. Lazy and gated on a request, so its chunk loads on first use. -->
   <LazyShareSendWidgetPrivatelyModal v-if="sendPrivatelyTarget" />
+
+  <!-- "Install as app": same hoisting, and the same reason its chunk waits for first use. -->
+  <LazyWidgetsInstallSheet v-if="widgetInstallTarget" />
 
   <!-- One listing as its own page (`/?market=<asset-id>`). Mounted at the root,
        not inside the Marketplace panel: the link has to open over whatever you

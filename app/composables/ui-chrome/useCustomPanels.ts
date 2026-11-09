@@ -114,7 +114,7 @@ export function useCustomPanels() {
       const widgetId = crypto.randomUUID()
       await createWidgetRecord(
         widgetId, rec.versions, rec.activeVersionId,
-        rec.meta, rec.lineage, rec.ancestry, rec.origin
+        rec.meta, rec.lineage, rec.ancestry, rec.origin, undefined, rec.icon
       )
       if (rec.chat?.length) await setWidgetChat(widgetId, rec.chat)
       await copyThumbnailTo(source.id, widgetId)
@@ -147,7 +147,11 @@ export function useCustomPanels() {
     setOpen(id, false)
     removeStoredCustomPanel(id)
     panels.value = panels.value.filter(p => p.id !== id)
-    try { await deleteWidgetRecord(def.widgetId) }
+    // A panel's fork can only have an app if someone installed that fork deliberately.
+    try {
+      const record = await getWidgetRecord(def.widgetId)
+      if (!record?.pwa) await deleteWidgetRecord(def.widgetId)
+    }
     catch (err) { console.warn('[nexow] custom-panel fork cleanup failed', err) }
   }
 

@@ -62,6 +62,15 @@ const liveEvents = computed(() => {
   if (generation.generating.value) return generation.events.value
   return buildLive.value[props.widgetId] ?? builds.value[props.widgetId]?.events ?? generation.events.value
 })
+const { profile: authProfile } = useAuth()
+/** The newest turn that built something: what the widget has online is said once, there. */
+const lastBuiltMessageId = computed(() => {
+  for (let i = props.messages.length - 1; i >= 0; i--) {
+    const m = props.messages[i]!
+    if (m.role === 'assistant' && m.builtVersion) return m.id
+  }
+  return null
+})
 const { el: threadEl, atBottom, onScroll, scrollToBottom, follow } = useChatScroll()
 const threadInner = ref<HTMLElement | null>(null)
 
@@ -162,6 +171,8 @@ defineExpose({ scrollToBottom, scrollToMessage, follow })
           :liked="likedIds?.has(m.id)"
           :liking="likingIds?.has(m.id)"
           :widget-id="m.pending ? widgetId : undefined"
+          :outcome-widget-id="m.id === lastBuiltMessageId ? widgetId : undefined"
+          :username="authProfile?.username"
           :queued="m.pending ? queued : 0"
           @stop="emit('stop')"
           @send="(v) => emit('send', v)"

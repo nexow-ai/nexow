@@ -24,6 +24,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import { encryptSecret } from '~~/server/utils/secretBox'
 import type { WidgetAppEngine } from '~~/server/utils/widgetApps/engine'
+import { SLUG_RE, validateManifest } from '~/widgets/apps/manifest'
 import { makeFakeDb, rowsIn, type Row } from './fakeAppDb'
 
 const docs = vi.hoisted(() => ({ record: null as Row | null, tier: 'free' as string }))
@@ -316,6 +317,168 @@ describe('deployWidgetApp failures after the row exists', () => {
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.message).toMatch(/API_KEY/)
     expect(engine.deploys).toHaveLength(0)
+  })
+})
+
+describe('deployWidgetApp slugs', () => {
+  const otherApp = (slug: string, status = 'active') =>
+    rowsIn(db, 'widget_app_deployments').push({ id: `other-${slug}`, lineage_id: `lin-${slug}`, deployer_id: 'alice', slug, status, manifest: {} })
+
+  /** Answer the next write to the deployments table with `error`, once. */
+  function failNextWrite(op: 'insert' | 'update', error: Row) {
+    const real = db.client.from
+    let spent = false
+    db.client.from = (table: string) => {
+      const q = real(table)
+      if (table !== 'widget_app_deployments') return q
+      return {
+        ...q,
+        [op]: (payload: Row) => {
+          if (spent) return q[op](payload)
+          spent = true
+          db.client.from = real
+          const failed = { eq: () => failed, select: async () => ({ data: null, error }) }
+          return failed
+        }
+      }
+    }
+  }
+
+  const SLUG_CLASH = { code: '23505', message: 'duplicate key value violates unique constraint "widget_app_deployments_deployer_slug_live_idx"', details: 'Key (deployer_id, slug)=(alice, quotes) already exists.' }
+  const LINEAGE_CLASH = { code: '23505', message: 'duplicate key value violates unique constraint "widget_app_deployments_lineage_deployer_key"', details: 'Key (lineage_id, deployer_id)=(lin-1, alice) already exists.' }
+
+  it('refuses a slug another live app of this deployer holds, naming it, before any write', async () => {
+    otherApp('quotes')
+    const r = await deploy()
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r).toMatchObject({ reason: 'slugTaken', status: 409 })
+      expect(r.message).toContain('"quotes"')
+    }
+    expect(db.calls.some((c) => c.op === 'insert')).toBe(false)
+    expect(engine.deploys).toHaveLength(0)
+  })
+
+  it('a removed app frees its slug, and a redeploy does not clash with its own row', async () => {
+    otherApp('quotes', 'removed')
+    expect((await deploy()).ok).toBe(true)
+    expect((await deploy()).ok).toBe(true)
+    expect(rowsIn(db, 'widget_app_deployments').filter((r) => r.lineage_id === 'lin-1')).toHaveLength(1)
+  })
+
+  it('tells a racing slug insert apart from a racing deploy of the same app', async () => {
+    failNextWrite('insert', SLUG_CLASH)
+    const r = await deploy()
+    expect(r).toMatchObject({ ok: false, reason: 'slugTaken', status: 409 })
+
+    failNextWrite('insert', LINEAGE_CLASH)
+    const lock = await deploy()
+    expect(lock).toMatchObject({ ok: false, reason: 'deployInProgress', status: 409 })
+
+    // Without a details field the constraint name alone decides.
+    failNextWrite('insert', { code: '23505', message: SLUG_CLASH.message })
+    expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
+  })
+
+  it('a clash on the UPDATE path is a refusal too, not a thrown database error', async () => {
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', slug: 'old', status: 'active', attempts: 0, manifest: {}, lease_until: null })
+    failNextWrite('update', SLUG_CLASH)
+    expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
+  })
+
+  it('a stuck row the sweep re-drives into a clash ends failed, not retried forever', async () => {
+    otherApp('quotes')
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', slug: 'old', status: 'deploying', attempts: 1, manifest: {}, lease_until: new Date(NOW - 1000).toISOString() })
+    expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken', deployment: { id: 'dep-1', status: 'failed' } })
+    expect(rowsIn(db, 'widget_app_deployments').find((r) => r.id === 'dep-1')).toMatchObject({ status: 'failed', status_error: expect.stringContaining('"quotes"'), lease_until: null })
+  })
+
+  it('a clash on a redeploy leaves the live row serving', async () => {
+    otherApp('quotes')
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', slug: 'old', status: 'active', attempts: 0, manifest: {}, lease_until: null })
+    expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
+    expect(rowsIn(db, 'widget_app_deployments').find((r) => r.id === 'dep-1')).toMatchObject({ status: 'active', slug: 'old' })
+  })
+
+  it('still throws on any other database error', async () => {
+    failNextWrite('insert', { code: '42501', message: 'permission denied' })
+    await expect(deploy()).rejects.toThrow(/insert failed: permission denied/)
+  })
+
+  describe('autoSlug', () => {
+    it('takes the first free suffix, and the backend sees that slug as ctx.app.slug', async () => {
+      otherApp('quotes')
+      otherApp('quotes-2')
+      const r = await deploy({ autoSlug: true })
+      expect(r.ok).toBe(true)
+      const row = rowsIn(db, 'widget_app_deployments').find((x) => x.lineage_id === 'lin-1')!
+      expect(row.slug).toBe('quotes-3')
+      expect(row.manifest.slug).toBe('quotes-3')
+      expect(engine.deploys[0]!.deployment.manifest.slug).toBe('quotes-3')
+    })
+
+    it('keeps the plain slug when it is free', async () => {
+      await deploy({ autoSlug: true })
+      expect(rowsIn(db, 'widget_app_deployments')[0]!.slug).toBe('quotes')
+    })
+
+    it('moves on when the index catches a race', async () => {
+      failNextWrite('insert', SLUG_CLASH)
+      const r = await deploy({ autoSlug: true })
+      expect(r.ok).toBe(true)
+      expect(rowsIn(db, 'widget_app_deployments')[0]!.slug).toBe('quotes-2')
+    })
+
+    it('gives up with the same refusal after a few attempts', async () => {
+      for (const slug of ['quotes', 'quotes-2', 'quotes-3', 'quotes-4', 'quotes-5']) otherApp(slug)
+      expect(await deploy({ autoSlug: true })).toMatchObject({ ok: false, reason: 'slugTaken' })
+      expect(engine.deploys).toHaveLength(0)
+    })
+
+    it('stays inside SLUG_RE on the longest slug', async () => {
+      const long = 'a'.repeat(47) + 'b'
+      const edge = `${'a'.repeat(45)}-bc`
+      expect(svc.suffixedSlug('quotes', 1)).toBe('quotes')
+      expect(svc.suffixedSlug(long, 2)).toBe(`${'a'.repeat(46)}-2`)
+      expect(svc.suffixedSlug(edge, 3)).toBe(`${'a'.repeat(45)}-3`)
+      for (const slug of [svc.suffixedSlug(long, 2), svc.suffixedSlug(edge, 3)]) {
+        expect(SLUG_RE.test(slug), slug).toBe(true)
+      }
+      docs.record = record({ manifest: { ...MANIFEST, slug: long } })
+      otherApp(long)
+      const r = await deploy({ autoSlug: true })
+      expect(r.ok).toBe(true)
+      expect(SLUG_RE.test(rowsIn(db, 'widget_app_deployments').find((x) => x.lineage_id === 'lin-1')!.slug)).toBe(true)
+    })
+  })
+})
+
+describe('deployWidgetApp and the stored manifest', () => {
+  it('declares the reserved rows-ping channel on the row, on top of the author\'s own channels', async () => {
+    docs.record = record({ manifest: { ...MANIFEST, channels: { ticks: { subscribe: 'public', publish: 'backend' } } } })
+    expect((await deploy()).ok).toBe(true)
+    const stored = rowsIn(db, 'widget_app_deployments')[0]!.manifest
+    expect(stored.channels).toEqual({
+      ticks: { subscribe: 'public', publish: 'backend' },
+      _rows: { subscribe: 'members', publish: 'backend' }
+    })
+    // No author can declare the same name.
+    expect(validateManifest({ ...MANIFEST, channels: { _rows: { subscribe: 'public', publish: 'members' } } }).ok).toBe(false)
+  })
+})
+
+describe('deployWidgetApp without a signing key', () => {
+  it('marks the row failed with the message instead of leaving it deploying', async () => {
+    delete process.env.NUXT_WIDGET_APPS_SIGNING_KEY
+    try {
+      const r = await deploy()
+      expect(r).toMatchObject({ ok: false, reason: 'deployFailed', status: 503 })
+      if (!r.ok) expect(r.message).toMatch(/NUXT_WIDGET_APPS_SIGNING_KEY/)
+      expect(rowsIn(db, 'widget_app_deployments')[0]).toMatchObject({ status: 'failed', status_error: expect.stringMatching(/SIGNING_KEY/), lease_until: null })
+      expect(rowsIn(db, 'widget_app_jobs')).toHaveLength(0)
+    } finally {
+      process.env.NUXT_WIDGET_APPS_SIGNING_KEY = SIGNING_KEY
+    }
   })
 })
 

@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import type { WidgetChatMessage } from '~/widgets/db'
 import type { WidgetTurnEvent } from '~/codegen/turnEvents'
-import { groupEvents, legacyEvents, resultSummary, timelineFor, toolTitle } from '~/widgets/chatTranscript'
+import { groupEvents, laneSegments, legacyEvents, resultSummary, timelineFor, toolTitle } from '~/widgets/chatTranscript'
 
 const tool = (over: Partial<Extract<WidgetTurnEvent, { type: 'tool' }>>): Extract<WidgetTurnEvent, { type: 'tool' }> => ({
   id: over.id ?? Math.random().toString(36),
@@ -139,5 +139,74 @@ describe('groupEvents — run_agents', () => {
     ]
     expect(groupEvents(events).map((i) => i.kind)).toEqual(['team'])
     expect(toolTitle(tool({ name: 'run_agents', input: { count: 3 } }))).toEqual({ name: 'Team', arg: '3 agents' })
+  })
+})
+
+describe('groupEvents — teams by name', () => {
+  const agent = (id: string, team?: string, extra = {}) => ({ id: `agent:${id}`, type: 'agent' as const, role: 'build' as const, status: 'working' as const, ...(team ? { team } : {}), ...extra })
+  const plan = { id: 'plan:plan', type: 'plan' as const, team: 'plan', title: 'Desk', agents: [{ id: 'plan~1', title: 'A', files: ['a.js'] }], at: 1 }
+
+  it('stands a planned board up before any agent has started', () => {
+    const items = groupEvents([plan])
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ kind: 'team', id: 'team:plan', tasks: [], plan: { title: 'Desk' } })
+  })
+
+  it('gathers a team\'s agents wherever their rows fall, not only side by side', () => {
+    const items = groupEvents([
+      agent('x', 't'),
+      { id: 'n', type: 'text', text: 'note', done: true },
+      agent('y', 't')
+    ])
+    const team = items.find((i) => i.kind === 'team')
+    expect(team && team.kind === 'team' ? team.tasks.map((t) => t.agent.id) : []).toEqual(['agent:x', 'agent:y'])
+  })
+
+  it('leaves a lone named agent as a card, not a team of one', () => {
+    const items = groupEvents([agent('x', 'round-1')])
+    expect(items.map((i) => i.kind)).toEqual(['task'])
+  })
+
+  it('keeps two teams apart', () => {
+    const items = groupEvents([agent('a', 't1'), agent('b', 't1'), agent('c', 't2'), agent('d', 't2')])
+    expect(items.map((i) => i.kind)).toEqual(['team', 'team'])
+  })
+
+  it('never puts the verifier on a board', () => {
+    const items = groupEvents([agent('a', 't'), agent('b', 't'), { id: 'agent:verifier', type: 'agent' as const, role: 'verifier' as const, status: 'done' as const, team: 't' }])
+    expect(items.map((i) => i.kind)).toEqual(['team', 'task'])
+  })
+
+  it('still gathers adjacent cards of a turn stored before lanes named a team', () => {
+    expect(groupEvents([agent('a'), agent('b')]).map((i) => i.kind)).toEqual(['team'])
+  })
+
+  it('nests a lane\'s rows under its card on the board', () => {
+    const items = groupEvents([
+      agent('a', 't'),
+      agent('b', 't'),
+      { id: 'w', type: 'tool' as const, name: 'write_file', status: 'running' as const, agent: 'a' }
+    ])
+    expect(items[0]!.kind === 'team' && items[0]!.tasks[0]!.tools.map((x) => x.id)).toEqual(['w'])
+  })
+})
+
+describe('laneSegments', () => {
+  const row = (type: string, at: number, name?: string) => ({ id: `${type}${at}`, type, at, ...(name ? { name } : {}), text: '', status: 'done' }) as never
+
+  it('runs each row until the next begins, and the last until the lane\'s end', () => {
+    expect(laneSegments([row('thinking', 0), row('tool', 10, 'write_file'), row('tool', 30, 'read_file')], 40)).toEqual([
+      { kind: 'think', from: 0, to: 10 },
+      { kind: 'write', from: 10, to: 30 },
+      { kind: 'tool', from: 30, to: 40 }
+    ])
+  })
+
+  it('merges neighbouring rows of one kind', () => {
+    expect(laneSegments([row('tool', 0, 'write_file'), row('tool', 5, 'edit_file')], 9)).toEqual([{ kind: 'write', from: 0, to: 9 }])
+  })
+
+  it('has nothing to divide for rows stored without a time', () => {
+    expect(laneSegments([{ id: 't', type: 'thinking', text: '' }], 9)).toEqual([])
   })
 })

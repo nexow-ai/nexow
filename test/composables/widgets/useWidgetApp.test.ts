@@ -106,7 +106,7 @@ describe('useWidgetApp', () => {
   it('surfaces a refused deploy as an error and leaves the status alone', async () => {
     fetchMock.mockImplementation(async (url: string) => {
       if (url === '/api/widgets/apps/status') return { own: null, canonical: null }
-      if (url === '/api/widgets/apps/deploy') return { ok: false, error: 'quota exceeded' }
+      if (url === '/api/widgets/apps/deploy') return { ok: false, reason: 'quota', message: 'quota exceeded' }
       return { ok: true }
     })
     const app = useWidgetApp(() => 'w1', () => 'lin-1')
@@ -115,6 +115,60 @@ describe('useWidgetApp', () => {
     expect(app.error.value).toBe('quota exceeded')
     expect(app.status.value).toBe('none')
     expect(app.busy.value).toBeNull()
+  })
+
+  it('shows the issues of a refused deploy, without repeating what the message already says', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/status') return { own: null, canonical: null }
+      if (url === '/api/widgets/apps/deploy') {
+        return { ok: false, reason: 'invalidManifest', message: 'slug: bad\napi.x: bad', issues: ['slug: bad', 'api.x: bad', 'version: bad'] }
+      }
+      return { ok: true }
+    })
+    const app = useWidgetApp(() => 'w1', () => 'lin-1')
+    await app.load()
+    expect(await app.deploy()).toBe(false)
+    expect(app.error.value).toBe('slug: bad\napi.x: bad\nversion: bad')
+  })
+
+  it('still reads an `error` answer from the routes that send one', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/status') return { own: OWN, canonical: null }
+      if (url === '/api/widgets/apps/pause') return { ok: false, error: 'nope' }
+      return { ok: true }
+    })
+    const app = useWidgetApp(() => 'w1', () => 'lin-1')
+    await app.load()
+    expect(await app.pause(true)).toBe(false)
+    expect(app.error.value).toBe('nope')
+  })
+
+  it('a deploy that failed after the row existed shows the failed row, and keeps its message through the refetch', async () => {
+    let failed = false
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/status') {
+        return { own: failed ? { ...OWN, status: 'failed', status_error: 'upload rejected' } : null, canonical: null }
+      }
+      if (url === '/api/widgets/apps/deploy') {
+        failed = true
+        return { ok: false, reason: 'deployFailed', message: 'upload rejected', deployment: { id: 'dep-1', status: 'failed' } }
+      }
+      return { ok: true }
+    })
+    const app = useWidgetApp(() => 'w1', () => 'lin-1')
+    await app.load()
+    expect(await app.deploy()).toBe(false)
+    await vi.waitFor(() => expect(app.status.value).toBe('error'))
+    expect(app.error.value).toBe('upload rejected')
+  })
+
+  it('a load that succeeds clears the error a failed load left', async () => {
+    fetchMock.mockImplementationOnce(async () => { throw new Error('offline') })
+    const app = useWidgetApp(() => 'w1', () => 'lin-1')
+    await app.load()
+    expect(app.error.value).toBe('offline')
+    await app.load()
+    expect(app.error.value).toBeNull()
   })
 
   it('pause / undeploy / runJob / putSecret post the lineage they were asked about', async () => {

@@ -130,6 +130,10 @@ describe('manifest grants (403 forbidden)', () => {
     expect((await call('realtime', await mintToken(), { channel: 'ticks' })).status).toBe(200)
     expect((await call('realtime', await mintToken(), { channel: 'chat' })).status).toBe(200)
     forbidden(await call('realtime', await mintToken(), { channel: 'secret' }))
+    // The host's own channel: declared on the stored manifest, closed to the backend.
+    rowsIn(fake.db, 'widget_app_deployments')[0]!.manifest = { ...rowsIn(fake.db, 'widget_app_deployments')[0]!.manifest, channels: { _rows: { subscribe: 'members', publish: 'backend' } } }
+    installSigningKey()
+    forbidden(await call('realtime', await mintToken(), { channel: '_rows' }))
   })
 
   it('members: writes need an owner/admin caller or a job/event trigger; reads never do', async () => {

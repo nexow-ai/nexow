@@ -221,7 +221,9 @@ export default defineNuxtConfig({
     '/share': { ssr: false },
     '/docs/oauth/consent': { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'x-frame-options': 'DENY' } },
     '/widget-install': { ssr: false, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } },
-    '/widget-app/**': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
+    // Client-only: a server render would put the session state into HTML the app's service
+    // worker then caches, and the static shell is what makes a launch instant.
+    '/widget-app/**': { ssr: false, headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
     '/api/widget-app/**': { headers: { 'cache-control': 'private, no-store' } },
     // A widget sent privately to one person (0156). Client-only for the same
     // reasons as /share — it only ever renders through the viewer's own session,

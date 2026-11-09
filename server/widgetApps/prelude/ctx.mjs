@@ -272,7 +272,13 @@ export function buildBackendCtx(options) {
     account: (connectionId, params) => connectionCall('account', connectionId, params),
     wallet: (connectionId, params) => connectionCall('wallet', connectionId, params),
     query: (connectionId, params) => connectionCall('query', connectionId, params),
-    sinkInsert: (connectionId, params) => connectionCall('sinkInsert', connectionId, params)
+    // Two spellings: (id, table, rows), and (id, { table, rows, venue? }) for the
+    // vault connections that must also name their venue.
+    sinkInsert: async (connectionId, tableOrParams, rows) => {
+      if (typeof tableOrParams !== 'string') return connectionCall('sinkInsert', connectionId, tableOrParams)
+      if (!Array.isArray(rows)) throw new Error('sinkInsert(connectionId, table, rows): rows must be an array')
+      return connectionCall('sinkInsert', connectionId, { table: tableOrParams, rows })
+    }
   }
 
   // ---- http -------------------------------------------------------------------

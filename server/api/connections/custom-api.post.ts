@@ -27,6 +27,7 @@
 
 import type { H3Event } from 'h3'
 import { OpenHttpError, parseOpenHttpUrl } from '../../utils/openHttp'
+import { firstPartyHostnames } from '~/widgets/pwa/origin'
 
 const MAX_BODY_BYTES = 512 * 1024
 const TIMEOUT_MS = 10_000
@@ -66,7 +67,9 @@ function buildUpstreamUrl(baseUrl: string, path: string, params: Record<string, 
 function firstPartyHosts(event: H3Event): Set<string> {
   const hosts = new Set<string>()
   try {
-    hosts.add(getRequestURL(event).hostname.toLowerCase())
+    // Both names of this deployment: a widget app runs on the sibling host, and the main
+    // host must stay out of reach from there too.
+    for (const host of firstPartyHostnames(getRequestURL(event).hostname)) hosts.add(host)
   } catch {
     // No request URL in this context (unit tests) — nothing to add.
   }

@@ -5,14 +5,14 @@ import LibraryPanel from '~/components/library/LibraryPanel.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
-// LibraryPanel has five icon tabs (On canvas / Library / Groups / Screens /
+// LibraryPanel has six icon tabs (On canvas / Library / Apps / Groups / Screens /
 // Workspaces). The On canvas tab lists open widgets; the Library tab lists
 // persisted ones; Screens and Workspaces hold saved dashboard configurations — the
 // larger units the marketplace publishes. With a fresh store every tab shows a
 // welcome panel with a create action. There is deliberately NO Links tab: a Link is
 // per-widget data, managed from the widget editor's own Links tab.
 describe('LibraryPanel', () => {
-  async function mountLibrary(tab: 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces' = 'on-canvas') {
+  async function mountLibrary(tab: 'on-canvas' | 'library' | 'apps' | 'groups' | 'screens' | 'workspaces' = 'on-canvas') {
     const Host = defineComponent({
       components: { LibraryPanel },
       setup() {
@@ -26,7 +26,7 @@ describe('LibraryPanel', () => {
   const tabButton = (wrapper: Awaited<ReturnType<typeof mountLibrary>>, label: string) =>
     wrapper.find(`button[aria-label="${label}"]`)
 
-  it('renders the five tabs and the On canvas welcome panel by default', async () => {
+  it('renders the six tabs and the On canvas welcome panel by default', async () => {
     const wrapper = await mountLibrary()
     expect(tabButton(wrapper, 'On canvas').exists()).toBe(true)
     expect(tabButton(wrapper, 'Library').exists()).toBe(true)

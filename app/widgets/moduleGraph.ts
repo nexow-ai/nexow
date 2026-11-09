@@ -214,8 +214,12 @@ function readWord(code: string, i: number): string {
  * statement's module specifier — or null when the statement has none (`export const x`,
  * `import.meta`, a bare identifier called `importantThing` already excluded upstream).
  *
- * Only two shapes carry one: `import(` … `'x'` and anything followed by `from 'x'`, plus
- * the side-effect form `import 'x'`.
+ * Only these shapes carry one: `import(` … `'x'`, the side-effect form `import 'x'`, an
+ * import clause followed by `from 'x'`, and `export { … } from 'x'` / `export * from 'x'`.
+ * `export const`, `export function` and `export default` carry none. Scanning those for a
+ * `from` read the strings and bodies of ordinary exports as imports: `export const NAME =
+ * 'x'` imported x, and a function whose text said "moved from './y'" imported ./y, which
+ * then failed to link with a missing-file error about a file nobody ever imported.
  */
 function specifierAfter(code: string, from: number, isImport: boolean): number | null {
   const n = code.length
@@ -229,23 +233,23 @@ function specifierAfter(code: string, from: number, isImport: boolean): number |
   }
   // `import 'x'` — side-effect import.
   if (isImport && (code[i] === '"' || code[i] === "'" || code[i] === '`')) return i
-  // Otherwise scan to the statement's `from` clause, stopping at a statement boundary so
-  // `export const from = 1` can't be mistaken for one.
+  // `import.meta`: no specifier. Any other export than a re-export: no clause to look for.
+  if (isImport && code[i] === '.') return null
+  if (!isImport && code[i] !== '{' && code[i] !== '*') return null
+  // Otherwise scan to the statement's `from` clause, which only ever sits outside the braces.
+  // Multi-line `import { a,\n b } from 'x'` is normal, so a newline does not end the search.
   let depth = 0
   while (i < n) {
     const c = code[i]!
     if (c === '{') depth++
     else if (c === '}') depth--
-    else if (c === ';' || c === '\n') {
-      // A newline only ends the search once the clause is closed and we have seen no
-      // `from` — multi-line `import { a,\n b } from 'x'` is normal.
-      if (depth <= 0 && c === ';') return null
-    } else if ((c === '"' || c === "'" || c === '`') && depth <= 0) {
-      return i
-    } else if (c === 'f' && isWordStart(code, i) && readWord(code, i) === 'from') {
-      i += 4
-      while (i < n && /\s/.test(code[i]!)) i++
-      return code[i] === '"' || code[i] === "'" || code[i] === '`' ? i : null
+    else if (depth <= 0) {
+      if (c === ';' || c === '=' || c === '(' || c === '"' || c === "'" || c === '`') return null
+      if (c === 'f' && isWordStart(code, i) && readWord(code, i) === 'from') {
+        i += 4
+        while (i < n && /\s/.test(code[i]!)) i++
+        return code[i] === '"' || code[i] === "'" || code[i] === '`' ? i : null
+      }
     }
     i++
   }

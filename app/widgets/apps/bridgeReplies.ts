@@ -15,6 +15,8 @@
 // `ok: false`.
 
 import type { WidgetAppState, WidgetAppTarget } from '~/widgets/apps/record'
+import { NAME_RE } from '~/widgets/apps/manifest'
+import { parseWhere, sortRowColumn, WHERE_FIELD_RE } from '~/widgets/apps/queryDsl'
 
 /** The envelope the host posts back for backend:response / app:response /
  *  db:response. */
@@ -168,30 +170,14 @@ export const DB_QUERY_DEFAULT_LIMIT = 50
  *  message is the fix, so it is a constant tests and docs can pin. */
 export const DB_UNSUPPORTED_OP = 'unsupported where op on the client — query it from the backend'
 
-const COLLECTION_RE = /^[a-z][a-z0-9_]{0,47}$/
-const FIELD_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
-/** The server-side where operators a backend query accepts. On the client they
- *  are recognised ONLY to produce the "query it from the backend" error rather
- *  than a confusing "bad field". */
-const BACKEND_ONLY_OPS = new Set(['gt', 'gte', 'lt', 'lte', 'ne', 'neq', 'in', 'nin', 'contains', 'like', 'ilike', 'startsWith', 'exists'])
-
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
 }
 
-/** A where VALUE is a comparison object when every key is an operator — the DSL
- *  spells `{ score: { gt: 10 } }`. A plain object value (`{ tags: { a: 1 } }`)
- *  is a containment match on the stored JSON, which `eq` covers. */
-function operatorKeys(value: Record<string, unknown>): string[] | null {
-  const keys = Object.keys(value)
-  if (!keys.length) return null
-  return keys.every((k) => k === 'eq' || BACKEND_ONLY_OPS.has(k)) ? keys : null
-}
-
 function sortColumn(field: string): string | null {
-  if (field === 'createdAt' || field === 'created_at') return 'created_at'
-  if (field === 'updatedAt' || field === 'updated_at') return 'updated_at'
-  if (!FIELD_RE.test(field)) return null
+  const column = sortRowColumn(field)
+  if (column) return column
+  if (!WHERE_FIELD_RE.test(field)) return null
   // Text ordering on the JSON path — the only ordering PostgREST can express on
   // an untyped jsonb field from the client. Numeric sorts belong in the backend.
   return `data->>${field}`
@@ -200,8 +186,10 @@ function sortColumn(field: string): string | null {
 /** Validate an untrusted `(collection, q)` into a plan the bridge can run, or a
  *  PROGRAM error (bad DSL is an author bug, not an empty state). */
 export function planDbQuery(collection: unknown, q: unknown): { ok: true; plan: DbQueryPlan } | { ok: false; error: string } {
-  if (typeof collection !== 'string' || !COLLECTION_RE.test(collection)) {
-    return { ok: false, error: 'ctx.db.query: collection must be a short lowercase identifier' }
+  // The manifest's own shape: anything a backend can declare can be read. Only ever
+  // bound as a filter value (`.eq('collection', …)`), never spliced into a query.
+  if (typeof collection !== 'string' || !NAME_RE.test(collection)) {
+    return { ok: false, error: 'ctx.db.query: collection must be a collection name declared in app.json' }
   }
   const query = q === undefined || q === null ? {} : q
   if (!isPlainObject(query)) return { ok: false, error: 'ctx.db.query: the query must be an object' }
@@ -209,21 +197,11 @@ export function planDbQuery(collection: unknown, q: unknown): { ok: true; plan: 
   const eq: Array<[string, unknown]> = []
   if (query.where !== undefined) {
     if (!isPlainObject(query.where)) return { ok: false, error: 'ctx.db.query: where must be an object of field → value' }
-    for (const [field, value] of Object.entries(query.where)) {
-      if (!FIELD_RE.test(field)) return { ok: false, error: `ctx.db.query: bad field name '${field}'` }
-      if (value === undefined) continue
-      if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') {
-        return { ok: false, error: `ctx.db.query: where.${field} must be JSON` }
-      }
-      if (isPlainObject(value)) {
-        const ops = operatorKeys(value)
-        if (ops) {
-          if (ops.length !== 1 || ops[0] !== 'eq') return { ok: false, error: DB_UNSUPPORTED_OP }
-          eq.push([field, value.eq])
-          continue
-        }
-      }
-      eq.push([field, value])
+    const where = parseWhere(query.where)
+    if (!where.ok) return { ok: false, error: where.kind === 'operator' ? DB_UNSUPPORTED_OP : `ctx.db.query: ${where.error}` }
+    for (const clause of where.clauses) {
+      if (clause.kind === 'op' && clause.op !== 'eq') return { ok: false, error: DB_UNSUPPORTED_OP }
+      eq.push([clause.field, clause.value])
     }
   }
 
@@ -282,6 +260,27 @@ export function pageFromRows(rows: unknown, plan: Pick<DbQueryPlan, 'limit' | 'o
     })
   }
   return { rows: out, cursor: out.length >= plan.limit ? String(plan.offset + plan.limit) : null }
+}
+
+// ── The "no backend answered" log line ──────────────────────────────────────
+
+const BACKEND_NOT_DEPLOYED_MARK = 'Backend not deployed:'
+
+/** What an empty ctx.db.query / null ctx.backend.call really meant, for the Logs tab
+ *  and the builder's known-issues list. Logged at level 'error' because that is the
+ *  only level the known-issues pipeline reads; isBackendNotDeployedLog is how every
+ *  other reader of error lines knows this one is not a crash. */
+export function backendNotDeployedLog(surface: 'ctx.db.query' | 'ctx.backend.call', name: string, isApp: boolean): string {
+  const effect = surface === 'ctx.db.query'
+    ? `ctx.db.query('${name}') resolved an empty page`
+    : `ctx.backend.call('${name}') resolved null`
+  return isApp
+    ? `${BACKEND_NOT_DEPLOYED_MARK} ${effect} because this widget's backend has no live deployment. The code is not at fault: the owner deploys it from the Backend tab.`
+    : `${BACKEND_NOT_DEPLOYED_MARK} ${effect} because this widget has no backend. Write app.json and backend/index.js, or keep the data in ctx.store.`
+}
+
+export function isBackendNotDeployedLog(message: unknown): boolean {
+  return typeof message === 'string' && message.startsWith(BACKEND_NOT_DEPLOYED_MARK)
 }
 
 // ── Realtime channel names ──────────────────────────────────────────────────

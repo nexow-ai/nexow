@@ -16,6 +16,8 @@
 // the one rehydration path that can't leave a stale singleton behind. (The
 // no-reload requirement covers ACCOUNT SWITCHING, which never passes through here.)
 
+import { isWidgetAppRoute } from '~/widgets/pwa/contract'
+import { clearWidgetAppCache } from '~/widgets/pwa/payloadCache'
 import { wipeLocalData } from '~/backup'
 import { flushOutbox, pendingWrites } from '~/sync/outbox'
 import { teardownCloudReplication } from '~/sync/replicator'
@@ -79,6 +81,8 @@ export async function signOutAndClean(opts?: {
   if (!opts?.keepLocalData) {
     await wipeLocalData()
   }
+  // An installed widget's on-device copy leaves with the session, whatever the mode.
+  if (isWidgetAppRoute(window.location.pathname)) await clearWidgetAppCache()
 
   window.location.reload()
 }

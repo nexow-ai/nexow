@@ -9,7 +9,7 @@
 // A Bearer header that is present but invalid is a 401. It never falls through to
 // the cookie: a caller that chose a token meant that token.
 
-import type { H3Event } from 'h3'
+import { createError, type H3Event } from 'h3'
 import { createClient, type JwtPayload, type SupabaseClient } from '@supabase/supabase-js'
 import { serverSupabaseUser, serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
@@ -53,6 +53,25 @@ export async function requestUserId(event: H3Event): Promise<string | null> {
 
   const user = await serverSupabaseUser(event)
   return user ? authUserId(user) : null
+}
+
+/**
+ * The caller's auth user id, confirmed with the auth server that the session is still alive.
+ *
+ * requestUserId's cookie path only verifies the JWT, which stays valid until it expires even
+ * after the session behind it is signed out. That's fine for a read. A route that hands out
+ * something durable needs this instead, or a revoked token could buy its way back in.
+ */
+export async function requestLiveUserId(event: H3Event): Promise<string | null> {
+  const token = bearerOf(event)
+  if (token) return userIdFromBearerToken(token)
+
+  const client = await serverSupabaseClient<Database>(event)
+  const { data, error } = await client.auth.getUser()
+  if (error && (error.status === 0 || (error.status ?? 0) >= 500)) {
+    throw createError({ statusCode: 503, statusMessage: 'Sign-in service temporarily unavailable' })
+  }
+  return data.user?.id ?? null
 }
 
 /**

@@ -53,18 +53,29 @@ export function turnModel(model: string, speed?: unknown): { model: string; bill
 }
 
 /**
- * Output effort for a widget build FROM THE MOBILE APP with thinking on, unless the turn
- * asks for another (deep think: 'high'; a lighter retry after a timeout: 'low'). Web
- * builds keep the API's default on purpose.
+ * Output effort for a widget build with thinking on, unless the turn asks for another
+ * (deep think: 'high'; a lighter retry after a timeout: 'low').
  *
  * Left unset, the API's default is 'high', and on a new widget the model spent its whole
  * wall clock reasoning before writing a line: Sonnet 4.6 writes ~86 tok/s, so 12k–25k
- * thinking tokens is 150–300 s, against WIDGET_BUILD_TIMEOUT_MS of 300 s. Measured in
- * prod (2026-10-24/25): one "live weather dashboard" thought 160 s on its first round,
- * the next one 298 s and was cut off with nothing built. 'medium' is what the Copilot
- * already runs by default (copilotContract).
+ * thinking tokens is 150–300 s. Measured in prod (2026-10-24/25): one "live weather
+ * dashboard" thought 160 s on its first round, the next one 298 s and was cut off with
+ * nothing built. 'medium' is what the Copilot already runs by default (copilotContract).
+ *
+ * Every lane of a turn runs at the same effort, deliberately: effort is part of the cached
+ * prefix, and an agent at a different one would write its own copy of it.
  */
-export const APP_BUILD_EFFORT = 'medium'
+export const BUILD_EFFORT = 'medium' as const
+
+/**
+ * The effort of a build turn. ONE function, because the generate route, the build sweep and
+ * both pre-warms must agree: a pre-warm at another effort writes an entry the turn never reads.
+ * Thinking off (fast) sends none, which widgetRequestBase maps per model.
+ */
+export function buildTurnEffort(turn: { fast?: boolean; deep?: boolean }): 'high' | typeof BUILD_EFFORT | undefined {
+  if (turn.deep) return 'high'
+  return turn.fast ? undefined : BUILD_EFFORT
+}
 
 /** The effort an app build retried after running out of wall clock runs at. */
 export const LIGHT_BUILD_EFFORT = 'low'
@@ -80,11 +91,11 @@ export const LIGHT_BUILD_EFFORT = 'low'
  * effort low (see widgetRequestBase).
  */
 export function buildJobReasoning(
-  turn: { fast?: boolean; lite?: boolean; deep?: boolean; app?: boolean },
+  turn: { fast?: boolean; lite?: boolean; deep?: boolean },
   model: string
 ): { thinking: boolean; effort?: string } {
   const thinking = !turn.fast && !(turn.lite && !isAlwaysThinkingModel(model))
-  const effort = turn.lite ? LIGHT_BUILD_EFFORT : turn.deep ? 'high' : turn.app && thinking ? APP_BUILD_EFFORT : undefined
+  const effort = turn.lite ? LIGHT_BUILD_EFFORT : thinking ? buildTurnEffort(turn) : undefined
   return { thinking, effort }
 }
 

@@ -46,7 +46,7 @@ export class MobileStepUpError extends Error {
     super(
       stepUp === 'enrol'
         ? 'Set two-factor authentication up again to unlock your connections'
-        : 'Verify your authenticator code in the Nexow app to unlock your connections'
+        : 'Verify your authenticator code to unlock your connections'
     )
     this.name = 'MobileStepUpError'
     this.stepUp = stepUp
@@ -115,12 +115,14 @@ export async function resolveMissingAccounts(
 }
 
 /** The listing for [widgetId], as a useConnections source (see `useSource`). */
-export function mobileConnectionsSource(widgetId: string, token: string): () => Promise<Connection[]> {
+export function mobileConnectionsSource(widgetId: string, token: string | (() => string)): () => Promise<Connection[]> {
   return async () => {
     let res: MobileListing
     try {
+      // Read per call: an installed widget outlives many token refreshes.
+      const bearer = typeof token === 'function' ? token() : token
       res = await $fetch<MobileListing>(`/api/mobile/widgets/${encodeURIComponent(widgetId)}/connections`, {
-        headers: { authorization: `Bearer ${token}` }
+        headers: { authorization: `Bearer ${bearer}` }
       })
     } catch (error) {
       const stepUp = stepUpOf(error)

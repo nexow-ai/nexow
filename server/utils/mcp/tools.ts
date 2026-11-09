@@ -20,6 +20,10 @@ import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 import { ENTRY_PATH, MAX_FILES, MAX_TREE_CHARS, isValidPath, normalizeFiles, type WidgetFile } from '~/widgets/files'
 import { PHONE_FIRST_BAR, widgetQualityIssues } from './quality'
 import { WIDGET_EXAMPLES, loadWidgetExample } from './examples'
+import { isAppWidget } from '~/widgets/apps/tree'
+import { deployWidgetApp } from '../widgetApps/deployService'
+import { chooseEngine } from '../widgetApps/engine'
+import { jobsNeedApproval, type HeldManifest } from '../widgetApps/holds'
 import { ToolError, type McpTool } from './protocol'
 
 type Db = SupabaseClient<Database>
@@ -29,8 +33,10 @@ export interface McpToolContext {
   email: string | null
   clientId: string
   db: Db
-  /** The service role, for the build-job insert only. */
+  /** The service role, for the build-job insert and the backend deploy only. */
   service: () => Db
+  /** The Worker's env bag (where the backend engine lives), or null off Cloudflare. */
+  env: Record<string, unknown> | null
 }
 
 const MAX_PROMPT_CHARS = 8_000
@@ -139,6 +145,43 @@ const SOURCE_SCHEMA = {
     description: `For a multi-file widget: every file of the tree, ${ENTRY_PATH} included. Use either code or files.`,
     maxItems: MAX_FILES,
     items: { type: 'object', properties: { path: { type: 'string' }, code: { type: 'string' } }, required: ['path', 'code'], additionalProperties: false }
+  }
+}
+
+/**
+ * Put a saved tree's backend online, as a Nexow build's goes online (finishBuildOnline):
+ * deployed as the owner, every later save redeploys, and whatever would spend their
+ * credits unattended or expose their connections is held for one click in the widget.
+ * The authoring guide promises exactly this, so a tree with app.json must not just sit
+ * there. Never throws: the code is saved either way, and the result tells the model
+ * what to fix.
+ */
+async function bringBackendOnline(ctx: McpToolContext, widgetId: string, versionId: string | null, files: readonly WidgetFile[]): Promise<{ backend?: Record<string, unknown> }> {
+  if (!versionId || !isAppWidget(files)) return {}
+  if (chooseEngine(ctx.env) === 'off') {
+    return { backend: { status: 'unavailable', next: 'Backend hosting is not available on this Nexow deployment, so app.json and backend/ will not run. Rework the widget to run on the frontend alone (ctx.data, ctx.store, ctx.room), or tell the user which part needs backend hosting.' } }
+  }
+  try {
+    const result = await deployWidgetApp({ supabase: ctx.service(), env: ctx.env, userId: ctx.userId, widgetId, versionId, holdRisky: true, autoSlug: true })
+    if (!result.ok) {
+      return { backend: { status: 'not_deployed', reason: result.reason, message: result.message, ...(result.issues?.length ? { issues: result.issues } : {}), next: 'Fix this and save again with update_widget_code: every save redeploys.' } }
+    }
+    const manifest = result.deployment.manifest as HeldManifest
+    const heldRoutes = Object.keys(manifest.heldRoutes ?? {})
+    const heldJobs = jobsNeedApproval(manifest)
+    return {
+      backend: {
+        status: result.deployment.status,
+        slug: result.deployment.slug,
+        ...(heldRoutes.length ? { heldRoutes } : {}),
+        // New AI jobs start paused until the owner says yes; ones they already approved stay on.
+        ...(heldJobs ? { aiJobsNeedOwnerApproval: true } : {}),
+        ...(heldRoutes.length || heldJobs ? { next: 'Part of the backend waits for one click from the owner in the widget, because it would spend their credits unattended or expose their connections: held routes, and scheduled AI jobs they have not approved yet. Tell the user.' } : {})
+      }
+    }
+  } catch (err) {
+    console.warn('[mcp] backend deploy failed', widgetId, err instanceof Error ? err.message : err)
+    return { backend: { status: 'not_deployed', message: 'The deploy failed on the Nexow side. The owner can retry from the widget\'s Backend tab.' } }
   }
 }
 
@@ -356,7 +399,8 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
           durationMs: 0,
           turnId: crypto.randomUUID()
         })
-        return { widgetId: widget.id, title: widget.title, dashboardId: screenId, versionId, files: source.files.map(f => f.path), ...qualityReport(source.files) }
+        const backend = await bringBackendOnline(ctx, widget.id, versionId, source.files)
+        return { widgetId: widget.id, title: widget.title, dashboardId: screenId, versionId, files: source.files.map(f => f.path), ...backend, ...qualityReport(source.files) }
       } catch (err) {
         await removeWidgetFromScreen(ctx.db, ctx.userId, screenId, widget.id).catch(() => {})
         throw err
@@ -391,7 +435,8 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
         durationMs: 0,
         turnId: crypto.randomUUID()
       })
-      return { widgetId: id, versionId, files: source.files.map(f => f.path), ...qualityReport(source.files) }
+      const backend = await bringBackendOnline(ctx, id, versionId, source.files)
+      return { widgetId: id, versionId, files: source.files.map(f => f.path), ...backend, ...qualityReport(source.files) }
     }
   },
   {

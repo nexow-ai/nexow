@@ -46,3 +46,19 @@ describe('createActivityReplayer', () => {
     expect(rep.outcome).toMatchObject({ persisted: { versionId: 'v9' }, done: true })
   })
 })
+
+describe('createActivityReplayer — a continued slice keeps the board', () => {
+  const record = (ev: unknown) => `\x1e${JSON.stringify(ev)}\n`
+  it('applies the acknowledgement, the plan and the line an agent is writing', () => {
+    const recorder = createTurnRecorder()
+    const replay = createActivityReplayer({ recorder: () => recorder })
+    replay.feed(record({ t: 'ack', d: 'On it.' }))
+    replay.feed(record({ t: 'plan', plan: { team: 'plan', title: 'Desk', agents: [{ id: 'plan~1', title: 'A', files: ['a.js'] }] } }))
+    replay.feed(record({ t: 'agent', id: 'plan~1', state: 'working', role: 'build', team: 'plan', at: 5 }))
+    replay.feed(record({ t: 'agent-log', id: 'plan~1', kind: 'code', path: 'a.js', line: 'const a', lines: 3 }))
+    const events = recorder.events()
+    expect(events[0]).toMatchObject({ type: 'text', ack: true })
+    expect(events[1]).toMatchObject({ type: 'plan', title: 'Desk' })
+    expect(events[2]).toMatchObject({ type: 'agent', team: 'plan', startedAt: 5, live: { line: 'const a' } })
+  })
+})

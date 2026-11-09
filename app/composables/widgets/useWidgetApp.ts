@@ -30,6 +30,11 @@ import {
   type RunJobResponse
 } from '~/widgets/apps/api'
 
+/** Across every instance, not per instance: the client hands back the existing channel for a
+ *  topic it already has, and adding to one already subscribed throws. Two instances for one
+ *  widget (the Backend tab, the chat's result card) would otherwise claim the same topic. */
+let channelSeq = 0
+
 const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 const COALESCE_MS = 200
 
@@ -37,6 +42,20 @@ export interface UseWidgetAppOptions {
   /** Subscribe the Realtime channel for the component's lifetime (default: true when
    *  called inside a component). The header badge passes false — it loads on open. */
   live?: boolean
+}
+
+interface ActionAnswer {
+  ok?: boolean
+  error?: string
+  message?: string
+  issues?: string[]
+}
+
+/** What a refused action says. The routes answer `error`, or `message` plus `issues`,
+ *  and the message usually already spells the issues out. */
+function refusalText(out: ActionAnswer): string {
+  const head = out.error ?? out.message ?? 'Request failed'
+  return [head, ...(out.issues ?? []).filter((issue) => !head.includes(issue))].join('\n')
 }
 
 function errorMessage(e: unknown): string {
@@ -60,6 +79,7 @@ export function useWidgetApp(
 
   const own = ref<OwnDeployment | null>(null)
   const canonical = ref<CanonicalDeployment | null>(null)
+  const engine = ref<AppStatusResponse['engine']>(undefined)
   const target = ref<WidgetAppTarget>('canonical')
   const loading = ref(false)
   const loaded = ref(false)
@@ -81,6 +101,7 @@ export function useWidgetApp(
   // Generation guard for the async reads: only the newest load may write the refs.
   let seq = 0
   let lastSnapshotKey = ''
+  let loadFailed = false
 
   async function readTarget(): Promise<void> {
     const record = await getWidgetRecord(widgetId()).catch(() => undefined)
@@ -133,18 +154,23 @@ export function useWidgetApp(
       if (gen !== seq) return
       own.value = res?.own ?? null
       canonical.value = res?.canonical ?? null
-      error.value = null
+      engine.value = res?.engine
+      // Clears only what a failed load wrote: a refused deploy's message must outlive
+      // the refetch that its own row change triggers.
+      if (loadFailed) error.value = null
+      loadFailed = false
       loaded.value = true
       void snapshot()
     } catch (e) {
       if (gen !== seq) return
       error.value = errorMessage(e)
+      loadFailed = true
     } finally {
       if (gen === seq) loading.value = false
     }
   }
 
-  async function act<T extends { ok?: boolean; error?: string }>(
+  async function act<T extends ActionAnswer>(
     key: string,
     call: () => Promise<T>
   ): Promise<T | null> {
@@ -153,7 +179,7 @@ export function useWidgetApp(
     error.value = null
     try {
       const out = await call()
-      if (out && out.ok === false) error.value = out.error ?? 'Request failed'
+      if (out && out.ok === false) error.value = refusalText(out)
       return out
     } catch (e) {
       error.value = errorMessage(e)
@@ -173,7 +199,11 @@ export function useWidgetApp(
         body: { widgetId: widgetId(), ...(versionId ? { versionId } : {}) }
       })
     )
-    if (!out?.ok) return false
+    if (!out?.ok) {
+      // A failure after the row existed left it `failed`: show that, not the old state.
+      if (out?.deployment) void load()
+      return false
+    }
     if (out.deployment) {
       own.value = {
         ...(own.value ?? emptyOwn(out.deployment.id)),
@@ -181,6 +211,18 @@ export function useWidgetApp(
         status: out.deployment.status ?? 'deploying'
       }
     }
+    await load()
+    return true
+  }
+
+  /** The owner's yes to what an automatic deploy held back. */
+  async function approve(): Promise<boolean> {
+    const lineage = lineageId()
+    if (!lineage) return false
+    const out = await act('approve', () =>
+      $fetch<{ ok: boolean; error?: string }>('/api/widgets/apps/approve', { method: 'POST', body: { lineageId: lineage } })
+    )
+    if (!out?.ok) return false
     await load()
     return true
   }
@@ -324,7 +366,6 @@ export function useWidgetApp(
   // ---- live refresh ----------------------------------------------------------
   let channel: RealtimeChannel | null = null
   let channelUserId: string | null = null
-  let channelSeq = 0
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
   let resubTimer: ReturnType<typeof setTimeout> | null = null
   let resubAttempt = 0
@@ -432,6 +473,8 @@ export function useWidgetApp(
   }
 
   return {
+    engine,
+    approve,
     own,
     canonical,
     target,

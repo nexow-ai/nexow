@@ -5,9 +5,10 @@
 // null-on-cap comes back as code 'rowCap'; `_state` is reachable through the
 // state route only; update is get + shallow merge + put through the same cap.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { makeFakeDb, rowsIn } from './fakeAppDb'
 import { DEPLOYMENT_ID, MEMBER, deploymentRow, installSigningKey, makeWaEvent, mintToken } from './waHarness'
+import { __resetRowsPing } from '~~/server/utils/widgetApps/realtimePublish'
 
 const fake = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import('./fakeAppDb').makeFakeDb> }))
 vi.mock('#supabase/server', () => ({ serverSupabaseServiceRole: () => fake.db.client }))
@@ -58,6 +59,7 @@ beforeEach(() => {
   rowsIn(fake.db, 'widget_app_deployments').push(deploymentRow({ limits: { rows: 2 } }))
   installRowsRpc()
   installSigningKey()
+  __resetRowsPing()
 })
 
 describe('_wa/db insert', () => {
@@ -140,6 +142,157 @@ describe('_wa/db get / find / update / delete / count', () => {
 
   it('an unknown op is badRequest', async () => {
     expect((await db({ op: 'truncate', collection: 'orders' })).envelope.error.code).toBe('badRequest')
+  })
+})
+
+describe('_wa/db where and sort reach the RPC in the one form the SQL reads', () => {
+  const findArgs = async (query: unknown) => {
+    const r = await db({ op: 'find', collection: 'orders', query })
+    expect(r.envelope.ok, JSON.stringify(r.envelope)).toBe(true)
+    return fake.db.rpcCalls.at(-1)!.args
+  }
+
+  it.each([
+    ['equality', { symbol: 'BTC' }, { symbol: 'BTC' }],
+    ['op form', { qty: { op: 'gt', value: 10 } }, { qty: { op: 'gt', value: 10 } }],
+    ['shorthand', { qty: { gt: 10 } }, { qty: { op: 'gt', value: 10 } }],
+    ['shorthand eq', { qty: { eq: 1 } }, { qty: { op: 'eq', value: 1 } }],
+    ['shorthand in', { qty: { in: [1, 2] } }, { qty: { op: 'in', value: [1, 2] } }],
+    ['shorthand contains', { tags: { contains: ['a'] } }, { tags: { op: 'contains', value: ['a'] } }],
+    ['plain object stays containment', { meta: { venue: 'x' } }, { meta: { venue: 'x' } }],
+    ['empty object stays containment', { meta: {} }, { meta: {} }],
+    ['null', { closed: null }, { closed: null }]
+  ])('%s', async (_label, where, expected) => {
+    expect((await findArgs({ where })).p_where).toEqual(expected)
+  })
+
+  it('count normalizes the same way', async () => {
+    await db({ op: 'count', collection: 'orders', where: { qty: { gte: 1 } } })
+    expect(fake.db.rpcCalls.at(-1)!.args.p_where).toEqual({ qty: { op: 'gte', value: 1 } })
+  })
+
+  it.each([
+    ['find', (where: unknown) => ({ op: 'find', collection: 'orders', query: { where } })],
+    ['count', (where: unknown) => ({ op: 'count', collection: 'orders', where })]
+  ])('%s refuses what the SQL cannot run, by name, before any RPC', async (_op, req) => {
+    for (const [where, named] of [
+      [{ name: { like: 'a%' } }, "'like'"],
+      [{ qty: { $gt: 1 } }, "'$gt'"],
+      [{ qty: { op: 'nope', value: 1 } }, "'nope'"],
+      [{ qty: { gt: 1, lt: 5 } }, 'one operator per field'],
+      [{ qty: { op: 'gt' } }, 'needs a value'],
+      [{ qty: { in: 3 } }, 'array'],
+      [{ 'a b': 1 }, "'a b'"],
+      [{ id: 'a' }, 'where.id'],
+      [['qty', 1], 'must be an object'],
+      ['qty', 'must be an object']
+    ] as const) {
+      const r = await db(req(where))
+      expect(r.envelope.ok, JSON.stringify(where)).toBe(false)
+      expect(r.envelope.error.code).toBe('badRequest')
+      expect(r.envelope.error.message).toContain(named)
+    }
+    expect(fake.db.rpcCalls).toHaveLength(0)
+  })
+
+  it('a field named __proto__ stays in the filter rather than dropping out of it', async () => {
+    const where = JSON.parse('{"__proto__": 1}')
+    expect(JSON.stringify((await findArgs({ where })).p_where)).toBe('{"__proto__":1}')
+  })
+
+  it.each([
+    ['createdAt', 'created_at'],
+    ['-createdAt', '-created_at'],
+    ['updatedAt', 'updated_at'],
+    ['-updatedAt', '-updated_at'],
+    ['created_at', 'created_at'],
+    ['-id', '-id'],
+    ['-qty', '-qty'],
+    ['qty', 'qty']
+  ])('sort %s reaches the RPC as %s', async (sort, expected) => {
+    expect((await findArgs({ sort })).p_sort).toBe(expected)
+  })
+
+  it('refuses a sort the SQL would refuse, and a non-object query', async () => {
+    for (const query of [{ sort: 'a b' }, { sort: 'price.desc,id' }, { sort: 42 }, { sort: { field: 'qty' } }, 'open']) {
+      const r = await db({ op: 'find', collection: 'orders', query })
+      expect(r.envelope.error.code, JSON.stringify(query)).toBe('badRequest')
+    }
+    expect(fake.db.rpcCalls).toHaveLength(0)
+  })
+})
+
+describe('_wa/db pings the Data tab after a write', () => {
+  const realFetch = globalThis.fetch
+  const sent: { topic: string; event: string; payload: unknown; private: boolean }[] = []
+  let fetchImpl: () => Promise<Response>
+
+  beforeEach(() => {
+    sent.length = 0
+    fetchImpl = async () => new Response('{}', { status: 202 })
+    process.env.NUXT_SUPABASE_SECRET_KEY = 'service-key'
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      sent.push(...JSON.parse(String(init?.body)).messages)
+      return fetchImpl()
+    }) as typeof fetch
+  })
+  afterEach(() => {
+    globalThis.fetch = realFetch
+    delete process.env.NUXT_SUPABASE_SECRET_KEY
+  })
+
+  it('sends one private broadcast on the reserved topic, carrying no row contents', async () => {
+    await db({ op: 'insert', collection: 'orders', data: { symbol: 'SECRET-ROW' } })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ topic: `widget-app:${DEPLOYMENT_ID}:_rows`, event: 'changed', private: true })
+    expect(JSON.stringify(sent[0])).not.toContain('SECRET-ROW')
+    expect(JSON.stringify(sent[0])).not.toContain('orders')
+    expect((sent[0]!.payload as { payload: unknown }).payload).toBeNull()
+  })
+
+  it('reads and failed writes send nothing; update and a real delete do', async () => {
+    rowsIn(fake.db, 'widget_app_rows').push({ deployment_id: DEPLOYMENT_ID, collection: 'orders', id: 'a', data: {}, deleted: false })
+    await db({ op: 'get', collection: 'orders', id: 'a' })
+    await db({ op: 'find', collection: 'orders', query: {} })
+    await db({ op: 'count', collection: 'orders', where: {} })
+    await db({ op: 'delete', collection: 'orders', id: 'never-existed' })
+    installRowsRpc({ capHit: true })
+    await db({ op: 'insert', collection: 'orders', data: { qty: 1 } })
+    expect(sent).toHaveLength(0)
+
+    installRowsRpc()
+    await db({ op: 'update', collection: 'orders', id: 'a', patch: { qty: 2 } })
+    expect(sent).toHaveLength(1)
+    __resetRowsPing()
+    await db({ op: 'delete', collection: 'orders', id: 'a' })
+    expect(sent).toHaveLength(2)
+  })
+
+  it('a burst pings once per window', async () => {
+    fake.db.rpc.widget_app_rows_put = (args) => ({ id: args.p_id, data: args.p_data })
+    for (let i = 0; i < 5; i++) await db({ op: 'insert', collection: 'orders', data: { i } })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('a failing ping neither fails the write nor rejects unhandled', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fetchImpl = async () => { throw new Error('realtime down') }
+    const r = await db({ op: 'insert', collection: 'orders', data: { qty: 1 } })
+    expect(r.envelope.ok).toBe(true)
+  })
+
+  it('does not hold the response open for the ping, and hands it to waitUntil', async () => {
+    let release = () => {}
+    fetchImpl = () => new Promise((resolve) => { release = () => resolve(new Response('{}', { status: 202 })) })
+    const waited: Promise<unknown>[] = []
+    body = { op: 'insert', collection: 'orders', data: { qty: 1 } }
+    const { event } = makeWaEvent(await mintToken({ b: { calls: 50, ai: 0, depth: 0 } }))
+    Object.assign(event, { waitUntil: (p: Promise<unknown>) => waited.push(p) })
+    const envelope = await dbRoute(event)
+    expect(envelope.ok).toBe(true)
+    expect(waited).toHaveLength(1)
+    release()
+    await waited[0]
   })
 })
 

@@ -26,7 +26,8 @@ import {
   unprobedTreeWarning,
   writeWidgetToolResult
 } from '~/codegen/probe'
-import { CODEGEN_MAX_TOKENS, turnModel } from '~/codegen/config'
+import { CODEGEN_MAX_TOKENS, buildTurnEffort, turnModel } from '~/codegen/config'
+import { isGreenfieldTree } from '~/codegen/turnPlanner'
 import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
 import { BuildContinuesError } from '~/codegen/credits'
 import { addUsage, usageFromMessage, type TokenUsage } from '~/codegen/usage'
@@ -496,10 +497,16 @@ export function useWidgetAI(widgetId: string) {
         maxTokens: CODEGEN_MAX_TOKENS,
         // Fast toggle skips extended thinking; deep toggle raises output effort.
         thinking: !input.fast,
-        effort: input.deepThink ? 'high' : undefined,
+        effort: buildTurnEffort({ fast: input.fast, deep: input.deepThink }),
         serverTools: input.webSearch ? [WEB_SEARCH_TOOL] : undefined,
         system: WIDGET_CHAT_SYSTEM,
         userContent: '',
+        planner: input.userText && !input.plan
+          ? { userText: input.userText, files: input.previousFiles ?? [], greenfield: isGreenfieldTree(input.previousFiles ?? []), billingModel: run.billingModel }
+          : undefined,
+        onAck: (delta) => { recorder.ack(delta) },
+        onPlan: (plan) => { recorder.plan(plan) },
+        onTiming: (timings) => { console.debug('[nexow] build timing', timings) },
         history: input.apiMessages,
         endpoint: '/api/widgets/generate',
         stallMs: AI_STREAM_BUILD_STALL_MS,
@@ -630,7 +637,9 @@ export function useWidgetAI(widgetId: string) {
             summary: ev.summary,
             files: ev.files,
             phase: ev.phase,
-            rounds: ev.rounds
+            rounds: ev.rounds,
+            team: ev.team,
+            at: ev.at
           })
         },
         onApiSpec: input.onApiSpec,
@@ -768,7 +777,7 @@ export function useWidgetAI(widgetId: string) {
         model: run.model,
         speed: run.speed,
         thinking: !input.fast,
-        effort: input.deepThink ? 'high' : undefined,
+        effort: buildTurnEffort({ fast: input.fast, deep: input.deepThink }),
         system: WIDGET_CHAT_SYSTEM,
         tools: WIDGET_CHAT_TOOLS,
         serverTools: input.webSearch ? [WEB_SEARCH_TOOL] : undefined,

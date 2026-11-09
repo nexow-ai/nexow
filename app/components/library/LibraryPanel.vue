@@ -34,6 +34,7 @@ watch(libraryTabRequest, (req) => {
 const tabItems = computed(() => [
   { value: 'on-canvas', label: t('library.tabOnCanvas'), icon: 'i-lucide-crosshair' },
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },
+  { value: 'apps', label: t('library.tabApps'), icon: 'i-lucide-monitor-smartphone' },
   { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
   { value: 'screens', label: t('library.tabScreens'), icon: 'i-lucide-layout-dashboard' },
   { value: 'workspaces', label: t('library.tabWorkspaces'), icon: 'i-lucide-layers' }
@@ -124,6 +125,7 @@ watch(libraryOpen, (v) => {
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
         <LibrarySavedTab v-else-if="tab === 'library'" />
+        <LibraryAppsTab v-else-if="tab === 'apps'" />
         <LibraryGroupsTab v-else-if="tab === 'groups'" />
         <LibraryScreensTab v-else-if="tab === 'screens'" />
         <LibraryWorkspacesTab v-else />

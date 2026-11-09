@@ -13,6 +13,7 @@
 // cloud data is in memory, 'ready' mounts the workspace.
 
 import { notify } from '~/utils/notify'
+import { isWidgetAppRoute } from '~/widgets/pwa/contract'
 import { ACCOUNT_SWITCH_TOAST_ID, isAccountSwitchInProgress } from '~/composables/account/useAccounts'
 import { bootState, setBootState, setBootRetry, useAppBoot } from '~/composables/account/useAppBoot'
 import { onSecondFactorCleared } from '~/composables/account/useMfa'
@@ -590,6 +591,11 @@ export default defineNuxtPlugin((nuxtApp) => {
    *  the Nuxt context is gone; the rehydrate chain it awaits calls composables.
    *  runWithContext restores the context for the whole async chain. */
   function bootWithContext(u: { sub?: string; id?: string }): Promise<void> {
+    // An installed widget needs the session and nothing else, and everything after this
+    // point is the workspace: migrate, hydrate, doc feed, layout, automations. The page
+    // reads its own payload. Auth, the second-factor gate and token sealing all run before
+    // this or outside it, and stay on.
+    if (isWidgetAppRoute(window.location.pathname)) return Promise.resolve()
     return nuxtApp.runWithContext(() => bootForUser(u))
   }
   /**
@@ -741,7 +747,7 @@ export default defineNuxtPlugin((nuxtApp) => {
             await bootWithContext(u)
             // Claims flickers re-enter this branch; don't re-queue the AI-provider
             // prompt for an account that is already up.
-            if (!alreadyLive) aiProvider.queueOnSignIn()
+            if (!alreadyLive && !isWidgetAppRoute(window.location.pathname)) aiProvider.queueOnSignIn()
           }
 
           if (!owesCode) {

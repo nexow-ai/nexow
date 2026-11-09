@@ -20,9 +20,11 @@ import {
   type ChatTurn,
   type ToolDef,
   type ServerToolSpec,
-  type WidgetSearchResult
+  type WidgetSearchResult,
+  type WidgetToolLoopOptions
 } from '~/codegen/widgetToolLoop'
-import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity, type AgentLogActivity } from '~/codegen/activity'
+import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity, type AgentLogActivity, type PlanActivity } from '~/codegen/activity'
+import type { TurnTimings } from '~/codegen/turnTimings'
 import type { ToolCallContext, ToolExecution, WidgetTodoItem, WidgetToolMeta } from '~/codegen/turnEvents'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
@@ -121,8 +123,17 @@ export interface StreamOptions {
    *  last-turn semantics regardless. */
   onTurnBoundary?: () => void
   /** The model declared the widget's HTTP API. Passing this is what arms the
-   *  write_api_spec tool (see ~/codegen/apiSpecTool). */
+   *  write_api_spec tool (see ~/codegen/apiSpecTool). Platform mode arms it server-side and
+   *  this hears the `api-spec` record. */
   onApiSpec?: (spec: WidgetApiSpec) => void
+  /** The front door (see turnPlanner). Private mode runs it in-browser, for Claude only;
+   *  platform mode arms it server-side (this field never leaves the client). */
+  planner?: NonNullable<WidgetToolLoopOptions['planner']>
+  /** A delta of the front door's acknowledgement / a planned team was accepted. */
+  onAck?: (delta: string) => void
+  onPlan?: (plan: PlanActivity) => void
+  /** Where the turn's time went (platform mode). */
+  onTiming?: (timings: TurnTimings) => void
   /** The tool loop's verifier (see widgetToolLoop). Private mode runs it in-browser;
    *  platform mode wires its own server-side (this field never leaves the client). */
   /** See runWidgetToolLoop's `verify`: lint (tree-aware), repair budget, and the
@@ -215,6 +226,9 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         tools: opts.tools,
         executeTool: opts.executeTool,
         plan: opts.plan,
+        planner: builder.isClaude.value ? opts.planner : undefined,
+        onAck: opts.onAck,
+        onPlan: opts.onPlan,
         agents: opts.deadlineAt ? { deadlineAt: opts.deadlineAt } : undefined,
         ...(opts.maxRounds ? { maxRounds: opts.maxRounds } : {}),
         onAgentLog: opts.onAgentLog,
@@ -360,6 +374,10 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       const { t: _t, ...line } = ev
       opts.onAgentLog?.(line)
     }
+    else if (ev.t === 'ack') opts.onAck?.(ev.d)
+    else if (ev.t === 'plan') opts.onPlan?.(ev.plan)
+    else if (ev.t === 'timing') opts.onTiming?.(ev.timings)
+    else if (ev.t === 'api-spec') opts.onApiSpec?.(ev.spec as WidgetApiSpec)
     else if (ev.t === 'continue') continuesAs = ev.jobId
     else if (ev.t === 'todo') opts.onTodo?.(ev.items)
     else if (ev.t === 'plot') opts.onPlot?.(ev.spec)

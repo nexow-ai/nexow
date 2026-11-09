@@ -20,6 +20,8 @@ const props = defineProps<{
   rows?: WidgetTurnEvent[]
   streamedCode?: string
   streamPath?: string
+  /** Only the log: the board's row already shows the head, status and files. */
+  logOnly?: boolean
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -88,6 +90,7 @@ const summary = computed(() => {
   }
   const parts: string[] = []
   if (a.status === 'failed') parts.push(t('widget.chat.cli.task.failed'))
+  if (a.status === 'stopped') parts.push(t('widget.chat.cli.task.stopped'))
   if (a.role === 'verifier') {
     parts.push(typeof a.issues === 'number' && a.issues > 0 ? t('widget.chat.cli.task.issues', { count: a.issues }, a.issues) : t('widget.chat.cli.task.clean'))
     if (props.tools.length) parts.push(t('widget.chat.cli.task.endpoints', { count: props.tools.length }, props.tools.length))
@@ -108,7 +111,21 @@ const tone = computed(() => {
 </script>
 
 <template>
-  <div class="wc-row wc-row--task" :data-event-id="agent.id" :data-role="agent.role" :data-status="agent.status">
+  <div v-if="logOnly" class="wc-task-children wc-task-children--board" :aria-label="t('widget.chat.cli.task.log')">
+    <template v-for="row in log" :key="row.id">
+      <WidgetsChatThinkingRow v-if="row.type === 'thinking'" :event="row" />
+      <WidgetsChatTextRow v-else-if="row.type === 'text'" :text="row.text" :active="!row.done && working" />
+      <WidgetsChatToolRow
+        v-else-if="row.type === 'tool'"
+        :event="row"
+        :streamed-code="streamedCode"
+        :stream-path="streamPath"
+        nested
+      />
+    </template>
+    <pre v-if="agent.summary && !hasProse" class="wc-result wc-result--body wc-result--muted wc-task-report">{{ agent.summary }}</pre>
+  </div>
+  <div v-else class="wc-row wc-row--task" :data-event-id="agent.id" :data-role="agent.role" :data-status="agent.status">
     <button type="button" class="wc-row-head" :aria-expanded="open" @click="expansion.toggle(agent.id, false)">
       <span class="wc-bullet" :class="tone" aria-hidden="true"><WidgetsChatWorkingMark v-if="working" size="xs" /><template v-else>⏺</template></span>
       <span class="wc-head-text">

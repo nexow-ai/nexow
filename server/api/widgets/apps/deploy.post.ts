@@ -12,6 +12,7 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { appCloudflareEnv, appStringField, readAppBody, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { chooseEngine } from '../../../utils/widgetApps/engine'
 import { deployWidgetApp } from '../../../utils/widgetApps/deployService'
 
 export default defineEventHandler(async (event) => {
@@ -20,14 +21,23 @@ export default defineEventHandler(async (event) => {
   const widgetId = appStringField(body, 'widgetId')
   const versionId = typeof body.versionId === 'string' && body.versionId.trim() ? body.versionId.trim().slice(0, 200) : null
 
+  // A deploy nobody pressed a button for (a commit). It holds what needs the owner's yes, and
+  // on a deployment that cannot run backends says so without leaving a failed row behind.
+  const auto = body.auto === true
+  const env = appCloudflareEnv(event)
+  if (auto && chooseEngine(env) === 'off') {
+    return { ok: false, reason: 'engineOff', message: 'Backend hosting is not available on this deployment yet.' }
+  }
+
   const supabase = serverSupabaseServiceRole<Database>(event)
   const result = await deployWidgetApp({
     event,
     supabase,
-    env: appCloudflareEnv(event),
+    env,
     userId,
     widgetId,
-    versionId
+    versionId,
+    ...(auto ? { holdRisky: true, autoSlug: true } : {})
   })
   if (result.ok) return { ok: true, deployment: result.deployment }
   if (result.reason === 'notFound' || result.reason === 'noVersion' || result.reason === 'deployInProgress') {

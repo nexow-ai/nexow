@@ -172,7 +172,8 @@ export default defineTask({
           continue
         }
         try {
-          await deployWidgetApp({ supabase, env, userId: row.deployer_id, widgetId: row.widget_id, versionId: row.version_id })
+          // Nobody pressed a button for this one either, so it holds what the first attempt would.
+          await deployWidgetApp({ holdRisky: true, supabase, env, userId: row.deployer_id, widgetId: row.widget_id, versionId: row.version_id })
           summary.redriven = (summary.redriven ?? 0) + 1
         } catch (err) {
           console.warn('[widgets:apps] re-drive failed', row.id, err instanceof Error ? err.message : err)

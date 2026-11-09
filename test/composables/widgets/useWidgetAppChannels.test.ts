@@ -444,3 +444,22 @@ describe('useWidgetAppChannels — presence', () => {
     expect(onMembers).not.toHaveBeenCalled()
   })
 })
+
+describe('onJoined', () => {
+  it('reports the join, a refusal, and tells a late consumer the socket is already up', async () => {
+    const { acquire } = await fresh()
+    const first: boolean[] = []
+    acquire('dep-1', '_rows', { onEvent: () => {}, onJoined: (j) => first.push(j) })
+    const ch = state.channels[0]!
+    expect(first).toEqual([])
+    // RLS refused the socket: not live, and the usual backoff keeps trying.
+    ch.statusCb!('CHANNEL_ERROR')
+    expect(first).toEqual([false])
+    joined(ch)
+    expect(first).toEqual([false, true])
+
+    const late: boolean[] = []
+    acquire('dep-1', '_rows', { onEvent: () => {}, onJoined: (j) => late.push(j) })
+    expect(late).toEqual([true])
+  })
+})
