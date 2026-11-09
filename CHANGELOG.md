@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.65.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.65.0...v0.65.1-dev.1) (2026-11-09)
+
+
+### Bug Fixes
+
+* **marketplace:** refuse to settle orders on devnet ([aad87db](https://github.com/nexow-ai/nexow/commit/aad87dbfd1ff93421fe1d9085330eb3f50db1a21))
+
 # [0.65.0](https://github.com/nexow-ai/nexow/compare/v0.64.0...v0.65.0) (2026-11-08)
 
 
