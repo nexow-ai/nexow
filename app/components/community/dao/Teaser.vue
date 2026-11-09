@@ -4,7 +4,17 @@
 // will govern and a dimmed preview of first ballots. Pure presentation
 // (CSS-only motion, same recipe as BotsWelcomeShowcase / EmptyHero, honouring
 // prefers-reduced-motion); real governance lands behind this surface later.
+//
+// It also stands in when the DAO IS configured but this deployment can't run it (the
+// server's Solana RPC refuses it, or the database lacks the DAO tables). "Coming soon"
+// would be untrue there, and it hid exactly that outage for days, so the badge says the
+// DAO is unavailable and a line says why.
+import type { DaoConfig } from '~/dao/types'
+
+const props = defineProps<{ reason?: DaoConfig['reason'] }>()
 const { t } = useI18n({ useScope: 'global' })
+
+const outage = computed(() => (props.reason === 'rpc_blocked' || props.reason === 'not_migrated' ? props.reason : null))
 
 const PILLARS = [
   { id: 'propose', icon: 'i-lucide-lightbulb', delay: '0ms' },
@@ -85,9 +95,15 @@ const MOCK_PROPOSALS = [
         <p class="max-w-xs text-[13px] leading-snug text-muted">
           {{ t('community.dao.body') }}
         </p>
-        <UBadge color="primary" variant="subtle" size="sm" class="mt-1">
+        <UBadge v-if="outage" color="warning" variant="subtle" size="sm" class="mt-1">
+          {{ t('community.dao.unavailable.badge') }}
+        </UBadge>
+        <UBadge v-else color="primary" variant="subtle" size="sm" class="mt-1">
           {{ t('community.dao.comingSoon') }}
         </UBadge>
+        <p v-if="outage" class="dao-outage max-w-xs text-[12px] leading-snug text-warning">
+          {{ t(`community.dao.unavailable.${outage}`) }}
+        </p>
       </div>
 
       <!-- The four pillars -->
