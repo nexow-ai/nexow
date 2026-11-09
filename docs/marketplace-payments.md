@@ -492,7 +492,8 @@ Everything is optional — the defaults settle on mainnet with Circle's USDC. Se
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NEXOW_SOLANA_RPC_URL` | public endpoint | RPC for the verifier and the browser proxy. Point at a paid provider for real traffic; it never reaches the client. |
-| `NEXOW_SOLANA_CLUSTER` | `mainnet-beta` | `devnet` for a staging deployment that moves play money. |
+| `NEXOW_SOLANA_CLUSTER` | `mainnet-beta` | `devnet` for a staging deployment that moves play money. Orders do not settle on devnet unless `NEXOW_MARKET_ALLOW_DEVNET` is set. |
+| `NEXOW_MARKET_ALLOW_DEVNET` | unset | `1` settles orders on devnet. Only for a deployment with its own database: a paid order in a shared one unlocks the asset in every environment. |
 | `NEXOW_USDC_MINT` | Circle's, per cluster | Overrides the mint counted as USDC. |
 | `NEXOW_MARKET_RPM` | 120 | Per-IP budget for `/api/marketplace/*`. |
 
