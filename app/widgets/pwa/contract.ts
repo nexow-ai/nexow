@@ -13,6 +13,22 @@ export function widgetAppIconPath(id: string): string {
   return `${widgetAppPath(id)}icon`
 }
 
+/**
+ * A one-time sign-in link to a widget's install page on the apps host. The ticket rides in the
+ * fragment, so it never reaches a server log or a Referer. Consent travels too, because this
+ * person already answered it on the main host. The device key goes only on a link for this
+ * same browser: a real other device has to be announced as one.
+ */
+export function widgetAppLinkUrl(
+  appsOrigin: string,
+  widgetId: string,
+  ticket: string,
+  extras: { consent?: boolean; device?: string | null } = {}
+): string {
+  const device = isDeviceKey(extras.device) ? `&d=${extras.device}` : ''
+  return `${appsOrigin}${widgetAppPath(widgetId)}?install=1#t=${ticket}${extras.consent ? '&c=1' : ''}${device}`
+}
+
 /** A launch ticket's shape, checked before it is echoed into a manifest. */
 export const WIDGET_APP_TICKET_RE = /^[A-Za-z0-9_-]{32,128}$/
 
