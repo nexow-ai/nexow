@@ -363,10 +363,12 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
     return refuse('slugTaken', 409, message, stuck ? { deployment: stuck } : {})
   }
   const taken = new Set(others.map((r) => r.slug))
-  const slugs = (i.autoSlug
-    ? Array.from({ length: AUTO_SLUG_ATTEMPTS }, (_, n) => suffixedSlug(manifest.slug, n + 1))
-    : [manifest.slug]
-  ).filter((slug) => !taken.has(slug))
+  const suffixed = Array.from({ length: AUTO_SLUG_ATTEMPTS }, (_, n) => suffixedSlug(manifest.slug, n + 1))
+  // A row an automatic deploy put under `<slug>-2` keeps that address. Without this, the
+  // owner's Redeploy asked for the bare slug and was refused as taken, and a later automatic
+  // deploy moved a live URL back to the bare slug the moment it came free.
+  const kept = existing?.slug && existing.slug !== manifest.slug && suffixed.includes(existing.slug) ? [existing.slug] : []
+  const slugs = [...new Set([...kept, ...(i.autoSlug ? suffixed : [manifest.slug])])].filter((slug) => !taken.has(slug))
 
   // The id is minted here so `script_name` (a generated column, `w-<id>`) is known
   // before the upload without a round trip.
