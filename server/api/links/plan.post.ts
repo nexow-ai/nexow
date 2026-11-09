@@ -17,7 +17,7 @@ import {
   buildLinkPlanPrompt,
   type LinkPlanInput
 } from '../../../app/codegen/linkPlanContract'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem, quietThinkingParams } from '../../../app/codegen/config'
 import { encodeUsageTrailer, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkPlanBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
@@ -82,6 +82,8 @@ export default defineEventHandler(async (event) => {
           {
             model,
             max_tokens: gate.cappedMaxTokens,
+            // A routing pick sized for its answer alone (LINK_PLAN_MAX_TOKENS).
+            ...quietThinkingParams(model),
             system: cachedSystem(LINK_PLAN_SYSTEM_PROMPT),
             messages: [{ role: 'user', content: userContent }]
           },

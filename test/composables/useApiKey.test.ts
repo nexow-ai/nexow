@@ -3,6 +3,7 @@
 // per-test by test/setup.ts; localStorage is cleared here.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
 
 // Mock the Anthropic SDK so validateKey/createBrowserAnthropic make no network
 // call — just record how the client was constructed.
@@ -47,7 +48,8 @@ describe('useApiKey', () => {
   it('defaults to Sonnet and persists valid model changes, ignoring unknown ids', async () => {
     const { useApiKey } = await freshModule()
     const api = useApiKey()
-    expect(api.model.value).toBe('claude-sonnet-4-6')
+    // The default is pinned in config.test.ts; here it only has to be what a fresh key starts on.
+    expect(api.model.value).toBe(DEFAULT_CODEGEN_MODEL)
 
     api.setModel('claude-opus-4-8')
     expect(api.model.value).toBe('claude-opus-4-8')

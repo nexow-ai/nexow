@@ -156,6 +156,9 @@ type Turn = { text?: string[]; content?: unknown[]; usage?: unknown; stopReason?
 const model = vi.hoisted(() => ({ turns: [] as Turn[], requests: [] as Record<string, unknown>[] }))
 vi.mock('@anthropic-ai/sdk', () => {
   class FakeAnthropic {
+    // The default model's request carries betas (the refusal fallback), so it goes to the
+    // beta endpoint, as on the real SDK. Both surfaces replay the same script.
+    get beta() { return { messages: this.messages } }
     messages = {
       stream: (args: Record<string, unknown>) => {
         model.requests.push(args)
@@ -273,10 +276,13 @@ describe('executeBuildJob — durable slices', () => {
       expect((job.payload as { resume: { idle: number } }).resume.idle).toBe(n)
     }
 
-    const sent = model.requests.map((r) => ({ thinking: r.thinking, last: JSON.stringify((r.messages as unknown[]).at(-1)) }))
-    // Slices 1-2 think; once the step has been cut off ESCALATE_AFTER_IDLE_SLICES times, it doesn't.
+    const sent = model.requests.map((r) => ({ thinking: r.thinking, effort: (r.output_config as { effort?: string } | undefined)?.effort, last: JSON.stringify((r.messages as unknown[]).at(-1)) }))
+    // Slices 1-2 run as asked; once the step has been cut off ESCALATE_AFTER_IDLE_SLICES times
+    // it runs light: effort low, and thinking off where the model can switch it off
+    // (buildJobReasoning's own tests cover which models can).
     expect(sent[0]!.thinking).toBeTruthy()
-    expect(sent[ESCALATE_AFTER_IDLE_SLICES]!.thinking).toBeUndefined()
+    expect(sent[0]!.effort).not.toBe('low')
+    expect(sent[ESCALATE_AFTER_IDLE_SLICES]!.effort).toBe('low')
     // …and is told why, with the files as they stand and the new approach.
     expect(sent[1]!.last).toContain("model's output limit")
     expect(sent[ESCALATE_AFTER_IDLE_SLICES]!.last).toContain(`cut off ${ESCALATE_AFTER_IDLE_SLICES} times`)
@@ -310,8 +316,8 @@ describe('executeBuildJob — cut-offs escalate even when a short round complete
     const before = model.requests.length
     model.turns.push({ text: ['Done in smaller pieces.'] })
     expect((await executeBuildJob(makeDb(), job as never)).status).toBe('done')
-    // The escalated slice ran with reasoning off.
-    expect(model.requests[before]!.thinking).toBeUndefined()
-    expect(model.requests[0]!.thinking).toBeTruthy()
+    // The escalated slice ran light (see the test above).
+    expect((model.requests[before]!.output_config as { effort?: string }).effort).toBe('low')
+    expect((model.requests[0]!.output_config as { effort?: string }).effort).not.toBe('low')
   })
 })

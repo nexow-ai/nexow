@@ -12,7 +12,7 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '~/codegen/config'
+import { isCodegenModel } from '~/codegen/config'
 import { DEFAULT_AI_MAX_ROUNDS, MAX_AI_MAX_ROUNDS, type AppManifest, type FieldType, type ToolSpec } from '~/widgets/apps/manifest'
 import type { MessageParam, ToolDef } from '~/copilot/copilotAgentLoop'
 import { readEventEnv } from '../runtimeEnv'
@@ -50,11 +50,16 @@ export function widgetAppAnthropicKey(event: H3Event): string {
  * a request outside it, or outside the platform's own list, is refused rather than
  * silently swapped — the author priced the app against a model.
  */
+/** What ctx.ai runs on when the manifest pins no model. Deliberately NOT the builder's
+ *  default: that one moves when a faster builder model ships, and a deployed app that never
+ *  named a model would change model, price and output under its author with no deploy. */
+export const APP_AI_DEFAULT_MODEL = 'claude-sonnet-4-6'
+
 export function resolveWidgetAppModel(manifest: AppManifest, requested: unknown): string {
   const ai = manifest.permissions?.ai
   const allowed = ai && Array.isArray(ai.models) && ai.models.length ? ai.models.filter(isCodegenModel) : null
   if (requested === undefined || requested === null || requested === '') {
-    return allowed?.[0] ?? DEFAULT_CODEGEN_MODEL
+    return allowed?.[0] ?? APP_AI_DEFAULT_MODEL
   }
   if (typeof requested !== 'string' || !isCodegenModel(requested)) {
     throw new WaRefusal(200, `model "${String(requested)}" is not available`, 'badRequest')

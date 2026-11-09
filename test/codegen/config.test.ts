@@ -8,12 +8,16 @@ import {
   CODEGEN_MAX_TOKENS,
   CODEGEN_MODELS,
   CODEGEN_THINKING_BUDGET,
+  DEFAULT_CODEGEN_MODEL,
+  SERVER_FALLBACK_BETA,
   buildJobReasoning, buildTurnEffort,
   codegenMinOutputTokens,
   isAdaptiveCodegenModel,
   turnModel,
   normalizeEffort,
-  normalizeThinking
+  normalizeThinking,
+  quietThinkingParams,
+  serverFallbackParams
 } from '~/codegen/config'
 
 const ADAPTIVE = CODEGEN_MODELS.filter((m) => isAdaptiveCodegenModel(m.id)).map((m) => m.id)
@@ -105,9 +109,39 @@ describe('buildJobReasoning', () => {
 
   it('keeps thinking on a model that cannot switch it off, at effort low', () => {
     expect(buildJobReasoning({ lite: true }, 'claude-opus-5-5')).toEqual({ thinking: true, effort: 'low' })
+    expect(buildJobReasoning({ lite: true }, 'claude-sonnet-5-5')).toEqual({ thinking: true, effort: 'low' })
   })
 
   it('never thinks on a fast turn', () => {
     expect(buildJobReasoning({ fast: true }, 'claude-sonnet-4-6')).toEqual({ thinking: false, effort: undefined })
+  })
+})
+
+// Sonnet 5.5 is the default builder model. Disabled thinking is a 400 on it, leaving
+// `thinking` out still thinks, and it can decline a turn.
+describe('the default model', () => {
+  it('is one the picker offers, so a saved pick and the default validate the same way', () => {
+    expect(DEFAULT_CODEGEN_MODEL).toBe('claude-sonnet-5-5')
+    expect(CODEGEN_MODELS.map((m) => m.id)).toContain(DEFAULT_CODEGEN_MODEL)
+    // Earlier picks stay valid.
+    expect(CODEGEN_MODELS.map((m) => m.id)).toEqual(expect.arrayContaining(['claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5']))
+  })
+
+  it('runs a no-thinking call at effort low where thinking cannot be switched off', () => {
+    expect(quietThinkingParams('claude-sonnet-5-5')).toEqual({ output_config: { effort: 'low' } })
+    expect(quietThinkingParams('claude-opus-5-5')).toEqual({ output_config: { effort: 'low' } })
+    // Leaving thinking out IS off on the older models: nothing to add.
+    expect(quietThinkingParams('claude-sonnet-4-6')).toEqual({})
+    expect(quietThinkingParams('claude-haiku-4-5')).toEqual({})
+  })
+
+  it('asks for the server-side refusal fallback only on the model that takes the default form', () => {
+    expect(serverFallbackParams('claude-sonnet-5-5')).toEqual({ fallbacks: 'default', betas: [SERVER_FALLBACK_BETA] })
+    expect(SERVER_FALLBACK_BETA).toBe('server-side-fallback-2026-07-01')
+    expect(serverFallbackParams('claude-sonnet-4-6')).toEqual({})
+  })
+
+  it('reserves room for thinking in the smallest turn it will start', () => {
+    expect(codegenMinOutputTokens('claude-sonnet-5-5', false)).toBeGreaterThanOrEqual(1024)
   })
 })

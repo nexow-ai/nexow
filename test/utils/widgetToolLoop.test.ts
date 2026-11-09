@@ -9,6 +9,7 @@ import {
   WIDGET_DOC_TOOLS,
   WIDGET_CHAT_TOOLS,
   withCacheBreakpoint,
+  REFUSAL_REPLY,
   type AnthropicLike,
   type WidgetCodePatch
 } from '~/codegen/widgetToolLoop'
@@ -1201,6 +1202,67 @@ describe('fast mode (Turbo)', () => {
   it('pre-warms a fast turn at fast speed — speed is part of the cache key', () => {
     const base = widgetRequestBase({ model: 'claude-opus-5-5', thinking: true, speed: 'fast', system: 's', tools: [] })
     expect(widgetPrewarmRequest(base, 'ctx')).toMatchObject({ speed: 'fast', betas: ['fast-mode-2026-02-01'], max_tokens: 0 })
+  })
+})
+
+// Sonnet 5.5, the default builder model: a 400 on disabled thinking, safety classifiers that
+// can decline a turn, and a server-side fallback that re-runs some declines on Sonnet 5.
+describe('Sonnet 5.5 requests', () => {
+  function betaClient(final: Record<string, unknown> = { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }, text: string[] = []) {
+    const plain: unknown[] = []
+    const beta: unknown[] = []
+    const stream = (sink: unknown[]) => (args: unknown) => {
+      sink.push(args)
+      return {
+        on(event: string, cb: (d: string) => void) {
+          if (event === 'text') for (const d of text) cb(d)
+          return this
+        },
+        finalMessage: async () => final
+      }
+    }
+    return { client: { messages: { stream: stream(plain) }, beta: { messages: { stream: stream(beta) } } } as unknown as AnthropicLike, plain, beta }
+  }
+  const run = (client: AnthropicLike, onDelta: (d: string) => void = () => {}) =>
+    runWidgetToolLoop({ model: 'claude-sonnet-5-5', maxTokens: 1000, system: 'sys', userContent: 'hi', tools: [], thinking: true, client, executeTool: async () => '', onDelta })
+
+  it('asks for the refusal fallback, on the beta endpoint, and only for the model that takes it', async () => {
+    const { client, plain, beta } = betaClient()
+    await run(client)
+    expect(plain).toHaveLength(0)
+    expect(beta[0]).toMatchObject({ model: 'claude-sonnet-5-5', fallbacks: 'default', betas: ['server-side-fallback-2026-07-01'] })
+    const older = widgetRequestBase({ model: 'claude-sonnet-4-6', thinking: true, system: 's', tools: [] })
+    expect(older).not.toHaveProperty('fallbacks')
+    expect(older).not.toHaveProperty('betas')
+    // Fast mode keeps its own flag alone.
+    expect(widgetRequestBase({ model: 'claude-opus-5-5', speed: 'fast', system: 's', tools: [] }).betas).toEqual(['fast-mode-2026-02-01'])
+  })
+
+  it('pre-warms with the same fields, so the turn and its pre-warm are one request shape', () => {
+    const base = widgetRequestBase({ model: 'claude-sonnet-5-5', thinking: true, effort: 'medium', system: 's', tools: [] })
+    expect(widgetPrewarmRequest(base, 'ctx')).toMatchObject({ fallbacks: 'default', betas: ['server-side-fallback-2026-07-01'], max_tokens: 0 })
+  })
+
+  it('maps reasoning off to effort low: leaving thinking out would still think, at the default effort', () => {
+    const off = widgetRequestBase({ model: 'claude-sonnet-5-5', thinking: false, system: 's', tools: [] })
+    expect(off).not.toHaveProperty('thinking')
+    expect(off.output_config).toEqual({ effort: 'low' })
+  })
+
+  it('says so when every model declined and nothing was written', async () => {
+    const deltas: string[] = []
+    const { client } = betaClient({ content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'bio' } })
+    const reply = await run(client, (d) => deltas.push(d))
+    expect(deltas.join('')).toBe(REFUSAL_REPLY)
+    expect(reply).toBe(REFUSAL_REPLY)
+  })
+
+  it('keeps what the model did say before declining', async () => {
+    const deltas: string[] = []
+    const { client } = betaClient({ content: [{ type: 'text', text: 'I can build the chart, but' }], stop_reason: 'refusal' }, ['I can build the chart, but'])
+    const reply = await run(client, (d) => deltas.push(d))
+    expect(deltas.join('')).toBe('I can build the chart, but')
+    expect(reply).toBe('I can build the chart, but')
   })
 })
 
