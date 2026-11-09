@@ -8,6 +8,7 @@
 //   * revoked (sign-out) or replaced (next sign-in) means it reads nothing;
 //   * an account keeps at most MAX_GLANCE_FEED_TOKENS live ones.
 import { describe, expect, it } from 'vitest'
+import { normalizeGlance } from '~/native/glanceContract'
 import {
   MAX_GLANCE_FEED_TOKENS,
   hashGlanceFeedToken,
@@ -130,5 +131,45 @@ describe('readGlanceFeed', () => {
     })
     const feed = await readGlanceFeed(db, 'alice', 42)
     expect(feed).toEqual({ v: 1, at: 42, glances: { 'w-1': metric('5') } })
+  })
+
+  it('hands out only what a template can draw, even from a row written around the contract', async () => {
+    const db = fakeDb({
+      user_docs: [
+        doc('alice', 'widget', 'w-ok', {}),
+        doc('alice', 'widget', 'w-bad', {}),
+        doc('alice', 'widget', 'w-long', {}),
+        doc('alice', 'glance', 'w-ok', metric('5')),
+        doc('alice', 'glance', 'w-bad', { v: 1, template: 'metric', updatedAt: 1 }),
+        doc('alice', 'glance', 'w-long', { v: 1, template: 'quote', text: 'x'.repeat(5000), updatedAt: 7, junk: { deep: true } })
+      ]
+    })
+    const { glances } = await readGlanceFeed(db, 'alice', 42)
+    expect(Object.keys(glances).sort()).toEqual(['w-long', 'w-ok'])
+    expect(glances['w-long']).not.toHaveProperty('junk')
+    expect((glances['w-long'] as { text: string }).text.length).toBeLessThan(5000)
+    // The stamp is the one stored, not the feed's clock.
+    expect(glances['w-long']!.updatedAt).toBe(7)
+  })
+
+  it('passes every stored glance through unchanged, since storing already normalized it', async () => {
+    const inputs = [
+      { template: 'metric', value: 41250.5, unit: 'USD', delta: '+2.4%', subtitle: 'BTC', title: 'Bitcoin', accent: 'teal', staleAfter: 900 },
+      { template: 'progress', value: 6, goal: 8, label: 'glasses' },
+      { template: 'list', items: [{ label: 'A', value: '1' }, { label: 'B', value: '2' }] },
+      { template: 'sparkline', points: [1, 3, 2, 5], value: '5' },
+      { template: 'countdown', target: 1_900_000_000, label: 'Launch' },
+      { template: 'quote', text: 'Stay hungry', author: 'Someone' }
+    ]
+    const rows: Row[] = []
+    const stored: Record<string, unknown> = {}
+    inputs.forEach((input, i) => {
+      const result = normalizeGlance(input, 1000 + i)
+      if (!result.ok) throw new Error(`${input.template}: ${result.error}`)
+      stored[`w-${i}`] = result.glance
+      rows.push(doc('alice', 'widget', `w-${i}`, {}), doc('alice', 'glance', `w-${i}`, JSON.parse(JSON.stringify(result.glance))))
+    })
+    const { glances } = await readGlanceFeed(fakeDb({ user_docs: rows }), 'alice', 42)
+    expect(JSON.parse(JSON.stringify(glances))).toEqual(JSON.parse(JSON.stringify(stored)))
   })
 })
