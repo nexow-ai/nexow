@@ -109,7 +109,9 @@ async function answer(kind: 'allow' | 'deny') {
 }
 
 async function switchAccount() {
-  await supabase.auth.signOut()
+  // This browser only. signOut()'s default scope is 'global', which would also sign the
+  // account out of the Nexow mobile app and every other device just to pick another one here.
+  await supabase.auth.signOut({ scope: 'local' })
   openAuth()
 }
 
