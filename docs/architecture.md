@@ -793,6 +793,8 @@ flowchart LR
 |---|---|
 | [cloud-sync.md](./cloud-sync.md) | Sync engine, outbox, replicator, privacy mode |
 | [deep-links.md](./deep-links.md) | The URL contract: panels, workspace/screen, listings |
+| [widget-install.md](./widget-install.md) | Installing any widget as its own app on `apps.nexow.ai`: hosts, sign-in links, manifest and icons, launch |
+| [home-screen-glance.md](./home-screen-glance.md) | Glances for nexow-mobile's native home screen widgets: contract, publishing, feed tokens |
 | [marketplace-payments.md](./marketplace-payments.md) | Sharing, listing pages, USDC checkout |
 | [screen-bundles.md](./screen-bundles.md) | Downloading a screen as a .zip folder, and importing one back |
 | [PRIVACY.md](./PRIVACY.md) | User-facing data handling |
