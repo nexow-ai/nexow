@@ -17,6 +17,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { defineEventHandler } from 'h3'
 import { usageFromMessage, totalTokens, zeroUsage } from '~/codegen/usage'
+import { quietThinkingParams } from '~/codegen/config'
 import { estimateTokens, openCreditGateForUser } from '../../../utils/billing/credits'
 import { upstreamAiError } from '../../../utils/aiProviderError'
 import {
@@ -111,6 +112,9 @@ export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deploy
     message = await client.messages.create({
       model,
       max_tokens: Math.min(maxTokens, gate.cappedMaxTokens),
+      // ctx.ai.chat runs without thinking; on a model that cannot switch it off, as
+      // little as it allows, so the answer fits the max_tokens the backend asked for.
+      ...quietThinkingParams(model),
       ...(system ? { system } : {}),
       messages: messages as unknown as Anthropic.MessageParam[]
     })

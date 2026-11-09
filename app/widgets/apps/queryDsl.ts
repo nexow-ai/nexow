@@ -41,7 +41,9 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 function isOperatorKey(key: string): boolean {
-  return SUPPORTED.has(key) || LOOKS_LIKE_AN_OP.has(key) || key.startsWith('$')
+  // `{ GT: 10 }` / `{ Gte: 5 }`: refused by name (the SQL is case-sensitive) rather than
+  // read as a nested document field nobody stores.
+  return SUPPORTED.has(key) || SUPPORTED.has(key.toLowerCase()) || LOOKS_LIKE_AN_OP.has(key) || key.startsWith('$')
 }
 
 const SUPPORTED_LIST = WHERE_OPS.join(', ')

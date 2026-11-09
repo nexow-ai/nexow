@@ -142,6 +142,16 @@ describe('planDbQuery — the client-side DSL', () => {
     expect(r).toEqual({ ok: true, plan: expect.objectContaining({ eq: [['status', 'open']] }) })
   })
 
+  it('refuses { op: "eq" } on an object or array: the backend compares those exactly, the client could only test containment', () => {
+    for (const value of [{ venue: 'x' }, ['a', 'b']]) {
+      expect(planDbQuery('orders', { where: { meta: { op: 'eq', value } } })).toEqual({ ok: false, error: DB_UNSUPPORTED_OP })
+      expect(planDbQuery('orders', { where: { meta: { eq: value } } })).toEqual({ ok: false, error: DB_UNSUPPORTED_OP })
+    }
+    // The plain spelling is containment on both sides, so it stays.
+    expect(planDbQuery('orders', { where: { meta: { venue: 'x' } } })).toMatchObject({ ok: true })
+    expect(planDbQuery('orders', { where: { meta: { op: 'eq', value: null } } })).toMatchObject({ ok: true })
+  })
+
   it('refuses every non-equality operator with the message that names the fix', () => {
     for (const where of [
       { score: { gt: 10 } }, { id: { in: ['a'] } }, { score: { eq: 1, lt: 5 } },

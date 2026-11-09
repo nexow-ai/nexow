@@ -10,7 +10,7 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM } from '../../../app/codegen/widgetPrompt'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, isCodegenModel, quietThinkingParams } from '../../../app/codegen/config'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateWidgetSummarizeBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
@@ -63,6 +63,7 @@ export default defineEventHandler(async (event) => {
     message = await client.messages.create({
       model,
       max_tokens: gate.cappedMaxTokens,
+      ...quietThinkingParams(model),
       system: WIDGET_SUMMARY_SYSTEM,
       messages: [{ role: 'user', content: transcript }]
     })

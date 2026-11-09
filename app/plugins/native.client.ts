@@ -1,4 +1,4 @@
-import { isWidgetAppRoute } from '~/widgets/pwa/contract'
+import { isWidgetAppRoute } from '~/widgets/pwa/boot'
 // Boot the ambient half of the native layer — the parts that run for the whole
 // session rather than being called from a component.
 //

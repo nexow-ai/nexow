@@ -15,7 +15,7 @@ import { WIDGET_ICON_GLYPH_NAMES } from '~/widgets/pwa/glyphs'
 import { widgetAppOrigin } from '~/widgets/pwa/origin'
 import { WIDGET_PWA_DEFAULT_ACCENT, cleanAppName, shortAppName, type WidgetPwaIdentity } from '~/widgets/pwa/identity'
 import { defaultWidgetIconChoice, renderWidgetIcons, uploadWidgetIcons, type IconStorage, type WidgetIconChoice } from '~/widgets/pwa/iconRender'
-import { widgetAppPath } from '~/widgets/pwa/contract'
+import { widgetAppLinkUrl } from '~/widgets/pwa/contract'
 import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 
 export interface WidgetInstallTarget {
@@ -163,13 +163,11 @@ export async function mintWidgetAppLink(widgetId: string, kind: WidgetAppTicketK
     method: 'POST',
     body: { widgetId, kind }
   })
-  // In the fragment, so it never reaches a server log or a Referer. Consent travels too: this
-  // person already answered it, on this site. So does which device this is, but only on a link
-  // for this same browser: a link to a real other device has to be announced as one.
-  const consent = hasCookieConsent() ? '&c=1' : ''
-  const device = kind === 'same-device' ? deviceKey() : null
   return {
-    url: `${widgetAppOrigin(window.location.origin)}${widgetAppPath(widgetId)}?install=1#t=${ticket}${consent}${device ? `&d=${device}` : ''}`,
+    url: widgetAppLinkUrl(widgetAppOrigin(window.location.origin), widgetId, ticket, {
+      consent: hasCookieConsent(),
+      device: kind === 'same-device' ? deviceKey() : null
+    }),
     expiresAt
   }
 }

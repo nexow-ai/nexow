@@ -9,7 +9,7 @@
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
 import { PLOT_DATA_TOOL, RUN_JS_TOOL, parsePlotSpec, type PlotSpec } from './replTool'
-import { FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
+import { FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking, serverFallbackParams } from './config'
 import { CodegenOutputTruncatedError } from './credits'
 import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity, AgentLogActivity, PlanActivity } from './activity'
@@ -1120,6 +1120,9 @@ function emitSearches(
   }
 }
 
+/** The reply when the model's safety checks declined the turn and said nothing. */
+export const REFUSAL_REPLY = "The model's safety checks declined this request, so nothing was built or changed. If that seems wrong, try describing the widget differently."
+
 /**
  * The fields of a widget turn's request that make up its cache prefix — model,
  * thinking, effort, system and tools — for the turn itself (runWidgetToolLoop) AND for
@@ -1144,6 +1147,11 @@ export function widgetRequestBase(opts: {
   const effort = normalizeEffort(opts.effort ?? (!opts.thinking && isAlwaysThinkingModel(opts.model) ? 'low' : undefined), opts.model)
   const clientTools = opts.apiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
   const tools: (ToolDef | ServerToolSpec)[] = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
+  // A declined turn is re-run on the fallback model inside the same call, where the model
+  // takes it (see serverFallbackParams). Not part of the cache key, but sent on the pre-warm
+  // too, so the turn and its pre-warm stay one request shape on one endpoint.
+  const fallback = serverFallbackParams(opts.model)
+  const betas = [...(opts.speed === 'fast' ? [FAST_MODE_BETA] : []), ...(fallback.betas ?? [])]
   return {
     model: opts.model,
     ...(thinking ? { thinking } : {}),
@@ -1153,18 +1161,21 @@ export function widgetRequestBase(opts: {
     ...(tools.length ? { tools } : {}),
     // Fast mode: the beta endpoint only (see widgetMessagesApi). Part of the cache key —
     // a turn at one speed never reads an entry written at the other.
-    ...(opts.speed === 'fast' ? { speed: 'fast' as const, betas: [FAST_MODE_BETA] } : {})
+    ...(opts.speed === 'fast' ? { speed: 'fast' as const } : {}),
+    ...(fallback.fallbacks ? { fallbacks: fallback.fallbacks } : {}),
+    ...(betas.length ? { betas } : {})
   }
 }
 
 /** The messages API a request built by widgetRequestBase must go to: the beta one when it
- *  carries `betas` (fast mode), which the plain endpoint would reject as a body field. */
+ *  carries `betas` (fast mode, the refusal fallback), which the plain endpoint would reject
+ *  as a body field. */
 export function widgetMessagesApi<T extends { messages: unknown; beta?: { messages: unknown } }>(
   client: T,
   base: { betas?: string[] }
 ): T['messages'] {
   if (!base.betas) return client.messages
-  if (!client.beta) throw new Error('This client has no beta messages API, which fast mode requires.')
+  if (!client.beta) throw new Error(`This client has no beta messages API, which ${base.betas.join(', ')} requires.`)
   return client.beta.messages as T['messages']
 }
 
@@ -1843,8 +1854,16 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
     }
     // A refusal can cut a tool_use off mid-input (eager streaming hands it over
-    // unvalidated) — never run that turn's tools.
-    if (msg.stop_reason === 'refusal') return 'final'
+    // unvalidated) — never run that turn's tools. Reaching here means every model in the
+    // chain declined (the server-side fallback retries only some categories). Ending on
+    // nothing reads as a hang or a bug, so the reply says what happened.
+    if (msg.stop_reason === 'refusal') {
+      if (!turnText.trim() && !keepReply) {
+        opts.onDelta(REFUSAL_REPLY)
+        lastTurnText = REFUSAL_REPLY
+      }
+      return 'final'
+    }
 
     if (!toolUses.length) {
       // The server-tool loop hit its per-turn cap mid-turn: resend the assistant

@@ -24,8 +24,9 @@ install button.
 
 What each host serves:
 
-- **Dashboard host:** sends `/widget-app/*` and `/widget-install` to the apps host
+- **Dashboard host:** sends `/widget-app/*` to the apps host
   (`server/middleware/3.widgetAppHost.ts`, rules in `app/widgets/pwa/origin.ts`).
+  `/widget-install` stays here first, so its page can hand a session over (below).
 - **Apps host:** serves only `/widget-app/*`, `/widget-install`, `/api/*`, `/_nuxt/*` and
   `/<user>/api|apps/*`. Everything else goes back to the dashboard host.
 - **Before the Worker:** static assets are served first, so `/` and `/sw.js` never reach
@@ -46,8 +47,19 @@ what the sign-in links below are for.
   workbox matches navigations on path + query: a query string would let an older
   dashboard service worker serve its cached shell. `?widget=<id>` is still read, for older
   links. The dashboard's worker sends `/widget-install` to the network
-  (`navigateFallbackDenylist`). The server redirects it to the apps host, and the fragment
-  survives the redirect.
+  (`navigateFallbackDenylist`).
+
+  The page on the dashboard host (`app/widgets/pwa/installEntry.ts`) then checks whether
+  this browser is already signed in there:
+  - **Signed in:** it mints a `same-device` sign-in link and leaves for the install page
+    with it, so nobody signs in twice. The confirm screen below still asks once per
+    browser.
+  - **Signed out, or no link:** if the server won't mint one (the widget belongs to
+    another account, a second factor is still owed, the phone is offline), it leaves for
+    `/widget-install` on the apps host, keeping the fragment and the cookie answer. The
+    user signs in there.
+
+  Only the page can do this, because the fragment never reaches the server.
 
 Both end on `/widget-app/<id>/?install=1` on the apps host.
 
@@ -243,6 +255,6 @@ Don't rename these or change their shapes:
 | Manifest, icon, worker | `server/utils/widgetApp.ts`, `server/routes/widget-app/[id]/{manifest.webmanifest,icon,sw.js}.get.ts` |
 | Tickets | `server/utils/widgetAppTickets.ts`, `server/api/widget-app/tickets/*`, `supabase/migrations/0187_widget_app_tickets.sql` |
 | Launch | `app/pages/widget-app/[id]/index.vue`, `app/composables/widgets/useWidgetAppLaunch.ts`, `app/widgets/pwa/payloadCache.ts`, `app/plugins/00.widget-app-session.client.ts` |
-| Install UX | `app/widgets/pwa/strategy.ts`, `app/composables/widgets/{useWidgetInstall,useWidgetAppInstallPrompt}.ts`, `app/components/widgets/install/*`, `app/pages/widget-install.vue` |
+| Install UX | `app/widgets/pwa/{strategy,installEntry}.ts`, `app/composables/widgets/{useWidgetInstall,useWidgetAppInstallPrompt}.ts`, `app/components/widgets/install/*`, `app/pages/widget-install.vue` |
 | Lifecycle | `app/components/library/LibraryAppsTab.vue`, `app/composables/library/useWidgetLibrary.ts` |
 | Tests | `test/widgets/widgetPwa*.test.ts`, `test/server/{widgetApp,widgetAppTickets}.test.ts`, `test/components/widgets/WidgetAppPage.test.ts`, `test/composables/widgetAppSweeps.test.ts` |

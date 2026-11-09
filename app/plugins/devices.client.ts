@@ -23,7 +23,7 @@
 // never gets as far as hydrating the account's data.
 
 import { notify } from '~/utils/notify'
-import { isWidgetAppRoute } from '~/widgets/pwa/contract'
+import { isWidgetAppRoute } from '~/widgets/pwa/boot'
 import { onWake } from '~/sync/wake'
 import { isCloudMode } from '~/sync/mode'
 import { signOutAndClean } from '~/accounts/logout'

@@ -328,6 +328,28 @@ export function detectHtmlImportedFromPreact(code: string): boolean {
   return HTML_FROM_PREACT_RE.test(stripped)
 }
 
+const BROWSER_STORAGE = ['localStorage', 'sessionStorage', 'indexedDB'] as const
+// `localStorage.getItem(…)`, `window.localStorage[k]`, `indexedDB?.open(…)`: the name, then a member access.
+const BROWSER_STORAGE_USE_RE = /(?<![\w$])(localStorage|sessionStorage|indexedDB)\s*(?:\?\.|\.|\[)/g
+// `const ls = window.localStorage` / `self['indexedDB']`: read off the global, used later.
+const BROWSER_STORAGE_GLOBAL_RE = /\b(?:window|self|globalThis)\s*(?:\??\.\s*(localStorage|sessionStorage|indexedDB)\b|\[\s*(['"`])(localStorage|sessionStorage|indexedDB)\2\s*\])/g
+
+/** The browser storage APIs the code touches, which the widget frame does not have. The
+ *  sandbox is `allow-scripts` only, an opaque origin, so localStorage, sessionStorage and
+ *  indexedDB throw a SecurityError on first touch. A model reaches for them to keep a high
+ *  score or a draft, wraps the call in try/catch "in case storage is blocked", and the widget
+ *  boots and passes every check while losing everything it saves: two of three planned game
+ *  builds in the 2026-11 speed test did exactly that. Feeds lintWidgetCode, which points at
+ *  ctx.store. Names come back in a fixed order, so the finding names what to remove. */
+export function detectBrowserStorage(code: string): string[] {
+  if (!code) return []
+  const stripped = stripComments(code)
+  const found = new Set<string>()
+  for (const m of stripped.matchAll(BROWSER_STORAGE_USE_RE)) found.add(m[1]!)
+  for (const m of stripped.matchAll(BROWSER_STORAGE_GLOBAL_RE)) found.add((m[1] ?? m[3])!)
+  return BROWSER_STORAGE.filter((name) => found.has(name))
+}
+
 /** True when the code loads a STYLESHEET from a host `style-src` does not allow.
  *
  *  A web font is the case that actually happens: a model reaches for

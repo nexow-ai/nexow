@@ -14,8 +14,7 @@
 // this stops seeding and launches just get slower again.
 
 import { adoptDeviceKey } from '~/devices/deviceIdentity'
-import { isWidgetAppRoute } from '~/widgets/pwa/contract'
-import { lastWidgetAppUser } from '~/widgets/pwa/payloadCache'
+import { isWidgetAppRoute, lastWidgetAppUser } from '~/widgets/pwa/boot'
 
 export default defineNuxtPlugin({
   name: 'nexow:widget-app-session',

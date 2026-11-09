@@ -429,6 +429,28 @@ describe('deployWidgetApp slugs', () => {
       expect(rowsIn(db, 'widget_app_deployments')[0]!.slug).toBe('quotes-2')
     })
 
+    it('keeps the address an earlier automatic deploy chose, on a Redeploy and after the bare slug frees up', async () => {
+      otherApp('quotes')
+      const own = () => rowsIn(db, 'widget_app_deployments').find((x) => x.lineage_id === 'lin-1')!
+      expect((await deploy({ autoSlug: true })).ok).toBe(true)
+      expect(own().slug).toBe('quotes-2')
+      // The owner presses Redeploy: no autoSlug, and "quotes" is still another app's.
+      expect((await deploy()).ok).toBe(true)
+      expect(own().slug).toBe('quotes-2')
+      // That app goes away. The live URL does not move with it.
+      rowsIn(db, 'widget_app_deployments').find((x) => x.id === 'other-quotes')!.status = 'removed'
+      expect((await deploy({ autoSlug: true })).ok).toBe(true)
+      expect(own().slug).toBe('quotes-2')
+    })
+
+    it('a changed slug in app.json is still the name asked for, not the old suffix', async () => {
+      otherApp('quotes')
+      expect((await deploy({ autoSlug: true })).ok).toBe(true)
+      docs.record = record({ manifest: { ...MANIFEST, slug: 'prices' } })
+      expect((await deploy()).ok).toBe(true)
+      expect(rowsIn(db, 'widget_app_deployments').find((x) => x.lineage_id === 'lin-1')!.slug).toBe('prices')
+    })
+
     it('gives up with the same refusal after a few attempts', async () => {
       for (const slug of ['quotes', 'quotes-2', 'quotes-3', 'quotes-4', 'quotes-5']) otherApp(slug)
       expect(await deploy({ autoSlug: true })).toMatchObject({ ok: false, reason: 'slugTaken' })

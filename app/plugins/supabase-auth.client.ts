@@ -13,7 +13,7 @@
 // cloud data is in memory, 'ready' mounts the workspace.
 
 import { notify } from '~/utils/notify'
-import { isWidgetAppRoute } from '~/widgets/pwa/contract'
+import { isWidgetAppRoute } from '~/widgets/pwa/boot'
 import { ACCOUNT_SWITCH_TOAST_ID, isAccountSwitchInProgress } from '~/composables/account/useAccounts'
 import { bootState, setBootState, setBootRetry, useAppBoot } from '~/composables/account/useAppBoot'
 import { onSecondFactorCleared } from '~/composables/account/useMfa'

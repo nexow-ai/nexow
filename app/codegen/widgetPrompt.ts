@@ -7,6 +7,7 @@ import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
 import {
   detectBlockedStylesheetHost,
+  detectBrowserStorage,
   detectDirectNetworkCalls,
   detectHtmlImportedFromPreact,
   detectHardcodedMapAssetUrl,
@@ -68,7 +69,7 @@ EXECUTION ENVIRONMENT
 - You MAY import libraries from a CDN using dynamic import of full URLs, e.g.
     const { createChart } = await import('https://esm.sh/lightweight-charts@4')
   Prefer https://esm.sh/<pkg> URLs. Pin a major version. Do not import bare package names.
-- You CANNOT read raw API keys, cookies, localStorage, or the parent page. But ctx.data DOES give you both market data AND the user's connected account data (balance, positions, etc.) — the host fetches it with the user's keys and hands you the result. Use it freely.
+- You CANNOT read raw API keys, cookies, or the parent page, and the widget has NO browser storage: localStorage, sessionStorage and indexedDB throw a SecurityError in this sandbox (a try/catch around them just loses the data). Persist with ctx.store, ctx.setState or ctx.scores (below). But ctx.data DOES give you both market data AND the user's connected account data (balance, positions, etc.) — the host fetches it with the user's keys and hands you the result. Use it freely.
 - YOU CAN VISUALIZE DATA OR MEDIA FROM ANY SOURCE ON THE INTERNET — any public API, image, video, or map tile — there is no curated allowlist of which hosts you're allowed to reach. The only rule is HOW you reach them: you never make the request yourself. The iframe's Content-Security-Policy allows \`fetch()\`/\`XMLHttpRequest\` ONLY against this app's own origin (the \`ctx.image()\`/\`ctx.video()\`/\`ctx.map\` URLs) and the module CDNs; against ANY OTHER HOST, \`fetch()\`, \`XMLHttpRequest\`, \`WebSocket\`, \`EventSource\` and \`navigator.sendBeacon\` ALL FAIL, silently or with an opaque network error — no matter how reasonable the request. Never write them, and never rely on a library to fetch a THIRD-PARTY URL for you either (see CHART LIBRARIES and MAPS below — a library "helpfully" auto-fetching an asset from its own vendor hits this exact wall, just as silently). A library fetching its own runtime assets from the CDN you imported it from is fine. Every byte of external data or media instead comes through \`ctx\`, which reaches anywhere on your behalf:
     * a connected venue -> ctx.data.history / subscribe / account / positions / query / feed / search / optionsChain / economy / venueGet
     * ANY other public HTTP API — not a curated list, literally any public https endpoint -> ctx.data.http({ url }) (see below). This is the ONLY way to reach an arbitrary endpoint.
@@ -1296,6 +1297,17 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
       + '"does not provide an export named \'html\'" and the widget renders nothing. `html` is htm\'s tagged template: '
       + "import it from htm bound to preact instead — `import { html } from 'https://esm.sh/htm/preact'` alongside "
       + "`import { render } from 'https://esm.sh/preact'` — or drop the JSX-alike entirely and build the DOM directly."
+    )
+  }
+  // Browser storage throws in the sandbox, and the model's try/catch turns that into data
+  // that silently vanishes on the next load while every boot check passes.
+  const storage = detectBrowserStorage(scanned)
+  if (storage.length) {
+    issues.push(
+      `The code uses ${storage.join(' / ')}, which cannot work here: the widget runs in a sandboxed frame with no storage of its own, `
+      + 'so every access throws a SecurityError, and inside a try/catch whatever it saves is silently gone on the next load. Remove it. '
+      + 'Save what the user creates with ctx.store (`await ctx.store.put(key, value)`, `await ctx.store.get(key)`, `await ctx.store.list()`), '
+      + "small UI selections with ctx.setState, a game's scores with ctx.scores, and data other people share with ctx.room or ctx.db."
     )
   }
 

@@ -77,7 +77,8 @@ describe('which host serves what', () => {
 
   it('the main host hands over only the widget app routes', () => {
     expect(mainHostRedirectsPath('/widget-app/abcdef/')).toBe(true)
-    expect(mainHostRedirectsPath('/widget-install')).toBe(true)
+    // Its page hands this host's session over first, then moves on (installEntry.ts).
+    expect(mainHostRedirectsPath('/widget-install')).toBe(false)
     expect(mainHostRedirectsPath('/')).toBe(false)
     expect(mainHostRedirectsPath('/api/widget-app/abcdef')).toBe(false)
   })

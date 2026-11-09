@@ -21,11 +21,43 @@ export function isAdaptiveCodegenModel(model: string): boolean {
 }
 
 /** Models whose thinking cannot be switched off — `thinking: {type: "disabled"}` is a 400
- *  there. "Reasoning off" maps to effort `low` on these instead (see widgetRequestBase). */
-const ALWAYS_THINKING_MODELS = new Set(['claude-opus-5-5'])
+ *  there, and a request that leaves `thinking` out still thinks (adaptive, at the model's
+ *  default effort). "Reasoning off" maps to effort `low` on these instead (see
+ *  widgetRequestBase and quietThinkingParams). */
+const ALWAYS_THINKING_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5'])
 
 export function isAlwaysThinkingModel(model: string): boolean {
   return ALWAYS_THINKING_MODELS.has(model)
+}
+
+/**
+ * The request fields for a call meant to run WITHOUT thinking — a routing pick, a summary —
+ * on whichever model it lands on. Older models need nothing: leaving `thinking` out is off.
+ * On the always-thinking ones, leaving it out thinks at the default effort, inside a
+ * max_tokens sized for an answer alone (the link planner's is 700), so the reply can be
+ * cut off before it starts. Effort `low` is the closest those models come to off: it skips
+ * thinking on most simple requests.
+ */
+export function quietThinkingParams(model: string): { output_config?: { effort: 'low' } } {
+  return isAlwaysThinkingModel(model) ? { output_config: { effort: 'low' } } : {}
+}
+
+// ───────────────────────────── refusal fallback ─────────────────────────────
+
+/** The beta that carries `fallbacks: "default"`. The older array form uses a different
+ *  header, and pairing either header with the other form is a 400. */
+export const SERVER_FALLBACK_BETA = 'server-side-fallback-2026-07-01'
+
+/** Models whose safety classifiers can decline a request (`stop_reason: "refusal"`) and
+ *  that accept the server-side fallback. On Sonnet 5.5, `"default"` re-runs a `cyber` or
+ *  `frontier_llm` decline on Sonnet 5 inside the same call; it does not retry `bio`,
+ *  `reasoning_extraction` or `general_harms`, which still end the turn as a refusal. */
+const SERVER_FALLBACK_MODELS = new Set(['claude-sonnet-5-5'])
+
+/** The `fallbacks` field and its beta, for the models that take them. Claude API only:
+ *  the compatible providers' sanitizer drops both (builderProviders KEPT_PARAMS). */
+export function serverFallbackParams(model: string): { fallbacks?: 'default'; betas?: string[] } {
+  return SERVER_FALLBACK_MODELS.has(model) ? { fallbacks: 'default', betas: [SERVER_FALLBACK_BETA] } : {}
 }
 
 // ───────────────────────────── Turbo (fast mode) ─────────────────────────────
@@ -185,13 +217,15 @@ export interface CodegenModel {
 /** UI order runs most-capable → fastest. */
 export const CODEGEN_MODELS: CodegenModel[] = [
   { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Most capable — best for complex widgets' },
-  { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', hint: 'Faster and cheaper, still strong' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', hint: 'Fast builds at a lower price — the default' },
+  { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', hint: 'The previous Sonnet' },
   { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', hint: 'Fastest and most economical' }
 ]
 
-// Sonnet is the default: it balances capability and cost for most widgets, so
-// new users aren't billed at Opus rates until they opt into it.
-export const DEFAULT_CODEGEN_MODEL = 'claude-sonnet-4-6'
+// Sonnet 5.5 is the default: measured on the same prompts (2026-11, one build each, with the
+// planner), new widgets finished in about 45 s against 315-900 s on Sonnet 4.6, at about a
+// third of the cost per build. A user's saved pick is kept (useApiKey reads it first).
+export const DEFAULT_CODEGEN_MODEL = 'claude-sonnet-5-5'
 
 /** Whether an id is one we offer — guards persisted/user-supplied values. */
 export function isCodegenModel(id: string): boolean {

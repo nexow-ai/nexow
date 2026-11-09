@@ -67,7 +67,11 @@ export function appsHostRedirectsPath(path: string): boolean {
   return !/\.[a-z0-9]+$/i.test(path)
 }
 
-/** Which requests the main app hands over to the apps host. */
+/**
+ * Which requests the main app hands over to the apps host. Not /widget-install: its widget id is
+ * in the fragment, which the server never sees, and the page first hands over a session this
+ * browser has here (app/widgets/pwa/installEntry.ts), then moves on by itself.
+ */
 export function mainHostRedirectsPath(path: string): boolean {
-  return path === '/widget-install' || path.startsWith('/widget-app/')
+  return path.startsWith('/widget-app/')
 }

@@ -27,7 +27,7 @@ import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentAc
 import type { TurnTimings } from '~/codegen/turnTimings'
 import type { ToolCallContext, ToolExecution, WidgetTodoItem, WidgetToolMeta } from '~/codegen/turnEvents'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
-import { cachedSystem, normalizeEffort, normalizeThinking } from '~/codegen/config'
+import { cachedSystem, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from '~/codegen/config'
 import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM } from '~/codegen/widgetPrompt'
 import {
   USAGE_MARKER,
@@ -269,7 +269,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
     let sawText = false
     // Model-aware: Haiku 4.5 takes a fixed thinking budget and rejects `effort`.
     const thinking = normalizeThinking(opts.thinking, opts.model)
-    const effort = normalizeEffort(opts.effort, opts.model)
+    // Where thinking cannot be switched off, "off" is effort low (as in widgetRequestBase).
+    const effort = normalizeEffort(opts.effort ?? (!opts.thinking && isAlwaysThinkingModel(opts.model) ? 'low' : undefined), opts.model)
     const stream = client.messages.stream({
       model: opts.model,
       max_tokens: opts.maxTokens,
