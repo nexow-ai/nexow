@@ -34,12 +34,12 @@ const MOCK_PROPOSALS = [
           <circle class="orbit orbit--slow" cx="140" cy="90" r="46" stroke="var(--ui-border)" stroke-width="1" stroke-dasharray="2 5" stroke-opacity="0.4" />
 
           <!-- Members orbiting the core (two counter-rotating rings) -->
-          <g class="ring ring--outer">
+          <g class="member-ring member-ring--outer">
             <circle cx="140" cy="18" r="4.5" class="member" style="--d: 0s" />
             <circle cx="202" cy="126" r="3.5" class="member" style="--d: 0.6s" />
             <circle cx="78" cy="126" r="4" class="member" style="--d: 1.2s" />
           </g>
-          <g class="ring ring--inner">
+          <g class="member-ring member-ring--inner">
             <circle cx="186" cy="90" r="3.2" class="member" style="--d: 0.3s" />
             <circle cx="117" cy="50" r="3.6" class="member" style="--d: 0.9s" />
             <circle cx="117" cy="130" r="3" class="member" style="--d: 1.5s" />
@@ -190,13 +190,15 @@ const MOCK_PROPOSALS = [
   }
 }
 
-/* Counter-rotating member rings around the core. */
-.ring {
+/* Counter-rotating member rings around the core. Not `.ring`: that is also Tailwind's ring
+   utility, which Nuxt UI's subtle UBadge carries, and the badge is a child component's root,
+   so this scoped rule matched it and spun the badge (a full turn every 26s) since launch. */
+.member-ring {
   transform-origin: 140px 90px;
   animation: dao-ring-spin 26s linear infinite;
 }
 
-.ring--inner {
+.member-ring--inner {
   animation-duration: 18s;
   animation-direction: reverse;
 }
@@ -338,7 +340,7 @@ const MOCK_PROPOSALS = [
 @media (prefers-reduced-motion: reduce) {
   .dao > div,
   .orbit,
-  .ring,
+  .member-ring,
   .member,
   .vote-pulse,
   .core-halo,
