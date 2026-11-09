@@ -14,6 +14,7 @@
 // present the same transfer for a second asset.
 
 import { requestUserId } from '../../utils/requestUser'
+import { readEventEnv } from '../../utils/runtimeEnv'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { solanaSettings, verifyUsdcPayment } from '../../utils/solana'
 
@@ -57,6 +58,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 409, statusMessage: 'That order was already closed' })
   }
 
+  // DEVNET USDC IS FREE FROM A FAUCET. Orders carry no cluster, and every environment
+  // shares one database, so a `paid` row settled here would unlock the asset on
+  // production too. Only a deployment with its own database may opt in.
+  const settings = solanaSettings(event)
+  if (settings.cluster !== 'mainnet-beta' && readEventEnv(event, 'NEXOW_MARKET_ALLOW_DEVNET') !== '1') {
+    return { status: 'rejected' as const, reason: 'testNetwork' as const }
+  }
+
   // THE SPLIT COMES FROM THE DATABASE. These rows were written by
   // create_marketplace_order when the buyer was quoted, and they are the only account
   // of who was owed what; taking any part of it from the request body would let a buyer
@@ -85,7 +94,7 @@ export default defineEventHandler(async (event) => {
   // order row already says.
   const sellerLeg = (payouts ?? []).find((p) => p.kind === 'seller')
 
-  const verdict = await verifyUsdcPayment(solanaSettings(event), {
+  const verdict = await verifyUsdcPayment(settings, {
     signature,
     orderId,
     sellerWallet: order.seller_wallet,

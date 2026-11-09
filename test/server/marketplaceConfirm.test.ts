@@ -53,8 +53,10 @@ vi.mock('#supabase/server', () => ({
   serverSupabaseUser: vi.fn(async () => authState.user)
 }))
 
+const chain = vi.hoisted(() => ({ cluster: 'mainnet-beta' as 'mainnet-beta' | 'devnet' }))
+
 vi.mock('~~/server/utils/solana', () => ({
-  solanaSettings: () => ({ rpcUrl: 'https://rpc.test', usdcMint: 'MINT' }),
+  solanaSettings: () => ({ cluster: chain.cluster, rpcUrl: 'https://rpc.test', usdcMint: 'MINT' }),
   verifyUsdcPayment: verify.fn
 }))
 
@@ -155,8 +157,43 @@ beforeEach(() => {
   db.settleMissesRace = false
   authState.user = { sub: 'buyer-1' }
   bodyToReturn = { orderId: ORDER_ID, signature: SIG }
+  chain.cluster = 'mainnet-beta'
+  vi.unstubAllEnvs()
   verify.fn.mockReset()
   verify.fn.mockResolvedValue({ ok: true })
+})
+
+// Devnet USDC is free and the database is shared across environments, so a devnet
+// settlement on x-dev or x-stg would unlock the asset on production too.
+describe('marketplace confirm — devnet settlement', () => {
+  it('refuses to settle on devnet, and never asks the chain', async () => {
+    chain.cluster = 'devnet'
+    const res = await confirm(event())
+
+    expect(res).toEqual({ status: 'rejected', reason: 'testNetwork' })
+    expect(verify.fn).not.toHaveBeenCalled()
+    expect(db.orders[0]!.status).toBe('pending')
+    expect(db.orders[0]!.tx_signature).toBeNull()
+  })
+
+  it('still answers paid for an order that was already settled', async () => {
+    chain.cluster = 'devnet'
+    db.orders = [order({ status: 'paid', tx_signature: SIG })]
+    expect(await confirm(event())).toMatchObject({ status: 'paid', signature: SIG })
+  })
+
+  it('settles on devnet only when the deployment opts in', async () => {
+    chain.cluster = 'devnet'
+    vi.stubEnv('NEXOW_MARKET_ALLOW_DEVNET', '1')
+    expect(await confirm(event())).toMatchObject({ status: 'paid' })
+    expect(db.orders[0]!.status).toBe('paid')
+  })
+
+  it('ignores the opt-in value unless it is exactly 1', async () => {
+    chain.cluster = 'devnet'
+    vi.stubEnv('NEXOW_MARKET_ALLOW_DEVNET', 'true')
+    expect(await confirm(event())).toEqual({ status: 'rejected', reason: 'testNetwork' })
+  })
 })
 
 describe('marketplace confirm — what it verifies against', () => {

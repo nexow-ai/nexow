@@ -362,7 +362,8 @@
         "wrongRecipient": "That payment didn’t reach the creator’s wallet.",
         "underpaid": "The amount sent was less than the price.",
         "signatureUsed": "That transaction already paid for another purchase.",
-        "failedOnChain": "The transaction failed on Solana — nothing was charged."
+        "failedOnChain": "The transaction failed on Solana — nothing was charged.",
+        "testNetwork": "This environment runs on a test network, so this payment can’t complete a purchase. No real USDC moved."
       },
       "split": {
         "title": "How this payment splits",
