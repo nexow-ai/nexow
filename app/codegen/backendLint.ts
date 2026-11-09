@@ -59,13 +59,16 @@ export function literalHttpHosts(code: string): string[] {
  * Does the backend look like it defines a handler called `name` under `kind`?
  *
  * A heuristic on purpose: the authoritative answer is the prelude's `describe` at deploy.
- * This catches the one shape generated code reliably takes — `kind: { name(…) {…} }` or
- * `kind: { name: async (…) => … }` — and stays quiet on anything it cannot read, because a
+ * This catches the shapes generated code reliably takes — `kind: { name(…) {…} }`,
+ * `kind: { name: async (…) => … }`, and the shorthand `kind: { name }` over a handler
+ * declared or imported elsewhere — and stays quiet on anything it cannot read, because a
  * false "missing handler" would send a correct backend through a repair round.
  */
 export function mentionsHandler(code: string, name: string): boolean {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`(^|[\\s{,])['"]?${escaped}['"]?\\s*[:(]`, 'm').test(code)
+    // Shorthand: `api: { quotes }` / `{ quotes, orders }`. Only a bare identifier can be one.
+    || (/^[A-Za-z_$][\w$]*$/.test(name) && new RegExp(`[{,]\\s*${escaped}\\s*[,}]`).test(code))
 }
 
 /**

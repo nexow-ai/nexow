@@ -88,6 +88,19 @@ describe('helpers', () => {
     expect(mentionsHandler("{ 'member.joined': (e) => e }", 'member.joined')).toBe(true)
     expect(mentionsHandler('const quotesCount = 1', 'quotes')).toBe(false)
   })
+
+  it('mentionsHandler recognises the shorthand over a handler defined elsewhere', () => {
+    const code = 'const quotes = async (req, ctx) => 1\nconst orders = async () => 2\nexport default { api: { quotes, orders } }'
+    expect(mentionsHandler(code, 'quotes')).toBe(true)
+    expect(mentionsHandler(code, 'orders')).toBe(true)
+    expect(mentionsHandler('export default { api: { quotesV2 } }', 'quotes')).toBe(false)
+    expect(lintWidgetBackend([
+      { path: 'app.json', code: JSON.stringify({ version: 1, slug: 'q', name: 'Q', api: { quotes: { method: 'GET', auth: 'public' } } }) },
+      { path: 'index.js', code: 'export function render(){}' },
+      { path: 'backend/index.js', code: "import { quotes } from './routes.js'\nexport default { api: { quotes } }" },
+      { path: 'backend/routes.js', code: 'export async function quotes(req, ctx) { return { ok: true } }' }
+    ]).filter((i) => i.includes('defines a handler'))).toEqual([])
+  })
 })
 
 describe('buildVerifierLint includes the backend lint', () => {
