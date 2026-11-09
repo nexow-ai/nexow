@@ -201,6 +201,12 @@ export function planDbQuery(collection: unknown, q: unknown): { ok: true; plan: 
     if (!where.ok) return { ok: false, error: where.kind === 'operator' ? DB_UNSUPPORTED_OP : `ctx.db.query: ${where.error}` }
     for (const clause of where.clauses) {
       if (clause.kind === 'op' && clause.op !== 'eq') return { ok: false, error: DB_UNSUPPORTED_OP }
+      // The client can only run a containment match. For a scalar that is equality, but the
+      // backend's `eq` on an object or array is EXACT, so running it here as containment would
+      // return rows the same query on the backend leaves out.
+      if (clause.kind === 'op' && clause.value !== null && typeof clause.value === 'object') {
+        return { ok: false, error: DB_UNSUPPORTED_OP }
+      }
       eq.push([clause.field, clause.value])
     }
   }

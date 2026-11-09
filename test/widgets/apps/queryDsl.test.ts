@@ -42,6 +42,8 @@ describe('parseWhere', () => {
     expect(refusal({ f: { like: 'a%' } })).toMatchObject({ kind: 'operator', error: expect.stringContaining("'like'") })
     expect(refusal({ f: { op: 'like', value: 'a%' } })).toMatchObject({ kind: 'operator', error: expect.stringContaining("'like'") })
     expect(refusal({ f: { $gt: 1 } })).toMatchObject({ kind: 'operator', error: expect.stringContaining("'$gt'") })
+    // The SQL is case-sensitive: an upper-case operator would match nothing, silently.
+    expect(refusal({ f: { GT: 1 } })).toMatchObject({ kind: 'operator', error: expect.stringContaining("'GT'") })
     expect(refusal({ f: { gt: 1, lt: 2 } })).toMatchObject({ kind: 'operator', error: expect.stringContaining('gt, lt') })
     expect(refusal({ f: { op: 'gt' } })).toMatchObject({ kind: 'operator', error: expect.stringContaining('needs a value') })
     expect(refusal({ f: { in: 'a' } })).toMatchObject({ kind: 'operator', error: expect.stringContaining('array') })
