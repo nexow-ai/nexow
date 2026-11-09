@@ -12,10 +12,11 @@
 import { openDB, deleteDB, type IDBPDatabase } from 'idb'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { widgetAppSplashKey } from './contract'
+import { WIDGET_APP_LAST_USER_KEY, lastWidgetAppUser } from './boot'
 
 const DB_NAME = 'nexow-widget-apps'
 const STORE = 'payloads'
-const LAST_USER_KEY = 'nexow-widget-app-user'
+const LAST_USER_KEY = WIDGET_APP_LAST_USER_KEY
 
 /** The shape the page runs, kept loose here so this module has no server imports. */
 export interface CachedWidgetApp {
@@ -94,14 +95,7 @@ export async function clearWidgetAppCache(): Promise<void> {
   }
 }
 
-/** Who last signed in on this host. Only ever an id: nothing here authorises anything. */
-export function lastWidgetAppUser(): string | null {
-  try {
-    return localStorage.getItem(LAST_USER_KEY)
-  } catch {
-    return null
-  }
-}
+export { lastWidgetAppUser }
 
 /**
  * Record who is signed in, clearing the previous account's copies if it changed.

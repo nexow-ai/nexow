@@ -80,9 +80,7 @@ export function widgetInstallId(hash: string, query: unknown): string {
   return typeof query === 'string' ? query : ''
 }
 
-export function isWidgetAppRoute(path: string): boolean {
-  return path === '/widget-install' || path.startsWith('/widget-app/')
-}
+export { isWidgetAppRoute } from './boot'
 
 /** localStorage key for what the first frame of a launch paints, before any bundle runs.
  *  app/spa-loading-template.html reads the same key. */

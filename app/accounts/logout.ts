@@ -16,8 +16,7 @@
 // the one rehydration path that can't leave a stale singleton behind. (The
 // no-reload requirement covers ACCOUNT SWITCHING, which never passes through here.)
 
-import { isWidgetAppRoute } from '~/widgets/pwa/contract'
-import { clearWidgetAppCache } from '~/widgets/pwa/payloadCache'
+import { isWidgetAppRoute } from '~/widgets/pwa/boot'
 import { wipeLocalData } from '~/backup'
 import { flushOutbox, pendingWrites } from '~/sync/outbox'
 import { teardownCloudReplication } from '~/sync/replicator'
@@ -82,7 +81,10 @@ export async function signOutAndClean(opts?: {
     await wipeLocalData()
   }
   // An installed widget's on-device copy leaves with the session, whatever the mode.
-  if (isWidgetAppRoute(window.location.pathname)) await clearWidgetAppCache()
+  // Loaded only here: the cache module brings IndexedDB into the first-visit bundle otherwise.
+  if (isWidgetAppRoute(window.location.pathname)) {
+    await import('~/widgets/pwa/payloadCache').then((cache) => cache.clearWidgetAppCache())
+  }
 
   window.location.reload()
 }
