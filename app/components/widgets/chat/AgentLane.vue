@@ -2,11 +2,14 @@
 // One agent's row on the team board: its name, its bar on the board's shared clock (split
 // into what it spent the time on), the file it is on, and what it is doing right now.
 // Clicking opens the agent's full log.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { notify } from '~/utils/notify'
 import type { TaskItem } from '~/widgets/chatTranscript'
 import { laneSegments, toolTitle } from '~/widgets/chatTranscript'
 import { formatDuration } from '~/codegen/usage'
+import { creditsFor } from '~/codegen/credits'
 import { useChatExpansion } from '~/composables/widgets/useWidgetChatExpansion'
+import { stopBuildLane } from '~/composables/widgets/useWidgetBuildJobs'
 
 const props = defineProps<{
   laneKey: string
@@ -19,6 +22,10 @@ const props = defineProps<{
   now: number
   streamedCode?: string
   streamPath?: string
+  /** The widget whose build this is — what a Stop is addressed to. */
+  widgetId?: string
+  /** The turn is still running here, so a working agent can be stopped. */
+  stoppable?: boolean
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -109,32 +116,85 @@ const liveLine = computed(() => {
 const tone = computed(() => {
   if (status.value === 'failed') return 'wc-bullet--err'
   if (status.value === 'done') return 'wc-bullet--ok'
+  if (status.value === 'stopped') return 'wc-bullet--stop'
   return 'wc-bullet--run'
 })
+
+// ── Spend + timing (a finished lane) ────────────────────────────────────────
+const { mode } = useApiKey()
+const spend = computed(() => {
+  const a = agent.value
+  if (!a?.usage) return ''
+  // Credits are what the platform charges; on the user's own key there are none.
+  if (mode.value === 'platform' && a.model) {
+    const credits = creditsFor(a.usage, a.model)
+    return credits ? t('widget.chat.cli.team.credits', { n: credits.toLocaleString() }, credits) : ''
+  }
+  return ''
+})
+/** The row's tooltip: what the agent cost and how fast it started. */
+const details = computed(() => {
+  const a = agent.value
+  if (!a) return ''
+  const parts: string[] = []
+  if (typeof a.firstByteMs === 'number') parts.push(t('widget.chat.cli.team.firstByte', { time: formatDuration(a.firstByteMs) }))
+  if (a.rounds) parts.push(t('widget.chat.cli.team.rounds', { count: a.rounds }, a.rounds))
+  if (a.usage) parts.push(t('widget.chat.cli.team.tokensInOut', { input: a.usage.inputTokens.toLocaleString(), output: a.usage.outputTokens.toLocaleString() }))
+  if (spend.value) parts.push(spend.value)
+  return parts.join(' · ')
+})
+
+// ── Stop this one agent ─────────────────────────────────────────────────────
+/** The lane id the runner knows (the event id is `agent:<lane>`). */
+const laneId = computed(() => (agent.value?.id ?? '').replace(/^agent:/, ''))
+const canStop = computed(() => working.value && !!props.stoppable && !!props.widgetId && !!laneId.value)
+const stopping = ref(false)
+async function stop() {
+  if (!canStop.value || stopping.value) return
+  stopping.value = true
+  const ok = await stopBuildLane(props.widgetId!, laneId.value).catch(() => false)
+  if (!ok) {
+    stopping.value = false
+    notify({ level: 'error', title: t('widget.chat.cli.team.stopFailed') })
+  }
+}
 </script>
 
 <template>
   <div class="wc-lane" role="listitem" :data-status="status" :data-lane="laneKey">
-    <button type="button" class="wc-lane-row" :aria-expanded="open" :disabled="!task" @click="expansion.toggle(laneKey, false)">
-      <span class="wc-bullet" :class="tone" aria-hidden="true">
-        <WidgetsChatWorkingMark v-if="working" size="xs" />
-        <template v-else-if="status === 'done'">✓</template>
-        <template v-else-if="status === 'failed'">✕</template>
-        <template v-else>○</template>
-      </span>
-      <span class="wc-lane-title wc-tool-name" :title="agent?.title ?? title">{{ title || t('widget.chat.cli.task.build') }}</span>
-      <span class="wc-lane-track" aria-hidden="true">
-        <span class="wc-lane-bar" :data-status="status" :style="barStyle">
-          <span v-for="(s, i) in segments" :key="i" class="wc-lane-seg" :class="`wc-lane-seg--${s.kind}`" :style="{ width: s.width }" :title="s.label" />
+    <div class="wc-lane-head">
+      <button type="button" class="wc-lane-row" :aria-expanded="open" :disabled="!task" :title="details || undefined" @click="expansion.toggle(laneKey, false)">
+        <span class="wc-bullet" :class="tone" aria-hidden="true">
+          <WidgetsChatWorkingMark v-if="working" size="xs" />
+          <template v-else-if="status === 'done'">✓</template>
+          <template v-else-if="status === 'failed'">✕</template>
+          <template v-else-if="status === 'stopped'">■</template>
+          <template v-else>○</template>
         </span>
-      </span>
-      <span class="wc-lane-meta">
-        <span v-if="currentFile" class="wc-lane-file" :title="currentFile.path">
-          {{ fileText }}
+        <span class="wc-lane-title wc-tool-name" :title="agent?.title ?? title">{{ title || t('widget.chat.cli.task.build') }}</span>
+        <span class="wc-lane-track" aria-hidden="true">
+          <span class="wc-lane-bar" :data-status="status" :style="barStyle">
+            <span v-for="(s, i) in segments" :key="i" class="wc-lane-seg" :class="`wc-lane-seg--${s.kind}`" :style="{ width: s.width }" :title="s.label" />
+          </span>
         </span>
-        <span>{{ elapsed }}</span>
-      </span>
-    </button>
+        <span class="wc-lane-meta">
+          <span v-if="currentFile" class="wc-lane-file" :title="currentFile.path">
+            {{ fileText }}
+          </span>
+          <span>{{ elapsed }}</span>
+          <span v-if="spend" class="wc-dim">· {{ spend }}</span>
+        </span>
+      </button>
+      <button
+        v-if="canStop"
+        type="button"
+        class="wc-lane-stop"
+        :disabled="stopping"
+        :title="t('widget.chat.cli.team.stop')"
+        :aria-label="t('widget.chat.cli.team.stop')"
+        @click="stop"
+      >■</button>
+    </div>
     <p v-if="liveLine && !open" class="wc-lane-live" :class="{ 'wc-lane-live--code': liveLine.code }">
       <template v-if="liveLine.code">&gt; </template>{{ liveLine.text }}
     </p>

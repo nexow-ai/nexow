@@ -16,6 +16,7 @@
 // pruning caps — so a record written here is indistinguishable from one written by
 // a connected client.
 
+import { createLaneStops } from '~/crew/crewStops'
 import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
@@ -77,6 +78,7 @@ import { createTurnTimer, type TurnTimings } from '../../app/codegen/turnTimings
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
 import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
+import { pollLaneStops } from './crewLaneStops'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -1280,6 +1282,9 @@ async function runBuildJob(
     return requeueContinuation(db, job.id)
   }
 
+  // The owner's per-agent Stop, from any device (crew_lane_stops, see migration 0190).
+  const laneStops = createLaneStops()
+  const stopPolling = pollLaneStops(db, { runKind: 'build', runId: job.id }, (laneId) => laneStops.stop(laneId))
   try {
     const text = await runWidgetToolLoop({
       client: new Anthropic({ apiKey }) as never,
@@ -1308,7 +1313,7 @@ async function runBuildJob(
       // persisted turn. Plan mode is honoured; delegation is armed (build agents
       // included) with this slice's backstop as the deadline.
       plan: payload.plan === true,
-      agents: { deadlineAt: sliceStartedAt + hardCapMs, outputLeft: () => budget.outputLeft() },
+      agents: { deadlineAt: sliceStartedAt + hardCapMs, outputLeft: () => budget.outputLeft(), stopSignal: (laneId) => laneStops.signalFor(laneId) },
       slice: {
         resume: resume?.loop ?? undefined,
         onCheckpoint: (loop) => {
@@ -1468,6 +1473,7 @@ async function runBuildJob(
     }
     throw err
   } finally {
+    stopPolling()
     clearTimeout(timeout)
     stall.stop()
     opts.signal?.removeEventListener('abort', onCallerAbort)

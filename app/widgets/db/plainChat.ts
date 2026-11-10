@@ -181,10 +181,13 @@ function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
       const status = AGENT_STATUSES.includes(raw.status as WidgetAgentStatus) ? (raw.status as WidgetAgentStatus) : 'done'
       const ev: Extract<WidgetTurnEvent, { type: 'agent' }> = { id, type: 'agent', role: raw.role as WidgetAgentRole, status }
       if (typeof raw.title === 'string' && raw.title) ev.title = raw.title
-      for (const k of ['count', 'issues', 'tokens', 'ms', 'rounds', 'startedAt'] as const) {
+      for (const k of ['count', 'issues', 'tokens', 'ms', 'rounds', 'startedAt', 'firstByteMs'] as const) {
         const n = finiteNumber(raw[k])
         if (n !== undefined) ev[k] = n
       }
+      const usage = plainUsage(raw.usage)
+      if (usage) ev.usage = usage
+      if (typeof raw.model === 'string' && raw.model) ev.model = raw.model
       if (typeof raw.summary === 'string' && raw.summary) ev.summary = raw.summary
       if (typeof raw.team === 'string' && raw.team) ev.team = raw.team
       const files = plainStrings(raw.files)

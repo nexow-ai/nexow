@@ -15,6 +15,7 @@ import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity, AgentLogActivity, PlanActivity } from './activity'
 import { runTurnPlanner, teamHandoff, type TeamState, type TurnPlan } from './turnPlanner'
 import type { TurnTimer } from './turnTimings'
+import { createStaggerGate } from '~/crew/crewGate'
 import { SUBAGENT_MAX_ROUNDS, SUBAGENT_TOOLS, buildAgentBrief, normalizeOwnedFiles, ownedPath, stripFencedCode, type SubagentRole } from './agentBrief'
 import { toolMetaFromResult, type ToolCallContext, type ToolExecution, type WidgetTodoItem, type WidgetToolMeta } from './turnEvents'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
@@ -406,8 +407,12 @@ export const MAX_SUBAGENTS_PER_TURN = 3
 /** Model rounds the turn's subagents may spend between them, on top of the parent's
  *  maxRounds + 1 repair round. The credit gate reserves the same number (route + sweep). */
 export const SUBAGENT_ROUND_BUDGET = 10
-/** Parallel BUILD agents one turn may spawn (all slices together). */
+/** BUILD agents running AT ONCE in one turn — the crew width (~/crew MAX_CREW). */
 export const MAX_BUILD_AGENTS_PER_TURN = 8
+/** BUILD agents one turn may start in total (all slices together): twice the width, so a
+ *  module whose agent failed can be re-delegated instead of the slot being gone for good.
+ *  The shared round pool (BUILD_AGENT_ROUND_BUDGET) stays the real spend limit. */
+export const MAX_BUILD_AGENTS_LIFETIME = 16
 /** Model rounds the turn's build agents may spend between them — their own pool, so a
  *  team of writers can never eat the builder's integration rounds (or the other way). */
 export const BUILD_AGENT_ROUND_BUDGET = MAX_BUILD_AGENTS_PER_TURN * SUBAGENT_MAX_ROUNDS.build
@@ -626,6 +631,9 @@ export interface WidgetToolLoopOptions {
     /** Output tokens the turn can still pay for, across every lane (the credit hold). A
      *  child's max_tokens is clamped to it, so a team of agents cannot outspend the hold. */
     outputLeft?: () => number
+    /** The owner's per-lane Stop (see ~/crew/crewStops): aborting it ends that lane only,
+     *  which reports what it wrote; the rest of the team carries on. */
+    stopSignal?: (laneId: string) => AbortSignal | undefined
   }
   /**
    * The FRONT DOOR (see turnPlanner): acknowledge the turn at once and, on a widget with no
@@ -914,6 +922,8 @@ interface LaneLaunch {
   team?: string
   title?: string
   contract?: string
+  /** The lane is on a board (a run_agents team): a refusal must show on it as failed. */
+  visible?: boolean
   /** Wait for this before starting (a planned team's stagger). */
   gate?: Promise<void>
   /** The lane's first stream event: opens the gate for the rest of its team. */
@@ -1245,6 +1255,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   let roundNo = resume?.roundNo ?? 0
   let spawned = resume?.spawned ?? 0
   let spawnedBuild = resume?.spawnedBuild ?? 0
+  /** Build agents running right now (the crew width, unlike the lifetime count above). */
+  let runningBuild = 0
   // The cut-off team's unfinished agents never reported, so they give their places back.
   if (resume?.team) {
     const unfinished = resume.team.plan.agents.filter((_, i) => !resume.team!.done[`${resume.team!.team}~${i + 1}`]).length
@@ -1465,13 +1477,22 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     }
     const base = tu.id ?? `team-${roundNo}`
     // Started in order and synchronously up to their first await, so ownership and the caps
-    // see the earlier siblings before a later one is admitted.
+    // see the earlier siblings before a later one is admitted. Staggered like a planned
+    // team: agent 1 writes the shared prefix to the cache, the rest read it.
     const outerWidth = teamWidth
     teamWidth = entries.length
+    const stagger = createStaggerGate(TEAM_STAGGER_MAX_MS)
     const runs = entries.map((entry, i) => {
       const e = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>
-      return runSubagent({ ...tu, id: `${base}~${i + 1}` }, e, () => {}, { team: base })
+      return runSubagent({ ...tu, id: `${base}~${i + 1}` }, e, () => {}, {
+        team: base,
+        visible: true,
+        ...(i === 0 ? { onFirstByte: stagger.release } : { gate: stagger.ready })
+      })
     })
+    // A first agent refused before it ever streamed must not hold the others back.
+    void runs[0]?.finally(stagger.release)
+    void Promise.all(runs).finally(stagger.dispose)
     teamWidth = outerWidth
     return Promise.all(runs).then((results) => {
       const label = (e: unknown) => {
@@ -1505,9 +1526,12 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   ): Promise<ToolResultBlock> => {
     const refuse = (content: string): ToolResultBlock => {
       end(false, content)
-      // A planned lane is already on the board, waiting: it has to be told it will not run.
-      if (launch?.gate !== undefined || launch?.onFirstByte) {
-        opts.onAgent?.({ id: tu.id ?? 'agent', role: 'build', state: 'failed', title: launch.title, team: launch.team, summary: content })
+      // A planned lane is already on the board, waiting, and a run_agents entry belongs on
+      // its team's board: either has to show that it will not run.
+      if (launch?.visible || launch?.gate !== undefined || launch?.onFirstByte) {
+        const refusedRole: SubagentRole = input.role === 'review' ? 'review' : input.role === 'research' ? 'research' : 'build'
+        const title = launch.title ?? (typeof input.task === 'string' ? input.task.trim().slice(0, SUBAGENT_TITLE_MAX_CHARS) : undefined)
+        opts.onAgent?.({ id: tu.id ?? 'agent', role: refusedRole, state: 'failed', title, team: launch.team, summary: content })
       }
       return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content }
     }
@@ -1530,8 +1554,11 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       })
     }
     if (isBuild) {
-      if (spawnedBuild >= MAX_BUILD_AGENTS_PER_TURN) {
-        return Promise.resolve(refuse(`The build-agent budget for this turn is used up (${MAX_BUILD_AGENTS_PER_TURN} agents). Write the remaining files yourself.`))
+      if (runningBuild >= MAX_BUILD_AGENTS_PER_TURN) {
+        return Promise.resolve(refuse(`${MAX_BUILD_AGENTS_PER_TURN} build agents are already running — the most at once. Wait for their reports, then delegate the rest or write it yourself.`))
+      }
+      if (spawnedBuild >= MAX_BUILD_AGENTS_LIFETIME) {
+        return Promise.resolve(refuse(`The build-agent budget for this turn is used up (${MAX_BUILD_AGENTS_LIFETIME} agents). Write the remaining files yourself.`))
       }
       const clash = files.find((f) => [...ownership.keys()].some((o) => ownedPath([o], f) || ownedPath([f], o)))
       if (clash) {
@@ -1544,8 +1571,10 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     if (left < MIN_SUBAGENT_TIME_MS) {
       return Promise.resolve(refuse(`Not enough time is left in this step to run an agent (${Math.max(0, Math.round(left / 1000))}s). End this round briefly (the build continues in a fresh step with a full clock), or continue yourself.`))
     }
-    if (isBuild) spawnedBuild++
-    else spawned++
+    if (isBuild) {
+      spawnedBuild++
+      runningBuild++
+    } else spawned++
     const laneId = tu.id ?? `agent-${spawned + spawnedBuild}`
     for (const f of files) ownership.set(f, laneId)
     // Read now, while the team is being admitted: the await below comes after it is reset.
@@ -1561,6 +1590,10 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       const ac = new AbortController()
       const onParentAbort = () => ac.abort()
       opts.signal?.addEventListener('abort', onParentAbort)
+      // The owner's Stop for this one lane.
+      const stopSignal = opts.agents?.stopSignal?.(laneId)
+      stopSignal?.addEventListener('abort', onParentAbort)
+      if (stopSignal?.aborted) ac.abort()
       const box = Math.min(SUBAGENT_TIMEOUT_MS[role], Math.max(1000, timeLeft() - SUBAGENT_DEADLINE_MARGIN_MS))
       const timer = setTimeout(() => ac.abort(), box)
       let childUsage = zeroUsage()
@@ -1570,6 +1603,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       let childBoundaries = 0
       let report = ''
       let failed = false
+      let userStopped = false
       // What a build agent actually wrote — the parent needs it to integrate, whatever the
       // report says (and even when the agent ran out of time mid-report).
       const wrote = new Map<string, number | undefined>()
@@ -1614,9 +1648,11 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
         log({ kind: 'code', path: codePath, line: lastCodeLine(codeTail), lines: codeLines })
       }
       let sawByte = false
+      let firstByteMs: number | undefined
       const firstByte = () => {
         if (sawByte) return
         sawByte = true
+        firstByteMs = Date.now() - began
         opts.timer?.agent(laneId, 'firstByte')
         launch?.onFirstByte?.()
       }
@@ -1672,8 +1708,16 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
         // Timed out, aborted, or the API failed: the model gets what the child managed.
         failed = true
       } finally {
+        // The owner's Stop — however the child's loop ended on it (a throw, or an early
+        // return when it was stopped before its first round).
+        if (stopSignal?.aborted && !opts.signal?.aborted) {
+          userStopped = true
+          failed = true
+        }
         clearTimeout(timer)
         opts.signal?.removeEventListener('abort', onParentAbort)
+        stopSignal?.removeEventListener('abort', onParentAbort)
+        if (isBuild) runningBuild = Math.max(0, runningBuild - 1)
         for (const f of files) if (ownership.get(f) === laneId) ownership.delete(f)
         // A first lane that died before its first byte must not hold the others back.
         launch?.onFirstByte?.()
@@ -1690,15 +1734,22 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
         const written = list.length ? `Files written: ${list.join(', ')}.` : 'It wrote no files.'
         const missing = files.filter((f) => !f.endsWith('/') && !wrote.has(f))
         const gaps = missing.length ? ` Not written: ${missing.join(', ')} — write them yourself or re-delegate.` : ''
-        const stopped = failed ? 'The agent stopped before finishing (its time box or the API ended it). ' : ''
+        const stopped = userStopped
+          ? 'The user stopped this agent before it finished — do not re-delegate its files unless they ask. '
+          : failed ? 'The agent stopped before finishing (its time box or the API ended it). ' : ''
         text = `${stopped}${written}${gaps}${text ? `\n\n${text}` : ''}`
+      } else if (userStopped) {
+        text = `The user stopped this agent before it finished.${text ? `\n\n${text}` : ''}`
       }
       opts.onAgent?.({
         id: laneId,
         role,
-        state: failed && !summary && !wrote.size ? 'failed' : 'done',
+        state: userStopped ? 'stopped' : failed && !summary && !wrote.size ? 'failed' : 'done',
         ms: Date.now() - began,
         tokens: childUsage.outputTokens,
+        usage: childUsage,
+        model: opts.speed === 'fast' ? `${opts.model}-fast` : opts.model,
+        ...(firstByteMs !== undefined ? { firstByteMs } : {}),
         team,
         rounds: Math.max(childRounds, childBoundaries + 1),
         ...(summary ? { summary: summary.slice(0, SUBAGENT_SUMMARY_MAX_CHARS) } : {})
