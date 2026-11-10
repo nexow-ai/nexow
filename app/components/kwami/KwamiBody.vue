@@ -228,6 +228,12 @@ function buildLookPresets(kwami: KwamiModule): Record<LookRendererId, LookPreset
   }
 }
 
+/** The settings follow what is DRAWN: a renderer synced from a device with a newer
+ *  kwami (Jarvis on 2.1) falls back to the blob here, and so do its controls. */
+const shownRenderer = computed<KwamiRendererId>(() =>
+  supported.value && !supported.value.has(renderer.value) ? 'blob-xyz' : renderer.value
+)
+
 /** The picked renderer, or the blob when this build can't draw it. */
 function effectiveRenderer(): KwamiRendererId {
   const picked = renderer.value
@@ -1096,12 +1102,12 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
 
       <!-- ============ NON-BLOB LOOKS ============ -->
       <KwamiLookSettings
-        v-if="renderer !== 'blob-xyz'"
-        :key="renderer"
-        :renderer="renderer"
-        :look="avatarConfig.looks[renderer]"
-        :presets="lookPresets[renderer]"
-        @set="(l: Look) => setLook(renderer as LookRendererId, l)"
+        v-if="shownRenderer !== 'blob-xyz'"
+        :key="shownRenderer"
+        :renderer="shownRenderer"
+        :look="avatarConfig.looks[shownRenderer]"
+        :presets="lookPresets[shownRenderer]"
+        @set="(l: Look) => setLook(shownRenderer as LookRendererId, l)"
       />
 
       <!-- ============ BLOB ============ -->
