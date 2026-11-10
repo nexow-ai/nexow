@@ -16,6 +16,13 @@
 //    background tab (the stale-token lesson from snapshot sync).
 //  * Failed batches stay queued and retry with capped backoff; the status ref lets
 //    the header indicator show 'syncing'/'offline' honestly.
+//  * …unless the server refused the CONTENT (classifyUpsertError). Then the batch is
+//    split until the refusal is pinned to single rows, those are dropped from the queue
+//    and logged, and everything else lands. Resending a refused batch can only fail the
+//    same way, and it used to block every write queued behind it, for good. Atomicity
+//    only gives way on that path, where the alternative was nothing committing at all.
+//  * Payloads go through pgSafe, so the strings jsonb refuses (NUL, half an emoji) are
+//    repaired instead of failing the batch.
 //
 // Device bookkeeping (device id) lives under the 'nexow-sync-' localStorage prefix,
 // which exportBundle deliberately excludes — new keys here MUST keep that prefix or
@@ -25,6 +32,7 @@ import { ref, type Ref } from 'vue'
 import type { DocCollection, DocWrite } from '~/sync/docTypes'
 import { FLUSH_TIER_MS, JOURNALLED_COLLECTIONS } from '~/sync/docTypes'
 import { cacheDelete, cacheSet } from '~/sync/cache'
+import { pgSafe } from '~/sync/pgSafe'
 import { syncClient, liveUid, uid } from '~/sync/session'
 
 const DEVICE_KEY = 'nexow-sync-device'
@@ -338,25 +346,34 @@ async function doFlush(): Promise<boolean> {
 
   _status.value = 'flushing'
   const origin = originId()
-  for (let i = 0; i < own.length; i += MAX_BATCH_ROWS) {
-    const batch = own.slice(i, i + MAX_BATCH_ROWS).map((w) => ({
-      user_id: live,
-      collection: w.collection,
-      doc_id: w.docId,
-      data: w.data,
-      deleted: w.data == null,
-      origin
-    }))
-    const { error } = await client
-      .from('user_docs')
-      .upsert(batch, { onConflict: 'user_id,collection,doc_id' })
-    if (error) {
-      // Re-queue THIS and all later batches (newer queued writes win over re-queued
-      // ones — set() only if the slot is empty) and back off.
-      for (const w of own.slice(i)) {
-        const key = queueKey(w.collection, w.docId)
-        if (!_queue.has(key)) _queue.set(key, w)
-      }
+  // Newer queued writes win over re-queued ones: set() only if the slot is empty.
+  const requeue = (writes: QueuedWrite[]) => {
+    for (const w of writes) {
+      const key = queueKey(w.collection, w.docId)
+      if (!_queue.has(key)) _queue.set(key, w)
+    }
+  }
+  const work: QueuedWrite[][] = []
+  for (let i = 0; i < own.length; i += MAX_BATCH_ROWS) work.push(own.slice(i, i + MAX_BATCH_ROWS))
+  const rejected: { write: QueuedWrite; error: UpsertError }[] = []
+  let timedOut = false
+  let landedOne = false
+
+  while (work.length) {
+    const batch = work.shift()!
+    const error = await upsertBatch(client, live, origin, batch)
+    if (!error) {
+      landedOne = true
+      continue
+    }
+    let kind = classifyUpsertError(error)
+    // A server error right after the server accepted another batch is about THIS batch
+    // (too big or too slow for the gateway), not an outage: handle it like a timeout.
+    if (kind === 'retry' && landedOne && (error.status ?? 0) >= 500) kind = 'timeout'
+    if (kind === 'retry') {
+      // The network, the session or the server is down, not the data: re-queue THIS and
+      // all later batches and back off.
+      requeue([batch, ...work].flat())
       _lastError.value = error.message
       _status.value = 'offline'
       // The re-queued batch is unflushed again — keep the journal honest about it.
@@ -364,12 +381,31 @@ async function doFlush(): Promise<boolean> {
       scheduleRetry()
       return false
     }
+    // The server refused something IN this batch. Retrying the same batch fails the same
+    // way forever, and every write queued behind it fails with it: that is how one bad row
+    // kept a device from syncing anything for days. Split the batch until the refusal is
+    // pinned to single rows, and let everything else through.
+    if (batch.length > 1) {
+      const mid = Math.ceil(batch.length / 2)
+      work.unshift(batch.slice(0, mid), batch.slice(mid))
+    } else if (kind === 'timeout') {
+      // A single row the database ran out of time on may fit on a quieter attempt: keep
+      // it queued for the retry below, but never in front of the writes after it.
+      requeue(batch)
+      timedOut = true
+    } else {
+      rejected.push({ write: batch[0]!, error })
+    }
   }
-  _retryAttempt = 0
-  _lastError.value = null
+
+  if (rejected.length) reportRejected(rejected)
+  if (timedOut) scheduleRetry()
+  else _retryAttempt = 0
+  _lastError.value = rejected.length ? rejectedSummary(rejected) : null
   _status.value = _queue.size ? 'pending' : 'idle'
-  // Everything in this drain is durable server-side now, so its journal entries are no
-  // longer needed. (Writes queued DURING the flush are still in _queue and stay journalled.)
+  // Everything in this drain is durable server-side now or was refused for good, so its
+  // journal entries are no longer needed. (Writes queued DURING the flush, and a timed-out
+  // row put back above, are in _queue and stay journalled.)
   writeJournal()
   // Tell the replicator: any remote row it deferred behind one of these docs can now be
   // re-read safely (see registerDeferredReread in replicator.ts).
@@ -381,6 +417,101 @@ async function doFlush(): Promise<boolean> {
     }
   }
   return _queue.size === 0
+}
+
+// ---------------------------------------------------------------------------------
+// One upsert, and what its failure means.
+// ---------------------------------------------------------------------------------
+
+interface UpsertError {
+  message: string
+  code?: string | null
+  status?: number | null
+}
+
+async function upsertBatch(
+  client: NonNullable<ReturnType<typeof syncClient>>,
+  live: string,
+  origin: string,
+  batch: QueuedWrite[]
+): Promise<UpsertError | null> {
+  const rows = batch.map((w) => ({
+    user_id: live,
+    collection: w.collection,
+    doc_id: w.docId,
+    data: w.data == null ? null : pgSafe(w.data),
+    deleted: w.data == null,
+    origin
+  }))
+  try {
+    const { error, status } = await client
+      .from('user_docs')
+      .upsert(rows, { onConflict: 'user_id,collection,doc_id' })
+    return error ? { message: error.message, code: error.code, status } : null
+  } catch (e) {
+    // postgrest-js returns errors rather than throwing; a throw here comes from somewhere
+    // stranger (a custom fetch), so treat it like the network being away.
+    return { message: e instanceof Error ? e.message : String(e), status: 0 }
+  }
+}
+
+/**
+ * - `retry`: nothing is wrong with the rows (no network, an expired or step-up-pending
+ *   session, rate limits, a gateway or server outage). Back off and resend everything.
+ * - `reject`: the server refused the CONTENT: bad JSON text, a constraint, a size limit,
+ *   a malformed request. Sending the same rows again fails the same way.
+ * - `timeout`: the database ran out of time; smaller batches usually fit.
+ *
+ * Anything unrecognised is `retry`, which is the old behaviour: never drop a write on a
+ * guess.
+ */
+export function classifyUpsertError(error: UpsertError): 'retry' | 'reject' | 'timeout' {
+  const code = error.code ?? ''
+  if (code === '57014') return 'timeout'
+  // 22: data exception (invalid json, untranslatable character, value too long)
+  // 23: integrity constraint · 54: program limit exceeded (row or jsonb too large)
+  if (/^(22|23|54)/.test(code)) return 'reject'
+  // PGRST1xx: the request itself is malformed (body, columns, conflict target).
+  if (/^PGRST1/.test(code)) return 'reject'
+  const status = error.status ?? 0
+  if (status === 400 || status === 409 || status === 413 || status === 422) return 'reject'
+  // A body JSON.stringify could not serialize surfaces as a network error (status 0).
+  if (status === 0 && /circular structure|cyclic object/i.test(error.message)) return 'reject'
+  return 'retry'
+}
+
+const REJECTED_LOG_KEY = 'nexow-sync-rejected' // 'nexow-sync-' prefix: kept out of backups
+const REJECTED_LOG_MAX = 20
+
+/** The device keeps its own copy of a refused write (the cache was updated at enqueue);
+ *  only the cloud copy is missing. Say so loudly, and keep a small on-device record of
+ *  WHICH doc and WHY, since a refused write is otherwise invisible. */
+function reportRejected(rejected: { write: QueuedWrite; error: UpsertError }[]): void {
+  const entries = rejected.map(({ write, error }) => ({
+    collection: write.collection,
+    docId: write.docId,
+    code: error.code ?? null,
+    status: error.status ?? null,
+    message: error.message.slice(0, 300),
+    at: new Date().toISOString()
+  }))
+  for (const e of entries) {
+    console.error(`[outbox] the server refused ${e.collection}/${e.docId}; it stays on this device only:`, e.code ?? e.status, e.message)
+  }
+  if (typeof localStorage === 'undefined') return
+  try {
+    const prior = JSON.parse(localStorage.getItem(REJECTED_LOG_KEY) ?? '[]') as unknown[]
+    const next = [...(Array.isArray(prior) ? prior : []), ...entries].slice(-REJECTED_LOG_MAX)
+    localStorage.setItem(REJECTED_LOG_KEY, JSON.stringify(next))
+  } catch {
+    // diagnostics only
+  }
+}
+
+function rejectedSummary(rejected: { write: QueuedWrite; error: UpsertError }[]): string {
+  const first = rejected[0]!
+  const more = rejected.length > 1 ? ` (+${rejected.length - 1} more)` : ''
+  return `Could not save ${first.write.collection} ${first.write.docId}${more}: ${first.error.message}`
 }
 
 function scheduleRetry(): void {
