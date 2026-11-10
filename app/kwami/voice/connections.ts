@@ -6,9 +6,9 @@
 //   realtime  an OpenAI Realtime session over WebRTC (see ./realtime.ts for the protocol).
 //             Platform mode connects with a short-lived secret the server minted, already
 //             carrying the session config; private mode connects with the user's own key
-//             and sends the config as the first `session.update` — the mic stays muted
-//             until that update is acknowledged, so the default config (which WOULD answer
-//             on its own) never hears a word.
+//             and sends the config INLINE with the SDP offer (multipart `sdp` + `session`),
+//             so the session never runs on the default config — which WOULD answer on its
+//             own — for even a moment.
 //   browser   SpeechRecognition + speechSynthesis. No key, no cost, OS-dependent quality.
 //             speechSynthesis has no echo cancellation, so the ear is closed while Kwami
 //             speaks (no barge-in) and its voice has no audio stream — a synthetic envelope
@@ -60,8 +60,8 @@ export interface VoiceConnection {
 export interface RealtimeConnectOptions {
   /** A minted client secret (platform) or the user's own API key (private). */
   token: string
-  /** Private mode: the session config to apply before the mic opens. */
-  sessionUpdate?: Record<string, unknown>
+  /** Private mode (a plain API key): the session config, sent with the offer. */
+  session?: Record<string, unknown>
   mic: MediaStream
   handlers: VoiceConnectionHandlers
   engine: VoiceEngineId
@@ -77,11 +77,9 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
   let closed = false
   const micTrack = o.mic.getAudioTracks()[0]
   if (!micTrack) throw new Error('micMissing')
-  // Private mode: keep the ear shut until our config replaced the default one.
-  let configured = !o.sessionUpdate
   let userMuted = false
   const applyMic = () => {
-    micTrack.enabled = configured && !userMuted
+    micTrack.enabled = !userMuted
   }
   applyMic()
 
@@ -109,13 +107,7 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
     if (!sig) return
     switch (sig.kind) {
       case 'ready':
-        if (!configured && (parsed as { type?: string }).type === 'session.updated') {
-          configured = true
-          applyMic()
-          h.onReady()
-        } else if (configured && (parsed as { type?: string }).type === 'session.created') {
-          h.onReady()
-        }
+        if ((parsed as { type?: string }).type === 'session.created') h.onReady()
         return
       case 'speechStarted':
         return h.onSpeechStart()
@@ -141,9 +133,6 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
         return h.onError(/insufficient|quota|billing/i.test(sig.code) ? 'noCredits' : 'unknown', sig.message)
     }
   }
-  dc.onopen = () => {
-    if (o.sessionUpdate) send({ type: 'session.update', session: o.sessionUpdate })
-  }
   pc.onconnectionstatechange = () => {
     if (closed) return
     if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' || pc.connectionState === 'closed') {
@@ -157,12 +146,17 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
   const timer = setTimeout(() => ctl.abort(), CONNECT_TIMEOUT_MS)
   let answer: string
   try {
-    const res = await fetch(REALTIME_CALLS_URL, {
-      method: 'POST',
-      body: offer.sdp,
-      headers: { 'Authorization': `Bearer ${o.token}`, 'Content-Type': 'application/sdp' },
-      signal: ctl.signal
-    })
+    let body: BodyInit = offer.sdp ?? ''
+    const headers: Record<string, string> = { Authorization: `Bearer ${o.token}` }
+    if (o.session) {
+      const form = new FormData()
+      form.set('sdp', offer.sdp ?? '')
+      form.set('session', JSON.stringify(o.session))
+      body = form
+    } else {
+      headers['Content-Type'] = 'application/sdp'
+    }
+    const res = await fetch(REALTIME_CALLS_URL, { method: 'POST', body, headers, signal: ctl.signal })
     if (!res.ok) {
       const detail = (await res.text().catch(() => '')).slice(0, 200)
       throw new Error(`realtime ${res.status} ${detail}`)

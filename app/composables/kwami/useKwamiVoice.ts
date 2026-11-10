@@ -456,7 +456,7 @@ export function useKwamiVoice() {
           conn = await openRealtimeConnection({ token: minted.value, mic, handlers, engine: 'platform' })
           startTicks(minted.prepaidMinutes)
         } else {
-          conn = await openRealtimeConnection({ token: userKey, sessionUpdate: realtimeSessionConfig(voiceOpts), mic, handlers, engine: 'openai-direct' })
+          conn = await openRealtimeConnection({ token: userKey, session: realtimeSessionConfig(voiceOpts), mic, handlers, engine: 'openai-direct' })
         }
       }
       engine.value = pick.engine
@@ -467,6 +467,7 @@ export function useKwamiVoice() {
       }
       armIdle()
     } catch (err) {
+      console.warn('[kwami-voice] could not start', err instanceof Error ? err.message : err)
       fail(errorCode(err))
     }
   }
