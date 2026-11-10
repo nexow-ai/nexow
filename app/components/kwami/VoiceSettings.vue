@@ -55,11 +55,14 @@ function playSample(id: OpenAiVoiceId) {
   })
 }
 
+/** The stored setting keeps '' for "the system's default voice", but a Select item may
+ *  not carry '' (it means "no selection" there), so the option uses this stand-in. */
+const SYSTEM_VOICE = '__system__'
 const browserVoices = ref<{ value: string, label: string }[]>([])
 function loadBrowserVoices() {
   if (!import.meta.client || !('speechSynthesis' in window)) return
   browserVoices.value = [
-    { value: '', label: t('kwami.voice.systemDefault') },
+    { value: SYSTEM_VOICE, label: t('kwami.voice.systemDefault') },
     ...window.speechSynthesis.getVoices().map((v) => ({ value: v.voiceURI, label: `${v.name} (${v.lang})` }))
   ]
 }
@@ -168,7 +171,7 @@ onBeforeUnmount(() => {
 
       <div v-else class="flex items-end gap-2">
         <UFormField :label="t('kwami.voice.systemVoice')" size="xs" class="min-w-0 flex-1">
-          <USelect :model-value="voiceSettings.browserVoice" :items="browserVoices" size="xs" class="w-full" @update:model-value="(v) => patchVoice({ browserVoice: String(v) })" />
+          <USelect :model-value="voiceSettings.browserVoice || SYSTEM_VOICE" :items="browserVoices" size="xs" class="w-full" @update:model-value="(v) => patchVoice({ browserVoice: v === SYSTEM_VOICE ? '' : String(v) })" />
         </UFormField>
         <UButton icon="i-lucide-play" color="neutral" variant="outline" size="xs" square :aria-label="t('kwami.voice.preview', { voice: '' })" @click="previewBrowserVoice()" />
       </div>
