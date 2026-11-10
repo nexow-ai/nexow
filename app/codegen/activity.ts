@@ -26,6 +26,7 @@
 
 import type { WidgetTodoItem, WidgetToolMeta, WidgetTurnEvent } from './turnEvents'
 import type { PlotSpec } from './replTool'
+import type { TurnTimings } from './turnTimings'
 
 /** Characters of a tool result carried on the wire — the row shows a summary; the model
  *  already read the whole thing. */
@@ -68,22 +69,39 @@ export interface AgentActivity {
   phase?: ActivityLoopPhase
   /** Model rounds the lane has spent so far. */
   rounds?: number
+  /** The team this lane runs in: the planned team, a run_agents call, or the round of
+   *  several run_agent calls. What gathers agents onto one board. */
+  team?: string
+  /** When the lane really started (epoch ms): after a planned team's stagger, not at its
+   *  admission. The board's time axis. */
+  at?: number
 }
 
-/** One line of a subagent's live log: its prose, its reasoning, a round boundary, or the
- *  file it started writing. Rendered inside the agent's task card — the builder's own
- *  text and thinking channels never carry a child's. */
+/** A planned team, announced before its agents start so the board can show them waiting. */
+export interface PlanActivity {
+  team: string
+  title: string
+  agents: { id: string; title: string; files: string[] }[]
+}
+
+/** One line of a subagent's live log: its prose, its reasoning, a round boundary, the
+ *  file it started writing, or the line it is writing now. Rendered inside the agent's
+ *  task card — the builder's own text and thinking channels never carry a child's. */
 export interface AgentLogActivity {
   /** The lane (the run_agent tool_use id). */
   id: string
-  kind: 'text' | 'thinking' | 'boundary' | 'write' | 'phase'
+  kind: 'text' | 'thinking' | 'boundary' | 'write' | 'phase' | 'code'
   /** The delta (text / thinking). */
   d?: string
-  /** The file a 'write' opened. */
+  /** The file a 'write' opened, or the file a 'code' line is from. */
   path?: string
   /** What the lane is doing now ('phase'). The lane's lifecycle stays on `agent` records —
    *  one 'working' when it starts, one 'done'/'failed' when it ends. */
   phase?: ActivityLoopPhase
+  /** The last line written ('code'): a throttled tail, live only, never the file. */
+  line?: string
+  /** Lines of that file written so far ('code'). */
+  lines?: number
 }
 
 export type ActivityEvent =
@@ -112,6 +130,17 @@ export type ActivityEvent =
   // A subagent's live log line (see AgentLogActivity). Its own kind, not a tagged
   // 'thinking'/'text': an older client would paint a child's reasoning into the builder's.
   | ({ t: 'agent-log' } & AgentLogActivity)
+  // The front door's acknowledgement, streamed before the builder has said anything. Its
+  // own kind because it is not the builder's reply: it must not reach the text channel,
+  // which is what gets parsed for the turn's final answer and options.
+  | { t: 'ack'; d: string }
+  // A planned team was accepted (see PlanActivity).
+  | { t: 'plan'; plan: PlanActivity }
+  // Where the turn's time went (see turnTimings), once it settles.
+  | { t: 'timing'; timings: TurnTimings }
+  // The model declared the widget's HTTP API (write_api_spec). The client that commits the
+  // turn also saves the spec; a server-finished turn stores it on the head instead.
+  | { t: 'api-spec'; spec: unknown }
   // This slice of a long build ended and the turn CONTINUES server-side from its
   // checkpoint (a fresh worker, a fresh clock) — not a failure, not the end. The client
   // follows the job (and may drive the next slice itself via /api/widgets/jobs/:id/continue).

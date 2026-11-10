@@ -289,6 +289,23 @@ function authOf(): SupabaseClient['auth'] | null {
   return _client?.auth ?? null
 }
 
+/**
+ * Bring back this account's sealed session, for a host that signs in without the dashboard's
+ * account switcher. The session cookie expires after 8 hours, and the sealed refresh token is
+ * what lets an installed widget opened the next day skip the sign-in screen. False when there
+ * is nothing sealed or it no longer works, and the caller shows sign-in.
+ */
+async function restoreSealedSession(userId: string): Promise<boolean> {
+  const tokens = await openSession(userId)
+  if (!tokens) return false
+  try {
+    await activateSession(userId, tokens)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function currentTokens(): Promise<SessionTokens | null> {
   const auth = authOf()
   if (!auth) return null
@@ -1005,6 +1022,7 @@ export function useAccounts() {
     // lifecycle (auth plugin + boot plugin)
     registerActive,
     persistSession,
+    restoreSealedSession,
     syncActiveSession,
     finishAdd,
     onSignedIn,

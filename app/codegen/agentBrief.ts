@@ -55,6 +55,10 @@ export interface AgentBriefOptions {
   webSearch?: boolean
   /** A build agent's files — the only ones it may write. */
   files?: readonly string[]
+  /** What every agent of a planned team must agree on. Separate from `task` because a task
+   *  is cut at BUILD_TASK_MAX_CHARS, and a contract cut short would bind agents to half an
+   *  interface with nothing saying so. */
+  contract?: string
 }
 
 export function buildAgentBrief(o: AgentBriefOptions): string {
@@ -69,6 +73,9 @@ export function buildAgentBrief(o: AgentBriefOptions): string {
       'FILES YOU OWN (the only ones you may write or edit):',
       files || '- (none)',
       '',
+      ...(o.contract?.trim()
+        ? ['SHARED CONTRACT (every agent of this team got these exact words; implement your side exactly, and call the other sides exactly as written):', o.contract.trim(), '']
+        : []),
       `TASK: ${task}`,
       '',
       `Method: if the task names shared files (another agent's module, an existing lib), read_file them first and code against what is really there; if they are not written yet, code against the interface the task states, exactly. Export precisely the names the task specifies — the builder imports them by name. Use relative ESM imports with the .js extension. Probe any endpoint your code fetches (probe_url) and parse what the probe RETURNED. Write each file with write_file in full; use edit_file only for small fixes. Never touch a file you do not own — ask for it in your report instead. You have at most ${maxRounds} tool rounds: write early, refine after.`,

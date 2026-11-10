@@ -1,4 +1,7 @@
-import { defineEventHandler, getRouterParam } from 'h3'
-import { readWidgetApp } from '~~/server/utils/widgetApp'
+import { defineEventHandler, getQuery, getRouterParam } from 'h3'
+import { readWidgetApp, readWidgetAppVersion } from '~~/server/utils/widgetApp'
 
-export default defineEventHandler(event => readWidgetApp(event, getRouterParam(event, 'id') ?? ''))
+export default defineEventHandler((event) => {
+  const id = getRouterParam(event, 'id') ?? ''
+  return getQuery(event).head === '1' ? readWidgetAppVersion(event, id) : readWidgetApp(event, id)
+})

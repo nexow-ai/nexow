@@ -121,8 +121,8 @@ function plainToolInput(value: unknown): Record<string, unknown> | undefined {
 }
 
 const TOOL_STATUSES: WidgetToolStatus[] = ['running', 'done', 'error']
-const AGENT_ROLES: WidgetAgentRole[] = ['research', 'review', 'verifier']
-const AGENT_STATUSES: WidgetAgentStatus[] = ['working', 'done', 'failed']
+const AGENT_ROLES: WidgetAgentRole[] = ['research', 'review', 'verifier', 'build']
+const AGENT_STATUSES: WidgetAgentStatus[] = ['working', 'done', 'failed', 'stopped']
 const TODO_STATUSES: WidgetTodoItem['status'][] = ['pending', 'in_progress', 'done']
 
 /**
@@ -140,6 +140,11 @@ function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
       if (typeof raw.text !== 'string') return null
       const ev: Extract<WidgetTurnEvent, { type: 'text' }> = { id, type: 'text', text: raw.text }
       if (typeof raw.done === 'boolean') ev.done = raw.done
+      // Dropping `agent` would turn a subagent's prose into the builder's reply.
+      if (typeof raw.agent === 'string' && raw.agent) ev.agent = raw.agent
+      if (raw.ack === true) ev.ack = true
+      const at = finiteNumber(raw.at)
+      if (at !== undefined) ev.at = at
       return ev
     }
     case 'thinking': {
@@ -149,6 +154,8 @@ function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
       if (typeof raw.agent === 'string' && raw.agent) ev.agent = raw.agent
       const ms = finiteNumber(raw.ms)
       if (ms !== undefined) ev.ms = ms
+      const at = finiteNumber(raw.at)
+      if (at !== undefined) ev.at = at
       return ev
     }
     case 'tool': {
@@ -163,6 +170,10 @@ function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
       const ms = finiteNumber(raw.ms)
       if (ms !== undefined) ev.ms = ms
       if (typeof raw.agent === 'string' && raw.agent) ev.agent = raw.agent
+      // What folds a run_agent row into the card it spawned.
+      if (typeof raw.spawns === 'string' && raw.spawns) ev.spawns = raw.spawns
+      const at = finiteNumber(raw.at)
+      if (at !== undefined) ev.at = at
       return ev
     }
     case 'agent': {
@@ -170,11 +181,33 @@ function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
       const status = AGENT_STATUSES.includes(raw.status as WidgetAgentStatus) ? (raw.status as WidgetAgentStatus) : 'done'
       const ev: Extract<WidgetTurnEvent, { type: 'agent' }> = { id, type: 'agent', role: raw.role as WidgetAgentRole, status }
       if (typeof raw.title === 'string' && raw.title) ev.title = raw.title
-      for (const k of ['count', 'issues', 'tokens', 'ms'] as const) {
+      for (const k of ['count', 'issues', 'tokens', 'ms', 'rounds', 'startedAt'] as const) {
         const n = finiteNumber(raw[k])
         if (n !== undefined) ev[k] = n
       }
       if (typeof raw.summary === 'string' && raw.summary) ev.summary = raw.summary
+      if (typeof raw.team === 'string' && raw.team) ev.team = raw.team
+      const files = plainStrings(raw.files)
+      if (files) ev.files = files
+      return ev
+    }
+    case 'plan': {
+      if (typeof raw.team !== 'string' || !raw.team || typeof raw.title !== 'string' || !Array.isArray(raw.agents)) return null
+      const agents = raw.agents
+        .map((a) => {
+          const x = (a ?? {}) as { id?: unknown; title?: unknown; files?: unknown }
+          return typeof x.id === 'string' && x.id && typeof x.title === 'string'
+            ? { id: x.id, title: x.title, files: plainStrings(x.files) ?? [] }
+            : null
+        })
+        .filter((a): a is { id: string; title: string; files: string[] } => !!a)
+      return { id, type: 'plan', team: raw.team, title: raw.title, agents, at: finiteNumber(raw.at) ?? 0 }
+    }
+    case 'slice': {
+      const n = finiteNumber(raw.n)
+      if (n === undefined) return null
+      const ev: Extract<WidgetTurnEvent, { type: 'slice' }> = { id, type: 'slice', n }
+      if (raw.reason === 'time' || raw.reason === 'resume') ev.reason = raw.reason
       return ev
     }
     case 'todo': {

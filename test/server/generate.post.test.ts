@@ -25,6 +25,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
+import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
 import { drainActivity } from '~/codegen/activity'
 import { MAX_FILE_CHARS } from '~/widgets/files'
 import { WIDGET_BUILD_ATTACHED_MAX_MS, WIDGET_BUILD_STALL_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
@@ -33,6 +34,9 @@ import { WIDGET_BUILD_ATTACHED_MAX_MS, WIDGET_BUILD_STALL_MS, DETACH_MAX_REMAINI
 // `useRuntimeConfig` is auto-imported from `#app/nuxt`; replace it with a stub
 // that returns a mutable config the tests control. `vi.hoisted` lets the hoisted
 // `vi.mock` factory close over the same object the tests mutate per case.
+// The front door has its own suite (widgetPlannedTeam); these script the builder's requests.
+process.env.NEXOW_BUILD_PLANNER = 'off'
+
 const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => cfgState.runtimeConfig
@@ -321,7 +325,8 @@ describe('POST /api/widgets/generate', () => {
       system: { type: string; text: string; cache_control: { type: string } }[]
       messages: { role: string; content: { type: string; text: string; cache_control?: unknown }[] }[]
     }
-    expect(args.model).toBe('claude-sonnet-4-6')
+    // No model in the body: the default.
+    expect(args.model).toBe(DEFAULT_CODEGEN_MODEL)
     // System is a cache-controlled content block (prompt caching, #37).
     expect(args.system).toEqual([
       { type: 'text', text: WIDGET_CONTRACT_PROMPT, cache_control: { type: 'ephemeral' } }
@@ -818,11 +823,11 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     expect(jobFns.createBuildJob).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ payload: expect.objectContaining({ app: true }) }))
   })
 
-  it('a web turn sends no effort and is not marked as an app turn', async () => {
+  it('a web turn thinks at the build effort and is not marked as an app turn', async () => {
     bodyToReturn = chatBodyWithWidget()
     streamState.deltas = ['Built it.']
     await drain(await handler(fakeEvent()) as ReadableStream)
-    expect(streamState.streamArgs).not.toHaveProperty('output_config')
+    expect(streamState.streamArgs).toHaveProperty('output_config', { effort: 'medium' })
     const payload = (jobFns.createBuildJob.mock.calls.at(-1) as unknown as [unknown, { payload: Record<string, unknown> }])[1].payload
     expect(payload).not.toHaveProperty('app')
   })

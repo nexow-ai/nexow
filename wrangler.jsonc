@@ -39,22 +39,25 @@
   //   main → nexow      → x.nexow.ai
   //   stg  → nexow-stg  → x-stg.nexow.ai
   //   dev  → nexow-dev  → x-dev.nexow.ai
+  // Each also answers apps[-env].nexow.ai, the host installed widgets run on: an app
+  // nested under x.nexow.ai would get no install prompt once Nexow itself is installed
+  // (see app/widgets/pwa/origin.ts).
   "routes": [
-    { "pattern": "x.nexow.ai", "custom_domain": true }
+    { "pattern": "x.nexow.ai", "custom_domain": true },
+    { "pattern": "apps.nexow.ai", "custom_domain": true }
   ],
   // Widget app backends need a Workers for Platforms DISPATCHER binding
   // (server/utils/widgetApps/wfpEngine.ts). This Cloudflare account does not
   // have that add-on: GET /workers/dispatch/namespaces returns 10121, and
   // declaring dispatch_namespaces fails the entire Worker deploy — including
-  // x.nexow.ai. Leave the binding unset until the add-on is enabled and these
-  // namespaces exist:
+  // x.nexow.ai. Leave the binding unset until the add-on is enabled and the one
+  // namespace every environment shares exists (see resolveWfpNames for why one):
   //   wrangler dispatch-namespace create nexow-widgets
-  //   wrangler dispatch-namespace create nexow-widgets-stg
-  //   wrangler dispatch-namespace create nexow-widgets-dev
-  // Then add dispatch_namespaces per env (binding DISPATCHER, outbound service
-  // nexow-widgets-outbound[-stg|-dev], parameters allowedHosts + deploymentId).
-  // Deploy the outbound Worker first. Without the binding the runtime reports
-  // the widget-apps engine as off and the rest of the Worker still ships.
+  // Then add dispatch_namespaces per env (binding DISPATCHER, namespace
+  // nexow-widgets, outbound service nexow-widgets-outbound[-stg|-dev], parameters
+  // allowedHosts + deploymentId). Deploy the outbound Worker first. Without the
+  // binding the runtime reports the widget-apps engine as off and the rest of the
+  // Worker still ships.
   "env": {
     // Workers Free allows 5 cron triggers per account. Production keeps the
     // bots/billing schedules; non-prod envs clear theirs so deploy doesn't fail.
@@ -63,7 +66,8 @@
       "workers_dev": true,
       "triggers": { "crons": [] },
       "routes": [
-        { "pattern": "x-dev.nexow.ai", "custom_domain": true }
+        { "pattern": "x-dev.nexow.ai", "custom_domain": true },
+        { "pattern": "apps-dev.nexow.ai", "custom_domain": true }
       ]
     },
     "stg": {
@@ -71,7 +75,8 @@
       "workers_dev": true,
       "triggers": { "crons": [] },
       "routes": [
-        { "pattern": "x-stg.nexow.ai", "custom_domain": true }
+        { "pattern": "x-stg.nexow.ai", "custom_domain": true },
+        { "pattern": "apps-stg.nexow.ai", "custom_domain": true }
       ]
     }
   }

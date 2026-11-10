@@ -10,6 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   detectBlockedStylesheetHost,
+  detectBrowserStorage,
   detectDirectNetworkCalls,
   detectHtmlImportedFromPreact,
   detectHardcodedMapAssetUrl,
@@ -304,6 +305,25 @@ describe('detectHtmlImportedFromPreact', () => {
     expect(detectHtmlImportedFromPreact("import { html } from 'https://esm.sh/htm/preact'")).toBe(false)
     expect(detectHtmlImportedFromPreact("import { render } from 'https://esm.sh/preact'")).toBe(false)
     expect(detectHtmlImportedFromPreact('')).toBe(false)
+  })
+})
+
+describe('detectBrowserStorage', () => {
+  it('flags every way a model reaches for browser storage', () => {
+    // The sandbox is an opaque origin: each of these throws, and a try/catch hides it.
+    expect(detectBrowserStorage("try { localStorage.setItem('best', s) } catch {}")).toEqual(['localStorage'])
+    expect(detectBrowserStorage("const v = window.localStorage.getItem('k')")).toEqual(['localStorage'])
+    expect(detectBrowserStorage("const ls = window.localStorage; ls.getItem('k')")).toEqual(['localStorage'])
+    expect(detectBrowserStorage("const ls = self['localStorage']")).toEqual(['localStorage'])
+    expect(detectBrowserStorage("sessionStorage['draft'] = t; const req = indexedDB.open('x', 1)")).toEqual(['sessionStorage', 'indexedDB'])
+  })
+
+  it('does not flag ctx.store, look-alike names, comments or prose', () => {
+    expect(detectBrowserStorage("await ctx.store.put('k', v)")).toEqual([])
+    expect(detectBrowserStorage('const myLocalStorage = {}; myLocalStorage.get()')).toEqual([])
+    expect(detectBrowserStorage("// was localStorage.getItem('k')\nawait ctx.store.get('k')")).toEqual([])
+    expect(detectBrowserStorage("el.textContent = 'not saved in localStorage'")).toEqual([])
+    expect(detectBrowserStorage('')).toEqual([])
   })
 })
 

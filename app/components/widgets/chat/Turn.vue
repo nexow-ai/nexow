@@ -10,6 +10,8 @@ import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
 import { groupEvents, timelineFor } from '~/widgets/chatTranscript'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
+import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
+import { MANIFEST_PATH } from '~/widgets/files'
 
 const props = defineProps<{
   message: WidgetChatMessage
@@ -33,6 +35,9 @@ const props = defineProps<{
   /** Present on the pending turn so its open reasoning row can host the status line. */
   widgetId?: string
   queued?: number
+  /** Show what the last build put online under this turn (the newest built turn only). */
+  outcomeWidgetId?: string
+  username?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -55,11 +60,20 @@ const m = computed(() => props.message)
 const summaryOpen = ref(false)
 const timeline = computed(() => timelineFor(m.value, props.live))
 const items = computed(() => groupEvents(timeline.value))
+const { attempts: deployAttempts } = useWidgetDeployAttempts()
+/** A turn that wrote a manifest has a backend to deploy once it commits. */
+const deployState = computed(() => {
+  const wroteBackend = timeline.value.some((e) => (e.type === 'tool' && e.input?.path === MANIFEST_PATH) || (e.type === 'plan' && e.agents.some((a) => a.files.includes(MANIFEST_PATH))))
+  if (!wroteBackend) return undefined
+  const attempt = deployAttempts.value[props.outcomeWidgetId ?? props.widgetId ?? '']
+  if (!attempt) return 'idle' as const
+  return attempt.state === 'deploying' ? 'working' as const : attempt.state === 'refused' ? 'failed' as const : 'done' as const
+})
 /** The settled prose is the LAST text row; everything before it is the work. */
 const lastTextId = computed(() => {
   for (let i = timeline.value.length - 1; i >= 0; i--) {
     const ev = timeline.value[i]!
-    if (ev.type === 'text' && !ev.agent) return ev.id
+    if (ev.type === 'text' && !ev.agent && !ev.ack) return ev.id
   }
   return null
 })
@@ -225,6 +239,10 @@ const liveStatusThinkingId = computed(() => {
           v-if="item.kind === 'team'"
           :id="item.id"
           :tasks="item.tasks"
+          :plan="item.plan"
+          :timeline="timeline"
+          :pending="!!message.pending"
+          :deploy-state="deployState"
           :streamed-code="streamedCode"
           :stream-path="streamPath"
         />
@@ -317,6 +335,14 @@ const liveStatusThinkingId = computed(() => {
           </button>
         </UTooltip>
       </div>
+
+      <WidgetsChatBuildOutcome
+        v-if="outcomeWidgetId"
+        :widget-id="outcomeWidgetId"
+        :version-id="message.versionId"
+        :username="username"
+        @send="emit('send', $event)"
+      />
 
       <!-- Stopped mid-sentence, on purpose. -->
       <div v-if="message.stopped" class="wc-row wc-row--stopped">

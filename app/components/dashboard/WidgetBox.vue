@@ -643,6 +643,10 @@ async function shareToCommunity() {
 
 // "Send privately" (0156): this widget to one person, as a DM. Nothing is posted,
 // so — like the rest of Share — it stays available on a locked widget.
+const widgetInstall = useWidgetInstall()
+function installAsApp(): void {
+  widgetInstall.start({ widgetId: props.widget.id, title: props.widget.title })
+}
 const sendPrivately = useSendWidgetPrivately()
 function sendWidgetPrivately() {
   sendPrivately.start({ id: props.widget.id, title: props.widget.title })
@@ -1014,6 +1018,15 @@ const shareSection = computed<ContextMenuItem>(() => ({
         icon: 'i-lucide-lock',
         onSelect: sendWidgetPrivately
       },
+      // Its own app on any device. Like the rest of this section it doesn't change the widget's
+      // code, so a locked one offers it too. A shared screen's widgets can't: see isOffered.
+      ...(widgetInstall.isOffered(props.widget.id)
+        ? [{
+            label: t('widget.install.menu'),
+            icon: 'i-lucide-monitor-smartphone',
+            onSelect: installAsApp
+          }]
+        : []),
       {
         // Needs a running iframe (dropped in prompt mode) and a real box (a tile
         // has nothing worth capturing).
@@ -1231,6 +1244,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @rerender="rerenderWidget"
       @share="shareToCommunity"
       @send-privately="sendWidgetPrivately"
+      @install-app="installAsApp"
       @screenshot="downloadImage"
       @share-image="sendImageToPost"
       @remove="requestRemove"

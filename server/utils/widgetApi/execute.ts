@@ -46,6 +46,7 @@ import type {
   WidgetApiStep
 } from '~/widgets/apiSpec'
 import { MAX_QUERY_ROWS, MAX_RECORD_BYTES } from '~/widgets/apiSpec'
+import { firstPartyHostnames } from '~/widgets/pwa/origin'
 import {
   ApiEvalError,
   matchesPredicates,
@@ -105,8 +106,9 @@ export function selfHostsFor(event: H3Event, extra: string[] = []): Set<string> 
     if (!raw) return
     const host = raw.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0]
     if (!host) return
-    // Strip the port: a fetch to us on a different port is still to us.
-    hosts.add(host.replace(/:\d+$/, ''))
+    // Strip the port: a fetch to us on a different port is still to us. Both names of this
+    // deployment count: installed widgets run on a sibling of the main host.
+    for (const name of firstPartyHostnames(host.replace(/:\d+$/, ''))) hosts.add(name)
   }
   add(getRequestHost(event, { xForwardedHost: true }))
   add(getRequestHost(event))

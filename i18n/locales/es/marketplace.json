@@ -361,8 +361,10 @@
         "wrongMint": "Ese pago no fue en USDC.",
         "wrongRecipient": "Ese pago no llegó al monedero del creador.",
         "underpaid": "El importe enviado fue menor que el precio.",
+        "royaltyUnpaid": "El pago no incluía todos los royalties que debe este anuncio.",
         "signatureUsed": "Esa transacción ya pagó otra compra.",
-        "failedOnChain": "La transacción falló en Solana — no se ha cobrado nada."
+        "failedOnChain": "La transacción falló en Solana — no se ha cobrado nada.",
+        "testNetwork": "Este entorno funciona en una red de pruebas, así que este pago no puede completar la compra. No se ha movido USDC real."
       },
       "split": {
         "title": "Cómo se reparte este pago",

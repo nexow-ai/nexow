@@ -78,15 +78,24 @@ export type TaskItem = {
 export type TranscriptItem =
   | { kind: 'event'; event: WidgetTurnEvent }
   | TaskItem
-  /** Agents the builder ran IN PARALLEL (spawned in one round): one board, one card each. */
-  | { kind: 'team'; id: string; tasks: TaskItem[] }
+  /** Agents that ran IN PARALLEL: one board, one row each. `plan` when a planning step
+   *  chose the team, in which case its agents are on the board before they start. */
+  | TeamItem
+
+export interface TeamItem {
+  kind: 'team'
+  id: string
+  tasks: TaskItem[]
+  plan?: Extract<WidgetTurnEvent, { type: 'plan' }>
+}
 
 /**
  * Rows in display order: a subagent's rows — tool calls, reasoning, prose — nest under
  * that agent's card (`agent:<lane>` — the recorder's deterministic id); the builder's
  * run_agent call folds into the card it spawned; usage rows are not rows; everything
- * else renders where it is. Two or more agents spawned back to back (the same round) are
- * gathered into one `team` item, so a parallel build reads as one board.
+ * else renders where it is. Agents of one team are gathered into one `team` item wherever
+ * their rows fall, so a parallel build reads as one board. A stored turn from before lanes
+ * named their team falls back to gathering adjacent cards.
  */
 export function groupEvents(events: readonly WidgetTurnEvent[]): TranscriptItem[] {
   const tasks = new Map<string, TaskItem>()
@@ -95,12 +104,27 @@ export function groupEvents(events: readonly WidgetTurnEvent[]): TranscriptItem[
   const spawned = (name: string, id: string) =>
     name === 'run_agent' ? lanes.has(`agent:${id}`) : name === 'run_agents' && [...lanes].some((l) => l.startsWith(`agent:${id}~`))
   const out: TranscriptItem[] = []
+  const teams = new Map<string, TeamItem>()
+  const teamFor = (id: string): TeamItem => {
+    let team = teams.get(id)
+    if (!team) {
+      team = { kind: 'team', id: `team:${id}`, tasks: [] }
+      teams.set(id, team)
+      out.push(team)
+    }
+    return team
+  }
   for (const ev of events) {
     if (ev.type === 'usage') continue
+    if (ev.type === 'plan') {
+      teamFor(ev.team).plan = ev
+      continue
+    }
     if (ev.type === 'agent') {
       const task: TaskItem = { kind: 'task', agent: ev, tools: [], rows: [] }
       tasks.set(ev.id, task)
-      out.push(task)
+      if (ev.team && ev.role !== 'verifier') teamFor(ev.team).tasks.push(task)
+      else out.push(task)
       continue
     }
     // The builder's run_agent row says the same thing the card does — once is enough.
@@ -116,7 +140,43 @@ export function groupEvents(events: readonly WidgetTurnEvent[]): TranscriptItem[
     }
     out.push({ kind: 'event', event: ev })
   }
-  return withTeams(out)
+  // A lone agent is a card, not a team of one; a plan's board stands from the moment it exists.
+  const unwrapped = out.flatMap((item): TranscriptItem[] => (item.kind === 'team' && !item.plan && item.tasks.length < 2 ? item.tasks : [item]))
+  return withTeams(unwrapped)
+}
+
+export type LaneSegmentKind = 'think' | 'write' | 'tool' | 'text'
+
+export interface LaneSegment {
+  kind: LaneSegmentKind
+  from: number
+  to: number
+}
+
+function segmentKind(row: WidgetTurnEvent): LaneSegmentKind | null {
+  if (row.type === 'thinking') return 'think'
+  if (row.type === 'text') return 'text'
+  if (row.type === 'tool') return row.name === 'write_file' || row.name === 'edit_file' || row.name === 'write_widget' ? 'write' : 'tool'
+  return null
+}
+
+/**
+ * What a lane spent its time on, for the board's bar: each row runs until the next one
+ * begins, and neighbouring rows of one kind merge. Pure. Rows from before lanes stamped
+ * their rows carry no time, and then there is nothing to divide: no segments.
+ */
+export function laneSegments(rows: readonly WidgetTurnEvent[], endAt: number): LaneSegment[] {
+  const timed = rows
+    .map((row) => ({ kind: segmentKind(row), at: (row as { at?: number }).at }))
+    .filter((r): r is { kind: LaneSegmentKind; at: number } => r.kind !== null && typeof r.at === 'number')
+  const out: LaneSegment[] = []
+  timed.forEach((row, i) => {
+    const to = i + 1 < timed.length ? timed[i + 1]!.at : endAt
+    const last = out[out.length - 1]
+    if (last?.kind === row.kind) last.to = to
+    else out.push({ kind: row.kind, from: row.at, to })
+  })
+  return out.filter((s) => s.to > s.from)
 }
 
 /** Gather runs of 2+ consecutive model-subagent cards (not the verifier) into a team. */
@@ -129,7 +189,8 @@ function withTeams(items: TranscriptItem[]): TranscriptItem[] {
     run = []
   }
   for (const item of items) {
-    if (item.kind === 'task' && item.agent.role !== 'verifier') {
+    // Only a card from before lanes named a team: a named one was already placed on purpose.
+    if (item.kind === 'task' && item.agent.role !== 'verifier' && !item.agent.team) {
       run.push(item)
       continue
     }
@@ -181,6 +242,7 @@ export function toolTitle(ev: Extract<WidgetTurnEvent, { type: 'tool' }>): { nam
     const task = typeof input.task === 'string' ? input.task : ''
     return { name: role ? `${role[0]!.toUpperCase()}${role.slice(1)}` : 'Agent', arg: clip(task, 80) }
   }
+  if (ev.name === 'check_backend') return { name: 'Backend check', arg: '' }
   return { name: ev.name, arg: clip(arg) }
 }
 

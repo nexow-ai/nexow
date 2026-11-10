@@ -1,3 +1,5 @@
+import { firstPartyHostnames } from './pwa/origin'
+
 export type EmbeddedMediaProvider =
   | 'youtube'
   | 'vimeo'
@@ -158,7 +160,10 @@ function hostMatches(hostname: string, domains: string[]): boolean {
 function isAppOrigin(url: URL): boolean {
   if (typeof window === 'undefined' || !window.location?.origin) return false
   try {
-    return url.origin === new URL(window.location.origin).origin
+    if (url.origin === new URL(window.location.origin).origin) return true
+    // The sibling host of this deployment (~/widgets/pwa/origin) is ours as well: its
+    // session and app shell are exactly what this check keeps out of reach.
+    return firstPartyHostnames(window.location.hostname).includes(url.hostname.toLowerCase())
   } catch {
     return false
   }

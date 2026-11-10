@@ -55,6 +55,10 @@ const props = defineProps<{
   initialStoreItems?: WidgetDataItem[] | null
   /** Short-lived access token used only by the mobile embed store/state endpoints. */
   mobileAuthToken?: string | null
+  /** See mobileWriteGate in useWidgetBridge. */
+  writeGate?: Promise<void> | null
+  /** See lineageOwned in useWidgetBridge. */
+  lineageOwned?: boolean
   /** Mobile embeds should fill the viewer instead of preserving dashboard-card height. */
   fillViewport?: boolean
   /**
@@ -83,10 +87,13 @@ const emit = defineEmits<{
   focus: []
   shortcutKey: [ForwardedShortcutKey]
   log: [WidgetLogEntry]
+  backendMissing: []
   // A link inside the widget was clicked. Emitted unconditionally — an emit with
   // no listener is a no-op, so preview/public/thumbnail hosts keep today's
   // behaviour (links inert) without needing to know this exists.
   openSite: [SiteOpenRequest]
+  /** The cover came down: the widget itself is what's on screen now. */
+  revealed: []
 }>()
 
 const { ensureLoaded, useSource } = useConnections()
@@ -94,7 +101,7 @@ const { ensureLoaded, useSource } = useConnections()
 // worker, scoped to this widget (~/connections/mobileConnections). Set before
 // the first load: the boot plugins may already have listed an empty local
 // store, and useSource retires that.
-if (props.mobileAuthToken) useSource(mobileConnectionsSource(props.widgetId, props.mobileAuthToken))
+if (props.mobileAuthToken) useSource(mobileConnectionsSource(props.widgetId, () => props.mobileAuthToken ?? ''))
 onMounted(ensureLoaded)
 
 const colorMode = useColorMode()
@@ -299,6 +306,7 @@ function clearHandoverTimers() {
 function reveal() {
   clearHandoverTimers()
   covering.value = false
+  emit('revealed')
   endBootLoader()
   // ...and the one place the boot splash learns this box is done. Deliberately here
   // rather than on 'boot:done': the hand-over already waits for the widget's first
@@ -436,6 +444,7 @@ const bridge = useWidgetBridge({
   onFocus: () => emit('focus'),
   onShortcutKey: (e) => emit('shortcutKey', e),
   onLog: (e) => emit('log', e),
+  onBackendMissing: () => emit('backendMissing'),
   onEmbed: setEmbeddedMedia,
   onBooted: onSandboxBooted,
   onContent: maybeHandOver,
@@ -447,6 +456,8 @@ const bridge = useWidgetBridge({
   initialState: () => props.initialState ?? null,
   initialStoreItems: () => props.initialStoreItems ?? null,
   mobileAuthToken: () => props.mobileAuthToken ?? null,
+  mobileWriteGate: () => props.writeGate ?? null,
+  lineageOwned: () => props.lineageOwned === true,
 })
 
 // Route this iframe's messages through the shared host dispatcher (one window

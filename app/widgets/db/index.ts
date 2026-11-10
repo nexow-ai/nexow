@@ -28,6 +28,7 @@ import * as cloud from '~/sync/cloudDb'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { normalizeWidgetAppState, type WidgetAppState } from '~/widgets/apps/record'
 import { collectWidgetIcons, type WidgetIconSpec } from '~/widgets/widgetIcon'
+import type { WidgetPwaIdentity } from '~/widgets/pwa/identity'
 import * as collab from '~/sync/collabDb'
 import { unregisterCollabWidget, widgetCollabId } from '~/sync/collabRouting'
 import { flushCollabOutbox } from '~/sync/collabOutbox'
@@ -478,6 +479,12 @@ export interface WidgetRecord {
    * deployment belongs to an account rather than to the code.
    */
   app?: WidgetAppState
+  /**
+   * How this widget presents itself once installed as its own app — see
+   * ~/widgets/pwa/identity. Head-only and per copy: a copy is a different app. Its presence
+   * also means the record must outlive the canvas, because an installed icon points at it.
+   */
+  pwa?: WidgetPwaIdentity
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -1075,6 +1082,31 @@ export async function setWidgetApp(widgetId: string, state: WidgetAppState | nul
     ? { ...existing, app: next }
     : { widgetId, versions: [], activeVersionId: null, ...(next ? { app: next } : {}) }
   await tx.store.put(record)
+  await tx.done
+}
+
+/** Replace (or clear, with null) this widget's installed-app identity — see
+ *  WidgetRecord.pwa. Not offered on a shared screen: those widgets are not in the owner's
+ *  docs, which is the only place an installed app can read from. */
+export async function setWidgetPwa(widgetId: string, identity: WidgetPwaIdentity | null): Promise<void> {
+  if (_collab(widgetId)) return
+  if (isCloudMode()) return cloud.setWidgetPwa(widgetId, identity)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (existing) await tx.store.put({ ...existing, pwa: identity ?? undefined })
+  await tx.done
+}
+
+/** Replace (or clear, with null) the icon the owner chose — see WidgetRecord.icon. Same
+ *  head field the phone writes, so both devices show the same picture. */
+export async function setWidgetIcon(widgetId: string, icon: WidgetIconSpec | null): Promise<void> {
+  if (_collab(widgetId)) return
+  if (isCloudMode()) return cloud.setWidgetIcon(widgetId, icon)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (existing) await tx.store.put({ ...existing, icon: icon ?? undefined })
   await tx.done
 }
 
@@ -1730,10 +1762,13 @@ export async function createWidgetRecord(
    *  and the code IS copied. It is not a live API and cannot become one here; the
    *  copy's holder publishes it under their own name, with their own connections,
    *  or never. */
-  api?: WidgetApiSpec
+  api?: WidgetApiSpec,
+  /** The picture its owner chose: a copy of a widget still looks like that widget. Its
+   *  installed-app identity (`pwa`) deliberately stays behind: a copy is a different app. */
+  icon?: WidgetIconSpec
 ): Promise<void> {
   if (_collab(newWidgetId)) return collab.createWidgetRecord(_collab(newWidgetId)!, newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin, api)
-  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin, api)
+  if (isCloudMode()) return cloud.createWidgetRecord(newWidgetId, versions, activeVersionId, meta, lineage, ancestry, origin, api, icon)
   // Cap the cloned history so a copy/deploy doesn't carry an unbounded chain — the
   // versions that fall out are demoted to ancestry rather than dropped, so a copy
   // cannot launder away the people who built what it copied.
@@ -1764,7 +1799,8 @@ export async function createWidgetRecord(
     }),
     ...(ancestry?.length ? { ancestry } : {}),
     ...(origin ? { origin } : {}),
-    ...(api ? { api } : {})
+    ...(api ? { api } : {}),
+    ...(icon ? { icon } : {})
   }
   await (await db()).put(STORE, record)
 }

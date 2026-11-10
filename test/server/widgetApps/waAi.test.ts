@@ -10,6 +10,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeFakeDb, rowsIn } from './fakeAppDb'
 import { DEPLOYER, DEPLOYMENT_ID, MEMBER, deploymentRow, installSigningKey, makeWaEvent, mintToken } from './waHarness'
+import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
+import { APP_AI_DEFAULT_MODEL } from '~~/server/utils/widgetApps/ai'
 
 const fake = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import('./fakeAppDb').makeFakeDb> }))
 vi.mock('#supabase/server', () => ({ serverSupabaseServiceRole: () => fake.db.client }))
@@ -133,6 +135,19 @@ describe('_wa/ai/chat', () => {
     expect(docs[0]).toMatchObject({ user_id: DEPLOYER, collection: 'usage', deleted: false, origin: 'server:widget-app' })
     expect(docs[0]!.data).toMatchObject({ kind: 'widget-app', mode: 'platform', model: 'claude-sonnet-4-6', usage: { inputTokens: 10, outputTokens: 5 } })
     expect((docs[0]!.data as { label: string }).label).toMatch(/· ai\.chat$/)
+  })
+
+  it('an app that never named a model keeps its model when the builder default moves', async () => {
+    await chat({ messages: [{ role: 'user', content: 'hi' }] })
+    expect((anthropic.creates[0] as { model: string }).model).toBe(APP_AI_DEFAULT_MODEL)
+    expect(APP_AI_DEFAULT_MODEL).not.toBe(DEFAULT_CODEGEN_MODEL)
+  })
+
+  it('asks a model that cannot switch thinking off for as little as it allows', async () => {
+    // Leaving `thinking` out would think at the default effort inside the app's max_tokens.
+    await chat({ messages: [{ role: 'user', content: 'hi' }], model: 'claude-sonnet-5-5' })
+    expect(anthropic.creates[0]).toMatchObject({ model: 'claude-sonnet-5-5', output_config: { effort: 'low' } })
+    expect(anthropic.creates[0]).not.toHaveProperty('thinking')
   })
 
   it('402 from the gate pauses the deployment and answers code credits (HTTP 200); nothing is called', async () => {

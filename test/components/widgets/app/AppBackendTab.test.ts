@@ -3,13 +3,14 @@
 // to one composable action with the arguments the server expects. useWidgetApp is a
 // double — its own routes are covered in useWidgetApp.test.ts.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AppBackendTab from '~/components/widgets/app/AppBackendTab.vue'
 
-const EN = JSON.parse(readFileSync(join(process.cwd(), 'i18n/locales/en/widget.json'), 'utf8')).widget.app
+const LOCALE = JSON.parse(readFileSync(join(process.cwd(), 'i18n/locales/en/widget.json'), 'utf8')).widget
+const EN = LOCALE.app
 
 const OWN = {
   id: 'dep-1', status: 'active', status_error: null, version_id: 'v1', enabled: true, pause_reason: null,
@@ -30,7 +31,8 @@ const state = {
   target: ref<'canonical' | 'own'>('canonical'),
   busy: ref<string | null>(null),
   error: ref<string | null>(null),
-  loaded: ref(true)
+  loaded: ref(true),
+  engine: ref<'off' | 'node' | undefined>(undefined)
 }
 const actions = {
   load: vi.fn(async () => {}),
@@ -101,10 +103,20 @@ beforeEach(() => {
   state.target.value = 'canonical'
   state.busy.value = null
   state.error.value = null
+  state.engine.value = undefined
   for (const fn of Object.values(actions)) fn.mockClear()
 })
 
 describe('WidgetsAppBackendTab', () => {
+  it('warns when this environment cannot run backends at all', async () => {
+    const off = LOCALE.chat.outcome.backend.off
+    const w = await mount()
+    expect(w.text()).not.toContain(off)
+    state.engine.value = 'off'
+    await nextTick()
+    expect(w.text()).toContain(off)
+  })
+
   it('before the first deploy: Deploy ships the ACTIVE version, and the manifest is still listed', async () => {
     const w = await mount()
     expect(w.find('.app-deploy-status').attributes('data-status')).toBe('none')

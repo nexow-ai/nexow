@@ -329,3 +329,45 @@ describe('plot events', () => {
     expect(kept!.events).toEqual([{ id: 'ok', type: 'plot', spec: { type: 'line', title: 'BTC', series: [{ name: 'close', values: [1, 2] }] } }])
   })
 })
+
+// A board that survives a build has to survive being stored: every field below was once
+// stripped on write, which flattened a parallel build into a list after the first reload.
+describe('plainWidgetChat — a team board survives storage', () => {
+  const stored = (events: unknown[]) => plainWidgetChat([{ id: 'm', role: 'assistant', content: 'done', events } as never])[0]!.events!
+
+  it('keeps a build agent and everything the board reads', () => {
+    const [lane] = stored([{ id: 'agent:plan~1', type: 'agent', role: 'build', status: 'done', title: 'Chart', team: 'plan', startedAt: 5, files: ['lib/chart.js'], rounds: 3, tokens: 9, ms: 100 }])
+    expect(lane).toMatchObject({ role: 'build', team: 'plan', startedAt: 5, files: ['lib/chart.js'], rounds: 3 })
+  })
+
+  it('keeps a stopped agent stopped, not done', () => {
+    expect(stored([{ id: 'agent:a', type: 'agent', role: 'build', status: 'stopped' }])[0]).toMatchObject({ status: 'stopped' })
+  })
+
+  it('keeps a subagent\'s prose attributed, so it never becomes the builder\'s reply', () => {
+    const [text] = stored([{ id: 't', type: 'text', text: 'report', done: true, agent: 'plan~1', at: 7 }])
+    expect(text).toMatchObject({ agent: 'plan~1', at: 7 })
+  })
+
+  it('keeps the acknowledgement marked as one', () => {
+    expect(stored([{ id: 'a', type: 'text', text: 'On it.', done: true, ack: true }])[0]).toMatchObject({ ack: true })
+  })
+
+  it('keeps what folds a run_agents row into its board, and each row\'s time', () => {
+    const [row] = stored([{ id: 'r', type: 'tool', name: 'run_agents', status: 'done', spawns: 'tu1' }])
+    expect(row).toMatchObject({ spawns: 'tu1' })
+    expect(stored([{ id: 'r', type: 'tool', name: 'write_file', status: 'done', agent: 'a', at: 9 }])[0]).toMatchObject({ at: 9 })
+    expect(stored([{ id: 'r', type: 'thinking', text: 'x', agent: 'a', at: 8 }])[0]).toMatchObject({ at: 8 })
+  })
+
+  it('keeps the plan and the slice notes', () => {
+    const plan = { id: 'plan:plan', type: 'plan', team: 'plan', title: 'Desk', at: 3, agents: [{ id: 'plan~1', title: 'A', files: ['a.js'] }] }
+    expect(stored([plan])[0]).toEqual(plan)
+    expect(stored([{ id: 's', type: 'slice', n: 2, reason: 'time' }])[0]).toEqual({ id: 's', type: 'slice', n: 2, reason: 'time' })
+  })
+
+  it('never stores what an agent was writing at the moment it was saved', () => {
+    const [lane] = stored([{ id: 'agent:a', type: 'agent', role: 'build', status: 'working', live: { path: 'a.js', line: 'x', lines: 2 } }])
+    expect(lane).not.toHaveProperty('live')
+  })
+})

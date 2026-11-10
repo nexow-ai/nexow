@@ -69,6 +69,13 @@ const canCall = computed(() => app.status.value === 'live')
 <template>
   <div class="app-backend-tab flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm">
     <UAlert
+      v-if="app.engine.value === 'off'"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-cloud-off"
+      :title="t('widget.chat.outcome.backend.off')"
+    />
+    <UAlert
       v-if="issues.length"
       color="error"
       variant="subtle"

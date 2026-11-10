@@ -99,24 +99,18 @@ export interface WfpEnv {
 }
 
 /**
- * Namespace and service name resolve from each other: the Worker names are
- * `nexow`, `nexow-stg`, `nexow-dev` and the namespaces `nexow-widgets`,
- * `nexow-widgets-stg`, `nexow-widgets-dev`, so one of the two is enough to
- * place a deployment in the right environment. Neither set → production names.
+ * One dispatch namespace for every environment, unless ops says otherwise. Development,
+ * staging and production share one database and only production runs crons, so a job deployed
+ * from x-dev is run by production's sweep: per-environment namespaces would have it look in
+ * the wrong one and report the backend as not deployed. A script's callback still reaches the
+ * environment that deployed it, through its own service binding: the Worker name, a secret
+ * each environment holds (NUXT_WIDGET_APPS_SERVICE_NAME).
  */
 export function resolveWfpNames(i: { namespace?: string | null; serviceName?: string | null }): { namespace: string; serviceName: string } {
-  const namespace = (i.namespace ?? '').trim()
-  const serviceName = (i.serviceName ?? '').trim()
-  if (namespace && serviceName) return { namespace, serviceName }
-  if (namespace) {
-    const suffix = namespace.startsWith(DEFAULT_NAMESPACE) ? namespace.slice(DEFAULT_NAMESPACE.length) : ''
-    return { namespace, serviceName: DEFAULT_SERVICE_NAME + suffix }
+  return {
+    namespace: (i.namespace ?? '').trim() || DEFAULT_NAMESPACE,
+    serviceName: (i.serviceName ?? '').trim() || DEFAULT_SERVICE_NAME
   }
-  if (serviceName) {
-    const suffix = serviceName.startsWith(DEFAULT_SERVICE_NAME) ? serviceName.slice(DEFAULT_SERVICE_NAME.length) : ''
-    return { namespace: DEFAULT_NAMESPACE + suffix, serviceName }
-  }
-  return { namespace: DEFAULT_NAMESPACE, serviceName: DEFAULT_SERVICE_NAME }
 }
 
 export interface WfpBinding {

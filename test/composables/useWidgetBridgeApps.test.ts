@@ -133,6 +133,7 @@ const supabase = {
 mockNuxtImport('useSupabaseClient', () => () => supabase)
 
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
+import { isBackendNotDeployedLog } from '~/widgets/apps/bridgeReplies'
 import { widgetTheme } from '~/widgets/theme'
 
 const MANIFEST = JSON.stringify({
@@ -145,11 +146,14 @@ const MANIFEST = JSON.stringify({
   }
 })
 
-function makeBridge(opts: { app?: boolean; lineageId?: string | null } = {}) {
+function makeBridge(opts: { app?: boolean; lineageId?: string | null; backend?: boolean } = {}) {
   const win = { postMessage: vi.fn() }
   const iframe = { contentWindow: win, getBoundingClientRect: () => ({ left: 0, top: 0 }) } as unknown as HTMLIFrameElement
   const files = [{ path: 'index.js', code: 'export function render(){}' }]
   if (opts.app !== false) files.push({ path: 'app.json', code: MANIFEST })
+  if (opts.backend) files.push({ path: 'backend/index.js', code: 'export default {}' })
+  const onLog = vi.fn()
+  const onBackendMissing = vi.fn()
   const bridge = useWidgetBridge({
     iframe: () => iframe,
     widgetId: () => 'w1',
@@ -158,7 +162,8 @@ function makeBridge(opts: { app?: boolean; lineageId?: string | null } = {}) {
     onContextMenu: vi.fn(),
     onFocus: vi.fn(),
     onShortcutKey: vi.fn(),
-    onLog: vi.fn(),
+    onLog,
+    onBackendMissing,
     onEmbed: vi.fn(),
     title: () => 'BTC Desk',
     ...(opts.lineageId !== undefined ? { lineageId: () => opts.lineageId ?? null } : {})
@@ -175,7 +180,7 @@ function makeBridge(opts: { app?: boolean; lineageId?: string | null } = {}) {
     )!
     return call[0] as Record<string, unknown>
   }
-  return { bridge, win, send, reply }
+  return { bridge, win, send, reply, onLog, onBackendMissing }
 }
 
 type FetchMock = ReturnType<typeof vi.fn>
@@ -454,6 +459,77 @@ describe('db:query', () => {
     h2.send({ type: 'db:query', reqId: 2, collection: 'orders' })
     expect(await h2.reply('db:response', 2)).toMatchObject({ ok: true, result: { rows: [], cursor: null } })
     expect(supabase.from).not.toHaveBeenCalled()
+  })
+
+  it('nothing deployed is logged once per document and tells the host; the reply stays empty', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ deploymentId: null, live: false }))
+    const h = makeBridge({ backend: true })
+    h.send({ type: 'db:query', reqId: 1, collection: 'orders' })
+    expect(await h.reply('db:response', 1)).toMatchObject({ ok: true, result: { rows: [], cursor: null } })
+    h.send({ type: 'db:query', reqId: 2, collection: 'orders' })
+    await h.reply('db:response', 2)
+    h.send({ type: 'backend:call', reqId: 3, name: 'quote' })
+    expect(await h.reply('backend:response', 3)).toMatchObject({ ok: true, result: null })
+
+    expect(h.onBackendMissing).toHaveBeenCalledTimes(3)
+    expect(h.onLog).toHaveBeenCalledTimes(1)
+    const line = h.onLog.mock.calls[0]![0] as { level: string; message: string }
+    // 'error' is the only level the builder's known-issues pipeline reads.
+    expect(line.level).toBe('error')
+    expect(isBackendNotDeployedLog(line.message)).toBe(true)
+    expect(line.message).toContain("ctx.db.query('orders')")
+    expect(line.message).toContain('Backend tab')
+
+    // A fresh document logs again: it may be running after a failed deploy.
+    h.send({ type: 'ready' })
+    h.send({ type: 'db:query', reqId: 4, collection: 'orders' })
+    await h.reply('db:response', 4)
+    expect(h.onLog).toHaveBeenCalledTimes(2)
+  })
+
+  it('a widget with no backend at all is told so instead', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ deploymentId: null, live: false }))
+    const h = makeBridge({ app: false })
+    h.send({ type: 'db:query', reqId: 1, collection: 'orders' })
+    await h.reply('db:response', 1)
+    expect((h.onLog.mock.calls[0]![0] as { message: string }).message).toContain('no backend')
+  })
+
+  it('signed out is not "not deployed": no log, no signal', async () => {
+    authState.isAuthenticated.value = false
+    const h = makeBridge()
+    h.send({ type: 'db:query', reqId: 1, collection: 'orders' })
+    await h.reply('db:response', 1)
+    h.send({ type: 'backend:call', reqId: 2, name: 'quote' })
+    await h.reply('backend:response', 2)
+    expect(h.onLog).not.toHaveBeenCalled()
+    expect(h.onBackendMissing).not.toHaveBeenCalled()
+  })
+
+  it('a live deployment is not logged, and neither is a route refusing this viewer', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/resolve') return jsonResponse({ deploymentId: 'dep-canon', live: true })
+      return jsonResponse({ ok: true, result: null, reason: 'forbidden' })
+    })
+    const h = makeBridge()
+    h.send({ type: 'db:query', reqId: 1, collection: 'orders' })
+    await h.reply('db:response', 1)
+    h.send({ type: 'backend:call', reqId: 2, name: 'quote' })
+    await h.reply('backend:response', 2)
+    expect(h.onLog).not.toHaveBeenCalled()
+    expect(h.onBackendMissing).not.toHaveBeenCalled()
+  })
+
+  it('a paused or failed deployment answering notDeployed is logged too', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/resolve') return jsonResponse({ deploymentId: 'dep-canon', live: false })
+      return jsonResponse({ ok: true, result: null, reason: 'notDeployed' })
+    })
+    const h = makeBridge({ backend: true })
+    h.send({ type: 'backend:call', reqId: 1, name: 'quote' })
+    expect(await h.reply('backend:response', 1)).toMatchObject({ ok: true, result: null })
+    expect(h.onBackendMissing).toHaveBeenCalledTimes(1)
+    expect((h.onLog.mock.calls[0]![0] as { message: string }).message).toContain("ctx.backend.call('quote')")
   })
 
   it('a PostgREST error reaches the widget as a rejection', async () => {

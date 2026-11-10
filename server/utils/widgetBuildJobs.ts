@@ -26,6 +26,7 @@ import {
   CHAT_MAX_ROUNDS,
   CHAT_SLICE_ROUNDS,
   LoopYield,
+  appendResumeNote,
   runWidgetToolLoop,
   SUBAGENT_ROUND_BUDGET,
   WIDGET_CHAT_TOOLS,
@@ -64,7 +65,16 @@ import { loadServerDoc } from './connectionDocs'
 import { loadServerPublicApiDirectory } from './publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '../../app/codegen/publicApiSearch'
 import { openCreditGateForUser, estimateTokens, type CreditGate } from './billing/credits'
-import { WIDGET_BUILD_TIMEOUT_MS, chatInputChars, widgetBuildSliceMs, widgetBuildStallMs } from './requestGuards'
+import { WIDGET_BUILD_TIMEOUT_MS, buildEffortOverride, buildModelOverride, buildPlannerEnabled, chatInputChars, widgetBuildSliceMs, widgetBuildStallMs } from './requestGuards'
+import { preflightBackend } from './widgetApps/preflight'
+import { finishBuildOnline } from './widgetApps/finishBuild'
+import { chooseEngine } from './widgetApps/engine'
+import { BACKENDS_OFF_NOTE } from '../../app/codegen/backendPrompt'
+import { resolveCommitLineage } from '../../app/widgets/lineage'
+import { hashWidgetFiles } from '../../app/widgets/db/codeHash'
+import { TEAM_RESERVE_OUTPUT_TOKENS, isGreenfieldTree } from '../../app/codegen/turnPlanner'
+import { createTurnTimer, type TurnTimings } from '../../app/codegen/turnTimings'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
 import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
 
@@ -140,8 +150,25 @@ export interface BuildCheckpoint {
   cuts?: number
   probedUrls: string[]
   probeWarned: boolean
+  /** The API the model declared this turn (write_api_spec): saved with the turn's result. */
+  apiSpec?: WidgetApiSpec
   /** When this checkpoint was written. */
   at: number
+}
+
+/** A repaired tree is checked again, and that check may buy one more repair. Each is a few
+ *  model calls at most (MAX_REPAIR_CALLS in the loop). */
+export const BUILD_MAX_REPAIR_ROUNDS = 2
+
+/** Where a turn's time went, in the Worker's logs: the speed tests read the wire record, and
+ *  this is what shows it on real traffic. */
+/** The turn's messages, told that a backend it writes could not run on this deployment. */
+export function withBackendsOffNote<T extends ChatTurn>(messages: readonly T[]): T[] {
+  return appendResumeNote(messages as never, BACKENDS_OFF_NOTE) as never
+}
+
+export function reportTurnTimings(jobId: string | null, timings: TurnTimings): void {
+  console.info('[widget-build:timing]', JSON.stringify({ jobId, ...timings }))
 }
 
 const MAX_DOC_CHARS = 16000
@@ -670,8 +697,10 @@ export async function persistBuildResult(
     /** The turn's idempotency key. When the stored thread already contains a message
      *  stamped with it, this turn was already persisted and nothing is appended. */
     turnId?: string | null
+    /** The API the model declared this turn: stored on the head with the turn. */
+    apiSpec?: WidgetApiSpec | null
   }
-): Promise<{ versionId: string | null, needsTitle?: boolean }> {
+): Promise<{ versionId: string | null, needsTitle?: boolean, lineageId?: string | null }> {
   const existing = await readWidgetDoc(db, args.userId, args.widgetId)
   if (existing === null) throw new Error('widget was deleted')
   const record: WidgetRecord = existing
@@ -719,6 +748,12 @@ export async function persistBuildResult(
       parentId: record.activeVersionId ?? undefined,
       usage: args.usage ?? undefined
     }
+    // Stamped as a client's commit stamps them. A deploy needs the lineage, and a widget whose
+    // first version came from a background build otherwise never gets one: the Deploy button
+    // and every API publish then refuse a widget that plainly exists.
+    const fields = commitFields({ code: args.code, files: args.files ?? undefined })
+    version.provenance = { origin: 'ai', mode: 'platform', authorId: args.userId, ...(args.model ? { model: args.model } : {}), codeHash: hashWidgetFiles(versionFiles(fields)) }
+    record.lineage = resolveCommitLineage(record, version, newId)
     record.activeVersionId = version.id
     writes.push({
       collection: 'widget-version',
@@ -781,6 +816,7 @@ export async function persistBuildResult(
   // legacy inline arrays now that the content lives in child docs.
   const head: WidgetRecord = { ...record, versions: [], activeVersionId: record.activeVersionId }
   delete (head as { chat?: unknown }).chat
+  if (args.apiSpec?.controllers?.length) head.api = args.apiSpec
   writes.push({ collection: 'widget', doc_id: args.widgetId, data: head as unknown as Json })
 
   // Record the SPEND as a replicated usage event, exactly as the client path does via
@@ -825,7 +861,7 @@ export async function persistBuildResult(
   // The widget's FIRST version, on a head nobody has named: the client that would
   // have named it is gone (see widgetAutoTitle.ts), so the caller names it here.
   const needsTitle = !!version && !version.parentId && !headHasTitle(head)
-  return { versionId: version?.id ?? null, needsTitle }
+  return { versionId: version?.id ?? null, needsTitle, lineageId: head.lineage?.id ?? null }
 }
 
 /**
@@ -852,6 +888,9 @@ export async function finishGenerationResult(
     text: string
     code: string | null
     files?: WidgetFile[] | null
+    apiSpec?: WidgetApiSpec | null
+    /** The Cloudflare env bag, where the deploy finds its engine. */
+    env?: Record<string, unknown> | null
     thinking: string
     actions: WidgetChatAction[]
     events?: WidgetTurnEvent[]
@@ -878,7 +917,7 @@ export async function finishGenerationResult(
       throw new Error('the model produced no reply and no widget code')
     }
 
-    const { versionId, needsTitle } = await persistBuildResult(db, {
+    const { versionId, needsTitle, lineageId } = await persistBuildResult(db, {
       userId: job.user_id,
       widgetId: job.widget_id,
       // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
@@ -891,6 +930,7 @@ export async function finishGenerationResult(
       // The tree, not just the entry: a rescued or detached build that dropped it here
       // stored index.js alone, with its imports pointing at files that never landed.
       files: args.files?.length ? sanitizeTree(args.files) : null,
+      apiSpec: args.apiSpec,
       thinking: args.thinking,
       actions: args.actions,
       events: args.events,
@@ -906,6 +946,19 @@ export async function finishGenerationResult(
         payerId: job.payer_id,
         widgetId: job.widget_id,
         prompt: args.userText
+      })
+    }
+    // A guest's build on someone else's screen starts nothing on the owner's account.
+    if (!job.payer_id || job.payer_id === job.user_id) {
+      await finishBuildOnline({
+        supabase: db,
+        env: args.env,
+        userId: job.user_id,
+        widgetId: job.widget_id,
+        versionId,
+        files: args.files,
+        lineageId,
+        apiSpec: args.apiSpec
       })
     }
     return { versionId }
@@ -1009,7 +1062,7 @@ async function runBuildJob(
   if (!apiKey) throw new Error('Anthropic API key not configured')
 
   const { model, billingModel, speed } = turnModel(
-    payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL,
+    buildModelOverride() ?? (payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL),
     payload.speed
   )
   const inputChars = chatInputChars(messages)
@@ -1019,11 +1072,20 @@ async function runBuildJob(
   // A step cut off again and again runs with reasoning off (see ESCALATE_AFTER_IDLE_SLICES):
   // the same output budget then goes to the files, and the step is shorter.
   const escalated = Math.max(resume?.idle ?? 0, resume?.cuts ?? 0) >= ESCALATE_AFTER_IDLE_SLICES
-  const { thinking: thinkingOn, effort } = buildJobReasoning(escalated ? { ...payload, lite: true } : payload, model)
+  const { thinking: thinkingOn, effort: turnEffort } = buildJobReasoning(escalated ? { ...payload, lite: true } : payload, model)
+  // An escalated step stays light whatever the knob says: it is being rescued.
+  const effort = escalated ? turnEffort : buildEffortOverride(turnEffort)
 
   // Bill whoever paid for the live turn, not whoever owns the job row — see
   // createBuildJob's `payerId`. Each slice holds and settles its OWN spend.
+  // Seeded from the checkpoint's tree when the turn already changed files, else from the
+  // widget's CURRENT stored tree, so a rescued turn edits the same repo the client was
+  // editing rather than starting from an empty one.
+  const seedFiles = resume?.files ?? versionFiles(await activeVersionForJob(db, job))
+  const greenfield = !resume && isGreenfieldTree(seedFiles)
+  const plannerOn = !resume && !payload.plan && buildPlannerEnabled()
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
+    ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
     model: billingModel,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
@@ -1038,10 +1100,8 @@ async function runBuildJob(
   })
 
   const allowed = new Set((payload.docIndex ?? []).flatMap((d) => d.paths ?? []))
-  // Seeded from the checkpoint's tree when the turn already changed files, else from the
-  // widget's CURRENT stored tree, so a rescued turn edits the same repo the client was
-  // editing rather than starting from an empty one.
-  const seedFiles = resume?.files ?? versionFiles(await activeVersionForJob(db, job))
+  const timer = createTurnTimer()
+  const jobEnv = (globalThis as { __env__?: Record<string, unknown> }).__env__ ?? null
   let capturedFiles: WidgetFile[] | null = resume?.files ?? null
   let capturedCode: string | null = capturedFiles ? entryCode({ files: capturedFiles }) : null
   const draft = createRepoDraft(seedFiles)
@@ -1052,7 +1112,7 @@ async function runBuildJob(
   const recorder = createTurnRecorder(resume ? { seed: resume.events } : {})
   const sliceNo = (resume?.slices ?? 0) + 1
   if (resume) recorder.slice(sliceNo, resume.idle > 0 ? 'resume' : 'time')
-  const pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, job.id, p) })
+  const pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, job.id, p), timings: () => timer.snapshot() })
   const checkpoints = createCheckpointWriter(db, job.id, payload)
   const sink = opts.sink
 
@@ -1145,6 +1205,7 @@ async function runBuildJob(
   const onCallerAbort = () => ac.abort()
   opts.signal?.addEventListener('abort', onCallerAbort)
   let usage = zeroUsage()
+  let capturedApiSpec: WidgetApiSpec | null = resume?.apiSpec ?? null
   const priorUsage = resume?.usage ?? zeroUsage()
   let thinking = resume?.thinking ?? ''
   let outChars = resume?.outChars ?? 0
@@ -1179,6 +1240,7 @@ async function runBuildJob(
       idle: 0,
       probedUrls,
       probeWarned,
+      ...(capturedApiSpec ? { apiSpec: capturedApiSpec } : {}),
       ...extra
     })
 
@@ -1202,10 +1264,17 @@ async function runBuildJob(
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
       effort,
+      timer,
+      planner: plannerOn
+        ? { userText: (payload.userText ?? '').trim(), files: seedFiles, greenfield, billingModel }
+        : undefined,
+      onAck: (delta) => { alive(); recorder.ack(delta); pump.note(false); sink?.event({ t: 'ack', d: delta }) },
+      onPlan: (plan) => { alive(); recorder.plan(plan); pump.note(true); sink?.event({ t: 'plan', plan }) },
+      onApiSpec: (spec) => { capturedApiSpec = spec; sink?.event({ t: 'api-spec', spec }) },
       serverTools: payload.webSearch ? [WEB_SEARCH_TOOL] : undefined,
       system: WIDGET_CHAT_SYSTEM,
       userContent: '',
-      history: messages,
+      history: chooseEngine(jobEnv) === 'off' ? withBackendsOffNote(messages) : messages,
       tools: WIDGET_CHAT_TOOLS,
       maxRounds,
       executeTool,
@@ -1227,7 +1296,9 @@ async function runBuildJob(
       },
       verify: {
         lint: buildVerifierLint(),
-        snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
+        snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null),
+        maxRepairRounds: BUILD_MAX_REPAIR_ROUNDS,
+        preflight: (files) => preflightBackend({ files, env: jobEnv, runId: job.id })
       },
       signal: ac.signal,
       onActivity: alive,
@@ -1310,6 +1381,8 @@ async function runBuildJob(
       await gate.finish({ usage, outChars, label })
       return { status: 'stopped', reason: 'cancelled' }
     }
+    reportTurnTimings(job.id, timer.snapshot())
+    sink?.event({ t: 'timing', timings: timer.snapshot() })
     const { versionId } = await finishGenerationResult(db, gate, job, {
       label,
       userText: (payload.userText ?? '').trim(),
@@ -1318,6 +1391,8 @@ async function runBuildJob(
       text,
       code: capturedCode,
       files: capturedFiles,
+      apiSpec: capturedApiSpec,
+      env: jobEnv,
       thinking,
       actions: recorder.actions(),
       events,

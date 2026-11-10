@@ -7,7 +7,8 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { chooseEngine } from '../../../utils/widgetApps/engine'
 import {
   appTable,
   loadCanonicalDeployment,
@@ -58,6 +59,8 @@ export default defineEventHandler(async (event) => {
   type OwnView = DeploymentRow & { jobs: JobRow[]; runs: Array<RunInsert & { id?: string }>; secrets: Array<{ name: string; set: boolean }>; membersCount: number }
   const ownView: OwnView | null = own && detail ? ({ ...own, ...detail } as OwnView) : null
   return {
+    // Whether this deployment can run a backend at all, so the tab can say so before a deploy.
+    engine: chooseEngine(appCloudflareEnv(event)),
     own: ownView,
     canonical: canonical
       ? { id: canonical.id, deployerId: canonical.deployer_id, status: canonical.status, live: canonical.status === 'active' }

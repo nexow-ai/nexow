@@ -493,6 +493,17 @@ describe('lintWidgetCode', () => {
     expect(issues.some((i) => i.includes('leaflet.css'))).toBe(true)
   })
 
+  it('flags browser storage in any frontend file and points at ctx.store', () => {
+    const files = [
+      { path: 'index.js', code: "import { best } from './lib/save.js'\nexport async function render(ctx){ ctx.root.textContent = best() }" },
+      { path: 'lib/save.js', code: "export function best(){ try { return Number(localStorage.getItem('best')) } catch { return 0 } }" }
+    ]
+    const issues = lintWidgetCode(files[0]!.code, providers, files)
+    const finding = issues.find((i) => i.includes('localStorage'))
+    expect(finding).toContain('ctx.store')
+    expect(lintWidgetCode(r("await ctx.store.put('best', 3)"), providers).some((i) => i.includes('localStorage'))).toBe(false)
+  })
+
   it('flags a tile template wrapped in ctx.image() — the workaround a model invents', () => {
     const issues = lintWidgetCode(r("L.tileLayer(ctx.image('https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'))"), providers)
     expect(issues.some((i) => i.includes('percent-encodes'))).toBe(true)

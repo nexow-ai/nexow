@@ -2384,6 +2384,34 @@ export interface Database {
         }
         Relationships: []
       }
+      widget_app_tickets: {
+        Row: {
+          id: string
+          token_hash: string
+          user_id: string
+          widget_id: string
+          kind: string
+          session_id: string
+          created_at: string
+          expires_at: string
+          consumed_at: string | null
+        }
+        Insert: {
+          id?: string
+          token_hash: string
+          user_id: string
+          widget_id: string
+          kind: string
+          session_id: string
+          created_at?: string
+          expires_at: string
+          consumed_at?: string | null
+        }
+        Update: {
+          consumed_at?: string | null
+        }
+        Relationships: []
+      }
       dm_group_events: {
         Row: {
           id: string
@@ -4045,6 +4073,10 @@ export interface Database {
 
       /** Delete anonymous performance samples older than the retention (0163, service role
        *  only; 7-day floor). Returns how many rows it removed. */
+      widget_app_session_alive: {
+        Args: { p_session: string }
+        Returns: boolean
+      }
       purge_old_perf_samples: {
         Args: { p_older_than?: string; p_limit?: number }
         Returns: number

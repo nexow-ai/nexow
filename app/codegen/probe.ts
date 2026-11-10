@@ -217,7 +217,7 @@ export function buildVerifierRepairPrompt(issues: string[]): string {
     '\n\nFix ONLY these problems — edit_file for a targeted change, write_file to replace a whole module — and keep ' +
     'everything else exactly as it is. If an endpoint is dead, work down the data-source ladder (another venue, a corrected ' +
     'URL you can probe successfully, or clearly-labelled sample data) instead of shipping the broken URL. ' +
-    'Reply with at most one short sentence about what you fixed.'
+    'Your reply to the user is already on screen and stays there. At most one short sentence about the fix, for the build log.'
   )
 }
 

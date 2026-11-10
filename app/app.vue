@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isWidgetAppRoute } from '~/widgets/pwa/contract'
+import { isWidgetAppRoute } from '~/widgets/pwa/boot'
 
 // Apply the saved theme before either the workspace or public profile route paints.
 useAppearance()

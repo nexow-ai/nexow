@@ -2,6 +2,78 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.65.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.4...v0.65.1-dev.5) (2026-11-10)
+
+
+### Bug Fixes
+
+* **billing:** charge Claude Sonnet 5 at its $2 / $10 price ([d53f2c1](https://github.com/nexow-ai/nexow/commit/d53f2c10e23eb3c88d1c7dd730d94baccac209a0))
+
+## [0.65.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.3...v0.65.1-dev.4) (2026-11-10)
+
+
+### Bug Fixes
+
+* **dao:** say the DAO is unavailable instead of "Coming soon" ([6bc7820](https://github.com/nexow-ai/nexow/commit/6bc7820115c6f9a34582587239b8a1c8967f8219))
+* **dao:** stop the teaser's badges from spinning ([9391b24](https://github.com/nexow-ai/nexow/commit/9391b24af8202f6f895a0ea8582ac17defb8a728))
+* **marketplace:** stop offering to finish a payment the server refused ([129d22c](https://github.com/nexow-ai/nexow/commit/129d22c9f182b2c2860db181b931bc0f7746c983))
+* **sync:** keep one refused upload from blocking the whole queue ([84ce476](https://github.com/nexow-ai/nexow/commit/84ce4761909e3e1d875cf6c2a125cae441586faf))
+
+## [0.65.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.2...v0.65.1-dev.3) (2026-11-09)
+
+
+### Bug Fixes
+
+* **widget-apps:** keep an app's suffixed address on redeploy ([0d78440](https://github.com/nexow-ai/nexow/commit/0d784408c0de066fe83109cb2b366948fa85aed6))
+* **widget-apps:** read shorthand handlers in the backend lint ([ad507a4](https://github.com/nexow-ai/nexow/commit/ad507a467d9705d030f7db2843666a879d586ee1))
+* **widget-apps:** refuse queries the frontend would answer differently ([48c85db](https://github.com/nexow-ai/nexow/commit/48c85db1bafe33a080c1fcd6cf4bf41452c2aa20))
+* **widgets:** flag browser storage the widget sandbox does not have ([fd98ddf](https://github.com/nexow-ai/nexow/commit/fd98ddf2628378801efdd02920745afb8572696a))
+
+
+### Features
+
+* **codegen:** build widgets with Claude Sonnet 5.5 by default ([8ff6529](https://github.com/nexow-ai/nexow/commit/8ff6529a7d68637f2dbd034027092ee8803c62d9))
+* **widgets:** carry the browser's sign-in to the apps host from /widget-install ([8bcae06](https://github.com/nexow-ai/nexow/commit/8bcae0687ed07a0ab42d53414878198c4eef7967))
+
+
+### Performance Improvements
+
+* **widgets:** keep install-as-app code out of the first-visit bundle ([ca44a42](https://github.com/nexow-ai/nexow/commit/ca44a42ca8be6cfee92ba1e62b913df4bb003f14)), closes [#272](https://github.com/nexow-ai/nexow/issues/272)
+
+## [0.65.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.1...v0.65.1-dev.2) (2026-11-09)
+
+
+### Bug Fixes
+
+* **account:** sign out only this browser when switching accounts on the consent page ([3d19253](https://github.com/nexow-ai/nexow/commit/3d19253d481f29eb1e784e814a5ccef4e39e9472))
+* **security:** keep connected-app tokens out of definer RPCs and the post embed ([e9fe870](https://github.com/nexow-ai/nexow/commit/e9fe8705e6bfd7b82d412cf4b81d0ee5d58c0254))
+* **security:** mint glance feed tokens only for a live session ([d8fb17c](https://github.com/nexow-ai/nexow/commit/d8fb17c742eb638810f8a1d37456ce75c01bbeda))
+* **widget-apps:** make the backend contract match the runtime ([c6db0e1](https://github.com/nexow-ai/nexow/commit/c6db0e106ba0cedb313b457bbacde9f09ec327eb))
+* **widget-apps:** use one script namespace in every environment ([fe0ab83](https://github.com/nexow-ai/nexow/commit/fe0ab83dfb1ca75c157cc44c9bfe0d5ca6780408))
+* **widgets:** re-check stored glances before the feed serves them ([aa69126](https://github.com/nexow-ai/nexow/commit/aa691261b02eae9bd9b8043efe23a5c63588a504))
+* **widgets:** stop the module scanner reading strings as imports ([88d581b](https://github.com/nexow-ai/nexow/commit/88d581b4e0adc109f1aac88b7226f3a7e9dd9f79))
+
+
+### Features
+
+* **auth:** add one-time sign-in links for widget apps ([a78ae94](https://github.com/nexow-ai/nexow/commit/a78ae948a376c3303a4b94c8e7d734fe5c9666e9))
+* **codegen:** answer first, then build with a planned parallel team ([b01ec3f](https://github.com/nexow-ai/nexow/commit/b01ec3fb112cbb0e8aa09d6a1511d77dbbee1048))
+* **library:** keep installed apps running after their widget closes ([fc64459](https://github.com/nexow-ai/nexow/commit/fc64459d6c1e3f2a41f4d8b1c3163a9d65dc4647))
+* **mcp:** deploy the backends Claude writes and serve the glance examples ([690d61e](https://github.com/nexow-ai/nexow/commit/690d61e9314ea4206ca44ca226a04f077ccf9fd5))
+* **widget-apps:** deploy and publish builds automatically ([0908ab7](https://github.com/nexow-ai/nexow/commit/0908ab755522346a5d55925ba7e92e4a7435735d))
+* **widget-chat:** show parallel agents on a swimlane board ([7937eef](https://github.com/nexow-ai/nexow/commit/7937eef4539d11ee668e045fba8852a578a6f315))
+* **widgets:** add the install sheet, guides and QR install ([7b85b1b](https://github.com/nexow-ai/nexow/commit/7b85b1b8d1262500718a4946cbb5593c0184182d))
+* **widgets:** give installed widgets their own name, colour and icons ([b21c7bd](https://github.com/nexow-ai/nexow/commit/b21c7bd61ad117737dd6c9f940f21e1c9e9e98df))
+* **widgets:** open installed widgets instantly and offline ([a406454](https://github.com/nexow-ai/nexow/commit/a406454fef2b0ea57d59b9929f09a02f5b60d2ee))
+* **widgets:** run installed widgets on their own host ([1c0cfb1](https://github.com/nexow-ai/nexow/commit/1c0cfb1da9ba3259d011d7bbb3a9b07dd6153752))
+
+## [0.65.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.65.0...v0.65.1-dev.1) (2026-11-09)
+
+
+### Bug Fixes
+
+* **marketplace:** refuse to settle orders on devnet ([aad87db](https://github.com/nexow-ai/nexow/commit/aad87dbfd1ff93421fe1d9085330eb3f50db1a21))
+
 # [0.65.0](https://github.com/nexow-ai/nexow/compare/v0.64.0...v0.65.0) (2026-11-08)
 
 

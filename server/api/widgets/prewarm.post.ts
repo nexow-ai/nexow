@@ -14,9 +14,9 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CHAT_SYSTEM } from '../../../app/codegen/widgetPrompt'
 import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase } from '../../../app/codegen/widgetToolLoop'
-import { APP_BUILD_EFFORT, DEFAULT_CODEGEN_MODEL, isCodegenModel, turnModel } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, buildTurnEffort, isCodegenModel, turnModel } from '../../../app/codegen/config'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
-import { validateWidgetPrewarmBody } from '../../utils/requestGuards'
+import { buildEffortOverride, buildModelOverride, validateWidgetPrewarmBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { applyWidgetTurn, leadingContextBlock, type TurnCarrier } from '../../utils/turnRequest'
@@ -61,7 +61,7 @@ export default defineEventHandler(async (event) => {
   if (violation) throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
 
   const { model, billingModel, speed } = turnModel(
-    typeof body.model === 'string' && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL,
+    buildModelOverride() ?? (typeof body.model === 'string' && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL),
     body.speed
   )
   // Exactly the prefix /api/widgets/generate sends for a chat turn with these toggles —
@@ -69,10 +69,11 @@ export default defineEventHandler(async (event) => {
   const base = widgetRequestBase({
     model,
     thinking: !body.fast,
-    // Same effort generate sends for this turn (an app turn: APP_BUILD_EFFORT).
-    effort: body.deep ? 'high' : body.turn && !body.fast ? APP_BUILD_EFFORT : undefined,
+    // Same effort and tools generate sends for this turn.
+    effort: buildEffortOverride(buildTurnEffort(body)),
     system: WIDGET_CHAT_SYSTEM,
     tools: WIDGET_CHAT_TOOLS,
+    apiSpec: true,
     serverTools: body.webSearch ? [WEB_SEARCH_TOOL] : undefined,
     speed
   })

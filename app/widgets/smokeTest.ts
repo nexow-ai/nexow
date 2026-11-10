@@ -19,6 +19,7 @@
 // act on it, not a gate.
 
 import type { WidgetLogEntry } from '~/widgets/db'
+import { isBackendNotDeployedLog } from '~/widgets/apps/bridgeReplies'
 
 export type SmokeIssueCode = 'boot-error' | 'runaway-loop' | 'slow-frames' | 'blank-render' | 'runtime-error'
 
@@ -82,6 +83,8 @@ export function smokeVerdict(logs: readonly WidgetLogEntry[], captured: boolean)
       continue
     }
     if (entry?.level !== 'error') continue
+    // A stage mount never has a deployment, so this says nothing about the build.
+    if (isBackendNotDeployedLog(message)) continue
     if (BOOT_MARKERS.some((marker) => message.includes(marker))) {
       add('boot-error', trim(message))
       continue

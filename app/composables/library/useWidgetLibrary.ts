@@ -20,6 +20,7 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { readPcWidget } from '~/utils/dashboard/pcWidget'
+import { notify } from '~/utils/notify'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
@@ -37,10 +38,10 @@ let _libraryCrossTabBound = false
  *  tab: a Link belongs to the two widgets it wires, so it is managed from the widget
  *  editor's own Links tab (LinksTab.vue) — an account-wide list here could only ever
  *  show a flat roll-call of rows detached from the widgets they act on. */
-export type LibraryPanelTab = 'on-canvas' | 'library' | 'groups' | 'screens' | 'workspaces'
+export type LibraryPanelTab = 'on-canvas' | 'library' | 'apps' | 'groups' | 'screens' | 'workspaces'
 
 const LIBRARY_TABS: readonly LibraryPanelTab[] = [
-  'on-canvas', 'library', 'groups', 'screens', 'workspaces'
+  'on-canvas', 'library', 'apps', 'groups', 'screens', 'workspaces'
 ]
 
 export function isLibraryTab(value: string): value is LibraryPanelTab {
@@ -48,6 +49,14 @@ export function isLibraryTab(value: string): value is LibraryPanelTab {
 }
 
 export function useWidgetLibrary() {
+  // Taken here because archiving runs after awaits, where the Nuxt context is gone. Going
+  // through $i18n keeps this composable from needing an i18n context (see recoverOrphans).
+  const nuxtApp = tryUseNuxtApp()
+  function notifyAppKeptRunning(): void {
+    const i18n = nuxtApp?.$i18n as { t?: (key: string) => string } | undefined
+    notify({ level: 'info', title: i18n?.t?.('widget.install.keptRunning') ?? 'Removed from this screen. The installed app keeps working.' })
+  }
+
   /** Reactive mirror of the persisted widget library (loaded on demand). */
   const library = useState<LibraryEntry[]>('nexow-widget-library', () => [])
   // Whether the side panel is expanded. Shared state so the header button and
@@ -204,6 +213,12 @@ export function useWidgetLibrary() {
       )
       if (entry) await copyThumbnail(widget.id, entry.id)
     }
+    // An installed app points at this record, so closing the widget here must not break it.
+    // It's on no screen now, and the Library's Apps tab is how to find it again.
+    if (rec?.pwa) {
+      notifyAppKeptRunning()
+      return
+    }
     await deleteWidgetRecord(widget.id)
   }
 
@@ -240,6 +255,8 @@ export function useWidgetLibrary() {
       const rec = await getWidgetRecord(id)
       // Nothing worth rescuing (and nothing to lose): let the normal delete path clean it.
       if (!rec || (!rec.versions.length && !rec.chat?.length)) continue
+      // On no screen on purpose: it's an installed app, not a lost widget.
+      if (rec.pwa) continue
       // Name it from what the widget itself knows, NOT from an i18n string: this composable
       // is instantiated inside useDashboards, so taking an i18n dependency here would force
       // an i18n context on every consumer of the dashboard store. The first user message is

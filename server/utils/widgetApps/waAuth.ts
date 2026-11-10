@@ -199,6 +199,8 @@ export function checkManifestGrant(op: WaOp, manifest: AppManifest, payload: Inv
       return
     case 'realtime': {
       const channel = body.channel
+      // The stored manifest declares the host's own `_` channels; a backend may not use them.
+      if (typeof channel === 'string' && channel.startsWith('_')) throw forbidden(`channel "${channel}" is reserved`)
       const spec = typeof channel === 'string' && manifest.channels && Object.prototype.hasOwnProperty.call(manifest.channels, channel)
         ? manifest.channels[channel]
         : null

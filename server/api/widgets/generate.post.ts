@@ -33,7 +33,9 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { APP_BUILD_EFFORT, DEFAULT_CODEGEN_MODEL, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
+import { DEFAULT_CODEGEN_MODEL, buildTurnEffort, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
+import { TEAM_RESERVE_OUTPUT_TOKENS, isGreenfieldTree } from '../../../app/codegen/turnPlanner'
+import { createTurnTimer } from '../../../app/codegen/turnTimings'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { TOOL_RESULT_WIRE_CHARS, encodeActivity, toolInputLabel } from '../../../app/codegen/activity'
@@ -45,10 +47,17 @@ import {
   WIDGET_BUILD_ATTACHED_MAX_MS,
   widgetBuildStallMs,
   DETACH_MAX_REMAINING_MS,
+  buildEffortOverride,
+  buildModelOverride,
+  buildPlannerEnabled,
   chatInputChars,
   validateWidgetGenerateBody,
   validateWidgetChatBody
 } from '../../utils/requestGuards'
+import { preflightBackend } from '../../utils/widgetApps/preflight'
+import { appCloudflareEnv } from '../../utils/widgetApps/appRoutes'
+import { chooseEngine } from '../../utils/widgetApps/engine'
+import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { readEventEnv, readBoolEnvDefault } from '../../utils/runtimeEnv'
 import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, openCreditGateForUser, estimateTokens, type CreditGate } from '../../utils/billing/credits'
@@ -63,6 +72,7 @@ import type { WidgetTurnRequest } from '../../utils/widgetTurn'
 import { applyWidgetTurn } from '../../utils/turnRequest'
 import { createProgressPump } from '../../utils/widgetBuildProgress'
 import {
+  BUILD_MAX_REPAIR_ROUNDS,
   createBuildJob,
   createCheckpointWriter,
   createSliceBudget,
@@ -73,6 +83,8 @@ import {
   jobWasCancelled,
   markJobError,
   requeueContinuation,
+  reportTurnTimings,
+  withBackendsOffNote,
   requeueJob,
   resumeNoteFor,
   startLeaseHeartbeat,
@@ -155,8 +167,7 @@ export default defineEventHandler(async (event) => {
   // messages the web would — venue context included — so everything below runs the
   // ordinary chat path (utils/turnRequest.ts, shared with the pre-warm route).
   // The mobile app sends `turn` for the server to assemble; the web never does. Read
-  // before applyWidgetTurn fills `messages` in. App turns think at APP_BUILD_EFFORT and
-  // get a lighter run after a timeout; web turns are left exactly as they were.
+  // before applyWidgetTurn fills `messages` in.
   const fromApp = Boolean(body?.turn)
   if (body) await applyWidgetTurn(event, body)
   // Chat mode carries the conversation in `messages`; one-shot mode a single `prompt`.
@@ -179,7 +190,7 @@ export default defineEventHandler(async (event) => {
   //
   // Turbo overrides the pick: fast mode runs on one model, and is billed under its own id.
   const { model, billingModel, speed } = turnModel(
-    body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL,
+    buildModelOverride() ?? (body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL),
     body?.speed
   )
 
@@ -294,6 +305,7 @@ export default defineEventHandler(async (event) => {
   let capturedCode: string | null = null
   let capturedFiles: WidgetFile[] | null = null
   let capturedThinking = ''
+  let capturedApiSpec: WidgetApiSpec | null = null
   // The turn's timeline, recorded here the same way the browser records it from the
   // wire, so a detached finish persists the transcript a connected tab would have.
   const recorder = createTurnRecorder()
@@ -316,6 +328,9 @@ export default defineEventHandler(async (event) => {
   // what the model's tools see never depends on which executor runs the turn. A legacy
   // widget seeds as one index.js, so there is no second shape here either.
   const draft = createRepoDraft(versionFiles({ code: body.previousCode ?? '', files: body.previousFiles }))
+  // The front door: a sentence at once and, on a widget with no code yet, maybe a team.
+  const plannerOn = isChat && buildPlannerEnabled()
+  const greenfield = isGreenfieldTree(draft.snapshot())
   const executeTool = async (name: string, input: Record<string, unknown>, ctx?: ToolCallContext): Promise<string | ToolExecution> => {
     if (isRepoTool(name)) {
       const before = draft.revision
@@ -421,6 +436,7 @@ export default defineEventHandler(async (event) => {
       idle: 0,
       probedUrls,
       probeWarned,
+      ...(capturedApiSpec ? { apiSpec: capturedApiSpec } : {}),
       ...extra
     })
   }
@@ -462,6 +478,7 @@ export default defineEventHandler(async (event) => {
   const ac = new AbortController()
   let cancelled = false
   const requestStartedAt = Date.now()
+  const timer = createTurnTimer(requestStartedAt)
   let timedOut = false
   // An attached slice has no platform wall clock while the client is connected: a long
   // ROUND runs to its end; only a STALLED one (no stream activity for WIDGET_BUILD_STALL_MS)
@@ -501,6 +518,8 @@ export default defineEventHandler(async (event) => {
     rounds: isChat ? CHAT_SLICE_ROUNDS + 1 + SUBAGENT_ROUND_BUDGET : maxRounds + 1,
     kind: 'widget' as const,
     route: '/api/widgets/generate',
+    // A planned team spends many requests' worth of output in this one hold.
+    ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
     // A hold too small to buy both the reasoning and an answer is refused with a 402, so
     // the client shows the top-up prompt instead of a turn that thinks and goes silent.
     minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
@@ -594,7 +613,7 @@ export default defineEventHandler(async (event) => {
         if (jobDb && jobId) {
           const db = jobDb
           const id = jobId
-          pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, id, p) })
+          pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, id, p), timings: () => timer.snapshot() })
         }
 
         // Reserve credits before spending the operator's key. The tool loop can take
@@ -627,12 +646,36 @@ export default defineEventHandler(async (event) => {
           maxTokens: gate.cappedMaxTokens,
           // Fast toggle skips extended thinking; deep toggle raises output effort.
           thinking: !body.fast,
-          effort: body.deep ? 'high' : fromApp && !body.fast ? APP_BUILD_EFFORT : undefined,
+          effort: buildEffortOverride(buildTurnEffort(body)),
+          timer,
+          planner: plannerOn
+            ? { userText: typeof body.userText === 'string' ? body.userText : '', files: draft.snapshot(), greenfield, billingModel }
+            : undefined,
+          onAck: (delta) => {
+            alive()
+            recorder.ack(delta)
+            pump?.note(false)
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'ack', d: delta })))
+          },
+          onPlan: (plan) => {
+            alive()
+            recorder.plan(plan)
+            pump?.note(true)
+            if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'plan', plan })))
+          },
+          // Offered on every chat turn. Who saves the spec depends on who commits the turn:
+          // the tab, told on the wire, or a server-finished turn, which keeps it here.
+          onApiSpec: isChat
+            ? (spec) => {
+                capturedApiSpec = spec
+                if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'api-spec', spec })))
+              }
+            : undefined,
           // Web search is chat-only and gated behind the composer toggle.
           serverTools: isChat && body.webSearch ? [WEB_SEARCH_TOOL] : undefined,
           system,
           userContent,
-          history: isChat ? body.messages : undefined,
+          history: isChat ? (chooseEngine(appCloudflareEnv(event)) === 'off' ? withBackendsOffNote(body.messages ?? []) : body.messages) : undefined,
           tools: isChat ? WIDGET_CHAT_TOOLS : widgetGenerationTools(hasDocs),
           maxRounds,
           executeTool,
@@ -645,7 +688,9 @@ export default defineEventHandler(async (event) => {
           verify: isChat
             ? {
                 lint: buildVerifierLint(),
-                snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
+                snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null),
+                maxRepairRounds: BUILD_MAX_REPAIR_ROUNDS,
+                preflight: (files) => preflightBackend({ files, env: appCloudflareEnv(event), runId: jobId ?? turnId ?? requestStartedAt.toString(36) })
               }
             : undefined,
           // Plan mode: the loop refuses the write tools; the turn's prompt said what to do
@@ -800,6 +845,8 @@ export default defineEventHandler(async (event) => {
         // Settle the real usage BEFORE closing the stream so the Worker stays alive
         // through the ledger write (post-close async work can be dropped on Workers).
         await gate!.finish({ usage, outChars, label })
+        reportTurnTimings(jobId, timer.snapshot())
+        if (!cancelled) controller.enqueue(encoder.encode(encodeActivity({ t: 'timing', timings: timer.snapshot() })))
         // Attached completion. The job is deliberately NOT marked 'done' here: at this
         // moment the only copy of the result is still in the browser (the client commits
         // the version + chat turn afterwards, behind its outbox debounce). Marking 'done'
@@ -956,6 +1003,8 @@ export default defineEventHandler(async (event) => {
               text,
               code: capturedCode,
               files: capturedFiles,
+              apiSpec: capturedApiSpec,
+              env: appCloudflareEnv(event),
               thinking: capturedThinking,
               actions: recorder.actions(),
               events,

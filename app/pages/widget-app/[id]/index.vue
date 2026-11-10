@@ -1,193 +1,368 @@
 <script setup lang="ts">
-import type { WidgetEmbedPayload } from '~~/server/utils/widgetEmbed'
-import { widgetAppIconPath, widgetAppPath } from '~/widgets/pwa/contract'
+// One widget as its own app, on the apps host. In the installed window it's the widget and
+// nothing else. In a browser it's the page that offers the install, with the widget running
+// behind the card. The launch logic lives in useWidgetAppLaunch; this is the views and what the
+// OS reads from the document head.
+import { deviceKey } from '~/devices/deviceIdentity'
+import { isIos, isStandalonePwa } from '~/native/capabilities'
+import { pinBrowserThemeColor } from '~/composables/settings/useBrowserThemeColor'
+import { COOKIE_CONSENT_EVENT, hasCookieConsent } from '~/utils/cookieConsent'
+import { widgetAppIconPath } from '~/widgets/pwa/contract'
 import { registerWidgetApp } from '~/widgets/pwa/register'
+import { mainAppOrigin } from '~/widgets/pwa/origin'
+import { WIDGET_PWA_DEFAULT_ACCENT, cleanAppName, shortAppName, widgetPwaIconsStale } from '~/widgets/pwa/identity'
+import { WIDGET_ICON_GLYPH_NAMES } from '~/widgets/pwa/glyphs'
+import { defaultWidgetIconChoice, renderWidgetIcons, uploadWidgetIcons, type IconStorage, type WidgetIconChoice } from '~/widgets/pwa/iconRender'
+import { dismissWidgetAppSplash, readWidgetAppSplash } from '~/widgets/pwa/payloadCache'
+import { installStrategy, readInstallContext } from '~/widgets/pwa/strategy'
+import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 
 definePageMeta({ layout: false })
+
 const route = useRoute()
 const client = useSupabaseClient()
-const session = useSupabaseSession()
-const user = useSupabaseUser()
-const { locale } = useI18n()
-const { openAuth } = useAuthModal()
+const { t } = useI18n({ useScope: 'global' })
 const id = computed(() => String(route.params.id ?? ''))
-const path = computed(() => widgetAppPath(id.value))
-const widget = shallowRef<WidgetEmbedPayload | null>(null)
-const loading = ref(true)
-const status = ref(0)
-const online = ref(true)
-const standalone = ref(false)
-const running = ref(false)
-const ios = ref(false)
-// iOS browsers other than Safari: Chrome (CriOS), Edge (EdgiOS) and Firefox (FxiOS)
-// all add to the Home Screen since iOS 16.4, but through their own Share button.
-const iosBrowser = ref<'safari' | 'chrome' | 'other'>('safari')
-const installed = ref(false)
-const installing = ref(false)
-const installError = ref(false)
+
+const launch = useWidgetAppLaunch(id)
+const { view, widget, runKey, token, writeGate, offline, peek, confirming } = launch
+const installPrompt = useWidgetAppInstallPrompt(id)
+const { prompt, installing, installed, failed: installFailed, showMenuHint } = installPrompt
+
+/** Using the widget full size from the install page, before deciding. */
+const trying = ref(false)
 const workerReady = ref(false)
-interface InstallPrompt extends Event {
-  prompt(): Promise<void>
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
-}
-const prompt = shallowRef<InstallPrompt | null>(null)
-const token = computed(() => session.value?.access_token ?? null)
-// The chosen icon, else the widget's last still (served by icon.get.ts), so the
-// Home Screen shows what the app's grid shows instead of the Nexow logo.
-const homeIcon = computed(() => widget.value?.icon?.url ?? widgetAppIconPath(id.value))
-const t = computed(() => String(locale.value).startsWith('fr') ? {
-  add: 'Ajouter à l’écran d’accueil', by: 'Une app par Nexow',
-  detail: 'Ouvrez ce widget directement depuis votre écran d’accueil.',
-  ios: 'Dans Safari, touchez Partager, puis « Sur l’écran d’accueil ». Gardez « Ouvrir comme app web » activé si proposé, puis touchez Ajouter.',
-  iosChrome: 'Dans Chrome, touchez Partager (dans la barre d’adresse), puis « Sur l’écran d’accueil » et Ajouter. Nécessite iOS 16.4 ou plus récent.',
-  iosOther: 'Dans le menu Partager du navigateur, choisissez « Sur l’écran d’accueil ». Si l’option manque, ouvrez ce lien dans Safari ou Chrome.',
-  other: 'Dans le menu ⋮ de Chrome, choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ». Si cette option manque, ouvrez ce lien dans Chrome sur Android, ou dans Safari ou Chrome sur iPhone.',
-  login: 'Se connecter', loginDetail: 'Connectez-vous au compte qui possède ce widget. La session de l’app mobile ne se transfère pas au navigateur.',
-  unavailable: 'Widget indisponible', unavailableDetail: 'Ce widget a été supprimé, n’a pas de version exécutable ou n’est pas accessible avec ce compte.',
-  failure: 'Impossible de charger ce widget', retry: 'Réessayer',
-  offline: 'Vous êtes hors connexion', offlineDetail: 'Ce widget nécessite une connexion Internet.',
-  install: 'Installer', preview: 'Ouvrir le widget', back: 'Installation',
-  done: 'Installation demandée. Retrouvez le widget sur votre écran d’accueil.',
-  installError: 'L’installation n’a pas abouti. Réessayez ou utilisez le menu du navigateur.',
-  preparing: 'Préparation de l’installation…', change: 'Changer de compte',
-} : {
-  add: 'Add to Home Screen', by: 'An app by Nexow',
-  detail: 'Open this widget directly from your Home Screen.',
-  ios: 'In Safari, tap Share, then “Add to Home Screen”. Keep “Open as Web App” enabled if offered, then tap Add.',
-  iosChrome: 'In Chrome, tap Share (in the address bar), then “Add to Home Screen” and Add. Requires iOS 16.4 or later.',
-  iosOther: 'In your browser’s Share menu, choose “Add to Home Screen”. If it is missing, open this link in Safari or Chrome.',
-  other: 'In Chrome’s ⋮ menu, choose “Install app” or “Add to Home screen”. If unavailable, open this link in Chrome on Android, or in Safari or Chrome on iPhone.',
-  login: 'Sign in', loginDetail: 'Sign in to the account that owns this widget. Your mobile app session does not transfer to the browser.',
-  unavailable: 'Widget unavailable', unavailableDetail: 'This widget was deleted, has no runnable version, or is not accessible with this account.',
-  failure: 'Unable to load this widget', retry: 'Retry',
-  offline: 'You’re offline', offlineDetail: 'This widget needs an internet connection.',
-  install: 'Install', preview: 'Open widget', back: 'Installation',
-  done: 'Installation requested. Look for the widget on your Home Screen.',
-  installError: 'Installation did not complete. Try again or use the browser menu.',
-  preparing: 'Preparing installation…', change: 'Use another account',
+const launchTicket = ref<string | null>(null)
+
+const pwa = computed(() => widget.value?.pwa ?? null)
+// Sign-in, "removed" and the other screens with no payload still know whose app this is, from
+// what the launch splash saved. Read once: it's only ever the fallback.
+const saved = readWidgetAppSplash(id.value)
+const title = computed(() => pwa.value?.name ?? widget.value?.title ?? peek.value?.title ?? saved?.name ?? '')
+const accent = computed(() => pwa.value?.accent ?? peek.value?.accent ?? saved?.accent ?? WIDGET_PWA_DEFAULT_ACCENT)
+// The last fallback is the widget's last still (icon.get.ts), what the mobile grid shows. It needs
+// the session cookie, so only once the widget has loaded.
+const homeIcon = computed(() => widget.value ? widgetAppIconPath(widget.value.id) : null)
+const icon = computed(() => pwa.value?.icons.any512 ?? widget.value?.icon?.url ?? peek.value?.iconUrl ?? (saved?.icon || null) ?? homeIcon.value)
+
+const strategy = computed(() => installStrategy(readInstallContext(navigator.userAgent, {
+  maxTouchPoints: navigator.maxTouchPoints,
+  // The strategy is about where this page is, and it's in a real browser whenever it's offering
+  // to install. An installed Nexow can't be what's showing it.
+  standalone: false
+})))
+
+// The runtime never mounts without a token: see useWidgetAppLaunch.
+const showRuntime = computed(() => !!widget.value && !!token.value && (view.value === 'run' || view.value === 'install'))
+const showCard = computed(() => view.value !== 'run' && view.value !== 'starting' && !trying.value)
+const runtimeBehind = computed(() => view.value === 'install' && !trying.value)
+
+/** Answering the cookie question while the page is open has to reach the launch link too. */
+const consented = ref(hasCookieConsent())
+const onConsent = () => { consented.value = true }
+
+/** What a launch link carries besides the ticket, for an app that starts with empty storage. */
+const launchExtras = computed(() => {
+  const device = deviceKey()
+  return `${device ? `&d=${device}` : ''}${consented.value ? '&c=1' : ''}`
 })
 
-// No server-side payload or persistent cache contains the widget or session token.
-let request = 0
-let disposed = false
-async function load() {
-  const sequence = ++request
-  widget.value = null
-  status.value = 0
-  loading.value = true
-  try {
-    const { data } = await client.auth.getSession()
-    if (sequence !== request || disposed) return
-    if (!data.session) { status.value = 401; return }
-    const result = await $fetch<WidgetEmbedPayload>(`/api/widget-app/${encodeURIComponent(id.value)}`, { cache: 'no-store' })
-    if (sequence === request && !disposed) widget.value = result
-  } catch (error) {
-    if (sequence === request && !disposed) status.value = Number((error as { statusCode?: number }).statusCode ?? 500)
-  } finally {
-    if (sequence === request && !disposed) loading.value = false
-  }
-}
-async function install() {
-  const event = prompt.value
-  if (!event || installing.value) return
-  prompt.value = null
-  installing.value = true
-  installError.value = false
-  try {
-    await event.prompt()
-    installed.value = (await event.userChoice).outcome === 'accepted'
-  } catch { installError.value = true }
-  finally { installing.value = false }
-}
-const onPrompt = (event: Event) => { event.preventDefault(); prompt.value = event as InstallPrompt }
-const onInstalled = () => { installed.value = true; prompt.value = null }
-const onConnection = () => { online.value = navigator.onLine }
-let display: MediaQueryList | undefined
-const onDisplay = () => { standalone.value = !!display?.matches || !!(navigator as Navigator & { standalone?: boolean }).standalone }
-let stopAuth: (() => void) | undefined
-onMounted(async () => {
-  online.value = navigator.onLine
-  ios.value = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  iosBrowser.value = /CriOS\//.test(navigator.userAgent) ? 'chrome' : /FxiOS\/|EdgiOS\/|OPiOS\//.test(navigator.userAgent) ? 'other' : 'safari'
-  display = window.matchMedia('(display-mode: standalone)')
-  onDisplay()
-  display.addEventListener('change', onDisplay)
-  window.addEventListener('beforeinstallprompt', onPrompt)
-  window.addEventListener('appinstalled', onInstalled)
-  window.addEventListener('online', onConnection)
-  window.addEventListener('offline', onConnection)
-  // Auth changes invalidate the previous account's runtime immediately.
-  stopAuth = watch(token, () => { void load() })
-  void registerWidgetApp(id.value).then(() => { workerReady.value = true }).catch(() => { if (!ios.value) installError.value = true })  // iOS Home Screen apps install without it
-  await load()
+const manifestHref = computed(() => {
+  const signed = widget.value?.manifestUrl
+  if (!signed) return null
+  // A new href is what makes the browser read the manifest again, so icons drawn while the page
+  // is open reach the install prompt. The route ignores `v`.
+  const base = pwa.value ? `${signed}&v=${pwa.value.updatedAt}` : signed
+  return launchTicket.value ? `${base}&launch=${launchTicket.value}${launchExtras.value}` : base
 })
-onBeforeUnmount(() => {
-  disposed = true
-  request++
-  stopAuth?.()
-  display?.removeEventListener('change', onDisplay)
-  window.removeEventListener('beforeinstallprompt', onPrompt)
-  window.removeEventListener('appinstalled', onInstalled)
-  window.removeEventListener('online', onConnection)
-  window.removeEventListener('offline', onConnection)
-})
+
+/** iOS may read the page's own URL instead of start_url, so it has to say the same thing. */
+function writeLaunchUrl(): void {
+  if (!launchTicket.value) return
+  const url = new URL(window.location.href)
+  for (const [key, value] of new URLSearchParams(`launch=${launchTicket.value}${launchExtras.value}`)) url.searchParams.set(key, value)
+  window.history.replaceState(window.history.state, '', url.toString())
+}
+watch(consented, writeLaunchUrl)
+
+watch(accent, (next) => pinBrowserThemeColor(next), { immediate: true })
+
 useHead(() => ({
-  title: widget.value?.title ?? 'Widget · Nexow',
+  title: title.value || t('widget.install.defaultName'),
   meta: [
     { name: 'robots', content: 'noindex,nofollow' },
     { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
     { name: 'apple-mobile-web-app-capable', content: 'yes' },
-    { name: 'apple-mobile-web-app-title', content: widget.value?.title ?? 'Widget' },
+    { name: 'mobile-web-app-capable', content: 'yes' },
+    { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+    { name: 'apple-mobile-web-app-title', content: pwa.value?.shortName ?? shortAppName(cleanAppName(title.value)) ?? 'Widget' }
   ],
-  link: widget.value ? [
-    { rel: 'manifest', href: `${path.value}manifest.webmanifest`, crossorigin: 'use-credentials' as const },
-    { key: 'nexow-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: homeIcon.value },
-  ] : [],
+  link: [
+    ...(manifestHref.value ? [{ rel: 'manifest', href: manifestHref.value }] : []),
+    ...(pwa.value
+      ? [
+          { key: 'nexow-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: pwa.value.icons.apple180 },
+          { rel: 'icon', type: 'image/png', sizes: '192x192', href: pwa.value.icons.any192 }
+        ]
+      // iOS reads this at Add to Home Screen. Before icons are drawn, the phone's icon or the last
+      // still beats a screenshot of the page.
+      : homeIcon.value
+        ? [{ key: 'nexow-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: widget.value?.icon?.url ?? homeIcon.value }]
+        : [])
+  ]
 }))
+
+// The app's service worker registers as soon as a page for it exists, because that is what makes
+// the next launch instant, whether or not this one ever installs.
+onMounted(() => {
+  window.addEventListener(COOKIE_CONSENT_EVENT, onConsent)
+  void registerWidgetApp(id.value).then(() => { workerReady.value = true }).catch(() => undefined)
+})
+
+/**
+ * A widget reached without going through the sheet (the mobile app's install link, or an icon
+ * changed on the phone since) gets its icons here, before anything is offered: an install of the
+ * Nexow logo can't be taken back without uninstalling.
+ */
+let preparingFor: string | null = null
+/** While icons are drawn, the prompt waits: Chrome would otherwise offer the fallback icon. */
+const drawingIcons = ref(false)
+async function ensureIdentity(): Promise<void> {
+  const current = widget.value
+  if (!current || view.value !== 'install' || !navigator.onLine) return
+  if (!widgetPwaIconsStale(current.pwa ?? null, current.icon?.url) || preparingFor === current.id) return
+  preparingFor = current.id
+  drawingIcons.value = true
+  let still: string | null = null
+  try {
+    const { data } = await client.auth.getSession()
+    const userId = data.session?.user.id
+    if (!userId) return
+    // The phone's icon, else the last still (so the Home Screen shows what the mobile grid
+    // shows), else a symbol on a colour.
+    still = current.icon?.url ? null : await lastStillUrl(current.id)
+    const choice: WidgetIconChoice = current.icon?.url
+      ? { kind: 'image', url: current.icon.url }
+      : still
+        ? { kind: 'image', url: still }
+        : defaultWidgetIconChoice(current.id, WIDGET_ICON_GLYPH_NAMES)
+    const rendered = await renderWidgetIcons(choice)
+    const uploaded = await uploadWidgetIcons(client.storage as unknown as IconStorage, userId, current.id, rendered)
+    const now = Date.now()
+    const name = cleanAppName(current.pwa?.name ?? current.title) || 'Widget'
+    const { pwa: saved } = await $fetch<{ pwa: NonNullable<typeof current.pwa> }>(`/api/widget-app/${encodeURIComponent(current.id)}/identity`, {
+      method: 'POST',
+      body: {
+        pwa: {
+          name,
+          shortName: shortAppName(name),
+          accent: current.pwa?.accent ?? rendered.accent,
+          icons: uploaded.icons,
+          source: current.icon?.url ?? uploaded.square512,
+          installedAt: current.pwa?.installedAt || now,
+          updatedAt: now
+        }
+      }
+    })
+    if (widget.value?.id === current.id) widget.value = { ...widget.value, pwa: saved }
+  } catch {
+    // The manifest still answers with the fallback icons, so install keeps working.
+  } finally {
+    if (still) URL.revokeObjectURL(still)
+    drawingIcons.value = false
+  }
+}
+
+/** The widget's last still as a local URL, or null when it has none (icon.get.ts redirects then). */
+async function lastStillUrl(widgetId: string): Promise<string | null> {
+  try {
+    const response = await fetch(widgetAppIconPath(widgetId), { credentials: 'same-origin', cache: 'no-store' })
+    if (!response.ok || response.redirected) return null
+    const blob = await response.blob()
+    return blob.type.startsWith('image/') ? URL.createObjectURL(blob) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * An iOS Home Screen app doesn't share Safari's session, so it needs a way to sign itself in on
+ * first launch. iOS reads the manifest's start_url, or falls back to the page's own URL, at
+ * the moment of Add to Home Screen, so the ticket goes in both, and is re-minted before it dies.
+ */
+let launchRefresh: ReturnType<typeof setInterval> | undefined
+async function mintLaunchTicket(): Promise<void> {
+  try {
+    const { ticket } = await $fetch<{ ticket: string }>('/api/widget-app/tickets', {
+      method: 'POST',
+      body: { widgetId: id.value, kind: 'launch' }
+    })
+    launchTicket.value = ticket
+    writeLaunchUrl()
+  } catch {
+    // Without it the installed app opens on its sign-in screen, which still works.
+  }
+}
+
+watch([view, widget], ([nextView, nextWidget]) => {
+  if (nextView !== 'install' || !nextWidget) return
+  void ensureIdentity()
+  if (isIos() && !isStandalonePwa() && !launchRefresh) {
+    void mintLaunchTicket()
+    launchRefresh = setInterval(() => void mintLaunchTicket(), 25 * 60_000)
+  }
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  clearTimeout(splashCap)
+  clearInterval(launchRefresh)
+  window.removeEventListener(COOKIE_CONSENT_EVENT, onConsent)
+})
+
+// A launch goes from the icon on its colour straight to the widget, the way a native app does.
+// Showing the runtime's cover in between meant a white flash and a spinner on every launch. The
+// cap is so a widget that never paints still ends up on screen, with whatever error it has.
+const SPLASH_CAP_MS = 8000
+let splashCap: ReturnType<typeof setTimeout> | undefined
+watch(view, (next) => {
+  if (next === 'run') splashCap = setTimeout(dismissWidgetAppSplash, SPLASH_CAP_MS)
+})
+function onRevealed(): void {
+  clearTimeout(splashCap)
+  dismissWidgetAppSplash()
+}
+
+function onOpenSite(request: SiteOpenRequest): void {
+  try {
+    const url = new URL(request.href, window.location.href)
+    if (url.protocol === 'https:' || url.protocol === 'http:') window.open(url.href, '_blank', 'noopener')
+  } catch {
+    /* not a link */
+  }
+}
+
+function openNexow(): void {
+  window.location.href = mainAppOrigin(window.location.origin)
+}
 </script>
 
 <template>
-  <main class="widget-app bg-default text-default">
-    <div v-if="loading" role="status" class="flex min-h-dvh items-center justify-center">
-      <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" aria-label="Loading" />
+  <main class="widget-app" :style="{ '--widget-app-accent': accent }">
+    <div v-if="showRuntime && widget" class="widget-app__runtime" :class="{ 'widget-app__runtime--behind': runtimeBehind }" :inert="runtimeBehind || undefined">
+      <WidgetsRuntime
+        :key="`${widget.id}:${runKey}`"
+        :code="widget.code"
+        :files="widget.files"
+        :widget-id="widget.id"
+        :title="widget.title"
+        :lineage-id="widget.lineageId ?? null"
+        lineage-owned
+        :initial-state="widget.state"
+        :initial-store-items="widget.storeItems"
+        :mobile-auth-token="token"
+        :write-gate="writeGate"
+        :scores-game-key="widget.gameKey ?? null"
+        fill-viewport
+        stats="off"
+        @open-site="onOpenSite"
+        @revealed="onRevealed"
+      />
     </div>
-    <section v-else-if="!online || status || !widget" class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
-      <UIcon :name="!online ? 'i-lucide-wifi-off' : status === 401 ? 'i-lucide-lock-keyhole' : 'i-lucide-cloud-off'" class="size-8 text-muted" />
-      <h1 class="text-xl font-semibold">{{ !online ? t.offline : status === 401 ? t.login : [403, 404].includes(status) ? t.unavailable : t.failure }}</h1>
-      <p class="text-muted">{{ !online ? t.offlineDetail : status === 401 ? t.loginDetail : [403, 404].includes(status) ? t.unavailableDetail : t.failure }}</p>
-      <UButton v-if="status === 401" block @click="openAuth()">{{ t.login }}</UButton>
-      <UButton v-else block @click="load">{{ t.retry }}</UButton>
-      <UButton v-if="[403, 404].includes(status)" variant="ghost" @click="openAuth()">{{ t.change }}</UButton>
-    </section>
-    <template v-else-if="(standalone && route.query.install !== '1') || running">
-      <UButton v-if="!standalone" variant="ghost" class="m-2" @click="running = false">{{ t.back }}</UButton>
-      <div class="runtime" :class="{ preview: !standalone }">
-        <WidgetsRuntime :key="`${id}:${user?.sub}:${widget.versionId}`"
-          :code="widget.code" :files="widget.files" :widget-id="widget.id" :title="widget.title"
-          :initial-state="widget.state" :initial-store-items="widget.storeItems"
-          :mobile-auth-token="token" :scores-game-key="widget.gameKey ?? null" fill-viewport stats="off" />
-      </div>
-    </template>
-    <section v-else class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 p-6">
-      <img :src="homeIcon" alt="" class="size-20 rounded-2xl object-cover">
-      <div>
-        <p class="text-sm text-muted">{{ t.by }}</p>
-        <h1 class="mt-1 text-2xl font-semibold break-words">{{ widget.title }}</h1>
-      </div>
-      <h2 class="text-lg font-medium">{{ t.add }}</h2>
-      <p class="text-muted">{{ t.detail }}</p>
-      <p class="rounded-xl border border-default bg-elevated p-4 leading-relaxed">{{ !ios ? t.other : iosBrowser === 'chrome' ? t.iosChrome : iosBrowser === 'other' ? t.iosOther : t.ios }}</p>
-      <UButton v-if="prompt && workerReady" :loading="installing" block icon="i-lucide-download" @click="install">{{ t.install }}</UButton>
-      <p v-if="installed" role="status" class="text-sm text-success">{{ t.done }}</p>
-      <p v-if="installError" role="alert" class="text-sm text-error">{{ t.installError }}</p>
-      <UButton variant="soft" block @click="running = true">{{ t.preview }}</UButton>
-      <p class="text-xs text-muted">{{ t.offlineDetail }}</p>
-    </section>
+
+    <div v-if="offline && showRuntime" class="widget-app__pill" role="status">
+      <UIcon name="i-lucide-wifi-off" class="size-3.5" />
+      {{ t('widget.install.offlinePill') }}
+    </div>
+
+    <UButton
+      v-if="trying"
+      :label="t('widget.install.backToInstall')"
+      icon="i-lucide-arrow-left"
+      color="neutral"
+      variant="solid"
+      size="sm"
+      class="widget-app__back"
+      @click="trying = false"
+    />
+
+    <div v-if="showCard" class="widget-app__stage">
+      <WidgetsInstallCard
+        :view="view"
+        :title="title"
+        :icon="icon"
+        :accent="accent"
+        :strategy="strategy"
+        :peek="peek"
+        :confirming="confirming"
+        :can-prompt="!!prompt && !drawingIcons"
+        :installing="installing"
+        :installed="installed"
+        :install-failed="installFailed"
+        :show-menu-hint="showMenuHint"
+        :ready="workerReady && !!manifestHref"
+        @install="installPrompt.install()"
+        @try="trying = true"
+        @accept="launch.acceptLink()"
+        @decline="launch.declineLink()"
+        @sign-in="launch.openSignIn()"
+        @step-up="launch.openStepUp()"
+        @retry="launch.retry()"
+        @open-nexow="openNexow"
+      />
+    </div>
   </main>
 </template>
 
 <style scoped>
-.widget-app { min-height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.runtime { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-.runtime.preview { height: calc(100dvh - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.widget-app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--widget-app-accent);
+}
+.widget-app__runtime {
+  position: absolute;
+  inset: 0;
+  background: var(--ui-bg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  transition: transform .35s ease, filter .35s ease, border-radius .35s ease;
+}
+.widget-app__runtime--behind {
+  transform: scale(.94);
+  filter: saturate(.85) brightness(.75);
+  border-radius: 28px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.widget-app__stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 30%, color-mix(in oklab, var(--widget-app-accent) 45%, transparent), color-mix(in oklab, #000 45%, transparent));
+}
+.widget-app__pill {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, .72);
+}
+.widget-app__back {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: calc(env(safe-area-inset-left) + 8px);
+  z-index: 20;
+}
 </style>
