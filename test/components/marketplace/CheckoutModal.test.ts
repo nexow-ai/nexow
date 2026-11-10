@@ -377,6 +377,39 @@ describe('CheckoutModal', () => {
       expect(state.settle).toHaveBeenCalled()
     })
 
+    // A payment the server refused for good can't be finished, so the dialog must not
+    // promise that it can (2026-11: the devnet guard's refusal sat under "Your money is
+    // safe … Finish the purchase").
+    it.each(['testNetwork', 'underpaid', 'signatureUsed', 'royaltyUnpaid'])(
+      'drops the reassurance and the Finish button when the server refuses with %s',
+      async (code) => {
+        const wrapper = await mount()
+        state.signature.value = 'sig-1'
+        state.paidButUnverified.value = true
+        state.step.value = 'error'
+        state.error.value = code
+        await wrapper.vm.$nextTick()
+
+        expect(body().textContent).not.toContain('Payment sent')
+        expect(body().textContent).not.toContain('Your money is safe')
+        expect(button('Finish purchase')).toBeUndefined()
+        expect(body().textContent).not.toContain('nothing was charged')
+        expect(body().querySelector('.text-error')).toBeTruthy()
+      }
+    )
+
+    it('keeps the reassurance for a retryable confirmation error', async () => {
+      const wrapper = await mount()
+      state.signature.value = 'sig-1'
+      state.paidButUnverified.value = true
+      state.step.value = 'error'
+      state.error.value = 'verifyFailed'
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Payment sent')
+      expect(button('Finish purchase')).toBeTruthy()
+    })
+
     // An error that means "your money is fine, retry the last step" must not be
     // painted like a failed payment.
     it.each(['stillPending', 'verifyFailed', 'notFound'])('softens a %s error', async (code) => {

@@ -4,7 +4,17 @@
 // will govern and a dimmed preview of first ballots. Pure presentation
 // (CSS-only motion, same recipe as BotsWelcomeShowcase / EmptyHero, honouring
 // prefers-reduced-motion); real governance lands behind this surface later.
+//
+// It also stands in when the DAO IS configured but this deployment can't run it (the
+// server's Solana RPC refuses it, or the database lacks the DAO tables). "Coming soon"
+// would be untrue there, and it hid exactly that outage for days, so the badge says the
+// DAO is unavailable and a line says why.
+import type { DaoConfig } from '~/dao/types'
+
+const props = defineProps<{ reason?: DaoConfig['reason'] }>()
 const { t } = useI18n({ useScope: 'global' })
+
+const outage = computed(() => (props.reason === 'rpc_blocked' || props.reason === 'not_migrated' ? props.reason : null))
 
 const PILLARS = [
   { id: 'propose', icon: 'i-lucide-lightbulb', delay: '0ms' },
@@ -34,12 +44,12 @@ const MOCK_PROPOSALS = [
           <circle class="orbit orbit--slow" cx="140" cy="90" r="46" stroke="var(--ui-border)" stroke-width="1" stroke-dasharray="2 5" stroke-opacity="0.4" />
 
           <!-- Members orbiting the core (two counter-rotating rings) -->
-          <g class="ring ring--outer">
+          <g class="member-ring member-ring--outer">
             <circle cx="140" cy="18" r="4.5" class="member" style="--d: 0s" />
             <circle cx="202" cy="126" r="3.5" class="member" style="--d: 0.6s" />
             <circle cx="78" cy="126" r="4" class="member" style="--d: 1.2s" />
           </g>
-          <g class="ring ring--inner">
+          <g class="member-ring member-ring--inner">
             <circle cx="186" cy="90" r="3.2" class="member" style="--d: 0.3s" />
             <circle cx="117" cy="50" r="3.6" class="member" style="--d: 0.9s" />
             <circle cx="117" cy="130" r="3" class="member" style="--d: 1.5s" />
@@ -85,9 +95,15 @@ const MOCK_PROPOSALS = [
         <p class="max-w-xs text-[13px] leading-snug text-muted">
           {{ t('community.dao.body') }}
         </p>
-        <UBadge color="primary" variant="subtle" size="sm" class="mt-1">
+        <UBadge v-if="outage" color="warning" variant="subtle" size="sm" class="mt-1">
+          {{ t('community.dao.unavailable.badge') }}
+        </UBadge>
+        <UBadge v-else color="primary" variant="subtle" size="sm" class="mt-1">
           {{ t('community.dao.comingSoon') }}
         </UBadge>
+        <p v-if="outage" class="dao-outage max-w-xs text-[12px] leading-snug text-warning">
+          {{ t(`community.dao.unavailable.${outage}`) }}
+        </p>
       </div>
 
       <!-- The four pillars -->
@@ -190,13 +206,15 @@ const MOCK_PROPOSALS = [
   }
 }
 
-/* Counter-rotating member rings around the core. */
-.ring {
+/* Counter-rotating member rings around the core. Not `.ring`: that is also Tailwind's ring
+   utility, which Nuxt UI's subtle UBadge carries, and the badge is a child component's root,
+   so this scoped rule matched it and spun the badge (a full turn every 26s) since launch. */
+.member-ring {
   transform-origin: 140px 90px;
   animation: dao-ring-spin 26s linear infinite;
 }
 
-.ring--inner {
+.member-ring--inner {
   animation-duration: 18s;
   animation-direction: reverse;
 }
@@ -338,7 +356,7 @@ const MOCK_PROPOSALS = [
 @media (prefers-reduced-motion: reduce) {
   .dao > div,
   .orbit,
-  .ring,
+  .member-ring,
   .member,
   .vote-pulse,
   .core-halo,
