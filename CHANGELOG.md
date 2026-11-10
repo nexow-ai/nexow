@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.65.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.3...v0.65.1-dev.4) (2026-11-10)
+
+
+### Bug Fixes
+
+* **dao:** say the DAO is unavailable instead of "Coming soon" ([6bc7820](https://github.com/nexow-ai/nexow/commit/6bc7820115c6f9a34582587239b8a1c8967f8219))
+* **dao:** stop the teaser's badges from spinning ([9391b24](https://github.com/nexow-ai/nexow/commit/9391b24af8202f6f895a0ea8582ac17defb8a728))
+* **marketplace:** stop offering to finish a payment the server refused ([129d22c](https://github.com/nexow-ai/nexow/commit/129d22c9f182b2c2860db181b931bc0f7746c983))
+* **sync:** keep one refused upload from blocking the whole queue ([84ce476](https://github.com/nexow-ai/nexow/commit/84ce4761909e3e1d875cf6c2a125cae441586faf))
+
 ## [0.65.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.2...v0.65.1-dev.3) (2026-11-09)
 
 
