@@ -79,7 +79,7 @@
     "actions": {
       "none": "Nothing",
       "pulse": "Pulse",
-      "toggleListening": "Listen to my voice",
+      "toggleListening": "Talk to Kwami",
       "think": "Think",
       "randomize": "Randomize"
     },

@@ -79,7 +79,7 @@
     "actions": {
       "none": "Nada",
       "pulse": "Pulso",
-      "toggleListening": "Escuchar mi voz",
+      "toggleListening": "Hablar con Kwami",
       "think": "Pensar",
       "randomize": "Aleatorio"
     },
