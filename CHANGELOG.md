@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.65.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.4...v0.65.1-dev.5) (2026-11-10)
+
+
+### Bug Fixes
+
+* **billing:** charge Claude Sonnet 5 at its $2 / $10 price ([d53f2c1](https://github.com/nexow-ai/nexow/commit/d53f2c10e23eb3c88d1c7dd730d94baccac209a0))
+
 ## [0.65.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.65.1-dev.3...v0.65.1-dev.4) (2026-11-10)
 
 
