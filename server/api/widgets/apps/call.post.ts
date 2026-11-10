@@ -53,6 +53,9 @@ export default defineEventHandler(async (event) => {
 
   const username = await appUsernameOf(supabase, userId)
   const caller = { id: userId, username, role }
+  // A public GET reads `req.query`, so the same handler answers both this call and a
+  // plain HTTP request. `body` stays for handlers already reading the input there.
+  const query = route.method === 'GET' && input && typeof input === 'object' && !Array.isArray(input) ? input : {}
   const startedAt = new Date().toISOString()
   const { envelope, durationMs } = await invokeDeployment({
     supabase,
@@ -62,7 +65,7 @@ export default defineEventHandler(async (event) => {
     name,
     trigger: 'api',
     caller,
-    call: { method: route.method, route: name, query: {}, body: input, caller },
+    call: { method: route.method, route: name, query, body: input, caller },
     input
   })
   void bumpAppUsage(supabase, deployment.id, 'api', envelope)

@@ -9,7 +9,8 @@ vi.mock('~~/server/utils/widgetApps/connectionSink', () => ({
   writeSinkRows: sink.writeSinkRows
 }))
 
-import { callDeployerConnection, isKeylessConnectionId, openDeployerConnection } from '~~/server/utils/widgetApps/connectionCall'
+import { callDeployerConnection, openDeployerConnection } from '~~/server/utils/widgetApps/connectionCall'
+import { isKeylessConnectionId } from '~~/server/utils/widgetApps/holds'
 
 describe('keyless connection ids', () => {
   it('a public venue or wallet chain opens with no store lookup', async () => {
@@ -24,6 +25,11 @@ describe('keyless connection ids', () => {
 })
 
 describe('sinkInsert rows', () => {
+  it('refuses a call with no rows array instead of inserting nothing', async () => {
+    const conn = { source: 'cloud' as const, providerId: 'postgres', environment: null, accountId: null, credentials: { host: 'h' } }
+    await expect(callDeployerConnection({ conn, method: 'sinkInsert', deploymentId: 'dep-1', params: { table: 'alerts' } })).rejects.toThrow('params.rows')
+  })
+
   it('keeps a converted bot\'s bot_id, fired_at and payload text, and shapes bare signals', async () => {
     const conn = { source: 'cloud' as const, providerId: 'postgres', environment: null, accountId: null, credentials: { host: 'h' } }
     await callDeployerConnection({

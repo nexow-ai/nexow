@@ -8,12 +8,15 @@
 // hand in the recorder's array and a writer; nothing here touches the database.
 
 import { capTurnEvents, type WidgetTurnEvent } from '../../app/codegen/turnEvents'
+import type { TurnTimings } from '../../app/codegen/turnTimings'
 
 /** The checkpoint's shape — exactly what the client reads off the active-job refetch. */
 export interface WidgetBuildProgress {
   events: WidgetTurnEvent[]
   /** When this checkpoint was taken (epoch ms). */
   at: number
+  /** Where the turn's time has gone so far. */
+  timings?: TurnTimings
 }
 
 /** How often a text/thinking delta may trigger a checkpoint write. */
@@ -38,6 +41,7 @@ export interface ProgressPump {
 export function createProgressPump(opts: {
   events: () => WidgetTurnEvent[]
   push: (progress: WidgetBuildProgress) => Promise<void>
+  timings?: () => TurnTimings
   throttleMs?: number
   now?: () => number
 }): ProgressPump {
@@ -57,7 +61,7 @@ export function createProgressPump(opts: {
     }
     dirty = false
     lastWrite = now()
-    const snapshot: WidgetBuildProgress = { events: capTurnEvents(opts.events()), at: lastWrite }
+    const snapshot: WidgetBuildProgress = { events: capTurnEvents(opts.events()), at: lastWrite, ...(opts.timings ? { timings: opts.timings() } : {}) }
     inflight = opts.push(snapshot)
       .catch(() => {})
       .then(() => {

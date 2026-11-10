@@ -9,6 +9,7 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appTable, forgetDeployment, type DeploymentRow, type JobRow } from '../../../utils/widgetApps/deployments'
+import { JOB_APPROVAL_PAUSE } from '../../../utils/widgetApps/holds'
 
 export default defineEventHandler(async (event) => {
   const userId = await requireAppUser(event, 'pause an app')
@@ -33,10 +34,18 @@ export default defineEventHandler(async (event) => {
     .eq('id', deployment.id)
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not update the app' })
   if (!paused) {
-    await appTable<JobRow>(supabase, 'widget_app_jobs')
-      .update({ enabled: true, pause_reason: null, consecutive_failures: 0, next_run_at: nowIso })
+    // Not what is waiting for the owner's approval: resuming an app is not saying yes to that.
+    const { data: paused_ } = await appTable<JobRow>(supabase, 'widget_app_jobs')
+      .select('name, pause_reason')
       .eq('deployment_id', deployment.id)
       .eq('enabled', false)
+    const resumable = ((paused_ ?? []) as Pick<JobRow, 'name' | 'pause_reason'>[]).filter((j) => j.pause_reason !== JOB_APPROVAL_PAUSE).map((j) => j.name)
+    if (resumable.length) {
+      await appTable<JobRow>(supabase, 'widget_app_jobs')
+        .update({ enabled: true, pause_reason: null, consecutive_failures: 0, next_run_at: nowIso })
+        .eq('deployment_id', deployment.id)
+        .in('name', resumable)
+    }
   }
   forgetDeployment(deployment.id)
   return { ok: true, status: paused ? 'paused' : 'active' }

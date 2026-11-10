@@ -5,12 +5,15 @@
 // Reads are plain selects with server paging, one equality filter (`data @> {k: v}`) and
 // one sort; writes go through POST /api/widgets/apps/data, the thin wrapper over the
 // backend's own `_wa` row ops, so the Data tab can never write a row the backend could
-// not have. Live: one postgres_changes channel on the deployment's rows, notify-then-
-// refetch with 200 ms coalescing — the event payload is advisory, the select is the truth.
+// not have. Live: widget_app_rows is deliberately not in the realtime publication, so the
+// host pings a reserved private channel after every backend write (pingRowsChanged) and
+// this refetches, with 200 ms coalescing. The ping carries nothing; the select is the
+// truth. RLS decides who may join, and `live` says only what the socket really managed.
 
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCurrentInstance, onBeforeUnmount, onMounted } from 'vue'
-import type { AppManifest, FieldType } from '~/widgets/apps/manifest'
+import { useWidgetAppChannels, type WidgetAppChannelHandle } from '~/composables/widgets/useWidgetAppChannels'
+import { ROWS_PING_CHANNEL, type AppManifest, type FieldType } from '~/widgets/apps/manifest'
 import { rowsToCsv } from '~/widgets/apps/csv'
 
 // widget_app_* tables are not in the generated Database types yet (0166 lands with the
@@ -19,6 +22,9 @@ import { rowsToCsv } from '~/widgets/apps/csv'
 type LooseClient = SupabaseClient<any, 'public', any>
 
 export const DATA_PAGE_SIZE = 50
+/** Past the server's one-ping-per-second throttle (ROWS_PING_WINDOW_MS), so the writes
+ *  that landed after the last ping of a burst are still read. */
+const LIVE_TAIL_REFETCH_MS = 1200
 /** Export reads in pages of this; the hard cap keeps a runaway collection from
  *  freezing the tab (and matches the server RPC's own limit order of magnitude). */
 const EXPORT_PAGE = 1000
@@ -99,6 +105,7 @@ export function useWidgetAppData(
   lineageId: () => string | undefined
 ) {
   const supabase = useSupabaseClient() as unknown as LooseClient
+  const channels = useWidgetAppChannels()
 
   const collections = computed(() => visibleCollections(manifest()))
   const counts = ref<Record<string, number>>({})
@@ -253,37 +260,40 @@ export function useWidgetAppData(
   }
 
   // ---- live invalidation -----------------------------------------------------
-  let channel: RealtimeChannel | null = null
+  let handle: WidgetAppChannelHandle | null = null
   let channelId: string | null = null
-  let channelSeq = 0
   let timer: ReturnType<typeof setTimeout> | null = null
+  let tailTimer: ReturnType<typeof setTimeout> | null = null
+
+  function reread(): void {
+    liveRev.value++
+    void refetch()
+  }
 
   function invalidate(): void {
+    if (tailTimer) clearTimeout(tailTimer)
+    tailTimer = setTimeout(() => {
+      tailTimer = null
+      reread()
+    }, LIVE_TAIL_REFETCH_MS)
     if (timer) return
     timer = setTimeout(() => {
       timer = null
-      liveRev.value++
-      void refetch()
+      reread()
     }, 200)
   }
 
   function start(): void {
     const id = deploymentId()
     if (!id) return
-    if (channel && channelId === id) return
+    if (handle && channelId === id) return
     stop()
     channelId = id
-    const ch = supabase
-      .channel(`widget-app-rows:${id}:${++channelSeq}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'widget_app_rows', filter: `deployment_id=eq.${id}` },
-        invalidate
-      )
-    channel = ch
-    ch.subscribe((state) => {
-      if (channel !== ch) return
-      live.value = state === 'SUBSCRIBED'
+    handle = channels.acquire(id, ROWS_PING_CHANNEL, {
+      onEvent: invalidate,
+      onJoined: (joined) => {
+        if (channelId === id) live.value = joined
+      }
     })
   }
 
@@ -292,10 +302,12 @@ export function useWidgetAppData(
       clearTimeout(timer)
       timer = null
     }
-    if (channel) {
-      void supabase.removeChannel(channel)
-      channel = null
+    if (tailTimer) {
+      clearTimeout(tailTimer)
+      tailTimer = null
     }
+    handle?.release()
+    handle = null
     channelId = null
     live.value = false
   }

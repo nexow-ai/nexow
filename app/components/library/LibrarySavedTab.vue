@@ -25,6 +25,7 @@ import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
+const widgetInstall = useWidgetInstall()
 const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
 const { pictureFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
@@ -552,6 +553,17 @@ function createWidget() {
                   class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                   :aria-label="$t('library.deleteSavedWidget')"
                   @click.stop="pendingDelete = entry"
+                />
+                <UButton
+                  v-if="!isDraft(entry)"
+                  icon="i-lucide-monitor-smartphone"
+                  color="neutral"
+                  variant="ghost"
+                  size="3xs"
+                  square
+                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                  :aria-label="t('widget.install.menu')"
+                  @click.stop="widgetInstall.start({ entry, title: entry.title })"
                 />
                 <UTooltip v-if="!isDraft(entry)" :text="t('library.publish')">
                   <UButton

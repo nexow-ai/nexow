@@ -139,6 +139,39 @@ async function call(e: FakeEvent): Promise<{ status: number; body?: unknown; mes
   }
 }
 
+describe('ctx.auth.username', () => {
+  const profileReads = () => db.calls.filter((c) => c.table === 'profiles')
+  const sentCaller = async () => (await engine.requests[0]!.json()).call.caller
+
+  it('is looked up for a signed-in cookie caller', async () => {
+    state.user = { sub: 'bob-id' }
+    rowsIn(db, 'profiles').push({ id: 'bob-id', username: 'bob_u' })
+    const out = await call(ev({ params: { username: 'alice', slug: 'quotes', path: 'mine' }, headers: { cookie: 'sb=1' } }))
+    expect(out.status).toBe(200)
+    expect(await sentCaller()).toEqual({ id: 'bob-id', username: 'bob_u', role: 'user' })
+  })
+
+  it('costs an anonymous caller no database read', async () => {
+    const out = await call(ev({ params: { username: 'alice', slug: 'quotes', path: 'live' } }))
+    expect(out.status).toBe(200)
+    expect(await sentCaller()).toBeNull()
+    expect(profileReads()).toHaveLength(0)
+  })
+
+  it('a refused caller costs no read either, and a token already carries the name', async () => {
+    state.user = { sub: 'bob-id' }
+    expect((await call(ev({ method: 'POST', body: '{}', params: { username: 'alice', slug: 'quotes', path: 'admin' }, headers: { cookie: 'sb=1' } }))).status).toBe(404)
+    expect(profileReads()).toHaveLength(0)
+
+    state.user = null
+    state.token = { ownerId: 'carol-id', username: 'carol_u' }
+    const out = await call(ev({ params: { username: 'alice', slug: 'quotes', path: 'live' }, headers: { authorization: 'Bearer nxw_' + 'a'.repeat(43) } }))
+    expect(out.status).toBe(200)
+    expect(await sentCaller()).toMatchObject({ id: 'carol-id', username: 'carol_u' })
+    expect(profileReads()).toHaveLength(0)
+  })
+})
+
 describe('refusals are indistinguishable', () => {
   it.each([
     ['reserved username', { params: { username: 'api', slug: 'quotes', path: 'latest' } }],

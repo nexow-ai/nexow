@@ -9,9 +9,13 @@
 // `update` is get + shallow merge + put rather than a SQL-side merge so the row cap
 // and the document bound are enforced on the merged result the same way they are
 // on an insert — one write path, one set of limits.
+//
+// A successful write pings the Data tab (see pingRowsChanged): widget_app_rows is not in
+// the realtime publication, on purpose.
 
 import { defineEventHandler } from 'h3'
 import { deploymentLimits } from '../../utils/widgetApps/deployments'
+import { pingRowsChanged } from '../../utils/widgetApps/realtimePublish'
 import {
   countAppRows,
   deleteAppRow,
@@ -25,7 +29,7 @@ import {
 } from '../../utils/widgetApps/rows'
 import { WaRefusal, defineWaRoute } from '../../utils/widgetApps/waAuth'
 
-export default defineEventHandler(defineWaRoute('db', async ({ body, deployment, payload, supabase }) => {
+export default defineEventHandler(defineWaRoute('db', async ({ body, deployment, payload, supabase }, event) => {
   const collection = String(body.collection)
   const rowCap = deploymentLimits(deployment).rows
   const base = { deploymentId: deployment.id, collection }
@@ -36,7 +40,9 @@ export default defineEventHandler(defineWaRoute('db', async ({ body, deployment,
       // A caller-supplied id makes an insert an upsert by that key (idempotent
       // writes from a job that re-runs); otherwise the platform mints one.
       const id = typeof data.id === 'string' && data.id ? requireRowId(data.id) : crypto.randomUUID()
-      return putAppRow(supabase, { ...base, id, data, createdBy: payload.c, rowCap })
+      const row = await putAppRow(supabase, { ...base, id, data, createdBy: payload.c, rowCap })
+      pingRowsChanged(deployment.id, event)
+      return row
     }
     case 'get':
       return getAppRow(supabase, deployment.id, collection, requireRowId(body.id))
@@ -48,10 +54,15 @@ export default defineEventHandler(defineWaRoute('db', async ({ body, deployment,
       const current = await getAppRow(supabase, deployment.id, collection, id)
       if (!current) throw new WaRefusal(200, `no row "${id}" in "${collection}"`, 'notFound')
       const merged = requireRowDoc({ ...current, ...patch, id })
-      return putAppRow(supabase, { ...base, id, data: merged, createdBy: payload.c, rowCap })
+      const row = await putAppRow(supabase, { ...base, id, data: merged, createdBy: payload.c, rowCap })
+      pingRowsChanged(deployment.id, event)
+      return row
     }
-    case 'delete':
-      return { deleted: await deleteAppRow(supabase, deployment.id, collection, requireRowId(body.id)) }
+    case 'delete': {
+      const deleted = await deleteAppRow(supabase, deployment.id, collection, requireRowId(body.id))
+      if (deleted) pingRowsChanged(deployment.id, event)
+      return { deleted }
+    }
     case 'count':
       return countAppRows(supabase, deployment.id, collection, parseAppRowWhere(body.where))
     default:

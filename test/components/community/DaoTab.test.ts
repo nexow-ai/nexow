@@ -12,10 +12,11 @@ enableAutoUnmount(afterEach)
 afterEach(() => __resetDaoForTests())
 
 let configEnabled = false
+let configReason: 'not_configured' | 'not_migrated' | 'rpc_blocked' = 'not_configured'
 
 registerEndpoint('/api/dao/config', () => ({
   enabled: configEnabled,
-  reason: configEnabled ? undefined : 'not_configured',
+  reason: configEnabled ? undefined : configReason,
   cluster: 'devnet',
   programId: 'GovER5Lthms3bLBqWub97yVrMmEogzX7xNjdXpPPCVZw',
   realm: '', communityMint: '', councilMint: '', usdcMint: '', treasuryGovernance: '', bountyGovernance: '',
@@ -51,6 +52,23 @@ describe('CommunityDaoTab', () => {
       expect(text).toContain(pillar)
     }
     expect(wrapper.findAll('.proposal-bar')).toHaveLength(3)
+  })
+
+  // 2026-11: every deployment's RPC refused the DAO for days and the tab kept saying
+  // "Coming soon", so nobody could tell the shipped DAO from an unshipped one.
+  it.each([
+    ['rpc_blocked', "can't reach the Solana network"],
+    ['not_migrated', "database isn't ready"]
+  ] as const)('says the DAO is unavailable, not coming soon, when the reason is %s', async (reason, why) => {
+    configEnabled = false
+    configReason = reason
+    const wrapper = await mountSuspended(DaoTab)
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('Temporarily unavailable')
+    expect(text).toContain(why)
+    expect(text).not.toContain('Coming soon')
+    configReason = 'not_configured'
   })
 
   it('switches to live governance once configured', async () => {

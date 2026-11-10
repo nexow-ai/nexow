@@ -148,6 +148,7 @@ describe('removeWidget({ archive: false })', () => {
     removeWidget(d.id, id, { archive: false })
     expect(d.widgets.some((x) => x.id === id)).toBe(false)
     expect(dashboardIdOf(id)).toBeNull()
-    expect(deleteWidgetRecord).toHaveBeenCalledWith(id)
+    // Asynchronous: it first checks whether an installed app still points at this record.
+    await vi.waitFor(() => expect(deleteWidgetRecord).toHaveBeenCalledWith(id))
   })
 })

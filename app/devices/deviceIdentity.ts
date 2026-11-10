@@ -17,7 +17,7 @@
 // right trade — a real fingerprint would track people across accounts, which is
 // exactly the thing this feature exists to let them audit.
 
-import { clampLabel, DEVICE_FIELD_CAPS, type DeviceHints } from './deviceContract'
+import { clampLabel, DEVICE_FIELD_CAPS, isDeviceKey, type DeviceHints } from './deviceContract'
 import { parseUserAgent } from './userAgent'
 
 /** Same key the sync outbox uses — see the module header. Exported so the places
@@ -49,6 +49,26 @@ export function deviceKey(): string | null {
     return minted
   } catch {
     return null
+  }
+}
+
+/**
+ * Take on the key this same browser already has on the deployment's other host.
+ *
+ * Storage is per origin, so an installed widget on the apps host would otherwise mint a key
+ * of its own, and the account would be warned about a "new device" that is the one they are
+ * holding, on every install. A key already stored here wins: replacing it would orphan this
+ * host's row. Not a credential, for the reasons in the module header: any signed-in client
+ * can claim any key, and the worst it can do is label its own row.
+ */
+export function adoptDeviceKey(key: unknown): void {
+  if (!import.meta.client || !isDeviceKey(key)) return
+  try {
+    if (localStorage.getItem(DEVICE_KEY_STORAGE)) return
+    localStorage.setItem(DEVICE_KEY_STORAGE, key)
+    _cached = key
+  } catch {
+    /* no storage: the heartbeat doesn't run anyway */
   }
 }
 

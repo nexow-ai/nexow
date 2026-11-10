@@ -21,6 +21,7 @@ const {
   toggleWidgetHidden,
   moveWidgetToScreen
 } = useDashboards()
+const widgetInstall = useWidgetInstall()
 const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
 const { pictureFor, isFresh } = useWidgetThumbnails()
 // A widget showing a host-level embed has a BLANK sandbox — the site is painted
@@ -286,6 +287,17 @@ function headerDropClass(key: string): string {
                 <LibrarySitePreview :url="embedUrlFor(w.widgetId)!" :title="w.title" />
               </template>
               <template #actions>
+                <UButton
+                  v-if="widgetInstall.isOffered(w.widgetId)"
+                  icon="i-lucide-monitor-smartphone"
+                  color="neutral"
+                  variant="ghost"
+                  size="3xs"
+                  square
+                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                  :aria-label="$t('widget.install.menu')"
+                  @click="widgetInstall.start({ widgetId: w.widgetId, title: w.title })"
+                />
                 <UButton
                   icon="i-lucide-crosshair"
                   color="neutral"

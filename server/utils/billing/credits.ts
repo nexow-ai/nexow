@@ -65,6 +65,10 @@ export interface CreditGateOptions {
    * instead of a garbage turn billed against their last credits.
    */
   minOutputTokens?: number
+  /** Output set aside on top of `maxTokens`, which stays the cap of any one request: a turn
+   *  that may run a team of agents spends many requests' worth of output in one hold. Handed
+   *  back at settlement, like everything else a hold does not spend. */
+  extraOutputTokens?: number
 }
 
 export interface CreditGate {
@@ -134,7 +138,7 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
   const rounds = opts.rounds ?? 1
   const strict =
     opts.strict ?? ['1', 'true', 'yes'].includes((process.env.NEXOW_STRICT_RESERVE || '').trim().toLowerCase())
-  const reserve = reserveBreakdown({ model: opts.model, maxTokens: opts.maxTokens, inputCap: opts.inputCap, rounds, strict })
+  const reserve = reserveBreakdown({ model: opts.model, maxTokens: opts.maxTokens + (opts.extraOutputTokens ?? 0), inputCap: opts.inputCap, rounds, strict })
   const estimate = reserve.total
   const min = minReserve(opts.model, opts.inputCap)
 

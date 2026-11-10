@@ -17,6 +17,8 @@ import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { markWidgetTurnSettled, useWidgetBuildJobs, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useConnections } from '~/composables/connections/useConnections'
+import { useWidgetApi } from '~/composables/widgets/useWidgetApi'
+import { useWidgetApiPublishAttempts, type WidgetApiPublishAttempt } from '~/composables/widgets/useWidgetDeployAttempts'
 import {
   attachmentBlocks,
   toChatAttachment,
@@ -200,7 +202,18 @@ export function useWidgetChat(widgetId: () => string) {
   const versions = useWidgetVersions(widgetId)
   const { prefs } = useWidgetChatPrefs(widgetId)
   const builds = useWidgetBuildState()
-  const { providerInfo, connectedVenueDocs, venueBriefs, venueDocs } = useConnections()
+  const { providerInfo, connectedVenueDocs, venueBriefs, venueDocs, connections: allConnections, defaultConnectionForVenue } = useConnections()
+  // Only a turn that declared an API needs a publisher, and this composable is also created
+  // away from a component (see View.vue), so it is built then, in the context captured now.
+  const nuxtApp = tryUseNuxtApp()
+  const apiAttempts = useWidgetApiPublishAttempts()
+  /** The owner's connections, as the publish planner reads them (see ApiTab). */
+  const publishConnections = () => Object.values(allConnections.value).map((c) => ({
+    id: c.id,
+    venueId: c.venueId,
+    label: c.label,
+    isDefault: defaultConnectionForVenue(c.venueId)?.id === c.id
+  }))
   // The codegen model + transport mode this widget's turns run on. useWidgetAI reads
   // the same source internally; the context budget and the summariser need it here.
   const { model: aiModel, mode: aiMode } = useApiKey()
@@ -762,6 +775,29 @@ export function useWidgetChat(widgetId: () => string) {
     }
   }
 
+  /**
+   * Put the API this turn declared online. Never for a guest on someone else's screen or a
+   * local-only widget, and it never fails the turn: what it could not do is on the result card,
+   * with the reason and a button.
+   */
+  async function publishBuiltApi(saved: Promise<void>): Promise<void> {
+    const id = widgetId()
+    if (!isCloudMode() || widgetCollabId(id)) return
+    const set = (attempt: WidgetApiPublishAttempt) => { apiAttempts.value = { ...apiAttempts.value, [id]: attempt } }
+    set({ state: 'publishing' })
+    try {
+      await saved
+      await flushOutbox().catch(() => false)
+      const widgetApi = await (nuxtApp ? nuxtApp.runWithContext(() => useWidgetApi(widgetId)) : useWidgetApi(widgetId))
+      await widgetApi.load()
+      const out = await widgetApi.publish(publishConnections(), { hold: true })
+      if (out.ok) set({ state: 'published', held: out.held })
+      else set({ state: 'refused', issues: out.issues.map((i) => (i.at ? `${i.at}: ${i.message}` : i.message)) })
+    } catch (err) {
+      set({ state: 'refused', issues: [err instanceof Error ? err.message : String(err)] })
+    }
+  }
+
   /** Run one turn. One at a time per widget, across every instance of this composable;
    *  a prompt queued behind it goes out once it has fully settled. */
   async function send(
@@ -1038,6 +1074,7 @@ export function useWidgetChat(widgetId: () => string) {
       }
 
       started = true
+      let specSaved: Promise<void> | null = null
       // Turbo is read once per turn: the request and the usage record must agree on it.
       const turbo = prefs.value.turbo
       const { billingModel } = turnModel(aiModel.value, turbo ? 'fast' : undefined)
@@ -1065,10 +1102,9 @@ export function useWidgetChat(widgetId: () => string) {
         // the live timeline (useWidgetGeneration.events); replacing the whole messages
         // array per token was the costliest thing on the page during a build.
         onText: (full) => { partialText = full },
-        // The model declared the widget's HTTP API. Saved as a DRAFT — declaring
-        // an API never publishes it; the author does that from the API tab,
-        // where the consequences of spending their own credentials are stated.
-        onApiSpec: (spec) => { void setWidgetApiSpec(widgetId(), spec) }
+        // The model declared the widget's HTTP API: saved, and published once the turn has
+        // committed (publishBuiltApi), holding what reads through the owner's connections.
+        onApiSpec: (spec) => { specSaved = setWidgetApiSpec(widgetId(), spec) }
       })
       // NOTHING came back — no prose, no code. That is not an answer, it is a turn that
       // never happened, and settling it as a normal one is what made the builder "just
@@ -1120,7 +1156,7 @@ export function useWidgetChat(widgetId: () => string) {
         const issues = lintWidgetCode(clean, providersWithBriefs, tree ?? [{ path: ENTRY_PATH, code: clean }])
         // `auto` rides into the version mark so a version built by an auto-repair
         // turn can never trigger another one (autoRepair.ts refuses the chain).
-        await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, auto: opts?.auto, model: billingModel })
+        await versions.commitGeneratedCode({ prompt: t, code: clean, files: tree, usage, deployBackend: true, auto: opts?.auto, model: billingModel })
         // The just-committed version is now active — link the message to it (short id
         // + timestamp + click-to-render) and stamp the build time onto the message so
         // it survives even if that version is later pruned from history.
@@ -1144,12 +1180,14 @@ export function useWidgetChat(widgetId: () => string) {
         // for the same reason: "committed here" has to mean the cloud has it, not that
         // it is sitting in a debounce window this tab might not outlive.
         void ackTurn(turnId, built?.id)
+        if (specSaved) void publishBuiltApi(specSaved)
         return { builtVersion: true }
       }
       persist()
       // An ASK turn (a clarifying question, no code) is a completed turn too: it is
       // persisted, so nothing needs rescuing.
       void ackTurn(turnId)
+      if (specSaved) void publishBuiltApi(specSaved)
       return { builtVersion: false }
     } catch (e) {
       // A LONG BUILD handed over to its next slice. Not an error and not an answer: the

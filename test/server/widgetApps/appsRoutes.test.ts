@@ -45,6 +45,7 @@ vi.mock('~~/server/utils/widgetApps/deployService', () => ({
 
 const engine = vi.hoisted(() => ({ requests: [] as Request[], answer: { ok: true, result: { n: 1 }, logs: [], usage: { waCalls: 1, wallMs: 3 } } as Row }))
 vi.mock('~~/server/utils/widgetApps/engine', () => ({
+  chooseEngine: () => 'node',
   widgetAppEngine: () => ({
     deploy: async () => ({ ok: true }),
     remove: async () => {},
@@ -190,6 +191,22 @@ describe('POST /api/widgets/apps/call', () => {
     expect(sent.input).toEqual({ q: 1 })
     expect(rowsIn(db, 'widget_app_runs')).toHaveLength(0)
     expect(db.rpcCalls.some((c) => c.fn === 'widget_app_usage_bump' && c.args.p_trigger === 'api')).toBe(true)
+  })
+
+  it('hands object input to a GET route as req.query too, and keeps it as req.body', async () => {
+    dep()
+    await call('call', { lineageId: 'lin-1', name: 'latest', input: { symbol: 'BTC', depth: 2 } })
+    const sent = await engine.requests[0]!.json()
+    expect(sent.call).toMatchObject({ method: 'GET', route: 'latest', query: { symbol: 'BTC', depth: 2 }, body: { symbol: 'BTC', depth: 2 } })
+  })
+
+  it('a GET with no object input has an empty query, not a scalar or an array', async () => {
+    dep()
+    for (const input of [undefined, 'BTC', 7, ['a']]) {
+      engine.requests = []
+      await call('call', { lineageId: 'lin-1', name: 'latest', input })
+      expect((await engine.requests[0]!.json()).call.query).toEqual({})
+    }
   })
 
   it('target own vs canonical picks the caller’s own deployment', async () => {

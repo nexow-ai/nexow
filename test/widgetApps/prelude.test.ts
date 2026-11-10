@@ -102,6 +102,19 @@ describe('buildBackendCtx: Nexow-backed ops', () => {
     ])
   })
 
+  it('sinkInsert takes (id, table, rows) and (id, params), and refuses rows that are not an array', async () => {
+    const { ctx, calls } = harness()
+    await ctx.connections.sinkInsert('conn-1', 'alerts', [{ topic: 't' }])
+    await ctx.connections.sinkInsert('conn-1', { table: 'alerts', rows: [{ topic: 't' }], venue: 'postgres' })
+    expect(calls.map((c) => c.body)).toEqual([
+      { method: 'sinkInsert', connectionId: 'conn-1', params: { table: 'alerts', rows: [{ topic: 't' }] } },
+      { method: 'sinkInsert', connectionId: 'conn-1', params: { table: 'alerts', rows: [{ topic: 't' }], venue: 'postgres' } }
+    ])
+    await expect(ctx.connections.sinkInsert('conn-1', 'alerts')).rejects.toThrow('rows must be an array')
+    await expect(ctx.connections.sinkInsert('conn-9', 'alerts', [])).rejects.toThrow('permissions.connections')
+    expect(calls).toHaveLength(2)
+  })
+
   it('connections: generic call + named sugar, only for declared connection ids', async () => {
     const { ctx, calls } = harness()
     await ctx.connections.call('ticker', 'conn-1', { symbol: 'BTCUSDT' })

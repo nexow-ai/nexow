@@ -5,9 +5,13 @@ import type { WidgetLogEntry } from '~/widgets/db'
 import { claimAutoRepair } from '~/widgets/autoRepair'
 import { hasQueuedPrompts } from '~/widgets/chatComposerState'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
+import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
 import { useWidgetCode } from '~/composables/widgets/useWidgetCode'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
+import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
+import { isBackendNotDeployedLog } from '~/widgets/apps/bridgeReplies'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useLinkPick } from '~/composables/links/useLinkPick'
@@ -164,6 +168,9 @@ const nuxtApp = useNuxtApp()
 function handleLog(entry: WidgetLogEntry): void {
   onLog(entry)
   if (entry.level !== 'error') return
+  // An error line so the builder's known-issues list reads it, but not a crash: an AI
+  // repair turn cannot deploy anything, and would spend credits rewriting working code.
+  if (isBackendNotDeployedLog(entry.message)) return
   const versionId = activeVersionId.value
   const message = entry.message?.trim()
   if (!versionId || !message) return
@@ -184,6 +191,25 @@ function handleLog(entry: WidgetLogEntry): void {
     }
   }).catch((err) => console.warn('[nexow] widget auto-repair turn failed', err))
 }
+
+// The "Backend not deployed" strip. Mounted for app widgets only, so a pure-UI widget
+// pays nothing; the strip itself decides whether this viewer can act on it.
+const appState = useWidgetAppState()
+const isAppHere = computed(() => !!appState.value[props.widget.id]?.isApp)
+const backendMissed = ref(false)
+const { rerender } = useWidgetRerender()
+// A fresh document, so the widget re-resolves its target and reads the new deployment.
+function onBackendDeployed(): void {
+  backendMissed.value = false
+  rerender(props.widget.id)
+}
+// A widget boots the moment its build commits, which is before its automatic deploy has
+// finished, so its first calls found no backend. When the deploy lands it starts over against
+// the real one, whichever tab the user is on.
+const { attempts: deployAttempts } = useWidgetDeployAttempts()
+watch(() => deployAttempts.value[props.widget.id]?.state, (state, was) => {
+  if (was === 'deploying' && state === 'settled') onBackendDeployed()
+})
 
 /** The widget's own last rendered still, for the boot poster. Read from the device's
  *  warm copy, which the boot primes before the app is declared ready — so it is already
@@ -662,6 +688,12 @@ watch(
 <template>
   <!-- Body: agentic widget runtime, or the prompt / codegen / logs editor -->
   <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" :data-widget-body="widget.id" :style="bodyStyle">
+    <LazyWidgetsAppNotDeployedStrip
+      v-if="isAppHere && viewMode === 'ui'"
+      :widget-id="widget.id"
+      :missed="backendMissed"
+      @deployed="onBackendDeployed"
+    />
     <!-- Lazy, all four: these are the EDITOR surfaces, and this component is mounted
          once per widget on the canvas. Un-prefixed, Nuxt links the whole builder — the
          chat, the code editor, the version rail and the codegen client behind them —
@@ -715,6 +747,7 @@ watch(
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"
       @log="handleLog"
+      @backend-missing="backendMissed = true"
       @open-site="onOpenSite"
     />
     <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.

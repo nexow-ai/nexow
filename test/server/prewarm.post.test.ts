@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
 import { WIDGET_CHAT_SYSTEM } from '~/codegen/widgetPrompt'
+import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
 import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetPrewarmRequest, widgetRequestBase } from '~/codegen/widgetToolLoop'
 import { messagesForTurn } from '~~/server/utils/widgetTurn'
 
@@ -43,6 +44,9 @@ const createFn = vi.fn(async (args: unknown) => {
 vi.mock('@anthropic-ai/sdk', () => {
   class FakeAnthropic {
     messages = { create: createFn }
+    // The default model's request carries betas (the refusal fallback), which go to the
+    // beta endpoint, as on the real SDK.
+    beta = { messages: { create: createFn } }
   }
   return { default: FakeAnthropic }
 })
@@ -81,6 +85,8 @@ describe('POST /api/widgets/prewarm', () => {
       thinking: true,
       system: WIDGET_CHAT_SYSTEM,
       tools: WIDGET_CHAT_TOOLS,
+      apiSpec: true,
+      effort: 'medium',
       serverTools: [WEB_SEARCH_TOOL]
     })
     expect(sdkState.createArgs).toEqual(widgetPrewarmRequest(turn, 'capability cards…'))
@@ -110,10 +116,12 @@ describe('POST /api/widgets/prewarm', () => {
 
   describe('a turn the server assembles (the mobile app)', () => {
     const base = () => widgetRequestBase({
-      model: 'claude-sonnet-4-6',
+      // The server assembles this turn, so the model is the default.
+      model: DEFAULT_CODEGEN_MODEL,
       thinking: true,
-      // The effort generate sends an app turn — part of the prefix being warmed.
+      // What generate sends, both part of the prefix being warmed.
       effort: 'medium',
+      apiSpec: true,
       system: WIDGET_CHAT_SYSTEM,
       tools: WIDGET_CHAT_TOOLS
     })

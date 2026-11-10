@@ -57,6 +57,12 @@ export function createActivityReplayer(opts: {
       case 'thinking':
         r.thinking(ev.d)
         break
+      case 'ack':
+        r.ack(ev.d)
+        break
+      case 'plan':
+        r.plan(ev.plan)
+        break
       case 'tool': {
         const input = (ev.args ?? { path: ev.input ?? '' }) as Record<string, unknown>
         if (ev.done) r.toolEnd({ id: ev.id, name: ev.name, input, ok: ev.ok, result: ev.result, meta: ev.meta, ms: ev.ms, agent: ev.agent })

@@ -163,11 +163,16 @@ export interface AppManifest {
  *  `_state`). The Data tab hides the `_` prefix and the validator refuses it. */
 export const RESERVED_COLLECTION_PREFIX = '_'
 export const STATE_COLLECTION = '_state'
+/** The host's own channel: a "rows changed" ping for the Data tab. NAME_RE refuses a
+ *  leading `_`, so no author can declare it, and CHANNEL_RE in bridgeReplies refuses it,
+ *  so no widget can open it. */
+export const ROWS_PING_CHANNEL = '_rows'
 
 // ── identifiers ──────────────────────────────────────────────────────────────
 
 /** url-safe, lowercase, dashes: slugs and route names become path segments. */
 export const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,46}[a-z0-9])?$/
+export const SLUG_MAX_CHARS = 48
 /** jobs, tools, collections, channels: lowercase identifiers, `_` and `-` allowed. */
 export const NAME_RE = /^[a-z0-9]([a-z0-9_-]{0,46}[a-z0-9])?$/
 /** events: lifecycle names (`member.joined`) and bus topics (`bot:1234`, `app:slug:event`). */

@@ -44,8 +44,15 @@ export const MODEL_RATES: Record<string, ModelRate> = {
   // billing id only (FAST_BILLING_MODEL); the API is sent claude-opus-5-5 + speed:"fast".
   'claude-opus-5-5-fast': { input: 800, output: 4000, cacheRead: 40, cacheWrite: 1000 },
   'claude-opus-4-8': { input: 500, output: 2500, cacheRead: 50, cacheWrite: 625 },
-  'claude-sonnet-5': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },
+  // Listed BEFORE 'claude-sonnet-5': rateFor's prefix fallback would otherwise match a dated
+  // Sonnet 5.5 id to Sonnet 5. Cache hits are 0.05× input here too (live pricing, 2026-11-06).
+  'claude-sonnet-5-5': { input: 200, output: 1000, cacheRead: 10, cacheWrite: 250 },
+  // $2 / $10 is its standard price: the rise to $3 / $15 planned for 2026-09-01 was called
+  // off (live pricing, 2026-11-09). Cache hits are the usual 0.1× input.
+  'claude-sonnet-5': { input: 200, output: 1000, cacheRead: 20, cacheWrite: 250 },
   'claude-sonnet-4-6': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },
+  // Prompts up to 100k tokens, which every use here is. Write rounded up from $0.125.
+  'claude-haiku-5-5': { input: 10, output: 50, cacheRead: 1, cacheWrite: 13 },
   'claude-haiku-4-5': { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 }
 }
 
@@ -121,7 +128,7 @@ export function rateFor(model: string): ModelRate {
 }
 
 /** Σ(tokens × cents/MTok) — the integer numerator of the credit cost. */
-function costCents(usage: TokenUsage, model: string): number {
+export function costCents(usage: TokenUsage, model: string): number {
   const r = rateFor(model)
   return (
     usage.inputTokens * r.input +

@@ -162,6 +162,24 @@ through `apple-app-site-association` (`/ws/*`) and by Android through its
 `/ws/` App Link. The hand-off to the canvas is a full page load: this engine binds
 when the app boots on `/`, not on a client-side hop from another route.
 
+## Installing a widget as an app: `/widget-install` and `/widget-app/<id>/`
+
+Also pages, not query keys. Full flow: [widget-install.md](./widget-install.md).
+
+| URL | Opened by | Does |
+| --- | --- | --- |
+| `/widget-install#widget=<id>` | nexow-mobile's "Add to Home screen", in the browser | On the dashboard host: hands a session this browser has there to the apps host with a one-time link, or moves there to sign in. On the apps host: registers the widget's own service worker, then opens its install page. `?widget=<id>` still works, for older links |
+| `/widget-app/<id>/?install=1` | the dashboard's install sheet, and the entry above | The install page on `apps.nexow.ai`: the widget running behind an install card. A `#t=<ticket>` fragment signs this browser in once |
+| `/widget-app/<id>/` | the installed app | The widget, full screen |
+
+The id rides in the fragment because workbox matches navigations on path + query: a query
+string would let an older dashboard service worker serve its cached shell. That's also why
+`/widget-install` is in `navigateFallbackDenylist`. Both paths live on the apps host
+(`apps.`, `apps-dev.`, `apps-stg.`). The dashboard host redirects `/widget-app/*` there, and
+`/widget-install` moves itself after the handoff above. These
+paths are deliberately outside the `/w/` and `/ws/` App Links, so they open in the browser
+rather than in the mobile app.
+
 ## How it works
 
 `app/deeplink/params.ts` is the contract: pure, no Vue, no router, no app state —

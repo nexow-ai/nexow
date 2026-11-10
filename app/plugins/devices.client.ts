@@ -23,6 +23,7 @@
 // never gets as far as hydrating the account's data.
 
 import { notify } from '~/utils/notify'
+import { isWidgetAppRoute } from '~/widgets/pwa/boot'
 import { onWake } from '~/sync/wake'
 import { isCloudMode } from '~/sync/mode'
 import { signOutAndClean } from '~/accounts/logout'
@@ -115,7 +116,9 @@ export default defineNuxtPlugin((nuxtApp) => {
       duration: 0
     })
     try {
-      await signOutAndClean({ keepLocalData: !isCloudMode() })
+      // A widget app runs outside cloud mode, but its on-device copy is a cache of cloud data
+      // and has no business surviving a remote sign-out.
+      await signOutAndClean({ keepLocalData: !isCloudMode() && !isWidgetAppRoute(window.location.pathname) })
     } catch {
       // signOutAndClean ends in a reload; if it threw before that, fall back to a
       // plain reload so the app at least lands on the auth wall rather than

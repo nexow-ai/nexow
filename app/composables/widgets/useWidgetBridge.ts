@@ -61,11 +61,13 @@ import { useAuth } from '~/composables/account/useAuth'
 import { useWidgetRooms, type WidgetRoomConsumer, type WidgetRoomHandle } from '~/composables/widgets/useWidgetRooms'
 import { useWidgetRoomGrants } from '~/composables/widgets/useWidgetRoomGrants'
 import { useWidgetAppChannels, type WidgetAppChannelHandle } from '~/composables/widgets/useWidgetAppChannels'
+import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
 import { useSolanaWallet } from '~/composables/marketplace/useSolanaWallet'
 import type { WidgetAppTargetInfo, WidgetRoomInfo, WidgetRoomMember, WidgetUser, WalletTransferResult } from '~/widgets/sandbox'
 import {
   appMeFromResponse,
   appMembersFromResponse,
+  backendNotDeployedLog,
   backendReply,
   checkAppPublish,
   EMPTY_DB_PAGE,
@@ -79,7 +81,7 @@ import {
   type BridgeReply,
   type WidgetAppMemberRow
 } from '~/widgets/apps/bridgeReplies'
-import { appManifestOf } from '~/widgets/apps/tree'
+import { appManifestOf, isAppWidget } from '~/widgets/apps/tree'
 import type { Json } from '~/types/database.types'
 import { resolveCameraEmbed, resolveMediaEmbed, resolvePcEmbed, resolvePhoneEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
@@ -181,6 +183,9 @@ export function useWidgetBridge(opts: {
   onFocus: () => void
   onShortcutKey: (e: ForwardedShortcutKey) => void
   onLog: (e: WidgetLogEntry) => void
+  /** ctx.db.query / ctx.backend.call found no deployment and answered empty. Optional:
+   *  only a host that can offer the viewer a Deploy has a use for it. */
+  onBackendMissing?: () => void
   onEmbed: (media: EmbeddedMedia | null) => void
   /** The document's render() settled (or threw into its error panel) — the host's
    *  loading indicator can come down. Optional: a host that shows nothing while a
@@ -217,6 +222,14 @@ export function useWidgetBridge(opts: {
   /** Access token for mobile-only state/store endpoints. It is intentionally not a
    *  refresh token; the WebView can reload to get a fresh access token from Flutter. */
   mobileAuthToken?: () => string | null
+  /** True only when lineageId is the viewer's OWN widget, read from their own docs. Elsewhere
+   *  (a community preview) the injected lineage is just a claim on a stranger's post, which
+   *  nothing verifies, so it must not reach writes made with the viewer's credentials. */
+  lineageOwned?: () => boolean
+  /** Held open while a widget runs from its on-device copy, because that copy's state may
+   *  be older than the server's. Writes wait here: they go out if it resolves, and are
+   *  dropped if it rejects (the host found newer data and is remounting). */
+  mobileWriteGate?: () => Promise<void> | null
   /** 'repl' = a Terminal frame (the Logs tab): the same ctx, built by a sandbox
    *  that never imports the widget module. Every data/store/room/wallet request it
    *  makes is answered exactly as a widget's would be — reusing this bridge is the
@@ -294,6 +307,7 @@ export function useWidgetBridge(opts: {
   }
 
   async function mobileStoreRequest(method: 'list' | 'get' | 'put' | 'delete', key?: string, value?: unknown): Promise<unknown> {
+    if (method === 'put' || method === 'delete') await opts.mobileWriteGate?.()
     const token = mobileToken()
     if (!token) throw new Error('Mobile widget session expired')
     const res = await $fetch<{ result: unknown }>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/store`, {
@@ -305,6 +319,7 @@ export function useWidgetBridge(opts: {
   }
 
   async function persistMobileState(state: Record<string, unknown>): Promise<void> {
+    await opts.mobileWriteGate?.()
     const token = mobileToken()
     if (!token) throw new Error('Mobile widget session expired')
     await $fetch<unknown>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
@@ -383,6 +398,14 @@ export function useWidgetBridge(opts: {
     }
   }
 
+  /** The lineage to act on with the viewer's own credentials. See lineageOwned for why this is
+   *  stricter than resolveRoomLineage, whose writes each ask for consent first. */
+  async function resolveOwnLineage(): Promise<string | null> {
+    const injected = opts.lineageOwned?.() ? opts.lineageId?.() : null
+    if (injected) return injected
+    return (await getWidgetRecord(opts.widgetId()))?.lineage?.id ?? null
+  }
+
   /** The board ctx.scores reads and writes: the host's key, else the lineage,
    *  else (a record that predates lineage) the widget's own id. A preview mount
    *  with a synthetic widgetId and no lineage has no board. */
@@ -404,6 +427,7 @@ export function useWidgetBridge(opts: {
   // model as ctx.room: the registry and the consent gate are captured here in
   // setup context; the handlers below run from postMessage events.
   const appChannels = useWidgetAppChannels()
+  const deployAttempts = useWidgetDeployAttempts()
 
   // Which deployment this copy talks to, resolved ONCE per document and cached
   // as a promise so a burst of first calls shares one lookup. Dropped on
@@ -414,6 +438,20 @@ export function useWidgetBridge(opts: {
   let appTargetPromise: Promise<AppTargetResolution> | null = null
   let appTargetMissAt = 0
   const APP_TARGET_MISS_TTL_MS = 30_000
+  // Per document: a widget polling an undeployed backend logs this once, not per poll.
+  let backendMissLogged = false
+
+  /** The reply stays the documented empty value (the widget renders its empty state);
+   *  this is what tells the host and the builder why it was empty. */
+  function noteBackendMissing(surface: 'ctx.db.query' | 'ctx.backend.call', name: string): void {
+    opts.onBackendMissing?.()
+    // A build's deploy is on its way: the widget booted first, and will re-render when it lands.
+    // Logged as an error, this would read as a fault in the code the builder just wrote.
+    if (deployAttempts.attempts.value[opts.widgetId()]?.state === 'deploying') return
+    if (backendMissLogged) return
+    backendMissLogged = true
+    opts.onLog({ level: 'error', message: backendNotDeployedLog(surface, name, isAppWidget(opts.files())), time: Date.now() })
+  }
   let appJoinConsentInflight: Promise<boolean> | null = null
 
   function resolveAppTarget(): Promise<AppTargetResolution> {
@@ -1556,6 +1594,7 @@ export function useWidgetBridge(opts: {
       releaseAllAppChannels()
       appTargetPromise = null
       appMemberPromise = null
+      backendMissLogged = false
       opts.onEmbed(null)
       // Both of the following are WIDGET-identity operations, so a Terminal frame
       // must sit them out: clearing would wipe the widget's connection chips just
@@ -1722,8 +1761,7 @@ export function useWidgetBridge(opts: {
       const method = typeof m.method === 'string' ? m.method : ''
       Promise.resolve()
         .then(async (): Promise<unknown> => {
-          const record = await getWidgetRecord(opts.widgetId())
-          const lineageId = record?.lineage?.id
+          const lineageId = await resolveOwnLineage()
           if (!lineageId) return method === 'list' ? [] : false
 
           if (method === 'record') {
@@ -1826,8 +1864,7 @@ export function useWidgetBridge(opts: {
       Promise.resolve()
         .then(async (): Promise<unknown> => {
           if (method === 'info') {
-            const record = await getWidgetRecord(opts.widgetId())
-            const lineageId = record?.lineage?.id
+            const lineageId = await resolveOwnLineage()
             if (!lineageId) return { enabled: false, endpoints: [] }
             const { data } = await (supabase.rpc as unknown as (
               fn: string, args: Record<string, unknown>
@@ -1851,8 +1888,7 @@ export function useWidgetBridge(opts: {
             if (parts.length !== 2) {
               throw new Error("ctx.api.self: path must be '<controller>/<endpoint>'")
             }
-            const record = await getWidgetRecord(opts.widgetId())
-            const lineageId = record?.lineage?.id
+            const lineageId = await resolveOwnLineage()
             if (!lineageId) throw new Error('ctx.api.self: this widget has no published API')
             const { data } = await (supabase.rpc as unknown as (
               fn: string, args: Record<string, unknown>
@@ -2071,7 +2107,10 @@ export function useWidgetBridge(opts: {
           if (!name || name.length > 64) return { ok: false, error: 'ctx.backend.call: a route name is required' }
           if (!auth.isAuthenticated.value) return { ok: true, result: null }
           const t = await resolveAppTarget()
-          if (!t.deploymentId || !t.lineageId) return { ok: true, result: null }
+          if (!t.deploymentId || !t.lineageId) {
+            noteBackendMissing('ctx.backend.call', name)
+            return { ok: true, result: null }
+          }
           let input: unknown = null
           try {
             input = m.input === undefined ? null : JSON.parse(JSON.stringify(m.input))
@@ -2084,6 +2123,8 @@ export function useWidgetBridge(opts: {
           } catch {
             return UNREACHABLE_REPLY
           }
+          // A row exists but is paused or failed: the route answers null all the same.
+          if ((raw as { reason?: unknown } | null)?.reason === 'notDeployed') noteBackendMissing('ctx.backend.call', name)
           return backendReply(raw)
         })
         .catch((): BridgeReply => UNREACHABLE_REPLY)
@@ -2152,7 +2193,10 @@ export function useWidgetBridge(opts: {
           const { plan } = planned
           if (!auth.isAuthenticated.value) return { ok: true, result: EMPTY_DB_PAGE }
           const t = await resolveAppTarget()
-          if (!t.deploymentId) return { ok: true, result: EMPTY_DB_PAGE }
+          if (!t.deploymentId) {
+            noteBackendMissing('ctx.db.query', plan.collection)
+            return { ok: true, result: EMPTY_DB_PAGE }
+          }
           // widget_app_rows is not in the generated Database types yet (its
           // migration lands with the server half); a minimal builder shape
           // keeps this honest without `any`.

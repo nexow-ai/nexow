@@ -190,6 +190,39 @@ export function planApiPublish(
   }
 }
 
+/** An endpoint as it is published now, for what a republish must not close again. */
+export interface PublishedEndpoint {
+  controller: string
+  name: string
+  auth: string
+}
+
+/**
+ * What an AUTOMATIC publish may open by itself.
+ *
+ * A build can publish its API with nobody at the keyboard, but an endpoint that reads through
+ * the owner's connection puts their account behind a URL, and that needs a person's yes. So
+ * such an endpoint goes out owner-only and is reported as held, until the owner approves it
+ * (a normal publish, which states the consequences). An endpoint already serving at the tier
+ * it asks for has had that yes: later builds do not close it again. A new tier asks again.
+ *
+ * Pure: returns copies.
+ */
+export function holdCredentialedEndpoints(
+  rows: readonly WidgetApiEndpointRow[],
+  published: readonly PublishedEndpoint[]
+): { rows: WidgetApiEndpointRow[]; held: string[] } {
+  const open = new Set(published.map((p) => `${p.controller}/${p.name}/${p.auth}`))
+  const held: string[] = []
+  const out = rows.map((row) => {
+    const credentialed = row.steps.some((step) => step.op === 'venue')
+    if (!credentialed || row.auth === 'owner' || open.has(`${row.controller}/${row.name}/${row.auth}`)) return row
+    held.push(`${row.controller}/${row.name}`)
+    return { ...row, auth: 'owner' }
+  })
+  return { rows: out, held }
+}
+
 /**
  * Strip everything private from a spec before it travels.
  *

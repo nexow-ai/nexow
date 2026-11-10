@@ -61,7 +61,7 @@ function onCreated(id: string) {
 </script>
 
 <template>
-  <CommunityDaoTeaser v-if="!dao.enabled.value" />
+  <CommunityDaoTeaser v-if="!dao.enabled.value" :reason="dao.config.value?.reason" />
   <div v-else class="dao-live flex h-full flex-col overflow-hidden">
     <CommunityDaoHeader class="shrink-0" />
     <div class="shrink-0 px-3 pb-2">

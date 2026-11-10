@@ -41,8 +41,9 @@ path, and a say in who may call what.
 | **Identity** | keyed on **lineage** — the id that survives install |
 
 An author declares all of it as one spec (`app/widgets/apiSpec.ts`), usually by
-asking for it in Chat. Declaring is not publishing: the API tab is where the
-author sees what would go live, and publishes it.
+asking for it in Chat. A build publishes what it declares once it has committed, except that
+an endpoint reading through the author's connection stays owner-only until they approve it
+from the chat or the API tab, which states what would go live.
 
 ## Why handlers are declarative
 

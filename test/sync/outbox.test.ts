@@ -8,6 +8,7 @@ import { ref, type Ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { setSyncSession } from '~/sync/session'
 import {
+  classifyUpsertError,
   enqueueDoc,
   enqueueDocs,
   flushOutbox,
@@ -33,8 +34,8 @@ const calls: UpsertCall[] = []
 /** The account auth.getSession answers with (liveUid's source of truth). */
 let sessionUid: string | null = 'user-a'
 /** Swappable upsert behaviour; default succeeds. */
-let upsertImpl: (rows: Record<string, unknown>[]) => Promise<{ error: { message: string } | null }> =
-  async () => ({ error: null })
+type UpsertResult = { error: { message: string; code?: string } | null; status?: number }
+let upsertImpl: (rows: Record<string, unknown>[]) => Promise<UpsertResult> = async () => ({ error: null })
 
 function liveSession() {
   return sessionUid
@@ -258,5 +259,125 @@ describe('outbox', () => {
     unfreezeOutbox()
     enqueueDoc('widget', 'w1', { rev: 2 })
     expect(pendingWrites()).toBe(1)
+  })
+
+  // ---- a write the server refuses must not take the rest of the queue down with it --
+  // 2026-11-06: one refused row made every later flush fail at the same batch, so a
+  // device that had just added the examples never uploaded 39 of them, nor anything else
+  // it wrote afterwards.
+
+  const refuse = (bad: (row: Record<string, unknown>) => boolean, error: { message: string; code?: string }, status: number) =>
+    async (rows: Record<string, unknown>[]): Promise<UpsertResult> => (rows.some(bad) ? { error, status } : { error: null, status: 201 })
+  const landed = () => calls.filter((c) => c.rows.length && !c.rows.some((r) => r.doc_id === 'bad' || r.doc_id === 'slow'))
+    .flatMap((c) => c.rows.map((r) => r.doc_id))
+
+  it('a refused row is pinned down and dropped; every other row in its batch lands', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    upsertImpl = refuse((r) => r.doc_id === 'bad', { message: 'unsupported Unicode escape sequence', code: '22P05' }, 400)
+    for (const id of ['w1', 'w2', 'bad', 'w3', 'w4']) enqueueDoc('widget', id, { id })
+
+    await expect(flushOutbox()).resolves.toBe(true)
+
+    expect(new Set(landed())).toEqual(new Set(['w1', 'w2', 'w3', 'w4']))
+    expect(pendingWrites()).toBe(0)
+    expect(outboxStatus().value).toBe('idle')
+    expect(outboxError().value).toContain('widget bad')
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('widget/bad'), '22P05', 'unsupported Unicode escape sequence')
+    // the device keeps its own copy: only the cloud copy is missing
+    expect(cacheGet('widget', 'bad')).toEqual({ id: 'bad' })
+    log.mockRestore()
+  })
+
+  it('a refused row no longer blocks the batches queued after it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    upsertImpl = refuse((r) => r.doc_id === 'bad', { message: 'payload too large' }, 413)
+    enqueueDoc('widget', 'bad', { big: true })
+    for (let i = 0; i < 70; i++) enqueueDoc('widget-chat', `m${i}`, { i })
+
+    await expect(flushOutbox()).resolves.toBe(true)
+
+    expect(landed()).toHaveLength(70)
+    expect(pendingWrites()).toBe(0)
+    vi.mocked(console.error).mockRestore()
+  })
+
+  it('a network failure still re-queues everything, without splitting the batch', async () => {
+    upsertImpl = async () => ({ error: { message: 'FetchError: Failed to fetch', code: '' }, status: 0 })
+    for (const id of ['w1', 'w2', 'w3']) enqueueDoc('widget', id, { id })
+
+    await expect(flushOutbox()).resolves.toBe(false)
+
+    expect(calls).toHaveLength(1)
+    expect(pendingWrites()).toBe(3)
+    expect(outboxStatus().value).toBe('offline')
+  })
+
+  it('a database timeout splits the batch; a single slow row stays queued but lets the rest land', async () => {
+    upsertImpl = refuse((r) => r.doc_id === 'slow', { message: 'canceling statement due to statement timeout', code: '57014' }, 500)
+    for (const id of ['w1', 'slow', 'w2']) enqueueDoc('widget', id, { id })
+
+    await expect(flushOutbox()).resolves.toBe(false)
+
+    expect(new Set(landed())).toEqual(new Set(['w1', 'w2']))
+    expect(pendingWrites()).toBe(1)
+    expect(hasPendingWrite('widget', 'slow')).toBe(true)
+
+    upsertImpl = async () => ({ error: null, status: 201 })
+    await expect(flushOutbox()).resolves.toBe(true)
+    expect(pendingWrites()).toBe(0)
+  })
+
+  it('a gateway 5xx right after another batch landed is about that batch: split, never block', async () => {
+    upsertImpl = refuse((r) => r.doc_id === 'slow', { message: 'Gateway Timeout' }, 504)
+    for (let i = 0; i < 50; i++) enqueueDoc('widget-chat', `m${i}`, { i }) // batch 1 lands
+    for (const id of ['w1', 'slow', 'w2']) enqueueDoc('widget', id, { id }) // batch 2 hits the 504
+
+    await expect(flushOutbox()).resolves.toBe(false)
+
+    expect(landed()).toHaveLength(52)
+    expect(pendingWrites()).toBe(1)
+    expect(hasPendingWrite('widget', 'slow')).toBe(true)
+  })
+
+  it('a 5xx before anything landed is still an outage: everything re-queued, no splitting', async () => {
+    upsertImpl = async () => ({ error: { message: 'Bad gateway' }, status: 502 })
+    for (const id of ['w1', 'w2', 'w3']) enqueueDoc('widget', id, { id })
+
+    await expect(flushOutbox()).resolves.toBe(false)
+
+    expect(calls).toHaveLength(1)
+    expect(pendingWrites()).toBe(3)
+    expect(outboxStatus().value).toBe('offline')
+  })
+
+  it('repairs strings jsonb refuses before sending, instead of failing the batch', async () => {
+    enqueueDoc('widget-data', 'w1:quote', { text: 'cut emoji \ud83d', nul: 'a\u0000b', ok: 'pair 😀' })
+
+    await expect(flushOutbox()).resolves.toBe(true)
+
+    expect(calls[0]!.rows[0]!.data).toEqual({ text: 'cut emoji \ufffd', nul: 'a\ufffdb', ok: 'pair 😀' })
+    // the cache keeps what the widget wrote
+    expect(cacheGet('widget-data', 'w1:quote')).toEqual({ text: 'cut emoji \ud83d', nul: 'a\u0000b', ok: 'pair 😀' })
+  })
+})
+
+describe('classifyUpsertError', () => {
+  it.each([
+    [{ message: 'network down' }, 'retry'],
+    [{ message: 'FetchError: Failed to fetch', code: '', status: 0 }, 'retry'],
+    [{ message: 'JWT expired', code: 'PGRST301', status: 401 }, 'retry'],
+    [{ message: 'new row violates row-level security policy', code: '42501', status: 403 }, 'retry'],
+    [{ message: 'Too many requests', status: 429 }, 'retry'],
+    [{ message: 'Bad gateway', status: 502 }, 'retry'],
+    [{ message: 'unsupported Unicode escape sequence', code: '22P05', status: 400 }, 'reject'],
+    [{ message: 'invalid input syntax for type json', code: '22P02', status: 400 }, 'reject'],
+    [{ message: 'violates check constraint', code: '23514', status: 400 }, 'reject'],
+    [{ message: 'total size of jsonb object elements exceeds the maximum', code: '54000', status: 500 }, 'reject'],
+    [{ message: 'Request Entity Too Large', status: 413 }, 'reject'],
+    [{ message: 'All object keys must match', code: 'PGRST102', status: 400 }, 'reject'],
+    [{ message: 'TypeError: Converting circular structure to JSON', code: '', status: 0 }, 'reject'],
+    [{ message: 'canceling statement due to statement timeout', code: '57014', status: 500 }, 'timeout']
+  ])('%j → %s', (error, kind) => {
+    expect(classifyUpsertError(error)).toBe(kind)
   })
 })

@@ -16,6 +16,7 @@ vi.mock('~/composables/codegen/useWidgetGeneration', () => ({ useWidgetGeneratio
 const builds = ref<Record<string, any>>({})
 vi.mock('~/composables/widgets/useWidgetBuildJobs', () => ({
   useWidgetBuildState: () => builds,
+  useWidgetBuildLive: () => ref({}),
   useWidgetBuildJobs: () => ({ start: vi.fn(), stop: vi.fn(), refresh: vi.fn() }),
   useWidgetBuildFailures: () => ref({}),
   markWidgetTurnSettled: vi.fn()

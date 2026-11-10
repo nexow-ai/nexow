@@ -27,7 +27,7 @@ import {
   type WidgetApiSpec,
   type FlatApiEndpoint
 } from '~/widgets/apiSpec'
-import { planApiPublish, publishConsequences, type PublishConnection } from '~/widgets/apiPublish'
+import { holdCredentialedEndpoints, planApiPublish, publishConsequences, type PublishConnection } from '~/widgets/apiPublish'
 
 /** One endpoint as widget_api_info reports it — the redacted view. `steps` is
  *  never in it: it names the owner's connection ids and stays server-side. */
@@ -132,9 +132,13 @@ export function useWidgetApi(widgetId: () => string) {
     return { plan, consequences: publishConsequences(plan) }
   }
 
-  async function publish(connections: readonly PublishConnection[], opts: { slug?: string } = {}) {
+  async function publish(connections: readonly PublishConnection[], opts: { slug?: string; hold?: boolean } = {}) {
     const plan = planApiPublish(spec.value, connections)
     if (!plan.ok) return { ok: false as const, issues: plan.issues }
+    // An automatic publish holds what needs the owner's yes (see holdCredentialedEndpoints).
+    const { rows, held } = opts.hold
+      ? holdCredentialedEndpoints(plan.rows, live.value.endpoints ?? [])
+      : { rows: plan.rows, held: [] as string[] }
     if (!lineageId.value) {
       // A widget with no lineage has never been committed, so there is nothing
       // stable for a URL to address (app/widgets/lineage.ts).
@@ -152,11 +156,11 @@ export function useWidgetApi(widgetId: () => string) {
         p_description: spec.value.description ?? null,
         p_minimum_auth: spec.value.minimumAuth ?? 'public',
         p_spec: spec.value as never,
-        p_endpoints: plan.rows as never
+        p_endpoints: rows as never
       })
       if (rpcError) throw new Error(rpcError.message)
       await load()
-      return { ok: true as const, result: data }
+      return { ok: true as const, result: data, held }
     } catch (e) {
       const message = (e as Error)?.message ?? 'Could not publish this API'
       error.value = message

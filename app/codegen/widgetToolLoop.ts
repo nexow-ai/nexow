@@ -9,14 +9,16 @@
 // across turns, or how intermediate (tool-call) turns are suppressed.
 
 import { PLOT_DATA_TOOL, RUN_JS_TOOL, parsePlotSpec, type PlotSpec } from './replTool'
-import { FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from './config'
+import { FAST_MODE_BETA, cachedSystem, codegenMinOutputTokens, isAlwaysThinkingModel, normalizeEffort, normalizeThinking, serverFallbackParams } from './config'
 import { CodegenOutputTruncatedError } from './credits'
 import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from './usage'
-import type { ActivityLoopPhase, AgentActivity, AgentLogActivity } from './activity'
+import type { ActivityLoopPhase, AgentActivity, AgentLogActivity, PlanActivity } from './activity'
+import { runTurnPlanner, teamHandoff, type TeamState, type TurnPlan } from './turnPlanner'
+import type { TurnTimer } from './turnTimings'
 import { SUBAGENT_MAX_ROUNDS, SUBAGENT_TOOLS, buildAgentBrief, normalizeOwnedFiles, ownedPath, stripFencedCode, type SubagentRole } from './agentBrief'
 import { toolMetaFromResult, type ToolCallContext, type ToolExecution, type WidgetTodoItem, type WidgetToolMeta } from './turnEvents'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
-import { canonicalTree, scannableCode, type WidgetFile } from '~/widgets/files'
+import { MANIFEST_PATH, canonicalTree, scannableCode, type WidgetFile } from '~/widgets/files'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -439,6 +441,20 @@ const BUILD_AGENT_MAX_TOKENS = 32_000
 const SUBAGENT_RESULT_MAX_CHARS = 4_000
 const SUBAGENT_SUMMARY_MAX_CHARS = 1_500
 const SUBAGENT_TITLE_MAX_CHARS = 80
+/** How long the rest of a planned team waits for its first agent's first stream event. A
+ *  cache entry becomes readable only once a response begins, so agents started together would
+ *  each write the whole large prefix and read none of it; this is the backstop for a first
+ *  agent that never gets going. */
+const TEAM_STAGGER_MAX_MS = 12_000
+/** A planned team needs at least this much output per agent, or it would be cut off mid-file:
+ *  below it the turn stays with the builder alone. */
+const MIN_TEAM_OUTPUT_PER_AGENT = 8_000
+/** Model calls one repair may take. The repair is often a read then a write, and a turn that
+ *  ended on unread tool results would have repaired nothing. */
+const MAX_REPAIR_CALLS = 3
+/** A lane's current line reaches the board at most this often. */
+const CODE_TICK_MS = 250
+const CODE_LINE_MAX_CHARS = 200
 
 /** Chat-mode toolset: read references and probe endpoints on demand, AND edit the widget's
  *  files through tools, so prose and code stay on separate channels. */
@@ -560,7 +576,7 @@ interface MessageParam {
 }
 export interface AnthropicLike {
   messages: {
-    stream(args: Record<string, unknown>, options?: { signal?: AbortSignal }): MessageStreamLike
+    stream(args: Record<string, unknown>, options?: { signal?: AbortSignal; maxRetries?: number }): MessageStreamLike
   }
   /** The beta surface — fast mode (`speed`) is only accepted there. */
   beta?: {
@@ -611,6 +627,25 @@ export interface WidgetToolLoopOptions {
      *  child's max_tokens is clamped to it, so a team of agents cannot outspend the hold. */
     outputLeft?: () => number
   }
+  /**
+   * The FRONT DOOR (see turnPlanner): acknowledge the turn at once and, on a widget with no
+   * code yet, maybe start a planned team. Armed by the caller, and only for Anthropic models.
+   * Skipped on a resumed slice, in plan mode, on a tight budget and when the turn carries
+   * attachments, which the small call would not see.
+   */
+  planner?: {
+    userText: string
+    files: readonly WidgetFile[]
+    greenfield: boolean
+    /** What this turn is billed under (Turbo differs from `model`). */
+    billingModel: string
+  }
+  /** A delta of the front door's acknowledgement. Never the builder's text channel. */
+  onAck?: (delta: string) => void
+  /** A planned team was accepted, before its agents start. */
+  onPlan?: (plan: PlanActivity) => void
+  /** Records where the turn's time goes. */
+  timer?: TurnTimer
   /** A subagent's live log line (its prose, reasoning, round boundaries, file opens) — for
    *  its task card. Never routed to the builder's onDelta / onThinking. */
   onAgentLog?: (e: AgentLogActivity) => void
@@ -657,6 +692,12 @@ export interface WidgetToolLoopOptions {
      * shipped with no lint, no probes and no repair round at all.
      */
     snapshot?: () => { code: string; files: WidgetFile[] } | null
+    /**
+     * Check a tree with a backend for real, without touching what is deployed (see
+     * preflightBackend), once its lint and probes are clean. Issues buy the same repair
+     * rounds. A check that could not run is clean: it never blocks a build.
+     */
+    preflight?: (files: WidgetFile[]) => Promise<string[]>
   }
   /** A concurrent build agent (the verifier) changed state — for the agent lanes
    *  the builder tab renders alongside the main activity feed. */
@@ -774,6 +815,9 @@ export interface LoopCheckpoint {
   lastTurnText: string
   probed: string[]
   thoughtBefore: boolean
+  /** A planned team still running when this was written. A resume hands the builder its
+   *  reports and what is unfinished; it never re-plans or re-runs a finished agent. */
+  team?: TeamState
   /** Text added to the last user message on resume (e.g. "this step was cut off — the files
    *  now stand as …"). Consumed once. */
   note?: string
@@ -858,6 +902,38 @@ interface LoopInternals {
   /** Rounds this lane must leave in `budget` (PARENT_RESERVE for a shared pool, 0 for a
    *  lane with a pool of its own). */
   reserve?: number
+  /** The builder offered write_api_spec. A lane may never call it (its role policy refuses),
+   *  but must still OFFER it: the tool list is part of the cached prefix, so a lane with a
+   *  different list would miss the builder's cache entry and write its own. */
+  apiSpecOffered?: boolean
+}
+
+/** How a lane is started, for what only the loop may decide. Never read from a tool input:
+ *  a model must not be able to claim another team or supply another contract. */
+interface LaneLaunch {
+  team?: string
+  title?: string
+  contract?: string
+  /** Wait for this before starting (a planned team's stagger). */
+  gate?: Promise<void>
+  /** The lane's first stream event: opens the gate for the rest of its team. */
+  onFirstByte?: () => void
+}
+
+/** The last non-empty line of a code tail, bounded. */
+function lastCodeLine(tail: string): string {
+  const lines = tail.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!.trim()
+    if (line) return line.slice(0, CODE_LINE_MAX_CHARS)
+  }
+  return ''
+}
+
+/** The turn carries files the front door's small call would not see. */
+function hasAttachments(history: readonly ChatTurn[] | undefined): boolean {
+  const last = history?.[history.length - 1]
+  return Array.isArray(last?.content) && last.content.some((b) => (b as { type?: string })?.type !== 'text')
 }
 
 /**
@@ -1044,6 +1120,9 @@ function emitSearches(
   }
 }
 
+/** The reply when the model's safety checks declined the turn and said nothing. */
+export const REFUSAL_REPLY = "The model's safety checks declined this request, so nothing was built or changed. If that seems wrong, try describing the widget differently."
+
 /**
  * The fields of a widget turn's request that make up its cache prefix — model,
  * thinking, effort, system and tools — for the turn itself (runWidgetToolLoop) AND for
@@ -1068,6 +1147,11 @@ export function widgetRequestBase(opts: {
   const effort = normalizeEffort(opts.effort ?? (!opts.thinking && isAlwaysThinkingModel(opts.model) ? 'low' : undefined), opts.model)
   const clientTools = opts.apiSpec ? [...opts.tools, WRITE_API_SPEC_TOOL as ToolDef] : opts.tools
   const tools: (ToolDef | ServerToolSpec)[] = opts.serverTools?.length ? [...opts.serverTools, ...clientTools] : clientTools
+  // A declined turn is re-run on the fallback model inside the same call, where the model
+  // takes it (see serverFallbackParams). Not part of the cache key, but sent on the pre-warm
+  // too, so the turn and its pre-warm stay one request shape on one endpoint.
+  const fallback = serverFallbackParams(opts.model)
+  const betas = [...(opts.speed === 'fast' ? [FAST_MODE_BETA] : []), ...(fallback.betas ?? [])]
   return {
     model: opts.model,
     ...(thinking ? { thinking } : {}),
@@ -1077,18 +1161,21 @@ export function widgetRequestBase(opts: {
     ...(tools.length ? { tools } : {}),
     // Fast mode: the beta endpoint only (see widgetMessagesApi). Part of the cache key —
     // a turn at one speed never reads an entry written at the other.
-    ...(opts.speed === 'fast' ? { speed: 'fast' as const, betas: [FAST_MODE_BETA] } : {})
+    ...(opts.speed === 'fast' ? { speed: 'fast' as const } : {}),
+    ...(fallback.fallbacks ? { fallbacks: fallback.fallbacks } : {}),
+    ...(betas.length ? { betas } : {})
   }
 }
 
 /** The messages API a request built by widgetRequestBase must go to: the beta one when it
- *  carries `betas` (fast mode), which the plain endpoint would reject as a body field. */
+ *  carries `betas` (fast mode, the refusal fallback), which the plain endpoint would reject
+ *  as a body field. */
 export function widgetMessagesApi<T extends { messages: unknown; beta?: { messages: unknown } }>(
   client: T,
   base: { betas?: string[] }
 ): T['messages'] {
   if (!base.betas) return client.messages
-  if (!client.beta) throw new Error('This client has no beta messages API, which fast mode requires.')
+  if (!client.beta) throw new Error(`This client has no beta messages API, which ${base.betas.join(', ')} requires.`)
   return client.beta.messages as T['messages']
 }
 
@@ -1140,6 +1227,9 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // slices completed, then (once) the resume note.
   const historyLen = seeded.length
   let messages: MessageParam[] = resume ? [...seeded, ...resume.tail] : seeded
+  // A team was cut off before it could report: the builder takes over from its reports and
+  // the file list. Its own message, ahead of the note, so it lands in the next checkpoint's tail.
+  if (resume?.team) messages.push({ role: 'user', content: teamHandoff(resume.team) })
   if (resume?.note) messages = appendResumeNote(messages, resume.note)
   const maxRounds = opts.maxRounds ?? 4
   let lastTurnText = resume?.lastTurnText ?? ''
@@ -1155,6 +1245,15 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   let roundNo = resume?.roundNo ?? 0
   let spawned = resume?.spawned ?? 0
   let spawnedBuild = resume?.spawnedBuild ?? 0
+  // The cut-off team's unfinished agents never reported, so they give their places back.
+  if (resume?.team) {
+    const unfinished = resume.team.plan.agents.filter((_, i) => !resume.team!.done[`${resume.team!.team}~${i + 1}`]).length
+    spawnedBuild = Math.max(0, spawnedBuild - unfinished)
+  }
+  // The planned team while it runs (carried by every checkpoint), and how many lanes the
+  // team being admitted has: each takes a share of what the turn can still pay for.
+  let teamState: TeamState | null = null
+  let teamWidth = 1
   let lastTodos: string | null = resume?.lastTodos ?? null
   // Files a RUNNING build agent owns (path → lane) — two concurrent writers of one file
   // would silently overwrite each other, so the second spawn is refused.
@@ -1164,7 +1263,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // passed onApiSpec, so an executor that cannot persist a spec never invites the model
   // to write one. `searchesEmitted` de-dups web_search results so a belt-and-suspenders
   // end-of-turn scan can't double-report a mid-turn search.
-  const base = widgetRequestBase({ ...opts, apiSpec: Boolean(opts.onApiSpec) })
+  const base = widgetRequestBase({ ...opts, apiSpec: internals?.apiSpecOffered ?? Boolean(opts.onApiSpec) })
   const tools = base.tools ?? []
   const searchesEmitted = new Set<string>()
   // Whether an earlier round already streamed reasoning — each round's summary then
@@ -1249,6 +1348,26 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       if (verifiedKey === key) opts.onAgent?.({ id: 'verifier', state: 'done', issues: issues.length })
       return issues
     })()
+  }
+
+  /** Check a tree with a backend for real. A row in the verifier's lane, so the user sees it
+   *  run; never rejects. */
+  const runPreflight = async (files: WidgetFile[]): Promise<string[]> => {
+    const id = `verifier-${++verifierProbeNo}`
+    const input = {}
+    const began = Date.now()
+    opts.onAgent?.({ id: 'verifier', state: 'working', count: 0 })
+    opts.onToolStart?.({ id, name: 'check_backend', input, agent: 'verifier' })
+    let issues: string[] = []
+    try {
+      issues = (await opts.verify?.preflight?.(files)) ?? []
+    } catch {
+      issues = []
+    }
+    const result = issues.length ? issues.join('\n') : 'The backend loads and every declared handler exists.'
+    opts.onToolEnd?.({ id, name: 'check_backend', input, ok: !issues.length, result, ms: Date.now() - began, agent: 'verifier' })
+    opts.onAgent?.({ id: 'verifier', state: 'done', issues: issues.length })
+    return issues
   }
 
   type ToolResultBlock = { type: 'tool_result'; tool_use_id?: string; content: string; is_error?: boolean }
@@ -1347,10 +1466,13 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     const base = tu.id ?? `team-${roundNo}`
     // Started in order and synchronously up to their first await, so ownership and the caps
     // see the earlier siblings before a later one is admitted.
+    const outerWidth = teamWidth
+    teamWidth = entries.length
     const runs = entries.map((entry, i) => {
       const e = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>
-      return runSubagent({ ...tu, id: `${base}~${i + 1}` }, e, () => {})
+      return runSubagent({ ...tu, id: `${base}~${i + 1}` }, e, () => {}, { team: base })
     })
+    teamWidth = outerWidth
     return Promise.all(runs).then((results) => {
       const label = (e: unknown) => {
         const o = (e && typeof e === 'object' ? e : {}) as { role?: unknown; files?: unknown }
@@ -1378,10 +1500,15 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   const runSubagent = (
     tu: ContentBlock,
     input: Record<string, unknown>,
-    end: (ok: boolean, result: string, meta?: WidgetToolMeta) => void
+    end: (ok: boolean, result: string, meta?: WidgetToolMeta) => void,
+    launch?: LaneLaunch
   ): Promise<ToolResultBlock> => {
     const refuse = (content: string): ToolResultBlock => {
       end(false, content)
+      // A planned lane is already on the board, waiting: it has to be told it will not run.
+      if (launch?.gate !== undefined || launch?.onFirstByte) {
+        opts.onAgent?.({ id: tu.id ?? 'agent', role: 'build', state: 'failed', title: launch.title, team: launch.team, summary: content })
+      }
       return { type: 'tool_result', tool_use_id: tu.id, is_error: true, content }
     }
     const role: SubagentRole = input.role === 'review' ? 'review' : input.role === 'build' ? 'build' : 'research'
@@ -1421,8 +1548,14 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     else spawned++
     const laneId = tu.id ?? `agent-${spawned + spawnedBuild}`
     for (const f of files) ownership.set(f, laneId)
+    // Read now, while the team is being admitted: the await below comes after it is reset.
+    const width = Math.max(1, teamWidth)
+    // Several run_agent calls of one round are one team too (the round's id gathers them).
+    const team = launch?.team ?? `round-${roundNo}`
     const run = (async (): Promise<ToolResultBlock> => {
+      if (launch?.gate) await launch.gate
       const began = Date.now()
+      opts.timer?.agent(laneId, 'start')
       // A real AbortController: the child's stream must STOP when its box ends — an
       // abandoned promise would keep streaming and billing after the parent moved on.
       const ac = new AbortController()
@@ -1442,21 +1575,56 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       const wrote = new Map<string, number | undefined>()
       const floor = codegenMinOutputTokens(opts.model, Boolean(opts.thinking))
       const roleCap = isBuild ? BUILD_AGENT_MAX_TOKENS : SUBAGENT_MAX_TOKENS
+      // Each lane gets its SHARE of what the turn can pay for. Clamping every lane against the
+      // whole amount let a team of eight spend past the hold, and settlement clamps to the
+      // hold: the overrun was simply not paid for.
       const affordable = opts.agents?.outputLeft?.() ?? Number.POSITIVE_INFINITY
-      const childMax = Math.max(floor, Math.min(opts.maxTokens, Math.max(roleCap, floor), Math.floor(affordable)))
+      const childMax = Math.max(floor, Math.min(opts.maxTokens, Math.max(roleCap, floor), Math.floor(affordable / width)))
       const log = (e: Omit<AgentLogActivity, 'id'>) => opts.onAgentLog?.({ id: laneId, ...e })
       opts.onAgent?.({
         id: laneId,
         role,
-        title: task.slice(0, SUBAGENT_TITLE_MAX_CHARS),
+        title: launch?.title ?? task.slice(0, SUBAGENT_TITLE_MAX_CHARS),
         state: 'working',
+        team,
+        at: began,
         ...(files.length ? { files } : {})
       })
+      // The line this lane is writing, for the board: a bounded tail and a line count, never
+      // the file (forwarding whole files per chunk is what once made builds quadratic).
+      let codePath = ''
+      let codeTail = ''
+      let codeLines = 0
+      let lastTick = 0
+      const tickCode = (patch: WidgetCodePatch) => {
+        const chunk = 'replace' in patch ? patch.replace : patch.append
+        if ('replace' in patch) {
+          if (patch.path) {
+            codePath = patch.path
+            log({ kind: 'write', path: patch.path })
+          }
+          codeTail = ''
+          codeLines = 0
+        }
+        codeLines += chunk.split('\n').length - 1
+        codeTail = (codeTail + chunk).slice(-CODE_LINE_MAX_CHARS * 2)
+        const now = Date.now()
+        if (now - lastTick < CODE_TICK_MS) return
+        lastTick = now
+        log({ kind: 'code', path: codePath, line: lastCodeLine(codeTail), lines: codeLines })
+      }
+      let sawByte = false
+      const firstByte = () => {
+        if (sawByte) return
+        sawByte = true
+        opts.timer?.agent(laneId, 'firstByte')
+        launch?.onFirstByte?.()
+      }
       try {
         report = await runWidgetToolLoop(
           {
             ...opts,
-            history: [opts.history![0]!, { role: 'user', content: buildAgentBrief({ role, task, files, webSearch: Boolean(opts.serverTools?.length) }) }],
+            history: [opts.history![0]!, { role: 'user', content: buildAgentBrief({ role, task, files, webSearch: Boolean(opts.serverTools?.length), contract: launch?.contract }) }],
             maxRounds: SUBAGENT_MAX_ROUNDS[role],
             maxTokens: childMax,
             executeTool: (n, i, c) => opts.executeTool(n, i, { ...c, agent: laneId }),
@@ -1465,6 +1633,10 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
             slice: undefined,
             verify: undefined,
             onApiSpec: undefined,
+            planner: undefined,
+            onAck: undefined,
+            onPlan: undefined,
+            onActivity: () => { firstByte(); opts.onActivity?.() },
             onTodo: undefined,
             onPlot: undefined,
             onAgent: undefined,
@@ -1474,9 +1646,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
             onDelta: (d) => log({ kind: 'text', d }),
             onThinking: (d) => log({ kind: 'thinking', d }),
             onTurnBoundary: () => { childBoundaries++; log({ kind: 'boundary' }) },
-            onWidgetCodeDelta: isBuild
-              ? (patch) => { if ('replace' in patch && patch.path) log({ kind: 'write', path: patch.path }) }
-              : undefined,
+            onWidgetCodeDelta: isBuild ? tickCode : undefined,
             onPhase: (phase) => log({ kind: 'phase', phase }),
             onToolStart: (e) => opts.onToolStart?.({ ...e, agent: laneId }),
             onToolEnd: (e) => {
@@ -1495,8 +1665,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
             signal: ac.signal
           },
           isBuild
-            ? { depth: depth + 1, budget: buildBudget, policy: rolePolicy(role, files), reserve: 0 }
-            : { depth: depth + 1, budget, policy: rolePolicy(role) }
+            ? { depth: depth + 1, budget: buildBudget, policy: rolePolicy(role, files), reserve: 0, apiSpecOffered: Boolean(opts.onApiSpec) }
+            : { depth: depth + 1, budget, policy: rolePolicy(role), apiSpecOffered: Boolean(opts.onApiSpec) }
         )
       } catch {
         // Timed out, aborted, or the API failed: the model gets what the child managed.
@@ -1505,6 +1675,9 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
         clearTimeout(timer)
         opts.signal?.removeEventListener('abort', onParentAbort)
         for (const f of files) if (ownership.get(f) === laneId) ownership.delete(f)
+        // A first lane that died before its first byte must not hold the others back.
+        launch?.onFirstByte?.()
+        opts.timer?.agent(laneId, 'end')
       }
       let text = report.trim()
       if (role === 'review' && text) text = stripFencedCode(text)
@@ -1526,6 +1699,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
         state: failed && !summary && !wrote.size ? 'failed' : 'done',
         ms: Date.now() - began,
         tokens: childUsage.outputTokens,
+        team,
         rounds: Math.max(childRounds, childBoundaries + 1),
         ...(summary ? { summary: summary.slice(0, SUBAGENT_SUMMARY_MAX_CHARS) } : {})
       })
@@ -1541,12 +1715,16 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   }
 
   /** One model round: stream a turn, surface its activity, and — on a tool turn —
-   *  execute every call CONCURRENTLY and append the results. `repair` rounds keep
-   *  the previous prose when the model answers with tools alone, and replace it
-   *  (via onTurnBoundary, deferred to the first delta) when it writes new text. */
+   *  execute every call CONCURRENTLY and append the results. `repair` rounds keep the
+   *  settled reply, and write their prose to the verifier's log. */
   const runRound = async (repair = false): Promise<'tools' | 'pause' | 'final'> => {
     const round = ++roundNo
     roundAgents = new Map()
+    // The reply the user reads says what was built. A repair round's prose says what it just
+    // fixed ("I removed the fallback"), which is no summary of the build, and asking the model
+    // not to write it was tried: it writes it anyway. So once a reply has settled, a repair
+    // never replaces it.
+    const keepReply = repair && Boolean(lastTurnText)
     const stream = widgetMessagesApi(opts.client, base).stream(
       {
         ...base,
@@ -1561,6 +1739,11 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     let sawText = false
     let sawThinking = false
     let sawWidgetCode = false
+    if (depth === 0 && opts.timer) {
+      const timer = opts.timer
+      stream.on('streamEvent', () => timer.mark('firstByte'))
+      stream.on('text', () => timer.mark('firstText'))
+    }
     stream.on('thinking', (delta) => {
       if (!sawThinking) {
         sawThinking = true
@@ -1574,13 +1757,13 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       if (!sawText) {
         sawText = true
         opts.onPhase?.('writing')
-        // A repair round that writes new prose REPLACES the settled turn's — the
-        // boundary is deferred to here so a tools-only repair keeps it instead of
-        // blanking the assistant message.
-        if (repair) opts.onTurnBoundary?.()
+        // Only when there is no settled reply to keep (see `keepReply`).
+        if (repair && !keepReply) opts.onTurnBoundary?.()
       }
       turnText += delta
-      opts.onDelta(delta)
+      // What a repair says about itself is the verifier's log, not the reply.
+      if (keepReply) opts.onAgentLog?.({ id: 'verifier', kind: 'text', d: delta })
+      else opts.onDelta(delta)
     })
     // How much of the module the consumer has already been sent, and what has not
     // been flushed yet. Both are per-ROUND: a repair round rewrites the module from
@@ -1647,8 +1830,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     flushCode()
     const turnUsage = usageFromMessage(msg)
     if (turnUsage) opts.onUsage?.(turnUsage, { round })
-    // A tools-only repair round leaves the settled prose in place.
-    if (turnText || !repair) lastTurnText = turnText
+    if (!keepReply && (turnText || !repair)) lastTurnText = turnText
 
     const content = Array.isArray(msg.content) ? msg.content : []
     // Surface any web searches this turn ran (server tool — resolves in-turn).
@@ -1672,8 +1854,16 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
     }
     // A refusal can cut a tool_use off mid-input (eager streaming hands it over
-    // unvalidated) — never run that turn's tools.
-    if (msg.stop_reason === 'refusal') return 'final'
+    // unvalidated) — never run that turn's tools. Reaching here means every model in the
+    // chain declined (the server-side fallback retries only some categories). Ending on
+    // nothing reads as a hang or a bug, so the reply says what happened.
+    if (msg.stop_reason === 'refusal') {
+      if (!turnText.trim() && !keepReply) {
+        opts.onDelta(REFUSAL_REPLY)
+        lastTurnText = REFUSAL_REPLY
+      }
+      return 'final'
+    }
 
     if (!toolUses.length) {
       // The server-tool loop hit its per-turn cap mid-turn: resend the assistant
@@ -1692,21 +1882,28 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     // tool_use block order either way.
     opts.onPhase?.('reading-docs')
     messages.push({ role: 'assistant', content })
-    const results = await Promise.all(toolUses.map((tu) => executeOne(tu, rawInput[content.indexOf(tu)])))
+    teamWidth = Math.max(1, toolUses.filter((tu) => tu.name === 'run_agent').length)
+    const dispatched = toolUses.map((tu) => executeOne(tu, rawInput[content.indexOf(tu)]))
+    teamWidth = 1
+    const results = await Promise.all(dispatched)
     messages.push({ role: 'user', content: results })
     // A changed tree arms (or re-arms) the verifier, which then runs concurrently
     // with the model's next round — usually its prose summary. The executor's
     // snapshot sees every file tool; the write_widget input is the fallback for an
     // executor that has no draft to snapshot.
-    if (opts.verify) {
-      const snap = opts.verify.snapshot?.()
-      if (snap && snap.code.trim()) {
-        if (canonicalTree(snap.files) !== verifiedKey) startVerification(snap.code, snap.files)
-      } else if (writtenCode && writtenCode !== verifiedKey) {
-        startVerification(writtenCode)
-      }
-    }
+    armVerifier()
     return 'tools'
+  }
+
+  /** The tree changed: start checking it while the model's next round runs. */
+  function armVerifier(): void {
+    if (!opts.verify) return
+    const snap = opts.verify.snapshot?.()
+    if (snap && snap.code.trim()) {
+      if (canonicalTree(snap.files) !== verifiedKey) startVerification(snap.code, snap.files)
+    } else if (writtenCode && writtenCode !== verifiedKey) {
+      startVerification(writtenCode)
+    }
   }
 
   /** The resumable state at a round boundary (see LoopCheckpoint). */
@@ -1722,14 +1919,90 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     lastTodos,
     lastTurnText,
     probed: [...probed],
-    thoughtBefore
+    thoughtBefore,
+    ...(teamState ? { team: teamState } : {})
   })
+
+  /**
+   * Run a plan's team, with no builder round first. Lane ids are `<team>~<n>`, like any team.
+   * Everything is checkpointed as it lands: a worker that dies mid-team must not lose the
+   * files of the agents that had finished, and only a checkpoint carries them to a resume.
+   */
+  const runPlannedTeam = async (plan: TurnPlan): Promise<void> => {
+    const team = 'plan'
+    const laneId = (i: number) => `${team}~${i + 1}`
+    opts.onPlan?.({
+      team,
+      title: plan.title,
+      agents: plan.agents.map((a, i) => ({ id: laneId(i), title: a.title, files: a.files }))
+    })
+    opts.timer?.mark('plan')
+    const state: TeamState = { team, plan, done: {} }
+    teamState = state
+    opts.slice?.onCheckpoint?.(checkpoint(0))
+
+    // The first agent writes the shared prefix to the cache; the rest read it.
+    let release = () => {}
+    const firstStarted = new Promise<void>((resolve) => { release = resolve })
+    const stagger = setTimeout(release, TEAM_STAGGER_MAX_MS)
+    teamWidth = plan.agents.length
+    const runs = plan.agents.map((agent, i) =>
+      runSubagent(
+        { type: 'tool_use', id: laneId(i), name: 'run_agents' },
+        { role: 'build', task: agent.brief, files: agent.files },
+        () => {},
+        { team, title: agent.title, contract: plan.contract, ...(i === 0 ? { onFirstByte: release } : { gate: firstStarted }) }
+      ).then((result) => {
+        state.done[laneId(i)] = result.is_error ? `This agent did not run: ${result.content}` : result.content
+        opts.slice?.onCheckpoint?.(checkpoint(0))
+      })
+    )
+    teamWidth = 1
+    await Promise.all(runs)
+    clearTimeout(stagger)
+    opts.timer?.mark('agentsDone')
+
+    messages.push({ role: 'user', content: teamHandoff(state) })
+    teamState = null
+    armVerifier()
+    opts.slice?.onCheckpoint?.(checkpoint(0))
+  }
 
   // A resumed slice re-verifies the tree it inherits: the run that was checking it died
   // with the previous worker, and a tree nobody verified must not ship unverified.
   if (resume && opts.verify) {
     const snap = opts.verify.snapshot?.()
     if (snap && snap.code.trim()) startVerification(snap.code, snap.files)
+  }
+
+  // ── The front door ────────────────────────────────────────────────────────
+  // On existing code it runs alongside the builder, so it adds no wait. On a new widget the
+  // builder waits for it, because a plan decides what happens next.
+  let frontDoor: Promise<TurnPlan | null> | null = null
+  if (depth === 0 && isChat && !resume && !opts.plan && opts.planner && opts.maxTokens >= SUBAGENT_MIN_PARENT_MAX_TOKENS && !hasAttachments(opts.history)) {
+    const planner = opts.planner
+    const timer = opts.timer
+    frontDoor = runTurnPlanner({
+      client: opts.client as never,
+      userText: planner.userText,
+      files: planner.files,
+      // A plan needs agents to run it: without delegation the turn only wants the sentence.
+      greenfield: planner.greenfield && Boolean(opts.agents),
+      billingModel: planner.billingModel,
+      signal: opts.signal,
+      onAck: (delta) => { timer?.mark('ack'); opts.onAck?.(delta) },
+      onUsage: (u) => opts.onUsage?.(u, { round: 0, agent: 'planner' })
+    })
+    if (planner.greenfield && opts.agents) {
+      const plan = await frontDoor
+      const perAgent = plan ? (opts.agents.outputLeft?.() ?? Number.POSITIVE_INFINITY) / plan.agents.length : 0
+      if (plan && perAgent >= MIN_TEAM_OUTPUT_PER_AGENT) {
+        await runPlannedTeam(plan)
+        if (opts.signal?.aborted) throw new Error('Generation aborted')
+        // The team may have spent this slice's share: hand over at this clean boundary.
+        if (opts.slice?.shouldYield?.()) throw new LoopYield(checkpoint(0))
+      }
+    }
   }
 
   const firstRound = resume?.rounds ?? 0
@@ -1768,17 +2041,29 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       // `startVerification` arms it from inside `runRound`.
       const pending = verifyRun as Promise<string[]> | null
       if (!pending) break
-      const issues = await pending
+      let issues = await pending
       verifyRun = null
+      if (!issues.length && opts.verify.preflight && !opts.signal?.aborted) {
+        const snap = opts.verify.snapshot?.()
+        if (snap?.files.some((f) => f.path === MANIFEST_PATH)) issues = await runPreflight(snap.files)
+      }
       if (!issues.length || repair >= maxRepairs || opts.signal?.aborted) break
       if (!budget.take()) break
       opts.onPhase?.('repairing')
       messages.push({ role: 'user', content: buildVerifierRepairPrompt(issues) })
-      // The round's write_widget (if any) re-arms verifyRun, which the next
-      // iteration settles; a text-only answer leaves it null and ends the loop.
-      await runRound(true)
+      // A write re-arms verifyRun, which the next iteration settles; a text-only answer
+      // leaves it null and ends the loop. A repair that reads first needs another call to
+      // act on what it read: stopping here would leave those results unseen.
+      let r = await runRound(true)
+      for (let calls = 1; r !== 'final' && calls < MAX_REPAIR_CALLS && !opts.signal?.aborted && budget.take(); calls++) {
+        r = await runRound(true)
+      }
     }
   }
+
+  // Alongside the builder its usage may still be on the way, and it is part of this turn.
+  // Self-bounded, so this can never hold a finished turn for long.
+  if (frontDoor) await frontDoor
 
   // Rounds exhausted (or the loop broke on the final turn): return the last text —
   // never nothing, so the caller can still lint/repair what was produced.

@@ -50,6 +50,8 @@ export interface WidgetAppChannelConsumer {
   /** The presence roster, on every sync/join/leave — and at once on acquire
    *  when the channel already knows one. */
   onMembers?: (members: WidgetAppPresenceMember[]) => void
+  /** The socket joined (true) or lost the topic, RLS refusal included (false). */
+  onJoined?: (joined: boolean) => void
 }
 
 export interface WidgetAppChannelHandle {
@@ -194,6 +196,16 @@ function syncTrack(entry: ChannelEntry): void {
   }
 }
 
+function deliverJoined(entry: ChannelEntry, joined: boolean): void {
+  for (const c of entry.consumers) {
+    try {
+      c.onJoined?.(joined)
+    } catch (err) {
+      console.error('[nexow] widget app channel onJoined', err)
+    }
+  }
+}
+
 function settleJoinWaiters(entry: ChannelEntry, joined: boolean): void {
   const waiters = [...entry.joinWaiters]
   entry.joinWaiters.clear()
@@ -274,9 +286,11 @@ function join(entry: ChannelEntry, supabase: SupabaseClientT): void {
         entry.attempt = 0
         syncTrack(entry)
         settleJoinWaiters(entry, true)
+        deliverJoined(entry, true)
         return
       }
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        deliverJoined(entry, false)
         scheduleResub(entry, supabase)
       }
     })
@@ -330,6 +344,7 @@ export function useWidgetAppChannels() {
     const held = entry
     held.consumers.add(consumer)
     held.refCount += 1
+    if (isJoined(held.rt)) consumer.onJoined?.(true)
     // A late consumer still needs the roster it missed the presence event for.
     if (held.members.length && consumer.onMembers) {
       try {

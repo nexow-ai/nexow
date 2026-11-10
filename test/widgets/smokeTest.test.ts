@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest'
 import { smokeVerdict, smokeIssueKey } from '~/widgets/smokeTest'
 import { SANDBOX_SRCDOC } from '~/widgets/sandbox'
+import { backendNotDeployedLog } from '~/widgets/apps/bridgeReplies'
 import type { WidgetLogEntry } from '~/widgets/db'
 
 const log = (level: WidgetLogEntry['level'], message: string): WidgetLogEntry => ({
@@ -20,6 +21,11 @@ const log = (level: WidgetLogEntry['level'], message: string): WidgetLogEntry =>
 describe('smokeVerdict', () => {
   it('passes a widget that ran and drew something', () => {
     expect(smokeVerdict([log('log', 'loaded 200 candles')], true)).toEqual({ ok: true, issues: [] })
+  })
+
+  it('ignores the backend-not-deployed line: a stage mount never has a deployment', () => {
+    const line = backendNotDeployedLog('ctx.db.query', 'orders', true)
+    expect(smokeVerdict([log('error', line)], true)).toEqual({ ok: true, issues: [] })
   })
 
   it('catches a module that threw on boot', () => {

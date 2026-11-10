@@ -17,7 +17,7 @@ import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useWidgetChatAttachments } from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetChatFeedback } from '~/composables/widgets/useWidgetChatFeedback'
-import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
+import { useWidgetBuildLive, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
@@ -61,6 +61,7 @@ const { prefs, toggle, toggleReasoning, toggleVenue, setReasoning } = useWidgetC
 const attachments = useWidgetChatAttachments(() => props.widgetId)
 const staged = attachments.staged
 const buildState = useWidgetBuildState()
+const buildLive = useWidgetBuildLive()
 // The agent's console (run_js): a hidden REPL frame registered while a turn runs, or
 // while a server-side loop is waiting on this tab to run something (the row mirror).
 const terminal = ref<{ run: (source: string) => Promise<WidgetEvalResult> } | null>(null)
@@ -109,7 +110,7 @@ const statusInThinking = computed(() => {
   if (!busy.value || compacting.value) return false
   const events = generation.generating.value
     ? generation.events.value
-    : (buildState.value[props.widgetId]?.events ?? generation.events.value)
+    : (buildLive.value[props.widgetId] ?? buildState.value[props.widgetId]?.events ?? generation.events.value)
   return events.some((e) => e.type === 'thinking' && !e.done && !e.agent)
 })
 

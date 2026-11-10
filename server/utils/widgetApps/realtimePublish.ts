@@ -16,6 +16,7 @@
 // Never throws. A publish is fire-and-forget from the backend's point of view; the
 // route turns `{ ok: false }` into a legible error, and nothing else depends on it.
 
+import { ROWS_PING_CHANNEL, type AppManifest } from '~/widgets/apps/manifest'
 import { readEventEnv } from '../runtimeEnv'
 import type { H3Event } from 'h3'
 
@@ -28,6 +29,49 @@ const PUBLISH_TIMEOUT_MS = 10_000
 /** The private topic the frontend subscribes to for one channel of one deployment. */
 export function widgetAppRealtimeTopic(deploymentId: string, channel: string): string {
   return `widget-app:${deploymentId}:${channel}`
+}
+
+/**
+ * The manifest as stored on the deployment row, with the host's reserved channels.
+ *
+ * The realtime.messages policy (0166) admits a subscriber only on a channel the stored
+ * manifest declares, so the rows ping has to be declared there too. `subscribe: 'members'`
+ * means the deployer and active members, all of whom have a Data tab with rows to show,
+ * and nobody else: a viewer who only reads a public collection stays off it and the tab
+ * says it is not live. app.json itself is untouched; a deployment made before this keeps
+ * its old manifest until its next deploy, and until then its Data tab is simply not live.
+ */
+export function storedManifest(manifest: AppManifest): AppManifest {
+  return {
+    ...manifest,
+    channels: { ...(manifest.channels ?? {}), [ROWS_PING_CHANNEL]: { subscribe: 'members', publish: 'backend' } }
+  }
+}
+
+/** One ping per deployment per window, per isolate: a job writing 200 rows should not
+ *  send 200 broadcasts to say "refetch". The Data tab re-reads once after the window,
+ *  so the tail of a burst is not lost. */
+export const ROWS_PING_WINDOW_MS = 1000
+const ROWS_PING_TRACK_MAX = 1000
+const lastRowsPing = new Map<string, number>()
+
+export function __resetRowsPing(): void {
+  lastRowsPing.clear()
+}
+
+/** Tell the Data tab rows changed: a fixed event with no row contents. Best effort and
+ *  off the response path. It starts now, the caller's write has already succeeded, and
+ *  nothing about its outcome can reach that caller. */
+export function pingRowsChanged(deploymentId: string, event: H3Event, now = Date.now()): void {
+  const last = lastRowsPing.get(deploymentId)
+  if (last !== undefined && now - last < ROWS_PING_WINDOW_MS) return
+  if (lastRowsPing.size >= ROWS_PING_TRACK_MAX) lastRowsPing.clear()
+  lastRowsPing.set(deploymentId, now)
+  const ping = publishToChannel(
+    { topic: widgetAppRealtimeTopic(deploymentId, ROWS_PING_CHANNEL), event: 'changed', payload: appEventEnvelope(null) },
+    { event }
+  ).catch(() => {})
+  if (typeof event.waitUntil === 'function') event.waitUntil(ping)
 }
 
 /** What rides inside a broadcast on an app channel: the client's decodeAppEvent

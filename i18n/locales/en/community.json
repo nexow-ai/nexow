@@ -145,6 +145,11 @@
       "title": "Nexow DAO",
       "body": "Own the roadmap. The community proposes, votes and funds what gets built next.",
       "comingSoon": "Coming soon",
+      "unavailable": {
+        "badge": "Temporarily unavailable",
+        "rpc_blocked": "The DAO is set up, but this server can't reach the Solana network right now.",
+        "not_migrated": "The DAO is set up, but this server's database isn't ready for it yet."
+      },
       "pillars": {
         "propose": {
           "title": "Propose",
