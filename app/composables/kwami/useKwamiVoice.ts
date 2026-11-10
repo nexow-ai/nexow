@@ -23,7 +23,7 @@
 // session; this ticks once a minute for the rest and hangs up on a 402. A session left
 // silent for VOICE_IDLE_END_MS ends itself — an open mic should not cost credits forever.
 
-import { shallowRef, ref, computed, watch, effectScope } from 'vue'
+import { shallowRef, ref, computed, watch, effectScope, getCurrentInstance } from 'vue'
 import { VOICE_MAX_SESSION_MINUTES } from '~/codegen/credits'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useCopilot } from '~/composables/copilot/useCopilot'
@@ -118,7 +118,13 @@ export function useKwamiVoice() {
   const copilot = useCopilot()
   const { voiceSettings } = useKwamiVoiceSettings()
   const { mode } = useApiKey()
-  const { t, locale } = useI18n({ useScope: 'global' })
+  // Outside a component (an account-switch continuation, a test harness) useI18n()
+  // throws; the app has no component-local messages, so the global instance is the same.
+  const i18n = getCurrentInstance()
+    ? useI18n({ useScope: 'global' })
+    : (useNuxtApp().$i18n as unknown as { t: (key: string, named?: Record<string, unknown>) => string, locale: { value: string } })
+  const t = i18n.t as (key: string, named?: Record<string, unknown>) => string
+  const locale = i18n.locale as { value: string }
   const timings = usePersistedJsonState<VoiceTurnTiming[]>(METRICS_KEY, () => [], Array.isArray)
 
   const phase = computed(() => voicePhase(voiceState.value))
