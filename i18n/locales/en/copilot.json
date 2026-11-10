@@ -193,6 +193,7 @@
         "cache": "Cache read / write",
         "credits": "Credits"
       }
-    }
+    },
+    "spoken": "Spoken"
   }
 }

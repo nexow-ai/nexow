@@ -351,3 +351,31 @@ Write only the summary. No preamble, no sign-off, no offer to continue.`
 /** The turn that asks for the summary, appended after the transcript being folded. */
 export const COPILOT_SUMMARY_REQUEST =
   'Summarize the conversation above, following your instructions. This summary replaces those turns.'
+
+// ───────────────────────────── spoken turns (Kwami voice) ─────────────────────────────
+// A turn the user SAID to Kwami (Copilot → Kwami → Talk) is answered by the same Copilot,
+// then read aloud. The model is told so in a short addendum: lead with a few plain spoken
+// sentences, keep the rest for the screen. It rides as a SECOND, uncached system block
+// after the cached stable prompt, so the cache prefix stays byte-identical for typed and
+// spoken turns alike. `persona` is the Kwami soul (name, character, tone) — it changes
+// how the answer sounds, never the tools or the rules.
+
+export const COPILOT_SPOKEN_PERSONA_MAX = 1600
+
+export function buildCopilotSpokenAddendum(persona = ''): string {
+  return [
+    'SPOKEN TURN — the user said this out loud and will HEAR your answer, read aloud by a voice.',
+    '- Open with the answer itself in one to three short spoken sentences: plain words, no markdown, lists, code, tables or URLs in that part.',
+    '- When more detail helps, put it AFTER a blank line. It is shown in the chat, not read in full.',
+    '- Tools, confirmations and safety rules are unchanged. When a trade waits for confirmation, say it is waiting on screen.',
+    persona.trim() ? `\n${persona.trim().slice(0, COPILOT_SPOKEN_PERSONA_MAX)}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** The turn's system blocks: the cached prompt, plus the spoken addendum on spoken turns. */
+export function withSpokenTurn<T>(system: readonly T[], spoken: { persona: string } | undefined): Array<T | { type: 'text', text: string }> {
+  if (!spoken) return [...system]
+  return [...system, { type: 'text', text: buildCopilotSpokenAddendum(spoken.persona) }]
+}

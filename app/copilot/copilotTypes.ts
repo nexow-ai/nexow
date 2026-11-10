@@ -179,6 +179,8 @@ export interface CopilotMessage {
   role: 'user' | 'assistant'
   /** User turns: typed text + attachments. */
   parts?: CopilotPart[]
+  /** User turns the user SPOKE to Kwami (the text is the transcript). */
+  via?: 'voice'
   /** Set on the synthetic turn that replaced compacted history (see CopilotSummary). */
   summary?: CopilotSummary
   /** Assistant turns: the ordered timeline of steps. */

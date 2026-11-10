@@ -37,7 +37,8 @@ import {
   CREW_MODEL,
   CREW_TUNING,
   DEFAULT_COPILOT_MODEL,
-  isCopilotModel
+  isCopilotModel,
+  withSpokenTurn
 } from '~/copilot/copilotContract'
 import { compactCrewEvents, createCopilotEventRecorder, crewUsageOf, eventsForResume, settleOpenSteps } from '~/copilot/copilotEvents'
 import { runCopilotCrew, type CrewLaneCheckpoint } from '~/copilot/copilotCrew'
@@ -720,7 +721,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
       maxTokens: Math.min(COPILOT_MAX_TOKENS, gate.cappedMaxTokens),
       thinking: tuning.thinking,
       outputConfig: tuning.outputConfig,
-      system: cachedSystem(system),
+      system: withSpokenTurn(cachedSystem(system), payload.spoken),
       messages: transcript ?? (payload.history as MessageParam[]),
       serverTools: payload.webSearch ? COPILOT_SERVER_TOOLS : [],
       clientTools: [

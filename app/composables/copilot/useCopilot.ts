@@ -49,7 +49,9 @@ import {
   CREW_TUNING,
   DEFAULT_COPILOT_MODEL,
   isCopilotModel,
-  type CopilotModelId
+  withSpokenTurn,
+  type CopilotModelId,
+  type CopilotReasoningLevel
 } from '~/copilot/copilotContract'
 import {
   contextFillRatio,
@@ -162,6 +164,17 @@ function withDeadline(p: Promise<unknown>, ms: number): Promise<void> {
     const timer = setTimeout(resolve, ms)
     p.then(() => resolve(), reject).finally(() => clearTimeout(timer))
   })
+}
+
+/** How a turn is sent. Typed turns pass nothing; a turn spoken to Kwami passes all of it. */
+export interface CopilotSendOptions {
+  /** Stamped on the user message (a mic badge on its bubble). */
+  via?: 'voice'
+  /** Model for this turn only (Kwami's quick replies); ignored when not a Copilot model. */
+  model?: CopilotModelId
+  reasoningLevel?: CopilotReasoningLevel
+  /** Answer for the ear: adds the spoken-turn addendum with this persona. */
+  spoken?: { persona: string }
 }
 
 export function useCopilot() {
@@ -886,7 +899,7 @@ export function useCopilot() {
    * clears itself BEFORE this is called, so a caller that ignores a `false` has shown
    * the user their message dissolving into nothing — CopilotChatTab hands it back.
    */
-  async function send(text: string): Promise<boolean> {
+  async function send(text: string, opts: CopilotSendOptions = {}): Promise<boolean> {
     // What the turn bound itself to, reported back the moment both exist. NOT re-read
     // from activeSession() here: the run deliberately captures its session up front so
     // it keeps streaming into its own transcript when the user opens another thread
@@ -896,7 +909,7 @@ export function useCopilot() {
     let bound: { session: CopilotSession, assistantId: string } | null = null
     let accepted = false
     try {
-      accepted = await runSend(text, (b) => { bound = b })
+      accepted = await runSend(text, (b) => { bound = b }, opts)
     } catch (err) {
       console.error('[nexow] copilot turn failed outside its own error handling', err)
       notify({ level: 'error', title: t('copilot.sendError') })
@@ -956,7 +969,7 @@ export function useCopilot() {
     return true
   }
 
-  async function runSend(text: string, onBind: (b: { session: CopilotSession, assistantId: string }) => void): Promise<boolean> {
+  async function runSend(text: string, onBind: (b: { session: CopilotSession, assistantId: string }) => void, opts: CopilotSendOptions = {}): Promise<boolean> {
     const body = text.trim()
     if (!body && pending.value.length === 0) return false
     // isStreaming here is the VIEW: it blocks a second turn into the SAME conversation
@@ -1026,7 +1039,7 @@ export function useCopilot() {
       ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
       ...(body ? [{ type: 'text', text: body } as CopilotPart] : [])
     ]
-    const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now() }
+    const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now(), ...(opts.via ? { via: opts.via } : {}) }
     // True only on the conversation's very first user turn — checked BEFORE userMsg is
     // appended below, so it can only ever be true once per session's lifetime (every
     // later send sees its own prior user message and skips this).
@@ -1067,7 +1080,13 @@ export function useCopilot() {
     onBind({ session, assistantId: assistantMsg.id })
     clearPending()
     session.status.value = 'streaming'
-    session.reasoningLevel = copilotPrefs.value.reasoningLevel
+    // A spoken turn may run on a quicker model and dial than the picker's (Kwami's
+    // "quick replies"). Only Claude takes a Claude id: private mode on another provider
+    // keeps the picker's model. Read HERE, after the bubble is bound — the first prefs
+    // read is inside the window send()'s rescue covers.
+    const turnModel = opts.model && isCopilotModel(opts.model) && (mode.value !== 'private' || builder.isClaude.value) ? opts.model : model.value
+    const turnReasoning = opts.reasoningLevel ?? copilotPrefs.value.reasoningLevel
+    session.reasoningLevel = turnReasoning
     // Persist the user turn immediately so the conversation is in History from the
     // first message — even if it's still building when the user walks away from it.
     void persistSession(session)
@@ -1162,13 +1181,13 @@ export function useCopilot() {
             : createPlatformAnthropic()
         const connectionsSummary = toolDeps.connectionsSummary()
         const widgetsSummary = toolDeps.widgetsSummary()
-        const system = cachedSystem(buildCopilotSystemPrompt({
+        const system = withSpokenTurn(cachedSystem(buildCopilotSystemPrompt({
           connectionsSummary,
           widgetsSummary,
           tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled,
           crew: direct
-        }))
-        const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
+        })), opts.spoken)
+        const tuning = copilotTuningFor(turnModel, turnReasoning)
         const baseTools = makeCopilotExecutor(toolDeps.buildDeps(), { onProgress })
         // Claude lanes run on the crew model; another provider's lanes run on the model
         // the user picked there (a Claude id would mean nothing to it).
@@ -1181,7 +1200,7 @@ export function useCopilot() {
               toolUseId,
               input,
               client: client as unknown as AnthropicLike,
-              model: claudeLanes ? CREW_MODEL : model.value,
+              model: claudeLanes ? CREW_MODEL : turnModel,
               tuning: claudeLanes ? CREW_TUNING : tuning,
               system: cachedSystem(buildCrewLanePrompt({ connectionsSummary, widgetsSummary })),
               serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
@@ -1198,7 +1217,7 @@ export function useCopilot() {
         }
         await runCopilotAgentLoop({
           client: client as unknown as AnthropicLike,
-          model: model.value,
+          model: turnModel,
           maxTokens: COPILOT_MAX_TOKENS,
           thinking: tuning.thinking,
           outputConfig: tuning.outputConfig,
@@ -1224,15 +1243,16 @@ export function useCopilot() {
         const request: CopilotRunRequest = {
           conversationId: session.id,
           turnId: assistantMsg.id,
-          model: model.value,
-          reasoningLevel: copilotPrefs.value.reasoningLevel,
+          model: turnModel,
+          reasoningLevel: turnReasoning,
           webSearch: copilotPrefs.value.webSearch,
           scope,
           history,
           userText: body,
           userMessage: stripHeavyAttachments(userMsg),
           activeScreenId: active?.id,
-          workspaceId: dashboards.activeWorkspaceId.value
+          workspaceId: dashboards.activeWorkspaceId.value,
+          ...(opts.spoken ? { spoken: opts.spoken } : {})
         }
         try {
           const end = await startCopilotRun(request, {
@@ -1360,7 +1380,7 @@ export function useCopilot() {
         session.usage.value = addUsage(session.usage.value, usage)
         // A server run wrote its own usage event (Account → Usage) when it settled;
         // recording it here too would count the turn twice.
-        if (!ranOnServer) void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
+        if (!ranOnServer) void recordUsage({ kind: 'copilot', mode: mode.value, model: turnModel, label: body || t('copilot.untitled'), usage })
       }
       // The crew's lanes ran on their own model; on a browser turn they are recorded
       // as their own usage row (a server run writes that row itself).

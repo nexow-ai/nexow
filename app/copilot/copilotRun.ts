@@ -15,7 +15,7 @@
 
 import type { TokenUsage } from '~/codegen/usage'
 import type { LoopEvent } from './copilotAgentLoop'
-import { isCopilotModel, isCopilotReasoningLevel, type CopilotReasoningLevel } from './copilotContract'
+import { COPILOT_SPOKEN_PERSONA_MAX, isCopilotModel, isCopilotReasoningLevel, type CopilotReasoningLevel } from './copilotContract'
 import type { CopilotCrewOp, CopilotEvent, CopilotMessage, CopilotToolProgress } from './copilotTypes'
 
 export type CopilotRunStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
@@ -53,6 +53,8 @@ export interface CopilotRunPayload {
   /** Where widget tools act: the screen the user was looking at when they sent. */
   activeScreenId?: string
   workspaceId?: string
+  /** Set on a turn the user SPOKE to Kwami: answered for the ear (see withSpokenTurn). */
+  spoken?: { persona: string }
 }
 
 /**
@@ -204,7 +206,8 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
       userText: (str(body.userText, 20_000) ?? '').trim(),
       userMessage: userMessage as unknown as CopilotMessage,
       activeScreenId: str(body.activeScreenId, 128),
-      workspaceId: str(body.workspaceId, 128)
+      workspaceId: str(body.workspaceId, 128),
+      ...(isRecord(body.spoken) ? { spoken: { persona: (typeof body.spoken.persona === 'string' ? body.spoken.persona : '').slice(0, COPILOT_SPOKEN_PERSONA_MAX) } } : {})
     }
   }
 }
