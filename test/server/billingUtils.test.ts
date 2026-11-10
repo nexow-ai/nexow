@@ -649,6 +649,13 @@ describe('openCreditGateForUser — the hold', () => {
     })
   })
 
+  it('lets a long-lived caller ask for a longer hold, never shorter than the default nor past an hour', async () => {
+    await openCreditGateForUser('user-1', { ...GATE_OPTS, ttlSeconds: 900 })
+    await openCreditGateForUser('user-1', { ...GATE_OPTS, ttlSeconds: 60 })
+    await openCreditGateForUser('user-1', { ...GATE_OPTS, ttlSeconds: 99_999 })
+    expect(callsTo('reserve_credits').map((c) => c.p_ttl_seconds)).toEqual([900, 300, 3600])
+  })
+
   it('reserves every round of input, and only one output turn by default', async () => {
     await openCreditGateForUser('user-1', { ...GATE_OPTS, rounds: 4 })
     // Round 1 primes the prefix cache, rounds 2-4 re-read it — that is how the tool loop

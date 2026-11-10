@@ -75,6 +75,7 @@ import {
   BUILD_MAX_REPAIR_ROUNDS,
   createBuildJob,
   createCheckpointWriter,
+  buildHoldTtlSeconds,
   createSliceBudget,
   createStallWatch,
   finishGenerationResult,
@@ -522,7 +523,10 @@ export default defineEventHandler(async (event) => {
     ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
     // A hold too small to buy both the reasoning and an answer is refused with a 402, so
     // the client shows the top-up prompt instead of a turn that thinks and goes silent.
-    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn),
+    // An attached slice can run well past the default 5-minute hold; an expired hold
+    // settles nothing (see buildHoldTtlSeconds).
+    ttlSeconds: buildHoldTtlSeconds(WIDGET_BUILD_ATTACHED_MAX_MS)
   }
   return new ReadableStream({
     async start(controller) {

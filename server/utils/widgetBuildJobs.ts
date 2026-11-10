@@ -514,6 +514,24 @@ export function createStallWatch(ms: number, onStall: () => void): { touch: () =
  * SLICE_SPEND_FRACTION of its credit hold, and tell the loop how much output the hold can
  * still pay for (clamping the build agents).
  */
+/** Longest a build slice's hold is sized for: an attached slice past WIDGET_BUILD_SLICE_MS
+ *  finishes the round it is in, and a round (a long write, then a team of build agents
+ *  each boxed at 6 min) is bounded in practice well under this. */
+const BUILD_HOLD_MAX_MS = 30 * 60_000
+/** Margin past the slice's own bound before the reconcile sweep may release its hold. */
+const BUILD_HOLD_MARGIN_SECONDS = 180
+
+/**
+ * How long a build slice's credit hold must live (CreditGateOptions.ttlSeconds). The
+ * default 5-minute hold is shorter than a slice (8 min soft, 12 min backstop on the
+ * sweep, longer while a tab is attached): the reconcile sweep released it mid-build and
+ * `settle_credits` then charged nothing for the slice. `hardCapMs` is the slice's own
+ * wall bound (WIDGET_BUILD_TIMEOUT_MS on the sweep, WIDGET_BUILD_ATTACHED_MAX_MS attached).
+ */
+export function buildHoldTtlSeconds(hardCapMs: number): number {
+  return Math.ceil(Math.min(Math.max(0, hardCapMs), BUILD_HOLD_MAX_MS) / 1000) + BUILD_HOLD_MARGIN_SECONDS
+}
+
 export function createSliceBudget(opts: { startedAt: number; granted: number; model: string; sliceMs?: number }) {
   const sliceMs = opts.sliceMs ?? widgetBuildSliceMs()
   let credits = 0
@@ -1096,7 +1114,9 @@ async function runBuildJob(
     route: 'task:widgets:build',
     // The same output floor the route enforces. Omitting it here was not a harmless
     // difference — see codegenMinOutputTokens for what a rescued build did without it.
-    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn),
+    // The hold outlives the slice it pays for (see buildHoldTtlSeconds).
+    ttlSeconds: buildHoldTtlSeconds(opts.hardCapMs ?? WIDGET_BUILD_TIMEOUT_MS)
   })
 
   const allowed = new Set((payload.docIndex ?? []).flatMap((d) => d.paths ?? []))

@@ -69,7 +69,17 @@ export interface CreditGateOptions {
    *  that may run a team of agents spends many requests' worth of output in one hold. Handed
    *  back at settlement, like everything else a hold does not spend. */
   extraOutputTokens?: number
+  /**
+   * How long the hold lives before the reconcile sweep may release it (default
+   * HOLD_TTL_SECONDS). A caller whose gate legitimately stays open longer — a durable
+   * Copilot run that can chain widget builds and a crew for minutes — must say so, or the
+   * sweep releases the hold mid-run and `settle_credits` then charges nothing for it.
+   */
+  ttlSeconds?: number
 }
+
+/** Bounds on a requested hold lifetime: never shorter than the default, never > 1 h. */
+const HOLD_TTL_MAX_SECONDS = 3600
 
 export interface CreditGate {
   userId: string
@@ -150,7 +160,7 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
     p_min: min,
     p_idempotency_key: idem,
     p_route: opts.route,
-    p_ttl_seconds: HOLD_TTL_SECONDS
+    p_ttl_seconds: Math.min(HOLD_TTL_MAX_SECONDS, Math.max(HOLD_TTL_SECONDS, Math.ceil(opts.ttlSeconds ?? HOLD_TTL_SECONDS)))
   })
   if (error) {
     // Ledger unreachable → fail closed (never spend the key un-metered).
