@@ -96,8 +96,13 @@ interface FollowedTurn {
   marks: VoiceTurnMarks
   spokenMs: number
   audioOnAt: number | null
+  /** The metrics entry, once settled — its spoken time is finished when the audio stops. */
+  timingId: string | null
 }
 let follow: FollowedTurn | null = null
+/** `follow` is a plain variable (its chunker is not reactive-safe); this ref is what tells
+ *  the watcher a new turn is being followed. */
+const followTick = ref(0)
 /** Marks of the utterance being transcribed (they belong to the NEXT turn). */
 let nextMarks: VoiceTurnMarks = {}
 /** Said while a turn was running — sent when it settles. */
@@ -250,9 +255,12 @@ export function useKwamiVoice() {
   function settleTurn() {
     if (!follow || follow.settled) return
     follow.settled = true
-    closeAudioSpan()
-    const marks = follow.marks
-    timings.value = pushTiming(timings.value, turnTiming(follow.msgId ?? uid(), follow.startedAt, marks, follow.spokenMs / 1000))
+    // A turn settles when its text is done GENERATING — the voice usually still plays.
+    // The entry is written now and its spoken time completed when the audio stops.
+    const id = follow.msgId ?? uid()
+    follow.timingId = id
+    const playing = follow.audioOnAt != null ? Date.now() - follow.audioOnAt : 0
+    timings.value = pushTiming(timings.value, turnTiming(id, follow.startedAt, follow.marks, (follow.spokenMs + playing) / 1000))
     dispatch({ type: 'turnSettled' })
     armIdle()
     if (held && active.value) {
@@ -321,10 +329,12 @@ export function useKwamiVoice() {
       settled: false,
       marks: { ...nextMarks },
       spokenMs: 0,
-      audioOnAt: null
+      audioOnAt: null,
+      timingId: null
     }
     nextMarks = {}
     followedId.value = null
+    followTick.value++
     if (!fromHold) dispatch({ type: 'sent' })
     const quick = s.replyModel === 'quick'
     void copilot
@@ -405,6 +415,11 @@ export function useKwamiVoice() {
     onAudioStop() {
       if (inFlight || queue.length) return
       closeAudioSpan()
+      const f = follow
+      if (f?.settled && f.timingId) {
+        const spokenSec = Math.round((f.spokenMs / 1000) * 10) / 10
+        timings.value = timings.value.map((x) => (x.id === f.timingId ? { ...x, spokenSec } : x))
+      }
       saying.value = ''
       dispatch({ type: 'speakEnd' })
     },
@@ -533,9 +548,12 @@ export function useKwamiVoice() {
   function wire() {
     watch(
       () => {
+        // Read the reactive sources FIRST, unconditionally: a getter that returns early
+        // on `!follow` would track nothing on its first run and never run again.
+        const msgs = copilot.messages.value
+        void followTick.value
         if (!follow) return null
         const id = follow.msgId
-        const msgs = copilot.messages.value
         const m = id ? msgs.find((x) => x.id === id) : msgs[msgs.length - 1]
         if (!m) return msgs.length
         // Cheap signature: text length, event count, status, unanswered asks.
