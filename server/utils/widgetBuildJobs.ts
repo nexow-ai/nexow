@@ -112,6 +112,10 @@ export interface WidgetBuildPayload {
   lite?: boolean
   /** Files the user @-mentioned (already inlined in `messages`; kept for the record). */
   mentionedFiles?: string[]
+  /** Started by a Copilot crew lane: no planned team for this build. Eight lanes that
+   *  each fanned their widget out to a team of six would put ~50 streams in one Worker;
+   *  the crew already is the parallelism. */
+  solo?: boolean
   /** Where the turn stands after its last completed round — set by every slice, read by
    *  the next one (see BuildCheckpoint). Absent until the first round completes. */
   resume?: BuildCheckpoint
@@ -1101,7 +1105,7 @@ async function runBuildJob(
   // editing rather than starting from an empty one.
   const seedFiles = resume?.files ?? versionFiles(await activeVersionForJob(db, job))
   const greenfield = !resume && isGreenfieldTree(seedFiles)
-  const plannerOn = !resume && !payload.plan && buildPlannerEnabled()
+  const plannerOn = !resume && !payload.plan && !payload.solo && buildPlannerEnabled()
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
     ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
     model: billingModel,

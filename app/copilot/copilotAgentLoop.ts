@@ -90,11 +90,35 @@ export interface ToolResult {
   meta?: unknown
 }
 
+/** Per-call context the loop hands an executor. */
+export interface ToolCallContext {
+  /** The call belongs to a round whose tools were cut off before they returned (a
+   *  resumed run re-executes them): the executor decides what is safe to repeat. */
+  resumed?: boolean
+}
+
 export type ToolExecutor = (
   name: string,
   input: Record<string, unknown>,
-  toolUseId: string
+  toolUseId: string,
+  ctx?: ToolCallContext
 ) => Promise<ToolResult>
+
+/**
+ * Tools that act on shared app state in an order the model relies on — the active
+ * screen, the layout, wires, trades. A round's other calls run concurrently; one of
+ * these is a barrier: everything before it finishes first, everything after it starts
+ * after it (create_screen then three create_widget calls must land the widgets on the
+ * NEW screen).
+ */
+export const COPILOT_SERIAL_TOOLS: ReadonlySet<string> = new Set([
+  'place_order',
+  'close_position',
+  'create_screen',
+  'switch_screen',
+  'arrange_widgets',
+  'link_widgets'
+])
 
 /** One web search result surfaced in the timeline. */
 export interface SearchResult {
@@ -151,6 +175,69 @@ export interface CopilotLoopOptions {
    * fired after the final round: nothing follows it to resume from.
    */
   onRound?: (transcript: MessageParam[], round: number) => void
+  /**
+   * Fired after a round's assistant message (with its tool_use blocks) is appended and
+   * BEFORE its tools run. A caller whose tools can run for minutes (a crew) snapshots
+   * here, so a resume re-executes the pending tools instead of regenerating the round.
+   */
+  onToolsStart?: (transcript: MessageParam[], toolNames: string[]) => void
+  /** Fired once, on the first stream event of the first model call. */
+  onFirstByte?: () => void
+  /** Barrier tools (see COPILOT_SERIAL_TOOLS); defaults to that set. */
+  serialTools?: ReadonlySet<string>
+}
+
+interface ToolUseBlock {
+  id?: string
+  name?: string
+  input?: Record<string, unknown>
+}
+
+type ToolResultParam = { type: 'tool_result', tool_use_id: string | undefined, content: string, is_error?: boolean }
+
+/**
+ * Run one round's tool calls: concurrently, except that a serial tool is a barrier.
+ * Results come back in the order the model asked for them (the API matches them by id,
+ * but a stable order keeps transcripts and tests deterministic).
+ */
+async function runToolCalls(
+  toolUses: ToolUseBlock[],
+  opts: Pick<CopilotLoopOptions, 'executeTool' | 'onEvent' | 'serialTools' | 'signal'>,
+  ctx: ToolCallContext | undefined
+): Promise<ToolResultParam[]> {
+  const serial = opts.serialTools ?? COPILOT_SERIAL_TOOLS
+  const results: ToolResultParam[] = new Array(toolUses.length)
+  const runOne = async (tu: ToolUseBlock, i: number) => {
+    const name = tu.name ?? ''
+    const input = (tu.input ?? {}) as Record<string, unknown>
+    opts.onEvent({ kind: 'tool-run', toolUseId: tu.id ?? '', name, input })
+    let result: ToolResult
+    try {
+      result = ctx ? await opts.executeTool(name, input, tu.id ?? '', ctx) : await opts.executeTool(name, input, tu.id ?? '')
+    } catch (e) {
+      result = { content: `Tool error: ${e instanceof Error ? e.message : String(e)}`, isError: true }
+    }
+    // A result that came back while the run was being stopped is not recorded: the round
+    // in flight when a run ends is the one a resume regenerates (or, for a crew,
+    // re-executes from its checkpoint). Recording "the crew was interrupted" as a
+    // finished step would hand THAT to the director instead of the crew's real reports.
+    if (opts.signal?.aborted) throw new Error('Copilot run aborted')
+    opts.onEvent({ kind: 'tool-result', toolUseId: tu.id ?? '', name, result })
+    results[i] = { type: 'tool_result', tool_use_id: tu.id, content: result.content, is_error: result.isError }
+  }
+  let batch: Array<Promise<void>> = []
+  for (let i = 0; i < toolUses.length; i++) {
+    const tu = toolUses[i]!
+    if (serial.has(tu.name ?? '')) {
+      await Promise.all(batch)
+      batch = []
+      await runOne(tu, i)
+    } else {
+      batch.push(runOne(tu, i))
+    }
+  }
+  await Promise.all(batch)
+  return results
 }
 
 /** Parse a web_search_tool_result block's content into a flat result list. */
@@ -208,10 +295,29 @@ export function withRollingCacheBreakpoint(messages: MessageParam[]): MessagePar
   return [...messages.slice(0, -1), { ...last, content } as MessageParam]
 }
 
+/** The tool_use blocks of a trailing assistant turn that has no results yet. */
+export function pendingToolUses(messages: MessageParam[]): ToolUseBlock[] {
+  const last = messages.at(-1)
+  if (!last || last.role !== 'assistant' || !Array.isArray(last.content)) return []
+  return (last.content as ContentBlock[]).filter((b) => b.type === 'tool_use') as ToolUseBlock[]
+}
+
 export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<void> {
   const messages: MessageParam[] = [...opts.messages]
   const maxRounds = opts.maxRounds ?? 12
   const tools = [...opts.serverTools, ...opts.clientTools]
+  let sawFirstByte = false
+
+  // A transcript that ENDS on an assistant tool_use turn is a round whose tools were cut
+  // off (a resumed run checkpointed at onToolsStart). Run those tools first — the
+  // executor is told they are resumed — then carry on as if the round had completed.
+  const pending = pendingToolUses(messages)
+  if (pending.length) {
+    if (opts.signal?.aborted) throw new Error('Copilot run aborted')
+    const results = await runToolCalls(pending, opts, { resumed: true })
+    messages.push({ role: 'user', content: results })
+    opts.onRound?.(messages, 0)
+  }
 
   for (let round = 0; round < maxRounds; round++) {
     if (opts.signal?.aborted) throw new Error('Copilot run aborted')
@@ -236,6 +342,10 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
     const key = (index: number | undefined) => `${round}:${index ?? -1}`
 
     for await (const ev of stream) {
+      if (!sawFirstByte) {
+        sawFirstByte = true
+        opts.onFirstByte?.()
+      }
       if (ev.type === 'content_block_start' && ev.content_block) {
         const b = ev.content_block
         blockTypes.set(ev.index ?? -1, b.type)
@@ -291,20 +401,8 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
       // Echo the assistant content (thinking + server results + tool_use) verbatim,
       // then run each client tool and feed the results back.
       messages.push({ role: 'assistant', content })
-      const results: Array<{ type: 'tool_result', tool_use_id: string | undefined, content: string, is_error?: boolean }> = []
-      for (const tu of toolUses) {
-        const name = tu.name ?? ''
-        const input = (tu.input ?? {}) as Record<string, unknown>
-        opts.onEvent({ kind: 'tool-run', toolUseId: tu.id ?? '', name, input })
-        let result: ToolResult
-        try {
-          result = await opts.executeTool(name, input, tu.id ?? '')
-        } catch (e) {
-          result = { content: `Tool error: ${e instanceof Error ? e.message : String(e)}`, isError: true }
-        }
-        opts.onEvent({ kind: 'tool-result', toolUseId: tu.id ?? '', name, result })
-        results.push({ type: 'tool_result', tool_use_id: tu.id, content: result.content, is_error: result.isError })
-      }
+      opts.onToolsStart?.(messages, toolUses.map((tu) => tu.name ?? ''))
+      const results = await runToolCalls(toolUses, opts, undefined)
       messages.push({ role: 'user', content: results })
       opts.onRound?.(messages, round + 1)
       continue

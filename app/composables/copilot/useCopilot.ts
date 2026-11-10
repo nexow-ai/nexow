@@ -43,6 +43,10 @@ import {
   COPILOT_SUMMARY_REQUEST,
   copilotContextLimit,
   copilotTuningFor,
+  buildCrewLanePrompt,
+  CREW_LANE_MAX_TOKENS,
+  CREW_MODEL,
+  CREW_TUNING,
   DEFAULT_COPILOT_MODEL,
   isCopilotModel,
   type CopilotModelId
@@ -55,12 +59,17 @@ import {
   planCompaction
 } from '~/copilot/copilotContext'
 import { buildCopilotHistory } from '~/copilot/copilotHistory'
-import { runCopilotAgentLoop, type AnthropicLike } from '~/copilot/copilotAgentLoop'
+import { runCopilotAgentLoop, type AnthropicLike, type ToolExecutor } from '~/copilot/copilotAgentLoop'
 import {
   COPILOT_SERVER_TOOLS,
   copilotClientTools,
-  makeCopilotExecutor
+  copilotCrewTool,
+  crewLaneClientTools,
+  makeCopilotExecutor,
+  RUN_AGENTS_TOOL
 } from '~/copilot/copilotTools'
+import { runCopilotCrew } from '~/copilot/copilotCrew'
+import { registerLaneStops, stopLocalLane } from '~/crew/crewStops'
 import {
   assistantText,
   copilotUid,
@@ -89,9 +98,9 @@ import {
 import { useCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { registerCollectionApplier } from '~/sync/replicator'
 import { isCloudMode } from '~/sync/mode'
-import { createCopilotEventRecorder, settleOpenSteps } from '~/copilot/copilotEvents'
+import { compactCrewEvents, createCopilotEventRecorder, crewUsageOf, settleOpenSteps } from '~/copilot/copilotEvents'
 import { isActiveRunStatus, type CopilotRunErrorCode } from '~/copilot/copilotRun'
-import { cancelCopilotRun, confirmCopilotRun, startCopilotRun, type CopilotRunRequest } from '~/copilot/copilotRunClient'
+import { cancelCopilotRun, confirmCopilotRun, startCopilotRun, stopCopilotRunLane, type CopilotRunRequest } from '~/copilot/copilotRunClient'
 import { onCopilotRunsChange, useCopilotRuns, useCopilotRunState, useCopilotRunsReady, type MirroredCopilotRun } from '~/composables/copilot/useCopilotRuns'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 
@@ -605,7 +614,12 @@ export function useCopilot() {
       title,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-      messages: session.messages.value,
+      // Crew lanes are stored with their reasoning and tool payloads cut (the live view
+      // keeps the full text) — eight lanes of tool results would swell the one doc.
+      messages: session.messages.value.map((m) => {
+        const events = m.events ? compactCrewEvents(m.events) : m.events
+        return events === m.events ? m : { ...m, events }
+      }),
       reasoningLevel: session.reasoningLevel ?? copilotPrefs.value.reasoningLevel,
       usage: session.usage.value
     }
@@ -1108,7 +1122,7 @@ export function useCopilot() {
       // 'streaming' and the assistant message pinned to 'running' — a Copilot frozen
       // mid-thought with nothing on screen to explain it and no way back but a reload.
       const history = buildHistory(session.messages.value.filter((m) => m.id !== assistantMsg.id))
-      const { onEvent, onProgress } = makeEventSink(session, assistantMsg.id)
+      const { onEvent, onProgress, onCrew } = makeEventSink(session, assistantMsg.id)
       // ROUND ONE ONLY is the context measurement: its input is exactly system +
       // history, the conversation as it stood when the user hit send. Later rounds
       // carry the turn's own tool traffic, which is discarded when the turn ends
@@ -1137,17 +1151,51 @@ export function useCopilot() {
         // Private mode runs on the chosen builder provider (Claude, or DeepSeek / Grok /
         // OpenRouter on their own key); the platform fallback with a local Anthropic key
         // stays on Claude.
+        // A crew needs a direct connection to the model: the platform relay
+        // (/api/copilot/stream) is one credit-gated POST per round, and eight lanes
+        // would run into the codegen rate limit. The user's own key talks direct.
+        const direct = mode.value === 'private' || hasKey.value
         const client = mode.value === 'private'
           ? await builder.createPrivateClient(apiKey.value)
           : hasKey.value
             ? await createBrowserAnthropic(apiKey.value)
             : createPlatformAnthropic()
+        const connectionsSummary = toolDeps.connectionsSummary()
+        const widgetsSummary = toolDeps.widgetsSummary()
         const system = cachedSystem(buildCopilotSystemPrompt({
-          connectionsSummary: toolDeps.connectionsSummary(),
-          widgetsSummary: toolDeps.widgetsSummary(),
-          tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled
+          connectionsSummary,
+          widgetsSummary,
+          tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled,
+          crew: direct
         }))
         const tuning = copilotTuningFor(model.value, copilotPrefs.value.reasoningLevel)
+        const baseTools = makeCopilotExecutor(toolDeps.buildDeps(), { onProgress })
+        // Claude lanes run on the crew model; another provider's lanes run on the model
+        // the user picked there (a Claude id would mean nothing to it).
+        const claudeLanes = mode.value !== 'private' || builder.isClaude.value
+        const executeTool: ToolExecutor = async (name, input, toolUseId) => {
+          if (name !== RUN_AGENTS_TOOL) return baseTools(name, input, toolUseId)
+          const stops = registerLaneStops(toolUseId)
+          try {
+            return await runCopilotCrew({
+              toolUseId,
+              input,
+              client: client as unknown as AnthropicLike,
+              model: claudeLanes ? CREW_MODEL : model.value,
+              tuning: claudeLanes ? CREW_TUNING : tuning,
+              system: cachedSystem(buildCrewLanePrompt({ connectionsSummary, widgetsSummary })),
+              serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
+              clientTools: crewLaneClientTools(scope),
+              makeExecutor: (_laneId, laneProgress) => makeCopilotExecutor(toolDeps.buildDeps(), { onProgress: laneProgress }),
+              onOp: (op) => onCrew(toolUseId, op),
+              signal: controller.signal,
+              laneSignal: (laneId) => stops.signalFor(laneId),
+              maxTokens: CREW_LANE_MAX_TOKENS
+            })
+          } finally {
+            stops.release()
+          }
+        }
         await runCopilotAgentLoop({
           client: client as unknown as AnthropicLike,
           model: model.value,
@@ -1157,8 +1205,8 @@ export function useCopilot() {
           system,
           messages: history,
           serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
-          clientTools: copilotClientTools(scope),
-          executeTool: makeCopilotExecutor(toolDeps.buildDeps(), { onProgress }),
+          clientTools: direct ? [...copilotClientTools(scope), copilotCrewTool()] : copilotClientTools(scope),
+          executeTool,
           onEvent,
           onUsage: (u) => onUsage(u),
           maxRounds: COPILOT_MAX_ROUNDS,
@@ -1197,6 +1245,7 @@ export function useCopilot() {
             onFrame: (frame) => {
               if (frame.type === 'event') onEvent(frame.ev)
               else if (frame.type === 'progress') onProgress(frame.toolUseId, frame.patch)
+              else if (frame.type === 'crew') onCrew(frame.toolUseId, frame.op)
               else if (frame.type === 'usage') onUsage(frame.usage, frame.first)
             }
           }, { signal: controller.signal })
@@ -1313,9 +1362,37 @@ export function useCopilot() {
         // recording it here too would count the turn twice.
         if (!ranOnServer) void recordUsage({ kind: 'copilot', mode: mode.value, model: model.value, label: body || t('copilot.untitled'), usage })
       }
+      // The crew's lanes ran on their own model; on a browser turn they are recorded
+      // as their own usage row (a server run writes that row itself).
+      const crewUsage = !detached && !ranOnServer ? crewUsageOf(turn?.events) : undefined
+      if (crewUsage && crewUsage.inputTokens + crewUsage.outputTokens > 0) {
+        const laneModel = mode.value !== 'private' || builder.isClaude.value ? CREW_MODEL : model.value
+        void recordUsage({ kind: 'copilot', mode: mode.value, model: laneModel, label: `${body || t('copilot.untitled')} · crew`, usage: crewUsage })
+      }
       if (!detached) schedulePersist(session)
     }
     return true
+  }
+
+  /**
+   * Stop ONE agent of a crew. A crew on the user's own key runs in this tab and stops
+   * at once; a crew inside a server run is stopped through the run (any device), found
+   * by the message whose run_agents step holds the lane.
+   */
+  async function stopCrewLane(laneId: string): Promise<boolean> {
+    if (stopLocalLane(laneId)) return true
+    for (const s of allSessions()) {
+      for (const m of s.messages.value) {
+        const holds = m.events?.some((e) => e.type === 'tool' && e.crew?.lanes.some((l) => l.id === laneId))
+        if (!holds) continue
+        const runId = m.runId ?? (s.remoteRunId || undefined)
+        if (!runId) return false
+        const ok = await stopCopilotRunLane(runId, laneId)
+        if (!ok) notify({ level: 'error', title: t('copilot.crew.stopFailed') })
+        return ok
+      }
+    }
+    return false
   }
 
   /** What a server-run failure code says to the user (the server's own wording is
@@ -1535,6 +1612,7 @@ export function useCopilot() {
     attachFiles,
     send,
     stop,
+    stopCrewLane,
     regenerate,
     clearConversation,
     newChat,

@@ -230,4 +230,97 @@ describe('withRollingCacheBreakpoint', () => {
   it('leaves an empty conversation alone', () => {
     expect(withRollingCacheBreakpoint([])).toEqual([])
   })
+
+  it('runs a round\'s tool calls at the same time and returns the results in order', async () => {
+    const a = { type: 'tool_use', id: 'tu_a', name: 'market_history', input: { symbol: 'BTC' } }
+    const b = { type: 'tool_use', id: 'tu_b', name: 'market_history', input: { symbol: 'ETH' } }
+    const { client, streamArgs } = fakeClient([
+      { final: { content: [a, b], stop_reason: 'tool_use' } },
+      { final: { content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' } }
+    ])
+    let running = 0
+    let peak = 0
+    const executeTool = async (_name: string, input: Record<string, unknown>) => {
+      running++
+      peak = Math.max(peak, running)
+      // ETH answers first: the results must still come back in the model's order.
+      await new Promise((r) => setTimeout(r, input.symbol === 'BTC' ? 20 : 1))
+      running--
+      return { content: String(input.symbol) }
+    }
+    await runCopilotAgentLoop({ ...base, client, executeTool })
+    expect(peak).toBe(2)
+    const results = (streamArgs[1]!.messages as { content: unknown }[])[2]!.content as { tool_use_id: string, content: string }[]
+    expect(results.map((r) => [r.tool_use_id, r.content])).toEqual([['tu_a', 'BTC'], ['tu_b', 'ETH']])
+  })
+
+  it('treats a screen/trade tool as a barrier: what follows starts after it', async () => {
+    const screen = { type: 'tool_use', id: 'tu_s', name: 'create_screen', input: { name: 'Desk' } }
+    const w1 = { type: 'tool_use', id: 'tu_1', name: 'create_widget', input: { prompt: 'one' } }
+    const w2 = { type: 'tool_use', id: 'tu_2', name: 'create_widget', input: { prompt: 'two' } }
+    const { client } = fakeClient([
+      { final: { content: [screen, w1, w2], stop_reason: 'tool_use' } },
+      { final: { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' } }
+    ])
+    const log: string[] = []
+    let screenDone = false
+    const executeTool = async (name: string, input: Record<string, unknown>) => {
+      if (name === 'create_screen') {
+        await new Promise((r) => setTimeout(r, 10))
+        screenDone = true
+        log.push('screen')
+        return { content: 'screen' }
+      }
+      log.push(`${input.prompt}:${screenDone ? 'after' : 'BEFORE'}`)
+      return { content: 'w' }
+    }
+    await runCopilotAgentLoop({ ...base, client, executeTool })
+    expect(log).toEqual(['screen', 'one:after', 'two:after'])
+  })
+
+  it('re-executes a trailing pending tool_use turn first, marked as resumed', async () => {
+    const pending = { type: 'tool_use', id: 'tu_p', name: 'run_agents', input: { agents: [] } }
+    const { client, streamArgs } = fakeClient([
+      { final: { content: [{ type: 'text', text: 'after the crew' }], stop_reason: 'end_turn' } }
+    ])
+    const calls: unknown[][] = []
+    await runCopilotAgentLoop({
+      ...base,
+      client,
+      messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: [pending] }],
+      executeTool: async (...args) => {
+        calls.push(args)
+        return { content: 'CREW REPORT' }
+      }
+    })
+    expect(calls).toEqual([['run_agents', { agents: [] }, 'tu_p', { resumed: true }]])
+    const sent = streamArgs[0]!.messages as { role: string, content: unknown }[]
+    expect(sent).toHaveLength(3)
+    expect(sent[2]!.content).toMatchObject([{ type: 'tool_result', tool_use_id: 'tu_p', content: 'CREW REPORT' }])
+  })
+
+  it('snapshots the round with its pending calls before they run (onToolsStart)', async () => {
+    const crew = { type: 'tool_use', id: 'tu_c', name: 'run_agents', input: {} }
+    const { client } = fakeClient([
+      { final: { content: [crew], stop_reason: 'tool_use' } },
+      { final: { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' } }
+    ])
+    const seen: Array<{ last: string, names: string[] }> = []
+    await runCopilotAgentLoop({
+      ...base,
+      client,
+      executeTool: async () => ({ content: 'r' }),
+      onToolsStart: (msgs, names) => seen.push({ last: msgs.at(-1)!.role, names })
+    })
+    expect(seen).toEqual([{ last: 'assistant', names: ['run_agents'] }])
+  })
+
+  it('reports the first stream event once', async () => {
+    const { client } = fakeClient([
+      { events: [{ type: 'content_block_start', index: 0, content_block: { type: 'text' } }, { type: 'content_block_stop', index: 0 }], final: { content: [{ type: 'text', text: 'hi' }], stop_reason: 'end_turn' } }
+    ])
+    const onFirstByte = vi.fn()
+    await runCopilotAgentLoop({ ...base, client, onFirstByte })
+    expect(onFirstByte).toHaveBeenCalledTimes(1)
+  })
 })

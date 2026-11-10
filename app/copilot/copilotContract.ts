@@ -23,14 +23,17 @@ export interface CopilotModel {
   adaptive: boolean
 }
 
-/** UI order runs most-capable → fastest. Aligned to the newer canonical family
- *  (matches AGENT_MODELS: Sonnet 5, Fable 5), not the older codegen list. */
+/** UI order: the current 5.5 family first (most capable → fastest), then the previous
+ *  generation, kept so a saved pick and old conversations still resolve. */
 // `as const satisfies` (not a `CopilotModel[]` annotation): the annotation would widen
 // every `id` to the interface's `string`, collapsing CopilotModelId to `string` — which
 // silently turns isCopilotModel into a no-op guard and COPILOT_CONTEXT_LIMIT into an
 // index signature. The literal ids have to survive for either to mean anything.
 export const COPILOT_MODELS = [
-  { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Most capable — best for research and multi-step work', adaptive: true },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', hint: 'Most capable — the best director for research and multi-step work', adaptive: true },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', hint: 'Fast and strong — a quick everyday default', adaptive: true },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', hint: 'Fastest and most economical', adaptive: true },
+  { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Previous Opus — strong research and multi-step work', adaptive: true },
   { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', hint: 'Fast and strong — a great everyday default', adaptive: true },
   { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', hint: 'Fastest and most economical', adaptive: false },
   { id: 'claude-fable-5', label: 'Claude Fable 5', hint: 'Deepest reasoning for the hardest questions', adaptive: true }
@@ -38,9 +41,11 @@ export const COPILOT_MODELS = [
 
 export type CopilotModelId = (typeof COPILOT_MODELS)[number]['id']
 
-// Opus 4.8 is the default: the Copilot is the flagship assistant surface, and it is
-// BYOK (the user's own key), so quality wins over the codegen cost-default.
-export const DEFAULT_COPILOT_MODEL: CopilotModelId = 'claude-opus-4-8'
+// Opus 5.5 is the default (user decision, 2026-11-10): the Copilot directs the work and
+// its crew runs on the cheaper CREW_MODEL, so the director gets the most capable model.
+// A saved pick is kept — usePersistedStringState only falls back to this when none is
+// stored.
+export const DEFAULT_COPILOT_MODEL: CopilotModelId = 'claude-opus-5-5'
 
 /** Whether an id is one we offer — guards persisted/user-supplied values. */
 export function isCopilotModel(id: string): id is CopilotModelId {
@@ -49,6 +54,9 @@ export function isCopilotModel(id: string): id is CopilotModelId {
 
 /** Approximate input context window per model (tokens). Used for the composer badge. */
 export const COPILOT_CONTEXT_LIMIT: Record<CopilotModelId, number> = {
+  'claude-opus-5-5': 1_000_000,
+  'claude-sonnet-5-5': 1_000_000,
+  'claude-haiku-5-5': 1_000_000,
   'claude-opus-4-8': 200_000,
   'claude-sonnet-5': 200_000,
   'claude-haiku-4-5': 200_000,
@@ -69,6 +77,46 @@ export { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } fro
 export function isAdaptiveCopilotModel(id: string): boolean {
   return COPILOT_MODELS.find((m) => m.id === id)?.adaptive ?? true
 }
+
+// ───────────────────────────── crew contract ─────────────────────────────
+
+/** The model every crew lane runs on, whatever the director's model (user decision,
+ *  2026-11-10): lanes mostly call tools and start widget builds, so speed and price win.
+ *  One model for every lane is also what lets lane 0's prompt cache serve the rest. */
+export const CREW_MODEL = 'claude-sonnet-5-5'
+/** Lanes reason at medium: enough for a multi-step task, fast enough to keep the crew
+ *  short. Sonnet 5.5 defaults to high, so it is sent explicitly. */
+export const CREW_TUNING: CopilotTuning = {
+  thinking: { type: 'adaptive', display: 'summarized' },
+  outputConfig: { effort: 'medium' }
+}
+/** Rounds one lane may take — a lane does one task, not a conversation. */
+export const CREW_LANE_MAX_ROUNDS = 8
+/** Output cap of one lane request (its share of the balance may lower it). */
+export const CREW_LANE_MAX_TOKENS = 16_000
+/** Below this a lane would stop mid-answer, so the crew shrinks instead. */
+export const CREW_LANE_MIN_TOKENS = 4_000
+/** What the director reads back from each lane. */
+export const CREW_REPORT_MAX_CHARS = 4_000
+
+/** Tools a lane may call: everything that reads, plus building widgets. Trading, screen
+ *  switching and arranging, wiring and delegation stay with the director — eight lanes
+ *  moving the active screen or asking for trade confirmations at once would be chaos. */
+export const CREW_LANE_TOOL_NAMES = [
+  'list_connections',
+  'query_database',
+  'read_sheet',
+  'market_history',
+  'social_feed',
+  'vector_search',
+  'account_snapshot',
+  'list_widgets',
+  'read_widget',
+  'create_widget',
+  'refine_widget',
+  'list_links',
+  'list_screens'
+] as const
 
 // ───────────────────────────── request shape ─────────────────────────────
 
@@ -119,6 +167,9 @@ export interface CopilotTuning {
  *     `display` field. `effort` is unsupported and REJECTED, so it is never sent.
  */
 export function copilotTuningFor(model: string, level: CopilotReasoningLevel): CopilotTuning {
+  // The 5.5 models think whatever is sent (a disabled config is a 400), so 'fast' only
+  // lowers effort there; their empty "omitted" thinking blocks are hidden at display
+  // (mergeCopilotEventsForDisplay). The shape below is therefore right for them too.
   if (!isAdaptiveCopilotModel(model)) {
     if (level === 'fast') return {}
     return { thinking: { type: 'enabled', budget_tokens: LEGACY_THINKING_BUDGET[level] } }
@@ -147,6 +198,9 @@ export interface CopilotPromptContext {
    * so the cacheable prefix is unchanged.
    */
   serverRun?: boolean
+  /** run_agents is offered: the Copilot may direct a crew of up to MAX_CREW parallel
+   *  sub-agents. Only where a crew can run (server runs, the user's own key). */
+  crew?: boolean
 }
 
 /**
@@ -171,7 +225,18 @@ export function buildCopilotSystemPrompt(ctx: CopilotPromptContext = {}): string
       : ''
   ].join('')
 
-  return `You are **Copilot**, the AI assistant embedded in Nexow — a local-first, private dashboard for market data, databases, and live widgets. You run in the user's browser with their own Anthropic key; nothing is sent to a Nexow server. You are helpful, precise, and act like a capable analyst who gets things done.
+  const crew = ctx.crew
+    ? `
+
+# Directing a crew — run_agents
+You are the DIRECTOR. When a request splits into 2 or more independent parts that each take several steps — several widgets for a dashboard, several research questions, one analysis per market — do not work through them one after another: call run_agents ONCE with one agent per part (up to 8). They run at the same time, so the work takes as long as the slowest part, not the sum.
+- Give each agent a short title and a complete, self-contained task: what to find or build, the venue/symbol/timeframe, the widget size, the standard topics a widget should emit or listen to ('symbol', 'timeframe', 'selection'), and the user's words that matter. Agents do not see this conversation — only their task.
+- Agents can search the web, read connections and data, read widgets, and create or refine widgets on the active screen. They cannot trade, switch or arrange screens, wire widgets, or start agents of their own.
+- Before a crew that builds widgets, switch to or create the right screen yourself. After the crew reports, finish the seams yourself: wire the widgets that should stay in sync, arrange the screen if the automatic layout is not right, and answer the user with the combined result.
+- Do not use run_agents for a single step, a quick question, or work that has to happen in order.`
+    : ''
+
+  return `You are **Copilot**, the AI assistant embedded in Nexow — a private dashboard for market data, databases, and live widgets. You are helpful, precise, and act like a capable analyst who gets things done.
 
 Every step you take — your reasoning, each web search, each connection call, each action — is shown to the user live as a timeline of steps with icons. So you do NOT need to narrate routine actions ("Now I'll search…"). Just do the work; lead your written answer with the outcome, then the supporting detail.
 
@@ -193,6 +258,7 @@ Every step you take — your reasoning, each web search, each connection call, e
 ${trading}
 
 # How to behave
+- Speed matters: when several tool calls do not depend on each other (several searches, several reads, several widgets), put them ALL in ONE message — they run at the same time.
 - Search-first: if the answer depends on current information, search before answering rather than guessing.
 - Make small decisions yourself (which venue, a sensible interval, a reasonable default) and mention them, rather than asking. Ask first only for scope changes or destructive/irreversible actions.
 - If a tool needs a connection the user doesn't have, say which venue to connect and continue with what you can do.
@@ -203,8 +269,53 @@ ${trading}
   - Content with no data source (kanban, notes, checklists, planners): require fully interactive widgets — the user can add/edit/delete items and every change persists via ctx.state. A few starter items are fine ONLY as editable seeds; hard-coded lists the user cannot change are failures.
   - Widgets that should react to each other: tell the generator which standard topics to emit/listen to ('symbol', 'timeframe', 'selection') so link_widgets has something to route.
 - Be concise and readable. Prefer a direct answer over a long preamble. Use tables/lists when they help.
-- If you place or close a trade, it MUST go through the confirmation dialog — never bypass it.
+- If you place or close a trade, it MUST go through the confirmation dialog — never bypass it.${crew}
 ${context}`
+}
+
+// ───────────────────────────── crew lanes ────────────────────────────────
+
+export interface CrewLanePromptContext {
+  connectionsSummary?: string
+  widgetsSummary?: string
+  /** The lane runs inside a durable server run (same consequences as the director's). */
+  serverRun?: boolean
+}
+
+/**
+ * The system prompt every lane of a crew shares. Deliberately identical across lanes —
+ * the lane's own number and task travel in its first user message — so lane 0's cache
+ * write serves the other seven (see ~/crew/crewGate.ts).
+ */
+export function buildCrewLanePrompt(ctx: CrewLanePromptContext = {}): string {
+  const context = [
+    ctx.connectionsSummary ? `\n# Connected venues\n${ctx.connectionsSummary}` : '\n# Connected venues\nNone connected yet.',
+    ctx.widgetsSummary ? `\n# Widgets on the dashboard\n${ctx.widgetsSummary}` : '',
+    ctx.serverRun
+      ? `\n# This runs in the background\nYou run on Nexow's servers: read_sheet, social_feed and vector_search are not available here; market_history serves keyless venues; query_database and account_snapshot use the venues the user connected.`
+      : ''
+  ].join('')
+
+  return `You are one agent of a crew working for Copilot, the AI assistant in Nexow — a private dashboard for market data, databases and live widgets. The Copilot (the director) split the user's request into parts and gave you ONE of them. Other agents are doing the other parts at the same time.
+
+# Your job
+- Do exactly your task — nothing more, nothing outside it. You do not see the conversation; your task is all you need.
+- Work fast: when several tool calls do not depend on each other, put them ALL in ONE message.
+- Make small decisions yourself (a sensible interval, a default venue) and note them in your report.
+- Building a widget: use create_widget with a precise prompt — name the venue and require live data through ctx.data for anything a venue can serve; content with no data source must be fully editable and persist through ctx.state; say which standard topics ('symbol', 'timeframe', 'selection') it should emit or listen to. Pass a fitting \`size\` ("hero", "wide", "tall", "card").
+- If something cannot be done (a missing connection, a tool that is not available), say so in the report and do what you can.
+
+# Your report
+End with a short report for the director, in exactly this shape:
+RESULT: what you found or built, with the figures and sources that matter.
+WIDGETS: each widget you created or refined as "<id> — <title>", or "none".
+OPEN ISSUES: anything unfinished, unverified or needing the user, or "none".
+${context}`
+}
+
+/** The first user message of lane `index` (0-based) of `count`: who it is, and its task. */
+export function crewLaneBrief(index: number, count: number, title: string, task: string): string {
+  return `You are agent ${index + 1} of ${count}: "${title}".\n\nYour task:\n${task}`
 }
 
 // ───────────────────────────── compaction ────────────────────────────────
