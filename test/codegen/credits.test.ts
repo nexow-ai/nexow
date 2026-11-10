@@ -80,6 +80,16 @@ describe('rateFor — model-id normalisation', () => {
   })
 })
 
+// Cents per million tokens, as Anthropic's pricing page lists them (checked 2026-11-09).
+describe('MODEL_RATES — the Sonnet line', () => {
+  it('bills Sonnet 5 at its standard $2 / $10: the rise to $3 / $15 was called off', () => {
+    expect(MODEL_RATES['claude-sonnet-5']).toEqual({ input: 200, output: 1000, cacheRead: 20, cacheWrite: 250 })
+  })
+  it('keeps Sonnet 5.5 apart from Sonnet 5: its cache hits are 0.05x input, not 0.1x', () => {
+    expect(rateFor('claude-sonnet-5-5')).toEqual({ input: 200, output: 1000, cacheRead: 10, cacheWrite: 250 })
+  })
+})
+
 describe('reserveBreakdown — worst-case hold', () => {
   const base = { model: 'claude-sonnet-4-6', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 1000, rounds: 4 }
   it('soft reserve counts a single output turn (tool turns are silent)', () => {
