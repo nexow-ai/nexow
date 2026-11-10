@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.66.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.66.0...v0.66.1-dev.1) (2026-11-10)
+
+
+### Bug Fixes
+
+* **billing:** keep a widget build's credit hold alive for the whole slice ([ec9f14b](https://github.com/nexow-ai/nexow/commit/ec9f14bec489dbfffad1fe6b61a19d34bc1e1439))
+* **kwami:** follow each voice turn and time its whole spoken reply ([c4fc9a9](https://github.com/nexow-ai/nexow/commit/c4fc9a925920ca77bfe8fe4ec1f1d44f8fb21530))
+* **kwami:** let the system default browser voice be picked ([f7d5150](https://github.com/nexow-ai/nexow/commit/f7d51506cb15809a739f63c978d31d9c69362680))
+* **kwami:** resolve i18n when voice starts outside a component ([d6fee30](https://github.com/nexow-ai/nexow/commit/d6fee304cb1536b474e39a578a9178a9eee22ede))
+* **kwami:** send the private-mode Realtime config with the SDP offer ([58d56c2](https://github.com/nexow-ai/nexow/commit/58d56c2317326b9666635c61faec9abf728147c8))
+* **kwami:** show the settings of the renderer actually drawn ([1bebb30](https://github.com/nexow-ai/nexow/commit/1bebb3019d4356757276c27bbfb622506599fcb7))
+* **sync:** keep one refused upload from blocking the whole queue ([7fabe82](https://github.com/nexow-ai/nexow/commit/7fabe824393a6d739231194483871978a2bfc29f))
+
+
+### Features
+
+* **codegen:** stop, cost and time each agent of a widget build team ([99579bf](https://github.com/nexow-ai/nexow/commit/99579bf7c80b00312777963c5f599a1bcac7a086))
+* **copilot:** direct a crew of up to eight parallel agents ([2f3574a](https://github.com/nexow-ai/nexow/commit/2f3574a3f6fb5167bf7e7bb4c81e5b02f0aedf00))
+* **kwami:** talk to the Copilot through Kwami ([02c3a20](https://github.com/nexow-ai/nexow/commit/02c3a202723270cee910127686dc7c77ca7badd7))
+
 # [0.66.0](https://github.com/nexow-ai/nexow/compare/v0.65.0...v0.66.0) (2026-11-10)
 
 
