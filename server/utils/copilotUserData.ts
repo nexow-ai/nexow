@@ -208,7 +208,26 @@ export async function readLayout(db: Db, userId: string): Promise<{ layout: Layo
  * and may run more than once (a lost race re-runs it on the fresh blob), so it must
  * derive everything from its argument. Returning false skips the write.
  */
-export async function mutateLayout(db: Db, userId: string, mutate: (layout: LayoutBlob) => boolean | void): Promise<LayoutBlob> {
+/**
+ * Layout writes of one account, serialized within this isolate. A Copilot crew runs up
+ * to eight lanes in one Worker, and parallel create_widget calls each add a box to the
+ * same layout row: CAS alone would make them retry against each other until
+ * LAYOUT_CAS_ATTEMPTS ran out ("the layout kept changing"). Queued here they land one
+ * after another; CAS still guards against other devices and other isolates.
+ */
+const layoutQueues = new Map<string, Promise<unknown>>()
+
+export function mutateLayout(db: Db, userId: string, mutate: (layout: LayoutBlob) => boolean | void): Promise<LayoutBlob> {
+  const prev = layoutQueues.get(userId) ?? Promise.resolve()
+  const next = prev.catch(() => {}).then(() => mutateLayoutNow(db, userId, mutate))
+  layoutQueues.set(userId, next)
+  void next.finally(() => {
+    if (layoutQueues.get(userId) === next) layoutQueues.delete(userId)
+  }).catch(() => {})
+  return next
+}
+
+async function mutateLayoutNow(db: Db, userId: string, mutate: (layout: LayoutBlob) => boolean | void): Promise<LayoutBlob> {
   for (let attempt = 0; attempt < LAYOUT_CAS_ATTEMPTS; attempt++) {
     const row = await readLayout(db, userId)
     if (!row) throw new Error('This account has no workspace yet — open the app once to create one.')

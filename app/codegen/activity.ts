@@ -27,6 +27,7 @@
 import type { WidgetTodoItem, WidgetToolMeta, WidgetTurnEvent } from './turnEvents'
 import type { PlotSpec } from './replTool'
 import type { TurnTimings } from './turnTimings'
+import type { TokenUsage } from './usage'
 
 /** Characters of a tool result carried on the wire — the row shows a summary; the model
  *  already read the whole thing. */
@@ -51,7 +52,8 @@ export type ActivityLoopPhase = 'thinking' | 'reading-docs' | 'writing' | 'repai
 export interface AgentActivity {
   /** The lane: 'verifier', or a subagent's run_agent tool_use id. */
   id: string
-  state: 'working' | 'done' | 'failed'
+  /** 'stopped': the owner stopped this lane (its team carried on). */
+  state: 'working' | 'done' | 'failed' | 'stopped'
   /** What kind of lane; absent on old streams (= the verifier). 'build' = a parallel
    *  build agent writing the files it owns. */
   role?: 'research' | 'review' | 'verifier' | 'build'
@@ -75,6 +77,12 @@ export interface AgentActivity {
   /** When the lane really started (epoch ms): after a planned team's stagger, not at its
    *  admission. The board's time axis. */
   at?: number
+  /** A finished subagent's whole spend (all buckets), and the model it ran on (the
+   *  billing id — `-fast` for Turbo), so the board can show what each agent cost. */
+  usage?: TokenUsage
+  model?: string
+  /** Start to its first stream event (ms). */
+  firstByteMs?: number
 }
 
 /** A planned team, announced before its agents start so the board can show them waiting. */

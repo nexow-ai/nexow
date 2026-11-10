@@ -75,6 +75,7 @@ import {
   BUILD_MAX_REPAIR_ROUNDS,
   createBuildJob,
   createCheckpointWriter,
+  buildHoldTtlSeconds,
   createSliceBudget,
   createStallWatch,
   finishGenerationResult,
@@ -93,6 +94,8 @@ import {
 } from '../../utils/widgetBuildJobs'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
 import { createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '../../utils/widgetBrowserTool'
+import { pollLaneStops } from '../../utils/crewLaneStops'
+import { createLaneStops } from '../../../app/crew/crewStops'
 
 interface GenerateBody {
   prompt?: string
@@ -317,6 +320,9 @@ export default defineEventHandler(async (event) => {
   // spends most of its hold hands the turn to the next slice instead of failing it.
   let checkpoints: ReturnType<typeof createCheckpointWriter> | null = null
   let stopHeartbeat: (() => void) | null = null
+  // The owner's per-agent Stop, from any device (crew_lane_stops) — polled while a job runs.
+  const laneStops = createLaneStops()
+  let stopLanePolling: (() => void) | null = null
   let lastLoopCheckpoint: LoopCheckpoint | null = null
 
   // The endpoints probe_url actually fetched this turn, so write_widget can call
@@ -522,7 +528,10 @@ export default defineEventHandler(async (event) => {
     ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
     // A hold too small to buy both the reasoning and an answer is refused with a 402, so
     // the client shows the top-up prompt instead of a turn that thinks and goes silent.
-    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn),
+    // An attached slice can run well past the default 5-minute hold; an expired hold
+    // settles nothing (see buildHoldTtlSeconds).
+    ttlSeconds: buildHoldTtlSeconds(WIDGET_BUILD_ATTACHED_MAX_MS)
   }
   return new ReadableStream({
     async start(controller) {
@@ -596,7 +605,10 @@ export default defineEventHandler(async (event) => {
             checkpoints = createCheckpointWriter(jobDb, jobId, jobPayload)
             // The lease is short and renewed while this request is alive: a slice runs
             // for minutes, and a worker that dies must be rescued in minutes, not after it.
-            if (!cancelled) stopHeartbeat = startLeaseHeartbeat(jobDb, jobId)
+            if (!cancelled) {
+              stopHeartbeat = startLeaseHeartbeat(jobDb, jobId)
+              stopLanePolling = pollLaneStops(jobDb, { runKind: 'build', runId: jobId }, (laneId) => laneStops.stop(laneId))
+            }
           }
         }
         if (cancelled) {
@@ -698,7 +710,7 @@ export default defineEventHandler(async (event) => {
           // run the turn into the route timeout.
           plan: isChat && body.plan === true,
           agents: isChat
-            ? { deadlineAt: requestStartedAt + WIDGET_BUILD_ATTACHED_MAX_MS, outputLeft: () => sliceBudget?.outputLeft() ?? Number.POSITIVE_INFINITY }
+            ? { deadlineAt: requestStartedAt + WIDGET_BUILD_ATTACHED_MAX_MS, outputLeft: () => sliceBudget?.outputLeft() ?? Number.POSITIVE_INFINITY, stopSignal: (laneId: string) => laneStops.signalFor(laneId) }
             : undefined,
           // Durable slicing — only with a job to carry the turn to its next slice.
           slice: isChat && checkpoints
@@ -881,6 +893,7 @@ export default defineEventHandler(async (event) => {
             await checkpoints.flush()
             if (pump) { await pump.flush(); pump.stop() }
             stopHeartbeat?.()
+            stopLanePolling?.()
             const handed = await requeueContinuation(jobDb, jobId)
             if (handed) controller.enqueue(encoder.encode(encodeActivity({ t: 'continue', jobId, slice: 2 })))
             try { controller.close() } catch { /* the consumer already went away */ }
@@ -904,6 +917,7 @@ export default defineEventHandler(async (event) => {
         stall.stop()
         if (keepalive) clearInterval(keepalive)
         stopHeartbeat?.()
+        stopLanePolling?.()
       }
     },
     cancel() {
@@ -948,6 +962,7 @@ export default defineEventHandler(async (event) => {
         // gate may still be null if the client left during createBuildJob / reserve —
         // start() finishes a late-arriving hold itself when it sees cancelled.
         stopHeartbeat?.()
+        stopLanePolling?.()
         const p = Promise.resolve(settleGate(usage, outChars)).then(async () => {
           if (!jobDb || !jobId) return
           if (await jobWasCancelled(jobDb, jobId)) return

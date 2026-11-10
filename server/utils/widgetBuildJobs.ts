@@ -16,6 +16,7 @@
 // pruning caps — so a record written here is indistinguishable from one written by
 // a connected client.
 
+import { createLaneStops } from '~/crew/crewStops'
 import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
@@ -77,6 +78,7 @@ import { createTurnTimer, type TurnTimings } from '../../app/codegen/turnTimings
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
 import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
+import { pollLaneStops } from './crewLaneStops'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -112,6 +114,10 @@ export interface WidgetBuildPayload {
   lite?: boolean
   /** Files the user @-mentioned (already inlined in `messages`; kept for the record). */
   mentionedFiles?: string[]
+  /** Started by a Copilot crew lane: no planned team for this build. Eight lanes that
+   *  each fanned their widget out to a team of six would put ~50 streams in one Worker;
+   *  the crew already is the parallelism. */
+  solo?: boolean
   /** Where the turn stands after its last completed round — set by every slice, read by
    *  the next one (see BuildCheckpoint). Absent until the first round completes. */
   resume?: BuildCheckpoint
@@ -514,6 +520,24 @@ export function createStallWatch(ms: number, onStall: () => void): { touch: () =
  * SLICE_SPEND_FRACTION of its credit hold, and tell the loop how much output the hold can
  * still pay for (clamping the build agents).
  */
+/** Longest a build slice's hold is sized for: an attached slice past WIDGET_BUILD_SLICE_MS
+ *  finishes the round it is in, and a round (a long write, then a team of build agents
+ *  each boxed at 6 min) is bounded in practice well under this. */
+const BUILD_HOLD_MAX_MS = 30 * 60_000
+/** Margin past the slice's own bound before the reconcile sweep may release its hold. */
+const BUILD_HOLD_MARGIN_SECONDS = 180
+
+/**
+ * How long a build slice's credit hold must live (CreditGateOptions.ttlSeconds). The
+ * default 5-minute hold is shorter than a slice (8 min soft, 12 min backstop on the
+ * sweep, longer while a tab is attached): the reconcile sweep released it mid-build and
+ * `settle_credits` then charged nothing for the slice. `hardCapMs` is the slice's own
+ * wall bound (WIDGET_BUILD_TIMEOUT_MS on the sweep, WIDGET_BUILD_ATTACHED_MAX_MS attached).
+ */
+export function buildHoldTtlSeconds(hardCapMs: number): number {
+  return Math.ceil(Math.min(Math.max(0, hardCapMs), BUILD_HOLD_MAX_MS) / 1000) + BUILD_HOLD_MARGIN_SECONDS
+}
+
 export function createSliceBudget(opts: { startedAt: number; granted: number; model: string; sliceMs?: number }) {
   const sliceMs = opts.sliceMs ?? widgetBuildSliceMs()
   let credits = 0
@@ -1083,7 +1107,7 @@ async function runBuildJob(
   // editing rather than starting from an empty one.
   const seedFiles = resume?.files ?? versionFiles(await activeVersionForJob(db, job))
   const greenfield = !resume && isGreenfieldTree(seedFiles)
-  const plannerOn = !resume && !payload.plan && buildPlannerEnabled()
+  const plannerOn = !resume && !payload.plan && !payload.solo && buildPlannerEnabled()
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
     ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
     model: billingModel,
@@ -1096,7 +1120,9 @@ async function runBuildJob(
     route: 'task:widgets:build',
     // The same output floor the route enforces. Omitting it here was not a harmless
     // difference — see codegenMinOutputTokens for what a rescued build did without it.
-    minOutputTokens: codegenMinOutputTokens(model, thinkingOn)
+    minOutputTokens: codegenMinOutputTokens(model, thinkingOn),
+    // The hold outlives the slice it pays for (see buildHoldTtlSeconds).
+    ttlSeconds: buildHoldTtlSeconds(opts.hardCapMs ?? WIDGET_BUILD_TIMEOUT_MS)
   })
 
   const allowed = new Set((payload.docIndex ?? []).flatMap((d) => d.paths ?? []))
@@ -1256,6 +1282,9 @@ async function runBuildJob(
     return requeueContinuation(db, job.id)
   }
 
+  // The owner's per-agent Stop, from any device (crew_lane_stops, see migration 0190).
+  const laneStops = createLaneStops()
+  const stopPolling = pollLaneStops(db, { runKind: 'build', runId: job.id }, (laneId) => laneStops.stop(laneId))
   try {
     const text = await runWidgetToolLoop({
       client: new Anthropic({ apiKey }) as never,
@@ -1284,7 +1313,7 @@ async function runBuildJob(
       // persisted turn. Plan mode is honoured; delegation is armed (build agents
       // included) with this slice's backstop as the deadline.
       plan: payload.plan === true,
-      agents: { deadlineAt: sliceStartedAt + hardCapMs, outputLeft: () => budget.outputLeft() },
+      agents: { deadlineAt: sliceStartedAt + hardCapMs, outputLeft: () => budget.outputLeft(), stopSignal: (laneId) => laneStops.signalFor(laneId) },
       slice: {
         resume: resume?.loop ?? undefined,
         onCheckpoint: (loop) => {
@@ -1444,6 +1473,7 @@ async function runBuildJob(
     }
     throw err
   } finally {
+    stopPolling()
     clearTimeout(timeout)
     stall.stop()
     opts.signal?.removeEventListener('abort', onCallerAbort)

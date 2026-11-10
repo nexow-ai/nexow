@@ -27,9 +27,10 @@ export const PLANNER_ACK_MS = 8_000
 /** The most a plan may take. A new widget's builder waits on it, so it is bounded hard. */
 export const PLANNER_PLAN_MS = 30_000
 export const PLANNER_MAX_TOKENS = 3_000
-/** Agents one plan may start. Below MAX_BUILD_AGENTS_PER_TURN on purpose: the budget spans
- *  the whole turn, and the builder needs room left to re-delegate what a lane did not finish. */
-export const PLANNER_MAX_AGENTS = 6
+/** Agents one plan may start: the full crew width (MAX_BUILD_AGENTS_PER_TURN, the most
+ *  running AT ONCE). Re-delegating what a lane did not finish draws on the turn's lifetime
+ *  count (MAX_BUILD_AGENTS_LIFETIME), which is twice this, once the team has reported. */
+export const PLANNER_MAX_AGENTS = 8
 const PLANNER_MIN_AGENTS = 2
 /** Output set aside for a planned team on top of the one-request cap: enough for each agent
  *  to write its module. A turn that never fans out hands all of it back at settlement. */
@@ -71,7 +72,7 @@ export const SUBMIT_PLAN_TOOL = {
       },
       agents: {
         type: 'array',
-        description: 'One entry per agent, 2 to 6.',
+        description: 'One entry per agent, 2 to 8.',
         items: {
           type: 'object',
           properties: {
@@ -98,7 +99,7 @@ This widget has no code yet. Decide whether to call submit_plan.
 Call it only when the request needs several substantial modules that can be written independently: a multi-panel dashboard, a game, an app with several views, a frontend plus a backend. For anything small (one view, one chart, a calculator, a form) do not call it: one builder writes that faster than a team.
 
 Planning rules:
-- 2 to 6 agents, fewer when you can. Each owns a coherent module and files no other agent owns.
+- 2 to 8 agents, fewer when you can. Each owns a coherent module and files no other agent owns.
 - Exactly one agent owns index.js. It imports the other modules exactly as the contract states and mounts them, written against the contract while the others work.
 - The contract is the only thing the agents share, so it must settle every cross-module question: each module's file, exported names, signatures, the shapes of the data passed between them, DOM containers, events.
 - Add a backend only if the request needs the server: data shared across users or devices, something that runs while nobody has the widget open, or a public HTTP API. Then one agent owns app.json and backend/ (backend/index.js and any backend/ modules), and the contract states each route's name, input and output, and each collection's fields. The frontend calls routes with ctx.backend.call(name, input) and reads rows with ctx.db.query(collection, { where, sort, limit }); only the backend writes rows.

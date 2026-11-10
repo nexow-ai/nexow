@@ -2,6 +2,7 @@
 // (useAnthropicStream), which talks either to the Nitro proxy (platform mode) or
 // straight to Anthropic with the user's own key (private mode).
 
+import { registerLaneStops, widgetLaneScope } from '~/crew/crewStops'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { Ref } from 'vue'
 import {
@@ -359,6 +360,8 @@ export function useWidgetAI(widgetId: string) {
     mentionedFiles?: string[]
   }): Promise<{ text: string; code: string | null; files: WidgetFile[] | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[]; events: WidgetTurnEvent[] }> {
     const controller = beginWidgetAbort(widgetId)
+    // The board's Stop for an agent of THIS widget's team, while the loop runs in this tab.
+    const laneStops = registerLaneStops(widgetLaneScope(widgetId))
     generating.value = true
     streamedCode.value = ''
     streamPath.value = ''
@@ -543,6 +546,7 @@ export function useWidgetAI(widgetId: string) {
         // tab with no worker clock to slice around, so the only bound is generous; the
         // rounds cap matches the platform builder's.
         deadlineAt: Date.now() + BYOK_AGENT_WINDOW_MS,
+        laneStopSignal: (laneId) => laneStops.signalFor(laneId),
         maxRounds: CHAT_MAX_ROUNDS,
         // A subagent's own log → its task card (never the builder's prose / reasoning).
         onAgentLog: (ev) => { recorder.agentLog(ev) },
@@ -624,7 +628,8 @@ export function useWidgetAI(widgetId: string) {
         },
         // Concurrent agent lanes (the verifier, subagents) for the task cards.
         onAgent: (ev) => {
-          applyAgent(ev)
+          // The legacy lane chips know no 'stopped'; the transcript board does.
+          applyAgent({ ...ev, state: ev.state === 'stopped' ? 'failed' : ev.state })
           recorder.agent({
             id: ev.id,
             state: ev.state,
@@ -639,7 +644,10 @@ export function useWidgetAI(widgetId: string) {
             phase: ev.phase,
             rounds: ev.rounds,
             team: ev.team,
-            at: ev.at
+            at: ev.at,
+            usage: ev.usage,
+            model: ev.model,
+            firstByteMs: ev.firstByteMs
           })
         },
         onApiSpec: input.onApiSpec,
@@ -720,6 +728,7 @@ export function useWidgetAI(widgetId: string) {
       throw e
     } finally {
       generating.value = false
+      laneStops.release()
       endWidgetAbort(widgetId, controller)
       // Clear the BYOK presence marker. A marker left 'running' would keep every device
       // showing "building…" and keep send()'s one-turn-at-a-time lock engaged, locking the

@@ -87,6 +87,8 @@ export interface CopilotServerExecutorContext {
   onProgress: (toolUseId: string, patch: CopilotToolProgress) => void
   /** Park the run on a human decision (see copilotRunner.waitForConfirm). */
   waitForConfirm: (toolUseId: string, request: OrderConfirmRequest) => Promise<boolean>
+  /** The executor serves a crew lane: its widget builds run without a planned team. */
+  solo?: boolean
 }
 
 /** Build the executor for one run. */
@@ -246,7 +248,8 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
                 widgetId: widget.id,
                 prompt,
                 reasoningLevel: payload.reasoningLevel,
-                webSearch: payload.webSearch
+                webSearch: payload.webSearch,
+                solo: ctx.solo
               }),
               namePromise
             ])
@@ -344,7 +347,8 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
             widgetId,
             prompt,
             reasoningLevel: payload.reasoningLevel,
-            webSearch: payload.webSearch
+            webSearch: payload.webSearch,
+            solo: ctx.solo
           })
           if (refined.question) {
             const options = (refined.options ?? []).filter((o) => o.trim())

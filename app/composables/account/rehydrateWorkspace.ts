@@ -7,6 +7,9 @@ import { reloadPersistedBooleanState, reloadPersistedJsonState, reloadPersistedN
 import { reloadToolbarPos } from '~/composables/ui-chrome/useToolbarPosition'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadKwamiBlob } from '~/composables/ui-chrome/useKwamiPanel'
+import { reloadKwamiVoiceSettings } from '~/composables/kwami/useKwamiVoiceSettings'
+import { reloadKwamiAvatar } from '~/composables/kwami/useKwamiAvatar'
+import { endKwamiVoice } from '~/composables/kwami/useKwamiVoice'
 import { reloadUiZoom } from '~/composables/settings/useUiZoom'
 import { backingStore, clearWindowScopedSession } from '~/utils/persistence/windowScope'
 import { resetThumbnailLoad } from '~/composables/widgets/useWidgetThumbnails'
@@ -209,6 +212,10 @@ export async function rehydrateWorkspace(): Promise<void> {
   // companion has to replace the previous one's (the composable owns the reload —
   // it re-clamps the adopted record before the renderer can see it).
   reloadKwamiBlob()
+  // A live voice session belongs to the account that opened it (it bills that account).
+  endKwamiVoice()
+  reloadKwamiVoiceSettings()
+  reloadKwamiAvatar()
   // Same reason: without it an in-place account switch would read the OUTGOING
   // account's "already celebrated" flag and skip (or re-show) the bonus modal.
   reloadPersistedBooleanState('nexow-signup-bonus-seen')

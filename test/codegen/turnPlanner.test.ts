@@ -18,6 +18,12 @@ const agent = (title: string, ...files: string[]) => ({ title, files, brief: `Bu
 const plan = (...agents: unknown[]) => ({ title: 'BTC desk', contract: 'lib/a.js exports a(): number', agents })
 
 describe('validateTurnPlan', () => {
+  it('accepts a full crew of 8 agents — the most that run at once', () => {
+    expect(PLANNER_MAX_AGENTS).toBe(8)
+    const eight = plan(...Array.from({ length: 8 }, (_, i) => agent(`A${i}`, `m/${i}.js`)))
+    expect(validateTurnPlan(eight)?.agents).toHaveLength(8)
+  })
+
   it('accepts a sound plan and normalizes its paths', () => {
     const out = validateTurnPlan(plan(agent('Chart', './lib/chart.js'), agent('Shell', 'index.js')))
     expect(out?.agents.map((a) => a.files)).toEqual([['lib/chart.js'], ['index.js']])

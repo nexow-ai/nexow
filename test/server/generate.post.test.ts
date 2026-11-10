@@ -272,6 +272,18 @@ describe('POST /api/widgets/generate', () => {
     expect(vi.mocked(openCreditGate).mock.calls.at(-1)![1]).toMatchObject({ model: 'claude-opus-5-5-fast' })
   })
 
+  // An attached slice runs well past the default 5-minute hold; an expired hold settles
+  // nothing, so the build would go unbilled.
+  it('holds the credits for as long as an attached slice can run', async () => {
+    bodyToReturn = { prompt: 'a clock' }
+    streamState.deltas = ['export async function render(){}']
+    await drain(await handler(fakeEvent()) as ReadableStream)
+    const { openCreditGate } = await import('~~/server/utils/billing/credits')
+    const ttl = (vi.mocked(openCreditGate).mock.calls.at(-1)![1] as { ttlSeconds?: number }).ttlSeconds
+    expect(ttl).toBeGreaterThanOrEqual(30 * 60)
+    expect(ttl).toBeLessThanOrEqual(3600)
+  })
+
   it('rejects with 500 when no API key is configured', async () => {
     cfgState.runtimeConfig = {}
     delete process.env.ANTHROPIC_API_KEY

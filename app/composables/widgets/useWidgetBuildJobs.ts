@@ -13,6 +13,7 @@
 // through user_docs replication (the built record), 'error' surfaces as the chat's
 // retryable interrupted card.
 
+import { stopLocalLaneIn, widgetLaneScope } from '~/crew/crewStops'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import { createTurnRecorder, settledSeed, type TurnRecorder, type WidgetTurnEvent } from '~/codegen/turnEvents'
@@ -578,4 +579,25 @@ export function useWidgetBuildJobs() {
   }
 
   return { builds, failures, live, start, stop, refresh, drive, stopDriving }
+}
+
+/**
+ * Stop ONE agent of a widget's build team. A team running in this tab (the user's own
+ * key) stops at once; a build on the server is stopped through its job (any device).
+ * True when the stop was taken.
+ */
+export async function stopBuildLane(widgetId: string, laneId: string): Promise<boolean> {
+  if (stopLocalLaneIn(widgetLaneScope(widgetId), laneId)) return true
+  const jobId = useWidgetBuildState().value[widgetId]?.jobId
+  if (!jobId) return false
+  try {
+    const res = await fetch(`/api/widgets/jobs/${encodeURIComponent(jobId)}/lanes/${encodeURIComponent(laneId)}/stop`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}'
+    })
+    return res.ok
+  } catch {
+    return false
+  }
 }
