@@ -45,6 +45,8 @@ function routedClient(script: { parent: Turn[]; children?: Record<string, Turn[]
         calls.push({ who, args })
         return {
           on(event: string, cb: (...a: unknown[]) => void) {
+            // A turn that says anything streams: its raw events are the lane's first byte.
+            if (event === 'streamEvent' && (turn.text?.length || turn.thinking?.length)) cb({ type: 'message_start' })
             if (event === 'text') for (const d of turn.text ?? []) cb(d)
             if (event === 'thinking') for (const d of turn.thinking ?? []) cb(d, '')
             return this
@@ -272,7 +274,7 @@ describe('a long turn is told before its rounds run out', () => {
 // emitted ONE run_agent per message, so the modules were written one after another.
 // run_agents carries the whole team in one call — parallel by construction.
 describe('run_agents — a team in one call', () => {
-  it('starts every agent at once and returns every report together', async () => {
+  it('starts the team behind agent 1\'s first byte and returns every report together', async () => {
     const { client, calls } = routedClient({
       parent: [
         {
@@ -285,13 +287,16 @@ describe('run_agents — a team in one call', () => {
         { text: ['Wired.'] }
       ],
       children: {
-        'ui/chart.js': [{ content: [toolUse('c1', 'write_file', { path: 'ui/chart.js', content: 'x' })], delayMs: 15 }, { text: ['FILES: ui/chart.js'] }],
+        // Agent 1 streams at once: its first byte is what lets the rest of the team start
+        // (they then read the prompt cache it wrote instead of each writing it again).
+        'ui/chart.js': [{ text: ['Writing the chart.'], content: [toolUse('c1', 'write_file', { path: 'ui/chart.js', content: 'x' })], delayMs: 15 }, { text: ['FILES: ui/chart.js'] }],
         'ui/table.js': [{ content: [toolUse('t1', 'write_file', { path: 'ui/table.js', content: 'y' })], delayMs: 15 }, { text: ['FILES: ui/table.js'] }]
       }
     })
     const { opts, executed, agents } = harness(client)
     expect(await runWidgetToolLoop(opts as never)).toBe('Wired.')
-    // Both lanes opened their first round before either reached its second.
+    // Agent 1 asked first; agent 2 opened its first round at agent 1's first byte, before
+    // either reached its second round — staggered, still in parallel.
     expect(calls.map((c) => c.who).slice(0, 3)).toEqual(['parent', 'ui/chart.js', 'ui/table.js'])
     expect(executed.filter((e) => e.name === 'write_file').map((e) => e.agent)).toEqual(['team~1', 'team~2'])
     expect(agents.filter((a) => a.state === 'working').map((a) => a.id)).toEqual(['team~1', 'team~2'])
@@ -301,5 +306,77 @@ describe('run_agents — a team in one call', () => {
     expect(report.content).toMatch(/## Agent 2 \(build — ui\/table\.js\)\nFiles written: ui\/table\.js/)
     // The third owned a file a running sibling owns: refused, reported, the team still ran.
     expect(report.content).toMatch(/## Agent 3 \(build — ui\/chart\.js\) — not run\n.*already owned/)
+    // …and it shows on the team's board as failed, not only in the builder's tool result.
+    expect(agents.find((a) => a.id === 'team~3')).toMatchObject({ state: 'failed', team: 'team', role: 'build' })
+  })
+
+  it('runs at most 8 build agents at once, but lets a finished team\'s slots be reused', async () => {
+    const nine = Array.from({ length: 9 }, (_, i) => ({ role: 'build', task: `module ${i}`, files: [`m/${i}.js`] }))
+    const { client, calls } = routedClient({
+      parent: [
+        { content: [toolUse('t1', 'run_agents', { agents: nine })] },
+        { content: [toolUse('t2', 'run_agents', { agents: [{ role: 'build', task: 'redo', files: ['m/redo.js'] }] })] },
+        { text: ['Done.'] }
+      ]
+    })
+    const { opts } = harness(client)
+    expect(await runWidgetToolLoop(opts as never)).toBe('Done.')
+    // run_agents takes the first 8 entries (the crew width).
+    expect(resultFor(calls, 't1')!.content.match(/## Agent \d/g)).toHaveLength(8)
+    // A second team after the first reported is admitted: 8 is a width, not a lifetime.
+    const second = resultFor(calls, 't2')!
+    expect(second.is_error).toBeUndefined()
+    expect(second.content).not.toMatch(/used up|already running/)
+  })
+
+  it('stops one agent on the owner\'s Stop; its files are reported as not written', async () => {
+    const stops = new Map<string, AbortController>()
+    const stopSignal = (id: string) => {
+      if (!stops.has(id)) stops.set(id, new AbortController())
+      return stops.get(id)!.signal
+    }
+    const { client, calls } = routedClient({
+      parent: [
+        { content: [toolUse('team', 'run_agents', { agents: [
+          { role: 'build', task: 'chart', files: ['ui/chart.js'] },
+          { role: 'build', task: 'table', files: ['ui/table.js'] }
+        ] })] },
+        { text: ['Wired.'] }
+      ],
+      children: {
+        'ui/chart.js': [{ text: ['Chart.'], content: [toolUse('c1', 'write_file', { path: 'ui/chart.js', content: 'x' })] }, { text: ['FILES: ui/chart.js'] }],
+        'ui/table.js': [{ text: ['Table…'], delayMs: 200 }]
+      }
+    })
+    const { opts, agents } = harness(client, { agents: { deadlineAt: Date.now() + 600_000, stopSignal } })
+    setTimeout(() => {
+      stopSignal('team~2')
+      stops.get('team~2')!.abort()
+    }, 30)
+    expect(await runWidgetToolLoop(opts as never)).toBe('Wired.')
+    const done = agents.filter((a) => a.state !== 'working')
+    expect(done.find((a) => a.id === 'team~2')).toMatchObject({ state: 'stopped' })
+    expect(done.find((a) => a.id === 'team~1')).toMatchObject({ state: 'done' })
+    const report = resultFor(calls, 'team')!.content
+    expect(report).toMatch(/## Agent 2 \(build — ui\/table\.js\)\nThe user stopped this agent before it finished/)
+    expect(report).toMatch(/Not written: ui\/table\.js/)
+  })
+
+  it('reports each finished agent\'s whole spend, model and first byte for the board', async () => {
+    const { client } = routedClient({
+      parent: [
+        { content: [toolUse('team', 'run_agents', { agents: [{ role: 'build', task: 'chart', files: ['ui/chart.js'] }] })] },
+        { text: ['ok'] }
+      ],
+      children: {
+        'ui/chart.js': [{ text: ['FILES'], usage: { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 5000 } }]
+      }
+    })
+    const { opts, agents } = harness(client)
+    await runWidgetToolLoop(opts as never)
+    const done = agents.find((a) => a.id === 'team~1' && a.state === 'done')!
+    expect(done.usage).toEqual({ inputTokens: 1200, outputTokens: 300, cacheReadTokens: 5000, cacheWriteTokens: 0 })
+    expect(done.model).toBe('claude-sonnet-4-6')
+    expect(done.firstByteMs).toBeTypeOf('number')
   })
 })

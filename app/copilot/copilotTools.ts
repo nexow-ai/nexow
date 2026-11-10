@@ -25,6 +25,8 @@ import type {
 import type { ToolDef, ToolExecutor, ToolResult, ServerToolSpec } from './copilotAgentLoop'
 import type { CopilotToolProgress } from './copilotTypes'
 import { formatWidgetReadout, type WidgetReadoutVersion } from './widgetReadout'
+import { CREW_LANE_TOOL_NAMES } from './copilotContract'
+import { MAX_CREW } from '~/crew/crewTypes'
 
 // ───────────────────────────── server tools ──────────────────────────────
 
@@ -432,6 +434,67 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
   return tools
 }
 
+// ───────────────────────────── the crew ──────────────────────────────────
+
+export const RUN_AGENTS_TOOL = 'run_agents'
+
+/** The director's delegate tool: one call starts the whole crew at once. */
+export function copilotCrewTool(): ToolDef {
+  return {
+    name: RUN_AGENTS_TOOL,
+    description: `Start a crew of up to ${MAX_CREW} sub-agents that work AT THE SAME TIME, one per independent part of the request (one widget each for a dashboard, one research question each, one market each). Call it ONCE with the whole crew — never one call per agent. Each agent gets only its own task (it cannot see this conversation), works through its own tools (web search, data, widgets), and reports back RESULT / WIDGETS / OPEN ISSUES. The result is every agent's report; finish the seams yourself afterwards (wire widgets, arrange the screen, answer the user).`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'A short name for the crew\'s goal, shown above the board (e.g. "Crypto desk").' },
+        agents: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_CREW,
+          description: `1 to ${MAX_CREW} agents, one per independent part.`,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', description: 'A 2-5 word label for this agent (e.g. "BTC price chart").' },
+              task: { type: 'string', description: 'The complete, self-contained task: what to find or build, the venue/symbol/timeframe, widget size, standard topics to emit or listen to, and the user\'s words that matter.' }
+            },
+            required: ['title', 'task']
+          }
+        }
+      },
+      required: ['agents']
+    }
+  }
+}
+
+/** The tool defs a crew lane gets: the reading tools plus widget building (see
+ *  CREW_LANE_TOOL_NAMES — no trading, screen moves, wiring or delegation). */
+export function crewLaneClientTools(scope: CopilotToolScope = {}): ToolDef[] {
+  const allowed = new Set<string>(CREW_LANE_TOOL_NAMES)
+  return copilotClientTools({ ...scope, trading: false }).filter((t) => allowed.has(t.name))
+}
+
+export interface CrewAgentSpec {
+  title: string
+  task: string
+}
+
+/** Validate run_agents input: 1..MAX_CREW agents with a task each. Never throws. */
+export function parseCrewInput(input: Record<string, unknown>): { title?: string, agents: CrewAgentSpec[], error?: string } {
+  const title = typeof input.title === 'string' && input.title.trim() ? input.title.trim().slice(0, 80) : undefined
+  const raw = Array.isArray(input.agents) ? input.agents : []
+  const agents: CrewAgentSpec[] = []
+  for (const r of raw) {
+    const o = (r ?? {}) as Record<string, unknown>
+    const task = typeof o.task === 'string' ? o.task.trim() : ''
+    if (!task) continue
+    const label = typeof o.title === 'string' && o.title.trim() ? o.title.trim().slice(0, 80) : task.slice(0, 40)
+    agents.push({ title: label, task: task.slice(0, 6000) })
+  }
+  if (!agents.length) return { title, agents, error: 'run_agents needs agents: [{ title, task }, …] — one entry per independent part.' }
+  return { title, agents: agents.slice(0, MAX_CREW) }
+}
+
 // ───────────────────────────── the executor ──────────────────────────────
 
 /** Cap a value's JSON so a big result never blows the token budget. */
@@ -795,6 +858,7 @@ export function copilotToolTitle(name: string): string {
     case 'switch_screen': return 'screen.switch'
     case 'place_order': return 'broker.order'
     case 'close_position': return 'broker.close'
+    case 'run_agents': return 'crew.run'
     default: return name
   }
 }
@@ -822,6 +886,7 @@ export function copilotToolKind(name: string): string {
     case 'place_order':
     case 'close_position': return 'trade'
     case 'list_connections': return 'plug'
+    case 'run_agents': return 'crew'
     default: return 'tool'
   }
 }

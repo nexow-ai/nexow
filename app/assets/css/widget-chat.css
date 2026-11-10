@@ -88,6 +88,8 @@
 }
 .wc-bullet--ok { color: var(--wc-ok); }
 .wc-bullet--err { color: var(--wc-err); }
+/* Stopped by the owner: neither a failure nor still running. */
+.wc-bullet--stop { color: var(--wc-dim); }
 .wc-bullet--run {
   color: var(--wc-run);
   display: inline-flex;
@@ -368,6 +370,18 @@
 .wc-lane-row:not(:disabled) { cursor: pointer; }
 .wc-lane-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 0.5rem; }
 .wc-lane-track { position: relative; height: 8px; border-radius: 999px; background: color-mix(in oklch, var(--wc-dim) 12%, transparent); overflow: hidden; }
+.wc-lane-stop {
+  flex: none;
+  align-self: center;
+  padding: 0 4px;
+  color: var(--wc-dim);
+  border-radius: 3px;
+  line-height: 1;
+}
+.wc-lane-stop:hover:not(:disabled) { color: var(--wc-err); background: color-mix(in oklch, var(--wc-err) 12%, transparent); }
+.wc-lane-stop:disabled { opacity: 0.5; cursor: default; }
+.wc-lane-head { display: flex; align-items: stretch; min-width: 0; }
+.wc-lane-head > .wc-lane-row { flex: 1 1 auto; min-width: 0; }
 .wc-lane-bar { position: absolute; top: 0; bottom: 0; display: flex; border-radius: inherit; overflow: hidden; background: color-mix(in oklch, var(--wc-run) 55%, transparent); transition: left 1s linear, width 1s linear; }
 .wc-lane-bar[data-status="done"] { background: color-mix(in oklch, var(--wc-ok) 70%, transparent); }
 .wc-lane-bar[data-status="failed"] { background: var(--wc-err); }

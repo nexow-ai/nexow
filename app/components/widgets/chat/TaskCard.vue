@@ -105,6 +105,7 @@ const summary = computed(() => {
 
 const tone = computed(() => {
   if (working.value) return 'wc-bullet--run'
+  if (props.agent.status === 'stopped') return 'wc-bullet--stop'
   if (props.agent.status === 'failed' || (props.agent.role === 'verifier' && (props.agent.issues ?? 0) > 0)) return 'wc-bullet--err'
   return 'wc-bullet--ok'
 })
@@ -112,6 +113,19 @@ const tone = computed(() => {
 
 <template>
   <div v-if="logOnly" class="wc-task-children wc-task-children--board" :aria-label="t('widget.chat.cli.task.log')">
+    <!-- The board row shows the CURRENT file; the log lists every file the agent owns. -->
+    <div v-if="files.length" class="wc-task-files">
+      <span
+        v-for="f in files"
+        :key="f.path"
+        class="wc-task-file"
+        :class="{ 'wc-task-file--done': f.done }"
+        :title="f.path"
+      >
+        <UIcon :name="f.done ? 'i-lucide-file-check-2' : writing === f.path ? 'i-lucide-file-pen-line' : 'i-lucide-file'" class="size-3 shrink-0" />
+        <span class="truncate">{{ f.path }}</span>
+      </span>
+    </div>
     <template v-for="row in log" :key="row.id">
       <WidgetsChatThinkingRow v-if="row.type === 'thinking'" :event="row" />
       <WidgetsChatTextRow v-else-if="row.type === 'text'" :text="row.text" :active="!row.done && working" />

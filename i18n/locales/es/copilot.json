@@ -151,6 +151,49 @@
       "submit": "Enviar reporte",
       "sent": "Gracias — tu reporte se envió",
       "failed": "No se pudo enviar tu reporte"
-    }
+    },
+    "crew": {
+      "title": "Equipo",
+      "agents": "{count} agente | {count} agentes",
+      "progress": "{done}/{total} listos",
+      "workInWall": "{work} de trabajo en {wall}",
+      "widgets": "{count} widget | {count} widgets",
+      "credits": "{n} crédito | {n} créditos",
+      "tokens": "{n} token | {n} tokens",
+      "toolCount": "{count} herramienta | {count} herramientas",
+      "workingCount": "{count} trabajando",
+      "waitingCount": "{count} en espera",
+      "failedCount": "{count} con error",
+      "status": {
+        "waiting": "En espera",
+        "working": "Trabajando",
+        "done": "Listo",
+        "failed": "Error",
+        "stopped": "Detenido"
+      },
+      "waitingLine": "Esperando para empezar…",
+      "startingLine": "Empezando…",
+      "stoppedLine": "Detenido antes de terminar",
+      "stop": "Detener este agente",
+      "stopFailed": "No se pudo detener este agente",
+      "open": "Abrir la sesión de {title}",
+      "focusWidget": "Mostrar este widget en el lienzo",
+      "task": "Tarea",
+      "details": "Detalles",
+      "session": "Sesión",
+      "report": "Informe",
+      "detail": {
+        "status": "Estado",
+        "model": "Modelo",
+        "rounds": "Llamadas al modelo",
+        "tools": "Llamadas a herramientas",
+        "duration": "Duración",
+        "firstByte": "Primera respuesta",
+        "tokensInOut": "Tokens de entrada / salida",
+        "cache": "Caché leída / escrita",
+        "credits": "Créditos"
+      }
+    },
+    "spoken": "Dicho en voz alta"
   }
 }

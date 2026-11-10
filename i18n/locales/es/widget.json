@@ -926,7 +926,13 @@
           "title": "Equipo",
           "parallel": "{count} agente en paralelo | {count} agentes en paralelo",
           "progress": "{done}/{total} listos",
-          "failed": "{count} falló | {count} fallaron"
+          "failed": "{count} falló | {count} fallaron",
+          "credits": "{n} crédito | {n} créditos",
+          "firstByte": "primera respuesta en {time}",
+          "rounds": "{count} llamada al modelo | {count} llamadas al modelo",
+          "tokensInOut": "{input} tokens de entrada / {output} de salida",
+          "stop": "Detener este agente",
+          "stopFailed": "No se pudo detener este agente"
         },
         "slice": "Continuado en un nuevo proceso · parte {n}",
         "sliceResumed": "Reanudado tras una interrupción · parte {n}"

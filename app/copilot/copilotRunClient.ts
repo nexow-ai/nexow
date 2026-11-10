@@ -125,3 +125,17 @@ export async function confirmCopilotRun(runId: string, toolUseId: string, approv
     body: JSON.stringify({ toolUseId, approved })
   }).catch(() => {})
 }
+
+/** Stop ONE agent of a crew in a run (any device). True when the server took it. */
+export async function stopCopilotRunLane(runId: string, laneId: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const res = await fetchImpl(`/api/copilot/runs/${encodeURIComponent(runId)}/lanes/${encodeURIComponent(laneId)}/stop`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}'
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}

@@ -1052,6 +1052,31 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Per-lane Stop for crews (0190): service role only — see crewLaneStops.ts. */
+      crew_lane_stops: {
+        Row: {
+          run_kind: string
+          run_id: string
+          lane_id: string
+          user_id: string
+          created_at: string
+        }
+        Insert: {
+          run_kind: string
+          run_id: string
+          lane_id: string
+          user_id: string
+          created_at?: string
+        }
+        Update: {
+          run_kind?: string
+          run_id?: string
+          lane_id?: string
+          user_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       /** Phones: a Genymotion cloud Android device, with or without a Twilio number
        *  (0170; number optional since 0182 — `country_code` null means no number). */
       phones: {

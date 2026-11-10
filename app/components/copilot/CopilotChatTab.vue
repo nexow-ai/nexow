@@ -567,6 +567,10 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <CopilotAttachment v-if="part.type === 'attachment'" :attachment="part.attachment" variant="card" />
                 <div v-else class="rounded-lg bg-primary/10 px-3 py-2 text-sm whitespace-pre-wrap text-highlighted">{{ userText(part) }}</div>
               </div>
+              <!-- Said to Kwami out loud: the text above is the transcript. -->
+              <p v-if="m.via === 'voice'" class="flex items-center justify-end gap-1 text-[10px] text-dimmed">
+                <UIcon name="i-lucide-mic" class="size-3" />{{ t('copilot.spoken') }}
+              </p>
             </div>
           </div>
 
@@ -647,6 +651,9 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
       :events="reportEvents || null"
     />
 
+    <!-- Kwami's voice session, while one is live (talk from here or the Kwami tab). -->
+    <KwamiVoiceBar class="mx-3 shrink-0" />
+
     <!-- Composer — drag the top edge to resize the prompt field. The send row
          and controls stay outside the height box so they cannot be clipped.
          max-height + overflow-y-auto is the last word on a short/narrow panel
@@ -707,6 +714,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
             @select="(value) => appendDictated(value)"
           />
           <NativeVoiceButton :disabled="isStreaming" @text="appendDictated" />
+          <KwamiTalkButton />
           <UTooltip :text="$t('copilot.attach')">
             <UButton
               icon="i-lucide-paperclip"

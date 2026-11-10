@@ -222,6 +222,8 @@ export interface ServerWidgetTurnInput {
   model?: string
   reasoningLevel: CopilotReasoningLevel
   webSearch: boolean
+  /** A crew lane's build: runs without the builder's planned team (WidgetBuildPayload.solo). */
+  solo?: boolean
   /** Fires the moment the job row exists so the run's checkpoint can record it. */
   onJob?: (jobId: string) => void
 }
@@ -336,7 +338,8 @@ async function serverTurnPayload(
     model: input.model && typeof input.model === 'string' ? input.model : DEFAULT_CODEGEN_MODEL,
     label: text.slice(0, 200),
     userText: text,
-    turnId
+    turnId,
+    ...(input.solo ? { solo: true } : {})
   }
   return { payload, turnId }
 }

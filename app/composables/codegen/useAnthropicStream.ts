@@ -176,6 +176,8 @@ export interface StreamOptions {
   /** Arms run_agent in the private loop with the turn's hard deadline (epoch ms); platform
    *  mode arms it server-side. Absent = no delegation. */
   deadlineAt?: number
+  /** The owner's per-lane Stop for the private loop's agents (see ~/crew/crewStops). */
+  laneStopSignal?: (laneId: string) => AbortSignal | undefined
   /** Cancels the in-flight request across all three transport paths. */
   signal?: AbortSignal
   /** How long the platform stream may go SILENT before it is treated as a dead
@@ -229,7 +231,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         planner: builder.isClaude.value ? opts.planner : undefined,
         onAck: opts.onAck,
         onPlan: opts.onPlan,
-        agents: opts.deadlineAt ? { deadlineAt: opts.deadlineAt } : undefined,
+        agents: opts.deadlineAt ? { deadlineAt: opts.deadlineAt, stopSignal: opts.laneStopSignal } : undefined,
         ...(opts.maxRounds ? { maxRounds: opts.maxRounds } : {}),
         onAgentLog: opts.onAgentLog,
         signal: opts.signal,

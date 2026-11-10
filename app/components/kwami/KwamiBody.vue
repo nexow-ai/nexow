@@ -36,6 +36,12 @@ import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type Skin
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
 import { displacementCap, throttleDisplacement } from '~/kwami/displacementThrottle'
 import { keepAnalyserOffSpeakers } from '~/kwami/micRouting'
+import { isKwamiRenderer, sceneBackgroundConfig, KWAMI_RENDERERS, type KwamiRendererId } from '~/kwami/avatarConfig'
+import { applyLookDiff, blackHoleLookFromPreset, defaultLook, eyeLookFromPreset, type Look, type LookRendererId } from '~/kwami/looks'
+import { avatarStateFor } from '~/kwami/voice/voiceMachine'
+import { bandLevels } from '~/kwami/voice/bandLevels'
+import { jarvisCommandsFor, jarvisHeard, type JarvisCommand } from '~/kwami/voice/jarvisFeed'
+import type { LookPreset } from '~/components/kwami/LookSettings.vue'
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
  *  column beside it — instead of a short stage over a long scroller. */
@@ -43,6 +49,8 @@ defineProps<{ expanded?: boolean }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
+const { avatarConfig, renderer, setRenderer, setLook } = useKwamiAvatar()
+const voice = useKwamiVoice()
 
 /** The panel's width transition (see PanelStack's PANEL_CLOSE_MS) plus a frame of slack. */
 const PANEL_OPEN_MS = 280
@@ -70,7 +78,7 @@ let stageObserver: ResizeObserver | null = null
 let pixelRatioQuery: MediaQueryList | null = null
 /** Undoes the surface-rate cap (see ~/kwami/displacementThrottle). */
 let stopThrottle: (() => void) | null = null
-/** The analyser as kwami hands it out, unthrottled — for the mic guard in toggleListening. */
+/** The analyser as kwami hands it out, unthrottled — for the mic guard (syncVoice) and the black hole's bands. */
 let readAnalyser: (() => AnalyserNode | null) | null = null
 /** Last measured stage, in CSS px — what the blob's drawn scale is fitted to. */
 const stage = { width: 0, height: 0 }
@@ -95,7 +103,11 @@ function webgl2Available(): boolean {
 
 /** The drawing-buffer density for the current stage (see stagePixelRatio). */
 function renderPixelRatio(): number {
-  return stagePixelRatio(window.devicePixelRatio || 1, stage.width, stage.height)
+  const dpr = window.devicePixelRatio || 1
+  // The 2x supersampling is the BLOB's fix (its thin rims alias). The other renderers
+  // run full-screen bloom/post passes whose cost scales with the buffer — native density.
+  if (liveRenderer.value !== 'blob-xyz') return Math.min(2, dpr)
+  return stagePixelRatio(dpr, stage.width, stage.height)
 }
 
 /** Re-apply the density only when it moves: setPixelRatio reallocates the buffer. */
@@ -108,6 +120,19 @@ function applyPixelRatio() {
 // shallowRef: these are library objects, and deep-reactive proxies over a three.js
 // scene graph are both pointless and expensive.
 const avatar = shallowRef<Avatar | null>(null)
+/** The renderer actually drawing (the picked one, unless this kwami build lacks it). */
+const liveRenderer = ref<KwamiRendererId | null>(null)
+/** A fresh <canvas> per renderer: kwami's switchRenderer drops the click callbacks and a
+ *  GPU context restore brings back the CONSTRUCTOR's renderer, so a switch builds a new
+ *  Avatar on a new element instead. */
+const canvasKey = ref(0)
+type KwamiModule = typeof import('kwami')
+let kwamiMod: KwamiModule | null = null
+/** Renderers this kwami build can draw (null until it loads). */
+const supported = shallowRef<ReadonlySet<KwamiRendererId> | null>(null)
+const lookPresets = shallowRef<Record<LookRendererId, LookPreset[]>>({ 'black-hole': [], 'eye-iris': [], 'particles-face': [], 'jarvis': [] })
+/** What the non-blob renderer was last given, for the look diff. */
+let appliedLook: Look | null = null
 const presets = shallowRef<AvatarBlobPreset[]>([])
 const skinLabels = shallowRef<Record<string, string>>({})
 
@@ -134,6 +159,9 @@ onMounted(async () => {
   try {
     const [kwami, threeModule] = await Promise.all([import('kwami'), import('three')])
     three = threeModule
+    kwamiMod = kwami
+    supported.value = detectRenderers(kwami)
+    lookPresets.value = buildLookPresets(kwami)
     // The library logs at `info` by default, and BlobXyz.setScale alone writes two
     // lines per call — on every slider tick and every stage resize.
     kwami.logger.setLevel('warn')
@@ -170,8 +198,60 @@ onMounted(async () => {
     // The panel can be closed again while the chunk is in flight — the unmount hook
     // has already run by then, so creating a context here would leak one.
     if (!canvasEl.value) return
+    createAvatar()
+  }
+  catch (error) {
+    // A 503 on the chunk (dev server restart, stale deploy hash) or a context that
+    // reported WebGL2 and then failed to build. The CPU preview still draws the
+    // saved blob; only if that cannot start either do we leave the empty message.
+    console.error('[kwami] renderer unavailable', error)
+    mountSoftwareBlob()
+  }
+})
 
-    const created = new kwami.Avatar(canvasEl.value, {
+/** The renderers this kwami build ships (Jarvis arrived in 2.2). */
+function detectRenderers(kwami: KwamiModule): Set<KwamiRendererId> {
+  const set = new Set<KwamiRendererId>(KWAMI_RENDERERS.filter((id) => id !== 'jarvis'))
+  if ('Jarvis' in kwami) set.add('jarvis')
+  return set
+}
+
+/** kwami's own presets, mapped onto Nexow's flat looks. */
+function buildLookPresets(kwami: KwamiModule): Record<LookRendererId, LookPreset[]> {
+  const bhBase = defaultLook('black-hole')
+  const eyeBase = defaultLook('eye-iris')
+  return {
+    'black-hole': (kwami.avatarBlackHolePresets ?? []).map((p) => ({ id: p.id, name: p.name, look: blackHoleLookFromPreset(p.blackHole as never, bhBase) })),
+    'eye-iris': (kwami.avatarEyeIrisPresets ?? []).map((p) => ({ id: p.id, name: p.name, look: eyeLookFromPreset(p.eyeIris as never, eyeBase) })),
+    'particles-face': [],
+    'jarvis': []
+  }
+}
+
+/** The settings follow what is DRAWN: a renderer synced from a device with a newer
+ *  kwami (Jarvis on 2.1) falls back to the blob here, and so do its controls. */
+const shownRenderer = computed<KwamiRendererId>(() =>
+  supported.value && !supported.value.has(renderer.value) ? 'blob-xyz' : renderer.value
+)
+
+/** The picked renderer, or the blob when this build can't draw it. */
+function effectiveRenderer(): KwamiRendererId {
+  const picked = renderer.value
+  return isKwamiRenderer(picked) && (supported.value?.has(picked) ?? picked !== 'jarvis') ? picked : 'blob-xyz'
+}
+
+function createAvatar() {
+  const kwami = kwamiMod
+  const canvas = canvasEl.value
+  if (!kwami || !canvas) return
+  const id = effectiveRenderer()
+  liveRenderer.value = id
+  try {
+    if (id !== 'blob-xyz') {
+      createLookAvatar(kwami, canvas, id)
+      return
+    }
+    const created = new kwami.Avatar(canvas, {
       renderer: 'blob-xyz',
       scene: {
         // No OrbitControls: they orbit the CAMERA on the same drag the blob's own
@@ -207,18 +287,215 @@ onMounted(async () => {
     pushConfig()
     pushOrientation()
     bindClicks()
-    watchStage()
-    watchPixelRatio()
-    status.value = 'ready'
+    afterCreate()
   }
   catch (error) {
-    // A 503 on the chunk (dev server restart, stale deploy hash) or a context that
-    // reported WebGL2 and then failed to build. The CPU preview still draws the
-    // saved blob; only if that cannot start either do we leave the empty message.
-    console.error('[kwami] renderer unavailable', error)
-    mountSoftwareBlob()
+    console.error('[kwami] renderer unavailable', id, error)
+    if (id === 'blob-xyz') mountSoftwareBlob()
+    else status.value = 'failed'
   }
+}
+
+/** Black hole, eye, particle face, Jarvis: the library camera, the look via setters. */
+function createLookAvatar(kwami: KwamiModule, canvas: HTMLCanvasElement, id: LookRendererId) {
+  const created = new kwami.Avatar(canvas, {
+    // Jarvis is not in 2.1's renderer union; the build check above guarantees support.
+    renderer: id as never,
+    scene: { enableControls: false, enableShadows: false },
+    // 2.1 seeds 150k stars around the black hole — a heavy first frame for a panel.
+    ...(id === 'black-hole' ? { blackHole: { stars: { count: 20_000 } } as never } : {})
+  })
+  avatar.value = created
+  applyPixelRatio()
+  const createdAudio = created.getAudio()
+  readAnalyser = createdAudio.getAnalyser.bind(createdAudio)
+  renderPath.value = 'gl'
+  appliedLook = null
+  pushLook()
+  afterCreate()
+}
+
+function afterCreate() {
+  pushScene()
+  watchStage()
+  watchPixelRatio()
+  connectedStream = null
+  syncVoice()
+  status.value = 'ready'
+}
+
+function destroyAvatar() {
+  stopThrottle?.()
+  stopThrottle = null
+  readAnalyser = null
+  connectedStream = null
+  if (bandsFrame) cancelAnimationFrame(bandsFrame)
+  bandsFrame = 0
+  avatar.value?.dispose()
+  avatar.value = null
+  applied = null
+  appliedLook = null
+}
+
+// Switching avatars builds a new one on a fresh canvas (see canvasKey).
+watch(renderer, async () => {
+  if (!kwamiMod || renderPath.value !== 'gl') return
+  if (effectiveRenderer() === liveRenderer.value) return
+  destroyAvatar()
+  status.value = 'loading'
+  canvasKey.value++
+  await nextTick()
+  createAvatar()
 })
+
+// ---- looks + scene (non-blob renderers) ---------------------------------------
+
+type LookTarget = object
+function lookTarget(): LookTarget | null {
+  const a = avatar.value as unknown as Record<string, (() => LookTarget | null) | undefined> | null
+  if (!a) return null
+  switch (liveRenderer.value) {
+    case 'black-hole': return a.getBlackHole?.() ?? null
+    case 'eye-iris': return a.getEyeIris?.() ?? null
+    case 'particles-face': return a.getParticlesFace?.() ?? null
+    case 'jarvis': return a.getJarvis?.() ?? null
+    default: return null
+  }
+}
+
+function pushLook() {
+  const id = liveRenderer.value
+  if (!id || id === 'blob-xyz') return
+  const target = lookTarget()
+  if (!target) return
+  const look = avatarConfig.value.looks[id]
+  applyLookDiff(id, target, appliedLook, look)
+  appliedLook = look
+}
+
+watch(() => avatarConfig.value.looks, pushLook, { deep: true })
+
+function pushScene() {
+  const sc = avatar.value?.getScene() as unknown as Record<string, ((arg: unknown) => void) | undefined> | undefined
+  if (!sc) return
+  const s = avatarConfig.value.scene
+  const bg = sceneBackgroundConfig(s)
+  if (bg) sc.setBackground?.call(sc, bg)
+  sc.setStarFieldEnabled?.call(sc, s.stars)
+  if (s.stars) sc.setStarFieldConfig?.call(sc, { count: s.starCount, twinkleSpeed: s.twinkle })
+}
+
+watch(() => avatarConfig.value.scene, pushScene, { deep: true })
+
+// ---- voice -------------------------------------------------------------------
+//
+// The voice session lives outside this panel (useKwamiVoice) so it survives a switch to
+// the Chat tab. Here the avatar only FOLLOWS it: its state (listening / thinking /
+// speaking) and its audio — your mic while you talk, Kwami's voice while it answers.
+
+let connectedStream: MediaStream | null = null
+
+function syncVoice() {
+  const a = avatar.value
+  if (!a) return
+  const live = voice.active.value
+  const phase = voice.phase.value
+  const state = live ? avatarStateFor(phase) : 'idle'
+  if (liveRenderer.value === 'blob-xyz') {
+    // The blob's library "listening" shape damps the surface (see the note in git
+    // history on the old mic mode); the voice stream alone makes it bristle. Thinking
+    // keeps its swirl.
+    const b = blob()
+    if (b) {
+      if (state === 'thinking' && !b.isThinking) b.startThinking()
+      else if (state !== 'thinking' && b.isThinking && live) b.stopThinking()
+    }
+  }
+  else {
+    a.setState(state)
+  }
+  const want = !live ? null : (phase === 'listening' || phase === 'hearing') ? voice.micStream.value : voice.outputStream.value
+  if (want === connectedStream) return
+  const audio = a.getAudio()
+  if (connectedStream) {
+    try {
+      audio.disconnectMediaStream()
+    }
+    catch {}
+  }
+  connectedStream = want
+  if (!want) return
+  // kwami ≤2.2 routes this analyser to the speakers — you would hear yourself, and
+  // Kwami twice (see ~/kwami/micRouting). Cut that edge before and after.
+  keepAnalyserOffSpeakers(readAnalyser?.())
+  void audio.connectMediaStream(want)
+    .then(() => keepAnalyserOffSpeakers(readAnalyser?.()))
+    .catch((err: unknown) => console.warn('[kwami] voice stream not connected', err))
+  if (liveRenderer.value === 'black-hole' && !bandsFrame) bandsFrame = requestAnimationFrame(pumpBands)
+}
+
+watch([voice.phase, voice.micStream, voice.outputStream, voice.active], syncVoice)
+
+// The black hole never reads the analyser itself (kwami ≤2.3) — push its bands.
+let bandsFrame = 0
+let bandBins = new Uint8Array(1024)
+function pumpBands() {
+  bandsFrame = 0
+  if (liveRenderer.value !== 'black-hole' || !voice.active.value) return
+  const bh = lookTarget() as { setAudioLevels?: (b: number, m: number, h: number) => void } | null
+  const analyser = readAnalyser?.()
+  if (bh?.setAudioLevels && analyser) {
+    if (bandBins.length !== analyser.frequencyBinCount) bandBins = new Uint8Array(analyser.frequencyBinCount)
+    analyser.getByteFrequencyData(bandBins)
+    const l = bandLevels(bandBins)
+    bh.setAudioLevels(l.bass, l.mid, l.high)
+  }
+  bandsFrame = requestAnimationFrame(pumpBands)
+}
+
+// Jarvis (kwami ≥2.3) has a HUD of its own: the Copilot's steps and what it heard.
+let jarvisSeen: Map<string, string> = new Map()
+function runJarvis(cmds: JarvisCommand[]) {
+  if (liveRenderer.value !== 'jarvis' || !cmds.length) return
+  const j = lookTarget() as Record<string, ((...args: unknown[]) => void) | undefined> | null
+  if (!j) return
+  for (const c of cmds) {
+    if (c.kind === 'signal') j.signal?.call(j, c.signal, c.label)
+    else if (c.kind === 'log') j.log?.call(j, c.text)
+    else j.setStatus?.call(j, c.key, c.value)
+  }
+}
+watch(
+  () => voice.followedEvents.value.map(e => (e.type === 'tool' ? `${e.id}:${e.status}` : '')).join('|'),
+  () => {
+    const { commands, seen } = jarvisCommandsFor(voice.followedEvents.value, jarvisSeen)
+    jarvisSeen = seen
+    runJarvis(commands)
+  }
+)
+watch(voice.heardFinal, (h) => {
+  if (h) runJarvis([jarvisHeard(h.text)])
+})
+
+/** Space (push-to-talk) and Esc (interrupt) while the stage has focus. */
+function onStageKey(e: KeyboardEvent, down: boolean) {
+  if (e.key === 'Escape' && down && voice.active.value) {
+    e.stopPropagation()
+    voice.interrupt()
+    return
+  }
+  if (e.code === 'Space' && voice.active.value) {
+    e.preventDefault()
+    if (e.repeat) return
+    if (down) voice.pressStart()
+    else voice.pressEnd()
+  }
+}
+
+/** Every avatar but the blob (whose bindings are configurable): double-click = talk. */
+function onStageDoubleClick() {
+  if (liveRenderer.value && liveRenderer.value !== 'blob-xyz') voice.toggle()
+}
 
 function mountSoftwareBlob() {
   const canvas = canvasEl.value
@@ -295,8 +572,7 @@ onBeforeUnmount(() => {
   stopThrottle?.()
   stopThrottle = null
   readAnalyser = null
-  // The library stops only the streams it opened; this one is ours.
-  releaseMic()
+  if (bandsFrame) cancelAnimationFrame(bandsFrame)
   if (resolutionTimer) clearTimeout(resolutionTimer)
   if (thinkingTimer) clearTimeout(thinkingTimer)
   if (hoverFrame) cancelAnimationFrame(hoverFrame)
@@ -343,77 +619,6 @@ watch(() => blobConfig.value.resolution, (resolution) => {
   }, RESOLUTION_SETTLE_MS)
 })
 
-// ---- voice -------------------------------------------------------------------
-
-/**
- * Voice mode: the mic feeds the analyser the displacement already reads, so the blob
- * bristles with what you say — what makes kwami-app's companion feel alive. Nothing
- * is recorded or sent anywhere.
- *
- * NOT the library's `blob.startListening()`, on purpose. That also flips the blob
- * into its "listening" shape, which pulls the idle motion inward and lets sound
- * through at 0.4× — measured against speech-level input, the surface moved LESS
- * than at rest (spread 0.056 → 0.045), the opposite of what the button promises.
- * Wiring the stream in directly keeps the speaking shape: 0.056 → 0.074, peaks 0.083.
- *
- * And the stream is ours rather than KwamiAudio.startMicrophoneListening's, so it can
- * always be stopped: that helper leaves the tracks live if connecting fails, which is
- * exactly what happens when the panel closes during the permission prompt.
- */
-const listening = ref(false)
-const micBusy = ref(false)
-const micFailed = ref(false)
-let micStream: MediaStream | null = null
-
-function releaseMic() {
-  micStream?.getTracks().forEach(track => track.stop())
-  micStream = null
-  listening.value = false
-}
-
-async function toggleListening() {
-  const a = avatar.value
-  if (!a || micBusy.value) return
-  if (listening.value) {
-    a.getAudio().disconnectMediaStream()
-    releaseMic()
-    return
-  }
-  micBusy.value = true
-  micFailed.value = false
-  let stream: MediaStream | null = null
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-    })
-    // Closed while the permission prompt was up: nothing left to feed.
-    if (avatar.value !== a) {
-      stream.getTracks().forEach(track => track.stop())
-      return
-    }
-    // kwami ≤2.2.0 routes this analyser to the speakers, so the mic would play back —
-    // cut that edge before the mic joins it, and again after (see ~/kwami/micRouting).
-    keepAnalyserOffSpeakers(readAnalyser?.())
-    await a.getAudio().connectMediaStream(stream)
-    keepAnalyserOffSpeakers(readAnalyser?.())
-    micStream = stream
-    listening.value = true
-    // Unplugged, or the permission revoked mid-session: show it as off.
-    stream.getAudioTracks()[0]?.addEventListener('ended', () => {
-      if (micStream === stream) releaseMic()
-    })
-  }
-  catch (error) {
-    // Denied, no input device, or the device is busy.
-    stream?.getTracks().forEach(track => track.stop())
-    console.warn('[kwami] microphone unavailable', error)
-    micFailed.value = true
-  }
-  finally {
-    micBusy.value = false
-  }
-}
-
 // ---- click actions -------------------------------------------------------------
 
 const thinking = ref(false)
@@ -437,7 +642,7 @@ function toggleThinking() {
 function runAction(action: BlobAction) {
   switch (action) {
     case 'pulse': blob()?.triggerPulse(); break
-    case 'toggleListening': void toggleListening(); break
+    case 'toggleListening': voice.toggle(); break
     case 'think': toggleThinking(); break
     case 'randomize': randomize(); break
     case 'none': break
@@ -484,7 +689,8 @@ let hoverFrame = 0
 let lastPointer: { x: number, y: number } | null = null
 
 function onStageMouseDown(e: MouseEvent) {
-  if (e.button === 0 && renderPath.value === 'gl') e.stopPropagation()
+  // Only the blob's own drag is replaced by ours; the other renderers keep theirs.
+  if (e.button === 0 && renderPath.value === 'gl' && liveRenderer.value === 'blob-xyz') e.stopPropagation()
 }
 
 function onPointerDown(e: PointerEvent) {
@@ -614,6 +820,12 @@ const stageCursor = computed(() => {
 /** kwami-app's scene: a near-black radial ground with two soft orbs — here tinted
  *  with the blob's own X and Z colors, so the light around it reads as its glow. */
 const stageBackground = computed(() => {
+  const bg = avatarConfig.value.scene.background
+  if (bg === 'transparent') return 'transparent'
+  if (bg !== 'stage') return '#000'
+  if (liveRenderer.value && liveRenderer.value !== 'blob-xyz') {
+    return 'radial-gradient(120% 100% at 50% 45%, #0e0e18 0%, #07070b 55%, #000 100%)'
+  }
   const { x, z } = blobConfig.value.colors
   return [
     `radial-gradient(55% 50% at 26% 24%, ${x}2e, transparent 70%)`,
@@ -627,6 +839,7 @@ const actionLabel = (a: BlobAction) => t(`kwami.actions.${a}`)
 /** The stage hint says what the gestures actually do with the current bindings. */
 const stageHint = computed(() => {
   if (renderPath.value !== 'gl') return t('kwami.cpuHint')
+  if (liveRenderer.value && liveRenderer.value !== 'blob-xyz') return t('kwami.hintTalk')
   const i = blobConfig.value.interaction
   const parts: string[] = []
   if (i.click.enabled && i.click.action !== 'none') parts.push(t('kwami.hintClick', { action: actionLabel(i.click.action) }))
@@ -826,11 +1039,17 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
       class="dark relative overflow-hidden"
       :class="expanded ? 'h-full min-w-0 flex-1' : 'shrink-0 border-b border-default'"
       :style="{ height: expanded ? undefined : 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
+      tabindex="0"
+      :aria-label="t('kwami.stageLabel')"
       @contextmenu.stop.prevent
       @mousedown.capture="onStageMouseDown"
       @click.capture="onStageClick"
+      @dblclick="onStageDoubleClick"
+      @keydown="(e: KeyboardEvent) => onStageKey(e, true)"
+      @keyup="(e: KeyboardEvent) => onStageKey(e, false)"
     >
       <canvas
+        :key="canvasKey"
         ref="canvasEl"
         class="block size-full touch-none"
         :class="status === 'ready' ? '' : 'invisible'"
@@ -862,37 +1081,37 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
         </span>
       </UTooltip>
 
-      <!-- Only with the GL renderer: the CPU preview has no audio path. -->
-      <div v-if="renderPath === 'gl'" class="absolute right-2 top-2 flex items-center gap-1">
-        <UButton
-          icon="i-lucide-mic"
-          :color="listening ? 'primary' : 'neutral'"
-          :variant="listening ? 'solid' : 'soft'"
-          size="xs"
-          square
-          :loading="micBusy"
-          :aria-pressed="listening"
-          :aria-label="listening ? t('kwami.micStop') : t('kwami.micStart')"
-          :title="listening ? t('kwami.micStop') : t('kwami.micStart')"
-          @click="toggleListening()"
-        />
-      </div>
-
-      <p
-        v-if="status === 'ready'"
-        class="pointer-events-none absolute inset-x-0 bottom-2 flex items-center justify-center gap-1.5 px-3 text-center text-[10px]"
-        :class="listening || thinking ? 'text-highlighted' : micFailed ? 'text-error' : 'text-dimmed'"
-        role="status"
-      >
-        <span v-if="listening || thinking" class="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" />
-        {{ listening ? t('kwami.listening') : thinking ? t('kwami.thinking') : micFailed ? t('kwami.micFailed') : stageHint }}
-      </p>
+      <!-- Talk to the Copilot: captions on top, the controls at the bottom. The voice
+           session itself lives outside this panel (useKwamiVoice). -->
+      <KwamiCaptions />
+      <KwamiVoiceDock :hint="status === 'ready' ? stageHint : ''" />
     </div>
 
     <div
       class="flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto"
       :class="expanded ? 'w-96 shrink-0 border-l border-default' : 'flex-1'"
     >
+      <!-- ============ AVATAR ============ -->
+      <KwamiSection id="avatar" icon="i-lucide-orbit" :title="t('kwami.avatar')" :description="t('kwami.avatarDesc')" default-open>
+        <KwamiRendererPicker :model-value="renderer" :supported="supported" @update:model-value="setRenderer" />
+      </KwamiSection>
+
+      <!-- ============ VOICE · SOUL ============ -->
+      <KwamiVoiceSettings />
+      <KwamiSoulSettings />
+
+      <!-- ============ NON-BLOB LOOKS ============ -->
+      <KwamiLookSettings
+        v-if="shownRenderer !== 'blob-xyz'"
+        :key="shownRenderer"
+        :renderer="shownRenderer"
+        :look="avatarConfig.looks[shownRenderer]"
+        :presets="lookPresets[shownRenderer]"
+        @set="(l: Look) => setLook(shownRenderer as LookRendererId, l)"
+      />
+
+      <!-- ============ BLOB ============ -->
+      <template v-else>
       <!-- ============ PRESETS ============ -->
       <KwamiSection id="presets" icon="i-lucide-wand-sparkles" :title="t('kwami.presets')" :description="t('kwami.presetsDesc')" default-open>
         <div class="grid grid-cols-3 gap-1.5">
@@ -1360,6 +1579,11 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
           </div>
         </div>
       </KwamiSection>
+      </template>
+
+      <!-- ============ SCENE · METRICS ============ -->
+      <KwamiSceneSettings />
+      <KwamiMetrics />
     </div>
   </div>
 </template>

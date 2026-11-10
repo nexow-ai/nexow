@@ -245,6 +245,7 @@ const liveStatusThinkingId = computed(() => {
           :deploy-state="deployState"
           :streamed-code="streamedCode"
           :stream-path="streamPath"
+          :widget-id="widgetId"
         />
         <WidgetsChatTaskCard
           v-else-if="item.kind === 'task'"

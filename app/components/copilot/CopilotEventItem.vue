@@ -9,6 +9,9 @@ const props = defineProps<{
   event: CopilotEvent
   /** True when this is the streaming tail of the turn — shows a blinking caret. */
   active?: boolean
+  /** A crew lane's session: nothing here can be answered or retried (it would go to
+   *  the main conversation, not the lane). */
+  readonly?: boolean
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -17,7 +20,7 @@ const { regenerate, isStreaming, send } = useCopilot()
 /** Answering a step's question is just the next user turn — one conversation, so
  *  the model still has the widget it was building in context. */
 function answer(text: string) {
-  if (isStreaming.value) return
+  if (props.readonly || isStreaming.value) return
   void send(text)
 }
 
@@ -105,14 +108,16 @@ const errorText = computed(() => {
            Copilot is waiting on the user must not be hidden behind a disclosure
            triangle. Picking one sends it as the next turn. -->
       <template v-else-if="event.type === 'tool'">
-        <CopilotToolCard :event="event" />
+        <!-- A run_agents step is a crew: the board, every lane's session one click away. -->
+        <CopilotCrewBoard v-if="event.crew" :event="event" />
+        <CopilotToolCard v-else :event="event" />
         <CommonChoiceOptions
           v-if="event.ask?.options?.length"
           class="mt-1.5"
           :options="event.ask.options"
           :selected="event.ask.selected"
           :label="event.ask.selected ? t('copilot.chose') : t('copilot.answer')"
-          :disabled="isStreaming"
+          :disabled="readonly || isStreaming"
           @select="answer"
         />
       </template>
@@ -168,6 +173,7 @@ const errorText = computed(() => {
           <span>{{ t('copilot.interrupted') }}</span>
         </p>
         <UButton
+          v-if="!readonly"
           size="xs"
           color="neutral"
           variant="soft"
@@ -185,6 +191,7 @@ const errorText = computed(() => {
       <div v-else-if="event.type === 'error'" class="rounded-md border border-error/40 bg-error/5 px-2 py-1.5 text-xs text-error">
         <p>{{ errorText }}</p>
         <UButton
+          v-if="!readonly"
           size="xs"
           color="error"
           variant="soft"
