@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.66.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.66.1-dev.1...v0.66.1-dev.2) (2026-11-11)
+
+
+### Bug Fixes
+
+* **mcp:** use assistant-neutral wording in connector messages ([c12aa3b](https://github.com/nexow-ai/nexow/commit/c12aa3bc1a0a91c7f6eefc925fb12c01d49377eb))
+
 ## [0.66.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.66.0...v0.66.1-dev.1) (2026-11-10)
 
 

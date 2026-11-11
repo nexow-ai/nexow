@@ -389,8 +389,8 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
         const { versionId } = await persistBuildResult(ctx.db, {
           userId: ctx.userId,
           widgetId: widget.id,
-          userText: `Created in Claude: ${title}`,
-          text: 'Built in Claude and added through the Nexow connector.',
+          userText: `Created through the Nexow connector: ${title}`,
+          text: 'Built by your AI assistant and added through the Nexow connector.',
           code: source.code,
           files: source.files,
           thinking: '',
@@ -419,14 +419,14 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async run(ctx, args) {
       const id = str(args, 'widget_id', { required: true, max: 128 })!
-      const note = str(args, 'note', { max: 200 }) ?? 'Updated in Claude'
+      const note = str(args, 'note', { max: 200 }) ?? 'Updated through the Nexow connector'
       const source = widgetSource(args)
       await findWidget(ctx, id)
       const { versionId } = await persistBuildResult(ctx.db, {
         userId: ctx.userId,
         widgetId: id,
         userText: note,
-        text: 'New version written in Claude and saved through the Nexow connector.',
+        text: 'New version written by your AI assistant and saved through the Nexow connector.',
         code: source.code,
         files: source.files,
         thinking: '',
