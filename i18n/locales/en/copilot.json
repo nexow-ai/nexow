@@ -151,6 +151,49 @@
       "submit": "Send report",
       "sent": "Thanks — your report was sent",
       "failed": "Couldn’t send your report"
-    }
+    },
+    "crew": {
+      "title": "Crew",
+      "agents": "{count} agent | {count} agents",
+      "progress": "{done}/{total} done",
+      "workInWall": "{work} of work in {wall}",
+      "widgets": "{count} widget | {count} widgets",
+      "credits": "{n} credit | {n} credits",
+      "tokens": "{n} token | {n} tokens",
+      "toolCount": "{count} tool | {count} tools",
+      "workingCount": "{count} working",
+      "waitingCount": "{count} waiting",
+      "failedCount": "{count} failed",
+      "status": {
+        "waiting": "Waiting",
+        "working": "Working",
+        "done": "Done",
+        "failed": "Failed",
+        "stopped": "Stopped"
+      },
+      "waitingLine": "Waiting to start…",
+      "startingLine": "Starting…",
+      "stoppedLine": "Stopped before it finished",
+      "stop": "Stop this agent",
+      "stopFailed": "Couldn’t stop this agent",
+      "open": "Open the session of {title}",
+      "focusWidget": "Show this widget on the canvas",
+      "task": "Task",
+      "details": "Details",
+      "session": "Session",
+      "report": "Report",
+      "detail": {
+        "status": "Status",
+        "model": "Model",
+        "rounds": "Model calls",
+        "tools": "Tool calls",
+        "duration": "Duration",
+        "firstByte": "First response",
+        "tokensInOut": "Tokens in / out",
+        "cache": "Cache read / write",
+        "credits": "Credits"
+      }
+    },
+    "spoken": "Spoken"
   }
 }

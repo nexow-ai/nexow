@@ -24,6 +24,8 @@ const props = defineProps<{
   deployState?: 'idle' | 'working' | 'done' | 'failed'
   streamedCode?: string
   streamPath?: string
+  /** The widget being built — what a lane's Stop is addressed to. */
+  widgetId?: string
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -171,6 +173,8 @@ const stages = computed(() => {
           :now="now"
           :streamed-code="streamedCode"
           :stream-path="streamPath"
+          :widget-id="widgetId"
+          :stoppable="pending"
         />
       </div>
       <p v-if="foldable" class="wc-result wc-result--muted">{{ summary }}</p>

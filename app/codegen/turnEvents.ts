@@ -104,6 +104,12 @@ export type WidgetTurnEvent =
       /** What a working lane is writing now. Live only: capTurnEvents strips it, so it never
        *  reaches a stored turn or a checkpoint. */
       live?: { path?: string; line?: string; lines?: number }
+      /** A finished lane's whole spend and the (billing) model it ran on — the board's
+       *  per-agent cost. */
+      usage?: TokenUsage
+      model?: string
+      /** Start to its first stream event (ms). */
+      firstByteMs?: number
     }
   /** A planned team: announced before its agents start, so the board shows them waiting. */
   | { id: string; type: 'plan'; team: string; title: string; agents: { id: string; title: string; files: string[] }[]; at: number }
@@ -431,6 +437,9 @@ export interface TurnAgentUpdate {
   rounds?: number
   team?: string
   at?: number
+  usage?: TokenUsage
+  model?: string
+  firstByteMs?: number
 }
 
 export interface TurnRecorder {
@@ -710,6 +719,9 @@ export function createTurnRecorder(opts: {
     if (typeof e.summary === 'string' && e.summary) ev.summary = cap(e.summary, TURN_EVENT_CAPS.agentSummary)
     if (Array.isArray(e.files) && e.files.length) ev.files = e.files.slice(0, TURN_EVENT_CAPS.agentFiles)
     if (typeof e.rounds === 'number') ev.rounds = e.rounds
+    if (e.usage) ev.usage = { ...e.usage }
+    if (typeof e.model === 'string' && e.model) ev.model = e.model
+    if (typeof e.firstByteMs === 'number') ev.firstByteMs = Math.max(0, e.firstByteMs)
     if (e.state === 'working' && e.phase) ev.phase = e.phase
     if (e.state !== 'working') {
       delete ev.phase

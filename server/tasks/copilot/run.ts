@@ -14,6 +14,7 @@
 // rounds is requeued by the runner itself and does not burn an attempt here.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { sweepOldLaneStops } from '../../utils/crewLaneStops'
 import {
   COPILOT_RUN_LEASE_MS,
   conversationExists,
@@ -138,6 +139,8 @@ export default defineTask({
       .delete()
       .in('status', ['done', 'error', 'cancelled'])
       .lt('updated_at', new Date(Date.now() - SETTLED_RETENTION_MS).toISOString())
+    // Per-lane Stops outlive their run by a day at most.
+    await sweepOldLaneStops(supabase)
 
     return { result: summary }
   }

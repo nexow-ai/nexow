@@ -105,6 +105,26 @@ export function creditsPerHourForVm(priceCentsPerHour: number, markupPct = 0): n
   return creditsForVmMinutes(priceCentsPerHour, 60, markupPct)
 }
 
+// ── Kwami voice (OpenAI Realtime) time-metered pricing ──
+// A voice session is a WebRTC call to OpenAI: the browser streams straight to it on a
+// short-lived key the server mints, so the server can't count tokens — it bills
+// CONNECTED MINUTES, at a rate that covers a minute of non-stop speech either way:
+// gpt-realtime-2.1-mini audio out $20/1M tokens (~1,200 tokens per spoken minute ≈ 2.4¢)
+// plus gpt-4o-mini-transcribe on the mic (~0.3¢/min). Silence is billed like speech —
+// simple, and never under the provider cost. Prices: developers.openai.com/api/docs/pricing
+// (checked 2026-11-10).
+export const VOICE_CENTS_PER_MINUTE = 3
+/** Minutes charged up front when a session's key is minted (covers the first stretch). */
+export const VOICE_PREPAID_MINUTES = 2
+/** A Realtime session lasts at most 60 minutes; ticks past that are refused. */
+export const VOICE_MAX_SESSION_MINUTES = 60
+
+/** Credits for `minutes` of a voice session (ceil once over the interval). */
+export function creditsForVoiceMinutes(minutes: number): number {
+  if (!(minutes > 0)) return 0
+  return Math.ceil((VOICE_CENTS_PER_MINUTE * minutes * 1_000_000) / PEG_CENTS)
+}
+
 /** Credits for `minutes` of hibernated snapshot storage: a per-GB-month rate prorated to
  *  the minute (30-day month). Cheap by design — a stopped PC should cost cents/day, not
  *  the compute rate. Ceil once over the interval, same contract as creditsForVmMinutes. */

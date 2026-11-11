@@ -4,6 +4,8 @@
 
 import type { TokenUsage } from '~/codegen/usage'
 import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
+import type { CrewLane, CrewMeta } from '~/crew/crewTypes'
+import type { LoopEvent } from '~/copilot/copilotAgentLoop'
 
 export type CopilotStatus = 'ready' | 'submitted' | 'streaming' | 'error'
 
@@ -73,6 +75,32 @@ export interface CopilotToolProgress {
   ask?: CopilotAsk
 }
 
+/** One sub-agent session of a Copilot crew: the board's lane data plus the lane's own
+ *  timeline, recorded by the same reducer as the main turn. */
+export interface CopilotCrewLane extends CrewLane {
+  events: CopilotEvent[]
+}
+
+/** The crew a `run_agents` step directs (rides on that tool event). */
+export interface CopilotCrew extends CrewMeta {
+  lanes: CopilotCrewLane[]
+}
+
+/**
+ * The crew's wire/reducer operations. The server run streams them as `crew` frames, the
+ * browser engine calls them directly, and createCopilotEventRecorder applies them — one
+ * reducer, so a crew painted live, mirrored from another device, or reloaded from the
+ * conversation doc looks the same.
+ */
+export type CopilotCrewOp =
+  | { op: 'start', crew: CopilotCrew }
+  /** A LoopEvent from lane `lane`'s own agent loop. */
+  | { op: 'event', lane: string, ev: LoopEvent }
+  /** A tool-progress patch on one of the lane's own steps (a widget it builds). */
+  | { op: 'progress', lane: string, useId: string, patch: CopilotToolProgress }
+  | { op: 'meta', lane: string, meta: Partial<Omit<CopilotCrewLane, 'id' | 'events'>> }
+  | { op: 'end', endedAt: number }
+
 /**
  * One node in an assistant turn's timeline — the GitHub-thread of everything the
  * Copilot did: its reasoning, each web search, each tool/connection/action, the
@@ -102,6 +130,8 @@ export type CopilotEvent =
       /** The step came back with a question; the timeline renders its answers as
        *  buttons under the card. */
       ask?: CopilotAsk
+      /** Set on a `run_agents` step: the crew it directs, every lane's session in it. */
+      crew?: CopilotCrew
     }
   | {
       id: string
@@ -149,6 +179,8 @@ export interface CopilotMessage {
   role: 'user' | 'assistant'
   /** User turns: typed text + attachments. */
   parts?: CopilotPart[]
+  /** User turns the user SPOKE to Kwami (the text is the transcript). */
+  via?: 'voice'
   /** Set on the synthetic turn that replaced compacted history (see CopilotSummary). */
   summary?: CopilotSummary
   /** Assistant turns: the ordered timeline of steps. */
@@ -198,6 +230,7 @@ export function copilotKindIcon(kind: string): string {
     case 'link': return 'i-lucide-link'
     case 'build': return 'i-lucide-sparkles'
     case 'trade': return 'i-lucide-arrow-left-right'
+    case 'crew': return 'i-lucide-users'
     case 'plug': return 'i-lucide-plug'
     default: return 'i-lucide-wrench'
   }
@@ -212,10 +245,13 @@ export function copilotUrlHost(url: string): string {
   }
 }
 
-/** Merge consecutive text blocks into one answer node (API often splits markdown). */
+/** Merge consecutive text blocks into one answer node (API often splits markdown).
+ *  Finished reasoning blocks with no text are dropped: the 5.5 models think even when
+ *  asked not to, and their "omitted" display streams empty thinking blocks. */
 export function mergeCopilotEventsForDisplay(events: CopilotEvent[]): CopilotEvent[] {
   const out: CopilotEvent[] = []
   for (const ev of events) {
+    if (ev.type === 'thinking' && ev.done && !ev.text.trim()) continue
     const prev = out[out.length - 1]
     if (ev.type === 'text' && prev?.type === 'text') {
       out[out.length - 1] = {

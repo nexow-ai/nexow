@@ -25,11 +25,13 @@ vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-
 // ---- credit gate mock -------------------------------------------------------
 const gateState = vi.hoisted(() => ({
   behavior: 'ok' as 'ok' | '402',
-  finished: [] as Record<string, unknown>[]
+  finished: [] as Record<string, unknown>[],
+  opened: [] as Record<string, unknown>[]
 }))
 vi.mock('~~/server/utils/billing/credits', () => ({
   estimateTokens: (chars: number) => Math.ceil(Math.max(0, chars) / 3.5),
   openCreditGateForUser: vi.fn(async (_userId: string, opts: Record<string, unknown>) => {
+    gateState.opened.push(opts)
     if (gateState.behavior === '402') {
       throw Object.assign(new Error('Insufficient credits'), { statusCode: 402, data: { balance: 12 } })
     }
@@ -85,7 +87,7 @@ vi.mock('~~/server/utils/copilotServerTools', () => ({
 }))
 vi.mock('~~/server/utils/pushSender', () => ({ pushToUser: vi.fn(async () => ({ sent: 0, failed: 0, removed: 0, skipped: true })) }))
 
-import { createCopilotRun, executeCopilotRun, persistCopilotTurn, type CopilotRunRow } from '~~/server/utils/copilotRunner'
+import { boundCrewCheckpoint, createCopilotRun, executeCopilotRun, persistCopilotTurn, type CopilotRunRow } from '~~/server/utils/copilotRunner'
 import type { CopilotRunPayload } from '~/copilot/copilotRun'
 import type { CopilotConversation } from '~/copilot/copilotTypes'
 
@@ -177,6 +179,7 @@ beforeEach(() => {
   sdkState.calls = []
   gateState.behavior = 'ok'
   gateState.finished = []
+  gateState.opened = []
 })
 
 describe('persistCopilotTurn', () => {
@@ -339,5 +342,108 @@ describe('executeCopilotRun — a turn refused for credits', () => {
     const conv = conversationDoc()!
     expect(conv.messages.at(-1)).toMatchObject({ status: 'error' })
     expect((conv.messages.at(-1)!.events ?? []).at(-1)).toMatchObject({ type: 'error', code: 'insufficient_credits' })
+  })
+})
+
+// ── The crew (run_agents) ───────────────────────────────────────────────────
+
+const crewCall = (agents: number): ScriptedTurn => {
+  const input = { title: 'Desk', agents: Array.from({ length: agents }, (_, i) => ({ title: `Part ${i + 1}`, task: `Do part ${i + 1}` })) }
+  return {
+    events: [{ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'tu-crew', name: 'run_agents' } }],
+    final: { content: [{ type: 'tool_use', id: 'tu-crew', name: 'run_agents', input }], stop_reason: 'tool_use', usage: { input_tokens: 50, output_tokens: 20 } }
+  }
+}
+
+describe('executeCopilotRun — a director with a crew', () => {
+  it('runs the crew in the run, holds credits per lane on the crew model, and saves the crew with the turn', async () => {
+    const run = await seedRun()
+    sdkState.turns = [crewCall(2), textTurn('RESULT: part one'), textTurn('RESULT: part two'), textTurn('Both parts are done.')]
+    const frames: Record<string, unknown>[] = []
+    const outcome = await executeCopilotRun(makeDb(), run, { attached: (f) => frames.push(f as Record<string, unknown>), route: 'test' })
+    expect(outcome).toEqual({ status: 'done' })
+
+    // The director was offered run_agents; the lanes ran on the crew model.
+    expect((sdkState.calls[0]!.tools as { name: string }[]).map((t) => t.name)).toContain('run_agents')
+    expect(sdkState.calls[1]!.model).toBe('claude-sonnet-5-5')
+    expect(sdkState.calls[2]!.model).toBe('claude-sonnet-5-5')
+    // One hold for the director and one per lane, each living as long as a run attempt.
+    expect(gateState.opened).toHaveLength(3)
+    expect(gateState.opened.map((o) => o.model)).toEqual(['claude-sonnet-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5'])
+    expect(gateState.opened.every((o) => (o.ttlSeconds as number) > 300)).toBe(true)
+
+    // The director read every report back.
+    const crewResult = (sdkState.calls[3]!.messages as { content: unknown }[]).at(-1)!.content as { content: string }[]
+    expect(crewResult[0]!.content).toContain('## Agent 1 — Part 1 (done)\nRESULT: part one')
+    expect(crewResult[0]!.content).toContain('## Agent 2 — Part 2 (done)\nRESULT: part two')
+
+    // The board streamed live.
+    expect(frames.some((f) => f.type === 'crew')).toBe(true)
+    // …and the crew is saved on the run_agents step.
+    const conv = conversationDoc()!
+    const step = (conv.messages.at(-1)!.events ?? []).find((e) => e.type === 'tool' && e.name === 'run_agents')
+    expect(step?.type === 'tool' && step.crew?.lanes.map((l) => l.status)).toEqual(['done', 'done'])
+    // The crew's spend is its own usage row (it ran on another model).
+    const usage = store.docs.filter((d) => d.collection === 'usage').map((d) => (d.data as { model: string }).model)
+    expect(usage.sort()).toEqual(['claude-sonnet-5', 'claude-sonnet-5-5'])
+  })
+
+  it('a detach mid-crew requeues at the crew; the resume keeps finished lanes and continues the rest', async () => {
+    const run = await seedRun()
+    let release!: () => void
+    const hold = new Promise<void>((r) => { release = r })
+    sdkState.turns = [
+      crewCall(2),
+      textTurn('RESULT: part one'),
+      // Lane 2 is still streaming when the browser goes away.
+      { events: [{ type: 'message_start' }], final: { content: [], stop_reason: 'end_turn' }, hold }
+    ]
+    const abort = new AbortController()
+    const attempt = executeCopilotRun(makeDb(), run, { attached: () => {}, signal: abort.signal, abortReason: () => 'detach', route: 'test' })
+    await new Promise((r) => setTimeout(r, 40))
+    abort.abort()
+    release()
+    expect(await attempt).toEqual({ status: 'requeued' })
+
+    const row = store.runs[0]!
+    const progress = row.progress as { transcript: { role: string }[], crew?: { toolUseId: string, lanes: Record<string, { status: string }> }, events: { type: string, name?: string, status?: string }[] }
+    // The checkpoint is the round WITH its pending run_agents call, plus each lane's state.
+    expect(progress.transcript.at(-1)!.role).toBe('assistant')
+    expect(progress.crew?.toolUseId).toBe('tu-crew')
+    expect(progress.crew?.lanes['tu-crew~0']?.status).toBe('done')
+    // "Interrupted" was never recorded as the crew's result.
+    expect(progress.events.find((e) => e.name === 'run_agents')?.status).toBe('running')
+
+    // ── The sweep resumes: only lane 2 asks the model again, then the director answers ──
+    sdkState.calls = []
+    sdkState.turns = [textTurn('RESULT: part two'), textTurn('All done.')]
+    const second = await executeCopilotRun(makeDb(), { ...row, status: 'running' } as unknown as CopilotRunRow, { route: 'task:test' })
+    expect(second).toEqual({ status: 'done' })
+    expect(sdkState.calls).toHaveLength(2)
+    expect(JSON.stringify(sdkState.calls[0]!.messages)).toContain('agent 2 of 2')
+    const directorSaw = (sdkState.calls[1]!.messages as { content: unknown }[]).at(-1)!.content as { content: string }[]
+    expect(directorSaw[0]!.content).toContain('RESULT: part one')
+    expect(directorSaw[0]!.content).toContain('RESULT: part two')
+    const step = (conversationDoc()!.messages.at(-1)!.events ?? []).find((e) => e.type === 'tool' && e.name === 'run_agents')
+    expect(step?.type === 'tool' && step.status).toBe('done')
+    expect(step?.type === 'tool' && step.crew?.lanes.map((l) => l.status)).toEqual(['done', 'done'])
+  })
+})
+
+describe('boundCrewCheckpoint', () => {
+  it('leaves a small crew alone and trims long tool results of a big one', () => {
+    const small = { toolUseId: 't', lanes: { 't~0': { status: 'working', transcript: [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'x', content: 'short' }] }] } } }
+    expect(boundCrewCheckpoint(structuredClone(small))).toEqual(small)
+    const big = {
+      toolUseId: 't',
+      lanes: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`t~${i}`, {
+        status: 'working',
+        transcript: [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: `x${i}`, content: 'r'.repeat(100_000) }] }]
+      }]))
+    }
+    const out = boundCrewCheckpoint(big)
+    expect(JSON.stringify(out).length).toBeLessThan(100_000)
+    const first = (out.lanes['t~0']!.transcript[0]!.content as { content: string }[])[0]!.content
+    expect(first).toMatch(/trimmed when the run was checkpointed/)
   })
 })

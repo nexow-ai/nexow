@@ -227,6 +227,10 @@ describe('executeBuildJob — durable slices', () => {
     expect(docsOf('widget-version')).toHaveLength(0)
     // The slice settled its OWN spend.
     expect(gate.finish).toHaveBeenCalledWith(expect.objectContaining({ usage: expect.objectContaining({ outputTokens: 50 }) }))
+    // …on a hold that outlives the slice's 12-minute backstop: the default 5-minute hold
+    // was released by the reconcile sweep mid-slice, and an expired hold settles nothing.
+    const { openCreditGateForUser } = await import('~~/server/utils/billing/credits')
+    expect((vi.mocked(openCreditGateForUser).mock.calls.at(-1)![1] as { ttlSeconds?: number }).ttlSeconds).toBe(12 * 60 + 180)
 
     // Slice 2 (the sweep's or the tab's claim): the conversation continues where it stopped.
     job.status = 'running'
@@ -319,5 +323,16 @@ describe('executeBuildJob — cut-offs escalate even when a short round complete
     // The escalated slice ran light (see the test above).
     expect((model.requests[before]!.output_config as { effort?: string }).effort).toBe('low')
     expect((model.requests[0]!.output_config as { effort?: string }).effort).not.toBe('low')
+  })
+})
+
+describe('buildHoldTtlSeconds', () => {
+  it('outlives the slice it pays for, within the one-hour hold ceiling', async () => {
+    const { buildHoldTtlSeconds } = await import('~~/server/utils/widgetBuildJobs')
+    const { WIDGET_BUILD_TIMEOUT_MS, WIDGET_BUILD_ATTACHED_MAX_MS } = await import('~~/server/utils/requestGuards')
+    expect(buildHoldTtlSeconds(WIDGET_BUILD_TIMEOUT_MS)).toBe(WIDGET_BUILD_TIMEOUT_MS / 1000 + 180)
+    const attached = buildHoldTtlSeconds(WIDGET_BUILD_ATTACHED_MAX_MS)
+    expect(attached).toBeGreaterThan(buildHoldTtlSeconds(WIDGET_BUILD_TIMEOUT_MS))
+    expect(attached).toBeLessThanOrEqual(3600)
   })
 })

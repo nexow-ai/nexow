@@ -15,8 +15,8 @@
 
 import type { TokenUsage } from '~/codegen/usage'
 import type { LoopEvent } from './copilotAgentLoop'
-import { isCopilotModel, isCopilotReasoningLevel, type CopilotReasoningLevel } from './copilotContract'
-import type { CopilotEvent, CopilotMessage, CopilotToolProgress } from './copilotTypes'
+import { COPILOT_SPOKEN_PERSONA_MAX, isCopilotModel, isCopilotReasoningLevel, type CopilotReasoningLevel } from './copilotContract'
+import type { CopilotCrewOp, CopilotEvent, CopilotMessage, CopilotToolProgress } from './copilotTypes'
 
 export type CopilotRunStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
 
@@ -53,6 +53,8 @@ export interface CopilotRunPayload {
   /** Where widget tools act: the screen the user was looking at when they sent. */
   activeScreenId?: string
   workspaceId?: string
+  /** Set on a turn the user SPOKE to Kwami: answered for the ear (see withSpokenTurn). */
+  spoken?: { persona: string }
 }
 
 /**
@@ -72,6 +74,23 @@ export interface CopilotRunProgress {
   transcript?: RunMessageParam[]
   /** How many rounds have completed. */
   rounds: number
+  /**
+   * Set while a crew runs: the transcript at the round's START (the director's
+   * run_agents call pending, see runCopilotAgentLoop's onToolsStart) and each lane's own
+   * state. A resume re-executes the pending call and continues the unfinished lanes
+   * instead of regenerating the round and starting every agent again.
+   */
+  crew?: {
+    /** The run_agents tool_use id the transcript's last turn is waiting on. */
+    toolUseId: string
+    lanes: Record<string, {
+      status: 'waiting' | 'working' | 'done' | 'failed' | 'stopped'
+      transcript?: RunMessageParam[]
+      rounds?: number
+      report?: string
+      usage?: TokenUsage
+    }>
+  }
   updatedAt: number
 }
 
@@ -117,6 +136,8 @@ export type CopilotRunFrame =
   | { type: 'ping' }
   | { type: 'event', ev: LoopEvent }
   | { type: 'progress', toolUseId: string, patch: CopilotToolProgress }
+  /** A crew operation on the run_agents step `toolUseId` (see CopilotCrewOp). */
+  | { type: 'crew', toolUseId: string, op: CopilotCrewOp }
   /** Per-round usage, `first` on the round whose input is exactly system + history. */
   | { type: 'usage', usage: TokenUsage, first: boolean }
   /** The turn settled server-side; the conversation doc is already written. */
@@ -185,7 +206,8 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
       userText: (str(body.userText, 20_000) ?? '').trim(),
       userMessage: userMessage as unknown as CopilotMessage,
       activeScreenId: str(body.activeScreenId, 128),
-      workspaceId: str(body.workspaceId, 128)
+      workspaceId: str(body.workspaceId, 128),
+      ...(isRecord(body.spoken) ? { spoken: { persona: (typeof body.spoken.persona === 'string' ? body.spoken.persona : '').slice(0, COPILOT_SPOKEN_PERSONA_MAX) } } : {})
     }
   }
 }

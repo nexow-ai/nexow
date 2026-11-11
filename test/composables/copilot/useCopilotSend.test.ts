@@ -149,7 +149,11 @@ vi.mock('~/copilot/copilotAgentLoop', () => ({
 
 vi.mock('~/copilot/copilotTools', () => ({
   COPILOT_SERVER_TOOLS: [],
+  RUN_AGENTS_TOOL: 'run_agents',
   copilotClientTools: () => [],
+  copilotCrewTool: () => ({ name: 'run_agents', description: 'crew', input_schema: { type: 'object', properties: {} } }),
+  crewLaneClientTools: () => [],
+  parseCrewInput: () => ({ agents: [] }),
   copilotToolKind: () => 'action',
   copilotToolTitle: () => 'tool',
   makeCopilotExecutor: () => async () => ({ ok: true })
@@ -554,6 +558,9 @@ function bigThread(session: { messages: { value: CopilotMessage[] } }, turns = 8
  *  it (see sessionContextRatio), but the assertions here read the displayed figure. */
 async function seedLongThread(turns = 8, chars = 90_000) {
   const c = useCopilot()
+  // These sizes are measured against a 200k window. The default director (Opus 5.5)
+  // has 1M, so pin a 200k model to keep the ceiling where these tests put it.
+  c.model.value = 'claude-opus-4-8'
   const session = ensureSession(c.activeId.value!)
   bigThread(session, turns, chars)
   await nextTick()

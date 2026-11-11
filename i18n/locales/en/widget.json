@@ -926,7 +926,13 @@
           "title": "Team",
           "parallel": "{count} agent in parallel | {count} agents in parallel",
           "progress": "{done}/{total} done",
-          "failed": "{count} failed | {count} failed"
+          "failed": "{count} failed | {count} failed",
+          "credits": "{n} credit | {n} credits",
+          "firstByte": "first response {time}",
+          "rounds": "{count} model call | {count} model calls",
+          "tokensInOut": "{input} tokens in / {output} out",
+          "stop": "Stop this agent",
+          "stopFailed": "Couldn’t stop this agent"
         },
         "slice": "Continued in a fresh worker · part {n}",
         "sliceResumed": "Resumed after an interruption · part {n}"

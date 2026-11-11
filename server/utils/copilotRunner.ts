@@ -23,17 +23,26 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
-import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent, type MessageParam } from '~/copilot/copilotAgentLoop'
-import { COPILOT_SERVER_TOOLS, copilotClientTools, type OrderConfirmRequest } from '~/copilot/copilotTools'
+import { pendingToolUses, runCopilotAgentLoop, type AnthropicLike, type LoopEvent, type MessageParam, type ToolExecutor } from '~/copilot/copilotAgentLoop'
+import { COPILOT_SERVER_TOOLS, copilotClientTools, copilotCrewTool, crewLaneClientTools, RUN_AGENTS_TOOL, type OrderConfirmRequest } from '~/copilot/copilotTools'
 import {
   buildCopilotSystemPrompt,
+  buildCrewLanePrompt,
   COPILOT_MAX_ROUNDS,
   COPILOT_MAX_TOKENS,
   copilotTuningFor,
+  CREW_LANE_MAX_ROUNDS,
+  CREW_LANE_MAX_TOKENS,
+  CREW_LANE_MIN_TOKENS,
+  CREW_MODEL,
+  CREW_TUNING,
   DEFAULT_COPILOT_MODEL,
-  isCopilotModel
+  isCopilotModel,
+  withSpokenTurn
 } from '~/copilot/copilotContract'
-import { createCopilotEventRecorder, eventsForResume, settleOpenSteps } from '~/copilot/copilotEvents'
+import { compactCrewEvents, createCopilotEventRecorder, crewUsageOf, eventsForResume, settleOpenSteps } from '~/copilot/copilotEvents'
+import { runCopilotCrew, type CrewLaneCheckpoint } from '~/copilot/copilotCrew'
+import { creditsFor } from '~/codegen/credits'
 import {
   readRunProgress,
   type CopilotRunConfirm,
@@ -42,10 +51,12 @@ import {
   type CopilotRunPayload,
   type CopilotRunProgress
 } from '~/copilot/copilotRun'
-import { assistantText, copilotUid, type CopilotConversation, type CopilotEvent, type CopilotMessage } from '~/copilot/copilotTypes'
+import { assistantText, copilotUid, type CopilotConversation, type CopilotCrewOp, type CopilotEvent, type CopilotMessage } from '~/copilot/copilotTypes'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, usageForAnswerDisplay, zeroUsage, type TokenUsage } from '~/codegen/usage'
-import { makeCopilotServerExecutor } from './copilotServerTools'
+import { makeCopilotServerExecutor, type CopilotServerExecutorContext } from './copilotServerTools'
+import { createLaneStops } from '~/crew/crewStops'
+import { pollLaneStops } from './crewLaneStops'
 import { listConnections, readScreen, readUserDoc, resolveActiveScreen, withLayoutClient, writeUserDocs, type ActiveScreenPick } from './copilotUserData'
 import { aiErrorFrame } from './aiProviderError'
 import { estimateTokens, openCreditGateForUser, type CreditGate } from './billing/credits'
@@ -62,6 +73,9 @@ export type CopilotRunRow = Database['public']['Tables']['copilot_runs']['Row']
  * Workers cron invocation's own wall limit so the sweep, not the platform, ends it.
  */
 export const COPILOT_RUN_TIMEOUT_MS = 12 * 60_000
+/** Credit holds of a run outlive its longest attempt (the default 5-min hold would be
+ *  released by the reconcile sweep mid-run, and then settle nothing). */
+const RUN_HOLD_TTL_SECONDS = Math.ceil(COPILOT_RUN_TIMEOUT_MS / 1000) + 180
 /** Claim window; renewed by the heartbeat while the attempt is alive. */
 export const COPILOT_RUN_LEASE_MS = 3 * 60_000
 /** Delta checkpoints (live text) are coalesced to this cadence; structural events
@@ -210,6 +224,8 @@ export async function persistCopilotTurn(
     turnId: string
     payload: CopilotRunPayload
     turn: SettledTurn
+    /** Tokens the turn's crew lanes spent (on CREW_MODEL), recorded as their own usage row. */
+    crewUsage?: TokenUsage
   }
 ): Promise<boolean> {
   const { data: row, error } = await db
@@ -243,7 +259,7 @@ export async function persistCopilotTurn(
   const assistant: CopilotMessage = {
     id: args.turnId,
     role: 'assistant',
-    events: plain(args.turn.events),
+    events: plain(compactCrewEvents(args.turn.events)),
     status: args.turn.status,
     createdAt: conv.messages.find((m) => m.id === args.turnId)?.createdAt ?? now,
     durationMs: args.turn.durationMs,
@@ -291,6 +307,22 @@ export async function persistCopilotTurn(
         usage: args.turn.usage
       }
     })
+    if (args.crewUsage && totalTokens(args.crewUsage) > 0) {
+      const crewId = copilotUid()
+      writes.push({
+        collection: 'usage',
+        docId: crewId,
+        data: {
+          id: crewId,
+          time: now,
+          kind: 'copilot',
+          mode: 'platform',
+          model: CREW_MODEL,
+          label: `${(args.payload.userText || 'Copilot').slice(0, 180)} · crew`,
+          usage: args.crewUsage
+        }
+      })
+    }
   }
   await writeUserDocs(db, args.userId, writes)
   return true
@@ -304,6 +336,31 @@ function errorCodeFor(err: unknown, route: string): { code: CopilotRunErrorCode,
   if (frame.code === 'ai_provider_rate_limited' || frame.status === 429) return { code: 'ai_rate_limited', status: 429 }
   if (frame.code === 'ai_provider_unavailable' || frame.status === 503) return { code: 'ai_unavailable', status: 503 }
   return { code: 'failed', message: err instanceof Error ? err.message : String(err) }
+}
+
+/** Above this, the lanes' resume transcripts are trimmed (tool results first). */
+const CREW_CHECKPOINT_MAX_JSON_CHARS = 600_000
+const CREW_TRIMMED_RESULT_CHARS = 2_000
+
+/**
+ * Keep a crew's checkpoint bounded: eight working lanes each carry their transcript so a
+ * resume can continue them. Over the bound, long tool results inside those transcripts
+ * are cut (a resumed lane re-reads what it needs); finished lanes carry no transcript.
+ */
+export function boundCrewCheckpoint<T extends { lanes: Record<string, { transcript?: unknown[] }> }>(crew: T): T {
+  if (JSON.stringify(crew).length <= CREW_CHECKPOINT_MAX_JSON_CHARS) return crew
+  for (const lane of Object.values(crew.lanes)) {
+    for (const msg of lane.transcript ?? []) {
+      const content = (msg as { content?: unknown }).content
+      if (!Array.isArray(content)) continue
+      for (const block of content as Array<Record<string, unknown>>) {
+        if (block.type === 'tool_result' && typeof block.content === 'string' && block.content.length > CREW_TRIMMED_RESULT_CHARS) {
+          block.content = `${block.content.slice(0, CREW_TRIMMED_RESULT_CHARS)}… (trimmed when the run was checkpointed)`
+        }
+      }
+    }
+  }
+  return crew
 }
 
 /** The timeline a settled failure leaves: open steps closed + one error line. */
@@ -348,8 +405,26 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   // ── Resume state ───────────────────────────────────────────────────────
   const prior = readRunProgress(run.progress)
   const resume = prior?.transcript?.length ? prior : null
-  const events: CopilotEvent[] = resume ? eventsForResume(resume.events) : []
+  // A crew that was running when the last attempt died: its round is re-executed (the
+  // transcript ends on the pending run_agents call) and its unfinished lanes continue.
+  const pendingCrew = resume?.crew && pendingToolUses(resume.transcript as MessageParam[]).some((tu) => tu.id === resume.crew!.toolUseId)
+    ? resume.crew
+    : null
+  const events: CopilotEvent[] = resume ? eventsForResume(resume.events, pendingCrew ? new Set([pendingCrew.toolUseId]) : undefined) : []
   const inFlight = (prior?.events ?? []).filter((e) => e.type === 'tool' && e.status === 'running')
+  /** A lane's own steps that were mid-flight (a create_widget to adopt, not rebuild). */
+  const laneInFlight = (laneId: string): CopilotEvent[] => {
+    for (const e of prior?.events ?? []) {
+      if (e.type !== 'tool' || !e.crew) continue
+      const lane = e.crew.lanes.find((l) => l.id === laneId)
+      if (lane) return (lane.events ?? []).filter((x) => x.type === 'tool' && x.status === 'running')
+    }
+    return []
+  }
+  let crewState: CopilotRunProgress['crew'] = pendingCrew ? plain(pendingCrew) : undefined
+  // Lanes count as progress for the attempt clock: a crew runs inside ONE director
+  // round, so "no round completed" must not read as "this turn does not fit".
+  let crewProgressed = false
   let usage: TokenUsage = resume?.usage ?? zeroUsage()
   let contextTokens = resume?.contextTokens
   let rounds = resume?.rounds ?? 0
@@ -363,7 +438,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   let lastCheckpointAt = 0
   let checkpointChain: Promise<void> = Promise.resolve()
   const progressSnapshot = (): CopilotRunProgress => {
-    let evs = plain(events)
+    let evs = plain(compactCrewEvents(events))
     // Bound the checkpoint: drop reasoning text first, then trim tool payloads.
     if (JSON.stringify(evs).length > PROGRESS_MAX_JSON_CHARS) {
       evs = evs.map((e) => (e.type === 'thinking' ? { ...e, text: e.text.slice(0, 400) } : e))
@@ -371,7 +446,15 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
         evs = evs.map((e) => (e.type === 'tool' ? { ...e, resultText: (e.resultText ?? '').slice(0, 500), meta: undefined } : e))
       }
     }
-    return { events: evs, usage, contextTokens, transcript: transcript ? plain(transcript) : undefined, rounds, updatedAt: Date.now() }
+    return {
+      events: evs,
+      usage,
+      contextTokens,
+      transcript: transcript ? plain(transcript) : undefined,
+      rounds,
+      ...(crewState ? { crew: boundCrewCheckpoint(plain(crewState)) } : {}),
+      updatedAt: Date.now()
+    }
   }
   const writeCheckpoint = () => {
     lastCheckpointAt = Date.now()
@@ -402,7 +485,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
 
   // ── Settle helpers ─────────────────────────────────────────────────────
   const persist = async (turn: SettledTurn) => {
-    await persistCopilotTurn(db, { userId, conversationId: run.conversation_id, turnId: run.turn_id, payload, turn })
+    await persistCopilotTurn(db, { userId, conversationId: run.conversation_id, turnId: run.turn_id, payload, turn, crewUsage: crewUsageOf(turn.events) })
   }
   const settleError = async (gate: CreditGate | null, outChars: number, code: CopilotRunErrorCode, extra: { message?: string, status?: number, balance?: number } = {}): Promise<CopilotRunOutcome> => {
     if (gate) await gate.finish({ usage, outChars, label })
@@ -441,7 +524,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     connectionsSummary,
     widgetsSummary,
     tradingEnabled: payload.scope.connectors && payload.scope.trading,
-    serverRun: true
+    serverRun: true,
+    crew: true
   })
   const tuning = copilotTuningFor(model, payload.reasoningLevel)
   const fixedThinkingBudget = typeof tuning.thinking?.budget_tokens === 'number' ? tuning.thinking.budget_tokens : 0
@@ -456,7 +540,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
       rounds: COPILOT_MAX_ROUNDS,
       kind: 'copilot',
       route: exec.route,
-      minOutputTokens: tuning.thinking ? Math.max(1024, fixedThinkingBudget + 256) : 256
+      minOutputTokens: tuning.thinking ? Math.max(1024, fixedThinkingBudget + 256) : 256,
+      ttlSeconds: RUN_HOLD_TTL_SECONDS
     })
   } catch (err) {
     const statusCode = (err as { statusCode?: number })?.statusCode
@@ -480,6 +565,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   const onExternalAbort = () => ac.abort()
   exec.signal?.addEventListener('abort', onExternalAbort, { once: true })
   if (exec.signal?.aborted) ac.abort()
+
+  const laneStops = createLaneStops()
 
   const onProgress = (toolUseId: string, patch: Parameters<typeof recorder.onProgress>[1]) => {
     recorder.onProgress(toolUseId, patch)
@@ -511,7 +598,9 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     }
   }
 
-  const executeTool = makeCopilotServerExecutor({
+  // One context object, held here too: the executor moves `screen` on switch_screen /
+  // create_screen, and a crew's lanes start on whatever screen the director is on.
+  const toolCtx: CopilotServerExecutorContext = {
     db: toolDb,
     userId,
     payload,
@@ -520,7 +609,102 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     inFlight,
     onProgress,
     waitForConfirm
-  })
+  }
+  const directorTools = makeCopilotServerExecutor(toolCtx)
+  const client = new Anthropic({ apiKey: anthropicKey() }) as unknown as AnthropicLike
+
+  // ── The crew (run_agents) ──────────────────────────────────────────────
+  const onCrewOp = (toolUseId: string, op: CopilotCrewOp) => {
+    recorder.onCrew(toolUseId, op)
+    exec.attached?.({ type: 'crew', toolUseId, op })
+    const structural = op.op === 'event'
+      ? op.ev.kind === 'tool-run' || op.ev.kind === 'tool-result' || op.ev.kind === 'search-result' || op.ev.kind === 'text-stop'
+      : op.op !== 'meta' || 'status' in op.meta
+    checkpoint(structural)
+  }
+  let crewRunning = false
+  const runCrew = async (input: Record<string, unknown>, toolUseId: string, resumed: boolean) => {
+    if (crewRunning) return { content: 'A crew is already running in this step — call run_agents once, with every agent in it.', isError: true }
+    crewRunning = true
+    let stopPolling = () => {}
+    try {
+      const step = events.find((e) => e.type === 'tool' && e.useId === toolUseId)
+      const resumeArg = resumed && pendingCrew?.toolUseId === toolUseId && step?.type === 'tool' && step.crew
+        ? { crew: step.crew, lanes: pendingCrew.lanes as Record<string, CrewLaneCheckpoint> }
+        : undefined
+      if (crewState?.toolUseId !== toolUseId) crewState = { toolUseId, lanes: {} }
+      const laneSystem = buildCrewLanePrompt({ connectionsSummary, widgetsSummary, serverRun: true })
+      // The owner's per-lane Stop lands on crew_lane_stops from any device.
+      stopPolling = pollLaneStops(db, { runKind: 'copilot', runId: run.id }, (laneId) => laneStops.stop(laneId))
+      const laneTools = crewLaneClientTools({ connectors: payload.scope.connectors, widgets: payload.scope.widgets })
+      const result = await runCopilotCrew({
+        toolUseId,
+        input,
+        client,
+        model: CREW_MODEL,
+        tuning: CREW_TUNING,
+        system: cachedSystem(laneSystem),
+        serverTools: payload.webSearch ? COPILOT_SERVER_TOOLS : [],
+        clientTools: laneTools,
+        makeExecutor: (laneId, laneProgress) => makeCopilotServerExecutor({
+          db: toolDb,
+          userId,
+          payload,
+          screen: toolCtx.screen,
+          screenError,
+          inFlight: laneInFlight(laneId),
+          onProgress: laneProgress,
+          // Lanes have no trading tools; a confirmation can never be asked for.
+          waitForConfirm: async () => false,
+          solo: true
+        }),
+        onOp: (op) => onCrewOp(toolUseId, op),
+        signal: ac.signal,
+        laneSignal: (laneId) => laneStops.signalFor(laneId),
+        openGate: async (_laneId, msgs) => {
+          const laneGate = await openCreditGateForUser(userId, {
+            model: CREW_MODEL,
+            maxTokens: CREW_LANE_MAX_TOKENS,
+            inputCap: estimateTokens(JSON.stringify(msgs).length + laneSystem.length + JSON.stringify(laneTools).length),
+            rounds: CREW_LANE_MAX_ROUNDS,
+            kind: 'copilot',
+            route: exec.route,
+            minOutputTokens: CREW_LANE_MIN_TOKENS,
+            ttlSeconds: RUN_HOLD_TTL_SECONDS
+          })
+          return {
+            maxTokens: laneGate.cappedMaxTokens,
+            finish: async (laneUsage, laneOutChars) => {
+              await laneGate.finish({ usage: laneUsage, outChars: laneOutChars, label: `${label} · crew` })
+              return creditsFor(laneUsage, CREW_MODEL)
+            }
+          }
+        },
+        maxTokens: CREW_LANE_MAX_TOKENS,
+        resume: resumeArg,
+        onLaneCheckpoint: (laneId, state) => {
+          crewProgressed = true
+          if (crewState?.toolUseId === toolUseId) crewState.lanes[laneId] = state
+          checkpoint(true)
+        },
+        creditsFor: (u) => creditsFor(u, CREW_MODEL)
+      })
+      return result
+    } finally {
+      stopPolling()
+      crewRunning = false
+    }
+  }
+
+  const executeTool: ToolExecutor = async (name, input, toolUseId, callCtx) => {
+    if (name === RUN_AGENTS_TOOL) return runCrew(input, toolUseId, !!callCtx?.resumed)
+    if (callCtx?.resumed) {
+      // Only a crew is safe to pick up mid-flight. Anything else that shared its round
+      // is reported, not silently repeated (a trade must never run twice).
+      return { content: 'This step was cut off by a restart before it returned. Check its effect (list_widgets, list_screens) before repeating it.', isError: true }
+    }
+    return directorTools(name, input, toolUseId)
+  }
 
   const onEvent = (ev: LoopEvent) => {
     recorder.onEvent(ev)
@@ -532,21 +716,34 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
 
   try {
     await runCopilotAgentLoop({
-      client: new Anthropic({ apiKey: anthropicKey() }) as unknown as AnthropicLike,
+      client,
       model,
       maxTokens: Math.min(COPILOT_MAX_TOKENS, gate.cappedMaxTokens),
       thinking: tuning.thinking,
       outputConfig: tuning.outputConfig,
-      system: cachedSystem(system),
+      system: withSpokenTurn(cachedSystem(system), payload.spoken),
       messages: transcript ?? (payload.history as MessageParam[]),
       serverTools: payload.webSearch ? COPILOT_SERVER_TOOLS : [],
-      clientTools: copilotClientTools({
-        connectors: payload.scope.connectors,
-        widgets: payload.scope.widgets,
-        trading: payload.scope.trading
-      }),
+      clientTools: [
+        ...copilotClientTools({
+          connectors: payload.scope.connectors,
+          widgets: payload.scope.widgets,
+          trading: payload.scope.trading
+        }),
+        copilotCrewTool()
+      ],
       executeTool,
       onEvent,
+      onToolsStart: (msgs, names) => {
+        // Checkpoint the round WITH its pending run_agents call: a crew runs for
+        // minutes, and a resume must continue it rather than regenerate the round.
+        if (!names.includes(RUN_AGENTS_TOOL)) return
+        const tu = pendingToolUses(msgs).find((b) => b.name === RUN_AGENTS_TOOL)
+        if (!tu?.id) return
+        transcript = [...msgs]
+        crewState = { toolUseId: tu.id, lanes: {} }
+        checkpoint(true)
+      },
       onUsage: (u) => {
         if (firstRound) {
           firstRound = false
@@ -557,6 +754,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
       },
       onRound: (msgs, round) => {
         transcript = msgs
+        crewState = undefined
         rounds = roundsAtStart + round
         checkpoint(true)
         // A Stop pressed on another device lands on the row; honour it between rounds.
@@ -608,7 +806,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
         await markRun(db, run.id, { status: 'cancelled', cancelled_at: new Date().toISOString(), lease_until: null, pending_confirm: null })
         return { status: 'cancelled' }
       }
-      if (reason === 'detach' || (timedOut && rounds > roundsAtStart)) {
+      if (reason === 'detach' || (timedOut && (rounds > roundsAtStart || crewProgressed))) {
         // Progress survives on the row; the next sweep resumes from the checkpoint.
         await gate.finish({ usage, outChars, label })
         await checkpointChain
