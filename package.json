@@ -39,7 +39,7 @@
   },
   "private": true,
   "scripts": {
-    "build": "export NODE_OPTIONS='--max-old-space-size=8192' && nuxt cleanup && rm -rf .wrangler && nuxt build --preset cloudflare_module",
+    "build": "export NODE_OPTIONS=\"--max-old-space-size=8192 $NODE_OPTIONS\" && nuxt cleanup && rm -rf .wrangler && nuxt build --preset cloudflare_module",
     "build:bun": "NODE_OPTIONS='--max-old-space-size=4096' nuxt cleanup && nuxt build --preset bun",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
