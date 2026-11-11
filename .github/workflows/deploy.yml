@@ -36,7 +36,9 @@ jobs:
       NUXT_PUBLIC_SUPABASE_URL: ${{ secrets.NUXT_PUBLIC_SUPABASE_URL }}
       NUXT_PUBLIC_SUPABASE_KEY: ${{ secrets.NUXT_PUBLIC_SUPABASE_KEY }}
       NUXT_PUBLIC_CREDIT_MARGIN_PCT: ${{ secrets.NUXT_PUBLIC_CREDIT_MARGIN_PCT }}
-      NODE_OPTIONS: --max-old-space-size=8192
+      # The build needs more than 8 GB of V8 heap (see "Add swap for the build"). The build
+      # script keeps 8192 as its local default and lets this value win.
+      NODE_OPTIONS: --max-old-space-size=12288
       BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +47,32 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      # `nuxt build` runs the client, SSR, prerender and Worker bundles in ONE process. It
+      # peaks at ~12.5 GB RSS with the V8 heap pinned at 8 GB (measured 2026-11-11: ~5 GB is
+      # still live when the Worker bundle starts, which then adds ~3 GB). The private-repo
+      # ubuntu-latest runner has 2 vCPU / 8 GB RAM, so at an 8 GB heap the build died with
+      # "Reached heap limit" (exit 134) once #277 added ~3%. Give the 12 GB heap above room:
+      # swap on the runner's scratch disk. Slower than RAM, but the build finishes.
+      - name: Add swap for the build
+        run: |
+          set -euo pipefail
+          free -h
+          target=/mnt/swapfile
+          [ -d /mnt ] || target=/swapfile
+          avail_gb=$(df --output=avail -BG "$(dirname "$target")" | tail -1 | tr -dc '0-9')
+          size_gb=$(( avail_gb > 20 ? 16 : avail_gb - 4 ))
+          if [ "$size_gb" -lt 4 ]; then
+            echo "::warning::Only ${avail_gb} GB free on $(dirname "$target"); keeping the runner's default swap."
+            exit 0
+          fi
+          sudo swapoff -a
+          sudo rm -f "$target"
+          sudo fallocate -l "${size_gb}G" "$target"
+          sudo chmod 600 "$target"
+          sudo mkswap "$target" >/dev/null
+          sudo swapon "$target"
+          free -h
 
       - name: Build (Cloudflare Workers)
         run: bun run build
