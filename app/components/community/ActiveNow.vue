@@ -6,6 +6,7 @@ import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import { useAuthorDirectory } from '~/composables/community/useAuthorDirectory'
 import { isBlockedProfile } from '~/composables/community/useBlockedProfiles'
 import { activeActors } from '~/utils/community/liveActivity'
+import { useInViewport } from '~/composables/ui-chrome/useInViewport'
 
 const { t } = useI18n({ useScope: 'global' })
 const live = useCommunityLive()
@@ -35,34 +36,52 @@ const ids = computed(() => activeActors(
 watch(ids, (next) => {
   if (next.length) void directory.resolve(next)
 }, { immediate: true })
+
+// Only people the directory knows: an id it can't resolve (a deleted account) would
+// leave an empty capsule that reads like a toggle switch.
+const faces = computed(() => ids.value.filter((id) => !!directory.profile(id)))
+
+// The ping loops, so it rests while the panel is closed or scrolled away.
+const root = ref<HTMLElement | null>(null)
+const onScreen = useInViewport(root)
 </script>
 
 <template>
-  <Transition name="active-now">
-    <UTooltip v-if="ids.length" :text="t('community.pulse.activeNow')">
-      <span class="flex items-center gap-1.5 rounded-full bg-success/10 py-0.5 pl-1.5 pr-1 ring-1 ring-inset ring-success/25">
-        <span class="relative flex size-1.5" aria-hidden="true">
-          <span class="active-now__ping absolute inline-flex size-full rounded-full bg-success/70" />
-          <span class="relative inline-flex size-1.5 rounded-full bg-success" />
+  <!-- Always rendered, so the viewport observer has something to watch from mount. -->
+  <span ref="root" class="inline-flex">
+    <Transition name="active-now">
+      <UTooltip v-if="faces.length" :text="t('community.pulse.activeNow')">
+        <span
+          class="flex items-center gap-1.5 rounded-full bg-success/10 py-0.5 pl-1.5 pr-1 ring-1 ring-inset ring-success/25"
+          :class="{ 'is-resting': !onScreen }"
+        >
+          <span class="relative flex size-1.5" aria-hidden="true">
+            <span class="active-now__ping absolute inline-flex size-full rounded-full bg-success/70" />
+            <span class="relative inline-flex size-1.5 rounded-full bg-success" />
+          </span>
+          <span class="flex -space-x-1">
+            <UAvatar
+              v-for="id in faces"
+              :key="id"
+              :src="directory.profile(id)?.avatar_url ?? undefined"
+              :alt="directory.profile(id)?.display_name || directory.profile(id)?.username || ''"
+              size="3xs"
+              class="ring-1 ring-[var(--ui-bg)]"
+            />
+          </span>
         </span>
-        <span class="flex -space-x-1">
-          <UAvatar
-            v-for="id in ids"
-            :key="id"
-            :src="directory.profile(id)?.avatar_url ?? undefined"
-            :alt="directory.profile(id)?.display_name || directory.profile(id)?.username || ''"
-            size="3xs"
-            class="ring-1 ring-[var(--ui-bg)]"
-          />
-        </span>
-      </span>
-    </UTooltip>
-  </Transition>
+      </UTooltip>
+    </Transition>
+  </span>
 </template>
 
 <style scoped>
 .active-now__ping {
   animation: active-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.is-resting .active-now__ping {
+  animation-play-state: paused;
 }
 
 @keyframes active-ping {

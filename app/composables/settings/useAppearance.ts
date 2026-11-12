@@ -663,15 +663,17 @@ function clonePlain<T>(v: T): T {
 // `name` alongside the new `hex`, producing a malformed union.
 const ATOMIC_KEYS = new Set(['accent'])
 export function mergePrefs(base: AppearancePrefs, patch: unknown): AppearancePrefs {
-  const out: any = clonePlain(base)
-  const apply = (target: any, src: any) => {
+  const out = clonePlain(base) as unknown as Record<string, unknown>
+  const apply = (target: Record<string, unknown>, src: Record<string, unknown>) => {
     for (const k of Object.keys(src)) {
-      if (!ATOMIC_KEYS.has(k) && isObj(src[k]) && isObj(target[k])) apply(target[k], src[k])
-      else target[k] = isObj(src[k]) ? clonePlain(src[k]) : src[k]
+      const next = src[k]
+      const prev = target[k]
+      if (!ATOMIC_KEYS.has(k) && isObj(next) && isObj(prev)) apply(prev, next)
+      else target[k] = isObj(next) ? clonePlain(next) : next
     }
   }
   if (isObj(patch)) apply(out, patch)
-  return out
+  return out as unknown as AppearancePrefs
 }
 
 // Clamp an arbitrary parsed object into a well-formed AppearancePrefs: every enum
@@ -1191,7 +1193,8 @@ export function useAppearance() {
       // Named accent + neutral → Nuxt UI runtime config (regenerates --ui-color-*
       // ramps the supported way). A custom-hex accent keeps a stable palette base
       // here and is layered on top by applyCss.
-      const cfgColors = ((appConfig as any).ui ??= {}).colors ??= {}
+      const cfg = appConfig as unknown as { ui?: { colors?: Record<string, string> } }
+      const cfgColors = ((cfg.ui ??= {}).colors ??= {})
       cfgColors.primary = t.accent.type === 'palette' ? t.accent.name : defaultAccentPalette(key)
       cfgColors.neutral = t.neutral
       applyCss(p, key)

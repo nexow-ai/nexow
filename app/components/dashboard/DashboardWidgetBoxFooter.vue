@@ -13,14 +13,14 @@
 //  - RUNNING widget: an OVERLAY that slides up over the bottom of the body while the box
 //    is hovered (focused, on touch). It never takes height from the body, so a widget's
 //    content doesn't reflow every time the pointer crosses it.
-//  - BUILDER open (prompt mode — chat, code, phone settings, embed editor): pinned in a
-//    strip of its own under the body. That view is driven from here, and its bottom edge
-//    is the chat composer — an overlay there would sit on the send button for as long as
-//    the pointer is on the widget. It carries "Show widget" (the way back) and marks the
-//    open tab.
+//  - BUILDER open (prompt mode — chat, wires, code, …): pinned in a strip of its own under
+//    the body. That view is driven from here, and its bottom edge is the chat composer —
+//    an overlay there would sit on the send button for as long as the pointer is on the
+//    widget. It carries "Show widget" (the way back) and marks the open tab; the builder
+//    drops its own tab strip while this bar is up (PromptPanel `footerTabs`).
 //
-// WidgetBox owns the gating: unlocked, not tiled, and the `editorTabs` piece switched on
-// in the header's chrome menu.
+// WidgetBox owns the gating: code widgets only (see widgetContentKind), unlocked, not
+// tiled, and the `editorTabs` piece switched on in the header's chrome menu.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import {
   useWidgetEditorTab,
@@ -29,7 +29,6 @@ import {
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 
 const props = defineProps<{
@@ -44,6 +43,9 @@ const props = defineProps<{
   active?: boolean
   /** Where the pill sits along the bottom edge, 0 (left) .. 1 (right). Default: centred. */
   pos?: number
+  /** Errors the running version has logged — a dot on Terminal. This bar replaces the
+   *  builder's own tab strip while it is showing, so it carries the strip's mark too. */
+  logErrors?: number
 }>()
 
 const emit = defineEmits<{
@@ -58,23 +60,23 @@ const editorTabs = useWidgetEditorTab()
 const activeTab = computed(() => editorTabs.get(props.widgetId))
 
 // App-only tabs (Backend / Data) exist only when this widget's active tree is an app —
-// the shared map is written wherever the active version is read. A phone widget has no
-// chat, code, wires or stats to open — its one editor is the phone's settings.
+// the shared map is written wherever the active version is read. (Only code widgets get
+// this bar at all, so every tab here is about a program.) API follows PromptPanel's rule:
+// an app widget's routes live in its manifest (Backend), so the declarative API tab stays
+// only for one that already carries a spec — or while it is the open tab.
 const appState = useWidgetAppState()
 const isApp = computed(() => !!appState.value[props.widgetId]?.isApp)
-const phoneWidgets = usePhoneWidgets()
-const tabButtons = computed(() => {
-  if (phoneWidgets.isPhoneWidget(props.widgetId)) {
-    return [{ id: 'prompt' as WidgetEditorTab, icon: 'i-lucide-smartphone', labelKey: 'phones.editor.open' }]
-  }
-  return WIDGET_EDITOR_TABS
+const hasApi = computed(() => !isApp.value || !!appState.value[props.widgetId]?.hasApi)
+const tabButtons = computed(() =>
+  WIDGET_EDITOR_TABS
     .filter(id => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value)
+    .filter(id => id !== 'api' || hasApi.value || isActive('api'))
     .map(id => ({
       id,
       icon: WIDGET_EDITOR_TAB_META[id].icon,
       labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
     }))
-})
+)
 
 function open(tab: WidgetEditorTab) {
   editorTabs.open(props.widgetId, tab)
@@ -286,17 +288,24 @@ const pillClass = computed(() => {
           :text="t(tabBtn.labelKey)"
           :kbds="tabBtn.id === 'prompt' && !isPrompt ? kbdsFor('toggle-edit') : undefined"
         >
-          <UButton
-            :icon="tabBtn.icon"
-            :color="isActive(tabBtn.id) ? 'primary' : 'neutral'"
-            :variant="isActive(tabBtn.id) ? 'soft' : 'ghost'"
-            size="xs"
-            square
+          <UChip
+            :show="tabBtn.id === 'logs' && !!logErrors"
+            color="error"
+            size="sm"
+            inset
             class="shrink-0"
-            :aria-label="t(tabBtn.labelKey)"
-            :aria-pressed="isActive(tabBtn.id)"
-            @click="open(tabBtn.id)"
-          />
+          >
+            <UButton
+              :icon="tabBtn.icon"
+              :color="isActive(tabBtn.id) ? 'primary' : 'neutral'"
+              :variant="isActive(tabBtn.id) ? 'soft' : 'ghost'"
+              size="xs"
+              square
+              :aria-label="t(tabBtn.labelKey)"
+              :aria-pressed="isActive(tabBtn.id)"
+              @click="open(tabBtn.id)"
+            />
+          </UChip>
         </UTooltip>
       </div>
 

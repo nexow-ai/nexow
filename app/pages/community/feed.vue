@@ -260,7 +260,6 @@ useHead(() => ({
           <CommunityNewPostsPill :pending="feed.pending.value" @reveal="revealPending" />
           <CommunityFeed
             ref="feedList"
-            class="feed-page-column"
             :items="filteredItems"
             :loading="feed.loading.value"
             :loading-more="feed.loadingMore.value"
@@ -336,11 +335,3 @@ useHead(() => ({
     <AccountAuthModal />
   </main>
 </template>
-
-<style scoped>
-/* The timeline reads as a column on a wide page, not edge-to-edge cards. */
-.feed-page-column :deep(> div) {
-  max-width: 42rem;
-  margin-inline: auto;
-}
-</style>

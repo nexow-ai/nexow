@@ -4,7 +4,8 @@ import { Page, sleep, type CdpMetrics } from './cdp'
 import { INSTRUMENT, type PerfEvent, type PerfLongTask } from './instrument'
 import { percentile, round } from './stats'
 
-export const BASE_URL = (process.env.PERF_URL || 'http://localhost:3000').replace(/\/$/, '')
+// E2E_* (the smoke suite, test/e2e) win over PERF_*; with neither set the perf suite is unchanged.
+export const BASE_URL = (process.env.E2E_URL || process.env.PERF_URL || 'http://localhost:3000').replace(/\/$/, '')
 
 export type Auth = 'profile' | 'dev-bypass' | 'wall'
 
@@ -23,19 +24,24 @@ export interface LoadResult {
  *  - `dev-bypass`: against `nuxt dev`, import useAppBoot and force 'ready' (local-first stack).
  *  - `wall`: neither — only the auth wall is measurable.
  */
-/** PERF_EMAIL / PERF_PASSWORD: sign in through the real wall in this browser (works against prod). */
-const CREDS = process.env.PERF_EMAIL && process.env.PERF_PASSWORD
-  ? { email: process.env.PERF_EMAIL, password: process.env.PERF_PASSWORD }
-  : null
+/** E2E_EMAIL / E2E_PASSWORD (else PERF_EMAIL / PERF_PASSWORD): sign in through the real wall in
+ *  this browser (works against prod). */
+export const CREDS = process.env.E2E_EMAIL && process.env.E2E_PASSWORD
+  ? { email: process.env.E2E_EMAIL, password: process.env.E2E_PASSWORD }
+  : process.env.PERF_EMAIL && process.env.PERF_PASSWORD
+    ? { email: process.env.PERF_EMAIL, password: process.env.PERF_PASSWORD }
+    : null
 
-async function setInput(page: Page, selector: string, value: string): Promise<boolean> {
+/** Set an <input>/<textarea> value the way a framework sees it: native setter + `input` event. */
+export async function setInput(page: Page, selector: string, value: string): Promise<boolean> {
   return page.eval<boolean>(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; e.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, ${JSON.stringify(value)});
+    const proto = e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, ${JSON.stringify(value)});
     e.dispatchEvent(new Event('input', { bubbles: true })); return true })()`)
 }
 
 /** The wall is email-first: address + Enter, THEN the password field exists. */
-async function signIn(page: Page, creds: { email: string, password: string }) {
+export async function signIn(page: Page, creds: { email: string, password: string }) {
   await page.waitFor(`!!document.querySelector('input[type=email], input[name=email]')`, 30_000, 'email field')
   await setInput(page, 'input[type=email], input[name=email]', creds.email)
   await page.key('Enter')

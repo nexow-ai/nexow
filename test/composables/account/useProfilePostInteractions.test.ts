@@ -200,6 +200,34 @@ describe('useProfilePostInteractions', () => {
     expect(state.selects.length).toBeGreaterThan(0)
   })
 
+  it('mounts on an empty window while live updates are already in fallback mode', async () => {
+    const legacyChannels = () => client.channel.mock.calls
+      .filter((call) => String((call as unknown[])[0]).startsWith('profile-post-interactions-')).length
+    // Another surface already put the shared live stream into fallback: there is no
+    // community_live_config here, so the first mount ends up subscribing the old way.
+    // (Counts are deltas: stores from earlier tests are still mounted and follow the
+    // shared mode too.)
+    await mountStore([P1])
+    await vi.waitFor(() => expect(legacyChannels()).toBeGreaterThan(0))
+
+    // An empty window syncs synchronously inside the immediate watcher and goes
+    // straight to startLegacy. When that watcher sat above the legacy state, this
+    // threw "Cannot access 'legacyKey' before initialization".
+    const rejections: unknown[] = []
+    const collect = (reason: unknown) => { rejections.push(reason) }
+    process.on('unhandledRejection', collect)
+    try {
+      const { postIds } = await mountStore([])
+      const before = legacyChannels()
+      postIds.value = [P2]
+      await vi.waitFor(() => expect(legacyChannels()).toBe(before + 1))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    } finally {
+      process.off('unhandledRejection', collect)
+    }
+    expect(rejections).toEqual([])
+  })
+
   it('bumps a reaction optimistically and reverts it when the write fails', async () => {
     const { store } = await mountStore([P1])
     state.writeError = { message: 'rate limited' }

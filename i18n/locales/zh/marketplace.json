@@ -1,0 +1,568 @@
+{
+  "marketplace": {
+    "title": "市场",
+    "close": "关闭市场",
+    "views": {
+      "browse": "浏览",
+      "store": "商店",
+      "openStore": "你的商店——上架商品、购买记录、版税",
+      "backToBrowse": "返回市场"
+    },
+    "searchPlaceholder": "搜索市场、标签、创作者…",
+    "sortLabel": "排序方式",
+    "connectorLabel": "连接器",
+    "allConnectors": "所有连接器",
+    "sortInstalls": "安装最多",
+    "sortRecent": "最近",
+    "allCategories": "全部",
+    "categoriesLabel": "类别",
+    "filtersLabel": "筛选",
+    "card": {
+      "published": "发布于 · {time}"
+    },
+    "filters": {
+      "search": "搜索小组件、标签、创作者…",
+      "clearSearch": "清除搜索",
+      "popular": "热门",
+      "newest": "最新",
+      "worksWith": "适用于"
+    },
+    "empty": {
+      "filteredTitle": "没有匹配这些筛选条件的内容",
+      "filteredBody": "去掉一个条件，这个分区就会重新充实起来。",
+      "clear": "清除筛选",
+      "lift": "移除 {name} 筛选",
+      "elsewhere": "有内容的分区",
+      "elsewhereMatches": "其他分区中的匹配项",
+      "replay": "播放动画",
+      "widget": {
+        "title": "此分区还没有小组件",
+        "body": "在画布上构建一个，保存到你的库，然后点击“发布”——它会带着完整的版本历史出现在这里。",
+        "cta": "发布小组件"
+      },
+      "screen": {
+        "title": "还没有发布屏幕",
+        "body": "屏幕会整体发布——其布局中的每个小组件、分组和 Wire。将其保存到你的库，然后从那里发布。",
+        "cta": "发布屏幕"
+      },
+      "workspace": {
+        "title": "还没有发布工作区",
+        "body": "工作区是用一个名称组织的多个屏幕。将你的工作区保存到库，然后一次性发布整套。",
+        "cta": "发布工作区"
+      },
+      "bot": {
+        "title": "还没有发布机器人",
+        "body": "机器人以其规格发布——处理器、公开来源和运行节奏。你的连接和私有来源绝不会外泄。请从机器人面板发布。",
+        "cta": "发布机器人"
+      },
+      "agent": {
+        "title": "还没有发布智能体",
+        "body": "智能体会分享其指令、工具和运行节奏；它的记忆和你的连接仍属于你。请从智能体面板发布。",
+        "cta": "发布智能体"
+      },
+      "theme": {
+        "title": "还没有发布主题",
+        "body": "主题以外观发布——颜色、字体、圆角、密度——且绝不会对安装者自动应用。请从设置 → 主题发布。",
+        "cta": "发布主题"
+      },
+      "listings": {
+        "title": "你还没有发布任何内容",
+        "body": "发布小组件、屏幕、工作区、机器人、智能体或主题后，它会连同安装量和收益显示在这里。",
+        "cta": "发布内容"
+      },
+      "purchases": {
+        "title": "还没有购买任何内容",
+        "body": "你购买的任何内容在付款结算的那一刻即解锁，收据会连同交易记录显示在这里。",
+        "cta": "浏览分区"
+      }
+    },
+    "loadMore": "显示更多",
+    "loadingShelf": "正在加载分区…",
+    "publish": {
+      "title": "发布 {name}",
+      "summaryScreen": "此屏幕上有 {widgets} 个小组件",
+      "summaryWorkspace": "{screens} 个屏幕 · {widgets} 个小组件",
+      "summaryWidget": "发布此小组件的当前版本",
+      "thumbnail": {
+        "alt": "{name} 的预览",
+        "preparing": "正在准备预览…",
+        "updating": "正在将预览更新为此版本",
+        "empty": "还没有预览",
+        "retake": "重新拍摄",
+        "retakeHint": "为此版本重新拍一张图"
+      },
+      "updateOf": "你的 v{version} 的更新",
+      "updateNote": "这会发布你的资产的新版本。已安装的用户在更新之前仍停留在当前版本。",
+      "remakeOf": "{'@'}{name} 的 v{version} 的重制版",
+      "remakeOfShare": "{'@'}{name} 在动态中分享的小组件的重制版",
+      "remakeNote": "署名归还给 {'@'}{origin}。你的重制版将作为独立资产上架。",
+      "descriptionLabel": "描述",
+      "descriptionPlaceholder": "这个仪表盘能帮助做什么？",
+      "categoryLabel": "类别",
+      "tagsLabel": "标签",
+      "tagsPlaceholder": "标签，用逗号分隔",
+      "shareToFeed": "分享到社区",
+      "shareToFeedHint": "在动态中发布公告，让大家可以从社区找到并安装它。",
+      "bodyPlaceholder": "给动态帖子的可选备注…",
+      "privacyNote": "发布的资产是公开的。私有凭据和聊天记录绝不会包含在内。",
+      "botPrivacyNote": "发布的机器人是公开的。你的券商连接、钱包地址以及 webhook 或数据库目标绝不会外泄——安装者需自行接入。",
+      "publish": "发布",
+      "publishUpdate": "发布更新",
+      "failed": "无法发布",
+      "published": "已发布为 v{version}",
+      "whereTitle": "发布到哪里",
+      "priceTitle": "价格",
+      "detailsTitle": "他人如何发现它",
+      "detailsHint": "描述、类别和标签",
+      "toMarketplace": "在市场中上架",
+      "toMarketplaceHint": "任何人都可以找到它、查看作者并安装。",
+      "feedUnsupported": "社区动态还没有适用于此的卡片——它只会保留在市场分区中。",
+      "feedPaid": "付费商品不会在动态中公告：动态帖子可一键安装，这对于需要付费的内容来说是错误的入口。",
+      "free": "免费",
+      "paid": "付费",
+      "freeHint": "任何人都可以免费安装。你之后可以在账户 → 商店中添加价格。",
+      "priceLabel": "价格",
+      "priceHint": "买家将 {price} 直接支付到你的钱包。没有托管，平台不抽成。",
+      "pricePlaceholderHint": "设定一次安装的价格。大多数创作者从 5 到 50 USDC 起步。",
+      "payoutLabel": "收款至",
+      "payoutPlaceholder": "你的 Solana 地址",
+      "payoutHint": "连接 Phantom，或粘贴用于接收销售款项的 Solana 地址。",
+      "payoutInvalid": "这看起来不是 Solana 地址。",
+      "payoutReady": "销售款项将打入 {address}。",
+      "payoutSummary": "每次安装 {price} → {address}",
+      "connectWallet": "连接 Phantom",
+      "error": {
+        "failed": "无法发布",
+        "legacyKind": "请改为发布转换后的小组件——机器人和智能体现在都是小组件应用",
+        "noWallet": "设置价格前请先添加收款钱包",
+        "notSignedIn": "登录后才能发布"
+      },
+      "privacy": {
+        "widget": "发布的小组件是公开的。只有你在上面选择的内容会被发布——你的其他小组件、凭据和账户绝不会。",
+        "screen": "发布的屏幕是公开的。私有凭据和聊天记录绝不会包含在内。",
+        "workspace": "发布的工作区是公开的。私有凭据和聊天记录绝不会包含在内。",
+        "bot": "发布的机器人是公开的。你的券商连接、钱包地址以及 webhook 或数据库目标绝不会外泄——安装者需自行接入。",
+        "agent": "发布的智能体是公开的。你的云连接、智能体的记忆以及你对无人值守交易的授权绝不会外泄——安装者需自行接入。",
+        "theme": "发布的主题是公开的。主题只包含颜色、字体和间距——与你的账户无关。"
+      },
+      "savedCopy": "已将副本保存到你的库——这样才能保留此商品的版本历史。",
+      "review": "审核",
+      "subcategoryLabel": "子类别",
+      "subcategoryPlaceholder": "例如 期权流向",
+      "mediaTitle": "外观展示",
+      "mediaHint": "通过链接添加截图和演示视频。最多 8 个——第一个为封面。",
+      "mediaLabel": "图片或视频 URL",
+      "mediaPlaceholder": "https://…",
+      "mediaAdd": "添加",
+      "mediaRemove": "移除",
+      "mediaInvalid": "必须是指向图片或视频的 https 链接。",
+      "confirm": {
+        "listed": "它将在市场中上线，任何人都可以找到并安装。",
+        "free": "它是免费的——任何人都可以免费安装。",
+        "price": "买家将 {price} 直接支付到你的钱包（{address}）。",
+        "permanent": "已发布的版本是永久的：你可以将其下架，但无法编辑或删除。",
+        "feed": "一条公告帖子将发布到社区动态（{audience}）。",
+        "credit": "它会署名为 {'@'}{name} 作品的重制版。",
+        "noEscrow": "付款在 Solana 上钱包对钱包结算。没有托管，也没有退款按钮。",
+        "versionsLatest": "只会发布当前版本的代码。",
+        "versionsAll": "全部 {n} 个版本都会发布——整个构建历史都可安装。",
+        "chat": "构建对话会一并发布：{n} 条消息，公开且永久。",
+        "compiled": "会发布一个编译版本——没有构建历史，没有对话，安装者也无法修改它。",
+        "royalty": "对于它的任何重制版的每笔销售，你将永久获得 {percent}%。",
+        "dataFeed": "你的连接中的 {venues} 数据将可被{audience}读取，最多刷新频率：{every}。"
+      },
+      "scope": {
+        "title": "发布多少内容",
+        "latest": "最新版本",
+        "all": "所有版本",
+        "latestHint": "仅当前运行的版本。安装者获得一个干净的起点。",
+        "allHint": "全部 {n} 个版本，从最早的开始——安装者可获得整个构建历史，可阅读并回滚。",
+        "chat": "发布对话（{n} 条消息）",
+        "chatHint": "构建此小组件的提示词和回复，让大家看到它是如何做成的——并可以从那里继续。",
+        "chatWarn": "你的话将变为公开且永久。发布前请检查对话中是否有任何个人信息。"
+      },
+      "summaryWidgetAll": "发布此小组件的全部 {n} 个版本",
+      "summaryWidgetChat": "发布此小组件的当前版本和对话",
+      "summaryWidgetAllChat": "发布全部 {n} 个版本和对话",
+      "visibility": {
+        "public": "公开",
+        "private": "源码",
+        "compiled": "已编译",
+        "publicHint": "代码和构建对话（{n} 条消息）。安装它的任何人都会继承整个故事——以及其中署名的每个人。",
+        "privateHint": "仅代码。安装者可以阅读、修改并重新发布；你输入的任何内容都不会发布。",
+        "compiledHint": "一个完成的版本，没有构建历史，没有对话。安装者可以运行它，但应用不会提供编辑或重新生成版本的选项。",
+        "compiledCaveat": "这是披露边界，而不是防复制保护：在浏览器中运行的代码，运行者始终可以读取。"
+      },
+      "summaryWidgetCompiled": "将此小组件作为一个编译版本发布",
+      "compiledCannotRepublish": "此小组件是以编译形式发布的，因此无法重新发布。",
+      "sell": {
+        "title": "在市场中出售 {name}",
+        "list": "以 {price} 上架",
+        "daoFee": "如果社区 DAO 投票通过了市场费用，买家需在此之外另行支付。你仍然能收到全额价格。",
+        "website": "网站小组件只是封装了他人的页面，因此没有属于你的内容可出售。请改为发布到社区。"
+      },
+      "royalty": {
+        "title": "重制版版税",
+        "preset": "{percent}% 版税",
+        "hint": "当有人安装它、修改后出售其版本时，你将获得该销售的 {percent}%——与对方的付款在同一笔交易中支付到你的钱包。",
+        "noneHint": "无版税。任何人都可以重制并出售，并保留全部收入。",
+        "frozen": "发布后即固定。如需更改，请发布新版本——此后从你这里复刻的任何人看到的将是新版本。"
+      },
+      "dataFeed": {
+        "title": "数据来源",
+        "toggle": "发布只读数据源",
+        "toggleHint": "没有自己的 {venues} 连接的查看者将读取你的数据，而不会被要求连接。",
+        "blockedPrivate": "只有你能看到的公告无法支撑其他人读取的数据源。",
+        "endpoint": "来自 {venue} 的 {method}",
+        "endpointWithParams": "来自 {venue} 的 {method}——{values}",
+        "ttl": {
+          "30s": "每 30 秒",
+          "5m": "每 5 分钟",
+          "1h": "每小时",
+          "1d": "每天"
+        },
+        "ttlHint": "使用你的连接刷新的频率。读取者共享同一份缓存副本，因此无论多少人打开，这就是你的最高开销。",
+        "warn": "在你将小组件下架之前，{audience}将能够通过你的连接读取此数据。",
+        "neverShared": "你的密钥绝不会离开服务器，你的余额、持仓和订单也绝不会被发布。",
+        "audience": {
+          "everyone": "任何人",
+          "followers": "你的关注者",
+          "friends": "你的好友"
+        }
+      }
+    },
+    "history": {
+      "title": "资产历史",
+      "subtitle": "{'@'}{name} 的谱系 · {count} 个版本",
+      "empty": "此资产还没有历史。",
+      "original": "原版",
+      "remake": "重制版",
+      "thisOne": "当前这个",
+      "unlisted": "已下架",
+      "forkedFrom": "来自 {'@'}{name} v{version}",
+      "justNow": "刚刚",
+      "minutesAgo": "{n} 分钟前",
+      "hoursAgo": "{n} 小时前",
+      "daysAgo": "{n} 天前",
+      "open": "历史"
+    },
+    "kinds": {
+      "widget": "小组件",
+      "screen": "屏幕",
+      "workspace": "工作区",
+      "bot": "旧版机器人",
+      "agent": "旧版智能体",
+      "theme": "主题"
+    },
+    "addScreen": "复刻屏幕",
+    "addWorkspace": "复刻工作区",
+    "addBot": "保存机器人",
+    "botContents": "云端自动化",
+    "botNeedsSetup": "安装已暂停——请添加你自己的连接以运行它",
+    "botAdded": "旧版机器人已转换——它现在是小组件了",
+    "botAddFailed": "无法保存该机器人——请登录后重试",
+    "remakeOf": "{'@'}{name} 的重制版",
+    "emptyLegacy": "没有匹配的小组件——请尝试其他类别或搜索。",
+    "free": "免费",
+    "priceAll": "任意价格",
+    "priceOnlyPaid": "付费",
+    "owned": "已拥有",
+    "buyFor": "购买 · {price}",
+    "buyShort": "购买",
+    "lockedHint": "直接用 USDC 向创作者付款以解锁，然后保存或复刻",
+    "addAgent": "保存智能体",
+    "addTheme": "保存主题",
+    "agentContents": "AI 智能体 · 已接入 {n}/6",
+    "agentNeedsSetup": "安装后未部署——请连接你自己的账户以运行它",
+    "agentAdded": "旧版智能体已转换——它现在是小组件了",
+    "agentAddFailed": "无法保存该智能体——请登录后重试",
+    "themeContents": "外观主题",
+    "themeAdded": "主题已保存到你的库——请在设置 → 主题中应用",
+    "themeAddFailed": "无法保存该主题——你可能已达主题数量上限",
+    "purchaseGate": {
+      "title": "此商品不是免费的",
+      "subtitle": "购买 {title} 后，才能将其保存到你的库或复刻到你的工作区。",
+      "by": "作者：{name}",
+      "stepsTitle": "购买流程",
+      "steps": {
+        "connect": {
+          "title": "连接 Phantom",
+          "body": "打开你的 Phantom 钱包。Nexow 只会读取你的公开地址——绝不会读取你的密钥。"
+        },
+        "pay": {
+          "title": "支付 {price}",
+          "body": "全额价格将在 Solana 上直接支付给创作者。Nexow 不抽成，也从不持有你的资金。"
+        },
+        "sign": {
+          "title": "签署转账",
+          "body": "在 Phantom 中批准该交易。你的钱包会一次性将 USDC 发送给作者（以及所有版税接收方）。"
+        },
+        "unlock": {
+          "title": "保存或复刻",
+          "body": "结算后，“保存”会在你的库中保留一份副本；“复刻”会将其放入你的工作区，让你可以将其重制为自己的作品。"
+        }
+      },
+      "warningTitle": "付款不可撤销",
+      "warningBody": "没有托管，也没有退款按钮。Solana 上已结算的 USDC 转账无法撤销。",
+      "cancel": "暂不",
+      "continue": "继续付款",
+      "intentSave": "你即将把它保存到你的库——请先解锁。",
+      "intentFork": "你即将把它复刻到你的工作区——请先解锁。"
+    },
+    "pending": {
+      "title": "未完成的购买：{title}",
+      "body": "你的付款已签署并保存（{signature}）——请完成购买以解锁该资产。你不会被重复扣款。",
+      "unnamed": "一项资产"
+    },
+    "wallet": {
+      "connect": "连接 Phantom",
+      "connectHint": "一键完成。Nexow 只会读取你的公开地址。",
+      "change": "更换",
+      "getPhantom": "获取 Phantom",
+      "installHint": "Phantom 是适用于 Chrome、Firefox、Edge 和 Brave 的免费 Solana 钱包。大约一分钟即可设置好。",
+      "linkHint": "打开 Phantom 应用进行批准，然后直接带你回到这里。",
+      "openInPhantom": "改在 Phantom 的浏览器中打开",
+      "openInPhantomHint": "这是另一个浏览器——你需要在那里重新登录 Nexow。",
+      "notConnected": "未连接钱包",
+      "viewOnExplorer": "在 Solscan 上查看此地址",
+      "network": "Solana 上的 USDC",
+      "manual": "手动输入地址",
+      "manualHint": "仅当销售款项应支付到此处可连接的钱包之外的地方时使用。",
+      "errors": {
+        "failed": "无法连接到你的钱包。请重试。",
+        "noWallet": "在此浏览器中未找到 Solana 钱包。",
+        "rejected": "你在未连接的情况下关闭了钱包。"
+      }
+    },
+    "buy": {
+      "title": "完成你的购买",
+      "by": "作者：{'@'}{name}",
+      "pay": "支付 {price}",
+      "finish": "完成购买",
+      "connect": "连接",
+      "change": "更换",
+      "payingFrom": "付款来源",
+      "notConnected": "未连接钱包",
+      "needPhantom": "你需要一个 Solana 钱包",
+      "needPhantomBody": "购买使用你自己钱包中的 USDC 支付。Phantom 免费，大约一分钟即可设置好。",
+      "getPhantom": "获取 Phantom",
+      "directPay": "{price} 将直接从你的钱包转到 {address}。",
+      "noFees": "Nexow 不抽成，也从不持有你的资金。你只需支付 Solana 网络费用（不到一美分）。",
+      "verifying": "正在 Solana 上确认——通常只需几秒钟。",
+      "paidTitle": "付款已发送",
+      "paidBody": "你的资金是安全的：交易已签署并记录在这里。请完成购买以解锁——你不会被重复扣款。",
+      "doneTitle": "已归你所有",
+      "doneBody": "{title} 已解锁并正在安装。此创作者未来的每个版本都包含在内。",
+      "viewTx": "查看交易",
+      "stage": {
+        "connect": "钱包",
+        "pay": "付款",
+        "verify": "确认",
+        "done": "完成"
+      },
+      "errors": {
+        "failed": "出错了——未扣款。",
+        "noWallet": "未找到 Solana 钱包。请安装 Phantom 后重试。",
+        "rejected": "你在钱包中取消了付款——未扣款。",
+        "insufficient": "该钱包中的 USDC 不足。请充值后重试。",
+        "noTokenAccount": "该钱包从未持有过 USDC。请添加一些后重试。",
+        "network": "无法连接到 Solana。请检查网络后重试。",
+        "notSignedIn": "登录后才能从市场购买。",
+        "orderFailed": "无法打开此购买。商品可能已更改——请重新打开。",
+        "verifyFailed": "暂时无法确认付款。你的交易已保存——点击“完成购买”重试。",
+        "stillPending": "Solana 尚未确认。你的交易已保存——请稍后点击“完成购买”。",
+        "memoMismatch": "该交易与此购买不匹配。",
+        "wrongMint": "该付款不是 USDC。",
+        "wrongRecipient": "该付款没有到达创作者的钱包。",
+        "underpaid": "发送的金额低于价格。",
+        "royaltyUnpaid": "该付款没有包含此商品应付的所有版税。",
+        "signatureUsed": "该交易已用于支付另一笔购买。",
+        "failedOnChain": "该交易在 Solana 上失败——未扣款。",
+        "testNetwork": "此环境运行在测试网络上，因此该付款无法完成购买。没有真实的 USDC 转移。"
+      },
+      "split": {
+        "title": "此付款的分配方式",
+        "seller": "{name}——卖家",
+        "royalty": "{name}——{percent}% 版税",
+        "oneTransaction": "全部在一笔交易中完成。你支付标价；不会额外加价。",
+        "oneTransactionDao": "全部在一笔交易中完成。卖家获得全额标价；DAO 费用额外加收，并进入社区金库。",
+        "dao": "Nexow DAO 金库——社区投票通过的 {percent}% 费用",
+        "total": "你支付"
+      }
+    },
+    "item": {
+      "title": "商品",
+      "missing": "此商品不可用",
+      "missingHint": "它可能已被移除，或链接不完整。",
+      "unlisted": "作者已将此版本下架。已拥有它的人仍可继续使用。",
+      "copyLink": "复制链接",
+      "linkCopied": "链接已复制",
+      "livePreview": "实时",
+      "expandPreview": "展开预览",
+      "minimizePreview": "最小化预览",
+      "shot": "截图 {n}",
+      "lockedBadge": "预览",
+      "install": "保存",
+      "installFailed": "无法保存",
+      "connects": "连接到",
+      "viewCreator": "创作者",
+      "paysTo": "你的付款将直接支付给 {name}",
+      "explorer": "浏览器",
+      "published": "发布于 {date}",
+      "spec": {
+        "processor": "策略",
+        "schedule": "运行",
+        "model": "模型",
+        "cadence": "运行"
+      },
+      "isFork": "复刻自另一个小组件",
+      "forkCount": "{n} 个基于此构建",
+      "activity": "动态"
+    },
+    "seller": {
+      "title": "设置销售",
+      "subtitle": "只需签名一次——之后你发布的任何内容都可以定价。",
+      "needed": "请先签署卖家条款",
+      "neededHint": "只需片刻，且仅需一次。",
+      "setUp": "设置",
+      "accepted": "你已设置好销售——可为你发布的任何内容定价。",
+      "sign": "用 Phantom 签名",
+      "showMessage": "显示你要签署的内容",
+      "walletLabel": "收款钱包",
+      "walletHint": "每笔销售款项都支付到此地址。你可以让之后的商品指向别处。",
+      "version": "卖家条款 v{version}",
+      "terms": {
+        "direct": {
+          "title": "买家直接向你付款",
+          "body": "USDC 在 Solana 上从他们的钱包转到你的钱包。Nexow 从不持有。"
+        },
+        "noCut": {
+          "title": "不抽成，无手续费",
+          "body": "你保留全额价格。网络费用由买家支付。"
+        },
+        "final": {
+          "title": "付款不可撤销",
+          "body": "已结算的转账无法撤销。没有拒付，也没有退款按钮。"
+        },
+        "public": {
+          "title": "商品公开且永久",
+          "body": "你可以将某个版本下架，但已发布的版本会保留在署名你的历史中。"
+        }
+      },
+      "errors": {
+        "noWallet": "此浏览器中未安装 Phantom。",
+        "rejected": "你拒绝了签名。",
+        "notSignedIn": "登录后才能出售。",
+        "failed": "无法记录。请重试。"
+      }
+    },
+    "activity": {
+      "published": "发布了",
+      "installed": "安装了",
+      "forked": "复刻了",
+      "from": "来自",
+      "empty": "这里还没有发生任何事。",
+      "untitled": "无标题",
+      "live": "实时"
+    },
+    "social": {
+      "viewsHint": "查看过此商品的人",
+      "installsHint": "已被安装的次数",
+      "viewingNow": "{count} 人正在查看"
+    },
+    "lineage": {
+      "title": "此小组件的谱系",
+      "blurb": "此小组件发布过的每个版本，以及任何人从它复刻出来的所有内容。",
+      "loading": "正在加载…",
+      "versions": "{n} 个版本",
+      "forks": "{n} 个复刻",
+      "empty": "此谱系还没有发布任何内容。"
+    },
+    "room": {
+      "title": "在场的人",
+      "alone": "这里只有你",
+      "empty": "还没有人说话。",
+      "placeholder": "说点什么…",
+      "signIn": "登录后才能发言",
+      "send": "发送"
+    },
+    "openListing": "打开此商品",
+    "openAuthor": "打开 {name} 的个人资料",
+    "freshListings": "1 个新商品 | {n} 个新商品",
+    "lockedPostHint": "创作者出售此小组件。购买会直接用 USDC 向其付款并解锁代码——然后你可以将其保存到你的库或复刻到你的工作区。",
+    "stats": {
+      "installs": "{n} 次安装 | {n} 次安装",
+      "views": "{n} 次查看 | {n} 次查看",
+      "forks": "{n} 个复刻 | {n} 个复刻",
+      "likes": "{n} 个赞 | {n} 个赞",
+      "comments": "{n} 条评论 | {n} 条评论"
+    },
+    "store": {
+      "refresh": "刷新",
+      "listings": "上架商品",
+      "purchases": "购买记录",
+      "earned": "已赚取",
+      "lifetimeEarned": "累计赚取",
+      "sales": "销售",
+      "installs": "安装",
+      "spent": "已花费",
+      "orders": "订单",
+      "unlisted": "已隐藏",
+      "listed": "已上架",
+      "unlist": "隐藏",
+      "relist": "重新上架",
+      "editPrice": "价格",
+      "openListing": "打开商品",
+      "soldN": "已售 {n}",
+      "pending": "待处理",
+      "editTitle": "{name} 的价格",
+      "editBody": "更改此版本的价格，或将其设为免费。已购买的人仍可保留。",
+      "willCost": "新安装需支付 {price}。",
+      "willBeFree": "任何人都可以免费安装。",
+      "editNote": "发布后只有价格和收款地址可以更改——其他一切都已冻结，以保证历史真实可信。",
+      "saved": "商品已更新",
+      "saveFailed": "无法更新该商品",
+      "loadFailed": "无法加载你的商店",
+      "retry": "重试",
+      "searchListings": "搜索你的上架商品…",
+      "searchPurchases": "搜索购买记录…",
+      "searchRoyalties": "搜索版税…",
+      "noMatches": "没有匹配的内容。",
+      "hiddenHint": "已从市场隐藏——已拥有它的人仍可保留。",
+      "published": "发布于 {time}",
+      "bought": "购买于 {time}",
+      "royalties": "版税",
+      "royaltyTerm": "重制版 {percent}%",
+      "royaltiesEmptyTitle": "还没有版税",
+      "royaltiesEmptyBody": "当有人出售你作品的重制版时，你的分成会连同收据显示在这里。",
+      "soldBy": "卖家：{'@'}{name}",
+      "depth": "向上 {n} 级"
+    },
+    "legacy": {
+      "every": "每",
+      "proc": {
+        "threshold": "阈值",
+        "change": "% 变化",
+        "crossover": "均线交叉",
+        "rsi": "RSI 水平",
+        "volume-spike": "成交量激增",
+        "digest": "摘要",
+        "new-trade": "新交易",
+        "wallet-activity": "钱包活动",
+        "wallet-balance": "钱包余额"
+      },
+      "grant": {
+        "web": "网络搜索",
+        "market": "市场数据",
+        "account": "券商账户",
+        "db": "数据库",
+        "vector": "向量搜索",
+        "social": "社交动态",
+        "widgets": "小组件和屏幕",
+        "signals": "信号和提醒",
+        "trading": "交易"
+      },
+      "noTools": "无"
+    }
+  }
+}

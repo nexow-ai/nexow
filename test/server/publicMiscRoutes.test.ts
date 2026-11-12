@@ -23,6 +23,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { createEvent, type H3Event } from 'h3'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
+import { inboundFake, resetInboundFake } from './inboundDbFake'
 
 const authState = vi.hoisted(() => ({ user: { sub: 'user-1' } as { sub?: string } | null }))
 const linkState = vi.hoisted(() => ({
@@ -46,6 +47,11 @@ vi.mock('#supabase/server', () => ({
 vi.mock('~~/server/utils/solana', () => ({
   solanaSettings: () => solana.settings
 }))
+
+// The service-role client is an in-memory PostgREST stand-in for the 0199 tables
+// (see ./inboundDbFake): migrated by default, flipped per test to the deploy-before-
+// migration (PGRST205) and no-service-key states.
+vi.mock('~~/server/utils/supabaseService', async () => (await import('./inboundDbFake')).supabaseServiceMock())
 
 vi.mock('~~/server/utils/linkPreview', () => ({
   resolveLinkPreview: vi.fn(async (url: unknown) => {
@@ -120,11 +126,19 @@ beforeAll(async () => {
 
 const event = (h: Record<string, string> = {}) => makeEvent(h)
 
+const infoCalls: unknown[][] = []
+const warnCalls: unknown[][] = []
+
+beforeAll(() => {
+  vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => { infoCalls.push(args) })
+  vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => { warnCalls.push(args) })
+})
+
 beforeEach(() => {
   bodyToReturn = undefined
-
-
-
+  infoCalls.length = 0
+  warnCalls.length = 0
+  resetInboundFake()
   authState.user = { sub: 'user-1' }
   linkState.throws = null
   linkState.calls = []
@@ -202,6 +216,55 @@ describe('POST /api/newsletter', () => {
       bodyToReturn = { email }
       await expect(newsletterPost(event()), String(email)).rejects.toMatchObject({ statusCode: 400 })
     }
+    expect(inboundFake.writes).toHaveLength(0)
+  })
+
+  it('stores the normalised address once, under the id it answers with', async () => {
+    bodyToReturn = { email: '  Ada@Example.COM ', source: 'footer' }
+    const res = await newsletterPost(event({ origin: 'https://nexow.ai', 'user-agent': 'TestUA' }))
+    expect(inboundFake.tables.newsletter_signups).toEqual([{
+      id: res.id,
+      received_at: expect.any(String),
+      email: 'ada@example.com',
+      email_norm: 'ada@example.com',
+      source: 'footer',
+      user_agent: 'TestUA',
+      origin: 'https://nexow.ai'
+    }])
+    expect(infoCalls).toHaveLength(0)
+  })
+
+  it('accepts a repeat signup without an error, keeping the FIRST source', async () => {
+    bodyToReturn = { email: 'ada@example.com', source: 'footer' }
+    const first = await newsletterPost(event())
+    bodyToReturn = { email: 'ADA@example.com', source: 'billing-waitlist' }
+    const again = await newsletterPost(event())
+
+    expect(again.ok).toBe(true)
+    // A fresh id either way: the answer must not reveal that the address was already
+    // on the list.
+    expect(again.id).not.toBe(first.id)
+    expect(inboundFake.tables.newsletter_signups).toHaveLength(1)
+    expect(inboundFake.tables.newsletter_signups![0]).toMatchObject({ id: first.id, source: 'footer' })
+    expect(warnCalls).toHaveLength(0)
+  })
+
+  it('still answers 2xx when the table is missing (PGRST205), logging the signup instead', async () => {
+    inboundFake.migrated = false
+    bodyToReturn = { email: 'ada@example.com', source: 'footer' }
+    const res = await newsletterPost(event())
+    expect(res.ok).toBe(true)
+    expect(infoCalls).toHaveLength(1)
+    expect(infoCalls[0]![0]).toBe('[newsletter]')
+    expect(JSON.parse(String(infoCalls[0]![1]))).toMatchObject({ id: res.id, email: 'ada@example.com' })
+    expect(warnCalls).toEqual([['[newsletter] not stored, logged instead', { code: 'PGRST205' }]])
+  })
+
+  it('still answers 2xx with no service key', async () => {
+    inboundFake.noServiceKey = true
+    bodyToReturn = { email: 'ada@example.com' }
+    await expect(newsletterPost(event())).resolves.toMatchObject({ ok: true })
+    expect(infoCalls[0]![0]).toBe('[newsletter]')
   })
 })
 
@@ -249,6 +312,39 @@ describe('POST /api/community/report', () => {
   it('treats blank diagnostics and version as absent', async () => {
     bodyToReturn = { title: 'A', description: 'B', version: '   ', diagnostics: '   ' }
     await expect(report(event())).resolves.toMatchObject({ ok: true })
+    // Stored as NULL, not as whitespace (the 0199 checks require 1+ characters).
+    expect(inboundFake.tables.bug_reports![0]).toMatchObject({ version: null, diagnostics: null })
+  })
+
+  it('stores one bug_reports row under the id it answers with', async () => {
+    bodyToReturn = { title: ' Widget wont load ', description: 'It spins forever.', version: '0.7.4', diagnostics: 'Browser: X' }
+    const res = await report(event({ 'user-agent': 'TestUA' }))
+    expect(inboundFake.tables.bug_reports).toEqual([{
+      id: res.id,
+      received_at: expect.any(String),
+      title: 'Widget wont load',
+      description: 'It spins forever.',
+      version: '0.7.4',
+      diagnostics: 'Browser: X',
+      user_agent: 'TestUA'
+    }])
+    expect(infoCalls).toHaveLength(0)
+  })
+
+  it('still answers 2xx when the table is missing (PGRST205), logging the report instead', async () => {
+    inboundFake.migrated = false
+    bodyToReturn = { title: 'Widget wont load', description: 'It spins forever.' }
+    const res = await report(event())
+    expect(res.ok).toBe(true)
+    expect(infoCalls[0]![0]).toBe('[bug-report]')
+    expect(JSON.parse(String(infoCalls[0]![1]))).toMatchObject({ id: res.id, title: 'Widget wont load' })
+    expect(warnCalls).toEqual([['[bug-report] not stored, logged instead', { code: 'PGRST205' }]])
+  })
+
+  it('stores nothing for a rejected report', async () => {
+    bodyToReturn = { title: '', description: 'has body' }
+    await expect(report(event())).rejects.toMatchObject({ statusCode: 400 })
+    expect(inboundFake.writes).toHaveLength(0)
   })
 })
 

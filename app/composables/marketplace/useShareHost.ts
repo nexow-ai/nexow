@@ -38,6 +38,7 @@ import { activeCommitNumber } from '~/widgets/commit'
 import { commitIdOf } from '~/widgets/commitId'
 import type { PublicCommit } from '~/widgets/history'
 import { loadHostedPicture, versionPicture, type VersionPicture, type VersionPictureOptions } from '~/marketplace/versionPicture'
+import { screensPicture } from '~/marketplace/layoutPicture'
 import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
 import { isCloudMode } from '~/sync/mode'
 
@@ -98,7 +99,9 @@ export interface ShareRequest extends SharePreview {
 
 /** A community post preview — websites, photos, videos and other non-code starters. */
 export interface SharePostRequest extends SharePreview {
-  kind: Exclude<WidgetPublishKind, 'code'>
+  /** Never 'code' or 'file' (those post as 'other', a widget post), never 'phone' or 'pc'
+   *  (refused before a post opens). */
+  kind: Exclude<WidgetPublishKind, 'code' | 'file' | 'phone' | 'pc'>
   title: string
   url?: string
   imageUrl?: string
@@ -152,7 +155,7 @@ export function useShareHost() {
   const { saveWidgetToLibrary } = useWidgetLibrary()
   const { saveScreen, stampScreenOrigin } = useScreenLibrary()
   const { saveWorkspace, stampWorkspaceOrigin } = useWorkspaceLibrary()
-  const { captureThumbnailFor, thumbnailFor } = useWidgetThumbnails()
+  const { captureThumbnailFor, thumbnailFor, replaceVersionThumb } = useWidgetThumbnails()
   const { userId } = useAuth()
   const versionThumbUrl = useVersionThumbUrl()
 
@@ -170,16 +173,25 @@ export function useShareHost() {
    */
   function versionPictureFor(
     holder: PictureHolder,
-    opts: Pick<VersionPictureOptions, 'stored' | 'capture' | 'autoCapture'>
+    opts: Pick<VersionPictureOptions, 'stored' | 'capture' | 'autoCapture'> & {
+      /** The live canvas widget being photographed: a Retake replaces the uploaded picture
+       *  only while it still runs this version. */
+      widgetId?: string
+    }
   ): VersionPicture {
+    const { widgetId, ...picture } = opts
     const active = holder.versions.find((v) => v.id === holder.activeVersionId) ?? holder.versions.at(-1)
     const url = active && isCloudMode()
       ? versionThumbUrl(active.provenance?.authorId ?? userId.value, commitIdOf(active))
       : null
+    const commit = active ? { commitId: commitIdOf(active), author: active.provenance?.authorId } : null
     return versionPicture({
-      ...opts,
+      ...picture,
       hosted: url ? () => loadHostedPicture(url) : null,
-      version: activeCommitNumber(holder)
+      version: activeCommitNumber(holder),
+      onRetake: commit
+        ? (shot) => { void replaceVersionThumb(shot, commit, widgetId).catch(() => {}) }
+        : null
     })
   }
 
@@ -216,10 +228,13 @@ export function useShareHost() {
     entryReady?: Promise<LibraryEntry | null>
   ): boolean {
     const kind = widgetPublishKind(code)
-    if (kind === 'code') return false
-    // A phone is a billed resource bound to one account: never a post, never a listing.
-    if (kind === 'phone') {
-      notify({ level: 'warn', title: t('phones.share.refused'), force: true })
+    // An uploaded file posts like a program does — as a widget post with its picture (the
+    // file's own thumbnail) — it just can't be SOLD (refuseSale).
+    if (kind === 'code' || kind === 'file') return false
+    // A phone or a PC is a billed resource bound to one account: never a post, never a
+    // listing.
+    if (kind === 'phone' || kind === 'pc') {
+      notify({ level: 'warn', title: boundRefusal(kind), force: true })
       return true
     }
     const embed = readEmbedWidget(code)
@@ -258,10 +273,15 @@ export function useShareHost() {
     if (kind === 'code') return false
     notify({
       level: 'warn',
-      title: kind === 'phone' ? t('phones.share.refused') : t('widget.sell.starterRefused'),
+      title: kind === 'phone' || kind === 'pc' ? boundRefusal(kind) : t('widget.sell.starterRefused'),
       force: true
     })
     return true
+  }
+
+  /** Why a phone or a PC can't go anywhere: it is the author's billed machine. */
+  function boundRefusal(kind: 'phone' | 'pc'): string {
+    return kind === 'phone' ? t('phones.share.refused') : t('widget.pc.shareRefused')
   }
 
   /** Library row, marketplace icon: true when the entry may go on to the Sell dialog. */
@@ -332,7 +352,8 @@ export function useShareHost() {
     const picture = versionPictureFor(rec, {
       stored: await storedThumbnail(widget.id),
       capture: () => captureThumbnailFor(widget.id),
-      autoCapture: 'always'
+      autoCapture: 'always',
+      widgetId: widget.id
     })
     // What this widget actually reads. Hydrated first so a widget that hasn't
     // re-run since the last reload still offers its recorded calls: the author
@@ -444,6 +465,7 @@ export function useShareHost() {
       title: dashboard.name,
       widgetCount: entry.screen.widgets.length,
       origin: entry.origin ?? null,
+      picture: screensPicture([entry.screen]),
       build: () => ({
         payload: { kind: 'screen', ...entry.screen, title: dashboard.name } as AssetPayload,
         connectors: detectPayloadConnectors([entry.screen])
@@ -474,6 +496,7 @@ export function useShareHost() {
       widgetCount: countWidgets(entry.screens),
       screenCount: entry.screens.length,
       origin: entry.origin ?? null,
+      picture: screensPicture(entry.screens),
       build: () => ({
         payload: {
           kind: 'workspace',
@@ -523,7 +546,8 @@ export function useShareHost() {
       picture: versionPictureFor(rec, {
         stored: await storedThumbnail(widget.id),
         capture: () => captureThumbnailFor(widget.id),
-        autoCapture: 'always'
+        autoCapture: 'always',
+        widgetId: widget.id
       })
     })
   }

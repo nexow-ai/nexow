@@ -1,0 +1,162 @@
+{
+  "collab": {
+    "name": "Live-Zusammenarbeit",
+    "action": "Live zusammenarbeiten…",
+    "manage": "Mitarbeitende…",
+    "manageCount": "Mitarbeitende ({count})",
+    "badgeAlone": "Live – noch niemand hier",
+    "tab": {
+      "hereCount": "{count} hier",
+      "peopleLabel": "{count} Mitarbeitende auf diesem Bildschirm",
+      "presence": {
+        "editing": "{name} – bearbeitet gerade",
+        "viewing": "{name} – schaut zu",
+        "idle": "{name} – inaktiv",
+        "away": "{name} – abwesend"
+      },
+      "roleSuffix": {
+        "owner": "Besitzer",
+        "editor": "Editor",
+        "viewer": "Betrachter"
+      }
+    },
+    "modal": {
+      "title": "An „{name}“ zusammenarbeiten",
+      "descriptionOff": "Lade deine Kontakte auf diesen Bildschirm ein. Ihr seht gegenseitig eure Cursor, und jede Bewegung, Größenänderung und jeder Prompt landet bei allen gleichzeitig. Nichts wird öffentlich – nur die Leute, die du auswählst, können ihn öffnen.",
+      "descriptionOn": "Dieser Bildschirm ist live. Alle, die du eingeladen hast, können ihn öffnen und mit dir daran arbeiten.",
+      "statusOff": "Nicht live",
+      "statusWaiting": "Live · wartet auf andere",
+      "statusHere": "Live · {count} hier",
+      "startCta": "Einladen und live gehen",
+      "startCtaEmpty": "Wähle jemanden zum Einladen",
+      "rosterTitle": "Wer eingeladen ist",
+      "youOwner": "Du · Besitzer",
+      "here": "Jetzt hier",
+      "notHereYet": "Noch nicht hier",
+      "addTitle": "Aus deinen Kontakten hinzufügen",
+      "addCta": "Personen hinzufügen",
+      "noFriends": "Noch keine gegenseitigen Kontakte. Leute, denen du und sie beide folgt, erscheinen hier.",
+      "searchPlaceholder": "Kontakte durchsuchen",
+      "roleEditor": "Editor",
+      "roleViewer": "Betrachter",
+      "roleEditorHint": "Widgets verschieben, skalieren, hinzufügen und prompten.",
+      "roleViewerHint": "Zuschauen und zeigen – nichts ändern.",
+      "remove": "Von diesem Bildschirm entfernen",
+      "removeConfirmTitle": "{name} entfernen?",
+      "removeConfirmDesc": "Die Verbindung wird sofort getrennt, und der Bildschirm verschwindet aus ihrem geteilten Arbeitsbereich.",
+      "copyLink": "Einladungslink kopieren",
+      "copyLinkHint": "Der Link lässt sich nur für Leute öffnen, die du eingeladen hast.",
+      "seats": "{used} von {total} Plätzen belegt",
+      "seatsFull": "Jeder Platz deines Tarifs ist belegt.",
+      "endAction": "Live-Sitzung beenden",
+      "endTitle": "Diese Live-Sitzung beenden?",
+      "endDescription": "Die Verbindung zu allen wird sofort getrennt. Der Bildschirm und alles darauf bleibt deins – du kannst jederzeit eine neue Sitzung starten.",
+      "endConfirm": "Sitzung beenden",
+      "ok": "OK"
+    },
+    "budget": {
+      "title": "KI-Credits",
+      "toggle": "Mitarbeitende dürfen meine Credits nutzen",
+      "toggleHint": "Deine Gäste brauchen weder einen Tarif noch eigene Credits. Prompts, die sie auf diesem Bildschirm senden, werden deinem Guthaben belastet, bis zum unten festgelegten Limit.",
+      "off": "Mitarbeitende können verschieben und skalieren, aber keine Prompts senden.",
+      "capLabel": "Limit für diese Sitzung",
+      "used": "{used} von {total} Credits verbraucht",
+      "spent": "Sitzungsbudget aufgebraucht",
+      "guestRemaining": "{remaining} geteilte Credits übrig",
+      "guestSpent": "Das Sitzungsbudget des Hosts ist aufgebraucht – Prompts sind pausiert."
+    },
+    "toast": {
+      "started": "„{screen}“ ist live.",
+      "joined": "{name} ist „{screen}“ beigetreten",
+      "invited": "{name} kann jetzt „{screen}“ beitreten",
+      "removed": "{name} kann nicht mehr beitreten",
+      "roleChanged": "{name} ist jetzt {role}",
+      "endedOwn": "Live-Sitzung beendet.",
+      "ended": "{name} hat die Live-Sitzung auf „{screen}“ beendet",
+      "startFailed": "Die Live-Sitzung konnte nicht gestartet werden.",
+      "inviteFailed": "Diese Einladung konnte nicht gesendet werden.",
+      "connectionLost": "Live-Verbindung verloren – verbinde neu…",
+      "reconnected": "Wieder in der Live-Sitzung."
+    },
+    "invite": {
+      "title": "{name} hat dich zu einem Live-Bildschirm eingeladen",
+      "body": "Öffne „{screen}“ mit ihnen und arbeitet gemeinsam daran.",
+      "join": "Beitreten",
+      "later": "Jetzt nicht",
+      "expired": "Diese Live-Sitzung wurde beendet.",
+      "noAccess": "Du bist nicht zu diesem Bildschirm eingeladen, oder die Einladung wurde zurückgezogen.",
+      "back": "Zurück zu meinem Arbeitsbereich"
+    },
+    "guest": {
+      "workspaceName": "Geteilt",
+      "workspaceTitle": "Mit mir geteilt",
+      "empty": "Bildschirme, zu denen dich Leute einladen, erscheinen hier, live.",
+      "emptyHint": "Du erhältst eine Benachrichtigung, wenn dich jemand einlädt.",
+      "ownerLabel": "Bildschirm von {name}",
+      "connecting": "Bildschirm von {name} wird betreten…",
+      "leave": "Diesen Bildschirm verlassen",
+      "leaveTitle": "„{name}“ verlassen?",
+      "leaveDescription": "Er verschwindet aus Geteilt. {owner} kann dich jederzeit erneut einladen.",
+      "keepCopy": "Eine Kopie in meinem Arbeitsbereich speichern",
+      "copySaved": "„{name}“ in {workspace} kopiert.",
+      "poweredBy": "Live auf Nexow",
+      "poweredByCta": "Teile einen eigenen Bildschirm"
+    },
+    "role": {
+      "viewerChip": "Ansicht",
+      "viewerHint": "Du kannst zuschauen und zeigen. Bitte {name} um Bearbeitungszugriff, um etwas zu ändern.",
+      "requestEdit": "Bearbeitung anfragen",
+      "requestSent": "Bearbeitungszugriff bei {name} angefragt.",
+      "requestReceived": "{name} möchte „{screen}“ bearbeiten",
+      "grant": "Bearbeiten erlauben",
+      "deny": "Jetzt nicht",
+      "granted": "Du kannst diesen Bildschirm jetzt bearbeiten.",
+      "revoked": "{name} hat dich wieder auf Ansicht gesetzt."
+    },
+    "canvas": {
+      "movingBy": "{name} verschiebt dies",
+      "resizingBy": "{name} skaliert dies",
+      "promptingBy": "{name} baut dieses Widget",
+      "typing": "{name} tippt…",
+      "turnBusy": "{name} baut dieses Widget – steig ein, wenn sie fertig sind.",
+      "cursorsOffSmall": "Live-Cursor sind auf kleinen Bildschirmen aus.",
+      "undoOff": "Rückgängig ist aus, solange ein Bildschirm live ist."
+    },
+    "gate": {
+      "title": "Baut gemeinsam einen Bildschirm",
+      "body": "Lade deine Kontakte auf einen Bildschirm ein und arbeitet Seite an Seite daran – Live-Cursor, Live-Änderungen, ein Canvas.",
+      "seatsSupporter": "Bis zu {count} Personen gleichzeitig",
+      "seatsSponsor": "Bis zu {count} Personen, mehrere Live-Bildschirme gleichzeitig und Präsentationsmodus",
+      "cta": "Tarife ansehen",
+      "guestFree": "Zum Beitreten brauchst du nie einen Tarif – nur zum Hosten.",
+      "bulletCursors": "Sieh den Cursor aller, während sie sich bewegen",
+      "bulletRoles": "Gib jeder Person Bearbeitungs- oder Leserechte",
+      "bulletPrompt": "Prompte dasselbe Widget, Zug um Zug"
+    },
+    "lapsed": {
+      "title": "Deine Live-Sitzung ist pausiert",
+      "body": "Live-Zusammenarbeit ist Teil von {tier}. Dein Bildschirm und alles darauf bleibt unberührt – mach jederzeit weiter.",
+      "resume": "Tarife ansehen",
+      "guestTitle": "Pausiert",
+      "guestBody": "Die Live-Sitzung von {name} ist vorerst pausiert."
+    },
+    "errors": {
+      "notSignedIn": "Melde dich an, um zusammenzuarbeiten.",
+      "notAFriend": "Du kannst nur Leute einladen, denen du und sie beide folgt.",
+      "tooManyMembers": "Dafür braucht es einen Platz mehr, als dein Tarif hat.",
+      "tooManySessions": "Du hast bereits so viele Live-Bildschirme, wie dein Tarif erlaubt.",
+      "notOwner": "Nur der Besitzer des Bildschirms kann das ändern.",
+      "notAMember": "Du bist nicht auf diesem Bildschirm.",
+      "sessionEnded": "Diese Live-Sitzung wurde beendet.",
+      "sessionPaused": "Diese Live-Sitzung ist pausiert.",
+      "readOnlyShare": "Du hast nur Leserechte für diesen Bildschirm.",
+      "screenLocked": "Entsperre den Bildschirm, bevor du live gehst.",
+      "alreadyLive": "Dieser Bildschirm ist bereits live.",
+      "ownerCannotLeave": "Der Besitzer beendet die Sitzung, statt sie zu verlassen.",
+      "budgetSpent": "Das Sitzungsbudget des Hosts ist aufgebraucht – Prompts sind pausiert.",
+      "privacyMode": "Live-Zusammenarbeit ist aus, solange der private Modus an ist.",
+      "tierRequired": "Live-Zusammenarbeit ist Teil von {tier}.",
+      "generic": "Bei der Live-Sitzung ist etwas schiefgelaufen."
+    }
+  }
+}

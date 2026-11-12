@@ -1,0 +1,323 @@
+{
+  "header": {
+    "addWidget": "Ajouter un widget",
+    "toggleColorMode": "Changer de mode de couleur",
+    "autohideHeader": "Masquer automatiquement l'en-tête",
+    "autohideWorkspace": "Masquer automatiquement la barre latérale des espaces de travail",
+    "showToolbar": "Afficher la barre d'outils",
+    "showDock": "Afficher le dock",
+    "fullscreen": "Plein écran",
+    "connectors": "Connecteurs",
+    "library": "Widgets",
+    "copilot": "Copilot",
+    "account": "Compte",
+    "community": "Communauté",
+    "marketplace": "Marketplace",
+    "settings": "Paramètres",
+    "customPanel": "Panneau personnalisé",
+    "moreActions": "Plus d'actions",
+    "panels": "Panneaux",
+    "panelButtons": {
+      "empty": "Panneaux — clic droit pour afficher les boutons",
+      "showLabels": "Afficher les libellés des boutons",
+      "resetOrder": "Réinitialiser l'ordre des boutons"
+    },
+    "descriptions": {
+      "connectors": "Connectez des bourses, des courtiers et des fournisseurs de données, puis gérez vos comptes et clés API.",
+      "library": "Parcourez les widgets, groupes et Wires à ajouter à votre tableau de bord.",
+      "copilot": "Assistant IA qui cherche sur le web, lit vos connexions et vos widgets, et en crée de nouveaux — en privé dans votre navigateur.",
+      "account": "Votre profil, votre forfait, votre consommation de tokens et la synchronisation cloud.",
+      "community": "Explorez et partagez des tableaux de bord et des widgets de la communauté.",
+      "marketplace": "Parcourez les widgets partagés par la communauté — cherchez par catégorie ou connecteur, prévisualisez-les en direct et ajoutez-les à votre canevas.",
+      "settings": "Apparence, langue, raccourcis clavier, confidentialité et performances.",
+      "customPanel": "Un widget que vous avez promu en panneau à part entière — un fork avec tout son historique, dans la barre des panneaux."
+    },
+    "info": {
+      "close": "Fermer le panneau",
+      "hide": "Masquer de la barre des panneaux",
+      "settings": "Paramètres du panneau…"
+    },
+    "toolbar": {
+      "addWidget": "Ajouter un widget",
+      "quickInsert": "Insertion rapide",
+      "autoLayout": "Organiser la disposition",
+      "refreshAll": "Tout actualiser",
+      "screenshot": "Capturer le tableau de bord",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "lock": "Verrouiller le tableau de bord",
+      "clean": "Nettoyer le tableau de bord",
+      "colorMode": "Mode de couleur",
+      "credits": "Crédits",
+      "cloudSync": "Synchronisation cloud",
+      "workspaceSidebar": "Barre latérale des espaces de travail",
+      "empty": "Barre d'outils — clic droit pour afficher les actions",
+      "layouts": {
+        "hint": "Réordonne et redimensionne chaque élément du canevas — widgets, images, vidéos et plus — pour remplir l'écran.",
+        "auto": "Auto",
+        "autoHint": "Des lignes équilibrées qui gardent vos tailles",
+        "grid": "Grille",
+        "gridHint": "Tuiles égales",
+        "focus": "Focus",
+        "focusHint": "Un élément vedette, les autres à côté",
+        "columns": "Colonnes",
+        "columnsHint": "Côte à côte, pleine hauteur",
+        "rows": "Lignes",
+        "rowsHint": "Empilés, pleine largeur"
+      },
+      "dockTop": "Dock en haut",
+      "dockRight": "Dock à droite",
+      "dockBottom": "Dock en bas",
+      "dockLeft": "Dock à gauche"
+    },
+    "credits": {
+      "title": "Crédits",
+      "topUp": "Ajouter des crédits",
+      "lowBalance": "Solde bas — rechargez pour continuer à générer.",
+      "tip": "{n} crédits disponibles",
+      "planTip": "Comparer les forfaits et passer à un forfait supérieur",
+      "upgrade": {
+        "title": "Choisissez votre forfait",
+        "subtitle": "Gratuit pour commencer, Lite pour avoir de la marge, Elite pour tout avoir.",
+        "billing": {
+          "monthly": "Mensuel",
+          "yearly": "Annuel"
+        },
+        "yearlySave": "2 mois offerts",
+        "save": "Économisez {amount}",
+        "perMonth": "/mois",
+        "billedYearly": "{total} facturés annuellement",
+        "billedMonthly": "facturé mensuellement",
+        "freePrice": "Gratuit",
+        "freeForever": "pour toujours",
+        "current": "Actuel",
+        "mostPopular": "Meilleur rapport",
+        "ctaCurrent": "Votre forfait",
+        "ctaBuy": "Choisir {plan}",
+        "ctaBusy": "Ouverture du paiement…",
+        "compareTitle": "Côte à côte",
+        "trustStripe": "Paiement Stripe sécurisé",
+        "trustCancel": "Annulation à tout moment",
+        "trustInstant": "Crédits ajoutés instantanément",
+        "hooks": {
+          "free": "{n} crédits une fois",
+          "supporter": "{n} crédits chaque mois",
+          "sponsor": "{n} crédits chaque mois"
+        },
+        "hookSubs": {
+          "free": "Assez pour explorer — ensuite, vous achetez des recharges.",
+          "supporter": "Rechargés chaque mois, avec 30 backends et 10 backends IA.",
+          "sponsor": "Tout : 300 backends, 100 backends IA, Copilot sur chaque écran."
+        },
+        "rows": {
+          "credits": "Crédits",
+          "backends": "Backends",
+          "aiBackends": "Backends IA",
+          "copilot": "Copilot",
+          "connections": "Connexions",
+          "ui": "Apparence"
+        },
+        "cells": {
+          "free": {
+            "credits": "{n} à l'inscription",
+            "backends": "10",
+            "aiBackends": "3",
+            "copilot": "Global uniquement",
+            "connections": "Navigateur illimité",
+            "ui": "Standard"
+          },
+          "supporter": {
+            "credits": "{n} chaque mois",
+            "backends": "30",
+            "aiBackends": "10",
+            "copilot": "Par espace de travail",
+            "connections": "Navigateur illimité",
+            "ui": "Accent en dégradé + interface exclusive"
+          },
+          "sponsor": {
+            "credits": "{n} chaque mois",
+            "backends": "300",
+            "aiBackends": "100",
+            "copilot": "Chaque écran",
+            "connections": "+ créateur personnalisé",
+            "ui": "Premium + votre logo"
+          }
+        }
+      }
+    },
+    "sync": {
+      "title": "Synchronisation cloud",
+      "state": {
+        "live": "En direct",
+        "liveTip": "Synchronisation cloud : en direct",
+        "liveBody": "Les modifications faites sur cet appareil se synchronisent avec votre compte en temps réel.",
+        "syncing": "Synchronisation…",
+        "syncingBody": "Envoi de vos dernières modifications…",
+        "offline": "Hors ligne",
+        "offlineTip": "Synchronisation cloud : hors ligne — cliquez pour les détails",
+        "offlineBody": "Les modifications sont conservées sur cet appareil et se synchroniseront au retour de la connexion.",
+        "off": "Non connecté",
+        "offTip": "Synchronisation cloud : non connecté",
+        "offBody": "La synchronisation cloud n'a pas encore démarré."
+      },
+      "retry": "Réessayer maintenant",
+      "local": {
+        "title": "Local uniquement",
+        "badge": "Local uniquement",
+        "tip": "Mode privé : vos données restent sur cet appareil",
+        "body": "Le mode privé est activé — vos données ne vivent que sur cet appareil et ne se synchronisent jamais avec le cloud."
+      },
+      "save": "Enregistrer dans le cloud",
+      "pull": "Récupérer les mises à jour",
+      "review": "Examiner les modifications",
+      "allSaved": "Tout est enregistré.",
+      "updatesBody": "Un autre appareil a enregistré des modifications plus récentes.",
+      "divergedBody": "Cet appareil et le cloud ont tous deux changé — examinez avant d'enregistrer.",
+      "never": "Jamais enregistré",
+      "savedAt": "Enregistré {time}",
+      "saving": "Enregistrement…",
+      "unsavedChanges": "Modifications non enregistrées",
+      "realtimePending": "Synchronisation automatique…",
+      "chip": {
+        "live": "EN DIRECT"
+      },
+      "updatesAvailable": "Mises à jour disponibles",
+      "revert": "Annuler les modifications",
+      "revertConfirm": {
+        "title": "Annuler les modifications locales ?",
+        "description": "Cela abandonne les modifications non enregistrées sur cet appareil et restaure le dernier instantané cloud. Vous pouvez l'annuler depuis Compte → Sécurité.",
+        "confirm": "Annuler les modifications",
+        "cancel": "Continuer à modifier"
+      },
+      "mode": {
+        "realtime": "Synchronisation en temps réel",
+        "realtimeHint": "Les modifications s'enregistrent automatiquement sur tous les appareils.",
+        "manual": "Examiner et confirmer",
+        "manualHint": "Vous choisissez quand enregistrer dans le cloud."
+      },
+      "tip": {
+        "clean": "Toutes les modifications sont enregistrées",
+        "realtimePending": "Synchronisation automatique",
+        "unsaved": "{n} modification non enregistrée | {n} modifications non enregistrées",
+        "updates": "Mises à jour disponibles depuis un autre appareil",
+        "diverged": "Modifications des deux côtés — examinez",
+        "syncing": "Synchronisation…",
+        "error": "Échec de la synchronisation — cliquez pour les détails"
+      },
+      "domains": {
+        "widgets": "Widgets",
+        "layout": "Disposition",
+        "settings": "Paramètres",
+        "connections": "Connexions"
+      },
+      "count": {
+        "added": "{n} ajouté(s)",
+        "modified": "{n} modifié(s)",
+        "removed": "{n} supprimé(s)",
+        "updated": "mis à jour"
+      },
+      "rel": {
+        "now": "à l'instant",
+        "min": "il y a {n} min",
+        "hour": "il y a {n} h",
+        "day": "il y a {n} j"
+      },
+      "toast": {
+        "savedTitle": "Enregistré dans le cloud",
+        "savedBody": "Vos modifications sont synchronisées."
+      }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "Capture d'écran réalisée",
+      "description": "{name} est prêt.",
+      "save": "Enregistrer",
+      "publish": "Publier",
+      "cancel": "Annuler"
+    },
+    "crop": {
+      "title": "Rogner la capture d'écran",
+      "hint": "Faites glisser pour sélectionner une zone du tableau de bord, ou utilisez la capture complète.",
+      "full": "Utiliser la capture complète",
+      "useSelection": "Utiliser la sélection",
+      "cancel": "Annuler"
+    },
+    "errors": {
+      "unsupported": "La capture d'écran n'est pas prise en charge sur cet appareil ou ce navigateur.",
+      "failed": "Impossible de capturer l'écran."
+    }
+  },
+  "capture": {
+    "toolbar": {
+      "tooltip": "Capturer le tableau de bord",
+      "stop": "Arrêter l'enregistrement — {time}"
+    },
+    "options": {
+      "screenshot": "Capture d'écran",
+      "screenshotHint": "Une image fixe du tableau de bord, rognable avant d'enregistrer.",
+      "record": "Enregistrer une vidéo",
+      "recordHint": "Enregistre le tableau de bord jusqu'à ce que vous arrêtiez, pendant 10 minutes maximum.",
+      "recordUnsupported": "L'enregistrement d'écran nécessite un navigateur de bureau.",
+      "includeLabel": "Inclure dans l'enregistrement",
+      "camera": "Bulle caméra",
+      "noCamera": "Aucune caméra sur cet appareil",
+      "mic": "Microphone",
+      "noMic": "Aucun microphone sur cet appareil",
+      "tabAudio": "Audio de l'onglet",
+      "scopeLabel": "Que enregistrer",
+      "scope": {
+        "canvas": "Cet écran",
+        "canvasHint": "Uniquement le tableau de bord — sans en-tête, panneaux ni barre d'outils.",
+        "tab": "Toute l'app",
+        "tabHint": "Tout ce qui est dans l'onglet, panneaux et menus compris.",
+        "screen": "Tout l'écran",
+        "screenHint": "Au-delà du navigateur — autres apps et votre bureau. Enregistre en 720p."
+      }
+    },
+    "hud": {
+      "label": "Commandes d'enregistrement",
+      "pause": "Pause",
+      "resume": "Reprendre",
+      "stop": "Arrêter l'enregistrement",
+      "muteMic": "Couper le microphone",
+      "unmuteMic": "Réactiver le microphone",
+      "muteTab": "Couper l'audio de l'onglet",
+      "unmuteTab": "Réactiver l'audio de l'onglet",
+      "showCamera": "Afficher la bulle caméra",
+      "hideCamera": "Masquer la bulle caméra",
+      "turnOnCamera": "Activer la caméra",
+      "cameraBubble": "Bulle caméra — faites-la glisser pour la déplacer",
+      "cameraBlocked": "Caméra bloquée pour ce site — autorisez-la dans votre navigateur, puis cliquez à nouveau"
+    },
+    "review": {
+      "title": "Enregistrement prêt",
+      "save": "Enregistrer",
+      "publish": "Publier",
+      "share": "Partager",
+      "shareTitle": "Enregistrement Nexow",
+      "discard": "Abandonner",
+      "saved": "Enregistrement sauvegardé.",
+      "downloaded": "Enregistrement téléchargé.",
+      "tooLargeToPublish": "Trop volumineux pour être publié — {max} maximum. Vous pouvez toujours l'enregistrer ou le partager.",
+      "wasHidden": "Cet onglet était en arrière-plan pendant l'enregistrement, une partie de la vidéo peut donc être figée."
+    },
+    "errors": {
+      "unsupported": "L'enregistrement d'écran n'est pas pris en charge sur cet appareil ou ce navigateur.",
+      "noCodec": "Ce navigateur ne peut pas enregistrer de vidéo.",
+      "failed": "Impossible de démarrer l'enregistrement.",
+      "empty": "L'enregistrement est vide.",
+      "blankSource": "La source partagée n'envoie aucune image — l'enregistrement risque d'être vide.",
+      "saveFailed": "Impossible de sauvegarder l'enregistrement.",
+      "cameraDenied": "Caméra bloquée pour ce site. Autorisez-la depuis l'icône de la barre d'adresse de votre navigateur, puis activez la caméra depuis les commandes d'enregistrement.",
+      "cameraUnavailable": "La caméra est indisponible — enregistrement de l'écran uniquement.",
+      "micUnavailable": "Le microphone est indisponible — enregistrement sans lui.",
+      "limitReached": "Limite d'enregistrement atteinte — arrêt et conservation de ce qui a été capturé.",
+      "limitNearDuration": "Approche de la limite de 10 minutes.",
+      "limitNearSize": "Approche de la taille maximale d'enregistrement.",
+      "widgetNeedsThisTab": "Choisissez cet onglet dans le sélecteur de partage pour enregistrer un widget.",
+      "widgetGone": "Le widget a quitté l'écran, l'enregistrement s'est donc arrêté.",
+      "widgetUnsupported": "Enregistrer un seul widget nécessite un navigateur Chromium sur ordinateur."
+    }
+  }
+}

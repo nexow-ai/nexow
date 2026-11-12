@@ -93,6 +93,26 @@ jobs:
           fi
           cat /tmp/cf-whoami.txt
 
+      # Deploys ship before migrations: a merge is a live deploy, and migrations are
+      # applied to the shared database by hand. Say so loudly when this commit's
+      # migrations aren't recorded there yet — but NEVER block: whoever merged may be
+      # about to apply them, and a red Deploy would wedge every later deploy (fixes
+      # included) until they did. Skipped with a notice when the secrets are absent.
+      - name: Warn on unapplied migrations
+        continue-on-error: true
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -uo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}" ]; then
+            echo "::notice::No SUPABASE_DB_URL / DATABASE_URL secret — skipping the migration drift check."
+            exit 0
+          fi
+          if ! bun run scripts/check-migration-drift.ts; then
+            echo "::warning::Migration drift check failed — the database is behind this commit's supabase/migrations (list above) or unreachable. Apply with 'bun run db:push'. The deploy continues."
+          fi
+
       # The widget-apps outbound Worker (workers/widget-apps-outbound) is the egress
       # filter the dispatch namespace binds to; the main Worker's deploy references it
       # by name, so it must exist FIRST. The dispatch namespaces themselves are created

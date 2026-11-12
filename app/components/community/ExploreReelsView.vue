@@ -341,8 +341,9 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
           </div>
         </div>
 
-        <!-- Author + caption -->
-        <div class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 pb-6 pr-20">
+        <!-- Author + caption. The scrim starts well above the text: a widget's live
+             preview is often white, and a short gradient left the name on bare UI. -->
+        <div class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-4 pb-6 pr-20 pt-16">
           <div class="flex items-center gap-2">
             <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName(item)" size="sm" />
             <p class="min-w-0 flex-1 truncate text-sm font-semibold text-white">{{ authorName(item) }}</p>
@@ -363,8 +364,9 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
         <!-- Everyone's reactions stream up the right side, live-broadcast style. -->
         <CommunityReactionBurst :post-id="item.id" origin="rail" scale="lg" />
 
-        <!-- Action rail -->
-        <div class="absolute bottom-24 right-2 z-10 flex flex-col items-center gap-4">
+        <!-- Action rail, on its own frosted pill so it reads over light widgets too
+             (white icons with only a drop shadow vanished on a white preview). -->
+        <div class="absolute bottom-24 right-2 z-10 flex flex-col items-center gap-3.5 rounded-full bg-black/40 px-1.5 py-3 ring-1 ring-white/10 backdrop-blur-md">
           <CommunityQuickReactTray
             v-if="interactions"
             :post-id="item.id"

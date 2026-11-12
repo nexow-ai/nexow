@@ -122,26 +122,34 @@ async function importFile(e: Event) {
   editingThemeId.value = null
 }
 
-function isValidAccent(a: any): boolean {
-  return !!a && typeof a === 'object'
-    && ((a.type === 'palette' && (PALETTES as readonly string[]).includes(a.name))
+type Loose = Record<string, unknown>
+const asObj = (v: unknown): Loose | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Loose) : null)
+const oneOf = (v: unknown, list: readonly string[]) => typeof v === 'string' && list.includes(v)
+
+function isValidAccent(raw: unknown): boolean {
+  const a = asObj(raw)
+  return !!a
+    && ((a.type === 'palette' && oneOf(a.name, PALETTES))
       || (a.type === 'custom' && isHex(a.hex))
-      || (a.type === 'gradient' && (GRADIENT_ACCENTS as readonly string[]).includes(a.name))
+      || (a.type === 'gradient' && oneOf(a.name, GRADIENT_ACCENTS))
       || (a.type === 'customGradient' && isHex(a.from) && isHex(a.to)))
 }
 // Count fields present in the file but not a legal value (what the importer had
 // to drop), so the note above is honest about what changed.
-function countInvalid(parsed: any): number {
-  if (!parsed || typeof parsed !== 'object') return 0
+function countInvalid(raw: unknown): number {
+  const parsed = asObj(raw)
+  if (!parsed) return 0
   let n = 0
-  const bad = (v: any, members: object) => v !== undefined && !(typeof v === 'string' && v in members)
-  if (parsed.mode !== undefined && !['light', 'dark', 'system'].includes(parsed.mode)) n++
+  const bad = (v: unknown, members: object) => v !== undefined && !(typeof v === 'string' && v in members)
+  const fonts = asObj(parsed.fonts)
+  const themes = asObj(parsed.themes)
+  if (parsed.mode !== undefined && !oneOf(parsed.mode, ['light', 'dark', 'system'])) n++
   if (bad(parsed.radius, RADII)) n++
   if (bad(parsed.widgetRadius, WIDGET_RADII)) n++
   if (bad(parsed.density, DENSITIES)) n++
   if (bad(parsed.logo, LOGOS)) n++
-  if (bad(parsed.fonts?.sans, SANS_FONTS)) n++
-  if (bad(parsed.fonts?.mono, MONO_FONTS)) n++
+  if (bad(fonts?.sans, SANS_FONTS)) n++
+  if (bad(fonts?.mono, MONO_FONTS)) n++
   if (bad(parsed.letterSpacing, LETTER_SPACINGS)) n++
   if (bad(parsed.elevation, ELEVATIONS)) n++
   if (bad(parsed.glass, GLASS_LEVELS)) n++
@@ -154,10 +162,10 @@ function countInvalid(parsed: any): number {
   if (bad(parsed.panelGlass, PANEL_GLASS)) n++
   if (bad(parsed.splashLoader, SPLASH_LOADERS)) n++
   for (const k of ['light', 'dark'] as const) {
-    const t = parsed.themes?.[k]
-    if (!t || typeof t !== 'object') continue
+    const t = asObj(themes?.[k])
+    if (!t) continue
     if (t.accent !== undefined && !isValidAccent(t.accent)) n++
-    if (t.neutral !== undefined && !(NEUTRALS as readonly string[]).includes(t.neutral)) n++
+    if (t.neutral !== undefined && !oneOf(t.neutral, NEUTRALS)) n++
     if (t.neutralCustom != null && !isHex(t.neutralCustom)) n++
   }
   return n

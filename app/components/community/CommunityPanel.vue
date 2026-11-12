@@ -585,8 +585,10 @@ watch(
         <div :key="tab" class="h-full overflow-hidden">
         <div
           v-if="tab === 'discover'"
-          class="flex h-full flex-col"
+          class="relative isolate flex h-full flex-col"
         >
+          <!-- A soft glow of the theme colour behind the toolbar: depth, not motion. -->
+          <span class="community-aurora" aria-hidden="true" />
           <!-- One row: view · scope · filters. -->
           <CommunityDiscoverToolbar
             :view="view"
@@ -609,79 +611,82 @@ watch(
               @reveal="revealPending"
             />
 
-            <CommunityFeed
-              v-if="feedActive"
-              ref="feedList"
-              :items="filteredItems"
-              :loading="feed.loading.value"
-              :loading-more="feed.loadingMore.value"
-              :done="feed.done.value"
-              :error="feed.error.value"
-              :empty-text="emptyText"
-              :empty-action-label="emptyActionLabel"
-              :fresh-ids="feed.freshIds.value"
-              @load-more="feed.loadMore()"
-              @follow="onFollow"
-              @empty-action="onEmptyAction"
-              @at-top="(atTop: boolean) => { feedAtTop = atTop }"
-            >
-              <template #top>
-                <div class="flex flex-col gap-3 px-3 pb-3 pt-1">
-                  <CommunityComposer
-                    v-if="auth.isAuthenticated.value && scope === 'discover'"
-                    ref="composerRef"
-                    flush
-                    @posted="feed.refreshNewest()"
-                  />
+            <!-- Keyed by view so each switch plays the same short entrance. -->
+            <div :key="view" class="community-view h-full">
+              <CommunityFeed
+                v-if="feedActive"
+                ref="feedList"
+                :items="filteredItems"
+                :loading="feed.loading.value"
+                :loading-more="feed.loadingMore.value"
+                :done="feed.done.value"
+                :error="feed.error.value"
+                :empty-text="emptyText"
+                :empty-action-label="emptyActionLabel"
+                :fresh-ids="feed.freshIds.value"
+                @load-more="feed.loadMore()"
+                @follow="onFollow"
+                @empty-action="onEmptyAction"
+                @at-top="(atTop: boolean) => { feedAtTop = atTop }"
+              >
+                <template #top>
+                  <div class="flex flex-col gap-3 px-3 pb-3 pt-1">
+                    <CommunityComposer
+                      v-if="auth.isAuthenticated.value && scope === 'discover'"
+                      ref="composerRef"
+                      flush
+                      @posted="feed.refreshNewest()"
+                    />
+                    <div v-if="showDiscovery" class="-mx-3">
+                      <CommunityTrendingRail @open="openTrendingPost" />
+                    </div>
+                  </div>
+                </template>
+                <template #interstitial>
                   <div v-if="showDiscovery" class="-mx-3">
+                    <CommunityPeopleRail @open-profile="openPeopleProfile" />
+                  </div>
+                </template>
+              </CommunityFeed>
+              <CommunityExploreGrid
+                v-else-if="exploreActive"
+                v-model:focused="exploreFocus"
+                :items="filteredItems"
+                :loading="feed.loading.value"
+                :loading-more="feed.loadingMore.value"
+                :done="feed.done.value"
+                :empty-text="emptyText"
+                :empty-action-label="emptyActionLabel"
+                :fresh-ids="feed.freshIds.value"
+                @load-more="feed.loadMore()"
+                @follow="onFollow"
+                @empty-action="onEmptyAction"
+              >
+                <template v-if="showDiscovery" #top>
+                  <div class="pb-1 pt-1">
                     <CommunityTrendingRail @open="openTrendingPost" />
                   </div>
-                </div>
-              </template>
-              <template #interstitial>
-                <div v-if="showDiscovery" class="-mx-3">
+                </template>
+                <template v-if="showDiscovery && auth.isAuthenticated.value" #band>
                   <CommunityPeopleRail @open-profile="openPeopleProfile" />
-                </div>
-              </template>
-            </CommunityFeed>
-            <CommunityExploreGrid
-              v-else-if="exploreActive"
-              v-model:focused="exploreFocus"
-              :items="filteredItems"
-              :loading="feed.loading.value"
-              :loading-more="feed.loadingMore.value"
-              :done="feed.done.value"
-              :empty-text="emptyText"
-              :empty-action-label="emptyActionLabel"
-              :fresh-ids="feed.freshIds.value"
-              @load-more="feed.loadMore()"
-              @follow="onFollow"
-              @empty-action="onEmptyAction"
-            >
-              <template v-if="showDiscovery" #top>
-                <div class="pb-1 pt-1">
-                  <CommunityTrendingRail @open="openTrendingPost" />
-                </div>
-              </template>
-              <template v-if="showDiscovery && auth.isAuthenticated.value" #band>
-                <CommunityPeopleRail @open-profile="openPeopleProfile" />
-              </template>
-            </CommunityExploreGrid>
-            <CommunityExploreReelsView
-              v-else-if="reelsActive"
-              class="mx-auto max-w-[28rem]"
-              :items="filteredItems"
-              :loading="feed.loading.value"
-              :loading-more="feed.loadingMore.value"
-              :done="feed.done.value"
-              :empty-text="emptyText"
-              :empty-action-label="emptyActionLabel"
-              @load-more="feed.loadMore()"
-              @follow="onFollow"
-              @open-post="onReelsOpenPost"
-              @close="onFilterChange('explore')"
-              @empty-action="onEmptyAction"
-            />
+                </template>
+              </CommunityExploreGrid>
+              <CommunityExploreReelsView
+                v-else-if="reelsActive"
+                class="mx-auto max-w-[28rem]"
+                :items="filteredItems"
+                :loading="feed.loading.value"
+                :loading-more="feed.loadingMore.value"
+                :done="feed.done.value"
+                :empty-text="emptyText"
+                :empty-action-label="emptyActionLabel"
+                @load-more="feed.loadMore()"
+                @follow="onFollow"
+                @open-post="onReelsOpenPost"
+                @close="onFilterChange('explore')"
+                @empty-action="onEmptyAction"
+              />
+            </div>
 
             <!-- Compose from the mosaic / reels: jump to the timeline's composer. -->
             <Transition name="community-fab">
@@ -744,6 +749,37 @@ watch(
   .community-tab-enter-from,
   .community-tab-leave-to {
     transform: none;
+  }
+}
+
+/* Two theme-tinted pools of light at the top of Discover — static, so a closed
+   panel costs nothing. */
+.community-aurora {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 11rem;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(55% 90% at 8% 0%, color-mix(in oklch, var(--ui-primary) 20%, transparent), transparent 72%),
+    radial-gradient(45% 80% at 92% 0%, color-mix(in oklch, oklch(0.66 0.2 330) 14%, transparent), transparent 72%);
+  mask-image: linear-gradient(to bottom, black 35%, transparent);
+}
+
+.community-view {
+  animation: community-view-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes community-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .community-view {
+    animation: none;
   }
 }
 

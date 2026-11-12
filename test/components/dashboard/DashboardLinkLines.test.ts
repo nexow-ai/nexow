@@ -155,6 +155,57 @@ describe('DashboardLinkLines', () => {
     })
   })
 
+  // Neighbours on a gapless screen: no line to draw, so a badge on their border.
+  describe('seams', () => {
+    const seam = (over: Partial<Line> = {}) => line({ seam: true, live: true, ab: true, x1: 94, y1: 50, x2: 106, y2: 50, ...over })
+
+    it('draws a seam as a badge above the tiled boxes, not as a line behind them', async () => {
+      const wrapper = await mount({ lines: [seam()] })
+      const layers = svgs(wrapper)
+
+      expect(layers).toHaveLength(1)
+      expect(layers[0]!.classes()).toContain('z-[31]')
+      expect(layers[0]!.classes()).toContain('pointer-events-none')
+      expect(wrapper.findAll('line')).toHaveLength(0)
+      const badge = wrapper.find('g[data-seam] circle')
+      expect(badge.attributes('cx')).toBe('100')
+      expect(badge.attributes('cy')).toBe('50')
+    })
+
+    it('keeps lines and seams on their own layers', async () => {
+      const wrapper = await mount({ lines: [line({ id: 'far' }), seam({ id: 'near' })] })
+      const [behind, above] = svgs(wrapper)
+
+      expect(behind!.classes()).toContain('z-0')
+      expect(behind!.find('g[data-wire="far"]').exists()).toBe(true)
+      expect(above!.find('g[data-wire="near"]').exists()).toBe(true)
+    })
+
+    it('shows one chevron for a one-way wire and two for both ways', async () => {
+      const one = await mount({ lines: [seam()] })
+      expect(one.findAll('g[data-seam] path').map((p) => p.attributes('data-head'))).toEqual(['b'])
+
+      const both = await mount({ lines: [seam({ ba: true })] })
+      expect(both.findAll('g[data-seam] path').map((p) => p.attributes('data-head'))).toEqual(['b', 'a'])
+    })
+
+    it('rings the badge on delivery', async () => {
+      __resetWidgetBus()
+      useLinks().links.value = [
+        { id: 'l1', sourceWidgetId: 'a', targetWidgetId: 'b', title: 't', enabled: true, bidirectional: false, versions: [], activeVersionId: null, createdAt: 0, updatedAt: 0 }
+      ]
+      const wrapper = await mount({ lines: [seam()] })
+      useWidgetBus().emitFromLink('l1', 'B', 'symbol', 'AAPL')
+      await nextTick()
+      const ring = wrapper.find('circle.wire-seam-ping')
+
+      expect(ring.exists()).toBe(true)
+      expect(ring.attributes('cx')).toBe('100')
+      expect(wrapper.find('circle.wire-pulse').exists()).toBe(false)
+      __resetWidgetBus()
+    })
+  })
+
   describe('activity', () => {
     beforeEach(() => {
       __resetWidgetBus()

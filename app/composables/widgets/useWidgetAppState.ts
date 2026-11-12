@@ -7,20 +7,29 @@
 
 export interface WidgetAppStateEntry {
   isApp: boolean
+  /** The widget's record carries a declarative API spec. Known only once the builder
+   *  has read the record (useWidgetVersions.refresh) — the boot path reads versions, not
+   *  records. An app widget's routes live in its manifest, so its API tab only exists
+   *  for one that still carries a spec. */
+  hasApi?: boolean
 }
 
 export function useWidgetAppState() {
   return useState<Record<string, WidgetAppStateEntry>>('nexow-widget-apps', () => ({}))
 }
 
-/** Record whether a widget's active tree is an app. No-op when unchanged, so the
- *  shared map does not churn every time a panel re-reads its record. */
+/** Record whether a widget's active tree is an app (and, from a reader that has the
+ *  record, whether it carries an API spec — omitted keeps what is known). No-op when
+ *  unchanged, so the shared map does not churn every time a panel re-reads its record. */
 export function markWidgetApp(
   state: { value: Record<string, WidgetAppStateEntry> },
   widgetId: string,
-  isApp: boolean
+  isApp: boolean,
+  hasApi?: boolean
 ): void {
   if (!widgetId) return
-  if (state.value[widgetId]?.isApp === isApp) return
-  state.value = { ...state.value, [widgetId]: { isApp } }
+  const prev = state.value[widgetId]
+  const api = hasApi ?? prev?.hasApi
+  if (prev?.isApp === isApp && prev?.hasApi === api) return
+  state.value = { ...state.value, [widgetId]: api === undefined ? { isApp } : { isApp, hasApi: api } }
 }

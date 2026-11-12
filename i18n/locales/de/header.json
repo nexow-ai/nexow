@@ -1,0 +1,323 @@
+{
+  "header": {
+    "addWidget": "Widget hinzufügen",
+    "toggleColorMode": "Farbmodus umschalten",
+    "autohideHeader": "Kopfleiste automatisch ausblenden",
+    "autohideWorkspace": "Arbeitsbereich-Seitenleiste automatisch ausblenden",
+    "showToolbar": "Symbolleiste anzeigen",
+    "showDock": "Dock anzeigen",
+    "fullscreen": "Vollbild",
+    "connectors": "Konnektoren",
+    "library": "Widgets",
+    "copilot": "Copilot",
+    "account": "Konto",
+    "community": "Community",
+    "marketplace": "Marktplatz",
+    "settings": "Einstellungen",
+    "customPanel": "Eigenes Panel",
+    "moreActions": "Weitere Aktionen",
+    "panels": "Panels",
+    "panelButtons": {
+      "empty": "Panels – Rechtsklick, um Schaltflächen anzuzeigen",
+      "showLabels": "Schaltflächenbeschriftungen anzeigen",
+      "resetOrder": "Reihenfolge der Schaltflächen zurücksetzen"
+    },
+    "descriptions": {
+      "connectors": "Verbinde Börsen, Broker und Datenanbieter und verwalte deine Konten und API-Schlüssel.",
+      "library": "Durchstöbere Widgets, Gruppen und Wires, die du deinem Dashboard hinzufügen kannst.",
+      "copilot": "KI-Assistent, der das Web durchsucht, deine Verbindungen und Widgets liest und neue baut – privat in deinem Browser.",
+      "account": "Dein Profil, Tarif, Token-Verbrauch und Cloud-Sync.",
+      "community": "Entdecke und teile Dashboards und Widgets aus der Community.",
+      "marketplace": "Durchstöbere von der Community geteilte Widgets – suche nach Kategorie oder Konnektor, sieh sie dir live an und füge sie deinem Canvas hinzu.",
+      "settings": "Darstellung, Sprache, Tastenkürzel, Datenschutz und Leistung.",
+      "customPanel": "Ein Widget, das du zu einem eigenen Panel befördert hast – ein Fork mit komplettem Verlauf, der in der Panel-Leiste lebt."
+    },
+    "info": {
+      "close": "Panel schließen",
+      "hide": "Aus Panel-Leiste ausblenden",
+      "settings": "Panel-Einstellungen…"
+    },
+    "toolbar": {
+      "addWidget": "Widget hinzufügen",
+      "quickInsert": "Schnell einfügen",
+      "autoLayout": "Layout anordnen",
+      "refreshAll": "Alle aktualisieren",
+      "screenshot": "Dashboard-Screenshot",
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "lock": "Dashboard sperren",
+      "clean": "Dashboard leeren",
+      "colorMode": "Farbmodus",
+      "credits": "Credits",
+      "cloudSync": "Cloud-Sync",
+      "workspaceSidebar": "Arbeitsbereich-Seitenleiste",
+      "empty": "Symbolleiste – Rechtsklick, um Aktionen anzuzeigen",
+      "layouts": {
+        "hint": "Ordnet jedes Canvas-Element – Widgets, Bilder, Videos und mehr – neu an und skaliert es, um den Bildschirm zu füllen.",
+        "auto": "Auto",
+        "autoHint": "Ausgewogene Zeilen, die deine Größen beibehalten",
+        "grid": "Raster",
+        "gridHint": "Gleich große Kacheln",
+        "focus": "Fokus",
+        "focusHint": "Ein Hauptelement, der Rest daneben",
+        "columns": "Spalten",
+        "columnsHint": "Nebeneinander, volle Höhe",
+        "rows": "Zeilen",
+        "rowsHint": "Gestapelt, volle Breite"
+      },
+      "dockTop": "Oben andocken",
+      "dockRight": "Rechts andocken",
+      "dockBottom": "Unten andocken",
+      "dockLeft": "Links andocken"
+    },
+    "credits": {
+      "title": "Credits",
+      "topUp": "Credits hinzufügen",
+      "lowBalance": "Wird knapp – lade auf, um weiter zu generieren.",
+      "tip": "{n} Credits verfügbar",
+      "planTip": "Tarife vergleichen und upgraden",
+      "upgrade": {
+        "title": "Wähle deinen Tarif",
+        "subtitle": "Free zum Start, Lite mit Luft nach oben, Elite für alles.",
+        "billing": {
+          "monthly": "Monatlich",
+          "yearly": "Jährlich"
+        },
+        "yearlySave": "2 Monate gratis",
+        "save": "{amount} sparen",
+        "perMonth": "/Monat",
+        "billedYearly": "{total} jährlich abgerechnet",
+        "billedMonthly": "monatlich abgerechnet",
+        "freePrice": "Kostenlos",
+        "freeForever": "für immer",
+        "current": "Aktuell",
+        "mostPopular": "Bestes Preis-Leistungs-Verhältnis",
+        "ctaCurrent": "Dein Tarif",
+        "ctaBuy": "{plan} holen",
+        "ctaBusy": "Checkout wird geöffnet…",
+        "compareTitle": "Im Vergleich",
+        "trustStripe": "Sicherer Stripe-Checkout",
+        "trustCancel": "Jederzeit kündbar",
+        "trustInstant": "Credits sofort gutgeschrieben",
+        "hooks": {
+          "free": "{n} Credits einmalig",
+          "supporter": "{n} Credits jeden Monat",
+          "sponsor": "{n} Credits jeden Monat"
+        },
+        "hookSubs": {
+          "free": "Genug zum Erkunden – danach kaufst du Aufladungen.",
+          "supporter": "Jeden Monat aufgefüllt, mit 30 Backends und 10 KI-Backends.",
+          "sponsor": "Alles: 300 Backends, 100 KI-Backends, Copilot auf jedem Bildschirm."
+        },
+        "rows": {
+          "credits": "Credits",
+          "backends": "Backends",
+          "aiBackends": "KI-Backends",
+          "copilot": "Copilot",
+          "connections": "Verbindungen",
+          "ui": "Darstellung"
+        },
+        "cells": {
+          "free": {
+            "credits": "{n} bei Anmeldung",
+            "backends": "10",
+            "aiBackends": "3",
+            "copilot": "Nur global",
+            "connections": "Unbegrenzt im Browser",
+            "ui": "Standard"
+          },
+          "supporter": {
+            "credits": "{n} jeden Monat",
+            "backends": "30",
+            "aiBackends": "10",
+            "copilot": "Pro Arbeitsbereich",
+            "connections": "Unbegrenzt im Browser",
+            "ui": "Verlaufs-Akzent + exklusive UI"
+          },
+          "sponsor": {
+            "credits": "{n} jeden Monat",
+            "backends": "300",
+            "aiBackends": "100",
+            "copilot": "Jeder Bildschirm",
+            "connections": "+ eigener Builder",
+            "ui": "Premium + dein Logo"
+          }
+        }
+      }
+    },
+    "sync": {
+      "title": "Cloud-Sync",
+      "state": {
+        "live": "Live",
+        "liveTip": "Cloud-Sync: live",
+        "liveBody": "Änderungen auf diesem Gerät werden in Echtzeit mit deinem Konto synchronisiert.",
+        "syncing": "Synchronisiere…",
+        "syncingBody": "Deine neuesten Änderungen werden übertragen…",
+        "offline": "Offline",
+        "offlineTip": "Cloud-Sync: offline – klicke für Details",
+        "offlineBody": "Änderungen bleiben auf diesem Gerät und werden synchronisiert, sobald die Verbindung zurück ist.",
+        "off": "Nicht verbunden",
+        "offTip": "Cloud-Sync: nicht verbunden",
+        "offBody": "Der Cloud-Sync wurde noch nicht gestartet."
+      },
+      "retry": "Jetzt erneut versuchen",
+      "local": {
+        "title": "Nur lokal",
+        "badge": "Nur lokal",
+        "tip": "Datenschutzmodus: Deine Daten bleiben auf diesem Gerät",
+        "body": "Der Datenschutzmodus ist an – deine Daten liegen nur auf diesem Gerät und werden nie mit der Cloud synchronisiert."
+      },
+      "save": "In der Cloud speichern",
+      "pull": "Updates holen",
+      "review": "Änderungen prüfen",
+      "allSaved": "Alles ist gespeichert.",
+      "updatesBody": "Ein anderes Gerät hat neuere Änderungen gespeichert.",
+      "divergedBody": "Dieses Gerät und die Cloud haben sich beide geändert – prüfe vor dem Speichern.",
+      "never": "Nie gespeichert",
+      "savedAt": "Gespeichert {time}",
+      "saving": "Speichere…",
+      "unsavedChanges": "Nicht gespeicherte Änderungen",
+      "realtimePending": "Synchronisiere automatisch…",
+      "chip": {
+        "live": "LIVE"
+      },
+      "updatesAvailable": "Updates verfügbar",
+      "revert": "Änderungen verwerfen",
+      "revertConfirm": {
+        "title": "Lokale Änderungen verwerfen?",
+        "description": "Dadurch werden nicht gespeicherte Änderungen auf diesem Gerät verworfen und der letzte Cloud-Snapshot wiederhergestellt. Du kannst das unter Konto → Sicherheit rückgängig machen.",
+        "confirm": "Änderungen verwerfen",
+        "cancel": "Weiter bearbeiten"
+      },
+      "mode": {
+        "realtime": "Echtzeit-Sync",
+        "realtimeHint": "Änderungen werden automatisch geräteübergreifend gespeichert.",
+        "manual": "Prüfen & bestätigen",
+        "manualHint": "Du entscheidest, wann in der Cloud gespeichert wird."
+      },
+      "tip": {
+        "clean": "Alle Änderungen gespeichert",
+        "realtimePending": "Synchronisiere automatisch",
+        "unsaved": "{n} nicht gespeicherte Änderung | {n} nicht gespeicherte Änderungen",
+        "updates": "Updates von einem anderen Gerät verfügbar",
+        "diverged": "Änderungen auf beiden Seiten – prüfen",
+        "syncing": "Synchronisiere…",
+        "error": "Sync fehlgeschlagen – klicke für Details"
+      },
+      "domains": {
+        "widgets": "Widgets",
+        "layout": "Layout",
+        "settings": "Einstellungen",
+        "connections": "Verbindungen"
+      },
+      "count": {
+        "added": "{n} hinzugefügt",
+        "modified": "{n} geändert",
+        "removed": "{n} entfernt",
+        "updated": "aktualisiert"
+      },
+      "rel": {
+        "now": "gerade eben",
+        "min": "vor {n} Min.",
+        "hour": "vor {n} Std.",
+        "day": "vor {n} T."
+      },
+      "toast": {
+        "savedTitle": "In der Cloud gespeichert",
+        "savedBody": "Deine Änderungen sind synchronisiert."
+      }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "Screenshot aufgenommen",
+      "description": "{name} ist fertig.",
+      "save": "Speichern",
+      "publish": "Veröffentlichen",
+      "cancel": "Abbrechen"
+    },
+    "crop": {
+      "title": "Screenshot zuschneiden",
+      "hint": "Ziehe, um einen Bereich des Dashboards auszuwählen, oder nutze die ganze Aufnahme.",
+      "full": "Ganzen Screenshot verwenden",
+      "useSelection": "Auswahl verwenden",
+      "cancel": "Abbrechen"
+    },
+    "errors": {
+      "unsupported": "Die Bildschirmaufnahme wird auf diesem Gerät oder in diesem Browser nicht unterstützt.",
+      "failed": "Der Bildschirm konnte nicht aufgenommen werden."
+    }
+  },
+  "capture": {
+    "toolbar": {
+      "tooltip": "Dashboard aufnehmen",
+      "stop": "Aufnahme stoppen – {time}"
+    },
+    "options": {
+      "screenshot": "Screenshot",
+      "screenshotHint": "Ein Standbild des Dashboards, vor dem Speichern zuschneidbar.",
+      "record": "Video aufnehmen",
+      "recordHint": "Nimm das Dashboard auf, bis du stoppst, bis zu 10 Minuten.",
+      "recordUnsupported": "Die Bildschirmaufnahme braucht einen Desktop-Browser.",
+      "includeLabel": "In der Aufnahme enthalten",
+      "camera": "Kamerablase",
+      "noCamera": "Keine Kamera auf diesem Gerät",
+      "mic": "Mikrofon",
+      "noMic": "Kein Mikrofon auf diesem Gerät",
+      "tabAudio": "Tab-Audio",
+      "scopeLabel": "Was aufgenommen wird",
+      "scope": {
+        "canvas": "Dieser Bildschirm",
+        "canvasHint": "Nur das Dashboard – ohne Kopfleiste, Panels oder Symbolleiste.",
+        "tab": "Ganze App",
+        "tabHint": "Alles im Tab, einschließlich Panels und Menüs.",
+        "screen": "Ganzer Bildschirm",
+        "screenHint": "Über den Browser hinaus – andere Apps und dein Desktop. Aufnahme in 720p."
+      }
+    },
+    "hud": {
+      "label": "Aufnahmesteuerung",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "stop": "Aufnahme stoppen",
+      "muteMic": "Mikrofon stummschalten",
+      "unmuteMic": "Mikrofon einschalten",
+      "muteTab": "Tab-Audio stummschalten",
+      "unmuteTab": "Tab-Audio einschalten",
+      "showCamera": "Kamerablase anzeigen",
+      "hideCamera": "Kamerablase ausblenden",
+      "turnOnCamera": "Kamera einschalten",
+      "cameraBubble": "Kamerablase – zum Verschieben ziehen",
+      "cameraBlocked": "Kamera für diese Website blockiert – erlaube sie in deinem Browser und klicke dann erneut"
+    },
+    "review": {
+      "title": "Aufnahme fertig",
+      "save": "Speichern",
+      "publish": "Veröffentlichen",
+      "share": "Teilen",
+      "shareTitle": "Nexow-Aufnahme",
+      "discard": "Verwerfen",
+      "saved": "Aufnahme gespeichert.",
+      "downloaded": "Aufnahme heruntergeladen.",
+      "tooLargeToPublish": "Zu groß zum Veröffentlichen – maximal {max}. Du kannst sie trotzdem speichern oder teilen.",
+      "wasHidden": "Dieser Tab war während der Aufnahme im Hintergrund, daher kann ein Teil des Videos eingefroren sein."
+    },
+    "errors": {
+      "unsupported": "Die Bildschirmaufnahme wird auf diesem Gerät oder in diesem Browser nicht unterstützt.",
+      "noCodec": "Dieser Browser kann kein Video aufnehmen.",
+      "failed": "Die Aufnahme konnte nicht gestartet werden.",
+      "empty": "Die Aufnahme ist leer geblieben.",
+      "blankSource": "Die geteilte Quelle sendet kein Bild – die Aufnahme könnte leer sein.",
+      "saveFailed": "Die Aufnahme konnte nicht gespeichert werden.",
+      "cameraDenied": "Kamera für diese Website blockiert. Erlaube sie über das Symbol in der Adressleiste deines Browsers und schalte die Kamera dann in der Aufnahmesteuerung ein.",
+      "cameraUnavailable": "Die Kamera ist nicht verfügbar – es wird nur der Bildschirm aufgenommen.",
+      "micUnavailable": "Das Mikrofon ist nicht verfügbar – Aufnahme ohne Mikrofon.",
+      "limitReached": "Aufnahmelimit erreicht – die Aufnahme wird gestoppt und das Aufgenommene behalten.",
+      "limitNearDuration": "Das 10-Minuten-Limit rückt näher.",
+      "limitNearSize": "Die maximale Aufnahmegröße rückt näher.",
+      "widgetNeedsThisTab": "Wähle in der Freigabeauswahl diesen Tab, um ein Widget aufzunehmen.",
+      "widgetGone": "Das Widget hat den Bildschirm verlassen, daher wurde die Aufnahme gestoppt.",
+      "widgetUnsupported": "Für die Aufnahme eines einzelnen Widgets ist auf dem Desktop ein Chromium-Browser nötig."
+    }
+  }
+}

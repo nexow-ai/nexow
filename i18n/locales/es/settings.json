@@ -208,9 +208,9 @@
       },
       "performance": {
         "title": "Datos de rendimiento",
-        "enabled": "Compartir datos de rendimiento anónimos",
-        "hint": "Cuánto tardó la app en cargar y qué tan fluida se sintió, más datos generales del dispositivo (como «5–8 núcleos de CPU»). Sin cuenta, sin dirección, sin contenido de páginas. Nunca se envía en modo privado.",
-        "hintOff": "Nada sobre tiempos de carga o fluidez sale de tu navegador."
+        "enabled": "Compartir datos de rendimiento e informes de errores anónimos",
+        "hint": "Cuánto tardó la app en cargar y qué tan fluida se sintió, más datos generales del dispositivo (como «5–8 núcleos de CPU») y un aviso depurado cuando algo falla. Sin cuenta, sin dirección, sin contenido de páginas. Nunca se envía en modo privado.",
+        "hintOff": "Nada sobre tiempos de carga, fluidez o errores sale de tu navegador."
       },
       "ai": {
         "title": "Proveedor de IA",

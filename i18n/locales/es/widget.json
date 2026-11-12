@@ -1,6 +1,7 @@
 {
   "widget": {
     "pc": {
+      "shareRefused": "Los PC no se pueden compartir ni publicar.",
       "pickerTitle": "Lanzar un PC",
       "os": {
         "windows": "Windows",
@@ -182,6 +183,10 @@
     "resizeRight": "Redimensionar desde el borde derecho",
     "resizeBottom": "Redimensionar desde el borde inferior",
     "resizeLeft": "Redimensionar desde el borde izquierdo",
+    "resizeTopLeft": "Redimensionar desde la esquina superior izquierda",
+    "resizeTopRight": "Redimensionar desde la esquina superior derecha",
+    "resizeBottomLeft": "Redimensionar desde la esquina inferior izquierda",
+    "resizeBottomRight": "Redimensionar desde la esquina inferior derecha",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
@@ -196,7 +201,7 @@
       "sell": "Vender en el Mercado"
     },
     "sell": {
-      "starterRefused": "Los sitios web, fotos y vídeos no se pueden vender. Publícalos en la comunidad."
+      "starterRefused": "Los sitios web, fotos, vídeos y archivos no se pueden vender. Publícalos en la comunidad."
     },
     "shareToCommunityStaged": "{name} está listo para publicarse",
     "shareToCommunityNoCode": "Genera este widget antes de publicarlo",
@@ -1693,6 +1698,13 @@
       "step3": "Elige Nexow, selecciona este widget y colócalo.",
       "liveNote": "Se actualiza solo, al ritmo al que cambian sus datos.",
       "pictureNote": "Pide a Nexow que añada datos en vivo a este widget y el teléfono mostrará sus cifras en lugar de una imagen."
+    },
+    "a11y": {
+      "box": "Widget {title}",
+      "keys": "Las flechas lo mueven, Alt+flechas lo redimensionan y Mayús+F10 abre su menú.",
+      "moved": "{title} movido a {x}, {y}",
+      "resized": "{title} redimensionado a {w} por {h}",
+      "pickHint": "Pulsa Intro para enlazar con {title}"
     }
   }
 }

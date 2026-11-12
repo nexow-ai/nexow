@@ -73,6 +73,35 @@ describe('versionPicture', () => {
     expect(await picture.settled()).toBe(SHOT_2)
   })
 
+  it('hands a Retake that lands to onRetake, never an automatic capture or an overtaken Retake', async () => {
+    const auto = deferred<string | null>()
+    const first = deferred<string | null>()
+    const second = deferred<string | null>()
+    const shots = [auto, first, second]
+    const onRetake = vi.fn()
+    const picture = versionPicture({ capture: () => shots.shift()!.promise, autoCapture: 'always', onRetake })
+
+    auto.resolve(SHOT_1)
+    await vi.waitFor(() => expect(picture.src.value).toBe(SHOT_1))
+    expect(onRetake).not.toHaveBeenCalled()
+
+    picture.retake()
+    picture.retake()
+    first.resolve(SHOT_1)
+    second.resolve(SHOT_2)
+    expect(await picture.settled()).toBe(SHOT_2)
+    expect(onRetake).toHaveBeenCalledTimes(1)
+    expect(onRetake).toHaveBeenCalledWith(SHOT_2)
+  })
+
+  it('does not hand over a Retake that came back empty', async () => {
+    const onRetake = vi.fn()
+    const picture = versionPicture({ stored: STORED, capture: async () => null, onRetake })
+    picture.retake()
+    expect(await picture.settled()).toBe(STORED)
+    expect(onRetake).not.toHaveBeenCalled()
+  })
+
   it('captures off-screen only when neither a stored nor an uploaded picture exists', async () => {
     const capture = vi.fn(async () => SHOT_1)
 

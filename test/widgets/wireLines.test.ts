@@ -52,9 +52,46 @@ describe('edgeSegment', () => {
     expect(seg.x2 < 400 || seg.y2 < 300).toBe(true)
   })
 
-  it('draws nothing between overlapping or touching boxes', () => {
+  it('draws nothing between overlapping boxes, or boxes that only meet at a corner', () => {
     expect(edgeSegment(a, { x: 50, y: 50, w: 100, h: 100 })).toBeNull()
-    expect(edgeSegment(a, { x: 104, y: 0, w: 100, h: 100 })).toBeNull()
+    expect(edgeSegment(a, { x: 100, y: 100, w: 100, h: 100 })).toBeNull()
     expect(edgeSegment(a, a)).toBeNull()
+  })
+
+  // An auto-laid-out screen is tiled with no gaps: without a seam, every wire between
+  // neighbours there was invisible.
+  describe('neighbours', () => {
+    it('puts a side-by-side pair on their shared border, pointing A → B', () => {
+      const seg = edgeSegment(a, { x: 100, y: 0, w: 100, h: 100 })!
+      expect(seg.seam).toBe(true)
+      expect((seg.x1 + seg.x2) / 2).toBe(100)
+      expect(seg.x2).toBeGreaterThan(seg.x1)
+      // A third of the way down the shared run — the middle is the resize grip's.
+      expect(seg.y1).toBeCloseTo(100 / 3)
+      expect(seg.y2).toBe(seg.y1)
+    })
+
+    it('points back toward A when B is on its left', () => {
+      const seg = edgeSegment(a, { x: -100, y: 0, w: 100, h: 100 })!
+      expect(seg.seam).toBe(true)
+      expect(seg.x2).toBeLessThan(seg.x1)
+    })
+
+    it('puts a stacked pair on the border between them, a third along their shared run', () => {
+      const seg = edgeSegment(a, { x: 40, y: 104, w: 200, h: 100 })!
+      expect(seg.seam).toBe(true)
+      expect((seg.y1 + seg.y2) / 2).toBe(102)
+      expect(seg.y2).toBeGreaterThan(seg.y1)
+      // Shared run is x 40..100.
+      expect(seg.x1).toBeCloseTo(40 + 60 / 3)
+    })
+
+    it('treats a hair of overlap from rounding as touching', () => {
+      expect(edgeSegment(a, { x: 99, y: 0, w: 100, h: 100 })?.seam).toBe(true)
+    })
+
+    it('needs a real stretch of shared border to sit on', () => {
+      expect(edgeSegment(a, { x: 100, y: 90, w: 100, h: 100 })).toBeNull()
+    })
   })
 })

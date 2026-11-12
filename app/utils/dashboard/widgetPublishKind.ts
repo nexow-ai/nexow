@@ -2,26 +2,23 @@
 // community post preview.
 //
 // Code widgets (anything the model wrote, or the author edited past a starter)
-// can be listed on the shelf. The empty-hero starters — a website, a photo, a
-// camera, a media link — are not original programs, so they share as a post.
+// can be listed on the shelf. The empty-hero starters — a website, a photo, an
+// uploaded file, a camera, a media link — are not original programs: they share as
+// a post and are never sold. A phone or a PC is a billed resource bound to one
+// account, so it is neither.
+//
+// Read off widgetContentKind, the one classifier for what a widget IS, so Share and
+// the widget's chrome (footer toolbar, header edit button) never disagree.
 
-import { readCameraWidget } from './cameraWidget'
-import { readEmbedWidget } from './embedWidget'
-import { readImageWidget } from './imageWidget'
-import { readPhoneWidget } from './phoneWidget'
-import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
+import { widgetContentKind } from './widgetContentKind'
 
-/** `phone` is a billed resource bound to one account — never publishable. */
-export type WidgetPublishKind = 'code' | 'website' | 'media' | 'image' | 'phone' | 'other'
+export type WidgetPublishKind = 'code' | 'website' | 'media' | 'image' | 'file' | 'phone' | 'pc' | 'other'
 
 export function widgetPublishKind(code: string | null | undefined): WidgetPublishKind {
-  if (!code?.trim()) return 'other'
-  if (readPhoneWidget(code)) return 'phone'
-  if (readImageWidget(code)) return 'image'
-  const embed = readEmbedWidget(code)
-  if (embed) return tryResolveMediaEmbed(embed.url) ? 'media' : 'website'
-  if (readCameraWidget(code)) return 'other'
-  return 'code'
+  const kind = widgetContentKind(code)
+  // Nothing to show of its own: posted as a plain widget post.
+  if (kind === 'empty' || kind === 'camera') return 'other'
+  return kind
 }
 
 export function isCodeWidget(code: string | null | undefined): boolean {

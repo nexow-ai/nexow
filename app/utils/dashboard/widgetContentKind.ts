@@ -8,8 +8,8 @@
 // viewer of one thing, edited in its own way (the embed editor, the phone's settings) or
 // not at all.
 //
-// Separate from widgetPublishKind (which decides what Share opens) on purpose: that one
-// predates the file, desktop and empty kinds, and changing it would change publishing.
+// widgetPublishKind (what Share opens) is read off this one, so the chrome and Share
+// always agree on what is a program.
 
 import { readCameraWidget } from './cameraWidget'
 import { readEmbedWidget } from './embedWidget'

@@ -1,0 +1,1873 @@
+{
+  "account": {
+    "title": "Konto",
+    "close": "Konto schließen",
+    "moreActions": "Kontooptionen",
+    "tabProfile": "Profil",
+    "tabInbox": "Posteingang",
+    "tabContacts": "Kontakte",
+    "tabReputation": "Reputation",
+    "contacts": {
+      "heading": "{count} Kontakte",
+      "subheading": "Private Tags, die nur du siehst – Freund, Familie, Arbeit und mehr.",
+      "untagged": "Ohne Tag",
+      "friendsGroup": "Freunde",
+      "emptyTitle": "Hier beginnt dein Kreis",
+      "emptyBody": "Vernetze dich mit Freunden und Familie und tagge sie, damit dein Feed persönlich bleibt.",
+      "shareProfile": "Mein Profil teilen",
+      "shareFallback": "Komm zu mir auf Nexow",
+      "needUsername": "Sichere dir zuerst in deinem Profil einen Benutzernamen, damit andere dich finden können.",
+      "addPlaceholder": "Benutzername oder E-Mail",
+      "addAction": "Kontakt hinzufügen",
+      "addHint": "Ein Benutzername sendet eine Vernetzungsanfrage. Eine E-Mail öffnet eine Einladung mit deinem Profil-Link.",
+      "cancel": "Abbrechen",
+      "inviteSubject": "Vernetze dich mit mir auf Nexow",
+      "inviteBody": "Ich würde mich gern mit dir auf Nexow vernetzen – hier ist mein Profil: {url}",
+      "inviteOpened": "Einladungsentwurf in deiner Mail-App geöffnet.",
+      "queryTooShort": "Gib mindestens 2 Zeichen ein.",
+      "notFound": "Niemand für „{query}“ gefunden.",
+      "thatsYou": "Das bist du – versuche den Benutzernamen von jemand anderem.",
+      "alreadyFriend": "Du bist bereits mit {name} verbunden.",
+      "noMatch": "Noch keine Kontakte mit diesem Tag.",
+      "message": "Nachricht"
+    },
+    "profileTab": {
+      "signedOutTitle": "Dein Profil",
+      "signedOutBody": "Melde dich an, um dein Profil, deine Beiträge und Interaktionen zu sehen.",
+      "signIn": "Anmelden"
+    },
+    "reputation": {
+      "refresh": "Aktualisieren",
+      "tabBadges": "Abzeichen",
+      "tabHistory": "Verlauf",
+      "pointsLabel": "Reputation",
+      "pts": "Pkt.",
+      "level": {
+        "bronze": "Bronze",
+        "silver": "Silber",
+        "gold": "Gold",
+        "platinum": "Platin",
+        "legend": "Legende"
+      },
+      "toNext": "{n} Pkt. bis {level}",
+      "maxLevel": "Gipfel erreicht – Legendenstatus.",
+      "badges": "Abzeichen",
+      "earnedCount": "{earned}/{total} erreicht",
+      "progressOf": "{value}/{next}",
+      "retry": "Erneut versuchen",
+      "hint": "Sammle Punkte und Abzeichen durch Posten, Widgets bauen, Veröffentlichen im Marktplatz und Mitmachen in der Community. Jede Abzeichen-Stufe zahlt echte Credits auf dein Guthaben ein. Tippe auf ein Abzeichen, um zu erfahren, was es bedeutet und wie du es verdienst.",
+      "achievements": {
+        "pioneer": {
+          "title": "Pionier",
+          "desc": "Ein Abzeichen fürs Dabeibleiben – es zählt, wie viele Tage dein Konto schon auf Nexow ist.",
+          "how": "Nichts Besonderes: nutze Nexow weiter. Bronze bei {bronze} Tag, Silber bei {silver} Tagen, Gold bei {gold} Tagen.",
+          "why": "Beständigkeit stärkt still deine Reputation und zeigt, dass du langfristig dabei bist."
+        },
+        "storyteller": {
+          "title": "Geschichtenerzähler",
+          "desc": "Du teilst Ideen, Neuigkeiten und Meinungen im Community-Feed.",
+          "how": "Veröffentliche Beiträge in deinem Profil. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Beiträgen.",
+          "why": "Über Beiträge entdecken dich andere – und jeder bringt Reputationspunkte."
+        },
+        "crowdPleaser": {
+          "title": "Publikumsliebling",
+          "desc": "Deine Beiträge kommen an. Dieses Abzeichen zählt die Likes, die du erhalten hast.",
+          "how": "Teile Arbeiten, die andere gern liken. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} erhaltenen Likes.",
+          "why": "Likes zeigen, dass deine Stimme ankommt – und sie fließen in deine Reputation ein."
+        },
+        "conversationalist": {
+          "title": "Gesprächspartner",
+          "desc": "Du bist in den Antworten unterwegs und hältst mit Kommentaren Diskussionen am Leben.",
+          "how": "Kommentiere Beiträge in der Community. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} geschriebenen Kommentaren.",
+          "why": "Durchdachte Antworten schaffen Vertrauen und halten den Feed menschlich."
+        },
+        "hypeTrain": {
+          "title": "Hype-Train",
+          "desc": "Unter deinen Beiträgen wird geredet – das zählt die Kommentare, die du erhalten hast.",
+          "how": "Poste Dinge, über die man diskutieren will. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Kommentaren auf deine Beiträge.",
+          "why": "Gespräche unter deiner Arbeit zeigen, dass du etwas angestoßen hast."
+        },
+        "magnet": {
+          "title": "Magnet",
+          "desc": "Menschen haben sich entschieden, dir zu folgen – dein Publikum wächst.",
+          "how": "Gewinne Follower mit nützlichen Beiträgen und Profilen. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Followern.",
+          "why": "Follower verstärken alles, was du teilst, und steigern deine Reputation."
+        },
+        "socialButterfly": {
+          "title": "Sozialer Schmetterling",
+          "desc": "Du bist neugierig und folgst anderen, um auf dem Laufenden zu bleiben.",
+          "how": "Folge Personen, deren Arbeit dir gefällt. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} gefolgten Personen.",
+          "why": "Folgen baut deinen Feed auf und zeigt, dass du in der Community vernetzt bist."
+        },
+        "innerCircle": {
+          "title": "Innerer Kreis",
+          "desc": "Gegenseitiges Folgen macht Freunde – dein vertrauter Kreis auf Nexow.",
+          "how": "Folge Personen, die dir zurückfolgen. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Freunden.",
+          "why": "Freunde sind deine Leute – engere Verbindungen und stärkere Wurzeln in der Community."
+        },
+        "architect": {
+          "title": "Architekt",
+          "desc": "Du baust Werkzeuge – Widgets, die in deiner Bibliothek gespeichert sind.",
+          "how": "Erstelle Widgets in der Bibliothek. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} gebauten Widgets.",
+          "why": "Bauen ist das Herz von Nexow; jedes Widget bringt solide Reputationspunkte."
+        },
+        "shipwright": {
+          "title": "Schiffsbauer",
+          "desc": "Du hast nicht nur gebaut, sondern Assets zur Nutzung für andere veröffentlicht.",
+          "how": "Stelle Assets in den Marktplatz. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} veröffentlichten Assets.",
+          "why": "Veröffentlichen hat große Wirkung: Es hilft anderen und zahlt sich in der Reputation stark aus."
+        },
+        "sensation": {
+          "title": "Sensation",
+          "desc": "Deine veröffentlichte Arbeit wird von anderen installiert.",
+          "how": "Liefere nützliche Marktplatz-Assets. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} erhaltenen Installationen.",
+          "why": "Installationen zeigen, dass deine Arbeit sich verbreitet – eines der stärksten Reputationssignale."
+        },
+        "curator": {
+          "title": "Kurator",
+          "desc": "Du sammelst und ordnest Boards in deinem Profil.",
+          "how": "Erstelle Moodboards / Boards. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Boards.",
+          "why": "Boards zeigen Geschmack und Kontext – eine visuelle Geschichte dessen, was dir wichtig ist."
+        },
+        "automator": {
+          "title": "Automatisierer",
+          "desc": "Du hast Widget-Backends bereitgestellt, damit Abläufe laufen, ohne dass du zusehen musst.",
+          "how": "Stelle Widget-Backends bereit. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Backends.",
+          "why": "Automatisierung ist ein Hebel – sie zeigt, dass du Systeme baust, nicht nur Einzelstücke."
+        },
+        "bugHunter": {
+          "title": "Bug-Jäger",
+          "desc": "Du hilfst, die Community sauber zu halten, indem du Meldungen einreichst.",
+          "how": "Reiche Community-Meldungen ein, wenn etwas nicht stimmt. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Meldungen.",
+          "why": "Wächter machen Nexow für alle sicherer – und Meldungen zählen für die Reputation."
+        },
+        "cheerleader": {
+          "title": "Cheerleader",
+          "desc": "Du bist großzügig mit Likes und feierst die Arbeit anderer.",
+          "how": "Like Beiträge, die dir gefallen. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} vergebenen Likes.",
+          "why": "Unterstützende Energie macht die Community wärmer, und jedes Like bringt trotzdem Punkte."
+        },
+        "greenLight": {
+          "title": "Grünes Licht",
+          "desc": "Du markierst Widget-Builds, die im Chat sauber durchgelaufen sind.",
+          "how": "Tippe unter einer funktionierenden Build-Antwort auf „Hat geklappt“. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Build-Likes.",
+          "why": "Positive Build-Signale helfen zu lernen, wie gut aussieht – und zählen für die Reputation."
+        },
+        "buildFlagger": {
+          "title": "Build-Melder",
+          "desc": "Du meldest Widget-Builds, die im Chat schiefgelaufen sind.",
+          "how": "Nutze „Build melden“ unter einer fehlerhaften Antwort. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Build-Meldungen.",
+          "why": "Ehrliche Fehlermeldungen verbessern die Codegenerierung für alle – Fürsorge, die sich in Reputation auszahlt."
+        },
+        "emojiSommelier": {
+          "title": "Emoji-Sommelier",
+          "desc": "Du reagierst mit Stil – das richtige Emoji im richtigen Moment.",
+          "how": "Hinterlasse Reaktionen auf Beiträge. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} vergebenen Reaktionen.",
+          "why": "Reaktionen sind schneller sozialer Kitt – sie halten Gespräche verspielt und lebendig."
+        },
+        "nightOwl": {
+          "title": "Nachteule",
+          "desc": "Du postest in den ruhigen Stunden, während der Großteil der Welt schläft.",
+          "how": "Veröffentliche Beiträge zwischen 00:00–04:59 UTC. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} Nacht-Beiträgen.",
+          "why": "Ein Spaß-Prestige für die Nachtschicht – reines Abzeichen-Flair on top zu deinen normalen Beiträgen."
+        },
+        "penPal": {
+          "title": "Brieffreund",
+          "desc": "Du hast echte Gespräche begonnen – DM-Threads mit anderen.",
+          "how": "Starte Direktnachrichten-Threads. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold} DM-Threads.",
+          "why": "DMs machen aus einem Feed Freundschaften – tiefere Bindungen, stärkere Community."
+        },
+        "immortal": {
+          "title": "Unsterblich",
+          "desc": "Eine legendäre Medaille für extreme Treue – Jahre auf Nexow.",
+          "how": "Behalte dein Konto {threshold} Tage lang. Eine harte Hürde, keine Stufen.",
+          "why": "Nur wenige schaffen das. Eine stille Trophäe für Entwickler, die nie gegangen sind."
+        },
+        "folkHero": {
+          "title": "Volksheld",
+          "desc": "Eine legendäre Medaille dafür, in riesigem Maßstab zum Publikumsliebling zu werden.",
+          "how": "Sammle {threshold} Likes auf deine Beiträge.",
+          "why": "Der Beweis, dass deine Stimme trägt – legendäres Prestige und ein großer Reputationsschub."
+        },
+        "luminary": {
+          "title": "Lichtgestalt",
+          "desc": "Eine legendäre Medaille dafür, ein echtes Publikum anzuziehen.",
+          "how": "Wachse auf {threshold} Follower.",
+          "why": "Du bist ein Leuchtfeuer, um das andere kreisen – seltene soziale Anziehungskraft auf der Plattform."
+        },
+        "blockbuster": {
+          "title": "Blockbuster",
+          "desc": "Eine legendäre Medaille für Marktplatz-Arbeit, die überall ankommt.",
+          "how": "Erreiche {threshold} Installationen deiner veröffentlichten Assets.",
+          "why": "Deine Kreationen sind Infrastruktur für andere – das ist legendäre Wirkung."
+        },
+        "grandArchitect": {
+          "title": "Großarchitekt",
+          "desc": "Eine legendäre Medaille für eine riesige persönliche Widget-Bibliothek.",
+          "how": "Baue {threshold} Widgets in deiner Bibliothek.",
+          "why": "Menge mit Handwerk – du hast Bauen im großen Stil zur Praxis gemacht."
+        },
+        "overmind": {
+          "title": "Overmind",
+          "desc": "Eine legendäre Medaille dafür, eine ernstzunehmende Flotte von Backends zu befehligen.",
+          "how": "Stelle {threshold} Widget-Backends bereit.",
+          "why": "Du orchestrierst Automatisierung wie ein Kontrollraum – Entwickler-Energie auf dem Höhepunkt."
+        },
+        "oracle": {
+          "title": "Orakel",
+          "desc": "Eine seltene Medaille für ein gewaltiges Archiv an Beiträgen.",
+          "how": "Veröffentliche {threshold} Beiträge – jenseits von Gold bei Geschichtenerzähler.",
+          "why": "Dein Feed ist eine Chronik. Seltenes Prestige für Stimmen, denen nie der Stoff ausgeht."
+        },
+        "agora": {
+          "title": "Agora",
+          "desc": "Eine seltene Medaille dafür, in den Antworten überall präsent zu sein.",
+          "how": "Schreibe {threshold} Kommentare – jenseits von Gold bei Gesprächspartner.",
+          "why": "Du bist das Bindegewebe des Forums – seltener Status für unermüdliche Redner."
+        },
+        "catalyst": {
+          "title": "Katalysator",
+          "desc": "Eine seltene Medaille für Beiträge, die riesige Diskussionen entzünden.",
+          "how": "Erhalte {threshold} Kommentare auf deine Beiträge – jenseits von Gold bei Hype-Train.",
+          "why": "Du postest nicht nur – du setzt Bewegungen im Thread in Gang."
+        },
+        "foundry": {
+          "title": "Gießerei",
+          "desc": "Eine seltene Medaille dafür, einen ernstzunehmenden Marktplatz-Katalog zu liefern.",
+          "how": "Veröffentliche {threshold} Marktplatz-Assets – jenseits von Gold bei Schiffsbauer.",
+          "why": "Du bist ein Studio, kein One-Hit-Lieferant – seltenes Entwickler-Prestige."
+        },
+        "pantheon": {
+          "title": "Pantheon",
+          "desc": "Eine seltene Medaille dafür, Boards für ein ganzes Museum zu kuratieren.",
+          "how": "Erstelle {threshold} Boards – jenseits von Gold bei Kurator.",
+          "why": "Geschmack im großen Stil. Dein Profil wird zur Galerie, die andere erkunden."
+        },
+        "dynasty": {
+          "title": "Dynastie",
+          "desc": "Eine seltene Medaille für einen riesigen Freundeskreis.",
+          "how": "Gewinne {threshold} Freunde – jenseits von Gold bei Innerer Kreis.",
+          "why": "Dein Kreis ist ein Hofstaat – seltenes soziales Kapital auf Nexow."
+        },
+        "warden": {
+          "title": "Hüter",
+          "desc": "Eine seltene Medaille für unermüdliche Fürsorge für die Community.",
+          "how": "Reiche {threshold} Community-Meldungen ein – jenseits von Gold bei Bug-Jäger.",
+          "why": "Ordnung wahrt den Frieden. Seltener Respekt für Menschen, die auf alle achten."
+        },
+        "benefactor": {
+          "title": "Wohltäter",
+          "desc": "Eine seltene Medaille dafür, die Arbeit anderer in absurdem Maß zu liken.",
+          "how": "Vergib {threshold} Likes – jenseits von Gold bei Cheerleader.",
+          "why": "Großzügigkeit wirkt kumulativ. Du hebst den ganzen Feed."
+        },
+        "midnightSun": {
+          "title": "Mitternachtssonne",
+          "desc": "Eine seltene Medaille dafür, durch endlose Nächte zu posten.",
+          "how": "Veröffentliche {threshold} Beiträge zwischen 00:00–04:59 UTC – jenseits von Gold bei Nachteule.",
+          "why": "Die Krone der Nachtschicht – seltenes Flair für die Immer-an-Entwickler."
+        },
+        "nexus": {
+          "title": "Nexus",
+          "desc": "Eine seltene Medaille dafür, ein Netz aus DM-Gesprächen zu öffnen.",
+          "how": "Starte {threshold} DM-Threads – jenseits von Gold bei Brieffreund.",
+          "why": "Jeder Posteingang scheint hierher zu führen – seltener Status als Verbinder."
+        },
+        "tagClose": {
+          "title": "Freund",
+          "desc": "Die Freunde, denen du an einem Samstag tatsächlich schreiben würdest.",
+          "how": "Öffne das Profil eines Freundes und tagge ihn als Freund. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold}.",
+          "why": "Tags sind private Notizen, die nur du siehst, und du kannst damit den Feed auf die Menschen eingrenzen, die dir am wichtigsten sind."
+        },
+        "tagFamily": {
+          "title": "Familie",
+          "desc": "Die Freunde, die du unter Familie abgelegt hast.",
+          "how": "Tagge Freunde in ihrem Profil als Familie. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold}.",
+          "why": "Ein Familien-Filter macht aus einem lauten Feed die Handvoll Updates, die du nie verpassen willst."
+        },
+        "tagWork": {
+          "title": "Kollege",
+          "desc": "Die Freunde, die du unter Arbeit abgelegt hast.",
+          "how": "Tagge Freunde in ihrem Profil als Arbeit. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold}.",
+          "why": "Arbeit getrennt zu halten heißt, sie lesen zu können, wenn du willst – und zu überspringen, wenn nicht."
+        },
+        "tagTeam": {
+          "title": "Teamkollege",
+          "desc": "Die Freunde, mit denen du gemeinsam baust.",
+          "how": "Tagge Freunde in ihrem Profil als Team. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold}.",
+          "why": "Ein Team-Filter ist der schnellste Weg, mitzubekommen, was die Leute posten, mit denen du auslieferst."
+        },
+        "tagSchool": {
+          "title": "Mitschüler",
+          "desc": "Die Freunde, die du vom Lernen kennst.",
+          "how": "Tagge Freunde in ihrem Profil als Schule. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold}.",
+          "why": "Alte Jahrgänge zerstreuen sich. Ein Tag hält sie auffindbar, lange nachdem der Kurs vorbei ist."
+        },
+        "tagMentor": {
+          "title": "Mentor",
+          "desc": "Die Freunde, von denen du lernst.",
+          "how": "Tagge Freunde in ihrem Profil als Mentor. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold}.",
+          "why": "Wenn du benennst, von wem du lernst, kannst du sie später leicht in Ruhe lesen."
+        },
+        "tagFavorite": {
+          "title": "Favoriten",
+          "desc": "Die Freunde, an denen du nie vorbeiscrollen willst.",
+          "how": "Tagge Freunde in ihrem Profil als Favorit. Bronze bei {bronze}, Silber bei {silver}, Gold bei {gold}.",
+          "why": "Ein Favoriten-Filter ist dein Feed an Tagen, an denen du nur fünf Minuten hast."
+        },
+        "tagPartner": {
+          "title": "Plus eins",
+          "desc": "Eine seltene Medaille dafür, deinen Partner zu taggen.",
+          "how": "Tagge {threshold} Freund als Partner. Eine Person, eine Medaille – hier gibt es keine Stufen.",
+          "why": "Manche Beziehungen sind keine Bestenliste. Diese zählt einfach still mit."
+        },
+        "tagLove": {
+          "title": "Verliebt",
+          "desc": "Eine seltene Medaille dafür, die Person zu taggen, die du liebst.",
+          "how": "Tagge {threshold} Freund als Liebe. Eine Person, eine Medaille – hier gibt es keine Stufen.",
+          "why": "Manche Labels sind leiser als ein Feed. Dieses bleibt einfach bei dir."
+        },
+        "rolodex": {
+          "title": "Rolodex",
+          "desc": "Eine seltene Medaille für ein Adressbuch mit echter Bandbreite.",
+          "how": "Nutze {threshold} verschiedene Freunde-Tags mindestens je einmal.",
+          "why": "Breite statt Tiefe: Du sortierst die Menschen, die du kennst, wirklich, statt sie in einen Topf zu werfen."
+        }
+      },
+      "rare": "Selten",
+      "rareUnlocked": "Freigeschaltet",
+      "legendary": "Legendär",
+      "legendaryUnlocked": "Freigeschaltet",
+      "maxTier": "Maximal erreicht",
+      "maxTiers": "Maximal erreicht",
+      "stripEmpty": "Verdiene dein erstes Abzeichen",
+      "unlockedTitle": "Abzeichen freigeschaltet",
+      "unlockedBody": "{tier} · {title}",
+      "badgeModal": {
+        "unlocked": "Abzeichen freigeschaltet",
+        "tierUnlocked": "{tier} freigeschaltet",
+        "rareUnlocked": "Seltenes Abzeichen freigeschaltet",
+        "legendaryUnlocked": "Legendäres Abzeichen freigeschaltet",
+        "what": "Was es bedeutet",
+        "how": "Wie du es verdient hast",
+        "howEarn": "Wie du es verdienst",
+        "why": "Warum es wichtig ist",
+        "progress": "Dein Fortschritt",
+        "tiersLabel": "Stufen",
+        "nice": "Super!",
+        "next": "Nächstes Abzeichen",
+        "viewWall": "Alle Abzeichen ansehen",
+        "remaining": "+{n} weitere",
+        "locked": "Noch nicht verdient",
+        "earned": "Verdient",
+        "tapHint": "Für Details tippen"
+      },
+      "timeline": {
+        "title": "Erfolgsverlauf",
+        "count": "{n} Freischaltungen",
+        "today": "Heute",
+        "yesterday": "Gestern",
+        "empty": "Deine Freischaltungen reihen sich hier auf – verdiene ein Abzeichen, um die Timeline zu starten.",
+        "emptyLegacy": "Neue Freischaltungen erscheinen hier. Abzeichen, die du schon vor Beginn dieses Protokolls hattest, bleiben an der Wand oben.",
+        "loading": "Deine Freischaltungen werden geladen…",
+        "upNext": "Als Nächstes"
+      },
+      "since": "Seit {date}",
+      "sinceUnknown": "Vor Beginn des Abzeichen-Protokolls verdient",
+      "grid": {
+        "search": "Abzeichen suchen",
+        "open": "Deine Abzeichen öffnen",
+        "all": "Alle",
+        "earned": "Verdient",
+        "locked": "Gesperrt",
+        "empty": "Dazu passt kein Abzeichen.",
+        "clearFilters": "Alle Abzeichen anzeigen",
+        "ladder": "Stufen",
+        "reach": "Erreiche {n}",
+        "earlier": "Früher verdient",
+        "notEarnedYet": "Noch nicht verdient",
+        "expand": "Tippen, um zu lesen, was es bedeutet und seit wann.",
+        "collapse": "Tippen zum Schließen."
+      },
+      "reward": {
+        "credits": "+{n} Credits",
+        "section": "Credit-Belohnungen",
+        "modalCaption": "Abzeichen-Belohnung · zu deinem Credit-Guthaben hinzugefügt",
+        "earnedFromBadge": "+{n} Credits verdient",
+        "nextTier": "+{n} Credits bei der nächsten Stufe",
+        "pending": "Credits ausstehend – der Server hat diese Stufe noch nicht bestätigt",
+        "earnedTotal": "{n} Credits durch Abzeichen verdient",
+        "claiming": "Deine Abzeichen-Credits werden hinzugefügt…",
+        "toastTitle": "Abzeichen-Belohnungen",
+        "toastBody": "+{n} Credits für {count} Abzeichen | +{n} Credits für {count} Abzeichen",
+        "viewCredits": "Credits ansehen"
+      }
+    },
+    "tabUsage": "Nutzung",
+    "tabStore": "Store",
+    "tabNotices": "Hinweise",
+    "tabTokenPacks": "Pakete",
+    "tabPlans": "Tarife",
+    "tabSecurity": "Sicherheit",
+    "tokenPacks": {
+      "heading": "Token-Pakete",
+      "subheading": "Hol dir ein Paket, gib deiner KI Power und baue weiter. Credits sind etwa ein Jahr gültig.",
+      "balance": "Dein Vorrat",
+      "credits": "Credits",
+      "buy": "Paket holen",
+      "buying": "Wird geöffnet…",
+      "perK": "{price} / 1K",
+      "bonus": "+{pct} % Bonus",
+      "bestValue": "Bestes Preis-Leistungs-Verhältnis",
+      "footnote": "Sicherer Stripe-Checkout. Credits landen in deinem Guthaben, sobald die Zahlung abgeschlossen ist.",
+      "signIn": "Zum Kaufen anmelden",
+      "tiers": {
+        "cr20k": {
+          "name": "Starter-Beutel",
+          "tagline": "Zum Reinschnuppern."
+        },
+        "cr75k": {
+          "name": "Boost-Tasche",
+          "tagline": "Raum zum Experimentieren."
+        },
+        "cr250k": {
+          "name": "Power-Truhe",
+          "tagline": "Treibstoff für ernsthafte Builds."
+        },
+        "cr750k": {
+          "name": "Legend-Tresor",
+          "tagline": "Volle Kraft voraus."
+        }
+      }
+    },
+    "notices": {
+      "hint": "Alles, was die Plattform diesem Konto mitgeteilt hat, die neuesten zuerst.",
+      "empty": "Noch keine Hinweise",
+      "clear": "Verlauf löschen",
+      "clearConfirm": "Sicher?",
+      "now": "jetzt",
+      "loading": "Dein Verlauf wird geladen…",
+      "emptyFiltered": "Keine Hinweise dieser Art",
+      "statAll": "Alle",
+      "statAchievements": "Verdient",
+      "statAttention": "Braucht dich",
+      "statTips": "Tipps",
+      "chartCount": "{n} Hinweise",
+      "range": {
+        "7d": "7 T",
+        "30d": "30 T",
+        "1y": "1 J"
+      },
+      "kinds": {
+        "achievement": "Erfolg",
+        "tip": "Tipp",
+        "promo": "Angebot",
+        "alert": "Warnung",
+        "system": "System",
+        "error": "Fehler"
+      },
+      "chartTitle": "Aktivität",
+      "chartEmpty": "Nichts in diesem Zeitraum",
+      "sourceApp": "App"
+    },
+    "messages": {
+      "title": "Nachrichten",
+      "close": "Nachrichten schließen",
+      "unnamed": "Unbenannt",
+      "tabs": {
+        "conversations": "Chats",
+        "friends": "Freunde",
+        "followers": "Follower",
+        "following": "Folge ich"
+      },
+      "online": "Online",
+      "offline": "Offline",
+      "typing": "schreibt…",
+      "secureChannel": "> secure channel established · end-to-end relay online",
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "now": "jetzt",
+      "seen": "Gesehen {time}",
+      "delivered": "Zugestellt",
+      "sent": "Gesendet",
+      "empty": "Noch keine Nachrichten. Sag Hallo!",
+      "emptyConversations": "Noch keine Unterhaltungen",
+      "emptyConversationsHint": "Öffne Freunde, Follower oder Folge ich, um einen Chat zu starten.",
+      "emptyFriends": "Noch keine Freunde. Wenn du und jemand anderes euch gegenseitig folgt, werdet ihr Freunde und könnt chatten.",
+      "emptyFollowers": "Noch keine Follower.",
+      "emptyFollowing": "Du folgst noch niemandem.",
+      "emptyBlocked": "Du hast niemanden blockiert.",
+      "youPrefix": "Du: {text}",
+      "noPreview": "Noch keine Nachrichten",
+      "placeholder": "Nachricht schreiben…",
+      "send": "Senden",
+      "open": "Chat öffnen",
+      "back": "Zurück",
+      "viewProfile": "Profil ansehen",
+      "unavailable": "Direktnachrichten nicht verfügbar",
+      "needsMutual": "Du kannst {name} schreiben, sobald die Person dir zurückfolgt.",
+      "needsMutualShort": "Die Person muss dir zurückfolgen, um zu chatten.",
+      "sendFailed": "Deine Nachricht konnte nicht gesendet werden.",
+      "actionFailed": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+      "messageMenu": "Nachrichtenaktionen",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "edit": "Bearbeiten",
+      "editing": "Nachricht wird bearbeitet",
+      "cancelEdit": "Bearbeiten abbrechen",
+      "saveEdit": "Speichern",
+      "edited": "bearbeitet",
+      "editFailed": "Deine Änderung konnte nicht gespeichert werden.",
+      "editWindowPassed": "Eine Nachricht kann nur 15 Minuten lang bearbeitet werden.",
+      "deleteForMe": "Für mich löschen",
+      "deleteForEveryone": "Für alle löschen",
+      "deleteForEveryoneTitle": "Für alle löschen?",
+      "deleteForEveryoneBody": "Die Nachricht samt Fotos und Videos wird für alle im Chat entfernt. Sie sehen, dass eine Nachricht gelöscht wurde.",
+      "deleteFailed": "Die Nachricht konnte nicht gelöscht werden.",
+      "deleteWindowPassed": "Eine Nachricht kann nur 48 Stunden lang für alle gelöscht werden.",
+      "deleted": "Diese Nachricht wurde gelöscht",
+      "deletedMine": "Du hast diese Nachricht gelöscht",
+      "react": "Mit {emoji} reagieren",
+      "reactFailed": "Die Reaktion konnte nicht aktualisiert werden.",
+      "emoji": {
+        "open": "Emojis, Sticker & GIFs",
+        "more": "Weitere Reaktionen",
+        "recent": "Zuletzt verwendet",
+        "searchPlaceholder": "Emoji suchen…",
+        "searchStickers": "Sticker suchen…",
+        "searchEmpty": "Kein passendes Emoji.",
+        "stickers": "Sticker",
+        "sticker": "Sticker",
+        "mediaOpen": "Sticker & GIFs",
+        "animatedStickers": "Animierte Sticker",
+        "normalStickers": "Normale Sticker",
+        "gifs": "GIFs",
+        "memes": "Memes",
+        "nexow": "Nexow",
+        "emojiArt": "Emoji-Kunst",
+        "sendSticker": "Sticker {sticker} senden",
+        "sendGif": "GIF senden",
+        "sendMeme": "Meme senden",
+        "logos": "Verbindungen",
+        "searchLogos": "Verbindungen suchen…",
+        "logosEmpty": "Keine passende Verbindung.",
+        "sendLogo": "Das {name}-Logo senden",
+        "useLogo": "Das {name}-Logo verwenden",
+        "groups": {
+          "smileys": "Smileys",
+          "gestures": "Gesten",
+          "people": "Personen",
+          "hearts": "Herzen",
+          "animals": "Tiere",
+          "nature": "Natur",
+          "food": "Essen & Trinken",
+          "activity": "Aktivitäten",
+          "games": "Spiele",
+          "travel": "Reisen & Orte",
+          "weather": "Wetter",
+          "clothing": "Kleidung",
+          "music": "Musik",
+          "objects": "Objekte",
+          "markets": "Märkte",
+          "symbols": "Symbole",
+          "flags": "Flaggen"
+        },
+        "packs": {
+          "reactions": "Reaktionen",
+          "markets": "Märkte",
+          "vibes": "Vibes",
+          "love": "Liebe"
+        }
+      },
+      "follow": "Folgen",
+      "unfollow": "Nicht mehr folgen",
+      "removeFriend": "Freund entfernen",
+      "block": "Blockieren",
+      "unblock": "Blockierung aufheben",
+      "blocked": "Blockiert",
+      "moreActions": "Weitere Aktionen für {name}",
+      "crt": "Terminal-Look",
+      "crtOn": "Terminal-Look an",
+      "crtOff": "Terminal-Look aus",
+      "loadOlder": "Ältere Nachrichten laden",
+      "jumpToLatest": "Neueste",
+      "attachmentPhoto": "Foto",
+      "attachmentVideo": "Video {duration}",
+      "attachmentUnavailable": "Nicht verfügbar",
+      "widgetShareCard": "Widget · privat gesendet"
+    },
+    "signIn": "Anmelden",
+    "signedInAs": "Angemeldet als",
+    "switcher": {
+      "title": "Konten auf diesem Gerät",
+      "expand": "Konten auf diesem Gerät anzeigen",
+      "collapse": "Konten auf diesem Gerät ausblenden",
+      "addAccount": "Konto hinzufügen",
+      "unnamed": "Konto",
+      "active": "Aktiv",
+      "lastActiveNow": "Gerade aktiv",
+      "lastActiveMin": "Vor {n} Min. aktiv",
+      "lastActiveHour": "Vor {n} Std. aktiv",
+      "lastActiveDay": "Vor {n} T aktiv",
+      "lastActiveOn": "Aktiv {date}",
+      "lastActiveUnknown": "Letzte Aktivität unbekannt",
+      "stats": {
+        "friends": "Freunde",
+        "followers": "Follower",
+        "likes": "Likes",
+        "posts": "Beiträge",
+        "reputation": "Reputation"
+      },
+      "switchingTo": "Wechsel zu {account}…",
+      "removeFromDevice": "{account} von diesem Gerät entfernen",
+      "removeTitle": "Von diesem Gerät entfernen?",
+      "removeDescription": "{account} von diesem Gerät entfernen. Deine Cloud-Daten bleiben sicher – melde dich erneut an, um sie wiederherzustellen.",
+      "removeConfirm": "Entfernen",
+      "removeCancel": "Abbrechen",
+      "removed": "Konto von diesem Gerät entfernt",
+      "removeFailed": "Das Konto konnte nicht entfernt werden",
+      "openSwitcher": "Konto wechseln – {name}"
+    },
+    "benefits": {
+      "title": "Schalte das volle Nexow frei",
+      "subtitle": "Erstelle ein kostenloses Konto und erhalte:",
+      "soon": "Bald",
+      "live": "Live",
+      "cta": "Kostenloses Konto erstellen",
+      "ctaHint": "Kostenlos · keine Kreditkarte · 30 Sekunden",
+      "items": {
+        "credits": {
+          "title": "100.000 kostenlose KI-Credits",
+          "desc": "Erstelle Widgets, Wires und Agents – ohne eigenen API-Schlüssel."
+        },
+        "signupCredits": {
+          "title": "100.000 KOSTENLOSE CREDITS",
+          "desc": "fürs Eröffnen eines Kontos."
+        },
+        "sync": {
+          "title": "Auf allen Geräten synchron",
+          "desc": "Deine Arbeitsbereiche, Widgets, Verbindungen und Designs – überall, wo du dich anmeldest."
+        },
+        "community": {
+          "title": "Weltweite Community",
+          "desc": "Entdecke Macher rund um den Globus und teile, was du baust."
+        },
+        "marketplace": {
+          "title": "Widget-Marktplatz",
+          "desc": "Kaufe und verkaufe Widgets aus der Community."
+        },
+        "backends": {
+          "title": "Backends",
+          "desc": "Gib einem Widget ein Backend – geplante Jobs, Benachrichtigungen und Daten, die in der Cloud weiterlaufen, auch ohne offenen Tab."
+        },
+        "strategies": {
+          "title": "Strategien veröffentlichen & folgen",
+          "desc": "Geprüfte Track Records – abonniere Signale und verdiene daran."
+        },
+        "rewards": {
+          "title": "XP & Belohnungen verdienen",
+          "desc": "Steige beim Bauen im Level auf und verwandle Aktivität in Belohnungen."
+        }
+      }
+    },
+    "plans": {
+      "comingSoon": "Tarife demnächst verfügbar.",
+      "heading": "Wähle deinen Tarif",
+      "subheading": "Starte kostenlos. Upgrade, wenn du wächst.",
+      "subheading2": "Jederzeit kündbar.",
+      "tabPlans": "Tarife",
+      "tabPacks": "Pakete",
+      "tabBilling": "Abrechnung",
+      "billing": {
+        "monthly": "Monatlich",
+        "yearly": "Jährlich"
+      },
+      "yearlySave": "2 Monate gratis",
+      "perMonth": "/Monat",
+      "billedYearly": "jährlich abgerechnet mit {total}",
+      "billedMonthly": "monatlich abgerechnet",
+      "free": "Kostenlos",
+      "freeForever": "für immer",
+      "custom": "Individuell",
+      "partnerPrice": "Lass uns gemeinsam bauen",
+      "popular": "Beste Rendite",
+      "currentPlan": "Dein aktueller Tarif",
+      "currentPlanBadge": "Aktueller Tarif",
+      "everythingIn": "Alles aus {plan}, plus:",
+      "soonTitle": "Kostenpflichtige Tarife kommen bald",
+      "soonBody": "Wir geben der Abrechnung gerade den letzten Schliff. Danke für die Unterstützung!",
+      "stats": {
+        "creditsSignup": "Credits bei Registrierung",
+        "creditsMonthly": "Credits / Monat",
+        "backends": "Backends",
+        "aiBackends": "KI-Backends"
+      },
+      "items": {
+        "free": {
+          "name": "Kostenlos",
+          "tagline": "Alles, was du zum Bauen brauchst.",
+          "cta": "Kostenlos starten",
+          "features": {
+            "unlimited": "Unbegrenzte Bildschirme, Arbeitsbereiche & Widgets",
+            "panels": "1 eigenes Widget-Panel",
+            "connections": "Unbegrenzte Browser-Verbindungen",
+            "sync": "Unbegrenzte Geräte-Synchronisierung",
+            "credits": "100.000 Credits bei Registrierung · jederzeit mehr kaufen",
+            "copilot": "Globaler Copilot",
+            "security": "Erweiterte Kontosicherheit",
+            "community": "Zugang zu Community & Marktplatz"
+          }
+        },
+        "supporter": {
+          "name": "Lite",
+          "tagline": "Für Macher, die mehr Raum wollen.",
+          "cta": "Lite holen",
+          "features": {
+            "credits": "{n} Credits jeden Monat",
+            "limits": "Bis zu 30 Backends & 10 KI-Backends",
+            "panels": "4 eigene Widget-Panels",
+            "copilot": "Ein Copilot pro Arbeitsbereich",
+            "gradient": "Zweite Akzentfarbe (Verlauf)",
+            "ui": "Exklusive UI- und Darstellungsoptionen"
+          }
+        },
+        "sponsor": {
+          "name": "Elite",
+          "tagline": "Für Power-User auf dem Weg zum Profi.",
+          "cta": "Elite holen",
+          "features": {
+            "credits": "{n} Credits jeden Monat",
+            "limits": "Bis zu 300 Backends & 100 KI-Backends",
+            "panels": "12 eigene Widget-Panels",
+            "builder": "Eigene Verbindungen (Connector Builder)",
+            "copilot": "Ein Copilot pro Bildschirm",
+            "logo": "Eigenes Logo hochladen",
+            "ui": "Premium-UI-Anpassungen"
+          }
+        },
+        "partner": {
+          "name": "Partner",
+          "tagline": "Für Teams, die alles brauchen.",
+          "cta": "Kontakt aufnehmen",
+          "features": {
+            "infra": "Private Infrastruktur",
+            "setup": "Rundum-sorglos-Einrichtung",
+            "dev": "Erstklassige Individualentwicklung",
+            "personalization": "Maßgeschneidertes Branding & Personalisierung",
+            "support": "Dedizierter Support"
+          }
+        }
+      }
+    },
+    "credits": {
+      "buyCredits": "Credits kaufen",
+      "buyTitle": "KI-Credits kaufen",
+      "buySubtitle": "Einmalige Aufladung – Credits sind etwa ein Jahr gültig. Ein Abo bleibt der beste Preis pro Credit.",
+      "credits": "Credits",
+      "bestValue": "Bestes Preis-Leistungs-Verhältnis",
+      "off": "{pct} % Rabatt",
+      "buyFootnote": "Du wirst zu Stripe weitergeleitet, um sicher zu bezahlen. Credits erscheinen in deinem Guthaben, sobald die Zahlung abgeschlossen ist.",
+      "checkoutError": "Der Checkout konnte nicht gestartet werden – versuche es gleich noch einmal."
+    },
+    "billing": {
+      "empty": "Noch keine Zahlungen – Abo-Verlängerungen und Credit-Käufe erscheinen hier.",
+      "invoice": "Rechnung",
+      "kind": {
+        "subscription": "Abonnement",
+        "purchase": "Credit-Kauf",
+        "refund": "Erstattung",
+        "adjustment": "Anpassung"
+      },
+      "cancelledTitle": "Checkout abgebrochen",
+      "cancelledBody": "Es wurde nichts abgebucht.",
+      "upgradedTitle": "Willkommen bei {plan}!",
+      "upgradedBody": "Dein Tarif ist aktiv und die Credits dieses Monats wurden hinzugefügt.",
+      "creditsAddedTitle": "Credits hinzugefügt!",
+      "creditsAddedBody": "Deine Aufladung ist abgeschlossen und einsatzbereit.",
+      "creditsAddedAmount": "+{n} KI-Credits",
+      "creditsNewBalance": "Neues Guthaben: {n}",
+      "creditsPendingTitle": "Zahlung erhalten",
+      "creditsPendingBody": "Deine Credits werden noch verarbeitet – aktualisiere gleich noch einmal oder schau unter Konto → Tarife → Abrechnung.",
+      "done": "Fertig"
+    },
+    "signupBonus": {
+      "title": "Willkommensbonus freigeschaltet!",
+      "body": "Deine kostenlosen KI-Credits sind bereit – genug, um deine ersten Widgets, Wires und Agents ohne eigenen Schlüssel zu bauen.",
+      "amount": "+{n} KOSTENLOSE CREDITS",
+      "cta": "Loslegen"
+    },
+    "usage": {
+      "empty": "Noch keine KI-Nutzung – Token-Verbrauch aus Widget-, Wire- und Titel-Generierungen erscheint hier.",
+      "areaWidgets": "Widgets",
+      "areaCopilot": "Copilot",
+      "areaPhones": "Phones",
+      "areaCommunity": "Community",
+      "emptyPhones": "Noch keine Phone-Nutzung – Gerätminuten und Nummernmiete erscheinen hier.",
+      "emptyWidgets": "Noch keine KI-Nutzung – Token-Verbrauch aus Widget-, Wire- und Titel-Generierungen erscheint hier.",
+      "emptyCopilot": "Noch keine Copilot-Nutzung – Token-Verbrauch aus deinen Copilot-Chats erscheint hier.",
+      "emptyCommunity": "Die Nutzungserfassung für die Community kommt bald.",
+      "generations": "{count} Generierung | {count} Generierungen",
+      "input": "Eingabe",
+      "output": "Ausgabe",
+      "cache": "Cache",
+      "tokens": "{tokens} Tokens",
+      "kindWidget": "Widget",
+      "kindLink": "Wire",
+      "kindTitle": "Titel",
+      "kindBot": "Bot",
+      "kindAgent": "Agent",
+      "kindVm": "Virtuelle Maschine",
+      "kindPhone": "Phone",
+      "creditsTitle": "KI-Credits",
+      "creditsAvailable": "verfügbar",
+      "creditsReserved": "{n} reserviert",
+      "creditsPlan": "Tarif",
+      "creditsUsed": "{n} Credits verbraucht",
+      "creditsShort": "{n} Cr.",
+      "charts": {
+        "dailyTitle": "Täglicher Verbrauch",
+        "peak": "Spitze {n}",
+        "today": "Heute",
+        "mixTitle": "Token-Mix",
+        "modelsTitle": "Nach Modell",
+        "otherModels": "Andere ({n})"
+      },
+      "areaBackends": "Backends",
+      "emptyBackends": "Noch keine Backend-Nutzung – KI-Verbrauch deiner bereitgestellten Widget-Backends erscheint hier.",
+      "kindBackend": "Backend"
+    },
+    "viewProfile": "Dein Profil ansehen",
+    "onboarding": {
+      "robotAlt": "NEXO, dein Onboarding-Roboter",
+      "skip": "Überspringen",
+      "next": "Weiter",
+      "back": "Zurück",
+      "start": "Loslegen und erkunden",
+      "stepLabel": "Schritt {n} von {total}",
+      "friend": "Freund",
+      "setup": {
+        "title": "Schnelleinrichtung",
+        "steps": {
+          "you": "Du",
+          "interests": "Interessen",
+          "build": "Bereit"
+        },
+        "greet": "Hi, ich bin NEXO",
+        "intro": "Drei kurze Klicks und dein Arbeitsbereich ist bereit. Alles ändert sich live, und du kannst später alles anpassen.",
+        "nameLabel": "Wie soll ich dich nennen?",
+        "namePh": "Dein Name",
+        "colorLabel": "Wähle eine Farbe",
+        "colorHint": "Die ganze App färbt sich darum herum neu.",
+        "languageLabel": "Sprache",
+        "continue": "Weiter",
+        "build": "Meinen Arbeitsbereich bauen",
+        "skipExamples": "Überspringen, leer starten",
+        "building": "Dein Arbeitsbereich wird gebaut…",
+        "buildingHint": "Jedes Beispiel wird mit der Unterhaltung installiert, die es gebaut hat.",
+        "readyTitle": "Dein Arbeitsbereich ist bereit, {name}",
+        "readyBody": "{screens} Bildschirme und {widgets} funktionierende Widgets, jeweils mit dem Chat, der sie gebaut hat. Öffne eines davon und bitte um eine Änderung.",
+        "emptyTitle": "Alles bereit, {name}",
+        "emptyBody": "Deine Arbeitsfläche ist leer und wartet. Beispiel-Widgets kannst du jederzeit unter Einstellungen → Allgemein hinzufügen.",
+        "buildFailed": "Ich konnte die Beispiele gerade nicht laden. Du kannst sie jederzeit unter Einstellungen → Allgemein hinzufügen.",
+        "tourCta": "Zeig mir alles (1 Min.)",
+        "exploreCta": "Ich erkunde selbst"
+      },
+      "replay": {
+        "title": "Geführte Tour",
+        "hint": "Triff NEXO wieder und lass dich durch die App führen.",
+        "action": "Tour wiederholen"
+      },
+      "colors": {
+        "emerald": "Smaragd",
+        "teal": "Petrol",
+        "sky": "Himmelblau",
+        "indigo": "Indigo",
+        "violet": "Violett",
+        "fuchsia": "Fuchsia",
+        "rose": "Rosé",
+        "amber": "Bernstein",
+        "lime": "Limette"
+      },
+      "langNames": {
+        "en": "Englisch",
+        "es": "Spanisch",
+        "fr": "Französisch",
+        "de": "Deutsch",
+        "pt": "Portugiesisch",
+        "it": "Italienisch",
+        "ca": "Katalanisch",
+        "nl": "Niederländisch",
+        "zh": "Chinesisch",
+        "ja": "Japanisch",
+        "ko": "Koreanisch",
+        "ar": "Arabisch",
+        "hi": "Hindi",
+        "ru": "Russisch"
+      },
+      "tour": {
+        "finish": "Fertig",
+        "canvas": {
+          "title": "Deine Arbeitsfläche",
+          "body": "Das ist die Arbeitsfläche, {name}. Jede Box hier ist ein echtes, lebendiges Widget: Öffne eines, um den Chat zu lesen, der es gebaut hat, oder bitte um eine Änderung. Zieh sie überallhin; nichts rastet an einem Raster ein, das du nicht gewählt hast."
+        },
+        "screens": {
+          "title": "Bildschirme",
+          "body": "Jede Kategorie, die du gewählt hast, hat einen eigenen Bildschirm bekommen. Wechsle über diese Tabs zwischen ihnen und füge beliebig viele eigene hinzu."
+        },
+        "workspaces": {
+          "title": "Arbeitsbereiche",
+          "body": "Diese Leiste enthält deine Arbeitsbereiche, jeder eine eigene Welt aus Bildschirmen: Trading im einen, Recherche im anderen. Deine Beispiele leben in dem namens Examples. Klicke auf ein Quadrat, um zwischen ihnen zu fliegen."
+        },
+        "library": {
+          "title": "Widgets",
+          "body": "Alles, was du baust, landet im Widgets-Panel – Widgets, Bildschirme, ganze Arbeitsbereiche. Zieh eines jederzeit zurück auf die Arbeitsfläche.",
+          "choices": {
+            "charts": "Charts und Märkte",
+            "feeds": "News und Feeds",
+            "surprise": "Überrasch mich"
+          },
+          "replies": {
+            "charts": "Dann also Charts. Die KI kann das gut – Kerzen, Tiefe, was auch immer du beschreibst.",
+            "feeds": "Gute Wahl. Feeds halten einen Bildschirm am Leben, ohne dass du etwas anfassen musst.",
+            "surprise": "Ha. Ich mag dich. Bitte den Copilot um „etwas Cooles“ und sieh, was passiert."
+          }
+        },
+        "connections": {
+          "title": "Verbindungen",
+          "body": "Hier schließt du Börsen, Broker, Datenbanken und öffentliche Daten an. Viele davon brauchen gar keinen Schlüssel – du kannst in Sekunden Live-Daten abrufen.",
+          "choices": {
+            "crypto": "Krypto",
+            "stocks": "Aktien & Futures",
+            "data": "Nur Daten"
+          },
+          "replies": {
+            "crypto": "Dann starte mit einer ohne Schlüssel – öffentliche Marktdaten, ohne Anmeldung, live mit einem Klick.",
+            "stocks": "Davon gibt es ein ganzes Regal. Manche brauchen ein Konto, manche nicht.",
+            "data": "Perfekt – die Anbieter ohne Schlüssel liefern dir echte Zahlen, ohne dass du etwas preisgibst."
+          }
+        },
+        "copilot": {
+          "title": "Copilot",
+          "body": "Ich bin das Empfangskomitee; der Copilot ist derjenige, der wirklich arbeitet. Bitte ihn, ein Widget zu bauen, einen Bot zu verdrahten oder zu erklären, was er gerade getan hat – er greift in die App und erledigt es."
+        },
+        "marketplace": {
+          "title": "Marktplatz",
+          "body": "Widgets, Bildschirme, Designs, Bots und Agents, die andere gebaut haben. Installiere eines und es landet direkt in deinem Arbeitsbereich – manche sind kostenlos, manche kostenpflichtig."
+        },
+        "community": {
+          "title": "Community",
+          "body": "Die soziale Seite: Folge Machern, teile, was du erschaffst, und speichere Dinge, die dir gefallen, auf Boards.",
+          "choices": {
+            "share": "Ich teile Sachen",
+            "lurk": "Ich schaue nur zu"
+          },
+          "replies": {
+            "share": "Ausgezeichnet. Alles auf deiner Arbeitsfläche lässt sich mit zwei Klicks veröffentlichen.",
+            "lurk": "Mitlesen ist eine angesehene Tradition. Alles Öffentliche ist durchstöberbar, ohne zu posten."
+          }
+        },
+        "themes": {
+          "title": "Designs",
+          "body": "Erinnerst du dich an die Farbe, die du gewählt hast? Sie lebt hier. Baue einen ganzen Look, speichere ihn und veröffentliche ihn, wenn du stolz darauf bist."
+        }
+      },
+      "finale": {
+        "title": "Alles bereit, {name}",
+        "body": "Das war die Tour. Ich habe alles wieder dorthin gelegt, wo du es gelassen hast – die App gehört jetzt dir. Falls du mich je wieder willst, ich bin in den Einstellungen.",
+        "cta": "Zu meiner Arbeitsfläche",
+        "seedLabel": "DEIN ERSTES WIDGET",
+        "buildCta": "Bau das für mich"
+      },
+      "starterTitle": "Mein erstes Widget",
+      "starterSubjects": {
+        "crypto": "Bitcoin",
+        "stocks": "den S&P 500",
+        "data": "die Weltbevölkerung"
+      },
+      "starterPrompts": {
+        "charts": "Ein Live-Chart für {subject} mit Kerzen, Volumen und einem 24-Std.-Änderungs-Badge.",
+        "feeds": "Ein Live-Schlagzeilen-Feed zu {subject}, neueste zuerst, mit Zeitstempeln.",
+        "surprise": "Überrasch mich mit etwas Live-Dynamischem und optisch Beeindruckendem zu {subject}."
+      }
+    },
+    "starterPack": {
+      "workspace": "Beispiele",
+      "settingsTitle": "Beispiel-Widgets",
+      "settingsHint": "Wähle Kategorien und erhalte für jede einen Bildschirm mit fertigen Widgets samt der Unterhaltung, die sie gebaut hat, in einem neuen Arbeitsbereich „Beispiele“.",
+      "settingsAction": "Beispiele durchsuchen",
+      "added": "Arbeitsbereich „Beispiele“ hinzugefügt",
+      "addFailed": "Die Beispiele konnten nicht hinzugefügt werden"
+    },
+    "templateCategories": {
+      "title": "Was interessiert dich?",
+      "subtitle": "Wähle ein paar aus. Jede wird zu einem Bildschirm mit fertigen Widgets, die du öffnen, bearbeiten und neu mischen kannst.",
+      "groups": {
+        "markets": "Geld & Märkte",
+        "live": "Live-Welt",
+        "everyday": "Alltag",
+        "play": "Spielen & Gestalten"
+      },
+      "count": "{n} Widget | {n} Widgets",
+      "selectAll": "Alle auswählen",
+      "clear": "Zurücksetzen",
+      "summary": "{screens} Bildschirm · {widgets} Widgets | {screens} Bildschirme · {widgets} Widgets",
+      "none": "Wähle mindestens eine Kategorie",
+      "more": "+{n}",
+      "modalTitle": "Beispiel-Widgets",
+      "modalSubtitle": "Wähle Kategorien und erhalte für jede einen Bildschirm mit funktionierenden Beispielen samt der Unterhaltung, die sie gebaut hat.",
+      "add": "{n} Bildschirm hinzufügen | {n} Bildschirme hinzufügen",
+      "addEmpty": "Bildschirme hinzufügen",
+      "adding": "Wird hinzugefügt…",
+      "trading": {
+        "name": "Trading",
+        "blurb": "Orderbücher, Kerzen, Screener und Spreads zwischen Börsen.",
+        "idea": "Ein Live-Orderflow-Widget für BTC/USDT: eine Tiefenleiter, die letzten Trades und ein Kauf-/Verkaufsdruck-Messer."
+      },
+      "derivatives": {
+        "name": "Derivate",
+        "blurb": "Funding, Open Interest, Options-Smiles und Basis-Kurven.",
+        "idea": "Eine Funding-Rate-Heatmap, die BTC- und ETH-Perpetuals über Börsen hinweg vergleicht, mit 8-Stunden-Verlauf."
+      },
+      "crypto": {
+        "name": "Krypto & DeFi",
+        "blurb": "Markt-Heatmaps, Stimmung, TVL, Stablecoins und On-Chain-Token.",
+        "idea": "Eine Heatmap der Top 50 Coins, nach Marktkapitalisierung dimensioniert und nach 24-Std.-Änderung eingefärbt."
+      },
+      "predictions": {
+        "name": "Prognosemärkte",
+        "blurb": "Live-Quoten zu Wahlen, Ereignissen und allem dazwischen.",
+        "idea": "Ein Tracker für die meistgehandelten Prognosemärkte dieser Woche, mit Quoten und einem 7-Tage-Sparkline für jeden."
+      },
+      "finance": {
+        "name": "Persönliche Finanzen",
+        "blurb": "Vermögen, Sparziele, Abos, Kredite und Währungen.",
+        "idea": "Ein monatlicher Budget-Tracker mit Kategorien, einem Ausgaben-Donut und dem, was bis zum Zahltag übrig ist."
+      },
+      "realtime": {
+        "name": "Echtzeitdaten",
+        "blurb": "Erdbeben, Flüge, die ISS, Weltnachrichten und Regen – so, wie es passiert.",
+        "idea": "Eine Live-Weltkarte der Erdbeben der letzten 24 Stunden, nach Stärke dimensioniert, mit einem Feed daneben."
+      },
+      "weather": {
+        "name": "Wetter & Himmel",
+        "blurb": "Vorhersagen, Luftqualität, Polarlichter, goldene Stunde und der Mond.",
+        "idea": "Eine 7-Tage-Vorhersage für meine Stadt mit Temperatur pro Stunde, Regenwahrscheinlichkeit, Sonnenaufgang und Sonnenuntergang."
+      },
+      "news": {
+        "name": "News & Lesestoff",
+        "blurb": "Schlagzeilen, Hacker News, Wikipedia, Raumfahrt-News und neue Paper.",
+        "idea": "Ein News-Digest, der die heutigen Top-Schlagzeilen in einer Liste bündelt, neueste zuerst, mit ihren Quellen."
+      },
+      "social": {
+        "name": "Social",
+        "blurb": "Worüber Bluesky, Mastodon, Hacker News, Lemmy und DEV gerade reden.",
+        "idea": "Ein Trend-Board, das zeigt, worüber Bluesky und Mastodon gerade reden."
+      },
+      "places": {
+        "name": "Karten & Orte",
+        "blurb": "Was in deiner Nähe ist, angeheftete Orte, Feiertage und ein Reisetagebuch.",
+        "idea": "Eine Karte mit Cafés und Parks im Umkreis von einem Kilometer, mit einer Liste, die ich filtern kann."
+      },
+      "productivity": {
+        "name": "Produktivität",
+        "blurb": "Aufgaben, Kanban, Planer, Notizen und Countdowns.",
+        "idea": "Ein Fokus-Board mit den drei Prioritäten von heute, einem Pomodoro-Timer und einer Erledigt-Liste."
+      },
+      "health": {
+        "name": "Gesundheit & Gewohnheiten",
+        "blurb": "Wasser, Schlaf, Atmung, Meditation, Fasten und Gewicht.",
+        "idea": "Ein täglicher Gewohnheits-Tracker für Wasser, Schlaf und Schritte, mit Serien und einem Wochen-Chart."
+      },
+      "sports": {
+        "name": "Sport & Fitness",
+        "blurb": "Ergebnisse, Tabellen, Workouts, Läufe und Intervall-Timer.",
+        "idea": "Ein Live-Ergebnis-Board für die heutigen Fußballspiele, nach Liga filterbar."
+      },
+      "learning": {
+        "name": "Lernen",
+        "blurb": "Wort des Tages, Quizze, Karteikarten und Tipptraining.",
+        "idea": "Ein Karteikartenstapel für spanische Verben mit Spaced Repetition und einem Fortschrittsbalken."
+      },
+      "journal": {
+        "name": "Tagebuch",
+        "blurb": "Eine Zeile pro Tag, Schreibanregungen, Erfolge und Träume.",
+        "idea": "Ein Dankbarkeitstagebuch mit jeden Morgen einer neuen Anregung und einem Kalender vergangener Einträge."
+      },
+      "tools": {
+        "name": "Tools",
+        "blurb": "Uhren, Zeitzonen, Einheitenumrechner, QR-Codes und Passwörter.",
+        "idea": "Eine Weltuhr für die Städte, mit denen ich arbeite, die zeigt, wer gerade Bürozeiten hat."
+      },
+      "games": {
+        "name": "Spiele",
+        "blurb": "Arcade-Klassiker und 3D-Spielereien, passend für ein Widget gebaut.",
+        "idea": "Ein Neon-Spiel mit fallenden Blöcken, mit Geisterstein, Hold-Slot und Highscore-Tabelle."
+      },
+      "puzzles": {
+        "name": "Rätsel & Karten",
+        "blurb": "Sudoku, Minesweeper, Solitaire, Wortspiele und Memory.",
+        "idea": "Ein tägliches Worträtsel mit Hinweisen und einem Serienzähler."
+      },
+      "fun": {
+        "name": "Spaß & Kreatives",
+        "blurb": "Skizzieren, Beats machen, würfeln, ein Rad drehen.",
+        "idea": "Ein generatives Kunstspielzeug, das fließende Muster malt, die meiner Maus folgen."
+      },
+      "experiments": {
+        "name": "Experimente",
+        "blurb": "Stöbere in beliebigen öffentlichen APIs, frag Wikidata, stelle die Volkswirtschaften der Welt als Chart dar.",
+        "idea": "Etwas Überraschendes, gebaut auf einer öffentlichen API, die ich noch nie gesehen habe."
+      }
+    },
+    "auth": {
+      "emailTitle": "Anmelden oder Konto erstellen",
+      "emailDescription": "Gib deine E-Mail ein, um fortzufahren.",
+      "emailLabel": "E-Mail",
+      "emailPlaceholder": "du{'@'}example.com",
+      "continue": "Weiter",
+      "securityHint": "SOC-Sicherheit · verschlüsselt · Datenschutz zuerst",
+      "or": "oder",
+      "google": "Google",
+      "lastUsed": "Zuletzt verwendet",
+      "providers": {
+        "google": "Google",
+        "apple": "Apple",
+        "github": "GitHub"
+      },
+      "oauthOnlyTitle": "Melde dich mit deinem Anbieter an",
+      "oauthOnlyDescription": "Diese E-Mail ist bei {providers} registriert. Nutze denselben Anbieter zum Anmelden.",
+      "oauthOnlyTitleOne": "Mit {provider} anmelden",
+      "oauthOnlyDescriptionOne": "Diese E-Mail ist bei {provider} registriert. Mache mit {provider} weiter, um dich anzumelden.",
+      "back": "Zurück",
+      "passwordTitle": "Willkommen zurück",
+      "passwordDescription": "Gib dein Passwort ein, um dich anzumelden.",
+      "passwordLabel": "Passwort",
+      "passwordPlaceholder": "Dein Passwort",
+      "showPassword": "Passwort anzeigen",
+      "hidePassword": "Passwort ausblenden",
+      "signInAction": "Anmelden",
+      "forgot": "Passwort vergessen?",
+      "signupTitle": "Erstelle dein Konto",
+      "signupDescription": "Sichere dir deinen Benutzernamen und lege ein Passwort fest, um abzuschließen.",
+      "confirmPasswordLabel": "Passwort bestätigen",
+      "createAccount": "Konto erstellen",
+      "passwordMismatch": "Die Passwörter stimmen nicht überein.",
+      "passwordTooShort": "Verwende mindestens 8 Zeichen.",
+      "emailInvalid": "Gib eine gültige E-Mail ein.",
+      "resetTitle": "Passwort zurücksetzen",
+      "resetDescription": "Wir senden dir per E-Mail einen Link, um ein neues Passwort festzulegen.",
+      "sendReset": "Link zum Zurücksetzen senden",
+      "resetSent": "Prüfe dein E-Mail-Postfach auf einen Link zum Zurücksetzen.",
+      "checkEmailTitle": "Bestätige deine E-Mail",
+      "checkEmailDescription": "Wir haben einen Bestätigungslink an {email} gesendet. Klicke darauf, um dein Konto zu aktivieren – wir melden dich hier automatisch an.",
+      "checkEmailWaiting": "Warte darauf, dass du auf den Link klickst…",
+      "checkEmailConfirmed": "E-Mail bestätigt – du wirst angemeldet…",
+      "checkEmailResend": "E-Mail erneut senden",
+      "checkEmailResendIn": "Erneutes Senden in {s} Sek. möglich",
+      "checkEmailResent": "Bestätigungs-E-Mail erneut gesendet.",
+      "linkExpired": "Dieser Anmelde-Link ist ungültig oder abgelaufen. Bitte melde dich erneut an.",
+      "oauthFailed": "Die Anmeldung wurde abgebrochen oder nicht abgeschlossen.",
+      "setPasswordTitle": "Neues Passwort festlegen",
+      "setPasswordDescription": "Wähle ein neues Passwort für dein Konto.",
+      "newPasswordLabel": "Neues Passwort",
+      "updatePassword": "Passwort aktualisieren",
+      "passwordUpdated": "Passwort aktualisiert.",
+      "googleOnlyTitle": "Mit Google anmelden",
+      "googleOnlyDescription": "Diese E-Mail ist bei Google registriert. Mache mit Google weiter, um dich anzumelden.",
+      "claimUsernameTitle": "Wähle deinen Benutzernamen",
+      "claimUsernameDescription": "Wähle einen einzigartigen {'@'}Handle – so kennt dich die Community.",
+      "accountCreated": "Konto erstellt.",
+      "welcome": "Angemeldet.",
+      "done": "Fertig",
+      "change": "Ändern",
+      "username": {
+        "label": "Benutzername",
+        "placeholder": "deinhandle",
+        "hint": "3–24 Zeichen · Kleinbuchstaben, Zahlen und _",
+        "checking": "Verfügbarkeit wird geprüft…",
+        "available": "Dieser Benutzername ist verfügbar.",
+        "taken": "Dieser Benutzername ist bereits vergeben.",
+        "error": "Dieser Benutzername konnte nicht geprüft werden. Versuche es erneut.",
+        "required": "Wähle einen Benutzernamen.",
+        "checkFirst": "Warte, bis die Prüfung des Benutzernamens abgeschlossen ist.",
+        "claim": "Benutzernamen sichern",
+        "claimed": "Benutzername gesichert.",
+        "signOutInstead": "Stattdessen abmelden",
+        "invalid": {
+          "short": "Verwende mindestens 3 Zeichen.",
+          "long": "Verwende höchstens 24 Zeichen.",
+          "charset": "Nur Kleinbuchstaben, Zahlen und _"
+        }
+      },
+      "mfaTitle": "Gib deinen Code ein",
+      "mfaDescription": "Öffne deine Authenticator-App und tippe die 6 Ziffern ein, die sie für Nexow anzeigt.",
+      "mfaRecoveryTitle": "Authenticator verloren?",
+      "mfaRecoveryDescription": "Gib einen der Wiederherstellungscodes ein, die du beim Aktivieren der Zwei-Faktor-Authentifizierung gespeichert hast.",
+      "mfa": {
+        "codeLabel": "6-stelliger Code",
+        "lost": "Authenticator verloren?",
+        "verify": "Bestätigen",
+        "useCode": "Wiederherstellungscode verwenden",
+        "recoveryLabel": "Wiederherstellungscode",
+        "recoveryPlaceholder": "XXXXX-XXXXX",
+        "recoveryHint": "Jeder Code funktioniert nur einmal. Die Verwendung entfernt die Zwei-Faktor-Authentifizierung von deinem Konto – sie meldet dich nicht daran vorbei an.",
+        "recovered": "Die Zwei-Faktor-Authentifizierung wurde entfernt",
+        "recoveredBody": "Dein Wiederherstellungscode wurde akzeptiert. Richte die Zwei-Faktor-Authentifizierung unter Einstellungen, Sicherheit erneut ein, sobald du dein neues Gerät hast.",
+        "backToCode": "Zurück zum Code"
+      }
+    },
+    "profile": {
+      "hero": {
+        "posts": "Beitrag | Beiträge",
+        "followers": "Follower | Follower",
+        "following": "folgt",
+        "message": "Nachricht",
+        "copyLink": "Profil-Link kopieren",
+        "report": "Profil melden",
+        "block": "Blockieren",
+        "blocked": "Nutzer blockiert.",
+        "blockFailed": "Dieser Nutzer konnte nicht blockiert werden.",
+        "blockConfirmTitle": "Diesen Nutzer blockieren?",
+        "blockConfirmBody": "Ihr folgt euch gegenseitig nicht mehr und seht keine Beiträge und Nachrichten voneinander mehr.",
+        "tabs": {
+          "posts": "Beiträge",
+          "widgets": "Widgets",
+          "dashboards": "Dashboards",
+          "boards": "Boards",
+          "replies": "Antworten",
+          "likes": "Likes",
+          "activity": "Aktivität"
+        },
+        "emptyPosts": "Noch keine Beiträge.",
+        "emptyWidgets": "Noch keine geteilten Widgets.",
+        "emptyReplies": "Noch keine Antworten.",
+        "emptyLikes": "Noch keine gelikten Beiträge.",
+        "notFound": "Dieses Profil existiert nicht."
+      },
+      "relations": {
+        "followers": {
+          "title": "Follower",
+          "empty": "Noch keine Follower."
+        },
+        "following": {
+          "title": "Folge ich",
+          "empty": "Folgt noch niemandem."
+        },
+        "loadFailed": "Diese Liste konnte nicht geladen werden."
+      },
+      "signInPrompt": "Melde dich an, um dein Profil einzurichten.",
+      "usernameHint": "Dein öffentlicher Community-Handle",
+      "displayName": "Name",
+      "displayNamePlaceholder": "Dein Name",
+      "description": "Beschreibung",
+      "descriptionPlaceholder": "Eine kurze Bio",
+      "country": "Land",
+      "countryOnPosts": "Land bei Beiträgen anzeigen",
+      "countryWorld": "Welt",
+      "countrySearchPlaceholder": "Länder suchen…",
+      "color": "Farbe",
+      "colorOnPosts": "Farbe bei Beiträgen anzeigen",
+      "theme": "Profil-Design",
+      "themeHint": "Wird auf deiner öffentlichen Profilseite angewendet",
+      "themePreview": "Live-Vorschau",
+      "showcase": {
+        "title": "Abzeichen im Profil",
+        "label": "Profil-Abzeichen",
+        "hint": "Wähle bis zu {max} verdiente Abzeichen, die in deinem öffentlichen Profil angezeigt werden.",
+        "empty": "Verdiene Abzeichen unter Reputation und wähle dann hier aus, welche angezeigt werden.",
+        "openReputation": "Reputation öffnen",
+        "showing": "{n} / {max} angezeigt"
+      },
+      "avatar": "Profilbild",
+      "banner": "Banner",
+      "change": "Ändern",
+      "remove": "Entfernen",
+      "save": "Profil speichern",
+      "saved": "Profil gespeichert.",
+      "uploading": "Wird hochgeladen…",
+      "uploadFailed": "Hochladen fehlgeschlagen",
+      "unnamed": "Nexow-Nutzer",
+      "emptyBio": "Noch keine Bio.",
+      "edit": "Profil bearbeiten",
+      "cancel": "Abbrechen",
+      "postToCommunity": "In der Community posten",
+      "viewPublic": "Öffentliches Profil ansehen",
+      "copyPublicLink": "Link zum öffentlichen Profil kopieren",
+      "publicLinkCopied": "Profil-Link kopiert.",
+      "openApp": "App öffnen",
+      "signUp": "Registrieren",
+      "myProfile": "Mein Profil",
+      "search": {
+        "placeholder": "Profile nach Name oder {'@'}Handle suchen",
+        "hint": "Finde Leute, die du kennst, oder entdecke neue Profile.",
+        "empty": "Keine Profile gefunden.",
+        "clear": "Suche löschen",
+        "searching": "Suche läuft…",
+        "followFailed": "Das Folgen konnte nicht aktualisiert werden.",
+        "relation": {
+          "self": "Du",
+          "friend": "Freund",
+          "follower": "Follower",
+          "following": "Folge ich"
+        }
+      },
+      "react": "Reagieren",
+      "reactWith": "Mit {emoji} reagieren",
+      "reactMore": "Weitere Reaktionen",
+      "reactFailed": "Die Reaktion konnte nicht aktualisiert werden",
+      "comment": "Kommentieren",
+      "sendSticker": "Sticker {name} senden",
+      "viewersOnline": "{count} online | {count} online",
+      "liveHere": "{count} hier · reagieren | {count} hier · reagieren",
+      "liveReact": "Hier reagieren",
+      "liveSignIn": "Zum Reagieren anmelden",
+      "contextMenu": {
+        "title": "Hinterlasse deine Spur",
+        "copyLink": "Profil-Link kopieren"
+      },
+      "notFound": "Profil nicht gefunden",
+      "notFoundHint": "Diesen Nexow-Benutzernamen gibt es noch nicht.",
+      "feed": {
+        "title": "Feed",
+        "count": "{count} Beitrag | {count} Beiträge",
+        "live": "Live",
+        "placeholder": "Was baust, beobachtest oder teilst du gerade?",
+        "addMedia": "Medien hinzufügen",
+        "post": "Posten",
+        "emptyOwner": "Dein öffentlicher Feed ist leer. Teile ein Update, ein Bild-Karussell oder ein Video, um ihn zu starten.",
+        "emptyPublic": "Noch keine öffentlichen Beiträge.",
+        "postFailed": "Der Beitrag konnte nicht veröffentlicht werden",
+        "delete": "Beitrag löschen",
+        "deleteConfirmTitle": "Beitrag löschen?",
+        "deleteConfirmDesc": "Dadurch wird der Beitrag dauerhaft aus deinem öffentlichen Feed entfernt. Das lässt sich nicht rückgängig machen.",
+        "deleteFailed": "Der Beitrag konnte nicht gelöscht werden",
+        "pinnedTitle": "Angeheftet",
+        "pinned": "Angeheftet",
+        "pin": "Beitrag anheften",
+        "unpin": "Beitrag lösen",
+        "pinFailed": "Das Anheften konnte nicht aktualisiert werden"
+      },
+      "community": {
+        "title": "Community",
+        "subtitle": "Aktivitäten von {name} auf Nexow",
+        "tabProfile": "Profil",
+        "tabCommunity": "Community",
+        "empty": "Noch keine Community-Aktivität",
+        "emptyHint": "Beiträge, Kommentare und Likes erscheinen hier.",
+        "error": "Die Aktivität konnte nicht geladen werden.",
+        "end": "Du bist auf dem neuesten Stand.",
+        "widget": "Widget",
+        "viewWidget": "Widget ansehen",
+        "someone": "jemand",
+        "filters": {
+          "all": "Alle",
+          "posts": "Beiträge",
+          "comments": "Kommentare",
+          "likes": "Likes"
+        },
+        "action": {
+          "post": "hat einen Beitrag geteilt",
+          "commentOwn": "hat den eigenen Beitrag kommentiert",
+          "commentOn": "hat den Beitrag von {name} kommentiert",
+          "commentPrefix": "hat kommentiert:",
+          "likeOwn": "gefällt der eigene Beitrag",
+          "like": "gefällt der Beitrag von {name}",
+          "likePrefix": "gefällt:"
+        }
+      }
+    },
+    "security": {
+      "signInPrompt": "Melde dich an, um dein Konto zu verwalten.",
+      "emailLabel": "E-Mail",
+      "changePassword": "Passwort ändern",
+      "signOut": "Abmelden",
+      "sync": {
+        "title": "Cloud-Synchronisierung",
+        "description": "Halte deine Arbeitsbereiche, Widgets und Einstellungen auf deinen Geräten synchron.",
+        "realtime": "Echtzeit-Synchronisierung",
+        "realtimeHint": "Aktualisiere jeden offenen Tab und jedes Gerät live, während du bearbeitest – Bildschirme, Widgets und Layout. Standardmäßig an.",
+        "auto": "Automatische Synchronisierung",
+        "autoHint": "Automatisch synchronisieren, während du arbeitest.",
+        "secrets": "Zugangsdaten synchronisieren",
+        "secretsHint": "Synchronisiere auch deine API-Schlüssel und Connector-Zugangsdaten. Standardmäßig aus – wenn aktiviert, werden sie verschlüsselt in der Cloud gespeichert, damit sie deine anderen Geräte erreichen (der Betreiber kann sie technisch entschlüsseln).",
+        "now": "Jetzt synchronisieren",
+        "syncing": "Synchronisiere…",
+        "lastSynced": "Zuletzt synchronisiert {time}",
+        "neverSynced": "Noch nicht synchronisiert",
+        "error": "Synchronisierungsfehler",
+        "pending": "Nicht gespeicherte Änderungen",
+        "save": "In der Cloud speichern",
+        "saveConfirmTitle": "In der Cloud speichern?",
+        "saveConfirmBody": "Lade die Änderungen dieses Geräts hoch, damit sie deine anderen Geräte erreichen.",
+        "saveConfirm": "Jetzt speichern",
+        "saveCancel": "Abbrechen",
+        "reconcileTitle": "Wähle, welche Version behalten wird",
+        "reconcileDescription": "Dieses Gerät und die Cloud haben unterschiedliche Daten. Welche soll gewinnen?",
+        "useThisDevice": "Dieses Gerät verwenden",
+        "useThisDeviceHint": "Die Cloud mit dem überschreiben, was auf diesem Gerät ist.",
+        "useCloud": "Die Cloud verwenden",
+        "useCloudHint": "Dieses Gerät durch die Cloud-Version ersetzen (lädt die App neu). Deine aktuellen Daten werden zuerst gesichert, sodass du es rückgängig machen kannst.",
+        "dismiss": "Nicht jetzt",
+        "headerHint": "Speichern & Abrufen über die Kopfleiste",
+        "establish": {
+          "title": "Deine Arbeit in der Cloud speichern?",
+          "description": "Du hast das vor dem Anmelden erstellt, und in deinem Konto ist noch nichts gespeichert. Speichere es, und es wird zum Ausgangspunkt, den jedes Gerät abruft, auf dem du dich anmeldest.",
+          "count": {
+            "widgets": "{n} auf der Arbeitsfläche",
+            "library": "{n} in der Bibliothek",
+            "groups": "{n} Gruppe | {n} Gruppen",
+            "connections": "{n} Verbindung | {n} Verbindungen"
+          },
+          "save": "In der Cloud speichern",
+          "keepLocal": "Dieses Gerät lokal halten",
+          "keepLocalHint": "Es wird nichts hochgeladen, und wir fragen nicht erneut. Du kannst jederzeit über die Kopfleiste speichern."
+        },
+        "merge": {
+          "title": "Änderungen zusammenführen",
+          "descConflicts": "{n} Bereich wurde auf beiden Seiten geändert – wähle, welcher behalten wird. | {n} Bereiche wurden auf beiden Seiten geändert – wähle, welcher behalten wird.",
+          "descClean": "Prüfe, was zwischen diesem Gerät und der Cloud synchronisiert wird.",
+          "keptLocal": "von diesem Gerät behalten",
+          "tookCloud": "aus der Cloud aktualisiert",
+          "thisDevice": "Dieses Gerät",
+          "cloud": "Cloud",
+          "apply": "Zusammenführung anwenden",
+          "allLocal": "Alles auf diesem Gerät behalten",
+          "allCloud": "Alles aus der Cloud übernehmen",
+          "autoMerged": "{n} weitere automatisch zusammengeführt"
+        },
+        "secretsConfirm": {
+          "onTitle": "Deine Zugangsdaten synchronisieren?",
+          "onBody": "Dadurch werden deine API-Schlüssel und Connector-Zugangsdaten verschlüsselt und in der Cloud gespeichert, damit sie auf jedes Gerät synchronisiert werden, auf dem du dich anmeldest. Sie sind im Ruhezustand verschlüsselt, aber der Betreiber kann sie technisch entschlüsseln. Aktiviere das nur für Geräte und ein Konto, denen du vertraust.",
+          "onConfirm": "Hochladen & synchronisieren",
+          "offTitle": "Synchronisierung der Zugangsdaten beenden?",
+          "offBody": "Neue Snapshots enthalten deine API-Schlüssel und Connector-Zugangsdaten nicht mehr. Bereits hochgeladene Zugangsdaten bleiben in der Cloud, bis deine nächste Synchronisierung diesen Snapshot ersetzt.",
+          "offConfirm": "Ausschalten",
+          "cancel": "Abbrechen"
+        }
+      },
+      "signOutConfirm": {
+        "title": "Abmelden",
+        "description": "Der Privatmodus hält deine Arbeit nur auf diesem Gerät. Wähle, was damit vor dem Abmelden passiert.",
+        "cloudDescription": "Deine Arbeit bleibt sicher in der Cloud deines Kontos.",
+        "cloudHint": "Beim Abmelden wird dieses Gerät bereinigt – lokale Kopien deines Arbeitsbereichs werden entfernt. Wenn du zurückkommst, melde dich mit deinem Passwort an, und alles wird aus der Cloud geladen.",
+        "cloudConfirm": "Abmelden",
+        "keepTitle": "Abmelden",
+        "keepHint": "Dein Arbeitsbereich wird zuerst unter deinem Konto auf diesem Gerät gespeichert und dann gelöscht. Melde dich hier wieder an, um dort weiterzumachen, wo du aufgehört hast.",
+        "clearTitle": "Abmelden und von diesem Gerät löschen",
+        "clearHint": "Nichts wird behalten – dein Arbeitsbereich wird dauerhaft aus diesem Browser gelöscht. Für geteilte oder öffentliche Computer.",
+        "eraseConfirmTitle": "Alles von diesem Gerät löschen?",
+        "eraseConfirmHint": "Im Privatmodus enthält dieses Gerät die einzige Kopie deines Arbeitsbereichs. Das lässt sich nicht rückgängig machen.",
+        "eraseConfirm": "Löschen und abmelden",
+        "back": "Zurück",
+        "bankFailed": "Es konnte keine Kopie deines Arbeitsbereichs gespeichert werden, daher wurdest du nicht abgemeldet.",
+        "cancel": "Abbrechen"
+      },
+      "recovery": {
+        "title": "Frühere Daten wiederherstellen",
+        "intro": "Alles, was die Daten dieses Geräts ersetzt hat, hat eine Kopie hinterlassen. Stelle eine wieder her, falls es ein Versehen war.",
+        "stashFailed": "Es konnte keine Kopie der aktuellen Daten gespeichert werden, daher wurde nichts wiederhergestellt. Schaffe etwas Speicherplatz und versuche es erneut.",
+        "reason": {
+          "pull": "Durch die Cloud-Kopie ersetzt",
+          "merge": "Durch eine Zusammenführung ersetzt",
+          "revert": "Durch ein Zurücksetzen ersetzt",
+          "switch": "Beim Kontowechsel ersetzt",
+          "import": "Durch eine Backup-Wiederherstellung ersetzt"
+        },
+        "counts": {
+          "widgets": "{n} Widget | {n} Widgets",
+          "library": "{n} in der Bibliothek | {n} in der Bibliothek",
+          "groups": "{n} Gruppe | {n} Gruppen",
+          "connections": "{n} Verbindung | {n} Verbindungen"
+        },
+        "restore": "Wiederherstellen",
+        "restoring": "Wird wiederhergestellt…",
+        "dismiss": "Verwerfen",
+        "dismissAll": "Alle löschen",
+        "tornTitle": "Eine Wiederherstellung wurde unterbrochen",
+        "tornBody": "Dieses Gerät enthält möglicherweise halb ersetzte Daten. Das Wiederherstellen einer der Kopien unten bringt es wieder in einen bekannt guten Zustand.",
+        "flushFailed": "Die wiederhergestellten Daten konnten die Cloud nicht erreichen, daher wurde nichts wiederhergestellt. Prüfe deine Verbindung und versuche es erneut.",
+        "empty": "Nichts rückgängig zu machen. Wiederherstellungen und Importe, die die Daten dieses Geräts ersetzen, werden zuerst hier gespeichert."
+      },
+      "oauthOnly": "Dieses Konto meldet sich über einen Anbieter an, daher gibt es hier kein Passwort zu ändern.",
+      "sections": {
+        "signIn": "Anmeldung",
+        "device": "Dieses Gerät",
+        "data": "Deine Daten und KI",
+        "advanced": "Erweiterte Schutzmechanismen",
+        "advancedHint": "Auf unseren Servern durchgesetzt, nicht in diesem Browser – eine Sitzung, die einen davon auslöst, wird abgewiesen, bevor sie deine Daten erreicht.",
+        "recovery": "Wiederherstellung"
+      },
+      "posture": {
+        "level": {
+          "exposed": "Ungeschützt",
+          "basic": "Grundlegend",
+          "solid": "Solide",
+          "hardened": "Gehärtet"
+        },
+        "next": "Bester nächster Schritt: {control}.",
+        "allSet": "Alle für dich verfügbaren Schutzmaßnahmen sind aktiv.",
+        "check": {
+          "mfa": "Zwei-Faktor-Authentifizierung",
+          "recovery": "Wiederherstellungscodes",
+          "appLock": "App-Lock-PIN",
+          "storage": "Speicherung nur auf dem Gerät",
+          "alerts": "Sicherheitsbenachrichtigungen",
+          "locationGuard": "Standortschutz",
+          "vaultStepUp": "Tresor-Step-up"
+        }
+      },
+      "ai": {
+        "title": "Wohin deine Daten und Prompts gehen",
+        "description": "Zwei getrennte Entscheidungen: welche KI deine Prompts verarbeitet und wo dein Arbeitsbereich gespeichert wird. Du kannst jede Kombination wählen.",
+        "privateTitle": "Private KI – dein eigener Schlüssel",
+        "privateBody": "Prompts gehen direkt von diesem Browser an Anthropic, mit deinem Schlüssel. Unsere Server sehen sie nie und berechnen sie dir nie.",
+        "platformTitle": "Plattform-KI – unser Schlüssel",
+        "platformBody": "Prompts laufen über unseren Server, der Anthropic mit unserem Schlüssel aufruft und die Kosten in Credits misst.",
+        "noKey": "Noch kein Anthropic-Schlüssel gespeichert – die Generierung läuft erst, wenn du einen hinzufügst.",
+        "keyHomeDevice": "Dein Schlüssel ist auf diesem Gerät im Ruhezustand verschlüsselt und verlässt es nie.",
+        "keyHomeVault": "Dein Schlüssel ist in deinem Konto-Tresor verschlüsselt, damit er deine anderen Geräte erreicht.",
+        "localTitle": "Speicherung nur auf dem Gerät",
+        "localBody": "Deine Widgets, Bildschirme und Zugangsdaten liegen auf diesem Gerät. Nichts wird repliziert, daher pausieren Bots, Agents und deine anderen Geräte.",
+        "cloudTitle": "Cloud-Speicher",
+        "cloudBody": "Dein Arbeitsbereich wird in dein Konto repliziert, damit jedes Gerät, jeder Bot und jeder Agent dasselbe sieht. Zugangsdaten werden verschlüsselt im Tresor gespeichert.",
+        "privateLimit": "Der Privatmodus hält Prompts von uns fern – er verbirgt sie nicht vor Anthropic, das weiterhin jede Anfrage erhält und verarbeitet.",
+        "platformLimit": "Im Plattformmodus läuft dein Prompt-Text auf dem Weg zu Anthropic über unseren Server. Wechsle zum Privatmodus mit deinem eigenen Schlüssel, wenn dir das wichtig ist.",
+        "pinNudge": "Egal, wofür du dich entscheidest: Der Schlüssel ist nur so sicher wie der Browser, der ihn hält – aktiviere App Lock, um ihn hinter einer PIN zu versiegeln.",
+        "manage": "KI unter Verbindungen ändern",
+        "manageStorage": "Speicher ändern (Privatmodus)"
+      },
+      "alerts": {
+        "title": "Sicherheitsbenachrichtigungen",
+        "description": "Halte fest, was mit deinem Konto passiert, und werde im selben Moment informiert: ein Browser, den du nie genutzt hast, ein vertrauter plötzlich in einem anderen Land, eine abgewiesene Verbindung, Zwei-Faktor-Authentifizierung ein- oder ausgeschaltet.",
+        "switchLabel": "Aufzeichnen und benachrichtigen",
+        "switchHint": "Benachrichtigungen erreichen jeden offenen Bildschirm und bleiben im Protokoll unten.",
+        "empty": "Noch nichts aufgezeichnet. Das Protokoll beginnt in dem Moment, in dem du dies einschaltest – frühere Aktivität wurde nie gespeichert.",
+        "showAll": "Alle {n} anzeigen",
+        "showLess": "Weniger anzeigen",
+        "saveFailed": "Das konnte nicht gespeichert werden",
+        "dormant": "Dein Tarif deckt Benachrichtigungen nicht mehr ab, daher wird nichts aufgezeichnet. Deine Einstellung bleibt erhalten, falls er es wieder tut."
+      },
+      "location": {
+        "title": "Standortschutz",
+        "description": "Nenne die Länder, aus denen sich dein Konto verbinden darf. Alles andere wird auf unseren Servern abgewiesen und das Gerät abgemeldet.",
+        "armed": "Erlaubte Länder",
+        "off": "Von überall erlaubt",
+        "disarm": "Überall erlauben",
+        "remove": "{country} entfernen",
+        "addPlaceholder": "Land hinzufügen…",
+        "atCap": "Du hast das Limit von {n} Ländern erreicht",
+        "failOpen": "Verbindungen, die wir nicht zuordnen können – ein VPN, ein Firmen-Proxy, Tor – werden durchgelassen. Dieser Schutz grenzt ein, von wo eine Sitzung auftauchen kann; er ist nicht das einzige Schloss an der Tür.",
+        "needsMfa": "Aktiviere zuerst die Zwei-Faktor-Authentifizierung. Wenn du jemals an einen nicht aufgeführten Ort reist, ist ein Code deine einzige Möglichkeit, den Schutz aufzuheben.",
+        "needsMfaTitle": "Zuerst ist die Zwei-Faktor-Authentifizierung nötig",
+        "lockoutTitle": "Füge zuerst {country} hinzu",
+        "saveFailed": "Der Standortschutz konnte nicht gespeichert werden",
+        "dormant": "Dein Tarif deckt diese Schutzmechanismen nicht mehr ab, daher werden sie nicht durchgesetzt. Deine Einstellungen bleiben erhalten, falls er es wieder tut.",
+        "searchPlaceholder": "Länder suchen…"
+      },
+      "stepUp": {
+        "label": "Code zum Öffnen des Tresors verlangen",
+        "hint": "Deine gespeicherten API-Schlüssel und Verbindungs-Zugangsdaten bleiben versiegelt, bis diese Sitzung einen Authenticator-Code eingegeben hat – selbst wenn sie sonst angemeldet ist."
+      },
+      "events": {
+        "review": "Sicherheit prüfen",
+        "new_device": "Neues Gerät angemeldet",
+        "new_location": "Anmeldung aus einem neuen Land",
+        "blocked_ip": "Verbindung abgewiesen – gesperrte Adresse",
+        "blocked_country": "Verbindung abgewiesen – nicht vertrauenswürdiges Land",
+        "device_revoked": "Gerät abgemeldet",
+        "mfa_enabled": "Zwei-Faktor-Authentifizierung eingeschaltet",
+        "mfa_disabled": "Zwei-Faktor-Authentifizierung ausgeschaltet",
+        "mfa_recovered": "Wiederherstellungscode zum Entfernen von Zwei-Faktor verwendet",
+        "recovery_generated": "Neue Wiederherstellungscodes erzeugt",
+        "password_changed": "Passwort geändert",
+        "policy_changed": "Sicherheitseinstellungen geändert"
+      }
+    },
+    "appLock": {
+      "title": "App Lock",
+      "statusOn": "An",
+      "statusOff": "Aus",
+      "description": "Verdecke die App auf diesem Gerät mit einem Milchglas-Sperrbildschirm, den nur deine 4-stellige PIN entfernt. Solange gesperrt, ist der Schlüssel, der deine gespeicherten API-Schlüssel, Verbindungs-Zugangsdaten und gespeicherten Sitzungen verschlüsselt, selbst unter der PIN versiegelt – nichts auf diesem Gerät kann sie entschlüsseln.",
+      "forgetWarning": "Es gibt keine PIN-Wiederherstellung. Wenn du sie vergisst, werden die gespeicherten Schlüssel gelöscht und dieses Gerät abgemeldet.",
+      "enable": "Einschalten",
+      "disable": "Ausschalten",
+      "changePin": "PIN ändern",
+      "lockNow": "Jetzt sperren",
+      "autoLock": {
+        "label": "Automatisch sperren",
+        "hint": "Nach einer Weile ohne Aktivität erneut sperren.",
+        "never": "Nie",
+        "after": "Nach {m} Min."
+      },
+      "enabledToast": "App Lock ist an – deine gespeicherten Schlüssel sind unter deiner PIN versiegelt",
+      "changedToast": "PIN aktualisiert",
+      "disabledToast": "App Lock ist aus",
+      "pad": {
+        "backspace": "Letzte Ziffer löschen"
+      },
+      "skip": {
+        "label": "Nicht erneut fragen",
+        "m15": "15 Min.",
+        "m30": "30 Min.",
+        "h1": "1 Stunde",
+        "h4": "4 Stunden",
+        "d1": "1 Tag",
+        "w1": "1 Woche"
+      },
+      "overlay": {
+        "title": "Nexow ist gesperrt",
+        "subtitle": "Gib deine 4-stellige PIN ein",
+        "wrong": "Falsche PIN – versuche es erneut",
+        "cooldown": "Zu viele Versuche – versuche es in {s} Sek. erneut",
+        "forgot": "PIN vergessen?",
+        "forgotTitle": "PIN vergessen?",
+        "forgotBody": "Die PIN schützt den Verschlüsselungsschlüssel für alles, was auf diesem Gerät gespeichert ist. Es gibt keine Wiederherstellung – der einzige Weg an der Sperre vorbei ist, das zu löschen, was sie schützt.",
+        "forgotLoseKeys": "Gespeicherte API-Schlüssel, Verbindungs-Zugangsdaten und gespeicherte Sitzungen auf diesem Gerät werden dauerhaft gelöscht.",
+        "forgotSignOut": "Dieses Gerät wird abgemeldet. Deine Cloud-Daten bleiben hinter deinem Konto-Passwort sicher.",
+        "forgotConfirm": "Schlüssel löschen & abmelden",
+        "forgotWiping": "Wird gelöscht…",
+        "forgotCancel": "Zurück"
+      },
+      "dialog": {
+        "enableTitle": "PIN festlegen",
+        "changeTitle": "PIN ändern",
+        "disableTitle": "App Lock ausschalten",
+        "step": {
+          "current": "Gib deine aktuelle PIN ein",
+          "new": "Wähle eine 4-stellige PIN",
+          "confirm": "Gib sie zur Bestätigung erneut ein"
+        },
+        "mismatch": "Die PINs stimmten nicht überein – wähle erneut",
+        "failed": "Etwas ist schiefgelaufen – versuche es erneut",
+        "securing": "Deine Schlüssel werden gesichert…",
+        "cancel": "Abbrechen"
+      },
+      "how": {
+        "step1": "Deine API-Schlüssel, Verbindungs-Zugangsdaten und gespeicherten Sitzungen werden auf diesem Gerät mit einem Schlüssel verschlüsselt, den der Browser für dich verwahrt.",
+        "step2": "Beim Einschalten von App Lock wird dieser Schlüssel unter deiner 4-stelligen PIN neu verpackt, sodass er ohne dich nicht mehr nutzbar ist.",
+        "step3": "Solange gesperrt, ist alles darunter Versiegelte nur Chiffretext – der Sperrbildschirm ist kein Vorhang über der App, er ist der fehlende Schlüssel."
+      },
+      "scope": "Er gilt nur für dieses Gerät. Dein Konto-Passwort und dein Zwei-Faktor-Code schützen die Cloud-Kopie; die PIN schützt den Browser, vor dem jemand sitzt.",
+      "throttle": "Falsche PINs werden mit einer wachsenden Wartezeit gebremst, die einen Reload übersteht, sodass das Tastenfeld nicht ausprobiert werden kann."
+    },
+    "privacy": {
+      "title": "Datenschutz",
+      "modeCloud": "Cloud-Speicher",
+      "modeLocal": "Nur dieses Gerät",
+      "statusCloud": "Deine Daten liegen in der Nexow-Cloud und folgen deinem Konto live auf jedes Gerät.",
+      "statusLocal": "Deine Daten liegen nur in diesem Browser. Nichts von dir wird in der Nexow-Cloud gespeichert.",
+      "switchLabel": "Privatmodus",
+      "switchHint": "Alles aus der Cloud verschieben und nur auf diesem Gerät behalten.",
+      "trade": {
+        "cloudTitle": "Cloud (Standard)",
+        "cloudBody": "Alles wird in Echtzeit zwischen deinen Geräten synchronisiert. Connector-Schlüssel sind im Nexow-Tresor verschlüsselt und werden nur für dich entschlüsselt.",
+        "localTitle": "Privatmodus",
+        "localBody": "Alles bleibt in diesem Browser. Keine Synchronisierung zwischen Geräten, Cloud-Bots pausieren, und ihre gespeicherten Broker-Zugangsdaten werden gelöscht."
+      },
+      "activate": {
+        "title": "Deine Daten aus der Cloud verschieben?",
+        "body": "Alles – Arbeitsbereiche, Widgets, Verbindungen und Schlüssel – wird auf dieses Gerät kopiert und dann aus der Nexow-Cloud gelöscht. Deine anderen Geräte verlieren den Zugriff. Cloud-Bots werden pausiert und ihre Broker-Zugangsdaten dauerhaft gelöscht.",
+        "confirmWord": "PRIVAT",
+        "typeToConfirm": "Tippe {word} zur Bestätigung.",
+        "confirm": "Auf dieses Gerät verschieben",
+        "cancel": "Abbrechen"
+      },
+      "deactivate": {
+        "title": "Deine Daten zurück in die Cloud verschieben?",
+        "body": "Alles auf diesem Gerät wird in dein Konto hochgeladen, deine Schlüssel wandern in den verschlüsselten Tresor, und die lokale Kopie wird entfernt. Abgelegte Bots kommen pausiert zurück – gib ihre Broker-Zugangsdaten erneut ein, um sie zu aktivieren.",
+        "confirm": "In die Cloud verschieben",
+        "cancel": "Abbrechen"
+      },
+      "progress": "Deine Daten werden verschoben – lass diesen Tab geöffnet…",
+      "steps": {
+        "collab": "Deine geteilten Live-Bildschirme werden geschlossen",
+        "flush": "Deine neuesten Änderungen werden übertragen",
+        "files": "Die Dateien in deinen Widgets werden verschoben",
+        "secrets": "Deine verschlüsselten Schlüssel werden abgerufen",
+        "snapshot": "Ein Wiederherstellungs-Snapshot wird gespeichert",
+        "import": "Alles wird auf dieses Gerät kopiert",
+        "verify": "Die Gerätekopie wird geprüft",
+        "bots": "Deine Bots werden pausiert und abgelegt",
+        "profile": "Dein Konto wird aktualisiert",
+        "wipe-cloud": "Die Cloud-Kopie wird gelöscht",
+        "export": "Von diesem Gerät wird ein Snapshot erstellt",
+        "upload": "Wird in dein Konto hochgeladen",
+        "vault": "Deine Schlüssel werden im Tresor versiegelt",
+        "wipe-local": "Die lokale Kopie wird entfernt",
+        "hydrate": "Live aus der Cloud wird gestartet"
+      },
+      "done": {
+        "activated": "Der Privatmodus ist an – deine Daten liegen jetzt nur noch auf diesem Gerät.",
+        "deactivated": "Cloud-Speicher ist an – deine Daten folgen jetzt deinem Konto.",
+        "undecryptable": "Diese gespeicherten Zugangsdaten konnten nicht entschlüsselt werden und müssen neu eingegeben werden: {names}",
+        "botsStashed": "{n} Bot wurde pausiert und auf diesem Gerät abgelegt. | {n} Bots wurden pausiert und auf diesem Gerät abgelegt.",
+        "botsCreds": "Broker-Zugangsdaten können nicht wiederhergestellt werden – gib sie erneut ein, wenn du zur Cloud zurückkehrst.",
+        "cloudWipeFailed": "Deine Daten sind auf diesem Gerät, aber die Cloud-Kopie konnte nicht gelöscht werden: {message}",
+        "retryWipe": "Erneut versuchen"
+      },
+      "error": "Das Verschieben ist fehlgeschlagen: {message}",
+      "errorNothingLost": "Nichts ist verloren gegangen – deine Daten sind dort, wo sie vorher waren.",
+      "errorBotsRemoved": "Deine Bots waren bereits pausiert und ihre Broker-Zugangsdaten wurden aus der Cloud gelöscht (sie können nicht wiederhergestellt werden). Alles andere ist dort, wo es vorher war.",
+      "postDefault": {
+        "title": "Standard-Zielgruppe für Beiträge",
+        "desc": "Wer neue Beiträge sehen kann, sofern du im Editor keine andere Zielgruppe wählst.",
+        "saveFailed": "Die Standard-Zielgruppe konnte nicht gespeichert werden"
+      }
+    },
+    "wall": {
+      "title": "Willkommen bei Nexow",
+      "subtitle": "Melde dich an, um deine Dashboards zu öffnen – deine Arbeitsbereiche, Widgets und Bots folgen deinem Konto live auf jedes Gerät."
+    },
+    "boot": {
+      "errorEyebrow": "Signal verloren",
+      "errorTitle": "Dein Arbeitsbereich konnte nicht geladen werden",
+      "errorSubtitle": "Nexow konnte die Cloud nicht erreichen, um dein Konto zu laden. Prüfe deine Verbindung und versuche es erneut.",
+      "retry": "Erneut versuchen",
+      "hydrating": "Dein Arbeitsbereich wird geladen…"
+    },
+    "mfa": {
+      "title": "Zwei-Faktor-Authentifizierung",
+      "statusOn": "An",
+      "statusOff": "Aus",
+      "description": "Verlange zusätzlich zu deinem Passwort einen 6-stelligen Code aus deiner Authenticator-App. Es ist die einzige Maßnahme hier, an der ein gestohlenes Passwort allein nicht vorbeikommt.",
+      "codePlaceholder": "000000",
+      "covers": {
+        "signIn": "Jede Anmeldung auf jedem Gerät verlangt einen Code – auch Anmeldungen mit Google.",
+        "vault": "Mit aktiviertem Tresor-Step-up bleiben deine gespeicherten API-Schlüssel versiegelt, bis ein Code eingegeben wird.",
+        "notDevice": "Sie schützt nicht vor jemandem, der bereits an deinem entsperrten Browser sitzt – dafür ist App Lock da."
+      },
+      "enable": "Einschalten",
+      "disable": "Ausschalten",
+      "disableTitle": "Zwei-Faktor-Authentifizierung ausschalten?",
+      "disableBody": "Dein Passwort allein genügt dann wieder zum Anmelden. Unbenutzte Wiederherstellungscodes funktionieren nicht mehr, und Schutzmechanismen, die einen zweiten Faktor voraussetzen (der Standortschutz, Tresor-Step-up), stehen nicht mehr zur Verfügung.",
+      "disableConfirm": "Ausschalten",
+      "disableFailed": "Die Zwei-Faktor-Authentifizierung konnte nicht ausgeschaltet werden",
+      "enabledToast": "Zwei-Faktor-Authentifizierung ist an",
+      "disabledToast": "Zwei-Faktor-Authentifizierung ist aus",
+      "enrol": {
+        "title": "Zwei-Faktor-Authentifizierung einrichten",
+        "description": "Scanne den Code mit deiner Authenticator-App und tippe dann die 6 Ziffern ein, die sie anzeigt.",
+        "preparing": "Dein Einrichtungscode wird vorbereitet…",
+        "step1": "1. Scanne das mit deiner Authenticator-App",
+        "step2": "2. Gib den 6-stelligen Code ein, den sie anzeigt",
+        "manual": "Scannen nicht möglich? Gib stattdessen diesen Schlüssel in deiner App ein.",
+        "copySecret": "Einrichtungsschlüssel kopieren",
+        "qrAlt": "QR-Code für deine Authenticator-App",
+        "verify": "Bestätigen und einschalten",
+        "cancel": "Abbrechen",
+        "failed": "Die Zwei-Faktor-Einrichtung konnte nicht gestartet werden"
+      },
+      "recovery": {
+        "title": "Wiederherstellungscodes",
+        "remaining": "{n} von {total} noch unbenutzt.",
+        "none": "Keine Codes übrig. Erzeuge einen neuen Satz – ohne einen sperrt dich der Verlust deines Authenticators aus.",
+        "generate": "Codes erzeugen",
+        "regenerate": "Neue Codes",
+        "explainer": "Beim Einschalten geben wir dir einmalige Wiederherstellungscodes. Sie sind dein Weg zurück, falls du das Gerät verlierst, auf dem dein Authenticator liegt.",
+        "failed": "Die Wiederherstellungscodes konnten nicht erzeugt werden",
+        "dialogTitle": "Speichere deine Wiederherstellungscodes",
+        "dialogBody": "Bewahre sie an einem Ort auf, den du ohne dieses Gerät erreichen kannst – ein Passwortmanager oder ausgedruckt und weggelegt.",
+        "onceWarning": "Dies ist das einzige Mal, dass diese Codes angezeigt werden. Wir speichern von jedem einen Einweg-Hash, daher kann sie niemand – auch wir nicht – später wieder für dich auslesen.",
+        "copy": "Alle kopieren",
+        "copied": "Kopiert",
+        "download": ".txt herunterladen",
+        "done": "Ich habe sie gespeichert",
+        "saveFirst": "Kopiere oder lade sie herunter, um fortzufahren.",
+        "savedHint": "An einem sicheren Ort gespeichert? Gut.",
+        "whatTheyDo": "Jeder Code funktioniert nur einmal, und seine Verwendung entfernt die Zwei-Faktor-Authentifizierung von deinem Konto, statt dich anzumelden. Danach kannst du sie auf deinem neuen Gerät erneut einrichten.",
+        "fileHeader": "Nexow-Wiederherstellungscodes – jeder funktioniert nur einmal. Die Verwendung eines Codes entfernt die Zwei-Faktor-Authentifizierung von deinem Konto.",
+        "fileFooter": "Das Erzeugen eines neuen Satzes lässt jeden obigen Code ungültig werden."
+      }
+    },
+    "deletion": {
+      "dangerTitle": "Gefahrenbereich",
+      "dangerHint": "Lösche dein Nexow-Konto und alles, was damit gespeichert ist, dauerhaft.",
+      "action": "Mein Konto löschen",
+      "modalTitle": "Dein Konto löschen?",
+      "modalDescription": "Das lässt sich nicht rückgängig machen. Nexow löscht sofort:",
+      "whatData": "Dein Profil, Beiträge, Kommentare, Likes, Follows, Nachrichten und hochgeladene Dateien",
+      "whatWorkspace": "Deine synchronisierten Widgets, Dashboards, Bots, Agents und gespeicherten Verbindungen (einschließlich Schlüssel im Cloud-Tresor)",
+      "whatBilling": "Dein Abonnement, sofort gekündigt und ohne weitere Abbuchungen, sowie deine verbleibenden Credits",
+      "whatWallet": "Verknüpfte Wallet-Adressen. Token, die bereits auf einer Blockchain liegen, kann niemand anrühren, und sie bleiben in deinem Wallet",
+      "kept": "Ohne deinen Namen behalten: Marktplatz-Einträge, die andere installiert haben, abgeschlossene Verkäufe und Meldungen, die du eingereicht hast. Stripe bewahrt seine Zahlungsunterlagen, wie gesetzlich vorgeschrieben, auf.",
+      "typeLabel": "Tippe {word} oder {handle} zur Bestätigung",
+      "typeLabelNoHandle": "Tippe {word} zur Bestätigung",
+      "confirm": "Für immer löschen",
+      "cancel": "Abbrechen",
+      "reauthTitle": "Bestätige, dass du es bist",
+      "reauthPassword": "Gib zu deiner Sicherheit dein Passwort erneut ein.",
+      "passwordLabel": "Passwort",
+      "reauthOAuth": "Melde dich zu deiner Sicherheit erneut mit {provider} an. Du kommst hierher zurück, um abzuschließen.",
+      "reauthOAuthAction": "Mit {provider} anmelden",
+      "signInAgain": "Erneut anmelden",
+      "stepUpTitle": "Gib deinen Authenticator-Code ein",
+      "stepUpBody": "Dein Konto nutzt die Zwei-Faktor-Authentifizierung. Gib die sechs Ziffern aus deiner App ein, um fortzufahren.",
+      "codeLabel": "Authentifizierungscode",
+      "continue": "Weiter",
+      "errorConfirm": "Diese Bestätigung stimmt nicht überein. Tippe sie genau wie angezeigt.",
+      "errorNetwork": "Nexow konnte nicht erreicht werden. Prüfe deine Verbindung und versuche es erneut – nichts wurde gelöscht.",
+      "errorAuth": "Deine Sitzung ist beendet. Melde dich erneut an und versuche es dann noch einmal.",
+      "errorServer": "Bei uns ist etwas schiefgelaufen. Versuche es erneut; ein neuer Versuch macht dort weiter, wo es aufgehört hat.",
+      "errorBilling": "Dein Abonnement konnte nicht gekündigt werden, daher wurde nichts gelöscht. Versuche es gleich noch einmal.",
+      "deleting": "Dein Konto wird gelöscht…",
+      "deletedToast": "Dein Konto wurde gelöscht",
+      "page": {
+        "title": "Dein Nexow-Konto löschen",
+        "metaDescription": "So löschst du dein Nexow-Konto und deine Daten, was gelöscht wird, was behalten wird und wie lange es dauert.",
+        "intro": "Du kannst dein Nexow-Konto jederzeit löschen, im Web oder in der mobilen App. Die Löschung erfolgt sofort und ist endgültig.",
+        "howTitle": "So löschst du dein Konto",
+        "howWeb": "Im Web: Melde dich an, öffne Einstellungen → Allgemein und wähle unten Mein Konto löschen.",
+        "howApp": "In der Nexow-App: Öffne dein Profil → Einstellungen und wähle unten Mein Konto löschen.",
+        "howConfirm": "Tippe DELETE (oder deinen {'@'}Benutzernamen) zur Bestätigung. Wenn du dich vor längerer Zeit angemeldet hast oder die Zwei-Faktor-Authentifizierung nutzt, wirst du zuerst gebeten, zu bestätigen, dass du es bist.",
+        "button": "Anmelden und mein Konto löschen",
+        "buttonSignedIn": "Zur Kontolöschung",
+        "deletedTitle": "Dein Konto wurde gelöscht",
+        "deletedBody": "Deine Daten wurden entfernt und dieses Gerät wurde abgemeldet. Danke, dass du Nexow genutzt hast.",
+        "deletedTitleShort": "Konto gelöscht",
+        "whatTitle": "Was gelöscht wird",
+        "whatList": "Profil und Benutzername, Beiträge, Kommentare, Likes und Follows, private Nachrichten und von dir erstellte Gruppenchats, hochgeladene Fotos und Videos, synchronisierte Widgets, Dashboards, Bots und Agents, gespeicherte Verbindungen und Tresor-Schlüssel, Geräte und Sicherheitseinstellungen, von Nexow gehaltene Credits und Abrechnungsverlauf.",
+        "billingTitle": "Abonnements",
+        "billingBody": "Jedes aktive Abonnement wird sofort gekündigt, ohne weitere Abbuchungen und ohne anteilige Rechnung. Verbleibende Credits verfallen.",
+        "keptTitle": "Was ohne deine Identität behalten wird",
+        "keptBody": "Marktplatz-Einträge, die andere installiert haben, bleiben ohne Autor verfügbar. Abgeschlossene Marktplatz-Verkäufe bleiben für den Verkäufer erfasst, wobei der Käufer entfernt wird. Meldungen, die du über andere Konten eingereicht hast, bleiben ohne deinen Namen in der Moderation. Stripe bewahrt Rechnungen und Zahlungsunterlagen für den gesetzlich vorgeschriebenen Zeitraum auf. Blockchain-Transaktionen sind von Natur aus öffentlich und dauerhaft.",
+        "timingTitle": "Zeitplan",
+        "timingBody": "Die Löschung erfolgt, sobald du bestätigst. Kopien in verschlüsselten Datenbank-Backups werden innerhalb von 30 Tagen überschrieben. Minimale Protokolle halten fest, dass ein Konto gelöscht wurde, ohne Namen, E-Mail oder Kennung.",
+        "contactTitle": "Anmeldung nicht möglich?",
+        "contactBody": "Wenn du keinen Zugriff mehr auf dein Konto hast, kontaktiere uns von der E-Mail-Adresse des Kontos aus, und wir löschen es für dich."
+      }
+    },
+    "connectedApps": {
+      "title": "Verbundene Apps",
+      "intro": "Apps, denen du erlaubt hast, dein Nexow-Konto zu nutzen, etwa Claude. Sie handeln mit dem Zugriff deines Kontos, bis du sie trennst.",
+      "empty": "Mit deinem Konto ist keine App verbunden.",
+      "grantedOn": "Verbunden {date}",
+      "disconnect": "Trennen",
+      "disconnected": "{name} wurde getrennt",
+      "loadFailed": "Deine verbundenen Apps konnten nicht geladen werden.",
+      "disconnectFailed": "Diese App konnte nicht getrennt werden. Versuche es erneut."
+    },
+    "oauthConsent": {
+      "pageTitle": "Zugriff erlauben · Nexow",
+      "loading": "Die Anfrage wird geprüft…",
+      "title": "{name} möchte dein Nexow-Konto nutzen",
+      "signedInAs": "Angemeldet als {email}",
+      "willAllow": "Wenn du es erlaubst, kann {name}:",
+      "canRead": "Deine Arbeitsbereiche, Dashboards, Widgets und deren gespeicherte Daten lesen",
+      "canWrite": "Widgets erstellen und umbenennen und deren gespeicherte Daten ändern",
+      "canSpend": "Widgets mit deinen KI-Credits bauen",
+      "canPost": "Community-Beiträge veröffentlichen, wenn du darum bittest",
+      "cannot": "Es sieht nie deine Passwörter, Verbindungsschlüssel oder Tresor-Geheimnisse.",
+      "redirect": "Du wirst zurück zu {uri} geleitet.",
+      "revoke": "Du kannst es jederzeit unter Einstellungen → Sicherheit → Verbundene Apps trennen.",
+      "allow": "Erlauben",
+      "deny": "Abbrechen",
+      "signIn": "Zum Fortfahren anmelden",
+      "signInDetail": "Melde dich beim Nexow-Konto an, das du verbinden möchtest.",
+      "secondFactor": "Gib deinen Zwei-Faktor-Code ein, um fortzufahren",
+      "secondFactorDetail": "Dieses Konto nutzt die Zwei-Faktor-Authentifizierung. Bestätige sie, bevor du den Zugriff erlaubst.",
+      "missing": "Dieser Link ist unvollständig. Starte die Verbindung erneut in der App, die dich hierher geschickt hat.",
+      "failed": "Diese Anfrage ist abgelaufen oder nicht mehr gültig. Starte die Verbindung erneut in der App, die dich hierher geschickt hat.",
+      "switchAccount": "Anderes Konto verwenden"
+    }
+  }
+}

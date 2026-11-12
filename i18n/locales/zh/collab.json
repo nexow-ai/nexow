@@ -1,0 +1,162 @@
+{
+  "collab": {
+    "name": "实时协作",
+    "action": "实时协作…",
+    "manage": "协作者…",
+    "manageCount": "协作者（{count}）",
+    "badgeAlone": "实时——暂无其他人",
+    "tab": {
+      "hereCount": "{count} 人在线",
+      "peopleLabel": "此屏幕上有 {count} 位协作者",
+      "presence": {
+        "editing": "{name}——正在编辑",
+        "viewing": "{name}——正在观看",
+        "idle": "{name}——空闲",
+        "away": "{name}——已离开"
+      },
+      "roleSuffix": {
+        "owner": "所有者",
+        "editor": "编辑者",
+        "viewer": "查看者"
+      }
+    },
+    "modal": {
+      "title": "协作编辑“{name}”",
+      "descriptionOff": "邀请你的联系人加入此屏幕。你们可以看到彼此的光标，每一次移动、调整大小和提示词都会同时呈现给所有人。内容不会公开——只有你选择的人才能打开。",
+      "descriptionOn": "此屏幕正在实时共享。你邀请的任何人都可以打开并与你一起操作。",
+      "statusOff": "未开启实时",
+      "statusWaiting": "实时 · 等待其他人",
+      "statusHere": "实时 · {count} 人在线",
+      "startCta": "邀请并开启实时",
+      "startCtaEmpty": "请选择要邀请的人",
+      "rosterTitle": "已邀请的人",
+      "youOwner": "你 · 所有者",
+      "here": "当前在线",
+      "notHereYet": "尚未加入",
+      "addTitle": "从你的联系人中添加",
+      "addCta": "添加成员",
+      "noFriends": "还没有互相关注的联系人。你和对方都关注的人会显示在这里。",
+      "searchPlaceholder": "搜索联系人",
+      "roleEditor": "编辑者",
+      "roleViewer": "查看者",
+      "roleEditorHint": "移动、调整大小、添加小组件并向其发送提示词。",
+      "roleViewerHint": "观看和指点——无法更改任何内容。",
+      "remove": "从此屏幕移除",
+      "removeConfirmTitle": "移除 {name}？",
+      "removeConfirmDesc": "对方会立即断开连接，该屏幕也会从其“共享”工作区中消失。",
+      "copyLink": "复制邀请链接",
+      "copyLinkHint": "该链接仅对你邀请的人有效。",
+      "seats": "已使用 {used}/{total} 个席位",
+      "seatsFull": "你的套餐中的所有席位均已占用。",
+      "endAction": "结束实时会话",
+      "endTitle": "结束此实时会话？",
+      "endDescription": "所有人会立即断开连接。屏幕及其上的所有内容仍归你所有——你可以随时开始新的会话。",
+      "endConfirm": "结束会话",
+      "ok": "确定"
+    },
+    "budget": {
+      "title": "AI 积分",
+      "toggle": "允许协作者使用我的积分",
+      "toggleHint": "你的访客无需自己的套餐或积分。他们在此屏幕上发送的提示词会从你的余额中扣费，上限为下方设置的额度。",
+      "off": "协作者可以移动和调整大小，但无法发送提示词。",
+      "capLabel": "本次会话上限",
+      "used": "已使用 {used}/{total} 积分",
+      "spent": "会话预算已用完",
+      "guestRemaining": "剩余 {remaining} 共享积分",
+      "guestSpent": "主持人的会话预算已用完——提示词已暂停。"
+    },
+    "toast": {
+      "started": "“{screen}”已开启实时。",
+      "joined": "{name} 加入了“{screen}”",
+      "invited": "{name} 现在可以加入“{screen}”",
+      "removed": "{name} 无法再加入",
+      "roleChanged": "{name} 现在是{role}",
+      "endedOwn": "实时会话已结束。",
+      "ended": "{name} 结束了“{screen}”上的实时会话",
+      "startFailed": "无法开始实时会话。",
+      "inviteFailed": "无法发送该邀请。",
+      "connectionLost": "实时连接已断开——正在重新连接…",
+      "reconnected": "已回到实时会话。"
+    },
+    "invite": {
+      "title": "{name} 邀请你加入实时屏幕",
+      "body": "与对方一起打开“{screen}”，共同操作。",
+      "join": "加入",
+      "later": "暂不",
+      "expired": "该实时会话已结束。",
+      "noAccess": "你未被邀请加入此屏幕，或邀请已被撤回。",
+      "back": "返回我的工作区"
+    },
+    "guest": {
+      "workspaceName": "共享",
+      "workspaceTitle": "与我共享",
+      "empty": "他人邀请你加入的屏幕会实时显示在这里。",
+      "emptyHint": "有人邀请你时，你会收到通知。",
+      "ownerLabel": "{name}的屏幕",
+      "connecting": "正在加入 {name} 的屏幕…",
+      "leave": "离开此屏幕",
+      "leaveTitle": "离开“{name}”？",
+      "leaveDescription": "它会从“共享”中消失。{owner} 可以随时再次邀请你。",
+      "keepCopy": "将副本保存到我的工作区",
+      "copySaved": "已将“{name}”复制到 {workspace}。",
+      "poweredBy": "Nexow 实时协作",
+      "poweredByCta": "分享你自己的屏幕"
+    },
+    "role": {
+      "viewerChip": "查看中",
+      "viewerHint": "你可以观看和指点。如需更改内容，请向 {name} 申请编辑权限。",
+      "requestEdit": "申请编辑",
+      "requestSent": "已向 {name} 申请编辑权限。",
+      "requestReceived": "{name} 想要编辑“{screen}”",
+      "grant": "允许编辑",
+      "deny": "暂不",
+      "granted": "你现在可以编辑此屏幕了。",
+      "revoked": "{name} 已将你改回查看权限。"
+    },
+    "canvas": {
+      "movingBy": "{name} 正在移动此项",
+      "resizingBy": "{name} 正在调整此项大小",
+      "promptingBy": "{name} 正在构建此小组件",
+      "typing": "{name} 正在输入…",
+      "turnBusy": "{name} 正在构建此小组件——等对方完成后再加入。",
+      "cursorsOffSmall": "小屏幕上已关闭实时光标。",
+      "undoOff": "屏幕处于实时状态时，撤销已关闭。"
+    },
+    "gate": {
+      "title": "一起构建屏幕",
+      "body": "邀请你的联系人加入一个屏幕并肩工作——实时光标、实时编辑、同一块画布。",
+      "seatsSupporter": "最多 {count} 人同时在线",
+      "seatsSponsor": "最多 {count} 人、同时多个实时屏幕，并支持演示者模式",
+      "cta": "查看套餐",
+      "guestFree": "加入无需任何套餐——只有主持时才需要。",
+      "bulletCursors": "实时查看每个人的光标移动",
+      "bulletRoles": "为每个人设置编辑或查看权限",
+      "bulletPrompt": "轮流向同一个小组件发送提示词"
+    },
+    "lapsed": {
+      "title": "你的实时会话已暂停",
+      "body": "实时协作包含在{tier}中。你的屏幕及其上的所有内容均保持不变——可随时恢复。",
+      "resume": "查看套餐",
+      "guestTitle": "已暂停",
+      "guestBody": "{name} 的实时会话目前已暂停。"
+    },
+    "errors": {
+      "notSignedIn": "登录后才能协作。",
+      "notAFriend": "你只能邀请你和对方都关注的人。",
+      "tooManyMembers": "这需要比你的套餐多一个席位。",
+      "tooManySessions": "你的实时屏幕数量已达套餐上限。",
+      "notOwner": "只有屏幕所有者可以更改此项。",
+      "notAMember": "你不在此屏幕上。",
+      "sessionEnded": "该实时会话已结束。",
+      "sessionPaused": "此实时会话已暂停。",
+      "readOnlyShare": "你对此屏幕只有查看权限。",
+      "screenLocked": "开启实时前请先解锁屏幕。",
+      "alreadyLive": "此屏幕已处于实时状态。",
+      "ownerCannotLeave": "所有者只能结束会话，不能离开。",
+      "budgetSpent": "主持人的会话预算已用完——提示词已暂停。",
+      "privacyMode": "开启隐私模式时，实时协作不可用。",
+      "tierRequired": "实时协作属于{tier}。",
+      "generic": "实时会话出现问题。"
+    }
+  }
+}

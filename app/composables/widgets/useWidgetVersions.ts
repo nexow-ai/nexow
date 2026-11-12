@@ -232,7 +232,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function refresh(): Promise<string> {
     record.value = (await getWidgetRecord(widgetId())) ?? null
     // Header chrome (editor-tab icons, the app badge) asks the shared map, not the record.
-    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value))
+    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value), !!record.value?.api)
     return selectedVersion.value?.code ?? ''
   }
 

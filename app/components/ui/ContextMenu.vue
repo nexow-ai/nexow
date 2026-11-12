@@ -115,6 +115,15 @@ watch(
 // viewport, so the same list opens as a sheet covering the parent panel — the
 // rows stay on screen and can be tapped. The sheet is a SIBLING of the panel
 // (the panel is overflow-hidden, so a flyout can't escape from inside it).
+// Shortcut hints for a row. Nuxt UI types `kbds` as bare values OR KbdProps
+// objects; the template renders plain values, so normalise once here.
+function kbdsOf(item: ContextMenuItem): string[] {
+  return (item.kbds ?? []).flatMap((k) => {
+    const value = typeof k === 'object' && k !== null ? k.value : k
+    return value == null ? [] : [String(value)]
+  })
+}
+
 function childGroups(item: ContextMenuItem): ContextMenuItem[][] {
   const children = (item as { children?: ContextMenuItem[] | ContextMenuItem[][] }).children
   if (!children?.length) return []
@@ -304,16 +313,128 @@ function onReportBug() {
 
 const showReportBugFooter = computed(() => props.showReportBug)
 
+// ── Keyboard ─────────────────────────────────────────────────────────────────
+// WAI-ARIA menu pattern: the panel takes focus when it opens, arrows / Home /
+// End walk the enabled rows of whichever list holds focus, ArrowRight opens a
+// row's submenu and ArrowLeft steps back out. Enter / Space are the buttons'
+// own click. Focus goes back where it was when the menu closes — unless an item
+// already moved it somewhere (a modal it opened), which must keep it.
+const MENU_ITEM_SELECTOR = '[role="menuitem"],[role="menuitemcheckbox"]'
+let returnFocus: HTMLElement | null = null
+
+function enabledItems(root: HTMLElement | null | undefined): HTMLElement[] {
+  if (!root) return []
+  return [...root.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)]
+    .filter((el) => !(el as HTMLButtonElement).disabled)
+}
+
+function isEditable(el: Element | null): boolean {
+  if (!(el instanceof HTMLElement)) return false
+  return el.isContentEditable || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
+}
+
+/** The list arrows act on: the flyout when focus is inside it, else the panel
+ *  (which is also where a sheet submenu renders its rows). */
+function focusedList(): HTMLElement | null {
+  const active = document.activeElement
+  const sub = subPanel.value
+  if (sub && active && sub.contains(active)) return sub
+  return panel.value
+}
+
+function focusRow(key: string) {
+  panel.value?.querySelector<HTMLElement>(`[data-menu-key="${key}"]`)?.focus({ preventScroll: true })
+}
+
+async function focusFirstSubItem() {
+  await nextTick()
+  const list = subMode.value === 'flyout' ? subPanel.value : panel.value
+  enabledItems(list)[0]?.focus({ preventScroll: true })
+}
+
+function stepBackFromSub() {
+  const key = openSubKey.value
+  closeSub()
+  if (key) void nextTick().then(() => focusRow(key))
+}
+
+function onArrowKey(e: KeyboardEvent): boolean {
+  const active = document.activeElement
+  if (e.key === 'ArrowRight') {
+    const row = active instanceof HTMLElement ? active.closest<HTMLElement>('[data-menu-key]') : null
+    const key = row?.dataset.menuKey
+    if (!row || !key || row.getAttribute('aria-haspopup') !== 'menu') return false
+    if (openSubKey.value !== key) void openSubFor(key, row).then(focusFirstSubItem)
+    else void focusFirstSubItem()
+    return true
+  }
+  if (e.key === 'ArrowLeft') {
+    if (!openSubKey.value) return false
+    stepBackFromSub()
+    return true
+  }
+  const items = enabledItems(focusedList())
+  if (!items.length) return false
+  const at = items.indexOf(active as HTMLElement)
+  let next: number
+  switch (e.key) {
+    case 'ArrowDown': next = at < 0 ? 0 : (at + 1) % items.length; break
+    case 'ArrowUp': next = at < 0 ? items.length - 1 : (at - 1 + items.length) % items.length; break
+    case 'Home': next = 0; break
+    case 'End': next = items.length - 1; break
+    default: return false
+  }
+  items[next]!.focus({ preventScroll: true })
+  return true
+}
+
 function onMenuKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return
-  // A sheet has no "outside" of itself to wander into. Escape steps back to
-  // the parent list first; a second press dismisses the menu.
-  if (openSubKey.value) {
-    e.preventDefault()
-    closeSub()
+  if (e.key === 'Escape') {
+    // A sheet has no "outside" of itself to wander into. Escape steps back to
+    // the parent list first; a second press dismisses the menu.
+    if (openSubKey.value) {
+      e.preventDefault()
+      stepBackFromSub()
+      return
+    }
+    emit('close')
     return
   }
-  emit('close')
+  // A text field in the `top` slot keeps its own caret keys.
+  if (isEditable(document.activeElement)) return
+  if (onArrowKey(e)) e.preventDefault()
+}
+
+// True between opening and the panel taking focus: a menu mounted already open
+// renders its (teleported) panel after setup, so focus waits for the element.
+let wantsFocus = false
+
+function focusPanel() {
+  if (!wantsFocus || !isOpen.value || !panel.value) return
+  wantsFocus = false
+  panel.value.focus({ preventScroll: true })
+}
+
+async function takeFocus() {
+  const active = document.activeElement
+  returnFocus = active instanceof HTMLElement && active !== document.body ? active : null
+  wantsFocus = true
+  await nextTick()
+  focusPanel()
+}
+
+watch(panel, focusPanel)
+
+function giveFocusBack() {
+  wantsFocus = false
+  const target = returnFocus
+  returnFocus = null
+  // Only when closing dropped focus on the floor (the menu's DOM is gone). If an
+  // item opened a dialog, focus already lives there.
+  void nextTick().then(() => {
+    const active = document.activeElement
+    if (target?.isConnected && (!active || active === document.body)) target.focus({ preventScroll: true })
+  })
 }
 
 function onViewportChange() {
@@ -337,7 +458,13 @@ function bindViewport(open: boolean) {
 
 watch(
   () => isOpen.value,
-  (open) => bindViewport(open)
+  (open) => {
+    bindViewport(open)
+    if (open) void takeFocus()
+    else giveFocusBack()
+  },
+  // A host may mount the menu already open; it still needs its keys and focus.
+  { immediate: true }
 )
 
 onBeforeUnmount(() => {
@@ -359,7 +486,10 @@ onBeforeUnmount(() => {
     >
       <div
         ref="panel"
-        class="absolute flex max-h-[calc(100dvh-16px)] min-w-44 max-w-[calc(100dvw-16px)] flex-col overflow-hidden rounded-md bg-default shadow-lg ring ring-default pointer-coarse:min-w-56"
+        role="menu"
+        tabindex="-1"
+        :aria-label="header?.title"
+        class="absolute flex outline-none max-h-[calc(100dvh-16px)] min-w-44 max-w-[calc(100dvw-16px)] flex-col overflow-hidden rounded-md bg-default shadow-lg ring ring-default pointer-coarse:min-w-56"
         :data-mode="openSubGroups.length && subMode === 'sheet' ? 'sheet' : 'root'"
         :style="panelStyle"
         @pointerdown.stop
@@ -377,7 +507,8 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 data-testid="context-menu-back"
-                class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:before:bg-elevated/50 pointer-coarse:py-2.5"
+                role="menuitem"
+                class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-highlighted outline-none transition-colors focus-visible:before:bg-elevated/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 before:absolute before:inset-px before:-z-10 before:rounded-md hover:before:bg-elevated/50 pointer-coarse:py-2.5"
                 :aria-label="t('common.back')"
                 @click="closeSub"
               >
@@ -387,14 +518,16 @@ onBeforeUnmount(() => {
             </div>
             <div class="p-1">
               <template v-for="(subGroup, sgIndex) in openSubGroups" :key="sgIndex">
-                <div v-if="sgIndex > 0" class="-mx-1 my-1 h-px bg-border" />
+                <div v-if="sgIndex > 0" role="separator" class="-mx-1 my-1 h-px bg-border" />
                 <template v-for="(sub, subIndex) in subGroup" :key="`${sgIndex}-${subIndex}`">
-                  <div v-if="sub.type === 'separator'" class="-mx-1 my-1 h-px bg-border" />
+                  <div v-if="sub.type === 'separator'" role="separator" class="-mx-1 my-1 h-px bg-border" />
                   <button
                     v-else
                     type="button"
-                    class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
+                    class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors focus-visible:before:bg-elevated/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
                     :class="sub.color === 'error' ? 'text-error hover:before:bg-error/10' : 'text-highlighted hover:before:bg-elevated/50'"
+                    :role="sub.type === 'checkbox' ? 'menuitemcheckbox' : 'menuitem'"
+                    :aria-checked="sub.type === 'checkbox' ? !!sub.checked : undefined"
                     :disabled="sub.disabled"
                     @click="runItem(sub)"
                   >
@@ -406,11 +539,11 @@ onBeforeUnmount(() => {
                     />
                     <span class="min-w-0 flex-1 break-words">{{ sub.label }}</span>
                     <span
-                      v-if="(sub as any).kbds?.length || sub.type === 'checkbox'"
+                      v-if="kbdsOf(sub).length || sub.type === 'checkbox'"
                       class="ml-auto flex shrink-0 items-center gap-1.5 pl-3"
                     >
-                      <span v-if="(sub as any).kbds?.length" class="flex items-center gap-0.5">
-                        <UKbd v-for="(key, ki) in (sub as any).kbds" :key="ki" :value="key" size="sm" />
+                      <span v-if="kbdsOf(sub).length" class="flex items-center gap-0.5">
+                        <UKbd v-for="(key, ki) in kbdsOf(sub)" :key="ki" :value="key" size="sm" />
                       </span>
                       <UIcon
                         v-if="sub.type === 'checkbox'"
@@ -443,18 +576,24 @@ onBeforeUnmount(() => {
             <template v-for="(item, index) in group" :key="`${groupIndex}-${index}`">
               <div
                 v-if="item.type === 'separator'"
+                role="separator"
                 class="-mx-1 my-1 h-px bg-border"
               />
               <button
                 v-else
                 type="button"
-                class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
+                class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors focus-visible:before:bg-elevated/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
                 :class="[
                   item.color === 'error'
                     ? 'text-error hover:before:bg-error/10'
                     : 'text-highlighted hover:before:bg-elevated/50',
                   openSubKey === `${groupIndex}-${index}` && 'before:bg-elevated/50'
                 ]"
+                :role="item.type === 'checkbox' ? 'menuitemcheckbox' : 'menuitem'"
+                :aria-checked="item.type === 'checkbox' ? !!item.checked : undefined"
+                :aria-haspopup="childGroups(item).length ? 'menu' : undefined"
+                :aria-expanded="childGroups(item).length ? openSubKey === `${groupIndex}-${index}` : undefined"
+                :data-menu-key="`${groupIndex}-${index}`"
                 :disabled="item.disabled"
                 @pointerenter="onRowEnter($event, item, `${groupIndex}-${index}`)"
                 @click="onRowClick($event, item, `${groupIndex}-${index}`)"
@@ -473,11 +612,11 @@ onBeforeUnmount(() => {
                   <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
                 </span>
                 <span
-                  v-else-if="(item as any).kbds?.length || item.type === 'checkbox'"
+                  v-else-if="kbdsOf(item).length || item.type === 'checkbox'"
                   class="ml-auto flex items-center gap-1.5 pl-3"
                 >
-                  <span v-if="(item as any).kbds?.length" class="flex items-center gap-0.5">
-                    <UKbd v-for="(key, ki) in (item as any).kbds" :key="ki" :value="key" size="sm" />
+                  <span v-if="kbdsOf(item).length" class="flex items-center gap-0.5">
+                    <UKbd v-for="(key, ki) in kbdsOf(item)" :key="ki" :value="key" size="sm" />
                   </span>
                   <UIcon
                     v-if="item.type === 'checkbox'"
@@ -495,7 +634,8 @@ onBeforeUnmount(() => {
           <button
             type="button"
             data-testid="context-menu-report-bug"
-            class="group relative flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-dimmed outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md hover:text-muted hover:before:bg-elevated/50"
+            role="menuitem"
+            class="group relative flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-dimmed outline-none transition-colors focus-visible:before:bg-elevated/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 before:absolute before:inset-px before:-z-10 before:rounded-md hover:text-muted hover:before:bg-elevated/50"
             @click="onReportBug"
           >
             <UIcon name="i-lucide-bug" class="size-3.5 shrink-0" />
@@ -510,6 +650,8 @@ onBeforeUnmount(() => {
       <div
         v-if="subMode === 'flyout' && openSubGroups.length"
         ref="subPanel"
+        role="menu"
+        :aria-label="openSubLabel"
         data-testid="context-menu-submenu"
         data-mode="flyout"
         class="absolute z-10 min-w-44 max-w-[calc(100dvw-16px)] touch-pan-y overflow-y-auto overscroll-contain rounded-md bg-default shadow-lg ring ring-default"
@@ -520,21 +662,24 @@ onBeforeUnmount(() => {
       >
         <div class="p-1">
         <template v-for="(subGroup, sgIndex) in openSubGroups" :key="sgIndex">
-          <div v-if="sgIndex > 0" class="-mx-1 my-1 h-px bg-border" />
+          <div v-if="sgIndex > 0" role="separator" class="-mx-1 my-1 h-px bg-border" />
           <template v-for="(sub, subIndex) in subGroup" :key="`${sgIndex}-${subIndex}`">
             <div
               v-if="sub.type === 'separator'"
+              role="separator"
               class="-mx-1 my-1 h-px bg-border"
             />
             <button
               v-else
               type="button"
-              class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
+              class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors focus-visible:before:bg-elevated/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
               :class="
                 sub.color === 'error'
                   ? 'text-error hover:before:bg-error/10'
                   : 'text-highlighted hover:before:bg-elevated/50'
               "
+              :role="sub.type === 'checkbox' ? 'menuitemcheckbox' : 'menuitem'"
+              :aria-checked="sub.type === 'checkbox' ? !!sub.checked : undefined"
               :disabled="sub.disabled"
               @click="runItem(sub)"
             >
@@ -546,11 +691,11 @@ onBeforeUnmount(() => {
               />
               <span class="min-w-0 flex-1 break-words">{{ sub.label }}</span>
               <span
-                v-if="(sub as any).kbds?.length || sub.type === 'checkbox'"
+                v-if="kbdsOf(sub).length || sub.type === 'checkbox'"
                 class="ml-auto flex items-center gap-1.5 pl-3"
               >
-                <span v-if="(sub as any).kbds?.length" class="flex items-center gap-0.5">
-                  <UKbd v-for="(key, ki) in (sub as any).kbds" :key="ki" :value="key" size="sm" />
+                <span v-if="kbdsOf(sub).length" class="flex items-center gap-0.5">
+                  <UKbd v-for="(key, ki) in kbdsOf(sub)" :key="ki" :value="key" size="sm" />
                 </span>
                 <UIcon
                   v-if="sub.type === 'checkbox'"

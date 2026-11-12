@@ -26,6 +26,9 @@ import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { usePhones } from '~/composables/phones/usePhones'
 import { phoneHasNumber } from '~/utils/phones/phoneKind'
 import { notify } from '~/utils/notify'
+import { boxKeyAction, gripKeyAction, type WidgetKeyAction } from '~/utils/dashboard/widgetKeyboard'
+import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
+import { announce } from '~/utils/ui/announce'
 
 const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
@@ -236,6 +239,8 @@ const contentKinds = useWidgetContentKinds()
 const showFooter = computed(() =>
   !isTiled.value && !isLocked.value && headerShows('editorTabs') && contentKinds.isCode(props.widget.id)
 )
+// The running version's logged errors (from the body), marked on the footer's Terminal.
+const logErrors = ref(0)
 // Its buttons mount on the box's first pointer/focus contact — nothing to see before.
 const footerArmed = ref(false)
 function armFooter() {
@@ -253,7 +258,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture, nudge } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -617,6 +622,65 @@ function onWidgetFocus() {
 function onWidgetShortcutKey(e: ForwardedShortcutKey) {
   emit('focus')
   handleWidgetShortcutKey(e, props.widget.id)
+}
+
+// ---- Keyboard: the box is a focusable group (keys: utils/dashboard/widgetKeyboard) --
+// The resize grips join the tab order only while focus is inside this box, so a
+// screen of widgets isn't eight extra tab stops each.
+const focusWithin = ref(false)
+const keysHintId = computed(() => `widget-keys-${props.widget.id}`)
+
+function onBoxFocusIn(e: FocusEvent) {
+  armFooter()
+  focusWithin.value = true
+  // The box itself took focus (Tab, the skip link): it becomes THE focused widget,
+  // so the k / s / f / Backspace shortcuts and bring-to-front act on it.
+  if (e.target === e.currentTarget) emit('focus')
+}
+
+function onBoxFocusOut(e: FocusEvent) {
+  const root = e.currentTarget as HTMLElement
+  if (!root.contains(e.relatedTarget as Node | null)) focusWithin.value = false
+}
+
+function announceGeometry(kind: 'moved' | 'resized') {
+  // Read the rect after the store write has re-rendered the box.
+  void nextTick(() => {
+    const r = box.value
+    const title = props.widget.title || t('widget.openTile')
+    announce(kind === 'moved'
+      ? t('widget.a11y.moved', { title, x: Math.round(r.x), y: Math.round(r.y) })
+      : t('widget.a11y.resized', { title, w: Math.round(r.w), h: Math.round(r.h) }))
+  })
+}
+
+function runKeyAction(e: KeyboardEvent, action: WidgetKeyAction | null) {
+  if (!action) return
+  if (action.kind === 'menu') {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    openMenu(r.left + 16, r.top + 16)
+  } else if (action.kind === 'pick') {
+    linkPick.choose(props.widget.id)
+  } else if (action.kind === 'move') {
+    if (!nudge('drag', action.dx, action.dy)) return
+    announceGeometry('moved')
+  } else {
+    if (!nudge('resize', action.dx, action.dy, action.edge)) return
+    announceGeometry('resized')
+  }
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+function onBoxKey(e: KeyboardEvent) {
+  // Only keys pressed on the box itself: typing in its chat or pressing a header
+  // button bubbles here too, and those keys belong to that control.
+  if (e.target !== e.currentTarget) return
+  runKeyAction(e, boxKeyAction(e, pickTargetable.value))
+}
+
+function onGripKey(e: KeyboardEvent, edge: WidgetResizeEdge) {
+  runKeyAction(e, gripKeyAction(e, edge))
 }
 
 // Closing useful work is non-destructive: generated code becomes a normal Library
@@ -1163,7 +1227,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   <div
     ref="boxEl"
     :data-widget-id="widget.id"
-    class="group absolute"
+    tabindex="0"
+    role="group"
+    :aria-label="t('widget.a11y.box', { title: widget.title || t('widget.openTile') })"
+    :aria-describedby="keysHintId"
+    class="group absolute outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     :class="[
       interacting || !placed ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'widget-box--arranging' : '',
@@ -1205,7 +1273,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     }"
     @pointerdown="onWidgetPointerDown"
     @pointerenter="armFooter"
-    @focusin="armFooter"
+    @focusin="onBoxFocusIn"
+    @focusout="onBoxFocusOut"
+    @keydown="onBoxKey"
     @contextmenu.prevent.stop="onContextMenu"
     @transitionend.self="onBoxSettled"
   >
@@ -1317,7 +1387,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
       :maximized="expanded"
+      :footer-tabs="showFooter"
       @update="emit('update', $event)"
+      @log-errors="logErrors = $event"
       @toggle-header="emit('toggleHeader')"
       @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
@@ -1342,10 +1414,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :armed="footerArmed"
       :active="active"
       :pos="widget.footerPos"
+      :log-errors="logErrors"
       @update:pos="emit('update', { footerPos: $event })"
     />
 
     </div>
+
+    <!-- Screen-reader hint for the focused box (aria-describedby on the root). -->
+    <span :id="keysHintId" class="sr-only">{{ pickTargetable ? t('widget.a11y.pickHint', { title: widget.title }) : t('widget.a11y.keys') }}</span>
 
     <!-- Border resize grips — hidden while reflowing (sizes come from the
          flex-wrap layout, not a manual resize).
@@ -1364,6 +1440,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="horizontal"
         :aria-label="$t('widget.resizeTop')"
         @pointerdown.stop="start($event, 'resize', 'top')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'top')"
       >
         <span class="grip-pill grip-pill-h" />
       </div>
@@ -1373,6 +1451,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="vertical"
         :aria-label="$t('widget.resizeRight')"
         @pointerdown.stop="start($event, 'resize', 'right')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'right')"
       >
         <span class="grip-pill grip-pill-v" />
       </div>
@@ -1382,6 +1462,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="horizontal"
         :aria-label="$t('widget.resizeBottom')"
         @pointerdown.stop="start($event, 'resize', 'bottom')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'bottom')"
       >
         <span class="grip-pill grip-pill-h" />
       </div>
@@ -1391,29 +1473,47 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="vertical"
         :aria-label="$t('widget.resizeLeft')"
         @pointerdown.stop="start($event, 'resize', 'left')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'left')"
       >
         <span class="grip-pill grip-pill-v" />
       </div>
       <div
         class="grip grip-corner absolute left-0 top-0 z-30 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeTopLeft')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'top-left')"
         @pointerdown.stop="start($event, 'resize', 'top-left')"
       >
         <span class="grip-dot" />
       </div>
       <div
         class="grip grip-corner absolute right-0 top-0 z-30 size-6 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeTopRight')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'top-right')"
         @pointerdown.stop="start($event, 'resize', 'top-right')"
       >
         <span class="grip-dot" />
       </div>
       <div
         class="grip grip-corner absolute bottom-0 left-0 z-30 size-6 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeBottomLeft')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'bottom-left')"
         @pointerdown.stop="start($event, 'resize', 'bottom-left')"
       >
         <span class="grip-dot" />
       </div>
       <div
         class="grip grip-corner absolute bottom-0 right-0 z-30 size-6 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeBottomRight')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'bottom-right')"
         @pointerdown.stop="start($event, 'resize', 'bottom-right')"
       >
         <span class="grip-dot" />
@@ -1545,6 +1645,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 /* …and the one under the pointer becomes the accent, slightly enlarged. */
 .grip:hover .grip-pill,
 .grip:hover .grip-dot {
+  opacity: 1;
+  background: var(--ui-primary);
+  transform: scale(1.15);
+}
+
+/* A keyboard-focused grip reads like a hovered one (grips are invisible at rest). */
+.grip:focus-visible {
+  outline: none;
+}
+.grip:focus-visible .grip-pill,
+.grip:focus-visible .grip-dot {
   opacity: 1;
   background: var(--ui-primary);
   transform: scale(1.15);

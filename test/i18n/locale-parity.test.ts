@@ -2,6 +2,8 @@
 // Guards i18n against silent drift: locale files must be loaded by the manifest,
 // wrapped under the expected namespace, kept in EN/ES parity, and resolve every
 // static key used by app source instead of rendering a raw key path at runtime.
+// The machine-translated locales may lag behind en (see STRICT_LOCALES) but can
+// never carry a key en lacks or change a placeholder.
 import { describe, it, expect } from 'vitest'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -12,6 +14,14 @@ type Json = { [k: string]: unknown }
 
 const APP_DIR = join(process.cwd(), 'app')
 const LOCALES_DIR = join(process.cwd(), 'i18n/locales')
+
+// Locales held to exact key parity with en: every new UI string lands in both in
+// the same change. The others (pt, fr, de, zh, ja) are machine translations that
+// may lag new keys; i18n/i18n.config.ts falls back to en for a missing one.
+const STRICT_LOCALES = new Set(['en', 'es'])
+
+// `{name}` interpolations, literal escapes like `{'@'}`, and `@:linked.keys`.
+const MESSAGE_TOKEN_RE = /\{[^{}]*\}|@(?:\.[a-z]+)?:[A-Za-z0-9_.-]+/g
 const STATIC_I18N_CALL_RE =
   /(?:\$t|\bt)\(\s*(['"`])([A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+)\1/g
 
@@ -45,6 +55,20 @@ function leafKeys(obj: Json, prefix = ''): string[] {
       ? leafKeys(v as Json, path)
       : [path]
   })
+}
+
+/** Every string leaf (array items included) by dot path. */
+function leafStrings(obj: unknown, prefix = '', out = new Map<string, string>()): Map<string, string> {
+  if (typeof obj === 'string') out.set(prefix, obj)
+  else if (Array.isArray(obj)) obj.forEach((v, i) => leafStrings(v, `${prefix}[${i}]`, out))
+  else if (obj && typeof obj === 'object') {
+    for (const [k, v] of Object.entries(obj)) leafStrings(v, prefix ? `${prefix}.${k}` : k, out)
+  }
+  return out
+}
+
+function messageTokens(message: string): string {
+  return [...new Set(message.match(MESSAGE_TOKEN_RE) ?? [])].sort().join(' ')
 }
 
 function localeCodes(): string[] {
@@ -161,24 +185,46 @@ describe('i18n locale parity', () => {
   it('keeps all locales in key parity with en', () => {
     const enKeys = keysByCode.en ?? []
 
+    const enSet = new Set(enKeys)
+
     for (const code of codes.filter((locale) => locale !== 'en')) {
       const localeKeys = keysByCode[code]!
-      expect(
-        enKeys.filter((key) => !localeKeys.includes(key)),
-        `${code} is missing keys from en`
-      ).toEqual([])
+      const localeSet = new Set(localeKeys)
+      if (STRICT_LOCALES.has(code)) {
+        expect(
+          enKeys.filter((key) => !localeSet.has(key)),
+          `${code} is missing keys from en`
+        ).toEqual([])
+      }
 
+      // Even a lagging locale must not keep a key en dropped: it would never render.
       expect(
-        localeKeys.filter((key) => !enKeys.includes(key)),
+        localeKeys.filter((key) => !enSet.has(key)),
         `${code} has keys missing from en`
       ).toEqual([])
+    }
+  })
+
+  it('keeps every translation\'s placeholders and linked keys identical to en', () => {
+    const enStrings = leafStrings(messagesByCode.en)
+
+    for (const code of codes.filter((locale) => locale !== 'en')) {
+      const mismatched = [...leafStrings(messagesByCode[code]).entries()]
+        .filter(([path, message]) => {
+          const source = enStrings.get(path)
+          return source !== undefined && messageTokens(source) !== messageTokens(message)
+        })
+        .map(([path, message]) => `${path}: "${message}" vs en "${enStrings.get(path)}"`)
+
+      expect(mismatched, `${code} changed placeholders`).toEqual([])
     }
   })
 
   it('resolves every static i18n key used by app source', () => {
     const refsByKey = staticI18nKeys()
 
-    for (const code of codes) {
+    // Lagging locales resolve a missing key through the en fallback.
+    for (const code of codes.filter((locale) => STRICT_LOCALES.has(locale))) {
       const messages = messagesByCode[code]!
       const missing = [...refsByKey.entries()]
         .filter(([key]) => !hasKey(messages, key))

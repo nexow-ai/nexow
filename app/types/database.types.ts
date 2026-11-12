@@ -3086,6 +3086,33 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      // Anonymous error reports (0200, service role only). No identifying columns by design.
+      error_events: {
+        Row: {
+          id: number
+          created_at: string
+          build: string
+          device: string | null
+          kind: string
+          message: string
+          fingerprint: string
+          frames: string
+          count: number
+        }
+        Insert: {
+          id?: number
+          created_at?: string
+          build: string
+          device?: string | null
+          kind: string
+          message: string
+          fingerprint: string
+          frames?: string
+          count?: number
+        }
+        Update: never
+        Relationships: []
+      }
       // Anonymous performance samples (0163, service role only). No identity columns by design.
       perf_samples: {
         Row: {
@@ -3131,6 +3158,77 @@ export interface Database {
           inp_ms?: number | null
           long_tasks?: number
           long_task_ms?: number
+        }
+        Update: never
+        Relationships: []
+      }
+      // Public-form inbound rows (0199, service role only: insert + select).
+      contact_messages: {
+        Row: {
+          id: string
+          received_at: string
+          inbox: string
+          type: string
+          name: string
+          email: string
+          message: string
+          user_agent: string | null
+          origin: string | null
+        }
+        Insert: {
+          id?: string
+          received_at?: string
+          inbox: string
+          type: string
+          name: string
+          email: string
+          message: string
+          user_agent?: string | null
+          origin?: string | null
+        }
+        Update: never
+        Relationships: []
+      }
+      bug_reports: {
+        Row: {
+          id: string
+          received_at: string
+          title: string
+          description: string
+          version: string | null
+          diagnostics: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          id?: string
+          received_at?: string
+          title: string
+          description: string
+          version?: string | null
+          diagnostics?: string | null
+          user_agent?: string | null
+        }
+        Update: never
+        Relationships: []
+      }
+      newsletter_signups: {
+        Row: {
+          id: string
+          received_at: string
+          email: string
+          /** Generated: lower(email). Unique — the upsert's conflict target. */
+          email_norm: string
+          source: string
+          user_agent: string | null
+          origin: string | null
+        }
+        Insert: {
+          id?: string
+          received_at?: string
+          email: string
+          source: string
+          user_agent?: string | null
+          origin?: string | null
         }
         Update: never
         Relationships: []
@@ -4117,6 +4215,12 @@ export interface Database {
         Returns: boolean
       }
       purge_old_perf_samples: {
+        Args: { p_older_than?: string; p_limit?: number }
+        Returns: number
+      }
+      /** Delete anonymous error reports older than the retention (0200, service role only;
+       *  7-day floor). Returns how many rows it removed. */
+      purge_old_error_events: {
         Args: { p_older_than?: string; p_limit?: number }
         Returns: number
       }
