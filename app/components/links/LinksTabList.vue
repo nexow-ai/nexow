@@ -384,7 +384,7 @@ async function onPlannedLink(plan: LinkPlanLink) {
     sourceWidgetId: props.widgetId,
     targetWidgetId: plan.targetWidgetId,
     bidirectional: plan.bidirectional,
-    title: plan.title
+    title: plan.title || t('links.nl.newWire')
   })
   emit('autoGenerate', link.id, plan.instruction)
 }

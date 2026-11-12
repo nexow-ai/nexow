@@ -19,6 +19,13 @@
       "hint": "Reads your widgets, connections, bots and agents to work out what you mean.",
       "nothingToWire": "Nothing to wire up yet — add another widget, a connection, a bot or an agent first.",
       "failed": "Couldn't work out what to wire. Try again, or pick from the list below.",
+      "newWire": "New wire",
+      "reason": {
+        "no_plan": "Couldn't make sense of that. Try rephrasing it.",
+        "not_a_wire": "That request couldn't be turned into a wire.",
+        "no_widget": "Couldn't tell which widget to wire with. Name it and try again.",
+        "no_source": "Couldn't tell which connection, bot or agent to use."
+      },
       "examples": [
         "Sync the symbol both ways with the chart",
         "When I click a row here, filter the other widget",

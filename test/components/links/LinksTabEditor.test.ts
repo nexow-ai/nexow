@@ -308,7 +308,7 @@ describe('LinksTabEditor', () => {
       records.set('w2', rec('ctx.on("symbol", f)'))
       const wrapper = await mount()
 
-      await vi.waitFor(() => expect(records.size).toBe(2))
+      // Let the (async) record reads settle before asserting an absence.
       await new Promise((r) => setTimeout(r, 20))
       expect(wrapper.text()).not.toContain('never emits events')
     })
