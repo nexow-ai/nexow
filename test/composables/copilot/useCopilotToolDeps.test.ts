@@ -556,6 +556,8 @@ describe('link tools', () => {
     // A title was supplied, so no auto-naming round trip.
     expect(linksMock.titlePrompts).toEqual([])
     expect(res.title).toBe('Relay')
+    // What the step card needs to say it in the user's language.
+    expect(res).toMatchObject({ sourceTitle: 'Watchlist', targetTitle: 'Chart', bidirectional: true, updated: false })
   })
 
   it('auto-names an untitled link from its prompt', async () => {
@@ -646,6 +648,7 @@ describe('link tools', () => {
     expect(linksMock.titlePrompts).toEqual([])
     expect(linksMock.renames).toEqual([])
     expect(res.title).toBe('Mine')
+    expect(res.updated).toBe(true)
   })
 })
 

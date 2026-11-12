@@ -140,7 +140,18 @@ export function useCopilotToolDeps() {
           const auto = await linksStore.generateTitle(opts.prompt).catch(() => '')
           if (auto) await linksStore.rename(link.id, auto)
         }
-        return { id: link.id, title: linksStore.get(link.id)?.title ?? link.title }
+        const titleOf = (id: string) => all.find((w) => w.id === id)?.title ?? id
+        // The wire as saved: an existing one keeps its own endpoints, which may be this
+        // call's pair the other way round.
+        const saved = linksStore.get(link.id) ?? link
+        return {
+          id: link.id,
+          title: saved.title,
+          sourceTitle: titleOf(saved.sourceWidgetId),
+          targetTitle: titleOf(saved.targetWidgetId),
+          bidirectional: saved.bidirectional,
+          updated: existed
+        }
       },
       listScreens: () => {
         const activeId = dashboards.activeDashboard.value?.id

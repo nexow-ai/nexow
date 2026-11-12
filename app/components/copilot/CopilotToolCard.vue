@@ -10,6 +10,7 @@
 // chart", and the code is. It opens by itself and stays open while it writes.
 import type { CopilotEvent } from '~/copilot/copilotTypes'
 import { copilotKindIcon } from '~/copilot/copilotTypes'
+import type { CopilotLinkInfo, CopilotWireResult } from '~/copilot/copilotTools'
 import { guessCodeLanguage } from '~/components/code/codeLang'
 
 type ToolEvent = Extract<CopilotEvent, { type: 'tool' }>
@@ -33,10 +34,33 @@ watch(
 
 const icon = computed(() => copilotKindIcon(props.event.kind))
 
-// A compact one-line argument preview: the first meaningful string in the input.
+// The wire steps, said in the user's language. Their result body is the text the MODEL
+// read (English, with ids) — right for the expanded card, unreadable as the headline.
+// So the header carries what happened: "Wired Watchlist → Chart · “Symbol relay”".
+const wireSummary = computed(() => {
+  const e = props.event
+  if (e.name === 'link_widgets') {
+    if (e.status === 'error') return t('copilot.wire.failed')
+    const m = e.meta as Partial<CopilotWireResult> | undefined
+    if (e.status !== 'done' || !m?.id) return ''
+    const route = `${m.sourceTitle ?? ''} ${m.bidirectional ? '↔' : '→'} ${m.targetTitle ?? ''}`
+    return t(m.updated ? 'copilot.wire.rewired' : 'copilot.wire.made', { route, title: m.title ?? '' })
+  }
+  if (e.name === 'list_links' && e.status === 'done') {
+    const links = (e.meta as { links?: CopilotLinkInfo[] } | undefined)?.links ?? []
+    const idle = links.filter((l) => !l.enabled || !l.hasCode).length
+    const listed = t('copilot.wire.listed', { count: links.length }, links.length)
+    return idle ? `${listed} · ${t('copilot.wire.idle', { count: idle })}` : listed
+  }
+  return ''
+})
+
+// A compact one-line argument preview: the first meaningful string in the input. A
+// wire's first strings are two widget ids, so it previews what it was asked to do.
 const argPreview = computed(() => {
   const input = props.event.input ?? {}
-  const first = Object.values(input).find((v) => typeof v === 'string' && v.trim().length) as string | undefined
+  const asked = props.event.name === 'link_widgets' && typeof input.behavior === 'string' ? input.behavior : ''
+  const first = (asked.trim() ? asked : Object.values(input).find((v) => typeof v === 'string' && v.trim().length)) as string | undefined
   if (!first) return ''
   const flat = first.replace(/\s+/g, ' ').trim()
   return flat.length > 64 ? `${flat.slice(0, 64)}…` : flat
@@ -71,7 +95,13 @@ const resultLang = computed(() => guessCodeLanguage(props.event.resultText ?? ''
     >
       <UIcon :name="icon" class="size-3.5 shrink-0 text-primary" />
       <span class="font-mono font-medium text-highlighted">{{ event.title }}</span>
-      <span v-if="argPreview" class="min-w-0 flex-1 truncate font-mono text-muted">{{ argPreview }}</span>
+      <span
+        v-if="wireSummary"
+        class="min-w-0 flex-1 truncate"
+        :class="event.status === 'error' ? 'text-error' : 'text-muted'"
+        data-testid="wire-summary"
+      >{{ wireSummary }}</span>
+      <span v-else-if="argPreview" class="min-w-0 flex-1 truncate font-mono text-muted">{{ argPreview }}</span>
       <span v-else class="flex-1" />
       <span v-if="duration" class="shrink-0 font-mono text-[10px] text-dimmed">{{ duration }}</span>
       <UIcon
