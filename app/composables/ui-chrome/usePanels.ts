@@ -1,5 +1,5 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Widgets / Copilot / Account / Community / Marketplace / Connectors / Settings). Each button can be hidden/shown from the panel
+// (Copilot / Community / Marketplace / Widgets / Connectors / Settings / Account). Each button can be hidden/shown from the panel
 // strip's right-click menu; open/close state lives in the individual panel
 // composables, while this owns only the button catalogue, per-button visibility
 // and the user's own left-to-right order (dragged in the strip, reset from the
@@ -38,7 +38,6 @@ export interface PanelActionDef {
 // Order here is the side-panel stack (left → right when several are open) and,
 // for entries with a header toggle, the strip and the show/hide menu.
 export const PANEL_ACTIONS: PanelActionDef[] = [
-  { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
   // Copilot: the AI assistant — chat, history, skills, and the Kwami companion tab.
   { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   // Account: you — profile, reputation, inbox, contacts, usage, notices, plans.
@@ -49,6 +48,9 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // purchases, royalties. Sits next to Community — one panel for the social feed,
   // one for the things people share.
   { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store' },
+  // Widgets: your own widgets, groups and wires — between the community's
+  // (Marketplace) and the data feeding them (Connectors).
+  { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
   // Settings: general, themes (the library + appearance editor), security,
   // devices, shortcuts and performance (the app's resource meter + backend fleet).

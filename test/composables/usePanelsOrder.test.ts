@@ -43,14 +43,14 @@ describe('usePanels order', () => {
 
   it('drops a button past the one it was dragged onto, rightwards', async () => {
     const p = await mountPanels()
-    p.movePanel('library', 'community')
-    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['copilot', 'community', 'library'])
+    p.movePanel('copilot', 'marketplace')
+    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['community', 'marketplace', 'copilot'])
     expect(p.customOrder.value).toBe(true)
   })
 
   it('drops a button before the one it was dragged onto, leftwards', async () => {
     const p = await mountPanels()
-    p.movePanel('settings', 'library')
+    p.movePanel('settings', 'copilot')
     expect(p.orderedPanels.value.map(a => a.id)[0]).toBe('settings')
     expect(p.orderedPanels.value).toHaveLength(DEFAULT_IDS.length)
   })
@@ -64,13 +64,13 @@ describe('usePanels order', () => {
 
   it('keeps hidden buttons in the order so showing one puts it back', async () => {
     const p = await mountPanels()
-    p.toggle('copilot')
+    p.toggle('community')
     p.movePanel('settings', 'library')
-    expect(p.visiblePanels.value.map(a => a.id)).not.toContain('copilot')
-    p.toggle('copilot')
-    // Still right after library, where it was hidden from.
+    expect(p.visiblePanels.value.map(a => a.id)).not.toContain('community')
+    p.toggle('community')
+    // Still right after copilot, where it was hidden from.
     const ids = p.orderedPanels.value.map(a => a.id)
-    expect(ids.indexOf('copilot')).toBe(ids.indexOf('library') + 1)
+    expect(ids.indexOf('community')).toBe(ids.indexOf('copilot') + 1)
   })
 
   it('appends panels that shipped after the saved order, and drops stale ids', async () => {
