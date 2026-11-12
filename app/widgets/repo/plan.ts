@@ -10,7 +10,7 @@
 
 import type { WidgetChatMessage, WidgetRecord } from '~/widgets/db'
 import { codeHashOf, commitIdOf } from '~/widgets/commitId'
-import { lineageOfVersion } from '~/widgets/commit'
+import { commitNumbers, lineageOfVersion } from '~/widgets/commit'
 import { versionFiles } from '~/widgets/files'
 import type { RepoVisibility } from './types'
 
@@ -42,7 +42,7 @@ export const PUSH_BATCH = 50
 const PUSH_BYTES = 2_000_000
 
 export function planRepoPush(input: {
-  record: Pick<WidgetRecord, 'versions' | 'activeVersionId' | 'lineage' | 'chat'>
+  record: Pick<WidgetRecord, 'versions' | 'activeVersionId' | 'lineage' | 'chat'> & Partial<Pick<WidgetRecord, 'ancestry'>>
   lineageId: string
   me: string
   visibility: RepoVisibility
@@ -53,6 +53,11 @@ export function planRepoPush(input: {
 }): { batches: PushCommit[][]; turns: PushTurn[] } {
   const { record, lineageId, me, visibility, pushed, withBody } = input
   const commits: PushCommit[] = []
+  // Versions committed before stamping carry no number and no parent commit: number them
+  // the way the rail does, and take the parent from the local tree, so they are not all
+  // filed as parentless v0s.
+  const numbers = commitNumbers({ versions: record.versions, ancestry: record.ancestry })
+  const byId = new Map(record.versions.map((v) => [v.id, v]))
   for (const v of [...record.versions].sort((a, b) => a.createdAt - b.createdAt)) {
     if (lineageOfVersion(v, record.lineage) !== lineageId) continue
     const author = v.provenance?.authorId
@@ -61,10 +66,13 @@ export function planRepoPush(input: {
     if (pushed.has(id)) continue
     const p = v.provenance
     const files = versionFiles(v)
+    const localParent = v.parentId ? byId.get(v.parentId) : undefined
+    const parentId = p?.parentCommitId ?? (localParent ? commitIdOf(localParent) : undefined)
+    const n = typeof p?.n === 'number' ? p.n : numbers.get(id)
     commits.push({
       id,
-      ...(p?.parentCommitId ? { parentId: p.parentCommitId } : {}),
-      ...(typeof p?.n === 'number' ? { n: p.n } : {}),
+      ...(parentId ? { parentId } : {}),
+      ...(typeof n === 'number' ? { n } : {}),
       createdAt: v.createdAt,
       origin: p?.origin ?? 'ai',
       ...(p?.model ? { model: p.model } : {}),

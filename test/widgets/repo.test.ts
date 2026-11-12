@@ -80,6 +80,20 @@ describe('planRepoPush', () => {
     expect(plan.turns[1]!.commitId).toBe(commitIdOf(r.versions[0]!))
   })
 
+  it('numbers and links versions committed before stamping, instead of filing them as parentless v0s', () => {
+    const bare = (id: string, at: number, parentId?: string): WidgetVersion => ({
+      id, prompt: '', code: `render(${id})`, createdAt: at, ...(parentId ? { parentId } : {}),
+      provenance: { origin: 'ai', authorId: ME }
+    })
+    const r = record([bare('a', 10), bare('b', 20, 'a'), bare('c', 30, 'b')])
+    const plan = planRepoPush({ record: r, lineageId: 'L1', me: ME, visibility: 'metadata', pushed: new Set() })
+    const [a, b, c] = plan.batches.flat()
+    expect([a!.n, b!.n, c!.n]).toEqual([0, 1, 2])
+    expect(a!.parentId).toBeUndefined()
+    expect(b!.parentId).toBe(commitIdOf(r.versions[0]!))
+    expect(c!.parentId).toBe(commitIdOf(r.versions[1]!))
+  })
+
   it('batches at 50 commits', () => {
     const many = Array.from({ length: 120 }, (_, i) => v(`v${i}`, i + 1))
     const plan = planRepoPush({ record: record(many), lineageId: 'L1', me: ME, visibility: 'metadata', pushed: new Set() })

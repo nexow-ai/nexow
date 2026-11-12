@@ -22,7 +22,7 @@ import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import { planRepoPush } from './plan'
 import { fetchTree, pushChat, pushCommits, registerRepo, registryAvailable } from './client'
 import { parseRepoLink } from './parse'
-import type { RepoVisibility, WidgetRepoLink } from './types'
+import type { RepoVisibility, WidgetRepo, WidgetRepoLink } from './types'
 
 const DEBOUNCE_MS = 2000
 const PUSHED_KEY = 'nexow-repo-pushed:'
@@ -96,7 +96,52 @@ async function doSync(widgetId: string): Promise<void> {
     await pushRecord(record, owned.lineageId!, owned.visibility ?? 'metadata', me)
     return
   }
+  if (await maybeAdoptOwnRepo(widgetId, record, link)) return
   await maybeRegisterFork(widgetId, record, link)
+}
+
+/** Lineages already looked up this session, for adoption: the repo when it is this
+ *  account's, else null. */
+const knownOwn = new Map<string, Promise<WidgetRepo | null>>()
+
+/**
+ * A widget its owner published BEFORE this device knew about the registry: the release
+ * ingest (0193/0194) filed a repo for it, but the local record was never told, so its
+ * history never reached the tree — 32 published widgets had repos with no versions at all.
+ *
+ * Adopted the first time the owner opens it: the record learns its repo, and the version
+ * HISTORY goes up — who, when, which number, which commit each was built on. Never code
+ * and never turns: what the release disclosed is already filed, and the owner chose that
+ * shape; commit metadata travels under every publish shape (0097), so this discloses
+ * nothing a listing did not. Sync stays as the repo says (off for an ingested repo).
+ */
+async function maybeAdoptOwnRepo(widgetId: string, record: WidgetRecord, link: WidgetRepoLink | null): Promise<boolean> {
+  const lineage = record.lineage!
+  // Only something this account published: the stamp a publish leaves on the record.
+  const origin = record.origin as { authorId?: string | null } | undefined
+  if (!origin) return false
+  const me = await liveUid()
+  if (!me || (origin.authorId && origin.authorId !== me)) return false
+  let known = knownOwn.get(lineage.id)
+  if (!known) {
+    known = fetchTree(lineage.id, { limit: 1 })
+      .then((tree) => {
+        const repo = tree?.repos.find((r) => r.lineageId === lineage.id)
+        return repo && repo.ownerId === me ? repo : null
+      })
+      .catch(() => null)
+    knownOwn.set(lineage.id, known)
+  }
+  const repo = await known
+  if (!repo) return false
+  await setWidgetRepo(widgetId, {
+    lineageId: repo.lineageId,
+    visibility: repo.visibility,
+    sync: repo.sync,
+    ...(link?.upstream ? { upstream: link.upstream } : {})
+  })
+  await pushRecord(record, repo.lineageId, 'metadata', me)
+  return true
 }
 
 /**
