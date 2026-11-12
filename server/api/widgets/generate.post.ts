@@ -33,7 +33,8 @@ import {
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
 import { DEFAULT_CODEGEN_MODEL, buildTurnEffort, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
-import { TEAM_RESERVE_OUTPUT_TOKENS, isGreenfieldTree } from '../../../app/codegen/turnPlanner'
+import { isGreenfieldTree } from '../../../app/codegen/turnPlanner'
+import { parseTeamMode, teamReserveOutputTokens } from '../../../app/codegen/teamMode'
 import { createTurnTimer } from '../../../app/codegen/turnTimings'
 import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
@@ -137,9 +138,13 @@ interface GenerateBody {
   deep?: boolean
   /** Web-search toggle: expose Anthropic's web_search server tool (chat mode). */
   webSearch?: boolean
-  /** Turbo toggle: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed,
+  /** Fast mode: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed,
    *  whatever `model` says (see turnModel). */
   speed?: string
+  /** The composer's Turbo button: 'solo' = one agent, 'turbo' = a parallel team of up to
+   *  TURBO_MAX_AGENTS (see ~/codegen/teamMode). Absent (mobile app, Copilot, older tabs) =
+   *  the original width. */
+  team?: string
   /** The widget this chat turn builds — enables the durable background-build job
    *  (a disconnect requeues the turn for the widgets:build sweep instead of losing
    *  it). Absent on one-shot generation and on older clients. */
@@ -198,6 +203,8 @@ export default defineEventHandler(async (event) => {
     buildModelOverride() ?? (body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL),
     body?.speed
   )
+
+  const team = parseTeamMode(body?.team)
 
   const client = new Anthropic({ apiKey })
   // One-shot mode builds a single user message; chat mode seeds the loop with the
@@ -451,7 +458,7 @@ export default defineEventHandler(async (event) => {
 
   /** A loop state for a turn with no completed round — the history alone, plus `note`. */
   function freshLoop(note: string): LoopCheckpoint {
-    return freshLoopCheckpoint(maxRounds, probedUrls, note)
+    return freshLoopCheckpoint(maxRounds, probedUrls, note, team)
   }
 
   /**
@@ -536,8 +543,10 @@ export default defineEventHandler(async (event) => {
     rounds: isChat ? CHAT_SLICE_ROUNDS + 1 + SUBAGENT_ROUND_BUDGET : maxRounds + 1,
     kind: 'widget' as const,
     route: '/api/widgets/generate',
-    // A planned team spends many requests' worth of output in this one hold.
-    ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
+    // A team (planned, or a Turbo turn's) spends many requests' worth of output in this one hold.
+    ...(isChat && teamReserveOutputTokens(team, plannerOn && greenfield) > 0
+      ? { extraOutputTokens: teamReserveOutputTokens(team, plannerOn && greenfield) }
+      : {}),
     // A hold too small to buy both the reasoning and an answer is refused with a 402, so
     // the client shows the top-up prompt instead of a turn that thinks and goes silent.
     minOutputTokens: codegenMinOutputTokens(model, thinkingOn),
@@ -598,6 +607,7 @@ export default defineEventHandler(async (event) => {
             webSearch: body.webSearch,
             model,
             speed,
+            ...(team ? { team } : {}),
             label,
             turnId,
             userText: typeof body.userText === 'string' ? body.userText.slice(0, 8000) : undefined,
@@ -667,6 +677,7 @@ export default defineEventHandler(async (event) => {
           client: client as never,
           model,
           speed,
+          team,
           maxTokens: gate.cappedMaxTokens,
           // Fast toggle skips extended thinking; deep toggle raises output effort.
           thinking: !body.fast,

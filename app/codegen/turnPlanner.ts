@@ -60,47 +60,52 @@ export interface TeamState {
   done: Record<string, string>
 }
 
-export const SUBMIT_PLAN_TOOL = {
-  name: 'submit_plan',
-  description: 'Split this new widget into modules that separate agents will write at the same time.',
-  input_schema: {
-    type: 'object' as const,
-    properties: {
-      title: { type: 'string', description: 'What is being built, 2 to 6 words.' },
-      contract: {
-        type: 'string',
-        description: 'Everything two agents must agree on: for each module its file, exported names, signatures, data shapes and events. Terse and code-like, under 300 words.'
-      },
-      agents: {
-        type: 'array',
-        description: 'One entry per agent, 2 to 8.',
-        items: {
-          type: 'object',
-          properties: {
-            title: { type: 'string', description: 'The module, 1 to 3 words: "Chart", "Order panel".' },
-            files: { type: 'array', items: { type: 'string' }, description: 'The relative paths this agent alone owns.' },
-            brief: { type: 'string', description: 'What this module does and the user\'s words that matter, under 120 words.' }
-          },
-          required: ['title', 'files', 'brief']
+/** The plan tool for a team of at most `maxAgents` (Turbo raises it, see ~/codegen/teamMode). */
+export function submitPlanTool(maxAgents: number = PLANNER_MAX_AGENTS) {
+  return {
+    name: 'submit_plan',
+    description: 'Split this new widget into modules that separate agents will write at the same time.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        title: { type: 'string', description: 'What is being built, 2 to 6 words.' },
+        contract: {
+          type: 'string',
+          description: 'Everything two agents must agree on: for each module its file, exported names, signatures, data shapes and events. Terse and code-like, under 300 words.'
+        },
+        agents: {
+          type: 'array',
+          description: `One entry per agent, 2 to ${maxAgents}.`,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', description: 'The module, 1 to 3 words: "Chart", "Order panel".' },
+              files: { type: 'array', items: { type: 'string' }, description: 'The relative paths this agent alone owns.' },
+              brief: { type: 'string', description: 'What this module does and the user\'s words that matter, under 120 words.' }
+            },
+            required: ['title', 'files', 'brief']
+          }
         }
-      }
-    },
-    required: ['title', 'contract', 'agents']
+      },
+      required: ['title', 'contract', 'agents']
+    }
   }
 }
+
+export const SUBMIT_PLAN_TOOL = submitPlanTool(PLANNER_MAX_AGENTS)
 
 const SHARED_RULES = `You are the front desk of Nexow's widget builder. A widget is a small app of JavaScript modules that runs in a sandboxed frame: index.js is its entry, other modules sit beside it (lib/chart.js, views/orders.js) and are imported by relative path with the extension. The builder and its agents know the platform's APIs in detail; you do not need to.
 
 Write 1 or 2 short sentences to the user, in the language of their message, saying what is about to happen ("I'll build a BTC desk with a live chart and an order panel."). This appears at once, before any work has started. So never say anything is done, never state facts about data or results you have not seen, never ask a question, and use no headings or lists. A short follow-up with no detail ("yes", "go ahead") gets "On it." If the message only asks a question or asks for information rather than a change, write nothing at all.`
 
-const PLAN_RULES = `
+const planRules = (maxAgents: number) => `
 
 This widget has no code yet. Decide whether to call submit_plan.
 
 Call it only when the request needs several substantial modules that can be written independently: a multi-panel dashboard, a game, an app with several views, a frontend plus a backend. For anything small (one view, one chart, a calculator, a form) do not call it: one builder writes that faster than a team.
 
 Planning rules:
-- 2 to 8 agents, fewer when you can. Each owns a coherent module and files no other agent owns.
+- 2 to ${maxAgents} agents, fewer when you can. Each owns a coherent module and files no other agent owns.
 - Plan SMALL files: every .js file stays under ${MODULE_MAX_LINES} lines (aim for ~${MODULE_TARGET_LINES}), one concern each. Give an agent with a large part a FOLDER it owns (a path ending in "/", e.g. "game/world/") so it can split its work across several small files, and name in the contract only the files other modules import.
 - Exactly one agent owns index.js. It imports the other modules exactly as the contract states and mounts them, written against the contract while the others work.
 - The contract is the only thing the agents share, so it must settle every cross-module question: each module's file, exported names, signatures, the shapes of the data passed between them, DOM containers, events.
@@ -108,8 +113,8 @@ Planning rules:
 - Never assign README.md or docs/: the builder writes those afterwards.
 - Plan exactly what was asked. Do not add features.`
 
-export function plannerSystem(greenfield: boolean): string {
-  return greenfield ? SHARED_RULES + PLAN_RULES : SHARED_RULES
+export function plannerSystem(greenfield: boolean, maxAgents: number = PLANNER_MAX_AGENTS): string {
+  return greenfield ? SHARED_RULES + planRules(maxAgents) : SHARED_RULES
 }
 
 function plannerUserMessage(userText: string, files: readonly WidgetFile[]): string {
@@ -134,13 +139,13 @@ function clip(value: unknown, max: number): string {
  * validate this input against a schema here, and a bad plan costs a whole team of model
  * calls, so anything doubtful is refused: the builder's own path is always available.
  */
-export function validateTurnPlan(input: unknown): TurnPlan | null {
+export function validateTurnPlan(input: unknown, maxAgents: number = PLANNER_MAX_AGENTS): TurnPlan | null {
   if (!input || typeof input !== 'object') return null
   const raw = input as { title?: unknown; contract?: unknown; agents?: unknown }
   const title = clip(raw.title, TITLE_MAX_CHARS)
   const contract = clip(raw.contract, CONTRACT_MAX_CHARS)
   if (!title || !contract || !Array.isArray(raw.agents)) return null
-  if (raw.agents.length < PLANNER_MIN_AGENTS || raw.agents.length > PLANNER_MAX_AGENTS) return null
+  if (raw.agents.length < PLANNER_MIN_AGENTS || raw.agents.length > maxAgents) return null
   const agents: PlannedAgent[] = []
   const claimed: string[] = []
   let manifestOwners = 0
@@ -221,6 +226,8 @@ export interface RunTurnPlannerOptions {
   greenfield: boolean
   /** The turn's billing model (see plannerBillingUsage). */
   billingModel: string
+  /** The most agents a plan may start (default PLANNER_MAX_AGENTS; a Turbo turn's width). */
+  maxAgents?: number
   signal?: AbortSignal
   onAck?: (delta: string) => void
   onUsage?: (usage: TokenUsage) => void
@@ -229,6 +236,7 @@ export interface RunTurnPlannerOptions {
 /** Stream the acknowledgement; resolve to a valid plan, or null. Never rejects. */
 export async function runTurnPlanner(o: RunTurnPlannerOptions): Promise<TurnPlan | null> {
   if (!o.userText.trim()) return null
+  const maxAgents = Math.max(PLANNER_MIN_AGENTS, o.maxAgents ?? PLANNER_MAX_AGENTS)
   const ac = new AbortController()
   const onParentAbort = () => ac.abort()
   o.signal?.addEventListener('abort', onParentAbort)
@@ -246,9 +254,9 @@ export async function runTurnPlanner(o: RunTurnPlannerOptions): Promise<TurnPlan
         max_tokens: PLANNER_MAX_TOKENS,
         // It has one easy job, and thinking first would delay the very word it exists to send.
         thinking: { type: 'disabled' },
-        system: plannerSystem(o.greenfield),
+        system: plannerSystem(o.greenfield, maxAgents),
         messages: [{ role: 'user', content: plannerUserMessage(o.userText, o.files) }],
-        ...(o.greenfield ? { tools: [SUBMIT_PLAN_TOOL], tool_choice: { type: 'auto' } } : {})
+        ...(o.greenfield ? { tools: [submitPlanTool(maxAgents)], tool_choice: { type: 'auto' } } : {})
       },
       { signal: ac.signal, maxRetries: 0 }
     )
@@ -265,7 +273,7 @@ export async function runTurnPlanner(o: RunTurnPlannerOptions): Promise<TurnPlan
     if (!o.greenfield || message.stop_reason === 'max_tokens' || message.stop_reason === 'refusal') return null
     const blocks = Array.isArray(message.content) ? (message.content as { type?: string; name?: string; input?: unknown }[]) : []
     const call = blocks.find((b) => b.type === 'tool_use' && b.name === SUBMIT_PLAN_TOOL.name)
-    return call ? validateTurnPlan(call.input) : null
+    return call ? validateTurnPlan(call.input, maxAgents) : null
   } catch {
     // Whatever went wrong, the builder runs as it always did. What was already shown stands.
     return null

@@ -14,6 +14,7 @@ import { CodegenOutputTruncatedError } from './credits'
 import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from './usage'
 import type { ActivityLoopPhase, AgentActivity, AgentLogActivity, PlanActivity } from './activity'
 import { runTurnPlanner, teamHandoff, type TeamState, type TurnPlan } from './turnPlanner'
+import { SOLO_DELEGATION_REFUSAL, TURBO_MAX_AGENTS, buildAgentLifetime, buildAgentRoundBudget, buildAgentWidth, researchAgentCap, teamModeNote, type TeamMode } from './teamMode'
 import type { TurnTimer } from './turnTimings'
 import { createStaggerGate } from '~/crew/crewGate'
 import { SUBAGENT_MAX_ROUNDS, SUBAGENT_TOOLS, buildAgentBrief, normalizeOwnedFiles, ownedPath, stripFencedCode, type SubagentRole } from './agentBrief'
@@ -346,7 +347,8 @@ export const RUN_AGENT_TOOL: ToolDef = {
     + 'exports/signatures it must implement and the shared data shapes, then wire their modules '
     + "together yourself. Put everything the agent needs in task (venue, URL, file names, the user's "
     + 'words, interfaces). Calls in one message run in parallel. Per turn: up to 3 research/review '
-    + 'agents and up to 8 build agents.',
+    + `agents and up to 8 build agents — ${TURBO_MAX_AGENTS} build and 6 research/review when the user turned on Turbo, `
+    + 'none when the turn says Turbo is off.',
   input_schema: {
     type: 'object',
     properties: {
@@ -388,7 +390,7 @@ export const RUN_AGENTS_TOOL: ToolDef = {
       agents: {
         type: 'array',
         minItems: 1,
-        maxItems: 8,
+        maxItems: TURBO_MAX_AGENTS,
         items: {
           type: 'object',
           properties: {
@@ -601,8 +603,15 @@ export interface WidgetToolLoopOptions {
   /** Anthropic output effort (output_config.effort) — 'high' for the deep-think
    *  toggle; omit for the model default. */
   effort?: string
-  /** 'fast' runs the turn at fast output speed (Turbo — see FAST_CODEGEN_MODEL). */
+  /** 'fast' runs the turn at fast output speed (fast mode — see FAST_CODEGEN_MODEL). */
   speed?: 'fast'
+  /**
+   * How many agents this turn may run (the composer's Turbo button — see ~/codegen/teamMode):
+   * 'solo' refuses every delegation and skips the planned team, 'turbo' widens the team to
+   * TURBO_MAX_AGENTS, absent keeps the original width. The builder is told which, in a note
+   * on the current user turn, so its plan matches what the loop will allow.
+   */
+  team?: TeamMode
   /** Anthropic server tools (web_search) merged into the request alongside the
    *  client tools. Executed by Anthropic; results ride back in the message content. */
   serverTools?: ServerToolSpec[]
@@ -1241,9 +1250,18 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // Who this loop is: the builder (depth 0) or a subagent lane. Only the builder slices.
   const depth = internals?.depth ?? 0
   const resume = depth === 0 ? opts.slice?.resume : undefined
-  const seeded: MessageParam[] = isChat
+  const given: MessageParam[] = isChat
     ? opts.history!.map((m) => ({ role: m.role, content: m.content }))
     : [{ role: 'user', content: opts.userContent }]
+  // The turn's agent mode, told to the builder on the CURRENT user turn — after the cached
+  // leading block, and the same on every slice, so the prefix and each checkpoint stay stable.
+  const teamMode = depth === 0 ? opts.team : undefined
+  const modeNote = depth === 0 && isChat ? teamModeNote(teamMode) : null
+  const seeded: MessageParam[] = modeNote ? appendResumeNote(given, modeNote) : given
+  /** Build agents at once / in total, and research/review agents, for this turn's mode. */
+  const agentWidth = buildAgentWidth(teamMode)
+  const agentLifetime = buildAgentLifetime(teamMode)
+  const researchCap = researchAgentCap(teamMode)
   // A resumed slice continues the SAME conversation: history, then every round the earlier
   // slices completed, then (once) the resume note.
   const historyLen = seeded.length
@@ -1259,7 +1277,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   const budget = internals?.budget
     ?? opts.agents?.budget
     ?? createRoundBudget(resume ? resume.budget : maxRounds + 1 + SUBAGENT_ROUND_BUDGET)
-  const buildBudget = createRoundBudget(resume ? resume.buildBudget : BUILD_AGENT_ROUND_BUDGET)
+  const buildBudget = createRoundBudget(resume ? resume.buildBudget : buildAgentRoundBudget(teamMode))
   const reserve = internals?.reserve ?? (depth > 0 ? PARENT_RESERVE : 0)
   const policy: ToolPolicy | null = internals?.policy ?? (opts.plan ? planModePolicy : null)
   const timeLeft = () => (opts.agents?.deadlineAt ?? Number.POSITIVE_INFINITY) - Date.now()
@@ -1489,7 +1507,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     input: Record<string, unknown>,
     end: (ok: boolean, result: string, meta?: WidgetToolMeta) => void
   ): Promise<ToolResultBlock> => {
-    const entries = Array.isArray(input.agents) ? input.agents.slice(0, MAX_BUILD_AGENTS_PER_TURN) : []
+    const entries = Array.isArray(input.agents) ? input.agents.slice(0, Math.max(1, agentWidth)) : []
     if (!entries.length) {
       const content = 'run_agents needs agents: [{ role, task, files? }, …] — one entry per agent.'
       end(false, content)
@@ -1560,6 +1578,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     const task = typeof input.task === 'string' ? input.task.trim() : ''
     const files = isBuild ? normalizeOwnedFiles(input.files) : []
     if (!isChat || depth > 0) return Promise.resolve(refuse('Agents cannot delegate. Finish your own task and report.'))
+    if (teamMode === 'solo') return Promise.resolve(refuse(SOLO_DELEGATION_REFUSAL))
     if (!opts.agents) return Promise.resolve(refuse('Delegation is off for this run — research with probe_url / search_public_apis / get_venue_doc yourself.'))
     if (!task) return Promise.resolve(refuse('run_agent needs a task: everything the agent must know, self-contained.'))
     if (opts.maxTokens < SUBAGENT_MIN_PARENT_MAX_TOKENS) return Promise.resolve(refuse('Delegation is off for this turn (output budget too small). Continue yourself.'))
@@ -1574,18 +1593,18 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       })
     }
     if (isBuild) {
-      if (runningBuild >= MAX_BUILD_AGENTS_PER_TURN) {
-        return Promise.resolve(refuse(`${MAX_BUILD_AGENTS_PER_TURN} build agents are already running — the most at once. Wait for their reports, then delegate the rest or write it yourself.`))
+      if (runningBuild >= agentWidth) {
+        return Promise.resolve(refuse(`${agentWidth} build agents are already running — the most at once. Wait for their reports, then delegate the rest or write it yourself.`))
       }
-      if (spawnedBuild >= MAX_BUILD_AGENTS_LIFETIME) {
-        return Promise.resolve(refuse(`The build-agent budget for this turn is used up (${MAX_BUILD_AGENTS_LIFETIME} agents). Write the remaining files yourself.`))
+      if (spawnedBuild >= agentLifetime) {
+        return Promise.resolve(refuse(`The build-agent budget for this turn is used up (${agentLifetime} agents). Write the remaining files yourself.`))
       }
       const clash = files.find((f) => [...ownership.keys()].some((o) => ownedPath([o], f) || ownedPath([f], o)))
       if (clash) {
         return Promise.resolve(refuse(`${clash} is already owned by another build agent running now. Give this agent different files, or wait for that one's report.`))
       }
-    } else if (spawned >= MAX_SUBAGENTS_PER_TURN) {
-      return Promise.resolve(refuse(`Delegation budget for this turn is used up (${MAX_SUBAGENTS_PER_TURN} agents). Continue the work yourself with probe_url / search_public_apis / get_venue_doc.`))
+    } else if (spawned >= researchCap) {
+      return Promise.resolve(refuse(`Delegation budget for this turn is used up (${researchCap} agents). Continue the work yourself with probe_url / search_public_apis / get_venue_doc.`))
     }
     const left = timeLeft()
     if (left < MIN_SUBAGENT_TIME_MS) {
@@ -2059,14 +2078,16 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
       client: opts.client as never,
       userText: planner.userText,
       files: planner.files,
-      // A plan needs agents to run it: without delegation the turn only wants the sentence.
-      greenfield: planner.greenfield && Boolean(opts.agents),
+      // A plan needs agents to run it: without delegation (or with Turbo off) the turn only
+      // wants the sentence.
+      greenfield: planner.greenfield && Boolean(opts.agents) && agentWidth >= 2,
       billingModel: planner.billingModel,
+      maxAgents: agentWidth,
       signal: opts.signal,
       onAck: (delta) => { timer?.mark('ack'); opts.onAck?.(delta) },
       onUsage: (u) => opts.onUsage?.(u, { round: 0, agent: 'planner' })
     })
-    if (planner.greenfield && opts.agents) {
+    if (planner.greenfield && opts.agents && agentWidth >= 2) {
       const plan = await frontDoor
       const perAgent = plan ? (opts.agents.outputLeft?.() ?? Number.POSITIVE_INFINITY) / plan.agents.length : 0
       if (plan && perAgent >= MIN_TEAM_OUTPUT_PER_AGENT) {
