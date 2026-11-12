@@ -6,6 +6,7 @@
 // turns to the right page and pulses the icon.
 import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
 import { finderEntries, searchWidgets, type FinderHit } from '~/widgets/widgetFinder'
+import { widgetGlyph } from '~/widgets/widgetGlyph'
 
 const open = useWidgetFinderOpen()
 const { workspaces, activeWorkspaceId, setActiveWorkspace, focusWidget, addWidget } = useDashboards()
@@ -141,7 +142,7 @@ function parts(title: string): { text: string, bold: boolean }[] {
             @mouseenter="cursor = i"
             @click="choose(hit)"
           >
-            <UIcon name="i-lucide-box" class="size-5 shrink-0 text-muted" />
+            <UIcon :name="widgetGlyph(hit.title) ?? 'i-lucide-box'" class="size-5 shrink-0 text-muted" />
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm text-highlighted">
                 <span v-for="(p, k) in parts(hit.title)" :key="k" :class="p.bold ? 'font-semibold' : ''">{{ p.text }}</span>
