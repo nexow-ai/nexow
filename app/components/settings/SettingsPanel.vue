@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
+import type { SettingsTab } from '~/composables/settings/useSettings'
+import { usePanelSettled } from '~/composables/ui-chrome/usePanelLife'
 
 const { t } = useI18n({ useScope: 'global' })
 // `settingsTab` is shared state so other surfaces (e.g. the keyless nudge) can
@@ -164,18 +166,27 @@ function resetActiveTab() {
 watch(settingsOpen, (v) => { if (!v) recording.value = null })
 watch(tab, () => { recording.value = null })
 
-// Sticky "has this tab ever been opened" flag — see the v-if on SettingsDevices.
-// The persisted tab preference means it can be true on the very first render.
-const devicesSeen = ref(tab.value === 'devices')
-watch(tab, (v) => { if (v === 'devices') devicesSeen.value = true }, { immediate: true })
-
-const deviceSeen = ref(tab.value === 'device')
-watch(tab, (v) => { if (v === 'device') deviceSeen.value = true }, { immediate: true })
-
+// Sticky "has this tab ever been SHOWN" flags — see the v-ifs on the lazy tabs below.
+// Shown means picked while the panel is open and done sliding in: the stack warms
+// this panel in the background, and a persisted tab preference used to mount (and
+// load) that tab at boot for a panel nobody had opened. It also keeps the heaviest
+// mounts (Themes) off the frames of the slide-in.
+const panelSettled = usePanelSettled(settingsOpen)
+function seenFlag(id: SettingsTab) {
+  const seen = ref(false)
+  watch([tab, panelSettled], ([current, onScreen]) => {
+    if (onScreen && current === id) seen.value = true
+  }, { immediate: true })
+  return seen
+}
+const devicesSeen = seenFlag('devices')
+const deviceSeen = seenFlag('device')
 // Themes: lazy for the same reason — the library + full editor is the heaviest
-// tree in the panel, and the stack warms every panel at boot.
-const themesSeen = ref(tab.value === 'themes')
-watch(tab, (v) => { if (v === 'themes') themesSeen.value = true }, { immediate: true })
+// tree in the panel.
+const themesSeen = seenFlag('themes')
+// Security: re-reads two-factor state, the security overview, recovery snapshots
+// and connected apps at mount — on open, never at boot.
+const securitySeen = seenFlag('security')
 </script>
 
 <template>
@@ -241,8 +252,8 @@ watch(tab, (v) => { if (v === 'themes') themesSeen.value = true }, { immediate: 
         <!-- Themes: library + editor. Lazy like Devices below, then kept mounted. -->
         <ThemesTab v-if="themesSeen" v-show="tab === 'themes'" />
 
-        <!-- Security -->
-        <div v-show="tab === 'security'" class="p-2">
+        <!-- Security: lazy like Devices — its mount is a round of reads. -->
+        <div v-if="securitySeen" v-show="tab === 'security'" class="p-2">
           <AccountSecurityTab />
         </div>
 

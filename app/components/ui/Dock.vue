@@ -4,6 +4,8 @@ import { bootSplashUp } from '~/widgets/bootGate'
 import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { reportCanvasChromeBottom } from '~/composables/ui-chrome/useCanvasChromeInset'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
+import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
+import { useFollowPanelSlide } from '~/composables/ui-chrome/useFollowPanelSlide'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
 
@@ -234,6 +236,9 @@ function tapPanel(id: DockItemId) {
 // mountSuspended.
 const dockEl = ref<HTMLElement | null>(null)
 const rowEl = ref<HTMLElement | null>(null)
+// Docked against the panels (push mode reserves their width): ride a panel's slide
+// rather than gliding after it on the main thread (see useFollowPanelSlide).
+useFollowPanelSlide(dockEl, () => !dock.dragging.value)
 // The pill's own chrome around the row: p-1.5 both sides plus the 1px border
 // (border-box, so it counts).
 const PILL_CHROME = 14
@@ -549,6 +554,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
             ? 'bg-primary text-inverted hover:bg-primary/90'
             : 'text-highlighted hover:bg-elevated/70']"
           :aria-label="panelLabel(id)"
+          @pointerenter="preloadPanelChunk(id)"
+          @focusin="preloadPanelChunk(id)"
           @click="tapPanel(id)"
         >
           <UIcon :name="PANEL_DEFS.get(id)!.icon" :class="iconSize" />

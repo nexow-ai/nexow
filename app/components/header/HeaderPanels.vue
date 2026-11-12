@@ -13,6 +13,7 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
@@ -206,7 +207,15 @@ function onPanelsContextMenu(e: MouseEvent) {
 // Popover open state drives the interaction lock so a resize can't un-merge the
 // anchor while its popover is open.
 const popoverOpen = ref(false)
-watch(popoverOpen, (open) => { open ? lock() : unlock() })
+watch(popoverOpen, (open) => {
+  if (open) {
+    lock()
+    // The list is one tap from opening any of them: fetch their code now (code only —
+    // nothing mounts and no data loads until a panel is actually opened).
+    for (const p of allPanels.value) preloadPanelChunk(p.id)
+  }
+  else unlock()
+})
 
 function selectPanel(p: PanelDesc) {
   p.toggle()
@@ -385,6 +394,8 @@ onBeforeUnmount(() => {
               showPanelLabels ? 'chrome-tab-panel--labeled' : '',
               draggingId === p.id ? 'chrome-tab-panel--dragging' : ''
             ]"
+            @pointerenter="preloadPanelChunk(p.id)"
+            @focusin="preloadPanelChunk(p.id)"
             @pointerdown="onPanelPointerDown($event, p.id)"
           >
             <UButton
