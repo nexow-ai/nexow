@@ -50,6 +50,7 @@ import {
 } from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
 import { changeMeta, createRepoDraft, isRepoTool } from '../../app/codegen/repoDraft'
+import { withHeadAssets } from '../../app/widgets/assets'
 import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
 import {
   CODEGEN_MAX_TOKENS,
@@ -813,12 +814,22 @@ export async function persistBuildResult(
   // concurrent append from a device cannot be clobbered by this one (or vice versa).
   let version: WidgetVersion | null = null
   if (args.code) {
+    // HEAD WINS for file pointers (~/widgets/assets): the build's tree is a snapshot of the
+    // version it started from, so without this a file the user uploaded, edited or removed
+    // while the build ran — or a pointer an MCP client's whole-tree write fabricated — would
+    // land in the commit. A tree with no pointers on either side passes through untouched.
+    const headVersion = record.versions.find((v) => v.id === record.activeVersionId)
+    const resultTree = withHeadAssets(
+      versionFiles(commitFields({ code: args.code, files: args.files ?? undefined })),
+      headVersion ? versionFiles(headVersion) : null
+    )
+    // Same helper the three client drivers use, so a version written by a rescued
+    // background build is indistinguishable from one a connected client wrote.
+    const fields = commitFields({ files: resultTree })
     version = {
       id: newId(),
       prompt: args.userText || '(chat edit)',
-      // Same helper the three client drivers use, so a version written by a rescued
-      // background build is indistinguishable from one a connected client wrote.
-      ...commitFields({ code: args.code, files: args.files ?? undefined }),
+      ...fields,
       createdAt: Date.now(),
       parentId: record.activeVersionId ?? undefined,
       usage: args.usage ?? undefined
@@ -826,7 +837,6 @@ export async function persistBuildResult(
     // Stamped as a client's commit stamps them. A deploy needs the lineage, and a widget whose
     // first version came from a background build otherwise never gets one: the Deploy button
     // and every API publish then refuse a widget that plainly exists.
-    const fields = commitFields({ code: args.code, files: args.files ?? undefined })
     version.provenance = { origin: 'ai', mode: 'platform', authorId: args.userId, ...(args.model ? { model: args.model } : {}), codeHash: hashWidgetFiles(versionFiles(fields)) }
     record.lineage = resolveCommitLineage(record, version, newId)
     record.activeVersionId = version.id
