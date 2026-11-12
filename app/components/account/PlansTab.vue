@@ -4,8 +4,9 @@
 // --a accent driving tint/border/hover-glow, a single staggered entrance, a live
 // "Most popular" ribbon on the featured tier. Prices/quotas come from plans.ts,
 // copy from i18n. Billing (monthly/yearly) toggles the headline price; yearly is
-// "2 months free" (pay for 10). Paid checkout isn't wired yet — the CTA nudges
-// sign-up when signed out and surfaces a "coming soon" notice when signed in.
+// "2 months free" (pay for 10). A paid CTA opens the auth modal when signed out;
+// signed in, it starts Stripe Checkout (/api/billing/checkout) and redirects. A
+// deploy without Stripe configured answers 503, which shows a "coming soon" notice.
 import { YEARLY_MONTHS_PAID, planCredits } from '~/billing/plans'
 import { buildPlans, PARTNER_CONTACT, type PlanMeta, type PlanKey } from './plans'
 import { notify } from '~/utils/notify'
