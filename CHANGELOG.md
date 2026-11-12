@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.68.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.3...v0.68.1-dev.4) (2026-11-12)
+
+
+### Bug Fixes
+
+* **dashboards:** draw widget wires on the reflowed phone layout ([9f153cb](https://github.com/nexow-ai/nexow/commit/9f153cbdbef15f02635ab109edc181a35326ed4a))
+
 ## [0.68.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.2...v0.68.1-dev.3) (2026-11-12)
 
 
