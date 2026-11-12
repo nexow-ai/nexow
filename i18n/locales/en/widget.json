@@ -78,7 +78,7 @@
       "publishLinks": "Published links",
       "usageBadge": "Activity badge",
       "offScreenLinks": "Off-screen wires",
-      "editorTabs": "Editor tabs",
+      "editorTabs": "Editor tabs (footer)",
       "capture": "Capture",
       "publish": "Publish",
       "rerender": "Rerender",
@@ -94,6 +94,9 @@
       "groupAria": "Group actions",
       "editor": "Editor",
       "window": "Window"
+    },
+    "footer": {
+      "aria": "Widget editor tabs"
     },
     "hideFromCanvas": "Hide from canvas",
     "rerender": "Rerender",
@@ -665,6 +668,7 @@
       "truncatedTitle": "The change was too big to write",
       "truncatedBody": "The model ran past its output limit part-way through the code, so the half-written version was discarded rather than saved. Retrying as-is would stop at the same place — ask for one smaller change instead.",
       "retry": "Retry",
+      "retryKeepsWork": "Nothing is lost — Retry continues from where it stopped, with every step and file so far.",
       "stoppedNote": "Stopped here",
       "tokensUsed": "{count} tokens",
       "viewVersion": "Show this version in the widget panel",
@@ -935,7 +939,8 @@
           "stopFailed": "Couldn’t stop this agent"
         },
         "slice": "Continued in a fresh worker · part {n}",
-        "sliceResumed": "Resumed after an interruption · part {n}"
+        "sliceResumed": "Resumed after an interruption · part {n}",
+        "sliceRetried": "Retried — continuing from the saved work · part {n}"
       }
     },
     "needKey": {
@@ -1557,7 +1562,21 @@
         "failedBody": "Something went wrong on our side. Please try again.",
         "retry": "Try again"
       }
+    },
+    "homeWidget": {
+      "menu": "Home screen widget",
+      "title": "On your phone's home screen",
+      "description": "How {title} will look as a widget on your iPhone or Android, and how to add it.",
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large",
+      "live": "With its live data",
+      "picture": "Its picture — until it shares live data",
+      "step1": "Open the Nexow app on your phone and sign in with this account.",
+      "step2": "Hold an empty spot of your home screen, then tap + (Edit → Add widget on iPhone).",
+      "step3": "Pick Nexow, choose this widget, and place it.",
+      "liveNote": "It refreshes on its own, at the pace its data changes.",
+      "pictureNote": "Ask Nexow to add live data to this widget and the phone shows its numbers instead of a picture."
     }
   }
 }
-

@@ -1,4 +1,4 @@
-// The header's APP chip. Shown only for widgets the shared app-state map says are apps
+// The APP chip (it leads the widget's builder footer). Shown only for widgets the shared app-state map says are apps
 // (written where the active version is read), wearing the head's last-known state until
 // the status route answers, and its one action opens the Backend tab.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -29,6 +29,7 @@ vi.mock('~/composables/widgets/useWidgetApp', () => ({ useWidgetApp: () => appMo
 
 const stubs = {
   UPopover: {
+    name: 'UPopover',
     props: ['content', 'ui'],
     emits: ['update:open'],
     template: '<div class="popover"><slot /><div class="pop-content"><slot name="content" /></div>'
@@ -36,8 +37,8 @@ const stubs = {
   }
 }
 
-async function mount() {
-  const w = await mountSuspended(AppBadge, { props: { widgetId: 'w1' }, global: { stubs } })
+async function mount(props: Record<string, unknown> = {}) {
+  const w = await mountSuspended(AppBadge, { props: { widgetId: 'w1', ...props }, global: { stubs } })
   await flushPromises()
   return w
 }
@@ -85,5 +86,16 @@ describe('WidgetsAppBadge', () => {
     await btn.trigger('click')
     expect(useWidgetEditorTab().get('w1')).toBe('backend')
     expect(useWidgetView().get('w1')).toBe('prompt')
+  })
+
+  // From the footer along the widget's bottom edge it opens upward, and it reports its
+  // open state so the hover-only bar can hold itself up while the popover is read.
+  it('opens toward the side it is told and reports open state', async () => {
+    useWidgetAppState().value = { w1: { isApp: true } }
+    const w = await mount({ side: 'top' })
+    const pop = w.findComponent({ name: 'UPopover' })
+    expect(pop.props('content')).toMatchObject({ side: 'top' })
+    await w.find('.open-pop').trigger('click')
+    expect(w.emitted('update:open')?.[0]).toEqual([true])
   })
 })

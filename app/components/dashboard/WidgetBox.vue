@@ -8,6 +8,7 @@ import { canvasBoxZIndex } from '~/utils/dashboard/boxLayer'
 import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetHeaderItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useLinkPick } from '~/composables/links/useLinkPick'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
@@ -216,6 +217,20 @@ function toggleEdit() {
     return
   }
   editorTabs.open(props.widget.id, 'prompt')
+}
+
+// Builder footer (the APP badge + editor tabs): slid up over the running widget on
+// hover, pinned under the builder while it is open. Unlocked widgets only, and only
+// while the header chrome menu's `editorTabs` piece is on — that one app-wide switch
+// still governs the tabs.
+const { isVisible: headerShows } = useWidgetHeaderItems()
+const showFooter = computed(() =>
+  !isTiled.value && !isLocked.value && headerShows('editorTabs')
+)
+// Its buttons mount on the box's first pointer/focus contact — nothing to see before.
+const footerArmed = ref(false)
+function armFooter() {
+  if (!footerArmed.value) footerArmed.value = true
 }
 
 // Shortcut hints for menu items / tooltips, read reactively so they reflect
@@ -644,6 +659,7 @@ async function shareToCommunity() {
 // "Send privately" (0156): this widget to one person, as a DM. Nothing is posted,
 // so — like the rest of Share — it stays available on a locked widget.
 const widgetInstall = useWidgetInstall()
+const homeWidget = useHomeWidgetPreview()
 function installAsApp(): void {
   widgetInstall.start({ widgetId: props.widget.id, title: props.widget.title })
 }
@@ -1027,6 +1043,15 @@ const shareSection = computed<ContextMenuItem>(() => ({
             onSelect: installAsApp
           }]
         : []),
+      // What it will look like on the owner's phone home screen, and how to add it.
+      // Offered where an install is: a shared screen's widgets aren't the owner's.
+      ...(widgetInstall.isOffered(props.widget.id)
+        ? [{
+            label: t('widget.homeWidget.menu'),
+            icon: 'i-lucide-layout-grid',
+            onSelect: () => homeWidget.start({ widgetId: props.widget.id, title: props.widget.title })
+          }]
+        : []),
       {
         // Needs a running iframe (dropped in prompt mode) and a real box (a tile
         // has nothing worth capturing).
@@ -1153,6 +1178,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       isolation: raised || widget.floating ? 'isolate' : undefined
     }"
     @pointerdown="onWidgetPointerDown"
+    @pointerenter="armFooter"
+    @focusin="armFooter"
     @contextmenu.prevent.stop="onContextMenu"
     @transitionend.self="onBoxSettled"
   >
@@ -1271,6 +1298,18 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @focus="onWidgetFocus"
       @shortcut-key="onWidgetShortcutKey"
       @contextmenu="openMenu($event.x, $event.y)"
+    />
+
+    <!-- Builder footer: header-height bar of editor tabs. Over the running widget
+         it slides up OVER the body while the box is hovered (focused, on touch);
+         under the builder it is pinned in the flow. Inside the clipping shell so
+         it takes the rounded bottom corners. -->
+    <DashboardWidgetBoxFooter
+      v-if="showFooter"
+      :widget-id="widget.id"
+      :is-prompt="isPrompt"
+      :armed="footerArmed"
+      :active="active"
     />
 
     </div>

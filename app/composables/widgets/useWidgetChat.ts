@@ -66,6 +66,7 @@ import { isUrlPin, urlPinNote, urlPinUrl } from '~/connections/urlPin'
 import { getVersionLogs, setWidgetApiSpec, setWidgetChat, type WidgetChatAuthor, type WidgetChatMessage } from '~/widgets/db'
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { sanitizeTree } from '~/codegen/sanitize'
+import { hasLocalBuildResume, loadLocalBuildResume, type LocalBuildResume } from '~/widgets/buildResume'
 import { autoRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
@@ -802,7 +803,7 @@ export function useWidgetChat(widgetId: () => string) {
    *  a prompt queued behind it goes out once it has fully settled. */
   async function send(
     text: string,
-    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[] }
+    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[]; resume?: LocalBuildResume }
   ): Promise<{ builtVersion: boolean } | null> {
     if (inFlight.value) return null
     inFlight.value = true
@@ -819,7 +820,7 @@ export function useWidgetChat(widgetId: () => string) {
 
   async function runTurn(
     text: string,
-    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[] }
+    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[]; resume?: LocalBuildResume }
   ): Promise<{ builtVersion: boolean } | null> {
     const t = text.trim()
     // One turn at a time — including a detached background build for this widget.
@@ -970,6 +971,23 @@ export function useWidgetChat(widgetId: () => string) {
     // is in flight. Before that the same state means the turn died while being ASSEMBLED,
     // and retracting the user's message for it would delete what they typed.
     let started = false
+    /**
+     * What a turn that FAILED keeps: the timeline it streamed (prose, reasoning, every tool
+     * row and agent log — the AI layer settles it on the way out) and its reasoning. Error
+     * cards used to be painted over all of it with `content: ''`, so a build that worked for
+     * an hour and then hit an upstream error showed nothing but the error. Only once the turn
+     * STARTED: before that, the live state still holds the previous turn. `resumable`: a
+     * platform turn's work is also saved on its job, and Retry continues it.
+     */
+    const kept = (): Partial<WidgetChatMessage> => {
+      if (!started) return {}
+      const events = liveEvents?.value?.length ? liveEvents.value.slice() : undefined
+      return {
+        ...(events ? { events } : {}),
+        ...(thinking.value.trim() ? { thinking: thinking.value } : {}),
+        ...(aiMode.value === 'platform' || hasLocalBuildResume(turnId) ? { resumable: true } : {})
+      }
+    }
 
     // EVERYTHING from here to the end of the turn is inside the try, because everything
     // here can throw and the `pending: true` placeholder appended above is already on
@@ -1052,11 +1070,14 @@ export function useWidgetChat(widgetId: () => string) {
       // prior turns, staged media, the current code, the request — lands after the
       // breakpoint, so turn 2 onward reads the block at ~0.1x instead of rewriting it.
       // Measured end to end: 17,674 -> 2,909 effective input units per turn.
-      const apiMessages = [
+      const built = [
         { role: 'user' as const, content: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }] },
         ...priorTurns,
         latest
       ]
+      // A CONTINUED BYOK turn (Retry on saved work, see ~/widgets/buildResume) is sent as the
+      // exact request it was the first time: its saved rounds continue THAT conversation.
+      const apiMessages = (opts?.resume?.apiMessages as typeof built | undefined) ?? built
 
       // THE MEASUREMENT. `apiMessages` is the request, so its size is not an estimate of
       // the context — it is the context, known exactly here and nowhere else. Stamped on
@@ -1098,6 +1119,7 @@ export function useWidgetChat(widgetId: () => string) {
         // The loop's write refusal and the job record; the prompt half is built above.
         plan,
         mentionedFiles: opts?.mentionedFiles,
+        ...(opts?.resume ? { resume: opts.resume } : {}),
         // No per-chunk `content` patch: the transcript renders the pending message from
         // the live timeline (useWidgetGeneration.events); replacing the whole messages
         // array per token was the costliest thing on the page during a build.
@@ -1115,7 +1137,7 @@ export function useWidgetChat(widgetId: () => string) {
       // staged attachments deliberately stay staged (see `staged` above) so Retry
       // resends the same screenshot.
       if (!code && !reply.trim()) {
-        patch(asstId, { content: '', pending: false, error: true, retryable: true, emptyReply: true })
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, emptyReply: true, ...kept(), ...(events?.length ? { events } : {}) })
         persist()
         return null
       }
@@ -1244,7 +1266,7 @@ export function useWidgetChat(widgetId: () => string) {
       // one thing the user could actually do about it (top up, or switch to their own key)
       // was never mentioned. Retryable, because a top-up in another tab is all it takes.
       if (e instanceof InsufficientCreditsError) {
-        patch(asstId, { content: '', pending: false, error: true, retryable: true, needCredits: true })
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, needCredits: true, ...kept() })
         persist()
         return null
       }
@@ -1252,7 +1274,7 @@ export function useWidgetChat(widgetId: () => string) {
       // there's nothing for the user to fix, so show the "service unavailable" card
       // (retryable) rather than relaying the provider's misleading billing wording.
       if (e instanceof AiUnavailableError) {
-        patch(asstId, { content: '', pending: false, error: true, retryable: true, aiUnavailable: true })
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, aiUnavailable: true, ...kept() })
         persist()
         return null
       }
@@ -1262,7 +1284,7 @@ export function useWidgetChat(widgetId: () => string) {
       // cap and truncates at the same point, so a Retry button would only spend the turn
       // again to reach the identical card. The copy asks for a smaller change instead.
       if (e instanceof CodegenOutputTruncatedError) {
-        patch(asstId, { content: '', pending: false, error: true, retryable: false, truncated: true })
+        patch(asstId, { content: '', pending: false, error: true, retryable: false, truncated: true, ...kept() })
         persist()
         return null
       }
@@ -1280,7 +1302,7 @@ export function useWidgetChat(widgetId: () => string) {
       // the turn. Say that plainly instead of relaying 'ai_stream_interrupted': the user
       // did nothing wrong, nothing was charged, and Retry is the whole answer.
       if (e instanceof AiStreamInterruptedError) {
-        patch(asstId, { content: '', pending: false, error: true, retryable: true, emptyReply: true })
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, emptyReply: true, ...kept() })
         persist()
         return null
       }
@@ -1291,7 +1313,7 @@ export function useWidgetChat(widgetId: () => string) {
       // sentence) — relaying none of it is what made every server-side failure read as
       // the user's connection.
       const errorDetail = aiFailureDetail(e) || undefined
-      patch(asstId, { content: '', pending: false, error: true, retryable: true, errorDetail })
+      patch(asstId, { content: '', pending: false, error: true, retryable: true, errorDetail, ...kept() })
       persist()
       return null
     } finally {
@@ -1309,7 +1331,7 @@ export function useWidgetChat(widgetId: () => string) {
       // because someone's turn errored is two minutes of it looking broken.
       if (collabSession) void releaseCollabBuild(collabSession, widgetId())
       if (chatMessages.value.some((m) => m.id === asstId && m.pending)) {
-        patch(asstId, { content: '', pending: false, error: true, retryable: true })
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, ...kept() })
         persist()
       }
     }
@@ -1369,6 +1391,42 @@ export function useWidgetChat(widgetId: () => string) {
     if (idx < 0) return null
     const userMsg = chatMessages.value[idx]!
     const text = userMsg.content
+    // CONTINUE, NEVER START OVER. A platform build keeps everything it did on its job — the
+    // conversation so far, every file written, the timeline, the error — and Retry picks it
+    // up from there (the server parks it from its checkpoint; this tab drives it). Retry used
+    // to drop all of that and send the request again from nothing: after an hour-long build,
+    // the whole hour, paid for twice. Only when there is nothing to continue (a BYOK turn, a
+    // row long gone, no network) does it fall through to sending the request again.
+    // A job still running for the turn (`active`) is followed, not cancelled and paid again.
+    if (userMsg.turnId && aiMode.value === 'platform') {
+      inFlight.value = true
+      let resumed = false
+      try {
+        resumed = await useWidgetBuildJobs().resume(widgetId(), userMsg.turnId)
+      } catch {
+        resumed = false
+      } finally {
+        inFlight.value = false
+      }
+      if (resumed) {
+        // The failed card leaves the thread: the resumed turn's timeline starts from its rows
+        // (error included) and ends in the answer. The prompt stays where it was.
+        chatMessages.value = chatMessages.value.slice(0, idx + 1)
+        persist({ replace: true })
+        void hydrateWidgetThread(widgetId())
+        return null
+      }
+    }
+    // A turn on the user's OWN key ran its loop in this tab, which saved its work on this
+    // device after every round (see ~/widgets/buildResume): continue from that.
+    if (userMsg.turnId && aiMode.value === 'private') {
+      const saved = await loadLocalBuildResume(widgetId(), userMsg.turnId)
+      if (saved) {
+        chatMessages.value = chatMessages.value.slice(0, idx)
+        persist({ replace: true })
+        return send(text, { resume: saved, ...(userMsg.auto ? { auto: true } : {}) })
+      }
+    }
     // A Failed-to-fetch (or interrupted) turn can leave the durable job "running".
     // Cancel it and clear the local mirror BEFORE send(), which otherwise no-ops
     // while `builds[widgetId]` is set — that was the "Retry does nothing" bug.

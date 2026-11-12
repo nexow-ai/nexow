@@ -285,6 +285,11 @@ export interface WidgetChatMessage {
    *  Persisted: the failure outlives the session that hit it, so the recovery
    *  affordance has to as well. */
   retryable?: boolean
+  /** This failed (or stopped) turn's work is saved — its conversation, every file it wrote,
+   *  its timeline — on its build job (platform) or on this device (BYOK, ~/widgets/buildResume),
+   *  and Retry CONTINUES it from there instead of starting the request over. Durable, like
+   *  `retryable`. */
+  resumable?: boolean
   /** The turn never settled — the page/device closed mid-build. Synthesized on
    *  hydrate when the stored thread ends on a user message; shown as a retryable
    *  "build interrupted" card so the conversation is never silently truncated. */

@@ -78,7 +78,7 @@
       "publishLinks": "Enlaces publicados",
       "usageBadge": "Distintivo de actividad",
       "offScreenLinks": "Cables fuera de pantalla",
-      "editorTabs": "Pestañas del editor",
+      "editorTabs": "Pestañas del editor (pie)",
       "capture": "Captura",
       "publish": "Publicar",
       "rerender": "Volver a renderizar",
@@ -94,6 +94,9 @@
       "groupAria": "Acciones del grupo",
       "editor": "Editor",
       "window": "Ventana"
+    },
+    "footer": {
+      "aria": "Pestañas del editor del widget"
     },
     "hideFromCanvas": "Ocultar del lienzo",
     "rerender": "Volver a renderizar",
@@ -665,6 +668,7 @@
       "truncatedTitle": "El cambio era demasiado grande para escribirlo",
       "truncatedBody": "El modelo superó su límite de salida a mitad del código, así que la versión a medio escribir se descartó en lugar de guardarse. Reintentar tal cual se detendría en el mismo punto — pide un cambio más pequeño.",
       "retry": "Reintentar",
+      "retryKeepsWork": "No se pierde nada — Reintentar continúa desde donde se detuvo, con todos los pasos y archivos hechos.",
       "stoppedNote": "Detenido aquí",
       "tokensUsed": "{count} tokens",
       "viewVersion": "Mostrar esta versión en el panel del widget",
@@ -935,7 +939,8 @@
           "stopFailed": "No se pudo detener este agente"
         },
         "slice": "Continuado en un nuevo proceso · parte {n}",
-        "sliceResumed": "Reanudado tras una interrupción · parte {n}"
+        "sliceResumed": "Reanudado tras una interrupción · parte {n}",
+        "sliceRetried": "Reintentado — continúa desde el trabajo guardado · parte {n}"
       }
     },
     "needKey": {
@@ -1557,6 +1562,21 @@
         "failedBody": "Algo ha ido mal por nuestra parte. Inténtalo de nuevo.",
         "retry": "Reintentar"
       }
+    },
+    "homeWidget": {
+      "menu": "Widget de pantalla de inicio",
+      "title": "En la pantalla de inicio de tu teléfono",
+      "description": "Cómo se verá {title} como widget en tu iPhone o Android, y cómo añadirlo.",
+      "small": "Pequeño",
+      "medium": "Mediano",
+      "large": "Grande",
+      "live": "Con sus datos en vivo",
+      "picture": "Su imagen, hasta que comparta datos en vivo",
+      "step1": "Abre la app Nexow en tu teléfono e inicia sesión con esta cuenta.",
+      "step2": "Mantén pulsado un espacio vacío de tu pantalla de inicio y toca + (Editar → Añadir widget en iPhone).",
+      "step3": "Elige Nexow, selecciona este widget y colócalo.",
+      "liveNote": "Se actualiza solo, al ritmo al que cambian sus datos.",
+      "pictureNote": "Pide a Nexow que añada datos en vivo a este widget y el teléfono mostrará sus cifras en lugar de una imagen."
     }
   }
 }

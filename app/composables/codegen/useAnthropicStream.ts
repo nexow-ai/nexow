@@ -18,6 +18,7 @@ import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle, titleFromPrompt }
 import {
   runWidgetToolLoop,
   type ChatTurn,
+  type LoopCheckpoint,
   type ToolDef,
   type ServerToolSpec,
   type WidgetSearchResult,
@@ -178,6 +179,10 @@ export interface StreamOptions {
   deadlineAt?: number
   /** The owner's per-lane Stop for the private loop's agents (see ~/crew/crewStops). */
   laneStopSignal?: (laneId: string) => AbortSignal | undefined
+  /** Private loop only: checkpoint every completed round (`onCheckpoint`) and/or start from a
+   *  saved one (`resume`) — how a failed BYOK turn's Retry continues instead of starting over.
+   *  Platform mode checkpoints server-side; this field never leaves the client. */
+  slice?: { resume?: LoopCheckpoint; onCheckpoint?: (cp: LoopCheckpoint) => void }
   /** Cancels the in-flight request across all three transport paths. */
   signal?: AbortSignal
   /** How long the platform stream may go SILENT before it is treated as a dead
@@ -233,6 +238,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         onPlan: opts.onPlan,
         agents: opts.deadlineAt ? { deadlineAt: opts.deadlineAt, stopSignal: opts.laneStopSignal } : undefined,
         ...(opts.maxRounds ? { maxRounds: opts.maxRounds } : {}),
+        ...(opts.slice ? { slice: opts.slice } : {}),
         onAgentLog: opts.onAgentLog,
         signal: opts.signal,
         onTurnBoundary: () => {

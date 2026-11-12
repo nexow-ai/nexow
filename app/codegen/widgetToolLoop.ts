@@ -20,6 +20,7 @@ import { SUBAGENT_MAX_ROUNDS, SUBAGENT_TOOLS, buildAgentBrief, normalizeOwnedFil
 import { toolMetaFromResult, type ToolCallContext, type ToolExecution, type WidgetTodoItem, type WidgetToolMeta } from './turnEvents'
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
 import { MANIFEST_PATH, canonicalTree, scannableCode, type WidgetFile } from '~/widgets/files'
+import { pgSafeText } from '~/sync/pgSafe'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -882,9 +883,15 @@ function rolePolicy(role: SubagentRole, owned: readonly string[] = []): ToolPoli
   }
 }
 
-/** Coerce an executor's answer into the structured form. */
+/** Coerce an executor's answer into the structured form — with text a durable checkpoint can
+ *  store. A NUL or a half emoji (from a binary body, or a .slice() through a surrogate pair)
+ *  is legal in a JS string and refused by Postgres jsonb, and a tool result lives on in the
+ *  checkpoint's tail: one such character made every later checkpoint write of the build fail.
+ *  Repaired HERE, before the model sees it, so what a resume replays is exactly what was sent. */
 function normalizeToolResult(out: string | ToolExecution): ToolExecution {
-  return typeof out === 'string' ? { content: out } : out
+  const exec = typeof out === 'string' ? { content: out } : out
+  const content = pgSafeText(exec.content)
+  return content === exec.content ? exec : { ...exec, content }
 }
 
 /** set_todos input → a clean list, or null when the shape is wrong. */

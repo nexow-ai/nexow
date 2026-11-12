@@ -210,7 +210,7 @@ function plainTurnEvent(value: unknown): WidgetTurnEvent | null {
       const n = finiteNumber(raw.n)
       if (n === undefined) return null
       const ev: Extract<WidgetTurnEvent, { type: 'slice' }> = { id, type: 'slice', n }
-      if (raw.reason === 'time' || raw.reason === 'resume') ev.reason = raw.reason
+      if (raw.reason === 'time' || raw.reason === 'resume' || raw.reason === 'retry') ev.reason = raw.reason
       return ev
     }
     case 'todo': {
@@ -343,6 +343,9 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   // never fired either, so the turn became unrecoverable from the UI entirely.
   // Only `true` is stored: `false` is the default and carries no information.
   if (raw.retryable === true) message.retryable = true
+  // Durable for the same reason: it is what tells the card that Retry CONTINUES the build
+  // from its saved work rather than starting the request over.
+  if (raw.resumable === true) message.resumable = true
   if (typeof raw.authRequired === 'boolean') message.authRequired = raw.authRequired
   if (typeof raw.aiUnavailable === 'boolean') message.aiUnavailable = raw.aiUnavailable
   // Durable for the same reason as `retryable`: a reload must not turn "you're out of

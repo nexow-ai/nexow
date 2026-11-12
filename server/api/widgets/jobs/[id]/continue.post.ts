@@ -23,7 +23,7 @@ import { BUILD_STREAM_KEEPALIVE_MS } from '../../../../../app/codegen/streamWatc
 import { requestUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 import { closeAiTextStream, failAiTextStream } from '../../../../utils/aiStreamFrames'
-import { claimBuildJob, executeBuildJob, isDueBuildJob, markJobError, parkForRetry } from '../../../../utils/widgetBuildJobs'
+import { claimBuildJob, executeBuildJob, failBuildJob, isDueBuildJob, parkForRetry } from '../../../../utils/widgetBuildJobs'
 import { WIDGET_BUILD_ATTACHED_MAX_MS } from '../../../../utils/requestGuards'
 
 /** Failed slices allowed before the row is failed (mirror of the sweep's MAX_ATTEMPTS). */
@@ -53,7 +53,8 @@ export default defineEventHandler(async (event) => {
   if (!claimed) throw createError({ statusCode: 409, statusMessage: 'not_claimable' })
   const job = { ...row, status: 'running', phase: 'resumed', attempts: claimed.attempts }
   if (job.attempts > MAX_ATTEMPTS) {
-    await markJobError(db, id, 'build kept failing — retry from the widget chat')
+    // Given up, the work kept: the failed turn goes into the chat from its checkpoint.
+    await failBuildJob(db, job, 'build kept failing — retry from the widget chat')
     throw createError({ statusCode: 409, statusMessage: 'build_failed' })
   }
 
@@ -104,7 +105,8 @@ export default defineEventHandler(async (event) => {
         // A real failure of this slice: back to the queue (the checkpoint stays — the retry
         // resumes from the last round) or terminal on the last attempt, as the sweep does.
         if (job.attempts >= MAX_ATTEMPTS) {
-          await markJobError(db, id, err instanceof Error ? err.message : String(err))
+          // The failing slice saved everything it had; the failed turn goes into the chat.
+          await failBuildJob(db, job, err instanceof Error ? err.message : String(err))
         } else {
           await parkForRetry(db, id)
         }

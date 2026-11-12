@@ -34,8 +34,15 @@ interface JobRow {
 
 const store = vi.hoisted(() => ({
   docs: [] as DocRow[],
-  jobs: [] as JobRow[]
+  jobs: [] as JobRow[],
+  /** Refuse every write of a job's `payload` (a checkpoint that will not land). */
+  failPayloadWrites: false
 }))
+
+/** What Postgres jsonb refuses: a NUL (22P05, "unsupported Unicode escape sequence"). The
+ *  fake is as strict as the real column, so a NUL reaching a write fails it here too. */
+const PG_REFUSED = { message: 'unsupported Unicode escape sequence', code: '22P05' }
+const hasNul = (v: unknown) => JSON.stringify(v ?? null).includes('\\u0000')
 
 
 /**
@@ -73,6 +80,7 @@ function makeDb() {
             })
           }),
           upsert: async (rows: DocRow[]) => {
+            if (hasNul(rows)) return { error: PG_REFUSED }
             for (const row of Array.isArray(rows) ? rows : [rows]) {
               const i = store.docs.findIndex(
                 (d) => d.user_id === row.user_id && d.collection === row.collection && d.doc_id === row.doc_id
@@ -101,7 +109,10 @@ function makeDb() {
             const hit = store.jobs.find((j) => filters.every((f) => f(j)))
             return { data: hit ?? null, error: null }
           },
-          then(resolve: (v: { data: JobRow[]; error: null }) => unknown) {
+          then(resolve: (v: { data: JobRow[] | null; error: unknown }) => unknown) {
+            if (patch && (hasNul(patch) || (store.failPayloadWrites && 'payload' in patch))) {
+              return Promise.resolve({ data: null, error: PG_REFUSED }).then(resolve)
+            }
             const matched = store.jobs.filter((j) => filters.every((f) => f(j)))
             if (patch) for (const j of matched) Object.assign(j, patch)
             return Promise.resolve({ data: matched, error: null }).then(resolve)
@@ -151,8 +162,9 @@ vi.mock('~~/server/utils/billing/credits', async (importOriginal) => ({
   openCreditGateForUser: vi.fn(async (userId: string) => ({ userId, holdId: 'h', granted: 0, cappedMaxTokens: 64_000, finish: gate.finish }))
 }))
 
-// The scripted model: each request takes the next turn; `onFinal` runs as it resolves.
-type Turn = { text?: string[]; content?: unknown[]; usage?: unknown; stopReason?: string; onFinal?: () => void }
+// The scripted model: each request takes the next turn; `onFinal` runs as it resolves, and
+// `throws` makes the request fail the way an upstream error does.
+type Turn = { text?: string[]; content?: unknown[]; usage?: unknown; stopReason?: string; onFinal?: () => void; throws?: unknown }
 const model = vi.hoisted(() => ({ turns: [] as Turn[], requests: [] as Record<string, unknown>[] }))
 vi.mock('@anthropic-ai/sdk', () => {
   class FakeAnthropic {
@@ -169,6 +181,7 @@ vi.mock('@anthropic-ai/sdk', () => {
             return this
           },
           finalMessage: async () => {
+            if (turn.throws) throw turn.throws
             turn.onFinal?.()
             return { content: turn.content ?? [], usage: turn.usage ?? { input_tokens: 100, output_tokens: 50 }, stop_reason: turn.stopReason ?? 'end_turn' }
           }
@@ -179,7 +192,15 @@ vi.mock('@anthropic-ai/sdk', () => {
   return { default: FakeAnthropic }
 })
 
+// probe_url's fetch: a BINARY file (a .glb), decoded as text — NULs and all.
+const probe = vi.hoisted(() => ({ text: 'glTF\u0002\u0000\u0000\u0000\u00a8\u0012\u0000\u0000JSON{"asset":{}}\u0000BIN' }))
+vi.mock('~~/server/utils/openHttp', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~~/server/utils/openHttp')>()),
+  openHttpFetch: vi.fn(async () => ({ status: 200, data: null, text: probe.text }))
+}))
+
 const docsOf = (collection: string) => store.docs.filter((d) => d.collection === collection && !d.deleted)
+const chatOf = () => docsOf('widget-chat').map((d) => (d.data as { message: Record<string, unknown> }).message)
 
 const stable = { role: 'user', content: [{ type: 'text', text: 'CARDS', cache_control: { type: 'ephemeral' } }] }
 const ENTRY = 'export async function render(ctx) {\n  ctx.el.textContent = "hi"\n}\n'
@@ -187,6 +208,7 @@ const ENTRY = 'export async function render(ctx) {\n  ctx.el.textContent = "hi"\
 beforeEach(() => {
   store.docs = []
   store.jobs = []
+  store.failPayloadWrites = false
   model.turns = []
   model.requests = []
   gate.finish.mockClear()
@@ -334,5 +356,239 @@ describe('buildHoldTtlSeconds', () => {
     const attached = buildHoldTtlSeconds(WIDGET_BUILD_ATTACHED_MAX_MS)
     expect(attached).toBeGreaterThan(buildHoldTtlSeconds(WIDGET_BUILD_TIMEOUT_MS))
     expect(attached).toBeLessThanOrEqual(3600)
+  })
+})
+
+// ── Nothing a build did is ever lost ──────────────────────────────────────────────────
+//
+// Seen live (2026-11-11): a build probed .glb models, a binary body carried NUL characters
+// into a tool result, and from then on Postgres refused EVERY checkpoint and progress write
+// of it — silently. Each slice resumed from the last checkpoint that had landed (round 3),
+// redid an agent team's worth of work and lost it again: ~30 slices, 75 minutes, ~$140, until
+// the provider account ran dry; then the job failed and the chat showed an empty card.
+
+const city = 'export const city = 1\n'
+const cityJob = () => seedJob({ payload: { messages: [stable, { role: 'user', content: 'a crypto punk city' }], turnId: 'turn-1', userText: 'a crypto punk city', label: 'city' } })
+const upstream529 = () => Object.assign(new Error('529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'), { status: 529 })
+
+describe('executeBuildJob — binary bodies never poison the checkpoints', () => {
+  it('a probed binary file reaches the model as a verdict, and every write still lands', async () => {
+    const { executeBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const { WIDGET_BUILD_SLICE_MS } = await import('~~/server/utils/requestGuards')
+    const job = cityJob()
+    model.turns.push({
+      content: [{ type: 'tool_use', id: 'p1', name: 'probe_url', input: { url: 'https://threejs.org/examples/models/gltf/Soldier.glb' } }],
+      onFinal: () => vi.setSystemTime(Date.now() + WIDGET_BUILD_SLICE_MS + 1)
+    })
+    // The slice hands over on that round's checkpoint — which has to LAND to hand over.
+    expect(await executeBuildJob(makeDb(), job as never)).toEqual({ status: 'continued', slice: 2 })
+    const resume = (job.payload as { resume: { slices: number; loop: { rounds: number; tail: unknown[] } } }).resume
+    expect(resume.slices).toBe(1)
+    expect(resume.loop.rounds).toBe(1)
+    const tail = JSON.stringify(resume.loop.tail)
+    expect(tail).not.toContain('\\u0000')
+    expect(tail).toContain('binary body')
+    expect(tail).toContain('ctx.data.asset')
+
+    job.status = 'running'
+    model.turns.push({ text: ['Loaded the model through ctx.data.asset.'] })
+    expect((await executeBuildJob(makeDb(), job as never)).status).toBe('done')
+    expect(chatOf().find((m) => m.role === 'assistant')!.content).toBe('Loaded the model through ctx.data.asset.')
+  })
+
+  it('a checkpoint writer stores text Postgres would refuse, repaired', async () => {
+    const { createCheckpointWriter, makeBuildCheckpoint } = await import('~~/server/utils/widgetBuildJobs')
+    const job = seedJob({ payload: { messages: [stable] } })
+    const writer = createCheckpointWriter(makeDb(), job.id, job.payload as never)
+    writer.save(makeBuildCheckpoint({
+      loop: null, files: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      thinking: 'half an emoji \ud83d', outChars: 0, startedAt: 0, slices: 0, idle: 0, probedUrls: [], probeWarned: false,
+      events: [{ id: 'e', type: 'text', text: 'bytes \u0000 here', done: true }]
+    }))
+    expect(await writer.flush()).toBe(true)
+    const stored = (job.payload as { resume: { thinking: string; events: { text: string }[] } }).resume
+    expect(stored.events[0]!.text).toBe('bytes � here')
+    expect(stored.thinking).toBe('half an emoji �')
+  })
+
+  it('a slice whose checkpoint will not land FAILS instead of handing over a stale one', async () => {
+    const { executeBuildJob, isContinuation } = await import('~~/server/utils/widgetBuildJobs')
+    const { WIDGET_BUILD_SLICE_MS } = await import('~~/server/utils/requestGuards')
+    const job = cityJob()
+    store.failPayloadWrites = true
+    model.turns.push({
+      content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
+      onFinal: () => vi.setSystemTime(Date.now() + WIDGET_BUILD_SLICE_MS + 1)
+    })
+    // Handing over would park it as a free continuation from an older checkpoint — the loop
+    // that redid the same work forever. A failure is retried, and MAX_ATTEMPTS bounds it.
+    await expect(executeBuildJob(makeDb(), job as never)).rejects.toThrow(/could not save the build's progress/)
+    expect(job.phase).not.toBe('continuing')
+    expect(isContinuation(job)).toBe(false)
+  })
+})
+
+describe('executeBuildJob — failures count in a row, not over a whole long build', () => {
+  it('a slice that completes a round and hands over clears the failure count; a cut-off does not', async () => {
+    const { executeBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const { WIDGET_BUILD_SLICE_MS } = await import('~~/server/utils/requestGuards')
+    const job = cityJob()
+    job.attempts = 2
+    model.turns.push({ content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }], stopReason: 'max_tokens' })
+    expect((await executeBuildJob(makeDb(), job as never)).status).toBe('continued')
+    expect(job.attempts).toBe(2)
+
+    job.status = 'running'
+    model.turns.push({
+      content: [{ type: 'tool_use', id: 'w2', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
+      onFinal: () => vi.setSystemTime(Date.now() + WIDGET_BUILD_SLICE_MS + 1)
+    })
+    expect((await executeBuildJob(makeDb(), job as never)).status).toBe('continued')
+    expect(job.attempts).toBe(0)
+  })
+})
+
+describe('executeBuildJob — a failed slice keeps everything, and a retry continues it', () => {
+  it('saves the files, the timeline with the error, and resumes from the last round', async () => {
+    const { executeBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const job = cityJob()
+    model.turns.push(
+      { content: [
+        { type: 'tool_use', id: 'w0', name: 'write_file', input: { path: 'index.js', content: ENTRY } },
+        { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }
+      ] },
+      { throws: upstream529() }
+    )
+    await expect(executeBuildJob(makeDb(), job as never)).rejects.toThrow(/Overloaded/)
+
+    const resume = (job.payload as { resume: {
+      files: { path: string }[]; failure: { message: string }; loop: { rounds: number; note: string }
+      events: { type: string; name?: string; message?: string }[]; usage: { outputTokens: number }
+    } }).resume
+    expect(resume.files.map((f) => f.path)).toContain('lib/city.js')
+    expect(resume.loop.rounds).toBe(1)
+    expect(resume.loop.note).toContain('failed')
+    expect(resume.loop.note).toContain('lib/city.js')
+    expect(resume.failure.message).toContain('Overloaded')
+    expect(resume.events.some((e) => e.type === 'tool' && e.name === 'write_file')).toBe(true)
+    expect(resume.events.at(-1)).toMatchObject({ type: 'error' })
+    expect(resume.usage.outputTokens).toBeGreaterThan(0)
+
+    // The sweep's retry: same conversation, same files, told what happened — not a restart.
+    job.status = 'running'
+    model.turns.push({ text: ['Built the city.'] })
+    expect((await executeBuildJob(makeDb(), job as never)).status).toBe('done')
+    // The retry's first request (requests[2]; a verifier repair round may follow it).
+    const sent = model.requests[2]!.messages as { role: string; content: unknown }[]
+    expect(sent).toHaveLength(4)
+    expect(JSON.stringify(sent[3])).toContain('lib/city.js')
+    const version = docsOf('widget-version')[0]!.data as { version: { files?: { path: string }[] } }
+    expect(version.version.files?.map((f) => f.path)).toContain('lib/city.js')
+    const reply = chatOf().find((m) => m.role === 'assistant')!
+    const events = reply.events as { type: string; reason?: string }[]
+    expect(events.some((e) => e.type === 'error')).toBe(true)
+    expect(events.find((e) => e.type === 'slice')).toMatchObject({ reason: 'retry' })
+  })
+})
+
+describe('failBuildJob — a build that gives up stays in the chat', () => {
+  it('records the failed turn from its checkpoint: timeline, reasoning, spend, error — retryable and resumable', async () => {
+    const { executeBuildJob, failBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const job = cityJob()
+    model.turns.push(
+      { content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }] },
+      { throws: upstream529() }
+    )
+    await expect(executeBuildJob(makeDb(), job as never)).rejects.toThrow()
+    await failBuildJob(makeDb(), job as never, (upstream529()).message)
+
+    expect(job.status).toBe('error')
+    const thread = chatOf()
+    expect(thread.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['a crypto punk city'])
+    const failed = thread.find((m) => m.role === 'assistant')!
+    expect(failed).toMatchObject({ error: true, retryable: true, resumable: true, aiUnavailable: true, turnId: 'turn-1' })
+    const events = failed.events as { type: string; name?: string }[]
+    expect(events.some((e) => e.type === 'tool' && e.name === 'write_file')).toBe(true)
+    expect(events.some((e) => e.type === 'error')).toBe(true)
+    expect((failed.usage as { outputTokens: number }).outputTokens).toBeGreaterThan(0)
+
+    // Never a second card for the same turn.
+    await failBuildJob(makeDb(), job as never, 'build kept failing — retry from the widget chat')
+    expect(chatOf().filter((m) => m.role === 'assistant')).toHaveLength(1)
+  })
+
+  it('names the real reason when it gave up for too many attempts', async () => {
+    const { failBuildJob, makeBuildCheckpoint } = await import('~~/server/utils/widgetBuildJobs')
+    const job = cityJob()
+    ;(job.payload as Record<string, unknown>).resume = makeBuildCheckpoint({
+      loop: null, files: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      thinking: '', outChars: 0, startedAt: Date.now(), slices: 1, idle: 0, probedUrls: [], probeWarned: false, events: [],
+      failure: { message: '500 the model could not be reached', at: Date.now() }
+    })
+    await failBuildJob(makeDb(), job as never, 'build kept failing — retry from the widget chat')
+    const failed = chatOf().find((m) => m.role === 'assistant')!
+    expect((failed.events as { message?: string }[]).find((e) => e.message)?.message).toContain('could not be reached')
+  })
+})
+
+describe('resumeBuildJob — Retry continues the work', () => {
+  it('parks a failed turn from its checkpoint, drops its card, and the next slice finishes it', async () => {
+    const { executeBuildJob, failBuildJob, resumeBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const job = cityJob()
+    model.turns.push(
+      { content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }] },
+      { throws: Object.assign(new Error('400 {"type":"error","error":{"message":"Your credit balance is too low to access the Anthropic API."}}'), { status: 400 }) }
+    )
+    await expect(executeBuildJob(makeDb(), job as never)).rejects.toThrow()
+    job.attempts = 3
+    await failBuildJob(makeDb(), job as never, 'credit balance is too low')
+    expect(chatOf().some((m) => m.role === 'assistant' && m.error)).toBe(true)
+
+    const out = await resumeBuildJob(makeDb(), 'u1', 'turn-1')
+    expect(out).toMatchObject({ status: 'resumed', jobId: job.id })
+    expect((out as { events: unknown[] }).events.length).toBeGreaterThan(0)
+    expect(job).toMatchObject({ status: 'running', phase: 'retrying', attempts: 0, error: null, cancelled_at: null })
+    const resume = (job.payload as { resume: { loop: { note: string; rounds: number }; failure: { message: string } } }).resume
+    expect(resume.loop.rounds).toBe(1)
+    expect(resume.loop.note).toContain('pressed Retry')
+    expect(resume.loop.note).toContain('credit balance is too low')
+    // The failed card leaves; the resumed turn's timeline carries its rows.
+    expect(chatOf().filter((m) => m.role === 'assistant')).toHaveLength(0)
+
+    model.turns.push({ text: ['Built the city.'] })
+    expect((await executeBuildJob(makeDb(), job as never)).status).toBe('done')
+    const sent = model.requests.at(-1)!.messages as unknown[]
+    expect(sent).toHaveLength(4)
+    expect(JSON.stringify(sent[3])).toContain('pressed Retry')
+    const reply = chatOf().find((m) => m.role === 'assistant')!
+    expect(reply.content).toBe('Built the city.')
+    const events = reply.events as { type: string; name?: string; reason?: string }[]
+    expect(events.some((e) => e.type === 'tool' && e.name === 'write_file')).toBe(true)
+    expect(events.some((e) => e.type === 'error')).toBe(true)
+    expect(events.find((e) => e.type === 'slice')).toMatchObject({ reason: 'retry' })
+    expect(job.status).toBe('done')
+  })
+
+  it('continues a STOPPED turn too', async () => {
+    const { resumeBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    const job = cityJob()
+    job.status = 'cancelled'
+    job.cancelled_at = new Date().toISOString()
+    expect(await resumeBuildJob(makeDb(), 'u1', 'turn-1')).toMatchObject({ status: 'resumed' })
+    expect(job).toMatchObject({ status: 'running', phase: 'retrying', cancelled_at: null })
+  })
+
+  it('says when there is nothing to continue, and follows a turn still running', async () => {
+    const { resumeBuildJob } = await import('~~/server/utils/widgetBuildJobs')
+    expect(await resumeBuildJob(makeDb(), 'u1', 'nope')).toEqual({ status: 'missing' })
+    seedJob({ id: 'j-done', turn_id: 't-done', status: 'done', payload: { messages: [stable] } })
+    expect(await resumeBuildJob(makeDb(), 'u1', 't-done')).toEqual({ status: 'done' })
+    seedJob({ id: 'j-byok', turn_id: 't-byok', status: 'error', byok: true, payload: { messages: [stable] } })
+    expect(await resumeBuildJob(makeDb(), 'u1', 't-byok')).toEqual({ status: 'byok' })
+    seedJob({ id: 'j-live', turn_id: 't-live', status: 'running', payload: { messages: [stable] } })
+    expect(await resumeBuildJob(makeDb(), 'u1', 't-live')).toMatchObject({ status: 'active', jobId: 'j-live' })
+    // Someone else's turn id finds nothing.
+    seedJob({ id: 'j-other', user_id: 'u2', turn_id: 't-other', status: 'error', payload: { messages: [stable] } })
+    expect(await resumeBuildJob(makeDb(), 'u1', 't-other')).toEqual({ status: 'missing' })
   })
 })

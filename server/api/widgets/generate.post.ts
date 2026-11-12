@@ -12,7 +12,6 @@ import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, buil
 import {
   runWidgetToolLoop,
   widgetGenerationTools,
-  BUILD_AGENT_ROUND_BUDGET,
   CHAT_MAX_ROUNDS,
   CHAT_SLICE_ROUNDS,
   LoopYield,
@@ -79,10 +78,13 @@ import {
   createSliceBudget,
   createStallWatch,
   finishGenerationResult,
+  freshLoopCheckpoint,
+  isTransientUpstream,
   makeBuildCheckpoint,
   pushProgress,
   jobWasCancelled,
   markJobError,
+  parkForRetry,
   requeueContinuation,
   reportTurnTimings,
   withBackendsOffNote,
@@ -449,10 +451,20 @@ export default defineEventHandler(async (event) => {
 
   /** A loop state for a turn with no completed round — the history alone, plus `note`. */
   function freshLoop(note: string): LoopCheckpoint {
-    return {
-      v: 1, tail: [], rounds: 0, roundNo: 0, budget: maxRounds + 1 + SUBAGENT_ROUND_BUDGET, buildBudget: BUILD_AGENT_ROUND_BUDGET,
-      spawned: 0, spawnedBuild: 0, lastTodos: null, lastTurnText: '', probed: [...probedUrls], thoughtBefore: false, note
-    }
+    return freshLoopCheckpoint(maxRounds, probedUrls, note)
+  }
+
+  /**
+   * Everything this slice had when it FAILED, for the row: the loop as of its last completed
+   * round, the files AS THEY ARE NOW (a step that failed half-way still wrote what it wrote),
+   * the whole timeline with the error on it. A retry, and the chat's Retry, continue from it.
+   */
+  function failureCheckpoint(err: unknown): BuildCheckpoint {
+    const message = (err instanceof Error ? err.message : String(err)) || 'the build failed'
+    recorder.error(undefined, message)
+    const note = resumeNoteFor('failed', capturedFiles, 0, message)
+    const loop = lastLoopCheckpoint ? { ...lastLoopCheckpoint, note } : freshLoop(note)
+    return routeCheckpoint(loop, { slices: 1, events: recorder.settle(), failure: { message: message.slice(0, 500), at: Date.now() } })
   }
 
   /**
@@ -888,13 +900,21 @@ export default defineEventHandler(async (event) => {
           // `continue` record and no outcome — the client follows the job (and drives the
           // next slice itself), instead of committing this slice's partial work.
           const handOver = jobDb && jobId && checkpoints ? handOverCheckpoint(err, 'error') : null
-          if (handOver && jobDb && jobId && checkpoints) {
-            checkpoints.save(handOver)
-            await checkpoints.flush()
+          // A TRANSIENT upstream failure (overloaded, rate-limited, a 5xx the SDK's own retries
+          // did not clear) deep into a build is not the end of it either: everything so far is
+          // saved and the turn is retried from there — an attempt, so MAX_ATTEMPTS bounds it.
+          const retryLater = !handOver && jobDb && jobId && checkpoints && isTransientUpstream(err) ? failureCheckpoint(err) : null
+          const parkWith = handOver ?? retryLater
+          if (parkWith && jobDb && jobId && checkpoints) {
+            checkpoints.save(parkWith)
+            const saved = await checkpoints.flush()
             if (pump) { await pump.flush(); pump.stop() }
             stopHeartbeat?.()
             stopLanePolling?.()
-            const handed = await requeueContinuation(jobDb, jobId)
+            // A clean hand-over continues for free; a retry — or a hand-over whose checkpoint
+            // did not land, which would otherwise redo everything since the last one that did,
+            // forever — counts as an attempt.
+            const handed = handOver && saved ? await requeueContinuation(jobDb, jobId, { progressed: !!lastLoopCheckpoint }) : await parkForRetry(jobDb, jobId)
             if (handed) controller.enqueue(encoder.encode(encodeActivity({ t: 'continue', jobId, slice: 2 })))
             try { controller.close() } catch { /* the consumer already went away */ }
             return
@@ -902,7 +922,16 @@ export default defineEventHandler(async (event) => {
           pump?.stop()
           // A credit-gate 402 is terminal for this attempt (retrying won't help until the
           // balance changes) — mark it error, don't requeue. So is any other real failure.
-          if (jobDb && jobId) await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
+          // But NOTHING it did is thrown away: the row keeps a checkpoint of all of it (the
+          // completed rounds, the files as they stand, the timeline with the error), which
+          // the chat's Retry continues from. The watching tab records the failed turn itself.
+          if (jobDb && jobId) {
+            if (checkpoints) {
+              checkpoints.save(failureCheckpoint(err))
+              await checkpoints.flush()
+            }
+            await markJobError(jobDb, jobId, err instanceof Error ? err.message : String(err))
+          }
           // Say what went wrong ON THE WIRE, then close cleanly. controller.error()
           // here reported nothing at all: the status was long since sent as 200 and
           // the browser only saw the body stop, which it could not distinguish from a
@@ -974,8 +1003,10 @@ export default defineEventHandler(async (event) => {
             const cp = handOverCheckpoint(null, 'disconnect')
             if (cp) {
               checkpoints.save(cp)
-              await checkpoints.flush()
-              if (await requeueContinuation(jobDb, jobId)) return
+              // A checkpoint that did not land must not be handed over as if it had (the next
+              // slice would redo everything since the last one that did): a counted retry.
+              const saved = await checkpoints.flush()
+              if (await (saved ? requeueContinuation(jobDb, jobId) : parkForRetry(jobDb, jobId))) return
             }
           }
           await requeueJob(jobDb, jobId)
@@ -1039,8 +1070,8 @@ export default defineEventHandler(async (event) => {
           const cp = checkpoints ? handOverCheckpoint(err, 'disconnect') : null
           if (cp && checkpoints) {
             checkpoints.save(cp)
-            await checkpoints.flush()
-            if (!(await requeueContinuation(jobDb!, jobId!))) await requeueJob(jobDb!, jobId!)
+            const saved = await checkpoints.flush()
+            if (!(await (saved ? requeueContinuation(jobDb!, jobId!) : parkForRetry(jobDb!, jobId!)))) await requeueJob(jobDb!, jobId!)
           } else if (!(await requeueContinuation(jobDb!, jobId!))) {
             await requeueJob(jobDb!, jobId!)
           }

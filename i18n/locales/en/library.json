@@ -161,6 +161,17 @@
       "removeTitle": "Remove this app?",
       "removeBody": "“{title}” stops opening on your devices. Remove its icon from each device yourself, because Nexow can't do that for you.",
       "removeConfirm": "Remove app"
+    },
+    "finder": {
+      "title": "Find a widget",
+      "description": "Every widget on every screen. Type a few letters of its name — accents and capitals don't matter.",
+      "placeholder": "Search your widgets",
+      "recent": "On this workspace first",
+      "count": "No widget | 1 widget | {n} widgets",
+      "none": "No widget called “{query}”",
+      "createHint": "Describe it and Nexow builds it for you.",
+      "create": "Create “{query}”",
+      "empty": "No widgets yet. Add one with the + button."
     }
   }
 }

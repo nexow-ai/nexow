@@ -2,7 +2,7 @@
 //
 // Shared, ephemeral, keyed by widget id. Written wherever the ACTIVE version is read
 // (useWidgetVersions.refresh, useWidgetCode.loadCode) so chrome that never loads a tree —
-// the header's editor-tab icon cluster, the app badge — can ask without an IndexedDB
+// the hover footer's editor tabs, the app badge — can ask without an IndexedDB
 // round-trip of its own. Absent = not known yet = not an app.
 
 export interface WidgetAppStateEntry {

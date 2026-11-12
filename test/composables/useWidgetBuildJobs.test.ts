@@ -381,3 +381,49 @@ describe('useWidgetBuildJobs — parked builds', () => {
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/widgets/jobs/job-p/continue'])
   })
 })
+
+// Retry on a failed / stopped build CONTINUES it: the server parks the job from its saved
+// checkpoint, and this tab mirrors it at once — painted with the saved rows — and drives it.
+describe('useWidgetBuildJobs — resume (Retry continues the saved work)', () => {
+  beforeEach(() => {
+    useWidgetBuildJobs().stop()
+    reset()
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('mirrors the resumed job with its saved timeline and claims its next slice', async () => {
+    const saved = [{ id: 'e1', type: 'error', message: 'Overloaded' }]
+    const posts: { url: string; body?: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { body?: string }) => {
+      posts.push({ url, body: init?.body })
+      if (url === '/api/widgets/jobs/resume') {
+        return { ok: true, status: 200, json: async () => ({ status: 'resumed', jobId: 'job-r', events: saved, createdAt: 123 }) }
+      }
+      return { ok: false, status: 409, body: null }
+    }))
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    const { resume, builds } = useWidgetBuildJobs()
+
+    expect(await resume('w-r', 'turn-r')).toBe(true)
+    expect(builds.value['w-r']).toMatchObject({ jobId: 'job-r', status: 'running', phase: 'retrying', createdAt: 123, events: saved })
+    for (let i = 0; i < 5; i++) await flush()
+    expect(posts[0]).toEqual({ url: '/api/widgets/jobs/resume', body: JSON.stringify({ turnId: 'turn-r' }) })
+    expect(posts[1]!.url).toBe('/api/widgets/jobs/job-r/continue')
+  })
+
+  it('says so when there is nothing to continue, mirroring nothing', async () => {
+    for (const reply of [
+      { ok: true, status: 200, json: async () => ({ status: 'missing' }) },
+      { ok: true, status: 200, json: async () => ({ status: 'byok' }) },
+      { ok: false, status: 401, json: async () => ({}) }
+    ]) {
+      vi.stubGlobal('fetch', vi.fn(async () => reply))
+      const { resume, builds } = useWidgetBuildJobs()
+      expect(await resume('w-n', 'turn-n')).toBe(false)
+      expect(builds.value['w-n']).toBeUndefined()
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    expect(await useWidgetBuildJobs().resume('w-n', 'turn-n')).toBe(false)
+  })
+})

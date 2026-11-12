@@ -17,6 +17,13 @@ import { feedVenues, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 //   4. HOW is it found?    Description, category, subcategory, tags.
 //   5. HOW does it LOOK?   Screenshots and a demo clip for the listing page.
 //
+// WIDGETS ask 2 and 3 as one question, with two doors in the footer instead of
+// switches: the community icon POSTS it to the feed for free, and the marketplace
+// icon opens the Sell modal, which LISTS it on the shelf for a price (with its
+// payout wallet, remake royalty and listing media). Free is the community; the
+// Marketplace is where widgets are sold. The other kinds keep the switches: their
+// shelves are hidden (marketplace-widgets-only) but publishing them still works.
+//
 // …and then it stops and ASKS. Publishing is append-only and public: the row can
 // never be edited into something else, the lineage records it forever, and a price
 // points real money at a real wallet. A form whose last control is an irreversible
@@ -34,15 +41,7 @@ import { feedVenues, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 // Identity, timestamp and version number are NOT collected here — the server stamps
 // them from the session (see publish_marketplace_asset).
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
-import {
-  ASSET_ICONS,
-  MAX_ASSET_MEDIA,
-  isMediaUrl,
-  mediaTypeOf,
-  type AssetKind,
-  type AssetMedia,
-  type AssetOrigin
-} from '~/marketplace/assetTypes'
+import type { AssetKind, AssetMedia, AssetOrigin } from '~/marketplace/assetTypes'
 import {
   MAX_ROYALTY_BPS,
   bpsToPercent,
@@ -52,6 +51,7 @@ import {
   percentToBps,
   shortAddress
 } from '~/marketplace/usdc'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import type { WidgetPublishScope, WidgetPublishVisibility } from '~/types/profileFeed'
 import { MAX_PUBLISHED_VERSIONS } from '~/utils/community/widgetArtifact'
@@ -138,14 +138,21 @@ const pricing = ref<'free' | 'paid'>('free')
 const royaltyPercent = ref(0)
 const priceText = ref('')
 const walletText = ref('')
-/** Typing an address is the ESCAPE HATCH, not the path. Connecting is one click and
- *  cannot produce a typo that sends every future sale into the void, so the field
- *  stays folded away until someone says they want a different wallet. */
-const manualWallet = ref(false)
 const media = ref<AssetMedia[]>([])
-const mediaUrl = ref('')
 /** 'form' collects, 'confirm' shows what is about to happen. */
 const stage = ref<'form' | 'confirm'>('form')
+/** Bumped on every open. The extracted field components key on it, so their local
+ *  state (a half-typed media link, the folded wallet field) starts fresh too. */
+const session = ref(0)
+
+/** A widget goes through one of two doors (see the header): null while the author
+ *  is still on the form, 'community' once they chose the free post, 'marketplace'
+ *  while the Sell modal is open. */
+const splitDoors = computed(() => props.kind === 'widget')
+const route = ref<'community' | 'marketplace' | null>(null)
+const sellOpen = ref(false)
+/** The Sell modal's own form → review, so a sale is confirmed where it was priced. */
+const sellStage = ref<'form' | 'confirm'>('form')
 const detailsOpen = ref(false)
 /** How much of a widget travels. Both default to the narrow answer: publishing more
  *  of yourself should be something you chose, never something you didn't notice. */
@@ -185,15 +192,17 @@ watch(
     priceText.value = ''
     royaltyPercent.value = 0
     media.value = []
-    mediaUrl.value = ''
     stage.value = 'form'
+    route.value = null
+    sellOpen.value = false
+    sellStage.value = 'form'
+    session.value++
     detailsOpen.value = false
     versionScope.value = 'latest'
     visibility.value = 'private'
     // Prefer a wallet already connected in this session; fall back to the one the
     // last paid listing used.
     walletText.value = wallet.address.value || props.savedWallet || ''
-    manualWallet.value = false
     // Silent — never opens Phantom's popup for someone who only wants to share.
     void wallet.restore()
   },
@@ -338,10 +347,10 @@ const feedSupportsKind = computed(() => !['bot', 'agent', 'theme'].includes(prop
 /** A website widget is someone else's page in a frame — it does not belong on the
  *  shelf, and there is nothing original to put a price on. */
 const marketplaceAllowed = computed(() => !(props.kind === 'widget' && props.isWebsite))
-const isPaid = computed(() => pricing.value === 'paid')
+/** Asking for money: the Sell door for a widget, the Paid switch for the rest. */
+const isPaid = computed(() => splitDoors.value ? route.value === 'marketplace' : pricing.value === 'paid')
 
 const MAX_ROYALTY_PERCENT = MAX_ROYALTY_BPS / 100
-const ROYALTY_PRESETS = [0, 5, 10, 20, 30] as const
 /** Clamped on read as well as on write: the ceiling is the promise, and a value that
  *  only holds while the control is used as intended is not a ceiling. */
 const royaltyBps = computed(() => percentToBps(Math.min(Math.max(royaltyPercent.value, 0), MAX_ROYALTY_PERCENT)))
@@ -357,8 +366,11 @@ const canToggleMarketplace = computed(
   () => marketplaceAllowed.value && feedSupportsKind.value
 )
 /** Whether the announcement post is actually going out — the audience the data
- *  feed inherits only exists when it is. */
-const draftShareToFeed = computed(() => canShareToFeed.value && shareToFeed.value)
+ *  feed inherits only exists when it is. A widget posts unless it is being sold:
+ *  until a door is chosen, the post the form shows is the one being described. */
+const postsToFeed = computed(() =>
+  splitDoors.value ? route.value !== 'marketplace' : canShareToFeed.value && shareToFeed.value
+)
 const canToggleFeed = computed(() => canShareToFeed.value && listInMarketplace.value)
 const hasDestination = computed(() =>
   (marketplaceAllowed.value && listInMarketplace.value) || (canShareToFeed.value && shareToFeed.value)
@@ -376,8 +388,10 @@ const feedVisibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
 })))
 
 // Kinds with no feed card can't leave the shelf empty. A website widget can't
-// leave the feed empty — the shelf is not offered.
+// leave the feed empty — the shelf is not offered. (A widget's doors decide its
+// destination outright, so these switches are not consulted for one.)
 watch(canShareToFeed, (ok) => {
+  if (splitDoors.value) return
   if (!marketplaceAllowed.value) {
     listInMarketplace.value = false
     shareToFeed.value = true
@@ -406,9 +420,6 @@ const pricingItems = computed(() => [
   { value: 'paid', label: t('marketplace.publish.paid'), icon: 'i-lucide-coins' }
 ])
 
-/** One-tap prices — most listings are one of these. */
-const PRICE_PRESETS = [5, 10, 20, 50]
-
 const price = computed(() => parsePrice(priceText.value))
 const priceValid = computed(() => isPaid.value ? price.value !== null && price.value > 0 : true)
 /** Is the payout address itself usable? Separate from `walletValid` so the wallet
@@ -417,13 +428,16 @@ const payoutValid = computed(() => isSolanaAddress(walletText.value))
 const walletValid = computed(() => !isPaid.value || payoutValid.value)
 /** Selling needs the terms signed. Sharing for free never does. */
 const needsSellerSetup = computed(() => isPaid.value && !seller.accepted.value)
-const canPublish = computed(
-  () => !props.publishing
-    && hasDestination.value
+const canPublish = computed(() => {
+  if (props.publishing) return false
+  // A free community post has nothing left to validate: no price, no wallet, and
+  // the feed always takes it.
+  if (splitDoors.value && route.value !== 'marketplace') return true
+  return (splitDoors.value ? marketplaceAllowed.value : hasDestination.value)
     && priceValid.value
     && walletValid.value
     && !needsSellerSetup.value
-)
+})
 
 // Paid needs the shelf (and skips the feed). Switching to a price is also the
 // moment to ask for seller terms — being told what selling means AFTER filling
@@ -446,44 +460,6 @@ watch(seller.lastAccepted, (address) => {
   if (address) walletText.value = address
 })
 
-const priceHint = computed(() =>
-  price.value && price.value > 0
-    ? t('marketplace.publish.priceHint', { price: formatUsdc(price.value) })
-    : t('marketplace.publish.pricePlaceholderHint')
-)
-
-/** A wallet was just connected from the row: adopt it outright. The author asked
- *  for THIS wallet by connecting it, so it wins over whatever was prefilled — and
- *  the hand-typed field folds away again, having been made unnecessary. */
-function onWalletConnected(address: string) {
-  walletText.value = address
-  manualWallet.value = false
-}
-
-// ---- How it looks ------------------------------------------------------------
-
-// URLs rather than uploads: the payload boundary this dialog feeds is "code only,
-// never prompts", and it stays narrow by never carrying binaries. The kind is
-// guessed from the URL so pasting a link is the whole interaction.
-const mediaUrlValid = computed(() => !mediaUrl.value.trim() || isMediaUrl(mediaUrl.value.trim()))
-const canAddMedia = computed(
-  () => media.value.length < MAX_ASSET_MEDIA
-    && !!mediaUrl.value.trim()
-    && mediaUrlValid.value
-    && !media.value.some((m) => m.url === mediaUrl.value.trim())
-)
-
-function addMedia() {
-  if (!canAddMedia.value) return
-  const url = mediaUrl.value.trim()
-  media.value = [...media.value, { type: mediaTypeOf(url), url }]
-  mediaUrl.value = ''
-}
-
-function removeMedia(url: string) {
-  media.value = media.value.filter((m) => m.url !== url)
-}
-
 // ---- Publishing the widget's own data ----------------------------------------
 
 const feedEndpoints = computed(() => props.dataFeedEndpoints ?? [])
@@ -499,7 +475,7 @@ const hasDataFeed = computed(() => canChooseScope.value && feedEndpoints.value.l
  * is incoherent — so it disables the feed instead of quietly widening it.
  */
 const dataFeedAudience = computed<'everyone' | 'followers' | 'friends' | null>(() => {
-  if (!draftShareToFeed.value) return 'everyone'
+  if (!postsToFeed.value) return 'everyone'
   switch (feedVisibility.value) {
     case 'public': return 'everyone'
     case 'followers': return 'followers'
@@ -540,6 +516,35 @@ function endpointSummary(ep: FeedEndpointDraft): string {
 
 // ---- Confirming --------------------------------------------------------------
 
+/** Where it goes and what it costs: the doors for a widget, the switches otherwise. */
+const destination = computed(() => {
+  if (splitDoors.value) {
+    // A post is free and feed-only; a sale is shelf-only, because a feed post
+    // installs in one tap, which is the wrong door for something people pay for.
+    // Listing media and the remake royalty are set in the Sell modal, so they
+    // travel with a sale only.
+    const selling = route.value === 'marketplace'
+    return {
+      listInMarketplace: selling && marketplaceAllowed.value,
+      shareToFeed: !selling,
+      body: selling ? '' : body.value.trim(),
+      priceUsdc: selling ? (price.value ?? 0) : 0,
+      sellerWallet: selling ? walletText.value.trim() : '',
+      media: selling ? media.value : [],
+      royaltyBps: selling ? royaltyBps.value : 0
+    }
+  }
+  return {
+    listInMarketplace: marketplaceAllowed.value && (listInMarketplace.value || isPaid.value || !feedSupportsKind.value),
+    shareToFeed: canShareToFeed.value && shareToFeed.value,
+    body: body.value.trim(),
+    priceUsdc: isPaid.value && listInMarketplace.value ? (price.value ?? 0) : 0,
+    sellerWallet: isPaid.value && listInMarketplace.value ? walletText.value.trim() : '',
+    media: media.value,
+    royaltyBps: showPricing.value ? royaltyBps.value : 0
+  }
+})
+
 /** Everything the publish will carry, assembled once so the confirm screen and the
  *  emit can never describe two different things. */
 const draft = computed<ShareMeta>(() => ({
@@ -547,15 +552,9 @@ const draft = computed<ShareMeta>(() => ({
   category: category.value || 'other',
   subcategory: subcategory.value.trim().slice(0, 40),
   tags: tagList(),
-  body: body.value.trim(),
-  listInMarketplace: marketplaceAllowed.value && (listInMarketplace.value || isPaid.value || !feedSupportsKind.value),
-  shareToFeed: canShareToFeed.value && shareToFeed.value,
+  ...destination.value,
   feedVisibility: feedVisibility.value,
-  priceUsdc: isPaid.value && listInMarketplace.value ? (price.value ?? 0) : 0,
-  sellerWallet: isPaid.value && listInMarketplace.value ? walletText.value.trim() : '',
-  media: media.value,
   scope: scope.value,
-  royaltyBps: showPricing.value ? royaltyBps.value : 0,
   ...(publishDataFeed.value && canPublishDataFeed.value && dataFeedAudience.value
     ? {
         dataFeed: {
@@ -594,8 +593,9 @@ const confirmFacts = computed(() => {
     }
   }
   // Price is a marketplace fact. A feed-only share (website widget, or the shelf
-  // switched off) has nothing to cost, so this bullet stays off with the section.
-  if (draft.value.listInMarketplace) {
+  // switched off) has nothing to cost, so this bullet stays off with the section,
+  // except behind a widget's community door, where "free" IS the choice made.
+  if (draft.value.listInMarketplace || splitDoors.value) {
     facts.push({
       icon: draft.value.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift',
       text: draft.value.priceUsdc > 0
@@ -655,6 +655,48 @@ function review() {
   stage.value = 'confirm'
 }
 
+// ---- A widget's two doors ----------------------------------------------------
+
+/** The community door: straight to the review, priced at nothing. */
+function postToCommunity() {
+  route.value = 'community'
+  review()
+}
+
+/** Back from the review to the form, with no door chosen yet. */
+function backToForm() {
+  stage.value = 'form'
+  if (splitDoors.value) route.value = null
+}
+
+/** The marketplace door: the Sell modal, on top of this one. */
+async function openSell() {
+  if (!marketplaceAllowed.value) return
+  route.value = 'marketplace'
+  sellStage.value = 'form'
+  sellOpen.value = true
+  // Choosing to sell is the moment to ask for the seller terms. Being told what
+  // selling means AFTER filling in a price would be an ambush. A tick later, so the
+  // terms modal mounts after (and so above) the one it was opened from.
+  if (!seller.accepted.value) {
+    await nextTick()
+    seller.openSetup()
+  }
+}
+
+/** Leave the Sell modal. What was typed stays for this session, so going back in
+ *  does not start over. */
+function closeSell() {
+  sellOpen.value = false
+  sellStage.value = 'form'
+  route.value = null
+}
+
+function reviewSale() {
+  if (!canPublish.value) return
+  sellStage.value = 'confirm'
+}
+
 function onPublish() {
   if (!canPublish.value) return
   emit('publish', draft.value)
@@ -673,70 +715,19 @@ function onPublish() {
     <template #body>
       <!-- Stage 2 · what is about to happen. Publishing is append-only and public;
            the dialog says so in plain words before it does it. -->
-      <div v-if="stage === 'confirm'" class="flex flex-col gap-3">
-        <div class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5">
-          <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-            <UIcon :name="ASSET_ICONS[props.kind]" class="size-4 text-primary" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-[12px] font-semibold text-highlighted">{{ props.title }}</p>
-            <p class="truncate text-[11px] text-muted">
-              {{ t(`marketplace.kinds.${props.kind}`) }} · {{ summary }}
-            </p>
-          </div>
-          <span
-            v-if="draft.priceUsdc > 0"
-            class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary"
-          >{{ formatUsdc(draft.priceUsdc) }}</span>
-        </div>
-
-        <ul class="flex flex-col gap-1.5">
-          <li
-            v-for="(fact, i) in confirmFacts"
-            :key="i"
-            class="flex items-start gap-2 rounded-lg border p-2.5"
-            :class="fact.warn ? 'border-warning/30 bg-warning/5' : 'border-default'"
-          >
-            <UIcon
-              :name="fact.icon"
-              class="mt-px size-4 shrink-0"
-              :class="fact.warn ? 'text-warning' : 'text-muted'"
-            />
-            <span class="min-w-0 text-[11px] leading-4 text-muted">{{ fact.text }}</span>
-          </li>
-        </ul>
-
-        <div v-if="draft.media.length" class="flex gap-1.5 overflow-x-auto">
-          <span
-            v-for="item in draft.media"
-            :key="item.url"
-            class="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border border-default bg-elevated/40"
-          >
-            <img
-              v-if="item.type === 'image'"
-              :src="item.url"
-              alt=""
-              class="size-full object-cover"
-              loading="lazy"
-            >
-            <UIcon v-else name="i-lucide-play" class="size-4 text-muted" />
-          </span>
-        </div>
-      </div>
+      <MarketplacePublishReview
+        v-if="stage === 'confirm'"
+        :kind="props.kind"
+        :title="props.title"
+        :summary="summary"
+        :price-usdc="draft.priceUsdc"
+        :facts="confirmFacts"
+        :media="draft.media"
+      />
 
       <div v-else class="flex flex-col gap-3">
         <!-- What is being shared, so the dialog is never ambiguous about its subject. -->
-        <div class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5">
-          <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-            <UIcon :name="ASSET_ICONS[props.kind]" class="size-4 text-primary" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-[12px] font-semibold text-highlighted">{{ props.title }}</p>
-            <p class="truncate text-[11px] text-muted">
-              {{ t(`marketplace.kinds.${props.kind}`) }} · {{ summary }}
-            </p>
-          </div>
-        </div>
+        <MarketplacePublishSubject :kind="props.kind" :title="props.title" :summary="summary" />
 
         <!-- Lineage: what this publication will descend from. -->
         <div
@@ -881,256 +872,161 @@ function onPublish() {
           </template>
         </section>
 
-        <!-- 2 · Where it goes ------------------------------------------------- -->
-        <section class="flex flex-col gap-2">
+        <!-- 2 · The post (widgets) -------------------------------------------
+             What the community door sends. Selling is the other door, in the
+             footer, so this section only ever describes a free post. -->
+        <section v-if="splitDoors" class="flex flex-col gap-2">
           <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
-            {{ t('marketplace.publish.whereTitle') }}
+            {{ t('marketplace.publish.doors.postTitle') }}
           </h3>
-
-          <div
-            v-if="marketplaceAllowed"
-            class="flex items-start gap-2 rounded-lg border p-2.5"
-            :class="listInMarketplace
-              ? 'border-primary/30 bg-primary/5'
-              : 'border-default'"
-          >
-            <UIcon
-              name="i-lucide-store"
-              class="mt-0.5 size-4 shrink-0"
-              :class="listInMarketplace ? 'text-primary' : 'text-muted'"
+          <p class="text-[11px] leading-4 text-muted">
+            {{ marketplaceAllowed
+              ? t('marketplace.publish.doors.postHint')
+              : t('marketplace.publish.doors.postHintWebsite') }}
+          </p>
+          <UDropdownMenu :items="feedVisibilityItems" :content="{ align: 'start' }">
+            <UButton
+              :icon="POST_VISIBILITY_ICONS[feedVisibility]"
+              :label="t(`community.visibility.${feedVisibility}`)"
+              color="neutral"
+              variant="soft"
+              size="xs"
+              trailing-icon="i-lucide-chevron-down"
+              class="self-start"
+              :aria-label="t('community.visibility.pickerLabel')"
             />
-            <div class="min-w-0 flex-1">
-              <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.toMarketplace') }}</p>
-              <p class="text-[11px] leading-4 text-muted">
-                {{ feedSupportsKind
-                  ? t('marketplace.publish.toMarketplaceHint')
-                  : t('marketplace.publish.feedUnsupported') }}
-              </p>
-            </div>
-            <USwitch
-              v-model="listInMarketplace"
-              size="sm"
-              class="mt-0.5 shrink-0"
-              :disabled="!canToggleMarketplace"
-              :aria-label="t('marketplace.publish.toMarketplace')"
-            />
-          </div>
+          </UDropdownMenu>
+          <UTextarea
+            v-model="body"
+            :rows="2"
+            autoresize
+            size="sm"
+            :placeholder="t('marketplace.publish.bodyPlaceholder')"
+          />
+        </section>
 
-          <div
-            class="flex flex-col gap-2 rounded-lg border p-2.5"
-            :class="canShareToFeed && shareToFeed
-              ? 'border-primary/30 bg-primary/5'
-              : 'border-default'"
-          >
-            <div class="flex items-start gap-2">
+        <template v-else>
+          <!-- 2 · Where it goes ------------------------------------------------- -->
+          <section class="flex flex-col gap-2">
+            <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+              {{ t('marketplace.publish.whereTitle') }}
+            </h3>
+
+            <div
+              v-if="marketplaceAllowed"
+              class="flex items-start gap-2 rounded-lg border p-2.5"
+              :class="listInMarketplace
+                ? 'border-primary/30 bg-primary/5'
+                : 'border-default'"
+            >
               <UIcon
-                name="i-lucide-megaphone"
+                name="i-lucide-store"
                 class="mt-0.5 size-4 shrink-0"
-                :class="canShareToFeed && shareToFeed ? 'text-primary' : 'text-muted'"
+                :class="listInMarketplace ? 'text-primary' : 'text-muted'"
               />
               <div class="min-w-0 flex-1">
-                <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.shareToFeed') }}</p>
+                <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.toMarketplace') }}</p>
                 <p class="text-[11px] leading-4 text-muted">
-                  {{ canShareToFeed ? t('marketplace.publish.shareToFeedHint') : feedBlockedReason }}
+                  {{ feedSupportsKind
+                    ? t('marketplace.publish.toMarketplaceHint')
+                    : t('marketplace.publish.feedUnsupported') }}
                 </p>
               </div>
               <USwitch
-                v-model="shareToFeed"
+                v-model="listInMarketplace"
                 size="sm"
                 class="mt-0.5 shrink-0"
-                :disabled="!canShareToFeed || !canToggleFeed"
-                :aria-label="t('marketplace.publish.shareToFeed')"
+                :disabled="!canToggleMarketplace"
+                :aria-label="t('marketplace.publish.toMarketplace')"
               />
             </div>
-            <template v-if="canShareToFeed && shareToFeed">
-              <UDropdownMenu :items="feedVisibilityItems" :content="{ align: 'start' }">
-                <UButton
-                  :icon="POST_VISIBILITY_ICONS[feedVisibility]"
-                  :label="t(`community.visibility.${feedVisibility}`)"
-                  color="neutral"
-                  variant="soft"
-                  size="xs"
-                  trailing-icon="i-lucide-chevron-down"
-                  class="self-start"
-                  :aria-label="t('community.visibility.pickerLabel')"
-                />
-              </UDropdownMenu>
-              <UTextarea
-                v-model="body"
-                :rows="2"
-                autoresize
-                size="sm"
-                :placeholder="t('marketplace.publish.bodyPlaceholder')"
-              />
-            </template>
-          </div>
-        </section>
 
-        <!-- 3 · What it costs -------------------------------------------------
-             Collapses with the shelf: a price with nowhere to list it is a form
-             contradicting itself, so the section leaves with the switch. -->
-        <div
-          class="publish-slot"
-          data-slot="pricing"
-          :class="{ 'publish-slot--open': showPricing }"
-          :inert="!showPricing"
-          :aria-hidden="!showPricing"
-        >
-          <div class="publish-slot-inner">
-        <section class="flex flex-col gap-2">
-          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
-            {{ t('marketplace.publish.priceTitle') }}
-          </h3>
-
-          <!-- Deliberately NOT `fill`: with two items the labels always fit, and
-               fill's responsive mode collapses them to icons — "Free" and "Paid"
-               are the whole point of this control, so they must always read. -->
-          <UiSegmentedControl v-model="pricing" :items="pricingItems" size="sm" />
-
-          <p v-if="!isPaid" class="text-[11px] leading-4 text-muted">
-            {{ t('marketplace.publish.freeHint') }}
-          </p>
-
-          <div v-else class="flex flex-col gap-2.5 rounded-lg border border-default p-2.5">
-            <!-- Selling is a signed agreement, once. Until it is, the price
-                 controls stay visible but publishing is held. -->
             <div
-              v-if="needsSellerSetup"
-              class="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5"
+              class="flex flex-col gap-2 rounded-lg border p-2.5"
+              :class="canShareToFeed && shareToFeed
+                ? 'border-primary/30 bg-primary/5'
+                : 'border-default'"
             >
-              <UIcon name="i-lucide-pen-line" class="mt-0.5 size-4 shrink-0 text-primary" />
-              <div class="min-w-0 flex-1">
-                <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.seller.needed') }}</p>
-                <p class="text-[11px] leading-4 text-muted">{{ t('marketplace.seller.neededHint') }}</p>
-              </div>
-              <UButton
-                :label="t('marketplace.seller.setUp')"
-                color="primary"
-                variant="soft"
-                size="3xs"
-                class="shrink-0"
-                @click="seller.openSetup()"
-              />
-            </div>
-
-            <!-- Which money, on which chain. Named in words everywhere else in this
-                 dialog; the mark is what makes it register before it is read. -->
-            <div class="flex items-center gap-1.5 text-[11px] font-medium text-dimmed">
-              <UiSolanaMark :size="13" />
-              <span>{{ t('marketplace.wallet.network') }}</span>
-            </div>
-
-            <div class="flex items-center gap-1.5">
-              <UInput
-                v-model="priceText"
-                size="sm"
-                type="text"
-                inputmode="decimal"
-                class="w-28 shrink-0"
-                :placeholder="'20'"
-                :color="priceText && !priceValid ? 'error' : undefined"
-                :aria-label="t('marketplace.publish.priceLabel')"
-              >
-                <template #trailing>
-                  <span class="text-[11px] font-medium text-dimmed">USDC</span>
-                </template>
-              </UInput>
-              <button
-                v-for="preset in PRICE_PRESETS"
-                :key="preset"
-                type="button"
-                class="h-7 rounded-full px-2.5 text-[11px] font-medium tabular-nums transition-colors"
-                :class="price === preset
-                  ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-                  : 'bg-elevated/50 text-muted ring-1 ring-inset ring-default hover:bg-elevated hover:text-highlighted'"
-                @click="priceText = String(preset)"
-              >{{ preset }}</button>
-            </div>
-            <p class="text-[11px] leading-4 text-muted">{{ priceHint }}</p>
-
-            <!-- Where the money lands. A price without this is refused server-side,
-                 so it is part of setting a price rather than a separate errand —
-                 and it is one click, because an address nobody has to retype is an
-                 address nobody can mistype. -->
-            <div class="flex flex-col gap-1.5 border-t border-default pt-2.5">
-              <MarketplaceWalletRow
-                :label="t('marketplace.publish.payoutLabel')"
-                :address="payoutValid ? walletText : ''"
-                @connected="onWalletConnected"
-              />
-
-              <!-- The escape hatch, folded away: a wallet that should be paid but
-                   can't be connected from this browser (a hardware wallet, someone
-                   else's, a treasury). -->
-              <button
-                type="button"
-                class="flex items-center gap-1 self-start text-[11px] font-medium text-muted transition-colors hover:text-highlighted"
-                @click="manualWallet = !manualWallet"
-              >
+              <div class="flex items-start gap-2">
                 <UIcon
-                  :name="manualWallet ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                  class="size-3"
+                  name="i-lucide-megaphone"
+                  class="mt-0.5 size-4 shrink-0"
+                  :class="canShareToFeed && shareToFeed ? 'text-primary' : 'text-muted'"
                 />
-                {{ t('marketplace.wallet.manual') }}
-              </button>
-              <template v-if="manualWallet">
-                <UInput
-                  v-model="walletText"
+                <div class="min-w-0 flex-1">
+                  <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.shareToFeed') }}</p>
+                  <p class="text-[11px] leading-4 text-muted">
+                    {{ canShareToFeed ? t('marketplace.publish.shareToFeedHint') : feedBlockedReason }}
+                  </p>
+                </div>
+                <USwitch
+                  v-model="shareToFeed"
                   size="sm"
-                  class="font-mono"
-                  :placeholder="t('marketplace.publish.payoutPlaceholder')"
-                  :color="walletText && !walletValid ? 'error' : undefined"
-                  :aria-label="t('marketplace.publish.payoutLabel')"
+                  class="mt-0.5 shrink-0"
+                  :disabled="!canShareToFeed || !canToggleFeed"
+                  :aria-label="t('marketplace.publish.shareToFeed')"
                 />
-                <p class="text-[11px] leading-4 text-dimmed">{{ t('marketplace.wallet.manualHint') }}</p>
+              </div>
+              <template v-if="canShareToFeed && shareToFeed">
+                <UDropdownMenu :items="feedVisibilityItems" :content="{ align: 'start' }">
+                  <UButton
+                    :icon="POST_VISIBILITY_ICONS[feedVisibility]"
+                    :label="t(`community.visibility.${feedVisibility}`)"
+                    color="neutral"
+                    variant="soft"
+                    size="xs"
+                    trailing-icon="i-lucide-chevron-down"
+                    class="self-start"
+                    :aria-label="t('community.visibility.pickerLabel')"
+                  />
+                </UDropdownMenu>
+                <UTextarea
+                  v-model="body"
+                  :rows="2"
+                  autoresize
+                  size="sm"
+                  :placeholder="t('marketplace.publish.bodyPlaceholder')"
+                />
               </template>
+            </div>
+          </section>
 
-              <p
-                v-if="walletText && !walletValid"
-                class="text-[11px] leading-4 text-error"
-              >{{ t('marketplace.publish.payoutInvalid') }}</p>
-              <p v-else-if="walletValid && walletText" class="text-[11px] leading-4 text-dimmed">
-                {{ t('marketplace.publish.payoutReady', { address: shortAddress(walletText) }) }}
-              </p>
-            </div>
-          </div>
+          <!-- 3 · What it costs -----------------------------------------------
+               Collapses with the shelf: a price with nowhere to list it is a form
+               contradicting itself, so the section leaves with the switch. -->
+          <div
+            class="publish-slot"
+            data-slot="pricing"
+            :class="{ 'publish-slot--open': showPricing }"
+            :inert="!showPricing"
+            :aria-hidden="!showPricing"
+          >
+            <div class="publish-slot-inner">
+              <section class="flex flex-col gap-2">
+                <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+                  {{ t('marketplace.publish.priceTitle') }}
+                </h3>
 
-          <!-- The cut you take when someone SELLS a remake of this. Sits under the
-               price because it is the other half of "what it costs", but it is NOT
-               conditional on charging for this one: giving something away and asking
-               for a share of what is built on and sold is a coherent position, and
-               tying it to your own price would make it unstateable. -->
-          <div class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-[12px] font-medium text-highlighted">{{ t('marketplace.publish.royalty.title') }}</p>
-              <span class="text-[12px] font-semibold tabular-nums text-highlighted">{{ royaltyPercent }}%</span>
+                <!-- Deliberately NOT `fill`: with two items the labels always fit, and
+                     fill's responsive mode collapses them to icons. "Free" and "Paid"
+                     are the whole point of this control, so they must always read. -->
+                <UiSegmentedControl v-model="pricing" :items="pricingItems" size="sm" />
+
+                <p v-if="!isPaid" class="text-[11px] leading-4 text-muted">
+                  {{ t('marketplace.publish.freeHint') }}
+                </p>
+
+                <MarketplacePublishPricing
+                  :key="session"
+                  v-model:price="priceText"
+                  v-model:wallet="walletText"
+                  v-model:royalty="royaltyPercent"
+                  :paid="isPaid"
+                />
+              </section>
             </div>
-            <div class="flex items-center gap-1.5">
-              <button
-                v-for="preset in ROYALTY_PRESETS"
-                :key="preset"
-                type="button"
-                class="h-7 flex-1 rounded-full px-2 text-[11px] font-medium tabular-nums transition-colors"
-                :class="royaltyPercent === preset
-                  ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-                  : 'bg-elevated/50 text-muted ring-1 ring-inset ring-default hover:bg-elevated hover:text-highlighted'"
-                :aria-label="t('marketplace.publish.royalty.preset', { percent: preset })"
-                @click="royaltyPercent = preset"
-              >{{ preset }}%</button>
-            </div>
-            <p class="text-[11px] leading-4 text-muted">
-              {{ royaltyPercent > 0
-                ? t('marketplace.publish.royalty.hint', { percent: royaltyPercent })
-                : t('marketplace.publish.royalty.noneHint') }}
-            </p>
-            <p v-if="royaltyPercent > 0" class="flex items-start gap-1.5 text-[11px] leading-4 text-dimmed">
-              <UIcon name="i-lucide-lock" class="mt-px size-3.5 shrink-0" />
-              {{ t('marketplace.publish.royalty.frozen') }}
-            </p>
           </div>
-        </section>
-          </div>
-        </div>
+        </template>
 
         <!-- 4 · How it is found -----------------------------------------------
              Folded by default: catalogue metadata, not the thing being shared.
@@ -1201,67 +1097,9 @@ function onPublish() {
           </div>
         </section>
 
-        <!-- 5 · How it looks --------------------------------------------------- -->
-        <section class="flex flex-col gap-2">
-          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
-            {{ t('marketplace.publish.mediaTitle') }}
-          </h3>
-          <p class="text-[11px] leading-4 text-muted">{{ t('marketplace.publish.mediaHint') }}</p>
-
-          <div v-if="media.length" class="flex flex-wrap gap-1.5">
-            <div
-              v-for="item in media"
-              :key="item.url"
-              class="group/media relative h-16 w-24 overflow-hidden rounded-md border border-default bg-elevated/40"
-            >
-              <img
-                v-if="item.type === 'image'"
-                :src="item.url"
-                alt=""
-                class="size-full object-cover"
-                loading="lazy"
-              >
-              <span v-else class="flex size-full items-center justify-center">
-                <UIcon name="i-lucide-clapperboard" class="size-5 text-muted" />
-              </span>
-              <button
-                type="button"
-                class="absolute right-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-default/90 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/media:opacity-100 focus-visible:opacity-100"
-                :aria-label="t('marketplace.publish.mediaRemove')"
-                @click="removeMedia(item.url)"
-              >
-                <UIcon name="i-lucide-x" class="size-3 text-muted" />
-              </button>
-            </div>
-          </div>
-
-          <div v-if="media.length < MAX_ASSET_MEDIA" class="flex items-center gap-1.5">
-            <UInput
-              v-model="mediaUrl"
-              size="sm"
-              class="min-w-0 flex-1"
-              type="url"
-              inputmode="url"
-              :placeholder="t('marketplace.publish.mediaPlaceholder')"
-              :color="mediaUrl && !mediaUrlValid ? 'error' : undefined"
-              :aria-label="t('marketplace.publish.mediaLabel')"
-              @keydown.enter.prevent="addMedia"
-            />
-            <UButton
-              icon="i-lucide-plus"
-              color="neutral"
-              variant="soft"
-              size="xs"
-              square
-              :disabled="!canAddMedia"
-              :aria-label="t('marketplace.publish.mediaAdd')"
-              @click="addMedia"
-            />
-          </div>
-          <p v-if="mediaUrl && !mediaUrlValid" class="text-[11px] leading-4 text-error">
-            {{ t('marketplace.publish.mediaInvalid') }}
-          </p>
-        </section>
+        <!-- 5 · How it looks. A widget sets this in the Sell modal: listing media
+             is for the shelf, and a community post shows the widget itself. -->
+        <MarketplacePublishMedia v-if="!splitDoors" :key="session" v-model="media" />
 
         <p class="text-[11px] leading-4 text-dimmed">
           {{ t(`marketplace.publish.privacy.${props.kind}`, t('marketplace.publish.privacyNote')) }}
@@ -1271,7 +1109,7 @@ function onPublish() {
 
     <template #footer>
       <div class="flex w-full items-center gap-2">
-        <p v-if="isPaid && priceValid" class="min-w-0 flex-1 truncate text-[11px] text-muted">
+        <p v-if="!splitDoors && isPaid && priceValid" class="min-w-0 flex-1 truncate text-[11px] text-muted">
           {{ t('marketplace.publish.payoutSummary', {
             price: formatUsdc(price ?? 0),
             address: walletValid ? shortAddress(walletText) : '—'
@@ -1287,7 +1125,7 @@ function onPublish() {
             color="neutral"
             variant="soft"
             :disabled="props.publishing"
-            @click="stage = 'form'"
+            @click="backToForm"
           />
           <UButton
             v-else
@@ -1297,8 +1135,29 @@ function onPublish() {
             :disabled="props.publishing"
             @click="emit('update:open', false)"
           />
+
+          <!-- A widget's two doors: sell it on the Marketplace (its own modal), or
+               post it to the community for free. -->
+          <template v-if="stage === 'form' && splitDoors">
+            <UButton
+              v-if="marketplaceAllowed"
+              :label="t('marketplace.publish.doors.sell')"
+              icon="i-lucide-store"
+              color="neutral"
+              variant="outline"
+              :disabled="props.publishing"
+              @click="openSell"
+            />
+            <UButton
+              :label="t('marketplace.publish.doors.post')"
+              :icon="COMMUNITY_ICON"
+              color="primary"
+              :disabled="!canPublish"
+              @click="postToCommunity"
+            />
+          </template>
           <UButton
-            v-if="stage === 'form'"
+            v-else-if="stage === 'form'"
             :label="t('marketplace.publish.review')"
             icon="i-lucide-arrow-right"
             trailing
@@ -1307,9 +1166,108 @@ function onPublish() {
             @click="review"
           />
           <UButton
+            v-else-if="splitDoors"
+            :label="t('marketplace.publish.doors.postConfirm')"
+            :icon="COMMUNITY_ICON"
+            color="primary"
+            :loading="props.publishing"
+            :disabled="!canPublish"
+            @click="onPublish"
+          />
+          <UButton
             v-else
             :label="props.origin ? t('marketplace.publish.publishUpdate') : t('marketplace.publish.publish')"
             icon="i-lucide-share-2"
+            color="primary"
+            :loading="props.publishing"
+            :disabled="!canPublish"
+            @click="onPublish"
+          />
+        </div>
+      </div>
+    </template>
+  </UiModal>
+
+  <!-- The marketplace door: selling a widget, in its own modal on top of the share
+       dialog. Everything about the THING (how much travels, its data feed, how it
+       is found) was answered underneath; this asks only what a sale needs, then
+       reviews it here, where it was priced. -->
+  <!-- Overlay raised to the content layer: UiModal puts overlays at 120 and panels
+       at 130, so at the default this modal's backdrop would sit UNDER the share
+       dialog's panel and leave it undimmed. At 130, DOM order stacks them. -->
+  <UiModal
+    v-if="splitDoors"
+    :open="props.open && sellOpen"
+    :title="t('marketplace.publish.sell.title', { name: props.title })"
+    :ui="{ overlay: 'z-[130]' }"
+    @update:open="(v: boolean) => { if (!v) closeSell() }"
+  >
+    <template #body>
+      <MarketplacePublishReview
+        v-if="sellStage === 'confirm'"
+        :kind="props.kind"
+        :title="props.title"
+        :summary="summary"
+        :price-usdc="draft.priceUsdc"
+        :facts="confirmFacts"
+        :media="draft.media"
+      />
+
+      <div v-else class="flex flex-col gap-3">
+        <MarketplacePublishSubject
+          :kind="props.kind"
+          :title="props.title"
+          :summary="summary"
+          :price-usdc="priceValid ? (price ?? 0) : 0"
+        />
+
+        <section class="flex flex-col gap-2">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+            {{ t('marketplace.publish.priceTitle') }}
+          </h3>
+          <MarketplacePublishPricing
+            :key="session"
+            v-model:price="priceText"
+            v-model:wallet="walletText"
+            v-model:royalty="royaltyPercent"
+            paid
+          />
+        </section>
+
+        <MarketplacePublishMedia :key="session" v-model="media" />
+      </div>
+    </template>
+
+    <template #footer>
+      <div class="flex w-full items-center gap-2">
+        <p v-if="sellStage === 'form' && priceValid" class="min-w-0 flex-1 truncate text-[11px] text-muted">
+          {{ t('marketplace.publish.payoutSummary', {
+            price: formatUsdc(price ?? 0),
+            address: walletValid ? shortAddress(walletText) : '—'
+          }) }}
+        </p>
+        <div class="ml-auto flex shrink-0 gap-2">
+          <UButton
+            :label="t('common.back')"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="soft"
+            :disabled="props.publishing"
+            @click="sellStage === 'confirm' ? (sellStage = 'form') : closeSell()"
+          />
+          <UButton
+            v-if="sellStage === 'form'"
+            :label="t('marketplace.publish.review')"
+            icon="i-lucide-arrow-right"
+            trailing
+            color="primary"
+            :disabled="!canPublish"
+            @click="reviewSale"
+          />
+          <UButton
+            v-else
+            :label="t('marketplace.publish.sell.list', { price: formatUsdc(draft.priceUsdc) })"
+            icon="i-lucide-store"
             color="primary"
             :loading="props.publishing"
             :disabled="!canPublish"

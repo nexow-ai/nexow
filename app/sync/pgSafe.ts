@@ -20,6 +20,13 @@ function fixString(s: string): string {
   return BAD.test(s) ? s.replace(BAD_ALL, '�') : s
 }
 
+/** One string, repaired the same way (the same reference when nothing needed it). For
+ *  text that is about to enter something durable — a tool result the model will see and a
+ *  checkpoint will store — so what is stored is byte-for-byte what was sent. */
+export function pgSafeText(s: string): string {
+  return fixString(s)
+}
+
 export function pgSafe<T>(value: T): T {
   return repair(value) as T
 }

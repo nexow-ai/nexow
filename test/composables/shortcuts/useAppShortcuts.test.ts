@@ -157,6 +157,12 @@ async function assertShortcutFired(
       break
     }
     case 'lock-app': expect(chrome.lockNow, id).toHaveBeenCalledTimes(1); break
+    case 'find-widget': {
+      const open = useWidgetFinderOpen()
+      expect(open.value, id).toBe(true)
+      open.value = false
+      break
+    }
     case 'add-widget': expect(dash.addWidget, id).toHaveBeenCalledTimes(1); break
     case 'toggle-edit': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-edit'); break
     case 'toggle-widget-lock': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-lock'); break

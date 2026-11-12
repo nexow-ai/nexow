@@ -129,6 +129,31 @@ describe('WidgetsChatTranscript', () => {
     expect(w.find('.wc-row--note-cost').text()).toContain('3 turns')
   })
 
+  // A build that failed keeps its work in the chat: every row it streamed, the error, and a
+  // Retry that says it continues — and the resumed turn's timeline says where it picked up.
+  it('renders a failed build with its whole timeline, a Retry that keeps the work, and the retry marker', async () => {
+    const w = await mount({
+      messages: [
+        { id: 'u1', role: 'user', content: 'a crypto punk city' },
+        {
+          id: 'a1', role: 'assistant', content: '', error: true, retryable: true, resumable: true, aiUnavailable: true,
+          events: [
+            { id: 'x', type: 'text', text: 'Writing the city streets.', done: true },
+            { id: 'e', type: 'error', message: 'Overloaded' }
+          ]
+        },
+        { id: 'u2', role: 'user', content: 'again' },
+        { id: 'a2', role: 'assistant', content: 'Built.', events: [{ id: 's', type: 'slice', n: 2, reason: 'retry' }, { id: 'y', type: 'text', text: 'Built.', done: true }] }
+      ]
+    })
+    const turns = w.findAll('.wc-turn--assistant')
+    expect(turns[0]!.text()).toContain('Writing the city streets.')
+    expect(turns[0]!.text()).toContain('Overloaded')
+    expect(turns[0]!.find('.wc-row--error-card [aria-label="Retry"]').exists()).toBe(true)
+    expect(turns[0]!.find('.wc-retry-keeps').text()).toContain('Nothing is lost')
+    expect(turns[1]!.text()).toContain('continuing from the saved work · part 2')
+  })
+
   it('paints a background build’s bubble from the job’s progress when this tab does not own the turn', async () => {
     gen.generating.value = false
     gen.events.value = [{ id: 'stale', type: 'text', text: 'from an earlier turn', done: true }]
