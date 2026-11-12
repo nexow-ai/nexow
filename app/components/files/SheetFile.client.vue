@@ -9,7 +9,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 import type { AssetPointer } from '~/widgets/assets'
 import type { FileExport } from '~/files/editor'
 import { MAX_COLS, MAX_ROWS, cellName, normRange, parseRangeName, sheetNameProblem } from '~/files/sheetAddress'
-import { SHEET_READ_OPTS, SheetBook, cellEditText, parseInput, saveFormat } from '~/files/sheetModel'
+import { SHEET_READ_OPTS, SheetBook, cellEditText, parseInput, saveFormat, type Restructure } from '~/files/sheetModel'
 import { parseTsv, toTsv, type SheetDraft, type SheetSelection } from '~/files/sheetView'
 import { notify } from '~/utils/notify'
 import SheetFormulaBar from './sheet/SheetFormulaBar.vue'
@@ -101,10 +101,17 @@ function draftChanged(): boolean {
   return !!d && !!book.value && d.text !== cellEditText(book.value.cell(sheet.value, d.r, d.c))
 }
 
+/** The shown sheet by id, so an undo that adds or removes a sheet before it keeps it. */
+let shownId = 0
+watch([sheet, book], () => (shownId = book.value?.sheets[sheet.value]?.id ?? 0), { immediate: true, flush: 'sync' })
+
 function changed() {
   version.value++
   const b = book.value
-  if (b && sheet.value >= b.sheets.length) sheet.value = b.sheets.length - 1
+  if (b) {
+    const i = b.sheets.findIndex((s) => s.id === shownId)
+    sheet.value = i >= 0 ? i : Math.min(sheet.value, b.sheets.length - 1)
+  }
   emit('dirty', !!b?.dirty || draftChanged())
 }
 
@@ -211,21 +218,8 @@ function onGoto(text: string) {
 
 // ── Clipboard ────────────────────────────────────────────────────────────────────────
 
-/** The selection's shown text as TSV, cut to the data (a whole column copies its cells). */
 function selectionTsv(): string {
-  const b = book.value
-  if (!b) return ''
-  const g = range.value
-  const ext = b.extent(sheet.value)
-  const r2 = Math.min(g.r2, Math.max(g.r1, ext.rows - 1), g.r1 + 100_000)
-  const c2 = Math.min(g.c2, Math.max(g.c1, ext.cols - 1))
-  const rows: string[][] = []
-  for (let r = g.r1; r <= r2; r++) {
-    const row: string[] = []
-    for (let c = g.c1; c <= c2; c++) row.push(b.text(sheet.value, r, c))
-    rows.push(row)
-  }
-  return toTsv(rows)
+  return book.value ? toTsv(book.value.blockText(sheet.value, range.value)) : ''
 }
 
 function clearSelection() {
@@ -234,16 +228,9 @@ function clearSelection() {
 
 function pasteText(text: string) {
   const cells = parseTsv(text)
-  const b = book.value
-  if (!cells.length || !b || !commitDraft()) return
-  const g = range.value
-  const ext = b.extent(sheet.value)
-  // One value over a block fills it (a whole column only down to the data).
-  const fill = g.r1 !== g.r2 || g.c1 !== g.c2
-    ? { ...g, r2: Math.min(g.r2, Math.max(g.r1, ext.rows - 1)), c2: Math.min(g.c2, Math.max(g.c1, ext.cols - 1)) }
-    : undefined
-  mutate((bk) => {
-    const out = bk.paste(sheet.value, { r: g.r1, c: g.c1 }, cells, fill)
+  if (!cells.length || !commitDraft()) return
+  mutate((b) => {
+    const out = b.pasteInto(sheet.value, range.value, cells)
     selection.value = { anchor: { r: out.r1, c: out.c1 }, focus: { r: out.r2, c: out.c2 } }
   })
 }
@@ -297,22 +284,14 @@ async function pasteFromMenu() {
 
 // ── Rows, columns, sheets, history ───────────────────────────────────────────────────
 
-type Structure = 'rowsAbove' | 'rowsBelow' | 'colsLeft' | 'colsRight' | 'deleteRows' | 'deleteCols'
+const MAX_ROW_EDIT = 10_000
+const MAX_COL_EDIT = 1_000
 
-function restructure(kind: Structure) {
-  if (!commitDraft()) return
+function restructure(kind: Restructure) {
   const g = range.value
-  const rows = g.r2 - g.r1 + 1
-  const cols = g.c2 - g.c1 + 1
-  mutate((b) => {
-    const s = sheet.value
-    if (kind === 'rowsAbove') b.insertRows(s, g.r1, rows)
-    else if (kind === 'rowsBelow') b.insertRows(s, g.r2 + 1, rows)
-    else if (kind === 'deleteRows') b.deleteRows(s, g.r1, rows)
-    else if (kind === 'colsLeft') b.insertCols(s, g.c1, cols)
-    else if (kind === 'colsRight') b.insertCols(s, g.c2 + 1, cols)
-    else b.deleteCols(s, g.c1, cols)
-  })
+  const byRow = kind === 'rowsAbove' || kind === 'rowsBelow' || kind === 'deleteRows'
+  if ((byRow ? g.r2 - g.r1 >= MAX_ROW_EDIT : g.c2 - g.c1 >= MAX_COL_EDIT) || !commitDraft()) return
+  mutate((b) => b.restructure(sheet.value, g, kind))
 }
 
 function step(dir: 'undo' | 'redo') {
@@ -324,23 +303,25 @@ const structureItems = computed<ContextMenuItem[][]>(() => {
   const g = range.value
   const rows = g.r2 - g.r1 + 1
   const cols = g.c2 - g.c1 + 1
-  // Whole columns can't take rows above them (and whole rows can't take columns).
-  const noRows = rows > 10_000
-  const noCols = cols > 1_000
-  const item = (key: string, n: number, icon: string, kind: Structure, disabled: boolean): ContextMenuItem =>
-    ({ label: t(`files.sheet.${key}`, { count: n }, n), icon, disabled, onSelect: () => restructure(kind) })
-  return [
-    [
-      item('insertRowsAbove', rows, 'i-lucide-between-horizontal-start', 'rowsAbove', noRows),
-      item('insertRowsBelow', rows, 'i-lucide-between-horizontal-end', 'rowsBelow', noRows),
-      item('deleteRows', rows, 'i-lucide-trash-2', 'deleteRows', noRows)
-    ],
-    [
-      item('insertColsLeft', cols, 'i-lucide-between-vertical-start', 'colsLeft', noCols),
-      item('insertColsRight', cols, 'i-lucide-between-vertical-end', 'colsRight', noCols),
-      item('deleteCols', cols, 'i-lucide-trash-2', 'deleteCols', noCols)
-    ]
-  ]
+  const item = (key: string, n: number, icon: string, kind: Restructure): ContextMenuItem =>
+    ({ label: t(`files.sheet.${key}`, { count: n }, n), icon, onSelect: () => restructure(kind) })
+  const out: ContextMenuItem[][] = []
+  // Whole columns selected offer no row actions (and whole rows no column actions).
+  if (rows <= MAX_ROW_EDIT) {
+    out.push([
+      item('insertRowsAbove', rows, 'i-lucide-between-horizontal-start', 'rowsAbove'),
+      item('insertRowsBelow', rows, 'i-lucide-between-horizontal-end', 'rowsBelow'),
+      item('deleteRows', rows, 'i-lucide-trash-2', 'deleteRows')
+    ])
+  }
+  if (cols <= MAX_COL_EDIT) {
+    out.push([
+      item('insertColsLeft', cols, 'i-lucide-between-vertical-start', 'colsLeft'),
+      item('insertColsRight', cols, 'i-lucide-between-vertical-end', 'colsRight'),
+      item('deleteCols', cols, 'i-lucide-trash-2', 'deleteCols')
+    ])
+  }
+  return out
 })
 
 const menuItems = computed<ContextMenuItem[][]>(() => {
@@ -452,6 +433,16 @@ defineExpose({ exportFile })
       </p>
       <p v-else-if="csvWarning" class="shrink-0 border-b border-default bg-warning/10 px-3 py-1 text-xs text-warning">
         {{ t('files.sheet.csvOneSheet', { name: book.sheets[0]?.name ?? '' }) }}
+      </p>
+      <!-- Said up front, while editing, because it can't be undone after Save: the
+           workbook writer keeps values, formulas, widths and number formats but not cell
+           styling, charts or images. -->
+      <p
+        v-else-if="editing && pointer.ext !== 'csv'"
+        class="shrink-0 truncate border-b border-default bg-warning/10 px-3 py-1 text-xs text-warning"
+        :title="t('files.sheet.stylesNotKept')"
+      >
+        {{ t('files.sheet.stylesNotKeptShort') }}
       </p>
       <div class="relative min-h-0 flex-1">
         <SheetGrid

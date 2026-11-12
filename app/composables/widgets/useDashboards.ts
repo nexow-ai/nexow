@@ -1679,7 +1679,12 @@ export function useDashboards() {
    * snapshot so one undo removes it. The tree comes from ~/files/fileWidgetTree.
    */
   async function addFileWidget(
-    input: { tree: { code: string; files: WidgetFile[]; title: string; prompt: string }; at?: { x: number; y: number } },
+    input: {
+      tree: { code: string; files: WidgetFile[]; title: string; prompt: string }
+      at?: { x: number; y: number }
+      /** Starting size in canvas pixels (~/files/fileWidgetTree fileWidgetSize). */
+      size?: { w: number; h: number }
+    },
     dashboardId?: string
   ): Promise<boolean> {
     const d = getDashboard(dashboardId)
@@ -1694,7 +1699,7 @@ export function useDashboards() {
     }
     await createWidgetRecord(widgetId, [version], version.id)
     const geom = placeOnScreen(d, (items, b) =>
-      input.at ? dropGeometry(input.at, b) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
+      input.at ? dropGeometry(input.at, b, input.size) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
     d.widgets.push({ id: widgetId, title: input.tree.title, ...geom })
     return true
   }

@@ -199,6 +199,29 @@ describe('SheetBook round trip', () => {
     expect(at(book, 0, 'H3')?.v).toBe(7)
   })
 
+  it('pastes over a selection and copies a block cut to the data', () => {
+    const book = load(sourceBytes())
+    // All of column F: one value fills only down to the data (7 rows).
+    book.pasteInto(0, { r1: 0, c1: 5, r2: 1_048_575, c2: 5 }, [['x']])
+    expect(book.extent(0)).toEqual({ rows: 7, cols: 6 })
+    expect(at(book, 0, 'F7')?.v).toBe('x')
+    const out = book.pasteInto(0, { r1: 8, c1: 0, r2: 8, c2: 0 }, [['a', 'b']])
+    expect(out).toEqual({ r1: 8, c1: 0, r2: 8, c2: 1 })
+    expect(book.blockText(0, { r1: 0, c1: 0, r2: 1_048_575, c2: 1 })).toHaveLength(9)
+    expect(book.blockText(0, { r1: 1, c1: 1, r2: 2, c2: 3 })).toEqual([['2', '1.5', '3'], ['3', '4', '12']])
+  })
+
+  it('restructures around a selected block', () => {
+    const book = load(sourceBytes())
+    book.restructure(0, { r1: 1, c1: 0, r2: 2, c2: 3 }, 'rowsBelow')
+    expect(at(book, 0, 'A6')?.v).toBe('Ink')
+    expect(at(book, 0, 'D7')?.f).toBe('SUM(D2:D6)')
+    book.restructure(0, { r1: 1, c1: 0, r2: 2, c2: 0 }, 'deleteCols')
+    expect(at(book, 0, 'C2')?.f).toBe('A2*B2')
+    book.restructure(0, { r1: 3, c1: 0, r2: 4, c2: 0 }, 'deleteRows')
+    expect(at(book, 0, 'C5')?.f).toBe('SUM(C2:C4)')
+  })
+
   it('reads .xls and saves it as .xlsx', () => {
     // SheetJS's BIFF8 writer keeps values, not formulas: type one after loading.
     const book = load(sourceBytes('biff8'))

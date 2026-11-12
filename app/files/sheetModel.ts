@@ -232,6 +232,8 @@ function cloneMerge(m: MergeRange): MergeRange {
   return { s: { r: m.s.r, c: m.s.c }, e: { r: m.e.r, c: m.e.c } }
 }
 
+export type Restructure = 'rowsAbove' | 'rowsBelow' | 'deleteRows' | 'colsLeft' | 'colsRight' | 'deleteCols'
+
 interface Snapshot { sheets: Sheet[], cost: number }
 
 type Entry =
@@ -436,6 +438,31 @@ export class SheetBook {
     return { r1: at.r, c1: at.c, r2: at.r + Math.max(0, grid.length - 1), c2: at.c + Math.max(0, width - 1) }
   }
 
+  /** Paste text cells over a selection: one value over a block fills it (a whole column
+   *  only down to the data); several land at the selection's top-left. */
+  pasteInto(s: number, g: RangeAddr, cells: string[][]): RangeAddr {
+    const ext = this.extent(s)
+    const fill = g.r1 !== g.r2 || g.c1 !== g.c2
+      ? { ...g, r2: Math.min(g.r2, Math.max(g.r1, ext.rows - 1)), c2: Math.min(g.c2, Math.max(g.c1, ext.cols - 1)) }
+      : undefined
+    return this.paste(s, { r: g.r1, c: g.c1 }, cells, fill)
+  }
+
+  /** The shown text of a block, cut to the data (a whole column gives its filled rows)
+   *  and to `limit` rows. */
+  blockText(s: number, g: RangeAddr, limit = 100_000): string[][] {
+    const ext = this.extent(s)
+    const r2 = Math.min(g.r2, Math.max(g.r1, ext.rows - 1), g.r1 + limit - 1)
+    const c2 = Math.min(g.c2, Math.max(g.c1, ext.cols - 1))
+    const rows: string[][] = []
+    for (let r = g.r1; r <= r2; r++) {
+      const row: string[] = []
+      for (let c = g.c1; c <= c2; c++) row.push(this.text(s, r, c))
+      rows.push(row)
+    }
+    return rows
+  }
+
   setColWidth(s: number, c: number, px: number): void {
     const sh = this.sheets[s]
     if (!sh) return
@@ -449,6 +476,20 @@ export class SheetBook {
   }
 
   // ---- Structural edits -----------------------------------------------------------
+
+  /** Insert as many rows/columns as the block spans, beside it; or delete the block's. */
+  restructure(s: number, g: RangeAddr, kind: Restructure): void {
+    const rows = g.r2 - g.r1 + 1
+    const cols = g.c2 - g.c1 + 1
+    switch (kind) {
+      case 'rowsAbove': return this.insertRows(s, g.r1, rows)
+      case 'rowsBelow': return this.insertRows(s, g.r2 + 1, rows)
+      case 'deleteRows': return this.deleteRows(s, g.r1, rows)
+      case 'colsLeft': return this.insertCols(s, g.c1, cols)
+      case 'colsRight': return this.insertCols(s, g.c2 + 1, cols)
+      case 'deleteCols': return this.deleteCols(s, g.c1, cols)
+    }
+  }
 
   insertRows(s: number, at: number, count: number): void { this.rowCol(s, 'row', at, count) }
   deleteRows(s: number, at: number, count: number): void { this.rowCol(s, 'row', at, -count) }

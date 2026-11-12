@@ -81,6 +81,9 @@ const win = computed<GridWindow>((prev) => {
   return sameWindow(prev, next) ? prev! : next
 })
 
+// The loops below key rows and columns by their slot in the window (r % count), not by
+// r: a scroll then patches the elements it has rather than building new ones, which is
+// most of what a big jump costs.
 const cols = computed(() => {
   const out: number[] = []
   for (let c = win.value.c0; c <= win.value.c1; c++) out.push(c)
@@ -112,8 +115,8 @@ const merges = computed(() => {
   return (props.book.sheets[props.sheet]?.merges ?? [])
     .filter((m) => m.e.r >= r0 && m.s.r <= r1 && m.e.c >= c0 && m.s.c <= c1)
     .map((m) => {
-      const t = props.book.cell(props.sheet, m.s.r, m.s.c)?.t
-      return { key: `${m.s.r}:${m.s.c}`, style: box(m.s.r, m.s.c, m.e.r, m.e.c), text: props.book.text(props.sheet, m.s.r, m.s.c), right: t === 'n' || t === 'd' }
+      const type = props.book.cell(props.sheet, m.s.r, m.s.c)?.t
+      return { key: `${m.s.r}:${m.s.c}`, style: box(m.s.r, m.s.c, m.e.r, m.e.c), text: props.book.text(props.sheet, m.s.r, m.s.c), right: type === 'n' || type === 'd' }
     })
 })
 
@@ -324,6 +327,9 @@ watch(() => props.sheet, () => {
   if (scroller.value) scroller.value.scrollTo(0, 0)
 })
 
+// Typing in between means the next click on the same cell is a new first click.
+watch(() => props.draft, () => (lastDown = { time: 0, r: -1, c: -1 }))
+
 // The in-cell editor takes focus when a draft opens in the cell.
 watch(() => (props.draft?.origin === 'cell' ? `${props.draft.r}:${props.draft.c}` : ''), async (key) => {
   if (!key) return
@@ -356,7 +362,8 @@ defineExpose({ focus, reveal })
       @keydown="onKey"
     >
       <div class="relative" :style="{ width: `${totalW + headW}px`, height: `${totalH + HEAD_H}px` }">
-        <!-- Column letters (sticky top), with the corner (sticky left) over them. -->
+        <!-- Column letters (sticky top), with the corner (sticky left) over them. Header
+             backgrounds stay opaque (a tint is mixed, not layered): cells scroll beneath. -->
         <div class="sticky top-0 z-20 flex" :style="{ height: `${HEAD_H}px`, width: `${totalW + headW}px` }">
           <div
             class="sticky left-0 z-10 shrink-0 border-b border-r border-default bg-elevated"
@@ -366,9 +373,9 @@ defineExpose({ focus, reveal })
           <div class="relative h-full flex-1" @pointerdown="onHeadDown('cols', $event)" @contextmenu="onMenu($event, 'cols')">
             <div
               v-for="c in cols"
-              :key="c"
+              :key="c % cols.length"
               class="absolute top-0 flex h-full items-center justify-center border-b border-r border-default text-[11px]"
-              :class="c >= range.c1 && c <= range.c2 ? 'bg-primary/15 font-medium text-primary' : 'bg-elevated text-muted'"
+              :class="c >= range.c1 && c <= range.c2 ? 'bg-[color-mix(in_oklch,var(--ui-primary)_16%,var(--ui-bg-elevated))] font-medium text-primary' : 'bg-elevated text-muted'"
               :style="{ left: `${offsets[c]}px`, width: `${width(c)}px` }"
             >
               {{ width(c) > 12 ? colName(c) : '' }}
@@ -390,9 +397,9 @@ defineExpose({ focus, reveal })
         >
           <div
             v-for="row in rows"
-            :key="row.r"
+            :key="row.r % rows.length"
             class="absolute left-0 flex items-center justify-end border-b border-r border-default pe-1.5 text-[11px] tabular-nums"
-            :class="row.r >= range.r1 && row.r <= range.r2 ? 'bg-primary/15 font-medium text-primary' : 'bg-elevated text-muted'"
+            :class="row.r >= range.r1 && row.r <= range.r2 ? 'bg-[color-mix(in_oklch,var(--ui-primary)_16%,var(--ui-bg-elevated))] font-medium text-primary' : 'bg-elevated text-muted'"
             :style="{ top: `${row.r * rowH}px`, height: `${rowH}px`, width: `${headW}px` }"
           >
             {{ row.r + 1 }}
@@ -409,13 +416,13 @@ defineExpose({ focus, reveal })
         >
           <div
             v-for="row in rows"
-            :key="row.r"
+            :key="row.r % rows.length"
             class="absolute flex"
             :style="{ top: `${row.r * rowH}px`, left: `${offsets[win.c0]}px`, height: `${rowH}px` }"
           >
             <div
               v-for="cell in row.cells"
-              :key="cell.c"
+              :key="cell.c % row.cells.length"
               class="relative h-full shrink-0 overflow-hidden border-b border-r border-default"
               :style="{ width: `${cell.w}px` }"
             >

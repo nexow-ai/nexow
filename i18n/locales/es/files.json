@@ -254,6 +254,8 @@
       "staleTitle": "Esta fórmula usa una función que el editor no sabe calcular, así que muestra el valor guardado en el archivo.",
       "formulaError": "No se puede leer esta fórmula. Revisa los paréntesis, las comillas y las referencias.",
       "csvOneSheet": "Un archivo CSV tiene una sola hoja: solo se guarda «{name}».",
+      "stylesNotKept": "Al guardar se conservan los valores, las fórmulas, el ancho de las columnas y los formatos numéricos. No se conservan los colores, las fuentes, los bordes, los gráficos ni las imágenes.",
+      "stylesNotKeptShort": "Al guardar se pierden los colores, fuentes y bordes de las celdas.",
       "undo": "Deshacer",
       "redo": "Rehacer",
       "rowsCols": "Filas y columnas",

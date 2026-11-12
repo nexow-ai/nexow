@@ -384,6 +384,14 @@ describe('reference shifting', () => {
     expect(shiftFormula('A1+1', 'Sheet1', rowIns(5)).touched).toBe(false)
   })
 
+  it('only a resized or cut reference can change the value', () => {
+    expect(shiftFormula('A9*2', 'Sheet1', rowIns(5))).toEqual({ text: 'A10*2', touched: false })
+    expect(shiftFormula('SUM(A6:A9)', 'Sheet1', rowIns(5))).toEqual({ text: 'SUM(A7:A10)', touched: false })
+    expect(shiftFormula('SUM(A1:A9)', 'Sheet1', rowIns(5))).toEqual({ text: 'SUM(A1:A10)', touched: true })
+    expect(shiftFormula('A6', 'Sheet1', { ...rowIns(5), count: -1 })).toEqual({ text: '#REF!', touched: true })
+    expect(shiftFormula('A9', 'Sheet1', { ...rowIns(5), count: -1 })).toEqual({ text: 'A8', touched: false })
+  })
+
   it('keeps the rest of the formula as written', () => {
     expect(shift('SUM( A1 , 2 ) + "A1"', rowIns(0))).toBe('SUM( A2 , 2 ) + "A1"')
   })

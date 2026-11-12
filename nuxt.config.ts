@@ -923,7 +923,28 @@ export default defineNuxtConfig({
         'docx-preview',
         'mammoth',
         'docx',
-        'mediabunny'
+        'mediabunny',
+        // SheetJS: the spreadsheet viewer and the chat's .xlsx → CSV both import it lazily.
+        'xlsx',
+        // The Word editor (UEditor's Tiptap), loaded only when a .docx is edited. ALL of
+        // what UEditor imports, so one optimizer pass bundles them together: a package
+        // discovered late is bundled on its own with a second copy of ProseMirror, and
+        // the editor then throws "Adding different instances of a keyed plugin".
+        '@tiptap/core',
+        '@tiptap/pm/state',
+        '@tiptap/pm/model',
+        '@tiptap/pm/view',
+        '@tiptap/vue-3',
+        '@tiptap/vue-3/menus',
+        '@tiptap/starter-kit',
+        '@tiptap/markdown',
+        '@tiptap/suggestion',
+        '@tiptap/extension-code',
+        '@tiptap/extension-drag-handle-vue-3',
+        '@tiptap/extension-horizontal-rule',
+        '@tiptap/extension-image',
+        '@tiptap/extension-mention',
+        '@tiptap/extension-placeholder'
       ]
     }
   }

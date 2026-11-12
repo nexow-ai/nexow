@@ -9,7 +9,7 @@ import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom 
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
 import { assetKindOf } from '~/widgets/assets'
 import { AssetStoreError, putAsset } from '~/widgets/assetStore'
-import { assetErrorMessage, fileWidgetTree } from '~/files/fileWidgetTree'
+import { assetErrorMessage, fileWidgetSize, fileWidgetTree } from '~/files/fileWidgetTree'
 import { fileDropTargetAt } from '~/files/dropTargets'
 import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
@@ -1068,7 +1068,8 @@ async function handleFileDrop(files: File[], at: { x: number; y: number }) {
         const offset = index * 28
         const ok = await addFileWidget({
           tree: fileWidgetTree(pointer),
-          at: { x: at.x + offset, y: at.y + offset }
+          at: { x: at.x + offset, y: at.y + offset },
+          size: fileWidgetSize(pointer.kind)
         }, props.dashboard.id)
         if (!ok) failed++
       } catch (err) {

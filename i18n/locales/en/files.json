@@ -254,6 +254,8 @@
       "staleTitle": "This formula uses a function the editor can't compute, so it shows the value saved in the file.",
       "formulaError": "This formula can't be read. Check its parentheses, quotes and references.",
       "csvOneSheet": "A CSV file holds one sheet: only “{name}” is saved.",
+      "stylesNotKept": "Saving keeps values, formulas, column widths and number formats. Cell colors, fonts, borders, charts and images are not kept.",
+      "stylesNotKeptShort": "Saving drops cell colors, fonts and borders.",
       "undo": "Undo",
       "redo": "Redo",
       "rowsCols": "Rows and columns",

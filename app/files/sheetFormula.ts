@@ -66,12 +66,11 @@ export class UnsupportedFormulaError extends Error {
   }
 }
 
-const RE_WS = /\s+/y
 const RE_NUM = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y
 const RE_CELL = /(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?::(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7}))?/y
 const RE_COLS = /(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})/y
 const RE_ROWS = /(\$?)(\d{1,7}):(\$?)(\d{1,7})/y
-const RE_IDENT = /[A-Za-z_\\À-￿][\w.À-￿]*/y
+const RE_IDENT = /[A-Za-z_\\\u00C0-\uFFFF][\w.\u00C0-\uFFFF]*/y
 const RE_ERR = /#(?:NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|CIRC!|GETTING_DATA)/iy
 const OPS2 = ['<=', '>=', '<>']
 const OPS1 = '+-*/^&=<>%'
@@ -81,9 +80,19 @@ function match(re: RegExp, src: string, i: number): RegExpExecArray | null {
   return re.exec(src)
 }
 
-/** A reference ends at a character that can't continue a name. */
+// Character tests by code, not regex: the tokenizer runs over every formula of a
+// workbook when rows or columns move.
+function isDigit(c: number): boolean { return c >= 48 && c <= 57 }
+function isLetter(c: number): boolean { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+function isSpace(c: number): boolean { return c === 32 || c === 9 || c === 10 || c === 13 || c === 160 }
+/** Can start a name: a letter, `_`, a backslash, or a non-ASCII letter. */
+function isNameStart(c: number): boolean { return isLetter(c) || c === 95 || c === 92 || c >= 0xC0 }
+
+/** A reference ends at a character that can't continue a name (`A1B`, `LOG10(`, `A1!`). */
 function boundary(src: string, i: number): boolean {
-  return i >= src.length || !/[\w.(!$À-￿]/.test(src[i]!)
+  if (i >= src.length) return true
+  const c = src.charCodeAt(i)
+  return !(isLetter(c) || isDigit(c) || c === 95 || c === 46 || c === 40 || c === 33 || c === 36 || c >= 0xC0)
 }
 
 function readArea(src: string, i: number, sheet: string | null, prefix: string): { ref: RefSpec, e: number } | null {
@@ -159,9 +168,10 @@ export function tokenize(src: string): Tok[] {
   let i = 0
   while (i < src.length) {
     const ch = src[i]!
-    let m = match(RE_WS, src, i)
-    if (m) {
-      i += m[0].length
+    const code = src.charCodeAt(i)
+    let m: RegExpExecArray | null
+    if (isSpace(code)) {
+      i++
       continue
     }
     if (ch === '"') {
@@ -209,7 +219,7 @@ export function tokenize(src: string): Tok[] {
       i += m[0].length
       continue
     }
-    if (/[\d.]/.test(ch) || (ch === '$' && /\d/.test(src[i + 1] ?? ''))) {
+    if (isDigit(code) || code === 46 || (code === 36 && isDigit(src.charCodeAt(i + 1)))) {
       const area = readArea(src, i, null, '')
       if (area && area.ref.area === 'rows') {
         out.push({ k: 'ref', ref: area.ref, s: i, e: area.e })
@@ -222,16 +232,18 @@ export function tokenize(src: string): Tok[] {
       i += m[0].length
       continue
     }
-    if (/[A-Za-z_\\$À-￿]/.test(ch)) {
-      const id = match(RE_IDENT, src, i)
-      if (id && src[i + id[0].length] === '!') {
-        i = readAfterSheet(src, i, i + id[0].length + 1, id[0], out)
-        continue
-      }
+    if (isNameStart(code) || code === 36) {
+      // References first: they're most of what formulas hold. `A1!` isn't one (a sheet
+      // named like a cell must be quoted), so the boundary check leaves it to the name.
       const area = readArea(src, i, null, '')
       if (area) {
         out.push({ k: 'ref', ref: area.ref, s: i, e: area.e })
         i = area.e
+        continue
+      }
+      const id = match(RE_IDENT, src, i)
+      if (id && src[i + id[0].length] === '!') {
+        i = readAfterSheet(src, i, i + id[0].length + 1, id[0], out)
         continue
       }
       if (!id) throw new FormulaSyntaxError(`Unexpected ${ch}`)
@@ -394,7 +406,26 @@ export function normalizeFormula(text: string): string {
   return out
 }
 
-/** Every reference a formula reads (for the dependency graph). */
+const refsCache = new Map<string, RefSpec[]>()
+
+/** The references in a formula's text, from its tokens alone (cheaper than a parse; the
+ *  dependency graph reads every formula of the workbook). Cached by text. */
+export function refsOf(text: string): RefSpec[] {
+  let refs = refsCache.get(text)
+  if (!refs) {
+    refs = []
+    try {
+      for (const t of tokenize(text)) if (t.k === 'ref') refs.push(t.ref)
+    } catch {
+      // Unreadable: it reads nothing.
+    }
+    if (refsCache.size > 50_000) refsCache.clear()
+    refsCache.set(text, refs)
+  }
+  return refs
+}
+
+/** Every reference a formula reads, from its parse tree. */
 export function formulaRefs(node: FormulaNode, out: RefSpec[] = []): RefSpec[] {
   switch (node.t) {
     case 'ref': out.push(node.ref); break
@@ -589,7 +620,9 @@ export function shiftSpan(lo: number, hi: number, at: number, count: number, max
 }
 
 /** Rewrite a formula for a row/column insert or delete. `touched`: its value may change
- *  (a reference moved, was cut, or spans whole rows/columns of the edited sheet). */
+ *  — a range grew or shrank, a reference was cut (#REF!), or it spans whole rows/columns
+ *  of the edited sheet. A reference that only moved with its cells reads the same value,
+ *  so the 100k formulas below an inserted row don't all need recomputing. */
 export function shiftFormula(formula: string, ownSheet: string, edit: RowColEdit): { text: string, touched: boolean } {
   let touched = false
   const text = rewriteRefs(formula, (ref) => {
@@ -606,10 +639,10 @@ export function shiftFormula(formula: string, ownSheet: string, edit: RowColEdit
       touched = true
       return '#REF!'
     }
-    const next = byRow ? { ...ref, r1: span[0], r2: span[1] } : { ...ref, c1: span[0], c2: span[1] }
-    if (next.r1 === ref.r1 && next.r2 === ref.r2 && next.c1 === ref.c1 && next.c2 === ref.c2) return undefined
-    touched = true
-    return formatRef(next)
+    const [lo, hi] = byRow ? [ref.r1, ref.r2] : [ref.c1, ref.c2]
+    if (span[0] === lo && span[1] === hi) return undefined
+    if (span[1] - span[0] !== hi - lo) touched = true
+    return formatRef(byRow ? { ...ref, r1: span[0], r2: span[1] } : { ...ref, c1: span[0], c2: span[1] })
   })
   return { text, touched }
 }

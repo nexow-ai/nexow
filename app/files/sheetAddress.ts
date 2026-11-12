@@ -22,9 +22,13 @@ export function colName(c: number): string {
 
 /** A → 0, AA → 26; -1 when it is not a column inside the grid. */
 export function colIndex(name: string): number {
-  if (!/^[A-Za-z]{1,3}$/.test(name)) return -1
+  if (!name || name.length > 3) return -1
   let n = 0
-  for (const ch of name.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64)
+  for (let i = 0; i < name.length; i++) {
+    const c = name.charCodeAt(i) & ~32 // upper case
+    if (c < 65 || c > 90) return -1
+    n = n * 26 + (c - 64)
+  }
   return n <= MAX_COLS ? n - 1 : -1
 }
 
@@ -66,7 +70,7 @@ export function inRange(g: RangeAddr, r: number, c: number): boolean {
 
 /** A sheet name as a formula prefix needs it: `Data`, `'My Sheet'`, `'It''s'`. */
 export function quoteSheetName(name: string): string {
-  const plain = /^[A-Za-z_À-￿][\w.À-￿]*$/.test(name)
+  const plain = /^[A-Za-z_\u00C0-\uFFFF][\w.\u00C0-\uFFFF]*$/.test(name)
     && !/^[A-Za-z]{1,3}\d+$/.test(name)
     && !/^(?:TRUE|FALSE|R\d*C\d*|R|C)$/i.test(name)
   return plain ? name : `'${name.replace(/'/g, "''")}'`

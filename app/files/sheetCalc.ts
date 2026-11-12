@@ -8,7 +8,7 @@
 // and its cells read #CIRC! while anything behind them still computes against that.
 
 import { MAX_COLS, MAX_ROWS } from './sheetAddress'
-import { UnsupportedFormulaError, cachedParse, evaluateFormula, formulaRefs } from './sheetFormula'
+import { UnsupportedFormulaError, cachedParse, evaluateFormula, refsOf } from './sheetFormula'
 import { ERR, type EvalContext, type Scalar } from './sheetValues'
 
 export function cellKey(s: number, r: number, c: number): number {
@@ -44,7 +44,8 @@ const WIDE = 64
 interface Precedents { cells: number[], cols: number[], wide: number[] }
 
 export class Calc {
-  private cellDeps = new Map<number, Set<number>>()
+  // Arrays, not Sets: most cells have one reader, and a workbook can have 100k formulas.
+  private cellDeps = new Map<number, number[]>()
   /** (sheet, column) → formula → row spans it reads in that column. */
   private colDeps = new Map<number, Map<number, Array<[number, number]>>>()
   /** sheet → formula → wide boxes it reads. */
@@ -151,18 +152,16 @@ export class Calc {
   private link(s: number, r: number, c: number): void {
     const fm = this.host.formula(s, r, c)
     if (!fm) return
-    const node = cachedParse(fm.f)
-    if (!node) return
     const k = cellKey(s, r, c)
     const p: Precedents = { cells: [], cols: [], wide: [] }
-    for (const ref of formulaRefs(node)) {
+    for (const ref of refsOf(fm.f)) {
       const rs = ref.sheet === null ? s : this.host.sheetIndex(ref.sheet)
       if (rs < 0) continue
       if (ref.area === 'cell') {
         const pk = cellKey(rs, ref.r1, ref.c1)
-        let set = this.cellDeps.get(pk)
-        if (!set) this.cellDeps.set(pk, set = new Set())
-        set.add(k)
+        const readers = this.cellDeps.get(pk)
+        if (readers) readers.push(k)
+        else this.cellDeps.set(pk, [k])
         p.cells.push(pk)
       } else if (ref.c2 - ref.c1 < WIDE) {
         for (let col = ref.c1; col <= ref.c2; col++) {
@@ -189,7 +188,10 @@ export class Calc {
   private unlink(k: number): void {
     const p = this.precedents.get(k)
     if (!p) return
-    for (const pk of p.cells) this.cellDeps.get(pk)?.delete(k)
+    for (const pk of p.cells) {
+      const readers = this.cellDeps.get(pk)
+      if (readers?.includes(k)) this.cellDeps.set(pk, readers.filter((f) => f !== k))
+    }
     for (const ck of p.cols) this.colDeps.get(ck)?.delete(k)
     for (const s of p.wide) this.wideDeps.get(s)?.delete(k)
     this.precedents.delete(k)
