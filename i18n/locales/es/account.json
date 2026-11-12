@@ -1682,6 +1682,7 @@
       "steps": {
         "collab": "Cerrando tus pantallas compartidas en vivo",
         "flush": "Entregando tus últimos cambios",
+        "files": "Moviendo los archivos de tus widgets",
         "secrets": "Recuperando tus claves cifradas",
         "snapshot": "Guardando una copia de recuperación",
         "import": "Copiando todo a este dispositivo",

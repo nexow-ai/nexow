@@ -50,6 +50,7 @@ import {
 } from '../../app/codegen/probe'
 import { openHttpFetch } from './openHttp'
 import { changeMeta, createRepoDraft, isRepoTool } from '../../app/codegen/repoDraft'
+import { withHeadAssets } from '../../app/widgets/assets'
 import { ENTRY_PATH, commitFields, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
 import {
   CODEGEN_MAX_TOKENS,
@@ -73,7 +74,8 @@ import { chooseEngine } from './widgetApps/engine'
 import { BACKENDS_OFF_NOTE } from '../../app/codegen/backendPrompt'
 import { resolveCommitLineage } from '../../app/widgets/lineage'
 import { hashWidgetFiles } from '../../app/widgets/db/codeHash'
-import { TEAM_RESERVE_OUTPUT_TOKENS, isGreenfieldTree } from '../../app/codegen/turnPlanner'
+import { isGreenfieldTree } from '../../app/codegen/turnPlanner'
+import { buildAgentRoundBudget, parseTeamMode, teamReserveOutputTokens, type TeamMode } from '../../app/codegen/teamMode'
 import { createTurnTimer, type TurnTimings } from '../../app/codegen/turnTimings'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
@@ -97,8 +99,11 @@ export interface WidgetBuildPayload {
   deep?: boolean
   webSearch?: boolean
   model?: string
-  /** 'fast' for a Turbo turn — re-run on the same fast model and billed the same way. */
+  /** 'fast' for a fast-mode turn — re-run on the same fast model and billed the same way. */
   speed?: 'fast'
+  /** The composer's Turbo button for this turn: 'solo' (one agent) or 'turbo' (a parallel
+   *  team). Every slice and retry runs under the same rules. Absent on older rows. */
+  team?: TeamMode
   /** Ledger label (the raw user message, capped). */
   label?: string
   /** The raw user message of this turn, uncapped — becomes the version prompt and
@@ -171,9 +176,9 @@ export interface BuildCheckpoint {
 }
 
 /** The loop state of a turn with no completed round: its history alone, plus `note`. */
-export function freshLoopCheckpoint(maxRounds: number, probedUrls: readonly string[], note?: string): LoopCheckpoint {
+export function freshLoopCheckpoint(maxRounds: number, probedUrls: readonly string[], note?: string, team?: TeamMode): LoopCheckpoint {
   return {
-    v: 1, tail: [], rounds: 0, roundNo: 0, budget: maxRounds + 1 + SUBAGENT_ROUND_BUDGET, buildBudget: BUILD_AGENT_ROUND_BUDGET,
+    v: 1, tail: [], rounds: 0, roundNo: 0, budget: maxRounds + 1 + SUBAGENT_ROUND_BUDGET, buildBudget: team === undefined ? BUILD_AGENT_ROUND_BUDGET : buildAgentRoundBudget(team),
     spawned: 0, spawnedBuild: 0, lastTodos: null, lastTurnText: '', probed: [...probedUrls], thoughtBefore: false,
     ...(note ? { note } : {})
   }
@@ -809,12 +814,22 @@ export async function persistBuildResult(
   // concurrent append from a device cannot be clobbered by this one (or vice versa).
   let version: WidgetVersion | null = null
   if (args.code) {
+    // HEAD WINS for file pointers (~/widgets/assets): the build's tree is a snapshot of the
+    // version it started from, so without this a file the user uploaded, edited or removed
+    // while the build ran — or a pointer an MCP client's whole-tree write fabricated — would
+    // land in the commit. A tree with no pointers on either side passes through untouched.
+    const headVersion = record.versions.find((v) => v.id === record.activeVersionId)
+    const resultTree = withHeadAssets(
+      versionFiles(commitFields({ code: args.code, files: args.files ?? undefined })),
+      headVersion ? versionFiles(headVersion) : null
+    )
+    // Same helper the three client drivers use, so a version written by a rescued
+    // background build is indistinguishable from one a connected client wrote.
+    const fields = commitFields({ files: resultTree })
     version = {
       id: newId(),
       prompt: args.userText || '(chat edit)',
-      // Same helper the three client drivers use, so a version written by a rescued
-      // background build is indistinguishable from one a connected client wrote.
-      ...commitFields({ code: args.code, files: args.files ?? undefined }),
+      ...fields,
       createdAt: Date.now(),
       parentId: record.activeVersionId ?? undefined,
       usage: args.usage ?? undefined
@@ -822,7 +837,6 @@ export async function persistBuildResult(
     // Stamped as a client's commit stamps them. A deploy needs the lineage, and a widget whose
     // first version came from a background build otherwise never gets one: the Deploy button
     // and every API publish then refuse a widget that plainly exists.
-    const fields = commitFields({ code: args.code, files: args.files ?? undefined })
     version.provenance = { origin: 'ai', mode: 'platform', authorId: args.userId, ...(args.model ? { model: args.model } : {}), codeHash: hashWidgetFiles(versionFiles(fields)) }
     record.lineage = resolveCommitLineage(record, version, newId)
     record.activeVersionId = version.id
@@ -1265,7 +1279,7 @@ export async function resumeBuildJob(db: Db, userId: string, turnId: string): Pr
   const resume: BuildCheckpoint | undefined = cp
     ? {
         ...cp,
-        loop: cp.loop ? { ...cp.loop, note } : freshLoopCheckpoint(CHAT_MAX_ROUNDS, cp.probedUrls ?? [], note),
+        loop: cp.loop ? { ...cp.loop, note } : freshLoopCheckpoint(CHAT_MAX_ROUNDS, cp.probedUrls ?? [], note, parseTeamMode(payload.team)),
         // A fresh start on escalation, and the retry marker for the timeline.
         idle: 0,
         cuts: 0,
@@ -1434,8 +1448,10 @@ async function runBuildJob(
   const seedFiles = resume?.files ?? versionFiles(await activeVersionForJob(db, job))
   const greenfield = !resume && isGreenfieldTree(seedFiles)
   const plannerOn = !resume && !payload.plan && !payload.solo && buildPlannerEnabled()
+  const team = parseTeamMode(payload.team)
+  const teamReserve = teamReserveOutputTokens(team, plannerOn && greenfield)
   const gate = await openCreditGateForUser(job.payer_id ?? job.user_id, {
-    ...(plannerOn && greenfield ? { extraOutputTokens: TEAM_RESERVE_OUTPUT_TOKENS } : {}),
+    ...(teamReserve > 0 ? { extraOutputTokens: teamReserve } : {}),
     model: billingModel,
     maxTokens: CODEGEN_MAX_TOKENS,
     inputCap: estimateTokens(inputChars + WIDGET_CHAT_SYSTEM.length),
@@ -1625,7 +1641,7 @@ async function runBuildJob(
       const loop = last?.loop ?? resume?.loop ?? null
       const note = resumeNoteFor('failed', capturedFiles, 0, message)
       recorder.error(undefined, message)
-      const cp = checkpointWith(loop ? { ...loop, note } : freshLoopCheckpoint(maxRounds, probedUrls, note), {
+      const cp = checkpointWith(loop ? { ...loop, note } : freshLoopCheckpoint(maxRounds, probedUrls, note, team), {
         slices: sliceNo,
         idle: resume?.idle ?? 0,
         cuts: resume?.cuts ?? 0,
@@ -1650,6 +1666,7 @@ async function runBuildJob(
       client: new Anthropic({ apiKey }) as never,
       model,
       speed,
+      team,
       maxTokens: gate.cappedMaxTokens,
       thinking: thinkingOn,
       effort,
@@ -1825,7 +1842,7 @@ async function runBuildJob(
       })
       // A turn with no completed round yet resumes from the start of its history — the
       // note still rides along so the model knows the files it may already have.
-      if (!loop) cp.loop = freshLoopCheckpoint(maxRounds, probedUrls, note)
+      if (!loop) cp.loop = freshLoopCheckpoint(maxRounds, probedUrls, note, team)
       const handed = await handOver(cp)
       if (!handed) return { status: 'stopped', reason: 'cancelled' }
       if (timedOut) console.warn('[widget-build] slice backstop hit mid-round — resuming from the last round', job.id, sliceNo)

@@ -137,13 +137,15 @@ describe('parseLinkPlan', () => {
       expect(plan).toMatchObject({ action: 'link', bidirectional: false })
     })
 
-    it('falls back to a placeholder title rather than an empty label', () => {
+    // The default name is the caller's to localize (links.nl.newWire); baking an English
+    // one in here is what showed Spanish users "New wire".
+    it('leaves an unnamed plan untitled for the caller to name', () => {
       const plan = parseLinkPlan(
         json({ action: 'link', targetWidgetId: 'w2', bidirectional: false, title: '', instruction: 'Do it.' }),
         input()
       )
 
-      expect(plan).toMatchObject({ title: 'New wire' })
+      expect(plan).toMatchObject({ action: 'link', title: '' })
     })
   })
 
@@ -201,13 +203,21 @@ describe('parseLinkPlan', () => {
     it('degrades unparseable output to a refusal rather than throwing', () => {
       const plan = parseLinkPlan('I am afraid I cannot do that.', input())
 
-      expect(plan.action).toBe('unsupported')
+      expect(plan).toMatchObject({ action: 'unsupported', code: 'no_plan' })
     })
 
     it('degrades an unknown action to a refusal', () => {
       const plan = parseLinkPlan(json({ action: 'delete-everything' }), input())
 
-      expect(plan.action).toBe('unsupported')
+      expect(plan).toMatchObject({ action: 'unsupported', code: 'no_plan' })
+    })
+
+    // The parser's own refusals carry a code for the UI to translate; the model's own
+    // reason (already in the user's language) carries none.
+    it('codes each of its own refusals so the UI can translate them', () => {
+      expect(parseLinkPlan(json({ action: 'unsupported' }), input())).toMatchObject({ code: 'not_a_wire' })
+      expect(parseLinkPlan(json({ action: 'link', targetWidgetId: 'ghost', instruction: 'x' }), input())).toMatchObject({ code: 'no_widget' })
+      expect(parseLinkPlan(json({ action: 'attach', sources: [], instruction: 'x' }), input())).toMatchObject({ code: 'no_source' })
     })
   })
 })

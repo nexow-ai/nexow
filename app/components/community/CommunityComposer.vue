@@ -14,6 +14,11 @@ import type { LibraryEntry } from '~/widgets/db'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { appendEmojiPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
+const props = withDefaults(defineProps<{
+  /** Inside the feed's own spacing (the Feed view's first item): no divider rule. */
+  flush?: boolean
+}>(), { flush: false })
+
 const emit = defineEmits<{ (e: 'posted'): void }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -174,11 +179,14 @@ function onPost() {
 function expandComposer() {
   collapsed.value = false
 }
+
+defineExpose({ expand: expandComposer })
 </script>
 
 <template>
   <div
-    class="@container/compose relative shrink-0 border-b border-default p-2.5"
+    class="@container/compose relative shrink-0"
+    :class="props.flush ? 'p-0' : 'border-b border-default p-2.5'"
     @dragenter="onMediaDragEnter"
     @dragover="onMediaDragOver"
     @dragleave="onMediaDragLeave"

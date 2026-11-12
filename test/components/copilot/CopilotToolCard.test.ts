@@ -85,4 +85,64 @@ describe('CopilotToolCard', () => {
     await wrapper.get('button').trigger('click')
     expect(wrapper.findAllComponents({ name: 'CodeBlock' }).length).toBeGreaterThan(0)
   })
+
+  // A wire step's result is the text the model read — ids and English. The header says
+  // what happened in the user's own words instead.
+  describe('wire steps', () => {
+    const wire = (over: Partial<ToolEvent>) => toolEvent({
+      name: 'link_widgets',
+      kind: 'link',
+      title: 'widgets.link',
+      input: { sourceWidgetId: 'w_9f2a', targetWidgetId: 'w_31bc', behavior: 'clicking a row sets the chart symbol' },
+      ...over
+    })
+    const summary = (w: Awaited<ReturnType<typeof mountSuspended>>) => w.find('[data-testid="wire-summary"]')
+
+    it('previews what it was asked to do, not the widget ids, while it runs', async () => {
+      const wrapper = await mountSuspended(CopilotToolCard, { props: { event: wire({}) }, global: { stubs } })
+      expect(wrapper.text()).toContain('clicking a row sets the chart symbol')
+      expect(wrapper.text()).not.toContain('w_9f2a')
+    })
+
+    it('names the widgets and the wire once it is live', async () => {
+      const meta = { id: 'l1', title: 'Symbol relay', sourceTitle: 'Watchlist', targetTitle: 'Chart', bidirectional: false, updated: false }
+      const wrapper = await mountSuspended(CopilotToolCard, {
+        props: { event: wire({ status: 'done', meta, resultText: 'Wired the widgets: "Symbol relay" (id l1)…' }) },
+        global: { stubs }
+      })
+      expect(summary(wrapper).text()).toBe('Wired Watchlist → Chart · “Symbol relay”')
+    })
+
+    it('says a re-generated wire was rewired, both ways', async () => {
+      const meta = { id: 'l1', title: 'Sync', sourceTitle: 'A', targetTitle: 'B', bidirectional: true, updated: true }
+      const wrapper = await mountSuspended(CopilotToolCard, { props: { event: wire({ status: 'done', meta }) }, global: { stubs } })
+      expect(summary(wrapper).text()).toBe('Rewired A ↔ B · “Sync”')
+    })
+
+    it('says it failed in plain words', async () => {
+      const wrapper = await mountSuspended(CopilotToolCard, {
+        props: { event: wire({ status: 'error', resultText: 'Link generation failed: model refused' }) },
+        global: { stubs }
+      })
+      expect(summary(wrapper).text()).toBe("Couldn't wire these widgets")
+    })
+
+    it('counts the wires a list found, and the ones carrying nothing', async () => {
+      const links = [
+        { id: 'l1', title: 'x', sourceWidgetId: 'a', targetWidgetId: 'b', bidirectional: false, enabled: true, hasCode: true },
+        { id: 'l2', title: 'y', sourceWidgetId: 'a', targetWidgetId: 'c', bidirectional: false, enabled: false, hasCode: true }
+      ]
+      const wrapper = await mountSuspended(CopilotToolCard, {
+        props: { event: toolEvent({ name: 'list_links', kind: 'link', title: 'links.list', input: {}, status: 'done', meta: { links } }) },
+        global: { stubs }
+      })
+      expect(summary(wrapper).text()).toBe('2 wires · 1 not carrying anything')
+
+      const none = await mountSuspended(CopilotToolCard, {
+        props: { event: toolEvent({ name: 'list_links', kind: 'link', title: 'links.list', input: {}, status: 'done', meta: { links: [] } }) },
+        global: { stubs }
+      })
+      expect(summary(none).text()).toBe('No wires yet')
+    })
+  })
 })

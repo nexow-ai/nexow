@@ -10,6 +10,7 @@ import { versionOrdinals } from '~/widgets/history'
 import { scannableCode, versionFiles } from '~/widgets/files'
 import { isAppWidget } from '~/widgets/apps/tree'
 import { describeUpload, type UploadedFile } from '~/widgets/upload'
+import type { AssetChange } from '~/widgets/assets'
 import { notify } from '~/utils/notify'
 import { type WidgetLogEntry } from '~/widgets/db'
 
@@ -354,6 +355,17 @@ function onCancelCode() {
 // version, so a hand-added file lands on the rail exactly like a hand-edited module.
 const uploading = ref(false)
 
+// The widget's uploaded FILES (images, video, PDF, Word, Excel): added, edited or removed
+// from the Code tab. Same tail as a code upload — the new version is the active one, so
+// the widget on the canvas reloads.
+async function onCommitAssets(change: AssetChange): Promise<string | null> {
+  const result = await versions.commitAssets(change)
+  if (!result.versionId) return result.error ?? t('widget.code.uploadFailed')
+  codeDraft.value = await versions.refresh()
+  emit('generated', { savedVersion: true })
+  return null
+}
+
 async function onUploadFiles(uploads: UploadedFile[]) {
   if (uploading.value) return
   uploading.value = true
@@ -475,6 +487,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                   :read-only="versions.readOnly.value"
                   :widget-title="widgetTitle"
                   :uploading="uploading"
+                  :commit-assets="onCommitAssets"
                   @save="onSaveCode"
                   @update-current="onUpdateCurrent"
                   @cancel="onCancelCode"

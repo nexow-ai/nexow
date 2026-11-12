@@ -101,11 +101,29 @@ Two fallbacks cover what a tag can't reach:
   is the first one, fired by someone going straight from generating a wire to
   trying it.
 
+## A wire carries state, so it survives a missing frame
+
+A wire's value has to outlive the receiving frame not being there when it changed: a
+widget on a parked screen or another workspace has no iframe, a regenerated one swaps
+its document, and at page load peers boot a few at a time. Two halves cover that:
+
+* **The hub holds the last value per (widget, topic)** that a wire delivered, and
+  replays it into each frame as it registers — into that frame only, and as a dead end
+  (its trace already counts every outgoing wire as used, so a remount never
+  re-broadcasts stale state across the graph). The widget's own emit on a held topic
+  overwrites the entry, so a remount never undoes a change made in the receiving
+  widget. `click:*` topics are never held (replaying one would repeat the action), and
+  an entry is dropped once its wire is disabled or deleted.
+* **The sandbox parks a delivery that finds no `ctx.on` handler yet** (`SANDBOX_VERSION`
+  v42). The host registers a frame on `'ready'`, before init and before `render()` has
+  subscribed, so every boot used to drop whatever arrived in that gap. The latest value
+  per topic is replayed on the first subscription, or dropped a few seconds after boot.
+
 ## What a wire cannot do
 
 * **Reach a widget that has no sandbox right now.** Off-workspace widgets have no
   iframe at all (`useWidgetsActive`'s mount gate), so nothing can be delivered to one
-  until you switch to it. The picker labels that group. Off-*screen* widgets of the
+  until you switch to it — at which point it receives the held value (above). The picker labels that group. Off-*screen* widgets of the
   visible workspace stay mounted and do receive only while their screen fits the live
   budget (`app/widgets/screenBudget.ts`: the screens shown most recently, then the
   neighbours of the one on display); a screen outside it is parked the same way an
@@ -113,7 +131,13 @@ Two fallbacks cover what a tag can't reach:
 * **Work between widgets that don't speak the bus.** A wire between two widgets
   that never call `ctx.emit` / `ctx.on` generates fine and then does nothing, with
   no error anywhere. The wire editor checks both endpoints per direction and says
-  which widget needs which half.
+  which widget needs which half — and, once the wire has code, checks topic NAMES
+  too (`app/widgets/busTopics.ts`): a wire waiting for `symbol` from a widget that
+  only emits `ticker` is correct code that will never fire. Both checks read every
+  frontend file (`scannableCode`), never `version.code` — that is the entry module
+  alone, and a multi-file widget's bus calls usually live in a sub-module. The
+  generator gets the same view of each endpoint (`wireSource`: the whole tree, or
+  just the code around each bus call when the tree is large).
 
 ## Verifying a change to any of this
 
@@ -128,6 +152,10 @@ happy-dom, and every bug listed above is invisible without it.
 
 ## Debugging one
 
+0. **Look.** A wired widget's port (the diamond on its bottom edge) stays visible and
+   pings each time a wire delivers into it, and each row in the Wires tab shows the
+   topic it last carried and how long ago (`useWireActivity`, throttled to ≤4 reactive
+   writes a second whatever the traffic).
 1. **"Test it"** (`LinksTestBar`) feeds the wire's own runtime and reports what
    came out: not running / forwarded nothing / delivered / delivered but the
    target isn't mounted. That last one is a *working* wire.

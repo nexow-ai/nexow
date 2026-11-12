@@ -7,15 +7,15 @@
 // code module straight onto THIS widget via the shared dashboards store — no new
 // widget is created, the one already on the canvas gets its first version.
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import { mediaWidgetCode } from '~/utils/dashboard/mediaWidget'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
 import { pcWidgetCode } from '~/utils/dashboard/pcWidget'
 import type { VmOs } from '~/widgets/vm/types'
 import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
 import { ANDROID_WIDGET_TITLE, phoneWidgetCode, phoneWidgetTitle } from '~/utils/dashboard/phoneWidget'
 import { usePhones } from '~/composables/phones/usePhones'
-import { DASHBOARD_MEDIA_ACCEPT, dashboardMediaKind, isDashboardImageFile } from '~/utils/dashboard/mediaInput'
+import { ASSET_ACCEPT, assetKindOf } from '~/widgets/assets'
+import { AssetStoreError, putAsset } from '~/widgets/assetStore'
+import { assetErrorMessage, fileWidgetTree } from '~/files/fileWidgetTree'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 import { notify } from '~/utils/notify'
 import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
@@ -41,7 +41,6 @@ const onScreen = useInViewport(rootEl)
 const { applyStarterCode, reshapeWidgetToPreset } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const { uploadDashboardImage } = useDashboardImageUpload()
 const webAccess = useWebEmbedAccess()
 const requiredWebPlan = computed(() => webAccess.planName('insert'))
 const { library, loadLibrary } = useWidgetLibrary()
@@ -76,10 +75,10 @@ function onSpreadsheet() {
   emit('create-prompt')
 }
 
-// ---- Media tile: hidden file input + the shared dashboard upload path
-// (same Supabase bucket / auth gate as the canvas drag&drop, see
-// useDashboardImageUpload). Images keep the photo starter; video and MP3 play
-// in place; PDF, Word, and Excel become a card that opens the file. ----
+// ---- Media tile: hidden file input. The file becomes one of THIS widget's own files
+// (bytes in private storage, or on the device in privacy mode — see ~/widgets/assetStore)
+// and the widget a File widget: the host's viewer, with an Edit button for the owner —
+// images, video, MP3, PDF, Word and Excel alike. ----
 const fileInputEl = ref<HTMLInputElement | null>(null)
 
 function onMediaClick() {
@@ -92,43 +91,26 @@ async function onFileSelected(e: Event) {
   const file = input.files?.[0] ?? null
   input.value = ''
   if (!file) return
-  const kind = dashboardMediaKind(file)
-  if (!kind) {
+  if (!assetKindOf(file)) {
     notify({ level: 'warn', title: t('widget.emptyHeroMediaUnsupported'), force: true })
-    return
-  }
-  const userId = auth.userId.value
-  if (!userId) {
-    // Claims can lag the live session by a beat — only prompt when truly signed out.
-    if (!auth.isAuthenticated.value) {
-      openAuth('email')
-      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
-    }
     return
   }
   if (interactionsDisabled.value) return
   busy.value = true
   try {
-    const url = await uploadDashboardImage(file, userId, 0)
-    const title = imageWidgetTitle(file.name)
-    const code = kind === 'image'
-      ? imageWidgetCode({ url, title })
-      : mediaWidgetCode({
-          url,
-          title,
-          kind,
-          kindLabel: t(`widget.emptyHeroMediaKind.${kind}`),
-          openLabel: t('widget.emptyHeroMediaOpen')
-        })
-    const ok = await applyStarterCode(props.widgetId, {
-      code,
-      prompt: kind === 'image' ? `Photo: ${title}` : `Media: ${title}`,
-      title
-    })
+    const pointer = await putAsset(file, { name: file.name })
+    const tree = fileWidgetTree(pointer)
+    const ok = await applyStarterCode(props.widgetId, tree)
     if (ok) emit('applied')
     else notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
-  } catch {
-    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  } catch (err) {
+    if (err instanceof AssetStoreError && err.code === 'signed-out') {
+      // Claims can lag the live session by a beat — only prompt when truly signed out.
+      if (!auth.isAuthenticated.value) openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+      return
+    }
+    notify({ level: 'error', title: assetErrorMessage(err, t, file.name), force: true })
   } finally {
     busy.value = false
   }
@@ -431,7 +413,7 @@ const ctaGradient = {
     <input
       ref="fileInputEl"
       type="file"
-      :accept="DASHBOARD_MEDIA_ACCEPT"
+      :accept="ASSET_ACCEPT"
       class="hidden"
       :disabled="interactionsDisabled"
       @change="onFileSelected"

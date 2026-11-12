@@ -180,3 +180,25 @@ describe('runTurnPlanner', () => {
     expect(seen[0]).toMatchObject({ inputTokens: 0 })
   })
 })
+
+// A Turbo turn widens the team a plan may start (see ~/codegen/teamMode).
+describe('the planner under Turbo', () => {
+  const crew = (n: number) => plan(...Array.from({ length: n }, (_, i) => agent(`A${i}`, `m/${i}.js`)))
+
+  it('accepts up to the width it is given, and no more', () => {
+    expect(validateTurnPlan(crew(12))).toBeNull()
+    expect(validateTurnPlan(crew(12), 20)?.agents).toHaveLength(12)
+    expect(validateTurnPlan(crew(20), 20)?.agents).toHaveLength(20)
+    expect(validateTurnPlan(crew(21), 20)).toBeNull()
+  })
+
+  it('tells the model the width, in the rules and in the tool', async () => {
+    expect(plannerSystem(true, 20)).toContain('2 to 20 agents')
+    expect(plannerSystem(true)).toContain('2 to 8 agents')
+    const c = client({ content: [{ type: 'tool_use', name: 'submit_plan', input: crew(14) }] })
+    const out = await runTurnPlanner({ ...base, client: c as never, greenfield: true, maxAgents: 20 })
+    expect(out?.agents).toHaveLength(14)
+    const tools = c.calls[0]!.tools as { input_schema: { properties: { agents: { description: string } } } }[]
+    expect(tools[0]!.input_schema.properties.agents.description).toBe('One entry per agent, 2 to 20.')
+  })
+})

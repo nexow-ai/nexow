@@ -37,6 +37,7 @@
 // have shipped a sandbox where every cross-file import fails in Firefox.
 
 import { ENTRY_PATH, isValidPath, type WidgetFile, isFrontendPath } from '~/widgets/files'
+import { isAssetPointerPath } from '~/widgets/assets'
 
 /** What the host posts to the sandbox for a bootable widget. */
 export interface LinkedModules {
@@ -317,7 +318,12 @@ export function linkableFiles(files: readonly WidgetFile[]): WidgetFile[] {
   // commit leave the running iframe alone (same frameKey), and what makes a frontend
   // `import './backend/x.js'` fail to link — the right outcome, since that code has no
   // business in the browser (call it with ctx.backend.call instead).
-  return files.filter((f) => !f.path.endsWith('.md') && isFrontendPath(f.path))
+  //
+  // Nor a file POINTER (`assets/report.pdf.json`, see ~/widgets/assets): it names bytes in
+  // storage and is read through ctx.files, never imported. Keeping it out of the frame key
+  // is what lets an edit to a document swap the bytes under a running widget instead of
+  // tearing its iframe down.
+  return files.filter((f) => !f.path.endsWith('.md') && isFrontendPath(f.path) && !isAssetPointerPath(f.path))
 }
 
 /**

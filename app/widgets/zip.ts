@@ -28,6 +28,9 @@
 export interface ZipEntry {
   path: string
   text: string
+  /** Raw bytes, for a binary file (a widget's uploaded image, PDF, …). When set, `text` is
+   *  ignored by the writers. The readers never set it: they decode every entry as text. */
+  data?: Uint8Array
 }
 
 // Lazily built, then shared. 256 u32s — cheap to keep, wasteful to recompute per file.
@@ -210,7 +213,7 @@ export function zipTextFiles(entries: readonly ZipEntry[], opts: { prefix?: stri
   const encoder = new TextEncoder()
   const prefix = archivePrefix(opts.prefix)
   const prepared = entries.map((entry): PreparedEntry => {
-    const data = encoder.encode(entry.text)
+    const data = entry.data ?? encoder.encode(entry.text)
     return { name: entryName(prefix, entry.path), size: data.length, crc: crc32(data), body: data, method: 0 }
   })
   return writeArchive(prepared, opts.at ?? new Date())

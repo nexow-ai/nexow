@@ -98,11 +98,30 @@ describe('toggleReasoning', () => {
 // Connections the user pinned to a widget's conversation, from the composer's
 // "+" → Connections picker. Order is pick order, so the chips don't reshuffle.
 describe('pinned connections', () => {
-  it('keeps Turbo off by default — it is premium-priced — and toggles it per widget', async () => {
-    const { prefs, toggle } = await freshPrefs('turbo')
-    expect(prefs.value.turbo).toBe(false)
-    toggle('turbo')
-    expect(prefs.value.turbo).toBe(true)
+  it('keeps Turbo (a parallel team) off by default and sets it per widget', async () => {
+    const { prefs, setTeam } = await freshPrefs('turbo')
+    expect(prefs.value.team).toBe(false)
+    setTeam(true)
+    expect(prefs.value.team).toBe(true)
+    setTeam(false)
+    expect(prefs.value.team).toBe(false)
+  })
+
+  it('drops the old fast-mode `turbo` key: nobody lands in a team build they never chose', async () => {
+    saved({ w1: { reasoningLevel: 'balanced', webSearch: true, turbo: true, venueIds: [] } })
+    const { prefs } = await freshPrefs('w1')
+    expect(prefs.value.team).toBe(false)
+    expect((prefs.value as unknown as Record<string, unknown>).turbo).toBeUndefined()
+  })
+
+  it('drains the queue in order by default, and remembers Parallel per widget', async () => {
+    const { prefs, setQueueMode } = await freshPrefs('q')
+    expect(prefs.value.queueMode).toBe('sequential')
+    setQueueMode('parallel')
+    expect(prefs.value.queueMode).toBe('parallel')
+    saved({ w2: { queueMode: 'sideways' } })
+    const other = await freshPrefs('w2')
+    expect(other.prefs.value.queueMode).toBe('sequential')
   })
 
   it('pins nothing by default', async () => {
@@ -168,7 +187,7 @@ describe('migration from the legacy fast/deep booleans', () => {
     await new Promise((r) => setTimeout(r))
 
     const written = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
-    expect(written.w1).toEqual({ reasoningLevel: 'balanced', webSearch: false, turbo: false, venueIds: [] })
+    expect(written.w1).toEqual({ reasoningLevel: 'balanced', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] })
   })
 
   it('falls back to the default on a garbage level', async () => {
@@ -176,5 +195,26 @@ describe('migration from the legacy fast/deep booleans', () => {
 
     const { prefs } = await freshPrefs('w1')
     expect(prefs.value.reasoningLevel).toBe('balanced')
+  })
+})
+
+// Turbo's cost consent: asked every time Turbo goes on, until this device says "don't ask again".
+describe('useTurboConsent', () => {
+  async function freshConsent() {
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    const { useTurboConsent } = await import('~/composables/widgets/useWidgetChatPrefs')
+    return useTurboConsent()
+  }
+
+  it('is not given until remembered, and survives a reload once it is', async () => {
+    const first = await freshConsent()
+    expect(first.remembered.value).toBe(false)
+    first.remember()
+    expect(first.remembered.value).toBe(true)
+    expect(localStorage.getItem('nexow-turbo-consent')).toBe('1')
+    first.forget()
+    expect(first.remembered.value).toBe(false)
+    expect(localStorage.getItem('nexow-turbo-consent')).toBeNull()
   })
 })

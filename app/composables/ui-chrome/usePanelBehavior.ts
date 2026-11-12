@@ -52,7 +52,9 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   // (and its Kwami tab's 3D stage reads as a scene rather than a thumbnail).
   copilot: 380,
   account: 320,
-  community: 320,
+  // Community reads as a phone-width timeline of cards and a three-column mosaic;
+  // 320 squeezed both (104px tiles, wrapping card headers).
+  community: 380,
   // Marketplace is a card MOSAIC, not a list: at 420 it opens on two columns, which
   // is the narrowest width where the grid reads as a grid.
   marketplace: 420,

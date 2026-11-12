@@ -32,8 +32,26 @@ import { notify } from '~/utils/notify'
 // Static, not dynamic: useWidgetLibrary, useWidgetThumbnails and useWidgetDataCalls
 // already import this module, so it costs nothing, and a dynamic import of it has been
 // seen to resolve to an unmocked copy under test.
-import { getWidgetRecord, type LibraryEntry } from '~/widgets/db'
+import { getThumbnail, getWidgetRecord, type LibraryEntry, type WidgetVersion } from '~/widgets/db'
 import { scannableCode } from '~/widgets/files'
+import { activeCommitNumber } from '~/widgets/commit'
+import { commitIdOf } from '~/widgets/commitId'
+import type { PublicCommit } from '~/widgets/history'
+import { loadHostedPicture, versionPicture, type VersionPicture, type VersionPictureOptions } from '~/marketplace/versionPicture'
+import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
+import { isCloudMode } from '~/sync/mode'
+
+/** What the version being published looks like, for the door to show and ship. */
+export interface SharePreview {
+  picture?: VersionPicture
+}
+
+/** Whatever holds the version being published: a widget record or a library entry. */
+interface PictureHolder {
+  versions: WidgetVersion[]
+  activeVersionId: string | null
+  ancestry?: PublicCommit[]
+}
 
 /** What a share publishes: the payload and the listing's connector facets. */
 export interface ShareBuild {
@@ -42,7 +60,7 @@ export interface ShareBuild {
 }
 
 /** Everything the host needs to render the dialog and publish what it collects. */
-export interface ShareRequest {
+export interface ShareRequest extends SharePreview {
   kind: AssetKind
   title: string
   /** Overrides the dialog's computed count line. */
@@ -79,7 +97,7 @@ export interface ShareRequest {
 }
 
 /** A community post preview — websites, photos, videos and other non-code starters. */
-export interface SharePostRequest {
+export interface SharePostRequest extends SharePreview {
   kind: Exclude<WidgetPublishKind, 'code'>
   title: string
   url?: string
@@ -134,7 +152,36 @@ export function useShareHost() {
   const { saveWidgetToLibrary } = useWidgetLibrary()
   const { saveScreen, stampScreenOrigin } = useScreenLibrary()
   const { saveWorkspace, stampWorkspaceOrigin } = useWorkspaceLibrary()
-  const { captureThumbnailFor } = useWidgetThumbnails()
+  const { captureThumbnailFor, thumbnailFor } = useWidgetThumbnails()
+  const { userId } = useAuth()
+  const versionThumbUrl = useVersionThumbUrl()
+
+  /** The preview already stored for an id (a canvas widget or a library entry): the
+   *  in-memory mirror first, then the store itself, since the mirror loads lazily. */
+  async function storedThumbnail(id: string): Promise<string | null> {
+    return thumbnailFor(id) ?? (await getThumbnail(id).catch(() => undefined))?.dataUrl ?? null
+  }
+
+  /**
+   * The picture of the version `holder` runs, for a publish door (~/marketplace/versionPicture).
+   * The uploaded picture is read only in cloud storage: privacy mode never uploads one, and
+   * reading it would still tell the cloud which commit is being looked at. A version with no
+   * author stamp was made here before stamping, so its picture is in this account's folder.
+   */
+  function versionPictureFor(
+    holder: PictureHolder,
+    opts: Pick<VersionPictureOptions, 'stored' | 'capture' | 'autoCapture'>
+  ): VersionPicture {
+    const active = holder.versions.find((v) => v.id === holder.activeVersionId) ?? holder.versions.at(-1)
+    const url = active && isCloudMode()
+      ? versionThumbUrl(active.provenance?.authorId ?? userId.value, commitIdOf(active))
+      : null
+    return versionPicture({
+      ...opts,
+      hosted: url ? () => loadHostedPicture(url) : null,
+      version: activeCommitNumber(holder)
+    })
+  }
 
   /** Open the dialog on an already-built request. */
   function share(next: ShareRequest) {
@@ -223,15 +270,28 @@ export function useShareHost() {
     return !refuseSale(entry, entryCode(entry))
   }
 
-  /** Library row, community icon: the free post. Starters keep their own preview. */
-  function postLibraryWidget(entry: LibraryEntry) {
+  /**
+   * Library row, community icon: the free post. Starters keep their own preview. There is
+   * no live widget to photograph, so the row hands over `capture` (an off-screen mount),
+   * used when the entry has no picture yet and on Retake.
+   */
+  function postLibraryWidget(entry: LibraryEntry, capture?: () => Promise<string | null>) {
     if (!requireAccount()) return
     if (isCompiledWidget(entry)) {
       notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
       return
     }
     if (sharePostFromCode(entry.title, entryCode(entry), entry)) return
-    sharePost({ kind: 'other', title: entry.title, entry })
+    sharePost({
+      kind: 'other',
+      title: entry.title,
+      entry,
+      picture: versionPictureFor(entry, {
+        stored: thumbnailFor(entry.id) ?? null,
+        capture: capture ?? null,
+        autoCapture: 'when-missing'
+      })
+    })
   }
 
   /**
@@ -265,13 +325,15 @@ export function useShareHost() {
     const { rec, code } = read
     if (refuseSale(rec, code)) return
     const title = widget.title.trim() || t('marketplace.kinds.widget')
-    const prepared = Promise.all([
-      saveWidgetToLibrary(widget.id, widget.title).catch(() => null),
-      // Best-effort mosaic/catalogue picture, captured from the still-live canvas
-      // widget while it's right here. A failed/slow capture just leaves the listing
-      // on its placeholder card, never blocks the share.
-      captureThumbnailFor(widget.id).catch(() => null)
-    ])
+    const prepared = saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
+    // The mosaic/catalogue picture, captured from the still-live canvas widget while it's
+    // right here. The dialog opens on the preview already stored and improves on it as
+    // better ones land; the listing ships the one the author confirmed.
+    const picture = versionPictureFor(rec, {
+      stored: await storedThumbnail(widget.id),
+      capture: () => captureThumbnailFor(widget.id),
+      autoCapture: 'always'
+    })
     // What this widget actually reads. Hydrated first so a widget that hasn't
     // re-run since the last reload still offers its recorded calls: the author
     // may well build on one machine and publish from another. (One record read.)
@@ -296,9 +358,10 @@ export function useShareHost() {
       chatCount: rec.chat?.length ?? 0,
       dataFeedEndpoints: feedEndpointsFor(dataCalls),
       dataFeedLineageId: rec.lineage?.id,
+      picture,
       build: async (scope: WidgetPublishScope) => {
         publishedScope = scope
-        const [archived, thumbnail] = await prepared
+        const [archived, thumbnail] = await Promise.all([prepared, picture.settled()])
         // No library copy means no lineage to hang the listing on. Refusing beats
         // silently forking a new one on every publish.
         if (!archived) return null
@@ -451,7 +514,18 @@ export function useShareHost() {
     const title = widget.title.trim() || t('marketplace.kinds.widget')
     const entryReady = saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
     if (sharePostFromCode(title, code, undefined, widget.id, entryReady)) return
-    sharePost({ kind: 'other', title, entryReady, widgetId: widget.id })
+    // The post's picture, the same way the Sell door gets it.
+    sharePost({
+      kind: 'other',
+      title,
+      entryReady,
+      widgetId: widget.id,
+      picture: versionPictureFor(rec, {
+        stored: await storedThumbnail(widget.id),
+        capture: () => captureThumbnailFor(widget.id),
+        autoCapture: 'always'
+      })
+    })
   }
 
   return {
@@ -465,6 +539,7 @@ export function useShareHost() {
     closePost,
     canSellLibraryWidget,
     postLibraryWidget,
+    versionPictureFor,
     originIsMine,
     shareCanvasWidget,
     shareCanvasCommunity,

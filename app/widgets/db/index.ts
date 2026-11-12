@@ -23,6 +23,7 @@
 import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { openDB, type IDBPDatabase } from 'idb'
 import { safeIdbWrite, surfaceStorageError } from '~/utils/persistence/safeStorage'
+import { broadcastStoreChange, emitStoreChangeLocally } from '~/utils/persistence/crossTab'
 import { isCloudMode } from '~/sync/mode'
 import * as cloud from '~/sync/cloudDb'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
@@ -195,13 +196,18 @@ export interface WidgetChatAction {
  *  The staged bytes live in useWidgetChatAttachments for the life of the turn. */
 export interface WidgetChatAttachment {
   id: string
-  /** Drives the chip icon and how the block is built ('text' covers md/txt/csv). */
-  kind: 'image' | 'pdf' | 'text'
+  /** Drives the chip icon and how the block is built ('text' covers md/txt/csv and the
+   *  text of a .docx/.xlsx; 'video' reaches the model as its poster frame). */
+  kind: 'image' | 'pdf' | 'text' | 'video'
   /** Filename as the user picked it, e.g. "dashboard-mock.png". */
   name: string
   mediaType: string
   /** Byte size of the original file, for the "· 240 KB" hint. */
   size?: number
+  /** Where the file was saved in the widget's own files (`assets/report.pdf`), when it is
+   *  one a widget can hold — the transcript opens it from there, since the turn's copy of
+   *  the bytes is gone. See ~/widgets/assets. */
+  assetPath?: string
 }
 
 /** One turn in the widget creator's chat thread. Persisted on the WidgetRecord so
@@ -1295,9 +1301,27 @@ export async function setWidgetChat(widgetId: string, chat: WidgetChatMessage[],
   }
 }
 
+/**
+ * The wire list (useLinks) is reactive state LOADED from the links store, and the two
+ * calls below change that store as a side effect — a widget's removal cascades its wires
+ * away, and an undo puts them back. Nothing told the list. So closing a wired widget left
+ * its wire running (LinksHost kept the hidden runtime up) and the surviving partner
+ * showing an off-screen-wire badge to "Unknown widget"; and undoing the close restored
+ * wires that did not route until a reload. Ping this tab's reload handler and every
+ * other tab's — the same signal a wire edit sends.
+ */
+function wiresChangedUnderneath(): void {
+  emitStoreChangeLocally('links')
+  broadcastStoreChange('links')
+}
+
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {
   if (_collab(widgetId)) return _deleteCollabWidget(_collab(widgetId)!, widgetId)
-  if (isCloudMode()) return cloud.deleteWidgetRecord(widgetId)
+  if (isCloudMode()) {
+    await cloud.deleteWidgetRecord(widgetId)
+    wiresChangedUnderneath()
+    return
+  }
   const database = await db()
   // One transaction across every store the widget touches, so a removal either
   // fully cascades or not at all. The link cascade uses the v6 endpoint indexes
@@ -1336,6 +1360,7 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
     await statsStore.delete(id)
   }
   await tx.done
+  if (ids.size) wiresChangedUnderneath()
 }
 
 interface LogRecord {
@@ -1379,14 +1404,17 @@ export async function snapshotWidgetForRecycle(widgetId: string): Promise<Recycl
 
 /** Restore a recycled widget (record + state + links + attachments) in one transaction. */
 export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<void> {
-  if (isCloudMode()) return cloud.restoreWidgetFromRecycle(snap)
-  const database = await db()
-  const tx = database.transaction([STORE, STATE_STORE, LINK_STORE, ATTACHMENT_STORE], 'readwrite')
-  await tx.objectStore(STORE).put(snap.record)
-  await tx.objectStore(STATE_STORE).put({ widgetId: snap.record.widgetId, state: snap.state })
-  for (const l of snap.links) await tx.objectStore(LINK_STORE).put(l)
-  for (const a of snap.attachments ?? []) await tx.objectStore(ATTACHMENT_STORE).put(a)
-  await tx.done
+  if (isCloudMode()) await cloud.restoreWidgetFromRecycle(snap)
+  else {
+    const database = await db()
+    const tx = database.transaction([STORE, STATE_STORE, LINK_STORE, ATTACHMENT_STORE], 'readwrite')
+    await tx.objectStore(STORE).put(snap.record)
+    await tx.objectStore(STATE_STORE).put({ widgetId: snap.record.widgetId, state: snap.state })
+    for (const l of snap.links) await tx.objectStore(LINK_STORE).put(l)
+    for (const a of snap.attachments ?? []) await tx.objectStore(ATTACHMENT_STORE).put(a)
+    await tx.done
+  }
+  if (snap.links.length) wiresChangedUnderneath()
 }
 
 /**

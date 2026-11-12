@@ -194,6 +194,13 @@
         "credits": "Credits"
       }
     },
-    "spoken": "Spoken"
+    "spoken": "Spoken",
+    "wire": {
+      "made": "Wired {route} · “{title}”",
+      "rewired": "Rewired {route} · “{title}”",
+      "failed": "Couldn't wire these widgets",
+      "listed": "No wires yet | 1 wire | {count} wires",
+      "idle": "{count} not carrying anything"
+    }
   }
 }

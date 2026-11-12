@@ -57,9 +57,16 @@ function chain(table: string) {
   return links
 }
 
+/** Every select issued, as [table, columns] — the interactions store reads the
+ *  counter columns of profile_posts, which is not fetching the post. */
+const selects: Array<[string, string | undefined]> = []
+
 const client = {
   from: vi.fn((table: string) => ({
-    select: () => chain(table),
+    select: (columns?: string) => {
+      selects.push([table, columns])
+      return chain(table)
+    },
     insert: async () => ({ error: null }),
     delete: () => chain(table),
     update: () => chain(table)
@@ -148,6 +155,7 @@ const buttonWith = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll('button').find((b) => b.text().includes(label))
 
 beforeEach(() => {
+  selects.length = 0
   state.post = postRow()
   state.author = authorRow()
   state.media = []
@@ -178,7 +186,7 @@ describe('CommunityPostFocusPanel — the in-feed fast path', () => {
     await settle()
     expect(wrapper.text()).toContain('straight from the feed window')
     expect(wrapper.text()).toContain('Ada Lovelace')
-    expect(client.from).not.toHaveBeenCalledWith('profile_posts')
+    expect(selects).not.toContainEqual(['profile_posts', '*'])
   })
 
   it('ignores a feed row that belongs to a different post', async () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import type { Link } from '~/widgets/db/linkDb'
 
@@ -7,7 +7,7 @@ import type { Link } from '~/widgets/db/linkDb'
 const links = ref<Link[]>([])
 vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => ({ links }) }))
 
-import { useWidgetBus, __resetWidgetBus } from '~/composables/links/useWidgetBus'
+import { useWidgetBus, useWireActivity, __resetWidgetBus } from '~/composables/links/useWidgetBus'
 
 function mkLink(p: Partial<Link>): Link {
   return {
@@ -409,6 +409,145 @@ describe('useWidgetBus', () => {
       bus.broadcast('symbol', 'BTC')
       bus.publish('W3', 'symbol', 'BTC')
       expect(feed).toHaveBeenCalledWith('A', 'symbol', 'BTC', expect.any(String))
+    })
+  })
+
+  // The canvas port and the Wires tab show a wire at work. It sits on the delivery path
+  // of what may be a tick stream, so it is throttled — but the first event after a quiet
+  // spell must show at once, since that is the one a person clicked to see.
+  describe('visible activity', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('shows the first delivery immediately, by wire and by receiving widget', () => {
+      const bus = useWidgetBus()
+      const { wireActivity, widgetActivity } = useWireActivity()
+      links.value = [mkLink({ id: 'Ac1', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('Ac1', 'B', 'symbol', 'BTC')
+
+      expect(wireActivity.value.get('Ac1')).toMatchObject({ topic: 'symbol', widgetId: 'B' })
+      expect(widgetActivity.value.get('B')).toBeGreaterThan(0)
+    })
+
+    it('coalesces a burst and keeps its LAST value', () => {
+      vi.useFakeTimers()
+      const bus = useWidgetBus()
+      const { wireActivity } = useWireActivity()
+      links.value = [mkLink({ id: 'Ac2', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('Ac2', 'B', 'symbol', 'BTC')
+      const first = wireActivity.value
+      bus.emitFromLink('Ac2', 'B', 'tf', '1h')
+      bus.emitFromLink('Ac2', 'B', 'selection', { row: 2 })
+      // Inside the window: no new reactive write yet.
+      expect(wireActivity.value).toBe(first)
+
+      vi.advanceTimersByTime(300)
+      expect(wireActivity.value.get('Ac2')?.topic).toBe('selection')
+    })
+
+    it('does not count a replay into a remounting frame as activity', () => {
+      const bus = useWidgetBus()
+      const { widgetActivity } = useWireActivity()
+      links.value = [mkLink({ id: 'Ac3', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('Ac3', 'B', 'symbol', 'BTC')
+      const before = widgetActivity.value
+
+      bus.registerBridge('B', vi.fn())
+      expect(widgetActivity.value).toBe(before)
+    })
+  })
+
+  // A wire carries state; a frame that was not there when it changed (parked screen,
+  // other workspace, regenerated code) must come back in step. The browser half of this
+  // (the sandbox parking a delivery until ctx.on) lives in scripts/wire-harness.mjs.
+  describe('replaying held values into a new frame', () => {
+    it('replays what a wire delivered while the widget had no frame', () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'H1', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('H1', 'B', 'symbol', 'ETH')
+
+      const deliver = vi.fn()
+      bus.registerBridge('B', deliver)
+      expect(deliver).toHaveBeenCalledWith('symbol', 'ETH', expect.any(String))
+    })
+
+    it('replays into the new frame only, not the ones already up', () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'H2', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      const first = vi.fn()
+      bus.registerBridge('B', first)
+      bus.emitFromLink('H2', 'B', 'symbol', 'ETH')
+      expect(first).toHaveBeenCalledTimes(1)
+
+      const second = vi.fn()
+      bus.registerBridge('B', second)
+      expect(second).toHaveBeenCalledWith('symbol', 'ETH', expect.any(String))
+      expect(first).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not propagate a replay onward, even when the widget mirrors it', () => {
+      const bus = useWidgetBus()
+      links.value = [
+        mkLink({ id: 'H3a', sourceWidgetId: 'A', targetWidgetId: 'B' }),
+        mkLink({ id: 'H3b', sourceWidgetId: 'B', targetWidgetId: 'C' })
+      ]
+      bus.emitFromLink('H3a', 'B', 'symbol', 'ETH')
+      const onward = vi.fn()
+      bus.registerLink('H3b', onward)
+
+      // A mirroring widget re-emits synchronously inside the handler, tagged.
+      bus.registerBridge('B', (topic, payload, trace) => bus.publish('B', topic, payload, trace))
+      expect(onward).not.toHaveBeenCalled()
+    })
+
+    it("lets the widget's own later emit win over what the wire last set", () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'H4', sourceWidgetId: 'A', targetWidgetId: 'B', bidirectional: true })]
+      bus.emitFromLink('H4', 'B', 'symbol', 'ETH')
+      bus.publish('B', 'symbol', 'SOL')
+
+      const deliver = vi.fn()
+      bus.registerBridge('B', deliver)
+      expect(deliver).toHaveBeenCalledWith('symbol', 'SOL', expect.any(String))
+      expect(deliver).not.toHaveBeenCalledWith('symbol', 'ETH', expect.anything())
+    })
+
+    it('forgets a value once its wire is disabled or deleted', () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'H5', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('H5', 'B', 'symbol', 'ETH')
+      links.value = [mkLink({ id: 'H5', sourceWidgetId: 'A', targetWidgetId: 'B', enabled: false })]
+
+      const deliver = vi.fn()
+      bus.registerBridge('B', deliver)
+      expect(deliver).not.toHaveBeenCalled()
+
+      // Re-enabling does not resurrect it: the entry was dropped, not merely skipped.
+      links.value = [mkLink({ id: 'H5', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      const again = vi.fn()
+      bus.registerBridge('B', again)
+      expect(again).not.toHaveBeenCalled()
+    })
+
+    it('never replays a click — that would perform the action again', () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'H6', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('H6', 'B', 'click:buy', { qty: 1 })
+      bus.emitFromLink('H6', 'B', 'timeframe', '1h')
+
+      const deliver = vi.fn()
+      bus.registerBridge('B', deliver)
+      expect(deliver).toHaveBeenCalledTimes(1)
+      expect(deliver).toHaveBeenCalledWith('timeframe', '1h', expect.any(String))
+    })
+
+    it('does not hold anything for a widget its own emits merely pass through', () => {
+      const bus = useWidgetBus()
+      links.value = [mkLink({ id: 'H7', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.publish('A', 'symbol', 'BTC')
+
+      const deliver = vi.fn()
+      bus.registerBridge('A', deliver)
+      expect(deliver).not.toHaveBeenCalled()
     })
   })
 })

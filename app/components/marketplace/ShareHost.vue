@@ -122,6 +122,11 @@ async function onPublish(meta: ShareMeta) {
     :chat-count="request.chatCount ?? 0"
     :data-feed-endpoints="request.dataFeedEndpoints ?? []"
     :is-website="request.isWebsite === true"
+    :thumbnail="request.picture?.src.value ?? null"
+    :thumbnail-pending="request.picture?.pending.value ?? false"
+    :version-number="request.picture?.version ?? null"
+    :can-retake-thumbnail="request.picture?.canRetake ?? false"
+    @retake-thumbnail="request.picture?.retake()"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />

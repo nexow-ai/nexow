@@ -38,6 +38,12 @@ vi.mock(
   () => ({ useSupabaseClient: () => client })
 )
 
+// The feed reads the viewer's id to keep their own new posts out of the
+// "new posts" pill; a node test has no Nuxt app for the real useAuth.
+vi.mock('~/composables/account/useAuth', () => ({
+  useAuth: () => ({ userId: { value: null }, isAuthenticated: { value: false } })
+}))
+
 async function feedStore() {
   const { useCommunityFeed } = await import('~/composables/community/useCommunityFeed')
   return useCommunityFeed()

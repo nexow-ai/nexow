@@ -9,15 +9,22 @@
 //     the only thing distinguishing a link that is firing from one that is off.
 //   * Neither layer may catch a pointer: they span the whole canvas, so a single
 //     missing pointer-events-none makes every widget under them unclickable.
+//   * An arrowhead sits at each end the wire SENDS into, so a list driving a chart
+//     and two widgets mirroring each other no longer draw the same stroke.
+//   * Each delivery sends one pulse along the line, toward the widget it landed in.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardLinkLines from '~/components/dashboard/DashboardLinkLines.vue'
+import { useWidgetBus, __resetWidgetBus } from '~/composables/links/useWidgetBus'
+import { useLinks } from '~/composables/links/useLinks'
+import type { WireLine } from '~/widgets/wireLines'
 
-type Line = { id: string, live: boolean, x1: number, y1: number, x2: number, y2: number }
+type Line = WireLine
 
 const line = (over: Partial<Line> = {}): Line =>
-  ({ id: 'l1', live: false, x1: 10, y1: 20, x2: 300, y2: 400, ...over })
+  ({ id: 'l1', live: false, ab: false, ba: false, targetId: 'b', x1: 10, y1: 20, x2: 300, y2: 400, ...over })
 
 const mount = (props: { lines?: Line[], dragLine?: Line | null } = {}) =>
   mountSuspended(DashboardLinkLines, {
@@ -119,6 +126,75 @@ describe('DashboardLinkLines', () => {
 
       expect(svgs(wrapper)).toHaveLength(1)
       expect(svgs(wrapper)[0]!.classes()).toContain('z-40')
+    })
+  })
+
+  describe('direction', () => {
+    it('puts a head at the target end of a wire that sends A → B', async () => {
+      const wrapper = await mount({ lines: [line({ live: true, ab: true, x1: 0, y1: 0, x2: 100, y2: 0 })] })
+      const heads = wrapper.findAll('path')
+
+      expect(heads).toHaveLength(1)
+      expect(heads[0]!.attributes('data-head')).toBe('b')
+      // The tip is the line's end at the target's edge.
+      expect(heads[0]!.attributes('d')).toMatch(/^M100 0L/)
+    })
+
+    it('puts a head at each end of a wire that sends both ways', async () => {
+      const wrapper = await mount({ lines: [line({ live: true, ab: true, ba: true, x1: 0, y1: 0, x2: 100, y2: 0 })] })
+      const ends = wrapper.findAll('path').map((p) => p.attributes('data-head'))
+
+      expect(ends.sort()).toEqual(['a', 'b'])
+      expect(wrapper.find('path[data-head="a"]').attributes('d')).toMatch(/^M0 0L/)
+    })
+
+    it('draws no head on a wire that carries nothing yet', async () => {
+      const wrapper = await mount({ lines: [line()] })
+
+      expect(wrapper.findAll('path')).toHaveLength(0)
+    })
+  })
+
+  describe('activity', () => {
+    beforeEach(() => {
+      __resetWidgetBus()
+      useLinks().links.value = [
+        { id: 'l1', sourceWidgetId: 'a', targetWidgetId: 'b', title: 't', enabled: true, bidirectional: true, versions: [], activeVersionId: null, createdAt: 0, updatedAt: 0 }
+      ]
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      __resetWidgetBus()
+    })
+
+    // A screen you switch to isn't news: only deliveries after the layer mounted pulse.
+    it('stays still until the wire delivers', async () => {
+      const wrapper = await mount({ lines: [line({ live: true, ab: true })] })
+
+      expect(wrapper.findAll('circle.wire-pulse')).toHaveLength(0)
+    })
+
+    it('runs a pulse from the source toward the target it delivered into', async () => {
+      const wrapper = await mount({ lines: [line({ live: true, ab: true, x1: 10, y1: 20, x2: 300, y2: 400 })] })
+      useWidgetBus().emitFromLink('l1', 'B', 'symbol', 'AAPL')
+      await nextTick()
+      const pulse = wrapper.find('circle.wire-pulse')
+
+      expect(pulse.exists()).toBe(true)
+      expect(pulse.attributes('cx')).toBe('10')
+      expect(pulse.attributes('cy')).toBe('20')
+      expect(pulse.attributes('style')).toContain('--wire-dx: 290px')
+      expect(pulse.attributes('style')).toContain('--wire-dy: 380px')
+    })
+
+    it('runs it the other way for a delivery back into the source', async () => {
+      const wrapper = await mount({ lines: [line({ live: true, ab: true, ba: true, x1: 10, y1: 20, x2: 300, y2: 400 })] })
+      useWidgetBus().emitFromLink('l1', 'A', 'symbol', 'AAPL')
+      await nextTick()
+      const pulse = wrapper.find('circle.wire-pulse')
+
+      expect(pulse.attributes('cx')).toBe('300')
+      expect(pulse.attributes('style')).toContain('--wire-dx: -290px')
     })
   })
 

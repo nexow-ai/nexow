@@ -15,17 +15,28 @@
 // — so a 12MP phone screenshot becomes ~200KB instead of blowing the whole budget.
 
 import { computed } from 'vue'
-import type { WidgetChatAttachment } from '~/widgets/db'
+import { getActiveVersion, type WidgetChatAttachment } from '~/widgets/db'
 import { isSpreadsheetFile, spreadsheetToCsv, SPREADSHEET_ACCEPT } from '~/utils/widgets/spreadsheet'
+import { assetKindOf, findAsset, assetPathFor, assetFiles, type AssetPointer } from '~/widgets/assets'
+import { putAsset } from '~/widgets/assetStore'
+import { commitAssetChange } from '~/widgets/assetCommit'
+import { versionFiles } from '~/widgets/files'
+import { isCloudMode } from '~/sync/mode'
+import { drainWidgetWrites } from '~/composables/widgets/useAutomationsMigration'
 
 /** A staged file: the persisted metadata plus the bytes for the request. */
 export interface StagedAttachment extends WidgetChatAttachment {
-  /** Base64 payload WITHOUT the `data:…;base64,` prefix (image / pdf kinds). */
+  /** Base64 payload WITHOUT the `data:…;base64,` prefix (image / pdf kinds; a video's
+   *  poster frame). */
   data: string
-  /** Data URL, for the composer's thumbnail preview (image kind). */
+  /** Data URL, for the composer's thumbnail preview (image kind, a video's poster). */
   url?: string
   /** Decoded text (text kind) — inlined into the turn as a text block. */
   text?: string
+  /** The picked file itself, when a widget can HOLD it (image, video, PDF, Word, Excel):
+   *  on send it is saved into the widget's own files (saveAttachmentsToWidget) so the
+   *  build can show it. Client memory only, like the rest of the staged bytes. */
+  file?: File
 }
 
 /** Why a picked file was refused — the component turns these into toasts. */
@@ -62,7 +73,9 @@ export const ATTACHMENT_ACCEPT = {
   image: 'image/png,image/jpeg,image/gif,image/webp',
   pdf: 'application/pdf',
   text: '.md,.markdown,.txt,.csv,text/markdown,text/plain,text/csv',
-  sheet: SPREADSHEET_ACCEPT
+  sheet: SPREADSHEET_ACCEPT,
+  word: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  video: 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v'
 } as const
 
 export type AttachmentPicker = keyof typeof ATTACHMENT_ACCEPT
@@ -79,10 +92,62 @@ function attachmentId(): string {
 function kindOf(file: File): WidgetChatAttachment['kind'] | null {
   const type = file.type.toLowerCase()
   const name = file.name.toLowerCase()
+  if (type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/.test(name)) return 'video'
   if (type.startsWith('image/')) return 'image'
   if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf'
   if (type.startsWith('text/') || /\.(md|markdown|txt|csv|json)$/.test(name)) return 'text'
   return null
+}
+
+function isDocxFile(file: File): boolean {
+  return /\.docx$/i.test(file.name)
+    || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+}
+
+/** A Word document's text, for the model (it can't read .docx bytes). The file itself is
+ *  saved into the widget on send, where the Word viewer shows it faithfully. */
+async function docxToText(file: File): Promise<string> {
+  const mammoth = await import('mammoth')
+  const { value } = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })
+  return value
+}
+
+/** A video's poster frame (JPEG data URL, long edge ≤ MAX_IMAGE_EDGE) and its shape — what
+ *  the model sees of a video, since it cannot watch one. Null when this browser can't
+ *  decode the file; the video is still saved into the widget. */
+async function videoPoster(file: File): Promise<{ url: string; seconds: number; width: number; height: number } | null> {
+  if (typeof document === 'undefined') return null
+  const src = URL.createObjectURL(file)
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'auto'
+  const once = (ev: string) => new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), 8000)
+    video.addEventListener(ev, () => { clearTimeout(timer); resolve() }, { once: true })
+    video.addEventListener('error', () => { clearTimeout(timer); reject(new Error('decode failed')) }, { once: true })
+  })
+  try {
+    video.src = src
+    await once('loadeddata')
+    const seconds = Number.isFinite(video.duration) ? video.duration : 0
+    video.currentTime = Math.min(1, seconds / 2)
+    await once('seeked')
+    const w = video.videoWidth
+    const h = video.videoHeight
+    if (!w || !h) return null
+    const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(w, h))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(w * scale))
+    canvas.height = Math.max(1, Math.round(h * scale))
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+    return { url: canvas.toDataURL('image/jpeg', 0.8), seconds, width: w, height: h }
+  } catch {
+    return null
+  } finally {
+    video.removeAttribute('src')
+    URL.revokeObjectURL(src)
+  }
 }
 
 function readFile(file: File, as: 'dataURL' | 'text'): Promise<string> {
@@ -164,14 +229,53 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
         continue
       }
       const sheet = isSpreadsheetFile(file)
-      const kind = sheet ? 'text' : kindOf(file)
+      const docx = !sheet && isDocxFile(file)
+      const kind = sheet || docx ? 'text' : kindOf(file)
       if (!kind) {
         result.rejected.push({ name: file.name, reason: 'unsupported' })
         continue
       }
+      // Kept for saving into the widget's files on send — only formats a widget can hold.
+      const keep = assetKindOf(file) ? { file } : {}
       try {
         let att: StagedAttachment
-        if (sheet) {
+        if (kind === 'video') {
+          const poster = await videoPoster(file)
+          const data = poster ? splitDataUrl(poster.url).data : ''
+          if (data.length > MAX_FILE_BASE64) {
+            result.rejected.push({ name: file.name, reason: 'tooLarge' })
+            continue
+          }
+          att = {
+            id: attachmentId(),
+            kind,
+            name: file.name,
+            mediaType: file.type || 'video/mp4',
+            size: file.size,
+            data,
+            url: poster?.url,
+            text: poster
+              ? `A video, ${Math.round(poster.seconds)} s long, ${poster.width}×${poster.height}. The image above is a frame from it.`
+              : 'A video (this browser could not read a frame from it).',
+            ...keep
+          }
+        } else if (docx) {
+          const body = await docxToText(file)
+          if (textRoom <= 0) {
+            result.rejected.push({ name: file.name, reason: 'tooLarge' })
+            continue
+          }
+          att = {
+            id: attachmentId(),
+            kind,
+            name: file.name,
+            mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            size: file.size,
+            data: '',
+            text: body.length > textRoom ? `${body.slice(0, textRoom)}\n[truncated]` : body,
+            ...keep
+          }
+        } else if (sheet) {
           // A workbook becomes plain CSV text — from here on it is
           // indistinguishable from a picked .csv, chips and blocks included.
           const csv = await spreadsheetToCsv(file)
@@ -189,7 +293,8 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
             mediaType: 'text/csv',
             size: file.size,
             data: '',
-            text
+            text,
+            ...keep
           }
         } else if (kind === 'text') {
           if (textRoom <= 0) {
@@ -204,7 +309,8 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
             mediaType: file.type || 'text/plain',
             size: file.size,
             data: '',
-            text
+            text,
+            ...keep
           }
         } else {
           let url = await readFile(file, 'dataURL')
@@ -221,16 +327,17 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
             mediaType: mediaType || file.type || (kind === 'pdf' ? 'application/pdf' : 'image/png'),
             size: file.size,
             data,
-            url: kind === 'image' ? url : undefined
+            url: kind === 'image' ? url : undefined,
+            ...keep
           }
         }
-        const weight = att.data.length || (att.text?.length ?? 0)
+        const weight = att.data.length + (att.kind === 'text' ? (att.text?.length ?? 0) : 0)
         if (total + weight > MAX_TOTAL_BASE64) {
           result.rejected.push({ name: file.name, reason: 'tooLarge' })
           continue
         }
         total += weight
-        textRoom -= att.text?.length ?? 0
+        if (att.kind === 'text') textRoom -= att.text?.length ?? 0
         current = [...current, att]
         result.accepted.push(att)
       } catch {
@@ -262,7 +369,61 @@ export function useWidgetChatAttachments(widgetId: string | (() => string)) {
 
 /** Strip a staged file down to what the chat transcript persists (no bytes). */
 export function toChatAttachment(a: StagedAttachment): WidgetChatAttachment {
-  return { id: a.id, kind: a.kind, name: a.name, mediaType: a.mediaType, size: a.size }
+  return { id: a.id, kind: a.kind, name: a.name, mediaType: a.mediaType, size: a.size, ...(a.assetPath ? { assetPath: a.assetPath } : {}) }
+}
+
+/**
+ * Save the staged files a widget can HOLD (images, video, PDF, Word, Excel) into the
+ * widget's own files, as ONE version on the running version, and stamp each with where it
+ * landed (`assetPath`).
+ *
+ * Runs before the turn reads its base, so the build sees the pointers in its tree and can
+ * show the files (ctx.embed.file / ctx.files); the build's commit then keeps them (head
+ * wins for pointers — ~/widgets/assets). On an empty widget the version gets the File
+ * widget's one-line viewer as its entry, so it shows the file even before the build lands.
+ *
+ * Never throws: a file that can't be stored (signed out, storage not migrated yet) still
+ * rides the turn to the model exactly as before — it just isn't kept. A retried turn
+ * re-sends the same bytes: the store dedupes them by hash, and a file already in the tree
+ * byte for byte is recognised rather than committed twice.
+ */
+export async function saveAttachmentsToWidget(
+  widgetId: string,
+  list: StagedAttachment[]
+): Promise<{ saved: StagedAttachment[]; failed: string[] }> {
+  const holdable = list.filter((a) => a.file && !a.assetPath)
+  if (!holdable.length) return { saved: list, failed: [] }
+  const head = await getActiveVersion(widgetId)
+  const tree = head ? versionFiles(head) : []
+  const failed: string[] = []
+  const put: { path: string; pointer: AssetPointer; id: string }[] = []
+  for (const a of holdable) {
+    try {
+      const pointer = await putAsset(a.file!, { name: a.name })
+      // Same name as a file the widget already holds → a new version of THAT file.
+      const sameName = assetFiles(tree).find((x) => x.pointer.name === pointer.name)
+      put.push({ path: sameName?.path ?? assetPathFor(pointer.name, pointer.ext, pointer.sha256), pointer, id: a.id })
+    } catch {
+      failed.push(a.name)
+    }
+  }
+  const landed = new Map<string, string>()
+  if (put.length) {
+    const result = await commitAssetChange(widgetId, { put: put.map(({ path, pointer }) => ({ path, pointer })) }).catch(() => null)
+    for (const p of put) {
+      // Committed now, or already there byte for byte (a retry): either way the file is in.
+      const inTree = result?.files ?? tree
+      const there = findAsset(inTree, p.path)
+      if (there && there.pointer.sha256 === p.pointer.sha256) landed.set(p.id, there.displayPath)
+      else failed.push(p.pointer.name)
+    }
+  }
+  // A platform build commits SERVER-side, where "head wins" reads the head from the
+  // database: the version holding these pointers must be there before the build lands, or
+  // the build's commit would drop them. Bounded — the outbox usually drains in a beat.
+  if (landed.size && isCloudMode()) await drainWidgetWrites([widgetId]).catch(() => false)
+  const saved = list.map((a) => (landed.has(a.id) ? { ...a, assetPath: landed.get(a.id) } : a))
+  return { saved, failed }
 }
 
 /**
@@ -278,8 +439,20 @@ export function attachmentBlocks(list: StagedAttachment[]): unknown[] {
       blocks.push({ type: 'image', source: { type: 'base64', media_type: a.mediaType || 'image/png', data: a.data } })
     } else if (a.kind === 'pdf' && a.data) {
       blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.data } })
+    } else if (a.kind === 'video') {
+      if (a.data) blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: a.data } })
+      blocks.push({ type: 'text', text: `Attached video ${a.name} (${a.mediaType}): ${a.text ?? ''}` })
     } else if (a.text) {
       blocks.push({ type: 'text', text: `Attached file ${a.name} (${a.mediaType}):\n${a.text}` })
+    }
+    // Where the file now lives in the widget, so the build can SHOW it rather than retype
+    // it: the pointer is in the tree the model edits, but the model can't open it.
+    if (a.assetPath) {
+      blocks.push({
+        type: 'text',
+        text: `${a.name} is saved in this widget as "${a.assetPath}" (the file "${a.assetPath}.json" in the tree is its pointer — never write it). `
+          + `Show it with ctx.embed.file("${a.assetPath}") or ctx.files.open("${a.assetPath}"); read its bytes with ctx.files.read("${a.assetPath}").`
+      })
     }
   }
   return blocks

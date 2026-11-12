@@ -179,9 +179,10 @@ describe('CommunityExploreGrid', () => {
         emptyText: 'empty'
       }
     })
-    const shortP = wrapper.find('a[href="/p/s"] p.font-medium')
-    const longP = wrapper.find('a[href="/p/l"] p.font-medium')
-    expect(shortP.classes().some((c) => c.startsWith('text-2xl'))).toBe(true)
+    const shortP = wrapper.find('a[href="/p/s"] p.font-semibold')
+    const longP = wrapper.find('a[href="/p/l"] p.font-semibold')
+    // Short copy reads big on any tile (2xl on a feature tile, xl on a 1×1).
+    expect(shortP.classes().some((c) => c.startsWith('text-2xl') || c.startsWith('text-xl'))).toBe(true)
     expect(longP.text().endsWith('…')).toBe(true)
     expect(longP.classes().some((c) => c.startsWith('text-xs') || c.startsWith('text-sm'))).toBe(true)
   })

@@ -27,6 +27,7 @@
 // smallest thing that keeps send() honest.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { effectScope } from 'vue'
 import type { WidgetChatMessage } from '~/widgets/db'
 
 // vi.hoisted runs BEFORE imports, so this holds plain values only; the reactive state
@@ -79,7 +80,9 @@ const h = vi.hoisted(() => ({
   /** The per-turn flags each ai.chat call carried. */
   chatCalls: [] as { plan?: boolean; mentionedFiles?: string[]; resume?: unknown }[],
   /** What the turn builder was asked to put in the prompt, per send. */
-  turnParts: [] as { plan?: boolean; mentionedFiles?: string[] }[],
+  turnParts: [] as { plan?: boolean; mentionedFiles?: string[]; batch?: number }[],
+  /** The agent mode (Turbo) each ai.chat call carried. */
+  teams: [] as (string | undefined)[],
   /** Holds a turn in context assembly (the venue-brief read) until resolved. */
   briefsGate: null as Promise<void> | null,
   /** The live timeline + reasoning the AI layer holds when a turn THROWS (it settles the
@@ -127,9 +130,10 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
     useWidgetAI: () => ({
       generating: shared.generating,
       error: shared.error,
-      async chat(opts: { onText?: (full: string) => void, apiMessages?: unknown[], plan?: boolean, mentionedFiles?: string[], resume?: unknown }) {
+      async chat(opts: { onText?: (full: string) => void, apiMessages?: unknown[], plan?: boolean, mentionedFiles?: string[], resume?: unknown, team?: string }) {
         h.lastApiMessages = opts.apiMessages ?? []
         h.chatCalls.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles, resume: opts.resume })
+        h.teams.push(opts.team)
         shared.generating.value = true
         try {
           if (h.streamText) opts.onText?.(h.streamText)
@@ -178,10 +182,13 @@ vi.mock('~/composables/widgets/useWidgetVersions', async () => {
   }
 })
 
+// One shared prefs ref, so a case can turn Turbo on or switch the queue to Parallel.
+const chatPrefs = vi.hoisted(() => ({ ref: null as null | { value: Record<string, unknown> } }))
 vi.mock('~/composables/widgets/useWidgetChatPrefs', async () => {
   const { ref } = await import('vue')
+  chatPrefs.ref = ref({ reasoningLevel: 'balanced', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] })
   return {
-    useWidgetChatPrefs: () => ({ prefs: ref({ reasoningLevel: 'balanced', webSearch: false, venueIds: [] }) })
+    useWidgetChatPrefs: () => ({ prefs: chatPrefs.ref })
   }
 })
 
@@ -235,11 +242,11 @@ vi.mock('~/codegen/widgetPrompt', () => ({
   WIDGET_CHAT_SYSTEM: 'SYSTEM',
   WIDGET_SUMMARY_SYSTEM: 'SUMMARY SYSTEM',
   WIDGET_SUMMARY_MAX_TOKENS: 1500,
-  buildChatTurnParts: (opts: { plan?: boolean; mentionedFiles?: string[] }) => {
+  buildChatTurnParts: (opts: { plan?: boolean; mentionedFiles?: string[]; batch?: number }) => {
     // The turn-building window: the turn builder, recentIssues and attachmentBlocks all
     // ran here, outside any try that could resolve the placeholder.
     if (h.breakTurnBuild) throw new Error('prompt assembly blew up')
-    h.turnParts.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles })
+    h.turnParts.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles, ...(opts.batch ? { batch: opts.batch } : {}) })
     return { stable: 'STABLE CONTEXT', volatile: 'BUILT TURN' }
   },
   parseAssistantOptions: (text: string) => ({ content: text, options: [] }),
@@ -299,7 +306,7 @@ vi.mock('~/composables/account/useAuth', async () => {
   return { useAuth: () => ({ userId: computed(() => authState.userId), profile: computed(() => null) }) }
 })
 
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
+import { ensureQueueKeeper, hasQueueKeeper, useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { AiStreamInterruptedError, AiUnavailableError, BuildContinuesError, InsufficientCreditsError } from '~/codegen/credits'
@@ -342,6 +349,8 @@ beforeEach(() => {
   h.compactions = []
   h.chatCalls = []
   h.turnParts = []
+  h.teams = []
+  chatPrefs.ref!.value = { reasoningLevel: 'balanced', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] }
   h.briefsGate = null
   h.liveOnThrow = null
   apiMode.value = 'platform'
@@ -1127,3 +1136,187 @@ describe('queue, plan mode and the settled timeline', () => {
     expect(h.persisted.at(-1)?.some((m) => (m as { kind?: string }).kind)).toBe(false)
   })
 })
+
+// ── The queue drains itself ──
+//
+// THE BUG: the queue was only pulled from send()'s finally, and only if the builder was free
+// at that exact moment. A turn that handed over to a background build (every long build
+// does), or settled while the AI layer still read `generating`, left the queue stranded:
+// the prompts sat under the composer and nothing ever sent them. Now every instance with a
+// scope (the chat panel is one) watches what holds the builder and drains when it clears.
+describe('the queue drains itself when the builder frees up', () => {
+  /** An instance the way the chat panel has one: inside a scope, so it watches. */
+  function mounted() {
+    const scope = effectScope()
+    const c = scope.run(() => useWidgetChat(() => WID))!
+    return { c, stop: () => scope.stop() }
+  }
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0))
+  }
+  const users = () => thread().filter((m) => m.role === 'user').map((m) => m.content)
+
+  it('sends the queued prompt once a background build finishes — it used to stall for good', async () => {
+    const { c, stop } = mounted()
+    h.throws = new BuildContinuesError('job-9')
+    await c.send('a full trading terminal')
+    h.throws = null
+    c.enqueue({ text: 'then add a dark theme' })
+    await settle()
+    // The build goes on server-side: the queue waits for it.
+    expect(users()).toEqual(['a full trading terminal'])
+    expect(c.queue.value.map((q) => q.text)).toEqual(['then add a dark theme'])
+
+    // The job finished (realtime clears the mirror): the queued prompt goes out by itself.
+    useWidgetBuildState().value = {}
+    await settle()
+    expect(users()).toEqual(['a full trading terminal', 'then add a dark theme'])
+    expect(c.queue.value).toEqual([])
+    stop()
+  })
+
+  it('sends it when the AI layer stops reading busy, even after send() already returned', async () => {
+    const { c, stop } = mounted()
+    shared.generating.value = true
+    c.enqueue({ text: 'next' })
+    await settle()
+    expect(h.chatCalls).toHaveLength(0)
+    shared.generating.value = false
+    await settle()
+    expect(users()).toEqual(['next'])
+    stop()
+  })
+
+  it('two watching instances send a queued prompt once, not twice', async () => {
+    const a = mounted()
+    const b = mounted()
+    shared.generating.value = true
+    a.c.enqueue({ text: 'only once' })
+    shared.generating.value = false
+    await settle()
+    expect(users()).toEqual(['only once'])
+    expect(h.chatCalls).toHaveLength(1)
+    a.stop()
+    b.stop()
+  })
+
+  it('in order: one prompt per turn, in the order they were typed', async () => {
+    const { c, stop } = mounted()
+    shared.generating.value = true
+    c.enqueue({ text: 'one' })
+    c.enqueue({ text: 'two' })
+    shared.generating.value = false
+    await settle()
+    expect(users()).toEqual(['one', 'two'])
+    expect(h.turnParts.map((p) => p.batch)).toEqual([undefined, undefined])
+    stop()
+  })
+
+  it('in parallel: the whole queue goes out as ONE numbered turn, worked by a team', async () => {
+    chatPrefs.ref!.value = { ...chatPrefs.ref!.value, queueMode: 'parallel' }
+    const { c, stop } = mounted()
+    shared.generating.value = true
+    c.enqueue({ text: 'add a legend', mentionedFiles: ['lib/chart.js'] })
+    c.enqueue({ text: 'dark theme' })
+    c.enqueue({ text: 'export to CSV', mentionedFiles: ['lib/chart.js', 'lib/table.js'] })
+    shared.generating.value = false
+    await settle()
+    expect(users()).toEqual(['1. add a legend\n\n2. dark theme\n\n3. export to CSV'])
+    expect(h.turnParts.at(-1)).toMatchObject({ batch: 3, mentionedFiles: ['lib/chart.js', 'lib/table.js'] })
+    // Parallel IS a team turn, whatever the Turbo button says.
+    expect(h.teams).toEqual(['turbo'])
+    expect(c.queue.value).toEqual([])
+    stop()
+  })
+
+  it('waits while a queued prompt is open for editing, then sends the edited text', async () => {
+    const { c, stop } = mounted()
+    shared.generating.value = true
+    const q = c.enqueue({ text: 'add a legnd' })
+    c.beginEditQueued(q.id)
+    shared.generating.value = false
+    await settle()
+    expect(h.chatCalls).toHaveLength(0)
+    c.endEditQueued(q.id, 'add a legend')
+    await settle()
+    expect(users()).toEqual(['add a legend'])
+    stop()
+  })
+
+  it('an edit emptied to nothing removes the prompt; a cancelled edit keeps it as it was', async () => {
+    const c = chat()
+    const a = c.enqueue({ text: 'keep me' })
+    const b = c.enqueue({ text: 'drop me' })
+    c.beginEditQueued(a.id)
+    c.endEditQueued(a.id)
+    c.beginEditQueued(b.id)
+    c.endEditQueued(b.id, '   ')
+    expect(c.queue.value.map((q) => q.text)).toEqual(['keep me'])
+    expect(c.editingQueuedId.value).toBeNull()
+  })
+
+  it('pauses after a failed turn instead of running the queue into it; Resume carries on', async () => {
+    const { c, stop } = mounted()
+    c.enqueue({ text: 'then add a legend' })
+    h.throws = new Error('upstream 500')
+    await quietly(() => c.send('a BTC chart'))
+    await settle()
+    expect(users()).toEqual(['a BTC chart'])
+    expect(c.queueHold.value).toMatchObject({ reason: 'failed' })
+    expect(c.queue.value.map((q) => q.text)).toEqual(['then add a legend'])
+
+    h.throws = null
+    c.resumeQueue()
+    await settle()
+    expect(users()).toEqual(['a BTC chart', 'then add a legend'])
+    expect(c.queueHold.value).toBeNull()
+    stop()
+  })
+
+  // THE LIVE FAILURE: a server-side build landed a new widget's first code, the host flipped
+  // the widget to its UI, the chat panel (the only watcher) unmounted, and the prompt queued
+  // behind the build waited forever. The keeper drains it with no panel open at all.
+  it('a queue keeper sends the prompt with no panel open, then retires once all is done', async () => {
+    const app = { runWithContext: <T>(fn: () => T) => fn() }
+    const c = chat() // no scope: nothing watches on its behalf
+    h.throws = new BuildContinuesError('job-7')
+    await c.send('a full trading terminal')
+    h.throws = null
+    c.enqueue({ text: 'then add a dark theme' })
+    ensureQueueKeeper(WID, app)
+    expect(hasQueueKeeper(WID)).toBe(true)
+    await settle()
+    expect(users()).toEqual(['a full trading terminal'])
+
+    // The server build finished; no panel is mounted.
+    useWidgetBuildState().value = {}
+    await settle()
+    expect(users()).toEqual(['a full trading terminal', 'then add a dark theme'])
+    expect(c.queue.value).toEqual([])
+    // Nothing left to send and the builder is idle: the keeper goes away.
+    await settle()
+    expect(hasQueueKeeper(WID)).toBe(false)
+  })
+
+  it('Stop clears a pause along with the queue', () => {
+    const c = chat()
+    c.enqueue({ text: 'x' })
+    c.queueHold.value = { reason: 'failed', at: 1 }
+    c.stop()
+    expect(c.queueHold.value).toBeNull()
+  })
+})
+
+// Turbo = a team. Off, ONE agent does the turn step by step; on, the builder may run up to
+// 20 agents at once. The mode rides every request, so all three executors enforce it.
+describe('the Turbo button picks how many agents a turn may run', () => {
+  it('runs solo with Turbo off, as a team with it on, and an app-sent repair always solo', async () => {
+    const c = chat()
+    await c.send('a chart')
+    chatPrefs.ref!.value = { ...chatPrefs.ref!.value, team: true }
+    await c.send('a whole trading app')
+    await c.send('fix the crash', { auto: true })
+    expect(h.teams).toEqual(['solo', 'turbo', 'solo'])
+  })
+})
+

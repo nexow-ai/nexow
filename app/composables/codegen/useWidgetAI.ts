@@ -29,6 +29,7 @@ import {
 } from '~/codegen/probe'
 import { CODEGEN_MAX_TOKENS, buildTurnEffort, turnModel } from '~/codegen/config'
 import { isGreenfieldTree } from '~/codegen/turnPlanner'
+import type { TeamMode } from '~/codegen/teamMode'
 import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
 import { BuildContinuesError } from '~/codegen/credits'
 import { addUsage, usageFromMessage, type TokenUsage } from '~/codegen/usage'
@@ -354,8 +355,10 @@ export function useWidgetAI(widgetId: string) {
     fast?: boolean
     deepThink?: boolean
     webSearch?: boolean
-    /** Turbo: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed. */
+    /** Fast mode: 'fast' runs the turn on FAST_CODEGEN_MODEL at fast output speed. */
     speed?: 'fast'
+    /** The Turbo button: 'solo' = one agent, 'turbo' = a parallel team (see ~/codegen/teamMode). */
+    team?: TeamMode
     /** Plan mode: the model plans (todo list + approach) and writes no files this turn. */
     plan?: boolean
     /** Files the user @-mentioned — inlined in full for the model by the server. */
@@ -521,12 +524,13 @@ export function useWidgetAI(widgetId: string) {
       })
     }
 
-    // Turbo swaps the model as well as the speed (fast mode runs on one model only).
+    // Fast mode swaps the model as well as the speed (it runs on one model only).
     const run = turnModel(model.value, input.speed)
     try {
       const text = await streamCompletion({
         model: run.model,
         speed: run.speed,
+        team: input.team,
         maxTokens: CODEGEN_MAX_TOKENS,
         // Fast toggle skips extended thinking; deep toggle raises output effort.
         thinking: !input.fast,
@@ -550,6 +554,7 @@ export function useWidgetAI(widgetId: string) {
           deep: input.deepThink,
           webSearch: input.webSearch,
           speed: run.speed,
+          ...(input.team ? { team: input.team } : {}),
           // Plan mode + @-mentioned files (the server inlines those in full).
           ...(input.plan ? { plan: true } : {}),
           ...(input.mentionedFiles?.length ? { mentionedFiles: input.mentionedFiles } : {}),

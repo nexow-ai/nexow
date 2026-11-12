@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { WidgetChatMessage, WidgetVersion } from '~/widgets/db'
 import { hashWidgetCode } from '~/widgets/db/codeHash'
 import { commitIdOf, deriveCommitId, isCommitId, publicCommitIdOf, shortCommitId } from '~/widgets/commitId'
-import { chatWithCommitIds, cloneVersionsForCopy, commitNumbers, lineageOfVersion, remapChatVersions, stampCommit } from '~/widgets/commit'
+import { activeCommitNumber, chatWithCommitIds, cloneVersionsForCopy, commitNumbers, lineageOfVersion, remapChatVersions, stampCommit } from '~/widgets/commit'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { publishableHistory } from '~/widgets/history'
 
@@ -90,6 +90,17 @@ describe('numbering', () => {
     r = commit(r, v('b', 2, { parentId: 'a' }))
     const numbers = commitNumbers(r)
     expect(r.versions.map((x) => numbers.get(commitIdOf(x)))).toEqual([0, 1])
+  })
+
+  // What a publish dialog labels the picture with: the RUNNING version's rail number,
+  // not the newest one's.
+  it('names the active version by its rail number, falling back to the newest', () => {
+    let r = commit({ versions: [] }, v('a', 1))
+    r = commit(r, v('b', 2, { parentId: 'a' }))
+    r = commit(r, v('c', 3, { parentId: 'b' }))
+    expect(activeCommitNumber({ ...r, activeVersionId: 'b' })).toBe(1)
+    expect(activeCommitNumber({ ...r, activeVersionId: null })).toBe(2)
+    expect(activeCommitNumber({ versions: [], activeVersionId: null })).toBeNull()
   })
 })
 

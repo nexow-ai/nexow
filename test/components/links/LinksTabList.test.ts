@@ -30,6 +30,7 @@ import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import LinksTabList from '~/components/links/LinksTabList.vue'
+import { useWidgetBus, __resetWidgetBus } from '~/composables/links/useWidgetBus'
 import type { LinkSourceCard } from '~/composables/links/useLinkInventory'
 import type { LinkableWidgetEntry } from '~/composables/links/useLinkableWidgets'
 import type { Link } from '~/widgets/db/linkDb'
@@ -154,6 +155,7 @@ const chip = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
 const search = (wrapper: Awaited<ReturnType<typeof mount>>) => wrapper.find('input[type="search"]')
 
 beforeEach(() => {
+  __resetWidgetBus()
   __resetPersistedStateBindingsForTests()
   try { localStorage.removeItem('nexow-wires-intro') } catch {}
   reloadPersistedBooleanState('nexow-wires-intro', false)
@@ -618,6 +620,22 @@ describe('LinksTabList', () => {
       const wrapper = await mount()
 
       expect(wrapper.text()).not.toContain('Needs setup')
+    })
+
+    // "Is this wire doing anything?" answered by looking: the row says what the wire
+    // last carried and how long ago, live, without opening the editor.
+    it('shows what a wire last carried', async () => {
+      linksArr.value = [link()]
+      const wrapper = await mount()
+      expect(wrapper.find('.wire-activity').exists()).toBe(false)
+
+      useWidgetBus().emitFromLink('L1', 'B', 'symbol', 'BTC')
+      await flushPromises()
+
+      const chipEl = wrapper.find('.wire-activity')
+      expect(chipEl.text()).toContain('symbol')
+      expect(chipEl.text()).toContain('now')
+      expect(chipEl.attributes('title')).toContain('into Ticker')
     })
 
     // Two attachments can carry the same name (a bot and a connection both called

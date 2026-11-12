@@ -82,6 +82,18 @@ export function commitNumbers(holder: Pick<CommitHolder, 'versions' | 'ancestry'
   return out
 }
 
+/**
+ * The number the rail shows (`v{n}`) for the version a holder is running: its active
+ * version, else its newest. Null when it holds no versions.
+ */
+export function activeCommitNumber(
+  holder: Pick<CommitHolder, 'versions' | 'ancestry'> & { activeVersionId: string | null }
+): number | null {
+  const active = holder.versions.find((v) => v.id === holder.activeVersionId) ?? holder.versions.at(-1)
+  if (!active) return null
+  return commitNumbers(holder).get(commitIdOf(active)) ?? null
+}
+
 /** The version a new commit was built on: its `parentId` when that is still held, else the
  *  newest version (the old "append to the end" reading, for callers that pass no parent). */
 export function parentVersionOf(

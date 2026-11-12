@@ -24,7 +24,10 @@ import { getWidgetRecord, setActiveVersion } from '~/widgets/db'
 import { versionOrdinals } from '~/widgets/history'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
+import { readFileWidget } from '~/utils/dashboard/fileWidget'
 import { readPhoneWidget } from '~/utils/dashboard/phoneWidget'
+import { widgetContentKind } from '~/utils/dashboard/widgetContentKind'
+import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
@@ -532,6 +535,10 @@ const embedTarget = computed(() => readEmbedWidget(activeCode.value))
 // else asks for the builder explicitly, and gets it until they leave edit mode.
 const forceBuilder = ref(false)
 const editingEmbed = computed(() => !!embedTarget.value && !forceBuilder.value)
+// A File widget (one uploaded image / video / PDF / Word / Excel file) edits its FILE the
+// same way, with the same escape hatch into the builder.
+const fileTarget = computed(() => readFileWidget(activeCode.value))
+const editingFile = computed(() => !!fileTarget.value && !forceBuilder.value)
 
 watch(viewMode, (mode) => {
   if (mode !== 'prompt') forceBuilder.value = false
@@ -560,6 +567,21 @@ watch(
   { immediate: true }
 )
 onBeforeUnmount(() => phoneWidgets.set(props.widget.id, null))
+
+// What this widget IS (code, or a website / photo / file / camera / phone / desktop
+// starter), published for the chrome around it: only a code widget's box shows the
+// builder footer. Written once the code is in; empty until then.
+const contentKinds = useWidgetContentKinds()
+watch(
+  [() => props.widget.id, () => (codeLoaded.value ? widgetContentKind(activeCode.value) : null)],
+  ([id, kind], prev) => {
+    const prevId = prev?.[0]
+    if (prevId && prevId !== id) contentKinds.set(prevId, null)
+    contentKinds.set(id, kind)
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => contentKinds.set(props.widget.id, null))
 
 const { removeWidget: removeWidgetFromStore, dashboardIdOf } = useDashboards()
 function onPhoneDeleted() {
@@ -632,8 +654,10 @@ onMounted(() => {
       if (activeCode.value && activeCode.value !== codeBefore && widgetVisible.value) {
         void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
       }
+      // …unless a prompt is queued behind that build: the conversation stays on screen
+      // until the last one lands, exactly as the revision watcher does for a local build.
       if (!hadCode && activeCode.value && viewMode.value === 'prompt' && !generation.generating.value) {
-        view.set(props.widget.id, 'ui')
+        if (!hasQueuedPrompts(props.widget.id)) view.set(props.widget.id, 'ui')
         return
       }
       // No code arrived — but the change may have been a CONVERSATION (a peer's first
@@ -729,6 +753,16 @@ watch(
       @rename="emit('update', { title: $event })"
       @deleted="onPhoneDeleted"
     />
+    <LazyFilesFileWidgetEditor
+      v-else-if="viewMode === 'prompt' && !isLocked && editingFile && fileTarget"
+      class="widget-body-panel"
+      :widget-id="widget.id"
+      :files="activeFiles"
+      :path="fileTarget.path"
+      @saved="view.set(widget.id, 'ui')"
+      @close="view.set(widget.id, 'ui')"
+      @open-builder="openBuilderFromEmbed"
+    />
     <LazyWidgetsEmbedEditor
       v-else-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
       class="widget-body-panel"
@@ -762,6 +796,7 @@ watch(
       :paused="!widgetVisible"
       :poster="poster"
       :title="widget.title"
+      files-writable
       @contextmenu="emit('contextmenu', $event)"
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"

@@ -914,7 +914,37 @@ export default defineNuxtConfig({
         // them, re-optimizes and RELOADS THE PAGE — the panel came back empty-handed and
         // read as "the blob is broken". Production chunking is unaffected.
         'kwami',
-        'three'
+        'three',
+        // The widget file viewers/editors (app/components/files/*), each loaded behind a
+        // dynamic import: unlisted, the first PDF / Word file / video edit of a dev session
+        // re-optimizes and reloads the page — for Word, right as the user presses Edit.
+        'pdfjs-dist/legacy/build/pdf.mjs',
+        'pdf-lib',
+        'docx-preview',
+        'mammoth',
+        'docx',
+        'mediabunny',
+        // SheetJS: the spreadsheet viewer and the chat's .xlsx → CSV both import it lazily.
+        'xlsx',
+        // The Word editor (UEditor's Tiptap), loaded only when a .docx is edited. ALL of
+        // what UEditor imports, so one optimizer pass bundles them together: a package
+        // discovered late is bundled on its own with a second copy of ProseMirror, and
+        // the editor then throws "Adding different instances of a keyed plugin".
+        '@tiptap/core',
+        '@tiptap/pm/state',
+        '@tiptap/pm/model',
+        '@tiptap/pm/view',
+        '@tiptap/vue-3',
+        '@tiptap/vue-3/menus',
+        '@tiptap/starter-kit',
+        '@tiptap/markdown',
+        '@tiptap/suggestion',
+        '@tiptap/extension-code',
+        '@tiptap/extension-drag-handle-vue-3',
+        '@tiptap/extension-horizontal-rule',
+        '@tiptap/extension-image',
+        '@tiptap/extension-mention',
+        '@tiptap/extension-placeholder'
       ]
     }
   }

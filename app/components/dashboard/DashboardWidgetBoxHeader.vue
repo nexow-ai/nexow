@@ -3,8 +3,9 @@
 // controls (capture, publish, maximize, lock/remove). Collapses to zero height
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
-// The builder's editor tabs and the APP badge are NOT here: they live in the
-// widget's footer (DashboardWidgetBoxFooter).
+// The builder's editor tabs and the APP badge live in the widget's footer
+// (DashboardWidgetBoxFooter) — all but Chat, which also leads the hover controls
+// here: the one tab people reach for from the title bar.
 //
 // Which pieces the bar actually carries is a user setting (useWidgetHeaderItems),
 // flipped from the two chrome clusters' own right-click menu — the same move as
@@ -15,6 +16,8 @@ import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
 const props = defineProps<{
@@ -73,6 +76,22 @@ function onChromeContextMenu(e: MouseEvent) {
 /** A take pointed at this widget promotes its control out of the hover cluster. */
 const recordingHere = computed(() => isRecordingWidget(props.widgetId))
 
+// Chat — the builder's first tab, also here at the head of the hover controls. Same
+// toggle as the footer's: it opens the chat, and from the open chat it goes back to the
+// running widget. A phone widget has no chat; its one editor is the phone's settings.
+const editorTabs = useWidgetEditorTab()
+const phoneWidgets = usePhoneWidgets()
+const chat = computed(() =>
+  phoneWidgets.isPhoneWidget(props.widgetId)
+    ? { icon: 'i-lucide-smartphone', label: t('phones.editor.open') }
+    : { icon: 'i-lucide-message-square', label: t('widget.tabs.prompt') }
+)
+const chatOpen = computed(() => props.isPrompt && editorTabs.get(props.widgetId) === 'prompt')
+
+function openChat() {
+  editorTabs.open(props.widgetId, 'prompt')
+}
+
 // True when the trailing cluster would render nothing at all — every control
 // hidden and no live status mark. A hidden button can't be right-clicked, so the
 // bar then shows a faint stub instead: the same escape hatch the panel strip
@@ -82,6 +101,7 @@ const trailingEmpty = computed(() => {
   return ![
     !!props.offScreenLinks?.length && shows('offScreenLinks'),
     recordingHere.value,
+    editable && shows('chat'),
     !recordingHere.value && shows('capture'),
     shows('publish'),
     shows('rerender'),
@@ -158,6 +178,16 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
   const groups: WidgetHeaderMenuGroup[] = []
 
   const actions = [
+    ...(editable && shows('chat')
+      ? [{
+          id: 'chat',
+          icon: chat.value.icon,
+          label: chat.value.label,
+          kbds: kbdsFor('toggle-edit'),
+          active: chatOpen.value,
+          onSelect: openChat
+        }]
+      : []),
     ...(shows('publish')
       ? [{
           // Two doors, never one dialog asking which: free to the community, or
@@ -404,12 +434,26 @@ function onDblClick(e: MouseEvent) {
         class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
       >
         <template v-if="actionsArmed">
-        <!-- capture → publish → re-boot → collapse / minimize / maximize / close.
-             (The builder's editor tabs moved to the hover footer.)
+        <!-- chat → capture → publish → re-boot → collapse / minimize / maximize /
+             close. (The other editor tabs live in the hover footer.)
 
              `hidden` (not opacity / max-width) so the row is out of the flex
              min-content at rest and the title can use the bar. Shown on hover,
              keyboard focus, or a coarse/touch pointer. -->
+        <UTooltip v-if="!isLocked && shows('chat')" :text="chat.label" :kbds="kbdsFor('toggle-edit')">
+          <UButton
+            :icon="chat.icon"
+            :color="chatOpen ? 'primary' : 'neutral'"
+            :variant="chatOpen ? 'soft' : 'ghost'"
+            size="xs"
+            square
+            class="header-chat"
+            :aria-label="chat.label"
+            :aria-pressed="chatOpen"
+            @pointerdown.stop
+            @click="openChat"
+          />
+        </UTooltip>
         <DashboardWidgetCaptureButton
           v-if="!recordingHere && shows('capture')"
           :widget-id="widgetId"

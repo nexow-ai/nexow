@@ -217,6 +217,7 @@ const RPC_LEDGER: Record<string, Exposure> = {
 
   add_private_room_member: 'social',
   cancel_connection_request: 'social',
+  community_live_config: 'social',
   create_chat_room: 'social',
   delete_chat_message: 'social',
   join_public_room: 'social',

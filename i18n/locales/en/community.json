@@ -14,7 +14,8 @@
       "openingPost": "Opening post...",
       "openingCommunity": "Opening Community...",
       "openFullCommunity": "Open full community",
-      "openFeedDiscover": "Open feed view"
+      "openFeedDiscover": "Open feed view",
+      "openElsewhere": "Open in a new tab"
     },
     "profilePeek": {
       "back": "Back",
@@ -538,7 +539,9 @@
       "editErrors": {
         "expired": "Posts can only be edited within 1 hour of publishing.",
         "failed": "Could not update post."
-      }
+      },
+      "showMore": "Show more",
+      "showLess": "Show less"
     },
     "stats": {
       "views": "{n} view | {n} views",
@@ -1052,6 +1055,35 @@
       "notPublic": "Nexow can only read public posts.",
       "noCredits": "Nexow couldn't reply: you're out of credits.",
       "getCredits": "Get credits"
+    },
+    "react": {
+      "trayLabel": "Quick reactions",
+      "summary": "No reactions | {n} reaction | {n} reactions"
+    },
+    "toolbar": {
+      "feed": "Feed",
+      "filters": "Filters",
+      "clear": "Clear",
+      "show": "Show",
+      "friendTags": "Friend tags",
+      "compose": "Write a post"
+    },
+    "pulse": {
+      "label": "Live",
+      "newPosts": "New posts | {n} new post | {n} new posts",
+      "someone": "Someone",
+      "aPost": "a post",
+      "reacted": "{name} reacted {emoji} to {post}",
+      "liked": "{name} liked {post}",
+      "commented": "{name} commented on {post}",
+      "posted": "{name} just posted",
+      "activeNow": "Active in the last few minutes"
+    },
+    "trending": {
+      "title": "Trending now",
+      "window": "last 3 days",
+      "tagsLabel": "Trending hashtags",
+      "people": "People to follow"
     }
   }
 }

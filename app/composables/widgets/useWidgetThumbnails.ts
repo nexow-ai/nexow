@@ -300,6 +300,21 @@ export function useWidgetThumbnails() {
       await removeThumbnail(widgetId)
       return null
     }
+    // A File widget's body is the host's viewer over the sandbox, too — but the file is
+    // at hand, so its picture comes from the file (image / poster / PDF page 1).
+    if (embedKindFor(widgetId) === 'file') {
+      const record = await getWidgetRecord(widgetId)
+      const active = record?.versions.find((v) => v.id === record.activeVersionId)
+      const { fileWidgetThumbnail } = await import('~/files/thumbnail')
+      const thumb = active ? await fileWidgetThumbnail(versionFiles(active)).catch(() => null) : null
+      if (!thumb) {
+        await removeThumbnail(widgetId)
+        return null
+      }
+      await setThumbnail(widgetId, thumb)
+      void propagateThumbnail(widgetId)
+      return thumb
+    }
     // Size the capture so the iframe rasterizes at most a THUMB_MAX_EDGE-ish image:
     // a small pixelRatio keeps the in-iframe canvas tiny, which is what prevents
     // the freeze on large/complex widgets.

@@ -22,6 +22,7 @@ import { BACKEND_DIR, ENTRY_PATH, isBackendPath, isManifestPath, isValidPath, MA
 import { importsOf, resolvePath } from '~/widgets/moduleGraph'
 import { DOCS_DIR, README_PATH, docHomeFor, isStrayDocPath } from '~/widgets/docs'
 import { formatManifestIssues, parseManifest } from '~/widgets/apps/manifest'
+import { assetDisplayPath, isAssetPointerPath } from '~/widgets/assets'
 import { lineDiff } from './lineDiff'
 import type { WidgetToolMeta } from './turnEvents'
 
@@ -192,11 +193,27 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (!touched.includes(path)) touched.push(path)
   }
 
+  /** The pointer guard, shared by write/edit (through refuseWrite), delete and move. */
+  function refusePointer(path: string): string | null {
+    if (!isAssetPointerPath(path)) return null
+    return `${path} is a pointer to the uploaded file ${assetDisplayPath(path)} — the user's file, not code. `
+      + 'It cannot be written, edited, moved or deleted by the builder. Read it with ctx.files '
+      + '(ctx.files.url / ctx.files.read) or show it with ctx.embed.file / ctx.files.open; '
+      + 'the user adds and removes files from the Code tab or the chat "+" menu.'
+  }
+
   /** Guard shared by every write. Returns a refusal string, or null to proceed.
    *  `vacating` is a path that will be gone after this write (a rename's source),
    *  so the file-count and tree-size checks see the net result rather than
    *  treating the destination as a brand-new file sitting next to the old one. */
   function refuseWrite(path: string, content: string, adding: boolean, vacating?: string): string | null {
+    // A file POINTER (assets/<name>.<ext>.json) names an uploaded image/video/PDF/Word/Excel
+    // file's bytes in storage. Only uploads and the file editors write one: a pointer the
+    // model wrote would name bytes that don't exist (or someone else's), and the build's
+    // commit keeps the head's pointers anyway (withHeadAssets) — so refuse it here, where
+    // the refusal costs one round and says what to do instead.
+    const pointerRefusal = refusePointer(path)
+    if (pointerRefusal) return pointerRefusal
     if (!isValidPath(path)) {
       return `Invalid path "${path}". Use a relative POSIX path with an extension — chart.js, `
         + 'lib/format.js, data.json. No leading slash, no ".." segments.'
@@ -393,6 +410,8 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       lastOk = false
       return `${ENTRY_PATH} is the entry point the app imports and cannot be deleted. Rewrite it with write_file instead.`
     }
+    const pointerRefusal = refusePointer(path)
+    if (pointerRefusal) { lastOk = false; return pointerRefusal }
     const importers = importersOf(path)
     files.delete(path)
     revision++
@@ -413,6 +432,8 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       lastOk = false
       return `${ENTRY_PATH} is the entry point the app imports and cannot be renamed.`
     }
+    const fromRefusal = refusePointer(from)
+    if (fromRefusal) { lastOk = false; return fromRefusal }
     const refusal = refuseWrite(to, code, true, from)
     if (refusal) { lastOk = false; return refusal }
 

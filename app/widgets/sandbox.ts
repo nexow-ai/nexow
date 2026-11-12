@@ -163,7 +163,36 @@ export interface RenderCtx {
     /** Reserved for the app's own Phone element (utils/dashboard/phoneWidget):
      *  shows the cloud Android phone `id` names. Generated code never calls it. */
     phone: (params: { id: string; title?: string }) => Promise<unknown>
+    /** Show one of the widget's own FILES (an uploaded image, video, MP3, PDF, Word or
+     *  Excel document — `assets/report.pdf`) in the host's viewer, over the whole widget.
+     *  The viewer has an Edit button for the owner. See ctx.files for reading the bytes. */
+    file: (path: string | { path: string; title?: string }) => Promise<unknown>
     clear: () => Promise<unknown>
+  }
+  /** The widget's own FILES — images, video, MP3, PDF, Word and Excel documents the user
+   *  uploaded into it (they live under `assets/` in the widget's tree as pointers; the bytes
+   *  are in storage). Paths are display paths: `assets/report.pdf`. */
+  files: {
+    /** Every file the widget holds. */
+    list: () => Promise<Array<{ path: string; name: string; kind: 'image' | 'video' | 'audio' | 'pdf' | 'word' | 'excel'; mime: string; size: number }>>
+    /** A URL to put in an <img>/<video>/<audio> src. */
+    url: (path: string) => Promise<string>
+    /** The bytes: an ArrayBuffer (default), `{ as: 'text' }` or `{ as: 'blob' }`. */
+    read: (path: string, opts?: { as?: 'arrayBuffer' | 'text' | 'blob' }) => Promise<ArrayBuffer | string | Blob>
+    /** Let the user choose files (call it from a click). `accept`: kinds ('image', 'video',
+     *  'audio', 'pdf', 'word', 'excel') or extensions ('.png'). Resolves the files added. */
+    pick: (opts?: { accept?: string | string[]; multiple?: boolean }) => Promise<Array<{ path: string; name: string; kind: string; mime: string; size: number }>>
+    /** Store a file the widget produced (a Blob, ArrayBuffer, typed array or string) at
+     *  `assets/<name>.<ext>` — replacing one already there. */
+    save: (path: string, data: Blob | ArrayBuffer | ArrayBufferView | string, opts?: { name?: string }) => Promise<{ path: string; name: string; kind: string; mime: string; size: number }>
+    remove: (path: string) => Promise<boolean>
+    /** Open a file in the host's full-screen viewer (its owner can edit it there). */
+    open: (path: string, opts?: { edit?: boolean }) => Promise<boolean>
+    /** Called with the new list whenever the widget's files change. Returns an unsubscribe. */
+    onChange: (cb: (files: unknown[]) => void) => () => void
+    /** Accept files DROPPED on the widget (they are added to its files first). Returns an
+     *  unsubscribe. */
+    onDrop: (cb: (files: unknown[]) => void) => () => void
   }
   /** The app theme palette. Updated IN PLACE when the theme changes, so reading
    *  ctx.theme.colors at any time returns the current value. */
@@ -745,7 +774,28 @@ export function hash(s: string): string {
 // v41: ctx.glance.set(payload) / ctx.glance.clear() — the summary the native home
 // screen widgets draw. One new iframe->host message (glance:request, answered by
 // glance:response through the pending map). Additive, no CSP change.
-export const SANDBOX_VERSION = 'sandbox-v41'
+// v42: a wire delivery that arrives before the widget has subscribed is PARKED, not
+// dropped. The host registers a frame on 'ready' — before init — and replays the value
+// its wires last carried (see heldFor in ~/composables/links/useWidgetBus), and render()
+// only reaches its ctx.on() after an async import (often after an awaited fetch too). So
+// every boot had a gap in which a delivery found no handler and vanished: a widget slid
+// back into the live budget, regenerated, or simply booting a beat after its peer came
+// up NOT showing the symbol its wire had set. The latest value per topic is held until
+// the first ctx.on() for that topic (replayed on a microtask, so every handler render()
+// registers in the same pass gets it) or until shortly after boot settles. Additive.
+// v43: ctx.embed.file(path) — the host's file viewer (image, video, audio, PDF, Word,
+// Excel) over the widget, for one of the widget's own uploaded files (a pointer under
+// assets/, see ~/widgets/assets). Same embed:request/response pair as the others; the
+// host resolves the path in the widget's tree. Additive, no CSP change.
+// v44: ctx.files — the widget's own uploaded files: list/url/read/pick/save/remove/open,
+// onChange and onDrop. One new iframe->host message (files:request, answered by
+// files:response through the pending map) and two host->iframe pushes (files:changed,
+// files:dropped). Bytes cross as transferred ArrayBuffers, never base64; a URL the frame
+// can't load (privacy mode keeps files on the device as blob: URLs of the HOST's origin)
+// arrives as bytes and becomes a blob: URL made HERE. pick() opens this frame's own file
+// input — a host picker can't ride the frame's click (Safari). No CSP change: storage
+// URLs are already in img-src/media-src, and blob: is allowed.
+export const SANDBOX_VERSION = 'sandbox-v44'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1536,7 +1586,85 @@ const embed = {
   camera: (params) => embedRequest('camera', params || {}),
   pc: (params) => embedRequest('pc', params || {}),
   phone: (params) => embedRequest('phone', params || {}),
+  file: (path) => embedRequest('file', typeof path === 'string' ? { path: path } : (path || {})),
   clear: () => embedRequest('clear', {})
+};
+// ctx.files (v44) — the widget's own uploaded files. Same postMessage-RPC shape as store;
+// the host resolves paths against the tree it is running and does every write.
+// Surface: ctx.files.list, ctx.files.url, ctx.files.read, ctx.files.pick, ctx.files.save,
+// ctx.files.remove, ctx.files.open, ctx.files.onChange, ctx.files.onDrop — and
+// ctx.embed.file (above) to show one in the host's viewer.
+function filesRequest(method, params){
+  return new Promise((resolve, reject) => {
+    const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });
+    parent.postMessage({ __nexow:true, type:'files:request', reqId, method, params }, '*');
+  });
+}
+var FILE_ACCEPT = { image: 'image/*', video: 'video/*', audio: '.mp3,audio/mpeg', pdf: '.pdf,application/pdf', word: '.docx', excel: '.xlsx,.xls,.csv' };
+var fileObjectUrls = new Map();
+var fileChangeCbs = new Set();
+var fileDropCbs = new Set();
+function filesAccept(a){
+  const list = Array.isArray(a) ? a : (typeof a === 'string' && a ? a.split(',') : []);
+  return list.map(function(x){ x = String(x).trim(); return FILE_ACCEPT[x] || x; }).filter(Boolean).join(',');
+}
+function filesBlobUrl(path, bytes, mime){
+  const prev = fileObjectUrls.get(path); if (prev) { try { URL.revokeObjectURL(prev); } catch(e){} }
+  const u = URL.createObjectURL(new Blob([bytes], { type: mime || '' }));
+  fileObjectUrls.set(path, u);
+  return u;
+}
+const files = {
+  list: () => filesRequest('list', {}),
+  url: (path) => filesRequest('url', { path: String(path || '') }).then(function(r){
+    if (r && typeof r.url === 'string') return r.url;
+    if (r && r.bytes) return filesBlobUrl(String(path), r.bytes, r.mime);
+    throw new Error('ctx.files.url: no file at ' + path);
+  }),
+  read: (path, opts) => filesRequest('read', { path: String(path || '') }).then(function(r){
+    const as = opts && opts.as;
+    if (!r || !r.bytes) throw new Error('ctx.files.read: no file at ' + path);
+    if (as === 'text') return new TextDecoder().decode(r.bytes);
+    if (as === 'blob') return new Blob([r.bytes], { type: r.mime || '' });
+    return r.bytes;
+  }),
+  pick: (opts) => new Promise(function(resolve, reject){
+    opts = opts || {};
+    const input = document.createElement('input');
+    input.type = 'file';
+    if (opts.multiple) input.multiple = true;
+    const accept = filesAccept(opts.accept);
+    if (accept) input.accept = accept;
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    (document.body || document.documentElement).appendChild(input);
+    let done = false;
+    function finish(list){
+      if (done) return; done = true; input.remove();
+      if (!list.length) { resolve([]); return; }
+      filesRequest('add', { files: list }).then(resolve, reject);
+    }
+    input.addEventListener('change', function(){ finish(input.files ? Array.from(input.files) : []); }, { once: true });
+    input.addEventListener('cancel', function(){ finish([]); }, { once: true });
+    input.click();
+  }),
+  save: (path, data, opts) => {
+    let blob;
+    if (data instanceof Blob) blob = data;
+    else if (typeof data === 'string') blob = new Blob([data], { type: 'text/plain' });
+    else blob = new Blob([data]);
+    return filesRequest('save', { path: String(path || ''), blob: blob, name: opts && opts.name ? String(opts.name) : '' });
+  },
+  remove: (path) => filesRequest('remove', { path: String(path || '') }),
+  open: (path, opts) => filesRequest('open', { path: String(path || ''), edit: !!(opts && opts.edit) }),
+  onChange: (cb) => { fileChangeCbs.add(cb); return () => fileChangeCbs.delete(cb); },
+  onDrop: (cb) => {
+    fileDropCbs.add(cb);
+    if (fileDropCbs.size === 1) filesRequest('dropTarget', { on: true }).catch(function(){});
+    return () => {
+      if (!fileDropCbs.delete(cb)) return;
+      if (!fileDropCbs.size) filesRequest('dropTarget', { on: false }).catch(function(){});
+    };
+  }
 };
 // Inter-widget event bus (widget mode). emit() forwards to the host, which routes
 // it through any Links; deliveries from the host fan out to local on() handlers.
@@ -1556,12 +1684,36 @@ function fanout(set, payload){
   if(!set) return;
   set.forEach(cb => { try{ cb(payload); }catch(e){ console.error(e); } });
 }
+// v42: deliveries that arrive before anything subscribed to their topic. The host posts
+// them from the moment this frame says 'ready' — before init, before the module is even
+// imported — so the boot window is exactly when a handler is missing. Latest value per
+// topic only (a wire carries state, and the newest state is the one that matters), held
+// until the first ctx.on() for it or until PARK_GRACE_MS after boot settles; after that
+// a topic nobody subscribed to is one this widget does not handle, and is dropped as
+// before. Bounded so a frame that never boots cannot grow it.
+var parkedBus = new Map();
+var parkUntil = Infinity;
+const PARK_GRACE_MS = 3000;
 function busOn(topic, cb){
   let set = busHandlers.get(topic); if(!set){ set = new Set(); busHandlers.set(topic, set); }
-  set.add(cb); return () => { const s = busHandlers.get(topic); if(s) s.delete(cb); };
+  set.add(cb);
+  const held = parkedBus.get(topic);
+  if (held) {
+    parkedBus.delete(topic);
+    // A microtask, not inline: render() is still running, and every handler it registers
+    // for this topic in the same pass should see the value, not just the first.
+    queueMicrotask(() => withTrace(held.trace, () => fanout(busHandlers.get(topic), held.payload)));
+  }
+  return () => { const s = busHandlers.get(topic); if(s) s.delete(cb); };
 }
 function busEmit(topic, payload){ parent.postMessage({ __nexow:true, type:'bus:emit', topic, payload, trace: currentTrace }, '*'); }
-function busDeliver(topic, payload, trace){ withTrace(trace, () => fanout(busHandlers.get(topic), payload)); }
+function busDeliver(topic, payload, trace){
+  const set = busHandlers.get(topic);
+  if (set && set.size) { withTrace(trace, () => fanout(set, payload)); return; }
+  if (Date.now() > parkUntil) { parkedBus.clear(); return; }
+  if (!parkedBus.has(topic) && parkedBus.size >= 64) return;
+  parkedBus.set(topic, { payload, trace });
+}
 // Link mode: handlers keyed by which side (A/B) the event comes from.
 const linkHandlers = { A: new Map(), B: new Map() };
 // A wire's module is imported asynchronously, so its handlers do not exist for the
@@ -1810,7 +1962,7 @@ function buildWidgetCtx(user){
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
   const onPause = (cb) => { if (typeof cb === 'function') pauseCbs.push(cb); return () => { const i = pauseCbs.indexOf(cb); if (i >= 0) pauseCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db, glance };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, files, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db, glance };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document
@@ -1843,6 +1995,9 @@ async function boot(m){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
   currentTrace = ''; linkReady = false; linkQueue = [];
+  // parkedBus is deliberately NOT cleared: what is in it arrived for THIS document
+  // between 'ready' and this init, and is what the module about to render needs.
+  parkUntil = Infinity;
   // Room handler registries reset with the module; the host resets its own
   // "widget wants room deliveries" flag on each 'ready', so the next handler
   // registration re-sends room:subscribe.
@@ -1901,7 +2056,9 @@ async function boot(m){
   // A wire whose module threw never reached flushLinkQueue(), so release it here too:
   // the queue exists to bridge the import, not to hold events for a frame that is
   // never going to handle them.
-  finally { replayPause(); if (mode === 'link') flushLinkQueue(); armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
+  // The parked wire values get a short grace past boot for a render() that subscribes
+  // after one more await; see parkedBus.
+  finally { replayPause(); if (mode === 'link') flushLinkQueue(); parkUntil = Date.now() + PARK_GRACE_MS; armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
 }
 window.addEventListener('message', (e) => {
   // Only the HOST may drive this document. Without this, any nested browsing
@@ -1920,7 +2077,9 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
   else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
-  else if (m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'glance:response' || m.type === 'usage:response' || m.type === 'scores:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
+  else if (m.type === 'files:changed'){ fanout(fileChangeCbs, m.files || []); }
+  else if (m.type === 'files:dropped'){ fanout(fileDropCbs, m.files || []); }
+  else if (m.type === 'files:response' || m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'glance:response' || m.type === 'usage:response' || m.type === 'scores:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
   // The app replies carry an { ok, result | error } envelope: ONLY ok:false rejects,
   // so a null/false/[] result (an environmental state) resolves as a value.
   else if (m.type === 'backend:response' || m.type === 'app:response' || m.type === 'db:response' || m.type === 'realtime:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.ok === false ? p.reject(new Error(typeof m.error === 'string' && m.error ? m.error : 'backend error')) : p.resolve(m.result === undefined ? null : m.result); }

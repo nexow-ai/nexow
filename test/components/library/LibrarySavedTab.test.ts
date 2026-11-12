@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import LibrarySavedTab from '~/components/library/LibrarySavedTab.vue'
+import { versionPicture, type VersionPictureOptions } from '~/marketplace/versionPicture'
 
 const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -66,7 +67,7 @@ mockNuxtImport('useWidgetLibrary', () => () => ({
   removeFromLibrary: store.removeFromLibrary
 }))
 // The rows show the chosen icon before the captured preview (pictureFor).
-mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, pictureFor: () => store.thumbnail, isFresh: () => false }))
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, pictureFor: () => store.thumbnail, isFresh: () => false, setThumbnail: async () => {} }))
 mockNuxtImport('useWidgetDnD', () => () => ({ startDrag: store.startDrag, endLibraryDrag: store.endLibraryDrag }))
 mockNuxtImport('useAssetPublish', () => () => ({
   publish: store.publish,
@@ -84,7 +85,9 @@ mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
 mockNuxtImport('usePanelBehavior', () => () => ({ widthFor: () => store.panelWidth }))
 mockNuxtImport('useShareHost', () => () => ({
   canSellLibraryWidget: store.canSellLibraryWidget,
-  postLibraryWidget: store.postLibraryWidget
+  postLibraryWidget: store.postLibraryWidget,
+  // The real picture helper, minus the uploaded-picture read (no network in tests).
+  versionPictureFor: (_holder: unknown, opts: VersionPictureOptions) => versionPicture({ ...opts, version: 1 })
 }))
 
 const HOUR = 3_600_000
@@ -756,8 +759,29 @@ describe('LibrarySavedTab', () => {
       const wrapper = await mount()
       await wrapper.find('button[aria-label="Post to community"]').trigger('click')
 
-      expect(store.postLibraryWidget).toHaveBeenCalledWith(photo)
+      // With the off-screen capture the post uses when the entry has no picture yet.
+      expect(store.postLibraryWidget).toHaveBeenCalledWith(photo, expect.any(Function))
       expect(share(wrapper).props('open')).toBe(false)
+    })
+
+    // The author confirms the picture the listing will carry, so it is the one that ships.
+    it('shows the row picture with its version number, and ships it', async () => {
+      store.thumbnail = 'data:image/jpeg;base64,cm93'
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(share(wrapper).props()).toMatchObject({
+        thumbnail: 'data:image/jpeg;base64,cm93',
+        versionNumber: 1,
+        canRetakeThumbnail: true
+      })
+
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(publishWidgetArtifact).toHaveBeenCalled())
+      expect(publishWidgetArtifact).toHaveBeenCalledWith(
+        expect.objectContaining({ thumbnail: 'data:image/jpeg;base64,cm93' }),
+        META.scope
+      )
     })
 
     // The scope is the whole point of the dialog: what isn't ticked never leaves

@@ -94,11 +94,23 @@ const props = defineProps<{
    * price that depends on it stay off.
    */
   isWebsite?: boolean
+  /**
+   * What the version being published looks like: the preview already stored, then the
+   * fresh capture once `thumbnailPending` clears. Shown small on the form and full-size
+   * on the review, so the author confirms what the listing card will be.
+   */
+  thumbnail?: string | null
+  thumbnailPending?: boolean
+  /** The rail's number for the version being published (`v{n}`). */
+  versionNumber?: number | null
+  /** The picture can be taken again (the review offers Retake). */
+  canRetakeThumbnail?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
   publish: [value: ShareMeta]
+  retakeThumbnail: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -698,11 +710,21 @@ function onPublish() {
         :price-usdc="draft.priceUsdc"
         :facts="confirmFacts"
         :media="draft.media"
+        :thumbnail="props.thumbnail"
+        :thumbnail-pending="props.thumbnailPending"
+        :version-number="props.versionNumber"
+        :can-retake-thumbnail="props.canRetakeThumbnail"
+        @retake-thumbnail="emit('retakeThumbnail')"
       />
 
       <div v-else class="flex flex-col gap-3">
         <!-- What is being shared, so the dialog is never ambiguous about its subject. -->
-        <MarketplacePublishSubject :kind="props.kind" :title="props.title" :summary="summary" />
+        <MarketplacePublishSubject
+          :kind="props.kind"
+          :title="props.title"
+          :summary="summary"
+          :thumbnail="props.thumbnail"
+        />
 
         <!-- Lineage: what this publication will descend from. -->
         <div

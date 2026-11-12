@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import {
   addLink,
   addLinkVersion,
@@ -8,7 +8,8 @@ import {
   setLinkEnabled,
   activeLinkCode
 } from '~/widgets/db/linkDb'
-import { deleteWidgetRecord } from '~/widgets/db'
+import { deleteWidgetRecord, restoreWidgetFromRecycle, snapshotWidgetForRecycle, createWidgetRecord } from '~/widgets/db'
+import { onStoreChange, __resetCrossTabChannel } from '~/utils/persistence/crossTab'
 
 // Unique ids per test so the module's cached IndexedDB connection (not reset
 // between cases) never causes cross-test interference. Mirrors widgetDb.test.ts.
@@ -51,5 +52,36 @@ describe('linkDb', () => {
     expect(await getLink(ab.id)).toBeUndefined()
     expect(await getLink(bc.id)).toBeUndefined()
     expect(await getLinksForWidget(b)).toHaveLength(0)
+  })
+
+  // useLinks holds the wire list in memory and reloads it on this signal. Without it a
+  // closed widget's wire kept running (and its partner pointed at "Unknown widget"),
+  // and an undo restored wires that did not route until a reload.
+  describe('telling the in-memory wire list', () => {
+    afterEach(() => __resetCrossTabChannel())
+
+    it('signals when a removal cascades wires away, and when an undo brings them back', async () => {
+      const a = wid()
+      const b = wid()
+      await createWidgetRecord(b, [{ id: `v-${b}`, prompt: 'p', code: 'export function render(){}', createdAt: 0 }], `v-${b}`)
+      await addLink({ sourceWidgetId: a, targetWidgetId: b })
+      let pings = 0
+      onStoreChange('links', () => { pings++ })
+
+      const snap = await snapshotWidgetForRecycle(b)
+      await deleteWidgetRecord(b)
+      expect(pings).toBe(1)
+
+      await restoreWidgetFromRecycle(snap!)
+      expect(pings).toBe(2)
+      expect(await getLinksForWidget(b)).toHaveLength(1)
+    })
+
+    it('stays quiet when the removed widget had no wires', async () => {
+      let pings = 0
+      onStoreChange('links', () => { pings++ })
+      await deleteWidgetRecord(wid())
+      expect(pings).toBe(0)
+    })
   })
 })

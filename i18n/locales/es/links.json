@@ -19,6 +19,13 @@
       "hint": "Lee tus widgets, conexiones, bots y agentes para deducir a qué te refieres.",
       "nothingToWire": "Aún no hay nada que cablear: añade otro widget, una conexión, un bot o un agente.",
       "failed": "No se pudo deducir qué cablear. Inténtalo de nuevo o elige de la lista de abajo.",
+      "newWire": "Cable nuevo",
+      "reason": {
+        "no_plan": "No se ha podido entender. Prueba a decirlo de otra forma.",
+        "not_a_wire": "Esa petición no se ha podido convertir en un cable.",
+        "no_widget": "No se sabe con qué widget cablearlo. Nómbralo y vuelve a intentarlo.",
+        "no_source": "No se sabe qué conexión, bot o agente usar."
+      },
       "examples": [
         "Sincroniza el símbolo con el gráfico en ambos sentidos",
         "Cuando haga clic en una fila aquí, filtra el otro widget",
@@ -68,6 +75,10 @@
     "jumpToScreen": "Ir a la pantalla",
     "endpointNeedsEmit": "{name} nunca emite eventos, así que este cable no tiene nada que llevar. Vuelve a indicárselo en la pestaña Prompt (p. ej. «emitir cambios de símbolo»).",
     "endpointNeedsReact": "{name} nunca reacciona a eventos, así que no mostrará lo que este cable entregue. Vuelve a indicárselo en la pestaña Prompt (p. ej. «reaccionar a un símbolo entrante»).",
+    "endpointTopicNotEmitted": "Este cable espera «{topic}» de {name}, pero {name} solo emite {topics}. Vuelve a indicárselo al cable para que escuche uno de esos.",
+    "endpointTopicNotHeard": "Este cable envía «{topic}» a {name}, pero {name} solo escucha {topics}. Vuelve a indicárselo al cable para que envíe uno de esos.",
+    "activityNow": "ahora",
+    "lastCarried": "Último envío: «{topic}» a {name} · {when}",
     "describePlaceholder": "Describe el cable — p. ej. «cuando cambie el símbolo aquí, cámbialo en el otro widget, y viceversa»",
     "regenerate": "Regenerar",
     "generate": "Generar",

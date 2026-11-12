@@ -4,10 +4,14 @@ import { bootSplashUp } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
 import { canvasScrollEnabled, type Dashboard, type Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
+import { edgeSegment, wireDirection, type Rect, type WireDirection, type WireLine } from '~/widgets/wireLines'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
-import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { assetKindOf } from '~/widgets/assets'
+import { AssetStoreError, putAsset } from '~/widgets/assetStore'
+import { assetErrorMessage, fileWidgetSize, fileWidgetTree } from '~/files/fileWidgetTree'
+import { fileDropTargetAt } from '~/files/dropTargets'
 import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
@@ -95,7 +99,7 @@ const {
   toggleWidgetFloating,
   raiseFloatingWidget,
   clearWidgets,
-  addImageWidget,
+  addFileWidget,
   addBoardElement,
   updateBoardElement,
   removeBoardElement,
@@ -366,8 +370,21 @@ function onPickUp(e: PointerEvent) {
   linkPick.endDrag()
 }
 
-// Subtle lines between linked widgets (both endpoints on this screen). Drawn
-// behind the widgets; purely cosmetic, no interaction.
+// Lines between wired widgets (both endpoints on this screen). Drawn behind the
+// widgets; purely cosmetic, no interaction. Each runs from one box's edge to the
+// other's (see edgeSegment) and carries arrowheads for the way its code sends.
+//
+// Which way a wire sends depends only on its code, never on geometry — a separate
+// computed, so a drag (which re-runs linkLines every frame) doesn't re-scan code.
+const wireDirections = computed(() => {
+  const m = new Map<string, WireDirection>()
+  for (const l of links.value) {
+    const code = activeLinkCode(l)
+    if (code) m.set(l.id, wireDirection(code, l.bidirectional))
+  }
+  return m
+})
+
 const linkLines = computed(() => {
   const w = size.value.w
   const h = size.value.h
@@ -376,31 +393,32 @@ const linkLines = computed(() => {
   // fraction-based anchors below would be wrong — drop the cosmetic lines there.
   if (reflow.value) return []
   // A link endpoint may be a grouped member, which has no canvas position — in
-  // that case anchor the line to the member's GROUP centre instead.
+  // that case anchor the line to the member's GROUP box instead.
   const idx = byId.value
-  const anchor = (id: string): { x: number; y: number } | null => {
+  const box = (id: string): Rect | null => {
     const wd = idx.get(id)
     if (!wd) return null
-    if (wd.groupId) {
-      const g = groups.value.find((gr) => gr.id === wd.groupId)
-      return g ? { x: (g.fx + g.fw / 2) * w, y: (g.fy + g.fh / 2) * h } : null
-    }
-    return { x: (wd.fx + wd.fw / 2) * w, y: (wd.fy + wd.fh / 2) * h }
+    const r = wd.groupId ? groups.value.find((gr) => gr.id === wd.groupId) : wd
+    return r ? { x: r.fx * w, y: r.fy * h, w: r.fw * w, h: r.fh * h } : null
   }
-  const out: { id: string; live: boolean; x1: number; y1: number; x2: number; y2: number }[] = []
+  const out: WireLine[] = []
   for (const l of links.value) {
-    const a = anchor(l.sourceWidgetId)
-    const b = anchor(l.targetWidgetId)
+    const a = box(l.sourceWidgetId)
+    const b = box(l.targetWidgetId)
     if (!a || !b) continue
+    const seg = edgeSegment(a, b)
+    if (!seg) continue // overlapping boxes: nothing of the line would show
+    const dir = wireDirections.value.get(l.id)
     out.push({
       id: l.id,
       // "Live" = actually wiring events: enabled AND has generated code. A just-
       // created, not-yet-described link is drawn faint/dashed until it does.
-      live: l.enabled && !!activeLinkCode(l),
-      x1: a.x,
-      y1: a.y,
-      x2: b.x,
-      y2: b.y
+      live: l.enabled && !!dir,
+      // Arrowheads only on a live wire: one without code carries nothing either way.
+      ab: l.enabled && !!dir?.ab,
+      ba: l.enabled && !!dir?.ba,
+      targetId: l.targetWidgetId,
+      ...seg
     })
   }
   return out
@@ -458,6 +476,19 @@ const offScreenLinksByWidget = computed(() => {
     else map.set(localId, [entry])
   }
   return map
+})
+
+// Widgets with at least one LIVE wire (enabled, generated) touching them: their link
+// port stays visible and pings when a wire delivers (WidgetBox). One Set per canvas
+// render, and a boolean prop per box — the same reason NO_LINKS exists above.
+const wiredWidgetIds = computed(() => {
+  const ids = new Set<string>()
+  for (const l of links.value) {
+    if (!l.enabled || !activeLinkCode(l)) continue
+    ids.add(l.sourceWidgetId)
+    ids.add(l.targetWidgetId)
+  }
+  return ids
 })
 
 // The live line drawn while dragging from a widget's rhombus port: from the
@@ -1031,45 +1062,46 @@ function onGlobalDrop() {
   fileDragging.value = false
 }
 
-async function handleImageDrop(files: File[], at: { x: number; y: number }) {
-  const images = files.filter(isDashboardImageFile)
-  if (!images.length) {
-    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
-    return
-  }
-
-  const userId = auth.userId.value
-  if (!userId) {
-    // Claims can lag the live session by a beat — only prompt when truly signed out.
-    if (!auth.isAuthenticated.value) {
-      openAuth('email')
-      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
-    }
+// Files dropped or pasted on the canvas: each becomes a File widget (the host's viewer and
+// editor over one of the widget's own files — images, video, MP3, PDF, Word, Excel). The
+// bytes go to private storage, or stay on the device in privacy mode (~/widgets/assetStore).
+async function handleFileDrop(files: File[], at: { x: number; y: number }) {
+  const usable = files.filter((f) => !!assetKindOf(f))
+  if (!usable.length) {
+    notify({ level: 'warn', title: t('files.drop.unsupported'), force: true })
     return
   }
 
   if (imageDropUploading.value) return
   imageDropUploading.value = true
   let failed = 0
+  let lastError = ''
   try {
-    for (const [index, file] of images.entries()) {
+    for (const [index, file] of usable.entries()) {
       try {
-        const url = await uploadDashboardImage(file, userId, index)
+        const pointer = await putAsset(file, { name: file.name })
         const offset = index * 28
-        const ok = await addImageWidget({
-          url,
-          title: imageWidgetTitle(file.name),
-          at: { x: at.x + offset, y: at.y + offset }
+        const ok = await addFileWidget({
+          tree: fileWidgetTree(pointer),
+          at: { x: at.x + offset, y: at.y + offset },
+          size: fileWidgetSize(pointer.kind)
         }, props.dashboard.id)
         if (!ok) failed++
-      } catch {
+      } catch (err) {
+        if (err instanceof AssetStoreError && err.code === 'signed-out') {
+          // Claims can lag the live session by a beat — only prompt when truly signed out.
+          if (!auth.isAuthenticated.value) openAuth('email')
+          notify({ level: 'info', title: t('files.drop.signIn'), force: true })
+          return
+        }
         failed++
+        lastError = assetErrorMessage(err, t, file.name)
       }
     }
   } finally {
     imageDropUploading.value = false
   }
-  if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  if (failed) notify({ level: 'error', title: failed === 1 && lastError ? lastError : t('files.drop.error'), force: true })
 }
 
 // The middle of what's on screen, in CONTENT pixels — the space a drop's
@@ -1088,12 +1120,17 @@ function visibleCanvasCenter(): { x: number; y: number } | null {
 
 function onGlobalPaste(e: ClipboardEvent) {
   if (!screenVisible.value || locked.value || isEditablePasteTarget(e.target)) return
-  const files = clipboardImageFiles(e.clipboardData)
+  // A screenshot arrives as an image ITEM; a file copied in the OS file manager (a PDF,
+  // a spreadsheet) arrives in `files`.
+  const images = clipboardImageFiles(e.clipboardData)
+  const files = images.length
+    ? images
+    : Array.from(e.clipboardData?.files ?? []).filter((f) => !!assetKindOf(f))
   if (!files.length) return
   const at = visibleCanvasCenter()
   if (!at) return
   if (!claimDashboardImagePasteEvent(e)) return
-  void handleImageDrop(files, at)
+  void handleFileDrop(files, at)
 }
 
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
@@ -1134,7 +1171,16 @@ function onDrop(e: DragEvent) {
   const at = { x: pt.x, y: pt.y }
 
   if (dropped.length || hasFileDrag(e)) {
-    void handleImageDrop(dropped, at)
+    // A widget that takes dropped files (ctx.files.onDrop) gets them, added to ITS files;
+    // anywhere else each file becomes a File widget.
+    const target = dropped.length ? fileDropTargetAt(e.clientX, e.clientY) : null
+    if (target) {
+      void target(dropped).catch((err: unknown) => {
+        notify({ level: 'error', title: err instanceof Error && err.message ? err.message : t('files.drop.error'), force: true })
+      })
+      return
+    }
+    void handleFileDrop(dropped, at)
     return
   }
 
@@ -1694,6 +1740,7 @@ async function confirmRemoveWidget() {
         :active="focusedWidgetId === w.id"
         :locked="locked"
         :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
+        :wired="wiredWidgetIds.has(w.id)"
         @focus="focusWidgetBox(w.id)"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"

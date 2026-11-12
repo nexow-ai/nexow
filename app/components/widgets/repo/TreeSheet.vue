@@ -10,6 +10,8 @@ import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
 import { shortCommitId } from '~/widgets/commitId'
 import type { GraphRow } from '~/widgets/repo/graph'
 import type { RepoVisibility, WidgetRepo, WidgetRepoLink } from '~/widgets/repo/types'
+import type { WidgetArtifact } from '~/types/profileFeed'
+import { checkout } from '~/widgets/repo/client'
 
 const props = defineProps<{
   lineageId: string | null
@@ -144,6 +146,48 @@ async function useVersion(row: GraphRow): Promise<void> {
   }
 }
 
+// ---- preview: run one version, read-only, right here ---------------------------------------
+// Checked out WITHOUT its path (the clone counter only counts real installs) and run through
+// the same sandboxed preview a community post uses, so a reader can see v3 before choosing it.
+const preview = shallowRef<{ row: GraphRow; artifact: WidgetArtifact } | null>(null)
+const previewing = ref<string | null>(null)
+async function showPreview(row: GraphRow): Promise<void> {
+  if (previewing.value) return
+  if (preview.value?.row.commit.id === row.commit.id) {
+    preview.value = null
+    return
+  }
+  previewing.value = row.commit.id
+  try {
+    const result = await checkout(row.commit.lineageId, row.commit.id, { bodies: 1, withPath: false })
+    const body = result?.bodies[row.commit.id]
+    if (!result || !body) {
+      toast.add({ title: t('widget.repoTree.installFailed'), color: 'warning', icon: 'i-lucide-lock' })
+      return
+    }
+    const versionId = `repo-${row.commit.id}`
+    preview.value = {
+      row,
+      artifact: {
+        kind: 'widget',
+        title: result.repo.title || root.value?.title || '',
+        activeVersionId: versionId,
+        versions: [{
+          id: versionId,
+          prompt: '',
+          code: body.code,
+          ...(body.files && body.files.length > 1 ? { files: body.files } : {}),
+          createdAt: row.commit.createdAt
+        }],
+        lineage: { id: row.commit.lineageId, createdAt: result.repo.originAt ?? row.commit.createdAt }
+      }
+    }
+  } finally {
+    previewing.value = null
+  }
+}
+watch(open, (isOpen) => { if (!isOpen) preview.value = null })
+
 const brokenThumbs = ref<Record<string, true>>({})
 function thumbFor(row: GraphRow): string | null {
   const key = `${row.commit.lineageId}:${row.commit.id}`
@@ -232,6 +276,39 @@ function onThumbError(row: GraphRow): void {
               :disabled="ownerBusy"
               :label="t('widget.repoTree.owner.sync')"
               @update:model-value="updateOwned({ sync: !!$event })"
+            />
+          </div>
+        </div>
+
+        <!-- A version running, read-only, before anyone installs it. -->
+        <div v-if="preview" class="flex flex-col gap-2 rounded-lg border border-default p-2">
+          <div class="flex items-center gap-2 px-1 text-sm">
+            <span class="font-semibold tabular-nums text-highlighted">v{{ preview.row.commit.n }}</span>
+            <span class="font-mono text-xs text-muted">{{ shortCommitId(preview.row.commit.id) }}</span>
+            <span class="min-w-0 flex-1 truncate text-xs text-muted">{{ t('widget.repoTree.previewHint') }}</span>
+            <UButton
+              size="xs"
+              :loading="installing === preview.row.commit.id"
+              icon="i-lucide-download"
+              :label="t('widget.repoTree.useVersion')"
+              @click="useVersion(preview.row)"
+            />
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-x"
+              :aria-label="t('widget.repoTree.closePreview')"
+              @click="preview = null"
+            />
+          </div>
+          <div class="h-72 overflow-hidden rounded-md">
+            <CommunityWidgetPreview
+              :key="preview.row.commit.id"
+              :post-id="`repo-${preview.row.commit.lineageId}-${preview.row.commit.id}`"
+              :artifact="preview.artifact"
+              eager
+              compact
             />
           </div>
         </div>
@@ -329,6 +406,19 @@ function onThumbError(row: GraphRow): void {
                 <span class="truncate">{{ when(row.commit.createdAt) }}</span>
               </div>
             </div>
+            <UButton
+              v-if="readable(repoOf(row)) && row.commit.hasBody"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-eye"
+              class="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              :class="preview?.row.commit.id === row.commit.id && 'opacity-100'"
+              :loading="previewing === row.commit.id"
+              :aria-label="t('widget.repoTree.preview')"
+              :title="t('widget.repoTree.preview')"
+              @click="showPreview(row)"
+            />
             <UButton
               v-if="readable(repoOf(row)) && row.commit.hasBody"
               size="xs"
