@@ -4,6 +4,7 @@ import { bootSplashUp } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
 import { canvasScrollEnabled, type Dashboard, type Widget } from '~/composables/widgets/useDashboards'
 import { activeLinkCode } from '~/widgets/db/linkDb'
+import { edgeSegment, wireDirection, type Rect, type WireDirection, type WireLine } from '~/widgets/wireLines'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
@@ -369,8 +370,21 @@ function onPickUp(e: PointerEvent) {
   linkPick.endDrag()
 }
 
-// Subtle lines between linked widgets (both endpoints on this screen). Drawn
-// behind the widgets; purely cosmetic, no interaction.
+// Lines between wired widgets (both endpoints on this screen). Drawn behind the
+// widgets; purely cosmetic, no interaction. Each runs from one box's edge to the
+// other's (see edgeSegment) and carries arrowheads for the way its code sends.
+//
+// Which way a wire sends depends only on its code, never on geometry — a separate
+// computed, so a drag (which re-runs linkLines every frame) doesn't re-scan code.
+const wireDirections = computed(() => {
+  const m = new Map<string, WireDirection>()
+  for (const l of links.value) {
+    const code = activeLinkCode(l)
+    if (code) m.set(l.id, wireDirection(code, l.bidirectional))
+  }
+  return m
+})
+
 const linkLines = computed(() => {
   const w = size.value.w
   const h = size.value.h
@@ -379,31 +393,32 @@ const linkLines = computed(() => {
   // fraction-based anchors below would be wrong — drop the cosmetic lines there.
   if (reflow.value) return []
   // A link endpoint may be a grouped member, which has no canvas position — in
-  // that case anchor the line to the member's GROUP centre instead.
+  // that case anchor the line to the member's GROUP box instead.
   const idx = byId.value
-  const anchor = (id: string): { x: number; y: number } | null => {
+  const box = (id: string): Rect | null => {
     const wd = idx.get(id)
     if (!wd) return null
-    if (wd.groupId) {
-      const g = groups.value.find((gr) => gr.id === wd.groupId)
-      return g ? { x: (g.fx + g.fw / 2) * w, y: (g.fy + g.fh / 2) * h } : null
-    }
-    return { x: (wd.fx + wd.fw / 2) * w, y: (wd.fy + wd.fh / 2) * h }
+    const r = wd.groupId ? groups.value.find((gr) => gr.id === wd.groupId) : wd
+    return r ? { x: r.fx * w, y: r.fy * h, w: r.fw * w, h: r.fh * h } : null
   }
-  const out: { id: string; live: boolean; x1: number; y1: number; x2: number; y2: number }[] = []
+  const out: WireLine[] = []
   for (const l of links.value) {
-    const a = anchor(l.sourceWidgetId)
-    const b = anchor(l.targetWidgetId)
+    const a = box(l.sourceWidgetId)
+    const b = box(l.targetWidgetId)
     if (!a || !b) continue
+    const seg = edgeSegment(a, b)
+    if (!seg) continue // overlapping boxes: nothing of the line would show
+    const dir = wireDirections.value.get(l.id)
     out.push({
       id: l.id,
       // "Live" = actually wiring events: enabled AND has generated code. A just-
       // created, not-yet-described link is drawn faint/dashed until it does.
-      live: l.enabled && !!activeLinkCode(l),
-      x1: a.x,
-      y1: a.y,
-      x2: b.x,
-      y2: b.y
+      live: l.enabled && !!dir,
+      // Arrowheads only on a live wire: one without code carries nothing either way.
+      ab: l.enabled && !!dir?.ab,
+      ba: l.enabled && !!dir?.ba,
+      targetId: l.targetWidgetId,
+      ...seg
     })
   }
   return out
