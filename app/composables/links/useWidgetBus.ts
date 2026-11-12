@@ -246,6 +246,55 @@ function allowDelivery(widgetId: string, topic: string): boolean {
   return false
 }
 
+// --- What each wired widget currently holds --------------------------------
+//
+// A wire carries STATE (the symbol, the timeframe, the selection), and state has to
+// survive the receiving frame not being there at the moment it changed. That happens
+// all the time: a widget on a screen outside the live budget is parked with no iframe
+// (~/widgets/screenBudget), an off-workspace one has none at all, a regenerated one
+// swaps its document, and at page load peers boot a few at a time (the render queue).
+// Each of those used to come back showing whatever it had before, out of step with the
+// widget wired to it, until someone touched the source again.
+//
+// So the hub remembers the last value a wire delivered into each (widget, topic), and
+// replays it into every frame of that widget as the frame registers. The widget's OWN
+// emits on a held topic overwrite the entry — after a person changes B, B's current
+// value is what B emitted, not what the wire last handed it, and replaying the older
+// one would undo their change on the next remount.
+//
+// Only wire-fed topics are held (the entry is created by a delivery), only while the
+// wire that fed it still exists and is enabled, and never `click:*` — a click is an
+// event, not state, and replaying one would perform the action again.
+
+interface Held {
+  payload: unknown
+  /** The wire that set this topic — a replay is skipped once it is gone or disabled. */
+  linkId: string
+}
+
+const held = new Map<string, Map<string, Held>>()
+/** Per widget. A widget that coins topic names must not grow this without limit. */
+const MAX_HELD_TOPICS = 32
+
+const isEventTopic = (topic: string) => topic.startsWith('click:')
+
+function hold(widgetId: string, topic: string, payload: unknown, linkId: string) {
+  if (isEventTopic(topic)) return
+  let byTopic = held.get(widgetId)
+  if (!byTopic) {
+    byTopic = new Map()
+    held.set(widgetId, byTopic)
+  }
+  if (!byTopic.has(topic) && byTopic.size >= MAX_HELD_TOPICS) return
+  byTopic.set(topic, { payload, linkId })
+}
+
+/** The widget changed a held topic itself: that is its current value now. */
+function supersedeHeld(widgetId: string, topic: string, payload: unknown) {
+  const entry = held.get(widgetId)?.get(topic)
+  if (entry) entry.payload = payload
+}
+
 // --- Derived routing index (rebuilt on links.value identity change) ---------
 type Route = { linkId: string; side: 'A' | 'B' }
 let _indexedFrom: Link[] | null = null
@@ -283,6 +332,7 @@ export function __resetWidgetBus(): void {
   traces.clear()
   recent.clear()
   rate.clear()
+  held.clear()
   _indexedFrom = null
   _routesByWidget = new Map()
   _linksById = new Map()
@@ -302,7 +352,37 @@ export function useWidgetBus() {
       bridges.set(widgetId, set)
     }
     set.add(deliver)
+    replayHeld(widgetId, deliver)
     return () => unregisterBridge(widgetId, deliver)
+  }
+
+  /**
+   * Bring a frame that just registered up to what its wires last set (see `held`).
+   *
+   * Into THAT frame only — any other frame of the widget already has it — and as a
+   * dead end: a replay is a restore, not a change, so it must not propagate. The trace
+   * it carries already counts every wire leaving this widget on the topic as used, so a
+   * widget that mirrors what it receives (synchronously, or after an await via the
+   * adoption memo) re-emits into nothing instead of re-broadcasting stale state across
+   * the graph every time it remounts.
+   */
+  function replayHeld(widgetId: string, deliver: Deliver) {
+    const byTopic = held.get(widgetId)
+    if (!byTopic?.size) return
+    ensureIndex(links.value)
+    const routes = _routesByWidget.get(widgetId) ?? []
+    for (const [topic, entry] of [...byTopic]) {
+      if (!_linksById.get(entry.linkId)?.enabled) {
+        byTopic.delete(topic)
+        continue
+      }
+      const trace = newTrace()
+      trace.visited.add(widgetKey(widgetId, topic))
+      for (const r of routes) trace.visited.add(linkKey(r.linkId, topic))
+      rememberDelivery(widgetId, topic, entry.payload, trace.id)
+      deliver(topic, entry.payload, trace.id)
+    }
+    if (!byTopic.size) held.delete(widgetId)
   }
 
   /** Drop one frame (pass the same `deliver`), or every frame of the widget. */
@@ -359,6 +439,7 @@ export function useWidgetBus() {
    * action and opens its own trace.
    */
   function publish(sourceWidgetId: string, topic: string, payload: unknown, traceId?: string) {
+    supersedeHeld(sourceWidgetId, topic, payload)
     let trace = traceId ? traces.get(traceId) ?? null : null
     if (!trace) trace = adoptRecent(sourceWidgetId, topic, payload)
     if (!trace) {
@@ -402,6 +483,9 @@ export function useWidgetBus() {
     const key = widgetKey(widgetId, topic)
     if (trace.visited.has(key)) return // this propagation already fed it this topic
     trace.visited.add(key)
+    // Held whether or not a frame is up right now: a widget with none is exactly the
+    // one that needs this when it mounts.
+    hold(widgetId, topic, payload, linkId)
     deliverToWidget(widgetId, topic, payload, trace.id)
     // Onward: the widget's value changed, so its other wires carry it too. This runs
     // whether or not that widget currently has a frame — a wire graph should mean the

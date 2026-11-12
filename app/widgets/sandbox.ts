@@ -745,7 +745,16 @@ export function hash(s: string): string {
 // v41: ctx.glance.set(payload) / ctx.glance.clear() — the summary the native home
 // screen widgets draw. One new iframe->host message (glance:request, answered by
 // glance:response through the pending map). Additive, no CSP change.
-export const SANDBOX_VERSION = 'sandbox-v41'
+// v42: a wire delivery that arrives before the widget has subscribed is PARKED, not
+// dropped. The host registers a frame on 'ready' — before init — and replays the value
+// its wires last carried (see heldFor in ~/composables/links/useWidgetBus), and render()
+// only reaches its ctx.on() after an async import (often after an awaited fetch too). So
+// every boot had a gap in which a delivery found no handler and vanished: a widget slid
+// back into the live budget, regenerated, or simply booting a beat after its peer came
+// up NOT showing the symbol its wire had set. The latest value per topic is held until
+// the first ctx.on() for that topic (replayed on a microtask, so every handler render()
+// registers in the same pass gets it) or until shortly after boot settles. Additive.
+export const SANDBOX_VERSION = 'sandbox-v42'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are
@@ -1556,12 +1565,36 @@ function fanout(set, payload){
   if(!set) return;
   set.forEach(cb => { try{ cb(payload); }catch(e){ console.error(e); } });
 }
+// v42: deliveries that arrive before anything subscribed to their topic. The host posts
+// them from the moment this frame says 'ready' — before init, before the module is even
+// imported — so the boot window is exactly when a handler is missing. Latest value per
+// topic only (a wire carries state, and the newest state is the one that matters), held
+// until the first ctx.on() for it or until PARK_GRACE_MS after boot settles; after that
+// a topic nobody subscribed to is one this widget does not handle, and is dropped as
+// before. Bounded so a frame that never boots cannot grow it.
+var parkedBus = new Map();
+var parkUntil = Infinity;
+const PARK_GRACE_MS = 3000;
 function busOn(topic, cb){
   let set = busHandlers.get(topic); if(!set){ set = new Set(); busHandlers.set(topic, set); }
-  set.add(cb); return () => { const s = busHandlers.get(topic); if(s) s.delete(cb); };
+  set.add(cb);
+  const held = parkedBus.get(topic);
+  if (held) {
+    parkedBus.delete(topic);
+    // A microtask, not inline: render() is still running, and every handler it registers
+    // for this topic in the same pass should see the value, not just the first.
+    queueMicrotask(() => withTrace(held.trace, () => fanout(busHandlers.get(topic), held.payload)));
+  }
+  return () => { const s = busHandlers.get(topic); if(s) s.delete(cb); };
 }
 function busEmit(topic, payload){ parent.postMessage({ __nexow:true, type:'bus:emit', topic, payload, trace: currentTrace }, '*'); }
-function busDeliver(topic, payload, trace){ withTrace(trace, () => fanout(busHandlers.get(topic), payload)); }
+function busDeliver(topic, payload, trace){
+  const set = busHandlers.get(topic);
+  if (set && set.size) { withTrace(trace, () => fanout(set, payload)); return; }
+  if (Date.now() > parkUntil) { parkedBus.clear(); return; }
+  if (!parkedBus.has(topic) && parkedBus.size >= 64) return;
+  parkedBus.set(topic, { payload, trace });
+}
 // Link mode: handlers keyed by which side (A/B) the event comes from.
 const linkHandlers = { A: new Map(), B: new Map() };
 // A wire's module is imported asynchronously, so its handlers do not exist for the
@@ -1843,6 +1876,9 @@ async function boot(m){
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
   currentTrace = ''; linkReady = false; linkQueue = [];
+  // parkedBus is deliberately NOT cleared: what is in it arrived for THIS document
+  // between 'ready' and this init, and is what the module about to render needs.
+  parkUntil = Infinity;
   // Room handler registries reset with the module; the host resets its own
   // "widget wants room deliveries" flag on each 'ready', so the next handler
   // registration re-sends room:subscribe.
@@ -1901,7 +1937,9 @@ async function boot(m){
   // A wire whose module threw never reached flushLinkQueue(), so release it here too:
   // the queue exists to bridge the import, not to hold events for a frame that is
   // never going to handle them.
-  finally { replayPause(); if (mode === 'link') flushLinkQueue(); armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
+  // The parked wire values get a short grace past boot for a render() that subscribes
+  // after one more await; see parkedBus.
+  finally { replayPause(); if (mode === 'link') flushLinkQueue(); parkUntil = Date.now() + PARK_GRACE_MS; armRepl(null); parent.postMessage({ __nexow:true, type:'boot:done' }, '*'); }
 }
 window.addEventListener('message', (e) => {
   // Only the HOST may drive this document. Without this, any nested browsing
