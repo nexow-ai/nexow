@@ -775,10 +775,11 @@ onBeforeUnmount(() => {
     </div>
   </Teleport>
 
+  <!-- Mounted unconditionally: a v-if on `item` re-created it whenever the listing
+       refreshed, and each new instance loaded the tree again. -->
   <WidgetsRepoTreeSheet
-    v-if="item?.kind === 'widget'"
     v-model:open="treeOpen"
-    :lineage-id="item?.lineageId ?? null"
+    :lineage-id="item?.kind === 'widget' ? item.lineageId ?? null : null"
   />
 
   <MarketplaceLineageSheet

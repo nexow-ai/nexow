@@ -16,9 +16,19 @@ export function useRepoTree(lineageId: () => string | null | undefined) {
   const unavailable = ref(false)
   const expanding = ref<Set<string>>(new Set())
 
-  async function load(): Promise<void> {
+  // One load per tree at a time: the sheet's open watcher and a host re-render can both
+  // ask in the same tick, and each would otherwise fetch the tree and its chain twice.
+  let inFlight: { id: string; run: Promise<void> } | null = null
+  function load(): Promise<void> {
     const id = lineageId()
-    if (!id) return
+    if (!id) return Promise.resolve()
+    if (inFlight?.id === id) return inFlight.run
+    const run = doLoad(id).finally(() => { if (inFlight?.run === run) inFlight = null })
+    inFlight = { id, run }
+    return run
+  }
+
+  async function doLoad(id: string): Promise<void> {
     loading.value = true
     try {
       const next = await fetchTree(id, { limit: 100 })

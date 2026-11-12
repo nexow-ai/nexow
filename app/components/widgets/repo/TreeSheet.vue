@@ -156,7 +156,14 @@ function onThumbError(row: GraphRow): void {
 </script>
 
 <template>
-  <USlideover v-model:open="open" :title="root?.title || t('widget.repoTree.title')" :ui="{ content: 'max-w-xl' }">
+  <!-- On the app's modal layer (overlay 120 / content 130, see app.config.ts): it opens
+       from the marketplace listing page (z-110) and the builder, and Nuxt UI's default
+       slideover layer sits beneath both — the sheet rendered, invisible, under the page. -->
+  <USlideover
+    v-model:open="open"
+    :title="root?.title || t('widget.repoTree.title')"
+    :ui="{ overlay: 'z-[120]', content: 'max-w-xl z-[130]' }"
+  >
     <template #description>
       <span v-if="root" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         <span v-if="root.ownerUsername">{{ t('widget.repoTree.startedBy', { author: root.ownerUsername }) }}</span>
@@ -254,6 +261,12 @@ function onThumbError(row: GraphRow): void {
             </button>
           </span>
         </div>
+
+        <!-- A repo the registry knows but whose versions it never received (a listing
+             published before commit history travelled): say so instead of drawing nothing. -->
+        <p v-if="!layout.rows.length && !repoTree.loading.value" class="text-sm text-muted">
+          {{ t('widget.repoTree.noCommits') }}
+        </p>
 
         <!-- The graph: one row per commit, newest first. -->
         <div class="relative" :style="{ height: `${layout.rows.length * ROW_H}px` }">
