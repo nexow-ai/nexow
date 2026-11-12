@@ -334,7 +334,9 @@ export async function wipeLocalData(): Promise<void> {
     // pictures of the dashboards the user just asked to remove.
     // The camera roll is the same kind of leftover: photos and videos of whoever
     // used the camera widget, which the widget promised would stay on this device.
-    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters', 'nexow-docs-snapshot', CAMERA_ROLL_DB_NAME]) {
+    // 'nexow-build-resume' holds a failed BYOK build's saved work (its request, files and
+    // timeline) so Retry can continue it — the account's content, so it goes too.
+    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters', 'nexow-docs-snapshot', 'nexow-build-resume', CAMERA_ROLL_DB_NAME]) {
       try {
         indexedDB.deleteDatabase(db)
       } catch {

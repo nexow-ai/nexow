@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { widgetGlyph } from '~/widgets/widgetGlyph'
 // The On canvas tab of the widgets panel: every open widget, organised as a
 // collapsible tree — worksheet (workspace) → screen → widgets — so a busy
 // canvas stays readable. Non-active worksheets start collapsed; the worksheet
@@ -271,6 +272,7 @@ function headerDropClass(key: string): string {
               :key="w.widgetId"
               :title="w.title"
               :layout="layout"
+              :icon="widgetGlyph(w.title) ?? undefined"
               :thumbnail="embedUrlFor(w.widgetId) ? undefined : pictureFor(w.widgetId)"
               :fresh="isFresh(w.widgetId)"
               :class="w.hidden ? 'opacity-50' : ''"

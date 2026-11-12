@@ -77,11 +77,17 @@ const h = vi.hoisted(() => ({
   /** Every cache pre-warm the AI layer was asked for, in order. */
   prewarms: [] as unknown[],
   /** The per-turn flags each ai.chat call carried. */
-  chatCalls: [] as { plan?: boolean; mentionedFiles?: string[] }[],
+  chatCalls: [] as { plan?: boolean; mentionedFiles?: string[]; resume?: unknown }[],
   /** What the turn builder was asked to put in the prompt, per send. */
   turnParts: [] as { plan?: boolean; mentionedFiles?: string[] }[],
   /** Holds a turn in context assembly (the venue-brief read) until resolved. */
-  briefsGate: null as Promise<void> | null
+  briefsGate: null as Promise<void> | null,
+  /** The live timeline + reasoning the AI layer holds when a turn THROWS (it settles the
+   *  timeline on the way out); null = it streamed nothing. */
+  liveOnThrow: null as unknown[] | null,
+  /** The build-jobs `resume` (Retry continuing a saved build): true = it continues. */
+  resume: async (_widgetId: string, _turnId: string): Promise<boolean> => false,
+  resumed: [] as { widgetId: string; turnId: string }[]
 }))
 
 /** Cloud-mode flag and the signed-in user id, both controllable per test — the
@@ -113,15 +119,17 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
   const shared = gen.useWidgetGeneration('w') as {
     generating: { value: boolean }
     error: { value: string | null }
+    events: { value: unknown[] }
+    thinking: { value: string }
   }
   return {
     sanitizeCode: (c: string) => c,
     useWidgetAI: () => ({
       generating: shared.generating,
       error: shared.error,
-      async chat(opts: { onText?: (full: string) => void, apiMessages?: unknown[], plan?: boolean, mentionedFiles?: string[] }) {
+      async chat(opts: { onText?: (full: string) => void, apiMessages?: unknown[], plan?: boolean, mentionedFiles?: string[], resume?: unknown }) {
         h.lastApiMessages = opts.apiMessages ?? []
-        h.chatCalls.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles })
+        h.chatCalls.push({ plan: opts.plan, mentionedFiles: opts.mentionedFiles, resume: opts.resume })
         shared.generating.value = true
         try {
           if (h.streamText) opts.onText?.(h.streamText)
@@ -129,6 +137,10 @@ vi.mock('~/composables/codegen/useWidgetAI', async () => {
           // recorded — which is exactly what send()'s cancel heuristic keys on.
           if (h.aborted) throw new Error('The operation was aborted')
           if (h.throws) {
+            if (h.liveOnThrow) {
+              shared.events.value = h.liveOnThrow
+              shared.thinking.value = 'reasoning so far'
+            }
             shared.error.value = h.throws instanceof Error ? h.throws.message : String(h.throws)
             throw h.throws
           }
@@ -181,7 +193,11 @@ vi.mock('~/composables/widgets/useWidgetBuildJobs', async () => {
     useWidgetBuildJobs: () => ({
       refresh: (userId: string) => h.refreshBuilds(builds, userId),
       drive: (widgetId: string, jobId: string) => h.driven.push({ widgetId, jobId }),
-      stopDriving: () => {}
+      stopDriving: () => {},
+      resume: (widgetId: string, turnId: string) => {
+        h.resumed.push({ widgetId, turnId })
+        return h.resume(widgetId, turnId)
+      }
     }),
     markWidgetTurnSettled: (id: string) => settledTurns.push(id)
   }
@@ -247,10 +263,18 @@ vi.mock('~/composables/codegen/useAnthropicStream', () => ({
   })
 }))
 
+/** 'platform' (credits, server-side job) or 'private' (the user's own key, loop in the tab). */
+const apiMode = vi.hoisted(() => ({ value: 'platform' }))
 vi.mock('~/composables/codegen/useApiKey', async () => {
   const { ref } = await import('vue')
-  return { useApiKey: () => ({ model: ref('claude-sonnet-4-6'), mode: ref('platform') }) }
+  return { useApiKey: () => ({ model: ref('claude-sonnet-4-6'), mode: ref(apiMode.value) }) }
 })
+/** This device's saved work of BYOK turns (see ~/widgets/buildResume), by turn id. */
+const localResume = vi.hoisted(() => ({ saved: new Map<string, Record<string, unknown>>() }))
+vi.mock('~/widgets/buildResume', () => ({
+  hasLocalBuildResume: (turnId?: string) => !!turnId && localResume.saved.has(turnId),
+  loadLocalBuildResume: async (_w: string, turnId: string) => localResume.saved.get(turnId) ?? null
+}))
 
 vi.mock('~/composables/account/useUsage', () => ({ recordUsage: vi.fn(async () => {}) }))
 
@@ -319,6 +343,11 @@ beforeEach(() => {
   h.chatCalls = []
   h.turnParts = []
   h.briefsGate = null
+  h.liveOnThrow = null
+  apiMode.value = 'platform'
+  localResume.saved.clear()
+  h.resume = async () => false
+  h.resumed = []
   h.summaryText = 'Earlier: the user wanted a BTC candles widget on binance.'
   h.compactAborts = false
   // Composer state is module-level per widget: start every case clean.
@@ -536,6 +565,110 @@ describe('useWidgetChat.send — an unclassified transport failure', () => {
     h.throws = new Error('Request body too large')
     await chat().send('Build it')
     expect(assistant()).toMatchObject({ content: '', error: true, retryable: true, errorDetail: 'Request body too large' })
+  })
+})
+
+// A build that worked for an hour and THEN failed used to come back as one red card: the
+// error branches painted `content: ''` over the turn and kept nothing. The work stays.
+describe('useWidgetChat.send — a failed turn keeps the work it did', () => {
+  const work = [
+    { id: 't1', type: 'thinking', text: 'plan the city', done: true },
+    { id: 'w1', type: 'tool', name: 'write_file', input: { path: 'lib/city.js' }, status: 'done' },
+    { id: 'x1', type: 'text', text: 'Writing the city now…', done: true }
+  ]
+
+  it('keeps the timeline and the reasoning on the failure card, and marks it resumable', async () => {
+    h.liveOnThrow = work
+    h.throws = new Error('the model could not be reached')
+    await chat().send('a crypto punk city')
+    expect(assistant()).toMatchObject({
+      content: '',
+      error: true,
+      retryable: true,
+      resumable: true,
+      errorDetail: 'the model could not be reached',
+      events: work,
+      thinking: 'reasoning so far'
+    })
+    // …and that is what is stored, not just what is on screen.
+    expect(h.persisted.at(-1)!.find((m) => m.role === 'assistant')).toMatchObject({ events: work, resumable: true })
+  })
+
+  it('keeps it on every flavour of failure card', async () => {
+    for (const err of [new AiUnavailableError(), new InsufficientCreditsError(0), new AiStreamInterruptedError()]) {
+      shared.chatMessages.value = []
+      h.liveOnThrow = work
+      h.throws = err
+      await chat().send('a crypto punk city')
+      expect(assistant()).toMatchObject({ error: true, events: work, thinking: 'reasoning so far' })
+    }
+  })
+
+  it('never dresses a turn that never started in the previous turn\'s rows', async () => {
+    const stale = useWidgetGeneration(WID) as unknown as { events: { value: unknown[] } }
+    stale.events.value = work
+    shared.thinking.value = 'an older turn'
+    h.breakTurnBuild = true
+    await quietly(() => chat().send('a crypto punk city'))
+    expect(assistant()!.events).toBeUndefined()
+    expect(assistant()!.thinking).toBeUndefined()
+  })
+})
+
+describe('useWidgetChat.retry — continue, never start over', () => {
+  const failedThread = (): WidgetChatMessage[] => [
+    { id: 'u1', role: 'user', content: 'a crypto punk city', turnId: 'turn-1' },
+    { id: 'a1', role: 'assistant', content: '', error: true, retryable: true, resumable: true, turnId: 'turn-1' }
+  ]
+
+  it('continues the saved build: no new request, the failed card makes way for it', async () => {
+    shared.chatMessages.value = failedThread()
+    h.resume = async () => true
+    await chat().retry()
+    expect(h.resumed).toEqual([{ widgetId: WID, turnId: 'turn-1' }])
+    expect(h.chatCalls).toHaveLength(0)
+    expect(thread().map((m) => m.id)).toEqual(['u1'])
+    // Stored as a REPLACE, so the failed card's doc is tombstoned rather than resurrected.
+    expect(setWidgetChatMock).toHaveBeenLastCalledWith(WID, [expect.objectContaining({ id: 'u1' })], { replace: true })
+  })
+
+  it('sends the request again only when there is nothing to continue', async () => {
+    shared.chatMessages.value = failedThread()
+    h.resume = async () => false
+    await chat().retry()
+    expect(h.resumed).toHaveLength(1)
+    expect(h.chatCalls).toHaveLength(1)
+    expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['a crypto punk city'])
+  })
+
+  // The user's OWN key: the loop ran in this tab and saved its work on this device.
+  it('continues a BYOK turn from the work this device saved: its exact request, resumed', async () => {
+    apiMode.value = 'private'
+    const saved = { widgetId: WID, turnId: 'turn-1', apiMessages: [{ role: 'user', content: 'THE ORIGINAL REQUEST' }], loop: { rounds: 3 }, files: [], events: [], thinking: '' }
+    localResume.saved.set('turn-1', saved)
+    shared.chatMessages.value = failedThread()
+    await chat().retry()
+    expect(h.resumed).toHaveLength(0) // no server job to ask
+    expect(h.chatCalls).toHaveLength(1)
+    expect(h.chatCalls[0]!.resume).toBe(saved)
+    expect(h.lastApiMessages).toEqual(saved.apiMessages)
+    expect(thread().filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['a crypto punk city'])
+  })
+
+  it('a BYOK failure card says Retry keeps the work only when this device saved some', async () => {
+    apiMode.value = 'private'
+    h.liveOnThrow = [{ id: 'x', type: 'text', text: 'Writing…', done: true }]
+    h.throws = new Error('the model could not be reached')
+    await chat().send('a crypto punk city')
+    expect(assistant()!.resumable).toBeUndefined()
+    expect(assistant()!.events).toHaveLength(1)
+  })
+
+  it('a resume that throws falls back to resending too', async () => {
+    shared.chatMessages.value = failedThread()
+    h.resume = async () => { throw new Error('offline') }
+    await chat().retry()
+    expect(h.chatCalls).toHaveLength(1)
   })
 })
 

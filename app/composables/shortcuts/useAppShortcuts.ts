@@ -24,7 +24,9 @@ const CHROME_TOGGLES = new Set([
   'toggle-toolbar',
   // Locking is a security action — it must work with a panel open, which is
   // exactly when someone would reach for it (keys on screen in Connections).
-  'lock-app'
+  'lock-app',
+  // Finding a widget is how one gets back to the canvas from anywhere.
+  'find-widget'
 ])
 
 // Widget shortcuts that can be forwarded from a sandboxed iframe (focus lives
@@ -86,6 +88,7 @@ function useShortcutActions(): Record<string, () => void> {
   const { toggleAutoHide: toggleWorkspaceAutoHide } = useWorkspaceRail()
   const { toggleTray } = useToolbar()
   const { lockNow } = useAppLock()
+  const finderOpen = useWidgetFinderOpen()
 
   return {
     'undo': () => undo(),
@@ -98,6 +101,7 @@ function useShortcutActions(): Record<string, () => void> {
     // No-op unless App Lock is on, so this can't strand a user behind a PIN
     // they never set.
     'lock-app': () => { void lockNow() },
+    'find-widget': () => { finderOpen.value = !finderOpen.value },
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),

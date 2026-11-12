@@ -127,6 +127,11 @@ watch(
          panels. Fixed-positioned off the viewport, so it lives here at the root. -->
     <HeaderToolbarDock />
 
+    <!-- A widget's phone home screen widget, previewed (widget menu → Share). -->
+    <NativeHomeWidgetModal />
+    <!-- ⌘K / Ctrl+K: find any widget on any screen and go to it. -->
+    <LibraryWidgetFinder />
+
     <!-- The chrome's accent rule: rail + header — one path so the comet never
          hand-offs. Panels keep their own borders; the static rule stops at the
          app column but the comet carries on across the stack's borders. -->

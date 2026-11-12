@@ -26,9 +26,12 @@ export const WIDGET_HEADER_ITEMS: WidgetHeaderItemDef[] = [
   { id: 'publishLinks', labelKey: 'widget.headerItems.publishLinks', icon: 'i-lucide-store' },
   { id: 'usageBadge', labelKey: 'widget.headerItems.usageBadge', icon: 'i-lucide-users-round' },
   { id: 'offScreenLinks', labelKey: 'widget.headerItems.offScreenLinks', icon: 'i-lucide-corner-up-right' },
-  // The four editor tabs plus the "Show widget" button that returns from them —
-  // one row, since they are a single cluster you either use or you don't.
-  { id: 'editorTabs', labelKey: 'widget.headerItems.editorTabs', icon: 'i-lucide-message-square' },
+  // The editor tabs — one row, since they are a single cluster you either use or
+  // you don't. They no longer sit IN the bar: they are the hover footer that slides
+  // up over the body (DashboardWidgetBoxFooter). The switch stays here so a bar
+  // dressed before the move keeps its choice, and so there is one place to dress
+  // the widget's chrome.
+  { id: 'editorTabs', labelKey: 'widget.headerItems.editorTabs', icon: 'i-lucide-panel-bottom' },
   { id: 'capture', labelKey: 'widget.headerItems.capture', icon: 'i-lucide-camera' },
   { id: 'publish', labelKey: 'widget.headerItems.publish', icon: 'i-lucide-share-2' },
   { id: 'rerender', labelKey: 'widget.headerItems.rerender', icon: 'i-lucide-refresh-cw' },

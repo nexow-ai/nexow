@@ -79,6 +79,8 @@ import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
 import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
 import { pollLaneStops } from './crewLaneStops'
+import { pgSafe } from '../../app/sync/pgSafe'
+import { continueNote, noteTree } from '../../app/codegen/resumeNote'
 
 type Db = SupabaseClient<Database>
 type JobRow = Database['public']['Tables']['widget_build_jobs']['Row']
@@ -158,8 +160,33 @@ export interface BuildCheckpoint {
   probeWarned: boolean
   /** The API the model declared this turn (write_api_spec): saved with the turn's result. */
   apiSpec?: WidgetApiSpec
+  /** The attempt that wrote this checkpoint FAILED (an upstream error, a checkpoint that
+   *  would not land) — or the user pressed Retry on a failed / stopped turn. The next slice
+   *  marks its timeline as a retry; the next checkpoint drops it. The work before the failure
+   *  (`loop`, `files`, `events`, `usage`) is all kept: a retry continues, it never restarts. */
+  failure?: { message: string; at: number }
   /** When this checkpoint was written. */
   at: number
+}
+
+/** The loop state of a turn with no completed round: its history alone, plus `note`. */
+export function freshLoopCheckpoint(maxRounds: number, probedUrls: readonly string[], note?: string): LoopCheckpoint {
+  return {
+    v: 1, tail: [], rounds: 0, roundNo: 0, budget: maxRounds + 1 + SUBAGENT_ROUND_BUDGET, buildBudget: BUILD_AGENT_ROUND_BUDGET,
+    spawned: 0, spawnedBuild: 0, lastTodos: null, lastTurnText: '', probed: [...probedUrls], thoughtBefore: false,
+    ...(note ? { note } : {})
+  }
+}
+
+/** A checkpoint write that did not land. A slice that cannot save where it got to must not
+ *  hand over as if it had: the next slice would resume from an OLDER checkpoint and redo — and
+ *  re-bill — everything since, again and again (the loop a single NUL character once caused).
+ *  Thrown instead, so the caller retries it as a failure, which MAX_ATTEMPTS bounds. */
+export class CheckpointWriteError extends Error {
+  constructor(jobId: string) {
+    super(`could not save the build's progress (job ${jobId})`)
+    this.name = 'CheckpointWriteError'
+  }
 }
 
 /** A repaired tree is checked again, and that check may buy one more repair. Each is a few
@@ -236,7 +263,7 @@ export async function createBuildJob(
       user_id: input.userId,
       widget_id: input.widgetId,
       status: 'running',
-      payload: input.payload as unknown as Json,
+      payload: pgSafe(input.payload) as unknown as Json,
       // The turn's idempotency key: lets the client cancel BY TURN (it does not know the
       // job id) and lets the persist path recognize a turn it already recorded.
       turn_id: input.turnId ?? null,
@@ -260,7 +287,7 @@ export async function createBuildJob(
           byok: false,
           status: 'running',
           phase: 'starting',
-          payload: input.payload as unknown as Json,
+          payload: pgSafe(input.payload) as unknown as Json,
           payer_id: input.payerId ?? null,
           collab_session_id: input.collabSessionId ?? null,
           lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
@@ -291,7 +318,7 @@ export async function markJobDone(db: Db, jobId: string, versionId?: string | nu
 export async function markJobError(db: Db, jobId: string, message: string): Promise<void> {
   const { error } = await db
     .from('widget_build_jobs')
-    .update({ status: 'error', phase: 'error', error: message.slice(0, 500), lease_until: null })
+    .update({ status: 'error', phase: 'error', error: pgSafe(message.slice(0, 500)), lease_until: null })
     .eq('id', jobId)
   if (error) console.error('[widget-build] mark error failed', jobId, error)
 }
@@ -338,10 +365,10 @@ export function isParkedPhase(phase: string | null | undefined): phase is Parked
 
 /** Park a live slice's row for its next claimant. Resolves true when parked (the row was
  *  still running and not cancelled — a Stop always wins). */
-async function parkJob(db: Db, jobId: string, phase: ParkedPhase): Promise<boolean> {
+async function parkJob(db: Db, jobId: string, phase: ParkedPhase, extra: { attempts?: number } = {}): Promise<boolean> {
   const { data, error } = await db
     .from('widget_build_jobs')
-    .update({ status: 'running', phase, lease_until: new Date(Date.now() + PARKED_LEASE_MS).toISOString() })
+    .update({ status: 'running', phase, lease_until: new Date(Date.now() + PARKED_LEASE_MS).toISOString(), ...extra })
     .eq('id', jobId)
     // As requeueJob: never revive a turn that settled or was cancelled meanwhile.
     .eq('status', 'running')
@@ -356,8 +383,11 @@ async function parkJob(db: Db, jobId: string, phase: ParkedPhase): Promise<boole
  * on the payload. Not an attempt — `attempts` meters FAILURES (MAX_ATTEMPTS), and a long
  * build that hands over ten times has not failed ten times.
  */
-export function requeueContinuation(db: Db, jobId: string): Promise<boolean> {
-  return parkJob(db, jobId, 'continuing')
+export function requeueContinuation(db: Db, jobId: string, opts: { progressed?: boolean } = {}): Promise<boolean> {
+  // A slice that COMPLETED a round moved the build forward, so the failures before it are
+  // behind it: `attempts` counts failures in a row. Without the reset, a long build that hit
+  // three unrelated transient errors an hour apart was failed while it was still progressing.
+  return parkJob(db, jobId, 'continuing', opts.progressed ? { attempts: 0 } : {})
 }
 
 /** A slice FAILED (an upstream error): parked for a retry, which does count as an attempt;
@@ -432,13 +462,20 @@ export function makeBuildCheckpoint(args: Omit<BuildCheckpoint, 'v' | 'at' | 'ev
 /**
  * Write checkpoints onto the job payload: one write in flight, the LATEST pending one
  * written next (an older checkpoint is never written after a newer one), flushable before
- * a hand-over. Best effort — a failed write leaves the previous checkpoint, which only
- * means a resume repeats a round.
+ * a hand-over. A failed mid-slice write leaves the previous checkpoint; `flush()` says
+ * whether the newest one landed, because a hand-over must never rest on a stale one.
+ *
+ * Every write goes through pgSafe: jsonb refuses a NUL or a lone surrogate, and one such
+ * character anywhere in the tail (a binary body a probe returned, say) used to fail EVERY
+ * later write of the build — silently — so each slice resumed from the last checkpoint that
+ * had landed and redid, and re-billed, all the work since.
  */
 export function createCheckpointWriter(db: Db, jobId: string, payload: WidgetBuildPayload) {
   let pending: BuildCheckpoint | null = null
   let inflight: Promise<void> | null = null
   let last: BuildCheckpoint | null = isBuildCheckpoint(payload.resume) ? payload.resume : null
+  // Did the most recent write land? (No write yet: nothing is stale.)
+  let landed = true
   const write = (): Promise<void> => {
     if (inflight || !pending) return inflight ?? Promise.resolve()
     const cp = pending
@@ -447,12 +484,18 @@ export function createCheckpointWriter(db: Db, jobId: string, payload: WidgetBui
       try {
         const { error } = await db
           .from('widget_build_jobs')
-          .update({ payload: { ...payload, resume: cp } as unknown as Json })
+          .update({ payload: pgSafe({ ...payload, resume: cp }) as unknown as Json })
           .eq('id', jobId)
-        if (error) console.warn('[widget-build] checkpoint write failed', jobId, error.message)
-        else last = cp
+        if (error) {
+          landed = false
+          console.error('[widget-build] checkpoint write failed', jobId, error.message)
+        } else {
+          landed = true
+          last = cp
+        }
       } catch (err) {
-        console.warn('[widget-build] checkpoint write failed', jobId, err)
+        landed = false
+        console.error('[widget-build] checkpoint write failed', jobId, err)
       }
     })().then(() => {
       inflight = null
@@ -465,8 +508,10 @@ export function createCheckpointWriter(db: Db, jobId: string, payload: WidgetBui
       pending = cp
       void write()
     },
-    async flush(): Promise<void> {
+    /** Write everything pending; resolves whether the NEWEST checkpoint is on the row. */
+    async flush(): Promise<boolean> {
       while (inflight || pending) await (inflight ?? write())
+      return landed
     },
     /** The newest checkpoint known to be on the row (or handed in with the payload). */
     latest(): BuildCheckpoint | null {
@@ -566,10 +611,11 @@ export function createSliceBudget(opts: { startedAt: number; granted: number; mo
  * how many slices in a row this step has been cut off: the advice gets firmer each time,
  * because repeating the same oversized step is the only way a build could stall.
  */
-export function resumeNoteFor(kind: 'cut' | 'truncated', files: readonly WidgetFile[] | null, idle = 1): string {
-  const tree = files?.length
-    ? files.map((f) => `${f.path} (${f.code.split('\n').length} lines)`).join(', ')
-    : 'no files changed yet'
+export function resumeNoteFor(kind: 'cut' | 'truncated' | 'failed' | 'retry', files: readonly WidgetFile[] | null, idle = 1, detail?: string): string {
+  // A FAILED attempt (an upstream error) or the user's Retry on a failed / stopped turn: the
+  // same wording the in-browser loop uses (see ~/codegen/resumeNote).
+  if (kind === 'failed' || kind === 'retry') return continueNote(kind, files, detail)
+  const tree = noteTree(files)
   const escalation = idle >= ESCALATE_AFTER_IDLE_SLICES
     ? ` This same step has now been cut off ${idle} times. Change approach: keep every write_file under ~250 lines (write a file in parts — write_file the first part, then edit_file to append the rest), split the work into more modules, and hand whole modules to parallel build agents (run_agent role build) so no single step is large. Keep going until everything the user asked for exists — never drop features.`
     : ''
@@ -607,7 +653,7 @@ export async function pushProgress(db: Db, jobId: string, progress: WidgetBuildP
   try {
     const { error } = await db
       .from('widget_build_jobs')
-      .update({ progress: progress as unknown as Json })
+      .update({ progress: pgSafe(progress) as unknown as Json })
       .eq('id', jobId)
     if (error) console.warn('[widget-build] progress update failed', jobId, error.message)
   } catch (err) {
@@ -874,7 +920,9 @@ export async function persistBuildResult(
       user_id: args.userId,
       collection: w.collection,
       doc_id: w.doc_id,
-      data: w.data,
+      // jsonb-safe, as the client outbox writes it: one NUL in a tool row must not fail the
+      // whole turn's write (and with it the version the build produced).
+      data: pgSafe(w.data),
       deleted: false,
       // A non-tab origin: every device's replicator sees a foreign change and pulls.
       origin: 'server:widget-build'
@@ -989,6 +1037,270 @@ export async function finishGenerationResult(
   } catch (err) {
     await gate.finish({ usage: args.usage, outChars: args.outChars, label: args.label })
     throw err
+  }
+}
+
+// ── Failed turns: kept, shown, and resumable ────────────────────────────────────────
+//
+// A build that gives up used to leave NOTHING in the chat: the job row went 'error', the
+// thread ended on the user's message, and every device synthesized an empty "interrupted"
+// card — the reasoning, the prose, the tool rows, the agents' logs and the files written,
+// sometimes an hour and a lot of money of work, were visible nowhere, and Retry started the
+// request over from scratch. Now the failed turn is written into the chat from its last
+// checkpoint, the row keeps that checkpoint, and Retry continues from it.
+
+/** Provider-side trouble (operator funds, rate limits, an overloaded API): the user did
+ *  nothing wrong and the card says "try again shortly" — see aiProviderError. */
+const PROVIDER_TROUBLE = /credit balance is too low|insufficient.*quota|exceeded your current quota|overloaded|rate.?limit|\b(429|5\d\d)\b/i
+
+/** An upstream failure that a retry a little later can clear: a 429, a 5xx (529 overloaded
+ *  included) the SDK's own retries did not, or a connection that dropped. Our own H3 errors
+ *  (statusCode, no `status`) — a 402, a refused request — are not. */
+export function isTransientUpstream(err: unknown): boolean {
+  const e = (err ?? {}) as { status?: unknown; name?: unknown }
+  if (typeof e.status === 'number') return e.status === 429 || e.status >= 500
+  return e.name === 'APIConnectionError' || e.name === 'APIConnectionTimeoutError'
+}
+
+/** The provider's own sentence out of a raw SDK error (`400 {"type":"error",…}`), capped. */
+export function buildFailureDetail(message: string): string {
+  const nested = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(message)
+  let text = message
+  if (nested) {
+    try {
+      text = JSON.parse(`"${nested[1]}"`) as string
+    } catch {
+      text = nested[1]!
+    }
+  }
+  text = text.replace(/\s+/g, ' ').trim()
+  return text.length > 300 ? `${text.slice(0, 299)}…` : text
+}
+
+/** How a stored failed turn is flagged for its card. */
+export function failureFlags(message: string): Pick<WidgetChatMessage, 'aiUnavailable' | 'needCredits' | 'errorDetail'> {
+  if (/insufficient_credits/i.test(message)) return { needCredits: true }
+  if (PROVIDER_TROUBLE.test(message)) return { aiUnavailable: true }
+  const detail = buildFailureDetail(message)
+  return detail ? { errorDetail: detail } : {}
+}
+
+/**
+ * Record a build that gave up as a FAILED TURN in the widget's chat: everything its last
+ * checkpoint holds — the timeline (prose, reasoning, every tool row and agent log), the
+ * summarized reasoning, the spend, how long it ran — plus the error, flagged retryable and
+ * resumable. Never a second answer for the same turn (a settled reply, or the card a watching
+ * tab wrote itself, wins). Resolves whether it wrote.
+ */
+export async function persistBuildFailure(
+  db: Db,
+  args: {
+    userId: string
+    widgetId: string
+    turnId: string | null
+    userText: string
+    checkpoint: BuildCheckpoint | null
+    message: string
+  }
+): Promise<boolean> {
+  const existing = await readWidgetDoc(db, args.userId, args.widgetId)
+  // A deleted widget is not resurrected by its failed build.
+  if (existing === null) return false
+  const chat = existing?.chat ?? []
+  if (args.turnId && chat.some((m) => m.turnId === args.turnId && m.role === 'assistant')) return false
+
+  const cp = args.checkpoint
+  // The real reason: a "kept failing" verdict is about attempts; the checkpoint says what failed.
+  const reason = cp?.failure?.message && /kept failing/i.test(args.message) ? cp.failure.message : args.message
+  const events: WidgetTurnEvent[] = [...(cp?.events ?? [])]
+  if (!events.some((e) => e.type === 'error')) events.push({ id: newId(), type: 'error', message: reason.slice(0, 500) })
+
+  const writes: { collection: string, doc_id: string, data: Json }[] = []
+  let seq = chat.length
+  const chatDoc = (message: WidgetChatMessage) => {
+    writes.push({
+      collection: 'widget-chat',
+      doc_id: `${args.widgetId}${WIDGET_CHILD_SEP}${message.id}`,
+      data: { widgetId: args.widgetId, seq: seq++, message } as unknown as Json
+    })
+  }
+  const now = Date.now()
+  const author = { id: args.userId }
+  const hasUserTurn = args.turnId
+    ? chat.some((m) => m.turnId === args.turnId && m.role === 'user')
+    : chat.at(-1)?.role === 'user' && chat.at(-1)?.content === args.userText
+  if (args.userText && !hasUserTurn) {
+    chatDoc({ id: newId(), role: 'user', content: args.userText, at: cp?.startedAt ?? now, author, ...(args.turnId ? { turnId: args.turnId } : {}) })
+  }
+  const usage = cp?.usage && totalTokens(cp.usage) > 0 ? cp.usage : undefined
+  chatDoc({
+    id: newId(),
+    role: 'assistant',
+    content: '',
+    at: now,
+    author,
+    error: true,
+    retryable: true,
+    resumable: true,
+    ...failureFlags(reason),
+    events: capTurnEvents(events),
+    ...(cp?.thinking?.trim() ? { thinking: cp.thinking } : {}),
+    ...(usage ? { usage } : {}),
+    ...(cp ? { durationMs: Math.max(0, now - cp.startedAt) } : {}),
+    ...(args.turnId ? { turnId: args.turnId } : {})
+  })
+  // What it spent is real spend, failed or not: Account → Usage shows it like any build.
+  if (usage) {
+    const usageId = newId()
+    writes.push({
+      collection: 'usage',
+      doc_id: usageId,
+      data: {
+        id: usageId,
+        time: now,
+        kind: 'widget',
+        mode: 'platform',
+        model: '',
+        label: (args.userText || '(failed build)').slice(0, 200),
+        widgetId: args.widgetId,
+        usage
+      } as unknown as Json
+    })
+  }
+
+  const { error } = await db.from('user_docs').upsert(
+    writes.map((w) => ({
+      user_id: args.userId,
+      collection: w.collection,
+      doc_id: w.doc_id,
+      data: pgSafe(w.data),
+      deleted: false,
+      origin: 'server:widget-build'
+    })),
+    { onConflict: 'user_id,collection,doc_id' }
+  )
+  if (error) throw new Error(`failed-turn write failed: ${error.message}`)
+  return true
+}
+
+/**
+ * A durable build gave up for good: mark the row failed and record the failed turn in the
+ * chat from the checkpoint the row keeps (see persistBuildFailure). The row is RETAINED with
+ * that checkpoint (see the sweep's retention) so Retry can continue it. Never throws.
+ */
+export async function failBuildJob(
+  db: Db,
+  job: { id: string; user_id: string; widget_id: string; turn_id?: string | null; payload?: unknown },
+  message: string
+): Promise<void> {
+  await markJobError(db, job.id, message)
+  try {
+    // The row as it stands now: the failing slice saved its checkpoint after this caller
+    // read the row.
+    const { data } = await db.from('widget_build_jobs').select('payload, turn_id').eq('id', job.id).maybeSingle()
+    const payload = ((data as { payload?: unknown } | null)?.payload ?? job.payload ?? {}) as WidgetBuildPayload
+    await persistBuildFailure(db, {
+      userId: job.user_id,
+      widgetId: job.widget_id,
+      turnId: (data as { turn_id?: string | null } | null)?.turn_id ?? job.turn_id ?? payload.turnId ?? null,
+      userText: (payload.userText ?? '').trim(),
+      checkpoint: isBuildCheckpoint(payload.resume) ? payload.resume : null,
+      message
+    })
+  } catch (err) {
+    console.error('[widget-build] the failed turn could not be recorded in the chat', job.id, err)
+  }
+}
+
+export type ResumeBuildOutcome =
+  /** Parked for a retry from its checkpoint: claim it (/jobs/:id/continue) or let the sweep. */
+  | { status: 'resumed'; jobId: string; events: WidgetTurnEvent[]; createdAt: number }
+  /** Still queued or running somewhere: follow it. */
+  | { status: 'active'; jobId: string; events: WidgetTurnEvent[]; createdAt: number }
+  /** Nothing to continue: no such turn (or its row is gone), a BYOK turn, or a finished one. */
+  | { status: 'missing' | 'byok' | 'done' }
+
+/**
+ * Retry a FAILED or STOPPED turn by CONTINUING it: the job row is parked for a retry with its
+ * checkpoint — the conversation so far, every file written, the timeline — and a note telling
+ * the model to carry on rather than start over. The failed turn's card leaves the chat (its
+ * rows, error included, live on in the resumed turn's timeline, which continues from them).
+ */
+export async function resumeBuildJob(db: Db, userId: string, turnId: string): Promise<ResumeBuildOutcome> {
+  const { data: row, error } = await db
+    .from('widget_build_jobs')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('turn_id', turnId)
+    .maybeSingle()
+  if (error) throw new Error(`build read failed: ${error.message}`)
+  if (!row) return { status: 'missing' }
+  if (row.byok) return { status: 'byok' }
+  if (row.status === 'done') return { status: 'done' }
+  const payload = (row.payload ?? {}) as unknown as WidgetBuildPayload
+  if (!Array.isArray(payload.messages) || !payload.messages.length) return { status: 'missing' }
+  const cp = isBuildCheckpoint(payload.resume) ? payload.resume : null
+  const createdAt = Date.parse(row.created_at) || Date.now()
+  const events = cp?.events ?? []
+  if (row.status === 'queued' || row.status === 'running') return { status: 'active', jobId: row.id, events, createdAt }
+
+  // error / cancelled → a retry that continues. The note rides on the checkpoint's loop (a turn
+  // with no completed round gets a fresh one, so the model still hears about its files).
+  const why = row.status === 'cancelled' ? 'it was stopped' : buildFailureDetail(row.error ?? cp?.failure?.message ?? '')
+  const note = resumeNoteFor('retry', cp?.files ?? null, 0, why)
+  const resume: BuildCheckpoint | undefined = cp
+    ? {
+        ...cp,
+        loop: cp.loop ? { ...cp.loop, note } : freshLoopCheckpoint(CHAT_MAX_ROUNDS, cp.probedUrls ?? [], note),
+        // A fresh start on escalation, and the retry marker for the timeline.
+        idle: 0,
+        cuts: 0,
+        failure: { message: (row.error ?? cp.failure?.message ?? 'stopped').slice(0, 500), at: Date.now() }
+      }
+    : undefined
+  const { data: parked, error: parkError } = await db
+    .from('widget_build_jobs')
+    .update({
+      status: 'running',
+      phase: 'retrying',
+      attempts: 0,
+      error: null,
+      cancelled_at: null,
+      lease_until: new Date(Date.now() + PARKED_LEASE_MS).toISOString(),
+      payload: pgSafe(resume ? { ...payload, resume } : payload) as unknown as Json
+    })
+    .eq('id', row.id)
+    .in('status', ['error', 'cancelled'])
+    .select('id')
+  if (parkError) throw new Error(`build resume failed: ${parkError.message}`)
+  // Someone else moved it meanwhile (another device's Retry): follow whatever it is now.
+  if (!parked?.length) return { status: 'active', jobId: row.id, events, createdAt }
+
+  await dropFailedTurnCards(db, userId, row.widget_id, turnId)
+  return { status: 'resumed', jobId: row.id, events, createdAt }
+}
+
+/** Tombstone the failed / stopped assistant cards of `turnId` — the resumed turn replaces
+ *  them, and its timeline carries their rows. A settled reply is never touched. Best effort. */
+async function dropFailedTurnCards(db: Db, userId: string, widgetId: string, turnId: string): Promise<void> {
+  try {
+    const rec = await readWidgetDoc(db, userId, widgetId)
+    const stale = (rec?.chat ?? []).filter((m) => m.role === 'assistant' && m.turnId === turnId && (m.retryable || m.error || m.stopped))
+    if (!stale.length) return
+    const { error } = await db.from('user_docs').upsert(
+      stale.map((m) => ({
+        user_id: userId,
+        collection: 'widget-chat',
+        doc_id: `${widgetId}${WIDGET_CHILD_SEP}${m.id}`,
+        data: null,
+        deleted: true,
+        origin: 'server:widget-build'
+      })),
+      { onConflict: 'user_id,collection,doc_id' }
+    )
+    if (error) console.warn('[widget-build] could not drop the failed turn card', widgetId, error.message)
+  } catch (err) {
+    console.warn('[widget-build] could not drop the failed turn card', widgetId, err)
   }
 }
 
@@ -1137,7 +1449,7 @@ async function runBuildJob(
   // resumed slice continues the earlier slices' timeline, marked where it picked up.
   const recorder = createTurnRecorder(resume ? { seed: resume.events } : {})
   const sliceNo = (resume?.slices ?? 0) + 1
-  if (resume) recorder.slice(sliceNo, resume.idle > 0 ? 'resume' : 'time')
+  if (resume) recorder.slice(sliceNo, resume.failure ? 'retry' : resume.idle > 0 ? 'resume' : 'time')
   const pump = createProgressPump({ events: () => recorder.events(), push: (p) => pushProgress(db, job.id, p), timings: () => timer.snapshot() })
   const checkpoints = createCheckpointWriter(db, job.id, payload)
   const sink = opts.sink
@@ -1276,10 +1588,44 @@ async function runBuildJob(
    *  ours to hand over (cancelled / settled meanwhile). */
   const handOver = async (cp: BuildCheckpoint): Promise<boolean> => {
     checkpoints.save(cp)
-    await checkpoints.flush()
+    const saved = await checkpoints.flush()
     await pump.flush()
     pump.stop()
-    return requeueContinuation(db, job.id)
+    // Never hand over on a checkpoint that did not land: the next slice would start from an
+    // older one and redo everything since. A failure instead — retried, and bounded.
+    if (!saved) throw new CheckpointWriteError(job.id)
+    return requeueContinuation(db, job.id, { progressed })
+  }
+
+  /**
+   * A REAL failure of this slice (an upstream error, a write that would not land): save
+   * everything it had before the caller decides between a retry and giving up. The loop as
+   * of its last completed round, the files AS THEY ARE NOW (a step that failed half-way
+   * still wrote what it wrote), the whole timeline with the error on it, the spend so far.
+   * Both a retry and the user's Retry continue from here — the work is never thrown away.
+   */
+  const saveFailure = async (err: unknown): Promise<void> => {
+    try {
+      const message = (err instanceof Error ? err.message : String(err)) || 'the build failed'
+      const last = checkpoints.latest()
+      const loop = last?.loop ?? resume?.loop ?? null
+      const note = resumeNoteFor('failed', capturedFiles, 0, message)
+      recorder.error(undefined, message)
+      const cp = checkpointWith(loop ? { ...loop, note } : freshLoopCheckpoint(maxRounds, probedUrls, note), {
+        slices: sliceNo,
+        idle: resume?.idle ?? 0,
+        cuts: resume?.cuts ?? 0,
+        events: recorder.settle(),
+        failure: { message: message.slice(0, 500), at: Date.now() }
+      })
+      checkpoints.save(cp)
+      await checkpoints.flush()
+      // Every device watching the build sees the failure as a row of its timeline now, not
+      // only once a retry starts (the pump stopped with the slice).
+      await pushProgress(db, job.id, { events: cp.events, at: Date.now(), timings: timer.snapshot() })
+    } catch (saveErr) {
+      console.error('[widget-build] could not save the failed slice', job.id, saveErr)
+    }
   }
 
   // The owner's per-agent Stop, from any device (crew_lane_stops, see migration 0190).
@@ -1465,12 +1811,15 @@ async function runBuildJob(
       })
       // A turn with no completed round yet resumes from the start of its history — the
       // note still rides along so the model knows the files it may already have.
-      if (!loop) cp.loop = { v: 1, tail: [], rounds: 0, roundNo: 0, budget: maxRounds + 1 + SUBAGENT_ROUND_BUDGET, buildBudget: BUILD_AGENT_ROUND_BUDGET, spawned: 0, spawnedBuild: 0, lastTodos: null, lastTurnText: '', probed: [...probedUrls], thoughtBefore: false, note }
+      if (!loop) cp.loop = freshLoopCheckpoint(maxRounds, probedUrls, note)
       const handed = await handOver(cp)
       if (!handed) return { status: 'stopped', reason: 'cancelled' }
       if (timedOut) console.warn('[widget-build] slice backstop hit mid-round — resuming from the last round', job.id, sliceNo)
       return { status: 'continued', slice: sliceNo + 1 }
     }
+    // A real failure. Everything this slice had goes onto the row first; the caller then
+    // retries it (from here) or gives up and records the failed turn in the chat.
+    await saveFailure(err)
     throw err
   } finally {
     stopPolling()

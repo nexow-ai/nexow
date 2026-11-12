@@ -190,17 +190,13 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     await nextTick()
 
     expect(document.body.textContent).toContain('Actions')
-    expect(document.body.textContent).toContain('Editor')
     expect(document.body.textContent).toContain('Window')
     expect(document.body.textContent).toContain('Rerender')
     expect(document.body.textContent).toContain('Close widget')
-    // Editor tabs live in the flyout — the first panel stays short.
+    // The editor tabs moved to the widget's hover footer — not here, not even
+    // as a flyout.
+    expect(menuRow('Editor')).toBeUndefined()
     expect(menuRow('Chat')).toBeUndefined()
-
-    menuRow('Editor')!.click()
-    await nextTick()
-    expect(menuRow('Chat')).toBeTruthy()
-    expect(menuRow('Code')).toBeTruthy()
   })
 
   it('running an overflow row emits the same action as the icon', async () => {

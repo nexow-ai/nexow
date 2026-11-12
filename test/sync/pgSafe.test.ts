@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { pgSafe } from '~/sync/pgSafe'
+import { pgSafe, pgSafeText } from '~/sync/pgSafe'
 
 describe('pgSafe', () => {
   it('replaces NUL and lone surrogates with U+FFFD, keeps real pairs', () => {
@@ -23,5 +23,13 @@ describe('pgSafe', () => {
     const clean = { a: 'text', b: [1, 'two', { c: '😀' }] }
     expect(pgSafe(clean)).toBe(clean)
     expect(pgSafe(clean.b)).toBe(clean.b)
+  })
+})
+
+describe('pgSafeText', () => {
+  it('repairs one string, and hands back the same string when nothing needed it', () => {
+    expect(pgSafeText('bytes \u0000 and half \ud83d')).toBe('bytes \ufffd and half \ufffd')
+    const clean = 'fine 😀'
+    expect(pgSafeText(clean)).toBe(clean)
   })
 })

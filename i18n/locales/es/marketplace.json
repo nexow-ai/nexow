@@ -187,6 +187,19 @@
       },
       "summaryWidgetCompiled": "Publica este widget como una versión compilada",
       "compiledCannotRepublish": "Este widget se publicó compilado, así que no se puede volver a publicar.",
+      "doors": {
+        "post": "Publicar gratis",
+        "postConfirm": "Publicar en la comunidad",
+        "sell": "Vender",
+        "postTitle": "Publicación en la comunidad",
+        "postHint": "Se publica gratis: cualquiera que vea la publicación puede instalarlo. Para cobrar por él, véndelo en el Mercado.",
+        "postHintWebsite": "Se publica gratis: cualquiera que vea la publicación puede instalarlo. Un widget de sitio web envuelve la página de otra persona, así que no se puede vender."
+      },
+      "sell": {
+        "title": "Vender {name} en el Mercado",
+        "list": "Publicar por {price}",
+        "daoFee": "Si la DAO de la comunidad ha votado una comisión del mercado, quien compra la paga aparte. Tú recibes el precio completo."
+      },
       "royalty": {
         "title": "Regalía sobre remakes",
         "preset": "Regalía del {percent} por ciento",
