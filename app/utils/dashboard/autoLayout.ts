@@ -49,6 +49,23 @@ export const LAYOUT_STYLES: { style: LayoutStyle; labelKey: string; icon: string
 /** A rectangular slice of the canvas, in canvas fractions. */
 export type Region = FracGeom
 
+/** The canvas at 100% zoom: fractions are relative to the unzoomed viewport. */
+export const FULL_FRAME: Region = { fx: 0, fy: 0, fw: 1, fh: 1 }
+
+/**
+ * The canvas a screen shows at canvas zoom `zoom`, in fractions.
+ *
+ * Zoom is a pure view transform (see ~/utils/dashboard/zoom): at 50% the scaled
+ * layer covers TWICE the unzoomed viewport on each axis, so the four corners the
+ * user sees are at 0 and 2, not 0 and 1 — and at 200% they are at 0 and 0.5.
+ * Composing into FULL_FRAME regardless is what packed an arrangement into the
+ * top-left quarter of a zoomed-out screen (or off the edges of a zoomed-in one).
+ */
+export function zoomFrame(zoom: number): Region {
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+  return { fx: 0, fy: 0, fw: 1 / z, fh: 1 / z }
+}
+
 // A box's shape is preserved only inside this aspect band: one extreme box would
 // otherwise squash every one of its row-mates.
 const MIN_ASPECT = 0.4
@@ -90,24 +107,31 @@ export function readingOrder<T extends LayoutBox>(boxes: T[]): T[] {
 }
 
 /**
- * Largest empty axis-aligned rectangle of the canvas that misses every obstacle,
- * in fractions. Candidate edges come from the obstacles themselves plus the
- * canvas border — enough, because an optimal empty rectangle can always be grown
- * until each of its sides touches an obstacle edge or the canvas edge.
- * With no obstacles (the common case) this is the whole canvas.
+ * Largest empty axis-aligned rectangle of `frame` (default: the whole unzoomed
+ * canvas) that misses every obstacle, in fractions. Candidate edges come from the
+ * obstacles themselves plus the frame border — enough, because an optimal empty
+ * rectangle can always be grown until each of its sides touches an obstacle edge
+ * or the frame edge. With no obstacles (the common case) this is the frame.
  */
-export function freeRegion(obstacles: FracGeom[]): Region {
-  const full: Region = { fx: 0, fy: 0, fw: 1, fh: 1 }
-  const blockers = obstacles.filter((o) => o.fw > 1e-3 && o.fh > 1e-3)
+export function freeRegion(obstacles: FracGeom[], frame: Region = FULL_FRAME): Region {
+  const full: Region = { ...frame }
+  const x0 = frame.fx
+  const x1 = frame.fx + frame.fw
+  const y0 = frame.fy
+  const y1 = frame.fy + frame.fh
+  // An obstacle wholly outside the frame takes nothing from it.
+  const blockers = obstacles.filter((o) =>
+    o.fw > 1e-3 && o.fh > 1e-3 && fracOverlap(o, frame)
+  )
   if (!blockers.length || blockers.length > MAX_OBSTACLES) return full
 
-  const xs = new Set<number>([0, 1])
-  const ys = new Set<number>([0, 1])
+  const xs = new Set<number>([x0, x1])
+  const ys = new Set<number>([y0, y1])
   for (const o of blockers) {
-    xs.add(clamp(o.fx, 0, 1))
-    xs.add(clamp(o.fx + o.fw, 0, 1))
-    ys.add(clamp(o.fy, 0, 1))
-    ys.add(clamp(o.fy + o.fh, 0, 1))
+    xs.add(clamp(o.fx, x0, x1))
+    xs.add(clamp(o.fx + o.fw, x0, x1))
+    ys.add(clamp(o.fy, y0, y1))
+    ys.add(clamp(o.fy + o.fh, y0, y1))
   }
   const X = [...xs].sort((a, b) => a - b)
   const Y = [...ys].sort((a, b) => a - b)
@@ -379,13 +403,22 @@ function toFractions(rects: LocalRect[], region: Region, b: Bounds): PlacedBox[]
  * Arrange every unlocked canvas-level box into a full-bleed layout and return its
  * new canvas fractions. Locked boxes are absent from the result (they don't move)
  * and reserve their space. Returns [] when there is nothing to move.
+ *
+ * `frame` is the canvas to fill, in fractions — the unzoomed viewport by default,
+ * `zoomFrame(zoom)` for a screen drawn at another canvas zoom. `b` stays the
+ * unzoomed viewport in pixels: it is what fractions are relative to.
  */
-export function autoLayout(boxes: LayoutBox[], b: Bounds, style: LayoutStyle = 'auto'): PlacedBox[] {
-  if (!boxes.length || b.w <= 0 || b.h <= 0) return []
+export function autoLayout(
+  boxes: LayoutBox[],
+  b: Bounds,
+  style: LayoutStyle = 'auto',
+  frame: Region = FULL_FRAME
+): PlacedBox[] {
+  if (!boxes.length || b.w <= 0 || b.h <= 0 || frame.fw <= 0 || frame.fh <= 0) return []
   const movable = boxes.filter((x) => !x.locked)
   if (!movable.length) return []
 
-  const region = freeRegion(boxes.filter((x) => x.locked))
+  const region = freeRegion(boxes.filter((x) => x.locked), frame)
   const rw = region.fw * b.w
   const rh = region.fh * b.h
   if (rw <= 0 || rh <= 0) return []
