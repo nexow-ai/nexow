@@ -14,7 +14,7 @@
 //  - dragged by its grips it slides along the bottom only, and the drop is persisted
 //    through `update:pos` (a click on a tab is never a drag).
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
@@ -170,7 +170,7 @@ describe('DashboardWidgetBoxFooter drag along the bottom', () => {
 
   async function drag(from: string, dx: number) {
     await wrapper!.find(from).trigger('pointerdown', { button: 0, pointerId: 1, clientX: 150 })
-    await bar().trigger('pointermove', { pointerId: 1, clientX: 150 + dx })
+    await bar().trigger('pointermove', { pointerId: 1, buttons: 1, clientX: 150 + dx })
     await bar().trigger('pointerup', { pointerId: 1, clientX: 150 + dx })
   }
 
@@ -203,7 +203,7 @@ describe('DashboardWidgetBoxFooter drag along the bottom', () => {
     await mount()
     layout()
     await wrapper!.find('.widget-ftr-grip').trigger('pointerdown', { button: 0, pointerId: 1, clientX: 150 })
-    await bar().trigger('pointermove', { pointerId: 1, clientX: 190 })
+    await bar().trigger('pointermove', { pointerId: 1, buttons: 1, clientX: 190 })
     expect(bar().attributes('data-dragging')).toBeDefined()
     expect(bar().classes()).toEqual(expect.arrayContaining(['translate-y-0', 'opacity-100', 'pointer-events-auto']))
     await bar().trigger('pointerup', { pointerId: 1, clientX: 190 })
@@ -218,10 +218,56 @@ describe('DashboardWidgetBoxFooter drag along the bottom', () => {
     expect(wrapper!.emitted('update:pos')).toBeUndefined()
   })
 
-  it('double-clicking a grip centres it again', async () => {
+  // The press captures at once: a fast first move must not outrun the pill onto the
+  // widget's iframe (found in the browser — a quick flick left lost the drag).
+  it('captures the pointer on the press, so a fast first move keeps the drag', async () => {
+    await mount()
+    layout()
+    const capture = vi.fn()
+    ;(bar().element as HTMLElement).setPointerCapture = capture
+    await wrapper!.find('.widget-ftr-grip').trigger('pointerdown', { button: 0, pointerId: 1, clientX: 150 })
+    expect(capture).toHaveBeenCalledWith(1)
+    await bar().trigger('pointermove', { pointerId: 1, buttons: 1, clientX: -2000 })
+    await bar().trigger('pointerup', { pointerId: 1, clientX: -2000 })
+    expect(wrapper!.emitted('update:pos')).toEqual([[0]])
+  })
+
+  it('a move with the button already released is not a drag', async () => {
+    await mount()
+    layout()
+    await wrapper!.find('.widget-ftr-grip').trigger('pointerdown', { button: 0, pointerId: 1, clientX: 150 })
+    await bar().trigger('pointermove', { pointerId: 1, buttons: 0, clientX: 250 })
+    await bar().trigger('pointerup', { pointerId: 1, clientX: 250 })
+    expect(wrapper!.emitted('update:pos')).toBeUndefined()
+  })
+
+  // Counted from the presses, not `dblclick`: a captured press's clicks are retargeted to
+  // the pill, so the grip never saw its own double-click in the browser.
+  async function tap(at = 150) {
+    await wrapper!.find('.widget-ftr-grip').trigger('pointerdown', { button: 0, pointerId: 1, clientX: at })
+    await bar().trigger('pointerup', { pointerId: 1, clientX: at })
+  }
+
+  it('double-tapping a grip centres it again', async () => {
     await mount({ pos: 0.1 })
-    await wrapper!.find('.widget-ftr-grip').trigger('dblclick')
+    await tap()
+    expect(wrapper!.emitted('update:pos')).toBeUndefined()
+    await tap()
     expect(wrapper!.emitted('update:pos')).toEqual([[0.5]])
+  })
+
+  it('two taps far apart in time are two clicks, not a double-tap', async () => {
+    vi.useFakeTimers()
+    try {
+      await mount({ pos: 0.1 })
+      await tap()
+      vi.advanceTimersByTime(600)
+      await tap()
+      expect(wrapper!.emitted('update:pos')).toBeUndefined()
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -119,11 +119,19 @@ function isInteractive(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('button, a, [role="button"], input, textarea, select')
 }
 
-let drag: { id: number, startX: number, startLeft: number, moved: boolean } | null = null
+let drag: { id: number, startX: number, startLeft: number, moved: boolean, onGrip: boolean } | null = null
+
+/** Two still presses on a grip this close together re-centre the pill. Counted here rather
+ *  than left to `dblclick`: the press captures the pointer (so a fast first move cannot
+ *  outrun the pill onto the widget's iframe), and a captured press's clicks are retargeted
+ *  to the pill — the grip never sees its own double-click. */
+const DOUBLE_TAP_MS = 400
+let lastGripTap = 0
 
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0 || isInteractive(e.target) || !pillEl.value) return
-  drag = { id: e.pointerId, startX: e.clientX, startLeft: pillEl.value.getBoundingClientRect().left, moved: false }
+  const onGrip = e.target instanceof Element && !!e.target.closest('.widget-ftr-grip')
+  drag = { id: e.pointerId, startX: e.clientX, startLeft: pillEl.value.getBoundingClientRect().left, moved: false, onGrip }
   try { pillEl.value.setPointerCapture(e.pointerId) }
   catch {}
   e.preventDefault()
@@ -131,6 +139,11 @@ function onPointerDown(e: PointerEvent) {
 
 function onPointerMove(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.id || !trackEl.value || !pillEl.value) return
+  // The button is already up (a release we never heard about): not a drag.
+  if (!(e.buttons & 1)) {
+    drag = null
+    return
+  }
   const dx = e.clientX - drag.startX
   // A few px of slop so a click on a grip is not a 0px move.
   if (!drag.moved && Math.abs(dx) < 3) return
@@ -146,8 +159,18 @@ function onPointerMove(e: PointerEvent) {
 
 function onPointerUp(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.id) return
-  const moved = drag.moved
+  const { moved, onGrip } = drag
   drag = null
+  if (!moved && onGrip && e.type === 'pointerup') {
+    const now = Date.now()
+    if (now - lastGripTap < DOUBLE_TAP_MS) {
+      lastGripTap = 0
+      recentre()
+    }
+    else {
+      lastGripTap = now
+    }
+  }
   try { pillEl.value?.releasePointerCapture(e.pointerId) }
   catch {}
   // The parent writes the widget synchronously, so `props.pos` is already the new value
@@ -221,7 +244,6 @@ const pillClass = computed(() => {
       <span
         class="widget-ftr-grip group/grip flex h-full w-4 shrink-0 touch-none items-center justify-center"
         :title="t('widget.footer.grip')"
-        @dblclick="recentre"
       >
         <UIcon
           name="i-lucide-grip-vertical"
@@ -282,7 +304,6 @@ const pillClass = computed(() => {
       <span
         class="widget-ftr-grip group/grip flex h-full w-4 shrink-0 touch-none items-center justify-center"
         :title="t('widget.footer.grip')"
-        @dblclick="recentre"
       >
         <UIcon
           name="i-lucide-grip-vertical"
