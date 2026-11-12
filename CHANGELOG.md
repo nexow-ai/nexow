@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.68.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.68.0...v0.68.1-dev.1) (2026-11-12)
+
+
+### Bug Fixes
+
+* **canvas:** fill the zoomed canvas in fullscreen, maximize and arrange layout ([8ae4e8e](https://github.com/nexow-ai/nexow/commit/8ae4e8e5d7f582818ee2e7d5454e2bcbf5a3ac74))
+* **canvas:** place pasted images and new widgets on the zoomed canvas ([33dd753](https://github.com/nexow-ai/nexow/commit/33dd7538dec398a0f455ddac6085ca103f12aeed))
+* **community:** carry multi-file widget trees through the public post sanitizer ([327bdc2](https://github.com/nexow-ai/nexow/commit/327bdc2dc297b31fbefc90d9bbe7295620a87e68))
+* **panels:** open side panels in sync with the toolbar and load their data after opening ([c0dd542](https://github.com/nexow-ai/nexow/commit/c0dd542af296d9f887f4b6b67648bf4582ac19f7))
+* **widgets:** load the Backend and Data tabs once the widget's lineage arrives ([ef2a814](https://github.com/nexow-ai/nexow/commit/ef2a8140f9dc7f19225b0f7a076e37fa4b50eb18))
+* **widgets:** re-centre the footer on a double tap of its grip ([92b2fb3](https://github.com/nexow-ai/nexow/commit/92b2fb37f2a2cda8eeecb38a40dfc156d4bceecc))
+* **widgets:** show the version tree above the listing page and load it once ([76ace83](https://github.com/nexow-ai/nexow/commit/76ace83cc36343a452cae4653ef381e44e5257a5))
+* **widgets:** type the sell refusal and read widget records statically ([72aca45](https://github.com/nexow-ai/nexow/commit/72aca45e5280b48f5b96c4ed508becd9df0eabdc))
+
+
+### Features
+
+* **community:** render the post permalink as a full-screen stage for its asset ([9629291](https://github.com/nexow-ai/nexow/commit/962929131f174fac27b001875d3cf339378e8402))
+* **header:** move the Widgets panel button between Marketplace and Connectors ([91324d0](https://github.com/nexow-ai/nexow/commit/91324d0525294323d1e819db1bae25dcd5547ac6))
+* **widgets:** build widgets as small single-purpose modules ([caefc20](https://github.com/nexow-ai/nexow/commit/caefc209f60d01b990c5e384fcb92e1cc78ebf5f))
+* **widgets:** drag the widget footer along the bottom edge like the toolbar ([970d955](https://github.com/nexow-ai/nexow/commit/970d955fb2514cb6372347d0cda8c832c0c8aa83))
+* **widgets:** redesign the app Backend and Data tabs ([dfe7597](https://github.com/nexow-ai/nexow/commit/dfe7597d0de1e26e31866098083a4470e26c666f))
+* **widgets:** split the header Publish button into instant community and marketplace doors ([3746ab7](https://github.com/nexow-ai/nexow/commit/3746ab75572101c8a488ff1c4372dbe754be3047))
+* **widgets:** trace every widget version and fork in a public registry ([be7d4ff](https://github.com/nexow-ai/nexow/commit/be7d4ff965387490bb8ef4d9a9f5c66823b01ce9))
+
 # [0.68.0](https://github.com/nexow-ai/nexow/compare/v0.67.0...v0.68.0) (2026-11-12)
 
 
