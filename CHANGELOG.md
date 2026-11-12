@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.68.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.1...v0.68.1-dev.2) (2026-11-12)
+
+
+### Bug Fixes
+
+* **codegen:** carry widget file context through build jobs and prompts ([eeeeff7](https://github.com/nexow-ai/nexow/commit/eeeeff79312aa209e8875b21850687f3b70eff94))
+* **db:** grant execute on the widget icon sanitizer ([5d33055](https://github.com/nexow-ai/nexow/commit/5d33055207296cb3e506c7cca8d77ee6e8546c57))
+* **marketplace:** read version pictures without FileReader and cap their size ([b8a862e](https://github.com/nexow-ai/nexow/commit/b8a862e055eb60d12252caf8d7e22cabd2ff9651))
+* **widgets:** file the history of widgets published before the registry ([c83a74c](https://github.com/nexow-ai/nexow/commit/c83a74cde66d4c2fdea77e42b3f88ec4bfca74cd))
+* **widgets:** keep the thumbnail stage inside the viewport so captures answer ([7fcf55e](https://github.com/nexow-ai/nexow/commit/7fcf55ea391d18b2764c2d8cd954b16ba562c163))
+* **wires:** keep a wire's value when the receiving widget remounts or boots late ([f62e29c](https://github.com/nexow-ai/nexow/commit/f62e29c0a74dbe4e31a8725126659628b04c7ee0))
+
+
+### Features
+
+* **codegen:** run widget builds solo or as a Turbo team ([d53d925](https://github.com/nexow-ai/nexow/commit/d53d925c094063f51d0e4e296ceefe389638675f))
+* **community:** live discovery and reactions across posts ([886e07e](https://github.com/nexow-ai/nexow/commit/886e07ec1546e06171fea3d72e872218b2982c52))
+* **community:** narrow the feed by hashtag and surface trending tags ([b31bf3d](https://github.com/nexow-ai/nexow/commit/b31bf3da04fc99350c05ec53c07d752121759918))
+* **community:** refine live presence, follows and blocked profiles ([f647759](https://github.com/nexow-ai/nexow/commit/f647759fdbdc1863a6913063f8abc2ca125e20d7))
+* **community:** wire hashtag discovery into the community page ([861cf11](https://github.com/nexow-ai/nexow/commit/861cf117f3e34469d4f69acfb502bf78c8bbfe89))
+* **copilot:** say what a wire did in the tool step card ([c90b317](https://github.com/nexow-ai/nexow/commit/c90b317aa73f85690454c8313f53d728120f3aa8))
+* **db:** add private bucket for widget files ([151c92f](https://github.com/nexow-ai/nexow/commit/151c92ff1eaf0df8253f89ddb393d4f4ba3e1544))
+* **files:** size file widgets on drop and extend the sheet engine ([99f4786](https://github.com/nexow-ai/nexow/commit/99f478631e9595b625a31abfcbf952c8f63a8b55))
+* **files:** view and edit images, video, Word, PDF and sheets as widgets ([3dfd566](https://github.com/nexow-ai/nexow/commit/3dfd56622b6460d87e6720768f5da55d49284d04))
+* **marketplace:** show each version's picture in share dialogs with retake ([a0f8f8b](https://github.com/nexow-ai/nexow/commit/a0f8f8bd3528bef9174ec067a9faaca7a7045c48))
+* **marketplace:** show the version's picture in both publish modals ([882f69a](https://github.com/nexow-ai/nexow/commit/882f69a151d6e3c99216ae19c8d82fa4744b48c7))
+* **widgets:** add turbo and parallel-queue settings to the widget chat ([b74831a](https://github.com/nexow-ai/nexow/commit/b74831a269ed13e07a11107a09e00b110c206500))
+* **widgets:** ask for consent before turning on Turbo or parallel queue ([cd89704](https://github.com/nexow-ai/nexow/commit/cd89704f03413fbb8ef6d2891cf8efeb0948c2ee))
+* **widgets:** drain the chat queue in parallel and let queued prompts be edited ([ad0c17c](https://github.com/nexow-ai/nexow/commit/ad0c17c8a78f74a11b415ea0e90e6d5e7666f77d))
+* **widgets:** lead the header's hover controls with Chat ([cadab22](https://github.com/nexow-ai/nexow/commit/cadab2214219ef9b7a1d2034e83a4fb1f19bc6a4))
+* **widgets:** preview a version in the repo tree before using it ([dc3628e](https://github.com/nexow-ai/nexow/commit/dc3628e14d14682e4572fa3d64e38d837aa4389c))
+* **wires:** draw wire lines on the canvas from delivery activity ([5442122](https://github.com/nexow-ai/nexow/commit/5442122631278dfd7ac28b02b35dfb3a38461d92))
+* **wires:** localize parser refusals and keep the wire list in sync across tabs ([14c21b9](https://github.com/nexow-ai/nexow/commit/14c21b97c1c5402bf00e2961c2a3830a83008d78))
+* **wires:** publish throttled per-wire and per-widget delivery activity ([f6f2123](https://github.com/nexow-ai/nexow/commit/f6f2123ad649705f35de88aa0daf3461b15a65f2))
+* **wires:** show what each wire last carried in the Wires tab ([a5fb96e](https://github.com/nexow-ai/nexow/commit/a5fb96ef569e131c45533212391a83849d81a5e8))
+* **wires:** validate wire endpoint topics against what each widget emits and hears ([553f6ae](https://github.com/nexow-ai/nexow/commit/553f6ae4aa9677dfc5071e6305dbff2b9d09e5ec))
+
 ## [0.68.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.68.0...v0.68.1-dev.1) (2026-11-12)
 
 
