@@ -23,6 +23,8 @@ import {
   useWidgetHeaderItems
 } from '~/composables/widgets/useWidgetHeaderItems'
 import { useOverlayContextMenu } from '~/composables/ui-chrome/useOverlayContextMenu'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
 
 const STORAGE_KEY = 'nexow-widget-header-hidden'
@@ -194,9 +196,10 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     expect(document.body.textContent).toContain('Rerender')
     expect(document.body.textContent).toContain('Close widget')
     // The editor tabs moved to the widget's hover footer — not here, not even
-    // as a flyout.
+    // as a flyout. Chat alone stays, as a plain row.
     expect(menuRow('Editor')).toBeUndefined()
-    expect(menuRow('Chat')).toBeUndefined()
+    expect(menuRow('Code')).toBeUndefined()
+    expect(menuRow('Chat')).toBeTruthy()
   })
 
   it('running an overflow row emits the same action as the icon', async () => {
@@ -223,3 +226,55 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(true)
   })
 })
+
+// Chat is the one editor tab that stayed in the bar (the rest live in the footer).
+describe('DashboardWidgetBoxHeader chat button', () => {
+  beforeEach(() => {
+    useWidgetView().set('w1', 'ui')
+    useWidgetEditorTab().clear('w1')
+  })
+
+  it('leads the hover controls and opens the chat', async () => {
+    await mount()
+    const chat = wrapper!.find('.header-hover-actions [aria-label="Chat"]')
+    expect(chat.exists()).toBe(true)
+    // First of the controls, before capture.
+    expect(wrapper!.find('.header-hover-actions button').attributes('aria-label')).toBe('Chat')
+    await chat.trigger('click')
+    expect(useWidgetView().get('w1')).toBe('prompt')
+    expect(useWidgetEditorTab().get('w1')).toBe('prompt')
+  })
+
+  it('is marked while the chat is open, and takes you back to the widget', async () => {
+    useWidgetView().set('w1', 'prompt')
+    useWidgetEditorTab().set('w1', 'prompt')
+    await mount({ isPrompt: true })
+    const chat = wrapper!.findAllComponents({ name: 'UButton' }).find(b => b.attributes('aria-label') === 'Chat')!
+    expect(chat.props('color')).toBe('primary')
+    expect(chat.props('variant')).toBe('soft')
+    await chat.trigger('click')
+    expect(useWidgetView().get('w1')).toBe('ui')
+  })
+
+  it('is not marked while another tab is open', async () => {
+    useWidgetView().set('w1', 'prompt')
+    useWidgetEditorTab().set('w1', 'code')
+    await mount({ isPrompt: true })
+    const chat = wrapper!.findAllComponents({ name: 'UButton' }).find(b => b.attributes('aria-label') === 'Chat')!
+    expect(chat.props('variant')).toBe('ghost')
+  })
+
+  it('is absent on a locked widget, and has its own row in the chrome menu', async () => {
+    await mount({ isLocked: true })
+    expect(wrapper!.find('[aria-label="Chat"]').exists()).toBe(false)
+    wrapper!.unmount()
+
+    await mount()
+    await wrapper!.find('[aria-label="Close widget"]').trigger('contextmenu')
+    menuRow('Chat')!.click()
+    await nextTick()
+    expect(wrapper!.find('.header-hover-actions [aria-label="Chat"]').exists()).toBe(false)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({ chat: true })
+  })
+})
+

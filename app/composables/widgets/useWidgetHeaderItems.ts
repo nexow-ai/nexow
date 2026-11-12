@@ -27,6 +27,8 @@ export const WIDGET_HEADER_ITEMS: WidgetHeaderItemDef[] = [
   { id: 'publishLinks', labelKey: 'widget.headerItems.publishLinks', icon: 'i-lucide-store' },
   { id: 'usageBadge', labelKey: 'widget.headerItems.usageBadge', icon: 'i-lucide-users-round' },
   { id: 'offScreenLinks', labelKey: 'widget.headerItems.offScreenLinks', icon: 'i-lucide-corner-up-right' },
+  // Chat leads the hover controls — the one editor tab that is also in the bar.
+  { id: 'chat', labelKey: 'widget.headerItems.chat', icon: 'i-lucide-message-square' },
   // The editor tabs — one row, since they are a single cluster you either use or
   // you don't. They no longer sit IN the bar: they are the hover footer that slides
   // up over the body (DashboardWidgetBoxFooter). The switch stays here so a bar

@@ -457,10 +457,10 @@ describe('WidgetBox', () => {
 
   // The builder's editor tabs moved off the header into a hover footer that slides
   // up over the body. The header must not carry them any more…
-  it('keeps the editor tabs out of the header bar', async () => {
+  it('keeps the editor tabs out of the header bar — all but Chat', async () => {
     const wrapper = await mount()
     const header = wrapper.find('.widget-hdr')
-    expect(header.find('[aria-label="Chat"]').exists()).toBe(false)
+    expect(header.find('[aria-label="Chat"]').exists()).toBe(true)
     expect(header.find('[aria-label="Code"]').exists()).toBe(false)
   })
 
