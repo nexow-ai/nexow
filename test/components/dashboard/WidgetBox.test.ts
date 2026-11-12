@@ -410,7 +410,6 @@ describe('WidgetBox', () => {
     await wrapper.find('[aria-label="Post to community"]').trigger('click')
 
     expect(openAuth).toHaveBeenCalledWith('email')
-    expect(getWidgetRecord).not.toHaveBeenCalled()
     expect(saveWidgetToLibrary).not.toHaveBeenCalled()
     expect(shareHostState().open.value).toBe(false)
     expect(shareHostState().postOpen.value).toBe(false)

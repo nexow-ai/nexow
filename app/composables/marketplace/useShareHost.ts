@@ -24,12 +24,15 @@ import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { readImageWidget } from '~/utils/dashboard/imageWidget'
 import { widgetPublishKind, type WidgetPublishKind } from '~/utils/dashboard/widgetPublishKind'
-import { isCompiledWidget } from '~/widgets/compiled'
+import { isCompiledWidget, type MaybeCompiled } from '~/widgets/compiled'
 import { buildFeedEndpoints, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 import type { WidgetDataCall } from '~/widgets/dataSignature'
 import { PROVIDERS } from '~/connections'
 import { notify } from '~/utils/notify'
-import type { LibraryEntry } from '~/widgets/db'
+// Static, not dynamic: useWidgetLibrary, useWidgetThumbnails and useWidgetDataCalls
+// already import this module, so it costs nothing, and a dynamic import of it has been
+// seen to resolve to an unmocked copy under test.
+import { getWidgetRecord, type LibraryEntry } from '~/widgets/db'
 import { scannableCode } from '~/widgets/files'
 
 /** What a share publishes: the payload and the listing's connector facets. */
@@ -199,7 +202,7 @@ export function useShareHost() {
    * website, a photo, a video) wraps someone else's content; a phone is a billed
    * resource bound to one account. True when refused.
    */
-  function refuseSale(subject: { origin?: AssetOrigin | null }, code: string): boolean {
+  function refuseSale(subject: MaybeCompiled, code: string): boolean {
     if (isCompiledWidget(subject)) {
       notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
       return true
@@ -237,7 +240,6 @@ export function useShareHost() {
    * a library write first.
    */
   async function readCanvasWidget(widgetId: string) {
-    const { getWidgetRecord } = await import('~/widgets/db')
     const rec = await getWidgetRecord(widgetId).catch(() => undefined)
     if (!rec?.versions.length) {
       notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
