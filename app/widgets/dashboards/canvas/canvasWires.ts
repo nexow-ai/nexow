@@ -19,11 +19,13 @@ export interface CanvasWiresDeps {
   groups: Ref<Group[]>
   size: Ref<{ w: number; h: number }>
   reflow: Ref<boolean>
+  /** Box rects in px while reflowing (the phone stack), keyed by free-widget / group id. */
+  reflowRects: Ref<Map<string, Rect>>
   canvasEl: Ref<HTMLElement | null>
   t: (key: string, params?: Record<string, unknown>) => string
 }
 
-export function createCanvasWires({ dashboard, links, linkPick, workspaces, byId, groups, size, reflow, canvasEl, t }: CanvasWiresDeps) {
+export function createCanvasWires({ dashboard, links, linkPick, workspaces, byId, groups, size, reflow, reflowRects, canvasEl, t }: CanvasWiresDeps) {
   // Lines between wired widgets (both endpoints on this screen). Drawn behind the
   // widgets; purely cosmetic, no interaction. Each runs from one box's edge to the
   // other's (see edgeSegment) and carries arrowheads for the way its code sends.
@@ -43,15 +45,20 @@ export function createCanvasWires({ dashboard, links, linkPick, workspaces, byId
     const w = size.value.w
     const h = size.value.h
     if (!w || !h) return []
-    // Reflow lays boxes out by the flow engine, not their fractions, so the
-    // fraction-based anchors below would be wrong — drop the cosmetic lines there.
-    if (reflow.value) return []
+    // Reflow (a phone, or a canvas under the minimum widget width) lays boxes out by
+    // the flow engine, not their fractions — so read the same rects the boxes are
+    // drawn at. Wires used to be dropped there entirely: on a phone no wire showed.
+    // The stack's 12px gaps make most neighbours SEAMS (see edgeSegment).
+    const flowRects = reflow.value ? reflowRects.value : null
     // A link endpoint may be a grouped member, which has no canvas position — in
     // that case anchor the line to the member's GROUP box instead.
     const idx = byId.value
     const box = (id: string): Rect | null => {
       const wd = idx.get(id)
-      if (!wd) return null
+      // A hidden widget keeps its slot but draws nothing; a line would point at
+      // empty canvas.
+      if (!wd || (!wd.groupId && wd.hidden)) return null
+      if (flowRects) return flowRects.get(wd.groupId ?? wd.id) ?? null
       const r = wd.groupId ? groups.value.find((gr) => gr.id === wd.groupId) : wd
       return r ? { x: r.fx * w, y: r.fy * h, w: r.fw * w, h: r.fh * h } : null
     }

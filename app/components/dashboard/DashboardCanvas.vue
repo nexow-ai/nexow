@@ -240,7 +240,7 @@ const { picking, linkDragging, onPickMove, onSelectionClick, onPickUp } = create
 })
 
 const { linkLines, NO_LINKS, offScreenLinksByWidget, wiredWidgetIds, dragLine } = createCanvasWires({
-  dashboard: getDashboard, links, linkPick, workspaces, byId, groups, size, reflow, canvasEl, t
+  dashboard: getDashboard, links, linkPick, workspaces, byId, groups, size, reflow, reflowRects, canvasEl, t
 })
 
 // ---- Live collaboration ----------------------------------------------------
