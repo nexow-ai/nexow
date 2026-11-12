@@ -7,14 +7,24 @@
 // Control) plus the AI mode not being private (BYOK) — so flipping any of them mid-session takes
 // effect at the next send.
 
+//
+// Only the listening lives in the first-visit bundle. The reporter and scrubber (app/perf/errors.ts,
+// errorScrub.ts) load on the FIRST error, and the errors raised before they arrive are buffered and
+// replayed — most sessions never throw, so most visitors never download them (perf-budget.json).
+
 import type { App } from 'vue'
+import type { ClientErrorKind, ErrorReporter, WindowErrorLike } from '~/perf/errors'
 import { storageMode } from '~/sync/mode'
 import { hasCookieConsent } from '~/utils/cookieConsent'
 import { deviceClass, mayCollect } from '~/perf/rum'
-import { ERRORS_ENDPOINT, createErrorReporter, mayReportErrors } from '~/perf/errors'
 
 type NavigatorExtras = Navigator & { globalPrivacyControl?: boolean }
 type VueErrorHandler = NonNullable<App['config']['errorHandler']>
+type Buffered = { kind: ClientErrorKind; raw: unknown } | { kind: 'event'; ev: WindowErrorLike }
+
+/** Errors held while the reporter chunk loads. More than this before it arrives is a storm, and the
+ *  reporter caps a session at a handful of reports anyway. */
+const MAX_BUFFERED = 20
 
 export default defineNuxtPlugin((nuxtApp) => {
   const nav = navigator as NavigatorExtras
@@ -26,25 +36,58 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   const { sharePerformance } = useSharePerformance()
 
-  const reporter = createErrorReporter({
-    allowed: () => {
-      const gate = {
-        consent: hasCookieConsent(),
-        privacyMode: storageMode() === 'local',
-        enabled: sharePerformance.value,
-        doNotTrack: nav.doNotTrack === '1' || (window as unknown as { doNotTrack?: string }).doNotTrack === '1',
-        globalPrivacyControl: nav.globalPrivacyControl === true
-      }
-      // The AI mode is read last, and only once everything else already says yes.
-      return mayCollect(gate) && mayReportErrors({ ...gate, aiPrivate: useApiKey().mode.value === 'private' })
+  let loaded: ErrorReporter | null = null
+  let loading: Promise<void> | null = null
+  const buffered: Buffered[] = []
+
+  function load() {
+    loading ??= import('~/perf/errors')
+      .then(({ ERRORS_ENDPOINT, createErrorReporter, mayReportErrors }) => {
+        loaded = createErrorReporter({
+          allowed: () => {
+            const gate = {
+              consent: hasCookieConsent(),
+              privacyMode: storageMode() === 'local',
+              enabled: sharePerformance.value,
+              doNotTrack: nav.doNotTrack === '1' || (window as unknown as { doNotTrack?: string }).doNotTrack === '1',
+              globalPrivacyControl: nav.globalPrivacyControl === true
+            }
+            // The AI mode is read last, and only once everything else already says yes.
+            return mayCollect(gate) && mayReportErrors({ ...gate, aiPrivate: useApiKey().mode.value === 'private' })
+          },
+          origin: window.location.origin,
+          build,
+          device: () => deviceClass(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, window.innerWidth),
+          post: (payload) => {
+            nav.sendBeacon(ERRORS_ENDPOINT, new Blob([JSON.stringify(payload)], { type: 'application/json' }))
+          }
+        })
+        for (const b of buffered.splice(0)) {
+          if (b.kind === 'event') loaded.captureEvent(b.ev)
+          else loaded.capture(b.kind, b.raw)
+        }
+      })
+      // Telemetry never throws: a reporter that can't load (offline, a stale deploy) just means
+      // this session sends no error reports.
+      .catch(() => { buffered.length = 0 })
+    return loading
+  }
+
+  const reporter = {
+    capture(kind: ClientErrorKind, raw: unknown) {
+      if (loaded) return loaded.capture(kind, raw)
+      if (buffered.length < MAX_BUFFERED) buffered.push({ kind, raw })
+      void load()
     },
-    origin: window.location.origin,
-    build,
-    device: () => deviceClass(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches, window.innerWidth),
-    post: (payload) => {
-      nav.sendBeacon(ERRORS_ENDPOINT, new Blob([JSON.stringify(payload)], { type: 'application/json' }))
+    captureEvent(ev: WindowErrorLike) {
+      if (loaded) return loaded.captureEvent(ev)
+      if (buffered.length < MAX_BUFFERED) buffered.push({ kind: 'event', ev })
+      void load()
+    },
+    flush() {
+      loaded?.flush()
     }
-  })
+  }
 
   // Component errors (render, setup, watchers, handlers) all pass NuxtRoot's onErrorCaptured,
   // which calls `vue:error`; boot and plugin failures surface as `app:error`.
