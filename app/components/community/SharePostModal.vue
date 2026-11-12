@@ -66,12 +66,12 @@ async function checkPaidListing(subject: LibraryEntry, request: SharePostRequest
 }
 
 /**
- * What the widget version being posted looks like. Opens on the stored preview and swaps
- * to the fresh capture when it lands (see SharePreview). It is also the picture the post
- * carries, so the feed's tile is the one shown here: what Post sends is what is on screen.
+ * What the widget version being posted looks like (~/marketplace/versionPicture). It is also
+ * the picture the post carries, so the feed's tile is the one shown here.
  */
-const thumbnail = ref<string | null>(null)
-const thumbnailPending = ref(false)
+const picture = computed(() => (props.request?.kind === 'other' ? props.request.picture ?? null : null))
+/** Post waits for a picture still being taken, so it ships the one that lands. */
+const settlingPicture = ref(false)
 
 const caption = ref('')
 const link = ref<PostLinkArtifact | null>(null)
@@ -91,7 +91,7 @@ const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
 })))
 
 const canPost = computed(() => {
-  if (posting.value || !props.request) return false
+  if (posting.value || settlingPicture.value || !props.request) return false
   if (props.request.kind === 'image') return !!props.request.imageUrl
   // Website / media shares are link-card posts. Enable only once the preview
   // request has settled (success or fallback) so Post cannot fire with a null
@@ -111,15 +111,6 @@ watch(
     imageFile.value = null
     entry.value = request.entry ?? null
     paidListing.value = null
-    thumbnail.value = request.thumbnail ?? null
-    thumbnailPending.value = !!request.thumbnailReady
-    if (request.thumbnailReady) {
-      void request.thumbnailReady.catch(() => null).then((fresh) => {
-        if (props.request !== request) return
-        if (fresh) thumbnail.value = fresh
-        thumbnailPending.value = false
-      })
-    }
     if (!entry.value && request.entryReady) {
       void request.entryReady.then((ready) => {
         // A reply for a request this modal is no longer showing describes nothing.
@@ -172,7 +163,7 @@ async function fileFromImageUrl(url: string, title: string): Promise<File | null
   }
 }
 
-function widgetArtifact(): PostArtifact | null {
+function widgetArtifact(thumbnail: string | null): PostArtifact | null {
   const subject = entry.value
   if (!subject) return null
   return {
@@ -184,7 +175,7 @@ function widgetArtifact(): PostArtifact | null {
     description: subject.meta?.description ?? '',
     category: subject.meta?.category ?? 'other',
     tags: subject.meta?.tags ?? [],
-    ...(thumbnail.value ? { thumbnail: thumbnail.value } : {})
+    ...(thumbnail ? { thumbnail } : {})
   }
 }
 
@@ -211,10 +202,22 @@ async function onPost() {
     ? { kind: 'link' as const, url: request.imageUrl, provider: 'web', title: request.title }
     : null
 
+  let thumbnail: string | null = null
+  if (request.kind === 'other' && picture.value) {
+    settlingPicture.value = true
+    try {
+      thumbnail = await picture.value.settled()
+    }
+    finally {
+      settlingPicture.value = false
+    }
+    if (props.request !== request) return
+  }
+
   const { error, postId } = await publishDirect({
     body: request.kind === 'image' ? (caption.value.trim() || (imageAsLink ? request.imageUrl! : '')) : body,
     files,
-    artifact: request.kind === 'other' ? widgetArtifact() : null,
+    artifact: request.kind === 'other' ? widgetArtifact(thumbnail) : null,
     link: (request.kind === 'website' || request.kind === 'media') ? link.value : imageAsLink
   })
   if (error) {
@@ -315,10 +318,13 @@ async function onPost() {
 
         <template v-else-if="request.kind === 'other'">
           <MarketplacePublishThumbnail
-            :src="thumbnail"
-            :pending="thumbnailPending"
-            :version="request.versionNumber"
+            v-if="picture"
+            :src="picture.src.value"
+            :pending="picture.pending.value"
+            :version="picture.version"
             :title="request.title"
+            :retakable="picture.canRetake"
+            @retake="picture.retake()"
           />
           <div class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5">
             <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
@@ -356,7 +362,7 @@ async function onPost() {
           :label="t('community.sharePost.post')"
           :icon="COMMUNITY_ICON"
           color="primary"
-          :loading="posting || preparing"
+          :loading="posting || preparing || settlingPicture"
           :disabled="!canPost"
           @click="onPost"
         />

@@ -103,11 +103,14 @@ const props = defineProps<{
   thumbnailPending?: boolean
   /** The rail's number for the version being published (`v{n}`). */
   versionNumber?: number | null
+  /** The picture can be taken again (the review offers Retake). */
+  canRetakeThumbnail?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
   publish: [value: ShareMeta]
+  retakeThumbnail: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -710,6 +713,8 @@ function onPublish() {
         :thumbnail="props.thumbnail"
         :thumbnail-pending="props.thumbnailPending"
         :version-number="props.versionNumber"
+        :can-retake-thumbnail="props.canRetakeThumbnail"
+        @retake-thumbnail="emit('retakeThumbnail')"
       />
 
       <div v-else class="flex flex-col gap-3">

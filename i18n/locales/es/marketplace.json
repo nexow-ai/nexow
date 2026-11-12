@@ -85,8 +85,11 @@
       "summaryWidget": "Se publica la versión activa de este widget",
       "thumbnail": {
         "alt": "Vista previa de {name}",
-        "capturing": "Capturando una vista previa…",
-        "updating": "Actualizando la vista previa a esta versión"
+        "preparing": "Preparando una vista previa…",
+        "updating": "Actualizando la vista previa a esta versión",
+        "empty": "Aún no hay vista previa",
+        "retake": "Repetir",
+        "retakeHint": "Hacer una nueva captura de esta versión"
       },
       "updateOf": "Actualización de tu v{version}",
       "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",

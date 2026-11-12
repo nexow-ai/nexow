@@ -17,7 +17,10 @@ const props = defineProps<{
   thumbnail?: string | null
   thumbnailPending?: boolean
   versionNumber?: number | null
+  canRetakeThumbnail?: boolean
 }>()
+
+const emit = defineEmits<{ retakeThumbnail: [] }>()
 </script>
 
 <template>
@@ -27,6 +30,8 @@ const props = defineProps<{
       :pending="props.thumbnailPending"
       :version="props.versionNumber"
       :title="props.title"
+      :retakable="props.canRetakeThumbnail"
+      @retake="emit('retakeThumbnail')"
     />
 
     <MarketplacePublishSubject

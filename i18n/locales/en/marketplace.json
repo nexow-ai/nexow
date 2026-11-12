@@ -85,8 +85,11 @@
       "summaryWidget": "Publishes this widget's active version",
       "thumbnail": {
         "alt": "Preview of {name}",
-        "capturing": "Capturing a preview…",
-        "updating": "Updating the preview to this version"
+        "preparing": "Preparing a preview…",
+        "updating": "Updating the preview to this version",
+        "empty": "No preview yet",
+        "retake": "Retake",
+        "retakeHint": "Take a new picture of this version"
       },
       "updateOf": "Update of your v{version}",
       "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",

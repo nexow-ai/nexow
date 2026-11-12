@@ -24,13 +24,13 @@ import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { smokeIssueKey, type SmokeVerdict } from '~/widgets/smokeTest'
 import { notify } from '~/utils/notify'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
-import { activeCommitNumber } from '~/widgets/commit'
+import type { VersionPicture } from '~/marketplace/versionPicture'
 
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const widgetInstall = useWidgetInstall()
 const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
-const { pictureFor, thumbnailFor, isFresh } = useWidgetThumbnails()
+const { pictureFor, thumbnailFor, isFresh, setThumbnail } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
@@ -254,27 +254,60 @@ const thumbnailStage = ref<{
   stage: (source: string | readonly WidgetFile[]) => Promise<{ thumbnail: string | null; verdict: SmokeVerdict }>
 } | null>(null)
 
+type StageRun = { thumbnail: string | null; verdict: SmokeVerdict }
+
+/**
+ * The latest off-screen run of an entry. A run started for its picture (it had none, or
+ * Retake) also answers the publish's smoke test, so publishing doesn't mount it twice.
+ */
+let stageRun: { entryId: string; run: Promise<StageRun | null> } | null = null
+
+function stageEntry(entry: LibraryEntry): Promise<StageRun | null> {
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions.at(-1)
+  const stage = thumbnailStage.value?.stage
+  // The TREE for the mount — a joined string is not a module the sandbox can run.
+  const run = active && stage ? stage(versionFiles(active)).catch(() => null) : Promise.resolve(null)
+  stageRun = { entryId: entry.id, run }
+  return run
+}
+
+/** A fresh off-screen picture of the entry's version, kept as its row picture too, so a
+ *  Retake fixes the row as well as the post or listing. */
+function captureEntry(entry: LibraryEntry): Promise<string | null> {
+  return stageEntry(entry).then((result) => {
+    const shot = result?.thumbnail ?? null
+    if (shot) void setThumbnail(entry.id, shot).catch(() => {})
+    return shot
+  })
+}
+
+/** What the version being sold looks like: shown on the dialog, shipped on the listing. */
+const publishPicture = shallowRef<VersionPicture | null>(null)
+/** The publish is waiting for its picture and smoke test, before the publish call itself. */
+const preparingPublish = ref(false)
+
 /** The marketplace icon: the Sell dialog. Starters, compiled copies and phones are
  *  refused out loud (there is nothing of the author's own to sell). */
 function openPublish(entry: LibraryEntry) {
   if (!requireAccount()) return
   if (!shareHost.canSellLibraryWidget(entry)) return
+  stageRun = null
+  publishPicture.value = shareHost.versionPictureFor(entry, {
+    stored: thumbnailFor(entry.id) ?? null,
+    capture: () => captureEntry(entry),
+    autoCapture: 'when-missing'
+  })
   publishTarget.value = entry
   publishOpen.value = true
 }
 
 /** The community icon: post it to the feed, free. */
 function postEntry(entry: LibraryEntry) {
-  shareHost.postLibraryWidget(entry)
+  shareHost.postLibraryWidget(entry, () => captureEntry(entry))
 }
 
 /** True when the parent version is the viewer's own — an update, not a remake. */
 const originIsMine = computed(() => isMine(publishTarget.value?.origin))
-
-/** The picture the listing will carry when the row has one (see onPublish), and the
- *  number of the version it sells, so the dialog shows what is about to ship. */
-const publishThumbnail = computed(() => publishTarget.value ? thumbnailFor(publishTarget.value.id) ?? null : null)
-const publishVersionNumber = computed(() => publishTarget.value ? activeCommitNumber(publishTarget.value) : null)
 
 /** The "Insert website" starter is a wrapper around a URL, not something to sell. */
 const publishIsWebsite = computed(() => {
@@ -303,25 +336,34 @@ function warnSmokeIssues(verdict: SmokeVerdict) {
 
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
-  if (!entry) return
+  if (!entry || preparingPublish.value) return
   const active = entry.versions.find((v) => v.id === entry.activeVersionId)
   // Every file joined, for the SCAN — the venues a widget names live anywhere in it.
   const code = scannableCode(active)
   const connectors = detectWidgetConnectors(code)
-  // The catalogue picture: reuse the library row's own thumbnail when it has one
-  // (most do — see LibraryRow), otherwise stage the widget off-screen just long
-  // enough to capture one. Best-effort either way; a miss just leaves the listing
-  // on its placeholder card.
+  // The catalogue picture is the one the dialog showed (publishPicture): the row's own
+  // thumbnail, the version's uploaded one, or an off-screen capture when it had neither
+  // (or on Retake). Best-effort; a miss just leaves the listing on its placeholder card.
   // One off-screen run answers both questions: what the catalogue picture looks
   // like, and whether the widget actually works. The run happens even when the
   // library row already has a thumbnail — a publish is deliberate and rare, and a
   // few seconds of verification is cheaper than shipping a widget that freezes
-  // every reader's app (which is exactly what shipped before this existed).
-  // The TREE for the mount — a joined string is not a module the sandbox can run.
-  const staged = code ? await thumbnailStage.value?.stage?.(versionFiles(active)) : null
+  // every reader's app (which is exactly what shipped before this existed). A run the
+  // picture already made for this entry is that run.
+  preparingPublish.value = true
+  let shown: string | null = null
+  let staged: StageRun | null = null
+  try {
+    shown = (await publishPicture.value?.settled()) ?? null
+    const made = stageRun?.entryId === entry.id ? stageRun.run : null
+    staged = code ? await (made ?? stageEntry(entry)) : null
+  }
+  finally {
+    preparingPublish.value = false
+  }
   // The captured still, never the icon: the icon now travels as itself (`icon`), and a
   // listing's picture is what the widget looks like.
-  const thumbnail = thumbnailFor(entry.id) ?? staged?.thumbnail ?? undefined
+  const thumbnail = shown ?? staged?.thumbnail ?? undefined
   if (staged?.verdict && !staged.verdict.ok) warnSmokeIssues(staged.verdict)
   // Projected to exactly what the author chose to publish — the head alone or the
   // whole rail, with or without the conversation. What isn't ticked never leaves.
@@ -717,12 +759,15 @@ function createWidget() {
     :origin="publishTarget?.origin ?? null"
     :origin-is-mine="originIsMine"
     :saved-wallet="savedWallet"
-    :publishing="publishing"
+    :publishing="publishing || preparingPublish"
     :version-count="publishTarget?.versions.length ?? 0"
     :chat-count="publishTarget?.chat?.length ?? 0"
     :is-website="publishIsWebsite"
-    :thumbnail="publishThumbnail"
-    :version-number="publishVersionNumber"
+    :thumbnail="publishPicture?.src.value ?? null"
+    :thumbnail-pending="publishPicture?.pending.value ?? false"
+    :version-number="publishPicture?.version ?? null"
+    :can-retake-thumbnail="publishPicture?.canRetake ?? false"
+    @retake-thumbnail="publishPicture?.retake()"
     @publish="onPublish"
   />
 </template>

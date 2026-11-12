@@ -7,6 +7,7 @@ import { ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import SharePostModal from '~/components/community/SharePostModal.vue'
 import type { SharePostRequest } from '~/composables/marketplace/useShareHost'
+import { versionPicture } from '~/marketplace/versionPicture'
 
 const { notify, publishDirect, fetchMock } = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -246,64 +247,83 @@ describe('CommunitySharePostModal', () => {
     const STORED = 'data:image/jpeg;base64,c3RvcmVk'
     const FRESH = 'data:image/jpeg;base64,ZnJlc2g='
 
+    function deferred() {
+      let resolve!: (value: string | null) => void
+      const promise = new Promise<string | null>((r) => { resolve = r })
+      return { promise, resolve }
+    }
+
+    const frame = (wrapper: Awaited<ReturnType<typeof mount>>) =>
+      wrapper.find('[data-testid="publish-thumbnail"]')
+
     it('opens on the stored preview with its version number, then swaps to the fresh capture', async () => {
-      let land: (value: string | null) => void = () => {}
+      const shot = deferred()
       const wrapper = await mount({
         kind: 'other',
         title: 'Ticker',
         entry,
-        thumbnail: STORED,
-        thumbnailReady: new Promise((resolve) => { land = resolve }),
-        versionNumber: 3
+        picture: versionPicture({ stored: STORED, capture: () => shot.promise, autoCapture: 'always', version: 3 })
       })
 
-      const frame = () => wrapper.find('[data-testid="publish-thumbnail"]')
-      expect(frame().find('img').attributes('src')).toBe(STORED)
-      expect(frame().text()).toContain('v3')
+      expect(frame(wrapper).find('img').attributes('src')).toBe(STORED)
+      expect(frame(wrapper).text()).toContain('v3')
+      // Retake is hidden while a picture is still being taken.
+      expect(wrapper.find('[data-testid="publish-thumbnail-retake"]').exists()).toBe(false)
 
-      land(FRESH)
-      await vi.waitFor(() => expect(frame().find('img').attributes('src')).toBe(FRESH))
+      shot.resolve(FRESH)
+      await vi.waitFor(() => expect(frame(wrapper).find('img').attributes('src')).toBe(FRESH))
     })
 
-    it('keeps the stored preview when the fresh capture fails', async () => {
+    it('says a preview is coming, then offers Retake when none came', async () => {
+      const shot = deferred()
       const wrapper = await mount({
         kind: 'other',
         title: 'Ticker',
         entry,
-        thumbnail: STORED,
-        thumbnailReady: Promise.resolve(null)
+        picture: versionPicture({ capture: () => shot.promise, autoCapture: 'always' })
       })
-      await new Promise((r) => setTimeout(r, 0))
-      expect(wrapper.find('[data-testid="publish-thumbnail"] img').attributes('src')).toBe(STORED)
+      expect(frame(wrapper).text()).toContain('Preparing a preview')
+
+      shot.resolve(null)
+      await vi.waitFor(() => expect(frame(wrapper).text()).toContain('No preview yet'))
+      expect(wrapper.find('[data-testid="publish-thumbnail-retake"]').exists()).toBe(true)
     })
 
-    it('shows a capturing placeholder while there is no picture yet, and nothing when none comes', async () => {
-      let land: (value: string | null) => void = () => {}
+    it('takes a new picture on Retake and shows it', async () => {
+      const capture = vi.fn(async () => FRESH)
       const wrapper = await mount({
         kind: 'other',
         title: 'Ticker',
         entry,
-        thumbnailReady: new Promise((resolve) => { land = resolve })
+        picture: versionPicture({ stored: STORED, capture })
       })
-      expect(wrapper.find('[data-testid="publish-thumbnail"]').text()).toContain('Capturing a preview')
+      expect(capture).not.toHaveBeenCalled()
 
-      land(null)
-      await vi.waitFor(() => expect(wrapper.find('[data-testid="publish-thumbnail"]').exists()).toBe(false))
+      await wrapper.find('[data-testid="publish-thumbnail-retake"]').trigger('click')
+      expect(capture).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(frame(wrapper).find('img').attributes('src')).toBe(FRESH))
     })
 
-    it('posts the picture it shows', async () => {
+    it('shows no frame when there is no picture and no way to take one', async () => {
+      const wrapper = await mount({ kind: 'other', title: 'Ticker', entry, picture: versionPicture({}) })
+      expect(frame(wrapper).exists()).toBe(false)
+    })
+
+    it('waits for a capture still running, then posts that picture', async () => {
       publishDirect.mockResolvedValueOnce({ postId: 'post-2' })
+      const shot = deferred()
       const wrapper = await mount({
         kind: 'other',
         title: 'Ticker',
         entry,
-        thumbnail: STORED,
-        thumbnailReady: Promise.resolve(FRESH)
+        picture: versionPicture({ stored: STORED, capture: () => shot.promise, autoCapture: 'always' })
       })
-      await vi.waitFor(() =>
-        expect(wrapper.find('[data-testid="publish-thumbnail"] img').attributes('src')).toBe(FRESH))
 
       await wrapper.findAll('button').find((b) => b.text() === 'Post')!.trigger('click')
+      await new Promise((r) => setTimeout(r, 0))
+      expect(publishDirect).not.toHaveBeenCalled()
+
+      shot.resolve(FRESH)
       await vi.waitFor(() => expect(publishDirect).toHaveBeenCalled())
       expect(publishDirect).toHaveBeenCalledWith(expect.objectContaining({
         artifact: expect.objectContaining({ kind: 'widget', thumbnail: FRESH })

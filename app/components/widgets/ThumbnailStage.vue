@@ -44,8 +44,21 @@ async function captureCode(source: StageSource): Promise<string | null> {
   return (await stage(source)).thumbnail
 }
 
+/**
+ * One mount at a time. The stage holds a single widget, and a publish dialog can ask twice
+ * (a picture when it opens or on Retake, then the smoke test on publish); a second run
+ * replacing the first mid-capture would answer for the wrong widget, or for none.
+ */
+let queue: Promise<unknown> = Promise.resolve()
+
 /** Same single mount, both answers: the thumbnail and what the run revealed. */
-async function stage(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
+function stage(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
+  const run = queue.then(() => stageNow(source), () => stageNow(source))
+  queue = run.catch(() => {})
+  return run
+}
+
+async function stageNow(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
   const id = `thumb-stage:${crypto.randomUUID()}`
   logs = []
   const files = filesOf(source)
