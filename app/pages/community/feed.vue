@@ -12,6 +12,7 @@ import {
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
+import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -21,6 +22,8 @@ const route = useRoute()
 const router = useRouter()
 
 const feed = useCommunityFeed()
+const trending = useCommunityTrending()
+const { activeTag, openTag, clearTag } = useCommunityHashtag()
 const scope = ref<FeedScope>('discover')
 /** List page: neither mosaic nor Reels is active until the user navigates. */
 const view = ref<FeedView | null>(null)
@@ -104,6 +107,7 @@ watch(isPhone, (phone) => {
 
 function onFilterChange(next: FeedView) {
   focusedPost.value = null
+  if (next === 'feed') return
   if (next === 'explore') {
     void navigateTo('/community')
     return
@@ -142,7 +146,37 @@ async function onFollow(post: CommunityFeedItem) {
 onMounted(() => {
   void feed.loadInitial(scope.value, 'all')
   feed.startRealtime()
+  void trending.load()
 })
+
+// Hashtags: a #tag tapped in a post (or a trending chip) narrows the timeline.
+watch(activeTag, (next) => {
+  focusedPost.value = null
+  void feed.setTag(next ?? null)
+})
+
+function onTagSelect(next: string | null) {
+  if (next) openTag(next)
+  else clearTag()
+}
+
+const showDiscovery = computed(() =>
+  scope.value === 'discover' && !feed.tag.value && !contentKinds.value.length
+)
+
+const feedList = ref<{ scrollToTop: () => void } | null>(null)
+async function revealPending() {
+  await feed.flushPending()
+  feedList.value?.scrollToTop()
+}
+
+function openTrendingPost(post: CommunityFeedItem) {
+  onOpenPost(post)
+}
+
+function openPeopleProfile(username: string) {
+  void navigateTo(`/${encodeURIComponent(username)}`)
+}
 
 watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => {
   if (!import.meta.client) return
@@ -207,39 +241,82 @@ useHead(() => ({
     <div class="flex min-h-0 flex-1">
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 backdrop-blur">
-          <CommunityFeedScope
-            v-if="auth.isAuthenticated.value"
-            v-model="scope"
-            class="pb-1"
-          />
-          <CommunityFriendTagFilter
-            v-if="auth.isAuthenticated.value && scope === 'friends'"
-            :model-value="feed.friendTag.value"
-            @update:model-value="onFriendTagChange"
-          />
-          <CommunityFeedFilters
-            :model-value="view"
-            :kinds="contentKinds"
-            @update:model-value="onFilterChange"
-            @update:kinds="onContentKindsChange"
-          />
+          <div class="mx-auto w-full max-w-2xl">
+            <CommunityDiscoverToolbar
+              view="feed"
+              :scope="scope"
+              :kinds="contentKinds"
+              :friend-tag="feed.friendTag.value"
+              :authed="auth.isAuthenticated.value"
+              @update:view="onFilterChange"
+              @update:scope="(next: FeedScope) => { scope = next }"
+              @update:kinds="onContentKindsChange"
+              @update:friend-tag="onFriendTagChange"
+            />
+            <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
+          </div>
         </div>
-        <CommunityFeed
-          :items="filteredItems"
-          :loading="feed.loading.value"
-          :loading-more="feed.loadingMore.value"
-          :done="feed.done.value"
-          :error="feed.error.value"
-          :empty-text="emptyText"
-          :empty-action-label="emptyActionLabel"
-          :focused-id="focusedPost"
-          selectable
-          @load-more="feed.loadMore()"
-          @follow="onFollow"
-          @open-post="onOpenPost"
-          @empty-action="onEmptyAction"
-        />
+        <div class="relative min-h-0 flex-1">
+          <CommunityNewPostsPill :pending="feed.pending.value" @reveal="revealPending" />
+          <CommunityFeed
+            ref="feedList"
+            class="feed-page-column"
+            :items="filteredItems"
+            :loading="feed.loading.value"
+            :loading-more="feed.loadingMore.value"
+            :done="feed.done.value"
+            :error="feed.error.value"
+            :empty-text="emptyText"
+            :empty-action-label="emptyActionLabel"
+            :focused-id="focusedPost"
+            :fresh-ids="feed.freshIds.value"
+            selectable
+            @load-more="feed.loadMore()"
+            @follow="onFollow"
+            @open-post="onOpenPost"
+            @empty-action="onEmptyAction"
+          >
+            <template #top>
+              <div v-if="showDiscovery" class="pb-2 pt-3">
+                <CommunityTrendingRail size="md" @open="openTrendingPost" />
+              </div>
+            </template>
+            <template #interstitial>
+              <div v-if="showDiscovery" class="-mx-3">
+                <CommunityPeopleRail @open-profile="openPeopleProfile" />
+              </div>
+            </template>
+          </CommunityFeed>
+        </div>
       </div>
+
+      <!-- No post open: the discovery column (wide screens). -->
+      <aside
+        v-if="!sidebarOpen"
+        class="hidden w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-default bg-default/60 py-4 xl:flex"
+      >
+        <CommunityLiveStrip :posts="feed.items.value" @open="(id: string) => { focusedPost = id }" />
+        <div v-if="trending.tags.value.length" class="px-3">
+          <p class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-highlighted">
+            <UIcon name="i-lucide-flame" class="size-4 text-orange-500" />
+            {{ t('community.trending.tagsLabel') }}
+          </p>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="row in trending.tags.value"
+              :key="row.tag"
+              type="button"
+              class="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium ring-1 ring-inset ring-default transition-colors hover:bg-elevated"
+              :class="feed.tag.value === row.tag ? 'bg-primary text-inverted ring-primary' : 'bg-elevated/50 text-muted'"
+              @click="onTagSelect(feed.tag.value === row.tag ? null : row.tag)"
+            >
+              #{{ row.tag }}
+              <span class="text-[10px] tabular-nums opacity-70">{{ row.postCount }}</span>
+            </button>
+          </div>
+        </div>
+        <CommunityPeopleRail @open-profile="openPeopleProfile" />
+      </aside>
 
       <aside
         v-if="sidebarOpen"
@@ -259,3 +336,11 @@ useHead(() => ({
     <AccountAuthModal />
   </main>
 </template>
+
+<style scoped>
+/* The timeline reads as a column on a wide page, not edge-to-edge cards. */
+.feed-page-column :deep(> div) {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+</style>
