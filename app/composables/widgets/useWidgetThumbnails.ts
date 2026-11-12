@@ -18,7 +18,15 @@ import { adoptPosters, rememberPoster, forgetPoster } from '~/widgets/posters'
 import { whenIdleAsync } from '~/utils/idle'
 import { useChromeBusy } from '~/composables/ui-chrome/useChromeBusy'
 import { commitIdOf } from '~/widgets/commitId'
-import { rememberVersionThumb, shouldUploadVersionThumb, VERSION_THUMB_BUCKET, versionThumbPath, versionThumbUploaded } from '~/widgets/versionThumbs'
+import {
+  rememberVersionThumb,
+  REPLACED_THUMB_CACHE_SECONDS,
+  shouldUploadVersionThumb,
+  VERSION_THUMB_BUCKET,
+  VERSION_THUMB_CACHE_SECONDS,
+  versionThumbPath,
+  versionThumbUploaded
+} from '~/widgets/versionThumbs'
 import { isCloudMode } from '~/sync/mode'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
@@ -135,8 +143,7 @@ export function useWidgetThumbnails() {
    * mid-capture would otherwise file one version's picture under the next one's name.
    */
   async function uploadVersionThumb(widgetId: string, dataUrl: string, before: { commitId: string; author?: string } | null) {
-    const me = (supabaseUser?.value as { sub?: string; id?: string } | null)?.sub
-      ?? (supabaseUser?.value as { id?: string } | null)?.id
+    const me = signedInId()
     if (!supabase || !before) return
     if (!shouldUploadVersionThumb({ cloud: isCloudMode(), me, author: before.author })) return
     if (versionThumbUploaded(before.commitId)) return
@@ -146,11 +153,50 @@ export function useWidgetThumbnails() {
     if (!path) return
     const blob = await (await fetch(dataUrl)).blob()
     const { error } = await supabase.storage.from(VERSION_THUMB_BUCKET)
-      .upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false })
+      .upload(path, blob, { contentType: 'image/jpeg', cacheControl: VERSION_THUMB_CACHE_SECONDS, upsert: false })
     // A picture already there for this commit (another device, an earlier session) is the
     // same version — remembered either way, so it is not attempted again.
     const duplicate = !!error && /exists|duplicate|409/i.test(String((error as { message?: string }).message ?? error))
     if (!error || duplicate) rememberVersionThumb(before.commitId)
+  }
+
+  function signedInId(): string | undefined {
+    return (supabaseUser?.value as { sub?: string; id?: string } | null)?.sub
+      ?? (supabaseUser?.value as { id?: string } | null)?.id
+  }
+
+  /**
+   * Replace a version's uploaded picture with one the author retook while publishing it.
+   *
+   * The first upload never overwrites (a re-capture of the same version on every reload must
+   * not re-upload it), so without this a Retake changed the listing's picture while the version
+   * kept the rejected shot everywhere else it is shown: the rail, the repo tree. Same rules as the
+   * first upload (cloud storage, the author's own version). When `widgetId` is given, the widget
+   * must still run that version, so a build landing mid-capture can't file the next version's
+   * picture under this one's name. True when the picture was replaced.
+   */
+  async function replaceVersionThumb(
+    dataUrl: string,
+    commit: { commitId: string; author?: string },
+    widgetId?: string
+  ): Promise<boolean> {
+    const me = signedInId()
+    if (!supabase || !import.meta.client) return false
+    if (!shouldUploadVersionThumb({ cloud: isCloudMode(), me, author: commit.author })) return false
+    if (widgetId && (await runningCommit(widgetId))?.commitId !== commit.commitId) return false
+    const path = versionThumbPath(me, commit.commitId)
+    if (!path) return false
+    const blob = await (await fetch(dataUrl)).blob()
+    const bucket = supabase.storage.from(VERSION_THUMB_BUCKET)
+    const { error } = await bucket
+      .upload(path, blob, { contentType: 'image/jpeg', cacheControl: REPLACED_THUMB_CACHE_SECONDS, upsert: true })
+    if (error) return false
+    rememberVersionThumb(commit.commitId)
+    // This browser may hold the old picture for a year: fetch past the cache so the copy it
+    // keeps is the new one.
+    const url = bucket.getPublicUrl(path).data.publicUrl
+    if (url) await fetch(url, { cache: 'reload' }).catch(() => {})
+    return true
   }
 
   /** Flag an id as freshly-updated for FRESH_MS, then auto-clear it (unless it was
@@ -369,6 +415,7 @@ export function useWidgetThumbnails() {
     removeThumbnail,
     captureThumbnailFor,
     propagateThumbnail,
+    replaceVersionThumb,
     ensureThumbnailsLoaded
   }
 }

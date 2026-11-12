@@ -8,7 +8,9 @@
 //             network read, and a 404 for a version its author never rendered.
 //   capture   a fresh picture of this version: the live widget on the canvas, or an off-screen
 //             mount for a library entry. Seconds, and the only step that can be repeated
-//             (Retake), because the widget may have been caught mid-load.
+//             (Retake), because the widget may have been caught mid-load. A Retake that
+//             lands also replaces the uploaded picture (onRetake), or every other reader
+//             of the version would keep the shot the author just rejected.
 //
 // A better step replaces a worse one and never the reverse, so a slow uploaded picture can't
 // paint over a capture that beat it; among captures, the most recently STARTED one wins, so an
@@ -58,6 +60,12 @@ export interface VersionPictureOptions {
    */
   autoCapture?: 'always' | 'when-missing' | 'never'
   version?: number | null
+  /**
+   * A Retake landed and is now the picture: the author looked at the old one and asked for
+   * a better one, so it should replace the version's uploaded picture too. Never called for
+   * an automatic capture, nor for a Retake overtaken by a later one.
+   */
+  onRetake?: ((picture: string) => void) | null
 }
 
 function usable(value: string | null | undefined): value is string {
@@ -72,10 +80,11 @@ export function versionPicture(opts: VersionPictureOptions): VersionPicture {
   let captureSeq = 0
   const running = new Set<Promise<unknown>>()
 
-  function offer(value: string | null | undefined, source: PictureSource) {
-    if (!usable(value) || RANK[source] < rank) return
+  function offer(value: string | null | undefined, source: PictureSource): value is string {
+    if (!usable(value) || RANK[source] < rank) return false
     rank = RANK[source]
     src.value = value
+    return true
   }
 
   function track<T>(work: Promise<T>): Promise<T> {
@@ -89,7 +98,7 @@ export function versionPicture(opts: VersionPictureOptions): VersionPicture {
     return work
   }
 
-  function capture(): Promise<void> {
+  function capture(retake = false): Promise<void> {
     const take = opts.capture
     if (!take) return Promise.resolve()
     const seq = ++captureSeq
@@ -98,7 +107,7 @@ export function versionPicture(opts: VersionPictureOptions): VersionPicture {
         .catch(() => null)
         .then((value) => {
           // A capture started before a later Retake describes what the author replaced.
-          if (seq === captureSeq) offer(value, 'capture')
+          if (seq === captureSeq && offer(value, 'capture') && retake) opts.onRetake?.(value)
         })
     )
   }
@@ -118,7 +127,7 @@ export function versionPicture(opts: VersionPictureOptions): VersionPicture {
     pending,
     version: typeof opts.version === 'number' ? opts.version : null,
     canRetake: !!opts.capture,
-    retake: () => { void capture() },
+    retake: () => { void capture(true) },
     settled: async () => {
       while (running.size) await Promise.allSettled([...running])
       return src.value

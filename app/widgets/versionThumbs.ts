@@ -19,6 +19,17 @@ import { isCommitId } from '~/widgets/commitId'
 
 export const VERSION_THUMB_BUCKET = 'profile-posts'
 
+/**
+ * How long a browser may keep a version's picture without asking again. A first picture is
+ * kept for a year: a version never changes, so neither does what it looks like. A REPLACED
+ * one (the author's Retake) is kept for an hour. Supabase's CDN drops its copy when the file
+ * is overwritten, but a browser keeps its copy for as long as it was told, so a replaced
+ * picture must not promise a year again. (A browser that cached the first picture can still
+ * hold it until that copy expires; the author's own browser is refreshed on the spot.)
+ */
+export const VERSION_THUMB_CACHE_SECONDS = '31536000'
+export const REPLACED_THUMB_CACHE_SECONDS = '3600'
+
 /** The storage path of a commit's picture, or null when either part is unusable. */
 export function versionThumbPath(authorId: string | undefined | null, commitId: string | undefined | null): string | null {
   if (!authorId || !/^[0-9a-f-]{8,64}$/i.test(authorId) || !isCommitId(commitId)) return null
