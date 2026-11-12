@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.67.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.67.0...v0.67.1-dev.1) (2026-11-12)
+
+
+### Features
+
+* **codegen:** ask widgets for staleAfter so home screen widgets refresh at the data's pace ([64f3d29](https://github.com/nexow-ai/nexow/commit/64f3d2933e7dc0f9cd4afe4bcfe094a3689ae7f9))
+* **db:** let the mobile app rearrange one screen's phone stack ([e2a4ad7](https://github.com/nexow-ai/nexow/commit/e2a4ad74f57500f5618d5db8bb5eacbef9aac6d7))
+* **library:** find any widget by name, accents and capitals ignored ([63e6a78](https://github.com/nexow-ai/nexow/commit/63e6a78911290e16d4e862e789c8d02c15a19483))
+* **library:** give widgets without a preview a glyph from their title ([7d9b841](https://github.com/nexow-ai/nexow/commit/7d9b8414366cddf944a30c6fdba207f03e0522d4))
+* **shortcuts:** open Find a widget with Cmd+K / Ctrl+K from anywhere ([4dce052](https://github.com/nexow-ai/nexow/commit/4dce0525c85efb7dec0b2e7a7a92df31bde2b91d))
+
 # [0.67.0](https://github.com/nexow-ai/nexow/compare/v0.66.0...v0.67.0) (2026-11-11)
 
 
