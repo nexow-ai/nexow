@@ -111,7 +111,7 @@ describe('pinned connections', () => {
     saved({ w1: { reasoningLevel: 'balanced', webSearch: true, turbo: true, venueIds: [] } })
     const { prefs } = await freshPrefs('w1')
     expect(prefs.value.team).toBe(false)
-    expect((prefs.value as Record<string, unknown>).turbo).toBeUndefined()
+    expect((prefs.value as unknown as Record<string, unknown>).turbo).toBeUndefined()
   })
 
   it('drains the queue in order by default, and remembers Parallel per widget', async () => {

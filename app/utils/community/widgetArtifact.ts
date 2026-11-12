@@ -22,7 +22,8 @@ import { commitIdOf, isCommitId } from '~/widgets/commitId'
 import { chatWithCommitIds } from '~/widgets/commit'
 import { parseWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import { demoDataForCode, type WidgetDemoData } from '~/widgets/demoData'
-import { canonicalTree, normalizeFiles, versionFiles, type WidgetFile } from '~/widgets/files'
+import { demoTreeKey } from '~/widgets/assets'
+import { normalizeFiles, versionFiles, type WidgetFile } from '~/widgets/files'
 
 /** The default answer, and the one every payload published before the question
  *  existed is read as: the runnable head, and nothing the author typed. */
@@ -228,12 +229,12 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
  *  a widget with no recording carries no `demo` key at all.
  *
  *  MUST STAY PAIRED WITH THE RECORDER. Recordings are stored under `hash(key)` where
- *  useWidgetBridge writes the key as `canonicalTree(files)`; reading with anything else
+ *  useWidgetBridge writes the key as `demoTreeKey(files)`; reading with anything else
  *  — the entry file's source, say — misses every entry and publishes no demo data, with
  *  no error anywhere. Change one side and you must change the other. */
 function demoForVersions(version: WidgetVersion | undefined): { demo: WidgetDemoData } | null {
   if (!version) return null
-  const demo = demoDataForCode(canonicalTree(versionFiles(version)))
+  const demo = demoDataForCode(demoTreeKey(versionFiles(version)))
   return demo ? { demo } : null
 }
 

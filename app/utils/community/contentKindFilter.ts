@@ -46,18 +46,23 @@ export function filterByContentKinds(
   return items.filter((item) => kinds.some((kind) => matchesContentKind(item, kind)))
 }
 
-/** Rough character budget for a quote tile, scaled by how many grid cells it owns. */
+/** Rough character budget for a quote tile, scaled by how many grid cells it owns.
+ *  A 1×1 tile is ~120px — about four short lines once the quote mark and the
+ *  author line take their share. */
 export function quoteMaxChars(span: TileSpan): number {
-  return Math.max(24, span.x * span.y * 48)
+  return Math.max(28, span.x * span.y * 30)
 }
 
 /**
- * Shorter copy → larger type. Long copy shrinks so it still fits; anything past
- * the budget is cut with an ellipsis.
+ * Shorter copy → larger type, judged by what the tile will actually SHOW per grid
+ * cell (the truncated text over the tile's area) — not by the post's raw length,
+ * which made a long post's 48-character excerpt on a big tile tiny, and a short
+ * post on a 1×1 tile too big to fit. Anything past the budget ends in an ellipsis.
  */
 export function quoteDisplay(
   body: string | null | undefined,
-  maxChars: number
+  maxChars: number,
+  cells = 4
 ): { text: string; fontClass: string } {
   const raw = (body ?? '').replace(/\s+/g, ' ').trim()
   if (!raw) return { text: '', fontClass: 'text-sm leading-5' }
@@ -66,13 +71,21 @@ export function quoteDisplay(
     ? `${raw.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
     : raw
 
-  const len = raw.length
+  const area = Math.max(1, cells)
+  const perCell = truncated.length / area
   let fontClass: string
-  if (len <= 18) fontClass = 'text-2xl leading-8'
-  else if (len <= 40) fontClass = 'text-xl leading-7'
-  else if (len <= 80) fontClass = 'text-base leading-6'
-  else if (len <= 140) fontClass = 'text-sm leading-5'
-  else fontClass = 'text-xs leading-4'
+  if (area >= 4) {
+    if (perCell <= 8) fontClass = 'text-2xl leading-8'
+    else if (perCell <= 14) fontClass = 'text-xl leading-7'
+    else if (perCell <= 22) fontClass = 'text-base leading-6'
+    else if (perCell <= 32) fontClass = 'text-sm leading-5'
+    else fontClass = 'text-xs leading-4'
+  } else {
+    if (perCell <= 8) fontClass = 'text-xl leading-7'
+    else if (perCell <= 14) fontClass = 'text-base leading-6'
+    else if (perCell <= 22) fontClass = 'text-sm leading-5'
+    else fontClass = 'text-xs leading-4'
+  }
 
   return { text: truncated, fontClass }
 }

@@ -14,6 +14,8 @@
 // screen (those live in someone else's account).
 
 import { getWidgetRecord, setWidgetRepo, type WidgetChatMessage, type WidgetRecord, type WidgetVersion } from '~/widgets/db'
+import { collectAssetPointers } from '~/widgets/assets'
+import { publishAssetCopies } from '~/widgets/assetStore'
 import { isCloudMode } from '~/sync/mode'
 import { liveUid } from '~/sync/session'
 import { widgetCollabId } from '~/sync/collabRouting'
@@ -202,6 +204,9 @@ async function pushRecord(
   const pushed = fresh ? new Set<string>() : readPushed(lineageId)
   const plan = planRepoPush({ record, lineageId, me, visibility, pushed, withBody })
   for (const batch of plan.batches) {
+    // Commits that carry their CODE make it public; the files that code shows go with it.
+    const withCode = batch.filter((c) => c.files?.length)
+    if (withCode.length) await publishAssetCopies(collectAssetPointers(withCode)).catch(() => 0)
     const accepted = await pushCommits(lineageId, batch)
     if (accepted === null) return
     // Accepted or skipped (already there, or not this person's to file): either way done.

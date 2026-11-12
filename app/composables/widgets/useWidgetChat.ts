@@ -9,7 +9,7 @@
 // it survives the prompt panel unmounting — e.g. when a build flips the box to the
 // running-widget view and the user later toggles back to keep iterating.
 
-import { computed, getCurrentInstance, getCurrentScope, ref, watch } from 'vue'
+import { computed, effectScope, getCurrentInstance, getCurrentScope, ref, watch, type EffectScope } from 'vue'
 import { notify } from '~/utils/notify'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
@@ -21,6 +21,7 @@ import { useWidgetApi } from '~/composables/widgets/useWidgetApi'
 import { useWidgetApiPublishAttempts, type WidgetApiPublishAttempt } from '~/composables/widgets/useWidgetDeployAttempts'
 import {
   attachmentBlocks,
+  saveAttachmentsToWidget,
   toChatAttachment,
   useWidgetChatAttachments
 } from '~/composables/widgets/useWidgetChatAttachments'
@@ -210,6 +211,47 @@ interface SendOptions {
   onStarted?: () => void
 }
 
+/**
+ * QUEUE KEEPERS: one per widget with prompts waiting, alive until the queue is empty and the
+ * builder is idle.
+ *
+ * Draining used to depend on a panel being open. Each instance with a scope watches the
+ * queue, but those are the chat panel, the widget host's repair scope and the Docs tab, and
+ * the chat panel is the only one present during a build — and it goes away. A build that
+ * finishes on the SERVER lands a new widget's first code through the store, the host flips
+ * the widget to its UI (View.vue), the panel unmounts, and the prompt queued behind that
+ * build sat there for good: verified live, still waiting minutes after the build was done.
+ * The keeper is an instance of this composable in a detached scope of its own, made the
+ * moment something is queued, so whichever panels come and go, something drains the queue.
+ */
+const queueKeepers = new Map<string, EffectScope>()
+
+/** The app context a keeper runs its composable in (the Nuxt app; a stand-in in tests). */
+type KeeperApp = { runWithContext: <T>(fn: () => T) => T }
+
+export function ensureQueueKeeper(id: string, app: KeeperApp | null | undefined): void {
+  if (!app || queueKeepers.has(id)) return
+  const scope = effectScope(true)
+  queueKeepers.set(id, scope)
+  scope.run(() => app.runWithContext(() => {
+    const keeper = useWidgetChat(() => id)
+    const builds = useWidgetBuildState()
+    watch(
+      () => !keeper.queue.value.length && !keeper.sending.value && !builds.value[id],
+      (idle) => {
+        if (!idle || queueKeepers.get(id) !== scope) return
+        queueKeepers.delete(id)
+        queueMicrotask(() => scope.stop())
+      }
+    )
+  }))
+}
+
+/** A keeper is holding this widget's queue (tests, diagnostics). */
+export function hasQueueKeeper(id: string): boolean {
+  return queueKeepers.has(id)
+}
+
 export function useWidgetChat(widgetId: () => string) {
   // `thinking` is the live reasoning feed for this widget's run — read here so a turn
   // the user STOPS keeps the reasoning it had gathered, exactly like a settled one.
@@ -252,6 +294,7 @@ export function useWidgetChat(widgetId: () => string) {
   function enqueue(item: Omit<QueuedPrompt, 'id' | 'at'>): QueuedPrompt {
     const q: QueuedPrompt = { id: uid(), at: Date.now(), ...item }
     queue.value = [...queue.value, q]
+    ensureQueueKeeper(widgetId(), nuxtApp)
     return q
   }
   function dequeue(id: string): void {
@@ -1129,6 +1172,26 @@ export function useWidgetChat(widgetId: () => string) {
       // connections picker are always included — that pick is an explicit instruction,
       // and it is the only way a keyless venue (no stored credential, so invisible to
       // the connected-venue scan) can contribute its docs at all.
+      // Attached files a widget can HOLD (images, video, PDF, Word, Excel) join its own
+      // files FIRST, so the base the turn reads below already has their pointers: the
+      // build can show them (ctx.embed.file) and its commit keeps them. A file that can't
+      // be stored still reaches the model as before.
+      let turnFiles = staged
+      if (staged.some((a) => a.file && !a.assetPath)) {
+        const { saved, failed } = await saveAttachmentsToWidget(widgetId(), staged)
+        turnFiles = saved
+        if (saved.some((a) => a.assetPath)) {
+          const byId = new Map(saved.map((a) => [a.id, a]))
+          chatMessages.value = chatMessages.value.map((m) => (m.id === userMsg.id && m.attachments
+            ? { ...m, attachments: m.attachments.map((x) => (byId.get(x.id)?.assetPath ? { ...x, assetPath: byId.get(x.id)!.assetPath } : x)) }
+            : m))
+          // Re-staged with their paths, so a retry of this turn doesn't save them again.
+          attachments.restage(saved)
+        }
+        if (failed.length) {
+          notify({ level: 'warn', source: 'widgets', title: translate('files.chat.notSaved', 'Some files could not be kept in the widget — the AI still sees them.') })
+        }
+      }
       const { pinned, currentCode, currentFiles, providersWithBriefs, docIndex } = await turnContext(t)
 
       // Prior turns (plain text) + the current user turn (built with context). Skip the
@@ -1164,7 +1227,7 @@ export function useWidgetChat(widgetId: () => string) {
       // Attachments turn the current turn into a content-block list (media first, then
       // the built text). Earlier turns replay as plain text — their bytes are gone by
       // design, and the model already answered with them in view.
-      const blocks = attachmentBlocks(staged)
+      const blocks = attachmentBlocks(turnFiles)
       const latest = {
         role: 'user' as const,
         content: blocks.length ? [...blocks, { type: 'text', text: volatile }] : volatile

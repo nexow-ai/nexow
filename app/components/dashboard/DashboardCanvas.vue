@@ -7,7 +7,10 @@ import { activeLinkCode } from '~/widgets/db/linkDb'
 import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
-import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
+import { assetKindOf } from '~/widgets/assets'
+import { AssetStoreError, putAsset } from '~/widgets/assetStore'
+import { assetErrorMessage, fileWidgetTree } from '~/files/fileWidgetTree'
+import { fileDropTargetAt } from '~/files/dropTargets'
 import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import {
@@ -95,7 +98,7 @@ const {
   toggleWidgetFloating,
   raiseFloatingWidget,
   clearWidgets,
-  addImageWidget,
+  addFileWidget,
   addBoardElement,
   updateBoardElement,
   removeBoardElement,
@@ -458,6 +461,19 @@ const offScreenLinksByWidget = computed(() => {
     else map.set(localId, [entry])
   }
   return map
+})
+
+// Widgets with at least one LIVE wire (enabled, generated) touching them: their link
+// port stays visible and pings when a wire delivers (WidgetBox). One Set per canvas
+// render, and a boolean prop per box — the same reason NO_LINKS exists above.
+const wiredWidgetIds = computed(() => {
+  const ids = new Set<string>()
+  for (const l of links.value) {
+    if (!l.enabled || !activeLinkCode(l)) continue
+    ids.add(l.sourceWidgetId)
+    ids.add(l.targetWidgetId)
+  }
+  return ids
 })
 
 // The live line drawn while dragging from a widget's rhombus port: from the
@@ -1031,45 +1047,45 @@ function onGlobalDrop() {
   fileDragging.value = false
 }
 
-async function handleImageDrop(files: File[], at: { x: number; y: number }) {
-  const images = files.filter(isDashboardImageFile)
-  if (!images.length) {
-    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
-    return
-  }
-
-  const userId = auth.userId.value
-  if (!userId) {
-    // Claims can lag the live session by a beat — only prompt when truly signed out.
-    if (!auth.isAuthenticated.value) {
-      openAuth('email')
-      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
-    }
+// Files dropped or pasted on the canvas: each becomes a File widget (the host's viewer and
+// editor over one of the widget's own files — images, video, MP3, PDF, Word, Excel). The
+// bytes go to private storage, or stay on the device in privacy mode (~/widgets/assetStore).
+async function handleFileDrop(files: File[], at: { x: number; y: number }) {
+  const usable = files.filter((f) => !!assetKindOf(f))
+  if (!usable.length) {
+    notify({ level: 'warn', title: t('files.drop.unsupported'), force: true })
     return
   }
 
   if (imageDropUploading.value) return
   imageDropUploading.value = true
   let failed = 0
+  let lastError = ''
   try {
-    for (const [index, file] of images.entries()) {
+    for (const [index, file] of usable.entries()) {
       try {
-        const url = await uploadDashboardImage(file, userId, index)
+        const pointer = await putAsset(file, { name: file.name })
         const offset = index * 28
-        const ok = await addImageWidget({
-          url,
-          title: imageWidgetTitle(file.name),
+        const ok = await addFileWidget({
+          tree: fileWidgetTree(pointer),
           at: { x: at.x + offset, y: at.y + offset }
         }, props.dashboard.id)
         if (!ok) failed++
-      } catch {
+      } catch (err) {
+        if (err instanceof AssetStoreError && err.code === 'signed-out') {
+          // Claims can lag the live session by a beat — only prompt when truly signed out.
+          if (!auth.isAuthenticated.value) openAuth('email')
+          notify({ level: 'info', title: t('files.drop.signIn'), force: true })
+          return
+        }
         failed++
+        lastError = assetErrorMessage(err, t, file.name)
       }
     }
   } finally {
     imageDropUploading.value = false
   }
-  if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  if (failed) notify({ level: 'error', title: failed === 1 && lastError ? lastError : t('files.drop.error'), force: true })
 }
 
 // The middle of what's on screen, in CONTENT pixels — the space a drop's
@@ -1088,12 +1104,17 @@ function visibleCanvasCenter(): { x: number; y: number } | null {
 
 function onGlobalPaste(e: ClipboardEvent) {
   if (!screenVisible.value || locked.value || isEditablePasteTarget(e.target)) return
-  const files = clipboardImageFiles(e.clipboardData)
+  // A screenshot arrives as an image ITEM; a file copied in the OS file manager (a PDF,
+  // a spreadsheet) arrives in `files`.
+  const images = clipboardImageFiles(e.clipboardData)
+  const files = images.length
+    ? images
+    : Array.from(e.clipboardData?.files ?? []).filter((f) => !!assetKindOf(f))
   if (!files.length) return
   const at = visibleCanvasCenter()
   if (!at) return
   if (!claimDashboardImagePasteEvent(e)) return
-  void handleImageDrop(files, at)
+  void handleFileDrop(files, at)
 }
 
 // Show the copy cursor while a library widget hovers the canvas (and, by calling
@@ -1134,7 +1155,16 @@ function onDrop(e: DragEvent) {
   const at = { x: pt.x, y: pt.y }
 
   if (dropped.length || hasFileDrag(e)) {
-    void handleImageDrop(dropped, at)
+    // A widget that takes dropped files (ctx.files.onDrop) gets them, added to ITS files;
+    // anywhere else each file becomes a File widget.
+    const target = dropped.length ? fileDropTargetAt(e.clientX, e.clientY) : null
+    if (target) {
+      void target(dropped).catch((err: unknown) => {
+        notify({ level: 'error', title: err instanceof Error && err.message ? err.message : t('files.drop.error'), force: true })
+      })
+      return
+    }
+    void handleFileDrop(dropped, at)
     return
   }
 
@@ -1694,6 +1724,7 @@ async function confirmRemoveWidget() {
         :active="focusedWidgetId === w.id"
         :locked="locked"
         :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
+        :wired="wiredWidgetIds.has(w.id)"
         @focus="focusWidgetBox(w.id)"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"

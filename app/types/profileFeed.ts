@@ -191,9 +191,12 @@ export type ProfileFeedPostRow = Database['public']['Tables']['profile_posts']['
 // select their own column list and mostly don't ask for it, so it is optional here
 // rather than required: the flag governs one query's WHERE clause, not what a post
 // card can render.
-export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact' | 'feed_listed'> & {
+export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact' | 'feed_listed' | 'reaction_counts'> & {
   artifact: unknown | null
   feed_listed?: boolean
+  /** 0197 emoji → count jsonb (absent before the migration). `unknown` rather than
+   *  the recursive Json type, which Vue's ref unwrapping can't instantiate. */
+  reaction_counts?: unknown
   media: ProfileFeedMedia[]
 }
 
@@ -231,9 +234,11 @@ export interface PublicPostSnapshot {
 // parsed to ProfileFeedMedia[] client-side.
 export type CommunityFeedRow = Database['public']['Functions']['community_feed']['Returns'][number]
 
-export interface CommunityFeedItem extends Omit<CommunityFeedRow, 'media' | 'artifact'> {
+export interface CommunityFeedItem extends Omit<CommunityFeedRow, 'media' | 'artifact' | 'reaction_counts'> {
   media: ProfileFeedMedia[]
   artifact: PostArtifact | null
+  /** 0197 emoji → count jsonb; absent on an un-migrated database. */
+  reaction_counts?: unknown
 }
 
 // The structural post shape the shared CommunityPostCard renders. Both

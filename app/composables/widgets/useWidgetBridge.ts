@@ -83,9 +83,25 @@ import {
 } from '~/widgets/apps/bridgeReplies'
 import { appManifestOf, isAppWidget } from '~/widgets/apps/tree'
 import type { Json } from '~/types/database.types'
-import { resolveCameraEmbed, resolveMediaEmbed, resolvePcEmbed, resolvePhoneEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
+import { resolveCameraEmbed, resolveFileEmbed, resolveMediaEmbed, resolvePcEmbed, resolvePhoneEmbed, resolveWebEmbed, type EmbeddedMedia, type WebEmbedBlock } from '~/widgets/embedMedia'
 import { demoHistoryFor, recordDemoHistory, type WidgetDemoData } from '~/widgets/demoData'
-import { canonicalTree, type WidgetFile } from '~/widgets/files'
+import type { WidgetFile } from '~/widgets/files'
+import {
+  ASSETS_DIR,
+  assetDisplayPath,
+  assetFiles,
+  assetKindOf,
+  assetPathFor,
+  assetPointerPath,
+  demoTreeKey,
+  fileExtension,
+  findAsset,
+  isAssetPointerPath,
+  type AssetPointer,
+  type WidgetAsset
+} from '~/widgets/assets'
+import { AssetStoreError, assetBytes, assetUrl, isFrameLoadableUrl, putAsset } from '~/widgets/assetStore'
+import { commitAssetChange } from '~/widgets/assetCommit'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { roughByteSize } from '~/widgets/stats/size'
 import { recordConnectorCall, recordConnectorTick, venueIdFromDataParams } from '~/monitor/connectorStats'
@@ -112,6 +128,7 @@ type BrokerCapability =
   | 'scrape'
 
 type EmbedRequestMessage = Extract<BridgeMessage, { type: 'embed:request' }>
+type FilesRequestMessage = Extract<BridgeMessage, { type: 'files:request' }>
 
 type WebEmbedCheckResponse = {
   finalUrl?: string
@@ -187,6 +204,13 @@ export function useWidgetBridge(opts: {
    *  only a host that can offer the viewer a Deploy has a use for it. */
   onBackendMissing?: () => void
   onEmbed: (media: EmbeddedMedia | null) => void
+  /** ctx.files may ADD, change or remove the widget's files here (the owner's own
+   *  dashboard). Absent/false: reads only. */
+  filesWritable?: () => boolean
+  /** ctx.files.open(path) — the host shows its full-screen file viewer. */
+  onOpenFile?: (path: string, edit: boolean) => void
+  /** The widget started (true) or stopped (false) accepting dropped files (ctx.files.onDrop). */
+  onFilesDropTarget?: (on: boolean) => void
   /** The document's render() settled (or threw into its error panel) — the host's
    *  loading indicator can come down. Optional: a host that shows nothing while a
    *  widget boots simply never asks. */
@@ -249,6 +273,10 @@ export function useWidgetBridge(opts: {
   perfProbe(): Promise<WidgetPerfProbe>
   /** Has this document asked the host for content it hasn't been given yet? */
   awaitingContent(): boolean
+  /** Tell the frame its files changed (ctx.files.onChange). */
+  postFilesChanged(): void
+  /** Files were dropped on this widget: add them to its files, then tell the frame. */
+  dropFiles(list: File[]): Promise<void>
   dispose(): void
 } {
   const isRepl = () => opts.mode?.() === 'repl'
@@ -1310,7 +1338,7 @@ export function useWidgetBridge(opts: {
     hostSubs.clear()
   }
 
-  function post(msg: Record<string, unknown>) {
+  function post(msg: Record<string, unknown>, transfer?: Transferable[]) {
     // FIRST CONTENT. The same choke point answers a second question: has this widget
     // actually been given anything to draw? A reply or a tick is the moment its
     // numbers exist — the moment a host standing a still image in for it can hand
@@ -1385,7 +1413,149 @@ export function useWidgetBridge(opts: {
         }
       }
     }
-    opts.iframe()?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
+    // `transfer` hands ArrayBuffers over instead of copying them (ctx.files bytes): a 40 MB
+    // video read is one move, not a structured-clone copy.
+    const win = opts.iframe()?.contentWindow
+    if (transfer?.length) win?.postMessage({ __nexow: true, ...msg }, '*', transfer)
+    else win?.postMessage({ __nexow: true, ...msg }, '*')
+  }
+
+  // ---- ctx.files (sandbox v44) --------------------------------------------------------
+  // The widget's own uploaded files (~/widgets/assets). Paths are resolved against the tree
+  // this frame is RUNNING; every write goes through ~/widgets/assetCommit on the running
+  // version, and only where the host says writes are allowed (the owner's dashboard).
+  function fileEntry(a: WidgetAsset) {
+    return { path: a.displayPath, name: a.pointer.name, kind: a.pointer.kind, mime: a.pointer.mime, size: a.pointer.size }
+  }
+
+  function filesWriteRefusal(): string | null {
+    return opts.filesWritable?.() ? null : 'ctx.files can only add or change files on the widget owner\'s own dashboard.'
+  }
+
+  /** The pointer path for a widget-chosen name: `report.csv` and `assets/report.csv` both
+   *  land at `assets/report.csv.json`. */
+  function savePointerPath(raw: string): string {
+    const clean = raw.trim().replace(/^\.?\//, '')
+    return assetPointerPath(clean.startsWith(`${ASSETS_DIR}/`) ? clean : `${ASSETS_DIR}/${clean}`)
+  }
+
+  async function addFilesToWidget(list: File[]): Promise<ReturnType<typeof fileEntry>[]> {
+    const put: { path: string; pointer: AssetPointer }[] = []
+    const tree = opts.files()
+    for (const file of list) {
+      const pointer = await putAsset(file, { name: file.name })
+      const sameName = assetFiles(tree).find((x) => x.pointer.name === pointer.name)
+      put.push({ path: sameName?.path ?? assetPathFor(pointer.name, pointer.ext, pointer.sha256), pointer })
+    }
+    if (!put.length) return []
+    const result = await commitAssetChange(opts.widgetId(), { put })
+    if (!result.files) {
+      // Already there byte for byte (a re-pick): report them as they are.
+      if (!result.error?.includes('nothing to save')) throw new Error(result.error ?? 'ctx.files: the files could not be added.')
+    }
+    const after = result.files ?? tree
+    return put.flatMap((p) => {
+      const a = findAsset(after, p.path)
+      return a ? [fileEntry(a)] : []
+    })
+  }
+
+  function handleFilesRequest(m: FilesRequestMessage) {
+    const reqId = m.reqId
+    const method = typeof m.method === 'string' ? m.method : ''
+    const params = (m.params && typeof m.params === 'object' ? m.params : {}) as Record<string, unknown>
+    const reply = (result: unknown, transfer?: Transferable[]) => post({ type: 'files:response', reqId, result }, transfer)
+    const need = (p: unknown): WidgetAsset => {
+      const path = typeof p === 'string' ? p.trim().replace(/^\.?\//, '') : ''
+      const a = path ? findAsset(opts.files(), path) : null
+      if (!a) {
+        const have = assetFiles(opts.files()).map((x) => x.displayPath)
+        throw new Error(`ctx.files: this widget has no file at "${path}".${have.length ? ` It has: ${have.join(', ')}.` : ''}`)
+      }
+      return a
+    }
+    Promise.resolve()
+      .then(async () => {
+        switch (method) {
+          case 'list':
+            return reply(assetFiles(opts.files()).map(fileEntry))
+          case 'url': {
+            const a = need(params.path)
+            const url = await assetUrl(a.pointer)
+            if (url && isFrameLoadableUrl(url)) return reply({ url })
+            // A device copy (privacy mode) is a blob: URL of THIS origin, which the opaque
+            // sandbox can't load — hand it the bytes and let it make its own.
+            const bytes = await assetBytes(a.pointer)
+            return reply({ bytes, mime: a.pointer.mime }, [bytes])
+          }
+          case 'read': {
+            const a = need(params.path)
+            const bytes = await assetBytes(a.pointer)
+            return reply({ bytes, mime: a.pointer.mime, name: a.pointer.name }, [bytes])
+          }
+          case 'open': {
+            const a = need(params.path)
+            if (!opts.onOpenFile) throw new Error('ctx.files.open is not available here.')
+            opts.onOpenFile(a.displayPath, params.edit === true)
+            return reply(true)
+          }
+          case 'add': {
+            const refusal = filesWriteRefusal()
+            if (refusal) throw new Error(refusal)
+            const list = Array.isArray(params.files) ? params.files.filter((f): f is File => f instanceof Blob && typeof (f as File).name === 'string') : []
+            const usable = list.filter((f) => !!assetKindOf(f))
+            if (list.length && !usable.length) throw new Error('ctx.files.pick: a widget holds images, video, MP3, PDF, Word and Excel files.')
+            return reply(await addFilesToWidget(usable))
+          }
+          case 'save': {
+            const refusal = filesWriteRefusal()
+            if (refusal) throw new Error(refusal)
+            const blob = params.blob instanceof Blob ? params.blob : null
+            if (!blob) throw new Error('ctx.files.save needs the file contents (a Blob, ArrayBuffer or string).')
+            const pointerPath = savePointerPath(typeof params.path === 'string' ? params.path : '')
+            if (!isAssetPointerPath(pointerPath)) {
+              throw new Error(`ctx.files.save: "${params.path}" must end in a file type a widget holds (.png, .jpg, .mp4, .pdf, .docx, .xlsx, .csv, …).`)
+            }
+            const display = assetDisplayPath(pointerPath)
+            const ext = fileExtension(display)!
+            const name = typeof params.name === 'string' && params.name.trim() ? params.name.trim() : display.split('/').pop()!
+            const pointer = await putAsset(blob, { name, ext })
+            const result = await commitAssetChange(opts.widgetId(), { put: [{ path: pointerPath, pointer }] })
+            if (!result.files && !result.error?.includes('nothing to save')) throw new Error(result.error ?? 'ctx.files.save failed.')
+            const a = findAsset(result.files ?? opts.files(), pointerPath)
+            return reply(a ? fileEntry(a) : { path: display, name, kind: pointer.kind, mime: pointer.mime, size: pointer.size })
+          }
+          case 'remove': {
+            const refusal = filesWriteRefusal()
+            if (refusal) throw new Error(refusal)
+            const a = need(params.path)
+            const result = await commitAssetChange(opts.widgetId(), { remove: [a.path] })
+            if (!result.files) throw new Error(result.error ?? 'ctx.files.remove failed.')
+            return reply(true)
+          }
+          case 'dropTarget':
+            opts.onFilesDropTarget?.(params.on === true)
+            return reply(true)
+          default:
+            throw new Error(`Unknown ctx.files method: ${method}`)
+        }
+      })
+      .catch((err) => {
+        post({ type: 'files:response', reqId, error: err instanceof AssetStoreError || err instanceof Error ? err.message : String(err) })
+      })
+  }
+
+  /** Tell the frame its files changed (ctx.files.onChange). */
+  function postFilesChanged() {
+    post({ type: 'files:changed', files: assetFiles(opts.files()).map(fileEntry) })
+  }
+
+  /** Files were dropped on this widget: add them, then tell the frame (ctx.files.onDrop). */
+  async function dropFiles(list: File[]): Promise<void> {
+    const refusal = filesWriteRefusal()
+    if (refusal) throw new Error(refusal)
+    const added = await addFilesToWidget(list.filter((f) => !!assetKindOf(f)))
+    if (added.length) post({ type: 'files:dropped', files: added })
   }
 
   // Push the current theme into the live iframe so a recolor re-skins the running
@@ -1464,11 +1634,15 @@ export function useWidgetBridge(opts: {
   }
 
   function handleEmbedRequest(m: EmbedRequestMessage) {
-    if (m.method === 'media' || m.method === 'web' || m.method === 'camera' || m.method === 'pc' || m.method === 'phone') {
+    if (m.method === 'media' || m.method === 'web' || m.method === 'camera' || m.method === 'pc' || m.method === 'phone' || m.method === 'file') {
       Promise.resolve()
         .then(async () => {
           const media =
-            m.method === 'pc' ? resolvePcEmbed(resolvePcParams(m.params))
+            // One of the widget's own files, checked against the tree it is running —
+            // the overlay (FileEmbed.vue) re-reads the pointer from the live tree, so the
+            // path is all the sandbox gets to name.
+            m.method === 'file' ? resolveFileEmbed(m.params, opts.files())
+            : m.method === 'pc' ? resolvePcEmbed(resolvePcParams(m.params))
             : m.method === 'camera' ? resolveCameraEmbed(resolveCameraParams(m.params))
             // No gate and no server call here: the overlay itself asks the server for
             // a session, and THAT is where ownership and the plan are checked.
@@ -1670,6 +1844,9 @@ export function useWidgetBridge(opts: {
     },
     'embed:request'(m) {
       handleEmbedRequest(m)
+    },
+    'files:request'(m) {
+      handleFilesRequest(m)
     },
     'store:request'(m) {
       // ctx.store — durable per-widget KV. Values are structured-cloned through
@@ -2342,7 +2519,7 @@ export function useWidgetBridge(opts: {
             // is public market OHLCV for a symbol — the one data shape a publish may
             // carry (see the privacy boundary in ~/widgets/demoData). Account,
             // positions, query, search, feed etc. must never gain this line.
-            recordDemoHistory(canonicalTree(opts.files()), params, result)
+            recordDemoHistory(demoTreeKey(opts.files()), params, result)
             post({ type: 'data:response', reqId: m.reqId, result })
           })
           .catch((err) => {
@@ -2769,6 +2946,8 @@ export function useWidgetBridge(opts: {
     capture,
     evaluate,
     perfProbe,
+    postFilesChanged,
+    dropFiles,
     dispose,
     /** Has this document asked the host for content it hasn't been given yet? Lets a
      *  host distinguish "a widget that draws from data and is still waiting" from

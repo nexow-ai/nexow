@@ -306,7 +306,7 @@ vi.mock('~/composables/account/useAuth', async () => {
   return { useAuth: () => ({ userId: computed(() => authState.userId), profile: computed(() => null) }) }
 })
 
-import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
+import { ensureQueueKeeper, hasQueueKeeper, useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
 import { AiStreamInterruptedError, AiUnavailableError, BuildContinuesError, InsufficientCreditsError } from '~/codegen/credits'
@@ -1271,6 +1271,31 @@ describe('the queue drains itself when the builder frees up', () => {
     expect(users()).toEqual(['a BTC chart', 'then add a legend'])
     expect(c.queueHold.value).toBeNull()
     stop()
+  })
+
+  // THE LIVE FAILURE: a server-side build landed a new widget's first code, the host flipped
+  // the widget to its UI, the chat panel (the only watcher) unmounted, and the prompt queued
+  // behind the build waited forever. The keeper drains it with no panel open at all.
+  it('a queue keeper sends the prompt with no panel open, then retires once all is done', async () => {
+    const app = { runWithContext: <T>(fn: () => T) => fn() }
+    const c = chat() // no scope: nothing watches on its behalf
+    h.throws = new BuildContinuesError('job-7')
+    await c.send('a full trading terminal')
+    h.throws = null
+    c.enqueue({ text: 'then add a dark theme' })
+    ensureQueueKeeper(WID, app)
+    expect(hasQueueKeeper(WID)).toBe(true)
+    await settle()
+    expect(users()).toEqual(['a full trading terminal'])
+
+    // The server build finished; no panel is mounted.
+    useWidgetBuildState().value = {}
+    await settle()
+    expect(users()).toEqual(['a full trading terminal', 'then add a dark theme'])
+    expect(c.queue.value).toEqual([])
+    // Nothing left to send and the builder is idle: the keeper goes away.
+    await settle()
+    expect(hasQueueKeeper(WID)).toBe(false)
   })
 
   it('Stop clears a pause along with the queue', () => {

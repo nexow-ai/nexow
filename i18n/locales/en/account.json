@@ -1682,6 +1682,7 @@
       "steps": {
         "collab": "Closing your live shared screens",
         "flush": "Delivering your latest changes",
+        "files": "Moving the files in your widgets",
         "secrets": "Fetching your encrypted keys",
         "snapshot": "Saving a recovery snapshot",
         "import": "Copying everything to this device",

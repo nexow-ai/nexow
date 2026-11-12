@@ -60,7 +60,18 @@ const REQUIRED_CTX_METHODS = [
   'ctx.scores.render',
   // The native home screen widget summary (sandbox-v41).
   'ctx.glance.set',
-  'ctx.glance.clear'
+  'ctx.glance.clear',
+  // The widget's own uploaded files (sandbox-v43 embed, v44 ctx.files).
+  'ctx.embed.file',
+  'ctx.files.list',
+  'ctx.files.url',
+  'ctx.files.read',
+  'ctx.files.pick',
+  'ctx.files.save',
+  'ctx.files.remove',
+  'ctx.files.open',
+  'ctx.files.onChange',
+  'ctx.files.onDrop'
 ]
 
 describe('widget contract ↔ runtime drift (#44)', () => {

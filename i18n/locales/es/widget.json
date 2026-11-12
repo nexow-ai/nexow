@@ -764,9 +764,11 @@
         "pdf": "PDF",
         "text": "Markdown o texto",
         "sheet": "Hoja de cálculo Excel",
+        "word": "Documento de Word",
+        "video": "Vídeo",
         "remove": "Quitar {name}",
         "reject": {
-          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF, una hoja de cálculo Excel o un archivo de texto/markdown.",
+          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un vídeo, un PDF, un documento de Word, una hoja de cálculo Excel o un archivo de texto/markdown.",
           "tooLarge": "{name} es demasiado grande para adjuntarlo.",
           "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
           "readFailed": "No se pudo leer {name}."
@@ -1136,6 +1138,7 @@
           "data": "  data            venues y feeds — history, http, query,\n                  scrape, search, subscribe, order, …",
           "embed": "  embed           overlays del host — media(), web(),\n                  camera(), clear()",
           "store": "  store           clave/valor durable — put/get/list/delete\n                  (contenido del usuario; sobrevive recargas)",
+          "files": "  files           archivos subidos al widget — list/url/\n                  read/pick/save/remove/open",
           "theme": "  theme           paleta en vivo — colors, dark, …",
           "onThemeChange": "  onThemeChange   (cb) → unsubscribe; al cambiar el tema",
           "onResume": "  onResume        (cb) → unsubscribe; al volver visible\n                  la pantalla",
@@ -1190,6 +1193,8 @@
       "uploadFiles": "Subir archivos ({exts})",
       "uploadDone": "Archivos añadidos",
       "uploadFailed": "No se subió nada",
+      "removeFile": "Quitar este archivo del widget",
+      "removeFileConfirm": "¿Quitar {name} de este widget? Las versiones anteriores lo conservan.",
       "uploadUnreadable": "Esos archivos no se pudieron leer como texto",
       "downloadZip": "Descargar {name}.zip",
       "downloadFailed": "No se pudo preparar la descarga"

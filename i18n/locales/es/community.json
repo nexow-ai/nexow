@@ -14,7 +14,8 @@
       "openingPost": "Abriendo publicación...",
       "openingCommunity": "Abriendo Comunidad...",
       "openFullCommunity": "Abrir comunidad completa",
-      "openFeedDiscover": "Abrir vista de feed"
+      "openFeedDiscover": "Abrir vista de feed",
+      "openElsewhere": "Abrir en una pestaña nueva"
     },
     "profilePeek": {
       "back": "Atrás",
@@ -538,7 +539,9 @@
       "editErrors": {
         "expired": "Las publicaciones solo se pueden editar durante 1 hora tras publicarlas.",
         "failed": "No se pudo actualizar la publicación."
-      }
+      },
+      "showMore": "Ver más",
+      "showLess": "Ver menos"
     },
     "stats": {
       "views": "{n} visita | {n} visitas",
@@ -1052,6 +1055,35 @@
       "notPublic": "Nexow solo puede leer publicaciones públicas.",
       "noCredits": "Nexow no pudo responder: no te quedan créditos.",
       "getCredits": "Conseguir créditos"
+    },
+    "react": {
+      "trayLabel": "Reacciones rápidas",
+      "summary": "Sin reacciones | {n} reacción | {n} reacciones"
+    },
+    "toolbar": {
+      "feed": "Feed",
+      "filters": "Filtros",
+      "clear": "Borrar",
+      "show": "Mostrar",
+      "friendTags": "Etiquetas de amigos",
+      "compose": "Escribir una publicación"
+    },
+    "pulse": {
+      "label": "En vivo",
+      "newPosts": "Publicaciones nuevas | {n} publicación nueva | {n} publicaciones nuevas",
+      "someone": "Alguien",
+      "aPost": "una publicación",
+      "reacted": "{name} reaccionó {emoji} a {post}",
+      "liked": "A {name} le gustó {post}",
+      "commented": "{name} comentó en {post}",
+      "posted": "{name} acaba de publicar",
+      "activeNow": "Activos en los últimos minutos"
+    },
+    "trending": {
+      "title": "Tendencias",
+      "window": "últimos 3 días",
+      "tagsLabel": "Hashtags en tendencia",
+      "people": "Personas a seguir"
     }
   }
 }

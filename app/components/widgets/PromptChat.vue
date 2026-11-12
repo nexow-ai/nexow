@@ -5,7 +5,7 @@
 // the version rail's jump, the context menu, like/report, and the slash commands'
 // context. Thread state is shared per widget id so it survives this panel unmounting
 // when a build shows the running widget.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
@@ -28,6 +28,11 @@ import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/co
 import { onStoreChange } from '~/utils/persistence/crossTab'
 import { notify } from '~/utils/notify'
 import { versionFiles } from '~/widgets/files'
+import { getActiveVersion } from '~/widgets/db'
+import { findAsset, type AssetPointer, type WidgetAsset } from '~/widgets/assets'
+import { commitAssetChange } from '~/widgets/assetCommit'
+import { WIDGET_FILE_OPENER } from '~/files/opener'
+import { ownsAsset } from '~/files/ownership'
 import { findCommand, type ChatCommandContext, type ChatMode } from '~/widgets/chatCommands'
 import type { ComposerSubmit } from '~/components/widgets/chat/Composer.vue'
 import '~/assets/css/widget-chat.css'
@@ -82,6 +87,24 @@ function onTurboConsent(remember: boolean) {
   else setTeam(true)
 }
 const attachments = useWidgetChatAttachments(() => props.widgetId)
+
+// A sent attachment that was saved into the widget opens in the file viewer, from the
+// widget's CURRENT files (a later edit of the same file shows the edited one).
+const openedFile = ref<WidgetAsset | null>(null)
+provide(WIDGET_FILE_OPENER, (path: string) => {
+  void getActiveVersion(props.widgetId).then((v) => {
+    const asset = v ? findAsset(versionFiles(v), path) : null
+    if (asset) openedFile.value = asset
+    else notify({ level: 'warn', title: t('files.state.missing'), force: true })
+  })
+})
+async function commitOpenedFile(next: AssetPointer): Promise<string | null> {
+  const asset = openedFile.value
+  if (!asset) return t('files.state.missing')
+  const result = await commitAssetChange(props.widgetId, { put: [{ path: asset.path, pointer: next }] })
+  if (!result.error) openedFile.value = { ...asset, pointer: next }
+  return result.error
+}
 const staged = attachments.staged
 const buildState = useWidgetBuildState()
 const buildLive = useWidgetBuildLive()
@@ -701,6 +724,15 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
       :code="reportTargetVersion?.code ?? null"
       :response="feedback.reportTarget.value?.content ?? null"
       :thinking="feedback.reportTarget.value?.thinking ?? null"
+    />
+
+    <LazyFilesFileViewerModal
+      v-if="openedFile"
+      :pointer="openedFile.pointer"
+      :path="openedFile.displayPath"
+      :can-edit="ownsAsset(openedFile.pointer)"
+      :commit="commitOpenedFile"
+      @close="openedFile = null"
     />
 
     <WidgetsChatTurboConsent

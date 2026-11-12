@@ -914,7 +914,16 @@ export default defineNuxtConfig({
         // them, re-optimizes and RELOADS THE PAGE — the panel came back empty-handed and
         // read as "the blob is broken". Production chunking is unaffected.
         'kwami',
-        'three'
+        'three',
+        // The widget file viewers/editors (app/components/files/*), each loaded behind a
+        // dynamic import: unlisted, the first PDF / Word file / video edit of a dev session
+        // re-optimizes and reloads the page — for Word, right as the user presses Edit.
+        'pdfjs-dist/legacy/build/pdf.mjs',
+        'pdf-lib',
+        'docx-preview',
+        'mammoth',
+        'docx',
+        'mediabunny'
       ]
     }
   }

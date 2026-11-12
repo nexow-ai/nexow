@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { inject } from 'vue'
+import { WIDGET_FILE_OPENER, attachmentIconFor } from '~/files/opener'
 // One turn of the transcript. A user turn is a "> prompt" line; an assistant turn is
 // its timeline (thinking, todo, tool rows, task cards, prose) followed by the version
 // chip, the meta row (duration · tokens · went well · report) and quick replies. The
@@ -108,10 +110,9 @@ function absoluteTime(ts?: number): string {
   if (!ts) return ''
   return new Date(ts).toLocaleString(locale.value, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
-function attachmentIcon(kind: 'image' | 'pdf' | 'text'): string {
-  if (kind === 'image') return 'i-lucide-image'
-  return kind === 'pdf' ? 'i-lucide-file-text' : 'i-lucide-file-code-2'
-}
+// A sent file that was saved into the widget opens from there (the turn's own copy of the
+// bytes is gone by design).
+const openWidgetFile = inject(WIDGET_FILE_OPENER, null)
 
 // The retryable error card comes in several flavours; needCredits and aiUnavailable
 // read alike and mean opposite things, so they never share wording.
@@ -186,9 +187,18 @@ const liveStatusThinkingId = computed(() => {
         </p>
         <p class="wc-user-text">{{ message.content }}</p>
         <div v-if="message.attachments?.length" class="wc-chips">
-          <UTooltip v-for="a in message.attachments" :key="a.id" :text="a.name">
-            <span class="context-chip">
-              <UIcon :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+          <UTooltip v-for="a in message.attachments" :key="a.id" :text="a.assetPath && openWidgetFile ? `${a.name} · ${t('files.chat.open')}` : a.name">
+            <button
+              v-if="a.assetPath && openWidgetFile"
+              type="button"
+              class="context-chip cursor-pointer hover:text-default"
+              @click="openWidgetFile(a.assetPath)"
+            >
+              <UIcon :name="attachmentIconFor(a)" class="size-3 shrink-0 text-primary/70" />
+              <span class="max-w-32 truncate">{{ a.name }}</span>
+            </button>
+            <span v-else class="context-chip">
+              <UIcon :name="attachmentIconFor(a)" class="size-3 shrink-0 text-primary/70" />
               <span class="max-w-32 truncate">{{ a.name }}</span>
             </span>
           </UTooltip>

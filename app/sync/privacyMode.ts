@@ -20,6 +20,7 @@
 // withMirrorSuppressedAsync so they never echo back into the outbox.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { copyCloudFilesToDevice, removeCloudFiles, uploadDeviceFilesToCloud } from '~/widgets/assetStore'
 import { isCloudMode, setStorageMode } from '~/sync/mode'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDocs, flushOutbox } from '~/sync/outbox'
@@ -64,6 +65,7 @@ const CONNECTION_SECRET_PREFIX = connectionSecretName('')
 export type PrivacyProgressStep =
   // activation (cloud → local)
   | 'flush'
+  | 'files'
   | 'secrets'
   | 'snapshot'
   | 'import'
@@ -350,6 +352,12 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
       }
     }
 
+    // The images, videos and documents in widgets (~/widgets/assetStore): their bytes are
+    // in the private `widget-files` bucket, which the cloud wipe below takes with it. A
+    // file that fails to land here aborts the move, like any other store.
+    onProgress?.('files')
+    await copyCloudFilesToDevice(userId)
+
     // 6. Verify the read-back before anything cloud-side is touched.
     onProgress?.('verify')
     const dump = await exportWidgetDb() // mode is 'local' → reads IndexedDB
@@ -422,6 +430,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   } catch {
     /* best-effort */
   }
+  await removeCloudFiles(userId)
   try {
     const { data: objects } = await client.storage.from('sync').list(userId)
     const paths = (objects ?? []).map((o) => `${userId}/${o.name}`)
@@ -515,6 +524,11 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   // listen on. Without it a peer that already listed these connections keeps its
   // pre-write vault snapshot. Announced here so it rides the same batch as the docs.
   announceVaultChange()
+
+  // The widget files go up BEFORE the docs that point at them, so no device ever applies
+  // a pointer whose bytes aren't there yet. A failure aborts with the device copy intact.
+  onProgress?.('files')
+  await uploadDeviceFilesToCloud(userId)
 
   // 4. Upload. A failed flush aborts with the local copy untouched.
   onProgress?.('upload')

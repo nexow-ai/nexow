@@ -117,6 +117,14 @@ export interface Database {
           pinned_at: string | null
           created_at: string
           updated_at: string
+          /** Emoji → reactor count (0197; a key is removed at 0). Optional: deploys
+           *  ship before migrations, so an unmigrated database omits it. */
+          reaction_counts?: Json
+          /** Sum of reaction_counts (0197). */
+          reaction_total?: number
+          /** Bumped whenever any counter on the row changes (0197); keep the copy
+           *  with the higher rev. */
+          counts_rev?: number
         }
         Insert: {
           id?: string
@@ -133,6 +141,9 @@ export interface Database {
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
         }
         Update: {
           id?: string
@@ -149,6 +160,9 @@ export interface Database {
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
         }
         Relationships: []
       }
@@ -4275,7 +4289,62 @@ export interface Database {
           liked_by_viewer: boolean
           following_author: boolean
           media: Json
+          /** 0197 counters — optional until the migration is applied. */
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
         }[]
+      }
+      /** 0197: the last 72 h of the discover feed by decayed engagement. */
+      community_trending: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          profile_id: string
+          body: string | null
+          kind: string
+          artifact: Json | null
+          visibility: string
+          created_at: string
+          updated_at: string
+          like_count: number
+          comment_count: number
+          install_count: number
+          view_count: number
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_country_code: string | null
+          author_accent_color: string | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          author_profile_theme: unknown
+          liked_by_viewer: boolean
+          following_author: boolean
+          media: Json
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
+          trend_score?: number
+        }[]
+      }
+      /** 0197: hashtags on public feed posts in the last p_hours, by distinct posts. */
+      community_trending_tags: {
+        Args: {
+          p_hours?: number
+          p_limit?: number
+        }
+        Returns: {
+          tag: string
+          post_count: number
+          last_used_at: string
+        }[]
+      }
+      /** 0197: `{ enabled, v }` — whether to join the `community:live` topic. */
+      community_live_config: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       search_posts: {
         Args: {

@@ -14,6 +14,10 @@ import { useWidgetBridge, type SiteOpenRequest } from '~/composables/widgets/use
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
+import { assetFiles, findAsset, type AssetPointer } from '~/widgets/assets'
+import { commitAssetChange } from '~/widgets/assetCommit'
+import { setFileDropTarget } from '~/files/dropTargets'
+import { ownsAsset } from '~/files/ownership'
 import type { ForwardedShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
 
 const props = defineProps<{
@@ -71,6 +75,10 @@ const props = defineProps<{
    * Optional, and with none the boot overlay behaves exactly as it always has.
    */
   poster?: string | null
+  /** The owner's own dashboard: the widget's FILES may be edited and added here (the File
+   *  widget's Edit, ctx.files.pick/save). Every other host — previews, thumbnails, public
+   *  pages, mobile — leaves it off, and a synthetic preview id can never be written to. */
+  filesWritable?: boolean
   /** Metrics sampling for the Stats tab: 'bg' (default) pulls a perf probe every
    *  5s so history accumulates while the widget runs on the canvas, 'live' every
    *  1s (the Stats tab's preview), 'off' for thumbnail/community/share mounts —
@@ -458,7 +466,28 @@ const bridge = useWidgetBridge({
   mobileAuthToken: () => props.mobileAuthToken ?? null,
   mobileWriteGate: () => props.writeGate ?? null,
   lineageOwned: () => props.lineageOwned === true,
+  filesWritable: () => !!props.filesWritable && !props.mobileAuthToken && !props.embedsInert,
+  onOpenFile: (path, edit) => { openFile.value = { path, edit } },
+  onFilesDropTarget: (on) => setFileDropTarget(props.widgetId, on ? (list) => bridge.dropFiles(list) : null)
 })
+
+// ctx.files.onChange: a save, an upload or a removal lands as a new version whose tree
+// reaches here — tell the frame (pointers are not in the frame key, so it is NOT remounted).
+watch(
+  () => assetFiles(files.value).map((a) => `${a.path}:${a.pointer.sha256}`).join('|'),
+  (next, prev) => {
+    if (prev !== undefined && next !== prev) bridge.postFilesChanged()
+  }
+)
+
+// ctx.files.open: the host's full-screen viewer over the whole app.
+const openFile = ref<{ path: string; edit: boolean } | null>(null)
+const openAsset = computed(() => (openFile.value ? findAsset(files.value, openFile.value.path) : null))
+async function commitOpenFile(next: AssetPointer): Promise<string | null> {
+  const a = openAsset.value
+  if (!a) return null
+  return (await commitAssetChange(props.widgetId, { put: [{ path: a.path, pointer: next }] })).error
+}
 
 // Route this iframe's messages through the shared host dispatcher (one window
 // listener for all widgets/links) instead of adding a per-instance listener.
@@ -657,6 +686,7 @@ onBeforeUnmount(() => {
   settleBootGate = null
   clearBootTimers()
   setWidgetEmbed(props.widgetId, null)
+  setFileDropTarget(props.widgetId, null)
   capture.unregister(props.widgetId, captureEntry)
   bridge.dispose()
   unregisterMsg?.()
@@ -691,9 +721,18 @@ onBeforeUnmount(() => {
       />
     </Transition>
 
+    <!-- One of the widget's own files (ctx.embed.file): the host's viewer/editor, reading
+         the pointer from the live tree so a saved edit swaps in without a remount. -->
+    <LazyFilesFileEmbed
+      v-if="embeddedMedia && embeddedMedia.kind === 'file' && !embedsInert"
+      :widget-id="widgetId"
+      :files="files"
+      :path="embeddedMedia.path"
+      :writable="!!filesWritable && !mobileAuthToken"
+    />
     <!-- A cloud phone is its own overlay: the device player, not an iframe. -->
     <LazyPhonesPhoneEmbed
-      v-if="embeddedMedia && embeddedMedia.kind === 'phone' && !embedsInert"
+      v-else-if="embeddedMedia && embeddedMedia.kind === 'phone' && !embedsInert"
       :phone-id="embeddedMedia.phoneId"
       :widget-id="widgetId"
       :paused="paused"
@@ -706,11 +745,20 @@ onBeforeUnmount(() => {
       class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 px-4 text-center text-white"
     >
       <UIcon
-        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'pc' ? 'i-lucide-monitor' : embeddedMedia.kind === 'phone' ? 'i-lucide-smartphone' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : 'i-lucide-globe'"
+        :name="embeddedMedia.kind === 'camera' ? 'i-lucide-camera' : embeddedMedia.kind === 'pc' ? 'i-lucide-monitor' : embeddedMedia.kind === 'phone' ? 'i-lucide-smartphone' : embeddedMedia.kind === 'video' ? 'i-lucide-play-circle' : embeddedMedia.kind === 'file' ? 'i-lucide-file' : 'i-lucide-globe'"
         class="size-6 text-white/80"
       />
       <p class="max-w-full truncate text-xs font-medium text-white/80">{{ embeddedMedia.title }}</p>
     </div>
+    <LazyFilesFileViewerModal
+      v-if="openFile && openAsset"
+      :pointer="openAsset.pointer"
+      :path="openAsset.displayPath"
+      :can-edit="!!filesWritable && !mobileAuthToken && ownsAsset(openAsset.pointer)"
+      :start-editing="openFile.edit"
+      :commit="commitOpenFile"
+      @close="openFile = null"
+    />
   </div>
 </template>
 

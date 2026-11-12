@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { computed, nextTick, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import WidgetBox from '~/components/dashboard/WidgetBox.vue'
+import { imageWidgetCode } from '~/utils/dashboard/imageWidget'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -11,6 +13,8 @@ import type { Widget } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
 import { resetCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
+import { useWidgetBus, __resetWidgetBus } from '~/composables/links/useWidgetBus'
+import { useLinks } from '~/composables/links/useLinks'
 
 // Keep the IndexedDB-backed widget composables light + deterministic. The drag
 // composable (useWidgetDrag) and useDashboards run for real — they only touch
@@ -106,6 +110,9 @@ vi.mock('~/composables/account/useAuthModal', () => ({
 // own behaviour (geometry, header, context menu, focus, rename) is isolated.
 const stubs = { WidgetsPromptPanel: true, WidgetsRuntime: true }
 
+/** Code a builder wrote — as opposed to a starter (photo, website, file…). */
+const PROGRAM = 'export async function render(ctx) { ctx.mount.textContent = "hi" }'
+
 // Typed as Widget (not inferred) so optional fields like `tiled` are valid in
 // the per-test overrides.
 const widget: Widget = { id: 'w1', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, title: 'W', locked: false }
@@ -135,6 +142,8 @@ beforeEach(() => {
   share.postRequest.value = null
   vi.clearAllMocks()
   resetCanvasBoxLayer()
+  __resetWidgetBus()
+  useLinks().links.value = []
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
@@ -142,12 +151,13 @@ async function mount(opts: {
   siblings?: unknown[]
   widget?: Partial<typeof widget>
   offScreenLinks?: OffScreenLinkEntry[]
+  wired?: boolean
   /** Canvas zoom + the part of the canvas on screen (content px), as DashboardCanvas provides them. */
   zoom?: number
   view?: { x: number, y: number, w: number, h: number }
 } = {}) {
   const wrapper = await mountSuspended(WidgetBox, {
-    props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks },
+    props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks, wired: opts.wired },
     global: {
       stubs,
       provide: {
@@ -427,6 +437,31 @@ describe('WidgetBox', () => {
     expect(withPeers.find(sel).exists()).toBe(true)
   })
 
+  // A wire at work is visible: a wired widget's port stays shown, and pings when a wire
+  // delivers into it — only for deliveries after the box mounted (a remount isn't news).
+  it('keeps a wired widget\'s port visible and pings it when a wire delivers', async () => {
+    const sel = '[aria-label="Drag to wire to another widget"]'
+    useLinks().links.value = [{ id: 'Lw', sourceWidgetId: 'w0', targetWidgetId: 'w1', title: 't', enabled: true, bidirectional: false, versions: [], activeVersionId: null, createdAt: 0, updatedAt: 0 }]
+    const bus = useWidgetBus()
+    bus.emitFromLink('Lw', 'B', 'symbol', 'OLD')   // before mount: not news
+
+    const wrapper = await mount({ siblings: [widget, { ...widget, id: 'w2' }], wired: true })
+    const port = wrapper.find(sel)
+    expect(port.classes()).toContain('opacity-60')
+    expect(port.find('.wire-ping').exists()).toBe(false)
+
+    await new Promise((r) => setTimeout(r, 300))   // past the activity throttle window
+    bus.emitFromLink('Lw', 'B', 'symbol', 'BTC')
+    await nextTick()
+    expect(wrapper.find(sel).find('.wire-ping').exists()).toBe(true)
+  })
+
+  it('leaves an unwired widget\'s port hidden until hover', async () => {
+    const sel = '[aria-label="Drag to wire to another widget"]'
+    const wrapper = await mount({ siblings: [widget, { ...widget, id: 'w2' }] })
+    expect(wrapper.find(sel).classes()).toContain('opacity-0')
+  })
+
   it('reads canvas size + siblings from the injected context (no props)', async () => {
     // Belt-and-suspenders for #21: geometry uses the provided context size, and the
     // link port keys off the context's topLevelItems, not any prop.
@@ -468,7 +503,10 @@ describe('WidgetBox', () => {
   it('the hover footer opens the builder on the tab that was clicked', async () => {
     const view = useWidgetView()
     view.set('w1', 'ui')
+    activeCode.value = PROGRAM
     const wrapper = await mount()
+    // The footer waits for the code: only a CODE widget carries it.
+    await flushPromises()
     const footer = wrapper.find('.widget-ftr')
     expect(footer.exists()).toBe(true)
     expect(footer.classes()).toContain('h-7')
@@ -495,11 +533,28 @@ describe('WidgetBox', () => {
 
   // Toolbar-style: the pill is dragged along the bottom; where it lands is the widget's.
   it('a footer drag lands on the widget as footerPos', async () => {
+    activeCode.value = PROGRAM
     const wrapper = await mount({ widget: { footerPos: 0.2 } })
+    await flushPromises()
     const footer = wrapper.findComponent({ name: 'DashboardWidgetBoxFooter' })
     expect(footer.props('pos')).toBe(0.2)
     footer.vm.$emit('update:pos', 0.8)
     expect(wrapper.emitted('update')).toContainEqual([{ footerPos: 0.8 }])
+  })
+
+  // The builder's tabs are about a program: a photo, a website, an uploaded file, a
+  // camera, a phone or a desktop has no footer — and neither does a widget whose code
+  // has not been read yet.
+  it('shows the footer only once the widget is known to be code', async () => {
+    activeCode.value = imageWidgetCode({ url: 'https://cdn.example.com/a.png', title: 'a' })
+    const photo = await mount()
+    await flushPromises()
+    expect(photo.find('.widget-ftr').exists()).toBe(false)
+
+    activeCode.value = ''
+    const empty = await mount()
+    await flushPromises()
+    expect(empty.find('.widget-ftr').exists()).toBe(false)
   })
 
   it('has no hover footer on a locked widget', async () => {

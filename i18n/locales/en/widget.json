@@ -764,9 +764,11 @@
         "pdf": "PDF",
         "text": "Markdown or text",
         "sheet": "Excel spreadsheet",
+        "word": "Word document",
+        "video": "Video",
         "remove": "Remove {name}",
         "reject": {
-          "unsupported": "{name} isn't a supported file — attach an image, a PDF, an Excel spreadsheet, or a text/markdown file.",
+          "unsupported": "{name} isn't a supported file — attach an image, a video, a PDF, a Word document, an Excel spreadsheet, or a text/markdown file.",
           "tooLarge": "{name} is too large to attach.",
           "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
           "readFailed": "Couldn't read {name}."
@@ -1136,6 +1138,7 @@
           "data": "  data            venues & feeds — history, http, query,\n                  scrape, search, subscribe, order, …",
           "embed": "  embed           host overlays — media(), web(), camera(),\n                  clear()",
           "store": "  store           durable key/value — put/get/list/delete\n                  (user content; survives reloads)",
+          "files": "  files           the widget's uploaded files — list/url/\n                  read/pick/save/remove/open",
           "theme": "  theme           live palette — colors, dark, …",
           "onThemeChange": "  onThemeChange   (cb) → unsubscribe; fires on theme tweak",
           "onResume": "  onResume        (cb) → unsubscribe; fires when the\n                  screen becomes visible again",
@@ -1190,6 +1193,8 @@
       "uploadFiles": "Upload files ({exts})",
       "uploadDone": "Files added",
       "uploadFailed": "Nothing was uploaded",
+      "removeFile": "Remove this file from the widget",
+      "removeFileConfirm": "Remove {name} from this widget? Earlier versions keep it.",
       "uploadUnreadable": "Those files could not be read as text",
       "downloadZip": "Download {name}.zip",
       "downloadFailed": "The download could not be prepared"

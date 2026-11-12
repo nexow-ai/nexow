@@ -75,7 +75,9 @@ const { state, notify } = vi.hoisted(() => ({
     stamp: vi.fn(async () => {})
   } as unknown as HostState
 }))
-state.request = ref<ShareRequest | null>(null)
+// Typed the way useState types it (Ref<T>): a deep ref at runtime, but `ref<T>()`'s
+// UnwrapRef would turn the picture's own refs into plain values in the type.
+state.request = ref(null) as Ref<ShareRequest | null>
 state.open = ref(true)
 state.postRequest = ref<SharePostRequest | null>(null)
 state.postOpen = ref(false)

@@ -9,7 +9,9 @@ import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetHeaderItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import { useLinkPick } from '~/composables/links/useLinkPick'
+import { useWireActivity } from '~/composables/links/useWidgetBus'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
@@ -37,6 +39,9 @@ const props = defineProps<{
    *  offScreenLinksByWidget) — header pill + jump menu, since there's nowhere
    *  on this canvas to draw a line to. */
   offScreenLinks?: OffScreenLinkEntry[]
+  /** At least one live Wire touches this widget: the link port stays visible and pings
+   *  when a wire delivers into it. */
+  wired?: boolean
 }>()
 
 // Canvas size + sibling set come from the canvas context (provided by
@@ -223,9 +228,13 @@ function toggleEdit() {
 // hover, pinned under the builder while it is open. Unlocked widgets only, and only
 // while the header chrome menu's `editorTabs` piece is on — that one app-wide switch
 // still governs the tabs.
+// CODE widgets only: a website, photo, uploaded file (video, audio, PDF, Word, Excel),
+// camera, phone or desktop is a viewer of one thing, edited in its own way or not at all,
+// and has no program for those tabs to be about (see widgetContentKind).
 const { isVisible: headerShows } = useWidgetHeaderItems()
+const contentKinds = useWidgetContentKinds()
 const showFooter = computed(() =>
-  !isTiled.value && !isLocked.value && headerShows('editorTabs')
+  !isTiled.value && !isLocked.value && headerShows('editorTabs') && contentKinds.isCode(props.widget.id)
 )
 // Its buttons mount on the box's first pointer/focus contact — nothing to see before.
 const footerArmed = ref(false)
@@ -488,6 +497,18 @@ const pickTargetable = computed(
 const linkDragging = computed(() => linkPick.dragging.value && isPickSource.value)
 // Whether to offer the drag-to-link port at all (standalone, unlocked, with peers).
 const canLink = computed(() => !isLocked.value && !expanded.value && canvas.topLevelItems.value.length > 1)
+
+// A wire at work, made visible: the port of a wired widget stays faintly shown, and
+// pings each time a wire delivers into it — so picking a symbol in one widget visibly
+// lands in the other even when that widget doesn't change (it already had the value, or
+// it ignores the topic, which is then a thing you can see rather than guess). Only
+// deliveries after this box mounted count: a remount isn't news.
+const { widgetActivity } = useWireActivity()
+const boxMountedAt = Date.now()
+const wireInAt = computed(() => {
+  const at = widgetActivity.value.get(props.widget.id) ?? 0
+  return at > boxMountedAt ? at : 0
+})
 
 // Drag from the bottom rhombus port: start the link drag. The canvas takes over
 // (pointer-capturing overlay + geometry hit-test) to resolve the drop target.
@@ -1422,11 +1443,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <UTooltip v-if="canLink" :text="$t('widget.dragToLink')">
       <div
         class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
-        :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
+        :class="linkDragging
+          ? 'bg-primary opacity-100'
+          : wired
+            ? 'opacity-60 group-hover:opacity-100'
+            : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
         :aria-label="$t('widget.dragToLink')"
         @pointerdown="onLinkPortDown"
         @click.stop
-      />
+      >
+        <!-- Keyed on the delivery time, so each one re-creates the element and the
+             one-shot animation plays again; nothing animates while wires are quiet. -->
+        <span v-if="wired && wireInAt" :key="wireInAt" class="wire-ping" aria-hidden="true" />
+      </div>
     </UTooltip>
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
@@ -1450,6 +1479,32 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 </template>
 
 <style scoped>
+/* ---- Wire ping --------------------------------------------------------------
+   One-shot: a wire delivered into this widget. Inherits the port's rotation, so it
+   reads as the diamond itself flashing outward. */
+.wire-ping {
+  position: absolute;
+  inset: -1px;
+  border-radius: 2px;
+  background: var(--ui-primary);
+  pointer-events: none;
+  animation: wire-ping 0.7s ease-out forwards;
+}
+
+@keyframes wire-ping {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+
+@keyframes wire-ping-fade {
+  0% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire-ping { animation-name: wire-ping-fade; }
+}
+
 /* ---- Resize grips ---------------------------------------------------------
    The strip is the (generous) hit area; the pill/dot inside is what's drawn.
    Both fade in with the box's hover and saturate under the pointer. */

@@ -1673,6 +1673,32 @@ export function useDashboards() {
     return true
   }
 
+  /**
+   * Drop a File widget on the canvas: one uploaded file (its bytes already stored — see
+   * ~/widgets/assetStore) shown by the host's file viewer. Shaped like addImageWidget, one
+   * snapshot so one undo removes it. The tree comes from ~/files/fileWidgetTree.
+   */
+  async function addFileWidget(
+    input: { tree: { code: string; files: WidgetFile[]; title: string; prompt: string }; at?: { x: number; y: number } },
+    dashboardId?: string
+  ): Promise<boolean> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return false
+    snapshot()
+    const widgetId = uid()
+    const version: WidgetVersion = {
+      id: uid(),
+      prompt: input.tree.prompt,
+      ...commitFields({ code: input.tree.code, files: input.tree.files }),
+      createdAt: Date.now()
+    }
+    await createWidgetRecord(widgetId, [version], version.id)
+    const geom = placeOnScreen(d, (items, b) =>
+      input.at ? dropGeometry(input.at, b) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
+    d.widgets.push({ id: widgetId, title: input.tree.title, ...geom })
+    return true
+  }
+
   /** Canvas-space rect of the widget a link was clicked in, for placing its child
    *  next to it. A GROUP MEMBER's fractions are relative to the group's content
    *  area, not the canvas, so the group's own rect is the right anchor — using the
@@ -3014,6 +3040,7 @@ export function useDashboards() {
     moveDashboard,
     addWidget,
     addImageWidget,
+    addFileWidget,
     addSiteWidget,
     applyStarterCode,
     applyInstalledWidget,
