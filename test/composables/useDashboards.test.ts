@@ -11,7 +11,9 @@ vi.mock('~/widgets/db', () => ({
   deleteLibraryEntry: vi.fn(async () => {}),
   createWidgetRecord: vi.fn(async () => {}),
   snapshotWidgetForRecycle: vi.fn(async () => null),
-  restoreWidgetFromRecycle: vi.fn(async () => {})
+  restoreWidgetFromRecycle: vi.fn(async () => {}),
+  // A rename writes the title onto the widget's record too (the registry's auto-title).
+  setWidgetTitle: vi.fn(async () => {})
 }))
 
 import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, loadWindowView, type PersistedState } from '~/composables/widgets/useDashboards'
