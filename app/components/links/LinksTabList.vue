@@ -596,13 +596,17 @@ function needsSetup(link: Link): boolean {
               l.id === highlightId ? 'wiring-row--new' : ''
             ]"
           >
+            <!-- A container, so the activity chip can drop its topic (keeping the
+                 time) when the row is narrow rather than squeeze the wire's name. -->
             <button
-              class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+              class="@container flex min-w-0 flex-1 items-center gap-1.5 text-left"
               :aria-label="t('links.openLink', { title: l.title })"
               @click="emit('edit', l.id)"
             >
               <UIcon name="i-lucide-link" class="size-3.5 shrink-0 text-dimmed" />
-              <span class="truncate text-xs text-highlighted">{{ l.title }}</span>
+              <!-- The wire's own name holds its ground (up to a cap); the partner and
+                   the activity chip give way first when the panel is narrow. -->
+              <span class="max-w-[45%] shrink-0 truncate text-xs text-highlighted">{{ l.title }}</span>
               <!-- Truncates rather than shrink-0: a widget called "BTC/USD 4h with
                    volume profile" pushed the row wider than the panel, and the switch
                    and the delete button went off the right edge with it. -->
@@ -616,9 +620,9 @@ function needsSetup(link: Link): boolean {
                 class="wire-activity ml-auto flex shrink-0 items-center gap-0.5"
                 :title="activityTitle(l, activityOf(l)!)"
               >
-                <UIcon name="i-lucide-activity" class="size-3" />
-                <span class="max-w-[5.5rem] truncate">{{ activityOf(l)!.topic }}</span>
-                <span class="tabular-nums">· {{ relativeTime(activityOf(l)!.at) }}</span>
+                <UIcon name="i-lucide-activity" class="size-3 shrink-0" />
+                <span class="hidden max-w-[5.5rem] truncate @[15rem]:inline">{{ activityOf(l)!.topic }} ·</span>
+                <span class="tabular-nums">{{ relativeTime(activityOf(l)!.at) }}</span>
               </span>
             </button>
             <USwitch

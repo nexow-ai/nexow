@@ -36,7 +36,8 @@ const icon = computed(() => copilotKindIcon(props.event.kind))
 
 // The wire steps, said in the user's language. Their result body is the text the MODEL
 // read (English, with ids) — right for the expanded card, unreadable as the headline.
-// So the header carries what happened: "Wired Watchlist → Chart · “Symbol relay”".
+// So the card carries what happened, on a line under its header:
+// "Wired Watchlist → Chart · “Symbol relay”".
 const wireSummary = computed(() => {
   const e = props.event
   if (e.name === 'link_widgets') {
@@ -95,13 +96,7 @@ const resultLang = computed(() => guessCodeLanguage(props.event.resultText ?? ''
     >
       <UIcon :name="icon" class="size-3.5 shrink-0 text-primary" />
       <span class="font-mono font-medium text-highlighted">{{ event.title }}</span>
-      <span
-        v-if="wireSummary"
-        class="min-w-0 flex-1 truncate"
-        :class="event.status === 'error' ? 'text-error' : 'text-muted'"
-        data-testid="wire-summary"
-      >{{ wireSummary }}</span>
-      <span v-else-if="argPreview" class="min-w-0 flex-1 truncate font-mono text-muted">{{ argPreview }}</span>
+      <span v-if="argPreview" class="min-w-0 flex-1 truncate font-mono text-muted">{{ argPreview }}</span>
       <span v-else class="flex-1" />
       <span v-if="duration" class="shrink-0 font-mono text-[10px] text-dimmed">{{ duration }}</span>
       <UIcon
@@ -123,6 +118,14 @@ const resultLang = computed(() => guessCodeLanguage(props.event.resultText ?? ''
         :aria-label="t('copilot.stepDone')"
       />
     </button>
+    <!-- Its own line, not squeezed into the header: the Copilot panel is narrow, and
+         beside the command and timing a summary truncated to nothing. -->
+    <p
+      v-if="wireSummary"
+      class="border-t border-default/60 px-2 py-1 text-[11px] leading-snug"
+      :class="event.status === 'error' ? 'text-error' : 'text-muted'"
+      data-testid="wire-summary"
+    >{{ wireSummary }}</p>
 
     <div v-if="open" class="border-t border-default/60">
       <!-- Building a widget: the source, live. -->

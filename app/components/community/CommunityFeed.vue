@@ -94,90 +94,94 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
 
 <template>
   <div ref="scroller" class="community-feed h-full overflow-y-auto overscroll-contain" @scroll.passive="onScroll">
-    <slot name="top" />
+    <!-- A reading column: in the expanded panel or a wide page a timeline card
+         stretched edge to edge turns one photo into a billboard. -->
+    <div class="mx-auto w-full max-w-2xl">
+      <slot name="top" />
 
-    <div v-if="loading && !items.length" class="flex flex-col gap-3 p-3" aria-busy="true">
-      <!-- Ghost cards in the shape of the real ones, pulsing in a stagger. -->
-      <div
-        v-for="n in 3"
-        :key="n"
-        class="feed-ghost rounded-2xl border border-default bg-elevated/20 p-3.5"
-        :style="{ animationDelay: `${(n - 1) * 140}ms` }"
-      >
-        <div class="flex items-center gap-2.5">
-          <USkeleton class="size-9 rounded-full" />
-          <div class="flex flex-1 flex-col gap-1.5">
-            <USkeleton class="h-3 w-28 rounded-full" />
-            <USkeleton class="h-2.5 w-20 rounded-full" />
-          </div>
-        </div>
-        <USkeleton class="mt-3 h-3 w-[92%] rounded-full" />
-        <USkeleton class="mt-2 h-3 w-[70%] rounded-full" />
-        <USkeleton v-if="n !== 2" class="mt-3 h-36 w-full rounded-xl" />
-      </div>
-    </div>
-
-    <div v-else-if="error && !items.length" class="p-6 text-center">
-      <UIcon name="i-lucide-cloud-alert" class="mx-auto mb-2 size-7 text-dimmed" />
-      <p class="text-sm text-muted">{{ error }}</p>
-    </div>
-
-    <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 px-8 py-12 text-center">
-      <span class="flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 text-primary">
-        <UIcon name="i-lucide-message-square-dashed" class="size-7" />
-      </span>
-      <p class="max-w-64 text-sm text-muted">{{ emptyText }}</p>
-      <UButton
-        v-if="emptyActionLabel"
-        icon="i-lucide-user-search"
-        color="primary"
-        variant="soft"
-        size="xs"
-        class="mt-1 rounded-full"
-        @click="emit('empty-action')"
-      >
-        {{ emptyActionLabel }}
-      </UButton>
-    </div>
-
-    <div v-else class="flex flex-col gap-3 px-3 pb-3 pt-1">
-      <template v-for="(post, index) in items" :key="post.id">
+      <div v-if="loading && !items.length" class="flex flex-col gap-3 p-3" aria-busy="true">
+        <!-- Ghost cards in the shape of the real ones, pulsing in a stagger. -->
         <div
-          class="rounded-2xl"
-          :class="[
-            selectable ? 'cursor-pointer' : '',
-            focusedId === post.id ? 'bg-primary/5 ring-2 ring-primary/30' : ''
-          ]"
-          @click="onRowClick($event, post)"
+          v-for="n in 3"
+          :key="n"
+          class="feed-ghost rounded-2xl border border-default bg-elevated/20 p-3.5"
+          :style="{ animationDelay: `${(n - 1) * 140}ms` }"
         >
-          <CommunityPostCard
-            :post="post"
-            :author-name="authorName(post)"
-            :author-username="post.author_username"
-            :author-avatar="post.author_avatar_url"
-            :author-country-code="post.author_country_code"
-            :author-accent-color="post.author_accent_color"
-            :author-profile-theme="post.author_profile_theme"
-            variant="row"
-            time-format="relative"
-            interactive
-            show-follow
-            :following="post.following_author"
-            :fresh="!!freshIds?.has(post.id)"
-            @follow="emit('follow', post)"
-          />
+          <div class="flex items-center gap-2.5">
+            <USkeleton class="size-9 rounded-full" />
+            <div class="flex flex-1 flex-col gap-1.5">
+              <USkeleton class="h-3 w-28 rounded-full" />
+              <USkeleton class="h-2.5 w-20 rounded-full" />
+            </div>
+          </div>
+          <USkeleton class="mt-3 h-3 w-[92%] rounded-full" />
+          <USkeleton class="mt-2 h-3 w-[70%] rounded-full" />
+          <USkeleton v-if="n !== 2" class="mt-3 h-36 w-full rounded-xl" />
         </div>
-        <slot v-if="index === Math.min(interstitialAfter, items.length) - 1" name="interstitial" />
-      </template>
-      <div ref="sentinel" class="h-px" />
-      <div v-if="loadingMore" class="flex justify-center py-4">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
       </div>
-      <div v-else-if="done" class="flex flex-col items-center gap-1 py-6 text-center">
-        <span class="flex size-9 items-center justify-center rounded-full bg-elevated text-primary">
-          <UIcon name="i-lucide-sparkles" class="size-4" />
+
+      <div v-else-if="error && !items.length" class="p-6 text-center">
+        <UIcon name="i-lucide-cloud-alert" class="mx-auto mb-2 size-7 text-dimmed" />
+        <p class="text-sm text-muted">{{ error }}</p>
+      </div>
+
+      <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 px-8 py-12 text-center">
+        <span class="flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5 text-primary">
+          <UIcon name="i-lucide-message-square-dashed" class="size-7" />
         </span>
-        <p class="text-[11px] text-dimmed">{{ t('community.feed.end') }}</p>
+        <p class="max-w-64 text-sm text-muted">{{ emptyText }}</p>
+        <UButton
+          v-if="emptyActionLabel"
+          icon="i-lucide-user-search"
+          color="primary"
+          variant="soft"
+          size="xs"
+          class="mt-1 rounded-full"
+          @click="emit('empty-action')"
+        >
+          {{ emptyActionLabel }}
+        </UButton>
+      </div>
+
+      <div v-else class="flex flex-col gap-3 px-3 pb-3 pt-1">
+        <template v-for="(post, index) in items" :key="post.id">
+          <div
+            class="rounded-2xl"
+            :class="[
+              selectable ? 'cursor-pointer' : '',
+              focusedId === post.id ? 'bg-primary/5 ring-2 ring-primary/30' : ''
+            ]"
+            @click="onRowClick($event, post)"
+          >
+            <CommunityPostCard
+              :post="post"
+              :author-name="authorName(post)"
+              :author-username="post.author_username"
+              :author-avatar="post.author_avatar_url"
+              :author-country-code="post.author_country_code"
+              :author-accent-color="post.author_accent_color"
+              :author-profile-theme="post.author_profile_theme"
+              variant="row"
+              time-format="relative"
+              interactive
+              show-follow
+              :following="post.following_author"
+              :fresh="!!freshIds?.has(post.id)"
+              @follow="emit('follow', post)"
+            />
+          </div>
+          <slot v-if="index === Math.min(interstitialAfter, items.length) - 1" name="interstitial" />
+        </template>
+        <div ref="sentinel" class="h-px" />
+        <div v-if="loadingMore" class="flex justify-center py-4">
+          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        </div>
+        <div v-else-if="done" class="flex flex-col items-center gap-1 py-6 text-center">
+          <span class="flex size-9 items-center justify-center rounded-full bg-elevated text-primary">
+            <UIcon name="i-lucide-sparkles" class="size-4" />
+          </span>
+          <p class="text-[11px] text-dimmed">{{ t('community.feed.end') }}</p>
+        </div>
       </div>
     </div>
   </div>

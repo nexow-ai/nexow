@@ -1,6 +1,7 @@
 {
   "widget": {
     "pc": {
+      "shareRefused": "PCs can’t be shared or published.",
       "pickerTitle": "Launch a PC",
       "os": {
         "windows": "Windows",
@@ -196,7 +197,7 @@
       "sell": "Sell on Marketplace"
     },
     "sell": {
-      "starterRefused": "Websites, photos and videos can’t be sold. Post them to the community instead."
+      "starterRefused": "Websites, photos, videos and files can’t be sold. Post them to the community instead."
     },
     "shareToCommunityStaged": "{name} is ready to publish",
     "shareToCommunityNoCode": "Generate this widget before publishing it",

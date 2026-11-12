@@ -98,7 +98,9 @@ export interface ShareRequest extends SharePreview {
 
 /** A community post preview — websites, photos, videos and other non-code starters. */
 export interface SharePostRequest extends SharePreview {
-  kind: Exclude<WidgetPublishKind, 'code'>
+  /** Never 'code' or 'file' (those post as 'other', a widget post), never 'phone' or 'pc'
+   *  (refused before a post opens). */
+  kind: Exclude<WidgetPublishKind, 'code' | 'file' | 'phone' | 'pc'>
   title: string
   url?: string
   imageUrl?: string
@@ -216,10 +218,13 @@ export function useShareHost() {
     entryReady?: Promise<LibraryEntry | null>
   ): boolean {
     const kind = widgetPublishKind(code)
-    if (kind === 'code') return false
-    // A phone is a billed resource bound to one account: never a post, never a listing.
-    if (kind === 'phone') {
-      notify({ level: 'warn', title: t('phones.share.refused'), force: true })
+    // An uploaded file posts like a program does — as a widget post with its picture (the
+    // file's own thumbnail) — it just can't be SOLD (refuseSale).
+    if (kind === 'code' || kind === 'file') return false
+    // A phone or a PC is a billed resource bound to one account: never a post, never a
+    // listing.
+    if (kind === 'phone' || kind === 'pc') {
+      notify({ level: 'warn', title: boundRefusal(kind), force: true })
       return true
     }
     const embed = readEmbedWidget(code)
@@ -258,10 +263,15 @@ export function useShareHost() {
     if (kind === 'code') return false
     notify({
       level: 'warn',
-      title: kind === 'phone' ? t('phones.share.refused') : t('widget.sell.starterRefused'),
+      title: kind === 'phone' || kind === 'pc' ? boundRefusal(kind) : t('widget.sell.starterRefused'),
       force: true
     })
     return true
+  }
+
+  /** Why a phone or a PC can't go anywhere: it is the author's billed machine. */
+  function boundRefusal(kind: 'phone' | 'pc'): string {
+    return kind === 'phone' ? t('phones.share.refused') : t('widget.pc.shareRefused')
   }
 
   /** Library row, marketplace icon: true when the entry may go on to the Sell dialog. */

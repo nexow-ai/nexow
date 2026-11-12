@@ -10,7 +10,7 @@
 // Cheap by construction: listens only while the post is actually on screen
 // (useInViewport also says "hidden" for a closed, zero-width panel and a background
 // tab), shares one global budget so a busy feed can't make the whole panel fizz,
-// and caps its own particles — overflow collapses into a "×N" badge. Reduced motion
+// and caps its own particles — overflow collapses into a "+N" badge. Reduced motion
 // fades in place.
 import { useInViewport } from '~/composables/ui-chrome/useInViewport'
 import { useCommunityLive, type LocalBurst } from '~/composables/community/useCommunityLive'
@@ -40,6 +40,8 @@ interface Particle {
 
 const MAX_PARTICLES = 14
 const MAX_REMOTE_FLOATS = 8
+/** How far a remote float climbs, by layer size (a tile, a card, a reel). */
+const RISE_SCALE = { sm: 0.55, md: 1, lg: 2 } as const
 
 const root = ref<HTMLElement | null>(null)
 const visible = useInViewport(root)
@@ -58,7 +60,8 @@ function rand(min: number, max: number): number {
 function originPoint(override?: 'center'): { x: number, y: number } {
   // Percent of the layer box.
   if (override === 'center' || props.origin === 'center') return { x: rand(46, 54), y: rand(46, 54) }
-  if (props.origin === 'rail') return { x: rand(78, 90), y: rand(62, 74) }
+  // Beside the reels action pill (it sits at the right edge), not behind it.
+  if (props.origin === 'rail') return { x: rand(64, 78), y: rand(62, 74) }
   return { x: rand(8, 34), y: rand(78, 92) }
 }
 
@@ -93,7 +96,9 @@ function float(emoji: string) {
     style: {
       'left': `${x}%`,
       'top': `${y}%`,
-      '--rise': `${rand(70, 120)}%`,
+      // Pixels, not %: a percentage inside translate() is the particle's own ~22px
+      // box, which left remote emoji hovering just above the bar.
+      '--rise': `${Math.round(rand(80, 130) * RISE_SCALE[props.scale])}px`,
       '--sway': `${rand(-18, 18)}px`,
       '--rot': `${rand(-16, 16)}deg`,
       '--dur': `${rand(1500, 2100)}ms`
@@ -191,7 +196,7 @@ function sharedGate() {
   <div
     ref="root"
     class="reaction-burst pointer-events-none absolute inset-0 z-10 select-none"
-    :class="`is-${scale}`"
+    :class="[`is-${scale}`, `burst-from-${origin}`]"
     aria-hidden="true"
   >
     <span
@@ -202,7 +207,7 @@ function sharedGate() {
       :style="p.style"
     >{{ p.emoji }}</span>
     <Transition name="burst-overflow">
-      <span v-if="overflow > 0" class="reaction-overflow">×{{ overflow }}</span>
+      <span v-if="overflow > 0" class="reaction-overflow">+{{ overflow }}</span>
     </Transition>
   </div>
 </template>
@@ -265,6 +270,13 @@ function sharedGate() {
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.15);
 }
 
+/* On a reel the bottom-left is the caption: sit beside the action pill instead. */
+.burst-from-rail .reaction-overflow {
+  left: auto;
+  right: 3.75rem;
+  bottom: 42%;
+}
+
 .burst-overflow-enter-active,
 .burst-overflow-leave-active {
   transition: opacity 160ms ease, transform 160ms ease;
@@ -285,8 +297,14 @@ function sharedGate() {
     opacity: 1;
     transform: translate(-50%, -60%) scale(1.1) rotate(calc(var(--rot) * 0.3));
   }
+  /* Fully visible for most of the climb, then a quick fade: with only the end
+     keyframe carrying opacity, the ease-out curve had it mostly gone by mid-flight. */
   50% {
+    opacity: 1;
     transform: translate(calc(-50% + var(--sway)), calc(-50% - var(--rise) * 0.5)) scale(1) rotate(var(--rot));
+  }
+  72% {
+    opacity: 1;
   }
   100% {
     opacity: 0;
