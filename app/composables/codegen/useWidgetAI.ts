@@ -16,7 +16,7 @@ import {
   simpleWebEmbedRequest,
   type GenProvider
 } from '~/codegen/widgetPrompt'
-import { CHAT_MAX_ROUNDS, widgetGenerationTools, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn } from '~/codegen/widgetToolLoop'
+import { CHAT_MAX_ROUNDS, widgetGenerationTools, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn, type LoopCheckpoint } from '~/codegen/widgetToolLoop'
 import {
   formatProbeFailure,
   formatProbeResult,
@@ -33,7 +33,9 @@ import { toolInputLabel, venueFromDocPath } from '~/codegen/activity'
 import { BuildContinuesError } from '~/codegen/credits'
 import { addUsage, usageFromMessage, type TokenUsage } from '~/codegen/usage'
 import type { WidgetChatAction } from '~/widgets/db'
-import { createTurnRecorder, type ToolCallContext, type ToolExecution, type WidgetTurnEvent } from '~/codegen/turnEvents'
+import { createTurnRecorder, settledSeed, type ToolCallContext, type ToolExecution, type WidgetTurnEvent } from '~/codegen/turnEvents'
+import { continueNote } from '~/codegen/resumeNote'
+import { clearLocalBuildResume, saveLocalBuildResume, type LocalBuildResume } from '~/widgets/buildResume'
 import { loadDoc } from '~/connections/connectionDocs'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSearch'
@@ -358,6 +360,10 @@ export function useWidgetAI(widgetId: string) {
     plan?: boolean
     /** Files the user @-mentioned — inlined in full for the model by the server. */
     mentionedFiles?: string[]
+    /** BYOK only: CONTINUE a turn that failed or was stopped, from the work it saved on this
+     *  device (see ~/widgets/buildResume) — its loop, files, timeline and reasoning. `turnId`
+     *  of the saved turn; `apiMessages` must be the request it was sent as. */
+    resume?: LocalBuildResume
   }): Promise<{ text: string; code: string | null; files: WidgetFile[] | null; usage: TokenUsage | null; thinking: string; actions: WidgetChatAction[]; events: WidgetTurnEvent[] }> {
     const controller = beginWidgetAbort(widgetId)
     // The board's Stop for an agent of THIS widget's team, while the loop runs in this tab.
@@ -374,11 +380,15 @@ export function useWidgetAI(widgetId: string) {
     probes.value = []
     agents.value = []
     startedAt.value = Date.now()
-    events.value = []
+    // A continued turn starts from the timeline and reasoning it saved: the rows of the
+    // attempt that failed stay on screen (error included), and the new ones follow them.
+    events.value = input.resume ? settledSeed(input.resume.events) : []
+    if (input.resume?.thinking) thinking.value = input.resume.thinking
     outputChars.value = 0
     // The turn's timeline, built in place on the shared reactive array so the transcript
     // paints the pending message live; copied onto the message when the turn settles.
     const recorder = createTurnRecorder({ getEvents: () => events.value })
+    if (input.resume) recorder.slice(input.resume.events.filter((e) => e.type === 'slice').length + 2, 'retry')
     // The platform transport reports the CURRENT round's cumulative prose; the recorder
     // wants deltas. A full that no longer extends the last one is a new block.
     let lastFull = ''
@@ -397,8 +407,10 @@ export function useWidgetAI(widgetId: string) {
       if (!actions.some((a) => a.kind === 'writing')) actions.push({ kind: 'writing', done: true })
     }
 
-    let capturedCode: string | null = null
-    let capturedFiles: WidgetFile[] | null = null
+    // A continued turn already wrote files: they are this turn's tree until it writes more,
+    // so a retry that only has to say "done" still commits the work it continued.
+    let capturedFiles: WidgetFile[] | null = input.resume?.files?.length ? input.resume.files : null
+    let capturedCode: string | null = capturedFiles ? entryCode({ files: capturedFiles }) : null
     const docExec = makeDocExecutor(input.docIndex)
     // Probe bookkeeping (mirrors the server executors): write_widget flags any
     // ctx.data.http() endpoint the code ships unverified, once per turn.
@@ -406,7 +418,7 @@ export function useWidgetAI(widgetId: string) {
     let probeWarned = false
     // The tree this BYOK turn edits — same draft, same result strings as both server
     // executors, so what the model sees never depends on who holds the key.
-    const draft = createRepoDraft(input.previousFiles?.length ? input.previousFiles : versionFiles(null))
+    const draft = createRepoDraft(input.resume?.files?.length ? input.resume.files : input.previousFiles?.length ? input.previousFiles : versionFiles(null))
     // Private-mode executor: reads docs in-browser and applies the file tools locally.
     // A draft that reports what its last write did (the loop's transcript meta) — feature
     // detected, so an older draft module still works with bare strings.
@@ -490,6 +502,24 @@ export function useWidgetAI(widgetId: string) {
     if (byokTurn && input.turnId) {
       void announceByokBuild(widgetId, input.turnId)
     }
+    // BYOK SAVED WORK (see ~/widgets/buildResume): the loop runs in this tab, so this tab keeps
+    // what a platform job keeps on its row — after every completed round, and at a failure —
+    // and Retry continues from it. Platform turns are saved server-side instead.
+    let lastLoop: LoopCheckpoint | null = input.resume?.loop ?? null
+    const saveWork = (failure?: string) => {
+      if (!byokTurn || !input.turnId || !lastLoop) return
+      void saveLocalBuildResume({
+        widgetId,
+        turnId: input.turnId,
+        apiMessages: input.apiMessages,
+        loop: lastLoop,
+        files: capturedFiles,
+        events: events.value,
+        thinking: thinking.value,
+        ...(failure ? { failure } : {}),
+        at: Date.now()
+      })
+    }
 
     // Turbo swaps the model as well as the speed (fast mode runs on one model only).
     const run = turnModel(model.value, input.speed)
@@ -548,6 +578,14 @@ export function useWidgetAI(widgetId: string) {
         deadlineAt: Date.now() + BYOK_AGENT_WINDOW_MS,
         laneStopSignal: (laneId) => laneStops.signalFor(laneId),
         maxRounds: CHAT_MAX_ROUNDS,
+        // BYOK: checkpoint each round on this device; a continued turn starts from its save,
+        // told what happened. (Platform mode ignores this — the server checkpoints.)
+        slice: byokTurn
+          ? {
+              ...(input.resume ? { resume: { ...input.resume.loop, note: continueNote('retry', input.resume.files, input.resume.failure) } } : {}),
+              onCheckpoint: (loop) => { lastLoop = loop; saveWork() }
+            }
+          : undefined,
         // A subagent's own log → its task card (never the builder's prose / reasoning).
         onAgentLog: (ev) => { recorder.agentLog(ev) },
         onText: (full) => {
@@ -703,6 +741,8 @@ export function useWidgetAI(widgetId: string) {
         onUsage: trackUsage
       })
       phase.value = 'done'
+      // Finished: nothing left to continue.
+      if (byokTurn) void clearLocalBuildResume(widgetId)
       const settled = recorder.settle()
       // The legacy chip list is derived from the timeline; a build the server reported
       // only as a `widget` record (no tool rows) still earns its 'writing' chip.
@@ -711,8 +751,10 @@ export function useWidgetAI(widgetId: string) {
       return { text, code: capturedCode, files: capturedFiles, usage, thinking: thinking.value, actions: derived.length ? derived : actions, events: settled }
     } catch (e) {
       if (controller.signal.aborted) {
-        // Keep what the timeline has: the stopped turn is shown as it ended.
+        // Keep what the timeline has: the stopped turn is shown as it ended — and saved, so
+        // Retry continues it.
         events.value = recorder.settle({ stopped: true })
+        saveWork('it was stopped')
         throw e
       }
       // A long build handed over to a server-side slice: no error, nothing settled here —
@@ -725,6 +767,8 @@ export function useWidgetAI(widgetId: string) {
       events.value = recorder.settle()
       error.value = e instanceof Error ? e.message : String(e)
       phase.value = 'error'
+      // Everything this attempt did, files written mid-step included, for Retry to continue.
+      saveWork(error.value)
       throw e
     } finally {
       generating.value = false

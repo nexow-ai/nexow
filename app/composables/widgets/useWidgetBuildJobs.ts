@@ -252,6 +252,45 @@ export function useWidgetBuildJobs() {
     })()
   }
 
+  /**
+   * Retry a failed or stopped turn by CONTINUING its build: the server parks the job from the
+   * checkpoint it kept — the conversation so far, every file written, the timeline — and this
+   * tab mirrors it at once (the thread reads "building", painted with the saved rows) and
+   * drives its next slice. Resolves false when there is nothing to continue (a BYOK turn, a
+   * finished one, a row long gone, no network) — the caller then sends the request again.
+   */
+  async function resume(widgetId: string, turnId: string): Promise<boolean> {
+    let out: { status?: string; jobId?: string; events?: WidgetTurnEvent[]; createdAt?: number }
+    try {
+      const res = await fetch('/api/widgets/jobs/resume', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ turnId })
+      })
+      if (!res.ok) return false
+      out = await res.json() as typeof out
+    } catch {
+      return false
+    }
+    if ((out.status !== 'resumed' && out.status !== 'active') || !out.jobId) return false
+    const events = Array.isArray(out.events) ? out.events : []
+    builds.value = {
+      ...builds.value,
+      [widgetId]: {
+        jobId: out.jobId,
+        status: 'running',
+        phase: 'retrying',
+        updatedAt: Date.now(),
+        ...(typeof out.createdAt === 'number' ? { createdAt: out.createdAt } : {}),
+        ...(events.length ? { events } : {})
+      }
+    }
+    // A Retry is the user asking now: no backoff left over from an earlier failed drive.
+    _driveFailures.delete(out.jobId)
+    drive(widgetId, out.jobId)
+    return true
+  }
+
   /** Stop streaming a widget's slice (Stop pressed / the widget went away). The server
    *  side hands the turn over from its last round — or, after a cancel, ends it. */
   function stopDriving(widgetId: string): void {
@@ -578,7 +617,7 @@ export function useWidgetBuildJobs() {
     failures.value = {}
   }
 
-  return { builds, failures, live, start, stop, refresh, drive, stopDriving }
+  return { builds, failures, live, start, stop, refresh, drive, stopDriving, resume }
 }
 
 /**

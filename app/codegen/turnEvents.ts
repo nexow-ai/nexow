@@ -119,8 +119,9 @@ export type WidgetTurnEvent =
   | { id: string; type: 'usage'; round: number; agent?: string; usage: TokenUsage }
   | { id: string; type: 'interrupted' }
   /** A long build crossed into a new SLICE — a fresh worker resumed it from its checkpoint
-   *  (its clock ran out, or the connection dropped). `n` is the slice now running (2, 3, …). */
-  | { id: string; type: 'slice'; n: number; reason?: 'time' | 'resume' }
+   *  (its clock ran out, the connection dropped, or — `retry` — the last attempt failed and
+   *  this one continues from the work it saved). `n` is the slice now running (2, 3, …). */
+  | { id: string; type: 'slice'; n: number; reason?: 'time' | 'resume' | 'retry' }
   | { id: string; type: 'error'; code?: string; message: string }
 
 /** Size caps — a message is one replicated doc, so a turn's transcript must stay small
@@ -459,7 +460,7 @@ export interface TurnRecorder {
   /** One line of a subagent's live log (see AgentLogActivity). */
   agentLog: (e: AgentLogActivity) => void
   /** The build continued in a new slice (see the 'slice' event). */
-  slice: (n: number, reason?: 'time' | 'resume') => void
+  slice: (n: number, reason?: 'time' | 'resume' | 'retry') => void
   /** A file's content began streaming (the builder's eager tool input). Opens its write
    *  row now, which the tool start then adopts: the loop reports a call only once its
    *  input is complete, which for a write is after the whole file has streamed. */
@@ -772,7 +773,7 @@ export function createTurnRecorder(opts: {
     }
   }
 
-  const slice = (n: number, reason?: 'time' | 'resume') => {
+  const slice = (n: number, reason?: 'time' | 'resume' | 'retry') => {
     closeText()
     closeThinking('')
     push({ id: uid(), type: 'slice', n, ...(reason ? { reason } : {}) })

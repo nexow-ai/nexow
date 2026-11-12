@@ -668,6 +668,7 @@
       "truncatedTitle": "The change was too big to write",
       "truncatedBody": "The model ran past its output limit part-way through the code, so the half-written version was discarded rather than saved. Retrying as-is would stop at the same place — ask for one smaller change instead.",
       "retry": "Retry",
+      "retryKeepsWork": "Nothing is lost — Retry continues from where it stopped, with every step and file so far.",
       "stoppedNote": "Stopped here",
       "tokensUsed": "{count} tokens",
       "viewVersion": "Show this version in the widget panel",
@@ -938,7 +939,8 @@
           "stopFailed": "Couldn’t stop this agent"
         },
         "slice": "Continued in a fresh worker · part {n}",
-        "sliceResumed": "Resumed after an interruption · part {n}"
+        "sliceResumed": "Resumed after an interruption · part {n}",
+        "sliceRetried": "Retried — continuing from the saved work · part {n}"
       }
     },
     "needKey": {

@@ -25,7 +25,7 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { claimBuildJob, executeBuildJob, isParkedPhase, markJobError, parkForRetry } from '../../utils/widgetBuildJobs'
+import { claimBuildJob, executeBuildJob, failBuildJob, isParkedPhase, parkForRetry } from '../../utils/widgetBuildJobs'
 
 // Builds are heavy (a slice runs up to WIDGET_BUILD_TIMEOUT_MS). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
@@ -48,8 +48,14 @@ const MAX_ATTEMPTS = 3
  * counter meaning "we tried" rather than "we looked at it".
  */
 const SWEEP_BUDGET_MS = 150_000
-// Settled jobs are kept briefly for status queries, then swept out.
+// Finished jobs are kept briefly for status queries, then swept out.
 const SETTLED_RETENTION_MS = 24 * 60 * 60 * 1000
+/**
+ * A FAILED job is kept far longer: its row holds the checkpoint — the conversation so far,
+ * every file the build wrote — that the chat's Retry continues from (see resumeBuildJob).
+ * Swept after a day, a failed build's work was gone for good the next morning.
+ */
+const FAILED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 export default defineTask({
   meta: {
@@ -166,7 +172,9 @@ export default defineTask({
 
       const attempts = claimed.attempts
       if (attempts > MAX_ATTEMPTS) {
-        await markJobError(supabase, row.id, 'build kept failing — retry from the widget chat')
+        // Given up — but the work is not: the failed turn goes into the chat from its
+        // checkpoint, and the row keeps that checkpoint for the chat's Retry to continue.
+        await failBuildJob(supabase, row, 'build kept failing — retry from the widget chat')
         summary.failed++
         continue
       }
@@ -201,7 +209,9 @@ export default defineTask({
             // next sweep (transient upstream failures usually clear within a minute). The
             // checkpoint stays on the payload, so the retry resumes from the last round.
             if (job.attempts >= MAX_ATTEMPTS) {
-              await markJobError(supabase, job.id, err instanceof Error ? err.message : String(err))
+              // The failing slice already saved everything it had (see runBuildJob); this
+              // records the failed turn in the chat from it.
+              await failBuildJob(supabase, job, err instanceof Error ? err.message : String(err))
               summary.failed++
             } else {
               // PARKED for the retry (not 'queued'): see PARKED_PHASES.
@@ -222,12 +232,18 @@ export default defineTask({
     if (reapError) console.warn('[widgets:build] byok reap failed', reapError.message)
     else if (typeof reaped === 'number' && reaped > 0) summary.reaped = reaped
 
-    // Sweep out settled jobs past retention (best-effort).
+    // Sweep out settled jobs past retention (best-effort): finished ones after a day, failed
+    // ones — whose checkpoint Retry continues from — after a month.
     await supabase
       .from('widget_build_jobs')
       .delete()
-      .in('status', ['done', 'error'])
+      .eq('status', 'done')
       .lt('updated_at', new Date(Date.now() - SETTLED_RETENTION_MS).toISOString())
+    await supabase
+      .from('widget_build_jobs')
+      .delete()
+      .eq('status', 'error')
+      .lt('updated_at', new Date(Date.now() - FAILED_RETENTION_MS).toISOString())
 
     return { result: summary }
   }

@@ -668,6 +668,7 @@
       "truncatedTitle": "El cambio era demasiado grande para escribirlo",
       "truncatedBody": "El modelo superó su límite de salida a mitad del código, así que la versión a medio escribir se descartó en lugar de guardarse. Reintentar tal cual se detendría en el mismo punto — pide un cambio más pequeño.",
       "retry": "Reintentar",
+      "retryKeepsWork": "No se pierde nada — Reintentar continúa desde donde se detuvo, con todos los pasos y archivos hechos.",
       "stoppedNote": "Detenido aquí",
       "tokensUsed": "{count} tokens",
       "viewVersion": "Mostrar esta versión en el panel del widget",
@@ -938,7 +939,8 @@
           "stopFailed": "No se pudo detener este agente"
         },
         "slice": "Continuado en un nuevo proceso · parte {n}",
-        "sliceResumed": "Reanudado tras una interrupción · parte {n}"
+        "sliceResumed": "Reanudado tras una interrupción · parte {n}",
+        "sliceRetried": "Reintentado — continúa desde el trabajo guardado · parte {n}"
       }
     },
     "needKey": {

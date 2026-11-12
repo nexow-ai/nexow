@@ -285,7 +285,7 @@ const liveStatusThinkingId = computed(() => {
         <WidgetsChatNoteRow
           v-else-if="item.event.type === 'slice'"
           kind="info"
-          :text="item.event.reason === 'resume' ? t('widget.chat.cli.sliceResumed', { n: item.event.n }) : t('widget.chat.cli.slice', { n: item.event.n })"
+          :text="item.event.reason === 'retry' ? t('widget.chat.cli.sliceRetried', { n: item.event.n }) : item.event.reason === 'resume' ? t('widget.chat.cli.sliceResumed', { n: item.event.n }) : t('widget.chat.cli.slice', { n: item.event.n })"
         />
         <WidgetsChatNoteRow v-else-if="item.event.type === 'error'" kind="error" :text="item.event.message" />
       </template>
@@ -302,6 +302,11 @@ const liveStatusThinkingId = computed(() => {
           {{ errorCard.title }}
         </p>
         <p v-if="errorCard.body" class="wc-result wc-result--muted">{{ errorCard.body }}</p>
+        <!-- The work above is saved with the build, and Retry continues it. -->
+        <p v-if="errorCard.retryable && message.resumable" class="wc-result wc-result--muted wc-retry-keeps">
+          <UIcon name="i-lucide-save" class="size-3 shrink-0" />
+          {{ t('widget.chat.retryKeepsWork') }}
+        </p>
         <UButton
           v-if="errorCard.retryable"
           size="xs"

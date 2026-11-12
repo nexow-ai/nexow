@@ -256,6 +256,7 @@ const MAX_ATTEMPTS = 3
 const BATCH = 3
 const SWEEP_BUDGET_MS = 150_000
 const RETENTION_MS = 24 * 60 * 60 * 1000
+const FAILED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 const NOW = new Date('2026-07-30T12:00:00.000Z')
 const at = (offsetMs: number) => new Date(NOW.getTime() + offsetMs).toISOString()
@@ -784,6 +785,19 @@ describe('widgets:build — housekeeping', () => {
     await sweep.run()
 
     expect(db.jobs.map((j) => j.id).sort()).toEqual(['long-running', 'settled-recent'])
+  })
+
+  // A FAILED job's row holds the checkpoint — conversation, files — the chat's Retry continues
+  // from. Swept after a day like a finished one, a failed build's work was gone by morning.
+  it('keeps a failed job (and the work its checkpoint holds) for a month, not a day', async () => {
+    seedJob({ id: 'failed-yesterday', status: 'error', updated_at: at(-RETENTION_MS - 60_000) })
+    seedJob({ id: 'failed-last-week', status: 'error', updated_at: at(-7 * RETENTION_MS) })
+    seedJob({ id: 'failed-long-ago', status: 'error', updated_at: at(-FAILED_RETENTION_MS - 60_000) })
+    seedJob({ id: 'done-yesterday', status: 'done', updated_at: at(-RETENTION_MS - 60_000) })
+
+    await sweep.run()
+
+    expect(db.jobs.map((j) => j.id).sort()).toEqual(['failed-last-week', 'failed-yesterday'])
   })
 
   it('reports how many expired BYOK markers were reaped', async () => {

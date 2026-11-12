@@ -65,7 +65,8 @@ vi.mock('~~/server/utils/billing/credits', () => ({
 const checkpointWriter = vi.hoisted(() => ({
   saved: [] as Record<string, unknown>[],
   save: vi.fn((cp: Record<string, unknown>) => { checkpointWriter.saved.push(cp) }),
-  flush: vi.fn(async () => {}),
+  // Resolves whether the newest checkpoint landed on the row.
+  flush: vi.fn(async () => true),
   latest: vi.fn(() => null)
 }))
 const sliceState = vi.hoisted(() => ({ yieldAfter: Infinity, asked: 0 }))
@@ -83,6 +84,7 @@ const jobFns = vi.hoisted(() => ({
   jobWasCancelled: vi.fn(async () => false),
   makeBuildCheckpoint: vi.fn((a: Record<string, unknown>) => ({ v: 1, at: 0, ...a })),
   markJobError: vi.fn(async () => {}),
+  parkForRetry: vi.fn(async () => true),
   pushProgress: vi.fn(async () => {}),
   requeueContinuation: vi.fn(async () => true),
   requeueJob: vi.fn(async () => {}),
@@ -750,7 +752,8 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
   it('a slice cut off by its backstop hands over with a `continue` record — never a time-limit failure', async () => {
     const events = await timeOut(chatBodyWithWidget())
-    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    // No round completed: a hand-over, but not progress — earlier failures still count.
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1', { progressed: false })
     expect(jobFns.markJobError).not.toHaveBeenCalled()
     expect(events).toContainEqual(expect.objectContaining({ t: 'continue', jobId: 'job-1' }))
     // No outcome on the wire: the client follows the job instead of committing partial work.
@@ -792,7 +795,7 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
 
   it('an app turn is handed over the same way', async () => {
     const events = await timeOut(appBody())
-    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1', { progressed: false })
     expect(events).toContainEqual(expect.objectContaining({ t: 'continue' }))
   })
 
@@ -804,7 +807,8 @@ describe('POST /api/widgets/generate — disconnect handling (durable chat build
     const events = records(await drain(await handler(fakeEvent()) as ReadableStream))
 
     expect(streamFn).toHaveBeenCalledTimes(1)
-    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1')
+    // A round completed: the build moved forward, so its failure count starts over.
+    expect(jobFns.requeueContinuation).toHaveBeenCalledWith(expect.anything(), 'job-1', { progressed: true })
     expect(events).toContainEqual(expect.objectContaining({ t: 'continue', jobId: 'job-1' }))
     // The checkpoint carries round 1 — its tool_use and its result — for the next slice.
     const cp = checkpointWriter.saved.at(-1) as { loop: { rounds: number; tail: { role: string }[] }; slices: number }
