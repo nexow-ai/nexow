@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { widgetGlyph } from '~/widgets/widgetGlyph'
 // The Library tab of the widgets panel: persisted, reusable widget entries.
 // The list auto-fills (every closed non-empty widget archives here), so it
 // ships the anti-clutter kit: title search, sort (recently edited by default),
@@ -482,7 +483,7 @@ function createWidget() {
             :layout="layout"
             :draggable="!selecting"
             :editable="!selecting"
-            :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : 'i-lucide-layout-dashboard'"
+            :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : widgetGlyph(entry.title) ?? 'i-lucide-layout-dashboard'"
             :thumbnail="embedUrls.has(entry.id) ? undefined : pictureFor(entry.id)"
             :version="entry.versions.length"
             :badge="isDraft(entry) ? t('library.draftBadge') : undefined"
