@@ -12,6 +12,7 @@
 // bubbling its right-click to WidgetBox, so the widget menu stays where it was.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
@@ -40,7 +41,10 @@ const emit = defineEmits<{
   toggleMaximize: []
   toggleFullscreen: []
   rerender: []
-  share: []
+  /** The community icon: post it to the feed, free. */
+  postCommunity: []
+  /** The marketplace icon: list it for a price. */
+  sell: []
   sendPrivately: []
   installApp: []
   remove: []
@@ -156,13 +160,20 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
   const actions = [
     ...(shows('publish')
       ? [{
-          id: 'publish',
-          icon: 'i-lucide-share-2',
-          label: t('widget.shareToCommunity'),
-          onSelect: () => emit('share')
+          // Two doors, never one dialog asking which: free to the community, or
+          // for a price on the Marketplace.
+          id: 'postCommunity',
+          icon: COMMUNITY_ICON,
+          label: t('widget.publishDoors.post'),
+          onSelect: () => emit('postCommunity')
         }, {
-          // Beside Publish: the other way a widget leaves the account, to one
-          // person instead of everyone.
+          id: 'sell',
+          icon: 'i-lucide-store',
+          label: t('widget.publishDoors.sell'),
+          onSelect: () => emit('sell')
+        }, {
+          // Beside the publish doors: the other way a widget leaves the account, to
+          // one person instead of everyone.
           id: 'sendPrivately',
           icon: 'i-lucide-lock',
           label: t('widget.sendPrivately.menu'),
@@ -296,6 +307,8 @@ function onDblClick(e: MouseEvent) {
       <div class="contents" @contextmenu.capture.prevent.stop="onChromeContextMenu">
         <!-- Embedded website: the site's own favicon before the title, matching
              how connection logos already lead a data widget's name. -->
+        <!-- The widget's own icon (picked by its first build, editable here). -->
+        <WidgetsWidgetIcon v-if="shows('widgetIcon')" :widget-id="widgetId" size="md" :editable="!isLocked" />
         <WidgetsEmbedSiteIcon v-if="shows('siteIcon')" :widget-id="widgetId" size="md" />
         <!-- Data connections this widget uses, as logos before the title; hover one
              for its account / status detail (standard connections + custom fetch). -->
@@ -405,18 +418,34 @@ function onDblClick(e: MouseEvent) {
           @screenshot="emit('screenshot')"
           @share-image="emit('shareImage')"
         />
-        <UTooltip v-if="shows('publish')" :text="$t('widget.shareToCommunity')">
-          <UButton
-            icon="i-lucide-share-2"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="$t('widget.shareToCommunity')"
-            @pointerdown.stop
-            @click="emit('share')"
-          />
-        </UTooltip>
+        <!-- The two publish doors: post it to the community for free, or sell it on
+             the Marketplace. Each opens its own modal, straight away. -->
+        <template v-if="shows('publish')">
+          <UTooltip :text="t('widget.publishDoors.post')">
+            <UButton
+              :icon="COMMUNITY_ICON"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('widget.publishDoors.post')"
+              @pointerdown.stop
+              @click="emit('postCommunity')"
+            />
+          </UTooltip>
+          <UTooltip :text="t('widget.publishDoors.sell')">
+            <UButton
+              icon="i-lucide-store"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('widget.publishDoors.sell')"
+              @pointerdown.stop
+              @click="emit('sell')"
+            />
+          </UTooltip>
+        </template>
         <UTooltip v-if="shows('rerender')" :text="$t('widget.rerender')">
           <UButton
             icon="i-lucide-refresh-cw"
