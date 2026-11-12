@@ -146,11 +146,12 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
       <div v-else class="flex flex-col gap-3 px-3 pb-3 pt-1">
         <template v-for="(post, index) in items" :key="post.id">
           <div
-            class="rounded-2xl"
+            class="feed-card-in rounded-2xl"
             :class="[
               selectable ? 'cursor-pointer' : '',
               focusedId === post.id ? 'bg-primary/5 ring-2 ring-primary/30' : ''
             ]"
+            :style="{ '--i': index < 8 ? index : 0 }"
             @click="onRowClick($event, post)"
           >
             <CommunityPostCard
@@ -202,8 +203,23 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
   }
 }
 
+/* Each card rises in once as it mounts — the first screen deals in with a short
+   stagger, later pages without one. `backwards` so nothing is held afterwards. */
+.feed-card-in {
+  animation: feed-card-in 460ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+@keyframes feed-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .feed-ghost {
+  .feed-ghost,
+  .feed-card-in {
     animation: none;
   }
 }

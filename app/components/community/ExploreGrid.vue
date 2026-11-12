@@ -355,11 +355,12 @@ function linkTile(item: CommunityFeedItem) {
         </div>
         <div v-else class="explore-grid explore-cols grid gap-1 px-1 [grid-auto-flow:dense]" :class="segment.key === 'tail' ? 'pb-1' : 'py-1'">
           <a
-            v-for="item in segment.items"
+            v-for="(item, index) in segment.items"
             :key="item.id"
             :href="publicPostPath(item.id)"
             class="explore-tile group relative block overflow-hidden rounded-xl bg-elevated/40 ring-1 ring-inset ring-black/5"
             :class="[tileClass(item), freshIds?.has(item.id) ? 'tile-fresh' : '']"
+            :style="{ '--d': `${Math.min(index, 11) * 35}ms` }"
             @click="onTileClick($event, item)"
             @mouseenter="cover(item)?.media_type === 'video' && previewVideo($event, true)"
             @mouseleave="cover(item)?.media_type === 'video' && previewVideo($event, false)"
@@ -684,7 +685,23 @@ function linkTile(item: CommunityFeedItem) {
 }
 
 .explore-tile {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease,
+    opacity 380ms ease var(--d, 0ms),
+    translate 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms),
+    scale 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
+}
+
+/* Tiles deal in once, the first time they render (and never again: a resize's
+   settle animation would replay a keyframe entrance). Separate translate/scale
+   properties keep the hover lift (transform) instant. */
+@starting-style {
+  .explore-tile {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.94;
+  }
 }
 
 .explore-tile:hover {

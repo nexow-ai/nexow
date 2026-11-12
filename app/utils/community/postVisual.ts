@@ -29,6 +29,12 @@ export function postCover(post: VisualPost): PostCover {
   return { kind: 'none', url: null }
 }
 
+/** A widget post's own app icon (the square its owner picked), or null. */
+export function postIcon(post: Pick<CommunityFeedItem, 'kind' | 'artifact'>): string | null {
+  if (post.kind !== 'widget') return null
+  return parseWidgetArtifact(post.artifact)?.icon?.url ?? null
+}
+
 /** A one-line name for the post: the widget/link title, else the opening words. */
 export function postTitle(post: VisualPost, max = 60): string {
   if (post.kind === 'widget') {

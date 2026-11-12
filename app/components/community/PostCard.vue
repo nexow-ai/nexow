@@ -461,7 +461,7 @@ const rootClass = computed(() => {
   const fresh = props.fresh ? 'post-card--fresh' : ''
   if (props.variant === 'row') {
     return [
-      'post-card relative rounded-2xl border border-default bg-elevated/25 p-3.5 transition-[border-color,box-shadow,background-color] duration-200 hover:border-accented hover:bg-elevated/40',
+      'post-card relative rounded-2xl border border-default bg-elevated/25 p-3.5 transition-[border-color,box-shadow,background-color,translate] duration-200 hover:-translate-y-px hover:border-accented hover:bg-elevated/40 hover:shadow-[0_12px_32px_-18px_rgb(0_0_0/0.35)] motion-reduce:hover:translate-y-0',
       fresh
     ]
   }
