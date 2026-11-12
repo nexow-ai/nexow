@@ -1557,6 +1557,21 @@
         "failedBody": "Algo ha ido mal por nuestra parte. Inténtalo de nuevo.",
         "retry": "Reintentar"
       }
+    },
+    "homeWidget": {
+      "menu": "Widget de pantalla de inicio",
+      "title": "En la pantalla de inicio de tu teléfono",
+      "description": "Cómo se verá {title} como widget en tu iPhone o Android, y cómo añadirlo.",
+      "small": "Pequeño",
+      "medium": "Mediano",
+      "large": "Grande",
+      "live": "Con sus datos en vivo",
+      "picture": "Su imagen, hasta que comparta datos en vivo",
+      "step1": "Abre la app Nexow en tu teléfono e inicia sesión con esta cuenta.",
+      "step2": "Mantén pulsado un espacio vacío de tu pantalla de inicio y toca + (Editar → Añadir widget en iPhone).",
+      "step3": "Elige Nexow, selecciona este widget y colócalo.",
+      "liveNote": "Se actualiza solo, al ritmo al que cambian sus datos.",
+      "pictureNote": "Pide a Nexow que añada datos en vivo a este widget y el teléfono mostrará sus cifras en lugar de una imagen."
     }
   }
 }

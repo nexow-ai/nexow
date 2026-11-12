@@ -127,6 +127,8 @@ watch(
          panels. Fixed-positioned off the viewport, so it lives here at the root. -->
     <HeaderToolbarDock />
 
+    <!-- A widget's phone home screen widget, previewed (widget menu → Share). -->
+    <NativeHomeWidgetModal />
     <!-- ⌘K / Ctrl+K: find any widget on any screen and go to it. -->
     <LibraryWidgetFinder />
 

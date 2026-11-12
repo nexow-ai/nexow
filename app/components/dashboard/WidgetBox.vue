@@ -644,6 +644,7 @@ async function shareToCommunity() {
 // "Send privately" (0156): this widget to one person, as a DM. Nothing is posted,
 // so — like the rest of Share — it stays available on a locked widget.
 const widgetInstall = useWidgetInstall()
+const homeWidget = useHomeWidgetPreview()
 function installAsApp(): void {
   widgetInstall.start({ widgetId: props.widget.id, title: props.widget.title })
 }
@@ -1025,6 +1026,15 @@ const shareSection = computed<ContextMenuItem>(() => ({
             label: t('widget.install.menu'),
             icon: 'i-lucide-monitor-smartphone',
             onSelect: installAsApp
+          }]
+        : []),
+      // What it will look like on the owner's phone home screen, and how to add it.
+      // Offered where an install is: a shared screen's widgets aren't the owner's.
+      ...(widgetInstall.isOffered(props.widget.id)
+        ? [{
+            label: t('widget.homeWidget.menu'),
+            icon: 'i-lucide-layout-grid',
+            onSelect: () => homeWidget.start({ widgetId: props.widget.id, title: props.widget.title })
           }]
         : []),
       {
