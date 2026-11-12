@@ -532,8 +532,35 @@
 .wc-queue { display: flex; flex-direction: column; gap: 0.1rem; padding: 0 0.25rem 0.2rem; }
 .wc-queue-item { display: flex; align-items: center; gap: 0.4rem; }
 .wc-queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wc-queue-remove { color: var(--wc-dim); cursor: pointer; }
+.wc-queue-remove { flex: none; display: inline-flex; color: var(--wc-dim); cursor: pointer; }
 .wc-queue-remove:hover { color: var(--wc-fg); }
+.wc-queue-save { color: var(--wc-run); }
+.wc-queue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding-bottom: 0.15rem; font-size: 11px; color: var(--wc-dim); }
+.wc-queue-title { font-weight: 600; color: var(--wc-muted); }
+.wc-queue-modes { display: inline-flex; gap: 1px; padding: 1px; border: 1px solid var(--ui-border); border-radius: 6px; }
+.wc-queue-mode { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0 0.4rem; border-radius: 4px; color: var(--wc-dim); cursor: pointer; }
+.wc-queue-mode:hover { color: var(--wc-fg); }
+.wc-queue-mode--on { background: var(--ui-bg-elevated); color: var(--wc-fg); }
+.wc-queue-paused { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--ui-warning); }
+.wc-queue-resume { color: var(--wc-run); text-decoration: underline dotted; cursor: pointer; }
+.wc-queue-n { flex: none; min-width: 1ch; color: var(--wc-dim); font-size: 11px; text-align: right; }
+.wc-queue--parallel .wc-queue-n { color: var(--wc-run); }
+.wc-queue-item--editing { align-items: flex-start; }
+.wc-queue-editor {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--ui-border-accented);
+  border-radius: 4px;
+  background: var(--ui-bg);
+  color: var(--wc-fg);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: var(--wc-lh);
+  outline: none;
+}
+.wc-queue-editor:focus { border-color: var(--wc-run); }
 
 /* ── composer ── */
 .wc-composer-wrap { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; padding: 0 var(--wc-pad) 10px; }

@@ -349,6 +349,9 @@ export function useWidgetChat(widgetId: () => string) {
    * instance's watcher) finds it busy instead of taking a prompt that would then be refused.
    */
   function drainQueue(): void {
+    // A pause for a failed reply ends by itself once a later turn (one the user sent by
+    // hand, or a Retry) has succeeded: the reason to wait is gone.
+    if (hold.value?.reason === 'failed' && !lastFailedReplyId()) hold.value = null
     if (!queue.value.length || hold.value) return
     if (generating.value || inFlight.value || builds.value[widgetId()] || compacting.value) return
     // The turn before the queue failed: the prompts behind it usually build on it, so they
@@ -400,7 +403,10 @@ export function useWidgetChat(widgetId: () => string) {
         // front of the queue, the composer gets its own files back, and the queue waits.
         if (files.length) attachments.restage(stagedBefore)
         queue.value = [...batch, ...queue.value]
-        hold.value = { reason: 'refused', at: Date.now() }
+        // Refused only because something else took the builder first (another device's
+        // build, a fold): no pause — the watcher sends it as soon as that is over.
+        const taken = generating.value || inFlight.value || !!builds.value[widgetId()] || compacting.value
+        if (!taken) hold.value = { reason: 'refused', at: Date.now() }
       }
     }
   }
@@ -868,7 +874,7 @@ export function useWidgetChat(widgetId: () => string) {
       })
       const p = prefs.value
       // Everything the cached prefix depends on: transport, model, thinking/effort, tools.
-      const key = [aiMode.value, aiModel.value, p.reasoningLevel, p.webSearch, p.turbo, stable].join('\u0000')
+      const key = [aiMode.value, aiModel.value, p.reasoningLevel, p.webSearch, stable].join('\u0000')
       if (warmed?.key === key && Date.now() - warmed.at < PREWARM_TTL_MS) return
       // Claimed BEFORE the call and kept on failure: a 402 or an outage must not be
       // retried on every keystroke. The turn then simply starts cold, as it did before.
@@ -877,11 +883,10 @@ export function useWidgetChat(widgetId: () => string) {
         stable,
         fast: p.reasoningLevel === 'fast',
         deepThink: p.reasoningLevel === 'deep',
-        webSearch: p.webSearch,
-        speed: p.turbo ? 'fast' : undefined
+        webSearch: p.webSearch
       })
       if (usage && totalTokens(usage) > 0) {
-        const { billingModel } = turnModel(aiModel.value, p.turbo ? 'fast' : undefined)
+        const { billingModel } = turnModel(aiModel.value)
         void recordUsage({ kind: 'widget', mode: aiMode.value, model: billingModel, widgetId: widgetId(), label: 'warm build cache', usage })
       }
     } catch {
@@ -1061,6 +1066,7 @@ export function useWidgetChat(widgetId: () => string) {
     // The live turn, so stop() can tell the server this Stop was deliberate. Shared
     // state, so it survives this panel unmounting mid-build (see WidgetGeneration).
     activeTurnId.value = turnId
+    opts?.onStarted?.()
     // Persist the user turn NOW (persist drops the pending placeholder): if the
     // tab/device dies mid-build, the conversation survives the reload — hydrate()
     // then offers an "interrupted, retry" card instead of a blank widget.
@@ -1152,7 +1158,8 @@ export function useWidgetChat(widgetId: () => string) {
         // Built here for both transports: the route only builds the turn itself for a
         // `turn` body (mobile), and a BYOK turn never reaches it.
         plan,
-        mentionedFiles: opts?.mentionedFiles
+        mentionedFiles: opts?.mentionedFiles,
+        batch: opts?.batch
       })
       // Attachments turn the current turn into a content-block list (media first, then
       // the built text). Earlier turns replay as plain text — their bytes are gone by
@@ -1203,9 +1210,11 @@ export function useWidgetChat(widgetId: () => string) {
 
       started = true
       let specSaved: Promise<void> | null = null
-      // Turbo is read once per turn: the request and the usage record must agree on it.
-      const turbo = prefs.value.turbo
-      const { billingModel } = turnModel(aiModel.value, turbo ? 'fast' : undefined)
+      // TURBO = A TEAM. Read once per turn: off runs ONE agent step by step, on lets the
+      // builder run up to 20 agents at once (~/codegen/teamMode). An app-sent repair is a
+      // small fix and always runs solo; a parallel queue always runs as a team.
+      const team: TeamMode = opts?.team ?? (opts?.auto ? 'solo' : prefs.value.team ? 'turbo' : 'solo')
+      const { billingModel } = turnModel(aiModel.value)
       const { text: reply, code, files, usage, thinking, actions, events } = await ai.chat({
         apiMessages,
         previousFiles: currentFiles,
@@ -1222,7 +1231,7 @@ export function useWidgetChat(widgetId: () => string) {
         fast: prefs.value.reasoningLevel === 'fast',
         deepThink: prefs.value.reasoningLevel === 'deep',
         webSearch: prefs.value.webSearch,
-        speed: turbo ? 'fast' : undefined,
+        team,
         // The loop's write refusal and the job record; the prompt half is built above.
         plan,
         mentionedFiles: opts?.mentionedFiles,
@@ -1584,6 +1593,29 @@ export function useWidgetChat(widgetId: () => string) {
     await send(autoRepairPrompt(errorMessage), { auto: true })
   }
 
+  // THE QUEUE DRAINS ITSELF: whichever of the things holding the builder clears last (the
+  // streamed turn, a send's setup, a background build on the server, a fold, a pause, an
+  // open edit) sends what is waiting — see drainQueue. Only an instance with a scope that
+  // will dispose it watches (the chat panel, the widget host's repair scope, the Docs tab);
+  // the Copilot's scope-less instances still drain from send()'s finally, and the builder
+  // reservation in drainQueue keeps two watchers from sending the same prompt.
+  if (getCurrentScope()) {
+    watch(
+      () => [
+        queue.value.length,
+        generating.value,
+        inFlight.value,
+        Boolean(builds.value[widgetId()]),
+        compacting.value,
+        hold.value,
+        editingId.value,
+        prefs.value.queueMode
+      ],
+      () => drainQueue(),
+      { immediate: true }
+    )
+  }
+
   return {
     messages,
     send,
@@ -1601,6 +1633,11 @@ export function useWidgetChat(widgetId: () => string) {
     enqueue,
     dequeue,
     takeQueue,
+    beginEditQueued,
+    endEditQueued,
+    editingQueuedId: editingId,
+    queueHold: hold,
+    resumeQueue,
     mode,
     setMode,
     notes,

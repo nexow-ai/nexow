@@ -15,7 +15,7 @@ import { PLAN_BUILD_OPTION } from '~/codegen/widgetPrompt'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetAutoIcon } from '~/composables/widgets/useWidgetAutoIcon'
-import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { useTurboConsent, useWidgetChatPrefs, type QueueMode } from '~/composables/widgets/useWidgetChatPrefs'
 import { useWidgetChatAttachments } from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetChatFeedback } from '~/composables/widgets/useWidgetChatFeedback'
 import { useWidgetBuildLive, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
@@ -58,8 +58,29 @@ const emit = defineEmits<{
 const { t, locale } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
 const autoIcon = useWidgetAutoIcon()
-const { messages, sending, backgroundBuilding, error, history, contextTokens, contextLimit, contextRatio, compacting, queue, mode, notes } = chat
-const { prefs, toggle, toggleReasoning, toggleVenue, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
+const { messages, sending, backgroundBuilding, error, history, contextTokens, contextLimit, contextRatio, compacting, queue, mode, notes, editingQueuedId, queueHold } = chat
+const { prefs, toggle, setTeam, setQueueMode, toggleReasoning, toggleVenue, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
+
+// ── Turbo: a parallel team, switched on only once its cost is agreed to ──
+const turboConsent = useTurboConsent()
+/** What the open consent dialog would switch on, or null when it is closed. */
+const consentFor = ref<'turbo' | 'queue' | null>(null)
+function onToggle(key: 'webSearch' | 'turbo') {
+  if (key === 'webSearch') return toggle('webSearch')
+  if (prefs.value.team) return setTeam(false)
+  if (turboConsent.remembered.value) return setTeam(true)
+  consentFor.value = 'turbo'
+}
+/** Parallel runs the queue as one team turn, so it takes the same consent as Turbo. */
+function onQueueMode(next: QueueMode) {
+  if (next !== 'parallel' || turboConsent.remembered.value) return setQueueMode(next)
+  consentFor.value = 'queue'
+}
+function onTurboConsent(remember: boolean) {
+  if (remember) turboConsent.remember()
+  if (consentFor.value === 'queue') setQueueMode('parallel')
+  else setTeam(true)
+}
 const attachments = useWidgetChatAttachments(() => props.widgetId)
 const staged = attachments.staged
 const buildState = useWidgetBuildState()
@@ -491,7 +512,7 @@ const commandContext: ChatCommandContext = {
     retry: () => onRetry(),
     stop: () => onStop()
   },
-  prefs: { toggle, setReasoning, toggleReasoning },
+  prefs: { toggle: onToggle, setReasoning, toggleReasoning },
   mode: () => mode.value,
   setMode: (next: ChatMode) => chat.setMode(next),
   ui: {
@@ -603,12 +624,15 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           :disabled="disabled"
           :mode="mode"
           :queue="queue"
+          :queue-editing-id="editingQueuedId"
+          :queue-mode="prefs.queueMode"
+          :queue-hold="queueHold"
           :file-paths="filePaths"
           :venues="mentionVenues"
           :placeholders="widgetChatPlaceholders"
           :web-search="prefs.webSearch"
           :reasoning-on="prefs.reasoningLevel !== 'fast'"
-          :turbo="prefs.turbo"
+          :turbo="prefs.team"
           :pinned-venues="pinnedVenues"
           :staged="staged"
           :show-context="messages.length > 0"
@@ -622,7 +646,7 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           @stop="onStop"
           @update:mode="chat.setMode"
           @command="onCommand"
-          @toggle="toggle"
+          @toggle="onToggle"
           @toggle-reasoning="toggleReasoning"
           @compact="onCompact"
           @files="onFiles"
@@ -631,6 +655,11 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           @remove-attachment="attachments.remove"
           @dictate="appendDictated"
           @dequeue="chat.dequeue"
+          @queue-edit="chat.beginEditQueued"
+          @queue-save="chat.endEditQueued"
+          @queue-cancel="(id: string) => chat.endEditQueued(id)"
+          @queue-mode="onQueueMode"
+          @queue-resume="chat.resumeQueue"
         />
       </div>
 
@@ -672,6 +701,13 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
       :code="reportTargetVersion?.code ?? null"
       :response="feedback.reportTarget.value?.content ?? null"
       :thinking="feedback.reportTarget.value?.thinking ?? null"
+    />
+
+    <WidgetsChatTurboConsent
+      :open="consentFor !== null"
+      :purpose="consentFor ?? 'turbo'"
+      @update:open="(open: boolean) => { if (!open) consentFor = null }"
+      @confirm="onTurboConsent"
     />
 
     <UiConfirmModal
