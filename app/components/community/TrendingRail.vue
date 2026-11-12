@@ -4,10 +4,9 @@
 // feed's newest-first order buries a great post after an hour; this is where it
 // stays findable. Hidden when there's nothing trending (or no RPC yet).
 //
-// Made to feel like a showcase: the top three wear gold / silver / bronze, a card
-// tilts toward the pointer with a light sheen that follows it, the row deals itself
-// in on arrival and the #1 card catches one sweep of light. Every motion is one-shot
-// or pointer-driven — nothing loops behind a closed panel.
+// Made to feel like a showcase: the top three wear gold / silver / bronze, the row
+// deals itself in on arrival and the #1 card catches one sweep of light. Every motion
+// is one-shot — nothing loops behind a closed panel, and nothing moves on hover.
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 import { compactCount } from '~/marketplace/cardStats'
@@ -43,31 +42,6 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
   author: post.author_display_name || post.author_username || '',
   emoji: topEmoji(post)
 })))
-
-// Pointer tilt: a few degrees toward the cursor plus a sheen under it, written as
-// CSS variables on the card so Vue doesn't re-render on every move.
-const reduceMotion = typeof window !== 'undefined'
-  && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
-function onTilt(event: PointerEvent) {
-  if (reduceMotion || event.pointerType === 'touch') return
-  const el = event.currentTarget as HTMLElement
-  const r = el.getBoundingClientRect()
-  const x = (event.clientX - r.left) / r.width
-  const y = (event.clientY - r.top) / r.height
-  el.style.setProperty('--rx', `${((0.5 - y) * 10).toFixed(2)}deg`)
-  el.style.setProperty('--ry', `${((x - 0.5) * 12).toFixed(2)}deg`)
-  el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`)
-  el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`)
-  el.classList.add('is-tilting')
-}
-
-function endTilt(event: PointerEvent) {
-  const el = event.currentTarget as HTMLElement
-  el.classList.remove('is-tilting')
-  el.style.removeProperty('--rx')
-  el.style.removeProperty('--ry')
-}
 </script>
 
 <template>
@@ -84,27 +58,25 @@ function endTilt(event: PointerEvent) {
         v-for="(card, index) in cards"
         :key="card.post.id"
         type="button"
-        class="trend-card group relative shrink-0 snap-start overflow-hidden rounded-2xl text-left shadow-md shadow-black/10 ring-1 ring-inset ring-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        class="trend-card relative shrink-0 snap-start overflow-hidden rounded-2xl text-left shadow-md shadow-black/10 ring-1 ring-inset ring-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         :class="[
           props.size === 'md' ? 'h-52 w-40' : 'h-44 w-32',
           card.medal ? `is-${card.medal}` : ''
         ]"
         :style="{ '--i': Math.min(index, 7) }"
         @click="emit('open', card.post)"
-        @pointermove="onTilt"
-        @pointerleave="endTilt"
       >
         <img
           v-if="card.cover.kind === 'image' && card.cover.url"
           :src="card.cover.url"
           alt=""
-          class="trend-cover absolute inset-0 size-full object-cover"
+          class="absolute inset-0 size-full object-cover"
           loading="lazy"
         >
         <video
           v-else-if="card.cover.kind === 'video' && card.cover.url"
           :src="`${card.cover.url}#t=0.1`"
-          class="trend-cover absolute inset-0 size-full object-cover"
+          class="absolute inset-0 size-full object-cover"
           muted
           playsinline
           preload="metadata"
@@ -120,7 +92,7 @@ function endTilt(event: PointerEvent) {
             v-if="card.icon"
             :src="card.icon"
             alt=""
-            class="trend-icon relative size-12 rounded-[22%] object-cover shadow-xl ring-1 ring-white/30"
+            class="relative size-12 rounded-[22%] object-cover shadow-xl ring-1 ring-white/30"
             loading="lazy"
           >
           <p
@@ -129,8 +101,6 @@ function endTilt(event: PointerEvent) {
           >{{ card.title }}</p>
         </div>
         <span class="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
-        <!-- Pointer sheen. -->
-        <span class="trend-sheen" aria-hidden="true" />
         <!-- One sweep of light across the #1 card as the row lands. -->
         <span v-if="card.rank === 1" class="trend-sweep" aria-hidden="true" />
 
@@ -140,7 +110,7 @@ function endTilt(event: PointerEvent) {
         >
           {{ card.rank }}
         </span>
-        <span v-if="card.emoji" class="trend-emoji absolute right-2 top-2 text-base drop-shadow">{{ card.emoji }}</span>
+        <span v-if="card.emoji" class="absolute right-2 top-2 text-base drop-shadow">{{ card.emoji }}</span>
         <span class="absolute inset-x-2 bottom-2 flex flex-col gap-1 text-white">
           <span
             v-if="card.cover.kind !== 'none' || card.icon"
@@ -163,33 +133,8 @@ function endTilt(event: PointerEvent) {
 
 <style scoped>
 .trend-card {
-  transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
-  /* backwards, not both: a held end state would override the tilt transform. */
   animation: trend-deal 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--i, 0) * 55ms);
-  will-change: transform;
-}
-
-.trend-card.is-tilting {
-  transition: transform 90ms linear, box-shadow 220ms ease;
-}
-
-.trend-card:hover {
-  box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.45);
-}
-
-.trend-cover {
-  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.trend-card:hover .trend-cover,
-.trend-card:hover .trend-icon {
-  transform: scale(1.07);
-}
-
-.trend-icon {
-  transition: transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
 .trend-light {
@@ -199,24 +144,6 @@ function endTilt(event: PointerEvent) {
     radial-gradient(70% 50% at 20% 10%, rgb(255 255 255 / 0.3), transparent 70%),
     radial-gradient(60% 50% at 90% 95%, rgb(0 0 0 / 0.25), transparent 70%);
   pointer-events: none;
-}
-
-.trend-sheen {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: radial-gradient(
-    120px circle at var(--mx, 50%) var(--my, 30%),
-    rgb(255 255 255 / 0.28),
-    transparent 65%
-  );
-  mix-blend-mode: soft-light;
-  transition: opacity 200ms ease;
-  pointer-events: none;
-}
-
-.trend-card.is-tilting .trend-sheen {
-  opacity: 1;
 }
 
 .trend-sweep {
@@ -249,14 +176,6 @@ function endTilt(event: PointerEvent) {
   box-shadow: 0 0 0 1px rgb(251 191 36 / 0.55), 0 10px 26px -12px rgb(245 158 11 / 0.6);
 }
 
-.trend-emoji {
-  transition: transform 300ms cubic-bezier(0.34, 1.6, 0.64, 1);
-}
-
-.trend-card:hover .trend-emoji {
-  transform: scale(1.25) rotate(-8deg);
-}
-
 @keyframes trend-deal {
   from {
     opacity: 0;
@@ -278,21 +197,12 @@ function endTilt(event: PointerEvent) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trend-card,
-  .trend-card.is-tilting {
+  .trend-card {
     animation: none;
-    transition: none;
-    transform: none;
   }
 
   .trend-sweep {
     display: none;
-  }
-
-  .trend-cover,
-  .trend-icon,
-  .trend-emoji {
-    transition: none;
   }
 }
 </style>

@@ -207,13 +207,13 @@ onBeforeUnmount(() => {
         v-if="coverIcon"
         :src="coverIcon"
         alt=""
-        class="widget-cover__icon relative rounded-[22%] object-cover shadow-xl ring-1 ring-white/30"
+        class="relative rounded-[22%] object-cover shadow-xl ring-1 ring-white/30"
         :class="compact ? 'size-12' : 'size-16'"
         loading="lazy"
       >
       <span
         v-else
-        class="widget-cover__icon relative flex items-center justify-center rounded-[22%] bg-white/20 shadow-xl ring-1 ring-white/35 backdrop-blur-sm"
+        class="relative flex items-center justify-center rounded-[22%] bg-white/20 shadow-xl ring-1 ring-white/35 backdrop-blur-sm"
         :class="compact ? 'size-12' : 'size-16'"
       >
         <UIcon name="i-lucide-box" :class="compact ? 'size-6' : 'size-8'" />
@@ -233,19 +233,5 @@ onBeforeUnmount(() => {
     radial-gradient(70% 55% at 22% 12%, rgb(255 255 255 / 0.28), transparent 70%),
     radial-gradient(60% 50% at 88% 100%, rgb(0 0 0 / 0.22), transparent 70%);
   pointer-events: none;
-}
-
-.widget-cover__icon {
-  transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-
-:global(.group:hover) .widget-cover__icon {
-  transform: translateY(-2px) scale(1.06) rotate(-3deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .widget-cover__icon {
-    transition: none;
-  }
 }
 </style>
