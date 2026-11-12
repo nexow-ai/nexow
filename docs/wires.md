@@ -119,6 +119,45 @@ its document, and at page load peers boot a few at a time. Two halves cover that
   subscribed, so every boot used to drop whatever arrived in that gap. The latest value
   per topic is replayed on the first subscription, or dropped a few seconds after boot.
 
+## What a wire looks like
+
+The canvas draws every wire whose two ends are on the screen (`DashboardLinkLines`,
+geometry from `app/widgets/wireLines.ts`), and each part of the drawing means something:
+
+* **Where it runs.** A line goes from one box's edge to the other's, behind the boxes.
+  It used to run centre to centre, which left almost all of it hidden and its two
+  ends under the boxes.
+* **Which way it sends.** There is an arrowhead at each end the wire delivers into.
+  The direction comes from the wire's own code (`ctx.fromA` / `ctx.toB` mean A → B,
+  `ctx.fromB` / `ctx.toA` mean B → A). Code that names topics with expressions falls
+  back to the wire's two-way setting. A wire with no code yet is dashed, faint and
+  has no arrowheads: it carries nothing either way.
+* **When it carries.** Each delivery sends a dot along the line toward the widget it
+  landed in. It runs once and is keyed by delivery, so an idle canvas never animates,
+  and switching to a screen doesn't replay old traffic.
+* **Neighbours get a seam.** An auto-arranged screen (Auto layout, a Copilot-composed
+  screen) tiles boxes edge to edge, so there is no gap between neighbours to draw a
+  line in. For boxes side by side or stacked, the wire becomes a badge on their shared
+  border instead. It sits a third of the way along the border, because the middle is
+  where the resize grip and the link port are. It carries a chevron for each way the
+  wire sends and rings on each delivery. Badges paint above tiled boxes and under
+  floating windows and a maximized box (`CANVAS_BOX_Z`), because half of each badge
+  lies over each neighbour. Boxes that overlap, or only meet at a corner, draw nothing.
+* **On a phone**, or any canvas under the minimum widget width, boxes reflow into a
+  stack. Wires are drawn from the stack's rects (`reflowRects`), the same ones the
+  boxes use, so stacked neighbours get seams in the 12px gaps. A hidden widget draws
+  no wire: it keeps its slot but shows nothing to point at.
+
+A wire with only one end on this screen has no line. Its local widget carries an edge
+badge naming the other end and jumping to its screen instead.
+
+The Copilot's wiring steps (`link_widgets`, `list_links`) say what happened in the
+user's language on a line under the step card. Examples are "Wired Watchlist → Chart ·
+“Symbol relay”", "Rewired …" when the pair already had a wire, a plain failure line,
+and a count of wires with how many carry nothing. The result text in the expanded card
+is what the model read: English, with ids. It stays that way, because the model writes
+its reply from it.
+
 ## What a wire cannot do
 
 * **Reach a widget that has no sandbox right now.** Off-workspace widgets have no
@@ -152,10 +191,12 @@ happy-dom, and every bug listed above is invisible without it.
 
 ## Debugging one
 
-0. **Look.** A wired widget's port (the diamond on its bottom edge) stays visible and
-   pings each time a wire delivers into it, and each row in the Wires tab shows the
-   topic it last carried and how long ago (`useWireActivity`, throttled to ≤4 reactive
-   writes a second whatever the traffic).
+0. **Look.** Each delivery runs a dot along the wire's line (or rings its seam badge).
+   A wired widget's port (the diamond on its bottom edge) stays visible and pings each
+   time a wire delivers into it. Each row in the Wires tab shows the topic it last
+   carried and how long ago. All three read `useWireActivity`, which is throttled to at
+   most 4 reactive writes a second whatever the traffic. A line with no arrowhead
+   pointing at the widget you expected means the wire's code doesn't send that way.
 1. **"Test it"** (`LinksTestBar`) feeds the wire's own runtime and reports what
    came out: not running / forwarded nothing / delivered / delivered but the
    target isn't mounted. That last one is a *working* wire.
