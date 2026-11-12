@@ -38,6 +38,7 @@ import { activeCommitNumber } from '~/widgets/commit'
 import { commitIdOf } from '~/widgets/commitId'
 import type { PublicCommit } from '~/widgets/history'
 import { loadHostedPicture, versionPicture, type VersionPicture, type VersionPictureOptions } from '~/marketplace/versionPicture'
+import { screensPicture } from '~/marketplace/layoutPicture'
 import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
 import { isCloudMode } from '~/sync/mode'
 
@@ -154,7 +155,7 @@ export function useShareHost() {
   const { saveWidgetToLibrary } = useWidgetLibrary()
   const { saveScreen, stampScreenOrigin } = useScreenLibrary()
   const { saveWorkspace, stampWorkspaceOrigin } = useWorkspaceLibrary()
-  const { captureThumbnailFor, thumbnailFor } = useWidgetThumbnails()
+  const { captureThumbnailFor, thumbnailFor, replaceVersionThumb } = useWidgetThumbnails()
   const { userId } = useAuth()
   const versionThumbUrl = useVersionThumbUrl()
 
@@ -172,16 +173,25 @@ export function useShareHost() {
    */
   function versionPictureFor(
     holder: PictureHolder,
-    opts: Pick<VersionPictureOptions, 'stored' | 'capture' | 'autoCapture'>
+    opts: Pick<VersionPictureOptions, 'stored' | 'capture' | 'autoCapture'> & {
+      /** The live canvas widget being photographed: a Retake replaces the uploaded picture
+       *  only while it still runs this version. */
+      widgetId?: string
+    }
   ): VersionPicture {
+    const { widgetId, ...picture } = opts
     const active = holder.versions.find((v) => v.id === holder.activeVersionId) ?? holder.versions.at(-1)
     const url = active && isCloudMode()
       ? versionThumbUrl(active.provenance?.authorId ?? userId.value, commitIdOf(active))
       : null
+    const commit = active ? { commitId: commitIdOf(active), author: active.provenance?.authorId } : null
     return versionPicture({
-      ...opts,
+      ...picture,
       hosted: url ? () => loadHostedPicture(url) : null,
-      version: activeCommitNumber(holder)
+      version: activeCommitNumber(holder),
+      onRetake: commit
+        ? (shot) => { void replaceVersionThumb(shot, commit, widgetId).catch(() => {}) }
+        : null
     })
   }
 
@@ -342,7 +352,8 @@ export function useShareHost() {
     const picture = versionPictureFor(rec, {
       stored: await storedThumbnail(widget.id),
       capture: () => captureThumbnailFor(widget.id),
-      autoCapture: 'always'
+      autoCapture: 'always',
+      widgetId: widget.id
     })
     // What this widget actually reads. Hydrated first so a widget that hasn't
     // re-run since the last reload still offers its recorded calls: the author
@@ -454,6 +465,7 @@ export function useShareHost() {
       title: dashboard.name,
       widgetCount: entry.screen.widgets.length,
       origin: entry.origin ?? null,
+      picture: screensPicture([entry.screen]),
       build: () => ({
         payload: { kind: 'screen', ...entry.screen, title: dashboard.name } as AssetPayload,
         connectors: detectPayloadConnectors([entry.screen])
@@ -484,6 +496,7 @@ export function useShareHost() {
       widgetCount: countWidgets(entry.screens),
       screenCount: entry.screens.length,
       origin: entry.origin ?? null,
+      picture: screensPicture(entry.screens),
       build: () => ({
         payload: {
           kind: 'workspace',
@@ -533,7 +546,8 @@ export function useShareHost() {
       picture: versionPictureFor(rec, {
         stored: await storedThumbnail(widget.id),
         capture: () => captureThumbnailFor(widget.id),
-        autoCapture: 'always'
+        autoCapture: 'always',
+        widgetId: widget.id
       })
     })
   }
