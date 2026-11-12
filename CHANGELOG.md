@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.68.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.4...v0.68.1-dev.5) (2026-11-12)
+
+
+### Bug Fixes
+
+* **community:** stop clients from stepping around the rate guards ([8f4cd8f](https://github.com/nexow-ai/nexow/commit/8f4cd8f67902ee57ca4415d4960d016b8569f393))
+* **inbound:** store in-app bug reports in app_bug_reports ([63b32a8](https://github.com/nexow-ai/nexow/commit/63b32a8cc746ae754fae27bfb09bab089078958b))
+
+
+### Performance Improvements
+
+* **errors:** load the error reporter on the first error ([a6fe5df](https://github.com/nexow-ai/nexow/commit/a6fe5dfce6ca0d09390dd3546a95457d943868a6))
+
 ## [0.68.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.3...v0.68.1-dev.4) (2026-11-12)
 
 
