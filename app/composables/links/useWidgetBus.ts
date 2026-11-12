@@ -46,7 +46,7 @@
 // scheme: adopting continues the propagation minus the hop it came from, where
 // dropping ended it.
 
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { useLinks } from '~/composables/links/useLinks'
 import type { Link } from '~/widgets/db/linkDb'
 
@@ -91,6 +91,56 @@ let _watchedLink: string | null = null
 export function watchLinkDeliveries(linkId: string | null): void {
   _watchedLink = linkId
   _lastDelivery.value = null
+}
+
+// --- Visible activity -------------------------------------------------------
+//
+// A wire used to be invisible at work: you picked a symbol in A, and if B didn't change
+// there was no way to tell a wire that never fired from one that delivered into a widget
+// that ignored it. So the hub publishes WHAT each wire last carried and WHEN each widget
+// last received, for the canvas (the widget's wire port pings) and the Wires tab (each
+// row says what it carried and how long ago).
+//
+// THROTTLED, because this sits on the delivery path and a wire may forward a tick
+// stream: the reactive maps are replaced at most once per ACTIVITY_FLUSH_MS, whatever the
+// rate. Leading edge — the first event after a quiet spell shows immediately, which is
+// the one a person is watching for after clicking — then trailing, so the last value of
+// a burst is the one that sticks.
+
+/** What one wire last delivered. */
+export interface WireActivity {
+  topic: string
+  /** The widget it delivered into. */
+  widgetId: string
+  at: number
+}
+
+const ACTIVITY_FLUSH_MS = 250
+
+const _wireActivity = shallowRef<ReadonlyMap<string, WireActivity>>(new Map())
+const _widgetActivity = shallowRef<ReadonlyMap<string, number>>(new Map())
+const pendingWire = new Map<string, WireActivity>()
+const pendingWidget = new Map<string, number>()
+let activityTimer: ReturnType<typeof setTimeout> | null = null
+let lastActivityFlush = 0
+
+function flushActivity() {
+  activityTimer = null
+  lastActivityFlush = Date.now()
+  if (pendingWire.size) _wireActivity.value = new Map([..._wireActivity.value, ...pendingWire])
+  if (pendingWidget.size) _widgetActivity.value = new Map([..._widgetActivity.value, ...pendingWidget])
+  pendingWire.clear()
+  pendingWidget.clear()
+}
+
+function noteActivity(linkId: string, topic: string, widgetId: string) {
+  const at = Date.now()
+  pendingWire.set(linkId, { topic, widgetId, at })
+  pendingWidget.set(widgetId, at)
+  if (activityTimer !== null) return
+  const wait = ACTIVITY_FLUSH_MS - (at - lastActivityFlush)
+  if (wait <= 0) flushActivity()
+  else activityTimer = setTimeout(flushActivity, wait)
 }
 
 // --- Traces ----------------------------------------------------------------
@@ -333,6 +383,13 @@ export function __resetWidgetBus(): void {
   recent.clear()
   rate.clear()
   held.clear()
+  if (activityTimer !== null) clearTimeout(activityTimer)
+  activityTimer = null
+  lastActivityFlush = 0
+  pendingWire.clear()
+  pendingWidget.clear()
+  _wireActivity.value = new Map()
+  _widgetActivity.value = new Map()
   _indexedFrom = null
   _routesByWidget = new Map()
   _linksById = new Map()
@@ -486,6 +543,7 @@ export function useWidgetBus() {
     // Held whether or not a frame is up right now: a widget with none is exactly the
     // one that needs this when it mounts.
     hold(widgetId, topic, payload, linkId)
+    noteActivity(linkId, topic, widgetId)
     deliverToWidget(widgetId, topic, payload, trace.id)
     // Onward: the widget's value changed, so its other wires carry it too. This runs
     // whether or not that widget currently has a frame — a wire graph should mean the
@@ -533,6 +591,10 @@ export function useWidgetBus() {
     broadcast,
     simulateForLink,
     watchLinkDeliveries,
-    lastDelivery: _lastDelivery
+    lastDelivery: _lastDelivery,
+    /** linkId → what that wire last delivered (throttled; see noteActivity). */
+    wireActivity: _wireActivity,
+    /** widgetId → when a wire last delivered into it (throttled). */
+    widgetActivity: _widgetActivity
   }
 }
