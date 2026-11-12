@@ -140,14 +140,16 @@ export async function loadHostedPicture(url: string, timeoutMs = HOSTED_TIMEOUT_
   try {
     const res = await fetch(url, { signal: controller.signal })
     if (!res.ok) return null
-    const blob = await res.blob()
-    if (!blob.type.startsWith('image/')) return null
-    const dataUrl = await new Promise<string | null>((resolve) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
-      reader.onerror = () => resolve(null)
-      reader.readAsDataURL(blob)
-    })
+    const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
+    if (!/^image\/[a-z0-9.+-]+$/.test(type)) return null
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    // base64 grows by 4/3: anything bigger could never ship, so it isn't encoded at all.
+    if (!bytes.length || bytes.length * 4 / 3 > MAX_PICTURE_CHARS) return null
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    }
+    const dataUrl = `data:${type};base64,${btoa(binary)}`
     return usable(dataUrl) ? dataUrl : null
   } catch {
     return null

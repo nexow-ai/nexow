@@ -101,16 +101,18 @@ describe('versionPicture', () => {
 
 describe('loadHostedPicture', () => {
   it('reads an uploaded picture into a data URL', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['jpg'], { type: 'image/jpeg' }), { status: 200 })))
-    const dataUrl = await loadHostedPicture('https://cdn.example/a.jpg')
-    expect(dataUrl).toMatch(/^data:image\/jpeg;base64,/)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([0xff, 0xd8, 0xff]), {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' }
+    })))
+    expect(await loadHostedPicture('https://cdn.example/a.jpg')).toBe('data:image/jpeg;base64,/9j/')
   })
 
   it('answers null for a version nobody rendered, or anything that is not an image', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('missing', { status: 404 })))
     expect(await loadHostedPicture('https://cdn.example/a.jpg')).toBeNull()
 
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['<html>'], { type: 'text/html' }), { status: 200 })))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } })))
     expect(await loadHostedPicture('https://cdn.example/a.jpg')).toBeNull()
   })
 
