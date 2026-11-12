@@ -285,19 +285,6 @@ export function useProfilePostInteractions(
     }, SYNC_DEBOUNCE_MS)
   }
 
-  watch(
-    () => normalizeIds(toValue(postIds)),
-    (ids) => scheduleSync(ids),
-    { immediate: true }
-  )
-
-  watch(
-    () => auth.userId.value,
-    () => {
-      void loadViewerState(tracked, true)
-    }
-  )
-
   // --- live: broadcast stream ----------------------------------------------
 
   /** Own writes waiting for their broadcast echo, keyed post|type|emoji. */
@@ -412,6 +399,21 @@ export function useProfilePostInteractions(
   }
 
   // --- lifecycle --------------------------------------------------------------
+
+  // Declared after every piece of state they touch: the first sync runs
+  // synchronously inside the immediate watcher.
+  watch(
+    () => normalizeIds(toValue(postIds)),
+    (ids) => scheduleSync(ids),
+    { immediate: true }
+  )
+
+  watch(
+    () => auth.userId.value,
+    () => {
+      void loadViewerState(tracked, true)
+    }
+  )
 
   let releaseLive: (() => void) | null = null
   const offActivity = live.onActivity('*', onLiveEvent)

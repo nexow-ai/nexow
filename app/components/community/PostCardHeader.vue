@@ -26,6 +26,9 @@ const props = withDefaults(defineProps<{
   viewCount?: number | null
   showFollow?: boolean
   following?: boolean
+  /** Feed rows drop the Follow button once you follow (it is clutter there);
+   *  other surfaces keep "Following" as a state you can tap back. */
+  hideFollowing?: boolean
   isSelf?: boolean
   editable?: boolean
   isPinned?: boolean
@@ -42,6 +45,7 @@ const props = withDefaults(defineProps<{
   viewCount: null,
   showFollow: false,
   following: false,
+  hideFollowing: false,
   isSelf: false,
   editable: false,
   isPinned: false,
@@ -64,7 +68,7 @@ const { t } = useI18n({ useScope: 'global' })
 // under your cursor.
 const touchedFollow = ref(false)
 const showFollowButton = computed(() =>
-  props.showFollow && !props.isSelf && (!props.following || touchedFollow.value)
+  props.showFollow && !props.isSelf && (!props.following || !props.hideFollowing || touchedFollow.value)
 )
 
 function onFollow() {

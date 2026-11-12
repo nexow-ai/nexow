@@ -33,7 +33,9 @@ let pulseTimer: ReturnType<typeof setTimeout> | null = null
 
 const chips = computed(() => interactions?.topReactions(props.postId) ?? [])
 const top = computed(() => chips.value.slice(0, 3))
-const total = computed(() => interactions?.reactionTotal(props.postId) ?? 0)
+const total = computed(() => typeof interactions?.reactionTotal === 'function'
+  ? interactions.reactionTotal(props.postId)
+  : chips.value.reduce((sum, chip) => sum + chip.count, 0))
 
 const root = ref<HTMLElement | null>(null)
 const visible = useInViewport(root)
@@ -103,8 +105,8 @@ async function toggle(emoji: string) {
             :key="chip.emoji"
             class="reaction-stack__face"
             :class="[
-              tone === 'dark' ? 'ring-black/40 bg-neutral-900/70' : 'ring-[var(--ui-bg)] bg-elevated',
-              size === 'xs' ? 'size-5 text-[13px]' : 'size-4 text-[11px]'
+              tone === 'dark' ? 'is-dark' : '',
+              size === 'xs' ? 'size-5 text-[12px]' : 'size-[1.125rem] text-[11px]'
             ]"
             :style="{ zIndex: 3 - index }"
           >{{ chip.emoji }}</span>
@@ -141,17 +143,25 @@ async function toggle(emoji: string) {
 </template>
 
 <style scoped>
+/* Each emoji sits on its own little coin, ringed in the surface colour, so the
+   overlap reads as a stack instead of glyphs colliding. */
 .reaction-stack__face {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
   line-height: 1;
-  box-shadow: 0 0 0 2px var(--tw-ring-color, var(--ui-bg));
+  background: var(--ui-bg-elevated);
+  box-shadow: 0 0 0 1.5px var(--ui-bg);
+}
+
+.reaction-stack__face.is-dark {
+  background: rgb(23 23 23 / 0.75);
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.45);
 }
 
 .reaction-stack__face + .reaction-stack__face {
-  margin-left: -0.35rem;
+  margin-left: -0.25rem;
 }
 
 .reaction-summary.is-pulsing .reaction-stack {

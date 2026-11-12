@@ -788,6 +788,7 @@ defineExpose({
       :view-count="variant === 'row' && showInteractions ? post.view_count : null"
       :show-follow="showFollow"
       :following="following"
+      :hide-following="variant === 'row'"
       :is-self="isSelf"
       :editable="editable"
       :is-pinned="isPinned"

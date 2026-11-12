@@ -24,7 +24,7 @@ describe('CommunityPanel', () => {
     communityOpen.value = true
     const wrapper = await mountSuspended(CommunityPanel)
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
-    expect(wrapper.find('aside').attributes('style')).toContain('width: 320px')
+    expect(wrapper.find('aside').attributes('style')).toContain('width: 380px')
     expect(wrapper.text()).toContain('Community')
     // The real tabs: Discover / Chat / DAO. Profile moved to Account.
     for (const label of ['Discover', 'Rooms', 'DAO']) {
