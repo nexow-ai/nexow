@@ -1,0 +1,134 @@
+{
+  "native": {
+    "title": "Dispositivo",
+    "intro": "O que o Nexow pode fazer com este dispositivo. Tudo aqui depende do seu navegador — a lista no final mostra exatamente o que ele suporta.",
+    "install": {
+      "title": "Instalar o Nexow",
+      "hint": "Adicione o Nexow à sua tela inicial ou barra de tarefas para um acesso rápido, em tela cheia — e para liberar notificações push no iOS.",
+      "button": "Instalar",
+      "installed": "O Nexow está instalado neste dispositivo.",
+      "stepsIos": "No Safari, toque no botão Compartilhar e escolha “Adicionar à Tela de Início”.",
+      "stepsMenu": "Este navegador não tem instalação em um toque — abra o menu dele e procure por “Instalar app”."
+    },
+    "notifications": {
+      "title": "Notificações",
+      "push": "Notificações push",
+      "pushHint": "Alertas de bots e agentes chegam a este dispositivo mesmo com o Nexow fechado.",
+      "pushOn": "Este dispositivo está inscrito.",
+      "enable": "Ativar",
+      "disable": "Desativar",
+      "test": "Enviar um teste",
+      "testSent": "Notificação de teste enviada.",
+      "testFailed": "Não foi possível entregar a notificação de teste.",
+      "topics": "Enviar-me",
+      "topic": {
+        "alerts": "Alertas de bots e agentes",
+        "messages": "Mensagens diretas",
+        "community": "Curtidas, comentários e seguidores",
+        "system": "Conta e cobrança"
+      },
+      "blocked": {
+        "install": "Instale primeiro o Nexow na sua tela inicial — o iOS só permite notificações para apps instalados.",
+        "denied": "Seu navegador está bloqueando notificações para este site. Permita-as nas configurações do site e tente de novo.",
+        "unsupported": "Este navegador não consegue receber notificações push.",
+        "unconfigured": "O push não está configurado neste servidor do Nexow.",
+        "signedOut": "Entre para receber notificações."
+      },
+      "local": "Alertas enquanto o Nexow está aberto",
+      "localHint": "Mostra uma notificação quando algo chega em uma aba em segundo plano. Sem servidor envolvido."
+    },
+    "screen": {
+      "title": "Tela",
+      "keepAwake": "Manter a tela ligada",
+      "keepAwakeHint": "Impede que o display escureça enquanto um painel está aberto. Desliga sozinho quando você sai.",
+      "keepAwakeActive": "Mantendo a tela ligada.",
+      "landscape": "Travar em paisagem",
+      "landscapeHint": "Fixe a orientação para telas com muitos gráficos. Somente apps instalados.",
+      "lock": "Travar",
+      "unlock": "Destravar",
+      "lockFailed": "Seu navegador só permite isso em um app instalado ou em tela cheia."
+    },
+    "feedback": {
+      "title": "Feedback",
+      "haptics": "Vibração",
+      "hapticsHint": "Uma vibração curta em toques, toques longos e erros.",
+      "shake": "Sacudir para reportar um bug",
+      "shakeHint": "Sacuda o celular para abrir o formulário de relato de bug.",
+      "shakeDenied": "O acesso ao movimento foi negado. Permita nas configurações do site no navegador."
+    },
+    "tools": {
+      "title": "Ferramentas",
+      "scan": "Escanear um QR code",
+      "scanHint": "Abra um link do Nexow apontando a câmera para ele.",
+      "invite": "Convidar dos contatos",
+      "inviteHint": "Escolha alguém da sua agenda — o convite é escrito no seu próprio app de e-mail.",
+      "inviteSubject": "Venha criar painéis comigo no Nexow",
+      "inviteBody": "Tenho usado o Nexow para criar painéis de mercado ao vivo. Achei que você ia gostar: {url}",
+      "inviteNoContact": "Nenhum contato foi escolhido.",
+      "nfc": "Compartilhar por NFC",
+      "nfcHint": "Grave o link do seu perfil em uma tag NFC.",
+      "nfcWrite": "Gravar tag",
+      "nfcWritten": "Tag gravada.",
+      "nfcFailed": "Não foi possível gravar essa tag."
+    },
+    "voice": {
+      "start": "Ditar",
+      "stop": "Parar de ditar",
+      "denied": "O acesso ao microfone foi negado",
+      "network": "O ditado precisa de conexão"
+    },
+    "scan": {
+      "title": "Escanear um código",
+      "hint": "Aponte a câmera para um QR code.",
+      "aim": "Mantenha o código dentro do quadro.",
+      "unsupported": "Este navegador não consegue escanear códigos. O Chrome no Android ou o Chrome no desktop conseguem.",
+      "denied": "O acesso à câmera foi negado.",
+      "noCamera": "Nenhuma câmera foi encontrada neste dispositivo.",
+      "inUse": "A câmera está sendo usada por outro app.",
+      "external": "Este código aponta para fora do Nexow, então não foi aberto:",
+      "copy": "Copiar",
+      "again": "Escanear de novo"
+    },
+    "capabilities": {
+      "title": "O que este navegador suporta",
+      "supported": "Disponível",
+      "unsupported": "Indisponível",
+      "denied": "Bloqueado",
+      "prompt": "Vai perguntar",
+      "granted": "Permitido",
+      "installedOnly": "Instale primeiro",
+      "group": {
+        "alerts": "Alertas",
+        "capture": "Câmera e microfone",
+        "sensors": "Sensores",
+        "data": "Arquivos e compartilhamento",
+        "system": "Sistema"
+      },
+      "cap": {
+        "push": "Notificações push",
+        "badge": "Selo no ícone",
+        "haptics": "Vibração",
+        "motion": "Sensores de movimento",
+        "geolocation": "Localização",
+        "orientationLock": "Trava de orientação",
+        "nfc": "NFC",
+        "camera": "Câmera",
+        "microphone": "Microfone",
+        "displayCapture": "Gravação de tela",
+        "barcode": "Leitura de QR e código de barras",
+        "speech": "Ditado por voz",
+        "fileSystem": "Salvar e abrir arquivos",
+        "share": "Menu de compartilhamento",
+        "shareFiles": "Compartilhar arquivos",
+        "clipboard": "Área de transferência",
+        "contacts": "Seletor de contatos",
+        "storagePersist": "Armazenamento protegido",
+        "wakeLock": "Manter tela ligada",
+        "idle": "Detecção de inatividade",
+        "network": "Tipo de conexão",
+        "backgroundSync": "Sincronização em segundo plano",
+        "periodicSync": "Sincronização periódica em segundo plano"
+      }
+    }
+  }
+}

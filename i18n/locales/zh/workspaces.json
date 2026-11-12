@@ -1,0 +1,19 @@
+{
+  "workspaces": {
+    "add": "添加工作区",
+    "switch": "切换工作区",
+    "moreWorkspaces": "另外 {count} 个工作区",
+    "rename": "重命名",
+    "renameTitle": "重命名工作区",
+    "renameConfirm": "保存",
+    "namePlaceholder": "工作区名称",
+    "iconLabel": "图标字母",
+    "clearLogo": "移除徽标",
+    "pickEmoji": "选择表情",
+    "cancel": "取消",
+    "close": "关闭工作区",
+    "closeTitle": "关闭工作区？",
+    "closeDescription": "“{name}”将被关闭。如果其中有内容，会保存到你的资料库，方便你以后再次打开。",
+    "closeConfirm": "关闭工作区"
+  }
+}

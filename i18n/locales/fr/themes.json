@@ -1,0 +1,321 @@
+{
+  "themes": {
+    "title": "Thèmes",
+    "empty": {
+      "title": "Créez votre premier thème",
+      "subtitle": "Enregistrez des préréglages d'apparence avec couleurs, polices, rayon et plus encore pour passer rapidement d'une ambiance à l'autre.",
+      "cta": "Créer"
+    },
+    "namePlaceholder": "Nom du thème",
+    "descriptionPlaceholder": "Décrivez ce thème (facultatif)",
+    "name": "Nom du thème",
+    "description": "Description",
+    "preview": "Aperçu",
+    "shared": "Publié sur le marketplace",
+    "apply": "Appliquer",
+    "duplicate": "Dupliquer",
+    "delete": "Supprimer",
+    "addTheme": "Créer un nouveau thème",
+    "publish": "Publier sur le marketplace",
+    "publishHint": "Listez ce thème sur le marketplace pour que d'autres puissent l'installer et l'utiliser.",
+    "published": "Thème publié",
+    "publishedDescription": "'{name}' a été publié sur le marketplace.",
+    "discoverComingSoon": "Découverte de thèmes bientôt disponible",
+    "install": "Installer",
+    "uninstall": "Retirer",
+    "installing": "Installation...",
+    "deleteConfirm": "Supprimer '{name}' ?",
+    "deleteConfirmDescription": "Ce thème sera supprimé définitivement. Cette action est irréversible.",
+    "myThemes": "Mes thèmes",
+    "library": "Bibliothèque",
+    "libraryCollapse": "Réduire la bibliothèque de thèmes",
+    "libraryExpand": "Développer la bibliothèque de thèmes",
+    "newTheme": "Nouveau thème",
+    "saveChanges": "Enregistrer les modifications",
+    "revert": "Rétablir",
+    "unsavedChanges": "{name} — modifications non enregistrées",
+    "unsavedShort": "Modifications non enregistrées",
+    "rename": "Renommer",
+    "export": "Exporter",
+    "saveAsNew": "Enregistrer comme nouveau thème",
+    "customUnsaved": "Personnalisé — non enregistré",
+    "duplicateSuffix": "Copie de {name}",
+    "themeActions": "Actions pour {name}",
+    "templates": "Modèles",
+    "cap": "{n} / {max}",
+    "capReached": "Limite de thèmes atteinte",
+    "capReachedHint": "Vous pouvez conserver jusqu'à {max} thèmes. Supprimez-en un pour faire de la place.",
+    "customize": "Personnaliser",
+    "discoverEmpty": "Aucun thème de la communauté pour l'instant.",
+    "byAuthor": "par {name}",
+    "installCount": "{count} installation | {count} installations",
+    "installed": "Thème installé",
+    "installedDescription": "'{name}' a été ajouté à vos thèmes.",
+    "unsaved": {
+      "title": "Modifications non enregistrées",
+      "body": "« {name} » a des modifications non enregistrées. Les enregistrer avant de changer ?",
+      "saveContinue": "Enregistrer et continuer",
+      "discard": "Abandonner",
+      "cancel": "Annuler"
+    },
+    "editor": {
+      "switchMode": "Changer de mode de couleur",
+      "editingTheme": "Modification du thème {theme}.",
+      "accent": "Accent",
+      "gradientAccents": "Dégradés",
+      "customColor": "Couleur personnalisée",
+      "customAccentColor": "Couleur d'accent personnalisée",
+      "neutral": "Neutre",
+      "customNeutral": "Neutre personnalisé",
+      "neutralHint": "Définit l'arrière-plan de la page, les panneaux, les bordures et le ton du texte. Remplacez explicitement l'arrière-plan dans {target}.",
+      "neutralHintTarget": "Surfaces → Arrière-plan",
+      "radius": "Rayon",
+      "app": "App",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Densité",
+      "density": {
+        "comfortable": "Confortable",
+        "compact": "Compacte",
+        "spacious": "Spacieuse"
+      },
+      "logoTitle": "Logo",
+      "logo": {
+        "full": "Complet",
+        "short": "Icône",
+        "none": "Aucun",
+        "account": "Compte"
+      },
+      "splashLoaderTitle": "Indicateur de chargement",
+      "splashLoaderHint": "Affiché pendant le chargement de l'app à la première visite. Le style et les couleurs prennent effet au prochain rechargement.",
+      "splashLoader": {
+        "rounded": "Circulaire",
+        "horizontal": "Horizontal",
+        "fill": "Progression",
+        "background": "Arrière-plan",
+        "pulse": "Pulsation",
+        "orbit": "Orbite",
+        "shimmer": "Scintillement",
+        "bars": "Barres",
+        "ripple": "Ondulation",
+        "comet": "Comète"
+      },
+      "fonts": {
+        "title": "Polices",
+        "sans": "Sans",
+        "mono": "Mono"
+      },
+      "internalWidgets": "Widgets internes",
+      "widgets": {
+        "up": "Hausse / haussier",
+        "down": "Baisse / baissier",
+        "grid": "Grille",
+        "accent": "Accent",
+        "bg": "Arrière-plan",
+        "text": "Texte"
+      },
+      "minWidthTitle": "Largeur minimale des widgets",
+      "minWidthHint": "Sur les petits écrans, les widgets cessent de rétrécir à cette largeur et passent à la ligne suivante. Sur téléphone, ils passent toujours à la ligne, quel que soit votre choix ici.",
+      "minWidth": {
+        "off": "Désactivée"
+      },
+      "surfaces": {
+        "title": "Surfaces",
+        "background": "Arrière-plan",
+        "elevated": "Surélevée",
+        "border": "Bordure"
+      },
+      "text": {
+        "title": "Texte",
+        "heading": "Titre",
+        "body": "Corps",
+        "muted": "Atténué"
+      },
+      "tabs": {
+        "general": "Général",
+        "canvas": "Canevas",
+        "widgets": "Widgets",
+        "panels": "Panneaux",
+        "loader": "Chargement",
+        "modal": "Modale",
+        "profile": "Profil"
+      },
+      "widgetRadius": "Rayon",
+      "canvas": {
+        "title": "Canevas",
+        "background": "Arrière-plan",
+        "grid": "Points de la grille",
+        "hint": "Le canevas du tableau de bord derrière vos widgets.",
+        "patternTitle": "Motif",
+        "patternScale": "Échelle",
+        "patterns": {
+          "dots": "Points",
+          "grid": "Grille",
+          "lines": "Lignes",
+          "crosshatch": "Hachures croisées",
+          "noise": "Grain",
+          "none": "Uni",
+          "iso": "Isométrique",
+          "rings": "Anneaux",
+          "diamonds": "Losanges",
+          "topo": "Topographie",
+          "circuit": "Circuit"
+        },
+        "aurora": "Aurore",
+        "auroraHint": "Une lueur d'accent lente qui dérive derrière le canevas.",
+        "auroraMotion": "Mouvement de l'aurore",
+        "auroraMotions": {
+          "calm": "Calme",
+          "balanced": "Équilibré",
+          "vivid": "Vif",
+          "storm": "Tempête"
+        }
+      },
+      "panels": {
+        "title": "Panneaux",
+        "background": "Arrière-plan",
+        "border": "Bordure",
+        "header": "Barre de titre",
+        "hint": "Panneaux latéraux — Bibliothèque, Bots, Communauté, celui-ci."
+      },
+      "modal": {
+        "title": "Modales",
+        "background": "Arrière-plan",
+        "border": "Bordure",
+        "overlay": "Superposition",
+        "hint": "Un arrière-plan défini remplace l'effet de verre."
+      },
+      "toast": {
+        "title": "Notifications",
+        "background": "Arrière-plan",
+        "border": "Bordure",
+        "text": "Texte"
+      },
+      "profile": {
+        "title": "Profil public",
+        "background": "Arrière-plan de la page",
+        "cardBg": "Arrière-plan des cartes",
+        "cardBorder": "Bordure des cartes",
+        "accent": "Accent",
+        "hint": "L'apparence de votre profil public et de vos publications dans le fil de la communauté quand ce thème est votre thème de profil.",
+        "heading": "Titres"
+      },
+      "logoHint": "Compte affiche votre photo de profil dans le coin — cliquez dessus pour changer de compte.",
+      "logoLockedHint": "Votre photo de profil comme bouton du coin, avec changement de compte en un clic, est une fonctionnalité de Lite.",
+      "tier": {
+        "free": "Gratuit",
+        "supporter": "Lite",
+        "sponsor": "Elite",
+        "partner": "Partner",
+        "lockedHint": "Débloquez avec {tier}",
+        "unlockedHint": "Inclus dans votre forfait {tier}"
+      },
+      "surprise": {
+        "label": "Surprenez-moi",
+        "tooltip": "Tirez un tout nouveau look — une couleur, harmonisée sur tout le thème"
+      },
+      "customGradient": {
+        "title": "Créer un dégradé",
+        "build": "Créer le vôtre",
+        "from": "De",
+        "mid": "Milieu",
+        "to": "À",
+        "angle": "Angle"
+      },
+      "rgbMode": {
+        "title": "Mode RVB",
+        "hint": "Fait glisser lentement l'accent à travers toutes les couleurs, comme une bande LED en direct"
+      },
+      "letterSpacingTitle": "Espacement des lettres",
+      "letterSpacingHint": "Approche de chaque libellé, titre et paragraphe.",
+      "letterSpacing": {
+        "tight": "Serré",
+        "normal": "Normal",
+        "wide": "Large",
+        "wider": "Très large"
+      },
+      "elevationTitle": "Profondeur",
+      "elevationHint": "De combien les widgets, panneaux, modales et le dock se détachent de la page.",
+      "elevation": {
+        "flat": "Plat",
+        "soft": "Doux",
+        "raised": "Surélevé",
+        "dramatic": "Dramatique"
+      },
+      "glassTitle": "Verre",
+      "glassHint": "Flou et teinte des surfaces flottantes — modales, notifications et dock.",
+      "glass": {
+        "off": "Désactivé",
+        "light": "Léger",
+        "medium": "Moyen",
+        "heavy": "Fort"
+      },
+      "vignetteTitle": "Vignettage",
+      "vignette": {
+        "off": "Désactivé",
+        "soft": "Doux",
+        "medium": "Moyen",
+        "strong": "Fort"
+      },
+      "widgetSurfaceTitle": "Surface des boîtes",
+      "widgetSurface": {
+        "default": "Par défaut",
+        "solid": "Pleine",
+        "glass": "Verre",
+        "outline": "Contour"
+      },
+      "widgetHoverTitle": "Survol",
+      "widgetHover": {
+        "default": "Par défaut",
+        "none": "Aucun",
+        "lift": "Soulèvement",
+        "glow": "Lueur"
+      },
+      "panelSurfaceTitle": "Surface des panneaux",
+      "panelGlassTitle": "Panneaux dépolis",
+      "panelGlass": {
+        "off": "Désactivé",
+        "soft": "Doux",
+        "medium": "Moyen",
+        "heavy": "Fort"
+      },
+      "panelAccentBorderTitle": "Bord d'accent",
+      "panelAccentBorderHint": "Dessine la bordure gauche du panneau ouvert dans la couleur d'accent plutôt que dans la bordure neutre.",
+      "panelGlowTitle": "Lueur du bord",
+      "panelGlowHint": "Un halo d'accent le long du bord du panneau ouvert.",
+      "panelEdgeBeamTitle": "Faisceau du bord",
+      "panelEdgeBeamHint": "Transforme la bordure gauche du panneau ouvert en ligne lumineuse, avec un faisceau qui la parcourt.",
+      "profileGlowTitle": "Aura du profil",
+      "profileGlowHint": "Une lueur d'accent lente derrière votre profil public — les visiteurs la voient aussi.",
+      "preview": {
+        "title": "Aperçu",
+        "hint": "En direct",
+        "heading": "Portefeuille",
+        "body": "Tout, en un coup d'œil.",
+        "action": "Ouvrir",
+        "chip": "En direct",
+        "toast": "Enregistré",
+        "gated": "Affiché selon votre forfait — nécessite {tier}"
+      }
+    },
+    "io": {
+      "importExportTheme": "Importer / exporter le thème",
+      "nameToSave": "Nom pour enregistrer ce thème (facultatif)",
+      "copied": "Copié",
+      "copyJson": "Copier le JSON",
+      "downloadJson": "Télécharger le fichier JSON",
+      "appliedNote": "Appliqué — {note}",
+      "importFile": "Importer un fichier",
+      "close": "Fermer",
+      "save": "Enregistrer",
+      "apply": "Appliquer",
+      "clipboardUnavailable": "Presse-papiers indisponible",
+      "invalidJson": "JSON invalide",
+      "couldNotReadFile": "Impossible de lire le fichier",
+      "invalidSettingsReset": "{count} réglage invalide a été réinitialisé par défaut. | {count} réglages invalides ont été réinitialisés par défaut."
+    },
+    "shareUpdate": "Publier la mise à jour",
+    "shareSummary": "Publie les couleurs, polices et espacements de ce thème",
+    "browseMarketplace": "Parcourir les thèmes sur le Marketplace",
+    "needsTier": "Rendu complet avec {tier}"
+  }
+}

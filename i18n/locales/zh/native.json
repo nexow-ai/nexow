@@ -1,0 +1,134 @@
+{
+  "native": {
+    "title": "设备",
+    "intro": "Nexow 可以在这台设备上做什么。这里的一切都取决于你的浏览器——底部的列表会准确显示它支持的功能。",
+    "install": {
+      "title": "安装 Nexow",
+      "hint": "将 Nexow 添加到主屏幕或任务栏，即可快速全屏访问，并在 iOS 上解锁推送通知。",
+      "button": "安装",
+      "installed": "Nexow 已安装在这台设备上。",
+      "stepsIos": "在 Safari 中点按“分享”按钮，然后选择“添加到主屏幕”。",
+      "stepsMenu": "此浏览器不支持一键安装——请打开它的菜单，查找“安装应用”。"
+    },
+    "notifications": {
+      "title": "通知",
+      "push": "推送通知",
+      "pushHint": "即使 Nexow 已关闭，机器人和智能体的提醒也会送达这台设备。",
+      "pushOn": "这台设备已订阅。",
+      "enable": "开启",
+      "disable": "关闭",
+      "test": "发送测试",
+      "testSent": "测试通知已发送。",
+      "testFailed": "无法送达测试通知。",
+      "topics": "向我发送",
+      "topic": {
+        "alerts": "机器人和智能体提醒",
+        "messages": "私信",
+        "community": "点赞、评论和关注",
+        "system": "账户和账单"
+      },
+      "blocked": {
+        "install": "请先将 Nexow 安装到主屏幕——iOS 仅允许已安装的应用发送通知。",
+        "denied": "你的浏览器正在阻止此网站的通知。请在网站设置中允许后重试。",
+        "unsupported": "此浏览器无法接收推送通知。",
+        "unconfigured": "此 Nexow 服务器尚未设置推送。",
+        "signedOut": "登录后才能接收通知。"
+      },
+      "local": "Nexow 打开时提醒",
+      "localHint": "当后台标签页收到内容时显示通知。不经过服务器。"
+    },
+    "screen": {
+      "title": "屏幕",
+      "keepAwake": "保持屏幕常亮",
+      "keepAwakeHint": "打开仪表盘时防止显示器变暗。离开后自动关闭。",
+      "keepAwakeActive": "正在保持屏幕常亮。",
+      "landscape": "锁定横屏",
+      "landscapeHint": "为图表密集的屏幕固定方向。仅限已安装的应用。",
+      "lock": "锁定",
+      "unlock": "解锁",
+      "lockFailed": "你的浏览器仅在已安装的应用中或全屏时允许此操作。"
+    },
+    "feedback": {
+      "title": "反馈",
+      "haptics": "振动",
+      "hapticsHint": "点按、长按和出错时短促振动。",
+      "shake": "摇一摇报告问题",
+      "shakeHint": "摇动手机即可打开问题报告表单。",
+      "shakeDenied": "运动传感器权限被拒绝。请在浏览器的网站设置中允许。"
+    },
+    "tools": {
+      "title": "工具",
+      "scan": "扫描二维码",
+      "scanHint": "将相机对准 Nexow 链接即可打开。",
+      "invite": "从联系人邀请",
+      "inviteHint": "从通讯录中选择联系人——邀请会在你自己的邮件应用中撰写。",
+      "inviteSubject": "来 Nexow 和我一起搭建仪表盘",
+      "inviteBody": "我一直在用 Nexow 搭建实时市场仪表盘。觉得你会喜欢：{url}",
+      "inviteNoContact": "未选择联系人。",
+      "nfc": "通过 NFC 分享",
+      "nfcHint": "将你的个人资料链接写入 NFC 标签。",
+      "nfcWrite": "写入标签",
+      "nfcWritten": "标签已写入。",
+      "nfcFailed": "无法写入该标签。"
+    },
+    "voice": {
+      "start": "语音输入",
+      "stop": "停止语音输入",
+      "denied": "麦克风权限被拒绝",
+      "network": "语音输入需要网络连接"
+    },
+    "scan": {
+      "title": "扫描二维码",
+      "hint": "将相机对准二维码。",
+      "aim": "将二维码置于框内。",
+      "unsupported": "此浏览器无法扫描二维码。Android 版 Chrome 或桌面版 Chrome 可以。",
+      "denied": "相机权限被拒绝。",
+      "noCamera": "在这台设备上未找到相机。",
+      "inUse": "相机正被其他应用使用。",
+      "external": "此二维码指向 Nexow 之外的地址，因此未打开：",
+      "copy": "复制",
+      "again": "重新扫描"
+    },
+    "capabilities": {
+      "title": "此浏览器支持的功能",
+      "supported": "可用",
+      "unsupported": "不可用",
+      "denied": "已阻止",
+      "prompt": "将请求权限",
+      "granted": "已允许",
+      "installedOnly": "需先安装",
+      "group": {
+        "alerts": "提醒",
+        "capture": "相机和麦克风",
+        "sensors": "传感器",
+        "data": "文件和分享",
+        "system": "系统"
+      },
+      "cap": {
+        "push": "推送通知",
+        "badge": "图标角标",
+        "haptics": "振动",
+        "motion": "运动传感器",
+        "geolocation": "位置",
+        "orientationLock": "方向锁定",
+        "nfc": "NFC",
+        "camera": "相机",
+        "microphone": "麦克风",
+        "displayCapture": "屏幕录制",
+        "barcode": "二维码和条形码扫描",
+        "speech": "语音输入",
+        "fileSystem": "保存和打开文件",
+        "share": "分享面板",
+        "shareFiles": "分享文件",
+        "clipboard": "剪贴板",
+        "contacts": "联系人选择器",
+        "storagePersist": "受保护的存储",
+        "wakeLock": "保持屏幕常亮",
+        "idle": "空闲检测",
+        "network": "连接类型",
+        "backgroundSync": "后台同步",
+        "periodicSync": "定期后台同步"
+      }
+    }
+  }
+}

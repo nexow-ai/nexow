@@ -4,6 +4,7 @@
 // build wrote, a hand edit), so `sanitizeVoiceSettings` is the contract: every field
 // clamped, every enum checked, unknown keys dropped.
 
+import { localeBcp47 } from '~/utils/ui/localeTags'
 import type { VoiceEnginePreference } from './engines'
 import { DEFAULT_SOUL, sanitizeSoul, type KwamiSoul } from './soul'
 import {
@@ -34,9 +35,7 @@ export const VOICE_QUICK_MODEL = 'claude-sonnet-5-5'
 
 /** Recognition language → BCP-47 for the browser engine ('auto' follows the UI locale). */
 export function voiceBcp47(language: VoiceLanguage, uiLocale: string): string {
-  const code = language === 'auto' ? (uiLocale.startsWith('es') ? 'es' : 'en') : language
-  const map: Record<string, string> = { en: 'en-US', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-BR', ja: 'ja-JP', zh: 'zh-CN' }
-  return map[code] ?? 'en-US'
+  return localeBcp47(language === 'auto' ? uiLocale : language)
 }
 
 export interface KwamiVoiceSettings {

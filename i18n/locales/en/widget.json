@@ -183,6 +183,10 @@
     "resizeRight": "Resize from the right edge",
     "resizeBottom": "Resize from the bottom edge",
     "resizeLeft": "Resize from the left edge",
+    "resizeTopLeft": "Resize from the top-left corner",
+    "resizeTopRight": "Resize from the top-right corner",
+    "resizeBottomLeft": "Resize from the bottom-left corner",
+    "resizeBottomRight": "Resize from the bottom-right corner",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
@@ -1694,6 +1698,13 @@
       "step3": "Pick Nexow, choose this widget, and place it.",
       "liveNote": "It refreshes on its own, at the pace its data changes.",
       "pictureNote": "Ask Nexow to add live data to this widget and the phone shows its numbers instead of a picture."
+    },
+    "a11y": {
+      "box": "{title} widget",
+      "keys": "Arrow keys move it, Alt+Arrow keys resize it, Shift+F10 opens its menu.",
+      "moved": "{title} moved to {x}, {y}",
+      "resized": "{title} resized to {w} by {h}",
+      "pickHint": "Press Enter to link to {title}"
     }
   }
 }

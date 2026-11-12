@@ -7,7 +7,9 @@ Nexow uses [@nuxtjs/i18n](https://i18n.nuxtjs.org/) (Vue I18n) for all user-faci
 ```
 i18n/locale-manifest.ts     ← namespace list + localeFiles() for nuxt.config
 i18n/locales/en/*.json      ← source of truth (English, one file per namespace)
-i18n/locales/es/*.json      ← translated copy (must mirror en/ keys)
+i18n/locales/es/*.json      ← translated copy (must mirror en/ keys exactly)
+i18n/locales/{pt,fr,de,zh,ja}/*.json ← machine translations (may lag en/; never extra keys)
+i18n/i18n.config.ts         ← vue-i18n runtime options (fallbackLocale: 'en')
         ↓
 nuxt.config.ts              ← registers locales + browser detection
         ↓
@@ -18,7 +20,10 @@ $t() / t() / <i18n-t>       ← components resolve strings at runtime
 
 ### Source locale
 
-**`i18n/locales/en/`** is the canonical message catalog. Each JSON file holds one top-level namespace (`header.json` → `{ "header": { … } }`). Every new UI string is added to the matching namespace file in `en/` first. Other locale folders are translations of the same nested key tree — they must contain **exactly the same keys** (no more, no less).
+**`i18n/locales/en/`** is the canonical message catalog. Each JSON file holds one top-level namespace (`header.json` → `{ "header": { … } }`). Every new UI string is added to the matching namespace file in `en/` first. Other locale folders are translations of the same nested key tree. There are two classes:
+
+- **Strict** (`en`, `es`): exactly the same keys, no more and no less. A new string lands in both in the same change.
+- **Lagging** (`pt`, `fr`, `de`, `zh`, `ja`): machine translations that may be missing keys added after they were generated. A missing key renders the English string through `fallbackLocale: 'en'` (`i18n/i18n.config.ts`; @nuxtjs/i18n defaults it to `false`, which would show the raw key path). They must never carry a key `en/` doesn't have, and never change a `{placeholder}` or `@:linked` key.
 
 The namespace list lives in **`i18n/locale-manifest.ts`** (`LOCALE_NAMESPACES`). Add a namespace there when introducing a new root key.
 
@@ -32,7 +37,8 @@ Configured in `nuxt.config.ts`:
 |--------|-------|---------|
 | `langDir` | `locales` | Directory under `i18n/` containing locale folders |
 | `strategy` | `no_prefix` | No `/en/` or `/es/` route segments |
-| `defaultLocale` | `en` | Fallback when a key is missing |
+| `defaultLocale` | `en` | Initial locale before detection |
+| `fallbackLocale` (in `i18n/i18n.config.ts`) | `en` | Renders English for a key a lagging locale lacks |
 | `detectBrowserLanguage.useCookie` | `true` | Remember the user's choice |
 | `detectBrowserLanguage.cookieKey` | `nexow-locale` | Cookie name |
 
@@ -91,16 +97,21 @@ Some modules expose **i18n key constants** (e.g. connector capability labels) so
 
 ### CI guard
 
-`test/i18n/locale-parity.test.ts` uses `mergeLocale()` to shallow-merge all namespace files per locale, then compares leaf keys between `en` and every other locale. A key added to one locale but not another fails CI instead of showing a raw key path in the UI.
+`test/i18n/locale-parity.test.ts` uses `mergeLocale()` to shallow-merge all namespace files for every folder under `i18n/locales/`, then:
 
-When adding a locale, extend that test to call `mergeLocale('{code}')` and assert parity against `en`.
+- requires exact key parity with `en` for the strict locales (`STRICT_LOCALES`);
+- rejects keys `en` doesn't have in any locale;
+- requires every translated string to keep the same `{placeholders}` and `@:linked` keys as its English source;
+- resolves every static `t('…')` key in app source against the strict locales.
+
+A new locale folder is picked up automatically; add it to `STRICT_LOCALES` only if it will be kept in lockstep with `en`.
 
 ---
 
 ## Adding or changing strings
 
 1. Add or edit the key in the matching namespace file under **`i18n/locales/en/`** (e.g. `connectors.json` for `connectors.*` keys).
-2. Mirror the same key path in **every other locale folder** (translate the value, keep the key).
+2. Mirror the same key path in **`es/`** (translate the value, keep the key). Adding it to the lagging locales too is welcome but not required; until then they show the English string.
 3. Reference the key in Vue/TS via `$t()` / `t()` / `<i18n-t>`.
 4. Run tests — parity checks catch drift immediately.
 
@@ -125,8 +136,9 @@ Do not hard-code user-visible English in components; if copy is not in `en/` yet
 
    For RTL languages (Arabic, Urdu), also set `dir: 'rtl'` on the locale entry.
 
-3. Extend `locale-parity.test.ts` to merge and compare the new locale against `en`.
-4. Smoke-test in **Settings → General** and spot-check layouts (RTL, long strings, `{placeholders}`).
+3. `locale-parity.test.ts` picks the folder up automatically (as a lagging locale).
+4. Add the language to the boot splash copy in `app/spa-loading-template.html` (`COPY`, `STATUS_TEXT`, `STATUS_LINES`; it runs before i18n exists) and to `app/utils/ui/localeTags.ts` (BCP-47 tag for speech).
+5. Smoke-test in **Settings → General** and spot-check layouts (RTL, long strings, `{placeholders}`).
 
 ---
 
@@ -167,18 +179,18 @@ Prioritized by **total speakers** (native + second language), the set most platf
 | Code | Language | Native name | Folder | Status |
 |------|----------|-------------|--------|--------|
 | `en` | English | English | `en/` | Done (source) |
-| `zh` | Chinese (Mandarin) | 中文 | `zh/` | Planned |
+| `zh` | Chinese (Mandarin) | 中文 | `zh/` | Done (machine-translated) |
 | `hi` | Hindi | हिन्दी | `hi/` | Planned |
 | `es` | Spanish | Español | `es/` | Done |
-| `fr` | French | Français | `fr/` | Planned |
+| `fr` | French | Français | `fr/` | Done (machine-translated) |
 | `ar` | Arabic | العربية | `ar/` | Planned (RTL) |
 | `bn` | Bengali | বাংলা | `bn/` | Planned |
-| `pt` | Portuguese | Português | `pt/` | Planned |
+| `pt` | Portuguese | Português | `pt/` | Done (machine-translated) |
 | `ru` | Russian | Русский | `ru/` | Planned |
 | `ur` | Urdu | اردو | `ur/` | Planned (RTL) |
 | `id` | Indonesian | Bahasa Indonesia | `id/` | Planned |
-| `de` | German | Deutsch | `de/` | Planned |
-| `ja` | Japanese | 日本語 | `ja/` | Planned |
+| `de` | German | Deutsch | `de/` | Done (machine-translated) |
+| `ja` | Japanese | 日本語 | `ja/` | Done (machine-translated) |
 | `sw` | Swahili | Kiswahili | `sw/` | Planned |
 | `vi` | Vietnamese | Tiếng Việt | `vi/` | Planned |
 
@@ -227,6 +239,6 @@ Use simple ISO 639-1 codes unless a regional variant is required (e.g. `pt-BR` v
 
 | Locales live | Locales registered | Parity test |
 |--------------|-------------------|-------------|
-| `en`, `es` | `en`, `es` | `en` ↔ `es` |
+| `en`, `es`, `pt`, `fr`, `de`, `zh`, `ja` | all seven | strict `en` ↔ `es`; lagging `pt`, `fr`, `de`, `zh`, `ja` |
 
-All Tier 1 / Tier 2 folders above are **planned for automatic translation from `i18n/locales/en/` before release**; only English and Spanish exist in the repo today.
+`pt` (Brazilian, "você"), `fr` ("vous"), `de` ("du"), `zh` (Simplified) and `ja` (です/ます) were machine-translated from `en/` on 2026-11-12 and still need a native-speaker review pass. The remaining Tier 1 / Tier 2 languages are planned.

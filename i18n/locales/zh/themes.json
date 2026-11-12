@@ -1,0 +1,321 @@
+{
+  "themes": {
+    "title": "主题",
+    "empty": {
+      "title": "创建你的第一个主题",
+      "subtitle": "保存包含颜色、字体、圆角等的外观预设，以便在不同体验之间快速切换。",
+      "cta": "创建"
+    },
+    "namePlaceholder": "主题名称",
+    "descriptionPlaceholder": "描述此主题（可选）",
+    "name": "主题名称",
+    "description": "描述",
+    "preview": "预览",
+    "shared": "已发布到市场",
+    "apply": "应用",
+    "duplicate": "复制",
+    "delete": "删除",
+    "addTheme": "创建新主题",
+    "publish": "发布到市场",
+    "publishHint": "在市场中上架此主题，让其他人安装和使用。",
+    "published": "主题已发布",
+    "publishedDescription": "“{name}”已发布到市场。",
+    "discoverComingSoon": "主题发现功能即将推出",
+    "install": "安装",
+    "uninstall": "移除",
+    "installing": "正在安装…",
+    "deleteConfirm": "删除“{name}”？",
+    "deleteConfirmDescription": "此主题将被永久删除。此操作无法撤销。",
+    "myThemes": "我的主题",
+    "library": "库",
+    "libraryCollapse": "收起主题库",
+    "libraryExpand": "展开主题库",
+    "newTheme": "新主题",
+    "saveChanges": "保存更改",
+    "revert": "还原",
+    "unsavedChanges": "{name}——有未保存的更改",
+    "unsavedShort": "有未保存的更改",
+    "rename": "重命名",
+    "export": "导出",
+    "saveAsNew": "另存为新主题",
+    "customUnsaved": "自定义——未保存",
+    "duplicateSuffix": "{name} 副本",
+    "themeActions": "{name} 的操作",
+    "templates": "模板",
+    "cap": "{n} / {max}",
+    "capReached": "已达主题数量上限",
+    "capReachedHint": "最多可保留 {max} 个主题。请删除一个以腾出空间。",
+    "customize": "自定义",
+    "discoverEmpty": "还没有社区主题。",
+    "byAuthor": "作者：{name}",
+    "installCount": "{count} 次安装 | {count} 次安装",
+    "installed": "主题已安装",
+    "installedDescription": "“{name}”已添加到你的主题。",
+    "unsaved": {
+      "title": "有未保存的更改",
+      "body": "“{name}”有未保存的更改。切换前要先保存吗？",
+      "saveContinue": "保存并继续",
+      "discard": "放弃",
+      "cancel": "取消"
+    },
+    "editor": {
+      "switchMode": "切换颜色模式",
+      "editingTheme": "正在编辑 {theme} 主题。",
+      "accent": "强调色",
+      "gradientAccents": "渐变",
+      "customColor": "自定义颜色",
+      "customAccentColor": "自定义强调色",
+      "neutral": "中性色",
+      "customNeutral": "自定义中性色",
+      "neutralHint": "设置页面背景、面板、边框和文字色调。请在 {target} 中明确覆盖背景。",
+      "neutralHintTarget": "表面 → 背景",
+      "radius": "圆角",
+      "app": "应用",
+      "widgetsLabel": "小组件",
+      "densityTitle": "密度",
+      "density": {
+        "comfortable": "舒适",
+        "compact": "紧凑",
+        "spacious": "宽松"
+      },
+      "logoTitle": "标志",
+      "logo": {
+        "full": "完整",
+        "short": "图标",
+        "none": "无",
+        "account": "账户"
+      },
+      "splashLoaderTitle": "加载动画",
+      "splashLoaderHint": "首次访问、应用加载时显示。样式和颜色在下次重新加载时生效。",
+      "splashLoader": {
+        "rounded": "圆形",
+        "horizontal": "横向",
+        "fill": "进度",
+        "background": "背景",
+        "pulse": "脉冲",
+        "orbit": "轨道",
+        "shimmer": "闪烁",
+        "bars": "条形",
+        "ripple": "涟漪",
+        "comet": "彗星"
+      },
+      "fonts": {
+        "title": "字体",
+        "sans": "无衬线",
+        "mono": "等宽"
+      },
+      "internalWidgets": "内置小组件",
+      "widgets": {
+        "up": "上涨 / 看涨",
+        "down": "下跌 / 看跌",
+        "grid": "网格",
+        "accent": "强调色",
+        "bg": "背景",
+        "text": "文字"
+      },
+      "minWidthTitle": "小组件最小宽度",
+      "minWidthHint": "在小屏幕上，小组件缩到此宽度后不再缩小，而是换到下一行。无论你在此选择什么，手机上始终会换行。",
+      "minWidth": {
+        "off": "关闭"
+      },
+      "surfaces": {
+        "title": "表面",
+        "background": "背景",
+        "elevated": "浮起",
+        "border": "边框"
+      },
+      "text": {
+        "title": "文字",
+        "heading": "标题",
+        "body": "正文",
+        "muted": "弱化"
+      },
+      "tabs": {
+        "general": "常规",
+        "canvas": "画布",
+        "widgets": "小组件",
+        "panels": "面板",
+        "loader": "加载动画",
+        "modal": "弹窗",
+        "profile": "个人资料"
+      },
+      "widgetRadius": "圆角",
+      "canvas": {
+        "title": "画布",
+        "background": "背景",
+        "grid": "网格点",
+        "hint": "小组件后面的仪表盘画布。",
+        "patternTitle": "图案",
+        "patternScale": "缩放",
+        "patterns": {
+          "dots": "圆点",
+          "grid": "网格",
+          "lines": "线条",
+          "crosshatch": "交叉线",
+          "noise": "颗粒",
+          "none": "纯色",
+          "iso": "等距",
+          "rings": "圆环",
+          "diamonds": "菱形",
+          "topo": "地形",
+          "circuit": "电路"
+        },
+        "aurora": "极光",
+        "auroraHint": "在画布后缓缓漂移的强调色光晕。",
+        "auroraMotion": "极光动态",
+        "auroraMotions": {
+          "calm": "平静",
+          "balanced": "均衡",
+          "vivid": "生动",
+          "storm": "风暴"
+        }
+      },
+      "panels": {
+        "title": "面板",
+        "background": "背景",
+        "border": "边框",
+        "header": "标题栏",
+        "hint": "侧边面板——库、机器人、社区，以及此面板。"
+      },
+      "modal": {
+        "title": "弹窗",
+        "background": "背景",
+        "border": "边框",
+        "overlay": "遮罩",
+        "hint": "设置背景后将取代玻璃效果。"
+      },
+      "toast": {
+        "title": "提示消息",
+        "background": "背景",
+        "border": "边框",
+        "text": "文字"
+      },
+      "profile": {
+        "title": "公开个人资料",
+        "background": "页面背景",
+        "cardBg": "卡片背景",
+        "cardBorder": "卡片边框",
+        "accent": "强调色",
+        "hint": "当此主题作为你的个人资料主题时，你的公开个人资料和社区动态中的帖子的呈现方式。",
+        "heading": "标题"
+      },
+      "logoHint": "“账户”会在角落显示你的头像——点击即可切换账户。",
+      "logoLockedHint": "将你的头像作为角落按钮并支持一键切换账户，是 Lite 的功能。",
+      "tier": {
+        "free": "免费版",
+        "supporter": "Lite",
+        "sponsor": "Elite",
+        "partner": "Partner",
+        "lockedHint": "使用 {tier} 解锁",
+        "unlockedHint": "已包含在你的 {tier} 套餐中"
+      },
+      "surprise": {
+        "label": "给我惊喜",
+        "tooltip": "随机生成全新外观——一种颜色，并在整个主题中协调搭配"
+      },
+      "customGradient": {
+        "title": "构建渐变",
+        "build": "自己构建",
+        "from": "起点",
+        "mid": "中间",
+        "to": "终点",
+        "angle": "角度"
+      },
+      "rgbMode": {
+        "title": "RGB 模式",
+        "hint": "让强调色缓缓流转经过每一种颜色，就像实时 LED 灯带"
+      },
+      "letterSpacingTitle": "字间距",
+      "letterSpacingHint": "应用于每个标签、标题和段落的字距。",
+      "letterSpacing": {
+        "tight": "紧",
+        "normal": "正常",
+        "wide": "宽",
+        "wider": "最宽"
+      },
+      "elevationTitle": "层次",
+      "elevationHint": "小组件、面板、弹窗和程序坞从页面浮起的程度。",
+      "elevation": {
+        "flat": "扁平",
+        "soft": "柔和",
+        "raised": "凸起",
+        "dramatic": "强烈"
+      },
+      "glassTitle": "玻璃",
+      "glassHint": "浮动表面的模糊和着色——弹窗、提示消息和程序坞。",
+      "glass": {
+        "off": "关闭",
+        "light": "轻",
+        "medium": "中",
+        "heavy": "重"
+      },
+      "vignetteTitle": "暗角",
+      "vignette": {
+        "off": "关闭",
+        "soft": "柔和",
+        "medium": "中等",
+        "strong": "强"
+      },
+      "widgetSurfaceTitle": "框体表面",
+      "widgetSurface": {
+        "default": "默认",
+        "solid": "实心",
+        "glass": "玻璃",
+        "outline": "轮廓"
+      },
+      "widgetHoverTitle": "悬停",
+      "widgetHover": {
+        "default": "默认",
+        "none": "无",
+        "lift": "抬升",
+        "glow": "发光"
+      },
+      "panelSurfaceTitle": "面板表面",
+      "panelGlassTitle": "磨砂面板",
+      "panelGlass": {
+        "off": "关闭",
+        "soft": "柔和",
+        "medium": "中等",
+        "heavy": "重"
+      },
+      "panelAccentBorderTitle": "强调边缘",
+      "panelAccentBorderHint": "用强调色而非中性边框绘制打开的面板的左边框。",
+      "panelGlowTitle": "边缘光晕",
+      "panelGlowHint": "沿打开的面板边缘散发的强调色光晕。",
+      "panelEdgeBeamTitle": "边缘光束",
+      "panelEdgeBeamHint": "将打开的面板的左边框变成发光线条，并有光束沿其向下移动。",
+      "profileGlowTitle": "个人资料光环",
+      "profileGlowHint": "你的公开个人资料背后缓缓流动的强调色光晕——访客也能看到。",
+      "preview": {
+        "title": "预览",
+        "hint": "实时",
+        "heading": "投资组合",
+        "body": "一切，一目了然。",
+        "action": "打开",
+        "chip": "实时",
+        "toast": "已保存",
+        "gated": "按你的套餐显示——需要 {tier}"
+      }
+    },
+    "io": {
+      "importExportTheme": "导入 / 导出主题",
+      "nameToSave": "保存此主题的名称（可选）",
+      "copied": "已复制",
+      "copyJson": "复制 JSON",
+      "downloadJson": "下载 JSON 文件",
+      "appliedNote": "已应用——{note}",
+      "importFile": "导入文件",
+      "close": "关闭",
+      "save": "保存",
+      "apply": "应用",
+      "clipboardUnavailable": "剪贴板不可用",
+      "invalidJson": "JSON 无效",
+      "couldNotReadFile": "无法读取文件",
+      "invalidSettingsReset": "{count} 项无效设置已重置为默认值。 | {count} 项无效设置已重置为默认值。"
+    },
+    "shareUpdate": "发布更新",
+    "shareSummary": "发布此主题的颜色、字体和间距",
+    "browseMarketplace": "在市场中浏览主题",
+    "needsTier": "在 {tier} 上完整呈现"
+  }
+}

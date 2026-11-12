@@ -12,6 +12,8 @@
 // show words appearing live and only commit the settled transcript — otherwise
 // the textarea flickers as the engine revises its guess.
 
+import { localeBcp47 } from '~/utils/ui/localeTags'
+
 export type VoiceInputError = 'denied' | 'noSpeech' | 'network' | 'unsupported' | 'unknown'
 
 /** Map SpeechRecognitionErrorEvent.error onto something explainable. */
@@ -75,7 +77,7 @@ export function useVoiceInput() {
     recognition = new Ctor()
     // Follow the app's language: dictating Spanish into an en-US recognizer
     // produces confident nonsense rather than an error.
-    recognition.lang = locale.value === 'es' ? 'es-ES' : 'en-US'
+    recognition.lang = localeBcp47(locale.value)
     recognition.continuous = true
     recognition.interimResults = true
     recognition.maxAlternatives = 1

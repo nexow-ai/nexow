@@ -1,0 +1,30 @@
+{
+  "common": {
+    "close": "Fechar",
+    "loading": "Carregando…",
+    "expandPanel": "Expandir painel",
+    "collapsePanel": "Restaurar painel",
+    "cancel": "Cancelar",
+    "reportBug": "Reportar um bug",
+    "share": "Compartilhar",
+    "publish": "Publicar",
+    "save": "Salvar",
+    "back": "Voltar",
+    "copyLink": "Copiar link",
+    "linkCopied": "Link copiado",
+    "tabLabels": {
+      "title": "Rótulos das abas",
+      "auto": "Ajustar automaticamente",
+      "names": "Ícone e nome",
+      "titles": "Somente nome",
+      "icons": "Somente ícone",
+      "trim": "Cortar em {count} letras"
+    },
+    "cookieConsent": {
+      "message": "Usamos cookies para salvar suas preferências e manter o Nexow funcionando no seu navegador.",
+      "privacy": "Política de privacidade",
+      "accept": "Aceitar"
+    },
+    "skipToCanvas": "Pular para os widgets"
+  }
+}

@@ -1,0 +1,323 @@
+{
+  "header": {
+    "addWidget": "ウィジェットを追加",
+    "toggleColorMode": "カラーモードを切り替え",
+    "autohideHeader": "ヘッダーを自動非表示",
+    "autohideWorkspace": "ワークスペースのサイドバーを自動非表示",
+    "showToolbar": "ツールバーを表示",
+    "showDock": "ドックを表示",
+    "fullscreen": "フルスクリーン",
+    "connectors": "コネクタ",
+    "library": "ウィジェット",
+    "copilot": "Copilot",
+    "account": "アカウント",
+    "community": "コミュニティ",
+    "marketplace": "マーケットプレイス",
+    "settings": "設定",
+    "customPanel": "カスタムパネル",
+    "moreActions": "その他の操作",
+    "panels": "パネル",
+    "panelButtons": {
+      "empty": "パネル — 右クリックでボタンを表示",
+      "showLabels": "ボタンのラベルを表示",
+      "resetOrder": "ボタンの順序をリセット"
+    },
+    "descriptions": {
+      "connectors": "取引所、ブローカー、データプロバイダーを接続し、アカウントとAPIキーを管理します。",
+      "library": "ダッシュボードに追加するウィジェット、グループ、Wireを閲覧します。",
+      "copilot": "ウェブ検索、接続やウィジェットの読み取り、新しいウィジェットの作成を行うAIアシスタントです。ブラウザ内でプライベートに動作します。",
+      "account": "プロフィール、プラン、トークン使用量、クラウド同期。",
+      "community": "コミュニティのダッシュボードやウィジェットを探索・共有します。",
+      "marketplace": "コミュニティが共有したウィジェットを閲覧します。カテゴリやコネクタで検索し、ライブでプレビューして、キャンバスに追加できます。",
+      "settings": "外観、言語、キーボードショートカット、プライバシー、パフォーマンス。",
+      "customPanel": "独自のパネルに昇格させたウィジェットです。完全な履歴を持つフォークで、パネルバーに常駐します。"
+    },
+    "info": {
+      "close": "パネルを閉じる",
+      "hide": "パネルバーから隠す",
+      "settings": "パネル設定…"
+    },
+    "toolbar": {
+      "addWidget": "ウィジェットを追加",
+      "quickInsert": "クイック挿入",
+      "autoLayout": "レイアウトを整列",
+      "refreshAll": "すべて更新",
+      "screenshot": "ダッシュボードのスクリーンショット",
+      "undo": "元に戻す",
+      "redo": "やり直す",
+      "lock": "ダッシュボードをロック",
+      "clean": "ダッシュボードをクリア",
+      "colorMode": "カラーモード",
+      "credits": "クレジット",
+      "cloudSync": "クラウド同期",
+      "workspaceSidebar": "ワークスペースサイドバー",
+      "empty": "ツールバー — 右クリックで操作を表示",
+      "layouts": {
+        "hint": "ウィジェット、画像、動画など、キャンバス上のすべての項目を並べ替え、リサイズして画面いっぱいに配置します。",
+        "auto": "自動",
+        "autoHint": "サイズを保つバランスの良い行",
+        "grid": "グリッド",
+        "gridHint": "均等なタイル",
+        "focus": "フォーカス",
+        "focusHint": "主役を1つ、残りをその横に",
+        "columns": "列",
+        "columnsHint": "横に並べて、全高",
+        "rows": "行",
+        "rowsHint": "縦に積んで、全幅"
+      },
+      "dockTop": "上にドック",
+      "dockRight": "右にドック",
+      "dockBottom": "下にドック",
+      "dockLeft": "左にドック"
+    },
+    "credits": {
+      "title": "クレジット",
+      "topUp": "クレジットを追加",
+      "lowBalance": "残りわずかです。生成を続けるにはチャージしてください。",
+      "tip": "利用可能なクレジット：{n}",
+      "planTip": "プランを比較してアップグレード",
+      "upgrade": {
+        "title": "プランを選ぶ",
+        "subtitle": "始めるならFree、成長の余地ならLite、すべてならElite。",
+        "billing": {
+          "monthly": "月払い",
+          "yearly": "年払い"
+        },
+        "yearlySave": "2か月分無料",
+        "save": "{amount}お得",
+        "perMonth": "/月",
+        "billedYearly": "年額{total}で請求",
+        "billedMonthly": "月額で請求",
+        "freePrice": "無料",
+        "freeForever": "ずっと",
+        "current": "現在",
+        "mostPopular": "最もお得",
+        "ctaCurrent": "現在のプラン",
+        "ctaBuy": "{plan}にする",
+        "ctaBusy": "チェックアウトを開いています…",
+        "compareTitle": "並べて比較",
+        "trustStripe": "安全なStripeチェックアウト",
+        "trustCancel": "いつでも解約可能",
+        "trustInstant": "クレジットは即時反映",
+        "hooks": {
+          "free": "{n}クレジット（1回のみ）",
+          "supporter": "毎月{n}クレジット",
+          "sponsor": "毎月{n}クレジット"
+        },
+        "hookSubs": {
+          "free": "試すには十分です。その後はチャージが必要です。",
+          "supporter": "毎月補充され、30のバックエンドと10のAIバックエンドが付きます。",
+          "sponsor": "すべて入り：300のバックエンド、100のAIバックエンド、すべてのスクリーンでCopilot。"
+        },
+        "rows": {
+          "credits": "クレジット",
+          "backends": "バックエンド",
+          "aiBackends": "AIバックエンド",
+          "copilot": "Copilot",
+          "connections": "接続",
+          "ui": "外観"
+        },
+        "cells": {
+          "free": {
+            "credits": "登録時に{n}",
+            "backends": "10",
+            "aiBackends": "3",
+            "copilot": "グローバルのみ",
+            "connections": "ブラウザは無制限",
+            "ui": "標準"
+          },
+          "supporter": {
+            "credits": "毎月{n}",
+            "backends": "30",
+            "aiBackends": "10",
+            "copilot": "ワークスペースごと",
+            "connections": "ブラウザは無制限",
+            "ui": "グラデーションアクセント + 限定UI"
+          },
+          "sponsor": {
+            "credits": "毎月{n}",
+            "backends": "300",
+            "aiBackends": "100",
+            "copilot": "すべてのスクリーン",
+            "connections": "+ カスタムビルダー",
+            "ui": "プレミアム + あなたのロゴ"
+          }
+        }
+      }
+    },
+    "sync": {
+      "title": "クラウド同期",
+      "state": {
+        "live": "ライブ",
+        "liveTip": "クラウド同期：ライブ",
+        "liveBody": "このデバイスでの変更は、リアルタイムでアカウントに同期されます。",
+        "syncing": "同期中…",
+        "syncingBody": "最新の変更を送信しています…",
+        "offline": "オフライン",
+        "offlineTip": "クラウド同期：オフライン — クリックで詳細",
+        "offlineBody": "変更はこのデバイスに保持され、接続が戻ると同期されます。",
+        "off": "未接続",
+        "offTip": "クラウド同期：未接続",
+        "offBody": "クラウド同期はまだ開始されていません。"
+      },
+      "retry": "今すぐ再試行",
+      "local": {
+        "title": "ローカルのみ",
+        "badge": "ローカルのみ",
+        "tip": "プライバシーモード：データはこのデバイスに留まります",
+        "body": "プライバシーモードがオンです。データはこのデバイスにのみ存在し、クラウドに同期されることはありません。"
+      },
+      "save": "クラウドに保存",
+      "pull": "更新を取得",
+      "review": "変更を確認",
+      "allSaved": "すべて保存されています。",
+      "updatesBody": "別のデバイスがより新しい変更を保存しました。",
+      "divergedBody": "このデバイスとクラウドの両方が変更されています。保存する前に確認してください。",
+      "never": "未保存",
+      "savedAt": "{time}に保存",
+      "saving": "保存中…",
+      "unsavedChanges": "未保存の変更",
+      "realtimePending": "自動で同期中…",
+      "chip": {
+        "live": "LIVE"
+      },
+      "updatesAvailable": "更新があります",
+      "revert": "変更を元に戻す",
+      "revertConfirm": {
+        "title": "ローカルの変更を元に戻しますか？",
+        "description": "このデバイス上の未保存の編集を破棄し、最後のクラウドスナップショットを復元します。この操作はアカウント → セキュリティから取り消せます。",
+        "confirm": "変更を元に戻す",
+        "cancel": "編集を続ける"
+      },
+      "mode": {
+        "realtime": "リアルタイム同期",
+        "realtimeHint": "変更はデバイス間で自動的に保存されます。",
+        "manual": "確認して承認",
+        "manualHint": "クラウドに保存するタイミングを自分で選びます。"
+      },
+      "tip": {
+        "clean": "すべての変更を保存済み",
+        "realtimePending": "自動で同期中",
+        "unsaved": "未保存の変更{n}件 | 未保存の変更{n}件",
+        "updates": "別のデバイスからの更新があります",
+        "diverged": "両側で変更あり — 確認してください",
+        "syncing": "同期中…",
+        "error": "同期に失敗しました — クリックで詳細"
+      },
+      "domains": {
+        "widgets": "ウィジェット",
+        "layout": "レイアウト",
+        "settings": "設定",
+        "connections": "接続"
+      },
+      "count": {
+        "added": "{n}件追加",
+        "modified": "{n}件変更",
+        "removed": "{n}件削除",
+        "updated": "更新済み"
+      },
+      "rel": {
+        "now": "たった今",
+        "min": "{n}分前",
+        "hour": "{n}時間前",
+        "day": "{n}日前"
+      },
+      "toast": {
+        "savedTitle": "クラウドに保存しました",
+        "savedBody": "変更が同期されました。"
+      }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "スクリーンショットを撮影しました",
+      "description": "{name}の準備ができました。",
+      "save": "保存",
+      "publish": "公開",
+      "cancel": "キャンセル"
+    },
+    "crop": {
+      "title": "スクリーンショットをトリミング",
+      "hint": "ドラッグしてダッシュボードの領域を選択するか、全体のキャプチャを使います。",
+      "full": "スクリーンショット全体を使う",
+      "useSelection": "選択範囲を使う",
+      "cancel": "キャンセル"
+    },
+    "errors": {
+      "unsupported": "このデバイスまたはブラウザでは画面キャプチャはサポートされていません。",
+      "failed": "画面をキャプチャできませんでした。"
+    }
+  },
+  "capture": {
+    "toolbar": {
+      "tooltip": "ダッシュボードをキャプチャ",
+      "stop": "録画を停止 — {time}"
+    },
+    "options": {
+      "screenshot": "スクリーンショット",
+      "screenshotHint": "ダッシュボードの静止画です。保存前にトリミングできます。",
+      "record": "動画を録画",
+      "recordHint": "停止するまでダッシュボードを録画します（最大10分）。",
+      "recordUnsupported": "画面録画にはデスクトップブラウザが必要です。",
+      "includeLabel": "録画に含める",
+      "camera": "カメラバブル",
+      "noCamera": "このデバイスにカメラがありません",
+      "mic": "マイク",
+      "noMic": "このデバイスにマイクがありません",
+      "tabAudio": "タブの音声",
+      "scopeLabel": "録画する範囲",
+      "scope": {
+        "canvas": "このスクリーン",
+        "canvasHint": "ダッシュボードのみ。ヘッダー、パネル、ツールバーは含みません。",
+        "tab": "アプリ全体",
+        "tabHint": "パネルやメニューを含む、タブ内のすべて。",
+        "screen": "画面全体",
+        "screenHint": "ブラウザの外（他のアプリやデスクトップ）も含みます。720pで録画します。"
+      }
+    },
+    "hud": {
+      "label": "録画コントロール",
+      "pause": "一時停止",
+      "resume": "再開",
+      "stop": "録画を停止",
+      "muteMic": "マイクをミュート",
+      "unmuteMic": "マイクのミュートを解除",
+      "muteTab": "タブの音声をミュート",
+      "unmuteTab": "タブの音声のミュートを解除",
+      "showCamera": "カメラバブルを表示",
+      "hideCamera": "カメラバブルを非表示",
+      "turnOnCamera": "カメラをオンにする",
+      "cameraBubble": "カメラバブル — ドラッグで移動",
+      "cameraBlocked": "このサイトではカメラがブロックされています。ブラウザで許可してから、もう一度クリックしてください"
+    },
+    "review": {
+      "title": "録画の準備ができました",
+      "save": "保存",
+      "publish": "公開",
+      "share": "共有",
+      "shareTitle": "Nexowの録画",
+      "discard": "破棄",
+      "saved": "録画を保存しました。",
+      "downloaded": "録画をダウンロードしました。",
+      "tooLargeToPublish": "公開するには大きすぎます（最大{max}）。保存や共有は可能です。",
+      "wasHidden": "録画中、このタブはバックグラウンドにあったため、動画の一部が静止している可能性があります。"
+    },
+    "errors": {
+      "unsupported": "このデバイスまたはブラウザでは画面録画はサポートされていません。",
+      "noCodec": "このブラウザでは動画を録画できません。",
+      "failed": "録画を開始できませんでした。",
+      "empty": "録画が空でした。",
+      "blankSource": "共有元から映像が送られていません。録画が空白になる可能性があります。",
+      "saveFailed": "録画を保存できませんでした。",
+      "cameraDenied": "このサイトではカメラがブロックされています。ブラウザのアドレスバーのアイコンから許可し、録画コントロールからカメラをオンにしてください。",
+      "cameraUnavailable": "カメラが利用できません。画面のみを録画します。",
+      "micUnavailable": "マイクが利用できません。マイクなしで録画します。",
+      "limitReached": "録画の上限に達しました。停止して、記録済みの内容を保持します。",
+      "limitNearDuration": "10分の上限に近づいています。",
+      "limitNearSize": "録画サイズの上限に近づいています。",
+      "widgetNeedsThisTab": "ウィジェットを録画するには、共有ピッカーでこのタブを選んでください。",
+      "widgetGone": "ウィジェットが画面から消えたため、録画を停止しました。",
+      "widgetUnsupported": "単一のウィジェットの録画には、デスクトップのChromiumブラウザが必要です。"
+    }
+  }
+}

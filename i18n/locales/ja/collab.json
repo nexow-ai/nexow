@@ -1,0 +1,162 @@
+{
+  "collab": {
+    "name": "ライブコラボレーション",
+    "action": "ライブで共同作業…",
+    "manage": "共同作業者…",
+    "manageCount": "共同作業者（{count}）",
+    "badgeAlone": "ライブ — まだ誰もいません",
+    "tab": {
+      "hereCount": "{count}人が参加中",
+      "peopleLabel": "このスクリーンの共同作業者{count}人",
+      "presence": {
+        "editing": "{name} — 編集中",
+        "viewing": "{name} — 閲覧中",
+        "idle": "{name} — アイドル",
+        "away": "{name} — 離席中"
+      },
+      "roleSuffix": {
+        "owner": "オーナー",
+        "editor": "編集者",
+        "viewer": "閲覧者"
+      }
+    },
+    "modal": {
+      "title": "「{name}」を共同作業",
+      "descriptionOff": "連絡先の人をこのスクリーンに招待します。お互いのカーソルが見え、すべての移動、リサイズ、プロンプトが全員に同時に反映されます。公開されることはなく、選んだ人だけが開けます。",
+      "descriptionOn": "このスクリーンはライブ中です。招待した人は誰でも開いて、一緒に作業できます。",
+      "statusOff": "ライブではありません",
+      "statusWaiting": "ライブ · 他の人を待っています",
+      "statusHere": "ライブ · {count}人が参加中",
+      "startCta": "招待してライブ開始",
+      "startCtaEmpty": "招待する人を選んでください",
+      "rosterTitle": "招待した人",
+      "youOwner": "あなた · オーナー",
+      "here": "参加中",
+      "notHereYet": "まだ参加していません",
+      "addTitle": "連絡先から追加",
+      "addCta": "人を追加",
+      "noFriends": "相互の連絡先はまだありません。あなたと相手の両方がフォローしている人がここに表示されます。",
+      "searchPlaceholder": "連絡先を検索",
+      "roleEditor": "編集者",
+      "roleViewer": "閲覧者",
+      "roleEditorHint": "ウィジェットの移動、リサイズ、追加、プロンプトができます。",
+      "roleViewerHint": "見たり指し示したりできます。何も変更できません。",
+      "remove": "このスクリーンから削除",
+      "removeConfirmTitle": "{name}を削除しますか？",
+      "removeConfirmDesc": "すぐに接続が切断され、スクリーンは共有ワークスペースから消えます。",
+      "copyLink": "招待リンクをコピー",
+      "copyLinkHint": "このリンクは、招待した人にだけ開けます。",
+      "seats": "{total}席中{used}席を使用中",
+      "seatsFull": "プランのすべての席が埋まっています。",
+      "endAction": "ライブセッションを終了",
+      "endTitle": "このライブセッションを終了しますか？",
+      "endDescription": "全員がすぐに切断されます。スクリーンとその中身はあなたのものとして残り、いつでも新しいセッションを開始できます。",
+      "endConfirm": "セッションを終了",
+      "ok": "OK"
+    },
+    "budget": {
+      "title": "AIクレジット",
+      "toggle": "共同作業者に自分のクレジットを使わせる",
+      "toggleHint": "ゲストは自分のプランやクレジットを持っている必要はありません。このスクリーンで送信されたプロンプトは、下の上限まで、あなたの残高から課金されます。",
+      "off": "共同作業者は移動やリサイズはできますが、プロンプトは送信できません。",
+      "capLabel": "このセッションの上限",
+      "used": "{total}クレジット中{used}クレジットを使用",
+      "spent": "セッションの予算を使い切りました",
+      "guestRemaining": "共有クレジットの残り：{remaining}",
+      "guestSpent": "ホストのセッション予算を使い切りました。プロンプトは一時停止中です。"
+    },
+    "toast": {
+      "started": "「{screen}」がライブになりました。",
+      "joined": "{name}さんが「{screen}」に参加しました",
+      "invited": "{name}さんが「{screen}」に参加できるようになりました",
+      "removed": "{name}さんは参加できなくなりました",
+      "roleChanged": "{name}さんは{role}になりました",
+      "endedOwn": "ライブセッションを終了しました。",
+      "ended": "{name}さんが「{screen}」のライブセッションを終了しました",
+      "startFailed": "ライブセッションを開始できませんでした。",
+      "inviteFailed": "招待を送信できませんでした。",
+      "connectionLost": "ライブ接続が切れました。再接続中…",
+      "reconnected": "ライブセッションに戻りました。"
+    },
+    "invite": {
+      "title": "{name}さんがライブスクリーンに招待しました",
+      "body": "一緒に「{screen}」を開いて、共同で作業しましょう。",
+      "join": "参加",
+      "later": "今はしない",
+      "expired": "そのライブセッションは終了しました。",
+      "noAccess": "このスクリーンに招待されていないか、招待が取り消されました。",
+      "back": "自分のワークスペースに戻る"
+    },
+    "guest": {
+      "workspaceName": "共有",
+      "workspaceTitle": "共有されたもの",
+      "empty": "招待されたスクリーンが、ここにライブで表示されます。",
+      "emptyHint": "誰かに招待されると、通知が届きます。",
+      "ownerLabel": "{name}さんのスクリーン",
+      "connecting": "{name}さんのスクリーンに参加中…",
+      "leave": "このスクリーンを退出",
+      "leaveTitle": "「{name}」を退出しますか？",
+      "leaveDescription": "共有から消えます。{owner}さんは、いつでもあなたを再び招待できます。",
+      "keepCopy": "コピーを自分のワークスペースに保存",
+      "copySaved": "「{name}」を{workspace}にコピーしました。",
+      "poweredBy": "Nexowでライブ",
+      "poweredByCta": "自分のスクリーンを共有"
+    },
+    "role": {
+      "viewerChip": "閲覧中",
+      "viewerHint": "見たり指し示したりできます。変更するには、{name}さんに編集権限を依頼してください。",
+      "requestEdit": "編集を依頼",
+      "requestSent": "{name}さんに編集権限を依頼しました。",
+      "requestReceived": "{name}さんが「{screen}」を編集したいと考えています",
+      "grant": "編集を許可",
+      "deny": "今はしない",
+      "granted": "このスクリーンを編集できるようになりました。",
+      "revoked": "{name}さんがあなたを閲覧に戻しました。"
+    },
+    "canvas": {
+      "movingBy": "{name}さんがこれを移動中",
+      "resizingBy": "{name}さんがこれをリサイズ中",
+      "promptingBy": "{name}さんがこのウィジェットを作成中",
+      "typing": "{name}さんが入力中…",
+      "turnBusy": "{name}さんがこのウィジェットを作成中です。終わったら参加してください。",
+      "cursorsOffSmall": "小さい画面では、ライブカーソルはオフです。",
+      "undoOff": "スクリーンがライブの間、元に戻すはオフです。"
+    },
+    "gate": {
+      "title": "スクリーンを一緒に作ろう",
+      "body": "連絡先の人を1つのスクリーンに招待して、並んで作業できます。ライブカーソル、ライブ編集、1つのキャンバスです。",
+      "seatsSupporter": "同時に最大{count}人",
+      "seatsSponsor": "最大{count}人、複数のライブスクリーンを同時に、さらにプレゼンターモード",
+      "cta": "プランを見る",
+      "guestFree": "参加にプランは不要です。必要なのはホストするときだけです。",
+      "bulletCursors": "全員のカーソルの動きが見える",
+      "bulletRoles": "各人に編集または閲覧の権限を付与",
+      "bulletPrompt": "同じウィジェットに、順番にプロンプトを送れる"
+    },
+    "lapsed": {
+      "title": "ライブセッションは一時停止中です",
+      "body": "ライブコラボレーションは{tier}に含まれています。スクリーンとその中身はそのままです。いつでも再開できます。",
+      "resume": "プランを見る",
+      "guestTitle": "一時停止中",
+      "guestBody": "{name}さんのライブセッションは、現在一時停止中です。"
+    },
+    "errors": {
+      "notSignedIn": "共同作業するにはサインインしてください。",
+      "notAFriend": "招待できるのは、あなたと相手の両方がフォローしている人だけです。",
+      "tooManyMembers": "プランの席数より1席多く必要です。",
+      "tooManySessions": "プランで許可されている数のライブスクリーンがすでにあります。",
+      "notOwner": "これを変更できるのは、スクリーンのオーナーだけです。",
+      "notAMember": "あなたはこのスクリーンのメンバーではありません。",
+      "sessionEnded": "そのライブセッションは終了しました。",
+      "sessionPaused": "このライブセッションは一時停止中です。",
+      "readOnlyShare": "このスクリーンには閲覧のみのアクセス権があります。",
+      "screenLocked": "ライブにする前に、スクリーンのロックを解除してください。",
+      "alreadyLive": "このスクリーンはすでにライブです。",
+      "ownerCannotLeave": "オーナーは退出ではなく、セッションを終了します。",
+      "budgetSpent": "ホストのセッション予算を使い切りました。プロンプトは一時停止中です。",
+      "privacyMode": "プライベートモードがオンの間、ライブコラボレーションはオフです。",
+      "tierRequired": "ライブコラボレーションは{tier}に含まれています。",
+      "generic": "ライブセッションで問題が発生しました。"
+    }
+  }
+}

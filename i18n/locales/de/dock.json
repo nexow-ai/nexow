@@ -1,0 +1,20 @@
+{
+  "dock": {
+    "title": "Dock",
+    "description": "Schnellzugriffe, die am unteren Rand schweben. Zieh den Griff, um es zu verschieben, und klick mit rechts, um die Anzeige zu wählen.",
+    "drag": "Ziehen, um das Dock zu verschieben",
+    "expand": "Dock anzeigen",
+    "minimize": "Dock minimieren",
+    "autoHide": "Bei Inaktivität verkleinern",
+    "panels": "Panels",
+    "size": "Größe",
+    "sizes": {
+      "xs": "Extra klein",
+      "sm": "Klein",
+      "md": "Mittel",
+      "lg": "Groß",
+      "xl": "Extra groß"
+    },
+    "resetPosition": "Position zurücksetzen"
+  }
+}

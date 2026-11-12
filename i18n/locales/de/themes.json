@@ -1,0 +1,321 @@
+{
+  "themes": {
+    "title": "Designs",
+    "empty": {
+      "title": "Erstelle dein erstes Design",
+      "subtitle": "Speichere Darstellungsvorlagen mit Farben, Schriften, Rundung und mehr, um schnell zwischen Erlebnissen zu wechseln.",
+      "cta": "Erstellen"
+    },
+    "namePlaceholder": "Designname",
+    "descriptionPlaceholder": "Beschreibe dieses Design (optional)",
+    "name": "Designname",
+    "description": "Beschreibung",
+    "preview": "Vorschau",
+    "shared": "Im Marktplatz veröffentlicht",
+    "apply": "Anwenden",
+    "duplicate": "Duplizieren",
+    "delete": "Löschen",
+    "addTheme": "Neues Design erstellen",
+    "publish": "Im Marktplatz veröffentlichen",
+    "publishHint": "Liste dieses Design im Marktplatz, damit andere es installieren und nutzen können.",
+    "published": "Design veröffentlicht",
+    "publishedDescription": "'{name}' wurde im Marktplatz veröffentlicht.",
+    "discoverComingSoon": "Design-Entdeckung kommt bald",
+    "install": "Installieren",
+    "uninstall": "Entfernen",
+    "installing": "Wird installiert...",
+    "deleteConfirm": "'{name}' löschen?",
+    "deleteConfirmDescription": "Dieses Design wird dauerhaft gelöscht. Das kann nicht rückgängig gemacht werden.",
+    "myThemes": "Meine Designs",
+    "library": "Bibliothek",
+    "libraryCollapse": "Design-Bibliothek einklappen",
+    "libraryExpand": "Design-Bibliothek ausklappen",
+    "newTheme": "Neues Design",
+    "saveChanges": "Änderungen speichern",
+    "revert": "Zurücksetzen",
+    "unsavedChanges": "{name} – nicht gespeicherte Änderungen",
+    "unsavedShort": "Nicht gespeicherte Änderungen",
+    "rename": "Umbenennen",
+    "export": "Exportieren",
+    "saveAsNew": "Als neues Design speichern",
+    "customUnsaved": "Eigenes – nicht gespeichert",
+    "duplicateSuffix": "{name} Kopie",
+    "themeActions": "Aktionen für {name}",
+    "templates": "Vorlagen",
+    "cap": "{n} / {max}",
+    "capReached": "Design-Limit erreicht",
+    "capReachedHint": "Du kannst bis zu {max} Designs behalten. Lösche eines, um Platz zu schaffen.",
+    "customize": "Anpassen",
+    "discoverEmpty": "Noch keine Community-Designs.",
+    "byAuthor": "von {name}",
+    "installCount": "{count} Installation | {count} Installationen",
+    "installed": "Design installiert",
+    "installedDescription": "'{name}' wurde zu deinen Designs hinzugefügt.",
+    "unsaved": {
+      "title": "Nicht gespeicherte Änderungen",
+      "body": "„{name}“ hat nicht gespeicherte Änderungen. Vor dem Wechseln speichern?",
+      "saveContinue": "Speichern & weiter",
+      "discard": "Verwerfen",
+      "cancel": "Abbrechen"
+    },
+    "editor": {
+      "switchMode": "Farbmodus wechseln",
+      "editingTheme": "Du bearbeitest das Design {theme}.",
+      "accent": "Akzent",
+      "gradientAccents": "Verläufe",
+      "customColor": "Eigene Farbe",
+      "customAccentColor": "Eigene Akzentfarbe",
+      "neutral": "Neutral",
+      "customNeutral": "Eigenes Neutral",
+      "neutralHint": "Legt Seitenhintergrund, Panels, Rahmen und Textton fest. Überschreibe den Hintergrund explizit unter {target}.",
+      "neutralHintTarget": "Flächen → Hintergrund",
+      "radius": "Rundung",
+      "app": "App",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Dichte",
+      "density": {
+        "comfortable": "Komfortabel",
+        "compact": "Kompakt",
+        "spacious": "Großzügig"
+      },
+      "logoTitle": "Logo",
+      "logo": {
+        "full": "Voll",
+        "short": "Icon",
+        "none": "Keins",
+        "account": "Konto"
+      },
+      "splashLoaderTitle": "Ladeanimation",
+      "splashLoaderHint": "Wird beim ersten Besuch angezeigt, während die App lädt. Stil und Farben gelten ab dem nächsten Neuladen.",
+      "splashLoader": {
+        "rounded": "Kreisförmig",
+        "horizontal": "Horizontal",
+        "fill": "Fortschritt",
+        "background": "Hintergrund",
+        "pulse": "Puls",
+        "orbit": "Orbit",
+        "shimmer": "Schimmer",
+        "bars": "Balken",
+        "ripple": "Welle",
+        "comet": "Komet"
+      },
+      "fonts": {
+        "title": "Schriften",
+        "sans": "Sans",
+        "mono": "Mono"
+      },
+      "internalWidgets": "Interne Widgets",
+      "widgets": {
+        "up": "Steigend / bullisch",
+        "down": "Fallend / bärisch",
+        "grid": "Raster",
+        "accent": "Akzent",
+        "bg": "Hintergrund",
+        "text": "Text"
+      },
+      "minWidthTitle": "Minimale Widget-Breite",
+      "minWidthHint": "Auf kleinen Bildschirmen schrumpfen Widgets nur bis zu dieser Breite und rutschen dann in die nächste Zeile. Auf Smartphones umbrechen sie immer, egal was du hier wählst.",
+      "minWidth": {
+        "off": "Aus"
+      },
+      "surfaces": {
+        "title": "Flächen",
+        "background": "Hintergrund",
+        "elevated": "Erhöht",
+        "border": "Rahmen"
+      },
+      "text": {
+        "title": "Text",
+        "heading": "Überschrift",
+        "body": "Fließtext",
+        "muted": "Gedämpft"
+      },
+      "tabs": {
+        "general": "Allgemein",
+        "canvas": "Canvas",
+        "widgets": "Widgets",
+        "panels": "Panels",
+        "loader": "Ladeanimation",
+        "modal": "Dialog",
+        "profile": "Profil"
+      },
+      "widgetRadius": "Rundung",
+      "canvas": {
+        "title": "Canvas",
+        "background": "Hintergrund",
+        "grid": "Rasterpunkte",
+        "hint": "Der Dashboard-Canvas hinter deinen Widgets.",
+        "patternTitle": "Muster",
+        "patternScale": "Skalierung",
+        "patterns": {
+          "dots": "Punkte",
+          "grid": "Raster",
+          "lines": "Linien",
+          "crosshatch": "Kreuzschraffur",
+          "noise": "Körnung",
+          "none": "Einfarbig",
+          "iso": "Isometrisch",
+          "rings": "Ringe",
+          "diamonds": "Rauten",
+          "topo": "Topografie",
+          "circuit": "Schaltkreis"
+        },
+        "aurora": "Aurora",
+        "auroraHint": "Ein langsames Akzent-Leuchten, das hinter dem Canvas driftet.",
+        "auroraMotion": "Aurora-Bewegung",
+        "auroraMotions": {
+          "calm": "Ruhig",
+          "balanced": "Ausgewogen",
+          "vivid": "Lebhaft",
+          "storm": "Sturm"
+        }
+      },
+      "panels": {
+        "title": "Panels",
+        "background": "Hintergrund",
+        "border": "Rahmen",
+        "header": "Titelleiste",
+        "hint": "Seitenpanels – Bibliothek, Bots, Community, dieses hier."
+      },
+      "modal": {
+        "title": "Dialoge",
+        "background": "Hintergrund",
+        "border": "Rahmen",
+        "overlay": "Überlagerung",
+        "hint": "Ein festgelegter Hintergrund ersetzt den Glaseffekt."
+      },
+      "toast": {
+        "title": "Hinweise",
+        "background": "Hintergrund",
+        "border": "Rahmen",
+        "text": "Text"
+      },
+      "profile": {
+        "title": "Öffentliches Profil",
+        "background": "Seitenhintergrund",
+        "cardBg": "Kartenhintergrund",
+        "cardBorder": "Kartenrahmen",
+        "accent": "Akzent",
+        "hint": "Wie dein öffentliches Profil und deine Beiträge im Community-Feed dargestellt werden, wenn dieses Design dein Profildesign ist.",
+        "heading": "Überschriften"
+      },
+      "logoHint": "Konto zeigt dein Profilbild in der Ecke – klicke darauf, um das Konto zu wechseln.",
+      "logoLockedHint": "Dein Profilbild als Eckschaltfläche mit Kontowechsel per Klick ist eine Lite-Funktion.",
+      "tier": {
+        "free": "Free",
+        "supporter": "Lite",
+        "sponsor": "Elite",
+        "partner": "Partner",
+        "lockedHint": "Freischalten mit {tier}",
+        "unlockedHint": "In deinem {tier}-Tarif enthalten"
+      },
+      "surprise": {
+        "label": "Überrasch mich",
+        "tooltip": "Würfle einen komplett neuen Look – eine Farbe, im ganzen Design abgestimmt"
+      },
+      "customGradient": {
+        "title": "Einen Verlauf bauen",
+        "build": "Eigenen erstellen",
+        "from": "Von",
+        "mid": "Mitte",
+        "to": "Bis",
+        "angle": "Winkel"
+      },
+      "rgbMode": {
+        "title": "RGB-Modus",
+        "hint": "Lässt den Akzent langsam durch alle Farben gleiten, wie ein Live-LED-Streifen"
+      },
+      "letterSpacingTitle": "Buchstabenabstand",
+      "letterSpacingHint": "Laufweite über jedes Label, jeden Titel und jeden Absatz.",
+      "letterSpacing": {
+        "tight": "Eng",
+        "normal": "Normal",
+        "wide": "Weit",
+        "wider": "Am weitesten"
+      },
+      "elevationTitle": "Tiefe",
+      "elevationHint": "Wie weit Widgets, Panels, Dialoge und das Dock sich von der Seite abheben.",
+      "elevation": {
+        "flat": "Flach",
+        "soft": "Weich",
+        "raised": "Erhaben",
+        "dramatic": "Dramatisch"
+      },
+      "glassTitle": "Glas",
+      "glassHint": "Unschärfe und Tönung der schwebenden Flächen – Dialoge, Hinweise und das Dock.",
+      "glass": {
+        "off": "Aus",
+        "light": "Leicht",
+        "medium": "Mittel",
+        "heavy": "Stark"
+      },
+      "vignetteTitle": "Vignette",
+      "vignette": {
+        "off": "Aus",
+        "soft": "Weich",
+        "medium": "Mittel",
+        "strong": "Stark"
+      },
+      "widgetSurfaceTitle": "Box-Fläche",
+      "widgetSurface": {
+        "default": "Standard",
+        "solid": "Deckend",
+        "glass": "Glas",
+        "outline": "Umriss"
+      },
+      "widgetHoverTitle": "Hover",
+      "widgetHover": {
+        "default": "Standard",
+        "none": "Keiner",
+        "lift": "Anheben",
+        "glow": "Leuchten"
+      },
+      "panelSurfaceTitle": "Panel-Fläche",
+      "panelGlassTitle": "Mattierte Panels",
+      "panelGlass": {
+        "off": "Aus",
+        "soft": "Weich",
+        "medium": "Mittel",
+        "heavy": "Stark"
+      },
+      "panelAccentBorderTitle": "Akzentkante",
+      "panelAccentBorderHint": "Zeichne den linken Rand des geöffneten Panels in der Akzentfarbe statt im neutralen Rahmen.",
+      "panelGlowTitle": "Kantenleuchten",
+      "panelGlowHint": "Ein Akzent-Schimmer entlang der Kante des geöffneten Panels.",
+      "panelEdgeBeamTitle": "Kantenstrahl",
+      "panelEdgeBeamHint": "Verwandle den linken Rand des geöffneten Panels in eine leuchtende Linie, an der ein Strahl entlangwandert.",
+      "profileGlowTitle": "Profil-Aura",
+      "profileGlowHint": "Ein langsames Akzent-Leuchten hinter deinem öffentlichen Profil – Besucher sehen es auch.",
+      "preview": {
+        "title": "Vorschau",
+        "hint": "Live",
+        "heading": "Portfolio",
+        "body": "Alles auf einen Blick.",
+        "action": "Öffnen",
+        "chip": "Live",
+        "toast": "Gespeichert",
+        "gated": "In deinem Tarif sichtbar – braucht {tier}"
+      }
+    },
+    "io": {
+      "importExportTheme": "Design importieren / exportieren",
+      "nameToSave": "Name zum Speichern dieses Designs (optional)",
+      "copied": "Kopiert",
+      "copyJson": "JSON kopieren",
+      "downloadJson": "JSON-Datei herunterladen",
+      "appliedNote": "Angewendet – {note}",
+      "importFile": "Datei importieren",
+      "close": "Schließen",
+      "save": "Speichern",
+      "apply": "Anwenden",
+      "clipboardUnavailable": "Zwischenablage nicht verfügbar",
+      "invalidJson": "Ungültiges JSON",
+      "couldNotReadFile": "Datei konnte nicht gelesen werden",
+      "invalidSettingsReset": "{count} ungültige Einstellung wurde auf den Standard zurückgesetzt. | {count} ungültige Einstellungen wurden auf den Standard zurückgesetzt."
+    },
+    "shareUpdate": "Update veröffentlichen",
+    "shareSummary": "Veröffentlicht die Farben, Schriften und Abstände dieses Designs",
+    "browseMarketplace": "Designs im Marktplatz durchstöbern",
+    "needsTier": "Wird vollständig in {tier} dargestellt"
+  }
+}

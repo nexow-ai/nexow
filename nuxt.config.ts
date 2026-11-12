@@ -120,14 +120,21 @@ export default defineNuxtConfig({
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
   // files live in i18n/locales/{code}/*.json (one file per namespace); v10
   // lazy-loads the active locale on startup and others on switch. Language
-  // persists in a cookie and is switched from Settings → General.
+  // persists in a cookie and is switched from Settings → General. en/es are kept
+  // in strict key parity; pt/fr/de/zh/ja are machine translations that may lag,
+  // falling back to en per key (i18n/i18n.config.ts, i18n/README.md).
   i18n: {
     langDir: 'locales',
     strategy: 'no_prefix',
     defaultLocale: 'en',
     locales: [
       { code: 'en', name: 'English', files: localeFiles('en') },
-      { code: 'es', name: 'Español', files: localeFiles('es') }
+      { code: 'es', name: 'Español', files: localeFiles('es') },
+      { code: 'pt', name: 'Português', files: localeFiles('pt') },
+      { code: 'fr', name: 'Français', files: localeFiles('fr') },
+      { code: 'de', name: 'Deutsch', files: localeFiles('de') },
+      { code: 'zh', name: '中文', files: localeFiles('zh') },
+      { code: 'ja', name: '日本語', files: localeFiles('ja') }
     ],
     detectBrowserLanguage: {
       useCookie: true,

@@ -1,0 +1,162 @@
+{
+  "collab": {
+    "name": "Collaboration en direct",
+    "action": "Collaborer en direct…",
+    "manage": "Collaborateurs…",
+    "manageCount": "Collaborateurs ({count})",
+    "badgeAlone": "En direct — personne pour l'instant",
+    "tab": {
+      "hereCount": "{count} présent(s)",
+      "peopleLabel": "{count} collaborateurs sur cet écran",
+      "presence": {
+        "editing": "{name} — modifie en ce moment",
+        "viewing": "{name} — observe",
+        "idle": "{name} — inactif",
+        "away": "{name} — absent"
+      },
+      "roleSuffix": {
+        "owner": "propriétaire",
+        "editor": "éditeur",
+        "viewer": "lecteur"
+      }
+    },
+    "modal": {
+      "title": "Collaborer sur « {name} »",
+      "descriptionOff": "Invitez vos contacts sur cet écran. Vous verrez les curseurs des uns et des autres, et chaque déplacement, redimensionnement et prompt apparaît pour tout le monde en même temps. Rien ne devient public — seules les personnes que vous choisissez peuvent l'ouvrir.",
+      "descriptionOn": "Cet écran est en direct. Toute personne que vous avez invitée peut l'ouvrir et travailler dessus avec vous.",
+      "statusOff": "Pas en direct",
+      "statusWaiting": "En direct · en attente d'autres personnes",
+      "statusHere": "En direct · {count} présent(s)",
+      "startCta": "Inviter et passer en direct",
+      "startCtaEmpty": "Choisissez qui inviter",
+      "rosterTitle": "Qui est invité",
+      "youOwner": "Vous · propriétaire",
+      "here": "Présent(s) maintenant",
+      "notHereYet": "Pas encore là",
+      "addTitle": "Ajouter depuis vos contacts",
+      "addCta": "Ajouter des personnes",
+      "noFriends": "Aucun contact mutuel pour l'instant. Les personnes que vous et elles suivez apparaissent ici.",
+      "searchPlaceholder": "Rechercher des contacts",
+      "roleEditor": "Éditeur",
+      "roleViewer": "Lecteur",
+      "roleEditorHint": "Déplacer, redimensionner, ajouter des widgets et leur envoyer des prompts.",
+      "roleViewerHint": "Observer et pointer — ne peut rien modifier.",
+      "remove": "Retirer de cet écran",
+      "removeConfirmTitle": "Retirer {name} ?",
+      "removeConfirmDesc": "Cette personne est déconnectée immédiatement et l'écran disparaît de son espace de travail Partagé.",
+      "copyLink": "Copier le lien d'invitation",
+      "copyLinkHint": "Le lien ne s'ouvre que pour les personnes que vous avez invitées.",
+      "seats": "{used} places utilisées sur {total}",
+      "seatsFull": "Toutes les places de votre forfait sont prises.",
+      "endAction": "Terminer la session en direct",
+      "endTitle": "Terminer cette session en direct ?",
+      "endDescription": "Tout le monde est déconnecté immédiatement. L'écran et tout ce qu'il contient restent à vous — vous pouvez démarrer une nouvelle session quand vous voulez.",
+      "endConfirm": "Terminer la session",
+      "ok": "OK"
+    },
+    "budget": {
+      "title": "Crédits d'IA",
+      "toggle": "Laisser les collaborateurs utiliser mes crédits",
+      "toggleHint": "Vos invités n'ont besoin ni de forfait ni de crédits à eux. Les prompts qu'ils envoient sur cet écran sont facturés sur votre solde, dans la limite du plafond ci-dessous.",
+      "off": "Les collaborateurs peuvent déplacer et redimensionner, mais ne peuvent pas envoyer de prompts.",
+      "capLabel": "Plafond pour cette session",
+      "used": "{used} crédits utilisés sur {total}",
+      "spent": "Budget de session épuisé",
+      "guestRemaining": "{remaining} crédits partagés restants",
+      "guestSpent": "Le budget de session de l'hôte est épuisé — les prompts sont suspendus."
+    },
+    "toast": {
+      "started": "« {screen} » est en direct.",
+      "joined": "{name} a rejoint « {screen} »",
+      "invited": "{name} peut maintenant rejoindre « {screen} »",
+      "removed": "{name} ne peut plus rejoindre",
+      "roleChanged": "{name} est maintenant {role}",
+      "endedOwn": "Session en direct terminée.",
+      "ended": "{name} a terminé la session en direct sur « {screen} »",
+      "startFailed": "Impossible de démarrer la session en direct.",
+      "inviteFailed": "Impossible d'envoyer cette invitation.",
+      "connectionLost": "Connexion en direct perdue — reconnexion…",
+      "reconnected": "De retour dans la session en direct."
+    },
+    "invite": {
+      "title": "{name} vous a invité sur un écran en direct",
+      "body": "Ouvrez « {screen} » avec cette personne et travaillez dessus ensemble.",
+      "join": "Rejoindre",
+      "later": "Pas maintenant",
+      "expired": "Cette session en direct est terminée.",
+      "noAccess": "Vous n'êtes pas invité sur cet écran, ou l'invitation a été retirée.",
+      "back": "Retour à mon espace de travail"
+    },
+    "guest": {
+      "workspaceName": "Partagé",
+      "workspaceTitle": "Partagé avec moi",
+      "empty": "Les écrans sur lesquels on vous invite apparaissent ici, en direct.",
+      "emptyHint": "Vous recevrez une notification quand quelqu'un vous invitera.",
+      "ownerLabel": "Écran de {name}",
+      "connecting": "Connexion à l'écran de {name}…",
+      "leave": "Quitter cet écran",
+      "leaveTitle": "Quitter « {name} » ?",
+      "leaveDescription": "Il disparaît de Partagé. {owner} peut vous réinviter à tout moment.",
+      "keepCopy": "Enregistrer une copie dans mon espace de travail",
+      "copySaved": "« {name} » copié dans {workspace}.",
+      "poweredBy": "En direct sur Nexow",
+      "poweredByCta": "Partagez votre propre écran"
+    },
+    "role": {
+      "viewerChip": "Lecture",
+      "viewerHint": "Vous pouvez observer et pointer. Demandez à {name} l'accès en modification pour changer des choses.",
+      "requestEdit": "Demander à modifier",
+      "requestSent": "Accès en modification demandé à {name}.",
+      "requestReceived": "{name} souhaite modifier « {screen} »",
+      "grant": "Autoriser la modification",
+      "deny": "Pas maintenant",
+      "granted": "Vous pouvez maintenant modifier cet écran.",
+      "revoked": "{name} vous a remis en lecture."
+    },
+    "canvas": {
+      "movingBy": "{name} le déplace",
+      "resizingBy": "{name} le redimensionne",
+      "promptingBy": "{name} construit ce widget",
+      "typing": "{name} écrit…",
+      "turnBusy": "{name} construit ce widget — intervenez quand il ou elle aura terminé.",
+      "cursorsOffSmall": "Les curseurs en direct sont désactivés sur les petits écrans.",
+      "undoOff": "L'annulation est désactivée tant qu'un écran est en direct."
+    },
+    "gate": {
+      "title": "Construire un écran à plusieurs",
+      "body": "Invitez vos contacts sur un écran et travaillez dessus côte à côte — curseurs en direct, modifications en direct, un seul canevas.",
+      "seatsSupporter": "Jusqu'à {count} personnes à la fois",
+      "seatsSponsor": "Jusqu'à {count} personnes, plusieurs écrans en direct à la fois et mode présentateur",
+      "cta": "Voir les forfaits",
+      "guestFree": "Aucun forfait n'est nécessaire pour rejoindre — seulement pour héberger.",
+      "bulletCursors": "Voir le curseur de chacun pendant qu'il bouge",
+      "bulletRoles": "Donner à chacun un accès en modification ou en lecture",
+      "bulletPrompt": "Envoyer des prompts au même widget, chacun son tour"
+    },
+    "lapsed": {
+      "title": "Votre session en direct est en pause",
+      "body": "La collaboration en direct est incluse dans {tier}. Votre écran et tout ce qu'il contient sont intacts — reprenez quand vous voulez.",
+      "resume": "Voir les forfaits",
+      "guestTitle": "En pause",
+      "guestBody": "La session en direct de {name} est en pause pour le moment."
+    },
+    "errors": {
+      "notSignedIn": "Connectez-vous pour collaborer.",
+      "notAFriend": "Vous ne pouvez inviter que des personnes que vous et elles suivez.",
+      "tooManyMembers": "Il faudrait une place de plus que votre forfait n'en comporte.",
+      "tooManySessions": "Vous avez déjà autant d'écrans en direct que votre forfait le permet.",
+      "notOwner": "Seul le propriétaire de l'écran peut modifier cela.",
+      "notAMember": "Vous n'êtes pas sur cet écran.",
+      "sessionEnded": "Cette session en direct est terminée.",
+      "sessionPaused": "Cette session en direct est en pause.",
+      "readOnlyShare": "Vous avez un accès en lecture seule à cet écran.",
+      "screenLocked": "Déverrouillez l'écran avant de passer en direct.",
+      "alreadyLive": "Cet écran est déjà en direct.",
+      "ownerCannotLeave": "Le propriétaire termine la session au lieu de la quitter.",
+      "budgetSpent": "Le budget de session de l'hôte est épuisé — les prompts sont suspendus.",
+      "privacyMode": "La collaboration en direct est désactivée tant que le mode privé est activé.",
+      "tierRequired": "La collaboration en direct fait partie de {tier}.",
+      "generic": "Un problème est survenu avec la session en direct."
+    }
+  }
+}

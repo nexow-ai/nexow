@@ -1,0 +1,30 @@
+{
+  "common": {
+    "close": "閉じる",
+    "loading": "読み込み中…",
+    "expandPanel": "パネルを展開",
+    "collapsePanel": "パネルを元に戻す",
+    "cancel": "キャンセル",
+    "reportBug": "バグを報告",
+    "share": "共有",
+    "publish": "公開",
+    "save": "保存",
+    "back": "戻る",
+    "copyLink": "リンクをコピー",
+    "linkCopied": "リンクをコピーしました",
+    "tabLabels": {
+      "title": "タブのラベル",
+      "auto": "自動で合わせる",
+      "names": "アイコンと名前",
+      "titles": "名前のみ",
+      "icons": "アイコンのみ",
+      "trim": "{count}文字に切り詰める"
+    },
+    "cookieConsent": {
+      "message": "設定を保存し、ブラウザーで Nexow を正常に動作させるために Cookie を使用します。",
+      "privacy": "プライバシーポリシー",
+      "accept": "同意する"
+    },
+    "skipToCanvas": "ウィジェットへスキップ"
+  }
+}

@@ -980,9 +980,17 @@
     const STATUS_TEXT = {
       widgets: {
         en: (s) => `Starting your widgets… ${s.done}/${s.total}`,
-        es: (s) => `Arrancando tus widgets… ${s.done}/${s.total}`
+        es: (s) => `Arrancando tus widgets… ${s.done}/${s.total}`,
+        pt: (s) => `Iniciando seus widgets… ${s.done}/${s.total}`,
+        fr: (s) => `Démarrage de vos widgets… ${s.done}/${s.total}`,
+        de: (s) => `Deine Widgets werden gestartet… ${s.done}/${s.total}`,
+        zh: (s) => `正在启动你的小组件… ${s.done}/${s.total}`,
+        ja: (s) => `ウィジェットを起動しています… ${s.done}/${s.total}`
       }
     }
+    // The splash runs before the app (and its i18n) exists, so it reads the
+    // locale cookie itself. Any locale without its own copy falls back to English.
+    const localized = (table) => table[splashLocale()] || table.en
     window.nexowSplashProgress = (value, ceiling, status) => {
       if (phase !== 'loading') return
       const v = Math.max(0, Math.min(98, Number(value) || 0))
@@ -998,7 +1006,7 @@
       if (c > realCeiling) realCeiling = c
       if (realTarget > target) target = realTarget
       if (status && STATUS_TEXT[status.key]) {
-        const line = STATUS_TEXT[status.key][readLocale() === 'es' ? 'es' : 'en'](status)
+        const line = localized(STATUS_TEXT[status.key])(status)
         if (line !== pinnedStatus) {
           pinnedStatus = line
           writeStatus?.(line)
@@ -1087,7 +1095,11 @@
         const saved = localStorage.getItem('nexow-locale')
         if (saved) return saved
       } catch { /* ignore */ }
-      return navigator.language?.toLowerCase().startsWith('es') ? 'es' : 'en'
+      return navigator.language?.toLowerCase() || 'en'
+    }
+    // Two-letter language of whatever readLocale found ('pt-BR' → 'pt').
+    function splashLocale() {
+      return String(readLocale() || 'en').slice(0, 2).toLowerCase()
     }
 
     const COPY = {
@@ -1100,6 +1112,31 @@
         message: 'Usamos cookies para guardar tus preferencias y que Nexow funcione en tu navegador.',
         privacy: 'Política de privacidad',
         accept: 'Aceptar'
+      },
+      pt: {
+        message: 'Usamos cookies para salvar suas preferências e manter o Nexow funcionando no seu navegador.',
+        privacy: 'Política de privacidade',
+        accept: 'Aceitar'
+      },
+      fr: {
+        message: 'Nous utilisons des cookies pour enregistrer vos préférences et faire fonctionner Nexow dans votre navigateur.',
+        privacy: 'Politique de confidentialité',
+        accept: 'Accepter'
+      },
+      de: {
+        message: 'Wir verwenden Cookies, um deine Einstellungen zu speichern und Nexow in deinem Browser am Laufen zu halten.',
+        privacy: 'Datenschutzerklärung',
+        accept: 'Akzeptieren'
+      },
+      zh: {
+        message: '我们使用 Cookie 来保存你的偏好设置，并让 Nexow 在你的浏览器中正常运行。',
+        privacy: '隐私政策',
+        accept: '接受'
+      },
+      ja: {
+        message: '設定を保存し、ブラウザで Nexow を動作させるために Cookie を使用しています。',
+        privacy: 'プライバシーポリシー',
+        accept: '同意する'
       }
     }
 
@@ -1109,8 +1146,7 @@
     }
 
     if (consent && consentText && consentLink && consentAccept && !hasConsent()) {
-      const locale = readLocale() === 'es' ? 'es' : 'en'
-      const copy = COPY[locale]
+      const copy = localized(COPY)
       consentText.textContent = copy.message
       consentLink.textContent = copy.privacy
       consentAccept.textContent = copy.accept
@@ -1361,11 +1397,83 @@
         'Encendiendo una singularidad diminuta…',
         'Cacheando ingenio para después…',
         'Ejecutando `git blame` en el universo…'
+      ],
+      // Shorter lists on purpose: this file ships inline in the first-visit
+      // payload (perf-budget.json), and a dozen lines cover any real boot.
+      pt: [
+        'Inicializando widgets…',
+        'Otimizando a janela…',
+        'Acordando os bots…',
+        'Negociando com a API…',
+        'Aquecendo o cache…',
+        'Alinhando os candles…',
+        'Calibrando o modo escuro…',
+        'Perguntando aos mercados como eles estão…',
+        'Baixando mais RAM…',
+        'Centralizando uma div…',
+        'Convertendo café em código…',
+        'Consultando o patinho de borracha…'
+      ],
+      fr: [
+        'Initialisation des widgets…',
+        'Optimisation de la fenêtre…',
+        'Réveil des bots…',
+        'Négociation avec l’API…',
+        'Préchauffage du cache…',
+        'Alignement des chandeliers…',
+        'Calibrage du mode sombre…',
+        'On demande aux marchés comment ils vont…',
+        'Téléchargement de RAM supplémentaire…',
+        'Centrage d’une div…',
+        'Conversion du café en code…',
+        'Consultation du canard en plastique…'
+      ],
+      de: [
+        'Widgets werden initialisiert…',
+        'Fenster wird optimiert…',
+        'Die Bots werden geweckt…',
+        'Verhandlungen mit der API…',
+        'Cache wird vorgewärmt…',
+        'Kerzen werden ausgerichtet…',
+        'Dunkelmodus wird kalibriert…',
+        'Die Märkte werden nach ihrem Befinden gefragt…',
+        'Mehr RAM wird heruntergeladen…',
+        'Ein div wird zentriert…',
+        'Kaffee wird in Code verwandelt…',
+        'Die Quietscheente wird befragt…'
+      ],
+      zh: [
+        '正在初始化小组件…',
+        '正在优化窗口…',
+        '正在唤醒机器人…',
+        '正在与 API 谈判…',
+        '正在预热缓存…',
+        '正在对齐 K 线…',
+        '正在校准深色模式…',
+        '正在问候市场的心情…',
+        '正在下载更多内存…',
+        '正在居中一个 div…',
+        '正在把咖啡变成代码…',
+        '正在请教小黄鸭…'
+      ],
+      ja: [
+        'ウィジェットを初期化しています…',
+        'ウィンドウを最適化しています…',
+        'ボットを起こしています…',
+        'API と交渉しています…',
+        'キャッシュを温めています…',
+        'ローソク足を揃えています…',
+        'ダークモードを調整しています…',
+        '市場のご機嫌をうかがっています…',
+        'RAM を追加ダウンロードしています…',
+        'div を中央寄せしています…',
+        'コーヒーをコードに変えています…',
+        'ラバーダックに相談しています…'
       ]
     }
     const statusEl = splash.querySelector('.nexow-splash__status')
     if (statusEl) {
-      const lines = STATUS_LINES[readLocale() === 'es' ? 'es' : 'en']
+      const lines = localized(STATUS_LINES)
       const order = lines.slice(1)
       for (let i = order.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1))
