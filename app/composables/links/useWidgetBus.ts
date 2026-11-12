@@ -133,6 +133,12 @@ function flushActivity() {
   pendingWidget.clear()
 }
 
+/** The activity maps alone, for surfaces that only DISPLAY it — one per widget box, so
+ *  this must not pull in useWidgetBus (which instantiates the whole wire store). */
+export function useWireActivity() {
+  return { wireActivity: _wireActivity, widgetActivity: _widgetActivity }
+}
+
 function noteActivity(linkId: string, topic: string, widgetId: string) {
   const at = Date.now()
   pendingWire.set(linkId, { topic, widgetId, at })

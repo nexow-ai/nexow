@@ -196,13 +196,18 @@ export interface WidgetChatAction {
  *  The staged bytes live in useWidgetChatAttachments for the life of the turn. */
 export interface WidgetChatAttachment {
   id: string
-  /** Drives the chip icon and how the block is built ('text' covers md/txt/csv). */
-  kind: 'image' | 'pdf' | 'text'
+  /** Drives the chip icon and how the block is built ('text' covers md/txt/csv and the
+   *  text of a .docx/.xlsx; 'video' reaches the model as its poster frame). */
+  kind: 'image' | 'pdf' | 'text' | 'video'
   /** Filename as the user picked it, e.g. "dashboard-mock.png". */
   name: string
   mediaType: string
   /** Byte size of the original file, for the "· 240 KB" hint. */
   size?: number
+  /** Where the file was saved in the widget's own files (`assets/report.pdf`), when it is
+   *  one a widget can hold — the transcript opens it from there, since the turn's copy of
+   *  the bytes is gone. See ~/widgets/assets. */
+  assetPath?: string
 }
 
 /** One turn in the widget creator's chat thread. Persisted on the WidgetRecord so

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
 import type { Link } from '~/widgets/db/linkDb'
 
@@ -7,7 +7,7 @@ import type { Link } from '~/widgets/db/linkDb'
 const links = ref<Link[]>([])
 vi.mock('~/composables/links/useLinks', () => ({ useLinks: () => ({ links }) }))
 
-import { useWidgetBus, __resetWidgetBus } from '~/composables/links/useWidgetBus'
+import { useWidgetBus, useWireActivity, __resetWidgetBus } from '~/composables/links/useWidgetBus'
 
 function mkLink(p: Partial<Link>): Link {
   return {
@@ -409,6 +409,50 @@ describe('useWidgetBus', () => {
       bus.broadcast('symbol', 'BTC')
       bus.publish('W3', 'symbol', 'BTC')
       expect(feed).toHaveBeenCalledWith('A', 'symbol', 'BTC', expect.any(String))
+    })
+  })
+
+  // The canvas port and the Wires tab show a wire at work. It sits on the delivery path
+  // of what may be a tick stream, so it is throttled — but the first event after a quiet
+  // spell must show at once, since that is the one a person clicked to see.
+  describe('visible activity', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('shows the first delivery immediately, by wire and by receiving widget', () => {
+      const bus = useWidgetBus()
+      const { wireActivity, widgetActivity } = useWireActivity()
+      links.value = [mkLink({ id: 'Ac1', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('Ac1', 'B', 'symbol', 'BTC')
+
+      expect(wireActivity.value.get('Ac1')).toMatchObject({ topic: 'symbol', widgetId: 'B' })
+      expect(widgetActivity.value.get('B')).toBeGreaterThan(0)
+    })
+
+    it('coalesces a burst and keeps its LAST value', () => {
+      vi.useFakeTimers()
+      const bus = useWidgetBus()
+      const { wireActivity } = useWireActivity()
+      links.value = [mkLink({ id: 'Ac2', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('Ac2', 'B', 'symbol', 'BTC')
+      const first = wireActivity.value
+      bus.emitFromLink('Ac2', 'B', 'tf', '1h')
+      bus.emitFromLink('Ac2', 'B', 'selection', { row: 2 })
+      // Inside the window: no new reactive write yet.
+      expect(wireActivity.value).toBe(first)
+
+      vi.advanceTimersByTime(300)
+      expect(wireActivity.value.get('Ac2')?.topic).toBe('selection')
+    })
+
+    it('does not count a replay into a remounting frame as activity', () => {
+      const bus = useWidgetBus()
+      const { widgetActivity } = useWireActivity()
+      links.value = [mkLink({ id: 'Ac3', sourceWidgetId: 'A', targetWidgetId: 'B' })]
+      bus.emitFromLink('Ac3', 'B', 'symbol', 'BTC')
+      const before = widgetActivity.value
+
+      bus.registerBridge('B', vi.fn())
+      expect(widgetActivity.value).toBe(before)
     })
   })
 

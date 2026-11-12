@@ -35,6 +35,8 @@ import type { LinksRadialEdge, LinksRadialNode } from './radialTypes'
 import { WIRING_CENTER_ID } from '~/utils/links/wiringGraph'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
+import { useWireActivity, type WireActivity } from '~/composables/links/useWidgetBus'
+import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 const props = defineProps<{
   widgetId: string
@@ -52,7 +54,7 @@ const emit = defineEmits<{
   autoGenerate: [id: string, prompt: string]
 }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
 
 // The "What are Wires?" card. Collapsed by default — once you know what a
 // wire is, ~170px of onboarding is just fold standing in front of the list.
@@ -263,6 +265,19 @@ function other(link: Link) {
 function arrow(link: Link): string {
   if (link.bidirectional) return '↔'
   return link.sourceWidgetId === props.widgetId ? '→' : '←'
+}
+
+// What each wire last carried, live (see useWidgetBus's activity maps). The row says it
+// in a few characters — the topic and how long ago — so "is this wire doing anything?"
+// is answered by looking, without opening the editor and running a test.
+const { wireActivity } = useWireActivity()
+const { relativeTime } = useRelativeTime(() => t('links.activityNow'), { locale })
+function activityOf(link: Link): WireActivity | undefined {
+  return wireActivity.value.get(link.id)
+}
+function activityTitle(link: Link, a: WireActivity): string {
+  const name = a.widgetId === props.widgetId ? props.widgetTitle : titleFor(a.widgetId) ?? t('links.unknownWidget')
+  return t('links.lastCarried', { topic: a.topic, name, when: relativeTime(a.at) })
 }
 
 /**
@@ -593,6 +608,18 @@ function needsSetup(link: Link): boolean {
                    and the delete button went off the right edge with it. -->
               <span class="truncate text-[11px] text-dimmed">{{ arrow(l) }} {{ other(l).title }}</span>
               <span v-if="needsSetup(l)" class="wiring-flag shrink-0">{{ t('links.needsSetup') }}</span>
+              <!-- Keyed on the delivery time: each new one re-creates the chip, so its
+                   one-shot flash plays again. -->
+              <span
+                v-else-if="activityOf(l)"
+                :key="activityOf(l)!.at"
+                class="wire-activity ml-auto flex shrink-0 items-center gap-0.5"
+                :title="activityTitle(l, activityOf(l)!)"
+              >
+                <UIcon name="i-lucide-activity" class="size-3" />
+                <span class="max-w-[5.5rem] truncate">{{ activityOf(l)!.topic }}</span>
+                <span class="tabular-nums">· {{ relativeTime(activityOf(l)!.at) }}</span>
+              </span>
             </button>
             <USwitch
               :model-value="l.enabled"
@@ -907,6 +934,24 @@ function needsSetup(link: Link): boolean {
 
 /* "Deleted" / "Needs setup": the same amber flag for the same meaning — this row is
    listed but is not doing anything. */
+.wire-activity {
+  border-radius: 9999px;
+  padding: 0 0.3rem;
+  font-size: 10px;
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
+  animation: wire-activity-flash 0.9s ease-out;
+}
+
+@keyframes wire-activity-flash {
+  0% { background: color-mix(in oklch, var(--ui-primary) 35%, transparent); }
+  100% { background: color-mix(in oklch, var(--ui-primary) 10%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire-activity { animation: none; }
+}
+
 .wiring-flag {
   border-radius: 9999px;
   padding: 0 0.3rem;
