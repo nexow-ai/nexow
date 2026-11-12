@@ -161,6 +161,17 @@
       "removeTitle": "¿Quitar esta app?",
       "removeBody": "«{title}» dejará de abrirse en tus dispositivos. Borra tú mismo su icono de cada dispositivo, porque Nexow no puede hacerlo por ti.",
       "removeConfirm": "Quitar la app"
+    },
+    "finder": {
+      "title": "Buscar un widget",
+      "description": "Todos los widgets de todas tus pantallas. Escribe unas letras de su nombre: tildes y mayúsculas no importan.",
+      "placeholder": "Busca tus widgets",
+      "recent": "Primero los de este espacio",
+      "count": "Ningún widget | 1 widget | {n} widgets",
+      "none": "Ningún widget se llama «{query}»",
+      "createHint": "Descríbelo y Nexow lo crea por ti.",
+      "create": "Crear «{query}»",
+      "empty": "Aún no hay widgets. Añade uno con el botón +."
     }
   }
 }
