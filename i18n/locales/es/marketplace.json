@@ -83,6 +83,11 @@
       "summaryScreen": "{widgets} widgets en esta pantalla",
       "summaryWorkspace": "{screens} pantallas · {widgets} widgets",
       "summaryWidget": "Se publica la versión activa de este widget",
+      "thumbnail": {
+        "alt": "Vista previa de {name}",
+        "capturing": "Capturando una vista previa…",
+        "updating": "Actualizando la vista previa a esta versión"
+      },
       "updateOf": "Actualización de tu v{version}",
       "updateNote": "Se publica una nueva versión de tu activo. Quienes ya lo instalaron se quedan en su versión hasta que actualicen.",
       "remakeOf": "Remake de la v{version} de {'@'}{name}",

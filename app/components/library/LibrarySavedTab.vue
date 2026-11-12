@@ -24,6 +24,7 @@ import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { smokeIssueKey, type SmokeVerdict } from '~/widgets/smokeTest'
 import { notify } from '~/utils/notify'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
+import { activeCommitNumber } from '~/widgets/commit'
 
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
@@ -269,6 +270,11 @@ function postEntry(entry: LibraryEntry) {
 
 /** True when the parent version is the viewer's own — an update, not a remake. */
 const originIsMine = computed(() => isMine(publishTarget.value?.origin))
+
+/** The picture the listing will carry when the row has one (see onPublish), and the
+ *  number of the version it sells, so the dialog shows what is about to ship. */
+const publishThumbnail = computed(() => publishTarget.value ? thumbnailFor(publishTarget.value.id) ?? null : null)
+const publishVersionNumber = computed(() => publishTarget.value ? activeCommitNumber(publishTarget.value) : null)
 
 /** The "Insert website" starter is a wrapper around a URL, not something to sell. */
 const publishIsWebsite = computed(() => {
@@ -715,6 +721,8 @@ function createWidget() {
     :version-count="publishTarget?.versions.length ?? 0"
     :chat-count="publishTarget?.chat?.length ?? 0"
     :is-website="publishIsWebsite"
+    :thumbnail="publishThumbnail"
+    :version-number="publishVersionNumber"
     @publish="onPublish"
   />
 </template>

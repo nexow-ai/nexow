@@ -65,6 +65,14 @@ async function checkPaidListing(subject: LibraryEntry, request: SharePostRequest
   }
 }
 
+/**
+ * What the widget version being posted looks like. Opens on the stored preview and swaps
+ * to the fresh capture when it lands (see SharePreview). It is also the picture the post
+ * carries, so the feed's tile is the one shown here: what Post sends is what is on screen.
+ */
+const thumbnail = ref<string | null>(null)
+const thumbnailPending = ref(false)
+
 const caption = ref('')
 const link = ref<PostLinkArtifact | null>(null)
 const linkLoading = ref(false)
@@ -103,6 +111,15 @@ watch(
     imageFile.value = null
     entry.value = request.entry ?? null
     paidListing.value = null
+    thumbnail.value = request.thumbnail ?? null
+    thumbnailPending.value = !!request.thumbnailReady
+    if (request.thumbnailReady) {
+      void request.thumbnailReady.catch(() => null).then((fresh) => {
+        if (props.request !== request) return
+        if (fresh) thumbnail.value = fresh
+        thumbnailPending.value = false
+      })
+    }
     if (!entry.value && request.entryReady) {
       void request.entryReady.then((ready) => {
         // A reply for a request this modal is no longer showing describes nothing.
@@ -166,7 +183,8 @@ function widgetArtifact(): PostArtifact | null {
     connectors: [],
     description: subject.meta?.description ?? '',
     category: subject.meta?.category ?? 'other',
-    tags: subject.meta?.tags ?? []
+    tags: subject.meta?.tags ?? [],
+    ...(thumbnail.value ? { thumbnail: thumbnail.value } : {})
   }
 }
 
@@ -295,16 +313,21 @@ async function onPost() {
           <p class="truncate text-[11px] text-muted">{{ request.url }}</p>
         </div>
 
-        <div
-          v-else-if="request.kind === 'other'"
-          class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5"
-        >
-          <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
-          <div class="min-w-0">
-            <p class="truncate text-[12px] font-medium text-highlighted">{{ request.title }}</p>
-            <p class="text-[11px] text-dimmed">{{ t('community.artifact.widget') }}</p>
+        <template v-else-if="request.kind === 'other'">
+          <MarketplacePublishThumbnail
+            :src="thumbnail"
+            :pending="thumbnailPending"
+            :version="request.versionNumber"
+            :title="request.title"
+          />
+          <div class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5">
+            <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
+            <div class="min-w-0">
+              <p class="truncate text-[12px] font-medium text-highlighted">{{ request.title }}</p>
+              <p class="text-[11px] text-dimmed">{{ t('community.artifact.widget') }}</p>
+            </div>
           </div>
-        </div>
+        </template>
 
         <!-- Posting a PAID widget for free gives the posted version away. -->
         <p

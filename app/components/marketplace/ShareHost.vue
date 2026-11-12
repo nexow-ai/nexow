@@ -20,6 +20,26 @@ const { openAuth } = useAuthModal()
  *  copy and thumbnail), before the publish itself begins. Shown as the same spinner. */
 const preparing = ref(false)
 
+/**
+ * The picture of the version being published: the request's stored preview, replaced by
+ * its fresh capture when that lands. A reply for a request this dialog no longer shows
+ * describes nothing, so it is dropped.
+ */
+const thumbnail = ref<string | null>(null)
+const thumbnailPending = ref(false)
+watch(request, (current) => {
+  thumbnail.value = current?.thumbnail ?? null
+  thumbnailPending.value = !!current?.thumbnailReady
+  if (!current?.thumbnailReady) return
+  void current.thumbnailReady
+    .catch(() => null)
+    .then((fresh) => {
+      if (request.value !== current) return
+      if (fresh) thumbnail.value = fresh
+      thumbnailPending.value = false
+    })
+}, { immediate: true })
+
 async function onPublish(meta: ShareMeta) {
   const current = request.value
   if (!current || preparing.value || publishing.value) return
@@ -122,6 +142,9 @@ async function onPublish(meta: ShareMeta) {
     :chat-count="request.chatCount ?? 0"
     :data-feed-endpoints="request.dataFeedEndpoints ?? []"
     :is-website="request.isWebsite === true"
+    :thumbnail="thumbnail"
+    :thumbnail-pending="thumbnailPending"
+    :version-number="request.versionNumber ?? null"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />

@@ -13,11 +13,22 @@ const props = defineProps<{
   /** `warn` marks a disclosure worth a second look (a conversation, a data feed, money). */
   facts: { icon: string; text: string; warn?: boolean }[]
   media?: AssetMedia[]
+  /** What the version being published looks like, and its rail number (PublishThumbnail). */
+  thumbnail?: string | null
+  thumbnailPending?: boolean
+  versionNumber?: number | null
 }>()
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
+    <MarketplacePublishThumbnail
+      :src="props.thumbnail"
+      :pending="props.thumbnailPending"
+      :version="props.versionNumber"
+      :title="props.title"
+    />
+
     <MarketplacePublishSubject
       :kind="props.kind"
       :title="props.title"

@@ -233,4 +233,81 @@ describe('CommunitySharePostModal', () => {
     )
     expect(bumpWidgetOriginTick).toHaveBeenCalled()
   })
+
+  describe('the picture of the version being posted', () => {
+    const entry = {
+      id: 'lib-2',
+      title: 'Ticker',
+      versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+      activeVersionId: 'v1',
+      createdAt: 1,
+      updatedAt: 1
+    } as SharePostRequest['entry']
+    const STORED = 'data:image/jpeg;base64,c3RvcmVk'
+    const FRESH = 'data:image/jpeg;base64,ZnJlc2g='
+
+    it('opens on the stored preview with its version number, then swaps to the fresh capture', async () => {
+      let land: (value: string | null) => void = () => {}
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        thumbnail: STORED,
+        thumbnailReady: new Promise((resolve) => { land = resolve }),
+        versionNumber: 3
+      })
+
+      const frame = () => wrapper.find('[data-testid="publish-thumbnail"]')
+      expect(frame().find('img').attributes('src')).toBe(STORED)
+      expect(frame().text()).toContain('v3')
+
+      land(FRESH)
+      await vi.waitFor(() => expect(frame().find('img').attributes('src')).toBe(FRESH))
+    })
+
+    it('keeps the stored preview when the fresh capture fails', async () => {
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        thumbnail: STORED,
+        thumbnailReady: Promise.resolve(null)
+      })
+      await new Promise((r) => setTimeout(r, 0))
+      expect(wrapper.find('[data-testid="publish-thumbnail"] img').attributes('src')).toBe(STORED)
+    })
+
+    it('shows a capturing placeholder while there is no picture yet, and nothing when none comes', async () => {
+      let land: (value: string | null) => void = () => {}
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        thumbnailReady: new Promise((resolve) => { land = resolve })
+      })
+      expect(wrapper.find('[data-testid="publish-thumbnail"]').text()).toContain('Capturing a preview')
+
+      land(null)
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="publish-thumbnail"]').exists()).toBe(false))
+    })
+
+    it('posts the picture it shows', async () => {
+      publishDirect.mockResolvedValueOnce({ postId: 'post-2' })
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        thumbnail: STORED,
+        thumbnailReady: Promise.resolve(FRESH)
+      })
+      await vi.waitFor(() =>
+        expect(wrapper.find('[data-testid="publish-thumbnail"] img').attributes('src')).toBe(FRESH))
+
+      await wrapper.findAll('button').find((b) => b.text() === 'Post')!.trigger('click')
+      await vi.waitFor(() => expect(publishDirect).toHaveBeenCalled())
+      expect(publishDirect).toHaveBeenCalledWith(expect.objectContaining({
+        artifact: expect.objectContaining({ kind: 'widget', thumbnail: FRESH })
+      }))
+    })
+  })
 })

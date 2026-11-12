@@ -31,6 +31,9 @@ interface ShareRequest {
   chatCount?: number
   isWebsite?: boolean
   createdNote?: string
+  thumbnail?: string | null
+  thumbnailReady?: Promise<string | null>
+  versionNumber?: number | null
   build: (scope: unknown) => { payload: unknown, connectors: string[] }
   stamp?: (origin: unknown, meta: unknown) => Promise<void>
 }
@@ -189,6 +192,45 @@ describe('MarketplaceShareHost', () => {
       versionCount: 2,
       chatCount: 5
     })
+  })
+
+  // The Sell dialog confirms the picture the listing card will be: the stored preview at
+  // once, the fresh capture of the running version when it lands.
+  it('hands the dialog the stored preview, then the fresh capture, with the version number', async () => {
+    let land: (value: string | null) => void = () => {}
+    state.request.value = request({
+      thumbnail: 'data:image/jpeg;base64,b2xk',
+      thumbnailReady: new Promise((resolve) => { land = resolve }),
+      versionNumber: 4
+    })
+    const wrapper = await mount()
+
+    expect(modal(wrapper).props()).toMatchObject({
+      thumbnail: 'data:image/jpeg;base64,b2xk',
+      thumbnailPending: true,
+      versionNumber: 4
+    })
+
+    land('data:image/jpeg;base64,bmV3')
+    await vi.waitFor(() => expect(modal(wrapper).props('thumbnailPending')).toBe(false))
+    expect(modal(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,bmV3')
+  })
+
+  it('keeps the stored preview when the capture fails, and drops a reply for an older request', async () => {
+    let landOld: (value: string | null) => void = () => {}
+    state.request.value = request({
+      thumbnail: 'data:image/jpeg;base64,b2xk',
+      thumbnailReady: new Promise((resolve) => { landOld = resolve })
+    })
+    const wrapper = await mount()
+
+    state.request.value = request({ thumbnail: 'data:image/jpeg;base64,b3RoZXI=', thumbnailReady: Promise.resolve(null) })
+    await vi.waitFor(() => expect(modal(wrapper).props('thumbnailPending')).toBe(false))
+    expect(modal(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,b3RoZXI=')
+
+    landOld('data:image/jpeg;base64,c3RhbGU=')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(modal(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,b3RoZXI=')
   })
 
   // Requests that predate the version/chat counts must not send `undefined` into
