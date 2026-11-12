@@ -4,6 +4,8 @@
 // needs, including which tools it may use and the report format the parent will parse,
 // lives here. Pure: the loop interpolates, the tests pin the wording.
 
+import { MODULE_MAX_LINES, MODULE_TARGET_LINES } from './granularity'
+
 export type SubagentRole = 'research' | 'review' | 'build'
 
 export const SUBAGENT_TASK_MAX_CHARS = 2_000
@@ -78,7 +80,7 @@ export function buildAgentBrief(o: AgentBriefOptions): string {
         : []),
       `TASK: ${task}`,
       '',
-      `Method: if the task names shared files (another agent's module, an existing lib), read_file them first and code against what is really there; if they are not written yet, code against the interface the task states, exactly. Export precisely the names the task specifies — the builder imports them by name. Use relative ESM imports with the .js extension. Probe any endpoint your code fetches (probe_url) and parse what the probe RETURNED. Write each file with write_file in full; use edit_file only for small fixes. Never touch a file you do not own — ask for it in your report instead. You have at most ${maxRounds} tool rounds: write early, refine after.`,
+      `Method: if the task names shared files (another agent's module, an existing lib), read_file them first and code against what is really there; if they are not written yet, code against the interface the task states, exactly. Export precisely the names the task specifies — the builder imports them by name. Use relative ESM imports with the .js extension. Probe any endpoint your code fetches (probe_url) and parse what the probe RETURNED. Write each file with write_file in full; use edit_file only for small fixes. Keep every file small: ~${MODULE_TARGET_LINES} lines, never more than ${MODULE_MAX_LINES}, one concern each, starting with a one-line \`//\` comment saying what it is for — when you own a folder, split your module across several files in it rather than writing one big one. Never touch a file you do not own — ask for it in your report instead. You have at most ${maxRounds} tool rounds: write early, refine after.`,
       '',
       `When your files are written, reply with ONLY this report, under ${reportMax} characters:`,
       'FILES: <one line per file: path — what it exports (names + signatures)>',

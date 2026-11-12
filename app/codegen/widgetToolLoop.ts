@@ -21,6 +21,7 @@ import { toolMetaFromResult, type ToolCallContext, type ToolExecution, type Widg
 import { MAX_VERIFY_PROBES, buildVerifierRepairPrompt, probeIssue, unprobedHttpUrls } from './probe'
 import { MANIFEST_PATH, canonicalTree, scannableCode, type WidgetFile } from '~/widgets/files'
 import { pgSafeText } from '~/sync/pgSafe'
+import { MAX_SPLIT_CALLS, oversizedModules, splitModulesPrompt } from './granularity'
 
 /** A model-facing tool definition (structurally an Anthropic.Tool; typed locally
  *  so this module imports no SDK and stays usable on both client and server). */
@@ -827,6 +828,9 @@ export interface LoopCheckpoint {
   /** A planned team still running when this was written. A resume hands the builder its
    *  reports and what is unfinished; it never re-plans or re-runs a finished agent. */
   team?: TeamState
+  /** Files this turn has written so far (the builder's and its build agents'), for the
+   *  end-of-turn split pass (see ~/codegen/granularity). Absent on older checkpoints. */
+  touched?: string[]
   /** Text added to the last user message on resume (e.g. "this step was cut off — the files
    *  now stand as …"). Consumed once. */
   note?: string
@@ -1293,6 +1297,14 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // Every probe_url URL dispatched this turn — the model's own probes AND the
   // verifier's — so the verifier never re-probes what was already checked.
   const probed: string[] = resume ? [...resume.probed] : []
+  // Every file this turn wrote — the builder's writes and its build agents' — so the split
+  // pass only asks for the modules THIS turn left oversized (see ~/codegen/granularity).
+  const touched = new Set<string>(resume?.touched ?? [])
+  const noteTouched = (name: string, input: Record<string, unknown>): void => {
+    if ((name === 'write_file' || name === 'edit_file') && typeof input.path === 'string') touched.add(input.path)
+    else if (name === 'move_file' && typeof input.to === 'string') touched.add(input.to)
+    else if (name === 'write_widget') touched.add('index.js')
+  }
   // The latest write_widget module (for executors with no `snapshot`), and the identity
   // of the tree the in-flight verification covers — canonicalTree(files) for a tree, the
   // bare source for a lone module, so the two never collide.
@@ -1454,6 +1466,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     try {
       // The tool_use id rides along so a browser-executed tool (run_js) can be keyed by it.
       out = normalizeToolResult(await opts.executeTool(name, input, { toolUseId: id }))
+      if (out.ok !== false) noteTouched(name, input)
     } catch (e) {
       out = { content: `Error reading doc: ${e instanceof Error ? e.message : String(e)}`, ok: false }
     }
@@ -1695,6 +1708,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
             onToolEnd: (e) => {
               if (isBuild && e.ok && (e.name === 'write_file' || e.name === 'edit_file') && typeof e.input.path === 'string') {
                 wrote.set(e.input.path, e.meta?.lines)
+                touched.add(e.input.path)
               }
               opts.onToolEnd?.({ ...e, agent: laneId })
             },
@@ -1978,7 +1992,8 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     lastTurnText,
     probed: [...probed],
     thoughtBefore,
-    ...(teamState ? { team: teamState } : {})
+    ...(teamState ? { team: teamState } : {}),
+    ...(touched.size ? { touched: [...touched] } : {})
   })
 
   /**
@@ -2082,6 +2097,25 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
     const r = await runRound()
     if (depth === 0 && r !== 'final') opts.slice?.onCheckpoint?.(checkpoint(round + 1))
     if (r === 'final') break
+  }
+
+  // ── SMALL FILES, ALWAYS: the split pass ────────────────────────────────────
+  // A module this turn left past MODULE_MAX_LINES is split now, while the turn's context is
+  // hot, so the next build never has to read (or rewrite) one big file to change one thing.
+  // Before the verifier settles, so the split tree is what gets verified. The reply already
+  // on screen stays (runRound(true)); only this turn's files are asked about, so a small fix
+  // does not trigger a refactor of modules it never touched.
+  if (depth === 0 && isChat && !opts.plan && touched.size && opts.verify?.snapshot && !opts.signal?.aborted) {
+    const snap = opts.verify.snapshot()
+    const big = snap ? oversizedModules(snap.files, touched) : []
+    if (big.length && budget.take()) {
+      opts.onPhase?.('writing')
+      messages.push({ role: 'user', content: splitModulesPrompt(big) })
+      let r = await runRound(true)
+      for (let calls = 1; r !== 'final' && calls < MAX_SPLIT_CALLS && !opts.signal?.aborted && budget.take(); calls++) {
+        r = await runRound(true)
+      }
+    }
   }
 
   // ── Verifier settlement + automatic in-turn repair ────────────────────────

@@ -17,6 +17,7 @@
 // ACTED ON, not merely accurate: they end in the next move, they name the file and the
 // line, and a failure says what to do differently. Vagueness here costs a whole round.
 
+import { MODULE_MAX_LINES, isSizedModule, moduleSummary, oversizedWriteNote } from './granularity'
 import { BACKEND_DIR, ENTRY_PATH, isBackendPath, isManifestPath, isValidPath, MANIFEST_PATH, MAX_FILE_CHARS, MAX_FILES, MAX_TREE_CHARS, normalizeFiles, treeSize, type WidgetFile } from '~/widgets/files'
 import { importsOf, resolvePath } from '~/widgets/moduleGraph'
 import { DOCS_DIR, README_PATH, docHomeFor, isStrayDocPath } from '~/widgets/docs'
@@ -105,6 +106,14 @@ function countLines(code: string): number {
   return code ? code.split('\n').length : 0
 }
 
+/** SMALL FILES, ALWAYS (see ~/codegen/granularity): a write that leaves a code module over
+ *  the limit says so while the model is still building, when a split costs least. */
+function sizeNote(path: string, code: string): string {
+  if (!isSizedModule(path)) return ''
+  const lines = countLines(code)
+  return lines > MODULE_MAX_LINES ? oversizedWriteNote(path, lines) : ''
+}
+
 /** Named exports a file declares — the map's most useful column, and cheap. */
 function exportsOf(code: string): string[] {
   const out = new Set<string>()
@@ -129,9 +138,13 @@ export function repoMap(files: readonly WidgetFile[]): string {
   const rows = files.map((f) => {
     const rel = importsOf(f.code).map((r) => r.specifier).filter((s) => s.startsWith('.'))
     const ex = exportsOf(f.code)
+    // The module's own one-line description (its leading comment): with it a later build
+    // picks the file it needs from the map instead of opening the others to find out.
+    const about = isSizedModule(f.path) ? moduleSummary(f.code) : ''
     return [
       `${f.path}${f.path === ENTRY_PATH ? '  (entry)' : ''}`,
       `${countLines(f.code)} lines`,
+      about ? `— ${about}` : '',
       ex.length ? `exports: ${ex.slice(0, 6).join(', ')}` : '',
       rel.length ? `imports: ${rel.join(', ')}` : ''
     ].filter(Boolean).join('   ')
@@ -297,7 +310,7 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       ? ` Nothing imports ${path} yet — add the import in the file that needs it.`
       : ''
     return `${adding ? 'Created' : 'Wrote'} ${path} (${countLines(content)} lines, ${fmtSize(content.length)}). `
-      + `${files.size} files in the widget.${note}${dangling.length ? '' : ''}`
+      + `${files.size} files in the widget.${note}${dangling.length ? '' : ''}${sizeNote(path, content)}`
   }
 
   function doEdit(input: Record<string, unknown>): string {
@@ -367,9 +380,10 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       added: diff.added * (all ? hits.length : 1),
       removed: diff.removed * (all ? hits.length : 1)
     }
-    return all
+    return (all
       ? `Edited ${path}: ${hits.length} replacements. The file is now ${countLines(next)} lines.`
-      : `Edited ${path}: 1 replacement at line ${lineOf(code, hits[0]!)}. The file is now ${countLines(next)} lines.`
+      : `Edited ${path}: 1 replacement at line ${lineOf(code, hits[0]!)}. The file is now ${countLines(next)} lines.`)
+      + sizeNote(path, next)
   }
 
   function doDelete(input: Record<string, unknown>): string {

@@ -345,3 +345,30 @@ describe('lastChange / lastOk / lane scopes (transcript rows + subagent reads)',
     expect(d.apply('read_file', { path: 'lib/big.js' })).toContain('lib/big.js (1 lines)')
   })
 })
+
+// SMALL FILES, ALWAYS (see ~/codegen/granularity): the tools say when a module got too big, and
+// the map tells a later build what each file is for without opening it.
+describe('module size and the file map', () => {
+  const lines = (n: number, head = '') => [head, ...Array.from({ length: n - 1 }, (_, i) => `export const v${i} = ${i}`)].join('\n')
+
+  it('a write or an edit that leaves a module past the limit says so; data files are exempt', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'export function render(){}')])
+    expect(d.apply('write_file', { path: 'lib/small.js', content: lines(100) })).not.toContain('over the')
+    expect(d.apply('write_file', { path: 'lib/world.js', content: lines(300) })).toContain('lib/world.js is now 300 lines — over the 250-line limit')
+    expect(d.apply('write_file', { path: 'data/cities.json', content: lines(900) })).not.toContain('over the')
+    const grown = d.apply('edit_file', { path: 'lib/small.js', old_string: 'export const v0 = 0', new_string: lines(200) })
+    expect(grown).toContain('lib/small.js is now')
+    expect(grown).toContain('Split it before you finish')
+  })
+
+  it('the map names each module’s purpose from its leading comment', () => {
+    const map = repoMap([
+      f(ENTRY_PATH, "// Wires the city, HUD and NPCs together.\nimport './lib/city.js'\nexport function render(){}"),
+      f('lib/city.js', '/** Builds one 40 m street chunk. */\nexport function createCity(){}'),
+      f('lib/bare.js', 'export const x = 1')
+    ])
+    expect(map).toContain('index.js  (entry)   3 lines   — Wires the city, HUD and NPCs together.')
+    expect(map).toContain('lib/city.js   2 lines   — Builds one 40 m street chunk.   exports: createCity')
+    expect(map).toMatch(/lib\/bare\.js {3}1 lines {3}exports: x/)
+  })
+})
