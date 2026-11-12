@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 //
 // The widget's builder footer: the APP badge and the editor tabs, moved off the header
-// bar into a header-height bar along the widget's bottom edge.
+// bar into a toolbar-style, header-height pill that slides along the widget's bottom edge.
 //
 // What matters:
 //  - over the RUNNING widget it is an overlay, out of the way at rest — slid down,
@@ -10,7 +10,9 @@
 //    the way back, and marks the open tab;
 //  - its buttons mount lazily (boot cost), and each one opens its tab;
 //  - app-only tabs and the APP badge follow the shared app map; a phone gets its one
-//    editor; an open APP popover holds the hover bar up.
+//    editor; an open APP popover holds the hover bar up;
+//  - dragged by its grips it slides along the bottom only, and the drop is persisted
+//    through `update:pos` (a click on a tab is never a drag).
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
@@ -40,12 +42,13 @@ async function mount(props: Record<string, unknown> = {}) {
   return wrapper
 }
 
+const track = () => wrapper!.find('.widget-ftr-track')
 const bar = () => wrapper!.find('.widget-ftr')
 const labels = () => wrapper!.findAll('button').map(b => b.attributes('aria-label'))
 const btn = (label: string) => wrapper!.findAllComponents({ name: 'UButton' })
   .find(b => b.attributes('aria-label') === label)
 
-const HIDDEN_AT_REST = ['translate-y-full', 'opacity-0', 'pointer-events-none']
+const HIDDEN_AT_REST = ['translate-y-[calc(100%+0.75rem)]', 'opacity-0', 'pointer-events-none']
 
 beforeEach(() => {
   useWidgetView().set('w1', 'ui')
@@ -61,14 +64,18 @@ afterEach(() => {
 describe('DashboardWidgetBoxFooter over the running widget', () => {
   it('overlays the bottom of the body at header height, hidden at rest', async () => {
     await mount()
+    // The track spans the bottom edge and lets everything through; the pill is the bar.
+    expect(track().classes()).toEqual(expect.arrayContaining(['absolute', 'inset-x-0', 'bottom-0', 'pointer-events-none']))
     expect(bar().classes()).toEqual(expect.arrayContaining([
-      'absolute', 'inset-x-0', 'bottom-0', 'h-7',
+      'absolute', 'h-7', 'rounded-[var(--ui-radius)]', 'border',
       ...HIDDEN_AT_REST,
       // Revealed by the box's hover and by keyboard focus inside the bar.
       'group-hover:translate-y-0', 'group-hover:opacity-100', 'group-hover:pointer-events-auto',
       'focus-within:translate-y-0', 'focus-within:opacity-100'
     ]))
-    expect(bar().attributes('role')).toBe('toolbar')
+    expect(track().attributes('role')).toBe('toolbar')
+    // Toolbar-style: a grab grip at each end.
+    expect(bar().findAll('.widget-ftr-grip')).toHaveLength(2)
   })
 
   it('touch has no hover — a coarse pointer shows it on the focused widget only', async () => {
@@ -119,7 +126,8 @@ describe('DashboardWidgetBoxFooter under the builder', () => {
   it('is pinned in the flow, not an overlay, and mounts without a hover', async () => {
     await mount({ isPrompt: true, armed: false })
     expect(bar().classes()).toContain('h-7')
-    expect(bar().classes()).not.toContain('absolute')
+    expect(track().classes()).not.toContain('absolute')
+    expect(track().classes()).toContain('shrink-0')
     for (const c of HIDDEN_AT_REST) expect(bar().classes()).not.toContain(c)
     expect(labels()).toContain('Show widget')
   })
@@ -148,3 +156,72 @@ describe('DashboardWidgetBoxFooter under the builder', () => {
     expect(useWidgetView().get('w1')).toBe('ui')
   })
 })
+
+describe('DashboardWidgetBoxFooter drag along the bottom', () => {
+  // Track 400px wide at x=0; pill 200px wide. Centred (pos 0.5) its left edge sits at
+  // 8 + (400 - 16) * 0.5 - 200 * 0.5 = 100, and it can travel 400 - 200 - 16 = 184px.
+  function layout() {
+    const trackEl = track().element as HTMLElement
+    const pillEl = bar().element as HTMLElement
+    Object.defineProperty(trackEl, 'offsetWidth', { configurable: true, value: 400 })
+    trackEl.getBoundingClientRect = () => ({ left: 0, width: 400, top: 0, height: 40, right: 400, bottom: 40, x: 0, y: 0, toJSON() {} }) as DOMRect
+    pillEl.getBoundingClientRect = () => ({ left: 100, width: 200, top: 4, height: 28, right: 300, bottom: 32, x: 100, y: 4, toJSON() {} }) as DOMRect
+  }
+
+  async function drag(from: string, dx: number) {
+    await wrapper!.find(from).trigger('pointerdown', { button: 0, pointerId: 1, clientX: 150 })
+    await bar().trigger('pointermove', { pointerId: 1, clientX: 150 + dx })
+    await bar().trigger('pointerup', { pointerId: 1, clientX: 150 + dx })
+  }
+
+  it('sits where the widget says, by the same fraction of left and of its own width', async () => {
+    await mount({ pos: 0.25 })
+    const style = bar().attributes('style') ?? ''
+    expect(style).toContain('* 0.25')
+    expect(style).toContain('translateX(-25%)')
+    await wrapper!.setProps({ pos: undefined })
+    expect(bar().attributes('style')).toContain('* 0.5')
+  })
+
+  it('dragging a grip slides it along the bottom and persists the drop', async () => {
+    await mount()
+    layout()
+    await drag('.widget-ftr-grip', 46)
+    // (100 + 46 - 0 - 8) / 184 = 0.75
+    expect(wrapper!.emitted('update:pos')).toEqual([[0.75]])
+  })
+
+  it('clamps to the ends of the edge', async () => {
+    await mount()
+    layout()
+    await drag('.widget-ftr-grip', -500)
+    await drag('.widget-ftr-grip', 500)
+    expect(wrapper!.emitted('update:pos')).toEqual([[0], [1]])
+  })
+
+  it('stays up while it is being dragged, even off the box', async () => {
+    await mount()
+    layout()
+    await wrapper!.find('.widget-ftr-grip').trigger('pointerdown', { button: 0, pointerId: 1, clientX: 150 })
+    await bar().trigger('pointermove', { pointerId: 1, clientX: 190 })
+    expect(bar().attributes('data-dragging')).toBeDefined()
+    expect(bar().classes()).toEqual(expect.arrayContaining(['translate-y-0', 'opacity-100', 'pointer-events-auto']))
+    await bar().trigger('pointerup', { pointerId: 1, clientX: 190 })
+    expect(bar().attributes('data-dragging')).toBeUndefined()
+  })
+
+  it('a press on a tab is a click, never a drag; a still click on a grip moves nothing', async () => {
+    await mount()
+    layout()
+    await drag('[aria-label="Code"]', 60)
+    await drag('.widget-ftr-grip', 1)
+    expect(wrapper!.emitted('update:pos')).toBeUndefined()
+  })
+
+  it('double-clicking a grip centres it again', async () => {
+    await mount({ pos: 0.1 })
+    await wrapper!.find('.widget-ftr-grip').trigger('dblclick')
+    expect(wrapper!.emitted('update:pos')).toEqual([[0.5]])
+  })
+})
+
