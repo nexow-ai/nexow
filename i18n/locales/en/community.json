@@ -585,7 +585,8 @@
       "preview": "Post preview",
       "post": "Post",
       "posted": "Posted to the community",
-      "loadingPreview": "Loading preview…"
+      "loadingPreview": "Loading preview…",
+      "paidListing": "Your v{version} sells for {price} on the Marketplace. Posting it here for free gives this version away: anyone who sees the post can add it."
     },
     "mediaViewer": {
       "label": "Media viewer",
@@ -928,7 +929,24 @@
       "fallbackDescription": "A post by {name} on the Nexow community.",
       "viewProfile": "View {name}'s profile",
       "openApp": "Open Nexow",
-      "back": "Back"
+      "back": "Back",
+      "details": "Details",
+      "showDetails": "Show details",
+      "hideDetails": "Hide details",
+      "fullscreen": "Full screen",
+      "exitFullscreen": "Exit full screen",
+      "byAuthor": "by {name}",
+      "mediaPosition": "{index} of {total}",
+      "kinds": {
+        "widget": "Widget",
+        "screen": "Screen",
+        "workspace": "Workspace",
+        "link": "Link",
+        "photo": "Photo",
+        "video": "Video",
+        "gallery": "Gallery",
+        "text": "Post"
+      }
     },
     "widgetSharePage": {
       "title": "Shared widget",
