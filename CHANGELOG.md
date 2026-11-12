@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.67.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.67.1-dev.2...v0.67.1-dev.3) (2026-11-12)
+
+
+### Bug Fixes
+
+* **widgets:** keep binary probe bodies and broken unicode out of build tool results ([c80e0b6](https://github.com/nexow-ai/nexow/commit/c80e0b66593c18f070c152602b4d179892beac81))
+
+
+### Features
+
+* **marketplace:** split widget publishing into a free community post and a paid Sell modal ([5af5c51](https://github.com/nexow-ai/nexow/commit/5af5c513ca400d2fa9b523943dadd53a81bc7dee))
+* **widgets:** failed builds keep all their work and Retry continues them ([5bc637c](https://github.com/nexow-ai/nexow/commit/5bc637cf8cb3847d1129032dcf6f53f7138cd01a))
+* **widgets:** move editor tabs and APP badge into a widget footer ([11dfef9](https://github.com/nexow-ai/nexow/commit/11dfef9dddf8e6c60e41e80a889231978872fb5a))
+
 ## [0.67.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.67.1-dev.1...v0.67.1-dev.2) (2026-11-12)
 
 
