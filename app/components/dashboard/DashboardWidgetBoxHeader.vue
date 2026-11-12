@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // The widget's drag-handle header bar: inline-editable title plus the hover
-// controls (editor tabs, maximize, lock/remove). Collapses to zero height
+// controls (capture, publish, maximize, lock/remove). Collapses to zero height
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
+// The builder's editor tabs and the APP badge are NOT here: they live in the
+// widget's footer (DashboardWidgetBoxFooter).
 //
 // Which pieces the bar actually carries is a user setting (useWidgetHeaderItems),
 // flipped from the two chrome clusters' own right-click menu — the same move as
@@ -11,16 +13,7 @@
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
-import {
-  useWidgetEditorTab,
-  WIDGET_EDITOR_TABS,
-  WIDGET_EDITOR_TAB_META,
-  type WidgetEditorTab
-} from '~/composables/widgets/useWidgetEditorTab'
-import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
-import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
-import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
 const props = defineProps<{
@@ -73,41 +66,6 @@ function onChromeContextMenu(e: MouseEvent) {
   chromeMenu.show(e.clientX, e.clientY)
 }
 
-const view = useWidgetView()
-const editorTabs = useWidgetEditorTab()
-const activeEditorTab = computed(() => editorTabs.get(props.widgetId))
-
-// App-only tabs (Backend / Data) exist only when this widget's active tree is an app —
-// the shared map is written wherever the active version is read. A phone widget has no
-// chat, code, wires or stats to open — its one editor is the phone's settings.
-const appState = useWidgetAppState()
-const isApp = computed(() => !!appState.value[props.widgetId]?.isApp)
-const phoneWidgets = usePhoneWidgets()
-const editorTabButtons = computed(() => {
-  if (phoneWidgets.isPhoneWidget(props.widgetId)) {
-    return [{ id: 'prompt' as WidgetEditorTab, icon: 'i-lucide-smartphone', labelKey: 'phones.editor.open' }]
-  }
-  return WIDGET_EDITOR_TABS
-    .filter((id) => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value)
-    .map((id) => ({
-      id,
-      icon: WIDGET_EDITOR_TAB_META[id].icon,
-      labelKey: WIDGET_EDITOR_TAB_META[id].labelKey
-    }))
-})
-
-function openEditorTab(tab: WidgetEditorTab) {
-  editorTabs.open(props.widgetId, tab)
-}
-
-function showWidget() {
-  view.set(props.widgetId, 'ui')
-}
-
-function isEditorTabActive(tab: WidgetEditorTab) {
-  return props.isPrompt && activeEditorTab.value === tab
-}
-
 /** A take pointed at this widget promotes its control out of the hover cluster. */
 const recordingHere = computed(() => isRecordingWidget(props.widgetId))
 
@@ -120,7 +78,6 @@ const trailingEmpty = computed(() => {
   return ![
     !!props.offScreenLinks?.length && shows('offScreenLinks'),
     recordingHere.value,
-    editable && shows('editorTabs'),
     !recordingHere.value && shows('capture'),
     shows('publish'),
     shows('rerender'),
@@ -195,35 +152,6 @@ const showOverflowCapture = computed(() => !recordingHere.value && shows('captur
 const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
   const editable = !props.isLocked
   const groups: WidgetHeaderMenuGroup[] = []
-
-  if (editable && shows('editorTabs')) {
-    const items = [
-      ...(props.isPrompt
-        ? [{
-            id: 'show',
-            icon: 'i-lucide-layout-dashboard',
-            label: t('widget.showWidget'),
-            kbds: kbdsFor('toggle-edit'),
-            onSelect: showWidget
-          }]
-        : []),
-      ...editorTabButtons.value.map(tab => ({
-        id: tab.id,
-        icon: tab.icon,
-        label: t(tab.labelKey),
-        kbds: tab.id === 'prompt' && !props.isPrompt ? kbdsFor('toggle-edit') : undefined,
-        active: isEditorTabActive(tab.id),
-        onSelect: () => openEditorTab(tab.id)
-      }))
-    ]
-    groups.push({
-      id: 'editor',
-      label: t('widget.headerMenu.editor'),
-      icon: 'i-lucide-message-square',
-      submenu: true,
-      items
-    })
-  }
 
   const actions = [
     ...(shows('publish')
@@ -373,7 +301,6 @@ function onDblClick(e: MouseEvent) {
              for its account / status detail (standard connections + custom fetch). -->
         <WidgetsConnectionsIcons v-if="shows('connections')" :widgets="[{ id: widgetId, title }]" />
         <WidgetsPublicBadge v-if="shows('publicBadge')" :widgets="[{ id: widgetId, title }]" />
-        <WidgetsAppBadge v-if="shows('publicBadge') && isApp" :widget-id="widgetId" />
         <WidgetsPublishLinks v-if="shows('publishLinks')" :widgets="[{ id: widgetId, title }]" />
         <WidgetsUsageBadge v-if="shows('usageBadge')" :widgets="[{ id: widgetId, title }]" />
       </div>
@@ -447,7 +374,6 @@ function onDblClick(e: MouseEvent) {
         :groups="overflowGroups"
         :ariaLabel="t('widget.headerMenu.widgetAria')"
         :title="t('widget.headerMenu.title')"
-        :active="isPrompt"
       >
         <template v-if="showOverflowCapture" #capture>
           <DashboardWidgetCaptureButton
@@ -465,47 +391,12 @@ function onDblClick(e: MouseEvent) {
         class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
       >
         <template v-if="actionsArmed">
-        <!-- Editor tabs first (Chat / Wires / Code / Terminal), then capture →
-             publish → re-boot → collapse / minimize / maximize / close.
+        <!-- capture → publish → re-boot → collapse / minimize / maximize / close.
+             (The builder's editor tabs moved to the hover footer.)
 
              `hidden` (not opacity / max-width) so the row is out of the flex
              min-content at rest and the title can use the bar. Shown on hover,
              keyboard focus, or a coarse/touch pointer. -->
-        <template v-if="!isLocked && shows('editorTabs')">
-          <UTooltip
-            v-if="isPrompt"
-            :text="$t('widget.showWidget')"
-            :kbds="kbdsFor('toggle-edit')"
-          >
-            <UButton
-              icon="i-lucide-layout-dashboard"
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              square
-              :aria-label="$t('widget.showWidget')"
-              @pointerdown.stop
-              @click="showWidget"
-            />
-          </UTooltip>
-          <UTooltip
-            v-for="tabBtn in editorTabButtons"
-            :key="tabBtn.id"
-            :text="$t(tabBtn.labelKey)"
-            :kbds="tabBtn.id === 'prompt' && !isPrompt ? kbdsFor('toggle-edit') : undefined"
-          >
-            <UButton
-              :icon="tabBtn.icon"
-              :color="isEditorTabActive(tabBtn.id) ? 'primary' : 'neutral'"
-              :variant="isEditorTabActive(tabBtn.id) ? 'soft' : 'ghost'"
-              size="xs"
-              square
-              :aria-label="$t(tabBtn.labelKey)"
-              @pointerdown.stop
-              @click="openEditorTab(tabBtn.id)"
-            />
-          </UTooltip>
-        </template>
         <DashboardWidgetCaptureButton
           v-if="!recordingHere && shows('capture')"
           :widget-id="widgetId"
@@ -642,9 +533,10 @@ function onDblClick(e: MouseEvent) {
 
 <style scoped>
 /* The bar is sized by the widget box the user dragged — collapse the icon
-   cluster to a hamburger once those icons would eat the title. 28rem is just
-   above the full hover row (~14 × 24px + gaps), so a phone or a narrow tile
-   gets the menu and a wide box keeps one-tap icons. */
+   cluster to a hamburger once those icons would eat the title. 28rem was set
+   for the full hover row back when it also carried the editor tabs (~14 × 24px
+   + gaps); without them it is ~8 icons, so 20rem leaves the title the same
+   room. A phone or a narrow tile gets the menu, a wide box keeps one-tap icons. */
 .widget-hdr {
   container: widget-hdr / inline-size;
 }
@@ -657,7 +549,7 @@ function onDblClick(e: MouseEvent) {
   display: flex;
 }
 
-@container widget-hdr (max-width: 28rem) {
+@container widget-hdr (max-width: 20rem) {
   .header-hover-actions {
     display: none !important;
   }

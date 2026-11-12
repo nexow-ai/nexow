@@ -78,7 +78,7 @@
       "publishLinks": "Enlaces publicados",
       "usageBadge": "Distintivo de actividad",
       "offScreenLinks": "Cables fuera de pantalla",
-      "editorTabs": "Pestañas del editor",
+      "editorTabs": "Pestañas del editor (pie)",
       "capture": "Captura",
       "publish": "Publicar",
       "rerender": "Volver a renderizar",
@@ -94,6 +94,9 @@
       "groupAria": "Acciones del grupo",
       "editor": "Editor",
       "window": "Ventana"
+    },
+    "footer": {
+      "aria": "Pestañas del editor del widget"
     },
     "hideFromCanvas": "Ocultar del lienzo",
     "rerender": "Volver a renderizar",

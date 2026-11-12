@@ -5,6 +5,8 @@ import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetHeaderItems } from '~/composables/widgets/useWidgetHeaderItems'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
@@ -367,26 +369,57 @@ describe('WidgetBox', () => {
     useWidgetView().set('w1', 'ui')
   })
 
-  // The show-widget control is the way BACK to the running view. Painting it
-  // selected (primary/soft) while Chat / Wires / Code is already open made it
-  // look like both the widget and the editor tab were the current view.
-  it('does not paint the show-widget header button as selected in the editor', async () => {
+  // The builder's editor tabs moved off the header into a hover footer that slides
+  // up over the body. The header must not carry them any more…
+  it('keeps the editor tabs out of the header bar', async () => {
     const wrapper = await mount()
-    useWidgetView().set('w1', 'prompt')
+    const header = wrapper.find('.widget-hdr')
+    expect(header.find('[aria-label="Chat"]').exists()).toBe(false)
+    expect(header.find('[aria-label="Code"]').exists()).toBe(false)
+  })
+
+  // …and the footer carries them, overlaying the body (absolute, header-height).
+  it('the hover footer opens the builder on the tab that was clicked', async () => {
+    const view = useWidgetView()
+    view.set('w1', 'ui')
+    const wrapper = await mount()
+    const footer = wrapper.find('.widget-ftr')
+    expect(footer.exists()).toBe(true)
+    expect(footer.classes()).toEqual(expect.arrayContaining(['absolute', 'bottom-0', 'h-7']))
+
+    // Buttons mount on the box's first pointer contact, like the header's cluster.
+    expect(footer.find('[aria-label="Code"]').exists()).toBe(false)
+    await wrapper.find('[data-widget-id="w1"]').trigger('pointerenter')
     await nextTick()
 
-    const buttons = wrapper.findAllComponents({ name: 'UButton' })
-    const show = buttons.find((b) => b.attributes('aria-label') === 'Show widget')
-    expect(show).toBeTruthy()
-    expect(show!.props('color')).toBe('neutral')
-    expect(show!.props('variant')).toBe('ghost')
+    await wrapper.find('.widget-ftr [aria-label="Code"]').trigger('click')
+    await nextTick()
+    expect(view.get('w1')).toBe('prompt')
+    expect(useWidgetEditorTab().get('w1')).toBe('code')
+    // Under the builder the bar stays, pinned in the flow after the body (an overlay
+    // there would sit on the chat composer), and carries the way back.
+    const pinned = wrapper.find('.widget-ftr')
+    expect(pinned.exists()).toBe(true)
+    expect(pinned.classes()).not.toContain('absolute')
+    expect(pinned.element.previousElementSibling?.hasAttribute('data-widget-body')).toBe(true)
+    await pinned.find('[aria-label="Show widget"]').trigger('click')
+    expect(view.get('w1')).toBe('ui')
+  })
 
-    const chat = buttons.find((b) => b.attributes('aria-label') === 'Chat')
-    expect(chat).toBeTruthy()
-    expect(chat!.props('color')).toBe('primary')
-    expect(chat!.props('variant')).toBe('soft')
+  it('has no hover footer on a locked widget', async () => {
+    const wrapper = await mount({ widget: { locked: true } })
+    expect(wrapper.find('.widget-ftr').exists()).toBe(false)
+  })
 
-    useWidgetView().set('w1', 'ui')
+  it('the header chrome menu\'s editor-tabs switch still governs the footer', async () => {
+    const items = useWidgetHeaderItems()
+    items.toggle('editorTabs')
+    try {
+      const wrapper = await mount()
+      expect(wrapper.find('.widget-ftr').exists()).toBe(false)
+    } finally {
+      items.showAll()
+    }
   })
 
   it('offers "Move to…" in the context menu alongside the other screens', async () => {

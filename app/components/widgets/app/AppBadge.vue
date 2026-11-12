@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// The APP badge: the header chip for a widget whose tree carries a backend. A state dot
+// The APP badge: the chip for a widget whose tree carries a backend (it leads the
+// widget's builder footer). A state dot
 // says whether the backend this copy talks to is live; the popover says which backend
 // (the author's, or your own), and opens the Backend tab. Same click-popover primitive
 // as PublicBadge — a hover card is unreachable by touch and keyboard.
@@ -9,7 +10,13 @@ import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { useWidgetApp } from '~/composables/widgets/useWidgetApp'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 
-const props = defineProps<{ widgetId: string }>()
+const props = withDefaults(defineProps<{
+  widgetId: string
+  /** Which way the popover opens — 'top' from a bar along the widget's bottom edge. */
+  side?: 'top' | 'bottom'
+}>(), { side: 'bottom' })
+
+const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const appState = useWidgetAppState()
@@ -47,6 +54,7 @@ const dotClass = computed(() => {
 })
 
 async function onOpen(open: boolean) {
+  emit('update:open', open)
   if (!open) return
   await readHead()
   void app.load()
@@ -56,7 +64,7 @@ function openBackend() {
   editorTabs.open(props.widgetId, 'backend')
 }
 
-const popoverContent = { side: 'bottom' as const, align: 'start' as const, sideOffset: 6 }
+const popoverContent = computed(() => ({ side: props.side, align: 'start' as const, sideOffset: 6 }))
 </script>
 
 <template>

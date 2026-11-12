@@ -78,7 +78,7 @@
       "publishLinks": "Published links",
       "usageBadge": "Activity badge",
       "offScreenLinks": "Off-screen wires",
-      "editorTabs": "Editor tabs",
+      "editorTabs": "Editor tabs (footer)",
       "capture": "Capture",
       "publish": "Publish",
       "rerender": "Rerender",
@@ -94,6 +94,9 @@
       "groupAria": "Group actions",
       "editor": "Editor",
       "window": "Window"
+    },
+    "footer": {
+      "aria": "Widget editor tabs"
     },
     "hideFromCanvas": "Hide from canvas",
     "rerender": "Rerender",
