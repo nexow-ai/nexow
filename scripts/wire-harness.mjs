@@ -161,9 +161,16 @@ async function mountWidget(id, mirror, asyncMirror) {
     if (m.type === 'bus:emit') bus.publish(id, String(m.topic), m.payload, m.trace || undefined)
     else log(m)
   }
-  bus.registerBridge(id, (topic, payload, trace) => d.post({ __nexow: true, type: 'bus:deliver', topic, payload, trace }))
+  d.unregister = bus.registerBridge(id, (topic, payload, trace) => d.post({ __nexow: true, type: 'bus:deliver', topic, payload, trace }))
   await d.booted
   return d
+}
+
+/** Take a widget's frame away (a parked screen, a workspace switch, a code swap). */
+function unmountWidget(d) {
+  d.unregister?.()
+  d.el.remove()
+  descs.splice(descs.indexOf(d), 1)
 }
 
 /** LinksRuntime's half: register at SETUP (not on ready) and queue until the frame is up. */
@@ -291,6 +298,60 @@ async function main() {
     cmd(a, 'FIL')
     await sleep(1000)
     check('event arriving before connect() is not lost', got('B10', 'FIL'), JSON.stringify(received.B10))
+  }
+  // 11. A widget that had NO frame when its wire fired (parked screen, other workspace)
+  //     has to come back showing what the wire set, not what it had before.
+  {
+    window.__setLinks([wire({ id: 'L14', sourceWidgetId: 'A11', targetWidgetId: 'B11' })])
+    const a = await mountWidget('A11')
+    mountLink('L14', FWD)
+    cmd(a, 'NEAR'); await sleep(500)
+    await mountWidget('B11')
+    await sleep(300)
+    check('late joiner gets the value its wire carried', got('B11', 'NEAR'), JSON.stringify(received.B11))
+  }
+  // 12. A delivery landing while the target's module is still importing (render() has
+  //     not reached ctx.on yet) used to find no handler and vanish.
+  {
+    window.__setLinks([wire({ id: 'L15', sourceWidgetId: 'A12', targetWidgetId: 'B12' })])
+    const a = await mountWidget('A12')
+    mountLink('L15', FWD)
+    await sleep(400)
+    const booting = mountWidget('B12')   // NOT awaited: B is mid-boot
+    cmd(a, 'ATOM')
+    await booting; await sleep(500)
+    check('delivery during the target\'s boot is not lost', got('B12', 'ATOM'), JSON.stringify(received.B12))
+  }
+  // 13. A replay is a RESTORE: remounting the middle of A->B->C must not re-fire C, even
+  //     when the middle widget mirrors what it is handed.
+  {
+    window.__setLinks([
+      wire({ id: 'L16', sourceWidgetId: 'A13', targetWidgetId: 'B13' }),
+      wire({ id: 'L17', sourceWidgetId: 'B13', targetWidgetId: 'C13' })
+    ])
+    const a = await mountWidget('A13'); const b = await mountWidget('B13', true); await mountWidget('C13')
+    mountLink('L16', FWD); mountLink('L17', FWD)
+    cmd(a, 'APT'); await sleep(600)
+    const cBefore = received.C13.length
+    unmountWidget(b)
+    received.B13.length = 0
+    await mountWidget('B13', true); await sleep(600)
+    check('remount replays into the widget but does not re-propagate', got('B13', 'APT') && received.C13.length === cBefore,
+      'B=' + JSON.stringify(received.B13) + ' C=' + JSON.stringify(received.C13))
+  }
+  // 14. After a person changes the receiving widget, ITS value is current: a remount
+  //     must not snap it back to what the wire last handed it.
+  {
+    window.__setLinks([wire({ id: 'L18', sourceWidgetId: 'A14', targetWidgetId: 'B14', bidirectional: true })])
+    const a = await mountWidget('A14'); const b = await mountWidget('B14')
+    mountLink('L18', FWD)
+    cmd(a, 'ARB'); await sleep(600)
+    cmd(b, 'OP'); await sleep(600)
+    unmountWidget(b)
+    received.B14.length = 0
+    await mountWidget('B14'); await sleep(400)
+    const last = received.B14[received.B14.length - 1]
+    check('a remount restores the widget\'s own latest value', last === 'symbol="OP"', JSON.stringify(received.B14))
   }
   document.getElementById('out').textContent = results.join('\\n')
   window.__done = true
