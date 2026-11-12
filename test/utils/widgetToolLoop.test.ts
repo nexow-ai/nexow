@@ -130,6 +130,27 @@ describe('runWidgetToolLoop', () => {
     expect(toolResult).toMatchObject([{ type: 'tool_result', content: expect.stringContaining('disk gone') }])
   })
 
+  // A tool result lives on in the durable checkpoint's tail, and Postgres jsonb refuses a NUL
+  // or half an emoji: one such character made every later checkpoint of a build fail. Repaired
+  // before the model sees it, so what a resume replays is exactly what was sent.
+  it('hands the model (and the checkpoint) tool results Postgres can store', async () => {
+    const { client, streamArgs } = fakeClient([
+      { text: [''], content: [{ type: 'tool_use', id: 'tu_1', name: 'get_venue_doc', input: { path: 'x' } }] },
+      { text: ['done'], content: [] }
+    ])
+    const ends: string[] = []
+    await runWidgetToolLoop({
+      ...base,
+      client,
+      executeTool: async () => ({ content: 'glTF\u0000\u0002 bytes, cut \ud83d', ok: true }),
+      onToolEnd: (e) => ends.push(e.result),
+      onDelta: () => {}
+    })
+    const toolResult = (streamArgs[1]!.messages as { content: { content: string }[] }[])[2]!.content[0]!.content
+    expect(toolResult).toBe('glTF�\u0002 bytes, cut �')
+    expect(ends).toEqual([toolResult])
+  })
+
   it('reports each completed turn\'s token usage through onUsage (tool turns billed too)', async () => {
     const { client } = fakeClient([
       {

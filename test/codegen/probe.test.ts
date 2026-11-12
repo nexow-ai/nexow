@@ -7,6 +7,7 @@ import {
   extractHttpCallUrls,
   formatProbeFailure,
   formatProbeResult,
+  looksBinary,
   probeHostLabel,
   probeIssue,
   probeRequestFrom,
@@ -245,5 +246,35 @@ describe('unprobedTreeWarning (file-tool writes)', () => {
     // yet, and "write_widget again" is the costliest possible fix.
     expect(warn).not.toContain('Widget saved')
     expect(warn).not.toContain('write_widget')
+  })
+})
+
+// A probed .glb / HDR / font decodes into NUL characters and replacement marks. Pasted into the
+// tool result it was useless to the model and poison downstream: Postgres jsonb refuses a NUL,
+// so every checkpoint of the build after it failed (and each slice redid the work). It is
+// reported as what it is instead — reachable, binary, load it with ctx.data.asset.
+describe('formatProbeResult — binary bodies', () => {
+  const glb = 'glTF\u0002\u0000\u0000\u0000\u00a8\u0012\u0000\u0000JSON{"asset":{"version":"2.0"}}\u0000BIN\u0000'
+
+  it('says the URL serves a binary file, with none of its bytes', () => {
+    const out = formatProbeResult({ status: 200, data: null, text: glb })
+    expect(out).toMatch(/^HTTP 200 \(binary body/)
+    expect(out).toContain('ctx.data.asset')
+    expect(out).not.toContain('\u0000')
+    expect(out).not.toContain('glTF')
+  })
+
+  it('tells bytes from text', () => {
+    expect(looksBinary(glb)).toBe(true)
+    // A UTF-8 decode of random bytes: replacement marks and control characters, no NUL.
+    expect(looksBinary('\ufffd\u0003\ufffd\u0001'.repeat(40))).toBe(true)
+    expect(looksBinary('')).toBe(false)
+    expect(looksBinary('plain text\twith tabs\nand lines — and “quotes” é ü 日本')).toBe(false)
+    expect(looksBinary('<html>' + 'x'.repeat(5000) + '\ufffd</html>')).toBe(false)
+  })
+
+  it('leaves text and JSON bodies as they were', () => {
+    expect(formatProbeResult({ status: 200, data: { a: 1 }, text: '{"a":1}' })).toContain('"a": 1')
+    expect(formatProbeResult({ status: 200, data: null, text: 'hello' })).toBe('HTTP 200 (non-JSON)\nhello')
   })
 })

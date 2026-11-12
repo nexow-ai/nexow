@@ -27,6 +27,7 @@ import { autoLayout, type LayoutBox } from '~/utils/dashboard/autoLayout'
 import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
 import { listServerDocs } from './connectionDocs'
 import { BUILD_LEASE_MS, executeBuildJob, readWidgetDoc, type WidgetBuildPayload } from './widgetBuildJobs'
+import { pgSafe } from '~/sync/pgSafe'
 import { estimateTokens, openCreditGateForUser } from './billing/credits'
 import { createWidgetHead, listAllWidgets, listConnections, readScreen, updateScreen, type ConnectionMetaDoc, type Dashboard, type Widget } from './copilotUserData'
 
@@ -247,7 +248,7 @@ export async function runServerWidgetTurn(db: Db, userId: string, input: ServerW
       user_id: userId,
       widget_id: input.widgetId,
       status: 'running',
-      payload: payload as unknown as Json,
+      payload: pgSafe(payload) as unknown as Json,
       turn_id: turnId,
       lease_until: new Date(Date.now() + BUILD_LEASE_MS).toISOString()
     })
@@ -289,7 +290,7 @@ export async function queueServerWidgetTurn(
       user_id: userId,
       widget_id: input.widgetId,
       status: 'queued',
-      payload: payload as unknown as Json,
+      payload: pgSafe(payload) as unknown as Json,
       turn_id: turnId
     })
     .select('id')

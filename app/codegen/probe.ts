@@ -89,6 +89,18 @@ export interface ProbeHttpResponse {
 export function formatProbeResult(res: ProbeHttpResponse): string {
   const isJson = res.data !== null && res.data !== undefined
   const body = isJson ? JSON.stringify(res.data, null, 1) : (res.text ?? '')
+  // A BINARY file (a .glb model, an HDR, a font, an image) probed as text. Its bytes
+  // decode into NUL characters and replacement marks — useless to the model, and poison
+  // downstream: Postgres jsonb refuses a NUL, so one such result made every checkpoint and
+  // progress write of the build fail, and each slice silently restarted from the last
+  // checkpoint that did land, redoing (and re-billing) the same work again and again.
+  if (!isJson && looksBinary(body)) {
+    return (
+      `HTTP ${res.status} (binary body, ${body.length} bytes as text — not text or JSON). ` +
+      'The URL answers with a binary file (a 3D model, image, texture, font or archive). ' +
+      'Load it in the widget with `await ctx.data.asset(url)` (a blob: URL for the loader); never parse it as text.'
+    )
+  }
   if (!body.trim()) {
     return `HTTP ${res.status} — empty body. If you expected data, the URL or its parameters are wrong; fix them or choose another source.`
   }
@@ -99,6 +111,21 @@ export function formatProbeResult(res: ProbeHttpResponse): string {
     shown +
     (truncated ? '\n…(truncated — the full body continues; treat the shape above as representative)' : '')
   )
+}
+
+/** Does this decoded body look like bytes rather than text? A NUL never appears in real text;
+ *  failing that, many U+FFFD replacement marks or control characters in the head of the body
+ *  is what a UTF-8 decode of a binary file looks like. */
+export function looksBinary(text: string): boolean {
+  if (!text) return false
+  if (text.includes('\u0000')) return true
+  const head = text.slice(0, 4096)
+  let odd = 0
+  for (let i = 0; i < head.length; i++) {
+    const c = head.charCodeAt(i)
+    if (c === 0xfffd || (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d)) odd++
+  }
+  return odd > 8 && odd / head.length > 0.1
 }
 
 /** Render a probe that never reached the upstream (blocked host, bad URL, timeout,
