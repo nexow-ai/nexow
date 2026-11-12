@@ -1,8 +1,12 @@
 <script setup lang="ts">
-// Community post preview for non-code widgets (website, photo, video, camera).
-// Code widgets still go through the marketplace publish dialog; this is the
-// other door — what the post will look like, then Post.
+// The community door: a post to the feed, free. For a code widget (the widget
+// header's community icon, a library row's) it attaches the widget so anyone who
+// sees the post can add it; for a starter (website, photo, video, camera) it is the
+// preview card. Selling is the other door, the marketplace icon (ShareAssetModal).
+// What the post will look like, then Post.
 import type { SharePostRequest } from '~/composables/marketplace/useShareHost'
+import type { LibraryEntry } from '~/widgets/db'
+import { formatUsdc } from '~/marketplace/usdc'
 import type { PostLinkArtifact } from '~/utils/community/postLink'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import type { PostArtifact } from '~/types/profileFeed'
@@ -11,6 +15,7 @@ import { stampLibraryEntryOrigin, stampWidgetRecordOrigin } from '~/widgets/db'
 import { bumpWidgetOriginTick } from '~/composables/widgets/useWidgetOriginTick'
 import { notify } from '~/utils/notify'
 import { appendEmojiPick } from '~/utils/community/emojiPick'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 
 const props = defineProps<{
   open: boolean
@@ -24,6 +29,41 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const { profile, userId } = useAuth()
 const { publishDirect, posting, visibility } = useCommunityCompose()
+const { originIsMine } = useShareDialog()
+const { myListings } = useMarketplaceAssets()
+
+/**
+ * The library copy the post attaches and stamps. A live canvas widget opens this
+ * modal BEFORE its copy is written (so the modal appears at once), and hands over
+ * the pending write as `entryReady`; a library row hands over the entry itself.
+ */
+const entry = ref<LibraryEntry | null>(null)
+/** A widget post waits for its copy; Post shows as busy until then. */
+const preparing = computed(() => props.request?.kind === 'other' && !entry.value)
+
+/**
+ * What the author's own listing of this widget sells for, when it is a PAID widget.
+ * A feed post installs in one tap, so posting it free gives the posted version away:
+ * allowed, but said before Post rather than discovered after.
+ */
+const paidListing = ref<{ version: number; priceUsdc: number } | null>(null)
+
+async function checkPaidListing(subject: LibraryEntry, request: SharePostRequest) {
+  const origin = subject.origin
+  if (!origin?.assetId || !originIsMine(origin)) return
+  try {
+    const rows = await myListings()
+    if (props.request !== request) return
+    const listing = rows.find((r) => r.assetId === origin.assetId)
+      ?? (origin.rootId ? rows.find((r) => r.rootId === origin.rootId) : undefined)
+    if (listing && listing.priceUsdc > 0) {
+      paidListing.value = { version: listing.version, priceUsdc: listing.priceUsdc }
+    }
+  }
+  catch {
+    // No answer is no warning: the post itself is unaffected.
+  }
+}
 
 const caption = ref('')
 const link = ref<PostLinkArtifact | null>(null)
@@ -51,7 +91,7 @@ const canPost = computed(() => {
   if (props.request.kind === 'website' || props.request.kind === 'media') {
     return !!props.request.url && !!link.value && !linkLoading.value
   }
-  return !!props.request.entry
+  return !!entry.value
 })
 
 watch(
@@ -61,6 +101,25 @@ watch(
     caption.value = ''
     link.value = null
     imageFile.value = null
+    entry.value = request.entry ?? null
+    paidListing.value = null
+    if (!entry.value && request.entryReady) {
+      void request.entryReady.then((ready) => {
+        // A reply for a request this modal is no longer showing describes nothing.
+        if (props.request !== request) return
+        if (ready) {
+          entry.value = ready
+          if (request.kind === 'other') void checkPaidListing(ready, request)
+        }
+        else if (request.kind === 'other') {
+          notify({ level: 'error', title: t('marketplace.publish.failed') })
+          emit('update:open', false)
+        }
+      })
+    }
+    else if (entry.value && request.kind === 'other') {
+      void checkPaidListing(entry.value, request)
+    }
     if ((request.kind === 'website' || request.kind === 'media') && request.url) {
       linkLoading.value = true
       try {
@@ -97,17 +156,17 @@ async function fileFromImageUrl(url: string, title: string): Promise<File | null
 }
 
 function widgetArtifact(): PostArtifact | null {
-  const entry = props.request?.entry
-  if (!entry) return null
+  const subject = entry.value
+  if (!subject) return null
   return {
     kind: 'widget',
-    title: entry.title,
-    versions: entry.versions,
-    activeVersionId: entry.activeVersionId,
+    title: subject.title,
+    versions: subject.versions,
+    activeVersionId: subject.activeVersionId,
     connectors: [],
-    description: entry.meta?.description ?? '',
-    category: entry.meta?.category ?? 'other',
-    tags: entry.meta?.tags ?? []
+    description: subject.meta?.description ?? '',
+    category: subject.meta?.category ?? 'other',
+    tags: subject.meta?.tags ?? []
   }
 }
 
@@ -145,13 +204,15 @@ async function onPost() {
     return
   }
   if (postId) {
+    // A starter can be posted before its copy is written; stamp the copy once it is.
+    const stamped = entry.value ?? (request.entryReady ? await request.entryReady.catch(() => null) : null)
     const origin = originFromOwnPost(
       postId,
       { id: userId.value, username: profile.value?.username ?? '' },
-      request.entry?.origin
+      stamped?.origin
     )
     await Promise.all([
-      request.entry ? stampLibraryEntryOrigin(request.entry.id, origin).catch(() => {}) : Promise.resolve(),
+      stamped ? stampLibraryEntryOrigin(stamped.id, origin).catch(() => {}) : Promise.resolve(),
       request.widgetId ? stampWidgetRecordOrigin(request.widgetId, origin).catch(() => {}) : Promise.resolve()
     ])
     bumpWidgetOriginTick()
@@ -244,6 +305,18 @@ async function onPost() {
             <p class="text-[11px] text-dimmed">{{ t('community.artifact.widget') }}</p>
           </div>
         </div>
+
+        <!-- Posting a PAID widget for free gives the posted version away. -->
+        <p
+          v-if="request.kind === 'other' && paidListing"
+          class="flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning/5 p-2.5 text-[11px] leading-4 text-muted"
+        >
+          <UIcon name="i-lucide-badge-dollar-sign" class="mt-px size-3.5 shrink-0 text-warning" />
+          {{ t('community.sharePost.paidListing', {
+            version: paidListing.version,
+            price: formatUsdc(paidListing.priceUsdc)
+          }) }}
+        </p>
       </div>
     </template>
 
@@ -258,9 +331,9 @@ async function onPost() {
         />
         <UButton
           :label="t('community.sharePost.post')"
-          icon="i-lucide-share-2"
+          :icon="COMMUNITY_ICON"
           color="primary"
-          :loading="posting"
+          :loading="posting || preparing"
           :disabled="!canPost"
           @click="onPost"
         />

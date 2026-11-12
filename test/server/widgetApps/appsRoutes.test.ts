@@ -265,6 +265,26 @@ describe('deploy / undeploy / resolve / status', () => {
     auth.user = 'bob'
     expect((await call('status', {}, { lineageId: 'lin-1' })).body.own).toBeNull()
   })
+
+  // A read that FAILED used to come back as `own: null` — the Backend tab then said
+  // "Not deployed" and offered Deploy for a live app. Now it is an error the tab retries.
+  it('status answers 503 — not "nothing deployed" — when the deployment read fails', async () => {
+    dep()
+    const realFrom = db.client.from
+    const failing: unknown = new Proxy({}, {
+      get: (_t, prop) => prop === 'then'
+        ? (resolve: (v: unknown) => void) => resolve({ data: null, error: { message: 'canceling statement due to statement timeout' } })
+        : () => failing
+    })
+    db.client.from = (table: string) => (table === 'widget_app_deployments' ? failing : realFrom.call(db.client, table))
+    try {
+      const r = await call('status', {}, { lineageId: 'lin-1' })
+      expect(r.status).toBe(503)
+      expect(r.message).toContain('deployment')
+    } finally {
+      db.client.from = realFrom
+    }
+  })
 })
 
 describe('secrets / pause / runJob', () => {

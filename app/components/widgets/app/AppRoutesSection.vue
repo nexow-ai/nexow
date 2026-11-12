@@ -83,8 +83,7 @@ function tierLabel(auth: string): string {
 </script>
 
 <template>
-  <section class="flex flex-col gap-1.5">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('widget.app.routes.title') }}</h3>
+  <div class="flex flex-col gap-1.5">
     <p v-if="!items.length" class="text-[11px] text-muted">{{ t('widget.app.routes.empty') }}</p>
     <div
       v-for="item in items"
@@ -147,5 +146,5 @@ function tierLabel(auth: string): string {
         </div>
       </div>
     </div>
-  </section>
+  </div>
 </template>

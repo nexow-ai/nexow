@@ -585,7 +585,8 @@
       "preview": "Vista previa de la publicación",
       "post": "Publicar",
       "posted": "Publicado en la comunidad",
-      "loadingPreview": "Cargando la vista previa…"
+      "loadingPreview": "Cargando la vista previa…",
+      "paidListing": "Tu v{version} se vende por {price} en el Mercado. Publicarla aquí gratis regala esta versión: cualquiera que vea la publicación puede añadirla."
     },
     "mediaViewer": {
       "label": "Visor de medios",
@@ -928,7 +929,24 @@
       "fallbackDescription": "Una publicación de {name} en la comunidad de Nexow.",
       "viewProfile": "Ver el perfil de {name}",
       "openApp": "Abrir Nexow",
-      "back": "Volver"
+      "back": "Volver",
+      "details": "Detalles",
+      "showDetails": "Mostrar detalles",
+      "hideDetails": "Ocultar detalles",
+      "fullscreen": "Pantalla completa",
+      "exitFullscreen": "Salir de pantalla completa",
+      "byAuthor": "de {name}",
+      "mediaPosition": "{index} de {total}",
+      "kinds": {
+        "widget": "Widget",
+        "screen": "Pantalla",
+        "workspace": "Espacio de trabajo",
+        "link": "Enlace",
+        "photo": "Foto",
+        "video": "Vídeo",
+        "gallery": "Galería",
+        "text": "Publicación"
+      }
     },
     "widgetSharePage": {
       "title": "Widget compartido",

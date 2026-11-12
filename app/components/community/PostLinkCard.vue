@@ -16,7 +16,12 @@ import { linkProvider, linkProviderLabel } from '~/utils/community/linkProviders
 import { playerFrameClass } from '~/utils/community/linkPlayer'
 import { tryResolveMediaEmbed } from '~/widgets/embedMedia'
 
-const props = defineProps<{ artifact: PostLinkArtifact }>()
+const props = defineProps<{
+  artifact: PostLinkArtifact
+  /** The permalink stage: the link IS the page, so its poster gets the room a
+   *  feed card can't spare. */
+  stage?: boolean
+}>()
 
 const { t } = useI18n({ useScope: 'global' })
 const playing = ref(false)
@@ -73,7 +78,8 @@ watch(() => props.artifact.url, () => { playing.value = false })
       <img
         :src="artifact.thumbnailUrl"
         :alt="artifact.title ?? ''"
-        class="max-h-72 w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
+        class="w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
+        :class="stage ? 'max-h-[min(62dvh,40rem)]' : 'max-h-72'"
         loading="lazy"
         referrerpolicy="no-referrer"
       >
@@ -113,7 +119,8 @@ watch(() => props.artifact.url, () => { playing.value = false })
       <img
         :src="artifact.thumbnailUrl"
         :alt="artifact.title ?? ''"
-        class="max-h-72 w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
+        class="w-full border-b border-[color-mix(in_oklch,gray_40%,transparent)] object-cover"
+        :class="stage ? 'max-h-[min(62dvh,40rem)]' : 'max-h-72'"
         loading="lazy"
         referrerpolicy="no-referrer"
       >
@@ -127,7 +134,10 @@ watch(() => props.artifact.url, () => { playing.value = false })
       @click.stop
     >
       <span class="min-w-0 flex-1">
-        <span class="block truncate text-sm font-medium text-highlighted group-hover/link:underline">
+        <span
+          class="block truncate font-medium text-highlighted group-hover/link:underline"
+          :class="stage ? 'text-base' : 'text-sm'"
+        >
           {{ title }}
         </span>
         <span v-if="artifact.description" class="mt-0.5 line-clamp-2 block text-xs leading-5 text-muted">

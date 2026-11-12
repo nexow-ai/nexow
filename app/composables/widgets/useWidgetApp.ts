@@ -15,7 +15,7 @@
 // which backend to resolve before this tab is ever opened again.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { getCurrentInstance, onBeforeUnmount, onMounted } from 'vue'
+import { getCurrentInstance, onBeforeUnmount, onMounted, watch } from 'vue'
 import { onWake } from '~/sync/wake'
 import { getWidgetRecord, setWidgetApp } from '~/widgets/db'
 import type { WidgetAppStatusState, WidgetAppTarget } from '~/widgets/apps/record'
@@ -37,6 +37,9 @@ let channelSeq = 0
 
 const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 const COALESCE_MS = 200
+/** A status read that failed for a transient reason (network, 5xx, 408/429) is retried on
+ *  its own this many times before the tab shows the error with a Retry button. */
+const LOAD_RETRY_DELAYS_MS = [1_500, 5_000]
 
 export interface UseWidgetAppOptions {
   /** Subscribe the Realtime channel for the component's lifetime (default: true when
@@ -56,6 +59,14 @@ interface ActionAnswer {
 function refusalText(out: ActionAnswer): string {
   const head = out.error ?? out.message ?? 'Request failed'
   return [head, ...(out.issues ?? []).filter((issue) => !head.includes(issue))].join('\n')
+}
+
+/** Worth retrying without the user: no answer at all, a server fault, or back-pressure.
+ *  A 4xx (signed out, bad lineage) will say the same thing again. */
+function transient(e: unknown): boolean {
+  const code = (e as { statusCode?: number; status?: number } | null)?.statusCode
+    ?? (e as { status?: number } | null)?.status
+  return !code || code >= 500 || code === 408 || code === 429
 }
 
 function errorMessage(e: unknown): string {
@@ -88,6 +99,8 @@ export function useWidgetApp(
   const busy = ref<string | null>(null)
   const members = ref<AppMember[]>([])
   const membersLoading = ref(false)
+  /** The Realtime channel is joined: deploys, runs and pauses show up without a refresh. */
+  const connected = ref(false)
 
   const jobs = computed(() => own.value?.jobs ?? [])
   const runs = computed(() => own.value?.runs ?? [])
@@ -102,6 +115,18 @@ export function useWidgetApp(
   let seq = 0
   let lastSnapshotKey = ''
   let loadFailed = false
+  /** Someone asked for the status. A lineage that arrives LATER asks again — see the
+   *  watcher below; a caller that never loads (the badge, until opened) never fetches. */
+  let wanted = false
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let retryAttempt = 0
+
+  function clearRetry(): void {
+    if (retryTimer) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+  }
 
   async function readTarget(): Promise<void> {
     const record = await getWidgetRecord(widgetId()).catch(() => undefined)
@@ -137,6 +162,8 @@ export function useWidgetApp(
   }
 
   async function load(): Promise<void> {
+    wanted = true
+    clearRetry()
     const lineage = lineageId()
     const gen = ++seq
     if (!lineage) {
@@ -159,15 +186,28 @@ export function useWidgetApp(
       // the refetch that its own row change triggers.
       if (loadFailed) error.value = null
       loadFailed = false
+      retryAttempt = 0
       loaded.value = true
       void snapshot()
     } catch (e) {
       if (gen !== seq) return
       error.value = errorMessage(e)
       loadFailed = true
+      if (transient(e) && retryAttempt < LOAD_RETRY_DELAYS_MS.length) {
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          if (gen === seq) void load()
+        }, LOAD_RETRY_DELAYS_MS[retryAttempt++])
+      }
     } finally {
       if (gen === seq) loading.value = false
     }
+  }
+
+  /** The tab's Retry: a fresh round of automatic retries behind it, too. */
+  function retry(): Promise<void> {
+    retryAttempt = 0
+    return load()
   }
 
   async function act<T extends ActionAnswer>(
@@ -397,10 +437,14 @@ export function useWidgetApp(
       if (channelUserId !== userId || channel !== ch) return
       if (state === 'SUBSCRIBED') {
         resubAttempt = 0
+        connected.value = true
         void load()
         return
       }
-      if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT' || state === 'CLOSED') scheduleResubscribe(userId)
+      if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT' || state === 'CLOSED') {
+        connected.value = false
+        scheduleResubscribe(userId)
+      }
     })
   }
 
@@ -465,11 +509,42 @@ export function useWidgetApp(
       channel = null
     }
     channelUserId = null
+    connected.value = false
+    clearRetry()
   }
 
-  if (options.live !== false && getCurrentInstance()) {
-    onMounted(start)
-    onBeforeUnmount(stop)
+  // The lineage is read from IndexedDB by whoever mounts this (the panel's version record),
+  // so it is routinely `undefined` for the first few frames — and a load in that window
+  // answers "nothing deployed" for good. Once anyone has asked, a lineage (or widget) that
+  // shows up or changes asks again. This was the Backend / Data tabs' "sometimes it never
+  // loads": only a lucky Realtime SUBSCRIBED after the record landed used to repair it.
+  watch(
+    () => `${widgetId()}|${lineageId() ?? ''}`,
+    (key, prev) => {
+      if (key === prev || !wanted) return
+      // What this holds describes the PREVIOUS lineage (or none): it is not loaded for this
+      // one. Leaving `loaded` true here flashed "Not deployed" + Deploy until the read landed.
+      seq++
+      own.value = null
+      canonical.value = null
+      loaded.value = false
+      if (loadFailed) {
+        error.value = null
+        loadFailed = false
+      }
+      lastSnapshotKey = ''
+      retryAttempt = 0
+      void load()
+    }
+  )
+
+  if (getCurrentInstance()) {
+    if (options.live !== false) {
+      onMounted(start)
+      onBeforeUnmount(stop)
+    } else {
+      onBeforeUnmount(clearRetry)
+    }
   }
 
   return {
@@ -489,7 +564,9 @@ export function useWidgetApp(
     loaded,
     error,
     busy,
+    connected,
     load,
+    retry,
     deploy,
     undeploy,
     pause,

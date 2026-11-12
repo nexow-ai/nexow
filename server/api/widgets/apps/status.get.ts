@@ -29,8 +29,16 @@ export default defineEventHandler(async (event) => {
   if (!lineageId || lineageId.length > 200) throw createError({ statusCode: 400, statusMessage: 'lineageId is required' })
 
   const supabase = serverSupabaseServiceRole<Database>(event)
+  // A read that FAILED must not come back as "nothing deployed": the tab would offer a
+  // Deploy for a live app and show empty jobs / runs. 503 = the tab retries, then says so.
+  const unavailable = (what: string, message: string) =>
+    createError({ statusCode: 503, statusMessage: `Could not read the ${what}`, message: `Could not read the ${what}: ${message}` })
   const [own, canonical] = await Promise.all([
-    loadDeploymentFor(supabase, lineageId, userId),
+    loadDeploymentFor(supabase, lineageId, userId, { strict: true }).catch((e: Error) => {
+      throw unavailable('deployment', e.message)
+    }),
+    // Lenient on purpose: the canonical pointer only matters to an installed copy, and
+    // its absence already reads as "talk to your own".
     loadCanonicalDeployment(supabase, lineageId)
   ])
 
@@ -47,6 +55,8 @@ export default defineEventHandler(async (event) => {
       appTable<SecretRow>(supabase, 'widget_app_secrets').select('name').eq('deployment_id', own.id),
       appTable<MemberRow>(supabase, 'widget_app_members').select('user_id').eq('deployment_id', own.id).eq('status', 'active').limit(MEMBERS_COUNTED)
     ])
+    const failed = [jobsRes, runsRes, secretsRes, membersRes].find((res) => res.error)
+    if (failed?.error) throw unavailable('deployment detail', failed.error.message)
     const setNames = new Set(((secretsRes.data ?? []) as Pick<SecretRow, 'name'>[]).map((s) => s.name))
     detail = {
       jobs: (jobsRes.data ?? []) as JobRow[],

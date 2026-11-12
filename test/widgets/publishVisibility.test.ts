@@ -92,7 +92,11 @@ describe('publishWidgetArtifact — the three shapes', () => {
     ]) {
       const out = publishWidgetArtifact(widget({ lineage, history }), scope)!
       expect(out.lineage).toBeDefined()
-      expect(out.versionCount).toBe(3)
+      // The inherited commit plus every version sent: three distinct commits when the
+      // whole rail travels (they used to collapse into one — same timestamp, no hash —
+      // because history deduped by code hash), the one head when compiled. Never fewer
+      // than the three versions the widget has.
+      expect(out.versionCount).toBe('compiled' in scope ? 3 : 4)
     }
   })
 

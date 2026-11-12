@@ -6,6 +6,10 @@
 // useWidgetApp (routes + live channel); everything the manifest declares — jobs, routes,
 // secrets, collections — is listed from the tree so the author sees the contract even
 // before the first deploy.
+//
+// The panel reads the version record from IndexedDB AFTER this mounts, so the first frames
+// have no tree and no lineage: show a skeleton until both are known and the first status
+// read has answered, rather than a "Not deployed" + Deploy that is not true yet.
 import type { WidgetFile } from '~/widgets/files'
 import type { WidgetLineage } from '~/widgets/lineage'
 import { lineageOwner } from '~/widgets/lineage'
@@ -64,10 +68,34 @@ function onDeploy() {
 
 const membersCount = computed(() => app.own.value?.membersCount ?? app.members.value.length)
 const canCall = computed(() => app.status.value === 'live')
+
+/** Nothing trustworthy to show yet: the tree / lineage are still being read, or the first
+ *  status read is in flight. A failed read is NOT booting — it shows its error + Retry. */
+const booting = computed(() =>
+  !props.files.length || !props.lineageId || (!app.loaded.value && !app.error.value)
+)
+
+const jobCount = computed(() => Object.keys(manifest.value?.jobs ?? {}).length)
+const routeCount = computed(() => Object.keys(manifest.value?.api ?? {}).length)
+const secretCount = computed(() => (manifest.value?.secrets ?? []).length)
+const runCount = computed(() => app.runs.value.length)
+
+/** Sections app.json leaves out collapse into one quiet line instead of three
+ *  "No … declared" cards. */
+const undeclared = computed(() => {
+  if (!manifest.value) return ''
+  const names: string[] = []
+  if (!jobCount.value) names.push(t('widget.app.jobs.title'))
+  if (!routeCount.value) names.push(t('widget.app.routes.title'))
+  if (!secretCount.value) names.push(t('widget.app.secrets.title'))
+  return names.join(' · ')
+})
 </script>
 
 <template>
-  <div class="app-backend-tab flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm">
+  <!-- `[&>*]:shrink-0`: the cards scroll as a column; without it an expanded run squeezes
+       every card (overflow-hidden lets them shrink below their content) and clips them. -->
+  <div class="app-backend-tab flex h-full flex-col gap-2.5 overflow-y-auto p-2.5 text-sm [&>*]:shrink-0">
     <UAlert
       v-if="app.engine.value === 'off'"
       color="warning"
@@ -79,6 +107,7 @@ const canCall = computed(() => app.status.value === 'live')
       v-if="issues.length"
       color="error"
       variant="subtle"
+      icon="i-lucide-file-warning"
       :title="t('widget.app.manifestInvalid')"
     >
       <template #description>
@@ -91,63 +120,97 @@ const canCall = computed(() => app.status.value === 'live')
       </template>
     </UAlert>
 
-    <WidgetsAppDeployStatus
-      :status="app.status.value"
-      :own="app.own.value"
-      :canonical="app.canonical.value"
-      :target="app.target.value"
-      :active-version-id="activeVersionId ?? null"
-      :ordinals="ordinals ?? {}"
-      :can-switch-target="canSwitchTarget"
-      :busy="app.busy.value"
-      :error="app.error.value"
-      :loaded="app.loaded.value"
-      @deploy="onDeploy"
-      @undeploy="app.undeploy()"
-      @pause="(paused: boolean) => app.pause(paused)"
-      @set-target="(target) => app.setTarget(target)"
-    />
+    <!-- First frames: the record / status are still on their way. -->
+    <div v-if="booting" class="app-backend-skeleton flex flex-col gap-2.5" :aria-label="t('widget.app.loading')" aria-busy="true">
+      <div class="flex items-center gap-2.5 rounded-lg border border-default p-2.5">
+        <USkeleton class="size-8 rounded-md" />
+        <div class="flex flex-1 flex-col gap-1.5">
+          <USkeleton class="h-3.5 w-24" />
+          <USkeleton class="h-2.5 w-40" />
+        </div>
+      </div>
+      <div v-for="n in 2" :key="n" class="flex flex-col gap-2 rounded-lg border border-default p-2.5">
+        <USkeleton class="h-3 w-20" />
+        <USkeleton class="h-7 w-full" />
+        <USkeleton class="h-7 w-full" />
+      </div>
+    </div>
 
-    <WidgetsAppJobsList
-      :specs="manifest?.jobs ?? {}"
-      :rows="app.jobs.value"
-      :busy="app.busy.value"
-      :disabled="!app.own.value || app.own.value.status === 'removed'"
-      :results="jobResults"
-      @run="onRun"
-      @resume="app.pause(false)"
-    />
+    <template v-else>
+      <WidgetsAppDeployStatus
+        :status="app.status.value"
+        :own="app.own.value"
+        :canonical="app.canonical.value"
+        :target="app.target.value"
+        :active-version-id="activeVersionId ?? null"
+        :ordinals="ordinals ?? {}"
+        :can-switch-target="canSwitchTarget"
+        :busy="app.busy.value"
+        :error="app.error.value"
+        :loaded="app.loaded.value"
+        :loading="app.loading.value"
+        :live="app.connected.value"
+        @deploy="onDeploy"
+        @undeploy="app.undeploy()"
+        @pause="(paused: boolean) => app.pause(paused)"
+        @set-target="(target) => app.setTarget(target)"
+        @refresh="app.retry()"
+      />
 
-    <WidgetsAppRunsList :runs="app.runs.value" />
+      <WidgetsAppSection v-if="jobCount" icon="i-lucide-clock" :title="t('widget.app.jobs.title')" :count="jobCount">
+        <WidgetsAppJobsList
+          :specs="manifest?.jobs ?? {}"
+          :rows="app.jobs.value"
+          :busy="app.busy.value"
+          :disabled="!app.own.value || app.own.value.status === 'removed'"
+          :results="jobResults"
+          @run="onRun"
+          @resume="app.pause(false)"
+        />
+      </WidgetsAppSection>
 
-    <WidgetsAppRoutesSection
-      :routes="manifest?.api ?? {}"
-      :slug="manifest?.slug ?? ''"
-      :username="routeUsername"
-      :can-call="canCall"
-      :call="app.callRoute"
-    />
+      <WidgetsAppSection icon="i-lucide-history" :title="t('widget.app.runs.title')" :count="runCount || null">
+        <WidgetsAppRunsList :runs="app.runs.value" headless :limit="6" />
+      </WidgetsAppSection>
 
-    <WidgetsAppSecretsEditor
-      :names="manifest?.secrets ?? []"
-      :secrets="app.secrets.value"
-      :busy="app.busy.value"
-      :disabled="!lineageId"
-      @save="(name: string, value: string) => app.putSecret(name, value)"
-      @clear="(name: string) => app.putSecret(name, null)"
-    />
+      <WidgetsAppSection v-if="routeCount" icon="i-lucide-route" :title="t('widget.app.routes.title')" :count="routeCount">
+        <WidgetsAppRoutesSection
+          :routes="manifest?.api ?? {}"
+          :slug="manifest?.slug ?? ''"
+          :username="routeUsername"
+          :can-call="canCall"
+          :call="app.callRoute"
+        />
+      </WidgetsAppSection>
 
-    <WidgetsAppMembersList
-      v-if="manifest?.membership"
-      :members="app.members.value"
-      :count="membersCount"
-      :loading="app.membersLoading.value"
-      :loaded="membersLoaded"
-      :is-owner="isOwner && app.target.value !== 'canonical' || isOwner"
-      :busy="app.busy.value"
-      @load="onLoadMembers"
-      @set-role="(userId: string, role: string) => app.setMemberRole(userId, role)"
-      @set-status="(userId: string, status: string) => app.setMemberStatus(userId, status)"
-    />
+      <WidgetsAppSection v-if="secretCount" icon="i-lucide-key-round" :title="t('widget.app.secrets.title')" :count="secretCount">
+        <WidgetsAppSecretsEditor
+          :names="manifest?.secrets ?? []"
+          :secrets="app.secrets.value"
+          :busy="app.busy.value"
+          :disabled="!lineageId"
+          @save="(name: string, value: string) => app.putSecret(name, value)"
+          @clear="(name: string) => app.putSecret(name, null)"
+        />
+      </WidgetsAppSection>
+
+      <WidgetsAppSection v-if="manifest?.membership" icon="i-lucide-users" :title="t('widget.app.members.title')" :count="membersCount">
+        <WidgetsAppMembersList
+          :members="app.members.value"
+          :count="membersCount"
+          :loading="app.membersLoading.value"
+          :loaded="membersLoaded"
+          :is-owner="isOwner && app.target.value !== 'canonical' || isOwner"
+          :busy="app.busy.value"
+          @load="onLoadMembers"
+          @set-role="(userId: string, role: string) => app.setMemberRole(userId, role)"
+          @set-status="(userId: string, status: string) => app.setMemberStatus(userId, status)"
+        />
+      </WidgetsAppSection>
+
+      <p v-if="undeclared" class="app-undeclared px-1 text-[11px] text-dimmed">
+        {{ t('widget.app.notDeclared', { list: undeclared }) }}
+      </p>
+    </template>
   </div>
 </template>

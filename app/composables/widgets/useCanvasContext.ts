@@ -9,6 +9,16 @@ import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { Rect } from '~/utils/dashboard/layout'
 
+/** The part of the canvas on screen, in canvas CONTENT pixels (the unzoomed space
+ *  fractions × `size` live in). At 100% it is the viewport at the scroll offset;
+ *  at zoom z it is the viewport divided by z — twice as much canvas at 50%. */
+export interface CanvasView {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 export interface CanvasContext {
   /** Live viewport pixel size; fractions are always relative to this. */
   size: Ref<{ w: number; h: number }>
@@ -27,6 +37,10 @@ export interface CanvasContext {
   /** Canvas zoom (1 = 100%). Purely visual — fractions and `size` are unzoomed,
    *  so only client-pixel measurements have to divide by it. */
   zoom: Ref<number>
+  /** What the user is looking at, in content pixels (scroll- AND zoom-aware). The
+   *  overlays (fullscreen / maximize) fill THIS, so they meet the four corners of
+   *  the screen at any zoom. Scroll lands once it settles, not per frame. */
+  view: Ref<CanvasView>
   /** Client coords → canvas content coords (scroll- AND zoom-aware); null when
    *  unmeasured. Drives every drag: the box position, the swap-drag ghost and
    *  the drop-target hit test. */
@@ -58,6 +72,7 @@ export function useCanvasContext(): CanvasContext {
       reflow: ref(false),
       reflowRects: ref(new Map()),
       zoom: ref(1),
+      view: ref({ x: 0, y: 0, w: 0, h: 0 }),
       toContentPoint: () => null,
       edgeAutoScroll: () => false
     }),

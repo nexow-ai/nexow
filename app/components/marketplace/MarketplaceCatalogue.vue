@@ -30,6 +30,7 @@
 // Buy button, and the code arrives only after a settled payment. `owned` is the
 // server's answer, so an author browsing their own listing sees Add, not Buy.
 import { whenIdle } from '~/utils/idle'
+import { onPanelActivated } from '~/composables/ui-chrome/usePanelLife'
 import { notify } from '~/utils/notify'
 import { PROVIDERS } from '~/connections'
 import { parseAssetPreview, type AssetKind } from '~/marketplace/assetTypes'
@@ -59,7 +60,10 @@ const priceFilter = ref<'free' | 'paid' | null>(null)
 const sort = ref<'installs' | 'recent'>('installs')
 const rows = ref<CatalogueAsset[]>([])
 
-const loading = ref(false)
+// Starts true: until the first page lands the shelf is LOADING, not empty — the panel
+// can be on screen (sliding in) before that first fetch goes out, and must show the
+// ghost cards rather than "nothing here".
+const loading = ref(true)
 const done = ref(false)
 const busy = ref<string | null>(null)
 
@@ -213,7 +217,11 @@ function loadFresh() {
 // Counters that ticked while a card was off-screen land when it arrives.
 watch(rows, () => live.reconcile())
 
-onMounted(() => {
+// The shelf, its connector facets and both realtime channels start when the panel is
+// first OPENED (and done sliding in) — not when the stack warms it in the background,
+// which used to pull a catalogue page and hold two channels open for a panel nobody
+// had looked at. Outside a panel this is plain onMounted.
+onPanelActivated(() => {
   void fetchPage(true)
   void loadConnectors()
   entitlements.bind()

@@ -8,6 +8,11 @@
 //   - Post permalink /p/<id>: variant="card", read-only (no `interactive`).
 //   - Explore / inbox asset modal: variant="focus" — chrome stays compact and
 //     the widget/media block fills a square stage (same idea as Explore tiles).
+//   - Post permalink /p/<id>: variant="panel" — the PAGE renders the asset full
+//     screen, so the card is everything around it (author, caption, connector
+//     chips, reactions, comments open) and none of the asset itself. The page's
+//     top bar drives Save / Fork through the exposed actions below, so there is
+//     still exactly one install path and one purchase gate per post.
 // Self-edit (1-hour window) follows the signed-in viewer, likes/reactions/
 // comments come from the injected interactions store, and widget artifacts
 // carry library/canvas imports with a jump back to the dashboard.
@@ -47,7 +52,10 @@ const props = withDefaults(defineProps<{
    * focus = asset-first modal layout — chrome stays compact, widget/media fills
    * a square stage so Explore/inbox popups match the tile (no hollow min-height).
    */
-  variant?: 'card' | 'row' | 'focus'
+  variant?: 'card' | 'row' | 'focus' | 'panel'
+  /** Panel only: the host already shows the caption as the asset (a text post on
+   *  the permalink stage), so the card doesn't print it a second time. */
+  hideBody?: boolean
   timeFormat?: 'absolute' | 'relative'
   /** Show likes/comments/reactions (needs the injected interactions store). */
   interactive?: boolean
@@ -62,6 +70,7 @@ const props = withDefaults(defineProps<{
   authorCountryCode: null,
   authorAccentColor: null,
   variant: 'card',
+  hideBody: false,
   timeFormat: 'absolute',
   interactive: false,
   editable: false,
@@ -84,7 +93,8 @@ const { updatePostBody } = usePostEdit()
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 
 const editing = ref(false)
-const showComments = ref(false)
+// The permalink panel is the post's home: its thread is the point, not a toggle.
+const showComments = ref(props.variant === 'panel')
 /** Focus modal live stage — same expand/collapse as MarketplaceAssetPage. */
 const previewExpanded = ref(true)
 
@@ -414,6 +424,8 @@ async function openAuthorProfile() {
 }
 
 const isFocus = computed(() => props.variant === 'focus')
+/** The asset lives on the host's stage — render only what surrounds it. */
+const isPanel = computed(() => props.variant === 'panel')
 
 // ---- Open the widget big ------------------------------------------------------
 //
@@ -432,7 +444,7 @@ const isFocus = computed(() => props.variant === 'focus')
 // and the purchase gate for a priced listing).
 const expanded = ref(false)
 /** Focus IS the expanded view — offering to expand it again would loop. */
-const canExpand = computed(() => !isFocus.value && !!widgetArtifact.value)
+const canExpand = computed(() => !isFocus.value && !isPanel.value && !!widgetArtifact.value)
 
 function openExpanded() {
   expanded.value = true
@@ -441,6 +453,9 @@ function openExpanded() {
 const rootClass = computed(() => {
   if (props.variant === 'row') {
     return ['border-b border-default px-3 py-3', cardThemeVars.value ? 'bg-default' : '']
+  }
+  if (isPanel.value) {
+    return ['flex flex-col gap-3 rounded-none border-0 bg-transparent p-4']
   }
   if (isFocus.value) {
     // Marketplace shell already pads the body; keep chrome flush and let the
@@ -680,6 +695,32 @@ function commentsLeave(el: Element) {
   node.style.height = '0'
   node.style.opacity = '0'
 }
+
+/** Save / Fork for a host that renders the widget itself (the permalink stage and
+ *  its top bar). Same functions, same purchase gate, same toast — the card stays
+ *  the one place a post's widget is installed from. */
+function saveWidget() {
+  if (locked.value) openPurchaseGate('library')
+  else void addToLibrary()
+}
+
+function forkWidget() {
+  if (locked.value) openPurchaseGate('canvas')
+  else void addToCanvas()
+}
+
+const priceUsdc = computed(() => listingStamps.value.priceUsdc)
+
+defineExpose({
+  saveWidget,
+  forkWidget,
+  locked,
+  priced,
+  priceUsdc,
+  adding,
+  added,
+  deploying
+})
 </script>
 
 <template>
@@ -869,7 +910,7 @@ function commentsLeave(el: Element) {
       @cancel="cancelEdit"
     />
     <p
-      v-else-if="post.body"
+      v-else-if="post.body && !hideBody"
       class="shrink-0 whitespace-pre-wrap text-sm leading-6 text-default"
       :class="isFocus ? 'line-clamp-4' : ''"
     ><CommunityRichText :body="post.body" /></p>
@@ -877,13 +918,13 @@ function commentsLeave(el: Element) {
     <!-- Link post: the shared URL's card — its source's logo, and its video
          playing in place when it has one (CommunityPostLinkCard). -->
     <CommunityPostLinkCard
-      v-if="linkArtifact"
+      v-if="linkArtifact && !isPanel"
       :artifact="linkArtifact"
       :class="isFocus ? '' : 'mt-3'"
     />
 
     <div
-      v-if="post.media.length"
+      v-if="post.media.length && !isPanel"
       class="flex snap-x gap-2 overflow-x-auto"
       :class="[
         isFocus ? 'pb-0' : 'mt-3 pb-1',
@@ -948,7 +989,7 @@ function commentsLeave(el: Element) {
     <!-- Screen / workspace posts: the layout wireframe + install actions. Their
          artifact is a preview (no code), so there is nothing to sandbox here. -->
     <MarketplaceAssetPostAttachment
-      v-if="assetPostKind"
+      v-if="assetPostKind && !isPanel"
       :kind="assetPostKind"
       :artifact="post.artifact"
       :install-count="installCount"
@@ -1037,9 +1078,11 @@ function commentsLeave(el: Element) {
     </div>
 
     <!-- Focus: Save / Fork + connector chips under the gallery (marketplace
-         puts install beside the title; here they sit with the post chrome). -->
+         puts install beside the title; here they sit with the post chrome).
+         Panel: the same chips + counts, but Save / Fork live in the page's top
+         bar (it calls the exposed actions), so they aren't offered twice. -->
     <div
-      v-if="widgetArtifact && isFocus"
+      v-if="widgetArtifact && (isFocus || isPanel)"
       class="flex flex-wrap items-center gap-2"
     >
       <div
@@ -1097,31 +1140,33 @@ function commentsLeave(el: Element) {
           </span>
         </UTooltip>
       </div>
-      <div class="ml-auto flex shrink-0 items-center gap-1">
+      <div class="flex shrink-0 items-center gap-1" :class="isPanel ? '' : 'ml-auto'">
         <p class="mr-1 text-[11px] text-dimmed">
           {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
         </p>
-        <UTooltip :text="t('community.artifact.addToCanvas')">
+        <template v-if="!isPanel">
+          <UTooltip :text="t('community.artifact.addToCanvas')">
+            <UButton
+              icon="i-lucide-git-fork"
+              color="neutral"
+              variant="ghost"
+              size="3xs"
+              :loading="deploying"
+              :aria-label="t('community.artifact.addToCanvas')"
+              @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
+            />
+          </UTooltip>
           <UButton
-            icon="i-lucide-git-fork"
-            color="neutral"
-            variant="ghost"
+            :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
+            :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+            :color="added ? 'neutral' : 'primary'"
+            :variant="added ? 'subtle' : locked ? 'solid' : 'soft'"
             size="3xs"
-            :loading="deploying"
-            :aria-label="t('community.artifact.addToCanvas')"
-            @click="locked ? openPurchaseGate('canvas') : addToCanvas()"
+            :loading="adding"
+            :disabled="added"
+            @click="locked ? openPurchaseGate('library') : addToLibrary()"
           />
-        </UTooltip>
-        <UButton
-          :icon="added ? 'i-lucide-check' : 'i-lucide-bookmark'"
-          :label="added ? t('community.artifact.addedShort') : t('community.artifact.add')"
-          :color="added ? 'neutral' : 'primary'"
-          :variant="added ? 'subtle' : locked ? 'solid' : 'soft'"
-          size="3xs"
-          :loading="adding"
-          :disabled="added"
-          @click="locked ? openPurchaseGate('library') : addToLibrary()"
-        />
+        </template>
       </div>
     </div>
 

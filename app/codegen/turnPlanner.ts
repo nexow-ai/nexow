@@ -18,6 +18,7 @@ import { costCents, rateFor } from './credits'
 import { BUILD_AGENT_MAX_FILES, BUILD_TASK_MAX_CHARS, normalizeOwnedFiles, ownedPath } from './agentBrief'
 import { usageFromMessage, type TokenUsage } from './usage'
 import { MANIFEST_PATH, type WidgetFile } from '~/widgets/files'
+import { MODULE_MAX_LINES, MODULE_TARGET_LINES } from './granularity'
 
 export const PLANNER_MODEL = 'claude-haiku-5-5'
 /** No first byte in this long: give up, the builder is already the answer. */
@@ -100,6 +101,7 @@ Call it only when the request needs several substantial modules that can be writ
 
 Planning rules:
 - 2 to 8 agents, fewer when you can. Each owns a coherent module and files no other agent owns.
+- Plan SMALL files: every .js file stays under ${MODULE_MAX_LINES} lines (aim for ~${MODULE_TARGET_LINES}), one concern each. Give an agent with a large part a FOLDER it owns (a path ending in "/", e.g. "game/world/") so it can split its work across several small files, and name in the contract only the files other modules import.
 - Exactly one agent owns index.js. It imports the other modules exactly as the contract states and mounts them, written against the contract while the others work.
 - The contract is the only thing the agents share, so it must settle every cross-module question: each module's file, exported names, signatures, the shapes of the data passed between them, DOM containers, events.
 - Add a backend only if the request needs the server: data shared across users or devices, something that runs while nobody has the widget open, or a public HTTP API. Then one agent owns app.json and backend/ (backend/index.js and any backend/ modules), and the contract states each route's name, input and output, and each collection's fields. The frontend calls routes with ctx.backend.call(name, input) and reads rows with ctx.db.query(collection, { where, sort, limit }); only the backend writes rows.

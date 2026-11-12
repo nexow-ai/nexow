@@ -18,6 +18,7 @@ import type { Widget } from '~/composables/widgets/useDashboards'
 import { useCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'
 import { MIN_PX, TILE_PX, availableSpaceRect, flowRefHeight } from '~/utils/dashboard/layout'
 import { useCanvasChromeInset } from '~/composables/ui-chrome/useCanvasChromeInset'
+import type { CanvasView } from '~/composables/widgets/useCanvasContext'
 
 interface FracGeom {
   fx: number
@@ -61,6 +62,9 @@ export function useCanvasBox(opts: {
   edgeAutoScroll?: (clientX: number, clientY: number) => boolean
   /** Canvas zoom (1 = 100%), for converting client-pixel gesture deltas. */
   zoom?: () => number
+  /** The canvas on screen, in content pixels (scroll- and zoom-aware). The overlays
+   *  fill it; absent (a box mounted outside a canvas) they fill `canvasW × canvasH`. */
+  view?: () => CanvasView | null | undefined
   /** Commit a swap drop (trade places with `targetId`). */
   onSwap?: (targetId: string) => void
   /** Settle the free canvas after a drop that wasn't a swap (make room), biased
@@ -171,24 +175,39 @@ export function useCanvasBox(opts: {
       }))
   }
 
-  // Canvas the overlays may fill. The dock and a bottom-docked toolbar float
-  // over the live canvas (they are not in its flow), so the reserved band is
-  // subtracted here rather than from the stored fractions.
-  function overlayCanvas(): { w: number; h: number } {
-    const w = opts.canvasW()
-    const h = opts.canvasH()
-    if (!h) return { w, h }
-    const inset = Math.min(Math.max(0, chromeInset.bottom.value), Math.round(h * 0.4))
-    return { w, h: Math.max(0, h - inset) }
+  // Canvas the overlays may fill: the part of the canvas ON SCREEN, in content
+  // pixels. Content pixels are scaled by the canvas zoom, so at 50% the screen
+  // shows twice the unzoomed viewport and at 200% half of it — filling
+  // `canvasW × canvasH` from the origin (what this used to do) covered a quarter
+  // of a zoomed-out screen and ran off a zoomed-in one, and ignored scroll.
+  //
+  // The dock and a bottom-docked toolbar float over the live canvas (they are not
+  // in its flow), so the reserved band is subtracted here rather than from the
+  // stored fractions. It is measured in screen pixels, hence ÷ zoom.
+  function overlayFrame(): PxRect {
+    const v = opts.view?.()
+    const frame = v && v.w > 0 && v.h > 0
+      ? { ...v }
+      : { x: 0, y: 0, w: opts.canvasW(), h: opts.canvasH() }
+    if (!frame.h) return frame
+    // Without a view there is no zoomed screen to measure against (a box mounted
+    // outside a canvas) — the inset is then already in the frame's own pixels.
+    const z = v ? (opts.zoom?.() || 1) : 1
+    const inset = Math.min(Math.max(0, chromeInset.bottom.value / z), Math.round(frame.h * 0.4))
+    return { ...frame, h: Math.max(0, frame.h - inset) }
   }
 
+  // Maximize grows the box to its neighbours or the frame edge. The space search
+  // works on a canvas anchored at 0,0, so it runs in frame-local coordinates.
   function availablePx(): PxRect {
-    return availableSpaceRect(dockedPx(), neighborRects(), overlayCanvas())
+    const f = overlayFrame()
+    const local = (r: PxRect): PxRect => ({ x: r.x - f.x, y: r.y - f.y, w: r.w, h: r.h })
+    const r = availableSpaceRect(local(dockedPx()), neighborRects().map(local), { w: f.w, h: f.h })
+    return { x: r.x + f.x, y: r.y + f.y, w: r.w, h: r.h }
   }
 
   function canvasPx(): PxRect {
-    const { w, h } = overlayCanvas()
-    return { x: 0, y: 0, w, h }
+    return overlayFrame()
   }
 
   function toggleMaximize() {

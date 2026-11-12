@@ -8,6 +8,7 @@
 // (`codeDraft`) and passes it into the actions that need it, so the modified
 // check and saves operate on the live editor contents.
 
+import type { GeneratedName } from '~/composables/codegen/useAnthropicStream'
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
 import { totalTokens, type TokenUsage } from '~/codegen/usage'
@@ -85,6 +86,8 @@ export interface UseWidgetVersions {
   commitGeneratedCode(args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean; model?: string; deployBackend?: boolean }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
+  /** The title plus an icon choice for it, from the same call (icon null when none fits). */
+  generateName(promptText: string): Promise<GeneratedName>
   /** Roll back to a previous version (sets it active). Resolves false when that version no
    *  longer exists — history is pruned locally, so a chat chip can outlive its version. */
   restore(versionId: string): Promise<boolean>
@@ -113,7 +116,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // so the live preview reflects the request this composable actually drives.
   // That state is shared per widget id (useWidgetGeneration), so a generation
   // started here keeps streaming into whatever panel instance is mounted next.
-  const { generate: generateCode, generateTitle, generating, streamedCode, error, abort } = useWidgetAI(widgetId())
+  const { generate: generateCode, generateTitle, generateNameAndIcon, generating, streamedCode, error, abort } = useWidgetAI(widgetId())
   const { revision } = useWidgetGeneration(widgetId())
   const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
   // For stamping usage events with what actually ran (model + who paid).
@@ -241,6 +244,13 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     // it from IndexedDB (reload / last-writer-wins, not a merge).
     broadcastStoreChange('widgets', widgetId())
     deployCommitted(Boolean(opts.fromBuilder))
+    // The widget's public repo, when it has one (or this commit just forked a registered
+    // widget): pushed shortly after, off the critical path. Lazy, so the registry code
+    // stays out of every bundle that commits.
+    const id = widgetId()
+    if (isCloudMode() && !widgetCollabId(id)) {
+      void import('~/widgets/repo/sync').then((m) => m.notifyRepoCommitted(id)).catch(() => {})
+    }
   }
 
   // DEPLOY ON COMMIT. A backend the builder wrote goes live with its commit, first deploy
@@ -561,6 +571,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     generate,
     commitGeneratedCode,
     generateTitle,
+    generateName: generateNameAndIcon,
     restore,
     saveCode,
     updateCurrent,

@@ -233,3 +233,71 @@ describe('CommunityPostCard — focus (asset modal)', () => {
     expect(wrapper.find('button[aria-label]').exists()).toBe(true)
   })
 })
+
+// The permalink (/p/<id>) renders the asset itself, full screen; the card beside it is
+// everything AROUND the asset. Rendering the asset here too would boot a second sandbox
+// for the same widget (and play the same video twice).
+describe('CommunityPostCard — panel (permalink details)', () => {
+  const stubs = {
+    CommunityWidgetPreview: true,
+    CommunityReactionBar: true,
+    CommunityComments: true,
+    CommunityPostLinkCard: true,
+    MarketplaceAssetPostAttachment: true
+  }
+
+  const widgetArtifact = {
+    kind: 'widget',
+    title: 'Ninja Fruits',
+    versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+    activeVersionId: 'v1'
+  }
+
+  const mountPanel = (over: Partial<PostCardPost>, props: Record<string, unknown> = {}) =>
+    mountSuspended(PostCard, {
+      props: { post: post(over), authorName: 'Alex', variant: 'panel', interactive: true, ...props },
+      global: { stubs, provide: { [PROFILE_POST_INTERACTIONS_KEY as symbol]: {} as never } }
+    })
+
+  it('leaves the widget to the stage — no sandbox, no Save / Fork of its own', async () => {
+    const wrapper = await mountPanel({ kind: 'widget', artifact: widgetArtifact })
+    expect(wrapper.find('community-widget-preview-stub').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Fork"]').exists()).toBe(false)
+    // The counts still belong to the post.
+    expect(wrapper.text()).toContain('1 versions')
+  })
+
+  it('leaves media, links and screens to the stage too', async () => {
+    const media = await mountPanel({
+      media: [{ id: 'm1', post_id: 'post-1', media_type: 'image', url: 'https://x.test/a.jpg', storage_path: null, position: 0, created_at: '' } as never]
+    })
+    expect(media.find('img[src="https://x.test/a.jpg"]').exists()).toBe(false)
+
+    const link = await mountPanel({ kind: 'link', artifact: { kind: 'link', url: 'https://example.com', provider: 'web' } })
+    expect(link.find('community-post-link-card-stub').exists()).toBe(false)
+
+    const screen = await mountPanel({ kind: 'screen', artifact: { kind: 'screen', title: 'Desk' } })
+    expect(screen.find('marketplace-asset-post-attachment-stub').exists()).toBe(false)
+  })
+
+  it('opens the thread — on the permalink the comments are the point', async () => {
+    const wrapper = await mountPanel({})
+    expect(wrapper.find('community-comments-stub').exists()).toBe(true)
+  })
+
+  it('drops the caption when the stage already shows it', async () => {
+    const shown = await mountPanel({})
+    expect(shown.text()).toContain('hello community')
+    const hidden = await mountPanel({}, { hideBody: true })
+    expect(hidden.text()).not.toContain('hello community')
+  })
+
+  it('lends its install path to the host (the page top bar)', async () => {
+    const wrapper = await mountPanel({ kind: 'widget', artifact: { ...widgetArtifact, locked: true, priceUsdc: 7, assetId: 'a', rootId: 'r', versions: [] } })
+    const api = wrapper.vm as unknown as { saveWidget: unknown, forkWidget: unknown, locked: boolean, priceUsdc: number }
+    expect(typeof api.saveWidget).toBe('function')
+    expect(typeof api.forkWidget).toBe('function')
+    expect(api.locked).toBe(true)
+    expect(api.priceUsdc).toBe(7)
+  })
+})

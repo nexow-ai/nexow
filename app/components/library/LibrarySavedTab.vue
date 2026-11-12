@@ -23,12 +23,13 @@ import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { smokeIssueKey, type SmokeVerdict } from '~/widgets/smokeTest'
 import { notify } from '~/utils/notify'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const widgetInstall = useWidgetInstall()
 const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
-const { pictureFor, isFresh } = useWidgetThumbnails()
+const { pictureFor, thumbnailFor, isFresh } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
@@ -252,11 +253,18 @@ const thumbnailStage = ref<{
   stage: (source: string | readonly WidgetFile[]) => Promise<{ thumbnail: string | null; verdict: SmokeVerdict }>
 } | null>(null)
 
+/** The marketplace icon: the Sell dialog. Starters, compiled copies and phones are
+ *  refused out loud (there is nothing of the author's own to sell). */
 function openPublish(entry: LibraryEntry) {
   if (!requireAccount()) return
-  if (shareHost.shareLibraryWidget(entry)) return
+  if (!shareHost.canSellLibraryWidget(entry)) return
   publishTarget.value = entry
   publishOpen.value = true
+}
+
+/** The community icon: post it to the feed, free. */
+function postEntry(entry: LibraryEntry) {
+  shareHost.postLibraryWidget(entry)
 }
 
 /** True when the parent version is the viewer's own — an update, not a remake. */
@@ -305,7 +313,9 @@ async function onPublish(meta: ShareMeta) {
   // every reader's app (which is exactly what shipped before this existed).
   // The TREE for the mount — a joined string is not a module the sandbox can run.
   const staged = code ? await thumbnailStage.value?.stage?.(versionFiles(active)) : null
-  const thumbnail = pictureFor(entry.id) ?? staged?.thumbnail ?? undefined
+  // The captured still, never the icon: the icon now travels as itself (`icon`), and a
+  // listing's picture is what the widget looks like.
+  const thumbnail = thumbnailFor(entry.id) ?? staged?.thumbnail ?? undefined
   if (staged?.verdict && !staged.verdict.ok) warnSmokeIssues(staged.verdict)
   // Projected to exactly what the author chose to publish — the head alone or the
   // whole rail, with or without the conversation. What isn't ticked never leaves.
@@ -320,6 +330,8 @@ async function onPublish(meta: ShareMeta) {
       category: meta.category,
       tags: meta.tags,
       ...(thumbnail ? { thumbnail } : {}),
+      // The icon travels as itself, so a copy still looks like this widget.
+      ...(entry.icon ? { icon: entry.icon } : {}),
       ...(entry.lineage ? { lineage: entry.lineage } : {}),
       ...(entry.ancestry?.length ? { history: entry.ancestry } : {}),
       ...(entry.chat?.length ? { chat: entry.chat } : {})
@@ -363,6 +375,20 @@ async function onPublish(meta: ShareMeta) {
   await loadLibrary()
   publishOpen.value = false
   notify({ level: 'success', title: t('marketplace.publish.published', { version: result.version }) })
+  // The listing is a release; the widget's public repo is its live history (~/widgets/repo).
+  if (entry.lineage) {
+    const { publishWidgetRepo, repoForPublish } = await import('~/widgets/repo/sync')
+    void publishWidgetRepo({
+      lineage: entry.lineage,
+      versions: entry.versions,
+      activeVersionId: entry.activeVersionId,
+      ...(meta.scope?.chat && entry.chat ? { chat: entry.chat } : {}),
+      ...repoForPublish(meta.scope, (meta.priceUsdc ?? 0) > 0),
+      allVersions: meta.scope?.versions === 'all',
+      title: entry.title,
+      ...(entry.icon ? { icon: entry.icon } : {})
+    }).catch((err) => console.warn('[repo] publish sync skipped', err))
+  }
 }
 
 function createWidget() {
@@ -566,18 +592,34 @@ function createWidget() {
                   :aria-label="t('widget.install.menu')"
                   @click.stop="widgetInstall.start({ entry, title: entry.title })"
                 />
-                <UTooltip v-if="!isDraft(entry)" :text="t('library.publish')">
-                  <UButton
-                    icon="i-lucide-upload"
-                    color="neutral"
-                    variant="ghost"
-                    size="3xs"
-                    square
-                    class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                    :aria-label="t('library.publish')"
-                    @click.stop="openPublish(entry)"
-                  />
-                </UTooltip>
+                <!-- The two publish doors, as in the widget header: post it to the
+                     community for free, or sell it on the Marketplace. -->
+                <template v-if="!isDraft(entry)">
+                  <UTooltip :text="t('widget.publishDoors.post')">
+                    <UButton
+                      :icon="COMMUNITY_ICON"
+                      color="neutral"
+                      variant="ghost"
+                      size="3xs"
+                      square
+                      class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                      :aria-label="t('widget.publishDoors.post')"
+                      @click.stop="postEntry(entry)"
+                    />
+                  </UTooltip>
+                  <UTooltip :text="t('widget.publishDoors.sell')">
+                    <UButton
+                      icon="i-lucide-store"
+                      color="neutral"
+                      variant="ghost"
+                      size="3xs"
+                      square
+                      class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                      :aria-label="t('widget.publishDoors.sell')"
+                      @click.stop="openPublish(entry)"
+                    />
+                  </UTooltip>
+                </template>
                 <UButton
                   :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
                   color="neutral"

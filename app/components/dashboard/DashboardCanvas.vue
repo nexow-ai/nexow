@@ -719,6 +719,42 @@ function edgeAutoScroll(clientX: number, clientY: number): boolean {
   return el.scrollLeft !== beforeX || el.scrollTop !== beforeY
 }
 
+// What the user is looking at, in content pixels: the scroll offset and the
+// viewport, both divided by the zoom (scroll offsets are SCREEN pixels, like
+// canvasPoint's). The fullscreen / maximize overlays fill this, so they meet the
+// four corners of the screen at 50% and 200% alike — filling `size` from the
+// origin covered a quarter of a zoomed-out screen and ran off a zoomed-in one.
+//
+// Scroll is read once it SETTLES rather than per frame: the only readers are
+// boxes with an overlay open, and a fullscreen box chasing every scroll frame
+// through its geometry transition would just smear. Zoom changes re-read it
+// after the layer has rescaled (the browser clamps the offset as it shrinks).
+const scrollPos = ref({ x: 0, y: 0 })
+let scrollSettle: ReturnType<typeof setTimeout> | undefined
+function readScroll() {
+  const el = canvasEl.value
+  if (!el) return
+  if (el.scrollLeft !== scrollPos.value.x || el.scrollTop !== scrollPos.value.y) {
+    scrollPos.value = { x: el.scrollLeft, y: el.scrollTop }
+  }
+}
+function onCanvasScroll() {
+  if (scrollSettle) clearTimeout(scrollSettle)
+  scrollSettle = setTimeout(readScroll, 120)
+}
+watch(zoom, () => { void nextTick(readScroll) })
+onBeforeUnmount(() => { if (scrollSettle) clearTimeout(scrollSettle) })
+
+const view = computed(() => {
+  const z = zoom.value
+  return {
+    x: scrollPos.value.x / z,
+    y: scrollPos.value.y / z,
+    w: size.value.w / z,
+    h: size.value.h / z
+  }
+})
+
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
 // instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
 provideCanvasContext({
@@ -730,6 +766,7 @@ provideCanvasContext({
   reflow,
   reflowRects,
   zoom,
+  view,
   toContentPoint: canvasPoint,
   edgeAutoScroll
 })
@@ -1035,12 +1072,17 @@ async function handleImageDrop(files: File[], at: { x: number; y: number }) {
   if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
 }
 
+// The middle of what's on screen, in CONTENT pixels — the space a drop's
+// canvasPoint lands in. Scroll offsets and client size are screen pixels, so both
+// divide by the zoom; without it a paste at 50% landed mid top-left quarter and
+// at 200% on the bottom-right edge.
 function visibleCanvasCenter(): { x: number; y: number } | null {
   const el = canvasEl.value
   if (!el) return null
+  const z = zoom.value
   return {
-    x: el.scrollLeft + el.clientWidth / 2,
-    y: el.scrollTop + el.clientHeight / 2
+    x: (el.scrollLeft + el.clientWidth / 2) / z,
+    y: (el.scrollTop + el.clientHeight / 2) / z
   }
 }
 
@@ -1572,6 +1614,7 @@ async function confirmRemoveWidget() {
     tabindex="-1"
     class="canvas-grid absolute inset-0 outline-none"
     :class="canvasOverflowClass"
+    @scroll.passive="onCanvasScroll"
     @pointermove="onCollabPointerMove"
     @pointerdown.self="onCanvasPointerDownWithPress"
     @contextmenu.self.prevent="onCanvasContextMenu"

@@ -9,8 +9,14 @@ project, then configure auth providers and environment keys.
 Either paste each file in the Supabase **SQL editor** (in order), or use the CLI:
 
 ```bash
-supabase db push        # applies supabase/migrations/*.sql in order
+bun run db:push         # = supabase db push --remote: applies supabase/migrations/*.sql in order
 ```
+
+Supabase CLI v3 aims `db push` (and `db pull`, `migration list/repair`, `gen types`) at
+the **local stack** unless you pass `--remote`. The local stack on `:54322` belongs to a
+different app, so a bare `supabase db push` fails with `DbPushMissingLocalError`. Never run
+the `migration repair --status reverted …` it suggests: that rewrites the other app's
+history. Append `--dry-run` to preview a push.
 
 Highlights (the files are self-documenting; numbering is strictly ordered, `0031` is a
 deliberate gap — never reuse a version key). Every migration uses the four-digit

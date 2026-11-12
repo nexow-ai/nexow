@@ -139,13 +139,18 @@ export async function loadDeployment(supabase: AnyClient, id: string, opts: { fr
 export async function loadDeploymentFor(
   supabase: AnyClient,
   lineageId: string,
-  deployerId: string
+  deployerId: string,
+  opts: { strict?: boolean } = {}
 ): Promise<DeploymentRow | null> {
   const { data, error } = await appTable<DeploymentRow>(supabase, 'widget_app_deployments')
     .select('*')
     .eq('lineage_id', lineageId)
     .eq('deployer_id', deployerId)
     .maybeSingle()
+  // `strict`: a failed read is an error, not "no deployment". The status route needs the
+  // difference — answering null there tells the Backend tab "not deployed" and offers a
+  // Deploy button for an app that is live.
+  if (error && opts.strict) throw new Error(error.message)
   if (error || !data) return null
   return data as DeploymentRow
 }

@@ -47,12 +47,21 @@ vi.mock('~/composables/library/useWidgetLibrary', () => ({
   }))
 }))
 
-// Publish waits on a live iframe capture (up to ~7s). Stub it so share tests
-// open the dialog immediately instead of timing out on a missing runtime.
+// Both publish doors open on the widget's stored RECORD (a read), and archive to the
+// library in the background. Only the read is stubbed: the rest of the module is real.
+const getWidgetRecord = vi.fn()
+vi.mock('~/widgets/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/widgets/db')>()),
+  getWidgetRecord: (...args: unknown[]) => getWidgetRecord(...args)
+}))
+
+// The Sell door captures a thumbnail while the dialog is open (up to ~7s). Stub it so
+// a publish in these tests never waits on a missing runtime.
 vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
   useWidgetThumbnails: vi.fn(() => ({
     captureThumbnailFor: vi.fn(async () => null),
     thumbnailFor: () => undefined,
+    iconFor: () => undefined,
     loadThumbnails: vi.fn(async () => {}),
     ensureThumbnailsLoaded: vi.fn(async () => {}),
     setThumbnail: vi.fn(async () => {}),
@@ -114,6 +123,8 @@ beforeEach(() => {
   logs.value = []
   authUserId.value = 'user-1'
   saveWidgetToLibrary.mockResolvedValue(libraryEntry)
+  getWidgetRecord.mockReset()
+  getWidgetRecord.mockResolvedValue({ ...libraryEntry, id: 'w1' })
   // The share dialog is app-wide state, so one test's share must not leak into
   // the next. (Read via shareHostState, not useShareHost — the latter calls
   // useI18n and may only run inside a component setup.)
@@ -127,7 +138,14 @@ beforeEach(() => {
 })
 
 // Canvas size + siblings now come from the provided canvas context (#21), not props.
-async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widget>, offScreenLinks?: OffScreenLinkEntry[] } = {}) {
+async function mount(opts: {
+  siblings?: unknown[]
+  widget?: Partial<typeof widget>
+  offScreenLinks?: OffScreenLinkEntry[]
+  /** Canvas zoom + the part of the canvas on screen (content px), as DashboardCanvas provides them. */
+  zoom?: number
+  view?: { x: number, y: number, w: number, h: number }
+} = {}) {
   const wrapper = await mountSuspended(WidgetBox, {
     props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks },
     global: {
@@ -141,6 +159,8 @@ async function mount(opts: { siblings?: unknown[], widget?: Partial<typeof widge
           topLevelItems: ref(opts.siblings ?? []),
           reflow: ref(false),
           reflowRects: ref(new Map()),
+          ...(opts.zoom !== undefined ? { zoom: ref(opts.zoom) } : {}),
+          ...(opts.view ? { view: ref(opts.view) } : {}),
           toContentPoint: () => null,
           edgeAutoScroll: () => {}
         }
@@ -189,6 +209,47 @@ describe('WidgetBox', () => {
     await fullscreen.trigger('click')
     await nextTick()
     expect(wrapper.find('div.absolute').attributes('style') ?? '').toContain('z-index: 48')
+  })
+
+  // Canvas zoom scales the content layer, so the screen shows `size / zoom` of the
+  // canvas, from the scroll offset. Fullscreen and maximize must fill THAT — filling
+  // the 100% rect left a zoomed-out screen three-quarters empty and pushed a
+  // zoomed-in widget off the edges.
+  function boxStyle(wrapper: Awaited<ReturnType<typeof mount>>) {
+    return wrapper.find('div.absolute').attributes('style') ?? ''
+  }
+
+  it('fullscreen fills the whole zoomed-out screen (50% → twice the canvas)', async () => {
+    const wrapper = await mount({ zoom: 0.5, view: { x: 0, y: 0, w: 2000, h: 1600 } })
+    await wrapper.find('button[aria-label="Full screen widget"]').trigger('click')
+    await nextTick()
+    const style = boxStyle(wrapper)
+    expect(style).toContain('left: 0px')
+    expect(style).toContain('top: 0px')
+    expect(style).toContain('width: 2000px')
+    expect(style).toContain('height: 1600px')
+  })
+
+  it('fullscreen fills the part of a zoomed-in, scrolled canvas that is on screen', async () => {
+    const wrapper = await mount({ zoom: 2, view: { x: 250, y: 200, w: 500, h: 400 } })
+    await wrapper.find('button[aria-label="Full screen widget"]').trigger('click')
+    await nextTick()
+    const style = boxStyle(wrapper)
+    expect(style).toContain('left: 250px')
+    expect(style).toContain('top: 200px')
+    expect(style).toContain('width: 500px')
+    expect(style).toContain('height: 400px')
+  })
+
+  it('maximize grows to the corners of the zoomed-out screen', async () => {
+    const wrapper = await mount({ zoom: 0.5, view: { x: 0, y: 0, w: 2000, h: 1600 } })
+    await wrapper.find('[data-widget-header], .no-callout').trigger('dblclick')
+    await nextTick()
+    const style = boxStyle(wrapper)
+    expect(style).toContain('left: 0px')
+    expect(style).toContain('top: 0px')
+    expect(style).toContain('width: 2000px')
+    expect(style).toContain('height: 1600px')
   })
 
   it('shows the widget title', async () => {
@@ -261,40 +322,63 @@ describe('WidgetBox', () => {
     expect(patch).toEqual({ fw: 0.15, fh: 0.15 })
   })
 
-  // The header's share button opens THE share dialog — the same one the library,
-  // bots, agents and themes panels open — rather than staging a community post.
-  // A widget used to have two different "share" doors with two different outcomes;
-  // the dialog covers the post as its opt-in and adds the marketplace listing.
-  // Archiving to the library first is not incidental: the library entry is what
-  // carries the version history and the provenance stamp a listing needs.
-  it('archives to the library and opens the share dialog from the header', async () => {
+  // The header has two publish doors, each with its own modal: the community icon
+  // posts the widget for free, the marketplace icon sells it. Both open AT ONCE: the
+  // library copy (which carries the version history and provenance stamp) and the
+  // Sell door's thumbnail are made while the author fills the form, never before.
+  it('sells from the header: the Sell dialog opens before the library copy exists', async () => {
+    // A copy that never finishes: the dialog must not be waiting on it.
+    saveWidgetToLibrary.mockReturnValueOnce(new Promise(() => {}))
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
+    await wrapper.find('[aria-label="Sell on Marketplace"]').trigger('click')
 
     const host = shareHostState()
     await vi.waitFor(() => {
-      expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
       expect(host.open.value).toBe(true)
-      expect(host.request.value).toMatchObject({ kind: 'widget', title: 'W' })
+      expect(host.request.value).toMatchObject({ kind: 'widget', title: 'W', versionCount: 1 })
     })
+    // Still made, in the background.
+    expect(saveWidgetToLibrary).toHaveBeenCalledWith('w1', 'W')
+    expect(host.postOpen.value).toBe(false)
     expect(openAuth).not.toHaveBeenCalled()
   })
 
-  it('opens a community post preview for a website widget, not the shelf', async () => {
+  it('posts from the header: the community post opens before the library copy exists', async () => {
+    saveWidgetToLibrary.mockReturnValueOnce(new Promise(() => {}))
+    const wrapper = await mount()
+
+    await wrapper.find('[aria-label="Post to community"]').trigger('click')
+
+    const host = shareHostState()
+    await vi.waitFor(() => {
+      expect(host.postOpen.value).toBe(true)
+      expect(host.postRequest.value).toMatchObject({ kind: 'other', title: 'W', widgetId: 'w1' })
+    })
+    // The copy is handed over still pending; the post waits for it only on Post.
+    expect(host.postRequest.value?.entry).toBeUndefined()
+    expect(host.postRequest.value?.entryReady).toBeInstanceOf(Promise)
+    expect(host.open.value).toBe(false)
+  })
+
+  it('refuses to sell a website widget, and posts it as a link from the community icon', async () => {
     const { embedWidgetCode } = await import('~/utils/dashboard/embedWidget')
-    saveWidgetToLibrary.mockResolvedValueOnce({
+    getWidgetRecord.mockResolvedValue({
       ...libraryEntry,
-      title: 'example.com',
+      id: 'w1',
       versions: [{ id: 'v1', code: embedWidgetCode({ url: 'https://example.com/' }), createdAt: 1 }]
     })
     const wrapper = await mount({ widget: { title: 'example.com' } })
 
-    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
-
+    await wrapper.find('[aria-label="Sell on Marketplace"]').trigger('click')
+    await vi.waitFor(() => expect(getWidgetRecord).toHaveBeenCalled())
+    await nextTick()
     const host = shareHostState()
+    expect(host.open.value).toBe(false)
+    expect(host.postOpen.value).toBe(false)
+
+    await wrapper.find('[aria-label="Post to community"]').trigger('click')
     await vi.waitFor(() => {
-      expect(host.open.value).toBe(false)
       expect(host.postOpen.value).toBe(true)
       expect(host.postRequest.value).toMatchObject({
         kind: 'website',
@@ -305,11 +389,11 @@ describe('WidgetBox', () => {
     })
   })
 
-  it('uses the live widget title when an existing library snapshot is shared', async () => {
-    saveWidgetToLibrary.mockResolvedValueOnce({ ...libraryEntry, title: 'Old name' })
+  it('uses the live widget title, not the stored one', async () => {
+    getWidgetRecord.mockResolvedValue({ ...libraryEntry, id: 'w1', title: 'Old name' })
     const wrapper = await mount({ widget: { title: 'Renamed widget' } })
 
-    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
+    await wrapper.find('[aria-label="Sell on Marketplace"]').trigger('click')
 
     const host = shareHostState()
     await vi.waitFor(() => {
@@ -318,15 +402,17 @@ describe('WidgetBox', () => {
     })
   })
 
-  it('opens auth before sharing when signed out', async () => {
+  it('opens auth before either door when signed out', async () => {
     authUserId.value = null
     const wrapper = await mount()
 
-    await wrapper.find('[aria-label="Publish widget"]').trigger('click')
+    await wrapper.find('[aria-label="Sell on Marketplace"]').trigger('click')
+    await wrapper.find('[aria-label="Post to community"]').trigger('click')
 
     expect(openAuth).toHaveBeenCalledWith('email')
     expect(saveWidgetToLibrary).not.toHaveBeenCalled()
     expect(shareHostState().open.value).toBe(false)
+    expect(shareHostState().postOpen.value).toBe(false)
   })
 
   it('shows the drag-to-link port only with other siblings', async () => {
@@ -385,7 +471,8 @@ describe('WidgetBox', () => {
     const wrapper = await mount()
     const footer = wrapper.find('.widget-ftr')
     expect(footer.exists()).toBe(true)
-    expect(footer.classes()).toEqual(expect.arrayContaining(['absolute', 'bottom-0', 'h-7']))
+    expect(footer.classes()).toContain('h-7')
+    expect(wrapper.find('.widget-ftr-track').classes()).toEqual(expect.arrayContaining(['absolute', 'bottom-0']))
 
     // Buttons mount on the box's first pointer contact, like the header's cluster.
     expect(footer.find('[aria-label="Code"]').exists()).toBe(false)
@@ -398,12 +485,21 @@ describe('WidgetBox', () => {
     expect(useWidgetEditorTab().get('w1')).toBe('code')
     // Under the builder the bar stays, pinned in the flow after the body (an overlay
     // there would sit on the chat composer), and carries the way back.
-    const pinned = wrapper.find('.widget-ftr')
+    const pinned = wrapper.find('.widget-ftr-track')
     expect(pinned.exists()).toBe(true)
     expect(pinned.classes()).not.toContain('absolute')
     expect(pinned.element.previousElementSibling?.hasAttribute('data-widget-body')).toBe(true)
     await pinned.find('[aria-label="Show widget"]').trigger('click')
     expect(view.get('w1')).toBe('ui')
+  })
+
+  // Toolbar-style: the pill is dragged along the bottom; where it lands is the widget's.
+  it('a footer drag lands on the widget as footerPos', async () => {
+    const wrapper = await mount({ widget: { footerPos: 0.2 } })
+    const footer = wrapper.findComponent({ name: 'DashboardWidgetBoxFooter' })
+    expect(footer.props('pos')).toBe(0.2)
+    footer.vm.$emit('update:pos', 0.8)
+    expect(wrapper.emitted('update')).toContainEqual([{ footerPos: 0.8 }])
   })
 
   it('has no hover footer on a locked widget', async () => {

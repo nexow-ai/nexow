@@ -4,10 +4,15 @@
 // Which deployment's rows: the one this copy resolves to (useWidgetApp's target). The
 // deployer sees everything; anyone else sees what RLS lets through. Edits and deletes
 // are the deployer's alone and go through the data route, never a direct write.
+//
+// Every state says what it is: the record still loading (skeleton), the deployment status
+// that failed to read (error + Retry — it used to fall through to an empty table), no
+// collections declared, not deployed (with the way to the Backend tab), and the table.
 import type { WidgetFile } from '~/widgets/files'
 import type { WidgetLineage } from '~/widgets/lineage'
 import { appManifestOf } from '~/widgets/apps/tree'
 import { useWidgetApp } from '~/composables/widgets/useWidgetApp'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import {
   DATA_PAGE_SIZE,
   useWidgetAppData,
@@ -24,6 +29,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+const editorTabs = useWidgetEditorTab()
 
 const manifest = computed(() => {
   const v = appManifestOf(props.files)
@@ -46,6 +52,33 @@ const writing = ref(false)
 const canEdit = computed(() => !!app.own.value && app.deploymentId.value === app.own.value.id)
 
 const current = computed(() => data.collections.value.find((c) => c.name === selected.value) ?? null)
+
+/** The tree / lineage are still being read, or the first status read is in flight. */
+const booting = computed(() =>
+  !props.files.length || !props.lineageId || (!app.loaded.value && !app.error.value)
+)
+/** The deployment status could not be read at all — nothing below it is known. */
+const statusFailed = computed(() => !app.loaded.value && !!app.error.value)
+
+const READ_ICONS: Record<string, string> = {
+  backend: 'i-lucide-lock',
+  members: 'i-lucide-users',
+  public: 'i-lucide-globe'
+}
+function readIcon(read: string): string {
+  return READ_ICONS[read] ?? 'i-lucide-eye'
+}
+function readText(read: string): string {
+  return read === 'backend' || read === 'members' || read === 'public' ? t(`widget.app.data.readBy.${read}`) : read
+}
+
+function refresh() {
+  void data.refetch()
+}
+
+function openBackend() {
+  editorTabs.set(props.widgetId, 'backend')
+}
 
 /** Column set: the schema when declared, else the union of keys on the page. */
 const fields = computed(() => {
@@ -134,52 +167,106 @@ async function onExport() {
 </script>
 
 <template>
-  <div class="app-data-tab flex h-full min-h-0 flex-col gap-2 p-2 text-sm">
-    <p v-if="!data.collections.value.length" class="text-[11px] text-muted">{{ t('widget.app.data.noCollections') }}</p>
-    <p v-else-if="!app.deploymentId.value && app.loaded.value" class="text-[11px] text-muted">{{ t('widget.app.data.notDeployed') }}</p>
+  <div class="app-data-tab flex h-full min-h-0 flex-col gap-2 p-2.5 text-sm">
+    <!-- First frames: the record / status are still on their way. -->
+    <div v-if="booting" class="app-data-layout flex min-h-0 flex-1 gap-2" :aria-label="t('widget.app.loading')" aria-busy="true">
+      <div class="app-data-collections flex shrink-0 flex-col gap-1.5 rounded-lg border border-default p-2">
+        <USkeleton v-for="n in 3" :key="n" class="h-6 w-full" />
+      </div>
+      <div class="flex min-w-0 flex-1 flex-col gap-2 rounded-lg border border-default p-2">
+        <USkeleton class="h-5 w-40" />
+        <USkeleton v-for="n in 5" :key="n" class="h-6 w-full" />
+      </div>
+    </div>
+
+    <WidgetsAppEmptyState
+      v-else-if="statusFailed"
+      icon="i-lucide-cloud-alert"
+      tone="error"
+      :title="t('widget.app.loadFailed')"
+      :description="app.error.value"
+    >
+      <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-rotate-ccw" :label="t('widget.app.retry')" :loading="app.loading.value" @click="app.retry()" />
+    </WidgetsAppEmptyState>
+
+    <WidgetsAppEmptyState
+      v-else-if="!data.collections.value.length"
+      icon="i-lucide-database"
+      :title="t('widget.app.data.noCollectionsTitle')"
+      :description="t('widget.app.data.noCollections')"
+    />
+
+    <WidgetsAppEmptyState
+      v-else-if="!app.deploymentId.value"
+      icon="i-lucide-rocket"
+      :title="t('widget.app.data.notDeployedTitle')"
+      :description="t('widget.app.data.notDeployed')"
+    >
+      <UButton size="xs" color="primary" variant="soft" icon="i-lucide-server" :label="t('widget.app.openBackend')" @click="openBackend" />
+    </WidgetsAppEmptyState>
+
     <div v-else class="app-data-layout flex min-h-0 flex-1 gap-2">
-      <nav class="app-data-collections flex shrink-0 flex-col gap-0.5" :aria-label="t('widget.app.data.collections')">
+      <nav
+        class="app-data-collections flex shrink-0 flex-col gap-0.5 overflow-y-auto rounded-lg border border-default bg-default/60 p-1"
+        :aria-label="t('widget.app.data.collections')"
+      >
+        <p class="app-data-collections-title px-2 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+          {{ t('widget.app.data.collections') }}
+        </p>
         <button
           v-for="c in data.collections.value"
           :key="c.name"
           type="button"
-          class="flex items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-elevated"
-          :class="c.name === selected ? 'bg-elevated text-highlighted' : 'text-muted'"
+          class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors"
+          :class="c.name === selected ? 'bg-primary/10 text-primary' : 'text-muted hover:bg-elevated hover:text-highlighted'"
           :aria-pressed="c.name === selected"
           :data-collection="c.name"
+          :title="readText(c.read)"
           @click="selected = c.name"
         >
-          <UIcon name="i-lucide-table" class="size-3 shrink-0" />
+          <UIcon name="i-lucide-table-2" class="size-3.5 shrink-0" />
           <span class="min-w-0 flex-1 truncate font-mono">{{ c.name }}</span>
-          <span class="text-[10px] text-dimmed">{{ data.counts.value[c.name] ?? '' }}</span>
+          <span
+            v-if="data.counts.value[c.name] !== undefined"
+            class="rounded-full px-1.5 text-[10px] tabular-nums"
+            :class="c.name === selected ? 'bg-primary/15' : 'bg-elevated text-dimmed'"
+          >{{ data.counts.value[c.name] }}</span>
         </button>
-        <p v-if="current" class="mt-1 px-2 text-[10px] text-dimmed">{{ t('widget.app.data.readAccess', { read: current.read }) }}</p>
+        <p v-if="current" class="app-data-read mt-auto flex items-center gap-1 border-t border-default/70 px-2 pb-1 pt-1.5 text-[10px] text-dimmed">
+          <UIcon :name="readIcon(current.read)" class="size-3 shrink-0" />
+          <span class="truncate">{{ readText(current.read) }}</span>
+        </p>
       </nav>
 
       <WidgetsAppDataTable
         v-if="selected"
+        :collection="selected"
+        :schema="current?.schema ?? {}"
         :rows="data.rows.value"
         :total="data.total.value"
         :page="page"
         :page-size="DATA_PAGE_SIZE"
         :loading="data.loading.value"
         :live="data.live.value"
+        :error="data.error.value"
         :sort="sort"
         :filter="filter"
         :fields="fields"
         :can-export="true"
+        :selected-id="inspectorOpen ? inspecting?.id ?? null : null"
         @update:sort="onSort"
         @update:filter="onFilter"
         @update:page="(p: number) => { page = p }"
         @select="openRow"
         @export="onExport"
+        @refresh="refresh"
       />
     </div>
-    <p v-if="data.error.value" class="truncate font-mono text-[11px] text-error" :title="data.error.value">{{ data.error.value }}</p>
 
     <WidgetsAppRowInspector
       :open="inspectorOpen"
       :row="inspecting"
+      :collection="selected"
       :can-edit="canEdit"
       :busy="writing"
       @update:open="(v: boolean) => { inspectorOpen = v }"
@@ -191,7 +278,7 @@ async function onExport() {
 
 <style scoped>
 .app-data-collections {
-  width: 9rem;
+  width: 10rem;
 }
 
 /* In a narrow box the collection list goes above the table rather than beside it. */
@@ -204,6 +291,12 @@ async function onExport() {
     width: auto;
     flex-direction: row;
     flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .app-data-collections-title,
+  .app-data-read {
+    display: none;
   }
 }
 </style>

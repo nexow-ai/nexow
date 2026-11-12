@@ -9,26 +9,11 @@
 
 import { widgetIconGlyphSvg } from './glyphs'
 import { WIDGET_PWA_DEFAULT_ACCENT, type WidgetPwaIcons } from './identity'
+import { WIDGET_ICON_BACKGROUNDS, type IconCrop, type WidgetIconChoice } from './iconPalette'
 
-export type WidgetIconChoice =
-  | { kind: 'emoji'; emoji: string; background: string }
-  | { kind: 'glyph'; glyph: string; background: string }
-  /** A square-cropped picture: https, or a local data:/blob: URL. */
-  | { kind: 'image'; url: string; crop?: IconCrop }
-
-/** The square to keep, as fractions of the image's width and height. */
-export interface IconCrop {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-/** The same backgrounds the mobile editor offers (widget_icon_spec.dart). */
-export const WIDGET_ICON_BACKGROUNDS: readonly string[] = [
-  '#0D9488', '#2563EB', '#4F46E5', '#9333EA', '#DB2777', '#DC2626', '#EA580C',
-  '#D97706', '#16A34A', '#0284C7', '#475569', '#111827', '#F8FAFC'
-]
+// The choice shape and the palette live in ./iconPalette (no DOM), so the server and the
+// naming contract can use them without pulling this canvas code into their programs.
+export { WIDGET_ICON_BACKGROUNDS, type IconCrop, type WidgetIconChoice } from './iconPalette'
 
 /** How much of the square a symbol fills. The stored icon matches the mobile editor. */
 const SCALE_EMOJI = 0.56
@@ -241,6 +226,13 @@ export async function renderWidgetIcons(choice: WidgetIconChoice): Promise<Rende
     toPng(square(paint, 180))
   ])
   return { square512, any192, any512, maskable512, apple180, splash: rounded(paint, SPLASH_EDGE).toDataURL('image/png'), accent }
+}
+
+/** Just the stored square (512px PNG) — what a widget's `icon.url` points at. The OS shapes
+ *  are drawn later, from it, when the widget is installed as an app. */
+export async function renderWidgetIconSquare(choice: WidgetIconChoice): Promise<Blob> {
+  const { paint } = await painterFor(choice)
+  return toPng(square(paint, 512))
 }
 
 /** The slice of the Supabase storage client this needs, so tests can stand in for it. */

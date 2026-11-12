@@ -260,6 +260,8 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
   zoom: () => canvas.zoom.value,
+  // Optional-chained: a box mounted standalone (tests) may get a context without it.
+  view: () => canvas.view?.value,
   onSwap: (targetId) => emit('swap', targetId),
   onArrange: (prefer) => emit('arrange', prefer),
   floating: () => !!props.widget.floating,
@@ -645,15 +647,18 @@ function sendDataToCopilot() {
 // stages the draft and toasts the result.
 const compose = useCommunityCompose()
 
-// The share button opens THE share dialog — the same one the library, the bots
-// panel, the agents panel and the themes panel open. It used to stage a community
-// post instead, which meant a widget had two different "share" doors leading to
-// two different outcomes; the dialog covers that case as its feed-post opt-in, and
-// adds the marketplace listing (free or priced) the post route never could.
+// The two publish doors in the header: the community icon posts the widget to the
+// feed for free (the community post modal), the marketplace icon sells it (the Sell
+// dialog). Two buttons, two modals, each opening at once, rather than one dialog
+// that first asks which and makes the author wait for a thumbnail before it does.
 const shareHost = useShareHost()
 
-async function shareToCommunity() {
-  await shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
+function postToCommunity() {
+  void shareHost.shareCanvasCommunity({ id: props.widget.id, title: props.widget.title })
+}
+
+function sellOnMarketplace() {
+  void shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
 }
 
 // "Send privately" (0156): this widget to one person, as a DM. Nothing is posted,
@@ -1226,14 +1231,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @keydown.enter.prevent="toggleTile"
       @keydown.space.prevent="toggleTile"
     >
-      <!-- Tile mark, in priority order: site favicon (embed) → connection
-           logos → the widgets-panel cube (same glyph as the library rail). -->
+      <!-- Tile mark, in priority order: the widget's own icon → site favicon
+           (embed) → connection logos → the widgets-panel cube (same glyph as the
+           library rail). -->
       <span class="shrink-0 transition-transform duration-200 group-hover/tile:scale-110">
-        <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
-          <WidgetsConnectionsIcons :widgets="[{ id: widget.id, title: widget.title }]" size="lg">
-            <UIcon name="i-lucide-box" class="size-6 text-primary" />
-          </WidgetsConnectionsIcons>
-        </WidgetsEmbedSiteIcon>
+        <WidgetsWidgetIcon :widget-id="widget.id" size="lg">
+          <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
+            <WidgetsConnectionsIcons :widgets="[{ id: widget.id, title: widget.title }]" size="lg">
+              <UIcon name="i-lucide-box" class="size-6 text-primary" />
+            </WidgetsConnectionsIcons>
+          </WidgetsEmbedSiteIcon>
+        </WidgetsWidgetIcon>
       </span>
       <!-- Click is swallowed here so renaming the tile doesn't also open it;
            double-click starts the edit, exactly like the header title. -->
@@ -1269,7 +1277,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderWidget"
-      @share="shareToCommunity"
+      @post-community="postToCommunity"
+      @sell="sellOnMarketplace"
       @send-privately="sendWidgetPrivately"
       @install-app="installAsApp"
       @screenshot="downloadImage"
@@ -1300,16 +1309,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @contextmenu="openMenu($event.x, $event.y)"
     />
 
-    <!-- Builder footer: header-height bar of editor tabs. Over the running widget
-         it slides up OVER the body while the box is hovered (focused, on touch);
-         under the builder it is pinned in the flow. Inside the clipping shell so
-         it takes the rounded bottom corners. -->
+    <!-- Builder footer: a toolbar-style pill of editor tabs that slides along the
+         bottom edge (dragged to `footerPos`, kept on the widget). Over the running
+         widget it rises OVER the body while the box is hovered (focused, on touch);
+         under the builder it sits in a strip of its own. Inside the clipping shell so
+         the hidden pill tucks under the bottom edge. -->
     <DashboardWidgetBoxFooter
       v-if="showFooter"
       :widget-id="widget.id"
       :is-prompt="isPrompt"
       :armed="footerArmed"
       :active="active"
+      :pos="widget.footerPos"
+      @update:pos="emit('update', { footerPos: $event })"
     />
 
     </div>

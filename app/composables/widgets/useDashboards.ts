@@ -5,6 +5,7 @@ import {
   createWidgetRecord,
   deleteWidgetRecord,
   setWidgetChat,
+  setWidgetTitle,
   type LibraryEntry,
   type WidgetChatMessage,
   type WidgetMeta,
@@ -29,15 +30,17 @@ import {
   resizeScreenBounds,
   shapeSize,
   tileMembers,
+  type Bounds,
   type FracGeom,
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, clampCanvasZoom, steppedCanvasZoom } from '~/utils/dashboard/zoom'
 import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
+import { remapChatVersions } from '~/widgets/commit'
 import type { PublicCommit } from '~/widgets/history'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
-import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import { autoLayout, zoomFrame, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import { CANVAS_BOX_Z, FLOATING_Z_MAX } from '~/utils/dashboard/boxLayer'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
@@ -89,6 +92,10 @@ export interface Widget {
   locked?: boolean
   // Hide the title/drag header to reclaim the space for the widget content.
   headerHidden?: boolean
+  // Where the builder footer pill sits along the widget's bottom edge, 0 (left) .. 1
+  // (right). Dragged by its grips (DashboardWidgetBoxFooter); absent = centred. Layout,
+  // like headerHidden: it follows the widget across devices.
+  footerPos?: number
   // Hidden widgets stay in the layout (their spot keeps blocking placement so
   // unhiding never overlaps) but don't render on the canvas. Toggled from the
   // widget's context menu and the library's On-canvas rows.
@@ -1105,6 +1112,42 @@ export function useDashboards() {
     return { w: 1280, h: 720 }
   }
 
+  /**
+   * Place a NEW box on screen `d` as that screen is SEEN at its canvas zoom.
+   *
+   * Fractions are relative to the unzoomed viewport (canvas zoom is a view
+   * transform), so every slot search used to look only at the 100% area: at 50%
+   * that is the top-left quarter of what is on screen — a zoomed-out board that
+   * looks half empty would still split a widget to "make room" — and at 200% it
+   * reaches past the screen's edges. `place` runs in the zoomed space instead
+   * (bounds ÷ zoom, existing boxes × zoom, `toView` for any other fraction it is
+   * handed, e.g. an anchor) and its result is mapped back. A content-pixel point
+   * (a drop, a paste) needs no conversion: it is already in that space.
+   *
+   * A full board makes room by halving its largest box IN PLACE (splitLargest);
+   * that write lands on the zoomed copy, so it is carried back to the original.
+   */
+  function placeOnScreen(
+    d: Dashboard,
+    place: (items: FracGeom[], b: Bounds, toView: (g: FracGeom) => FracGeom) => FracGeom
+  ): FracGeom {
+    const b = bounds()
+    const items = occupancy(d)
+    const z = clampCanvasZoom(d.zoom)
+    if (z === 1) return place(items, b, (g) => g)
+    const toView = (g: FracGeom): FracGeom => ({ fx: g.fx * z, fy: g.fy * z, fw: g.fw * z, fh: g.fh * z })
+    const zoomed = items.map(toView)
+    const geom = place(zoomed, { w: b.w / z, h: b.h / z }, toView)
+    zoomed.forEach((v, i) => {
+      const it = items[i]!
+      const was = toView(it)
+      if (v.fx !== was.fx || v.fy !== was.fy || v.fw !== was.fw || v.fh !== was.fh) {
+        Object.assign(it, { fx: v.fx / z, fy: v.fy / z, fw: v.fw / z, fh: v.fh / z })
+      }
+    })
+    return { fx: geom.fx / z, fy: geom.fy / z, fw: geom.fw / z, fh: geom.fh / z }
+  }
+
   // Appearance → Minimum widget width (drives the small-screen reflow).
   const appearancePrefs = useAppearancePrefs()
 
@@ -1279,9 +1322,9 @@ export function useDashboards() {
     if (!d || d.locked) return null
     snapshot()
     const title = defaultWidgetTitle(d)
-    const geom = opts?.size
-      ? presetSlotGeometry(occupancy(d), bounds(), opts.size, { avoidTiny: avoidTinySlot() })
-      : nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
+    const geom = placeOnScreen(d, (items, b) => opts?.size
+      ? presetSlotGeometry(items, b, opts.size, { avoidTiny: avoidTinySlot() })
+      : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
     const id = uid()
     d.widgets.push({ id, title, ...geom })
     // A new box materializes onto the canvas rather than blinking into it.
@@ -1404,7 +1447,10 @@ export function useDashboards() {
       Math.abs(a.fx - p.fx) < 1e-4 && Math.abs(a.fy - p.fy) < 1e-4
       && Math.abs(a.fw - p.fw) < 1e-4 && Math.abs(a.fh - p.fh) < 1e-4
 
-    const moved = autoLayout(boxes, bounds(), style).filter((p) => {
+    // Composed into the canvas the screen SHOWS at its zoom — at 50% that runs to
+    // twice the unzoomed viewport, at 200% to half of it — so the arrangement meets
+    // all four corners the user is looking at, not the 100% frame.
+    const moved = autoLayout(boxes, bounds(), style, zoomFrame(clampCanvasZoom(d.zoom))).filter((p) => {
       const target = byId.get(p.id)
       return !!target && !same(target, p)
     })
@@ -1621,8 +1667,8 @@ export function useDashboards() {
       createdAt: Date.now()
     }
     await createWidgetRecord(widgetId, [version], version.id)
-    const b = bounds()
-    const geom = input.at ? dropGeometry(input.at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
+    const geom = placeOnScreen(d, (items, b) =>
+      input.at ? dropGeometry(input.at, b) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
     d.widgets.push({ id: widgetId, title, ...geom })
     return true
   }
@@ -1680,12 +1726,12 @@ export function useDashboards() {
     // 'phone', not 'tall': a website is a page, and the web that a page is
     // designed for is a handset — the mobile layout is the one that fits a box
     // this size, and the shape says "this is a site" at a glance on the canvas.
-    const geom = adjacentSlotGeometry(anchor, occupancy(d), bounds(), 'phone', {
+    const geom = placeOnScreen(d, (items, b, toView) => adjacentSlotGeometry(anchor && toView(anchor), items, b, 'phone', {
       avoidTiny: avoidTinySlot(),
       // Where the room comes from on a full canvas: a scrollable screen just gets
       // taller (or wider) and nothing already placed is touched.
       grow: { x: canvasScrollEnabled(d.allowXScroll), y: canvasScrollEnabled(d.allowYScroll) }
-    })
+    }))
     const title = (input.title ?? '').trim() || embedWidgetTitle(input.url)
     const widgetId = uid()
     const version: WidgetVersion = {
@@ -1803,13 +1849,13 @@ export function useDashboards() {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return null
     snapshot()
-    const b = bounds()
     const size = BOARD_ELEMENT_SIZES[input.kind]
-    const at = input.at ?? { x: b.w / 2, y: b.h / 2 }
+    // No point given: the middle of the canvas as the screen shows it.
+    const geom = placeOnScreen(d, (_items, b) => dropGeometry(input.at ?? { x: b.w / 2, y: b.h / 2 }, b, size))
     const el: BoardElement = {
       id: uid(),
       ...boardElementDefaults(input.kind),
-      ...dropGeometry(at, b, size),
+      ...geom,
       ...(input.src ? { src: input.src } : {})
     }
     ;(d.boardElements ??= []).push(el)
@@ -1959,9 +2005,9 @@ export function useDashboards() {
     api?: WidgetApiSpec,
     /** The picture its owner chose. A copy still looks like the widget it came from. */
     icon?: WidgetIconSpec
-  ) {
+  ): Promise<string | undefined> {
     const d = activeDashboard.value
-    if (!d || d.locked) return
+    if (!d || d.locked) return undefined
     snapshot()
     const newId = uid()
     if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin, api, icon)
@@ -1974,13 +2020,20 @@ export function useDashboards() {
     // finds it. Without this, installing your own published widget on a new device
     // handed you the code with the conversation that produced it apparently gone.
     const chat = resumeChat?.length ? resumeChat : await ownChatForLineage(lineage)
-    if (chat?.length) await setWidgetChat(newId, chat)
+    if (chat?.length) {
+      // The copy's version ids are freshly minted, so a turn's "Widget updated" link is
+      // re-pointed through its commit id — without this every link in a copied thread
+      // named a version this widget does not have.
+      const copied = versions.length ? (await getWidgetRecord(newId))?.versions ?? [] : []
+      await setWidgetChat(newId, remapChatVersions(chat, versions, copied))
+    }
     // Clone the source's rendered preview onto the copy so its panel row shows an
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
-    const b = bounds()
-    const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
+    const geom = placeOnScreen(d, (items, b) =>
+      at ? dropGeometry(at, b) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
     d.widgets.push({ id: newId, title, ...geom })
+    return newId
   }
 
   /** Deploy a saved library widget as a fresh, independent copy — or, for a DRAFT
@@ -2037,13 +2090,15 @@ export function useDashboards() {
        *  LibraryEntry.api): visible in its API tab, live for nobody until the new
        *  holder publishes it under their own username. */
       api?: WidgetApiSpec
+      /** The widget's icon, so the copy still looks like the widget it came from. */
+      icon?: WidgetIconSpec
     },
     at?: { x: number; y: number },
     /** How this copy arrived, stamped onto the carried lineage. */
     install?: LineageInstall,
     origin?: AssetOrigin
-  ) {
-    await placeCopy(
+  ): Promise<string | undefined> {
+    return placeCopy(
       artifact.title,
       artifact.versions,
       artifact.activeVersionId,
@@ -2054,7 +2109,8 @@ export function useDashboards() {
       artifact.lineage && install ? copiedLineage(artifact.lineage, install) : artifact.lineage,
       artifact.ancestry,
       origin,
-      artifact.api
+      artifact.api,
+      artifact.icon
     )
   }
 
@@ -2097,7 +2153,7 @@ export function useDashboards() {
     if (source.mobileOrder?.includes(widgetId)) {
       source.mobileOrder = source.mobileOrder.filter((id) => id !== widgetId)
     }
-    Object.assign(w, nextSlotGeometry(occupancy(target), bounds(), { avoidTiny: avoidTinySlot() }))
+    Object.assign(w, placeOnScreen(target, (items, b) => nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() })))
     target.widgets.push(w)
     return { screenName: target.name, workspaceName: targetWorkspace?.name ?? '' }
   }
@@ -2240,7 +2296,7 @@ export function useDashboards() {
       || rec.versions.find((v) => v.id === rec.activeVersionId)?.prompt?.trim().slice(0, 60)
       || 'Widget'
     snapshot()
-    const geom = nextSlotGeometry(occupancy(d), bounds(), { avoidTiny: avoidTinySlot() })
+    const geom = placeOnScreen(d, (items, b) => nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
     d.widgets.push({ id: widgetId, title, ...geom })
     focusWidget(d.id, widgetId)
     return 'placed'
@@ -2404,7 +2460,15 @@ export function useDashboards() {
     // A drag lands here as a geometry patch; a rename/lock/hide does not. Only the
     // former means "I arranged this screen" (see Dashboard.handArranged).
     if (touchesGeometry(patch)) d.handArranged = true
+    const renamed = typeof patch.title === 'string' && patch.title !== w.title
     Object.assign(w, patch)
+    // The box's label is layout; the widget's NAME lives on its record (meta.title), where
+    // the phone, the server, a share and a publish all read it. Every rename path — header,
+    // tile, library row, group member, the first-build auto-title — lands here, so this is
+    // the one place that keeps the two in step. The numbered placeholder is never filed.
+    if (renamed && w.title.trim() && !isDefaultWidgetTitle(w.title)) {
+      void setWidgetTitle(widgetId, w.title).catch(() => { /* cosmetic — the box keeps its label */ })
+    }
   }
 
   function startResize(dashboardId: string, itemId: string) {
@@ -2833,8 +2897,8 @@ export function useDashboards() {
     if (!d || d.locked || !entry.members.length) return
     beginGesture()
     snapshot()
-    const b = bounds()
-    const boxGeom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
+    const boxGeom = placeOnScreen(d, (items, b) =>
+      at ? dropGeometry(at, b) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
     const group: Group = {
       id: uid(),
       ...boxGeom,
@@ -2880,7 +2944,6 @@ export function useDashboards() {
     if (!pending.length) return existing?.screen.id ?? null
     snapshot()
     const d = existing?.screen ?? createDashboard(name)
-    const b = bounds()
     const tiles = existing ? null : tileMembers(pending.length)
     for (let i = 0; i < pending.length; i++) {
       const spec = pending[i]!
@@ -2901,7 +2964,7 @@ export function useDashboards() {
       // newcomers take the next free slots.
       const t = tiles
         ? (tiles[i] ?? { fx: 0, fy: 0, fw: 1, fh: 1 })
-        : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
+        : placeOnScreen(d, (items, pb) => nextSlotGeometry(items, pb, { avoidTiny: avoidTinySlot() }))
       d.widgets.push({ id: widgetId, title: spec.title, fx: t.fx, fy: t.fy, fw: t.fw, fh: t.fh })
     }
     if (!existing) {

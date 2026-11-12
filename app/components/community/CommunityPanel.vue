@@ -16,6 +16,7 @@ import { notify } from '~/utils/notify'
 import { friendTagLabel } from '~/utils/community/friendTags'
 import { publicPostPath } from '~/utils/community/postUrl'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
+import { usePanelSettled } from '~/composables/ui-chrome/usePanelLife'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
@@ -38,11 +39,16 @@ const feed = useCommunityFeed()
 const chatRooms = useChatRooms()
 const { t } = useI18n({ useScope: 'global' })
 
+// Open AND done sliding in. The chat rooms and the feed below load on this rather
+// than on the open click, so their fetch and first re-render land on a panel at rest
+// instead of on the frames of its slide-in. Closing flips it back at once.
+const panelSettled = usePanelSettled(communityOpen)
+
 // Loaded/kept live here (not by ChatTab itself) so the Chat tab's unread chip
 // stays fresh even while another tab is open — same reason useCommunityFriends
 // is owned by AccountPanel rather than the Messages tab it feeds.
 watch(
-  () => [communityOpen.value, auth.isAuthenticated.value] as const,
+  () => [panelSettled.value, auth.isAuthenticated.value] as const,
   ([open, authed]) => {
     if (!import.meta.client) return
     if (open && authed) {
@@ -396,7 +402,7 @@ watch(scope, () => {
 // Client-only so SSR never fires the RPC or opens a Realtime channel. Signing
 // out drops the scope back to everyone (the toggle is auth-only).
 watch(
-  () => [communityOpen.value, tab.value, scope.value, auth.isAuthenticated.value] as const,
+  () => [panelSettled.value, tab.value, scope.value, auth.isAuthenticated.value] as const,
   ([open, currentTab, currentScope, authed]) => {
     if (!import.meta.client) return
     if (!authed && currentScope !== 'discover') {
