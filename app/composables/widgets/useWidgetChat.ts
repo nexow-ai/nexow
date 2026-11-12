@@ -227,7 +227,7 @@ interface SendOptions {
 const queueKeepers = new Map<string, EffectScope>()
 
 /** The app context a keeper runs its composable in (the Nuxt app; a stand-in in tests). */
-type KeeperApp = { runWithContext: <T>(fn: () => T) => T }
+type KeeperApp = { runWithContext: (fn: () => unknown) => unknown }
 
 export function ensureQueueKeeper(id: string, app: KeeperApp | null | undefined): void {
   if (!app || queueKeepers.has(id)) return

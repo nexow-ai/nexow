@@ -82,10 +82,15 @@ defineExpose({ captureCode, stage, smokeTest })
 </script>
 
 <template>
+  <!-- Inside the viewport, under everything and invisible — NOT translated off-screen.
+       Chrome stops rendering a cross-origin iframe that is entirely outside the
+       viewport, so the sandbox never answered the capture request: every staged
+       capture ran into its 20 s timeout twice and came back empty (and the smoke
+       test read that as "renders nothing"). -->
   <div
     v-if="pending"
     aria-hidden="true"
-    class="pointer-events-none fixed left-0 top-0 h-[360px] w-[480px] -translate-x-full opacity-0"
+    class="pointer-events-none fixed left-0 top-0 -z-10 h-[360px] w-[480px] opacity-0"
   >
     <WidgetsRuntime :code="pending.code" :files="pending.files" :widget-id="pending.id" stats="off" @log="onLog" />
   </div>
