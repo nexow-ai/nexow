@@ -122,6 +122,13 @@ defineExpose({ likeOnce })
         @click="onLikeClick"
       >
         <span class="heart-burst-layer" aria-hidden="true">
+          <!-- A shockwave from the heart, once per tap (keyed to the burst). -->
+          <span
+            v-for="burst in heartBursts.slice(0, 1)"
+            :key="`ring-${burst.id}`"
+            class="like-ring"
+            :class="size === 'xs' ? 'size-[1.125rem]' : 'size-3.5'"
+          />
           <UIcon
             v-for="burst in heartBursts"
             :key="burst.id"
@@ -210,6 +217,28 @@ defineExpose({ likeOnce })
   animation: heart-fly 820ms ease-out forwards;
 }
 
+.like-ring {
+  position: absolute;
+  left: 0.55rem;
+  top: 0.35rem;
+  border-radius: 9999px;
+  border: 2px solid var(--ui-error);
+  opacity: 0;
+  animation: like-ring 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes like-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+    border-width: 0.5px;
+  }
+}
+
 @keyframes heart-pop {
   0% {
     transform: scale(1);
@@ -244,7 +273,8 @@ defineExpose({ likeOnce })
     animation: none;
   }
 
-  .heart-burst {
+  .heart-burst,
+  .like-ring {
     animation: none;
   }
 }

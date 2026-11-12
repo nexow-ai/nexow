@@ -137,6 +137,21 @@ function burst(emoji: string, at?: 'center') {
 // One budget shared by every burst layer on the page.
 const gate = sharedGate()
 
+// The post itself lights up for a beat in the colour of what happened — a rose rim
+// for a like, amber for a reaction, sky for a comment — so activity reads at a
+// glance even where an emoji is small (a mosaic tile). Keyed to restart.
+type GlowTone = 'like' | 'react' | 'comment' | 'self'
+const glow = ref<{ key: number, tone: GlowTone } | null>(null)
+let glowTimer: ReturnType<typeof setTimeout> | null = null
+function flash(tone: GlowTone) {
+  glow.value = { key: (glow.value?.key ?? 0) + 1, tone }
+  if (glowTimer) clearTimeout(glowTimer)
+  glowTimer = setTimeout(() => {
+    glow.value = null
+    glowTimer = null
+  }, 1300)
+}
+
 function onRemote(event: LiveEvent) {
   // The viewer's own echo — the local burst already played. Muted = an actor the
   // viewer blocked: their counts still land, their emoji don't.
@@ -151,10 +166,12 @@ function onRemote(event: LiveEvent) {
     return
   }
   float(emoji)
+  flash(event.type === 'like' ? 'like' : event.type === 'comment' ? 'comment' : 'react')
 }
 
 function onLocal(local: LocalBurst) {
   burst(local.emoji, local.at === 'center' ? 'center' : undefined)
+  flash('self')
 }
 
 let offRemote: (() => void) | null = null
@@ -181,6 +198,7 @@ watch(
 onBeforeUnmount(() => {
   detach()
   if (overflowTimer) clearTimeout(overflowTimer)
+  if (glowTimer) clearTimeout(glowTimer)
 })
 </script>
 
@@ -195,10 +213,11 @@ function sharedGate() {
 <template>
   <div
     ref="root"
-    class="reaction-burst pointer-events-none absolute inset-0 z-10 select-none"
+    class="reaction-burst pointer-events-none absolute inset-0 z-10 select-none rounded-[inherit]"
     :class="[`is-${scale}`, `burst-from-${origin}`]"
     aria-hidden="true"
   >
+    <span v-if="glow" :key="glow.key" class="reaction-glow" :class="`tone-${glow.tone}`" />
     <span
       v-for="p in particles"
       :key="p.id"
@@ -216,6 +235,46 @@ function sharedGate() {
 .reaction-burst {
   overflow: visible;
   contain: layout style;
+}
+
+.reaction-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  /* Inset, so a tile's overflow:hidden can't clip it. */
+  box-shadow:
+    inset 0 0 0 2px var(--glow),
+    inset 0 0 32px -4px color-mix(in oklch, var(--glow) 55%, transparent);
+  opacity: 0;
+  animation: reaction-glow 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.reaction-glow.tone-like {
+  --glow: oklch(0.68 0.21 15);
+}
+
+.reaction-glow.tone-react {
+  --glow: oklch(0.8 0.16 75);
+}
+
+.reaction-glow.tone-comment {
+  --glow: oklch(0.72 0.14 230);
+}
+
+.reaction-glow.tone-self {
+  --glow: var(--ui-primary);
+}
+
+@keyframes reaction-glow {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .reaction-particle {
