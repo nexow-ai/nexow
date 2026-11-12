@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
+import { markProfileBlocked } from '~/composables/community/useBlockedProfiles'
 
 export function useProfileFollow(profileId: Ref<string | null>, followerCount: Ref<number>) {
   const supabase = useSupabaseClient<Database>()
@@ -144,6 +145,7 @@ export function useProfileFollow(profileId: Ref<string | null>, followerCount: R
       .from('profile_blocks')
       .insert({ blocker_id: uid, blocked_id: target })
     if (error && error.code !== '23505') return { error: 'failed' }
+    markProfileBlocked(target, true)
     following.value = false
     canDm.value = false
     return {}

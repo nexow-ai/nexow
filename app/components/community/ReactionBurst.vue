@@ -133,8 +133,9 @@ function burst(emoji: string, at?: 'center') {
 const gate = sharedGate()
 
 function onRemote(event: LiveEvent) {
-  // The viewer's own echo — the local burst already played.
-  if (event.actorId === auth.userId.value) return
+  // The viewer's own echo — the local burst already played. Muted = an actor the
+  // viewer blocked: their counts still land, their emoji don't.
+  if (event.muted || event.actorId === auth.userId.value) return
   let emoji: string | null = null
   if (event.type === 'react' && event.emoji) emoji = event.emoji
   else if (event.type === 'like') emoji = '❤️'

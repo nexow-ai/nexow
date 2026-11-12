@@ -4,6 +4,7 @@
 // presence channel (that would cost every viewer a message per join/leave).
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import { useAuthorDirectory } from '~/composables/community/useAuthorDirectory'
+import { isBlockedProfile } from '~/composables/community/useBlockedProfiles'
 import { activeActors } from '~/utils/community/liveActivity'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -23,7 +24,14 @@ onBeforeUnmount(() => {
   if (tick) clearInterval(tick)
 })
 
-const ids = computed(() => activeActors(live.recent.value, now.value, 5 * 60_000, 3, auth.userId.value))
+// Someone blocked after they showed up here leaves at once, not when they age out.
+const ids = computed(() => activeActors(
+  live.recent.value.filter((event) => !isBlockedProfile(event.actorId)),
+  now.value,
+  5 * 60_000,
+  3,
+  auth.userId.value
+))
 watch(ids, (next) => {
   if (next.length) void directory.resolve(next)
 }, { immediate: true })

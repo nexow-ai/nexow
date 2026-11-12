@@ -8,12 +8,19 @@
 //  - it never joins when the migration is missing or switched off (legacy mode),
 //    and gives up after repeated failures rather than retrying forever;
 //  - events reach the listeners of their post and the '*' listeners, malformed
-//    ones never do, and only narrated types enter the `recent` buffer.
+//    ones never do, and only narrated types enter the `recent` buffer;
+//  - an actor the viewer blocked still moves the counts (the event is dispatched,
+//    marked `muted`) but is never narrated.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useCommunityLive, __resetCommunityLiveForTests } from '~/composables/community/useCommunityLive'
+import {
+  __resetBlockedProfilesForTests,
+  isBlockedProfile,
+  markProfileBlocked
+} from '~/composables/community/useBlockedProfiles'
 
 type StatusCb = (status: string) => void
 type BroadcastCb = (msg: { event: string, payload: unknown }) => void
@@ -26,7 +33,11 @@ interface FakeChannel {
 }
 
 const channels: FakeChannel[] = []
-const state = { config: { data: { enabled: true, v: 1 } as unknown, error: null as unknown } }
+const state = {
+  config: { data: { enabled: true, v: 1 } as unknown, error: null as unknown },
+  blocks: [] as { blocked_id: string }[]
+}
+const viewer = ref<string | null>('33333333-3333-4333-8333-333333333333')
 
 const client = {
   rpc: vi.fn(async (fn: string) => (fn === 'community_live_config' ? state.config : { data: null, error: null })),
@@ -45,10 +56,19 @@ const client = {
     }
     return ch
   }),
-  removeChannel: vi.fn(async () => 'ok')
+  removeChannel: vi.fn(async () => 'ok'),
+  from: vi.fn((table: string) => {
+    const query: Record<string, unknown> = {
+      select: () => query,
+      eq: () => query,
+      limit: async () => (table === 'profile_blocks' ? { data: state.blocks, error: null } : { data: [], error: null })
+    }
+    return query
+  })
 }
 
 mockNuxtImport('useSupabaseClient', () => () => client)
+mockNuxtImport('useAuth', () => () => ({ userId: viewer, isAuthenticated: ref(true) }))
 
 const P = '11111111-1111-4111-8111-111111111111'
 const A = '22222222-2222-4222-8222-222222222222'
@@ -71,8 +91,11 @@ async function flush() {
 describe('useCommunityLive', () => {
   beforeEach(() => {
     __resetCommunityLiveForTests()
+    __resetBlockedProfilesForTests()
     channels.length = 0
     state.config = { data: { enabled: true, v: 1 }, error: null }
+    state.blocks = []
+    viewer.value = '33333333-3333-4333-8333-333333333333'
     vi.clearAllMocks()
   })
 
@@ -150,6 +173,46 @@ describe('useCommunityLive', () => {
     channels[0]!.broadcast!({ event: 'activity', payload: wire({ t: 'unlike' }) })
     channels[0]!.broadcast!({ event: 'activity', payload: wire({ t: 'react', e: '🔥' }) })
     expect(live.recent.value.map((e) => e.type)).toEqual(['react'])
+    release()
+  })
+
+  it('mutes an actor the viewer blocked: counts still dispatch, nothing is narrated', async () => {
+    state.blocks = [{ blocked_id: A }]
+    const live = useCommunityLive()
+    const release = live.acquire()
+    await flush()
+    expect(isBlockedProfile(A)).toBe(true)
+    const forPost = vi.fn()
+    live.onActivity(P, forPost)
+
+    channels[0]!.broadcast!({ event: 'activity', payload: wire({ t: 'react', e: '🔥', n: { rev: 2, like: 0, comment: 0, view: 0, install: 0, rt: 1, rc: { '🔥': 1 } } }) })
+
+    expect(forPost).toHaveBeenCalledTimes(1)
+    expect(forPost.mock.calls[0]![0]).toMatchObject({ type: 'react', muted: true, counts: { rev: 2, rt: 1 } })
+    expect(live.recent.value).toEqual([])
+
+    // Unblocking lets the next event through as usual.
+    markProfileBlocked(A, false)
+    channels[0]!.broadcast!({ event: 'activity', payload: wire({ t: 'like', n: { rev: 3, like: 1, comment: 0, view: 0, install: 0, rt: 1, rc: { '🔥': 1 } } }) })
+    expect(forPost.mock.calls[1]![0].muted).toBeUndefined()
+    expect(live.recent.value.map((e) => e.type)).toEqual(['like'])
+    release()
+  })
+
+  it('never carries one account\'s blocks over to the next', async () => {
+    state.blocks = [{ blocked_id: A }]
+    const live = useCommunityLive()
+    let release = live.acquire()
+    await flush()
+    expect(isBlockedProfile(A)).toBe(true)
+    release()
+
+    viewer.value = '44444444-4444-4444-8444-444444444444'
+    state.blocks = []
+    release = live.acquire()
+    expect(isBlockedProfile(A)).toBe(false)
+    await flush()
+    expect(isBlockedProfile(A)).toBe(false)
     release()
   })
 

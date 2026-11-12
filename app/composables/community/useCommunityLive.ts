@@ -25,6 +25,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { computed, readonly, shallowReadonly, shallowRef } from 'vue'
 import type { Database } from '~/types/database.types'
 import { onWake } from '~/sync/wake'
+import { isBlockedProfile, useBlockedProfiles } from '~/composables/community/useBlockedProfiles'
 import {
   LIVE_EVENT,
   LIVE_TOPIC,
@@ -112,6 +113,16 @@ function dispatch(event: LiveEvent): void {
   }
 }
 
+/** One broadcast, from the socket or the test seam, through the same rules. */
+function receive(payload: unknown): void {
+  const event = parseLiveEvent(payload)
+  if (!event) return
+  // Someone the viewer blocked: their counts are still real, their face isn't shown.
+  if (isBlockedProfile(event.actorId)) event.muted = true
+  else if (NARRATED_TYPES.has(event.type)) recent.value = pushRecent(recent.value, event, RECENT_CAP)
+  dispatch(event)
+}
+
 function notifyJoined(): void {
   for (const fn of [...joinedListeners]) {
     try {
@@ -195,10 +206,7 @@ function join(): void {
     .on('broadcast', { event: LIVE_EVENT }, (msg) => {
       if (gen !== state.gen || state.rt !== rt) return
       const m = (msg && typeof msg === 'object' ? msg : {}) as Record<string, unknown>
-      const event = parseLiveEvent(m.payload)
-      if (!event) return
-      if (NARRATED_TYPES.has(event.type)) recent.value = pushRecent(recent.value, event, RECENT_CAP)
-      dispatch(event)
+      receive(m.payload)
     })
     .subscribe((status) => {
       if (gen !== state.gen || state.rt !== rt) return
@@ -269,10 +277,13 @@ function bindWake(): void {
  */
 export function useCommunityLive() {
   const client = useSupabaseClient<Database>()
+  const blocks = useBlockedProfiles()
 
   function acquire(): () => void {
     if (!import.meta.client) return () => {}
     state.client = state.client ?? client
+    // Cheap after the first call (once per account): who to leave out of bursts.
+    void blocks.ensureLoaded()
     if (state.releaseTimer) {
       clearTimeout(state.releaseTimer)
       state.releaseTimer = null
@@ -373,8 +384,5 @@ export function __resetCommunityLiveForTests(): void {
 
 /** Test seam: feed a raw broadcast payload through the same path a message takes. */
 export function __injectLivePayloadForTests(payload: unknown): void {
-  const event = parseLiveEvent(payload)
-  if (!event) return
-  if (NARRATED_TYPES.has(event.type)) recent.value = pushRecent(recent.value, event, RECENT_CAP)
-  dispatch(event)
+  receive(payload)
 }

@@ -20,6 +20,7 @@ import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedi
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { tokenizeSocialText } from '~/utils/community/textTokens'
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
+import { isBlockedProfile } from '~/composables/community/useBlockedProfiles'
 import {
   addPending,
   applyCountsIfNewer,
@@ -265,6 +266,9 @@ export function useCommunityFeed() {
     if (items.value.some((it) => it.id === post.id)) return false
     // The composer refreshes the feed itself after the viewer's own post.
     if (post.authorId === auth.userId.value) return false
+    // The feed RPC leaves blocked authors out, so the pill would promise a post
+    // that never shows up.
+    if (isBlockedProfile(post.authorId)) return false
     if (filter.value !== 'all') return false
     if (mode.value === 'marketplace' && post.kind && post.kind !== 'widget') return false
     if (tag.value) {

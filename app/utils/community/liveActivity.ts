@@ -56,6 +56,9 @@ export interface LiveEvent {
   media?: ProfileFeedMedia[]
   body?: string | null
   counts: LiveCounts
+  /** Set on the client (never parsed from the wire) when the viewer blocked the
+   *  actor: counts still apply, but nothing animates, narrates or queues. */
+  muted?: boolean
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

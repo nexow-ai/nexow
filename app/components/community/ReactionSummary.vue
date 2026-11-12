@@ -48,7 +48,7 @@ watch(
     off = null
     if (!isVisible) return
     off = live.onActivity(postId, (event) => {
-      if (event.type !== 'react' || event.actorId === auth.userId.value) return
+      if (event.type !== 'react' || event.muted || event.actorId === auth.userId.value) return
       pulsing.value = false
       void nextTick(() => {
         pulsing.value = true

@@ -2,7 +2,8 @@
 //
 // The feed's live behaviour beyond the counter patch (useCommunityFeedCounters):
 //  - new posts from others WAIT behind the pill (`pending`) instead of jumping in;
-//    the viewer's own post never lands there (the composer refreshes the feed);
+//    the viewer's own post never lands there (the composer refreshes the feed),
+//    nor does a post by someone the viewer blocked (the feed RPC leaves it out);
 //  - revealing them merges the newest page — or reloads from the top when more
 //    than a page piled up — and marks them fresh so they glow in;
 //  - counters are ordered by revision across both live paths: a stale patch can't
@@ -14,6 +15,7 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { nextTick, ref } from 'vue'
 import { useCommunityFeed } from '~/composables/community/useCommunityFeed'
 import { __injectLivePayloadForTests, __resetCommunityLiveForTests } from '~/composables/community/useCommunityLive'
+import { __resetBlockedProfilesForTests, markProfileBlocked } from '~/composables/community/useBlockedProfiles'
 
 type Handler = (payload: { eventType: string, old?: unknown, new?: unknown }) => void
 interface Filter { event?: string, table?: string, filter?: string, select?: string[] }
@@ -101,6 +103,7 @@ async function liveFeed(rows: Record<string, unknown>[]) {
 describe('useCommunityFeed — live posts', () => {
   beforeEach(() => {
     __resetCommunityLiveForTests()
+    __resetBlockedProfilesForTests()
     channels.length = 0
     state.rows = []
     state.rpcCalls = []
@@ -122,6 +125,18 @@ describe('useCommunityFeed — live posts', () => {
   it("never puts the viewer's own post behind the pill", async () => {
     const feed = await liveFeed([row(P1)])
     insertHandler()({ eventType: 'INSERT', new: { id: P2, profile_id: ME, kind: 'text', body: 'mine' } })
+    expect(feed.pending.value).toHaveLength(0)
+    feed.stopRealtime()
+  })
+
+  it('never promises a post by someone the viewer blocked', async () => {
+    const feed = await liveFeed([row(P1)])
+    markProfileBlocked(AUTHOR, true)
+    insertHandler()({ eventType: 'INSERT', new: { id: P2, profile_id: AUTHOR, kind: 'text', body: 'x' } })
+    __injectLivePayloadForTests({
+      v: 1, t: 'post', p: P2, a: AUTHOR, at: 1, k: 'text',
+      n: { rev: 0, like: 0, comment: 0, view: 0, install: 0, rt: 0, rc: {} }
+    })
     expect(feed.pending.value).toHaveLength(0)
     feed.stopRealtime()
   })
