@@ -116,6 +116,11 @@ export function useCopilotToolDeps() {
         for (const id of [sourceWidgetId, targetWidgetId]) {
           if (!all.some((w) => w.id === id)) throw new Error(`No widget with id ${id} — check the ids with list_widgets.`)
         }
+        // create() UPSERTS on the pair, so this may hand back a wire the user already
+        // has — with working code and a version history. Only a wire made by THIS call
+        // may be rolled back below; deleting a pre-existing one because a re-generation
+        // failed destroyed the user's wiring to undo an edit that never landed.
+        const existed = !!linksStore.findBetween(sourceWidgetId, targetWidgetId)
         const link = await linksStore.create({
           sourceWidgetId,
           targetWidgetId,
@@ -126,10 +131,12 @@ export function useCopilotToolDeps() {
         const generated = await linksStore.generate(link.id, opts.prompt)
         if (!generated?.savedVersion) {
           const reason = linksStore.error.value?.trim()
-          await linksStore.remove(link.id).catch(() => {})
+          if (!existed) await linksStore.remove(link.id).catch(() => {})
           throw new Error(reason ? `Link generation failed: ${reason}` : 'Link generation did not produce code')
         }
-        if (!opts.title) {
+        // Naming is for a NEW wire; an existing one keeps the title it has, which may be
+        // one the user chose (create() leaves it alone for the same reason).
+        if (!opts.title && !existed) {
           const auto = await linksStore.generateTitle(opts.prompt).catch(() => '')
           if (auto) await linksStore.rename(link.id, auto)
         }

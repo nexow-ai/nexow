@@ -68,6 +68,8 @@
     "jumpToScreen": "Jump to screen",
     "endpointNeedsEmit": "{name} never emits events, so this wire has nothing to carry. Re-prompt it in the Prompt tab (e.g. “emit symbol changes”).",
     "endpointNeedsReact": "{name} never reacts to events, so it won't show what this wire delivers. Re-prompt it in the Prompt tab (e.g. “react to an incoming symbol”).",
+    "endpointTopicNotEmitted": "This wire waits for “{topic}” from {name}, but {name} only emits {topics}. Re-prompt the wire to listen for one of those.",
+    "endpointTopicNotHeard": "This wire sends “{topic}” to {name}, but {name} only listens for {topics}. Re-prompt the wire to send one of those.",
     "describePlaceholder": "Describe the wire — e.g. 'when I change the symbol here, change it in the other widget, and vice-versa'",
     "regenerate": "Regenerate",
     "generate": "Generate",

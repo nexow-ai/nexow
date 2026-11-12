@@ -68,6 +68,8 @@
     "jumpToScreen": "Ir a la pantalla",
     "endpointNeedsEmit": "{name} nunca emite eventos, así que este cable no tiene nada que llevar. Vuelve a indicárselo en la pestaña Prompt (p. ej. «emitir cambios de símbolo»).",
     "endpointNeedsReact": "{name} nunca reacciona a eventos, así que no mostrará lo que este cable entregue. Vuelve a indicárselo en la pestaña Prompt (p. ej. «reaccionar a un símbolo entrante»).",
+    "endpointTopicNotEmitted": "Este cable espera «{topic}» de {name}, pero {name} solo emite {topics}. Vuelve a indicárselo al cable para que escuche uno de esos.",
+    "endpointTopicNotHeard": "Este cable envía «{topic}» a {name}, pero {name} solo escucha {topics}. Vuelve a indicárselo al cable para que envíe uno de esos.",
     "describePlaceholder": "Describe el cable — p. ej. «cuando cambie el símbolo aquí, cámbialo en el otro widget, y viceversa»",
     "regenerate": "Regenerar",
     "generate": "Generar",

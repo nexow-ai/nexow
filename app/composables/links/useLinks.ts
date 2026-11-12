@@ -9,6 +9,7 @@ import { recordUsage } from '~/composables/account/useUsage'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useLinkAI } from '~/composables/codegen/useLinkAI'
 import { getWidgetRecord, type WidgetRecord } from '~/widgets/db'
+import { wireSource } from '~/widgets/busTopics'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 
 // Registers the cross-tab links subscriber only once, however many components use
@@ -28,10 +29,13 @@ import {
   type Link
 } from '~/widgets/db/linkDb'
 
-/** The active code of a widget record (for feeding the link generator). */
-function recordActiveCode(rec: WidgetRecord | undefined): string {
+/** The active version of a widget record as the wire generator should see it: every
+ *  frontend file, not `version.code` (the entry module alone) — a multi-file widget's
+ *  ctx.emit / ctx.on usually live in a sub-module, so the entry showed the model no
+ *  topics at all. See wireSource. */
+function recordWireSource(rec: WidgetRecord | undefined): string {
   if (!rec || !rec.activeVersionId) return ''
-  return rec.versions.find((v) => v.id === rec.activeVersionId)?.code ?? ''
+  return wireSource(rec.versions.find((v) => v.id === rec.activeVersionId))
 }
 
 export function useLinks() {
@@ -135,8 +139,8 @@ export function useLinks() {
         bidirectional: link.bidirectional,
         previousCode: activeLinkCode(link) || undefined,
         history: link.versions.map((v) => ({ prompt: v.prompt })),
-        source: { code: recordActiveCode(a), history: (a?.versions ?? []).map((v) => ({ prompt: v.prompt })) },
-        target: { code: recordActiveCode(b), history: (b?.versions ?? []).map((v) => ({ prompt: v.prompt })) }
+        source: { code: recordWireSource(a), history: (a?.versions ?? []).map((v) => ({ prompt: v.prompt })) },
+        target: { code: recordWireSource(b), history: (b?.versions ?? []).map((v) => ({ prompt: v.prompt })) }
       })
       await addLinkVersion(id, { prompt: text, code, parentId: link.activeVersionId ?? undefined })
       await commit()

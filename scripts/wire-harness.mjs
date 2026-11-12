@@ -320,7 +320,7 @@ async function main() {
     const booting = mountWidget('B12')   // NOT awaited: B is mid-boot
     cmd(a, 'ATOM')
     await booting; await sleep(500)
-    check('delivery during the target\'s boot is not lost', got('B12', 'ATOM'), JSON.stringify(received.B12))
+    check("delivery during the target's boot is not lost", got('B12', 'ATOM'), JSON.stringify(received.B12))
   }
   // 13. A replay is a RESTORE: remounting the middle of A->B->C must not re-fire C, even
   //     when the middle widget mirrors what it is handed.
@@ -351,7 +351,7 @@ async function main() {
     received.B14.length = 0
     await mountWidget('B14'); await sleep(400)
     const last = received.B14[received.B14.length - 1]
-    check('a remount restores the widget\'s own latest value', last === 'symbol="OP"', JSON.stringify(received.B14))
+    check("a remount restores the widget's own latest value", last === 'symbol="OP"', JSON.stringify(received.B14))
   }
   document.getElementById('out').textContent = results.join('\\n')
   window.__done = true
@@ -453,8 +453,13 @@ async function main() {
       }
       await new Promise((r) => setTimeout(r, 300))
     }
+    if (text === null) {
+      // Say WHICH scenario hung: everything that finished, then the timeout.
+      const partial = await cdp.evaluate('typeof results === "undefined" ? "" : results.join("\\n")')
+      cdp.close()
+      throw new Error((partial ? partial + '\n' : '') + 'timed out waiting for the harness to finish')
+    }
     cdp.close()
-    if (text === null) throw new Error('timed out waiting for the harness to finish')
 
     console.log(text)
     const failed = text.split('\n').filter((l) => l.startsWith('FAIL'))

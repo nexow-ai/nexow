@@ -51,7 +51,7 @@ vi.mock('~/composables/links/useLinkLogs', () => ({
 }))
 
 // Endpoint code decides the "these widgets don't speak events yet" advisory.
-const records = new Map<string, { versions: { id: string, code: string }[], activeVersionId: string }>()
+const records = new Map<string, { versions: { id: string, code: string, files?: { path: string, code: string }[] }[], activeVersionId: string }>()
 vi.mock('~/widgets/db', () => ({ getWidgetRecord: vi.fn(async (id: string) => records.get(id) ?? null) }))
 
 const stubs = {
@@ -292,6 +292,52 @@ describe('LinksTabEditor', () => {
 
       await vi.waitFor(() => expect(wrapper.text()).not.toContain('never emits events'))
       expect(wrapper.text()).not.toContain('never reacts to events')
+    })
+
+    // The builder writes widgets as small modules: the bus calls usually live in a
+    // sub-module, and `version.code` is index.js alone. Reading only that called a
+    // perfectly wired widget silent.
+    it('reads every file of a multi-file widget, not just the entry', async () => {
+      records.set('w1', {
+        versions: [{ id: 'v1', code: 'import "./lib/ui.js"', files: [
+          { path: 'index.js', code: 'import { mount } from "./lib/ui.js"' },
+          { path: 'lib/ui.js', code: 'ctx.emit("symbol", s)' }
+        ] }],
+        activeVersionId: 'v1'
+      })
+      records.set('w2', rec('ctx.on("symbol", f)'))
+      const wrapper = await mount()
+
+      await vi.waitFor(() => expect(records.size).toBe(2))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(wrapper.text()).not.toContain('never emits events')
+    })
+
+    // Both widgets speak the bus and the wire is generated, but they disagree on the
+    // topic NAME — correct code that will never fire, which nothing else would say.
+    it('names a topic the wire sends that the target never listens for', async () => {
+      linksArr.value = [link({
+        versions: [{ id: 'lv1', prompt: 'p', code: 'export function connect(ctx){ ctx.fromA("symbol", s => ctx.toB("symbol", s)) }', createdAt: 0 }],
+        activeVersionId: 'lv1'
+      } as Partial<Link>)]
+      records.set('w1', rec('ctx.emit("symbol", s)'))
+      records.set('w2', rec('ctx.on("ticker", f)'))
+      const wrapper = await mount()
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('This wire sends “symbol” to Ticker, but Ticker only listens for ticker'))
+    })
+
+    it('names a topic the wire waits for that the source never emits', async () => {
+      linksArr.value = [link({
+        versions: [{ id: 'lv1', prompt: 'p', code: 'export function connect(ctx){ ctx.fromA("symbol", s => ctx.toB("ticker", s)) }', createdAt: 0 }],
+        activeVersionId: 'lv1'
+      } as Partial<Link>)]
+      records.set('w1', rec('ctx.emit("pair", s)'))
+      records.set('w2', rec('ctx.on("ticker", f)'))
+      const wrapper = await mount()
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('This wire waits for “symbol” from Chart, but Chart only emits pair'))
+      expect(wrapper.text()).not.toContain('only listens for')
     })
   })
 
