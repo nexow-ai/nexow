@@ -41,9 +41,15 @@ import type { TokenUsage } from '~/codegen/usage'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
+import { cloneVersionsForCopy } from '~/widgets/commit'
+import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
+import type { WidgetIconPending } from '~/widgets/iconChoice'
+import type { WidgetRepoLink } from '~/widgets/repo/types'
+import { titledMeta, withKeptTitle } from './meta'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
 
 export { newId, pruneVersions } from './prune'
+export { titledMeta, withKeptTitle } from './meta'
 export { mergeChatThreads } from './plainChat'
 export type { LibraryHistoryPatch } from './libraryMerge'
 
@@ -138,6 +144,20 @@ export interface WidgetVersionProvenance {
    *  the same code be recognized as the same code even though their ids differ — version ids
    *  are re-minted on every copy, so they cannot serve as a cross-user identity. */
   codeHash?: string
+  /**
+   * The commit's own name — `<codeHash>-<createdAt hex>` (see ~/widgets/commitId). The same
+   * on every copy, unlike `WidgetVersion.id`. Absent on versions committed before it was
+   * stamped; `commitIdOf()` derives the identical value for those.
+   */
+  commitId?: string
+  /** The commit this one was built on: the tree edge, which survives the copy that
+   *  re-mints `parentId`. Absent on a widget's first commit. */
+  parentCommitId?: string
+  /** The repo (lineage id) this commit was made in — see ~/widgets/commit. */
+  lineageId?: string
+  /** Its number: unique and increasing within its lineage, 0-based (`v0` is the first
+   *  build). See ~/widgets/commit for how forks and branches are numbered. */
+  n?: number
   /** The published marketplace version this one descends from, when the widget was
    *  installed from the marketplace. Carries the lineage across USERS, which nothing else
    *  in the record can express. */
@@ -242,6 +262,9 @@ export interface WidgetChatMessage {
   /** The version this build turn produced — links the "Widget updated" button to
    *  the git-style version (short id + timestamp + click-to-render). */
   versionId?: string
+  /** The commit id of that version (see ~/widgets/commitId). Survives the copy that
+   *  re-mints `versionId`, so an installed thread still links to the right commit. */
+  commitId?: string
   /** When the build landed (mirrors the version's createdAt, kept on the message
    *  so the timestamp survives even after that version is pruned from history). */
   builtAt?: number
@@ -479,6 +502,19 @@ export interface WidgetRecord {
    */
   icon?: WidgetIconSpec
   /**
+   * An icon the first build PICKED but nothing has drawn yet (~/widgets/iconChoice): a server
+   * build can choose a symbol and a colour, but only a browser can render and upload it. The
+   * next client to open the widget draws it, files it as `icon` and clears this. Never read as
+   * the icon itself — `icon.url` must always be present for the phone.
+   */
+  iconPending?: WidgetIconPending
+  /**
+   * This widget's place in the public registry (~/widgets/repo): the repo this account owns
+   * for its lineage, whether new commits sync to it, and — for a copy of someone else's
+   * registered widget — the upstream its first change forks. Head-only and per copy.
+   */
+  repo?: WidgetRepoLink
+  /**
    * Which backend deployment THIS copy talks to and what it was last seen doing — see
    * ~/widgets/apps/record. Head-only and per copy: not archived, not copied, because a
    * deployment belongs to an account rather than to the code.
@@ -497,6 +533,13 @@ export interface WidgetMeta {
   description: string
   category: string
   tags: string[]
+  /**
+   * The widget's NAME — the one canonical place for it on the record. The phone's rename,
+   * the server's auto-title and 0156's share-accept all write it here, and the server reads
+   * it first (titleFromHead). The canvas box keeps its own `Widget.title` for layout; a
+   * rename writes both (setWidgetTitle).
+   */
+  title?: string
 }
 
 /**
@@ -1019,9 +1062,88 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
   const record: WidgetRecord = existing
-    ? { ...existing, meta }
+    ? { ...existing, meta: withKeptTitle(meta, existing.meta) }
     : { widgetId, versions: [], activeVersionId: null, meta }
   await tx.store.put(record)
+  await tx.done
+}
+
+/** Name the widget on its record (`meta.title`) — see WidgetMeta.title. Empty clears it. */
+export async function setWidgetTitle(widgetId: string, title: string): Promise<void> {
+  const clean = title.trim().slice(0, 120)
+  if (_collab(widgetId)) return collab.setWidgetTitle(_collab(widgetId)!, widgetId, clean)
+  if (isCloudMode()) return cloud.setWidgetTitle(widgetId, clean)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (existing && (existing.meta?.title ?? '') !== clean) {
+    await tx.store.put({ ...existing, meta: titledMeta(existing.meta, clean) })
+  }
+  await tx.done
+}
+
+/**
+ * Bring an INHERITED commit's code onto this copy (fetched from the registry when someone
+ * goes back to an older version): a local version that keeps the commit's identity, numbered
+ * and attributed as it was. Not a commit — no lineage is resolved, nothing forks, the running
+ * version does not change — and its ancestry entry is retired so the rail shows it once.
+ * Returns the stored version (the existing one when this commit is already held).
+ */
+export async function addCheckedOutVersion(widgetId: string, version: WidgetVersion): Promise<WidgetVersion | null> {
+  if (_collab(widgetId)) return null
+  if (isCloudMode()) return cloud.addCheckedOutVersion(widgetId, version)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (!existing) {
+    await tx.done
+    return null
+  }
+  const commitId = commitIdOf(version)
+  const held = existing.versions.find((v) => commitIdOf(v) === commitId)
+  if (held) {
+    await tx.done
+    return held
+  }
+  const stored: WidgetVersion = { ...version, id: uid() }
+  const parent = existing.versions.find((v) => commitIdOf(v) === version.provenance?.parentCommitId)
+  if (parent) stored.parentId = parent.id
+  else delete stored.parentId
+  const versions = [...existing.versions, stored].sort((a, b) => a.createdAt - b.createdAt)
+  const ancestry = (existing.ancestry ?? []).filter((c) => publicCommitIdOf(c) !== commitId)
+  await tx.store.put({ ...existing, versions, ...(ancestry.length ? { ancestry } : { ancestry: undefined }) })
+  await tx.done
+  return stored
+}
+
+/** Record (or clear) this copy's place in the registry — see WidgetRecord.repo. Not on a
+ *  shared screen: those widgets live in the owner's docs, and the registry is per account. */
+export async function setWidgetRepo(widgetId: string, link: WidgetRepoLink | null): Promise<void> {
+  if (_collab(widgetId)) return
+  if (isCloudMode()) return cloud.setWidgetRepo(widgetId, link)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (existing) {
+    const next = { ...existing, repo: link ?? undefined }
+    if (!link) delete next.repo
+    await tx.store.put(next)
+  }
+  await tx.done
+}
+
+/** Park (or clear, with null) an icon choice nothing has drawn yet — see WidgetRecord.iconPending. */
+export async function setWidgetIconPending(widgetId: string, pending: WidgetIconPending | null): Promise<void> {
+  if (_collab(widgetId)) return
+  if (isCloudMode()) return cloud.setWidgetIconPending(widgetId, pending)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (existing) {
+    const next = { ...existing, iconPending: pending ?? undefined }
+    if (!pending) delete next.iconPending
+    await tx.store.put(next)
+  }
   await tx.done
 }
 
@@ -1780,13 +1902,9 @@ export async function createWidgetRecord(
   const sourceVersions = versions
   versions = pruneVersions(versions, activeVersionId)
   ancestry = ancestryAfterPrune(ancestry, sourceVersions, versions)
-  const idMap = new Map<string, string>()
-  for (const v of versions) idMap.set(v.id, uid())
-  const cloned: WidgetVersion[] = versions.map((v) => ({
-    ...v,
-    id: idMap.get(v.id)!,
-    parentId: v.parentId ? idMap.get(v.parentId) : undefined
-  }))
+  // Ids are re-minted; the tree is rebuilt from commit ids where the old ids cannot say
+  // (see ~/widgets/commit — published versions travel without `parentId`).
+  const { versions: cloned, idMap } = cloneVersionsForCopy(versions, uid)
   // Built field-by-field ON PURPOSE (unlike addVersion, which spreads): a copy must
   // NOT inherit the source's conversation — the thread belongs to the widget it was
   // typed into. `meta` is carried because it describes the code, which IS copied.

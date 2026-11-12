@@ -67,11 +67,57 @@
     "showHeader": "Show header",
     "hideHeader": "Hide header",
     "floatAsWindow": "Float as window",
+    "repoTree": {
+      "title": "Version tree",
+      "subtitle": "Every version and fork of this widget, back to its first version.",
+      "open": "Version tree",
+      "loading": "Loading the tree…",
+      "empty": "This widget has no public history yet",
+      "emptyHint": "Its tree appears once it, or the widget it was copied from, is published.",
+      "startedBy": "Started by {'@'}{author}",
+      "forks": "no forks | 1 fork | {count} forks",
+      "contributors": "no contributors | 1 contributor | {count} contributors",
+      "versions": "no versions | 1 version | {count} versions",
+      "otherForks": "No other forks | 1 other fork | {count} other forks",
+      "loadMore": "Load more forks",
+      "hideLane": "Hide this fork",
+      "youAreHere": "You are here",
+      "forkPoint": "First change of a fork",
+      "useVersion": "Use this version",
+      "installed": "v{n} added to your screen",
+      "installFailed": "That version's code isn't available to you",
+      "codePrivate": "Its code is private to its author",
+      "owner": {
+        "titleWidget": "Your widget's public history",
+        "titleFork": "Your fork",
+        "metadataHint": "Others see that it exists, its versions and who made them, but not its code or chat.",
+        "openHint": "Others can see its code and install any version. New versions sync while sync is on.",
+        "publishCode": "Publish code",
+        "publishCodeChat": "Publish code + chat",
+        "stopSharing": "Stop sharing code",
+        "sync": "Sync new versions",
+        "published": "Published. Its versions now carry their code.",
+        "failed": "Couldn't update the public history. Try again."
+      },
+      "visibility": {
+        "metadata": "History",
+        "source": "Code",
+        "public": "Code + chat"
+      }
+    },
+    "iconEditor": {
+      "title": "Widget icon",
+      "hint": "Shown on the canvas, in the library and as its app icon.",
+      "save": "Save icon",
+      "cancel": "Cancel",
+      "failed": "Couldn't save the icon. Try again."
+    },
     "headerItems": {
       "title": "Header items",
       "description": "Choose what this bar shows. Applies to every widget.",
       "showAll": "Show all",
       "empty": "Header items — right-click to show buttons",
+      "widgetIcon": "Widget icon",
       "siteIcon": "Site icon",
       "connections": "Connections",
       "publicBadge": "Public widget badge",
@@ -96,7 +142,8 @@
       "window": "Window"
     },
     "footer": {
-      "aria": "Widget editor tabs"
+      "aria": "Widget editor tabs",
+      "grip": "Drag to move along the bottom · double-click to centre"
     },
     "hideFromCanvas": "Hide from canvas",
     "rerender": "Rerender",
@@ -139,7 +186,13 @@
     "sendDataToCopilot": "Send data to Copilot",
     "sendImageToPost": "Send image to new post",
     "sendDataToPost": "Send data to new post",
-    "shareToCommunity": "Publish widget",
+    "publishDoors": {
+      "post": "Post to community",
+      "sell": "Sell on Marketplace"
+    },
+    "sell": {
+      "starterRefused": "Websites, photos and videos can’t be sold. Post them to the community instead."
+    },
     "shareToCommunityStaged": "{name} is ready to publish",
     "shareToCommunityNoCode": "Generate this widget before publishing it",
     "shareToCommunityError": "Couldn’t prepare this widget for publishing",
@@ -635,8 +688,11 @@
         "jumpHint": "Click to jump to the message that built it",
         "trimmed": "{n} earlier commit isn't carried in this copy | {n} earlier commits aren't carried in this copy",
         "ancestor": "Commit {n} — made before this copy",
+        "ancestorFetch": "Made before this copy existed. Click to load its code from the widget's public history, if its author shared it.",
+        "fetchFailed": "That version's code isn't available — its author hasn't shared it.",
         "ancestorNote": "Made before this copy existed. Its code isn't stored on this device, but the commit is part of this widget's record.",
         "forkedHere": "Forked here",
+        "branchedFrom": "Branched from v{n}",
         "forkedFrom": "Forked from another widget at commit {n}",
         "forkedFromAuthor": "Forked from {'@'}{author}'s widget at commit {n}",
         "startedBy": "Started by {'@'}{author}",
@@ -1282,6 +1338,12 @@
       "behind": "Redeploy to update",
       "deployedAt": "Deployed {when}",
       "notDeployedHint": "Deploy to start its jobs and open its routes under your account.",
+      "loading": "Loading backend…",
+      "loadFailed": "Couldn't load the backend",
+      "retry": "Retry",
+      "refresh": "Refresh",
+      "liveHint": "Deploys, runs and pauses show up live",
+      "notDeclared": "Not declared in app.json: {list}",
       "heldStrip": "{names} is waiting for your OK: it would spend your credits or read your accounts",
       "notDeployedStrip": "Backend not deployed",
       "target": {
@@ -1318,7 +1380,9 @@
         "duration": "{ms} ms",
         "trigger": "Trigger",
         "noLogs": "No log lines.",
-        "calls": "{n} backend calls"
+        "calls": "{n} backend calls",
+        "showMore": "Show {n} more",
+        "showLess": "Show less"
       },
       "routes": {
         "title": "Routes",
@@ -1391,11 +1455,26 @@
         "page": "Page {page} of {pages}",
         "prev": "Previous",
         "next": "Next",
-        "readAccess": "{read} can read",
+        "readBy": {
+          "backend": "Only the backend can read",
+          "members": "Members can read",
+          "public": "Anyone can read"
+        },
         "id": "ID",
         "createdAt": "Created",
         "updatedAt": "Updated",
-        "createdBy": "Created by"
+        "createdBy": "Created by",
+        "noCollectionsTitle": "No collections",
+        "notDeployedTitle": "Not deployed yet",
+        "loadFailed": "Couldn't read this collection",
+        "range": "{from}–{to} of {total}",
+        "noMatches": "No rows match this filter.",
+        "emptyHint": "Rows your backend writes show up here.",
+        "liveHint": "Rows update live as the backend writes them",
+        "readOnly": "Only the deployer can edit rows.",
+        "copy": "Copy JSON",
+        "copied": "Copied",
+        "justNow": "just now"
       },
       "migration": {
         "screenName": "Automations",

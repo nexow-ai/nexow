@@ -17,6 +17,9 @@ import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { adoptPosters, rememberPoster, forgetPoster } from '~/widgets/posters'
 import { whenIdleAsync } from '~/utils/idle'
 import { useChromeBusy } from '~/composables/ui-chrome/useChromeBusy'
+import { commitIdOf } from '~/widgets/commitId'
+import { rememberVersionThumb, shouldUploadVersionThumb, VERSION_THUMB_BUCKET, versionThumbPath, versionThumbUploaded } from '~/widgets/versionThumbs'
+import { isCloudMode } from '~/sync/mode'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -116,6 +119,39 @@ export function useWidgetThumbnails() {
   const freshThumbnails = useState<Record<string, number>>('nexow-fresh-thumbnails', () => ({}))
   const capture = useWidgetCapture()
   const { embedUrlFor, embedKindFor } = useWidgetEmbeds()
+  const supabase = import.meta.client ? useSupabaseClient() : null
+  const supabaseUser = import.meta.client ? useSupabaseUser() : null
+
+  /** The commit a widget is running right now (id + author), or null. */
+  async function runningCommit(widgetId: string): Promise<{ commitId: string; author?: string } | null> {
+    const record = await getWidgetRecord(widgetId).catch(() => undefined)
+    const active = record?.versions.find((v) => v.id === record.activeVersionId)
+    return active ? { commitId: commitIdOf(active), author: active.provenance?.authorId } : null
+  }
+
+  /**
+   * Give the version that was just photographed its own hosted picture (~/widgets/versionThumbs).
+   * Skipped unless the shot is of the SAME version the capture started on — a build landing
+   * mid-capture would otherwise file one version's picture under the next one's name.
+   */
+  async function uploadVersionThumb(widgetId: string, dataUrl: string, before: { commitId: string; author?: string } | null) {
+    const me = (supabaseUser?.value as { sub?: string; id?: string } | null)?.sub
+      ?? (supabaseUser?.value as { id?: string } | null)?.id
+    if (!supabase || !before) return
+    if (!shouldUploadVersionThumb({ cloud: isCloudMode(), me, author: before.author })) return
+    if (versionThumbUploaded(before.commitId)) return
+    const after = await runningCommit(widgetId)
+    if (after?.commitId !== before.commitId) return
+    const path = versionThumbPath(me, before.commitId)
+    if (!path) return
+    const blob = await (await fetch(dataUrl)).blob()
+    const { error } = await supabase.storage.from(VERSION_THUMB_BUCKET)
+      .upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false })
+    // A picture already there for this commit (another device, an earlier session) is the
+    // same version — remembered either way, so it is not attempted again.
+    const duplicate = !!error && /exists|duplicate|409/i.test(String((error as { message?: string }).message ?? error))
+    if (!error || duplicate) rememberVersionThumb(before.commitId)
+  }
 
   /** Flag an id as freshly-updated for FRESH_MS, then auto-clear it (unless it was
    *  re-marked in the meantime). Drives the row pulse. */
@@ -248,6 +284,7 @@ export function useWidgetThumbnails() {
     const maxWaitMs = opts?.maxWaitMs ?? 6000
     const start = Date.now()
     // Wait for the (possibly rebuilding) runtime to be capturable again.
+    const commitBefore = await runningCommit(widgetId)
     while (!capture.isCapturable(widgetId)) {
       if (Date.now() - start > maxWaitMs) return null
       await delay(150)
@@ -292,6 +329,8 @@ export function useWidgetThumbnails() {
           await setThumbnail(widgetId, thumb)
           // Same-code library entries without a preview inherit this one.
           void propagateThumbnail(widgetId)
+          // And the version itself gets a hosted picture of its own.
+          void uploadVersionThumb(widgetId, thumb, commitBefore).catch(() => { /* retried on the next capture */ })
           return thumb
         }
       } catch {

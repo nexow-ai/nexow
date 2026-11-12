@@ -14,6 +14,7 @@ import { CONTEXT_COMPACT_OFFER } from '~/codegen/aiContext'
 import { PLAN_BUILD_OPTION } from '~/codegen/widgetPrompt'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
+import { useWidgetAutoIcon } from '~/composables/widgets/useWidgetAutoIcon'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { useWidgetChatAttachments } from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetChatFeedback } from '~/composables/widgets/useWidgetChatFeedback'
@@ -56,6 +57,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
+const autoIcon = useWidgetAutoIcon()
 const { messages, sending, backgroundBuilding, error, history, contextTokens, contextLimit, contextRatio, compacting, queue, mode, notes } = chat
 const { prefs, toggle, toggleReasoning, toggleVenue, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
 const attachments = useWidgetChatAttachments(() => props.widgetId)
@@ -246,9 +248,17 @@ async function onSend(payload: ComposerSubmit | string) {
     await chat.refresh()
     if (chat.isFirstPrompt.value && isDefaultWidgetTitle(props.widgetTitle)) {
       naming.value = true
-      chat
-        .generateTitle(msg)
-        .then((title) => { if (title) emit('rename', title) })
+      // One call names the widget AND picks its icon (~/widgets/iconChoice). The icon is
+      // only a default: applyAutoIcon never replaces one somebody chose.
+      const widgetId = props.widgetId
+      const naming$ = chat.generateName
+        ? chat.generateName(msg)
+        : chat.generateTitle(msg).then((title) => ({ title, icon: null }))
+      naming$
+        .then(({ title, icon }) => {
+          if (title) emit('rename', title)
+          if (icon) void autoIcon.apply(widgetId, icon).catch(() => { /* the default picture stands */ })
+        })
         .catch(() => { /* cosmetic — the default title stands */ })
         .finally(() => { naming.value = false })
     }
@@ -313,6 +323,19 @@ async function onJumpToVersion(versionId: string) {
   onLoadVersion(versionId)
   await scrollToVersionMessage(versionId)
 }
+/** "Go back to the original": an inherited commit's code, fetched from the widget's public
+ *  history, held here as a version (not a commit — nothing forks until it is edited). */
+async function onFetchCommit(commit: { lineageId: string; commitId: string }) {
+  const { importCommit } = await import('~/composables/widgets/useRepoInstall')
+  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch(() => null)
+  if (!version) {
+    notify({ level: 'warn', title: t('widget.chat.versionRail.fetchFailed') })
+    return
+  }
+  await chat.refresh()
+  chat.select(version.id)
+}
+
 function onLoadVersion(versionId: string) {
   if (!history.value.some((v) => v.id === versionId)) {
     notify({ level: 'warn', title: t('widget.chat.versionGone') })
@@ -619,8 +642,10 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
         :active-version-id="activeVersionId"
         :selected-version-id="selectedVersionId"
         :jumpable-ids="jumpableVersionIds"
+        :widget-id="widgetId"
         @select="onLoadVersion"
         @jump="onJumpToVersion"
+        @fetch="onFetchCommit"
       />
     </div>
 

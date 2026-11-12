@@ -1186,6 +1186,8 @@ export function useWidgetChat(widgetId: () => string) {
         patch(asstId, {
           builtVersion: true,
           versionId: built?.id,
+          // The commit's own name survives the copy that re-mints `versionId`.
+          commitId: built?.provenance?.commitId,
           builtAt: built?.createdAt,
           error: issues.length > 0,
           // Carry the actual findings, not just a red flag. They were computed and discarded
@@ -1518,6 +1520,7 @@ export function useWidgetChat(widgetId: () => string) {
     refresh: versions.refresh,
     restore: versions.restore,
     generateTitle: versions.generateTitle,
+    generateName: versions.generateName,
     error: ai.error
   }
 }

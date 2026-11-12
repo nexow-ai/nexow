@@ -17,7 +17,8 @@ Identity is therefore split in two:
 |---|---|---|
 | `WidgetRecord.widgetId` | *where this copy lives* | re-minted on every copy |
 | `WidgetRecord.lineage.id` | *what this widget is* | minted once at inception, preserved forever |
-| `provenance.codeHash` | *which code a commit produced* | stable across copies — the only commit identity that survives re-minting |
+| `provenance.codeHash` | *which code a commit produced* | stable across copies |
+| `provenance.commitId` | *which commit this is* | `<codeHash>-<createdAt hex>`, identical on every copy (see below) |
 
 ## The pieces
 
@@ -53,7 +54,8 @@ A copy stays the same widget until someone who is not its author commits to it. 
 commit forks it:
 
 - the record takes a **new** `lineage.id`, with `forkedFrom` recording the parent
-  lineage, the commit it split at, and who did it;
+  lineage, the commit it split at (`atCommitId`, the version the change was **built
+  on**, not the newest one), and who did it;
 - the version itself is stamped `provenance.fork`, so the fork point is legible from
   the version list alone — which is what travels when the fork is republished;
 - `createdAt` and the origin author are **inherited**, so a fork still points at the
@@ -111,3 +113,78 @@ await createWidgetRecord(
 ```
 
 Omitting `lineage` starts a fresh one — correct only for a widget with no ancestry.
+
+## v2: commit ids, the version tree, and the public registry
+
+### Every commit has an id that survives every copy
+
+`provenance.commitId` is **derived**, not minted: `<codeHash>-<createdAt hex>`
+(`app/widgets/commitId.ts`). Both inputs already survive every copy path, so an old copy,
+a version the phone wrote with no stamps, an ancestry entry and a published history row
+all agree on it without a backfill, and SQL derives the same string
+(`private.widget_repo_commit_id`). It is an identity, not a security claim: the hash is
+FNV-1a.
+
+Each commit is stamped (`stampCommit`, called from `resolveCommitLineage`, so all four
+commit sites get it) with:
+
+- `parentCommitId`: the commit it was built on. This is the tree edge, which `parentId`
+  cannot carry once ids are re-minted. Copies rebuild `parentId` from it
+  (`cloneVersionsForCopy`).
+- `lineageId`: the repo it was made in. A record's lineage is re-stamped at a fork, so
+  inherited versions need their own.
+- `n`: its number, unique and increasing **within its lineage** (max + 1). An owner who
+  branches from v1 while at v5 gets v6. A fork continues from the number it split at, so
+  two forks can both have a v5, and the tree tells them apart by owner and short id.
+
+History and installs dedupe by commit id, never by bare code hash, so a revert is two
+commits. Chat turns carry `commitId`, so an installed thread's "Widget updated" links
+survive the re-minted version ids (`remapChatVersions`).
+
+### The public registry (migrations 0193–0195)
+
+Each lineage (a widget, or a fork of one) gets one **repo**. Its commits are rows keyed
+by `(lineage_id, commit_id)`. `root_lineage_id` is denormalized onto both, so the whole
+tree of a widget is one indexed read. Every read and write goes through SECURITY DEFINER
+functions (`widget_repo_*`); no table is granted to clients.
+
+| visibility | others see |
+|---|---|
+| `metadata` | that it exists, its commits (who, when, number, edges, picture) |
+| `source` | + every commit's code |
+| `public` | + prompts and the conversation |
+
+- **Publishing** opens the repo at the published shape: chat → `public`, code only →
+  `source`, compiled or sold → `metadata`. Open repos **sync**: every later commit by
+  the owner is pushed (`app/widgets/repo/sync.ts`, after `commit()`, on widget open, and
+  from server builds via `widget_repo_push_as`). "Latest version only" opens the head's
+  code, not the history before it.
+- **Forks** of a registered widget are filed automatically as `metadata` repos on their
+  first change, so they appear in everyone's tree. The forker publishes from the tree
+  sheet with one click (defaulting to the upstream's shape); 0195 then lets their earlier
+  commits carry their code.
+- **Releases**: every marketplace widget is ingested by an AFTER INSERT trigger.
+  `marketplace_assets.commit_id` names the commit it released. A priced lineage never
+  serves code past its paywall; an **unlisted** release is ingested as `metadata`.
+- **Installs** check out from the registry when it holds the release: the path back to
+  the first version, code for the nearest readable commits, and the conversation along
+  the path. Older commits load on demand from the rail (`importCommit`), as versions
+  that are not commits and do not fork.
+- **The tree** (`WidgetsRepoTreeSheet`, from the rail head and listing pages) lays the
+  repos out as git-graph lanes (`app/widgets/repo/graph.ts`). The chain back to the
+  original is always drawn; other forks are one click away.
+
+The client tolerates the registry being absent (PGRST202 switches it off for the
+session), because deploys ship before migrations.
+
+### Per-version pictures, icon and name
+
+- Each version's still lives at `profile-posts/<authorId>/widget-thumbs/<commitId>.jpg`
+  (`app/widgets/versionThumbs.ts`). The path is derived, so nothing records it, and only
+  the author can write it.
+- The first build's naming call also picks an icon: a symbol or emoji on one of the
+  editors' colours (`app/widgets/iconChoice.ts`). A browser draws and files it as `icon`.
+  A server build parks it as `iconPending`, never as a URL-less `icon`, which would break
+  the mobile contract.
+- The widget's name lives on its record as `meta.title`. Every canvas rename writes it
+  too (`useDashboards.updateWidget`).

@@ -249,7 +249,8 @@ const railProps = computed(() => ({
   lineage: versions.record.value?.lineage,
   activeVersionId: activeVersion.value?.id ?? null,
   selectedVersionId: selectedVersion.value?.id ?? null,
-  jumpableIds: tab.value === 'prompt' ? chatJumpableIds.value : []
+  jumpableIds: tab.value === 'prompt' ? chatJumpableIds.value : [],
+  widgetId: props.widgetId
 }))
 
 /** Nothing committed and nothing inherited: no line to draw. */
@@ -266,6 +267,15 @@ const pendingVersionId = ref<string | null>(null)
  * in the chat, not cheap at all now that it sits beside the editor. So the Code tab
  * asks first, and only when there is actually something to lose.
  */
+/** An inherited commit, fetched from the widget's public history and selected. */
+async function onRailFetch(commit: { lineageId: string; commitId: string }) {
+  const { importCommit } = await import('~/composables/widgets/useRepoInstall')
+  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch(() => null)
+  if (!version) return
+  await versions.refresh()
+  onRailSelect(version.id)
+}
+
 function onRailSelect(versionId: string) {
   if (versionId === selectedVersion.value?.id) return
   if (tab.value === 'code' && isModified.value) {
@@ -557,6 +567,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
           v-bind="railProps"
           @select="onRailSelect"
           @jump="onRailJump"
+          @fetch="onRailFetch"
         />
       </div>
     </div>

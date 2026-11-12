@@ -30,7 +30,9 @@ import type {
   AddVersionProvenance
 } from '~/widgets/db'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
-import type { PublicCommit } from '~/widgets/history'
+import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
+import { cloneVersionsForCopy } from '~/widgets/commit'
+import { titledMeta, withKeptTitle } from '~/widgets/db/meta'
 import type { TokenUsage } from '~/codegen/usage'
 import { MAX_DRAFT_CHARS, newId, pruneVersions } from '~/widgets/db/prune'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
@@ -216,7 +218,15 @@ function patchHead(sessionId: string, widgetId: string, patch: Partial<WidgetRec
 
 export async function setWidgetMeta(sessionId: string, widgetId: string, meta: WidgetMeta): Promise<void> {
   if (refused(widgetId, 'setWidgetMeta')) return
-  patchHead(sessionId, widgetId, { meta: clone(meta) })
+  const head = collabGet<WidgetRecord>(sessionId, 'widget', widgetId)
+  patchHead(sessionId, widgetId, { meta: clone(withKeptTitle(meta, head?.meta)) })
+}
+
+export async function setWidgetTitle(sessionId: string, widgetId: string, title: string): Promise<void> {
+  if (refused(widgetId, 'setWidgetTitle')) return
+  const head = collabGet<WidgetRecord>(sessionId, 'widget', widgetId)
+  if ((head?.meta?.title ?? '') === title) return
+  patchHead(sessionId, widgetId, { meta: clone(titledMeta(head?.meta, title)) })
 }
 
 export async function stampWidgetRecordOrigin(
@@ -282,14 +292,10 @@ export async function createWidgetRecord(
 ): Promise<void> {
   if (refused(newWidgetId, 'createWidgetRecord')) return
   const codec = codecFor(sessionId)
-  const pruned = pruneVersions(clone(versions), activeVersionId)
-  const idMap = new Map<string, string>()
-  for (const v of pruned) idMap.set(v.id, newId())
-  const cloned: WidgetVersion[] = pruned.map((v) => ({
-    ...v,
-    id: idMap.get(v.id)!,
-    parentId: v.parentId ? idMap.get(v.parentId) : undefined
-  }))
+  const source = clone(versions)
+  const pruned = pruneVersions(source, activeVersionId)
+  ancestry = ancestryAfterPrune(ancestry, source, pruned)
+  const { versions: cloned, idMap } = cloneVersionsForCopy(pruned, newId)
   const rec: WidgetRecord = {
     widgetId: newWidgetId,
     versions: cloned,

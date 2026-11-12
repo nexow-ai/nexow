@@ -5,6 +5,7 @@ import {
   createWidgetRecord,
   deleteWidgetRecord,
   setWidgetChat,
+  setWidgetTitle,
   type LibraryEntry,
   type WidgetChatMessage,
   type WidgetMeta,
@@ -35,9 +36,10 @@ import {
 } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_DEFAULT, clampCanvasZoom, steppedCanvasZoom } from '~/utils/dashboard/zoom'
 import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
+import { remapChatVersions } from '~/widgets/commit'
 import type { PublicCommit } from '~/widgets/history'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
-import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import { autoLayout, zoomFrame, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import { CANVAS_BOX_Z, FLOATING_Z_MAX } from '~/utils/dashboard/boxLayer'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
@@ -89,6 +91,10 @@ export interface Widget {
   locked?: boolean
   // Hide the title/drag header to reclaim the space for the widget content.
   headerHidden?: boolean
+  // Where the builder footer pill sits along the widget's bottom edge, 0 (left) .. 1
+  // (right). Dragged by its grips (DashboardWidgetBoxFooter); absent = centred. Layout,
+  // like headerHidden: it follows the widget across devices.
+  footerPos?: number
   // Hidden widgets stay in the layout (their spot keeps blocking placement so
   // unhiding never overlaps) but don't render on the canvas. Toggled from the
   // widget's context menu and the library's On-canvas rows.
@@ -1404,7 +1410,10 @@ export function useDashboards() {
       Math.abs(a.fx - p.fx) < 1e-4 && Math.abs(a.fy - p.fy) < 1e-4
       && Math.abs(a.fw - p.fw) < 1e-4 && Math.abs(a.fh - p.fh) < 1e-4
 
-    const moved = autoLayout(boxes, bounds(), style).filter((p) => {
+    // Composed into the canvas the screen SHOWS at its zoom — at 50% that runs to
+    // twice the unzoomed viewport, at 200% to half of it — so the arrangement meets
+    // all four corners the user is looking at, not the 100% frame.
+    const moved = autoLayout(boxes, bounds(), style, zoomFrame(clampCanvasZoom(d.zoom))).filter((p) => {
       const target = byId.get(p.id)
       return !!target && !same(target, p)
     })
@@ -1959,9 +1968,9 @@ export function useDashboards() {
     api?: WidgetApiSpec,
     /** The picture its owner chose. A copy still looks like the widget it came from. */
     icon?: WidgetIconSpec
-  ) {
+  ): Promise<string | undefined> {
     const d = activeDashboard.value
-    if (!d || d.locked) return
+    if (!d || d.locked) return undefined
     snapshot()
     const newId = uid()
     if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin, api, icon)
@@ -1974,13 +1983,20 @@ export function useDashboards() {
     // finds it. Without this, installing your own published widget on a new device
     // handed you the code with the conversation that produced it apparently gone.
     const chat = resumeChat?.length ? resumeChat : await ownChatForLineage(lineage)
-    if (chat?.length) await setWidgetChat(newId, chat)
+    if (chat?.length) {
+      // The copy's version ids are freshly minted, so a turn's "Widget updated" link is
+      // re-pointed through its commit id — without this every link in a copied thread
+      // named a version this widget does not have.
+      const copied = versions.length ? (await getWidgetRecord(newId))?.versions ?? [] : []
+      await setWidgetChat(newId, remapChatVersions(chat, versions, copied))
+    }
     // Clone the source's rendered preview onto the copy so its panel row shows an
     // image right away (until its own next codegen re-captures one).
     if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
     const b = bounds()
     const geom = at ? dropGeometry(at, b) : nextSlotGeometry(occupancy(d), b, { avoidTiny: avoidTinySlot() })
     d.widgets.push({ id: newId, title, ...geom })
+    return newId
   }
 
   /** Deploy a saved library widget as a fresh, independent copy — or, for a DRAFT
@@ -2037,13 +2053,15 @@ export function useDashboards() {
        *  LibraryEntry.api): visible in its API tab, live for nobody until the new
        *  holder publishes it under their own username. */
       api?: WidgetApiSpec
+      /** The widget's icon, so the copy still looks like the widget it came from. */
+      icon?: WidgetIconSpec
     },
     at?: { x: number; y: number },
     /** How this copy arrived, stamped onto the carried lineage. */
     install?: LineageInstall,
     origin?: AssetOrigin
-  ) {
-    await placeCopy(
+  ): Promise<string | undefined> {
+    return placeCopy(
       artifact.title,
       artifact.versions,
       artifact.activeVersionId,
@@ -2054,7 +2072,8 @@ export function useDashboards() {
       artifact.lineage && install ? copiedLineage(artifact.lineage, install) : artifact.lineage,
       artifact.ancestry,
       origin,
-      artifact.api
+      artifact.api,
+      artifact.icon
     )
   }
 
@@ -2404,7 +2423,15 @@ export function useDashboards() {
     // A drag lands here as a geometry patch; a rename/lock/hide does not. Only the
     // former means "I arranged this screen" (see Dashboard.handArranged).
     if (touchesGeometry(patch)) d.handArranged = true
+    const renamed = typeof patch.title === 'string' && patch.title !== w.title
     Object.assign(w, patch)
+    // The box's label is layout; the widget's NAME lives on its record (meta.title), where
+    // the phone, the server, a share and a publish all read it. Every rename path — header,
+    // tile, library row, group member, the first-build auto-title — lands here, so this is
+    // the one place that keeps the two in step. The numbered placeholder is never filed.
+    if (renamed && w.title.trim() && !isDefaultWidgetTitle(w.title)) {
+      void setWidgetTitle(widgetId, w.title).catch(() => { /* cosmetic — the box keeps its label */ })
+    }
   }
 
   function startResize(dashboardId: string, itemId: string) {

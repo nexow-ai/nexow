@@ -39,7 +39,7 @@ import { clearLocalBuildResume, saveLocalBuildResume, type LocalBuildResume } fr
 import { loadDoc } from '~/connections/connectionDocs'
 import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSearch'
-import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
+import { streamCompletion, generateTitle, generateNameAndIcon } from '~/composables/codegen/useAnthropicStream'
 import { AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
 import { createBrowserAnthropic, useApiKey } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
@@ -846,5 +846,5 @@ export function useWidgetAI(widgetId: string) {
     return res.usage ?? null
   }
 
-  return { generating, streamedCode, error, generate, chat, generateTitle, abort, prewarm }
+  return { generating, streamedCode, error, generate, chat, generateTitle, generateNameAndIcon, abort, prewarm }
 }

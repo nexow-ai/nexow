@@ -77,6 +77,7 @@ import { TEAM_RESERVE_OUTPUT_TOKENS, isGreenfieldTree } from '../../app/codegen/
 import { createTurnTimer, type TurnTimings } from '../../app/codegen/turnTimings'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { headHasTitle, nameUnnamedWidget } from './widgetAutoTitle'
+import { pushBuiltCommit, repoPushFor, type BuiltCommitPush } from './widgetRepoPush'
 import { BROWSER_TOOL_TIMEOUT_RESULT } from '~/codegen/replTool'
 import { pollLaneStops } from './crewLaneStops'
 import { pgSafe } from '../../app/sync/pgSafe'
@@ -770,7 +771,7 @@ export async function persistBuildResult(
     /** The API the model declared this turn: stored on the head with the turn. */
     apiSpec?: WidgetApiSpec | null
   }
-): Promise<{ versionId: string | null, needsTitle?: boolean, lineageId?: string | null }> {
+): Promise<{ versionId: string | null, needsTitle?: boolean, lineageId?: string | null, repoPush?: BuiltCommitPush | null }> {
   const existing = await readWidgetDoc(db, args.userId, args.widgetId)
   if (existing === null) throw new Error('widget was deleted')
   const record: WidgetRecord = existing
@@ -877,7 +878,12 @@ export async function persistBuildResult(
     durationMs: args.durationMs,
     ...(args.turnId ? { turnId: args.turnId } : {}),
     ...(version
-      ? { builtVersion: true, versionId: version.id, builtAt: version.createdAt }
+      ? {
+          builtVersion: true,
+          versionId: version.id,
+          ...(version.provenance?.commitId ? { commitId: version.provenance.commitId } : {}),
+          builtAt: version.createdAt
+        }
       : {})
   })
 
@@ -933,7 +939,13 @@ export async function persistBuildResult(
   // The widget's FIRST version, on a head nobody has named: the client that would
   // have named it is gone (see widgetAutoTitle.ts), so the caller names it here.
   const needsTitle = !!version && !version.parentId && !headHasTitle(head)
-  return { versionId: version?.id ?? null, needsTitle, lineageId: head.lineage?.id ?? null }
+  return {
+    versionId: version?.id ?? null,
+    needsTitle,
+    lineageId: head.lineage?.id ?? null,
+    // The widget's live public repo, when it has one: the new commit goes there too.
+    repoPush: repoPushFor(head, version, args.userId)
+  }
 }
 
 /**
@@ -989,7 +1001,7 @@ export async function finishGenerationResult(
       throw new Error('the model produced no reply and no widget code')
     }
 
-    const { versionId, needsTitle, lineageId } = await persistBuildResult(db, {
+    const { versionId, needsTitle, lineageId, repoPush } = await persistBuildResult(db, {
       userId: job.user_id,
       widgetId: job.widget_id,
       // Carry the turn's idempotency key so a SECOND rescue of the same turn recognizes it
@@ -1010,6 +1022,8 @@ export async function finishGenerationResult(
       durationMs: args.durationMs
     })
     await markJobDone(db, job.id, versionId)
+    // The owner's open-source widget is a live repo: file this commit there (best effort).
+    await pushBuiltCommit(db, job.user_id, repoPush ?? null)
     // After the job is done, never before: a name is cosmetic and must not hold the
     // build up. Best effort — nameUnnamedWidget never throws and never overwrites one.
     if (needsTitle) {

@@ -20,6 +20,7 @@ export interface WidgetHeaderItemDef {
 // Order here is the order the rows appear in the menu, which is the order the
 // pieces sit in the bar: leading badges first, then the trailing controls.
 export const WIDGET_HEADER_ITEMS: WidgetHeaderItemDef[] = [
+  { id: 'widgetIcon', labelKey: 'widget.headerItems.widgetIcon', icon: 'i-lucide-image' },
   { id: 'siteIcon', labelKey: 'widget.headerItems.siteIcon', icon: 'i-lucide-globe' },
   { id: 'connections', labelKey: 'widget.headerItems.connections', icon: 'i-lucide-plug' },
   { id: 'publicBadge', labelKey: 'widget.headerItems.publicBadge', icon: 'i-lucide-radio' },
