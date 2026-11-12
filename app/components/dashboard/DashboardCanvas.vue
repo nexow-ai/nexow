@@ -1072,12 +1072,17 @@ async function handleImageDrop(files: File[], at: { x: number; y: number }) {
   if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
 }
 
+// The middle of what's on screen, in CONTENT pixels — the space a drop's
+// canvasPoint lands in. Scroll offsets and client size are screen pixels, so both
+// divide by the zoom; without it a paste at 50% landed mid top-left quarter and
+// at 200% on the bottom-right edge.
 function visibleCanvasCenter(): { x: number; y: number } | null {
   const el = canvasEl.value
   if (!el) return null
+  const z = zoom.value
   return {
-    x: el.scrollLeft + el.clientWidth / 2,
-    y: el.scrollTop + el.clientHeight / 2
+    x: (el.scrollLeft + el.clientWidth / 2) / z,
+    y: (el.scrollTop + el.clientHeight / 2) / z
   }
 }
 

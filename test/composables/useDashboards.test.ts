@@ -898,6 +898,74 @@ describe('useDashboards', () => {
     expect(after.widgets.find((w) => w.id === widget)).toBeUndefined()
   })
 
+  // Zoom is a view transform, so "the canvas" a new box is placed on, or an
+  // arrangement fills, is what the screen SHOWS: twice the 100% area at 50%.
+  describe('at canvas zoom', () => {
+    it('places a new widget in the space a zoomed-out screen shows, instead of splitting', () => {
+      const { addDashboard, addWidget, setCanvasSize } = useDashboards()
+      setCanvasSize(1000, 800)
+      const d = addDashboard()
+      d.zoom = 0.5
+      // The whole 100% area is taken — at 100% the only way in is a split.
+      d.widgets.push({ id: 'full', title: 'Full', fx: 0, fy: 0, fw: 1, fh: 1, locked: false })
+
+      const id = addWidget(d.id)!
+      const added = d.widgets.find((w) => w.id === id)!
+      const full = d.widgets.find((w) => w.id === 'full')!
+      expect(full).toMatchObject({ fx: 0, fy: 0, fw: 1, fh: 1 })
+      // Beside or below it, inside the 0..2 canvas the screen shows.
+      expect(added.fx >= 1 - 1e-6 || added.fy >= 1 - 1e-6).toBe(true)
+      expect(added.fx + added.fw).toBeLessThanOrEqual(2 + 1e-6)
+      expect(added.fy + added.fh).toBeLessThanOrEqual(2 + 1e-6)
+    })
+
+    it('still makes room by splitting when the zoomed canvas is full — and keeps the split', () => {
+      const { addDashboard, addWidget, setCanvasSize } = useDashboards()
+      setCanvasSize(1000, 800)
+      const d = addDashboard()
+      d.zoom = 0.5
+      d.widgets.push({ id: 'full', title: 'Full', fx: 0, fy: 0, fw: 2, fh: 2, locked: false })
+
+      const id = addWidget(d.id)!
+      const full = d.widgets.find((w) => w.id === 'full')!
+      const added = d.widgets.find((w) => w.id === id)!
+      // Halved on its long axis (1000×2 wide vs 800×2 tall → width), written back
+      // to the real widget rather than to a zoomed copy.
+      expect(full.fw).toBeCloseTo(1, 6)
+      expect(full.fh).toBeCloseTo(2, 6)
+      expect(added).toMatchObject({ fx: 1, fy: 0 })
+      expect(added.fw).toBeCloseTo(1, 6)
+      expect(added.fh).toBeCloseTo(2, 6)
+    })
+
+    it('keeps a new widget on the visible quarter of a zoomed-in screen', () => {
+      const { addDashboard, addWidget, setCanvasSize } = useDashboards()
+      setCanvasSize(1000, 800)
+      const d = addDashboard()
+      d.zoom = 2
+      const id = addWidget(d.id)
+      const added = d.widgets.find((w) => w.id === id)!
+      expect(added.fx + added.fw).toBeLessThanOrEqual(0.5 + 1e-6)
+      expect(added.fy + added.fh).toBeLessThanOrEqual(0.5 + 1e-6)
+    })
+
+    it('arranges into the whole zoomed-out canvas', () => {
+      const { addDashboard, applyAutoLayout, setCanvasSize } = useDashboards()
+      setCanvasSize(1000, 800)
+      const d = addDashboard()
+      d.zoom = 0.5
+      d.widgets.push(
+        { id: 'a', title: 'A', fx: 0.05, fy: 0.05, fw: 0.3, fh: 0.3, locked: false },
+        { id: 'b', title: 'B', fx: 0.4, fy: 0.1, fw: 0.3, fh: 0.3, locked: false }
+      )
+      applyAutoLayout('auto', d.id)
+      const right = Math.max(...d.widgets.map((w) => w.fx + w.fw))
+      const bottom = Math.max(...d.widgets.map((w) => w.fy + w.fh))
+      expect(right).toBeCloseTo(2, 2)
+      expect(bottom).toBeCloseTo(2, 2)
+    })
+  })
+
   it('zooms a locked screen — looking closer is not an edit', () => {
     const { addDashboard, toggleLock, zoomCanvas } = useDashboards()
     const d = addDashboard()
