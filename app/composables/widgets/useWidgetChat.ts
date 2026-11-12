@@ -9,7 +9,7 @@
 // it survives the prompt panel unmounting — e.g. when a build flips the box to the
 // running-widget view and the user later toggles back to keep iterating.
 
-import { computed, getCurrentInstance, ref, watch } from 'vue'
+import { computed, getCurrentInstance, getCurrentScope, ref, watch } from 'vue'
 import { notify } from '~/utils/notify'
 import { useWidgetAI, sanitizeCode } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
@@ -191,8 +191,24 @@ import { hydrateWidgetThread } from '~/composables/widgets/useWidgetThread'
 
 // The composer's queue, mode and notes live in a leaf module so the widget host can read
 // the queue without importing this composable.
-import { composerState, type ChatNote, type QueuedPrompt } from '~/widgets/chatComposerState'
-export type { ChatNote, QueuedPrompt }
+import { composerState, type ChatNote, type QueueHold, type QueuedPrompt } from '~/widgets/chatComposerState'
+import type { TeamMode } from '~/codegen/teamMode'
+export type { ChatNote, QueueHold, QueuedPrompt }
+
+/** What a turn may be sent with, beyond its text. */
+interface SendOptions {
+  auto?: boolean
+  plan?: boolean
+  mentionedFiles?: string[]
+  resume?: LocalBuildResume
+  /** The turn is the user's queue sent as ONE parallel turn: how many requests it holds. */
+  batch?: number
+  /** Overrides the Turbo button for this turn (a parallel queue always runs as a team). */
+  team?: TeamMode
+  /** The turn reached the thread (its user message is on screen). A send that resolves
+   *  without calling this was refused before it began. */
+  onStarted?: () => void
+}
 
 export function useWidgetChat(widgetId: () => string) {
   // `thinking` is the live reasoning feed for this widget's run — read here so a turn
@@ -225,7 +241,7 @@ export function useWidgetChat(widgetId: () => string) {
   // rebuild bar and the Copilot's tool deps): a queue of prompts typed mid-turn, the
   // build/plan mode for the next turn, local notes, and whether a send() is running.
   // All per widget, none persisted.
-  const { queue, mode, notes, inFlight } = composerState(widgetId())
+  const { queue, mode, notes, inFlight, editingId, hold, resumedPast } = composerState(widgetId())
 
   const messages = chatMessages
   // Busy from the moment a turn is sent, not from when the AI layer starts: assembling
@@ -240,12 +256,38 @@ export function useWidgetChat(widgetId: () => string) {
   }
   function dequeue(id: string): void {
     queue.value = queue.value.filter((q) => q.id !== id)
+    if (editingId.value === id) editingId.value = null
+    if (!queue.value.length) hold.value = null
+  }
+  /** Edit a queued prompt in place. While it is open the drain waits for it (in Parallel
+   *  mode, for the whole queue, which goes out together). */
+  function beginEditQueued(id: string): void {
+    if (queue.value.some((q) => q.id === id)) editingId.value = id
+  }
+  /** Save an edit (`text`) or cancel it (no text). Emptied = removed from the queue. */
+  function endEditQueued(id: string, text?: string): void {
+    if (editingId.value === id) editingId.value = null
+    if (text === undefined) return
+    const next = text.trim()
+    if (!next) {
+      dequeue(id)
+      return
+    }
+    queue.value = queue.value.map((q) => (q.id === id ? { ...q, text: next } : q))
   }
   /** Empty the queue and hand its items back (Stop returns them to the composer). */
   function takeQueue(): QueuedPrompt[] {
     const items = queue.value
     queue.value = []
+    editingId.value = null
+    hold.value = null
     return items
+  }
+  /** Carry on after a pause (see QueueHold): past the failed reply, if that was the cause. */
+  function resumeQueue(): void {
+    if (hold.value?.reason === 'failed') resumedPast.value = lastFailedReplyId()
+    hold.value = null
+    drainQueue()
   }
   function setMode(next: ChatMode): void {
     mode.value = next
@@ -280,16 +322,87 @@ export function useWidgetChat(widgetId: () => string) {
     return ''
   }
 
-  /** Send the next queued prompt once the composer is free. One at a time, on a
-   *  microtask so the settling turn's own finally has fully unwound first. */
+  /** The last reply, when it is a settled failure (an error card): the queue does not run
+   *  past it on its own. */
+  function lastFailedReplyId(): string | null {
+    for (let i = chatMessages.value.length - 1; i >= 0; i--) {
+      const m = chatMessages.value[i]!
+      if (m.role !== 'assistant') continue
+      return m.error && !m.pending ? m.id : null
+    }
+    return null
+  }
+
+  /**
+   * Send what is queued, once the builder is free.
+   *
+   * THE QUEUE USED TO STALL FOR GOOD. This only ran from send()'s finally, and only if the
+   * builder was free at that very moment — so a turn that handed over to a background build
+   * (any long build does) or settled while the AI layer still read `generating` left its
+   * queue stranded: nothing ever looked at it again. It is now also driven by a watcher on
+   * everything that holds the builder (see the end of this composable), so whichever of
+   * those clears last sends the next prompt.
+   *
+   * 'sequential' sends the next prompt as its own turn; 'parallel' sends the WHOLE queue as
+   * one turn that a team of agents works at the same time (queuedBatchAddendum). Either way
+   * the builder is RESERVED here, synchronously, so a second drain in the same tick (another
+   * instance's watcher) finds it busy instead of taking a prompt that would then be refused.
+   */
   function drainQueue(): void {
-    const next = queue.value[0]
-    if (!next || generating.value || inFlight.value || builds.value[widgetId()]) return
-    queue.value = queue.value.slice(1)
+    if (!queue.value.length || hold.value) return
+    if (generating.value || inFlight.value || builds.value[widgetId()] || compacting.value) return
+    // The turn before the queue failed: the prompts behind it usually build on it, so they
+    // wait for the user (Resume) instead of failing one after another.
+    const failed = lastFailedReplyId()
+    if (failed && failed !== resumedPast.value) {
+      hold.value = { reason: 'failed', at: Date.now() }
+      return
+    }
+    const parallel = prefs.value.queueMode === 'parallel' && queue.value.length > 1
+    let batch: QueuedPrompt[]
+    if (parallel) {
+      if (editingId.value) return
+      batch = queue.value.slice()
+    } else {
+      const next = queue.value[0]!
+      if (next.id === editingId.value) return
+      batch = [next]
+    }
+    const taken = new Set(batch.map((q) => q.id))
+    queue.value = queue.value.filter((q) => !taken.has(q.id))
+    inFlight.value = true
+    // On a microtask, so a settling turn's own finally has fully unwound first.
     queueMicrotask(() => {
-      if (next.attachments?.length) attachments.restage(next.attachments)
-      void send(next.text, { plan: next.plan, mentionedFiles: next.mentionedFiles })
+      inFlight.value = false
+      void sendQueued(batch)
     })
+  }
+
+  async function sendQueued(batch: QueuedPrompt[]): Promise<void> {
+    const one = batch.length === 1 ? batch[0]! : null
+    const files = batch.flatMap((q) => q.attachments ?? [])
+    const stagedBefore = attachments.staged.value.slice()
+    if (files.length) attachments.restage(files)
+    const mentioned = [...new Set(batch.flatMap((q) => q.mentionedFiles ?? []))]
+    let started = false
+    try {
+      await send(one ? one.text : batch.map((q, i) => `${i + 1}. ${q.text}`).join('\n\n'), {
+        plan: batch.every((q) => q.plan),
+        mentionedFiles: mentioned.length ? mentioned : undefined,
+        // A parallel queue IS a team turn: that is what Parallel means.
+        ...(one ? {} : { batch: batch.length, team: 'turbo' as const }),
+        onStarted: () => { started = true }
+      })
+    } finally {
+      if (!started) {
+        // Refused before it reached the thread (a compiled copy, someone else building a
+        // shared screen, Stop during a fold): nothing is lost. The prompts go back to the
+        // front of the queue, the composer gets its own files back, and the queue waits.
+        if (files.length) attachments.restage(stagedBefore)
+        queue.value = [...batch, ...queue.value]
+        hold.value = { reason: 'refused', at: Date.now() }
+      }
+    }
   }
 
   /**
@@ -801,10 +914,7 @@ export function useWidgetChat(widgetId: () => string) {
 
   /** Run one turn. One at a time per widget, across every instance of this composable;
    *  a prompt queued behind it goes out once it has fully settled. */
-  async function send(
-    text: string,
-    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[]; resume?: LocalBuildResume }
-  ): Promise<{ builtVersion: boolean } | null> {
+  async function send(text: string, opts?: SendOptions): Promise<{ builtVersion: boolean } | null> {
     if (inFlight.value) return null
     inFlight.value = true
     try {
@@ -818,10 +928,7 @@ export function useWidgetChat(widgetId: () => string) {
     }
   }
 
-  async function runTurn(
-    text: string,
-    opts?: { auto?: boolean; plan?: boolean; mentionedFiles?: string[]; resume?: LocalBuildResume }
-  ): Promise<{ builtVersion: boolean } | null> {
+  async function runTurn(text: string, opts?: SendOptions): Promise<{ builtVersion: boolean } | null> {
     const t = text.trim()
     // One turn at a time — including a detached background build for this widget.
     if (!t || generating.value || builds.value[widgetId()]) return null
