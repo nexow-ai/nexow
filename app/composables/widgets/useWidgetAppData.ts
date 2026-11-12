@@ -165,28 +165,40 @@ export function useWidgetAppData(
       rows.value = (data ?? []) as AppDataRow[]
       total.value = count ?? rows.value.length
       return { rows: rows.value, total: total.value }
+    } catch (e) {
+      // supabase-js answers most failures as `{ error }`, but a dropped connection or an
+      // aborted fetch can still throw — and a throw here used to leave a blank table with
+      // nothing on screen saying why.
+      if (gen === seq) error.value = (e as Error)?.message ?? String(e)
+      return { rows: rows.value, total: total.value }
     } finally {
       if (gen === seq) loading.value = false
     }
   }
 
-  async function count(collection: string): Promise<number> {
+  /** A collection's live row count, or null when it could not be read (no deployment
+   *  yet, or the read failed) — "unknown" must not render as "0 rows". */
+  async function count(collection: string): Promise<number | null> {
     const id = deploymentId()
-    if (!id) return 0
-    const { count: n, error: err } = await supabase
-      .from('widget_app_rows')
-      .select('id', { count: 'exact', head: true })
-      .eq('deployment_id', id)
-      .eq('collection', collection)
-      .eq('deleted', false)
-    if (err) return 0
-    return n ?? 0
+    if (!id) return null
+    try {
+      const { count: n, error: err } = await supabase
+        .from('widget_app_rows')
+        .select('id', { count: 'exact', head: true })
+        .eq('deployment_id', id)
+        .eq('collection', collection)
+        .eq('deleted', false)
+      if (err) return null
+      return n ?? 0
+    } catch {
+      return null
+    }
   }
 
   async function loadCounts(): Promise<void> {
     const names = collections.value.map((c) => c.name)
     const out = await Promise.all(names.map(async (name) => [name, await count(name)] as const))
-    counts.value = Object.fromEntries(out)
+    counts.value = Object.fromEntries(out.filter((entry): entry is readonly [string, number] => entry[1] !== null))
   }
 
   async function write(body: Record<string, unknown>): Promise<boolean> {

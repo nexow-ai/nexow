@@ -90,3 +90,19 @@ describe('useWidgetAppData live', () => {
     expect(rows.range).not.toHaveBeenCalled()
   })
 })
+
+describe('useWidgetAppData reads', () => {
+  // supabase-js answers most failures as `{ error }`, but a dropped connection can throw:
+  // that used to leave a blank table with no message and `loading` cleared silently.
+  it('a read that throws reports the error instead of a silent empty table', async () => {
+    rows.range.mockImplementationOnce(async () => { throw new TypeError('Failed to fetch') })
+    const data = useWidgetAppData(() => 'dep-1', () => null, () => 'lin-1')
+    await data.query({ collection: 'quotes' })
+    expect(data.error.value).toBe('Failed to fetch')
+    expect(data.loading.value).toBe(false)
+
+    await data.query({ collection: 'quotes' })
+    expect(data.error.value).toBeNull()
+  })
+})
+
