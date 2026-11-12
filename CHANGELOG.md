@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.67.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.67.1-dev.1...v0.67.1-dev.2) (2026-11-12)
+
+
+### Features
+
+* **native:** draw the phone's home screen widget on the web ([f00049d](https://github.com/nexow-ai/nexow/commit/f00049d3c31c37e8d98bfca9bf298843a74a72f9))
+* **widget:** preview a widget's phone home screen widget from its menu ([351b95d](https://github.com/nexow-ai/nexow/commit/351b95d4f8a3d24f7268bed625571fe26f0be408))
+
 ## [0.67.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.67.0...v0.67.1-dev.1) (2026-11-12)
 
 
