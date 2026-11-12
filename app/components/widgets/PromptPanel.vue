@@ -21,8 +21,11 @@ const props = withDefaults(
     logs?: WidgetLogEntry[]
     /** Prefill the Links tab's new-link target (canvas "Link to…" gesture). */
     linkTargetId?: string
+    /** The widget box's footer is showing the editor tabs (and "Show widget") under this
+     *  panel — drop the strip at the top rather than show every tab twice. */
+    footerTabs?: boolean
   }>(),
-  { logs: () => [] }
+  { logs: () => [], linkTargetId: undefined, footerTabs: false }
 )
 
 const { t } = useI18n({ useScope: 'global' })
@@ -402,8 +405,10 @@ async function onUploadFiles(uploads: UploadedFile[]) {
       <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
            to the running widget is always visible and never hidden behind a
            hover state or a `hasCode` gate. The track is a pill (same radius as
-           the chips inside it) with the accent stroke all the way around. -->
-      <div class="widget-editor-tabs flex shrink-0 items-center gap-1">
+           the chips inside it) with the accent stroke all the way around.
+           Not when the box's footer carries the same tabs: it is pinned under this
+           panel while it is open, "Show widget" included. -->
+      <div v-if="!footerTabs" class="widget-editor-tabs flex shrink-0 items-center gap-1">
         <UiSegmentedControl
           fill
           pill

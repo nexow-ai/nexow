@@ -9,8 +9,8 @@
 //  - under the BUILDER it is pinned in the flow (never over the chat composer), carries
 //    the way back, and marks the open tab;
 //  - its buttons mount lazily (boot cost), and each one opens its tab;
-//  - app-only tabs and the APP badge follow the shared app map; a phone gets its one
-//    editor; an open APP popover holds the hover bar up;
+//  - app-only tabs and the APP badge follow the shared app map, and API follows the
+//    builder's rule for app widgets; an open APP popover holds the hover bar up;
 //  - dragged by its grips it slides along the bottom only, and the drop is persisted
 //    through `update:pos` (a click on a tab is never a drag).
 
@@ -53,7 +53,7 @@ const HIDDEN_AT_REST = ['translate-y-[calc(100%+0.75rem)]', 'opacity-0', 'pointe
 beforeEach(() => {
   useWidgetView().set('w1', 'ui')
   useWidgetEditorTab().clear('w1')
-  markWidgetApp(useWidgetAppState(), 'w1', false)
+  markWidgetApp(useWidgetAppState(), 'w1', false, false)
 })
 
 afterEach(() => {
@@ -104,6 +104,29 @@ describe('DashboardWidgetBoxFooter over the running widget', () => {
     expect(labels()[0]).toBe('App')
     expect(labels()).toEqual(expect.arrayContaining(['Backend', 'Data']))
     expect(wrapper!.findComponent(AppBadgeStub).props('side')).toBe('top')
+  })
+
+  // Same rule as the builder's own strip: an app widget's routes live in its manifest,
+  // so API is offered only to one that still carries a declarative spec.
+  it('an app widget has no API tab unless its record carries a spec', async () => {
+    markWidgetApp(useWidgetAppState(), 'w1', true)
+    await mount()
+    expect(labels()).not.toContain('API')
+    markWidgetApp(useWidgetAppState(), 'w1', true, true)
+    await nextTick()
+    expect(labels()).toContain('API')
+    // The boot path (no record) re-marks the tree without forgetting the spec.
+    markWidgetApp(useWidgetAppState(), 'w1', true)
+    await nextTick()
+    expect(labels()).toContain('API')
+  })
+
+  it('keeps API while it is the open tab, so the bar and the body agree', async () => {
+    markWidgetApp(useWidgetAppState(), 'w1', true, false)
+    useWidgetView().set('w1', 'prompt')
+    useWidgetEditorTab().set('w1', 'api')
+    await mount({ isPrompt: true })
+    expect(labels()).toContain('API')
   })
 
   it('an open APP popover holds the bar up after the pointer leaves the box', async () => {

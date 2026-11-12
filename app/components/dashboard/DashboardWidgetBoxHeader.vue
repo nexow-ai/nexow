@@ -17,7 +17,7 @@ import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
-import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
+import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
 const props = defineProps<{
@@ -78,15 +78,25 @@ const recordingHere = computed(() => isRecordingWidget(props.widgetId))
 
 // Chat — the builder's first tab, also here at the head of the hover controls. Same
 // toggle as the footer's: it opens the chat, and from the open chat it goes back to the
-// running widget. A phone widget has no chat; its one editor is the phone's settings.
+// running widget.
+// Only a CODE widget has a chat worth a button. A starter's edit view is its own editor
+// (the phone's settings, the website address, the file editor), so the button opens that
+// and says so. A photo, camera, desktop or empty widget has none — its edit view is the
+// builder, reachable from the menu or the shortcut to start over — so no button, unless
+// that view is open: then it stays, as the way back.
 const editorTabs = useWidgetEditorTab()
-const phoneWidgets = usePhoneWidgets()
-const chat = computed(() =>
-  phoneWidgets.isPhoneWidget(props.widgetId)
-    ? { icon: 'i-lucide-smartphone', label: t('phones.editor.open') }
-    : { icon: 'i-lucide-message-square', label: t('widget.tabs.prompt') }
-)
+const contentKinds = useWidgetContentKinds()
+const chat = computed(() => {
+  switch (contentKinds.editorOf(props.widgetId)) {
+    case 'phone': return { icon: 'i-lucide-smartphone', label: t('phones.editor.open') }
+    case 'embed': return { icon: 'i-lucide-link', label: t('widget.embedEditTitle') }
+    case 'file': return { icon: 'i-lucide-file-pen-line', label: t('files.widgetEditor.title') }
+    default: return { icon: 'i-lucide-message-square', label: t('widget.tabs.prompt') }
+  }
+})
 const chatOpen = computed(() => props.isPrompt && editorTabs.get(props.widgetId) === 'prompt')
+/** The button is worth showing: the widget has an editor, or its edit view is open. */
+const hasChat = computed(() => !props.isLocked && shows('chat') && (!!contentKinds.editorOf(props.widgetId) || chatOpen.value))
 
 function openChat() {
   editorTabs.open(props.widgetId, 'prompt')
@@ -101,7 +111,7 @@ const trailingEmpty = computed(() => {
   return ![
     !!props.offScreenLinks?.length && shows('offScreenLinks'),
     recordingHere.value,
-    editable && shows('chat'),
+    hasChat.value,
     !recordingHere.value && shows('capture'),
     shows('publish'),
     shows('rerender'),
@@ -178,7 +188,7 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
   const groups: WidgetHeaderMenuGroup[] = []
 
   const actions = [
-    ...(editable && shows('chat')
+    ...(hasChat.value
       ? [{
           id: 'chat',
           icon: chat.value.icon,
@@ -440,7 +450,7 @@ function onDblClick(e: MouseEvent) {
              `hidden` (not opacity / max-width) so the row is out of the flex
              min-content at rest and the title can use the bar. Shown on hover,
              keyboard focus, or a coarse/touch pointer. -->
-        <UTooltip v-if="!isLocked && shows('chat')" :text="chat.label" :kbds="kbdsFor('toggle-edit')">
+        <UTooltip v-if="hasChat" :text="chat.label" :kbds="kbdsFor('toggle-edit')">
           <UButton
             :icon="chat.icon"
             :color="chatOpen ? 'primary' : 'neutral'"

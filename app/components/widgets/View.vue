@@ -27,7 +27,11 @@ import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { readFileWidget } from '~/utils/dashboard/fileWidget'
 import { readPhoneWidget } from '~/utils/dashboard/phoneWidget'
 import { widgetContentKind } from '~/utils/dashboard/widgetContentKind'
-import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
+import {
+  useWidgetContentKinds,
+  type WidgetContentEntry,
+  type WidgetEditorKind
+} from '~/composables/widgets/useWidgetContentKinds'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
@@ -51,8 +55,10 @@ const props = withDefaults(
      *  fallthrough: the dev build keeps the template's comments, which makes this
      *  component's root a fragment that fallthrough cannot reach. */
     bodyStyle?: Record<string, string>
+    /** The host box's footer carries the editor tabs — the builder drops its own strip. */
+    footerTabs?: boolean
   }>(),
-  { isLocked: false, dashboardLocked: false, maximized: false, bodyStyle: undefined }
+  { isLocked: false, dashboardLocked: false, maximized: false, bodyStyle: undefined, footerTabs: false }
 )
 
 const emit = defineEmits<{
@@ -67,6 +73,9 @@ const emit = defineEmits<{
   focus: []
   shortcutKey: [import('~/composables/shortcuts/useAppShortcuts').ForwardedShortcutKey]
   contextmenu: [{ x: number; y: number }]
+  /** How many errors the running version has logged — the footer's Terminal button
+   *  marks them, as the builder's own tab strip did. */
+  logErrors: [count: number]
 }>()
 
 /** True only while a screen recording is pointed at THIS widget. */
@@ -151,6 +160,11 @@ watch(
 // Console output / runtime errors streamed up from WidgetRuntime, buffered + each
 // version's history persisted to IndexedDB.
 const { logs, activeVersionId, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
+watch(
+  () => logs.value.reduce((n, l) => (l.level === 'error' ? n + 1 : n), 0),
+  (count) => emit('logErrors', count),
+  { immediate: true }
+)
 
 // RUNTIME AUTO-REPAIR. A crash in the version an AI build JUST produced fires one
 // automatic chat repair turn — the runtime host is the only place that can do
@@ -569,15 +583,31 @@ watch(
 onBeforeUnmount(() => phoneWidgets.set(props.widget.id, null))
 
 // What this widget IS (code, or a website / photo / file / camera / phone / desktop
-// starter), published for the chrome around it: only a code widget's box shows the
-// builder footer. Written once the code is in; empty until then.
+// starter) and which editor its edit view opens, published for the chrome around it:
+// only a code widget's box shows the builder footer, and the header's edit button is
+// Chat, the starter's own editor, or nothing. Written once the code is in; empty until
+// then. The editor follows the routing in the template below (phone → file → embed →
+// builder), read from the targets rather than `editingEmbed` / `editingFile`: the
+// builder escape hatch is a moment inside an open edit view, not what the widget is.
 const contentKinds = useWidgetContentKinds()
+const contentEntry = computed((): WidgetContentEntry | null => {
+  if (!codeLoaded.value) return null
+  const kind = widgetContentKind(activeCode.value)
+  const editor: WidgetEditorKind | null = phoneTarget.value
+    ? 'phone'
+    : fileTarget.value
+      ? 'file'
+      : embedTarget.value
+        ? 'embed'
+        : kind === 'code' ? 'builder' : null
+  return { kind, editor }
+})
 watch(
-  [() => props.widget.id, () => (codeLoaded.value ? widgetContentKind(activeCode.value) : null)],
-  ([id, kind], prev) => {
+  [() => props.widget.id, contentEntry],
+  ([id, entry], prev) => {
     const prevId = prev?.[0]
     if (prevId && prevId !== id) contentKinds.set(prevId, null)
-    contentKinds.set(id, kind)
+    contentKinds.set(id, entry)
   },
   { immediate: true }
 )
@@ -780,6 +810,7 @@ watch(
       :widget-title="widget.title"
       :logs="logs"
       :link-target-id="linkTargetId"
+      :footer-tabs="footerTabs"
       @generated="onGenerated"
       @rename="emit('update', { title: $event })"
       @clear-logs="clearLogs"

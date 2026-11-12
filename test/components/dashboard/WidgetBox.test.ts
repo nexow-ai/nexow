@@ -4,6 +4,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import WidgetBox from '~/components/dashboard/WidgetBox.vue'
 import { imageWidgetCode } from '~/utils/dashboard/imageWidget'
+import WidgetsView from '~/components/widgets/View.vue'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
@@ -493,7 +494,9 @@ describe('WidgetBox', () => {
   // The builder's editor tabs moved off the header into a hover footer that slides
   // up over the body. The header must not carry them any more…
   it('keeps the editor tabs out of the header bar — all but Chat', async () => {
+    activeCode.value = PROGRAM
     const wrapper = await mount()
+    await flushPromises()
     const header = wrapper.find('.widget-hdr')
     expect(header.find('[aria-label="Chat"]').exists()).toBe(true)
     expect(header.find('[aria-label="Code"]').exists()).toBe(false)
@@ -527,8 +530,30 @@ describe('WidgetBox', () => {
     expect(pinned.exists()).toBe(true)
     expect(pinned.classes()).not.toContain('absolute')
     expect(pinned.element.previousElementSibling?.hasAttribute('data-widget-body')).toBe(true)
+    // …and tells the builder to drop its own tab strip, rather than show every tab twice.
+    expect(wrapper.findComponent(WidgetsView).props('footerTabs')).toBe(true)
     await pinned.find('[aria-label="Show widget"]').trigger('click')
     expect(view.get('w1')).toBe('ui')
+  })
+
+  // The builder's own strip used to mark Terminal when the running version logged
+  // errors; the footer replaces that strip, so it carries the mark.
+  it('marks the footer\'s Terminal while the running version has logged errors', async () => {
+    activeCode.value = PROGRAM
+    logs.value = [{ level: 'error', message: 'boom', ts: 1 }, { level: 'log', message: 'ok', ts: 2 }]
+    const wrapper = await mount()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'DashboardWidgetBoxFooter' }).props('logErrors')).toBe(1)
+  })
+
+  // With no footer (here: a photo), the builder keeps its strip — it is the only way
+  // to the other tabs and back to the widget.
+  it('lets the builder keep its own tab strip when there is no footer', async () => {
+    activeCode.value = imageWidgetCode({ url: 'https://cdn.example.com/a.png', title: 'a' })
+    const wrapper = await mount()
+    await flushPromises()
+    expect(wrapper.find('.widget-ftr').exists()).toBe(false)
+    expect(wrapper.findComponent(WidgetsView).props('footerTabs')).toBe(false)
   })
 
   // Toolbar-style: the pill is dragged along the bottom; where it lands is the widget's.
