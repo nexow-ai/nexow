@@ -203,6 +203,12 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_RUM_RPM --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_RUM_RPM --env stg`  (stg — `nexow-stg`)
 
+### `NEXOW_ERRORS_RPM` (optional)
+
+- `wrangler secret put NEXOW_ERRORS_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_ERRORS_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_ERRORS_RPM --env stg`  (stg — `nexow-stg`)
+
 ### `NEXOW_WIDGET_APP_RPM` (optional)
 
 - `wrangler secret put NEXOW_WIDGET_APP_RPM`  (production (top-level) — `nexow`)
@@ -220,6 +226,12 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_RUM`  (production (top-level) — `nexow`)
 - `wrangler secret put NEXOW_RUM --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_RUM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_ERRORS` (optional)
+
+- `wrangler secret put NEXOW_ERRORS`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_ERRORS --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_ERRORS --env stg`  (stg — `nexow-stg`)
 
 ## Devices: session ledger + IP geolocation (server-only)
 
