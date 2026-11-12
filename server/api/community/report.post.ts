@@ -3,7 +3,7 @@
 // Unauthenticated by design (no auth yet), so it leans on the shared guard
 // middleware for the per-IP rate limit and body-size cap (scope: 'community',
 // see server/utils/requestGuards.ts) and validates field sizes here. Persistence
-// is delegated to recordBugReport — a row in public.bug_reports (0199), or the
+// is delegated to recordBugReport — a row in public.app_bug_reports (0199), or the
 // log line when storage is unavailable.
 
 import { randomUUID } from 'node:crypto'

@@ -6,7 +6,7 @@
 --   * contact_messages   — POST /api/contact (marketing site). Name, email, inquiry type,
 --                          message, the inbox it was routed to, and the origin + user-agent
 --                          for abuse triage. The route also mails it to that inbox.
---   * bug_reports        — POST /api/community/report (Settings -> General). Title,
+--   * app_bug_reports        — POST /api/community/report (Settings -> General). Title,
 --                          description, app version, the OPT-IN diagnostics string, user-agent.
 --                          No account id: the route is anonymous.
 --   * newsletter_signups — POST /api/newsletter. Email, placement tag, origin + user-agent.
@@ -33,7 +33,7 @@
 -- contact_messages
 -- ---------------------------------------------------------------------------------------------
 
-create table if not exists public.contact_messages (
+create table public.contact_messages (
   id           uuid primary key default gen_random_uuid(),
   received_at  timestamptz not null default now(),
 
@@ -55,10 +55,14 @@ grant insert, select on public.contact_messages to service_role;
 create index if not exists contact_messages_received_idx on public.contact_messages (received_at);
 
 -- ---------------------------------------------------------------------------------------------
--- bug_reports
+-- app_bug_reports
 -- ---------------------------------------------------------------------------------------------
+-- Not `bug_reports`: that name is taken in production by a separate, hand-made ops table (bugs
+-- reported to Claude Code and processed by it with the service key — severity / status /
+-- claude_notes / commit_ref). In-app reports are untrusted public input and must never land in a
+-- table an agent works through, so they get their own.
 
-create table if not exists public.bug_reports (
+create table public.app_bug_reports (
   id           uuid primary key default gen_random_uuid(),
   received_at  timestamptz not null default now(),
 
@@ -70,18 +74,18 @@ create table if not exists public.bug_reports (
   user_agent   text check (char_length(user_agent) <= 512)
 );
 
-alter table public.bug_reports enable row level security;
+alter table public.app_bug_reports enable row level security;
 -- No policies on purpose: with RLS on and none defined, no API role can touch a row.
-revoke all on public.bug_reports from public, anon, authenticated, service_role;
-grant insert, select on public.bug_reports to service_role;
+revoke all on public.app_bug_reports from public, anon, authenticated, service_role;
+grant insert, select on public.app_bug_reports to service_role;
 
-create index if not exists bug_reports_received_idx on public.bug_reports (received_at);
+create index if not exists app_bug_reports_received_idx on public.app_bug_reports (received_at);
 
 -- ---------------------------------------------------------------------------------------------
 -- newsletter_signups
 -- ---------------------------------------------------------------------------------------------
 
-create table if not exists public.newsletter_signups (
+create table public.newsletter_signups (
   id           uuid primary key default gen_random_uuid(),
   received_at  timestamptz not null default now(),
 

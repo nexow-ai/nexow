@@ -1,7 +1,7 @@
 // Persistence seam for community bug reports.
 //
 // `recordBugReport` is the single place that owns persistence: it inserts the
-// report into `public.bug_reports` (migration 0199) with the service role, and
+// report into `public.app_bug_reports` (migration 0199) with the service role, and
 // falls back to the `[bug-report]` log line when that write cannot happen (table
 // not migrated yet, no service key, any insert error) — the report is never lost
 // and the route never 5xxs over storage. Keep it returning the record (with id +
@@ -36,7 +36,7 @@ export interface RecordBugReportOptions {
   userAgent?: string | null
 }
 
-/** The `bug_reports` row for a report (column names per migration 0199). */
+/** The `app_bug_reports` row for a report (column names per migration 0199). */
 export function bugReportRow(report: BugReport) {
   return storableRow({
     id: report.id,
@@ -57,7 +57,7 @@ export async function recordBugReport(input: BugReportInput, opts: RecordBugRepo
     ...input
   }
 
-  await persistOrLog('bug-report', report, (db) => db.from('bug_reports').insert(bugReportRow(report)))
+  await persistOrLog('bug-report', report, (db) => db.from('app_bug_reports').insert(bugReportRow(report)))
 
   return report
 }

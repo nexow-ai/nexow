@@ -313,13 +313,13 @@ describe('POST /api/community/report', () => {
     bodyToReturn = { title: 'A', description: 'B', version: '   ', diagnostics: '   ' }
     await expect(report(event())).resolves.toMatchObject({ ok: true })
     // Stored as NULL, not as whitespace (the 0199 checks require 1+ characters).
-    expect(inboundFake.tables.bug_reports![0]).toMatchObject({ version: null, diagnostics: null })
+    expect(inboundFake.tables.app_bug_reports![0]).toMatchObject({ version: null, diagnostics: null })
   })
 
-  it('stores one bug_reports row under the id it answers with', async () => {
+  it('stores one app_bug_reports row under the id it answers with', async () => {
     bodyToReturn = { title: ' Widget wont load ', description: 'It spins forever.', version: '0.7.4', diagnostics: 'Browser: X' }
     const res = await report(event({ 'user-agent': 'TestUA' }))
-    expect(inboundFake.tables.bug_reports).toEqual([{
+    expect(inboundFake.tables.app_bug_reports).toEqual([{
       id: res.id,
       received_at: expect.any(String),
       title: 'Widget wont load',

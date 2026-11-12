@@ -3189,7 +3189,7 @@ export interface Database {
         Update: never
         Relationships: []
       }
-      bug_reports: {
+      app_bug_reports: {
         Row: {
           id: string
           received_at: string

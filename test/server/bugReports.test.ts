@@ -34,14 +34,14 @@ describe('recordBugReport', () => {
     expect(report.userAgent).toBeNull()
   })
 
-  it('inserts one bug_reports row with the 0199 column names, and logs nothing', async () => {
+  it('inserts one app_bug_reports row with the 0199 column names, and logs nothing', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     await recordBugReport(
       { title: 'Crash', description: 'It exploded', version: null, diagnostics: null },
       { id: 'abc', receivedAt: Date.UTC(2026, 10, 12), userAgent: 'U'.repeat(2000) }
     )
-    expect(inboundFake.writes.map((w) => [w.table, w.op])).toEqual([['bug_reports', 'insert']])
-    expect(inboundFake.tables.bug_reports).toEqual([{
+    expect(inboundFake.writes.map((w) => [w.table, w.op])).toEqual([['app_bug_reports', 'insert']])
+    expect(inboundFake.tables.app_bug_reports).toEqual([{
       id: 'abc',
       received_at: '2026-11-12T00:00:00.000Z',
       title: 'Crash',

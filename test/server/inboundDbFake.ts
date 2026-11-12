@@ -44,7 +44,7 @@ export function resetInboundFake(): void {
   inboundFake.writes = []
 }
 
-const KNOWN = new Set(['contact_messages', 'bug_reports', 'newsletter_signups'])
+const KNOWN = new Set(['contact_messages', 'app_bug_reports', 'newsletter_signups'])
 
 function run(write: InboundWrite): { data: null; error: { code: string; message: string } | null } {
   inboundFake.writes.push(write)

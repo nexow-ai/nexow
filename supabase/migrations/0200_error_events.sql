@@ -14,7 +14,7 @@
 -- so the browser can neither read nor write it directly — reports arrive through the route, which
 -- validates them. The summary view below is how the operator reads it.
 
-create table if not exists public.error_events (
+create table public.error_events (
   id          bigint generated always as identity primary key,
   created_at  timestamptz not null default now(),
 
