@@ -380,3 +380,70 @@ describe('run_agents — a team in one call', () => {
     expect(done.firstByteMs).toBeTypeOf('number')
   })
 })
+
+// The composer's Turbo button (see ~/codegen/teamMode): off = ONE agent, step by step; on = a
+// team of up to 20 at once. The loop enforces it, so every executor holds a turn to it.
+describe('team mode — the Turbo button', () => {
+  /** The text of the last user message the builder's FIRST request carried. */
+  function currentTurnText(calls: { who: string; args: Record<string, unknown> }[]): string {
+    const first = calls.find((c) => c.who === 'parent')!
+    const messages = first.args.messages as { role: string; content: unknown }[]
+    const last = messages[messages.length - 1]!
+    return typeof last.content === 'string'
+      ? last.content
+      : (last.content as { text?: string }[]).map((b) => b.text ?? '').join('\n')
+  }
+
+  it('solo (Turbo off) refuses every delegation and tells the builder so up front', async () => {
+    const { client, calls } = routedClient({
+      parent: [
+        { content: [toolUse('t1', 'run_agents', { agents: [{ role: 'build', task: 'chart', files: ['ui/chart.js'] }] }), toolUse('r1', 'run_agent', { role: 'research', task: 'find an API' })] },
+        { text: ['Done myself.'] }
+      ]
+    })
+    const { opts, executed } = harness(client, { team: 'solo' })
+    expect(await runWidgetToolLoop(opts as never)).toBe('Done myself.')
+    expect(currentTurnText(calls)).toMatch(/Turbo is OFF: this turn runs as ONE agent/)
+    // No child ever ran: every request went to the builder.
+    expect(calls.every((c) => c.who === 'parent')).toBe(true)
+    expect(executed.some((e) => e.agent)).toBe(false)
+    expect(resultFor(calls, 't1')!.content).toMatch(/## Agent 1 .* — not run\nTurbo is off/)
+    expect(resultFor(calls, 'r1')).toMatchObject({ is_error: true, content: expect.stringMatching(/^Turbo is off/) })
+  })
+
+  it('turbo runs up to 20 build agents at once and tells the builder it may', async () => {
+    const many = Array.from({ length: 22 }, (_, i) => ({ role: 'build', task: `module ${i}`, files: [`m/${i}.js`] }))
+    const { client, calls } = routedClient({
+      parent: [
+        { content: [toolUse('t1', 'run_agents', { agents: many })] },
+        { text: ['Done.'] }
+      ]
+    })
+    const { opts } = harness(client, { team: 'turbo' })
+    expect(await runWidgetToolLoop(opts as never)).toBe('Done.')
+    expect(currentTurnText(calls)).toMatch(/TURBO is ON: .* up to 20 build agents at once/)
+    const report = resultFor(calls, 't1')!.content
+    expect(report.match(/## Agent \d+/g)).toHaveLength(20)
+    expect(report).not.toMatch(/already running/)
+    expect(new Set(calls.filter((c) => c.who !== 'parent').map((c) => c.who)).size).toBe(20)
+  })
+
+  it('a turn that names no mode keeps the original width of 8 and gets no note', async () => {
+    const nine = Array.from({ length: 9 }, (_, i) => ({ role: 'build', task: `module ${i}`, files: [`m/${i}.js`] }))
+    const { client, calls } = routedClient({ parent: [{ content: [toolUse('t1', 'run_agents', { agents: nine })] }, { text: ['Done.'] }] })
+    const { opts } = harness(client)
+    await runWidgetToolLoop(opts as never)
+    expect(currentTurnText(calls)).not.toMatch(/Turbo/)
+    expect(resultFor(calls, 't1')!.content.match(/## Agent \d/g)).toHaveLength(8)
+  })
+
+  it('the note rides the current turn only, so the cached leading block is the same in both modes', async () => {
+    const solo = routedClient({ parent: [{ text: ['ok'] }] })
+    await runWidgetToolLoop(harness(solo.client, { team: 'solo' }).opts as never)
+    const turbo = routedClient({ parent: [{ text: ['ok'] }] })
+    await runWidgetToolLoop(harness(turbo.client, { team: 'turbo' }).opts as never)
+    const lead = (c: typeof solo.calls) => JSON.stringify((c[0]!.args.messages as unknown[])[0])
+    expect(lead(solo.calls)).toBe(lead(turbo.calls))
+    expect(JSON.stringify(solo.calls[0]!.args.tools)).toBe(JSON.stringify(turbo.calls[0]!.args.tools))
+  })
+})
