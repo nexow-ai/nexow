@@ -127,6 +127,9 @@ export function useWidgetDrag(opts: {
   start: (e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge) => void
   /** Abort the active gesture without committing anything. */
   cancel: () => void
+  /** Keyboard twin of a gesture: one discrete move / resize step, committed like a
+   *  drop. False when the box can't take it right now. */
+  nudge: (mode: 'drag' | 'resize', dx: number, dy: number, edge?: WidgetResizeEdge) => boolean
 } {
   // True only while the user is actively dragging/resizing, so we can animate the
   // maximize/minimize toggle without the geometry transition lagging live moves.
@@ -693,7 +696,58 @@ export function useWidgetDrag(opts: {
     teardown()
   }
 
+  /**
+   * The keyboard twin of a pointer gesture: ONE discrete step (canvas px),
+   * committed exactly like a tiny drag that was dropped — the same clamp and magnet
+   * for a move, then the same make-room shove (`onArrange`) on the free canvas; the
+   * same cascade-or-clamp path and resize start/end hooks for a resize. So the
+   * store, undo and the neighbours behave exactly as they do for the mouse. No swap
+   * and no teleport: those are aimed with the pointer.
+   *
+   * Refused (false) while a pointer gesture owns the box, when it is blocked
+   * (locked / maximized), and in the small-screen reflow, whose layout is a stack
+   * rearranged by swapping — not something an arrow key can express.
+   */
+  function nudge(next: 'drag' | 'resize', dx: number, dy: number, edge: WidgetResizeEdge = 'bottom-right'): boolean {
+    if (mode || opts.blocked() || opts.reflow?.()) return false
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return false
+    const cur = opts.px()
+    origX = cur.x
+    origY = cur.y
+    origW = cur.w
+    origH = cur.h
+    reflowGesture = false
+    opts.onFocus()
+
+    if (next === 'resize') {
+      opts.onResizeStart()
+      pendingResize = { dx, dy, edge }
+      flushResize()
+      opts.onResizeEnd()
+      return true
+    }
+
+    const maxX = opts.allowXScroll?.() ? SCROLL_AXIS_MAX - cur.w : Math.max(0, cw - cur.w)
+    const maxY = opts.allowYScroll?.() ? SCROLL_AXIS_MAX - cur.h : Math.max(0, ch - cur.h)
+    const rawX = Math.min(Math.max(0, cur.x + dx), maxX)
+    const rawY = Math.min(Math.max(0, cur.y + dy), maxY)
+    const floating = !!opts.floating?.()
+    const to = resolveDragRect(cur, rawX, rawY, floating ? [] : otherRects())
+    const patch: Partial<Widget> = {}
+    if (Math.abs(to.x - cur.x) > 0.01) patch.fx = to.x / cw
+    if (Math.abs(to.y - cur.y) > 0.01) patch.fy = to.y / ch
+    // Already against the canvas edge in that direction: nothing to commit.
+    if (!('fx' in patch) && !('fy' in patch)) return true
+    opts.onDragStart?.()
+    opts.onUpdate(patch)
+    if (!floating) opts.onArrange?.(Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y')
+    opts.onDragEnd?.()
+    return true
+  }
+
   onBeforeUnmount(onUp)
 
-  return { interacting, dragging, cursor, dragOffset, start, cancel }
+  return { interacting, dragging, cursor, dragOffset, start, cancel, nudge }
 }

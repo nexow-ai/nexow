@@ -47,6 +47,8 @@ const toaster = { position: 'bottom-left' as const }
     <NuxtPage />
   </UApp>
   <UApp v-else :toaster="toaster">
+    <!-- First tab stop: jumps past the header/toolbar to the screen's widgets. -->
+    <UiSkipToCanvas />
     <NuxtPage />
     <!-- Host-side consent gate for the consequential things untrusted widget
          code can ask for — broker orders, joining a public widget's live room,
