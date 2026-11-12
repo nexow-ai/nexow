@@ -78,3 +78,64 @@ describe('migration hygiene: column grants vs the client write shape', () => {
     }
   })
 })
+
+// WHY THIS EXISTS. 0159 revoked `sanitize_widget_icon` from anon and authenticated as
+// a helper nothing reachable called. 0192 then called it from `sanitize_widget_artifact`,
+// which is SECURITY INVOKER and is read by the invoker `community_feed`. Every feed page
+// with a widget post failed for every viewer ("permission denied for function
+// sanitize_widget_icon") until 0198 granted it back. An invoker function runs its
+// callees as the caller, so a role that may call it must also be able to call them.
+describe('migration hygiene: invoker functions only call what their callers may run', () => {
+  const ROLES = ['anon', 'authenticated'] as const
+  type Role = (typeof ROLES)[number]
+  const defs = new Map<string, { invoker: boolean; body: string; file: string }>()
+  const revoked = new Map<string, Set<Role>>()
+  const stmt =
+    /create\s+(?:or\s+replace\s+)?function\s+public\.(\w+)\s*\(([\s\S]*?)\)\s*returns[\s\S]*?\bas\s+(\$\w*\$)([\s\S]*?)\3|(revoke|grant)\s+(?:all|execute)(?:\s+privileges)?\s+on\s+function\s+public\.(\w+)\s*\([^)]*\)\s+(?:from|to)\s+([^;]+);/gi
+
+  // In file order, so the last definition and the last grant/revoke win.
+  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) {
+    const sql = readFileSync(join(MIGRATIONS, file), 'utf8').replace(/--[^\n]*/g, '')
+    for (const m of sql.matchAll(stmt)) {
+      if (m[1]) {
+        const header = m[0].slice(0, m[0].indexOf(m[3]!))
+        defs.set(m[1], { invoker: !/security\s+definer/i.test(header), body: m[4]!, file })
+        continue
+      }
+      const fn = m[6]!
+      const set = revoked.get(fn) ?? new Set<Role>()
+      for (const role of ROLES) {
+        if (!new RegExp(`\\b(${role}|public)\\b`, 'i').test(m[7]!)) continue
+        if (m[5]!.toLowerCase() === 'revoke') set.add(role)
+        else set.delete(role)
+      }
+      revoked.set(fn, set)
+    }
+  }
+
+  it('parses the functions and the revokes', () => {
+    // A broken regex would leave both maps empty and the check below vacuous.
+    expect(defs.size).toBeGreaterThan(100)
+    expect(defs.get('sanitize_widget_artifact')?.invoker).toBe(true)
+    expect(defs.get('widget_repo_tree')?.invoker).toBe(false)
+    expect([...revoked.values()].filter((s) => s.size).length).toBeGreaterThan(20)
+  })
+
+  it('never calls a helper revoked from a role that may call the invoker', () => {
+    const broken: string[] = []
+    for (const [fn, def] of defs) {
+      if (!def.invoker) continue
+      const callerBlocked = revoked.get(fn) ?? new Set<Role>()
+      for (const call of def.body.matchAll(/public\.(\w+)\s*\(/g)) {
+        const callee = call[1]!
+        if (!defs.has(callee)) continue
+        for (const role of ROLES) {
+          if (!callerBlocked.has(role) && revoked.get(callee)?.has(role)) {
+            broken.push(`${def.file}: ${fn} → ${callee} (${role})`)
+          }
+        }
+      }
+    }
+    expect([...new Set(broken)]).toEqual([])
+  })
+})
