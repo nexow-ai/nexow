@@ -32,10 +32,13 @@ const state = {
   busy: ref<string | null>(null),
   error: ref<string | null>(null),
   loaded: ref(true),
+  loading: ref(false),
+  connected: ref(false),
   engine: ref<'off' | 'node' | undefined>(undefined)
 }
 const actions = {
   load: vi.fn(async () => {}),
+  retry: vi.fn(async () => {}),
   deploy: vi.fn(async () => true),
   undeploy: vi.fn(async () => true),
   pause: vi.fn(async () => true),
@@ -58,8 +61,7 @@ vi.mock('~/composables/widgets/useWidgetApp', () => ({
     runs: computed(() => state.own.value?.runs ?? []),
     secrets: computed(() => state.own.value?.secrets ?? []),
     members: ref([]),
-    membersLoading: ref(false),
-    loading: ref(false)
+    membersLoading: ref(false)
   })
 }))
 
@@ -103,6 +105,9 @@ beforeEach(() => {
   state.target.value = 'canonical'
   state.busy.value = null
   state.error.value = null
+  state.loaded.value = true
+  state.loading.value = false
+  state.connected.value = false
   state.engine.value = undefined
   for (const fn of Object.values(actions)) fn.mockClear()
 })
@@ -198,5 +203,50 @@ describe('WidgetsAppBackendTab', () => {
   it('an invalid manifest is reported instead of rendered', async () => {
     const w = await mount({ files: [FILES[0], { path: 'app.json', code: '{"version":1}' }, FILES[2]] })
     expect(w.text()).toContain(EN.manifestInvalid)
+  })
+
+  // The record (tree + lineage) is read after the tab mounts. Until it lands, and until
+  // the first status read answers, a skeleton — not "Not deployed" with a Deploy button.
+  it('shows a skeleton until the lineage and the first status read are in', async () => {
+    const early = await mount({ lineageId: undefined })
+    expect(early.find('[aria-busy="true"]').exists()).toBe(true)
+    expect(buttonByText(early, EN.deploy)).toBeUndefined()
+    expect(early.text()).not.toContain(EN.status.none)
+
+    state.loaded.value = false
+    const reading = await mount()
+    expect(reading.find('[aria-busy="true"]').exists()).toBe(true)
+  })
+
+  it('a first status read that failed says so, offers Retry, and no Deploy', async () => {
+    state.loaded.value = false
+    state.error.value = 'Could not read the deployment: timeout'
+    const w = await mount()
+    expect(w.text()).toContain(EN.loadFailed)
+    expect(w.text()).toContain('Could not read the deployment: timeout')
+    expect(buttonByText(w, EN.deploy)).toBeUndefined()
+    await buttonByText(w, EN.retry)!.trigger('click')
+    expect(actions.retry).toHaveBeenCalled()
+  })
+
+  it('says Live once the channel is joined, and Refresh re-reads', async () => {
+    state.connected.value = true
+    const w = await mount()
+    expect(w.find('.app-live').exists()).toBe(true)
+    await w.find(`button[aria-label="${EN.refresh}"]`).trigger('click')
+    expect(actions.retry).toHaveBeenCalled()
+  })
+
+  it('folds the sections app.json does not declare into one line', async () => {
+    const files = [
+      FILES[0],
+      { path: 'app.json', code: JSON.stringify({ version: 1, slug: 'btc-desk', name: 'BTC Desk', jobs: { tick: { schedule: '15m' } } }) },
+      FILES[2]
+    ]
+    const w = await mount({ files })
+    expect(w.find('.app-undeclared').text()).toContain(EN.routes.title)
+    expect(w.find('.app-undeclared').text()).toContain(EN.secrets.title)
+    expect(w.findAll('[data-secret]')).toHaveLength(0)
+    expect(w.findAll('[data-job]')).toHaveLength(1)
   })
 })

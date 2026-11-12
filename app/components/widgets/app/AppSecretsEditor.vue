@@ -42,8 +42,7 @@ function updated(at: string | null): string {
 </script>
 
 <template>
-  <section class="flex flex-col gap-1.5">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('widget.app.secrets.title') }}</h3>
+  <div class="flex flex-col gap-1.5">
     <p v-if="!rows.length" class="text-[11px] text-muted">{{ t('widget.app.secrets.empty') }}</p>
     <template v-else>
       <p class="text-[11px] text-muted">{{ t('widget.app.secrets.hint') }}</p>
@@ -97,5 +96,5 @@ function updated(at: string | null): string {
         </div>
       </div>
     </template>
-  </section>
+  </div>
 </template>
