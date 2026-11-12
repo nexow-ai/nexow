@@ -929,6 +929,9 @@ export function buildChatTurnParts(opts: {
   /** Plan mode: the turn plans and changes nothing (the loop refuses the write tools; this
    *  tells the model what to produce instead). Volatile, so the cached prefix is untouched. */
   plan?: boolean
+  /** The request is the user's QUEUE, sent as one turn to be worked in parallel: how many
+   *  numbered requests `text` holds (see queuedBatchAddendum). Volatile, like `plan`. */
+  batch?: number
 }): ChatTurnParts {
   const stable = [connectedSummary(opts.providers)]
   if (opts.pinned?.length) stable.push(pinnedSummary(opts.pinned))
@@ -948,6 +951,7 @@ export function buildChatTurnParts(opts: {
   if (files.length) volatile.push(repoSection(files))
   volatile.push(`New request:\n${opts.text}`)
   if (opts.plan) volatile.push(PLAN_MODE_ADDENDUM)
+  if (opts.batch && opts.batch > 1) volatile.push(queuedBatchAddendum(opts.batch))
 
   return { stable: stable.join(PROMPT_SEP), volatile: volatile.join(PROMPT_SEP) }
 }
@@ -965,6 +969,22 @@ export const PLAN_MODE_ADDENDUM =
   + 'set_todos with the build steps and reply with an approach of at most 120 words naming the data source '
   + '(venue or endpoint, and whether it is verified), the files you will create or change, and the risks. '
   + `End with exactly this line: Options: ${PLAN_BUILD_OPTION} · Adjust`
+
+/**
+ * A queue sent IN PARALLEL: the prompts the user typed while the builder was busy, as one
+ * turn. The builder decides what can run at once — independent requests go to their own
+ * agents in one run_agents call, while requests that touch the same files or build on
+ * another's result stay together, in the order the user typed them.
+ */
+export function queuedBatchAddendum(count: number): string {
+  return `QUEUED REQUESTS: the request above is ${count} numbered requests the user queued while you were busy, `
+    + 'sent together so they are worked IN PARALLEL. Do every one of them in this turn. First sort them: requests '
+    + 'that change different parts of the widget are independent — start them at the same time with ONE run_agents '
+    + 'call (one build agent per request, or per module of a large one, each owning files no other agent owns). '
+    + 'Requests that touch the same files, or need another request\'s result, go to the same agent or run after it, '
+    + 'in the order listed. Then wire everything together and check it works. End your reply with one short line '
+    + 'per request number saying what changed.'
+}
 
 /**
  * The files the user pointed at with @-mentions, in full, ahead of the repo section —

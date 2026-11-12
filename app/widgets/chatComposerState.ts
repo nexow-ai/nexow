@@ -30,6 +30,15 @@ export interface ChatNote {
   at: number
 }
 
+/** Why the queue stopped draining on its own. The queue panel offers Resume. */
+export interface QueueHold {
+  /** 'failed': the turn before it ended in an error, so the prompts behind it (which
+   *  usually build on it) wait instead of failing one after another — or spending credits
+   *  against a broken widget. 'refused': the next turn could not start at all. */
+  reason: 'failed' | 'refused'
+  at: number
+}
+
 export interface ComposerState {
   queue: Ref<QueuedPrompt[]>
   mode: Ref<ChatMode>
@@ -37,6 +46,13 @@ export interface ComposerState {
   /** A send() is running for this widget, from the first line on: assembling a turn's
    *  context can take seconds before the AI layer reports `generating`. */
   inFlight: Ref<boolean>
+  /** The queued prompt being edited in place. The drain never sends it half-edited. */
+  editingId: Ref<string | null>
+  /** The queue is paused (see QueueHold); null = it drains whenever the builder is free. */
+  hold: Ref<QueueHold | null>
+  /** The failed reply the user chose to carry on past (Resume): the drain does not pause
+   *  on that one again. */
+  resumedPast: Ref<string | null>
 }
 
 const _composerState = new Map<string, ComposerState>()
@@ -44,7 +60,15 @@ const _composerState = new Map<string, ComposerState>()
 export function composerState(widgetId: string): ComposerState {
   let state = _composerState.get(widgetId)
   if (!state) {
-    state = { queue: ref([]), mode: ref<ChatMode>('build'), notes: ref([]), inFlight: ref(false) }
+    state = {
+      queue: ref([]),
+      mode: ref<ChatMode>('build'),
+      notes: ref([]),
+      inFlight: ref(false),
+      editingId: ref<string | null>(null),
+      hold: ref<QueueHold | null>(null),
+      resumedPast: ref<string | null>(null)
+    }
     _composerState.set(widgetId, state)
   }
   return state

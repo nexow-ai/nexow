@@ -27,6 +27,7 @@ import {
 } from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity, type AgentLogActivity, type PlanActivity } from '~/codegen/activity'
 import type { TurnTimings } from '~/codegen/turnTimings'
+import type { TeamMode } from '~/codegen/teamMode'
 import type { ToolCallContext, ToolExecution, WidgetTodoItem, WidgetToolMeta } from '~/codegen/turnEvents'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from '~/codegen/config'
@@ -72,9 +73,11 @@ export interface StreamOptions {
   thinking?: boolean
   /** Anthropic output effort (output_config.effort) — 'high' for deep-think. */
   effort?: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
-  /** 'fast' runs the private tool loop at fast output speed (Turbo); platform mode
+  /** 'fast' runs the private tool loop at fast output speed (fast mode); platform mode
    *  carries it in `body` for the route. */
   speed?: 'fast'
+  /** The Turbo button for the private tool loop (platform mode carries it in `body`). */
+  team?: TeamMode
   /** Proxy-mode request (platform). */
   endpoint: string
   body: unknown
@@ -227,6 +230,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         thinking: opts.thinking,
         effort: opts.effort,
         speed: opts.speed,
+        team: opts.team,
         serverTools: opts.serverTools,
         system: opts.system,
         userContent: opts.userContent,

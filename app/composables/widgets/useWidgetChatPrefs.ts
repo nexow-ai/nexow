@@ -4,8 +4,15 @@
 //
 //   - reasoningLevel: fast / balanced / deep → thinking + output effort.
 //   - webSearch:      expose Anthropic's web_search server tool during a build.
-//   - turbo:          run builds on FAST_CODEGEN_MODEL at fast output speed — several
-//                     times faster to write, at a premium price. Off by default.
+//   - team:           the Turbo button. On = a parallel team of up to TURBO_MAX_AGENTS
+//                     agents per turn (~/codegen/teamMode); off = ONE agent, step by step.
+//                     Off by default, and turned on only through the cost consent
+//                     (useTurboConsent). Stored as `team`: the old `turbo` key meant
+//                     fast-mode builds and is dropped on read, so nobody lands in a
+//                     20-agent build they never chose.
+//   - queueMode:      how prompts typed mid-build go out — 'sequential' (one turn each,
+//                     in order) or 'parallel' (the whole queue as ONE turn, worked by a
+//                     team of agents at the same time).
 //   - venueIds:       connections the user PINNED to this conversation, so their
 //                     briefs and reference-doc tree are injected whatever the turn
 //                     says (the automatic relevance match only covers venues the
@@ -44,11 +51,15 @@ export function isWidgetReasoningLevel(v: unknown): v is WidgetReasoningLevel {
   return typeof v === 'string' && LEVELS.includes(v as WidgetReasoningLevel)
 }
 
+/** How the composer's queue drains (see useWidgetChat's drainQueue). */
+export type QueueMode = 'sequential' | 'parallel'
+
 interface ChatPrefs {
   reasoningLevel: WidgetReasoningLevel
   webSearch: boolean
-  /** Turbo: fast-mode builds (see FAST_CODEGEN_MODEL). Premium-priced, so opt-in. */
-  turbo: boolean
+  /** Turbo: a parallel team of agents per turn (see the header). Opt-in, with consent. */
+  team: boolean
+  queueMode: QueueMode
   /** Venue ids pinned to this widget's conversation (order = pick order). */
   venueIds: string[]
 }
@@ -64,7 +75,7 @@ const STORAGE_KEY = 'nexow-widget-chat-prefs'
 // live camera URL, a current API shape, or "what's the endpoint for X" should not
 // require the user to discover and flip a toggle first. Reasoning defaults ON
 // (Balanced) — see the header; the Reasoning button turns it off.
-const DEFAULTS: ChatPrefs = { reasoningLevel: 'balanced', webSearch: true, turbo: false, venueIds: [] }
+const DEFAULTS: ChatPrefs = { reasoningLevel: 'balanced', webSearch: true, team: false, queueMode: 'sequential', venueIds: [] }
 let _initialized = false
 
 /**
@@ -85,7 +96,8 @@ function hydrateEntry(raw: (Partial<ChatPrefs> & LegacyChatPrefs) | undefined): 
   return {
     reasoningLevel: level,
     webSearch: raw.webSearch ?? DEFAULTS.webSearch,
-    turbo: raw.turbo === true,
+    team: raw.team === true,
+    queueMode: raw.queueMode === 'parallel' ? 'parallel' : 'sequential',
     // Defensive: this blob also arrives from another device via the settings
     // applier, so a malformed/absent list must degrade to "nothing pinned".
     venueIds: Array.isArray(raw.venueIds) ? raw.venueIds.filter((v): v is string => typeof v === 'string') : []
@@ -169,8 +181,19 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     setReasoning(prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast')
   }
 
-  function toggle(key: 'webSearch' | 'turbo'): void {
+  function toggle(key: 'webSearch' | 'team'): void {
     all.value = { ...all.value, [id()]: { ...prefs.value, [key]: !prefs.value[key] } }
+  }
+
+  /** Turbo on or off. Turning it ON goes through useTurboConsent first (the composer). */
+  function setTeam(on: boolean): void {
+    if (prefs.value.team === on) return
+    all.value = { ...all.value, [id()]: { ...prefs.value, team: on } }
+  }
+
+  function setQueueMode(mode: QueueMode): void {
+    if (prefs.value.queueMode === mode) return
+    all.value = { ...all.value, [id()]: { ...prefs.value, queueMode: mode } }
   }
 
   /** Pin / unpin a connection for this conversation. */
@@ -184,7 +207,30 @@ export function useWidgetChatPrefs(widgetId: string | (() => string)) {
     all.value = { ...all.value, [id()]: { ...prefs.value, venueIds: [] } }
   }
 
-  return { prefs, toggle, setReasoning, toggleReasoning, toggleVenue, clearVenues }
+  return { prefs, toggle, setTeam, setQueueMode, setReasoning, toggleReasoning, toggleVenue, clearVenues }
+}
+
+const CONSENT_KEY = 'nexow-turbo-consent'
+
+/**
+ * Whether this device agreed to Turbo's token cost for good ("don't ask again"). Without it,
+ * every switch to Turbo (the button, /turbo, the queue's Parallel mode) asks first: a team of
+ * up to 20 agents can spend many times what one agent does, and that has to be a choice.
+ */
+export function useTurboConsent() {
+  const remembered = useState<boolean>(CONSENT_KEY, () => {
+    if (!import.meta.client) return false
+    try { return localStorage.getItem(CONSENT_KEY) === '1' } catch { return false }
+  })
+  function remember(): void {
+    remembered.value = true
+    try { localStorage.setItem(CONSENT_KEY, '1') } catch {}
+  }
+  function forget(): void {
+    remembered.value = false
+    try { localStorage.removeItem(CONSENT_KEY) } catch {}
+  }
+  return { remembered, remember, forget }
 }
 
 /** Re-read the whole widgetId → prefs map from localStorage — account switch, or
