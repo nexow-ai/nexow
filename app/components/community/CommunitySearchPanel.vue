@@ -14,8 +14,10 @@
 import type { CommunityPerson, ProfileRelation } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { WIDGET_CATEGORIES, type WidgetCategory } from '~/codegen/metaContract'
-import { postCategory } from '~/utils/community/feedFilter'
-import { categoryHueStyle, categoryIcon, categoryLabelKey } from '~/widgets/categoryStyle'
+import {
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions
+} from '~/composables/account/useProfilePostInteractions'
 import { excerptAround, highlightSegments, pushRecentSearch } from '~/utils/community/searchHighlight'
 import { compactCount } from '~/marketplace/cardStats'
 import { notify } from '~/utils/notify'
@@ -66,6 +68,14 @@ const PREVIEW = { people: 3, widgets: 4, posts: 4 } as const
 const shownPeople = computed(() => (scope.value === 'all' ? people.value.slice(0, PREVIEW.people) : people.value))
 const shownWidgets = computed(() => (scope.value === 'all' ? widgets.value.slice(0, PREVIEW.widgets) : widgets.value))
 const shownPosts = computed(() => (scope.value === 'all' ? posts.value.slice(0, PREVIEW.posts) : posts.value))
+
+// The widget cards carry the mosaic's heart. The host's interactions store only knows
+// the feed's posts, so search results get their own: the viewer's like state is
+// loaded for what is shown, and a heart never claims "not liked" on a liked post.
+provide(
+  PROFILE_POST_INTERACTIONS_KEY,
+  useProfilePostInteractions(() => shownWidgets.value.map((post) => post.id), { active: () => props.active })
+)
 
 const showPeopleSection = computed(() => (scope.value === 'all' || scope.value === 'people') && people.value.length > 0)
 const showWidgetsSection = computed(() => (scope.value === 'all' || scope.value === 'widgets') && widgets.value.length > 0)
@@ -153,14 +163,6 @@ function postThumb(post: CommunityFeedItem): { src?: string, icon: string } {
   if (media?.media_type === 'video') return { icon: 'i-lucide-play' }
   if (post.kind === 'link') return { icon: 'i-lucide-link' }
   return { icon: 'i-lucide-quote' }
-}
-
-function widgetPicture(post: CommunityFeedItem): string | null {
-  return post.artifact?.thumbnail || post.artifact?.icon?.url || null
-}
-
-function widgetCategory(post: CommunityFeedItem): WidgetCategory {
-  return postCategory(post) ?? 'other'
 }
 
 function postExcerpt(post: CommunityFeedItem): string {
@@ -469,41 +471,32 @@ defineExpose({ showPeople, focus: focusInput })
                 @click="scope = 'widgets'"
               />
             </div>
-            <ul class="grid grid-cols-2 gap-2 px-1">
-              <li v-for="post in shownWidgets" :key="post.id">
-                <button
-                  type="button"
-                  class="search-widget flex w-full flex-col overflow-hidden rounded-xl bg-default text-left ring-1 ring-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            <!-- Widgets wear the Discover mosaic's phone card. All previews them as a
+                 swipeable row; the Widgets scope lays the whole list out as a grid. -->
+            <ul
+              v-if="scope === 'all'"
+              class="rail-x flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-1"
+              data-testid="community-search-widgets-rail"
+            >
+              <li v-for="(post, i) in shownWidgets" :key="post.id" class="w-32 shrink-0 snap-start">
+                <CommunityMosaicCard
+                  :item="post"
+                  :index="i"
                   data-search-result
-                  @click="openPost(post)"
-                >
-                  <span
-                    class="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden"
-                    :style="categoryHueStyle(widgetCategory(post))"
-                  >
-                    <img
-                      v-if="widgetPicture(post)"
-                      :src="widgetPicture(post)!"
-                      :alt="post.artifact?.title ?? ''"
-                      class="h-full w-full object-cover"
-                      loading="lazy"
-                    >
-                    <span v-else class="search-widget-cover flex h-full w-full items-center justify-center">
-                      <UIcon :name="categoryIcon(widgetCategory(post))" class="size-6 text-white/90" />
-                    </span>
-                  </span>
-                  <span class="min-w-0 px-2 py-1.5">
-                    <span class="block truncate text-xs font-semibold text-highlighted">
-                      <template v-for="(seg, i) in highlightSegments(post.artifact?.title ?? '', query)" :key="i">
-                        <mark v-if="seg.hit" class="search-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template>
-                      </template>
-                    </span>
-                    <span class="flex min-w-0 items-center gap-1 text-[10px] text-dimmed">
-                      <UIcon :name="categoryIcon(widgetCategory(post))" class="size-3 shrink-0" />
-                      <span class="truncate">{{ t(categoryLabelKey(widgetCategory(post))) }} · {{ postAuthor(post) }}</span>
-                    </span>
-                  </span>
-                </button>
+                  @open="openPost(post)"
+                  @comment="openPost(post)"
+                />
+              </li>
+            </ul>
+            <ul v-else class="search-widget-grid grid gap-2 px-1">
+              <li v-for="(post, i) in shownWidgets" :key="post.id" class="min-w-0">
+                <CommunityMosaicCard
+                  :item="post"
+                  :index="i"
+                  data-search-result
+                  @open="openPost(post)"
+                  @comment="openPost(post)"
+                />
               </li>
             </ul>
           </section>
@@ -612,17 +605,9 @@ li > .search-row-main:hover {
   background: color-mix(in oklch, var(--ui-primary) 22%, transparent);
 }
 
-.search-widget-cover {
-  background: linear-gradient(
-    135deg,
-    oklch(0.62 0.15 var(--chip-hue, 250)),
-    oklch(0.48 0.14 calc(var(--chip-hue, 250) + 40))
-  );
-}
-
-.search-widget:hover {
-  box-shadow:
-    0 0 0 1px var(--ui-border-accented),
-    0 6px 16px -10px rgb(0 0 0 / 0.35);
+/* Phone cards (CommunityMosaicCard) as narrow as the side panel allows, wider sheets
+   take more columns. */
+.search-widget-grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
 }
 </style>

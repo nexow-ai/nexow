@@ -47,7 +47,9 @@ mockNuxtImport('useCommunity', () => () => ({ openCommunityProfile }))
 const openTag = vi.fn()
 mockNuxtImport('useCommunityHashtag', () => () => ({ openTag }))
 const signedIn = ref(true)
-mockNuxtImport('useAuth', () => () => ({ isAuthenticated: signedIn }))
+// userId: the widget results wear the mosaic card, whose heart and live reactions
+// read it (signed-out here — nothing is fetched for a viewer's likes).
+mockNuxtImport('useAuth', () => () => ({ isAuthenticated: signedIn, userId: ref<string | null>(null) }))
 const openAuth = vi.fn()
 mockNuxtImport('useAuthModal', () => () => ({ openAuth }))
 
