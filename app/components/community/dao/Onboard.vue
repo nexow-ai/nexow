@@ -92,9 +92,11 @@ function fail(code: string | null) {
   notify({ level: 'error', title: t(`community.dao.errors.${code}`, t('community.dao.errors.unknown')) })
 }
 
+const joinFeedback = useJoinFeedback()
+
 async function join() {
   const code = await dao.join()
-  if (code) return fail(code)
+  if (code) return joinFeedback(code)
   if (dao.membership.value?.linked) {
     notify({ level: 'success', title: t('dao.onboard.joined', { n: dao.membership.value.mintedWeight }) })
   }

@@ -132,6 +132,7 @@ const endsAt = computed(() => {
   return iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
 })
 const celebrate = ref(0)
+const joinFeedback = useJoinFeedback()
 
 const txLinks = computed(() => Object.entries(p.value?.txSignatures ?? {}).filter(([, sig]) => typeof sig === 'string'))
 
@@ -152,7 +153,7 @@ async function cast(choice: 'approve' | 'deny' | 'veto') {
 async function joinHere() {
   if (!auth.isAuthenticated.value) return openAuth('email')
   const code = await dao.join()
-  if (code && code !== 'rejected') notify({ level: 'error', title: t(`community.dao.errors.${code}`, t('community.dao.errors.unknown')) })
+  if (code) joinFeedback(code)
   else if (dao.membership.value?.linked) notify({ level: 'success', title: t('dao.onboard.joined', { n: dao.membership.value.mintedWeight }) })
 }
 </script>

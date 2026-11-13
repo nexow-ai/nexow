@@ -203,13 +203,21 @@ export function useDao() {
         return null
       }
       const address = await wallet.connect()
-      if (!address) return wallet.installed.value ? 'rejected' : 'no_wallet'
+      if (!address) {
+        // Say WHY: a cancel is a cancel, anything else is a connection that failed —
+        // reporting every failure as "rejected" made a broken join look like nothing.
+        const why = !wallet.installed.value ? 'no_wallet' : wallet.error.value === 'rejected' ? 'rejected' : 'wallet_connect_failed'
+        console.warn('[dao] join: wallet did not connect', why, wallet.error.value)
+        return why
+      }
       joinStep.value = 'sign'
       const signature = await signMessageWithPhantom(daoLinkMessage(address, uid))
       await linkMember(address, signature)
       return null
     } catch (err) {
-      return daoErrorCode(err)
+      const code = daoErrorCode(err)
+      console.warn('[dao] join failed', code, err)
+      return code
     } finally {
       busy.value = null
       joinStep.value = null
