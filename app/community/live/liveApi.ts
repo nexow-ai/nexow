@@ -65,7 +65,9 @@ export class LiveApiError extends Error {
 
 async function post<T>(roomId: string, action: string, body: Record<string, unknown>): Promise<T> {
   try {
-    return await $fetch<T>(`/api/rooms/${encodeURIComponent(roomId)}/live/${action}`, { method: 'POST', body })
+    // `$fetch<unknown>` + a cast: Nitro's typed `$fetch<T>(route)` stops resolving to T once the
+    // app has enough routes (TS2322), so the response type is asserted instead.
+    return await ($fetch<unknown>(`/api/rooms/${encodeURIComponent(roomId)}/live/${action}`, { method: 'POST', body }) as Promise<T>)
   } catch (e) {
     throw new LiveApiError(liveErrorCode(e))
   }
