@@ -124,7 +124,7 @@ const ago = (ms: number) => {
             <p class="text-[12.5px] font-semibold text-highlighted">{{ t('dao.nxw.historyTitle') }}</p>
             <p class="text-[11px] text-dimmed">{{ t('dao.nxw.historySub') }}</p>
           </div>
-          <p class="text-[11px] tabular-nums text-dimmed">{{ t('dao.nxw.mints', { n: info.recent.length }, info.recent.length) }}</p>
+          <p class="text-[11px] tabular-nums text-dimmed">{{ t('dao.nxw.mints', { n: info.mintCount }, info.mintCount) }}</p>
         </header>
         <div class="mt-3" data-testid="dao-nxw-history">
           <CommunityDaoChartArea :points="info.history" :title="t('dao.nxw.historyTitle')" :empty-label="t('dao.nxw.historyEmpty')" />

@@ -203,4 +203,6 @@ export interface DaoNxw {
   history: { t: number; value: number }[]
   /** The latest mints, newest first. */
   recent: { signature: string; t: number; amount: number; wallet: string | null }[]
+  /** How many mints the history covers (the chain's latest, up to a cap). */
+  mintCount: number
 }

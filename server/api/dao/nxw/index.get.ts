@@ -17,7 +17,7 @@ export default defineEventHandler(async (event): Promise<DaoNxw> => {
     decimals: NXW_DECIMALS,
     faucetUsdc: settings.solana.cluster === 'devnet' ? NXW_FAUCET_USDC : 0
   }
-  if (!settings.nxwMint) return { ...base, live: false, mint: null, supply: 0, history: [], recent: [] }
+  if (!settings.nxwMint) return { ...base, live: false, mint: null, supply: 0, history: [], recent: [], mintCount: 0 }
 
   const [supply, events] = await Promise.all([nxwSupply(settings), nxwHistory(settings)])
   return {
@@ -26,6 +26,7 @@ export default defineEventHandler(async (event): Promise<DaoNxw> => {
     mint: settings.nxwMint,
     supply,
     history: supplyHistory(events, supply),
-    recent: [...events].reverse().slice(0, 8)
+    recent: [...events].reverse().slice(0, 8),
+    mintCount: events.length
   }
 })

@@ -27,7 +27,8 @@ registerEndpoint('/api/dao/nxw', () => ({
   priceUsdc: 1, cap: 10_000_000, maxPerMint: 10_000, decimals: 6, faucetUsdc: 100,
   supply: live ? 870 : 0,
   history: live ? [{ t: t0, value: 0 }, { t: t0 + 1, value: 250 }, { t: t0 + 2, value: 370 }, { t: t0 + 3, value: 870 }] : [],
-  recent: live ? [{ signature: 's3', t: t0 + 3, amount: 500, wallet: 'FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE' }] : []
+  recent: live ? [{ signature: 's3', t: t0 + 3, amount: 500, wallet: 'FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE' }] : [],
+  mintCount: live ? 3 : 0
 }))
 
 async function mount() {
