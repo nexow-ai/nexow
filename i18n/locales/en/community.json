@@ -863,7 +863,8 @@
         "addCover": "Add a cover",
         "removeCover": "Remove cover",
         "cancel": "Cancel",
-        "confirm": "Create room"
+        "confirm": "Create room",
+        "coverHint": "Every room needs a picture or a short video — it’s the room’s card in Rooms."
       },
       "stats": {
         "online": "{n} online",
@@ -921,6 +922,17 @@
         "missingMedia": "That attachment didn't upload correctly.",
         "rateLimited": "You're doing that too much — try again in a bit.",
         "failed": "Something went wrong."
+      },
+      "card": {
+        "open": "Open {room}",
+        "kind": {
+          "main": "Main",
+          "public": "Public",
+          "private": "Private"
+        },
+        "unread": "New messages",
+        "changeCover": "Change the cover",
+        "coverFailed": "Couldn’t change the cover."
       }
     },
     "roomPage": {

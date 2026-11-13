@@ -178,6 +178,22 @@ export function useChatRooms() {
     rooms.value = rooms.value.filter((r) => r.id !== roomId)
   }
 
+  /** Owner-only: give a room its picture or video (0123 grants the two columns; RLS
+   *  limits the row to its creator). The card shows it at once. */
+  async function setRoomCover(roomId: string, cover: { url: string, kind: 'image' | 'video' }): Promise<{ error?: string }> {
+    const { error } = await supabase
+      .from('chat_rooms')
+      .update({ cover_url: cover.url, cover_kind: cover.kind })
+      .eq('id', roomId)
+    if (error) return { error: 'failed' }
+    const room = rooms.value.find((r) => r.id === roomId)
+    if (room) {
+      room.coverUrl = cover.url
+      room.coverKind = cover.kind
+    }
+    return {}
+  }
+
   /** Advance the viewer's read cursor for a room. No-op for Main (no cursor). */
   async function markRead(roomId: string): Promise<void> {
     const uid = auth.userId.value
@@ -221,6 +237,7 @@ export function useChatRooms() {
     joinRoom,
     leaveRoom,
     deleteRoom,
+    setRoomCover,
     markRead,
     startRealtime,
     stopRealtime

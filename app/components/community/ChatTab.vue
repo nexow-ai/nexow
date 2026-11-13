@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Community → Chat: the tab entry point. Three sub-views share one surface —
-// a room's thread (default: the Main room, once useChatRooms has loaded —
+// the "my rooms" grid of phone-shaped cards (the landing view), a room's thread (the
+// Main room preselected once useChatRooms has loaded —
 // loading/realtime is owned by CommunityPanel, same as useCommunityFriends/
 // useDirectConversations are owned by AccountPanel for the Messages tab, so
 // the state survives switching tabs), the "my rooms" list, and the global
@@ -21,7 +22,9 @@ const { rooms, joinRoom } = useChatRooms()
 const crt = usePersistedBooleanState('nexow-dm-crt', true)
 
 type ChatView = 'thread' | 'rooms' | 'directory'
-const view = ref<ChatView>('thread')
+// The tab lands on the rooms GRID — the rooms are what this tab is for, and their cards
+// show what is going on in each. A link to one room (initialRoomId) opens that room.
+const view = ref<ChatView>(props.initialRoomId ? 'thread' : 'rooms')
 const activeRoomId = ref<string | null>(null)
 const createOpen = ref(false)
 

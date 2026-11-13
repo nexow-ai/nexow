@@ -863,7 +863,8 @@
         "addCover": "Añadir portada",
         "removeCover": "Quitar portada",
         "cancel": "Cancelar",
-        "confirm": "Crear sala"
+        "confirm": "Crear sala",
+        "coverHint": "Cada sala necesita una imagen o un vídeo corto: es la tarjeta de la sala en Salas."
       },
       "stats": {
         "online": "{n} en línea",
@@ -921,6 +922,17 @@
         "missingMedia": "Ese archivo adjunto no se subió correctamente.",
         "rateLimited": "Estás haciendo eso demasiado — inténtalo de nuevo en un momento.",
         "failed": "Algo salió mal."
+      },
+      "card": {
+        "open": "Abrir {room}",
+        "kind": {
+          "main": "Principal",
+          "public": "Pública",
+          "private": "Privada"
+        },
+        "unread": "Mensajes nuevos",
+        "changeCover": "Cambiar la portada",
+        "coverFailed": "No se pudo cambiar la portada."
       }
     },
     "roomPage": {
