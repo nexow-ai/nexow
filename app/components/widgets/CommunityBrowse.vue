@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Community gallery for an empty widget. Search, category and price filters, and a
-// card grid of the latest marketplace widgets — free and paid. Picking one fills
+// grid of the latest marketplace widgets — free and paid — as the Store's 9:16 phone
+// cards (picture edge to edge, details on the frosted glass). Picking one fills
 // THIS widget (the box the hero is sitting in) rather than opening the side panel
 // or dropping a second box. A priced listing the viewer hasn't bought goes through
 // the same purchase gate as the marketplace, then lands here once it settles.
@@ -9,6 +10,7 @@ import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { categoryIcon as categoryIconFor, categoryLabelKey } from '~/widgets/categoryStyle'
 import { formatUsdc } from '~/marketplace/usdc'
 import { compactCount } from '~/marketplace/cardStats'
+import { textTileBackground } from '~/utils/community/postVisual'
 import {
   originFromInstall,
   parseAssetPreview,
@@ -79,11 +81,15 @@ function locked(row: CatalogueAsset) {
   return row.priceUsdc > 0 && !row.owned
 }
 
-function coverUrl(row: CatalogueAsset): string | null {
-  if (row.cover?.type === 'image' && row.cover.url) return row.cover.url
+/** The listing's own cover photo: it fills the phone card. */
+function coverImage(row: CatalogueAsset): string | null {
+  return row.cover?.type === 'image' && row.cover.url ? row.cover.url : null
+}
+
+/** The widget's capture: not ours to crop, so it is fitted over a blur of itself. */
+function widgetPicture(row: CatalogueAsset): string | null {
   const preview = parseAssetPreview('widget', row.preview)
-  if (preview?.kind === 'widget' && preview.thumbnail) return preview.thumbnail
-  return null
+  return preview?.kind === 'widget' && preview.thumbnail ? preview.thumbnail : null
 }
 
 function chipClass(active: boolean) {
@@ -363,23 +369,16 @@ function onOpenChange(open: boolean) {
         <div class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
           <div
             v-if="loading && !rows.length"
-            class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+            class="community-grid grid gap-2"
             role="status"
           >
             <span class="sr-only">{{ t('marketplace.loadingShelf') }}</span>
-            <div
-              v-for="n in 8"
+            <USkeleton
+              v-for="n in 10"
               :key="n"
-              class="overflow-hidden rounded-2xl border border-default bg-default/40"
+              class="aspect-[9/16] w-full rounded-2xl"
               aria-hidden="true"
-            >
-              <USkeleton class="aspect-[5/4] w-full rounded-none" />
-              <div class="space-y-2 p-3">
-                <USkeleton class="h-3.5 w-2/3" />
-                <USkeleton class="h-3 w-full" />
-                <USkeleton class="h-7 w-full rounded-full" />
-              </div>
-            </div>
+            />
           </div>
 
           <div
@@ -403,85 +402,107 @@ function onOpenChange(open: boolean) {
           </div>
 
           <template v-else>
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <!-- Phone cards (main.css → "Phone cards"), like the Store and Discover. The
+                 glass stays on: this is a picker, and Use / the price is the point. -->
+            <div class="community-grid grid gap-2">
               <button
                 v-for="(row, index) in rows"
                 :key="row.assetId"
                 type="button"
-                class="community-card group flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-default/70 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-60"
-                :class="locked(row) ? 'border-primary/30 hover:border-primary/55' : 'border-default hover:border-primary/40'"
-                :style="{ animationDelay: `${Math.min(index, 11) * 40}ms` }"
+                class="phone-card relative aspect-[9/16] w-full min-w-0 overflow-hidden rounded-2xl bg-elevated text-left ring-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-60"
+                :class="locked(row) ? 'ring-primary/45' : 'ring-default'"
+                :style="{ '--d': `${Math.min(index, 11) * 40}ms` }"
                 :disabled="!!busyId"
                 :aria-label="row.title"
+                data-testid="community-browse-card"
                 @click="onPick(row)"
               >
-                <span class="relative block aspect-[5/4] overflow-hidden bg-elevated">
+                <!-- The picture: the listing's cover fills the card, a widget capture is
+                     fitted over a blur of itself, else generated art and the category. -->
+                <img
+                  v-if="coverImage(row)"
+                  :src="coverImage(row)!"
+                  alt=""
+                  class="absolute inset-0 size-full object-cover"
+                  loading="lazy"
+                >
+                <template v-else-if="widgetPicture(row)">
                   <img
-                    v-if="coverUrl(row)"
-                    :src="coverUrl(row) || undefined"
+                    :src="widgetPicture(row)!"
                     alt=""
-                    class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                    aria-hidden="true"
+                    class="phone-backdrop absolute inset-0 size-full object-cover"
                     loading="lazy"
                   >
-                  <span v-else class="community-card-art flex h-full w-full items-center justify-center">
-                    <UIcon :name="categoryIcon(row.category)" class="size-8 text-primary/70" />
-                  </span>
-
-                  <span
-                    class="absolute start-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm backdrop-blur"
-                    :class="row.priceUsdc > 0 ? 'bg-default/85 text-primary ring-1 ring-primary/30' : 'bg-default/85 text-highlighted ring-1 ring-default'"
+                  <img
+                    :src="widgetPicture(row)!"
+                    alt=""
+                    class="absolute inset-0 size-full object-contain"
+                    loading="lazy"
                   >
-                    <UIcon :name="row.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift'" class="size-3" />
-                    {{ row.priceUsdc > 0 ? (row.owned ? t('marketplace.owned') : formatUsdc(row.priceUsdc)) : t('marketplace.free') }}
-                  </span>
-
-                  <span class="absolute end-2 top-2 inline-flex items-center gap-1 rounded-full bg-default/80 px-2 py-0.5 text-[10px] font-medium text-muted ring-1 ring-default backdrop-blur">
-                    <UIcon :name="categoryIcon(row.category)" class="size-3" />
-                    {{ categoryLabel(row.category) }}
-                  </span>
-
-                  <span
-                    v-if="busyId === row.assetId"
-                    class="absolute inset-0 flex items-center justify-center bg-default/55 backdrop-blur-[1px]"
-                  >
-                    <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+                </template>
+                <span
+                  v-else
+                  class="absolute inset-0 flex items-center justify-center"
+                  :style="{ background: textTileBackground(row.assetId) }"
+                >
+                  <span class="flex size-14 items-center justify-center rounded-full bg-white/18 shadow-xl ring-1 ring-white/35 backdrop-blur-sm">
+                    <UIcon :name="categoryIcon(row.category)" class="size-7 text-white" />
                   </span>
                 </span>
 
-                <span class="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
-                  <span class="truncate text-[13px] font-semibold text-highlighted">{{ row.title }}</span>
-                  <span v-if="row.description" class="line-clamp-2 text-[11px] leading-4 text-muted">
+                <!-- Badges: the price (or Free / Owned) and the category. -->
+                <span class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-1.5">
+                  <span class="phone-badge shrink-0 tabular-nums" :class="{ 'phone-badge--primary': locked(row) }">
+                    <UIcon :name="locked(row) ? 'i-lucide-lock' : row.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift'" class="size-3" />
+                    {{ row.priceUsdc > 0 ? (row.owned ? t('marketplace.owned') : formatUsdc(row.priceUsdc)) : t('marketplace.free') }}
+                  </span>
+                  <span class="phone-badge min-w-0">
+                    <UIcon :name="categoryIcon(row.category)" class="size-3 shrink-0" />
+                    <span class="truncate">{{ categoryLabel(row.category) }}</span>
+                  </span>
+                </span>
+
+                <!-- The glass: what it is, who made it, and Use / the price. -->
+                <span class="phone-glass absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-xl p-2.5 text-white">
+                  <span class="line-clamp-2 text-[13px] font-semibold leading-4 drop-shadow-sm">{{ row.title }}</span>
+                  <span v-if="row.description" class="phone-glass-extra line-clamp-2 text-[11px] leading-4 text-white/80">
                     {{ row.description }}
                   </span>
-
-                  <span class="mt-auto flex min-w-0 items-center gap-1.5 pt-1">
+                  <span class="flex min-w-0 items-center gap-1.5">
                     <img
                       v-if="row.authorAvatarUrl"
                       :src="row.authorAvatarUrl"
                       alt=""
-                      class="size-5 shrink-0 rounded-full object-cover"
+                      class="size-4 shrink-0 rounded-full object-cover ring-1 ring-white/30"
                     >
                     <span
                       v-else
-                      class="flex size-5 shrink-0 items-center justify-center rounded-full bg-elevated text-[10px] font-semibold text-muted"
+                      class="flex size-4 shrink-0 items-center justify-center rounded-full bg-white/20 text-[9px] font-semibold"
                     >{{ authorInitial(row) }}</span>
-                    <span class="min-w-0 flex-1 truncate text-[11px] text-dimmed">{{ authorName(row) }}</span>
+                    <span class="min-w-0 flex-1 truncate text-[11px] text-white/75">{{ authorName(row) }}</span>
                     <span
                       v-if="row.installCount > 0"
-                      class="inline-flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums text-dimmed"
+                      class="inline-flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums text-white/70"
                     >
                       <UIcon name="i-lucide-download" class="size-3" />
                       {{ compactCount(row.installCount) }}
                     </span>
                   </span>
-
                   <span
-                    class="mt-1 inline-flex h-7 items-center justify-center gap-1 rounded-full text-[11px] font-semibold"
-                    :class="locked(row) ? 'bg-primary/15 text-primary' : 'bg-elevated text-highlighted ring-1 ring-inset ring-default'"
+                    class="inline-flex h-7 items-center justify-center gap-1 rounded-full text-[11px] font-semibold"
+                    :class="locked(row) ? 'bg-primary text-inverted' : 'bg-white/15 text-white ring-1 ring-inset ring-white/20'"
                   >
                     <UIcon :name="locked(row) ? 'i-lucide-lock' : 'i-lucide-plus'" class="size-3" />
                     {{ locked(row) ? formatUsdc(row.priceUsdc) : t('widget.emptyHeroCommunityUse') }}
                   </span>
+                </span>
+
+                <span
+                  v-if="busyId === row.assetId"
+                  class="absolute inset-0 flex items-center justify-center bg-black/45 backdrop-blur-[1px]"
+                >
+                  <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white" />
                 </span>
               </button>
             </div>
@@ -554,31 +575,9 @@ function onOpenChange(open: boolean) {
   display: none;
 }
 
-.community-card {
-  animation: community-card-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.community-card-art {
-  background:
-    radial-gradient(120% 90% at 0% 0%, color-mix(in oklch, var(--ui-primary) 28%, transparent), transparent 58%),
-    radial-gradient(90% 80% at 100% 100%, color-mix(in oklch, var(--ui-primary) 14%, transparent), transparent 55%),
-    var(--ui-bg-elevated);
-}
-
-@keyframes community-card-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .community-card {
-    animation: none;
-  }
+/* Phone cards as narrow as a phone allows; a wide modal takes more columns. The
+   card, its glass and badges are the shared phone card (main.css → "Phone cards"). */
+.community-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
 </style>

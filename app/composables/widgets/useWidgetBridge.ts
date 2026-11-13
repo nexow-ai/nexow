@@ -55,6 +55,7 @@ import { createBridgeRoomWallet } from '~/widgets/bridge/bridgeRoomWallet'
 import { createBridgeApps } from '~/widgets/bridge/bridgeApps'
 import { createBridgeRpc } from '~/widgets/bridge/bridgeRpc'
 import { createBridgeData } from '~/widgets/bridge/bridgeData'
+import { reportNetworkCall, reportStreamTick } from '~/widgets/stats/networkReport'
 import { createBridgeFilesEmbed } from '~/widgets/bridge/bridgeFilesEmbed'
 
 export type { SiteOpenRequest, WidgetEvalResult }
@@ -309,6 +310,17 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
           inBytes,
           outBytes: pending?.outBytes ?? 0
         })
+        // The widget's Stats tab (server activity, category 'network'): batched, cloud mode only.
+        if (opts.reportActivity?.() !== false) reportNetworkCall({
+          widgetId: opts.widgetId(),
+          venue: track?.venueId || pending?.venueId || 'unknown',
+          method: track?.method || pending?.method || 'data',
+          ok: msg.error === undefined,
+          latMs,
+          inBytes,
+          outBytes: pending?.outBytes ?? 0,
+          ...(msg.error !== undefined ? { error: String(msg.error) } : {})
+        })
       }
       // The phone's connector journal: what this call reached and how it ended.
       if (mobileToken()) {
@@ -332,6 +344,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
           bytes: tickBytes,
           ok: msg.error === undefined
         })
+        if (opts.reportActivity?.() !== false) reportStreamTick(opts.widgetId(), entry.provider.id, msg.error === undefined, tickBytes)
       }
       // A stream reports its first tick and every failure — not each tick, which
       // would flood the journal at one line per second.

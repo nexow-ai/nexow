@@ -93,7 +93,7 @@ describe('useWidgetMeta', () => {
     const [url, opts] = fetchMock.mock.calls[0]!
     expect(url).toBe('/api/widgets/meta')
     expect(opts.method).toBe('POST')
-    expect(opts.body).toEqual({ title: 'Depth', prompt: 'old prompt', code: 'OLD CODE' })
+    expect(opts.body).toEqual({ title: 'Depth', prompt: 'old prompt', code: 'OLD CODE', widgetId: 'w1' })
     expect(setWidgetMeta).toHaveBeenCalledWith('w1', GENERATED)
 
     // Persisted on the record → the next caller is served from cache.

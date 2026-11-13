@@ -466,6 +466,8 @@ const bridge = useWidgetBridge({
   mobileAuthToken: () => props.mobileAuthToken ?? null,
   mobileWriteGate: () => props.writeGate ?? null,
   lineageOwned: () => props.lineageOwned === true,
+  // Synthetic-id hosts run with stats="off"; their calls belong to nobody's Stats tab.
+  reportActivity: () => (props.stats ?? 'bg') !== 'off',
   filesWritable: () => !!props.filesWritable && !props.mobileAuthToken && !props.embedsInert,
   onOpenFile: (path, edit) => { openFile.value = { path, edit } },
   onFilesDropTarget: (on) => setFileDropTarget(props.widgetId, on ? (list) => bridge.dropFiles(list) : null)

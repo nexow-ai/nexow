@@ -166,6 +166,10 @@ export interface WidgetBridgeOptions {
    *  the widget on the shared registries (the Links hub, the connection chips, the
    *  published-data call log): it is a console, not a second instance. */
   mode?: () => 'widget' | 'repl'
+  /** Report this frame's data calls to the widget's Stats tab (server activity). Off for
+   *  hosts whose widget id is synthetic (thumbnails, community / marketplace previews,
+   *  shared tiles): the same rule as the Runtime's `stats="off"`. Absent = report. */
+  reportActivity?: () => boolean
 }
 
 /** The inbound message one handler receives: exactly the union member

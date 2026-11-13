@@ -68,13 +68,15 @@ export async function generateMeta(input: { title: string; prompt?: string; code
   }
 }
 
-async function requestMeta(input: { title: string; prompt?: string; code: string }): Promise<WidgetMeta> {
+async function requestMeta(input: { title: string; prompt?: string; code: string; widgetId?: string }): Promise<WidgetMeta> {
   const res = await $fetch<{ meta: WidgetMeta }>('/api/widgets/meta', {
     method: 'POST',
     body: {
       title: input.title,
       prompt: (input.prompt ?? '').slice(0, PROMPT_SLICE),
-      code: input.code.slice(0, CODE_SLICE)
+      code: input.code.slice(0, CODE_SLICE),
+      // Files the spend under the widget in its Stats tab (absent for a library entry).
+      ...(input.widgetId ? { widgetId: input.widgetId } : {})
     }
   })
   if (!res?.meta || typeof res.meta !== 'object') throw new Error('No widget metadata in the reply')
@@ -105,7 +107,7 @@ export function useWidgetMeta() {
       const prompt = rec.versions.find((v) => v.id === rec.activeVersionId)?.prompt ?? ''
       let meta: WidgetMeta
       try {
-        meta = await requestMeta({ title, prompt, code })
+        meta = await requestMeta({ title, prompt, code, widgetId })
       } catch {
         // A failed call keeps the discovery fields the record already had.
         meta = hasDiscoveryMeta(rec.meta) ? rec.meta : heuristicMeta(title, code)
