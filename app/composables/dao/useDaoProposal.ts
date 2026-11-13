@@ -8,8 +8,47 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { DaoBountyView, DaoBuiltProposal, DaoBuiltVote, DaoProposalView, DaoVoteView } from '~/dao/types'
-import { signAndSendBase64WithPhantom, signTransactionsWithPhantom } from '~/marketplace/solana'
+import { PayError, signAndSendBase64WithPhantom, signTransactionsWithPhantom } from '~/marketplace/solana'
+import { phantomLinkAddress } from '~/marketplace/phantomLink'
 import { daoErrorCode, daoFetch } from './useDao'
+
+/**
+ * Cast a vote, from anywhere (a list card or the proposal view). Members'
+ * approve/deny is SPONSORED: the wallet signs, the server checks the bytes, adds the
+ * fee payer's signature and broadcasts. A council veto (or a vote on a council payout)
+ * is paid by the council wallet, which sends it itself.
+ *
+ * Resolves 'sent' when the vote is on chain, or 'away' when the page is leaving for
+ * the Phantom app (a phone with no injected wallet) — the DAO tab finishes it on the
+ * load that comes back (useDao().resumeFromLink). Throws on failure.
+ */
+export async function castDaoVote(proposalId: string, choice: 'approve' | 'deny' | 'veto'): Promise<'sent' | 'away'> {
+  const wallet = useSolanaWallet()
+  if (wallet.canLink.value) {
+    // The phone has to be linked before Phantom will sign anything: that trip comes
+    // back connected, and the vote is the next tap.
+    const linked = phantomLinkAddress()
+    if (!linked) {
+      await wallet.linkConnect()
+      return 'away'
+    }
+    const built = await daoFetch<DaoBuiltVote>('/api/dao/votes/build', { method: 'POST', body: { proposalId, choice } })
+    // A council veto pays its own fee and is SENT by the wallet; over a deep link that
+    // is a different request with a different return. Councils sign at a desk.
+    if (!built.sponsored) throw new PayError('noWallet', 'council votes need an injected wallet')
+    await wallet.signTransactionViaLink(built.transactions[0]!, { wallet: linked, proposalId, voteId: built.voteId, choice })
+    return 'away'
+  }
+  const built = await daoFetch<DaoBuiltVote>('/api/dao/votes/build', { method: 'POST', body: { proposalId, choice } })
+  if (built.sponsored) {
+    const [signed] = await signTransactionsWithPhantom(built.transactions)
+    await daoFetch<DaoVoteView>('/api/dao/votes/submit', { method: 'POST', body: { voteId: built.voteId, transaction: signed } })
+  } else {
+    const signature = await signAndSendBase64WithPhantom(built.transactions[0]!)
+    await daoFetch<DaoVoteView>('/api/dao/votes/confirm', { method: 'POST', body: { voteId: built.voteId, signature } })
+  }
+  return 'sent'
+}
 
 export interface DaoProposalDetail {
   proposal: DaoProposalView
@@ -59,24 +98,14 @@ export function useDaoProposal(id: Ref<string | null>) {
     await load()
   }
 
-  /**
-   * Vote. Members' approve/deny is SPONSORED: the wallet signs, the server checks the
-   * bytes, adds the fee payer's signature and broadcasts. A council veto (or a vote
-   * on a council payout) is paid by the council wallet, which sends it itself.
-   */
+  /** Vote on THIS proposal (castDaoVote) and reload it. Returns an error code, null
+   *  when the vote landed, or 'away' when the page is leaving for the Phantom app. */
   async function vote(choice: 'approve' | 'deny' | 'veto'): Promise<string | null> {
     const current = id.value
     if (!current) return 'invalid'
     voting.value = choice
     try {
-      const built = await daoFetch<DaoBuiltVote>('/api/dao/votes/build', { method: 'POST', body: { proposalId: current, choice } })
-      if (built.sponsored) {
-        const [signed] = await signTransactionsWithPhantom(built.transactions)
-        await daoFetch<DaoVoteView>('/api/dao/votes/submit', { method: 'POST', body: { voteId: built.voteId, transaction: signed } })
-      } else {
-        const signature = await signAndSendBase64WithPhantom(built.transactions[0]!)
-        await daoFetch<DaoVoteView>('/api/dao/votes/confirm', { method: 'POST', body: { voteId: built.voteId, signature } })
-      }
+      if (await castDaoVote(current, choice) === 'away') return 'away'
       await load()
       return null
     } catch (err) {

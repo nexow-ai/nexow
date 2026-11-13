@@ -60,10 +60,12 @@ import {
   returnUrl,
   signAndSendUrl,
   signMessageUrl,
+  signTransactionUrl,
   type PhantomIntent,
   type PhantomReturn
 } from '~/marketplace/phantomLink'
 import { absoluteMarketLink } from '~/deeplink/params'
+import { base58Encode } from '~/marketplace/base58'
 import type { PayoutLeg } from '~/marketplace/usdc'
 
 export interface ChainSettings {
@@ -299,15 +301,38 @@ export function useSolanaWallet() {
     )
   }
 
-  /** Sign the seller terms through the Phantom app. Returns to the page it left. */
-  async function signMessageViaLink(message: string, wallet: string, version: number): Promise<void> {
+  /** Sign a message through the Phantom app — the seller terms, or the DAO's
+   *  membership message. Returns to the page it left, marked with `action`. */
+  async function signMessageViaLink(
+    message: string,
+    wallet: string,
+    version: number,
+    action: 'terms' | 'daoJoin' = 'terms'
+  ): Promise<void> {
     if (!import.meta.client) return
     if (!phantomLinkAddress()) {
-      await startLinkConnect(undefined, 'terms')
+      await startLinkConnect(undefined, action)
       return
     }
-    rememberIntent({ action: 'terms', at: Date.now(), wallet, version })
-    window.location.href = signMessageUrl(message, returnUrl('terms'))
+    rememberIntent({ action, at: Date.now(), wallet, version })
+    window.location.href = signMessageUrl(message, returnUrl(action))
+  }
+
+  /**
+   * Have the Phantom app SIGN (not send) a transaction the server built — the DAO's
+   * sponsored vote, which Nexow's fee payer co-signs and broadcasts. `transaction` is
+   * base64 as the API hands it out; Phantom speaks base58. The signed transaction
+   * comes back on the return load as `linkReturn.transaction`.
+   */
+  async function signTransactionViaLink(
+    transaction: string,
+    intent: { wallet: string; proposalId: string; voteId: string; choice: 'approve' | 'deny' | 'veto' }
+  ): Promise<void> {
+    if (!import.meta.client) return
+    if (!phantomLinkAddress()) throw new PayError('noWallet', 'phantom link not established')
+    const bytes = Uint8Array.from(atob(transaction), c => c.charCodeAt(0))
+    rememberIntent({ action: 'daoVote', at: Date.now(), ...intent })
+    window.location.href = signTransactionUrl(base58Encode(bytes), returnUrl('daoVote'))
   }
 
   /** Take the wallet's pending answer, if it was for `action`. Consuming it is the
@@ -369,6 +394,7 @@ export function useSolanaWallet() {
     disconnect,
     payViaLink,
     signMessageViaLink,
+    signTransactionViaLink,
     takeLinkReturn
   }
 }

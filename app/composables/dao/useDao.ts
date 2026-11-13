@@ -19,7 +19,8 @@ import type {
   DaoProposalView
 } from '~/dao/types'
 import { daoLinkMessage } from '~/dao/messages'
-import { PayError, signMessageWithPhantom } from '~/marketplace/solana'
+import { PayError, base58Decode, signMessageWithPhantom } from '~/marketplace/solana'
+import { phantomLinkAddress } from '~/marketplace/phantomLink'
 
 const config = ref<DaoConfig | null>(null)
 const overview = ref<DaoOverview | null>(null)
@@ -29,6 +30,12 @@ const membership = ref<DaoMembership | null>(null)
 const loading = ref(false)
 const membershipLoading = ref(false)
 const busy = ref<'join' | 'leave' | 'sync' | 'contribute' | null>(null)
+/** Where a join is right now, for the step rail: the wallet popup, the signature,
+ *  then the server minting the member's votes on chain. */
+const joinStep = ref<'connect' | 'sign' | 'mint' | null>(null)
+/** A phone came back from Phantom LINKED but not yet signed (trip one of two): the
+ *  join card offers the signature as the next tap instead of starting over. */
+const linkPending = ref(false)
 
 let channel: RealtimeChannel | null = null
 let channelSeq = 0
@@ -146,28 +153,106 @@ export function useDao() {
     channel = null
   }
 
-  /** Join: connect Phantom, sign the membership message, let the server verify it
-   *  and mint the member's reputation weight. Returns an error code or null. */
+  async function linkMember(wallet: string, signature: string): Promise<void> {
+    joinStep.value = 'mint'
+    membership.value = await daoFetch<DaoMembership>('/api/dao/members/link', {
+      method: 'POST',
+      body: { wallet, signature }
+    })
+    void loadOverview()
+  }
+
+  /**
+   * Join, in one tap: connect Phantom, sign the membership message (free — a
+   * signature, not a transaction), let the server verify it and mint the member's
+   * reputation weight. Returns an error code or null.
+   *
+   * On a phone with no injected wallet each wallet step is a trip to the Phantom app:
+   * the first links (and comes back with `linkPending`), the second signs; the page
+   * leaves on both and `resumeFromLink()` finishes on the load that comes back.
+   */
   async function join(): Promise<string | null> {
     const uid = auth.userId.value
     if (!uid) return 'unknown'
+    const wallet = useSolanaWallet()
     busy.value = 'join'
+    joinStep.value = 'connect'
     try {
-      const wallet = useSolanaWallet()
+      if (wallet.canLink.value) {
+        const linked = phantomLinkAddress()
+        if (!linked) {
+          await wallet.linkConnect(undefined, 'daoJoin')
+          return null
+        }
+        joinStep.value = 'sign'
+        linkPending.value = false
+        await wallet.signMessageViaLink(daoLinkMessage(linked, uid), linked, 1, 'daoJoin')
+        return null
+      }
       const address = await wallet.connect()
-      if (!address) return 'rejected'
+      if (!address) return wallet.installed.value ? 'rejected' : 'no_wallet'
+      joinStep.value = 'sign'
       const signature = await signMessageWithPhantom(daoLinkMessage(address, uid))
-      membership.value = await daoFetch<DaoMembership>('/api/dao/members/link', {
-        method: 'POST',
-        body: { wallet: address, signature }
-      })
-      void loadOverview()
+      await linkMember(address, signature)
       return null
     } catch (err) {
       return daoErrorCode(err)
     } finally {
       busy.value = null
+      joinStep.value = null
     }
+  }
+
+  /**
+   * Finish whatever a trip to the Phantom app started, on the load that comes back:
+   *   * 'continue' — linked, the signature is the next tap (iOS won't open a universal
+   *     link without one, so it is not fired automatically);
+   *   * 'joined'   — the membership signature came back and the votes were minted;
+   *   * 'voted'    — a signed sponsored vote came back and was submitted;
+   *   * 'failed' / 'rejected' / 'none'.
+   * Votes return the proposal they were cast on, so the tab can reopen it.
+   */
+  async function resumeFromLink(): Promise<{ outcome: 'none' | 'continue' | 'joined' | 'voted' | 'rejected' | 'failed'; proposalId?: string; code?: string }> {
+    const wallet = useSolanaWallet()
+    const pending = wallet.linkReturn.value
+    if (pending?.action === 'connect' && pending.intent?.resume === 'daoJoin') {
+      wallet.linkReturn.value = null
+      if (pending.error) return { outcome: pending.error === 'rejected' ? 'rejected' : 'failed' }
+      linkPending.value = true
+      return { outcome: 'continue' }
+    }
+    const joined = wallet.takeLinkReturn('daoJoin')
+    if (joined) {
+      const address = joined.intent?.wallet
+      if (joined.error || !joined.signature || !address) return { outcome: joined.error === 'rejected' ? 'rejected' : 'failed' }
+      busy.value = 'join'
+      try {
+        await linkMember(address, joined.signature)
+        return { outcome: 'joined' }
+      } catch (err) {
+        return { outcome: 'failed', code: daoErrorCode(err) }
+      } finally {
+        busy.value = null
+        joinStep.value = null
+      }
+    }
+    const voted = wallet.takeLinkReturn('daoVote')
+    if (voted) {
+      const proposalId = voted.intent?.proposalId
+      const voteId = voted.intent?.voteId
+      if (voted.error || !voted.transaction || !voteId) return { outcome: voted.error === 'rejected' ? 'rejected' : 'failed', proposalId }
+      try {
+        const bytes = base58Decode(voted.transaction)
+        let binary = ''
+        for (const b of bytes) binary += String.fromCharCode(b)
+        await daoFetch('/api/dao/votes/submit', { method: 'POST', body: { voteId, transaction: btoa(binary) } })
+        void loadProposals()
+        return { outcome: 'voted', proposalId }
+      } catch (err) {
+        return { outcome: 'failed', proposalId, code: daoErrorCode(err) }
+      }
+    }
+    return { outcome: 'none' }
   }
 
   async function leave(): Promise<string | null> {
@@ -220,6 +305,8 @@ export function useDao() {
     loading: readonly(loading),
     membershipLoading: readonly(membershipLoading),
     busy: readonly(busy),
+    joinStep: readonly(joinStep),
+    linkPending: readonly(linkPending),
     enabled,
     load,
     loadConfig,
@@ -229,6 +316,7 @@ export function useDao() {
     startRealtime,
     stopRealtime,
     join,
+    resumeFromLink,
     leave,
     syncPower,
     contribute
@@ -244,6 +332,8 @@ export function __resetDaoForTests(): void {
   membership.value = null
   loading.value = false
   busy.value = null
+  joinStep.value = null
+  linkPending.value = false
   channel = null
   configPromise = null
 }
