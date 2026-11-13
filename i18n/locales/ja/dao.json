@@ -56,7 +56,8 @@
       "linked": "ウォレットを接続しました。もう一度タップして署名し、参加を完了してください。",
       "memberTitle": "メンバーです",
       "update": "{n} に更新",
-      "waiting": "受付中の {n} 件に投票 | 受付中の {n} 件に投票"
+      "waiting": "受付中の {n} 件に投票 | 受付中の {n} 件に投票",
+      "rejected": "完了する前に Phantom が閉じました。もう一度「参加」をタップしてください。"
     },
     "card": {
       "yes": "賛成",
@@ -205,6 +206,10 @@
         "insufficient_usdc": "この発行に必要な USDC がウォレットにありません。",
         "faucet_unavailable": "テスト USDC のフォーセットは現在利用できません。"
       }
+    },
+    "errors": {
+      "wallet_connect_failed": "Phantom に接続できませんでした。",
+      "unlockHint": "まず Phantom のロックを解除してから、もう一度「参加」をタップしてください。"
     }
   }
 }

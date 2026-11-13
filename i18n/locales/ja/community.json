@@ -842,7 +842,8 @@
         "addCover": "カバーを追加",
         "removeCover": "カバーを削除",
         "cancel": "キャンセル",
-        "confirm": "ルームを作成"
+        "confirm": "ルームを作成",
+        "coverHint": "すべてのルームに画像か短い動画が必要です。それが「ルーム」でのカードになります。"
       },
       "stats": {
         "online": "{n}人がオンライン",
@@ -900,6 +901,99 @@
         "missingMedia": "添付ファイルが正しくアップロードされませんでした。",
         "rateLimited": "操作が多すぎます。しばらくしてからもう一度お試しください。",
         "failed": "問題が発生しました。"
+      },
+      "live": {
+        "badge": "ライブ",
+        "card": "ライブ配信中 — タップして視聴",
+        "preview": "ライブ配信",
+        "goLive": "ライブ配信を開始",
+        "setup": {
+          "title": "{room} でライブ配信",
+          "description": "このルームを読める人なら誰でも視聴できます。チャットは配信の下で続き、メンバーには通知が届きます。",
+          "screen": "画面",
+          "screenHint": "画面、ウィンドウ、またはタブ",
+          "camera": "カメラ",
+          "cameraHint": "画面の上に円形であなたを表示",
+          "mic": "マイク",
+          "micHint": "あなたの声",
+          "record": "セッションを録画",
+          "recordHint": "ブラウザーが録画し、終了時にルームへ投稿します（最大 30 分）。",
+          "needSource": "画面またはカメラをオンにしてください。",
+          "start": "ライブ配信を開始",
+          "cancel": "キャンセル"
+        },
+        "stage": {
+          "isLive": "{name} がライブ配信中",
+          "someone": "オーナー",
+          "watch": "視聴",
+          "viewers": "{n} 人が視聴中",
+          "unmute": "タップして音声をオン",
+          "leave": "退出",
+          "fullscreen": "全画面",
+          "end": "終了",
+          "endConfirm": "全員のライブ配信を終了しますか？",
+          "endYes": "配信を終了",
+          "micOn": "マイクをミュート",
+          "micOff": "マイクのミュートを解除",
+          "cameraOn": "カメラをオフ",
+          "cameraOff": "カメラをオン",
+          "screenOn": "画面共有を停止",
+          "screenOff": "画面を共有",
+          "starting": "配信を開始しています…",
+          "joining": "参加しています…",
+          "ending": "終了しています…",
+          "rec": "REC",
+          "waiting": "映像を待っています…",
+          "ended": "配信終了 · {duration}",
+          "endedViewer": "ライブ配信は終了しました",
+          "recordingUploading": "録画を投稿しています…",
+          "recordingPosted": "録画をルームに投稿しました",
+          "recordingFailed": "録画を投稿できませんでした。代わりにダウンロードしてください。",
+          "download": "ダウンロード",
+          "dismiss": "閉じる",
+          "hostElsewhere": "あなたのライブ配信は別のタブでまだ続いています。",
+          "endElsewhere": "終了する"
+        },
+        "message": {
+          "wentLive": "がライブ配信を開始しました",
+          "liveNow": "配信中",
+          "watch": "視聴",
+          "ended": "ライブ配信 · {duration}",
+          "recording": "録画"
+        },
+        "errors": {
+          "unavailable": "このサーバーではライブ配信がまだ設定されていません。",
+          "notSignedIn": "ライブ配信に参加するにはサインインしてください。",
+          "notOwner": "ライブ配信できるのはルームのオーナーだけです。",
+          "mainRoom": "Main ではライブ配信できません。",
+          "noSources": "画面を共有するかカメラをオンにして配信してください。",
+          "rateLimited": "連続した配信が多すぎます。しばらくしてからお試しください。",
+          "notLive": "このルームは現在配信していません。",
+          "roomNotFound": "このルームはもう存在しません。",
+          "failed": "ライブ配信で問題が発生しました。",
+          "unsupported": "このブラウザーはライブ配信に対応していません。",
+          "recorderBusy": "画面録画が進行中です。終了してから配信してください。",
+          "screenFailed": "画面を共有できませんでした。",
+          "connectFailed": "ライブ配信に接続できませんでした。",
+          "connectionLost": "接続が切れたため、ライブ配信は終了しました。"
+        },
+        "notices": {
+          "micUnavailable": "マイクが使えません。音声なしで配信中です。",
+          "cameraUnavailable": "カメラが使えません。",
+          "recordingUnsupported": "このブラウザーは録画できません。録画なしで配信中です。",
+          "recordingLimit": "録画の上限に達したため録画を停止しました。配信は続いています。"
+        }
+      },
+      "card": {
+        "open": "{room} を開く",
+        "kind": {
+          "main": "Main",
+          "public": "公開",
+          "private": "非公開"
+        },
+        "unread": "新着メッセージ",
+        "changeCover": "カバーを変更",
+        "coverFailed": "カバーを変更できませんでした。"
       }
     },
     "roomPage": {
@@ -997,13 +1091,15 @@
         "collab_invite": "があなたをライブスクリーンに招待しました",
         "dao_result": "— あなたの DAO 提案の結果が出ました",
         "dao_bounty": "が DAO のバウンティを更新しました",
-        "dao_alert": "— DAO の提案が評議会向けにフラグ付けされました"
+        "dao_alert": "— DAO の提案が評議会向けにフラグ付けされました",
+        "room_live": "があなたのルームでライブ配信を開始しました"
       },
       "clearAll": "すべてクリア",
       "clearAllConfirm": "よろしいですか？",
       "delete": "通知を削除",
       "close": "通知を閉じる",
-      "newInstallTitle": "新しいインストール 📦"
+      "newInstallTitle": "新しいインストール 📦",
+      "roomLiveTitle": "ライブ配信中"
     },
     "publicPage": {
       "dashboard": "ダッシュボード",

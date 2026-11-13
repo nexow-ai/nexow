@@ -56,7 +56,8 @@
       "linked": "Wallet connected. Tap once more to sign and finish joining.",
       "memberTitle": "You're a member",
       "update": "Update to {n}",
-      "waiting": "Vote on {n} open ballot | Vote on {n} open ballots"
+      "waiting": "Vote on {n} open ballot | Vote on {n} open ballots",
+      "rejected": "Phantom closed before you finished. Tap Join to try again."
     },
     "card": {
       "yes": "Yes",
@@ -205,6 +206,10 @@
         "insufficient_usdc": "Your wallet doesn’t have enough USDC for this mint.",
         "faucet_unavailable": "The test USDC faucet isn’t available right now."
       }
+    },
+    "errors": {
+      "wallet_connect_failed": "Phantom didn’t connect.",
+      "unlockHint": "Unlock Phantom first, then tap Join again."
     }
   }
 }

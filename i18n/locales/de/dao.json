@@ -56,7 +56,8 @@
       "linked": "Wallet verbunden. Tippe noch einmal, um zu signieren und abzuschließen.",
       "memberTitle": "Du bist Mitglied",
       "update": "Auf {n} aktualisieren",
-      "waiting": "Stimme über {n} offenen Vorschlag ab | Stimme über {n} offene Vorschläge ab"
+      "waiting": "Stimme über {n} offenen Vorschlag ab | Stimme über {n} offene Vorschläge ab",
+      "rejected": "Phantom wurde geschlossen, bevor du fertig warst. Tippe zum erneuten Versuch auf Beitreten."
     },
     "card": {
       "yes": "Ja",
@@ -205,6 +206,10 @@
         "insufficient_usdc": "Deine Wallet hat nicht genug USDC für diese Prägung.",
         "faucet_unavailable": "Der Test-USDC-Faucet ist gerade nicht verfügbar."
       }
+    },
+    "errors": {
+      "wallet_connect_failed": "Phantom hat sich nicht verbunden.",
+      "unlockHint": "Entsperre zuerst Phantom und tippe dann erneut auf Beitreten."
     }
   }
 }

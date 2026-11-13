@@ -1119,17 +1119,21 @@
           "api": "API requests",
           "aiCalls": "{n} AI calls",
           "failed": "{n} failed",
-          "avgLatency": "avg {ms}"
+          "avgLatency": "avg {ms}",
+          "network": "Data calls",
+          "pcCredits": "{n} on the PC"
         },
         "charts": {
           "spend": "Credits & tokens",
           "backend": "Backend",
-          "api": "Public API"
+          "api": "Public API",
+          "network": "Data & network"
         },
         "chartAria": {
           "spend": "Credits spent per period, by source",
           "backend": "Backend invocations per period, by trigger",
-          "api": "Public API requests and errors per period"
+          "api": "Public API requests and errors per period",
+          "network": "The widget's own data calls per period, by kind"
         },
         "series": {
           "build": "Build",
@@ -1140,7 +1144,11 @@
           "events": "Events",
           "tools": "Tools",
           "requests": "Requests",
-          "apiErrors": "Errors"
+          "apiErrors": "Errors",
+          "pc": "PC",
+          "dataCalls": "Data calls",
+          "httpCalls": "HTTP",
+          "streamTicks": "Stream ticks"
         },
         "tip": {
           "tokens": "tokens",
@@ -1163,7 +1171,9 @@
           "ai": "AI",
           "backend": "Backend",
           "api": "API",
-          "lifecycle": "Deploys"
+          "lifecycle": "Deploys",
+          "network": "Network",
+          "compute": "PC"
         },
         "kinds": {
           "build": "Build turn",
@@ -1184,7 +1194,13 @@
           "deploy": "Deploy",
           "undeploy": "Undeploy",
           "pause": "Pause",
-          "resume": "Resume"
+          "resume": "Resume",
+          "meta": "Publish metadata",
+          "data": "Data call",
+          "http": "HTTP call",
+          "stream": "Live stream",
+          "vm-run": "PC running",
+          "vm-storage": "PC storage"
         },
         "status": {
           "ok": "OK",
@@ -1227,8 +1243,17 @@
           "logTail": "Console, last {shown} of {n} lines",
           "runLog": "Show the full run log",
           "noRunLog": "No stored run for this call: the lines above are what it printed.",
-          "related": "Same invocation"
-        }
+          "related": "Same invocation",
+          "bytes": "Data",
+          "received": "in",
+          "sent": "out",
+          "ticks": "Ticks",
+          "failedTicks": "{n} failed",
+          "machine": "Machine",
+          "session": "Session so far",
+          "storage": "Disk snapshot"
+        },
+        "ticksShort": "{n} ticks"
       }
     },
     "logs": {

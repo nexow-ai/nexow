@@ -842,7 +842,8 @@
         "addCover": "Ajouter une couverture",
         "removeCover": "Retirer la couverture",
         "cancel": "Annuler",
-        "confirm": "Créer le salon"
+        "confirm": "Créer le salon",
+        "coverHint": "Chaque salon a besoin d’une image ou d’une courte vidéo — c’est sa carte dans Salons."
       },
       "stats": {
         "online": "{n} en ligne",
@@ -900,6 +901,99 @@
         "missingMedia": "Cette pièce jointe n'a pas été téléversée correctement.",
         "rateLimited": "Vous faites cela trop souvent — réessayez dans un instant.",
         "failed": "Une erreur s'est produite."
+      },
+      "live": {
+        "badge": "EN DIRECT",
+        "card": "En direct — touchez pour regarder",
+        "preview": "Direct",
+        "goLive": "Passer en direct",
+        "setup": {
+          "title": "En direct dans {room}",
+          "description": "Toute personne qui peut lire ce salon peut regarder. Le chat continue sous la diffusion, et les membres reçoivent une notification.",
+          "screen": "Écran",
+          "screenHint": "Un écran, une fenêtre ou un onglet",
+          "camera": "Caméra",
+          "cameraHint": "Vous, dans un cercle par-dessus l’écran",
+          "mic": "Micro",
+          "micHint": "Votre voix",
+          "record": "Enregistrer la session",
+          "recordHint": "Votre navigateur l’enregistre et la publie dans le salon à la fin (jusqu’à 30 minutes).",
+          "needSource": "Activez l’écran ou la caméra.",
+          "start": "Passer en direct",
+          "cancel": "Annuler"
+        },
+        "stage": {
+          "isLive": "{name} est en direct",
+          "someone": "Le propriétaire",
+          "watch": "Regarder",
+          "viewers": "{n} spectateurs",
+          "unmute": "Touchez pour entendre",
+          "leave": "Quitter",
+          "fullscreen": "Plein écran",
+          "end": "Terminer",
+          "endConfirm": "Terminer le direct pour tout le monde ?",
+          "endYes": "Terminer le direct",
+          "micOn": "Couper le micro",
+          "micOff": "Activer le micro",
+          "cameraOn": "Éteindre la caméra",
+          "cameraOff": "Allumer la caméra",
+          "screenOn": "Arrêter de partager l’écran",
+          "screenOff": "Partager un écran",
+          "starting": "Passage en direct…",
+          "joining": "Connexion…",
+          "ending": "Fin du direct…",
+          "rec": "REC",
+          "waiting": "En attente de l’image…",
+          "ended": "Direct terminé · {duration}",
+          "endedViewer": "Le direct est terminé",
+          "recordingUploading": "Publication de l’enregistrement…",
+          "recordingPosted": "L’enregistrement est dans le salon",
+          "recordingFailed": "Impossible de publier l’enregistrement — téléchargez-le.",
+          "download": "Télécharger",
+          "dismiss": "Fermer",
+          "hostElsewhere": "Votre direct est encore ouvert dans un autre onglet.",
+          "endElsewhere": "Le terminer"
+        },
+        "message": {
+          "wentLive": "a lancé un direct",
+          "liveNow": "En direct",
+          "watch": "Regarder",
+          "ended": "Direct · {duration}",
+          "recording": "Enregistrement"
+        },
+        "errors": {
+          "unavailable": "Les directs ne sont pas encore configurés sur ce serveur.",
+          "notSignedIn": "Connectez-vous pour rejoindre les directs.",
+          "notOwner": "Seul le propriétaire du salon peut passer en direct.",
+          "mainRoom": "Main ne peut pas passer en direct.",
+          "noSources": "Partagez votre écran ou allumez la caméra pour passer en direct.",
+          "rateLimited": "Trop de directs d’affilée — réessayez plus tard.",
+          "notLive": "Ce salon n’est pas en direct pour le moment.",
+          "roomNotFound": "Ce salon n’existe plus.",
+          "failed": "Un problème est survenu avec le direct.",
+          "unsupported": "Ce navigateur ne prend pas en charge les directs.",
+          "recorderBusy": "Un enregistrement d’écran est en cours — terminez-le avant de passer en direct.",
+          "screenFailed": "Impossible de partager l’écran.",
+          "connectFailed": "Impossible de se connecter au direct.",
+          "connectionLost": "La connexion a été perdue, le direct est terminé."
+        },
+        "notices": {
+          "micUnavailable": "Le micro n’est pas disponible — vous êtes en direct sans son.",
+          "cameraUnavailable": "La caméra n’est pas disponible.",
+          "recordingUnsupported": "Ce navigateur ne peut pas enregistrer — vous êtes en direct sans enregistrement.",
+          "recordingLimit": "Limite d’enregistrement atteinte — l’enregistrement s’est arrêté, vous êtes toujours en direct."
+        }
+      },
+      "card": {
+        "open": "Ouvrir {room}",
+        "kind": {
+          "main": "Main",
+          "public": "Public",
+          "private": "Privé"
+        },
+        "unread": "Nouveaux messages",
+        "changeCover": "Changer la couverture",
+        "coverFailed": "Impossible de changer la couverture."
       }
     },
     "roomPage": {
@@ -997,13 +1091,15 @@
         "collab_invite": "vous a invité à un écran en direct",
         "dao_result": "— votre proposition DAO a un résultat",
         "dao_bounty": "a mis à jour une prime DAO",
-        "dao_alert": "— une proposition DAO a été signalée au conseil"
+        "dao_alert": "— une proposition DAO a été signalée au conseil",
+        "room_live": "a lancé un direct dans un de vos salons"
       },
       "clearAll": "Tout effacer",
       "clearAllConfirm": "Sûr ?",
       "delete": "Supprimer la notification",
       "close": "Fermer les notifications",
-      "newInstallTitle": "Nouvelle installation 📦"
+      "newInstallTitle": "Nouvelle installation 📦",
+      "roomLiveTitle": "En direct"
     },
     "publicPage": {
       "dashboard": "Tableau de bord",

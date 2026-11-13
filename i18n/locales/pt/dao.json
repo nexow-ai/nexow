@@ -56,7 +56,8 @@
       "linked": "Carteira conectada. Toque mais uma vez para assinar e concluir.",
       "memberTitle": "Você é membro",
       "update": "Atualizar para {n}",
-      "waiting": "Vote em {n} proposta aberta | Vote em {n} propostas abertas"
+      "waiting": "Vote em {n} proposta aberta | Vote em {n} propostas abertas",
+      "rejected": "O Phantom fechou antes de você terminar. Toque em Entrar para tentar de novo."
     },
     "card": {
       "yes": "Sim",
@@ -205,6 +206,10 @@
         "insufficient_usdc": "Sua carteira não tem USDC suficiente para esta emissão.",
         "faucet_unavailable": "A torneira de USDC de teste não está disponível agora."
       }
+    },
+    "errors": {
+      "wallet_connect_failed": "O Phantom não conectou.",
+      "unlockHint": "Desbloqueie o Phantom primeiro e toque em Entrar de novo."
     }
   }
 }

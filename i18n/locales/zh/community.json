@@ -842,7 +842,8 @@
         "addCover": "添加封面",
         "removeCover": "移除封面",
         "cancel": "取消",
-        "confirm": "创建房间"
+        "confirm": "创建房间",
+        "coverHint": "每个房间都需要一张图片或一段短视频——它就是房间在“房间”里的卡片。"
       },
       "stats": {
         "online": "{n} 人在线",
@@ -900,6 +901,99 @@
         "missingMedia": "该附件未能正确上传。",
         "rateLimited": "操作太频繁——请稍后再试。",
         "failed": "出了点问题。"
+      },
+      "live": {
+        "badge": "直播",
+        "card": "正在直播 — 点击观看",
+        "preview": "直播",
+        "goLive": "开始直播",
+        "setup": {
+          "title": "在 {room} 直播",
+          "description": "所有能阅读这个房间的人都可以观看。聊天会在直播下方继续，成员会收到通知。",
+          "screen": "屏幕",
+          "screenHint": "屏幕、窗口或标签页",
+          "camera": "摄像头",
+          "cameraHint": "你，以圆形画面显示在屏幕上",
+          "mic": "麦克风",
+          "micHint": "你的声音",
+          "record": "录制本次直播",
+          "recordHint": "你的浏览器会录制，并在结束时发布到房间（最长 30 分钟）。",
+          "needSource": "请打开屏幕或摄像头。",
+          "start": "开始直播",
+          "cancel": "取消"
+        },
+        "stage": {
+          "isLive": "{name} 正在直播",
+          "someone": "房主",
+          "watch": "观看",
+          "viewers": "{n} 人在看",
+          "unmute": "点击收听",
+          "leave": "离开",
+          "fullscreen": "全屏",
+          "end": "结束",
+          "endConfirm": "为所有人结束直播？",
+          "endYes": "结束直播",
+          "micOn": "静音麦克风",
+          "micOff": "打开麦克风",
+          "cameraOn": "关闭摄像头",
+          "cameraOff": "打开摄像头",
+          "screenOn": "停止共享屏幕",
+          "screenOff": "共享屏幕",
+          "starting": "正在开始直播…",
+          "joining": "正在加入…",
+          "ending": "正在结束…",
+          "rec": "REC",
+          "waiting": "等待画面…",
+          "ended": "直播已结束 · {duration}",
+          "endedViewer": "直播已结束",
+          "recordingUploading": "正在发布录像…",
+          "recordingPosted": "录像已发布到房间",
+          "recordingFailed": "录像无法发布，请改为下载。",
+          "download": "下载",
+          "dismiss": "关闭",
+          "hostElsewhere": "你的直播仍在另一个标签页中进行。",
+          "endElsewhere": "结束它"
+        },
+        "message": {
+          "wentLive": "开始了直播",
+          "liveNow": "正在直播",
+          "watch": "观看",
+          "ended": "直播 · {duration}",
+          "recording": "录像"
+        },
+        "errors": {
+          "unavailable": "此服务器尚未配置直播。",
+          "notSignedIn": "登录后即可观看直播。",
+          "notOwner": "只有房主可以开始直播。",
+          "mainRoom": "Main 不能直播。",
+          "noSources": "请共享屏幕或打开摄像头以开始直播。",
+          "rateLimited": "连续直播次数过多，请稍后再试。",
+          "notLive": "这个房间现在没有直播。",
+          "roomNotFound": "这个房间已不存在。",
+          "failed": "直播出了点问题。",
+          "unsupported": "此浏览器不支持直播。",
+          "recorderBusy": "屏幕录制正在进行，请先结束录制再直播。",
+          "screenFailed": "无法共享屏幕。",
+          "connectFailed": "无法连接到直播。",
+          "connectionLost": "连接已断开，直播已结束。"
+        },
+        "notices": {
+          "micUnavailable": "麦克风不可用，你正在无声直播。",
+          "cameraUnavailable": "摄像头不可用。",
+          "recordingUnsupported": "此浏览器无法录制，你正在无录像直播。",
+          "recordingLimit": "已达到录制上限，录制已停止，直播仍在继续。"
+        }
+      },
+      "card": {
+        "open": "打开 {room}",
+        "kind": {
+          "main": "Main",
+          "public": "公开",
+          "private": "私密"
+        },
+        "unread": "新消息",
+        "changeCover": "更换封面",
+        "coverFailed": "无法更换封面。"
       }
     },
     "roomPage": {
@@ -997,13 +1091,15 @@
         "collab_invite": "邀请你加入实时屏幕",
         "dao_result": "——你的 DAO 提案有结果了",
         "dao_bounty": "更新了一项 DAO 悬赏",
-        "dao_alert": "——一项 DAO 提案已标记给理事会"
+        "dao_alert": "——一项 DAO 提案已标记给理事会",
+        "room_live": "在你所在的房间开始了直播"
       },
       "clearAll": "全部清除",
       "clearAllConfirm": "确定？",
       "delete": "删除通知",
       "close": "关闭通知",
-      "newInstallTitle": "新安装 📦"
+      "newInstallTitle": "新安装 📦",
+      "roomLiveTitle": "正在直播"
     },
     "publicPage": {
       "dashboard": "仪表盘",

@@ -842,7 +842,8 @@
         "addCover": "Cover hinzufügen",
         "removeCover": "Cover entfernen",
         "cancel": "Abbrechen",
-        "confirm": "Raum erstellen"
+        "confirm": "Raum erstellen",
+        "coverHint": "Jeder Raum braucht ein Bild oder ein kurzes Video — es ist die Karte des Raums unter Räume."
       },
       "stats": {
         "online": "{n} online",
@@ -900,6 +901,99 @@
         "missingMedia": "Dieser Anhang wurde nicht korrekt hochgeladen.",
         "rateLimited": "Du machst das zu oft – versuche es gleich noch einmal.",
         "failed": "Etwas ist schiefgelaufen."
+      },
+      "live": {
+        "badge": "LIVE",
+        "card": "Jetzt live — zum Ansehen tippen",
+        "preview": "Livestream",
+        "goLive": "Live gehen",
+        "setup": {
+          "title": "Live in {room}",
+          "description": "Alle, die diesen Raum lesen können, können zuschauen. Der Chat läuft unter dem Stream weiter, und Mitglieder werden benachrichtigt.",
+          "screen": "Bildschirm",
+          "screenHint": "Ein Bildschirm, ein Fenster oder ein Tab",
+          "camera": "Kamera",
+          "cameraHint": "Du, in einem Kreis über dem Bildschirm",
+          "mic": "Mikrofon",
+          "micHint": "Deine Stimme",
+          "record": "Sitzung aufnehmen",
+          "recordHint": "Dein Browser nimmt sie auf und postet sie beim Beenden in den Raum (bis zu 30 Minuten).",
+          "needSource": "Schalte den Bildschirm oder die Kamera ein.",
+          "start": "Live gehen",
+          "cancel": "Abbrechen"
+        },
+        "stage": {
+          "isLive": "{name} ist live",
+          "someone": "Der Besitzer",
+          "watch": "Ansehen",
+          "viewers": "{n} schauen zu",
+          "unmute": "Zum Hören tippen",
+          "leave": "Verlassen",
+          "fullscreen": "Vollbild",
+          "end": "Beenden",
+          "endConfirm": "Livestream für alle beenden?",
+          "endYes": "Livestream beenden",
+          "micOn": "Mikrofon stummschalten",
+          "micOff": "Mikrofon einschalten",
+          "cameraOn": "Kamera ausschalten",
+          "cameraOff": "Kamera einschalten",
+          "screenOn": "Bildschirmfreigabe beenden",
+          "screenOff": "Einen Bildschirm teilen",
+          "starting": "Gehe live…",
+          "joining": "Verbinde…",
+          "ending": "Wird beendet…",
+          "rec": "REC",
+          "waiting": "Warte auf das Bild…",
+          "ended": "Livestream beendet · {duration}",
+          "endedViewer": "Der Livestream ist beendet",
+          "recordingUploading": "Aufnahme wird gepostet…",
+          "recordingPosted": "Die Aufnahme ist im Raum",
+          "recordingFailed": "Die Aufnahme konnte nicht gepostet werden — lade sie stattdessen herunter.",
+          "download": "Herunterladen",
+          "dismiss": "Schließen",
+          "hostElsewhere": "Dein Livestream ist noch in einem anderen Tab offen.",
+          "endElsewhere": "Beenden"
+        },
+        "message": {
+          "wentLive": "ist live gegangen",
+          "liveNow": "Jetzt live",
+          "watch": "Ansehen",
+          "ended": "Livestream · {duration}",
+          "recording": "Aufnahme"
+        },
+        "errors": {
+          "unavailable": "Livestreams sind auf diesem Server noch nicht eingerichtet.",
+          "notSignedIn": "Melde dich an, um Livestreams zu sehen.",
+          "notOwner": "Nur der Besitzer des Raums kann live gehen.",
+          "mainRoom": "Main kann nicht live gehen.",
+          "noSources": "Teile deinen Bildschirm oder schalte die Kamera ein, um live zu gehen.",
+          "rateLimited": "Zu viele Livestreams hintereinander — versuche es später erneut.",
+          "notLive": "Dieser Raum ist gerade nicht live.",
+          "roomNotFound": "Diesen Raum gibt es nicht mehr.",
+          "failed": "Beim Livestream ist etwas schiefgelaufen.",
+          "unsupported": "Dieser Browser unterstützt keine Livestreams.",
+          "recorderBusy": "Eine Bildschirmaufnahme läuft — beende sie, bevor du live gehst.",
+          "screenFailed": "Der Bildschirm konnte nicht geteilt werden.",
+          "connectFailed": "Verbindung zum Livestream fehlgeschlagen.",
+          "connectionLost": "Die Verbindung ist abgebrochen, der Livestream wurde beendet."
+        },
+        "notices": {
+          "micUnavailable": "Das Mikrofon ist nicht verfügbar — du bist ohne Ton live.",
+          "cameraUnavailable": "Die Kamera ist nicht verfügbar.",
+          "recordingUnsupported": "Dieser Browser kann nicht aufnehmen — du bist ohne Aufnahme live.",
+          "recordingLimit": "Aufnahmelimit erreicht — die Aufnahme wurde gestoppt, du bist weiterhin live."
+        }
+      },
+      "card": {
+        "open": "{room} öffnen",
+        "kind": {
+          "main": "Main",
+          "public": "Öffentlich",
+          "private": "Privat"
+        },
+        "unread": "Neue Nachrichten",
+        "changeCover": "Titelbild ändern",
+        "coverFailed": "Das Titelbild konnte nicht geändert werden."
       }
     },
     "roomPage": {
@@ -997,13 +1091,15 @@
         "collab_invite": "hat dich zu einem Live-Bildschirm eingeladen",
         "dao_result": "– dein DAO-Vorschlag hat ein Ergebnis",
         "dao_bounty": "hat eine DAO-Bounty aktualisiert",
-        "dao_alert": "– ein DAO-Vorschlag wurde für das Council markiert"
+        "dao_alert": "– ein DAO-Vorschlag wurde für das Council markiert",
+        "room_live": "ist in einem deiner Räume live gegangen"
       },
       "clearAll": "Alle löschen",
       "clearAllConfirm": "Sicher?",
       "delete": "Benachrichtigung löschen",
       "close": "Benachrichtigungen schließen",
-      "newInstallTitle": "Neue Installation 📦"
+      "newInstallTitle": "Neue Installation 📦",
+      "roomLiveTitle": "Jetzt live"
     },
     "publicPage": {
       "dashboard": "Dashboard",

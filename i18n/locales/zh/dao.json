@@ -56,7 +56,8 @@
       "linked": "钱包已连接。再点一次签名即可完成加入。",
       "memberTitle": "你是成员",
       "update": "更新为 {n}",
-      "waiting": "为 {n} 个进行中的提案投票 | 为 {n} 个进行中的提案投票"
+      "waiting": "为 {n} 个进行中的提案投票 | 为 {n} 个进行中的提案投票",
+      "rejected": "Phantom 在完成前关闭了。点击加入重试。"
     },
     "card": {
       "yes": "赞成",
@@ -205,6 +206,10 @@
         "insufficient_usdc": "你的钱包没有足够的 USDC 完成此次铸造。",
         "faucet_unavailable": "测试 USDC 水龙头暂不可用。"
       }
+    },
+    "errors": {
+      "wallet_connect_failed": "Phantom 未能连接。",
+      "unlockHint": "请先解锁 Phantom，然后再次点击加入。"
     }
   }
 }

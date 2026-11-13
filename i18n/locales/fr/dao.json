@@ -56,7 +56,8 @@
       "linked": "Wallet connecté. Touchez encore une fois pour signer et terminer.",
       "memberTitle": "Vous êtes membre",
       "update": "Passer à {n}",
-      "waiting": "Votez sur {n} proposition ouverte | Votez sur {n} propositions ouvertes"
+      "waiting": "Votez sur {n} proposition ouverte | Votez sur {n} propositions ouvertes",
+      "rejected": "Phantom s’est fermé avant la fin. Touchez Rejoindre pour réessayer."
     },
     "card": {
       "yes": "Oui",
@@ -205,6 +206,10 @@
         "insufficient_usdc": "Votre wallet n’a pas assez d’USDC pour cette émission.",
         "faucet_unavailable": "Le robinet d’USDC de test n’est pas disponible pour le moment."
       }
+    },
+    "errors": {
+      "wallet_connect_failed": "Phantom ne s’est pas connecté.",
+      "unlockHint": "Déverrouillez d’abord Phantom, puis touchez Rejoindre."
     }
   }
 }

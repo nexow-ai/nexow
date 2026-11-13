@@ -317,7 +317,8 @@
       "limitNearSize": "即将达到录制大小上限。",
       "widgetNeedsThisTab": "请在共享选择器中选择此标签页以录制小组件。",
       "widgetGone": "小组件已离开屏幕，因此录制已停止。",
-      "widgetUnsupported": "录制单个小组件需要桌面版 Chromium 浏览器。"
+      "widgetUnsupported": "录制单个小组件需要桌面版 Chromium 浏览器。",
+      "liveBusy": "你正在社区房间中直播——请先结束直播再录制。"
     }
   }
 }

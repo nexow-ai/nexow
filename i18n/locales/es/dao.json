@@ -56,7 +56,8 @@
       "linked": "Wallet conectada. Toca una vez más para firmar y terminar de unirte.",
       "memberTitle": "Eres miembro",
       "update": "Actualizar a {n}",
-      "waiting": "Vota en {n} propuesta abierta | Vota en {n} propuestas abiertas"
+      "waiting": "Vota en {n} propuesta abierta | Vota en {n} propuestas abiertas",
+      "rejected": "Phantom se cerró antes de terminar. Toca Unirme para intentarlo de nuevo."
     },
     "card": {
       "yes": "Sí",
@@ -205,6 +206,10 @@
         "insufficient_usdc": "Tu wallet no tiene suficientes USDC para esta emisión.",
         "faucet_unavailable": "El grifo de USDC de prueba no está disponible ahora."
       }
+    },
+    "errors": {
+      "wallet_connect_failed": "Phantom no se conectó.",
+      "unlockHint": "Desbloquea Phantom primero y vuelve a tocar Unirme."
     }
   }
 }

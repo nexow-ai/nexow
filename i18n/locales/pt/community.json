@@ -842,7 +842,8 @@
         "addCover": "Adicionar capa",
         "removeCover": "Remover capa",
         "cancel": "Cancelar",
-        "confirm": "Criar sala"
+        "confirm": "Criar sala",
+        "coverHint": "Toda sala precisa de uma imagem ou de um vídeo curto — é o cartão da sala em Salas."
       },
       "stats": {
         "online": "{n} online",
@@ -900,6 +901,99 @@
         "missingMedia": "Esse anexo não foi enviado corretamente.",
         "rateLimited": "Você está fazendo isso demais — tente de novo daqui a pouco.",
         "failed": "Algo deu errado."
+      },
+      "live": {
+        "badge": "AO VIVO",
+        "card": "Ao vivo agora — toque para assistir",
+        "preview": "Transmissão ao vivo",
+        "goLive": "Entrar ao vivo",
+        "setup": {
+          "title": "Ao vivo em {room}",
+          "description": "Quem pode ler esta sala pode assistir. O chat continua abaixo da transmissão, e os membros recebem uma notificação.",
+          "screen": "Tela",
+          "screenHint": "Uma tela, uma janela ou uma aba",
+          "camera": "Câmera",
+          "cameraHint": "Você, num círculo sobre a tela",
+          "mic": "Microfone",
+          "micHint": "Sua voz",
+          "record": "Gravar a sessão",
+          "recordHint": "Seu navegador grava e publica na sala quando você encerrar (até 30 minutos).",
+          "needSource": "Ative a tela ou a câmera.",
+          "start": "Entrar ao vivo",
+          "cancel": "Cancelar"
+        },
+        "stage": {
+          "isLive": "{name} está ao vivo",
+          "someone": "O dono",
+          "watch": "Assistir",
+          "viewers": "{n} assistindo",
+          "unmute": "Toque para ouvir",
+          "leave": "Sair",
+          "fullscreen": "Tela cheia",
+          "end": "Encerrar",
+          "endConfirm": "Encerrar a transmissão para todos?",
+          "endYes": "Encerrar transmissão",
+          "micOn": "Silenciar microfone",
+          "micOff": "Ativar microfone",
+          "cameraOn": "Desligar câmera",
+          "cameraOff": "Ligar câmera",
+          "screenOn": "Parar de compartilhar a tela",
+          "screenOff": "Compartilhar uma tela",
+          "starting": "Entrando ao vivo…",
+          "joining": "Entrando…",
+          "ending": "Encerrando…",
+          "rec": "REC",
+          "waiting": "Aguardando a imagem…",
+          "ended": "Transmissão encerrada · {duration}",
+          "endedViewer": "A transmissão terminou",
+          "recordingUploading": "Publicando a gravação…",
+          "recordingPosted": "A gravação está na sala",
+          "recordingFailed": "Não foi possível publicar a gravação — baixe-a.",
+          "download": "Baixar",
+          "dismiss": "Fechar",
+          "hostElsewhere": "Sua transmissão ainda está aberta em outra aba.",
+          "endElsewhere": "Encerrá-la"
+        },
+        "message": {
+          "wentLive": "entrou ao vivo",
+          "liveNow": "Ao vivo",
+          "watch": "Assistir",
+          "ended": "Transmissão · {duration}",
+          "recording": "Gravação"
+        },
+        "errors": {
+          "unavailable": "As transmissões ao vivo ainda não estão configuradas neste servidor.",
+          "notSignedIn": "Entre na sua conta para assistir transmissões.",
+          "notOwner": "Só o dono da sala pode entrar ao vivo.",
+          "mainRoom": "A Main não pode entrar ao vivo.",
+          "noSources": "Compartilhe a tela ou ligue a câmera para entrar ao vivo.",
+          "rateLimited": "Transmissões demais seguidas — tente mais tarde.",
+          "notLive": "Esta sala não está ao vivo agora.",
+          "roomNotFound": "Esta sala não existe mais.",
+          "failed": "Algo deu errado com a transmissão.",
+          "unsupported": "Este navegador não suporta transmissões ao vivo.",
+          "recorderBusy": "Há uma gravação de tela em andamento — termine-a antes de entrar ao vivo.",
+          "screenFailed": "Não foi possível compartilhar a tela.",
+          "connectFailed": "Não foi possível conectar à transmissão.",
+          "connectionLost": "A conexão caiu e a transmissão terminou."
+        },
+        "notices": {
+          "micUnavailable": "O microfone não está disponível — você está ao vivo sem som.",
+          "cameraUnavailable": "A câmera não está disponível.",
+          "recordingUnsupported": "Este navegador não consegue gravar — você está ao vivo sem gravação.",
+          "recordingLimit": "Limite de gravação atingido — a gravação parou, você continua ao vivo."
+        }
+      },
+      "card": {
+        "open": "Abrir {room}",
+        "kind": {
+          "main": "Main",
+          "public": "Pública",
+          "private": "Privada"
+        },
+        "unread": "Mensagens novas",
+        "changeCover": "Trocar a capa",
+        "coverFailed": "Não foi possível trocar a capa."
       }
     },
     "roomPage": {
@@ -997,13 +1091,15 @@
         "collab_invite": "convidou você para uma tela ao vivo",
         "dao_result": "— sua proposta na DAO tem um resultado",
         "dao_bounty": "atualizou uma recompensa da DAO",
-        "dao_alert": "— uma proposta da DAO foi sinalizada para o conselho"
+        "dao_alert": "— uma proposta da DAO foi sinalizada para o conselho",
+        "room_live": "entrou ao vivo numa sala em que você está"
       },
       "clearAll": "Limpar tudo",
       "clearAllConfirm": "Tem certeza?",
       "delete": "Excluir notificação",
       "close": "Fechar notificações",
-      "newInstallTitle": "Nova instalação 📦"
+      "newInstallTitle": "Nova instalação 📦",
+      "roomLiveTitle": "Ao vivo agora"
     },
     "publicPage": {
       "dashboard": "Painel",
