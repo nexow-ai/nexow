@@ -169,7 +169,7 @@ function onClick(event: MouseEvent) {
 <template>
   <a
     :href="publicPostPath(item.id)"
-    class="mosaic-card group relative block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    class="mosaic-card phone-card group relative block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     :class="{ 'mosaic-card--fresh': fresh }"
     :style="{ '--d': `${Math.min(index, 11) * 35}ms` }"
     :data-post-id="item.id"
@@ -207,7 +207,7 @@ function onClick(event: MouseEvent) {
         :src="fittedPicture"
         alt=""
         aria-hidden="true"
-        class="mosaic-backdrop absolute inset-0 h-full w-full object-cover"
+        class="mosaic-backdrop phone-backdrop absolute inset-0 h-full w-full object-cover"
         loading="lazy"
         referrerpolicy="no-referrer"
       >
@@ -253,15 +253,15 @@ function onClick(event: MouseEvent) {
 
     <!-- ── Always-on corner badges ────────────────────────────────────────── -->
     <div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-      <span v-if="trending" class="mosaic-badge" :aria-label="t('community.trending.title')">
+      <span v-if="trending" class="phone-badge" :aria-label="t('community.trending.title')">
         <span aria-hidden="true">🔥</span>
       </span>
       <span v-else />
-      <span v-if="cover?.media_type === 'video'" class="mosaic-badge">
+      <span v-if="cover?.media_type === 'video'" class="phone-badge">
         <UIcon name="i-lucide-play" class="size-2.5" />
         <span v-if="duration" class="tabular-nums">{{ formatDuration(duration) }}</span>
       </span>
-      <span v-else-if="item.media.length > 1" class="mosaic-badge">
+      <span v-else-if="item.media.length > 1" class="phone-badge">
         <UIcon name="i-lucide-copy" class="size-2.5" />
         <span class="tabular-nums">{{ item.media.length }}</span>
       </span>
@@ -271,10 +271,10 @@ function onClick(event: MouseEvent) {
     <CommunityReactionBurst :post-id="item.id" origin="center" scale="sm" :show-comments="false" />
 
     <!-- ── The glass: what this post is, on hover / focus ─────────────────── -->
-    <div class="mosaic-glass absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-xl p-2.5 text-white" data-testid="mosaic-card-glass">
+    <div class="phone-glass phone-glass--hover absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-xl p-2.5 text-white" data-testid="mosaic-card-glass">
       <span
         v-if="categoryChip"
-        class="mosaic-glass-extra flex w-fit items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold"
+        class="phone-glass-extra flex w-fit items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold"
         :style="{ '--chip-hue': String(categoryChip.hue) }"
         data-testid="mosaic-card-category"
       >
@@ -283,7 +283,7 @@ function onClick(event: MouseEvent) {
       </span>
 
       <p v-if="headline" class="line-clamp-2 text-[13px] font-semibold leading-4 drop-shadow-sm">{{ headline }}</p>
-      <p v-if="caption" class="mosaic-glass-extra line-clamp-2 text-[11px] leading-4 text-white/80">{{ caption }}</p>
+      <p v-if="caption" class="phone-glass-extra line-clamp-2 text-[11px] leading-4 text-white/80">{{ caption }}</p>
 
       <div class="flex min-w-0 items-center gap-1.5">
         <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" class="ring-1 ring-white/40" />
@@ -311,7 +311,7 @@ function onClick(event: MouseEvent) {
         </span>
       </div>
 
-      <div class="mosaic-glass-extra flex items-center gap-3 text-[11px] font-medium text-white/80">
+      <div class="phone-glass-extra flex items-center gap-3 text-[11px] font-medium text-white/80">
         <button
           type="button"
           class="flex items-center gap-1 rounded-full transition-colors hover:text-white"
@@ -335,28 +335,8 @@ function onClick(event: MouseEvent) {
 </template>
 
 <style scoped>
-.mosaic-card {
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-  transition:
-    box-shadow 200ms ease,
-    opacity 380ms ease var(--d, 0ms),
-    translate 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
-}
-
-/* Static hover: a stronger ring and shadow, no movement. */
-.mosaic-card:hover {
-  box-shadow:
-    0 0 0 1px var(--ui-border-accented),
-    0 10px 24px -12px rgb(0 0 0 / 0.45);
-}
-
-/* Cards deal in once, the first time they render. */
-@starting-style {
-  .mosaic-card {
-    opacity: 0;
-    translate: 0 10px;
-  }
-}
+/* The card, its glass, badges and blurred backdrop are the shared phone card
+   (main.css → "Phone cards"); what is left here is the mosaic's own activity. */
 
 /* Arrived from the "new posts" pill. */
 .mosaic-card--fresh {
@@ -375,59 +355,6 @@ function onClick(event: MouseEvent) {
   }
   100% {
     transform: scale(1);
-  }
-}
-
-/* The fitted picture's backdrop: the same picture, blurred and dimmed. */
-.mosaic-backdrop {
-  filter: blur(22px) saturate(1.3);
-  transform: scale(1.15);
-  opacity: 0.85;
-}
-
-.mosaic-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  height: 1.25rem;
-  padding: 0 0.45rem;
-  border-radius: 9999px;
-  font-size: 10px;
-  font-weight: 600;
-  color: white;
-  background: rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(6px);
-}
-
-/* Frosted glass that reads over a white widget and a black video alike: a dark tint,
-   a strong blur, a hairline of light on top. It fades; it never moves. */
-.mosaic-glass {
-  /* Dark enough that white text holds over a white widget, not just over photos. */
-  background: rgb(10 10 16 / 0.56);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
-    0 0 0 1px rgb(255 255 255 / 0.1),
-    0 8px 24px -12px rgb(0 0 0 / 0.5);
-  opacity: 0;
-  transition: opacity 180ms ease;
-}
-
-.mosaic-card:hover .mosaic-glass,
-.mosaic-card:focus-visible .mosaic-glass,
-.mosaic-card:focus-within .mosaic-glass {
-  opacity: 1;
-}
-
-/* No hover on touch screens: keep a slim glass (author + heart) always on. */
-@media (hover: none) {
-  .mosaic-glass {
-    opacity: 1;
-  }
-
-  .mosaic-glass-extra {
-    display: none;
   }
 }
 
@@ -460,11 +387,6 @@ function onClick(event: MouseEvent) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mosaic-card,
-  .mosaic-glass {
-    transition: none;
-  }
-
   .mosaic-card--fresh,
   .mosaic-like--pop .mosaic-like-heart {
     animation: none;

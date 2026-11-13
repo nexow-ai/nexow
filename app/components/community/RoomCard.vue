@@ -87,7 +87,7 @@ function onFile(e: Event) {
 <template>
   <article
     ref="root"
-    class="room-card relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default"
+    class="room-card phone-card relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default"
     :class="{ 'room-card--unread': room.unread }"
     :style="{ '--d': `${Math.min(index, 12) * 40}ms` }"
     data-testid="room-card"
@@ -130,12 +130,12 @@ function onFile(e: Event) {
 
     <!-- Badges: what kind of room, who is in it right now, unread. -->
     <div class="pointer-events-none absolute inset-x-2 top-2 z-[2] flex items-start justify-between gap-1.5">
-      <span class="room-badge">
+      <span class="phone-badge">
         <UIcon :name="kindIcon" class="size-3" />
         {{ t(`community.chat.card.kind.${kind}`) }}
       </span>
       <div class="flex items-center gap-1">
-        <span v-if="room.onlineCount > 0" class="room-badge text-emerald-300">
+        <span v-if="room.onlineCount > 0" class="phone-badge text-emerald-300">
           <span class="room-live-dot" />
           {{ compactCount(room.onlineCount) }}
         </span>
@@ -161,7 +161,7 @@ function onFile(e: Event) {
     </template>
 
     <!-- The glass: the room's name, what's being said, how lively it is. -->
-    <div class="room-glass pointer-events-none absolute inset-x-2 bottom-2 z-[2] flex flex-col gap-1 rounded-xl p-2.5 text-white">
+    <div class="phone-glass pointer-events-none absolute inset-x-2 bottom-2 z-[2] flex flex-col gap-1 rounded-xl p-2.5 text-white">
       <p class="line-clamp-2 text-[13px] font-semibold leading-4 drop-shadow-sm" :class="{ 'text-white': room.unread }">{{ room.title }}</p>
       <p v-if="subtitle" class="line-clamp-2 text-[11px] leading-4 text-white/80">{{ subtitle }}</p>
       <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium text-white/75">
@@ -185,27 +185,9 @@ function onFile(e: Event) {
 </template>
 
 <style scoped>
-.room-card {
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-  transition:
-    box-shadow 200ms ease,
-    opacity 380ms ease var(--d, 0ms),
-    translate 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
-}
-/* Static hover: a stronger ring and shadow, no movement. */
-.room-card:hover {
-  box-shadow:
-    0 0 0 1px var(--ui-border-accented),
-    0 10px 24px -12px rgb(0 0 0 / 0.45);
-}
+/* The card, its glass and badges are the shared phone card (main.css → "Phone cards"). */
 .room-card--unread {
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 60%, transparent);
-}
-@starting-style {
-  .room-card {
-    opacity: 0;
-    translate: 0 10px;
-  }
 }
 .room-card-art-light {
   position: absolute;
@@ -216,19 +198,6 @@ function onFile(e: Event) {
 }
 .room-card-shade {
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.28), transparent 22%, transparent 55%, rgb(0 0 0 / 0.45));
-}
-.room-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  height: 1.25rem;
-  padding: 0 0.45rem;
-  border-radius: 9999px;
-  font-size: 10px;
-  font-weight: 600;
-  color: white;
-  background: rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(6px);
 }
 .room-live-dot {
   width: 0.375rem;
@@ -241,16 +210,6 @@ function onFile(e: Event) {
 @keyframes room-live {
   0% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0.7); }
   80%, 100% { box-shadow: 0 0 0 6px rgb(52 211 153 / 0); }
-}
-/* The Discover mosaic's glass, always shown. */
-.room-glass {
-  background: rgb(10 10 16 / 0.56);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
-    0 0 0 1px rgb(255 255 255 / 0.1),
-    0 8px 24px -12px rgb(0 0 0 / 0.5);
 }
 @media (prefers-reduced-motion: reduce) {
   .room-live-dot {

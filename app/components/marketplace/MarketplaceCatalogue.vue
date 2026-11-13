@@ -11,8 +11,9 @@
 // them), but the shelf shows widgets and nothing else, so there is no tab bar and no
 // "try another shelf" suggestion on an empty view.
 //
-// It is a UNIFORM GRID, not a list: every card is the same fixed size and always
-// leads with a picture (the widget's captured preview or the author's cover shot).
+// It is a UNIFORM GRID, not a list: every card is the same PHONE-SHAPED tile (9:16) the
+// Discover mosaic and Rooms use, filled edge to edge by the widget's picture (or the
+// author's cover shot, or the widget itself running) with its details on frosted glass.
 // Column count follows the panel's own width; see MarketplaceAssetCard for what each
 // card shows.
 //
@@ -307,9 +308,9 @@ function authorName(row: CatalogueAsset): string {
 // user drags, so a media query would answer about the wrong element.
 
 const grid = ref<HTMLElement | null>(null)
-// 240px is the narrowest a card can be and still fit its picture, its title, a
-// readable description and its two actions without crowding.
-const { columns } = useGridColumns(grid, { minCardPx: 240, gapPx: 6 })
+// Cards are the Discover mosaic's phone shape (9:16), so the shelf takes the mosaic's
+// sizing too: 168px is the narrowest a phone card still reads at, 8px between them.
+const { columns } = useGridColumns(grid, { minCardPx: 168, gapPx: 8, max: 6 })
 
 // FIRST ROWS NOW, THE REST AT IDLE. A page is 24 cards and every card is a Nuxt UI
 // composition (buttons, badges, a preview), so mounting a whole page in the click's own
@@ -458,7 +459,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
       <div
         v-if="loading && !rows.length"
         ref="grid"
-        class="marketplace-grid grid gap-1.5 pb-2"
+        class="marketplace-grid grid gap-2 pb-2"
         :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
         role="status"
       >
@@ -466,18 +467,15 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         <div
           v-for="i in ghostCount"
           :key="i"
-          class="ghost flex h-full flex-col overflow-hidden rounded-[min(var(--radius-lg),0.75rem)] border border-default"
+          class="ghost relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated/50 ring-1 ring-default"
           :style="{ '--i': i - 1 }"
           aria-hidden="true"
         >
-          <div class="aspect-square w-full shrink-0 border-b border-default bg-elevated/40" />
-          <div class="flex shrink-0 flex-col gap-1 p-2">
-            <div class="h-3 w-1/2 rounded bg-elevated" />
-            <div class="h-2 w-3/4 rounded bg-elevated/70" />
-            <div class="h-2 w-full rounded bg-elevated/60" />
-            <div class="flex items-center gap-1.5 pt-0.5">
-              <div class="size-4 shrink-0 rounded-full bg-elevated" />
-              <div class="h-2 w-16 rounded bg-elevated/70" />
+          <div class="absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-xl bg-elevated p-2.5">
+            <div class="h-3 w-2/3 rounded bg-accented/60" />
+            <div class="flex items-center gap-1.5">
+              <div class="size-4 shrink-0 rounded-full bg-accented/60" />
+              <div class="h-2 w-16 rounded bg-accented/40" />
             </div>
           </div>
         </div>
@@ -497,7 +495,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
       <template v-else>
         <div
           ref="grid"
-          class="marketplace-grid grid gap-1.5 pb-2"
+          class="marketplace-grid grid gap-2 pb-2"
           :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
         >
           <div
@@ -564,9 +562,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 </template>
 
 <style scoped>
-/* Rows size to the card: a square picture (aspect-square on the media band) plus
-   a short text block. Auto tracks keep the description from inheriting a tall
-   empty band when the pitch is only one or two lines. */
+/* Every card is a 9:16 phone (MarketplaceAssetCard), so rows are as tall as one. */
 .marketplace-grid {
   grid-auto-rows: auto;
   align-items: start;
