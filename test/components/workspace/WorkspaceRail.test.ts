@@ -251,4 +251,24 @@ describe('WorkspaceRail tab labels', () => {
     expect(useWorkspaceTabLabels().mode.value).toBe('icons')
     expect(useScreenTabLabels().mode.value).toBe('auto')
   })
+
+  // Double-click to rename lands on the name with all of it selected, so typing
+  // replaces it — not on the letter box, and not as a bare caret after the text.
+  it('opens the rename popover with the whole name selected', async () => {
+    const wrapper = await mount()
+    const name = wrapper.find('button.chrome-tab-rail').attributes('aria-label')!
+    await openEditor(wrapper)
+
+    await vi.waitFor(() => {
+      // The newest match: popovers earlier tests left open stay in <body>.
+      const all = document.body.querySelectorAll<HTMLInputElement>('input[placeholder="Workspace name"]')
+      const input = all[all.length - 1]
+      if (!input) throw new Error('rename input not open')
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe(name)
+      expect(input.selectionStart).toBe(0)
+      expect(input.selectionEnd).toBe(name.length)
+    })
+    wrapper.unmount()
+  })
 })
