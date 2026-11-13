@@ -7,6 +7,14 @@
  *   bun run starter:smoke --slug weather-forecast --settle 20000
  *   bun run starter:smoke --library              # also the template library (starter/templates)
  *   bun run starter:smoke --covers               # and write each one's cover.jpg
+ *   bun run starter:smoke --capture bridge.jsonl # and record every bridge message
+ *
+ * --capture writes one JSON line per postMessage crossing the bridge, in the format of
+ * shared/widget-contract/fixtures/messages.jsonl ({dir, slug, msg}): `in` is REAL
+ * sandbox traffic, `out` is this harness's host side. The desktop app's contract tests
+ * validate such a file against the wire schema (NEXOW_CONTRACT_CAPTURE, see
+ * desktop/crates/contract). Binary values become {"$binary": <bytes>} and strings are
+ * clipped to 300 characters, which keeps each message's shape and drops the bulk.
  *
  * Widget code is model-authored, and the failures that matter are invisible to a
  * reviewer reading it: a module that throws on boot, an animation loop that re-arms
@@ -40,7 +48,7 @@
  *   PUPPETEER_CORE=/abs/path/to/puppeteer-core.js bun run starter:smoke
  */
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { smokeVerdict, type SmokeVerdict } from '../../app/widgets/smokeTest'
 import { COVER_FILE, librarySlugs, PACK_DIR, presentSlugs, readWidget, widgetDir } from './lib/pack'
@@ -68,6 +76,14 @@ function arg(name: string, fallback: string): string {
 const URL = arg('--url', 'http://localhost:3000')
 const SETTLE_MS = Number(arg('--settle', '12000'))
 const CHROME = arg('--chrome', process.env.CHROME_PATH || '/usr/bin/google-chrome')
+/** Where --capture writes the bridge traffic, or '' when it is off. */
+const CAPTURE = arg('--capture', '') ? resolve(process.cwd(), arg('--capture', '')) : ''
+
+/** One recorded bridge message (see --capture). */
+interface Traffic {
+  dir: 'in' | 'out'
+  msg: unknown
+}
 
 /** The captureError value that means the widget never answered at all — as opposed to
  *  answering that it could not rasterize itself. */
@@ -81,6 +97,8 @@ interface Observed {
   /** Why the widget never rasterized, when it didn't — a blank-render verdict with no
    *  reason is the least actionable thing this could report. */
   captureError?: string
+  /** Every bridge message, when --capture is on. */
+  traffic?: Traffic[]
 }
 
 /**
@@ -100,10 +118,25 @@ async function runInPage(input: {
   settleMs: number
   /** Render visible at this square size in the light theme and hold for a screenshot. */
   coverSize: number
+  /** Record every bridge message (--capture). */
+  record: boolean
 }): Promise<Observed> {
   // Everything below runs IN THE BROWSER: puppeteer serializes this function to source
   // and evaluates it there, so it may only touch browser globals and `input`.
-  const { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs, coverSize } = input
+  const { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs, coverSize, record } = input
+  const traffic: Traffic[] = []
+  /** A JSON-safe copy of a bridge message: binary -> {$binary: bytes}, long strings clipped. */
+  const keep = (dir: Traffic['dir'], msg: unknown) => {
+    if (!record || traffic.length >= 2000) return
+    const json = JSON.stringify(msg, (_k, v: unknown) => {
+      if (v instanceof ArrayBuffer) return { $binary: v.byteLength }
+      if (ArrayBuffer.isView(v)) return { $binary: v.byteLength }
+      if (typeof Blob !== 'undefined' && v instanceof Blob) return { $binary: v.size }
+      if (typeof v === 'string' && v.length > 300) return `${v.slice(0, 300)}…`
+      return v
+    })
+    if (json !== undefined) traffic.push({ dir, msg: JSON.parse(json) })
+  }
   // Built through `new Function` rather than written as a literal `import()`: this
   // module is transpiled by jiti, which rewrites a literal dynamic import into its own
   // helper — and that helper does not exist in the browser this function is shipped to.
@@ -179,13 +212,16 @@ async function runInPage(input: {
   let ready = false
   let capture: any = null
 
-  const post = (msg: Record<string, unknown>) =>
-    iframe.contentWindow && iframe.contentWindow.postMessage({ __nexow: true, ...msg }, '*')
+  const post = (msg: Record<string, unknown>) => {
+    keep('out', { __nexow: true, ...msg })
+    return iframe.contentWindow && iframe.contentWindow.postMessage({ __nexow: true, ...msg }, '*')
+  }
 
   const onMessage = async (e: MessageEvent) => {
     if (e.source !== iframe.contentWindow) return
     const m = e.data as any
     if (!m || m.__nexow !== true) return
+    keep('in', m)
     if (m.type === 'ready') { ready = true; return }
     if (m.type === 'log' || m.type === 'error') {
       if (logs.length < 400) {
@@ -335,7 +371,9 @@ async function runInPage(input: {
   })
   await new Promise((r) => setTimeout(r, settleMs))
 
-  const reqId = 'smoke-' + Math.random().toString(36).slice(2)
+  // An integer, like the app's own capture counter: the wire contract
+  // (shared/widget-contract) types every reqId as one, and the sandbox echoes it back.
+  const reqId = 1
   post({ type: 'capture:request', reqId, opts: { pixelRatio: 1 } })
   // Generous: the sandbox's capture inlines every image it is allowed to keep, and a
   // widget full of remote thumbnails legitimately takes a while. Too short a wait would
@@ -362,7 +400,8 @@ async function runInPage(input: {
     captured: !!(capture && capture.dataUrl && !capture.error),
     screenshot: (capture && capture.dataUrl) || null,
     ...(capture?.error ? { captureError: String(capture.error) } : {}),
-    ...(!capture ? { captureError: 'no capture:result within 30s' } : {})
+    ...(!capture ? { captureError: 'no capture:result within 30s' } : {}),
+    ...(record ? { traffic } : {})
   }
 }
 
@@ -394,6 +433,7 @@ async function main() {
 
   const puppeteer = await loadPuppeteer()
   mkdirSync(OUT_DIR, { recursive: true })
+  if (CAPTURE) writeFileSync(CAPTURE, '')
 
   const browser = await puppeteer.launch({
     executablePath: CHROME,
@@ -421,7 +461,7 @@ async function main() {
         ?? [...widget.code.values()].pop()
         ?? ''
       process.stdout.write(`  ${slug} `)
-      const args = { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs: SETTLE_MS, coverSize: covers ? COVER_SIZE : 0 }
+      const args = { sandboxUrl, providersUrl, moduleGraphUrl, code, settleMs: SETTLE_MS, coverSize: covers ? COVER_SIZE : 0, record: !!CAPTURE }
       // "Execution context was destroyed" = the dev server full-reloaded the page
       // underneath us — an HMR update that could not hot-apply, a Vite dep
       // re-optimization, or simply someone editing the repo while this runs (writing a
@@ -464,6 +504,9 @@ async function main() {
         }
       }
       if (!observed) throw new Error(`${slug}: the page never stayed up long enough to run it`)
+      if (CAPTURE && observed.traffic?.length) {
+        appendFileSync(CAPTURE, observed.traffic.map((t) => `${JSON.stringify({ dir: t.dir, slug, msg: t.msg })}\n`).join(''))
+      }
 
       // A capture that came back with an error PROVES the widget was alive enough to
       // try — the opposite of a blank render (see the header).
