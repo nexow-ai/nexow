@@ -589,6 +589,9 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                 <WidgetsStatsTab
                   :widget-id="widgetId"
                   :widget-title="widgetTitle"
+                  :lineage-id="versions.record.value?.lineage?.id ?? null"
+                  :is-app="isApp"
+                  :has-api="!!versions.record.value?.api?.controllers?.some((c) => c.endpoints?.length)"
                   @log="emit('log', $event)"
                 />
               </div>

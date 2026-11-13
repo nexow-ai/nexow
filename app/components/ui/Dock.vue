@@ -176,7 +176,9 @@ const ENGAGEMENT_TOAST_TITLES: Partial<Record<CommunityNotification['type'], str
   like: 'community.notifications.newLikeTitle',
   comment: 'community.notifications.newCommentTitle',
   reply: 'community.notifications.newCommentTitle',
-  install: 'community.notifications.newInstallTitle'
+  install: 'community.notifications.newInstallTitle',
+  // A room going live is only worth anything while it lasts.
+  room_live: 'community.notifications.roomLiveTitle'
 }
 watch(messagesUnread, (next, prev) => {
   if (typeof prev !== 'number' || next <= prev) return

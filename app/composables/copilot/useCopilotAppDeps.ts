@@ -204,7 +204,8 @@ const NOTIFICATION_VERB: Record<string, string> = {
   collab_invite: 'invited you to a shared screen',
   dao_result: 'DAO proposal result',
   dao_bounty: 'DAO bounty update',
-  dao_alert: 'DAO alert'
+  dao_alert: 'DAO alert',
+  room_live: 'went live in a room you are in'
 }
 
 /** Downscale a capture (data URL) to a JPEG the model can read, under the size cap. */
