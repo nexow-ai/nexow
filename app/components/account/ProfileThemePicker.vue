@@ -3,14 +3,16 @@
 // ProfileThemeSelection — presets carry their id (back-compat column) AND a
 // resolved snapshot; user themes carry a canonical snapshot only, frozen at
 // save time (later edits to the source theme don't retro-change the profile).
-// Uses the same template gallery + card grid as Settings → Themes. Premium
-// templates the account can't render stay locked here too (their card opens the
-// upgrade): a profile override is shown to every visitor UNGATED, so letting a
-// free account pick one would hand out the paid look for free.
+// Uses the same template gallery + card grid as Settings → Themes. Anything the
+// account can't render — a premium template, or a saved theme authored on a
+// higher plan / installed / kept through a lapsed subscription — is locked here
+// (its card opens the upgrade): a profile override is shown to every visitor
+// UNGATED, so letting it through would hand out the paid look for free.
 import type { ThemeGridItem } from '~/themes/themeCard'
 import { TIER_LOOKS } from '~/themes/tiers'
+import type { AppearanceTier } from '~/billing/entitlements'
 import {
-  useAppearance, canonicalLook, sanitizePrefs, sameLook,
+  useAppearance, canonicalLook, sanitizePrefs, sameLook, requiredTier,
   type UserTheme
 } from '~/composables/settings/useAppearance'
 import { applyPreset, presetLooks } from '~/utils/appearance/appearancePresets'
@@ -51,26 +53,27 @@ function onSelect(id: string) {
   else pickPreset(id)
 }
 
+/** The locking upgrade marker for a look this account can't render, else null. */
+function lockFor(tier: AppearanceTier): ThemeGridItem['tier'] {
+  if (tier === 'free' || has(tier)) return null
+  return {
+    accent: TIER_LOOKS[tier].accent,
+    mark: tier,
+    label: t('themes.unlockWith', { tier: t(`themes.editor.tier.${tier}`) }),
+    onClick: () => promptUpgrade(),
+    locks: true
+  }
+}
+
 const presetItems = computed<ThemeGridItem[]>(() =>
-  presetLooks().map((look) => {
-    const locked = look.tier !== 'free' && !has(look.tier)
-    return {
-      id: look.id,
-      label: look.label,
-      prefs: look.prefs,
-      collection: look.collection,
-      selected: selectedPresetId.value === look.id,
-      tier: locked
-        ? {
-            accent: TIER_LOOKS[look.tier].accent,
-            mark: look.tier,
-            label: t('themes.unlockWith', { tier: t(`themes.editor.tier.${look.tier}`) }),
-            onClick: () => promptUpgrade(),
-            locks: true
-          }
-        : null
-    }
-  })
+  presetLooks().map(look => ({
+    id: look.id,
+    label: look.label,
+    prefs: look.prefs,
+    collection: look.collection,
+    selected: selectedPresetId.value === look.id,
+    tier: lockFor(look.tier)
+  }))
 )
 
 const userThemeItems = computed<ThemeGridItem[]>(() =>
@@ -78,6 +81,7 @@ const userThemeItems = computed<ThemeGridItem[]>(() =>
     id: theme.id,
     label: theme.name,
     prefs: theme.prefs,
+    tier: lockFor(requiredTier(theme.prefs)),
     selected: selectedUserThemeId.value === theme.id
   }))
 )
