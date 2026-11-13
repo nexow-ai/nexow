@@ -75,6 +75,9 @@ yarn.lock
 .perf
 .wire
 
+# Native desktop app (desktop/): cargo output.
+desktop/target/
+
 # Supabase CLI local link/cache (schema lives in supabase/migrations/*.sql only).
 supabase/.temp
 # Created when the CLI is run from the wrong cwd — not part of the repo.

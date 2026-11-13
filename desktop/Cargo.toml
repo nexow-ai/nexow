@@ -1,0 +1,36 @@
+# Nexow desktop: a native Qt 6 / QML shell with a Rust core that hosts the same
+# AI-generated widgets as the web app. Widgets still run in a sandboxed web frame
+# (Qt WebEngine); everything around them is native.
+#
+#   crates/contract  the host <-> widget wire protocol, generated from
+#                    shared/widget-contract/widget-contract.schema.json
+#   crates/core      the widget host logic, no Qt: parse, link, handshake, replies
+#   app              the Qt shell (cxx-qt): window, WebEngine view, relay page
+#
+# CI: .github/workflows/desktop.yml. A desktop-only change skips the web checks,
+# deploy and release (see the `changes` jobs in ci.yml and deploy.yml).
+
+[workspace]
+resolver = "3"
+members = ["crates/contract", "crates/core", "app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[workspace.dependencies]
+nexow-contract = { path = "crates/contract" }
+nexow-core = { path = "crates/core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
