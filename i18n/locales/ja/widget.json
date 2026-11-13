@@ -1372,7 +1372,7 @@
       "redeploy": "再デプロイ",
       "undeploy": "デプロイ解除",
       "undeployConfirm": "このバックエンドのデプロイを解除しますか?",
-      "undeployDescription": "ジョブは停止し、ルートは使えなくなります。データは再度デプロイするまで保持されます。",
+      "undeployDescription": "ジョブは停止し、ルートは使えなくなります。1日以内に再デプロイすればデータは保持されます。",
       "pause": "一時停止",
       "resume": "再開",
       "deployed": "v{n}をデプロイ済み",

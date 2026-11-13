@@ -1095,12 +1095,140 @@
       "range": {
         "1h": "1h",
         "24h": "24h",
-        "7d": "7d"
+        "7d": "7d",
+        "30d": "30d",
+        "6mo": "6m"
       },
       "chartAria": {
         "cpu": "Uso de CPU a lo largo del tiempo",
         "memory": "Memoria a lo largo del tiempo",
         "network": "Tráfico de red a lo largo del tiempo"
+      },
+      "activity": {
+        "runtime": "Ejecución",
+        "runtimeOnlyWeek": "El historial de ejecución guarda 7 días en este dispositivo: elige 1h, 24h o 7d para verlo.",
+        "unavailable": "La actividad del servidor aún no está disponible en este servidor. La IA gastada con tu propia clave en este dispositivo sí se muestra.",
+        "signedOut": "Inicia sesión para ver lo que este widget gasta y hace en el servidor. La IA gastada con tu propia clave en este dispositivo sí se muestra.",
+        "loadError": "No se pudo cargar la actividad: {message}",
+        "creditsShort": "{n} cr",
+        "tokensShort": "{n} tok",
+        "tiles": {
+          "credits": "Créditos",
+          "tokens": "Tokens",
+          "backend": "Llamadas al backend",
+          "api": "Peticiones a la API",
+          "aiCalls": "{n} llamadas de IA",
+          "failed": "{n} fallidas",
+          "avgLatency": "media {ms}"
+        },
+        "charts": {
+          "spend": "Créditos y tokens",
+          "backend": "Backend",
+          "api": "API pública"
+        },
+        "chartAria": {
+          "spend": "Créditos gastados por periodo, por origen",
+          "backend": "Invocaciones del backend por periodo, por disparador",
+          "api": "Peticiones y errores de la API pública por periodo"
+        },
+        "series": {
+          "build": "Construcción",
+          "backendAi": "IA del backend",
+          "agents": "Agentes",
+          "jobs": "Tareas",
+          "calls": "Llamadas",
+          "events": "Eventos",
+          "tools": "Herramientas",
+          "requests": "Peticiones",
+          "apiErrors": "Errores"
+        },
+        "tip": {
+          "tokens": "tokens",
+          "calls": "llamadas de IA",
+          "failed": "fallidas",
+          "avgMs": "latencia media",
+          "maxMs": "más lenta"
+        },
+        "feed": {
+          "all": "Todo",
+          "allRange": "Eventos en este rango",
+          "bucket": "Eventos a las {when}",
+          "clear": "Todo el rango",
+          "filter": "Filtrar eventos",
+          "empty": "No pasó nada en este periodo.",
+          "loadMore": "Cargar más",
+          "sampled": "Mostrando {shown} de {n}: los minutos con mucho tráfico guardan una muestra de sus eventos, las gráficas los cuentan todos."
+        },
+        "categories": {
+          "ai": "IA",
+          "backend": "Backend",
+          "api": "API",
+          "lifecycle": "Despliegues"
+        },
+        "kinds": {
+          "build": "Turno de construcción",
+          "build-slice": "Construcción en segundo plano",
+          "summarize": "Compactación del chat",
+          "prewarm": "Precalentamiento de caché",
+          "title": "Título",
+          "auto-title": "Título automático",
+          "backend-chat": "Llamada de IA del backend",
+          "backend-agent": "Ejecución de agente",
+          "call": "Llamada",
+          "job": "Tarea",
+          "event": "Evento",
+          "tool": "Llamada a herramienta",
+          "endpoint": "Endpoint de la API",
+          "feed": "Feed de datos",
+          "app-route": "Ruta de la app",
+          "deploy": "Despliegue",
+          "undeploy": "Retirada",
+          "pause": "Pausa",
+          "resume": "Reanudación"
+        },
+        "status": {
+          "ok": "OK",
+          "error": "Error",
+          "timeout": "Tiempo agotado",
+          "refused": "Rechazada"
+        },
+        "detail": {
+          "time": "Hora",
+          "name": "Nombre",
+          "method": "Método",
+          "http": "Estado HTTP",
+          "duration": "Duración",
+          "cache": "Caché",
+          "tier": "Nivel",
+          "waCalls": "Llamadas a la plataforma",
+          "model": "Modelo",
+          "tokens": "Tokens",
+          "tokenSplit": "Desglose",
+          "input": "entrada",
+          "output": "salida",
+          "cacheRead": "lectura de caché",
+          "cacheWrite": "escritura de caché",
+          "credits": "Créditos",
+          "mode": "Pagado con",
+          "modes": {
+            "platform": "Créditos",
+            "provider": "La clave del proveedor de quien despliega",
+            "private": "Tu propia clave"
+          },
+          "caller": "Quién llamó",
+          "anonymous": "Anónimo",
+          "rounds": "Rondas",
+          "tools": "Herramientas usadas",
+          "trigger": "Disparador",
+          "errorCode": "Código de error",
+          "version": "Versión",
+          "invocation": "Invocación",
+          "request": "Petición (secretos ocultos)",
+          "logTail": "Consola, últimas {shown} de {n} líneas",
+          "runLog": "Ver el registro completo de la ejecución",
+          "noRunLog": "No hay ejecución guardada para esta llamada: las líneas de arriba son lo que imprimió.",
+          "related": "Misma invocación"
+        }
       }
     },
     "logs": {
@@ -1423,7 +1551,7 @@
       "redeploy": "Redesplegar",
       "undeploy": "Retirar",
       "undeployConfirm": "¿Retirar este backend?",
-      "undeployDescription": "Sus tareas se detienen y sus rutas dejan de responder. Sus datos se conservan hasta que vuelvas a desplegar.",
+      "undeployDescription": "Sus tareas se detienen y sus rutas dejan de responder. Vuelve a desplegarlo antes de un día para conservar sus datos.",
       "pause": "Pausar",
       "resume": "Reanudar",
       "deployed": "v{n} desplegada",

@@ -1095,12 +1095,140 @@
       "range": {
         "1h": "1h",
         "24h": "24h",
-        "7d": "7d"
+        "7d": "7d",
+        "30d": "30d",
+        "6mo": "6mo"
       },
       "chartAria": {
         "cpu": "CPU usage over time",
         "memory": "Memory over time",
         "network": "Network throughput over time"
+      },
+      "activity": {
+        "runtime": "Runtime",
+        "runtimeOnlyWeek": "Runtime history keeps 7 days on this device — pick 1h, 24h or 7d to see it.",
+        "unavailable": "Server activity isn't available on this server yet. AI spent with your own key on this device still shows.",
+        "signedOut": "Sign in to see what this widget spends and does on the server. AI spent with your own key on this device still shows.",
+        "loadError": "Couldn't load activity: {message}",
+        "creditsShort": "{n} cr",
+        "tokensShort": "{n} tok",
+        "tiles": {
+          "credits": "Credits",
+          "tokens": "Tokens",
+          "backend": "Backend calls",
+          "api": "API requests",
+          "aiCalls": "{n} AI calls",
+          "failed": "{n} failed",
+          "avgLatency": "avg {ms}"
+        },
+        "charts": {
+          "spend": "Credits & tokens",
+          "backend": "Backend",
+          "api": "Public API"
+        },
+        "chartAria": {
+          "spend": "Credits spent per period, by source",
+          "backend": "Backend invocations per period, by trigger",
+          "api": "Public API requests and errors per period"
+        },
+        "series": {
+          "build": "Build",
+          "backendAi": "Backend AI",
+          "agents": "Agents",
+          "jobs": "Jobs",
+          "calls": "Calls",
+          "events": "Events",
+          "tools": "Tools",
+          "requests": "Requests",
+          "apiErrors": "Errors"
+        },
+        "tip": {
+          "tokens": "tokens",
+          "calls": "AI calls",
+          "failed": "failed",
+          "avgMs": "avg latency",
+          "maxMs": "slowest"
+        },
+        "feed": {
+          "all": "All",
+          "allRange": "Events in this range",
+          "bucket": "Events at {when}",
+          "clear": "Whole range",
+          "filter": "Filter events",
+          "empty": "Nothing happened in this period.",
+          "loadMore": "Load more",
+          "sampled": "Showing {shown} of {n}: busy minutes keep a sample of their events, the charts count all of them."
+        },
+        "categories": {
+          "ai": "AI",
+          "backend": "Backend",
+          "api": "API",
+          "lifecycle": "Deploys"
+        },
+        "kinds": {
+          "build": "Build turn",
+          "build-slice": "Background build",
+          "summarize": "Chat compaction",
+          "prewarm": "Cache warm-up",
+          "title": "Title",
+          "auto-title": "Auto title",
+          "backend-chat": "Backend AI call",
+          "backend-agent": "Agent run",
+          "call": "Call",
+          "job": "Job",
+          "event": "Event",
+          "tool": "Tool call",
+          "endpoint": "API endpoint",
+          "feed": "Data feed",
+          "app-route": "App route",
+          "deploy": "Deploy",
+          "undeploy": "Undeploy",
+          "pause": "Pause",
+          "resume": "Resume"
+        },
+        "status": {
+          "ok": "OK",
+          "error": "Error",
+          "timeout": "Timed out",
+          "refused": "Refused"
+        },
+        "detail": {
+          "time": "Time",
+          "name": "Name",
+          "method": "Method",
+          "http": "HTTP status",
+          "duration": "Duration",
+          "cache": "Cache",
+          "tier": "Tier",
+          "waCalls": "Platform calls",
+          "model": "Model",
+          "tokens": "Tokens",
+          "tokenSplit": "Breakdown",
+          "input": "in",
+          "output": "out",
+          "cacheRead": "cache read",
+          "cacheWrite": "cache write",
+          "credits": "Credits",
+          "mode": "Paid with",
+          "modes": {
+            "platform": "Credits",
+            "provider": "The deployer's provider key",
+            "private": "Your own key"
+          },
+          "caller": "Caller",
+          "anonymous": "Anonymous",
+          "rounds": "Rounds",
+          "tools": "Tools used",
+          "trigger": "Trigger",
+          "errorCode": "Error code",
+          "version": "Version",
+          "invocation": "Invocation",
+          "request": "Request (secrets redacted)",
+          "logTail": "Console, last {shown} of {n} lines",
+          "runLog": "Show the full run log",
+          "noRunLog": "No stored run for this call: the lines above are what it printed.",
+          "related": "Same invocation"
+        }
       }
     },
     "logs": {
@@ -1423,7 +1551,7 @@
       "redeploy": "Redeploy",
       "undeploy": "Undeploy",
       "undeployConfirm": "Undeploy this backend?",
-      "undeployDescription": "Its jobs stop and its routes go dark. Its data stays until you deploy again.",
+      "undeployDescription": "Its jobs stop and its routes go dark. Deploy it again within a day to keep its data.",
       "pause": "Pause",
       "resume": "Resume",
       "deployed": "v{n} deployed",

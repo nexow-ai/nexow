@@ -16,10 +16,17 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { WidgetLogEntry } from '~/widgets/db'
 import type { WidgetStatsRollup } from '~/widgets/stats/types'
 import { bucketSeries, niceMax, formatBytes, formatBytesRate, formatPct, formatMs, formatCount, type SeriesPoint } from '~/widgets/stats/chartMath'
+import { RUNTIME_RANGES, STATS_RANGES, STATS_RANGE_CONFIG, windowSinceFor, type StatsRange } from '~/widgets/stats/activity'
 
 const props = defineProps<{
   widgetId: string
   widgetTitle: string
+  /** The widget's lineage: its backend and public API activity are filed under it. */
+  lineageId?: string | null
+  /** It has a backend (app.json). */
+  isApp?: boolean
+  /** It publishes a declarative public API. */
+  hasApi?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -102,21 +109,17 @@ const netSub = computed(() => {
   return `${t('widget.stats.requests', { n: formatCount(windowTotals.value.reqs) })} · ${t('widget.stats.assetLoads', { n: formatCount(windowTotals.value.res) })}${lat}`
 })
 
-// ---- history (per-minute rollups, 7-day retention) --------------------------
+// ---- history ------------------------------------------------------------------
+// One range for everything below the live cards: the server's activity (credits, backend,
+// API — kept 6 months) and the device-local runtime rollups (kept 7 days).
 
-type Range = '1h' | '24h' | '7d'
+type Range = StatsRange
 const range = ref<Range>('1h')
-const rangeItems = computed(() => ([
-  { value: '1h', label: t('widget.stats.range.1h') },
-  { value: '24h', label: t('widget.stats.range.24h') },
-  { value: '7d', label: t('widget.stats.range.7d') }
-]))
+const rangeItems = computed(() => STATS_RANGES.map((value) => ({ value, label: t(`widget.stats.range.${value}`) })))
 
-const RANGE_CONFIG: Record<Range, { bucketMs: number; buckets: number }> = {
-  '1h': { bucketMs: 60_000, buckets: 60 },
-  '24h': { bucketMs: 20 * 60_000, buckets: 72 },
-  '7d': { bucketMs: 2 * 3_600_000, buckets: 84 }
-}
+const RANGE_CONFIG = STATS_RANGE_CONFIG
+/** The runtime rollups only cover 7 days; past that the runtime charts step aside. */
+const runtimeInRange = computed(() => RUNTIME_RANGES.has(range.value))
 
 // The window's "now" edge, refreshed on a slow tick so an open tab's history
 // keeps sliding without recomputing every second.
@@ -130,10 +133,7 @@ onBeforeUnmount(() => {
   void stats.flush().catch(() => {})
 })
 
-const windowSince = computed(() => {
-  const { bucketMs, buckets } = RANGE_CONFIG[range.value]
-  return (Math.floor(nowTick.value / bucketMs) - (buckets - 1)) * bucketMs
-})
+const windowSince = computed(() => windowSinceFor(range.value, nowTick.value))
 
 const rows = computed(() => stats.historyFor(props.widgetId))
 const hasHeapHistory = computed(() => rows.value.some((r) => r.heapAvg !== null))
@@ -169,6 +169,8 @@ const activeBucket = computed(() => hovered.value ?? pinned.value)
 function bucketLabel(i: number): string {
   const { bucketMs } = RANGE_CONFIG[range.value]
   const at = new Date(windowSince.value + i * bucketMs)
+  if (range.value === '6mo') return at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (range.value === '30d') return at.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' })
   return range.value === '7d'
     ? at.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
     : at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -274,9 +276,9 @@ const memoryLabel = computed(() =>
       </div>
     </div>
 
-    <!-- History -->
+    <!-- History: one range for the activity below and the runtime charts. -->
     <div class="flex shrink-0 flex-col gap-2 rounded-lg border border-default bg-default/40 p-2">
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs font-medium text-highlighted">{{ t('widget.stats.history') }}</span>
         <UiSegmentedControl
           :model-value="range"
@@ -287,7 +289,26 @@ const memoryLabel = computed(() =>
         />
       </div>
 
-      <template v-if="hasHistory">
+      <!-- What the widget cost and did on the server: credits, agents, backend, public API. -->
+      <WidgetsStatsActivity
+        :widget-id="widgetId"
+        :lineage-id="lineageId ?? null"
+        :is-app="isApp"
+        :has-api="hasApi"
+        :range="range"
+        :since="windowSince"
+        :active-index="activeBucket"
+        :pinned-index="pinned"
+        :bucket-label="bucketLabel"
+        @hover="hovered = $event"
+        @pin="pinned = $event"
+      />
+
+      <span class="mt-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ t('widget.stats.activity.runtime') }}</span>
+      <div v-if="!runtimeInRange" class="flex h-12 items-center justify-center px-4 text-center text-xs text-dimmed" data-testid="runtime-range-note">
+        {{ t('widget.stats.activity.runtimeOnlyWeek') }}
+      </div>
+      <template v-else-if="hasHistory">
         <!-- Fixed-height readout: hover/pin details never shift the charts. -->
         <div class="h-4 truncate text-[11px] leading-4 text-muted" aria-live="polite">
           <template v-if="readout">

@@ -1372,7 +1372,7 @@
       "redeploy": "Redéployer",
       "undeploy": "Retirer le déploiement",
       "undeployConfirm": "Retirer le déploiement de ce backend ?",
-      "undeployDescription": "Ses tâches s'arrêtent et ses routes deviennent inaccessibles. Ses données restent jusqu'au prochain déploiement.",
+      "undeployDescription": "Ses tâches s'arrêtent et ses routes deviennent inaccessibles. Redéployez-le dans la journée pour conserver ses données.",
       "pause": "Mettre en pause",
       "resume": "Reprendre",
       "deployed": "v{n} déployée",

@@ -1372,7 +1372,7 @@
       "redeploy": "重新部署",
       "undeploy": "取消部署",
       "undeployConfirm": "取消部署此后端？",
-      "undeployDescription": "其任务将停止，路由将失效。在你再次部署之前，其数据会保留。",
+      "undeployDescription": "其任务将停止，路由将失效。在一天内重新部署即可保留其数据。",
       "pause": "暂停",
       "resume": "恢复",
       "deployed": "v{n} 已部署",

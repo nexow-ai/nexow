@@ -1372,7 +1372,7 @@
       "redeploy": "Neu bereitstellen",
       "undeploy": "Bereitstellung aufheben",
       "undeployConfirm": "Bereitstellung dieses Backends aufheben?",
-      "undeployDescription": "Seine Jobs stoppen und seine Routen gehen offline. Seine Daten bleiben, bis du erneut bereitstellst.",
+      "undeployDescription": "Seine Jobs stoppen und seine Routen gehen offline. Stelle es innerhalb eines Tages erneut bereit, um seine Daten zu behalten.",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
       "deployed": "v{n} bereitgestellt",

@@ -69,7 +69,8 @@ export interface WidgetActivityEvent {
     cacheWriteTokens?: number
   } | null
   credits: number
-  mode: 'platform' | 'provider' | null
+  /** 'private' only on the client: AI spend with the user's own key, recorded on this device. */
+  mode: 'platform' | 'provider' | 'private' | null
   caller_id: string | null
   caller_username: string | null
   caller_role: string | null

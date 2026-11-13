@@ -1372,7 +1372,7 @@
       "redeploy": "Refazer deploy",
       "undeploy": "Desfazer deploy",
       "undeployConfirm": "Desfazer o deploy deste backend?",
-      "undeployDescription": "Suas tarefas param e suas rotas saem do ar. Os dados ficam até você fazer deploy de novo.",
+      "undeployDescription": "Suas tarefas param e suas rotas saem do ar. Faça deploy de novo em até um dia para manter os dados.",
       "pause": "Pausar",
       "resume": "Retomar",
       "deployed": "v{n} publicada",
