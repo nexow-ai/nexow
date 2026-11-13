@@ -23,6 +23,9 @@ import {
   useWidgetHeaderItems
 } from '~/composables/widgets/useWidgetHeaderItems'
 import { useOverlayContextMenu } from '~/composables/ui-chrome/useOverlayContextMenu'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetView } from '~/composables/widgets/useWidgetView'
+import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
 
 const STORAGE_KEY = 'nexow-widget-header-hidden'
@@ -70,6 +73,8 @@ beforeEach(() => {
   useWidgetHeaderItems().showAll()
   useOverlayContextMenu().close()
   hostContextMenu.mockClear()
+  // A code widget unless a case says otherwise: View.vue publishes this once the code is in.
+  useWidgetContentKinds().set('w1', { kind: 'code', editor: 'builder' })
 })
 
 afterEach(() => {
@@ -194,9 +199,10 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     expect(document.body.textContent).toContain('Rerender')
     expect(document.body.textContent).toContain('Close widget')
     // The editor tabs moved to the widget's hover footer — not here, not even
-    // as a flyout.
+    // as a flyout. Chat alone stays, as a plain row.
     expect(menuRow('Editor')).toBeUndefined()
-    expect(menuRow('Chat')).toBeUndefined()
+    expect(menuRow('Code')).toBeUndefined()
+    expect(menuRow('Chat')).toBeTruthy()
   })
 
   it('running an overflow row emits the same action as the icon', async () => {
@@ -221,5 +227,108 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     expect(items.isVisible('capture')).toBe(false)
     // Idle: the camera is gone, and the bar still has its other controls.
     expect(wrapper!.find('[aria-label="Close widget"]').exists()).toBe(true)
+  })
+})
+
+// Chat is the one editor tab that stayed in the bar (the rest live in the footer).
+describe('DashboardWidgetBoxHeader chat button', () => {
+  beforeEach(() => {
+    useWidgetView().set('w1', 'ui')
+    useWidgetEditorTab().clear('w1')
+  })
+
+  it('leads the hover controls and opens the chat', async () => {
+    await mount()
+    const chat = wrapper!.find('.header-hover-actions [aria-label="Chat"]')
+    expect(chat.exists()).toBe(true)
+    // First of the controls, before capture.
+    expect(wrapper!.find('.header-hover-actions button').attributes('aria-label')).toBe('Chat')
+    await chat.trigger('click')
+    expect(useWidgetView().get('w1')).toBe('prompt')
+    expect(useWidgetEditorTab().get('w1')).toBe('prompt')
+  })
+
+  it('is marked while the chat is open, and takes you back to the widget', async () => {
+    useWidgetView().set('w1', 'prompt')
+    useWidgetEditorTab().set('w1', 'prompt')
+    await mount({ isPrompt: true })
+    const chat = wrapper!.findAllComponents({ name: 'UButton' }).find(b => b.attributes('aria-label') === 'Chat')!
+    expect(chat.props('color')).toBe('primary')
+    expect(chat.props('variant')).toBe('soft')
+    await chat.trigger('click')
+    expect(useWidgetView().get('w1')).toBe('ui')
+  })
+
+  it('is not marked while another tab is open', async () => {
+    useWidgetView().set('w1', 'prompt')
+    useWidgetEditorTab().set('w1', 'code')
+    await mount({ isPrompt: true })
+    const chat = wrapper!.findAllComponents({ name: 'UButton' }).find(b => b.attributes('aria-label') === 'Chat')!
+    expect(chat.props('variant')).toBe('ghost')
+  })
+
+  it('is absent on a locked widget, and has its own row in the chrome menu', async () => {
+    await mount({ isLocked: true })
+    expect(wrapper!.find('[aria-label="Chat"]').exists()).toBe(false)
+    wrapper!.unmount()
+
+    await mount()
+    await wrapper!.find('[aria-label="Close widget"]').trigger('contextmenu')
+    menuRow('Chat')!.click()
+    await nextTick()
+    expect(wrapper!.find('.header-hover-actions [aria-label="Chat"]').exists()).toBe(false)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({ chat: true })
+  })
+})
+
+// Chat only where there is a program to talk about. A starter's edit view is its own
+// editor, so the button opens that and says so; a photo / camera / desktop / empty widget
+// has none, so no button — except while that view is open, as the way back.
+describe('DashboardWidgetBoxHeader edit button by widget kind', () => {
+  const kinds = () => useWidgetContentKinds()
+  const button = () => wrapper!.find('.header-hover-actions button')
+
+  beforeEach(() => {
+    useWidgetView().set('w1', 'ui')
+    useWidgetEditorTab().clear('w1')
+  })
+
+  it('is absent on a photo, and from the overflow menu too', async () => {
+    kinds().set('w1', { kind: 'image', editor: null })
+    await mount()
+    expect(wrapper!.find('[aria-label="Chat"]').exists()).toBe(false)
+    expect(button().attributes('aria-label')).not.toBe('Chat')
+    await wrapper!.find('[aria-label="Widget actions"]').trigger('click')
+    await nextTick()
+    expect(menuRow('Chat')).toBeUndefined()
+  })
+
+  it('is absent until the widget\'s code is known', async () => {
+    kinds().set('w1', null)
+    await mount()
+    expect(wrapper!.find('[aria-label="Chat"]').exists()).toBe(false)
+  })
+
+  it('stays while the builder is open on a photo, as the way back', async () => {
+    kinds().set('w1', { kind: 'image', editor: null })
+    useWidgetView().set('w1', 'prompt')
+    useWidgetEditorTab().set('w1', 'prompt')
+    await mount({ isPrompt: true })
+    const chat = wrapper!.find('.header-hover-actions [aria-label="Chat"]')
+    expect(chat.exists()).toBe(true)
+    await chat.trigger('click')
+    expect(useWidgetView().get('w1')).toBe('ui')
+  })
+
+  it.each([
+    ['website', 'embed', 'Website address'],
+    ['file', 'file', 'Edit file'],
+    ['phone', 'phone', 'Phone settings']
+  ] as const)('on a %s it opens that widget\'s own editor', async (kind, editor, label) => {
+    kinds().set('w1', { kind, editor })
+    await mount()
+    expect(button().attributes('aria-label')).toBe(label)
+    await button().trigger('click')
+    expect(useWidgetView().get('w1')).toBe('prompt')
   })
 })

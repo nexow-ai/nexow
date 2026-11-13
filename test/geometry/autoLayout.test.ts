@@ -4,6 +4,7 @@ import {
   autoLayout,
   freeRegion,
   readingOrder,
+  zoomFrame,
   LAYOUT_STYLES,
   type LayoutBox,
   type LayoutStyle,
@@ -261,5 +262,67 @@ describe('autoLayout', () => {
       expect(placed).toHaveLength(6)
       expectInBounds(placed)
     }
+  })
+})
+
+// Canvas zoom is a view transform: fractions stay relative to the UNZOOMED viewport,
+// so the canvas the user sees at zoom z runs from 0 to 1/z on each axis. "Arrange"
+// must meet those four corners — at 50% the 100% frame was the top-left quarter of
+// the screen, at 200% it ran off the bottom-right.
+describe('autoLayout — canvas zoom', () => {
+  function extent(placed: PlacedBox[]) {
+    return {
+      left: Math.min(...placed.map((p) => p.fx)),
+      top: Math.min(...placed.map((p) => p.fy)),
+      right: Math.max(...placed.map((p) => p.fx + p.fw)),
+      bottom: Math.max(...placed.map((p) => p.fy + p.fh))
+    }
+  }
+
+  it('zoomFrame is the unzoomed canvas at 100% and scales by 1/zoom', () => {
+    expect(zoomFrame(1)).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+    expect(zoomFrame(0.5)).toEqual({ fx: 0, fy: 0, fw: 2, fh: 2 })
+    expect(zoomFrame(2)).toEqual({ fx: 0, fy: 0, fw: 0.5, fh: 0.5 })
+    // Garbage reads as 100% rather than a zero or infinite frame.
+    expect(zoomFrame(0)).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+    expect(zoomFrame(Number.NaN)).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
+  })
+
+  for (const zoom of [0.5, 0.7, 1.5, 2]) {
+    for (const { style } of LAYOUT_STYLES) {
+      it(`${style} at ${zoom * 100}% fills the zoomed canvas corner to corner`, () => {
+        const placed = autoLayout(pile(5), B, style, zoomFrame(zoom))
+        expect(placed).toHaveLength(5)
+        const e = extent(placed)
+        const tol = 2 / Math.min(B.w, B.h)
+        expect(e.left).toBeCloseTo(0, 6)
+        expect(e.top).toBeCloseTo(0, 6)
+        expect(Math.abs(e.right - 1 / zoom)).toBeLessThan(tol)
+        expect(Math.abs(e.bottom - 1 / zoom)).toBeLessThan(tol)
+        expectNoRealOverlap(placed)
+        // Gapless over the whole zoomed frame, not just its 100% corner.
+        expectCovers(placed, { fw: 1 / zoom, fh: 1 / zoom })
+      })
+    }
+  }
+
+  it('packs around a locked box inside the zoomed frame, ignoring one outside it', () => {
+    const boxes: LayoutBox[] = [
+      ...pile(3),
+      // Inside the 50% frame (0..2): reserves its space.
+      { id: 'pinned', fx: 1.5, fy: 0, fw: 0.5, fh: 2, locked: true },
+      // Past it: off screen at this zoom, it takes nothing from the frame.
+      { id: 'far', fx: 3, fy: 3, fw: 0.5, fh: 0.5, locked: true }
+    ]
+    const placed = autoLayout(boxes, B, 'auto', zoomFrame(0.5))
+    expect(placed.map((p) => p.id).sort()).toEqual(['w0', 'w1', 'w2'])
+    const e = extent(placed)
+    expect(Math.abs(e.right - 1.5)).toBeLessThan(2 / B.w)
+    expect(Math.abs(e.bottom - 2)).toBeLessThan(2 / B.h)
+  })
+
+  it('freeRegion searches the frame it is given', () => {
+    expect(freeRegion([], zoomFrame(0.5))).toEqual({ fx: 0, fy: 0, fw: 2, fh: 2 })
+    expect(freeRegion([{ fx: 0, fy: 0, fw: 1, fh: 2 }], zoomFrame(0.5))).toEqual({ fx: 1, fy: 0, fw: 1, fh: 2 })
   })
 })

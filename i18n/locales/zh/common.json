@@ -1,0 +1,30 @@
+{
+  "common": {
+    "close": "关闭",
+    "loading": "加载中…",
+    "expandPanel": "展开面板",
+    "collapsePanel": "还原面板",
+    "cancel": "取消",
+    "reportBug": "报告问题",
+    "share": "分享",
+    "publish": "发布",
+    "save": "保存",
+    "back": "返回",
+    "copyLink": "复制链接",
+    "linkCopied": "链接已复制",
+    "tabLabels": {
+      "title": "标签页标签",
+      "auto": "自动适应",
+      "names": "图标和名称",
+      "titles": "仅名称",
+      "icons": "仅图标",
+      "trim": "截断为 {count} 个字符"
+    },
+    "cookieConsent": {
+      "message": "我们使用 Cookie 来保存你的偏好设置，并让 Nexow 在你的浏览器中正常运行。",
+      "privacy": "隐私政策",
+      "accept": "接受"
+    },
+    "skipToCanvas": "跳到小组件"
+  }
+}

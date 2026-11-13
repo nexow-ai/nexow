@@ -220,6 +220,16 @@ describe('WidgetPromptPanel', () => {
     expect(wrapper.find('.widget-editor-tabs').exists()).toBe(true)
   })
 
+  // The widget box's footer carries the same tabs (and "Show widget") pinned under the
+  // panel while it is open — the strip at the top would show every one of them twice.
+  it('drops its tab strip while the box footer carries the tabs', async () => {
+    const wrapper = await mount({ footerTabs: true })
+    expect(wrapper.find('.widget-editor-tabs').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'UiSegmentedControl' }).exists()).toBe(false)
+    // The body is untouched: the chat still renders.
+    expect(wrapper.find('.chat-stub').exists()).toBe(true)
+  })
+
   it('rounds the editor tab chips', async () => {
     const wrapper = await mount()
     expect(wrapper.findComponent({ name: 'UiSegmentedControl' }).props('pill')).toBe(true)

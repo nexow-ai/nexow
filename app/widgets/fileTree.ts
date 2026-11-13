@@ -9,6 +9,7 @@
 // widget, and the Code tab renders it whether or not any AI is involved.
 
 import { ENTRY_PATH, type WidgetFile } from '~/widgets/files'
+import { ASSET_TYPES, assetDisplayPath, fileExtension, isAssetPointerPath, type AssetKind } from '~/widgets/assets'
 
 /** One row in the explorer. Directories are synthesised — nothing stores them. */
 export interface FileTreeItem {
@@ -41,7 +42,22 @@ export interface FileTreeItem {
 
 /** Extension → icon. Kept here rather than in the component so the mapping is testable
  *  and so a tree built for any other surface looks the same. */
+const ASSET_ICONS: Record<AssetKind, string> = {
+  image: 'i-lucide-image',
+  video: 'i-lucide-film',
+  audio: 'i-lucide-music',
+  pdf: 'i-lucide-file-text',
+  word: 'i-lucide-file-type',
+  excel: 'i-lucide-sheet'
+}
+
 function iconFor(path: string): string {
+  // An uploaded file's pointer (`assets/report.pdf.json`) reads as the file it names.
+  if (isAssetPointerPath(path)) {
+    const ext = fileExtension(assetDisplayPath(path))
+    const kind = ext ? ASSET_TYPES[ext]?.kind : undefined
+    return kind ? ASSET_ICONS[kind] : 'i-lucide-file'
+  }
   if (path.endsWith('.json')) return 'i-lucide-braces'
   if (path.endsWith('.css')) return 'i-lucide-paintbrush'
   if (path.endsWith('.md')) return 'i-lucide-file-text'
@@ -98,7 +114,9 @@ export function buildFileTree(
 
   for (const f of files) {
     const segments = f.path.split('/')
-    const name = segments.pop()!
+    // A pointer is labelled with the file's name (`report.pdf`), not `report.pdf.json`.
+    const base = segments.pop()!
+    const name = isAssetPointerPath(f.path) ? base.slice(0, -'.json'.length) : base
     const siblings = containerFor(segments)
     siblings.push({
       label: name,

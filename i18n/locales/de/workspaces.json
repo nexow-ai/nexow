@@ -1,0 +1,19 @@
+{
+  "workspaces": {
+    "add": "Arbeitsbereich hinzufügen",
+    "switch": "Arbeitsbereich wechseln",
+    "moreWorkspaces": "{count} weitere Arbeitsbereiche",
+    "rename": "Umbenennen",
+    "renameTitle": "Arbeitsbereich umbenennen",
+    "renameConfirm": "Speichern",
+    "namePlaceholder": "Name des Arbeitsbereichs",
+    "iconLabel": "Symbolbuchstabe",
+    "clearLogo": "Logo entfernen",
+    "pickEmoji": "Emoji auswählen",
+    "cancel": "Abbrechen",
+    "close": "Arbeitsbereich schließen",
+    "closeTitle": "Arbeitsbereich schließen?",
+    "closeDescription": "„{name}“ wird geschlossen. Falls er Inhalte hat, werden sie in deiner Bibliothek gespeichert, damit du ihn später wieder öffnen kannst.",
+    "closeConfirm": "Arbeitsbereich schließen"
+  }
+}

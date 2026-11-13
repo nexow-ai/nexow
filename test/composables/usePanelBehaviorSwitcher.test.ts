@@ -105,10 +105,10 @@ describe('usePanelBehavior single-panel switcher', () => {
     expect(p.libraryOpen.value).toBe(true)
     expect(p.marketplaceOpen.value).toBe(true)
 
-    // Turning the switcher on keeps the last in PANEL_ACTIONS order (marketplace after library).
+    // Turning the switcher on keeps the last in PANEL_ACTIONS order (library after marketplace).
     p.panelSwitcher.value = true
     await nextTick()
-    expect(p.libraryOpen.value).toBe(false)
-    expect(p.marketplaceOpen.value).toBe(true)
+    expect(p.libraryOpen.value).toBe(true)
+    expect(p.marketplaceOpen.value).toBe(false)
   })
 })

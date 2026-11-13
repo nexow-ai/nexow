@@ -3,15 +3,32 @@
 // joined to author + counts + per-viewer flags + media), keyset-paginated
 // newest-first, and keeps the loaded window live over Realtime.
 //
-// Phase 1 is read-only: like/follow/comment mutations land in later phases. Counts
-// still update live here because the count triggers bump profile_posts, whose
-// UPDATE flows through the Realtime publication.
+// Live paths:
+//  - Counts arrive as ABSOLUTE snapshots with a revision (0197): from the
+//    `community:live` broadcast (every loaded post, no id cap) and from the
+//    postgres_changes UPDATE patch over the newest 100 ids. Whichever is newer wins;
+//    an older snapshot never overwrites a newer one, whatever order they land in.
+//  - New posts from others do NOT jump into the list — they wait in `pending` behind
+//    the "N new posts" pill until the viewer asks for them (`flushPending`).
+//  - A post's media and body edits patch in place (the post row is inserted before
+//    its media rows, so a freshly revealed photo post used to arrive picture-less).
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { tokenizeSocialText } from '~/utils/community/textTokens'
+import { useCommunityLive } from '~/composables/community/useCommunityLive'
+import { isBlockedProfile } from '~/composables/community/useBlockedProfiles'
+import {
+  addPending,
+  applyCountsIfNewer,
+  countsRevOf,
+  prunePending,
+  type LiveEvent,
+  type PendingPost
+} from '~/utils/community/liveActivity'
 
 // 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
 // gallery) — no following filter, kind = 'widget'. 'friends' narrows the feed to
@@ -25,9 +42,10 @@ export type FeedScope = Exclude<FeedMode, 'marketplace'>
  *  kind filtering in Discover is client-side via ContentKindFilter chips. */
 export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
 
-/** Discover surface: the mosaic ('explore') or the one-post-at-a-time swipe
- *  viewer ('reels'). Content-kind chips filter whichever view is active. */
-export type FeedView = 'explore' | 'reels'
+/** Discover surface: the timeline of post cards ('feed'), the mosaic ('explore')
+ *  or the one-post-at-a-time swipe viewer ('reels'). Content-kind chips filter
+ *  whichever view is active. */
+export type FeedView = 'feed' | 'explore' | 'reels'
 
 const PAGE_SIZE = 20
 
@@ -61,12 +79,41 @@ function toItem(row: CommunityFeedRow): CommunityFeedItem {
   return { ...rest, media: parseMedia(media), artifact: parseArtifact(row) }
 }
 
+/** A community_feed-shaped RPC row (feed, trending, search) → a feed item. */
+export const communityRowToItem = toItem
+
 function sortDesc(items: CommunityFeedItem[]): CommunityFeedItem[] {
   return [...items].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
+/** A refetched row replaces the loaded one — except its counters, when the loaded
+ *  copy already shows a NEWER revision (a broadcast beat the RPC page back). */
+function keepNewerCounts(next: CommunityFeedItem, prev: CommunityFeedItem | undefined): CommunityFeedItem {
+  if (!prev || countsRevOf(prev) <= countsRevOf(next)) return next
+  return {
+    ...next,
+    like_count: prev.like_count,
+    comment_count: prev.comment_count,
+    view_count: prev.view_count,
+    install_count: prev.install_count,
+    reaction_counts: prev.reaction_counts,
+    reaction_total: prev.reaction_total,
+    counts_rev: prev.counts_rev
+  }
+}
+
+/** Columns the patch channel asks for: counters + edits, never the artifact (a
+ *  widget post's artifact used to ride along on every like). */
+const PATCH_COLUMNS = ['id', 'like_count', 'comment_count', 'install_count', 'view_count', 'body', 'updated_at']
+const PATCH_COLUMNS_LIVE = [...PATCH_COLUMNS, 'reaction_counts', 'reaction_total', 'counts_rev']
+
+/** How long a revealed post keeps its "just arrived" glow. */
+const FRESH_MS = 4_000
+
 export function useCommunityFeed() {
   const supabase = useSupabaseClient<Database>()
+  const auth = useAuth()
+  const live = useCommunityLive()
 
   const mode = ref<FeedMode>('discover')
   const filter = ref<FeedFilter>('all')
@@ -82,7 +129,11 @@ export function useCommunityFeed() {
   const error = ref<string | null>(null)
   /** No older pages left for the current mode. */
   const done = ref(false)
-  const live = ref(false)
+  const liveConnected = ref(false)
+  /** New posts from others, waiting behind the pill (newest first). */
+  const pending = shallowRef<PendingPost[]>([])
+  /** Ids revealed from `pending` a moment ago — cards/tiles glow in on these. */
+  const freshIds = shallowRef<ReadonlySet<string>>(new Set())
 
   let insertChannel: RealtimeChannel | null = null
   let patchChannel: RealtimeChannel | null = null
@@ -90,6 +141,10 @@ export function useCommunityFeed() {
   let patchIdsKey = ''
   let realtimeOn = false
   let refreshing = false
+  let releaseLive: (() => void) | null = null
+  let offActivity: (() => void) | null = null
+  let offReconnect: (() => void) | null = null
+  let freshTimer: ReturnType<typeof setTimeout> | null = null
 
   function feedRpcArgs() {
     const marketplace = mode.value === 'marketplace'
@@ -118,8 +173,15 @@ export function useCommunityFeed() {
   function mergeItems(rows: CommunityFeedItem[]) {
     if (!rows.length) return
     const byId = new Map(items.value.map((it) => [it.id, it]))
-    for (const row of rows) byId.set(row.id, row)
+    for (const row of rows) byId.set(row.id, keepNewerCounts(row, byId.get(row.id)))
     items.value = sortDesc([...byId.values()])
+    prunePendingAgainstItems()
+  }
+
+  function prunePendingAgainstItems() {
+    if (!pending.value.length) return
+    const ids = new Set(items.value.map((it) => it.id))
+    pending.value = prunePending(pending.value, (id) => ids.has(id))
   }
 
   async function loadInitial(next: FeedMode = mode.value, nextFilter: FeedFilter = 'all'): Promise<void> {
@@ -135,6 +197,7 @@ export function useCommunityFeed() {
       const page = await fetchPage(null)
       items.value = sortDesc(page)
       done.value = page.length < PAGE_SIZE
+      pending.value = []
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -170,33 +233,133 @@ export function useCommunityFeed() {
     }
   }
 
+  /**
+   * Reveal the posts waiting behind the pill. More than a page waiting means a
+   * merge of the newest page would leave a hole in the middle of the timeline
+   * (loadMore pages from the OLDEST loaded post) — reload from the top instead.
+   */
+  async function flushPending(): Promise<void> {
+    const waiting = pending.value
+    if (!waiting.length) return
+    const before = new Set(items.value.map((it) => it.id))
+    if (waiting.length > PAGE_SIZE) await loadInitial(mode.value, filter.value)
+    else await refreshNewest()
+    pending.value = []
+    const arrived = items.value.filter((it) => !before.has(it.id)).map((it) => it.id)
+    markFresh(arrived)
+  }
+
+  function markFresh(ids: string[]) {
+    if (!ids.length) return
+    freshIds.value = new Set([...freshIds.value, ...ids])
+    if (freshTimer) clearTimeout(freshTimer)
+    freshTimer = setTimeout(() => {
+      freshTimer = null
+      freshIds.value = new Set()
+    }, FRESH_MS)
+  }
+
+  /** Would a new post by `authorId` belong in the CURRENT window? Best effort —
+   *  the flush refetches with the real filters, so a wrong guess only costs a
+   *  pill that resolves to nothing. */
+  function acceptsNewPost(post: { id: string, authorId: string, kind?: string | null, body?: string | null, fromBroadcast: boolean }): boolean {
+    if (items.value.some((it) => it.id === post.id)) return false
+    // The composer refreshes the feed itself after the viewer's own post.
+    if (post.authorId === auth.userId.value) return false
+    // The feed RPC leaves blocked authors out, so the pill would promise a post
+    // that never shows up.
+    if (isBlockedProfile(post.authorId)) return false
+    if (filter.value !== 'all') return false
+    if (mode.value === 'marketplace' && post.kind && post.kind !== 'widget') return false
+    if (tag.value) {
+      // Only the postgres_changes row carries the body to test the tag against.
+      if (post.fromBroadcast || !post.body) return false
+      const wanted = tag.value.toLowerCase()
+      const hit = tokenizeSocialText(post.body)
+        .some((token) => token.type === 'hashtag' && token.text.slice(1).toLowerCase() === wanted)
+      if (!hit) return false
+    }
+    if (mode.value === 'following') {
+      return items.value.some((it) => it.profile_id === post.authorId && it.following_author)
+    }
+    if (mode.value === 'friends') {
+      return items.value.some((it) => it.profile_id === post.authorId)
+    }
+    return true
+  }
+
+  function queuePending(post: { id: string, authorId: string, kind?: string | null, body?: string | null, fromBroadcast: boolean, at?: number }) {
+    if (!acceptsNewPost(post)) return
+    pending.value = addPending(pending.value, { id: post.id, authorId: post.authorId, at: post.at ?? Date.now() })
+  }
+
   // Realtime is split so every open client doesn't receive every counter bump
   // in the world:
-  //  - insertChannel: global INSERT (new post → refreshNewest) + DELETE. Both
-  //    are rare events; the fan-out cost is acceptable.
-  //  - patchChannel: UPDATE filtered to the loaded window's ids (like/comment/
-  //    install/view counters — the hot path). Rebuilt (debounced) as the window
-  //    changes; capped at the newest 100 ids to keep the filter bounded.
+  //  - insertChannel: global INSERT (new post → pending pill) + DELETE. Both are
+  //    rare. INSERT is RLS-checked, so it also covers friends-only posts the
+  //    public broadcast never carries; the two dedupe by id.
+  //  - patchChannel: UPDATE filtered to the loaded window's ids (counters + body
+  //    edits), capped at the newest 100 ids, counter columns only.
+  //  - the `community:live` broadcast: absolute counts for EVERY loaded public
+  //    post, new posts, media and edits (when 0197 is applied).
   const PATCH_FILTER_CAP = 100
+
+  type PostChangeRow = {
+    id: string
+    profile_id?: string
+    kind?: string
+    body?: string | null
+    like_count?: number
+    comment_count?: number
+    install_count?: number
+    view_count?: number
+    reaction_counts?: unknown
+    reaction_total?: number
+    counts_rev?: number
+    updated_at?: string
+  }
 
   function onPostChange(payload: { eventType: string, old: unknown, new: unknown }) {
     if (payload.eventType === 'DELETE') {
       const id = (payload.old as { id?: string }).id
-      if (id) items.value = items.value.filter((it) => it.id !== id)
+      if (id) {
+        items.value = items.value.filter((it) => it.id !== id)
+        pending.value = prunePending(pending.value, (pid) => pid === id)
+      }
       return
     }
-    const row = payload.new as { id: string; like_count?: number; comment_count?: number; install_count?: number; view_count?: number; body?: string | null; updated_at?: string }
+    const row = payload.new as PostChangeRow
     const existing = items.value.find((it) => it.id === row.id)
     if (existing) {
-      if (typeof row.like_count === 'number') existing.like_count = row.like_count
-      if (typeof row.comment_count === 'number') existing.comment_count = row.comment_count
-      if (typeof row.install_count === 'number') existing.install_count = row.install_count
-      if (typeof row.view_count === 'number') existing.view_count = row.view_count
+      // Rev guard: a patch older than what the card shows (a broadcast already
+      // delivered the newer snapshot) must not roll the counters back.
+      const rowRev = typeof row.counts_rev === 'number' ? row.counts_rev : null
+      if (rowRev === null || rowRev > countsRevOf(existing)) {
+        if (typeof row.like_count === 'number') existing.like_count = row.like_count
+        if (typeof row.comment_count === 'number') existing.comment_count = row.comment_count
+        if (typeof row.install_count === 'number') existing.install_count = row.install_count
+        if (typeof row.view_count === 'number') existing.view_count = row.view_count
+        if (row.reaction_counts !== undefined) existing.reaction_counts = row.reaction_counts
+        if (typeof row.reaction_total === 'number') existing.reaction_total = row.reaction_total
+        if (rowRev !== null) existing.counts_rev = rowRev
+      }
       if (row.body !== undefined) existing.body = row.body
       if (row.updated_at) existing.updated_at = row.updated_at
-    } else if (payload.eventType === 'INSERT') {
-      void refreshNewest()
+    } else if (payload.eventType === 'INSERT' && row.profile_id) {
+      queuePending({ id: row.id, authorId: row.profile_id, kind: row.kind, body: row.body, fromBroadcast: false })
     }
+  }
+
+  function onLiveEvent(event: LiveEvent) {
+    if (event.type === 'post') {
+      queuePending({ id: event.postId, authorId: event.actorId, kind: event.kind, fromBroadcast: true, at: event.at })
+      return
+    }
+    const existing = items.value.find((it) => it.id === event.postId)
+    if (!existing) return
+    applyCountsIfNewer(existing, event.counts)
+    if (event.type === 'media' && event.media) existing.media = event.media
+    if (event.type === 'edit' && event.body !== undefined) existing.body = event.body
   }
 
   function stopPatchChannel() {
@@ -210,7 +373,10 @@ export function useCommunityFeed() {
   function rebuildPatchChannel() {
     if (!realtimeOn) return
     const ids = items.value.slice(0, PATCH_FILTER_CAP).map((it) => it.id)
-    const key = ids.join(',')
+    // Ask for the 0197 counter columns only once the schema is known to have
+    // them — selecting a missing column would break the subscription.
+    const withRev = live.schemaReady.value === true
+    const key = `${withRev ? 'r' : 'l'}:${ids.join(',')}`
     if (patchChannel && key === patchIdsKey) return
     stopPatchChannel()
     patchIdsKey = key
@@ -219,7 +385,13 @@ export function useCommunityFeed() {
       .channel(`community-feed-patch-${++channelSeq}`)
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'profile_posts', filter: `id=in.(${key})` },
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profile_posts',
+          filter: `id=in.(${ids.join(',')})`,
+          select: withRev ? PATCH_COLUMNS_LIVE : PATCH_COLUMNS
+        },
         onPostChange
       )
       .subscribe()
@@ -234,6 +406,7 @@ export function useCommunityFeed() {
   }
 
   watch(items, schedulePatchRebuild)
+  watch(() => live.schemaReady.value, schedulePatchRebuild)
 
   function stopRealtime() {
     if (patchRebuildTimer !== null) {
@@ -246,13 +419,26 @@ export function useCommunityFeed() {
       insertChannel = null
     }
     stopPatchChannel()
-    live.value = false
+    offActivity?.()
+    offActivity = null
+    offReconnect?.()
+    offReconnect = null
+    releaseLive?.()
+    releaseLive = null
+    liveConnected.value = false
   }
 
   function startRealtime() {
     if (!import.meta.client) return
     stopRealtime()
     realtimeOn = true
+    releaseLive = live.acquire()
+    offActivity = live.onActivity('*', onLiveEvent)
+    // Missed broadcasts while disconnected/asleep: a page refetch re-reads the
+    // counters (keepNewerCounts keeps anything fresher already on screen).
+    offReconnect = live.onReconnect(() => {
+      void refreshNewest()
+    })
     insertChannel = supabase
       .channel(`community-feed-${++channelSeq}`)
       .on(
@@ -273,7 +459,7 @@ export function useCommunityFeed() {
         onPostChange
       )
       .subscribe((status) => {
-        live.value = status === 'SUBSCRIBED'
+        liveConnected.value = status === 'SUBSCRIBED'
       })
     rebuildPatchChannel()
   }
@@ -313,7 +499,10 @@ export function useCommunityFeed() {
     return {}
   }
 
-  onBeforeUnmount(stopRealtime)
+  onBeforeUnmount(() => {
+    stopRealtime()
+    if (freshTimer) clearTimeout(freshTimer)
+  })
 
   async function setFilter(next: FeedFilter): Promise<void> {
     if (filter.value === next || mode.value === 'marketplace') return
@@ -348,7 +537,11 @@ export function useCommunityFeed() {
     loadingMore,
     error,
     done,
-    live,
+    live: liveConnected,
+    liveMode: live.mode,
+    pending,
+    freshIds,
+    flushPending,
     loadInitial,
     setFilter,
     loadMore,

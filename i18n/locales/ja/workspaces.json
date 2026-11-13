@@ -1,0 +1,19 @@
+{
+  "workspaces": {
+    "add": "ワークスペースを追加",
+    "switch": "ワークスペースを切り替え",
+    "moreWorkspaces": "ほか{count}件のワークスペース",
+    "rename": "名前を変更",
+    "renameTitle": "ワークスペース名を変更",
+    "renameConfirm": "保存",
+    "namePlaceholder": "ワークスペース名",
+    "iconLabel": "アイコン文字",
+    "clearLogo": "ロゴを削除",
+    "pickEmoji": "絵文字を選択",
+    "cancel": "キャンセル",
+    "close": "ワークスペースを閉じる",
+    "closeTitle": "ワークスペースを閉じますか？",
+    "closeDescription": "「{name}」を閉じます。内容がある場合はライブラリに保存されるので、後でもう一度開けます。",
+    "closeConfirm": "ワークスペースを閉じる"
+  }
+}

@@ -26,7 +26,7 @@ const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
 const { recordPostView } = useRecordPostView()
 
-type LoadedPost = Omit<Database['public']['Tables']['profile_posts']['Row'], 'artifact'> & {
+type LoadedPost = Omit<Database['public']['Tables']['profile_posts']['Row'], 'artifact' | 'reaction_counts'> & {
   artifact: unknown
   media: ProfileFeedMedia[]
 }
@@ -63,7 +63,7 @@ watch(
       ])
       if (props.postId !== id) return
       fetched.value = {
-        ...(row as unknown as Omit<Database['public']['Tables']['profile_posts']['Row'], 'artifact'> & { artifact: unknown }),
+        ...(row as unknown as Omit<Database['public']['Tables']['profile_posts']['Row'], 'artifact' | 'reaction_counts'> & { artifact: unknown }),
         media: (media ?? []) as ProfileFeedMedia[]
       }
       fetchedAuthor.value = (authorRow as AuthorRow | null) ?? null

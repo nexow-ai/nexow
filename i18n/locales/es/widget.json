@@ -1,6 +1,7 @@
 {
   "widget": {
     "pc": {
+      "shareRefused": "Los PC no se pueden compartir ni publicar.",
       "pickerTitle": "Lanzar un PC",
       "os": {
         "windows": "Windows",
@@ -67,17 +68,68 @@
     "showHeader": "Mostrar cabecera",
     "hideHeader": "Ocultar cabecera",
     "floatAsWindow": "Flotar como ventana",
+    "repoTree": {
+      "title": "Árbol de versiones",
+      "subtitle": "Todas las versiones y bifurcaciones de este widget, hasta su primera versión.",
+      "open": "Árbol de versiones",
+      "loading": "Cargando el árbol…",
+      "empty": "Este widget aún no tiene historial público",
+      "emptyHint": "Su árbol aparece cuando se publica, o cuando se publica el widget del que se copió.",
+      "startedBy": "Creado por {'@'}{author}",
+      "forks": "sin bifurcaciones | 1 bifurcación | {count} bifurcaciones",
+      "contributors": "sin colaboradores | 1 colaborador | {count} colaboradores",
+      "versions": "sin versiones | 1 versión | {count} versiones",
+      "otherForks": "Ninguna otra bifurcación | 1 bifurcación más | {count} bifurcaciones más",
+      "noCommits": "Aún no hay versiones registradas. Aparecerán aquí a medida que su autor lo siga construyendo.",
+      "loadMore": "Cargar más bifurcaciones",
+      "hideLane": "Ocultar esta bifurcación",
+      "youAreHere": "Estás aquí",
+      "forkPoint": "Primer cambio de una bifurcación",
+      "preview": "Previsualizar esta versión",
+      "previewHint": "Ejecutándose en modo lectura: aún no se ha instalado nada.",
+      "closePreview": "Cerrar la previsualización",
+      "useVersion": "Usar esta versión",
+      "installed": "v{n} añadida a tu pantalla",
+      "installFailed": "El código de esa versión no está disponible para ti",
+      "codePrivate": "Su código es privado de su autor",
+      "owner": {
+        "titleWidget": "Historial público de tu widget",
+        "titleFork": "Tu bifurcación",
+        "metadataHint": "Los demás ven que existe, sus versiones y quién las hizo, pero no su código ni su chat.",
+        "openHint": "Los demás pueden ver su código e instalar cualquier versión. Las versiones nuevas se sincronizan mientras la sincronización esté activa.",
+        "publishCode": "Publicar código",
+        "publishCodeChat": "Publicar código + chat",
+        "stopSharing": "Dejar de compartir el código",
+        "sync": "Sincronizar versiones nuevas",
+        "published": "Publicado. Sus versiones ya llevan su código.",
+        "failed": "No se pudo actualizar el historial público. Inténtalo de nuevo."
+      },
+      "visibility": {
+        "metadata": "Historial",
+        "source": "Código",
+        "public": "Código + chat"
+      }
+    },
+    "iconEditor": {
+      "title": "Icono del widget",
+      "hint": "Se muestra en el lienzo, en la biblioteca y como icono de su app.",
+      "save": "Guardar icono",
+      "cancel": "Cancelar",
+      "failed": "No se pudo guardar el icono. Inténtalo de nuevo."
+    },
     "headerItems": {
       "title": "Elementos de la cabecera",
       "description": "Elige qué muestra esta barra. Se aplica a todos los widgets.",
       "showAll": "Mostrar todo",
       "empty": "Elementos de la cabecera — clic derecho para mostrar botones",
+      "widgetIcon": "Icono del widget",
       "siteIcon": "Icono del sitio",
       "connections": "Conexiones",
       "publicBadge": "Distintivo de widget público",
       "publishLinks": "Enlaces publicados",
       "usageBadge": "Distintivo de actividad",
-      "offScreenLinks": "Cables fuera de pantalla",
+      "offScreenLinks": "Wires fuera de pantalla",
+      "chat": "Chat",
       "editorTabs": "Pestañas del editor (pie)",
       "capture": "Captura",
       "publish": "Publicar",
@@ -96,7 +148,8 @@
       "window": "Ventana"
     },
     "footer": {
-      "aria": "Pestañas del editor del widget"
+      "aria": "Pestañas del editor del widget",
+      "grip": "Arrastra para moverla por el borde inferior · doble clic para centrarla"
     },
     "hideFromCanvas": "Ocultar del lienzo",
     "rerender": "Volver a renderizar",
@@ -130,6 +183,10 @@
     "resizeRight": "Redimensionar desde el borde derecho",
     "resizeBottom": "Redimensionar desde el borde inferior",
     "resizeLeft": "Redimensionar desde el borde izquierdo",
+    "resizeTopLeft": "Redimensionar desde la esquina superior izquierda",
+    "resizeTopRight": "Redimensionar desde la esquina superior derecha",
+    "resizeBottomLeft": "Redimensionar desde la esquina inferior izquierda",
+    "resizeBottomRight": "Redimensionar desde la esquina inferior derecha",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
@@ -139,7 +196,13 @@
     "sendDataToCopilot": "Enviar datos a Copilot",
     "sendImageToPost": "Enviar imagen a nueva publicación",
     "sendDataToPost": "Enviar datos a nueva publicación",
-    "shareToCommunity": "Publicar widget",
+    "publishDoors": {
+      "post": "Publicar en la comunidad",
+      "sell": "Vender en el Mercado"
+    },
+    "sell": {
+      "starterRefused": "Los sitios web, fotos, vídeos y archivos no se pueden vender. Publícalos en la comunidad."
+    },
     "shareToCommunityStaged": "{name} está listo para publicarse",
     "shareToCommunityNoCode": "Genera este widget antes de publicarlo",
     "shareToCommunityError": "No se pudo preparar este widget para publicarlo",
@@ -635,8 +698,11 @@
         "jumpHint": "Haz clic para ir al mensaje que la construyó",
         "trimmed": "{n} commit anterior no viaja en esta copia | {n} commits anteriores no viajan en esta copia",
         "ancestor": "Commit {n} — anterior a esta copia",
+        "ancestorFetch": "Se hizo antes de que existiera esta copia. Haz clic para cargar su código desde el historial público del widget, si su autor lo compartió.",
+        "fetchFailed": "El código de esa versión no está disponible: su autor no lo ha compartido.",
         "ancestorNote": "Se hizo antes de que existiera esta copia. Su código no está en este dispositivo, pero el commit forma parte del historial de este widget.",
         "forkedHere": "Bifurcado aquí",
+        "branchedFrom": "Rama desde v{n}",
         "forkedFrom": "Bifurcado de otro widget en el commit {n}",
         "forkedFromAuthor": "Bifurcado del widget de {'@'}{author} en el commit {n}",
         "startedBy": "Creado por {'@'}{author}",
@@ -703,9 +769,11 @@
         "pdf": "PDF",
         "text": "Markdown o texto",
         "sheet": "Hoja de cálculo Excel",
+        "word": "Documento de Word",
+        "video": "Vídeo",
         "remove": "Quitar {name}",
         "reject": {
-          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un PDF, una hoja de cálculo Excel o un archivo de texto/markdown.",
+          "unsupported": "{name} no es un archivo compatible — adjunta una imagen, un vídeo, un PDF, un documento de Word, una hoja de cálculo Excel o un archivo de texto/markdown.",
           "tooLarge": "{name} es demasiado grande para adjuntarlo.",
           "tooMany": "{name} no se adjuntó — un turno admite 4 archivos.",
           "readFailed": "No se pudo leer {name}."
@@ -738,9 +806,23 @@
         "reasoning": "Razonamiento",
         "reasoningHint": "Muestra el razonamiento del modelo mientras construye y lo guarda en el historial del chat",
         "turbo": "Turbo",
-        "turboHint": "Construye con Claude Opus 5.5 en modo rápido: escribe varias veces más rápido y consume más créditos",
+        "turboHint": "Trabaja con un equipo de hasta 20 agentes en paralelo: mucho más rápido en construcciones grandes, consume más tokens. Desactivado: un solo agente, paso a paso",
         "compact": "Compactar",
         "compactHint": "Resume los turnos antiguos para liberar contexto"
+      },
+      "turbo": {
+        "title": "¿Activar Turbo?",
+        "queueTitle": "¿Enviar la cola en paralelo?",
+        "description": "Turbo trabaja con un equipo de hasta {max} agentes a la vez.",
+        "queueBody": "En paralelo envía toda la cola como un solo turno: un equipo de agentes trabaja en las peticiones a la vez, uno por cada petición independiente. Ese turno usa Turbo.",
+        "pointSpeed": "Las peticiones grandes se reparten entre hasta {max} agentes que escriben a la vez, así que las construcciones grandes terminan mucho antes.",
+        "pointCost": "Cada agente gasta sus propios tokens: un turno Turbo puede consumir varias veces lo que un turno normal, hasta unas {max} veces en las construcciones más grandes.",
+        "pointSmart": "El constructor ajusta el equipo a la tarea: un cambio pequeño sigue usando un solo agente.",
+        "pointSolo": "Con Turbo desactivado, un solo agente hace el trabajo paso a paso: la forma más barata de construir.",
+        "remember": "No volver a preguntar en este dispositivo",
+        "cancel": "Cancelar",
+        "confirm": "Activar Turbo",
+        "confirmQueue": "Ejecutar en paralelo"
       },
       "contextTip": "{used} / {limit} de contexto ({pct}%)",
       "compacted": "Se compactó {count} mensaje anterior | Se compactaron {count} mensajes anteriores",
@@ -822,6 +904,19 @@
         "queued": "en cola",
         "queueRemove": "Quitar de la cola",
         "queueReturned": "Los mensajes en cola volvieron al editor",
+        "queueCount": "{count} en cola",
+        "queueMode": "Cómo se ejecuta la cola",
+        "queueSequential": "En orden",
+        "queueSequentialHint": "Un mensaje por turno, en el orden en que los escribiste",
+        "queueParallel": "En paralelo",
+        "queueParallelHint": "Toda la cola en un solo turno: un equipo de agentes trabaja en las peticiones a la vez (Turbo)",
+        "queuePausedFailed": "En pausa: el último turno falló",
+        "queuePausedRefused": "En pausa: el siguiente mensaje no pudo empezar",
+        "queueResume": "Reanudar",
+        "queueEdit": "Editar mensaje en cola",
+        "queueEditLabel": "Mensaje en cola",
+        "queueEditSave": "Guardar",
+        "queueEditCancel": "Cancelar edición",
         "hint": {
           "shortcuts": "? para atajos",
           "plan": "shift+tab: modo plan",
@@ -847,7 +942,7 @@
           "clear": "Borra esta conversación",
           "retry": "Reintenta el último turno",
           "stop": "Para el turno en curso",
-          "turbo": "Alterna Turbo (compilaciones rápidas)",
+          "turbo": "Alterna Turbo (un equipo de agentes en paralelo)",
           "web": "Alterna la búsqueda web",
           "reasoning": "Fija el razonamiento: fast, balanced o deep",
           "connect": "Fija una conexión a esta conversación",
@@ -856,7 +951,7 @@
           "docs": "Abre la pestaña Docs",
           "code": "Abre la pestaña Código",
           "logs": "Abre la pestaña Logs",
-          "wires": "Abre la pestaña Cables",
+          "wires": "Abre la pestaña Wires",
           "api": "Abre la pestaña API",
           "stats": "Abre la pestaña Stats",
           "backend": "Abre la pestaña Backend",
@@ -968,7 +1063,7 @@
       "docs": "Docs",
       "code": "Código",
       "api": "API",
-      "links": "Cables",
+      "links": "Wires",
       "logs": "Terminal",
       "stats": "Estadísticas",
       "backend": "Backend",
@@ -1048,6 +1143,7 @@
           "data": "  data            venues y feeds — history, http, query,\n                  scrape, search, subscribe, order, …",
           "embed": "  embed           overlays del host — media(), web(),\n                  camera(), clear()",
           "store": "  store           clave/valor durable — put/get/list/delete\n                  (contenido del usuario; sobrevive recargas)",
+          "files": "  files           archivos subidos al widget — list/url/\n                  read/pick/save/remove/open",
           "theme": "  theme           paleta en vivo — colors, dark, …",
           "onThemeChange": "  onThemeChange   (cb) → unsubscribe; al cambiar el tema",
           "onResume": "  onResume        (cb) → unsubscribe; al volver visible\n                  la pantalla",
@@ -1102,6 +1198,8 @@
       "uploadFiles": "Subir archivos ({exts})",
       "uploadDone": "Archivos añadidos",
       "uploadFailed": "No se subió nada",
+      "removeFile": "Quitar este archivo del widget",
+      "removeFileConfirm": "¿Quitar {name} de este widget? Las versiones anteriores lo conservan.",
       "uploadUnreadable": "Esos archivos no se pudieron leer como texto",
       "downloadZip": "Descargar {name}.zip",
       "downloadFailed": "No se pudo preparar la descarga"
@@ -1282,6 +1380,12 @@
       "behind": "Redespliega para actualizar",
       "deployedAt": "Desplegado {when}",
       "notDeployedHint": "Despliega para iniciar sus tareas y abrir sus rutas bajo tu cuenta.",
+      "loading": "Cargando backend…",
+      "loadFailed": "No se pudo cargar el backend",
+      "retry": "Reintentar",
+      "refresh": "Actualizar",
+      "liveHint": "Despliegues, ejecuciones y pausas llegan en vivo",
+      "notDeclared": "Sin declarar en app.json: {list}",
       "heldStrip": "{names} espera tu aprobación: gastaría tus créditos o leería tus cuentas",
       "notDeployedStrip": "Backend sin desplegar",
       "target": {
@@ -1318,7 +1422,9 @@
         "duration": "{ms} ms",
         "trigger": "Disparador",
         "noLogs": "Sin líneas de registro.",
-        "calls": "{n} llamadas al backend"
+        "calls": "{n} llamadas al backend",
+        "showMore": "Mostrar {n} más",
+        "showLess": "Mostrar menos"
       },
       "routes": {
         "title": "Rutas",
@@ -1391,11 +1497,26 @@
         "page": "Página {page} de {pages}",
         "prev": "Anterior",
         "next": "Siguiente",
-        "readAccess": "{read} puede leer",
+        "readBy": {
+          "backend": "Solo el backend puede leer",
+          "members": "Los miembros pueden leer",
+          "public": "Cualquiera puede leer"
+        },
         "id": "ID",
         "createdAt": "Creada",
         "updatedAt": "Actualizada",
-        "createdBy": "Creada por"
+        "createdBy": "Creada por",
+        "noCollectionsTitle": "Sin colecciones",
+        "notDeployedTitle": "Aún sin desplegar",
+        "loadFailed": "No se pudo leer esta colección",
+        "range": "{from}–{to} de {total}",
+        "noMatches": "Ninguna fila coincide con este filtro.",
+        "emptyHint": "Las filas que escribe tu backend aparecen aquí.",
+        "liveHint": "Las filas se actualizan en vivo cuando el backend las escribe",
+        "readOnly": "Solo quien desplegó puede editar filas.",
+        "copy": "Copiar JSON",
+        "copied": "Copiado",
+        "justNow": "ahora mismo"
       },
       "migration": {
         "screenName": "Automatizaciones",
@@ -1577,6 +1698,13 @@
       "step3": "Elige Nexow, selecciona este widget y colócalo.",
       "liveNote": "Se actualiza solo, al ritmo al que cambian sus datos.",
       "pictureNote": "Pide a Nexow que añada datos en vivo a este widget y el teléfono mostrará sus cifras en lugar de una imagen."
+    },
+    "a11y": {
+      "box": "Widget {title}",
+      "keys": "Las flechas lo mueven, Alt+flechas lo redimensionan y Mayús+F10 abre su menú.",
+      "moved": "{title} movido a {x}, {y}",
+      "resized": "{title} redimensionado a {w} por {h}",
+      "pickHint": "Pulsa Intro para enlazar con {title}"
     }
   }
 }

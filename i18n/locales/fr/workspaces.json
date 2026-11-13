@@ -1,0 +1,19 @@
+{
+  "workspaces": {
+    "add": "Ajouter un espace de travail",
+    "switch": "Changer d'espace de travail",
+    "moreWorkspaces": "{count} autres espaces de travail",
+    "rename": "Renommer",
+    "renameTitle": "Renommer l'espace de travail",
+    "renameConfirm": "Enregistrer",
+    "namePlaceholder": "Nom de l'espace de travail",
+    "iconLabel": "Lettre de l'icône",
+    "clearLogo": "Supprimer le logo",
+    "pickEmoji": "Choisir un emoji",
+    "cancel": "Annuler",
+    "close": "Fermer l'espace de travail",
+    "closeTitle": "Fermer l'espace de travail ?",
+    "closeDescription": "« {name} » va se fermer. S'il contient des éléments, il sera enregistré dans votre Bibliothèque pour que vous puissiez le rouvrir plus tard.",
+    "closeConfirm": "Fermer l'espace de travail"
+  }
+}

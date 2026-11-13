@@ -18,6 +18,7 @@ import { notify } from '~/utils/notify'
 import { publicPostUrl } from '~/utils/community/postUrl'
 import { compactCount } from '~/marketplace/cardStats'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
+import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 const props = defineProps<{
@@ -178,12 +179,50 @@ function sharePayload(item: CommunityFeedItem) {
   }
 }
 
+const live = useCommunityLive()
+
 async function onLike(item: CommunityFeedItem) {
   if (!interactions) return
+  const willLike = !interactions.isLiked(item.id)
   const { error } = await interactions.toggleLike(item)
   if (error && error !== 'notSignedIn') {
     notify({ level: 'error', title: t('community.actions.likeFailed') })
+    return
   }
+  if (willLike && !error) live.burst(item.id, 'like', '❤️')
+}
+
+async function onReact(item: CommunityFeedItem, emoji: string) {
+  if (!interactions) return
+  const had = interactions.hasViewerReaction(item.id, emoji)
+  const { error } = await interactions.toggleReaction(item.id, emoji)
+  if (error && error !== 'notSignedIn') {
+    notify({ level: 'error', title: t('account.profile.reactFailed') })
+    return
+  }
+  if (!error && !had) live.burst(item.id, 'react', emoji)
+}
+
+// Double-tap anywhere on the reel: like it (never unlike) with a big heart in the
+// middle — the gesture everyone already knows.
+let lastTap = { id: '', at: 0 }
+async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button, a, video[controls]')) return
+  const now = Date.now()
+  if (lastTap.id === item.id && now - lastTap.at < 300) {
+    lastTap = { id: '', at: 0 }
+    if (interactions && !interactions.isLiked(item.id)) {
+      const { error } = await interactions.toggleLike(item)
+      if (error) {
+        if (error !== 'notSignedIn') notify({ level: 'error', title: t('community.actions.likeFailed') })
+        return
+      }
+    }
+    live.burst(item.id, 'like', '❤️', 'center')
+    return
+  }
+  lastTap = { id: item.id, at: now }
 }
 </script>
 
@@ -234,6 +273,7 @@ async function onLike(item: CommunityFeedItem) {
         :ref="(el) => setSlideRef(item.id, el as Element | null)"
         :data-post-id="item.id"
         class="relative flex h-full w-full snap-start snap-always items-center justify-center"
+        @click="onReelTap(item, $event)"
       >
         <!-- Photo / video cover, or a horizontal carousel when there's more than one -->
         <template v-if="item.media.length">
@@ -301,8 +341,9 @@ async function onLike(item: CommunityFeedItem) {
           </div>
         </div>
 
-        <!-- Author + caption -->
-        <div class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 pb-6 pr-20">
+        <!-- Author + caption. The scrim starts well above the text: a widget's live
+             preview is often white, and a short gradient left the name on bare UI. -->
+        <div class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-4 pb-6 pr-20 pt-16">
           <div class="flex items-center gap-2">
             <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName(item)" size="sm" />
             <p class="min-w-0 flex-1 truncate text-sm font-semibold text-white">{{ authorName(item) }}</p>
@@ -320,19 +361,31 @@ async function onLike(item: CommunityFeedItem) {
           </p>
         </div>
 
-        <!-- Action rail -->
-        <div class="absolute bottom-24 right-2 z-10 flex flex-col items-center gap-4">
-          <button
+        <!-- Everyone's reactions stream up the right side, live-broadcast style. -->
+        <CommunityReactionBurst :post-id="item.id" origin="rail" scale="lg" />
+
+        <!-- Action rail, on its own frosted pill so it reads over light widgets too
+             (white icons with only a drop shadow vanished on a white preview). -->
+        <div class="absolute bottom-24 right-2 z-10 flex flex-col items-center gap-3.5 rounded-full bg-black/40 px-1.5 py-3 ring-1 ring-white/10 backdrop-blur-md">
+          <CommunityQuickReactTray
             v-if="interactions"
-            type="button"
-            class="reel-action reel-like flex flex-col items-center gap-1 text-white"
-            :class="{ 'is-liked': interactions.isLiked(item.id) }"
-            :aria-label="interactions.isLiked(item.id) ? t('community.actions.unlike') : t('community.actions.like')"
-            @click="onLike(item)"
+            :post-id="item.id"
+            tone="dark"
+            side="left"
+            align="center"
+            @select="(emoji: string) => onReact(item, emoji)"
           >
-            <UIcon name="i-lucide-heart" class="reel-like-heart size-7 drop-shadow" />
-            <span class="text-xs font-medium tabular-nums drop-shadow">{{ item.like_count }}</span>
-          </button>
+            <button
+              type="button"
+              class="reel-action reel-like flex flex-col items-center gap-1 text-white"
+              :class="{ 'is-liked': interactions.isLiked(item.id) }"
+              :aria-label="interactions.isLiked(item.id) ? t('community.actions.unlike') : t('community.actions.like')"
+              @click="onLike(item)"
+            >
+              <UIcon name="i-lucide-heart" class="reel-like-heart size-7 drop-shadow" />
+              <CommunityAnimatedCount :value="item.like_count" class="text-xs font-medium drop-shadow" />
+            </button>
+          </CommunityQuickReactTray>
           <button
             type="button"
             class="reel-action flex flex-col items-center gap-1 text-white"
@@ -340,8 +393,9 @@ async function onLike(item: CommunityFeedItem) {
             @click="emit('open-post', item)"
           >
             <UIcon name="i-lucide-message-circle" class="size-7 drop-shadow" />
-            <span class="text-xs font-medium tabular-nums drop-shadow">{{ item.comment_count }}</span>
+            <CommunityAnimatedCount :value="item.comment_count" class="text-xs font-medium drop-shadow" />
           </button>
+          <CommunityReactionSummary v-if="interactions" :post-id="item.id" tone="dark" size="sm" />
           <!-- Read-only: swiping past a reel is not an open, so there is nothing
                here to press — it just reports what the post has earned elsewhere. -->
           <span
@@ -394,9 +448,26 @@ async function onLike(item: CommunityFeedItem) {
 .reel-like.is-liked .reel-like-heart {
   color: var(--ui-error);
   fill: currentColor;
+  animation: reel-heart-pop 420ms cubic-bezier(0.2, 1.7, 0.36, 1);
+}
+
+@keyframes reel-heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.4) rotate(-8deg);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .reel-like.is-liked .reel-like-heart {
+    animation: none;
+  }
+
   .reel-action,
   .reel-action:hover,
   .reel-action:active {

@@ -2,6 +2,128 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.68.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.6...v0.68.1-dev.7) (2026-11-13)
+
+
+### Bug Fixes
+
+* **files:** retry a PDF that fails to open and offer Try again ([61d381a](https://github.com/nexow-ai/nexow/commit/61d381a03b6f061e5bd0fbcc7569dc962c4fc534))
+* **files:** shut down the pdf.js worker when a PDF fails to open ([ed4aae3](https://github.com/nexow-ai/nexow/commit/ed4aae3fbfb1d269187bb6d4b3fcf02e4685474d))
+
+## [0.68.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.5...v0.68.1-dev.6) (2026-11-13)
+
+
+### Bug Fixes
+
+* **i18n:** keep Wires as the product name in Spanish ([c622e78](https://github.com/nexow-ai/nexow/commit/c622e784afc44c9661747043ab12303fef709404))
+* **i18n:** shorten the German best-value badge and translate Portuguese jobs ([e285f9a](https://github.com/nexow-ai/nexow/commit/e285f9aa9e9701b1fc3f430fdd79369396c2deb5))
+
+## [0.68.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.4...v0.68.1-dev.5) (2026-11-12)
+
+
+### Bug Fixes
+
+* **community:** stop clients from stepping around the rate guards ([8f4cd8f](https://github.com/nexow-ai/nexow/commit/8f4cd8f67902ee57ca4415d4960d016b8569f393))
+* **inbound:** store in-app bug reports in app_bug_reports ([63b32a8](https://github.com/nexow-ai/nexow/commit/63b32a8cc746ae754fae27bfb09bab089078958b))
+
+
+### Performance Improvements
+
+* **errors:** load the error reporter on the first error ([a6fe5df](https://github.com/nexow-ai/nexow/commit/a6fe5dfce6ca0d09390dd3546a95457d943868a6))
+
+## [0.68.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.3...v0.68.1-dev.4) (2026-11-12)
+
+
+### Bug Fixes
+
+* **dashboards:** draw widget wires on the reflowed phone layout ([9f153cb](https://github.com/nexow-ai/nexow/commit/9f153cbdbef15f02635ab109edc181a35326ed4a))
+
+## [0.68.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.2...v0.68.1-dev.3) (2026-11-12)
+
+
+### Bug Fixes
+
+* **community:** show active-now only with real faces ([e226788](https://github.com/nexow-ai/nexow/commit/e226788845b1ea50925497662f8bd7f1aa037e23))
+* **copilot:** show a wire step's summary on its own line ([53dc1da](https://github.com/nexow-ai/nexow/commit/53dc1da311f60672a0acbb11ee8d560edaba4cc7))
+
+
+### Features
+
+* **a11y:** add a skip-to-canvas link, announcements and keyboard nudges ([d9beb04](https://github.com/nexow-ai/nexow/commit/d9beb04ae42d97a9b43ffeefa2ab94cf45040765))
+* **billing:** start Stripe Checkout from the plans tab ([83faa0f](https://github.com/nexow-ai/nexow/commit/83faa0ffee6e1b34e720c36be31c7dc7dbe54bd3))
+* **community:** dress trending, mosaic and feed with motion and app covers ([ebfbe64](https://github.com/nexow-ai/nexow/commit/ebfbe640dc8e64e852f6d5036294fa78aa0c58f9)), closes [#1](https://github.com/nexow-ai/nexow/issues/1)
+* **community:** light a post up when someone reacts to it ([6e260ba](https://github.com/nexow-ai/nexow/commit/6e260baf7a646f4e0b8c3d7f90bf234abe5b9b5c))
+* **contact:** mail contact messages and store inbound messages ([aaf954a](https://github.com/nexow-ai/nexow/commit/aaf954af2f6f65e9e2830777c0f7fdaea8aff728))
+* **errors:** capture anonymous client and server errors ([cc626ea](https://github.com/nexow-ai/nexow/commit/cc626ea334bfab5190115176e5210239e2ceb701))
+* **i18n:** add Portuguese, French, German, Chinese and Japanese ([880e908](https://github.com/nexow-ai/nexow/commit/880e908ad841288c3580d36ba212bb094ea40846))
+* **library:** show each screen and workspace with its stored preview ([c19c7b3](https://github.com/nexow-ai/nexow/commit/c19c7b32ead34851970379362c0b3d0e831420af))
+* **marketplace:** let a Retake replace the uploaded version picture ([451b75f](https://github.com/nexow-ai/nexow/commit/451b75f17a797ae98c095e2e5d2e5c7043d17adf))
+* **widgets:** edit button and footer follow what a widget is ([850b980](https://github.com/nexow-ai/nexow/commit/850b9802f02027c17e5996e5dc48ae23ac788158))
+* **widgets:** store version thumbnails and layout pictures ([a903cde](https://github.com/nexow-ai/nexow/commit/a903cdee93e3da2340d7ed4e03c802557c8b06f6))
+* **wires:** draw wire lines from delivery activity on the canvas ([247c092](https://github.com/nexow-ai/nexow/commit/247c09292a3616b3aac7ac76c3fdac6361f6a6d1))
+
+## [0.68.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.1...v0.68.1-dev.2) (2026-11-12)
+
+
+### Bug Fixes
+
+* **codegen:** carry widget file context through build jobs and prompts ([eeeeff7](https://github.com/nexow-ai/nexow/commit/eeeeff79312aa209e8875b21850687f3b70eff94))
+* **db:** grant execute on the widget icon sanitizer ([5d33055](https://github.com/nexow-ai/nexow/commit/5d33055207296cb3e506c7cca8d77ee6e8546c57))
+* **marketplace:** read version pictures without FileReader and cap their size ([b8a862e](https://github.com/nexow-ai/nexow/commit/b8a862e055eb60d12252caf8d7e22cabd2ff9651))
+* **widgets:** file the history of widgets published before the registry ([c83a74c](https://github.com/nexow-ai/nexow/commit/c83a74cde66d4c2fdea77e42b3f88ec4bfca74cd))
+* **widgets:** keep the thumbnail stage inside the viewport so captures answer ([7fcf55e](https://github.com/nexow-ai/nexow/commit/7fcf55ea391d18b2764c2d8cd954b16ba562c163))
+* **wires:** keep a wire's value when the receiving widget remounts or boots late ([f62e29c](https://github.com/nexow-ai/nexow/commit/f62e29c0a74dbe4e31a8725126659628b04c7ee0))
+
+
+### Features
+
+* **codegen:** run widget builds solo or as a Turbo team ([d53d925](https://github.com/nexow-ai/nexow/commit/d53d925c094063f51d0e4e296ceefe389638675f))
+* **community:** live discovery and reactions across posts ([886e07e](https://github.com/nexow-ai/nexow/commit/886e07ec1546e06171fea3d72e872218b2982c52))
+* **community:** narrow the feed by hashtag and surface trending tags ([b31bf3d](https://github.com/nexow-ai/nexow/commit/b31bf3da04fc99350c05ec53c07d752121759918))
+* **community:** refine live presence, follows and blocked profiles ([f647759](https://github.com/nexow-ai/nexow/commit/f647759fdbdc1863a6913063f8abc2ca125e20d7))
+* **community:** wire hashtag discovery into the community page ([861cf11](https://github.com/nexow-ai/nexow/commit/861cf117f3e34469d4f69acfb502bf78c8bbfe89))
+* **copilot:** say what a wire did in the tool step card ([c90b317](https://github.com/nexow-ai/nexow/commit/c90b317aa73f85690454c8313f53d728120f3aa8))
+* **db:** add private bucket for widget files ([151c92f](https://github.com/nexow-ai/nexow/commit/151c92ff1eaf0df8253f89ddb393d4f4ba3e1544))
+* **files:** size file widgets on drop and extend the sheet engine ([99f4786](https://github.com/nexow-ai/nexow/commit/99f478631e9595b625a31abfcbf952c8f63a8b55))
+* **files:** view and edit images, video, Word, PDF and sheets as widgets ([3dfd566](https://github.com/nexow-ai/nexow/commit/3dfd56622b6460d87e6720768f5da55d49284d04))
+* **marketplace:** show each version's picture in share dialogs with retake ([a0f8f8b](https://github.com/nexow-ai/nexow/commit/a0f8f8bd3528bef9174ec067a9faaca7a7045c48))
+* **marketplace:** show the version's picture in both publish modals ([882f69a](https://github.com/nexow-ai/nexow/commit/882f69a151d6e3c99216ae19c8d82fa4744b48c7))
+* **widgets:** add turbo and parallel-queue settings to the widget chat ([b74831a](https://github.com/nexow-ai/nexow/commit/b74831a269ed13e07a11107a09e00b110c206500))
+* **widgets:** ask for consent before turning on Turbo or parallel queue ([cd89704](https://github.com/nexow-ai/nexow/commit/cd89704f03413fbb8ef6d2891cf8efeb0948c2ee))
+* **widgets:** drain the chat queue in parallel and let queued prompts be edited ([ad0c17c](https://github.com/nexow-ai/nexow/commit/ad0c17c8a78f74a11b415ea0e90e6d5e7666f77d))
+* **widgets:** lead the header's hover controls with Chat ([cadab22](https://github.com/nexow-ai/nexow/commit/cadab2214219ef9b7a1d2034e83a4fb1f19bc6a4))
+* **widgets:** preview a version in the repo tree before using it ([dc3628e](https://github.com/nexow-ai/nexow/commit/dc3628e14d14682e4572fa3d64e38d837aa4389c))
+* **wires:** draw wire lines on the canvas from delivery activity ([5442122](https://github.com/nexow-ai/nexow/commit/5442122631278dfd7ac28b02b35dfb3a38461d92))
+* **wires:** localize parser refusals and keep the wire list in sync across tabs ([14c21b9](https://github.com/nexow-ai/nexow/commit/14c21b97c1c5402bf00e2961c2a3830a83008d78))
+* **wires:** publish throttled per-wire and per-widget delivery activity ([f6f2123](https://github.com/nexow-ai/nexow/commit/f6f2123ad649705f35de88aa0daf3461b15a65f2))
+* **wires:** show what each wire last carried in the Wires tab ([a5fb96e](https://github.com/nexow-ai/nexow/commit/a5fb96ef569e131c45533212391a83849d81a5e8))
+* **wires:** validate wire endpoint topics against what each widget emits and hears ([553f6ae](https://github.com/nexow-ai/nexow/commit/553f6ae4aa9677dfc5071e6305dbff2b9d09e5ec))
+
+## [0.68.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.68.0...v0.68.1-dev.1) (2026-11-12)
+
+
+### Bug Fixes
+
+* **canvas:** fill the zoomed canvas in fullscreen, maximize and arrange layout ([8ae4e8e](https://github.com/nexow-ai/nexow/commit/8ae4e8e5d7f582818ee2e7d5454e2bcbf5a3ac74))
+* **canvas:** place pasted images and new widgets on the zoomed canvas ([33dd753](https://github.com/nexow-ai/nexow/commit/33dd7538dec398a0f455ddac6085ca103f12aeed))
+* **community:** carry multi-file widget trees through the public post sanitizer ([327bdc2](https://github.com/nexow-ai/nexow/commit/327bdc2dc297b31fbefc90d9bbe7295620a87e68))
+* **panels:** open side panels in sync with the toolbar and load their data after opening ([c0dd542](https://github.com/nexow-ai/nexow/commit/c0dd542af296d9f887f4b6b67648bf4582ac19f7))
+* **widgets:** load the Backend and Data tabs once the widget's lineage arrives ([ef2a814](https://github.com/nexow-ai/nexow/commit/ef2a8140f9dc7f19225b0f7a076e37fa4b50eb18))
+* **widgets:** re-centre the footer on a double tap of its grip ([92b2fb3](https://github.com/nexow-ai/nexow/commit/92b2fb37f2a2cda8eeecb38a40dfc156d4bceecc))
+* **widgets:** show the version tree above the listing page and load it once ([76ace83](https://github.com/nexow-ai/nexow/commit/76ace83cc36343a452cae4653ef381e44e5257a5))
+* **widgets:** type the sell refusal and read widget records statically ([72aca45](https://github.com/nexow-ai/nexow/commit/72aca45e5280b48f5b96c4ed508becd9df0eabdc))
+
+
+### Features
+
+* **community:** render the post permalink as a full-screen stage for its asset ([9629291](https://github.com/nexow-ai/nexow/commit/962929131f174fac27b001875d3cf339378e8402))
+* **header:** move the Widgets panel button between Marketplace and Connectors ([91324d0](https://github.com/nexow-ai/nexow/commit/91324d0525294323d1e819db1bae25dcd5547ac6))
+* **widgets:** build widgets as small single-purpose modules ([caefc20](https://github.com/nexow-ai/nexow/commit/caefc209f60d01b990c5e384fcb92e1cc78ebf5f))
+* **widgets:** drag the widget footer along the bottom edge like the toolbar ([970d955](https://github.com/nexow-ai/nexow/commit/970d955fb2514cb6372347d0cda8c832c0c8aa83))
+* **widgets:** redesign the app Backend and Data tabs ([dfe7597](https://github.com/nexow-ai/nexow/commit/dfe7597d0de1e26e31866098083a4470e26c666f))
+* **widgets:** split the header Publish button into instant community and marketplace doors ([3746ab7](https://github.com/nexow-ai/nexow/commit/3746ab75572101c8a488ff1c4372dbe754be3047))
+* **widgets:** trace every widget version and fork in a public registry ([be7d4ff](https://github.com/nexow-ai/nexow/commit/be7d4ff965387490bb8ef4d9a9f5c66823b01ce9))
+
 # [0.68.0](https://github.com/nexow-ai/nexow/compare/v0.67.0...v0.68.0) (2026-11-12)
 
 

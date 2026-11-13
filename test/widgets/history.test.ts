@@ -40,6 +40,8 @@ describe('public commit history', () => {
     expect(commit).toEqual({
       createdAt: 1_000,
       origin: 'ai',
+      // The commit's id travels: `<codeHash>-<createdAt hex>` (see ~/widgets/commitId).
+      id: 'hash-1-3e8',
       codeHash: 'hash-1',
       authorId: 'alice',
       authorUsername: 'alice',
@@ -137,8 +139,15 @@ describe('public commit history', () => {
         { createdAt: 10, origin: 'ai', codeHash: 'h1' },
         { createdAt: 20, origin: 'ai', codeHash: 'h2' }
       ]
-      const materialized = [version({ provenance: { origin: 'import', codeHash: 'h2' } })]
+      // A materialized version keeps the published createdAt, so it is the same commit.
+      const materialized = [version({ createdAt: 20, provenance: { origin: 'import', codeHash: 'h2' } })]
       expect(ancestryForInstall(published, materialized).map((c) => c.codeHash)).toEqual(['h1'])
+    })
+
+    it('matches by commit id, so a later commit that reproduced the same code is not hidden', () => {
+      const published: PublicCommit[] = [{ createdAt: 20, origin: 'ai', codeHash: 'h2' }]
+      const materialized = [version({ createdAt: 90, provenance: { origin: 'import', codeHash: 'h2' } })]
+      expect(ancestryForInstall(published, materialized)).toHaveLength(1)
     })
 
     it('is empty when nothing was published', () => {
@@ -174,10 +183,21 @@ describe('public commit history', () => {
       const inherited: PublicCommit[] = [{ createdAt: 5, origin: 'ai', codeHash: 'h0', authorUsername: 'alice' }]
       const before = [
         version({ id: 'v1', createdAt: 10, provenance: { origin: 'ai', codeHash: 'h1' } }),
-        version({ id: 'v2', createdAt: 20, provenance: { origin: 'ai', codeHash: 'h0' } })
+        // The same commit as the inherited one (same code, same time): demoted once.
+        version({ id: 'v2', createdAt: 5, provenance: { origin: 'ai', codeHash: 'h0' } })
       ]
       const merged = ancestryAfterPrune(inherited, before, [before[0]!])
       expect(merged.map((c) => c.codeHash)).toEqual(['h0'])
+    })
+
+    it('keeps a revert: two commits that produced the same code are two commits', () => {
+      const inherited: PublicCommit[] = [{ createdAt: 5, origin: 'ai', codeHash: 'h0', authorUsername: 'alice' }]
+      const before = [
+        version({ id: 'v1', createdAt: 10, provenance: { origin: 'ai', codeHash: 'h1' } }),
+        version({ id: 'v2', createdAt: 20, provenance: { origin: 'ai', codeHash: 'h0' } })
+      ]
+      const merged = ancestryAfterPrune(inherited, before, [before[0]!])
+      expect(merged.map((c) => c.createdAt)).toEqual([5, 20])
     })
   })
 

@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao'
 
 export interface RateRule {
   limit: number
@@ -80,6 +80,9 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // One anonymous sample per session, sent on tab-hide: a person with several tabs open
   // (or a reload loop) still fits, a script hammering it does not.
   rum: { limit: 20, windowMs: 60_000 },
+  // Anonymous error reports: a session sends at most ten reports, five to a beacon, so a few
+  // broken tabs behind one address still fit; a script replaying them does not.
+  errors: { limit: 30, windowMs: 60_000 },
   // Widget app backends (`/api/widgets/apps/*`): deploy / call / status / members —
   // auth-gated, and the `call` path is what a running canvas copy hits, so a
   // connection-like budget rather than codegen's. Carved out of the generic
@@ -143,6 +146,8 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   scrape: 8 * 1024,
   // A sample is ~400 bytes of numbers and enums.
   rum: 2 * 1024,
+  // Up to five reports of ≤ 300 chars of message and ≤ 2 KB of frames; the client keeps a beacon under 7 KB.
+  errors: 8 * 1024,
   // `secrets` carries one secret value (the vault's 32KB per-field cap applies) and
   // `call` carries a route input; neither is a code tree (the server reads the
   // widget's files from user_docs itself, never from the body).
@@ -395,6 +400,8 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/auth/')) return 'auth'
   // Anonymous performance samples (no account behind them, so no auth scope to share).
   if (p === '/api/rum') return 'rum'
+  // Anonymous error reports — the same shape: no account, its own budget.
+  if (p === '/api/errors') return 'errors'
   return null
 }
 

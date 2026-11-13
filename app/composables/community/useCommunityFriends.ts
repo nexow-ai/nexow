@@ -12,6 +12,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { computed, ref } from 'vue'
 import { useFriendTags } from '~/composables/community/useFriendTags'
+import { markProfileBlocked, setBlockedProfiles } from '~/composables/community/useBlockedProfiles'
 import type { Database } from '~/types/database.types'
 
 export interface RelationPerson {
@@ -155,6 +156,7 @@ export function useCommunityFriends() {
       .eq('blocker_id', uid)
       .order('created_at', { ascending: false })
     const ids = (data ?? []).map((r) => r.blocked_id)
+    if (data) setBlockedProfiles(uid, ids)
     blocked.value = order(ids, await hydrate(ids))
   }
 
@@ -221,6 +223,7 @@ export function useCommunityFriends() {
     if (!uid) return { error: 'notSignedIn' }
     const { error } = await supabase.from('profile_blocks').insert({ blocker_id: uid, blocked_id: person.id })
     if (error) return { error: 'failed' }
+    markProfileBlocked(person.id, true)
     friends.value = friends.value.filter((p) => p.id !== person.id)
     followers.value = followers.value.filter((p) => p.id !== person.id)
     following.value = following.value.filter((p) => p.id !== person.id)
@@ -236,6 +239,7 @@ export function useCommunityFriends() {
     if (!uid) return { error: 'notSignedIn' }
     const { error } = await supabase.from('profile_blocks').delete().eq('blocker_id', uid).eq('blocked_id', person.id)
     if (error) return { error: 'failed' }
+    markProfileBlocked(person.id, false)
     blocked.value = blocked.value.filter((p) => p.id !== person.id)
     return {}
   }

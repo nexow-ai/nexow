@@ -97,7 +97,9 @@ describe('CommunityFeed', () => {
     it('lays out skeletons for the first load', async () => {
       const wrapper = await mount({ loading: true })
 
-      expect(wrapper.findAllComponents({ name: 'USkeleton' })).toHaveLength(4)
+      // Ghost cards shaped like the real ones (avatar, lines, a media block).
+      expect(wrapper.findAll('.feed-ghost')).toHaveLength(3)
+      expect(wrapper.findAllComponents({ name: 'USkeleton' }).length).toBeGreaterThan(3)
       expect(cards(wrapper)).toHaveLength(0)
     })
 

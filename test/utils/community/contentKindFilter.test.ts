@@ -89,7 +89,18 @@ describe('quoteDisplay', () => {
     expect(quoteDisplay('Hi', 48).fontClass).toContain('text-2xl')
     expect(quoteDisplay('a'.repeat(200), 40).text.endsWith('…')).toBe(true)
     expect(quoteDisplay('a'.repeat(200), 40).text.length).toBeLessThanOrEqual(40)
-    expect(quoteDisplay('a'.repeat(200), 40).fontClass).toContain('text-xs')
+  })
+
+  it('sizes type by what the tile SHOWS per cell, not by the raw post length', () => {
+    // A long post cut to a big tile's budget still reads large — it used to drop to
+    // text-xs because the RAW body was long.
+    const big = quoteDisplay('a'.repeat(2000), quoteMaxChars({ x: 3, y: 3 }), 9)
+    expect(big.fontClass).not.toContain('text-xs')
+    // The same excerpt crammed into one cell goes small.
+    expect(quoteDisplay('a'.repeat(200), 40, 1).fontClass).toContain('text-xs')
+    // Short copy on a 1×1 tile is big, but not 2xl-big (it has ~120px).
+    expect(quoteDisplay('GM', 28, 1).fontClass).toContain('text-xl')
+    expect(quoteDisplay('GM', 28, 4).fontClass).toContain('text-2xl')
   })
 
   it('scales the character budget with tile area', () => {

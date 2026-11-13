@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // One row, opened from the Data table: its data as editable JSON (Save stays disabled
-// until it parses), its bookkeeping, and Delete behind a confirm.
+// until it parses), its bookkeeping, Copy, and Delete behind a confirm. Read-only for
+// anyone but the deployer, and it says so.
 import type { AppDataRow } from '~/composables/widgets/useWidgetAppData'
 
 const props = defineProps<{
   open: boolean
   row: AppDataRow | null
+  /** The collection the row lives in — the panel's title. */
+  collection?: string | null
   canEdit: boolean
   busy: boolean
 }>()
@@ -39,6 +42,20 @@ const parsed = computed<Record<string, unknown> | null>(() => {
 })
 const invalid = computed(() => parsed.value === null)
 
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
+async function copy() {
+  try {
+    await navigator.clipboard.writeText(text.value)
+    copied.value = true
+    if (copiedTimer) clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => { copied.value = false }, 1500)
+  } catch {
+    // Clipboard refused (permissions / insecure context): the text is selectable anyway.
+  }
+}
+onBeforeUnmount(() => { if (copiedTimer) clearTimeout(copiedTimer) })
+
 function save() {
   if (!parsed.value || !props.canEdit) return
   emit('save', parsed.value)
@@ -59,14 +76,18 @@ function stamp(value: string | null | undefined): string {
 <template>
   <USlideover
     :open="open"
-    :title="row?.id ?? ''"
-    :description="row ? t('widget.app.data.edit') : ''"
+    :title="collection || t('widget.app.data.edit')"
+    :description="row?.id ?? ''"
     :ui="{ content: 'max-w-md' }"
     @update:open="(v: boolean) => emit('update:open', v)"
   >
     <template #body>
       <div v-if="row" class="app-row-inspector flex flex-col gap-2 text-sm">
-        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11px] text-dimmed">
+        <p v-if="!canEdit" class="flex items-center gap-1.5 rounded-md bg-elevated px-2 py-1 text-[11px] text-muted">
+          <UIcon name="i-lucide-lock" class="size-3 shrink-0" />
+          {{ t('widget.app.data.readOnly') }}
+        </p>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-md border border-default px-2 py-1.5 text-[11px] text-dimmed">
           <dt>{{ t('widget.app.data.id') }}</dt>
           <dd class="truncate font-mono">{{ row.id }}</dd>
           <dt>{{ t('widget.app.data.createdBy') }}</dt>
@@ -88,6 +109,14 @@ function stamp(value: string | null | undefined): string {
     </template>
     <template #footer>
       <div class="flex w-full items-center gap-2">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+          :label="copied ? t('widget.app.data.copied') : t('widget.app.data.copy')"
+          @click="copy"
+        />
         <UButton
           v-if="canEdit"
           size="xs"

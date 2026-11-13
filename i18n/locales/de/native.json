@@ -1,0 +1,134 @@
+{
+  "native": {
+    "title": "Gerät",
+    "intro": "Was Nexow mit diesem Gerät tun kann. Alles hier hängt von deinem Browser ab – die Liste unten zeigt genau, was er unterstützt.",
+    "install": {
+      "title": "Nexow installieren",
+      "hint": "Füge Nexow deinem Startbildschirm oder deiner Taskleiste hinzu, für schnellen Vollbild-Zugriff – und um Push-Benachrichtigungen unter iOS freizuschalten.",
+      "button": "Installieren",
+      "installed": "Nexow ist auf diesem Gerät installiert.",
+      "stepsIos": "Tippe in Safari auf die Teilen-Schaltfläche und wähle dann „Zum Home-Bildschirm“.",
+      "stepsMenu": "In diesem Browser gibt es keine Ein-Tipp-Installation – öffne sein Menü und suche nach „App installieren“."
+    },
+    "notifications": {
+      "title": "Benachrichtigungen",
+      "push": "Push-Benachrichtigungen",
+      "pushHint": "Bot- und Agenten-Alarme erreichen dieses Gerät auch, wenn Nexow geschlossen ist.",
+      "pushOn": "Dieses Gerät ist angemeldet.",
+      "enable": "Einschalten",
+      "disable": "Ausschalten",
+      "test": "Test senden",
+      "testSent": "Test-Benachrichtigung gesendet.",
+      "testFailed": "Die Test-Benachrichtigung konnte nicht zugestellt werden.",
+      "topics": "Sende mir",
+      "topic": {
+        "alerts": "Bot- und Agenten-Alarme",
+        "messages": "Direktnachrichten",
+        "community": "Likes, Kommentare und Follows",
+        "system": "Konto und Abrechnung"
+      },
+      "blocked": {
+        "install": "Installiere Nexow zuerst auf deinem Startbildschirm – iOS erlaubt Benachrichtigungen nur für installierte Apps.",
+        "denied": "Dein Browser blockiert Benachrichtigungen für diese Website. Erlaube sie in den Website-Einstellungen und versuche es dann erneut.",
+        "unsupported": "Dieser Browser kann keine Push-Benachrichtigungen empfangen.",
+        "unconfigured": "Push ist auf diesem Nexow-Server nicht eingerichtet.",
+        "signedOut": "Melde dich an, um Benachrichtigungen zu erhalten."
+      },
+      "local": "Alarme, solange Nexow geöffnet ist",
+      "localHint": "Zeigt eine Benachrichtigung, wenn in einem Hintergrund-Tab etwas eintrifft. Ohne Server."
+    },
+    "screen": {
+      "title": "Bildschirm",
+      "keepAwake": "Bildschirm wach halten",
+      "keepAwakeHint": "Verhindert das Abdunkeln der Anzeige, solange ein Dashboard offen ist. Schaltet sich beim Verlassen von selbst aus.",
+      "keepAwakeActive": "Der Bildschirm bleibt an.",
+      "landscape": "Auf Querformat sperren",
+      "landscapeHint": "Fixiere die Ausrichtung für Bildschirme mit vielen Charts. Nur für installierte Apps.",
+      "lock": "Sperren",
+      "unlock": "Entsperren",
+      "lockFailed": "Dein Browser erlaubt das nur für eine installierte App oder im Vollbild."
+    },
+    "feedback": {
+      "title": "Feedback",
+      "haptics": "Vibration",
+      "hapticsHint": "Ein kurzes Summen bei Tipps, langem Drücken und Fehlern.",
+      "shake": "Schütteln, um einen Fehler zu melden",
+      "shakeHint": "Schüttle das Telefon, um das Fehlerformular zu öffnen.",
+      "shakeDenied": "Der Zugriff auf Bewegungssensoren wurde verweigert. Erlaube ihn in den Website-Einstellungen deines Browsers."
+    },
+    "tools": {
+      "title": "Tools",
+      "scan": "QR-Code scannen",
+      "scanHint": "Öffne einen Nexow-Link, indem du die Kamera darauf richtest.",
+      "invite": "Aus Kontakten einladen",
+      "inviteHint": "Wähle jemanden aus deinem Adressbuch – die Einladung wird in deiner eigenen Mail-App verfasst.",
+      "inviteSubject": "Komm mit mir Dashboards auf Nexow bauen",
+      "inviteBody": "Ich nutze Nexow, um Live-Markt-Dashboards zu bauen. Ich dachte, es gefällt dir: {url}",
+      "inviteNoContact": "Es wurde kein Kontakt gewählt.",
+      "nfc": "Per NFC teilen",
+      "nfcHint": "Schreibe deinen Profil-Link auf einen NFC-Tag.",
+      "nfcWrite": "Tag beschreiben",
+      "nfcWritten": "Tag beschrieben.",
+      "nfcFailed": "Dieser Tag konnte nicht beschrieben werden."
+    },
+    "voice": {
+      "start": "Diktieren",
+      "stop": "Diktieren beenden",
+      "denied": "Der Mikrofonzugriff wurde verweigert",
+      "network": "Diktieren braucht eine Verbindung"
+    },
+    "scan": {
+      "title": "Einen Code scannen",
+      "hint": "Richte die Kamera auf einen QR-Code.",
+      "aim": "Halte den Code in den Rahmen.",
+      "unsupported": "Dieser Browser kann keine Codes scannen. Chrome auf Android oder ein Desktop-Chrome kann es.",
+      "denied": "Der Kamerazugriff wurde verweigert.",
+      "noCamera": "Auf diesem Gerät wurde keine Kamera gefunden.",
+      "inUse": "Die Kamera wird von einer anderen App verwendet.",
+      "external": "Dieser Code verweist auf etwas außerhalb von Nexow und wurde daher nicht geöffnet:",
+      "copy": "Kopieren",
+      "again": "Erneut scannen"
+    },
+    "capabilities": {
+      "title": "Was dieser Browser unterstützt",
+      "supported": "Verfügbar",
+      "unsupported": "Nicht verfügbar",
+      "denied": "Blockiert",
+      "prompt": "Fragt nach",
+      "granted": "Erlaubt",
+      "installedOnly": "Zuerst installieren",
+      "group": {
+        "alerts": "Alarme",
+        "capture": "Kamera und Mikrofon",
+        "sensors": "Sensoren",
+        "data": "Dateien und Teilen",
+        "system": "System"
+      },
+      "cap": {
+        "push": "Push-Benachrichtigungen",
+        "badge": "Icon-Badge",
+        "haptics": "Vibration",
+        "motion": "Bewegungssensoren",
+        "geolocation": "Standort",
+        "orientationLock": "Ausrichtungssperre",
+        "nfc": "NFC",
+        "camera": "Kamera",
+        "microphone": "Mikrofon",
+        "displayCapture": "Bildschirmaufnahme",
+        "barcode": "QR- und Barcode-Scan",
+        "speech": "Sprachdiktat",
+        "fileSystem": "Dateien speichern und öffnen",
+        "share": "Teilen-Menü",
+        "shareFiles": "Dateien teilen",
+        "clipboard": "Zwischenablage",
+        "contacts": "Kontaktauswahl",
+        "storagePersist": "Geschützter Speicher",
+        "wakeLock": "Bildschirm wach halten",
+        "idle": "Inaktivitätserkennung",
+        "network": "Verbindungstyp",
+        "backgroundSync": "Hintergrund-Sync",
+        "periodicSync": "Periodischer Hintergrund-Sync"
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@
 //
 // $fetch and the Supabase client are doubles; no component is mounted, so no channel.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { computed, nextTick } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 
 const fetchMock = vi.fn(async (_url: string, _opts?: Record<string, unknown>): Promise<unknown> => null)
@@ -77,6 +77,60 @@ describe('useWidgetApp', () => {
     expect(calls('/api/widgets/apps/status')).toHaveLength(0)
     expect(app.status.value).toBe('none')
     expect(app.loaded.value).toBe(true)
+  })
+
+  // The panel reads the version record from IndexedDB after the tab mounts, so the first
+  // load routinely runs without a lineage. It used to answer "nothing deployed" for good.
+  it('loads again when the lineage shows up after a load that had none', async () => {
+    const lineage = ref<string | undefined>(undefined)
+    const app = useWidgetApp(() => 'w1', () => lineage.value)
+    await app.load()
+    expect(calls('/api/widgets/apps/status')).toHaveLength(0)
+
+    // Not "loaded" for the new lineage until its read lands — no "Not deployed" flash.
+    let release!: () => void
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ own: OWN, canonical: null }) }))
+    lineage.value = 'lin-1'
+    await vi.waitFor(() => expect(calls('/api/widgets/apps/status')).toHaveLength(1))
+    expect(calls('/api/widgets/apps/status')[0]?.[1]).toMatchObject({ query: { lineageId: 'lin-1' } })
+    expect(app.loaded.value).toBe(false)
+    release()
+    await vi.waitFor(() => expect(app.loaded.value).toBe(true))
+    expect(app.status.value).toBe('live')
+  })
+
+  it('a caller that never asked (the badge, unopened) does not fetch when the lineage arrives', async () => {
+    const lineage = ref<string | undefined>(undefined)
+    useWidgetApp(() => 'w1', () => lineage.value, { live: false })
+    lineage.value = 'lin-1'
+    await nextTick()
+    await nextTick()
+    expect(calls('/api/widgets/apps/status')).toHaveLength(0)
+  })
+
+  it('retries a transient status failure on its own — but not a refusal', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockImplementationOnce(async () => { throw Object.assign(new Error('Bad gateway'), { statusCode: 502 }) })
+      const app = useWidgetApp(() => 'w1', () => 'lin-1')
+      await app.load()
+      expect(app.error.value).toBe('Bad gateway')
+      expect(app.loaded.value).toBe(false)
+      await vi.advanceTimersByTimeAsync(1_600)
+      expect(calls('/api/widgets/apps/status')).toHaveLength(2)
+      expect(app.loaded.value).toBe(true)
+      expect(app.error.value).toBeNull()
+
+      fetchMock.mockImplementationOnce(async () => { throw Object.assign(new Error('Sign in to see app status'), { statusCode: 401 }) })
+      const signedOut = useWidgetApp(() => 'w2', () => 'lin-2')
+      await signedOut.load()
+      await vi.advanceTimersByTimeAsync(10_000)
+      const forLin2 = calls('/api/widgets/apps/status').filter(([, o]) => (o as { query: { lineageId: string } }).query.lineageId === 'lin-2')
+      expect(forLin2).toHaveLength(1)
+      expect(signedOut.error.value).toBe('Sign in to see app status')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('deploy posts the widget (and version) and flips the status before the refetch', async () => {
@@ -241,7 +295,13 @@ describe('useWidgetApp', () => {
       expect.objectContaining({ table: 'widget_app_deployments', filter: 'deployer_id=eq.me' }),
       expect.objectContaining({ table: 'widget_app_runs', filter: 'deployer_id=eq.me' })
     ])
+    // `connected` follows the socket, for the tab's Live mark.
+    expect(app.connected.value).toBe(false)
+    const onState = channel.subscribe.mock.calls.at(-1)?.[0] as (state: string) => void
+    onState('SUBSCRIBED')
+    expect(app.connected.value).toBe(true)
     app.stop()
     expect(client.removeChannel).toHaveBeenCalledWith(channel)
+    expect(app.connected.value).toBe(false)
   })
 })

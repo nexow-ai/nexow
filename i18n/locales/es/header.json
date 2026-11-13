@@ -24,7 +24,7 @@
     },
     "descriptions": {
       "connectors": "Conecta exchanges, brókers y proveedores de datos, y gestiona tus cuentas y claves API.",
-      "library": "Explora widgets, grupos y cables para añadir a tu panel.",
+      "library": "Explora widgets, grupos y Wires para añadir a tu panel.",
       "copilot": "Asistente de IA que busca en la web, lee tus conexiones y widgets, y crea otros nuevos — de forma privada en tu navegador.",
       "account": "Tu perfil, plan, uso de tokens y sincronización en la nube.",
       "community": "Explora y comparte paneles y widgets de la comunidad.",

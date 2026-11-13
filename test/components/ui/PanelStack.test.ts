@@ -233,6 +233,51 @@ describe('PanelStack', () => {
   })
 })
 
+// A panel opened before the warm-up reached it: the stack answers the open on the same
+// frame with the panel's frame (UiPanelPlaceholder), sliding in like the real one, and
+// mounts the real panel once that slide is done — never with the toolbar and canvas
+// already moved and the panel still missing.
+describe('PanelStack cold open', () => {
+  beforeEach(() => {
+    const { setPanelOpen } = usePanelBehavior()
+    for (const a of PANEL_ACTIONS) setPanelOpen(a.id, false)
+  })
+
+  it('slides the frame in at once, then swaps in the real panel at rest', async () => {
+    const wrapper = await mount(false)
+    const root = () => stack(wrapper).element
+
+    usePanelBehavior().setPanelOpen('marketplace', true)
+    await wrapper.vm.$nextTick()
+    const frame = root().querySelector('aside')
+    expect(frame).not.toBeNull()
+    expect(frame!.classList.contains('chrome-panel-sliding-in')).toBe(true)
+    expect(frame!.textContent).toContain('Marketplace')
+    // Not mid-slide: the real panel waits for the frame to finish.
+    expect(root().querySelector('marketplace-panel-stub')).toBeNull()
+
+    await vi.waitFor(() => expect(root().querySelector('marketplace-panel-stub')).not.toBeNull(), { timeout: 2_000 })
+    expect(root().querySelector('aside')).toBeNull()
+    expect(root().querySelector('marketplace-panel-stub')!.classList.contains('chrome-panel-sliding-in')).toBe(false)
+  })
+
+  it('drops the frame without mounting the panel when it is shut inside its slide', async () => {
+    const wrapper = await mount(false)
+    const root = () => stack(wrapper).element
+    const { setPanelOpen } = usePanelBehavior()
+
+    setPanelOpen('community', true)
+    await wrapper.vm.$nextTick()
+    setPanelOpen('community', false)
+    await wrapper.vm.$nextTick()
+    expect(root().querySelector('aside')!.classList.contains('chrome-panel-sliding-out')).toBe(true)
+
+    await new Promise(r => setTimeout(r, 300))
+    expect(root().querySelector('aside')).toBeNull()
+    expect(root().querySelector('community-panel-stub')).toBeNull()
+  })
+})
+
 // Opening and closing are a width snap plus a compositor slide (see the source): the
 // stack marks the panel root for the slide's duration, and holds a closing panel's
 // column at its width while the content leaves.

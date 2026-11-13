@@ -151,7 +151,29 @@ export default defineVitestConfig({
         statements: 65,
         branches: 56,
         functions: 60,
-        lines: 67
+        lines: 67,
+        /**
+         * Per-area ratchets for the surfaces where a regression costs the most —
+         * money, the widget sandbox, and the host side of the widget bridge.
+         * Measured 2026-11-12 from ONLY the suites that exercise them (37 files):
+         *   billing 98.2 / 96.8 / 95.4 / 90.4   sandbox 76.4 / 68.6 / 56.3 / 71.8
+         *   bridge  54.2 / 51.5 / 51.3 / 37.8   (lines / statements / functions / branches)
+         * The full suite can only cover more, so these hold for it too. Same rule as
+         * the global floor: raise after a clean run, never lower to go green. The
+         * bridge floor is low because its coverage is (bridgeRoomWallet.ts ~10%);
+         * that is the next suite worth writing.
+         *
+         * A CI shard runs a slice of the suite, so most of these files read 0% in
+         * any one shard: COVERAGE_SLICE (set by the shard step in ci.yml) drops the
+         * per-area floors there; the merged report applies them.
+         */
+        ...(process.env.COVERAGE_SLICE
+          ? {}
+          : {
+              'server/{api,utils}/billing/**': { lines: 96, statements: 94, functions: 93, branches: 88 },
+              'app/widgets/sandbox{.ts,/**}': { lines: 74, statements: 66, functions: 54, branches: 69 },
+              'app/{composables/widgets/useWidgetBridge.ts,widgets/bridge/**}': { lines: 52, statements: 49, functions: 49, branches: 35 }
+            })
       }
     }
   }

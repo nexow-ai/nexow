@@ -1,0 +1,20 @@
+{
+  "dock": {
+    "title": "Dock",
+    "description": "Raccourcis rapides flottant en bas de l'écran. Faites glisser la poignée pour le déplacer, clic droit pour choisir ce qu'il affiche.",
+    "drag": "Faire glisser pour déplacer le dock",
+    "expand": "Afficher le dock",
+    "minimize": "Réduire le dock",
+    "autoHide": "Réduire en cas d'inactivité",
+    "panels": "Panneaux",
+    "size": "Taille",
+    "sizes": {
+      "xs": "Très petit",
+      "sm": "Petit",
+      "md": "Moyen",
+      "lg": "Grand",
+      "xl": "Très grand"
+    },
+    "resetPosition": "Réinitialiser la position"
+  }
+}

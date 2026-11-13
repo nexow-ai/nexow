@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import LibrarySavedTab from '~/components/library/LibrarySavedTab.vue'
+import { versionPicture, type VersionPictureOptions } from '~/marketplace/versionPicture'
 
 const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -40,7 +41,10 @@ const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoi
     publish: vi.fn(async () => ({ result: store.publishResult, error: store.publishError })),
     originFromPublish: vi.fn(() => ({ kind: 'widget', assetId: 'a1', version: 2 })),
     openAuth: vi.fn(),
-    shareLibraryWidget: vi.fn(() => false)
+    // The two publish doors: the Sell dialog may refuse (a starter, a compiled copy),
+    // and the community icon hands the entry to the post modal.
+    canSellLibraryWidget: vi.fn(() => true),
+    postLibraryWidget: vi.fn()
   }
 }))
 
@@ -63,7 +67,7 @@ mockNuxtImport('useWidgetLibrary', () => () => ({
   removeFromLibrary: store.removeFromLibrary
 }))
 // The rows show the chosen icon before the captured preview (pictureFor).
-mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, pictureFor: () => store.thumbnail, isFresh: () => false }))
+mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => store.thumbnail, pictureFor: () => store.thumbnail, isFresh: () => false, setThumbnail: async () => {} }))
 mockNuxtImport('useWidgetDnD', () => () => ({ startDrag: store.startDrag, endLibraryDrag: store.endLibraryDrag }))
 mockNuxtImport('useAssetPublish', () => () => ({
   publish: store.publish,
@@ -80,7 +84,10 @@ mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
 // The real useLibraryLayout reads this to decide which columns fit.
 mockNuxtImport('usePanelBehavior', () => () => ({ widthFor: () => store.panelWidth }))
 mockNuxtImport('useShareHost', () => () => ({
-  shareLibraryWidget: store.shareLibraryWidget
+  canSellLibraryWidget: store.canSellLibraryWidget,
+  postLibraryWidget: store.postLibraryWidget,
+  // The real picture helper, minus the uploaded-picture read (no network in tests).
+  versionPictureFor: (_holder: unknown, opts: VersionPictureOptions) => versionPicture({ ...opts, version: 1 })
 }))
 
 const HOUR = 3_600_000
@@ -540,19 +547,21 @@ describe('LibrarySavedTab', () => {
       expect(rows(wrapper)[0]!.props('badge')).toBe('Draft')
     })
 
-    // There is no code to publish; the button would fail on submit.
+    // There is no code to publish; either door would fail on submit.
     it('cannot be published', async () => {
       const wrapper = await mount()
 
-      expect(wrapper.find('button[aria-label="Publish to marketplace"]').exists()).toBe(false)
+      expect(wrapper.find('button[aria-label="Sell on Marketplace"]').exists()).toBe(false)
+      expect(wrapper.find('button[aria-label="Post to community"]').exists()).toBe(false)
     })
 
-    it('a built entry offers Add copy and Publish', async () => {
+    it('a built entry offers Add copy and both publish doors', async () => {
       store.library = [entry()]
       const wrapper = await mount()
 
       expect(wrapper.find('button[aria-label="Add copy to canvas"]').exists()).toBe(true)
-      expect(wrapper.find('button[aria-label="Publish to marketplace"]').exists()).toBe(true)
+      expect(wrapper.find('button[aria-label="Post to community"]').exists()).toBe(true)
+      expect(wrapper.find('button[aria-label="Sell on Marketplace"]').exists()).toBe(true)
       expect(rows(wrapper)[0]!.props('badge')).toBeUndefined()
     })
   })
@@ -695,8 +704,9 @@ describe('LibrarySavedTab', () => {
   })
 
   describe('publishing', () => {
+    /** The marketplace icon: the Sell dialog. */
     const openPublish = async (w: Awaited<ReturnType<typeof mount>>) =>
-      w.find('button[aria-label="Publish to marketplace"]').trigger('click')
+      w.find('button[aria-label="Sell on Marketplace"]').trigger('click')
 
     it('will not open the dialog without an account', async () => {
       store.account = false
@@ -721,22 +731,24 @@ describe('LibrarySavedTab', () => {
       expect(share(wrapper).props('isWebsite')).toBe(false)
     })
 
-    it('tells the dialog when the widget is a website', async () => {
+    // A website (or photo, or video) is someone else's content: the host refuses the
+    // sale out loud, and the Sell dialog never opens.
+    it('does not open the Sell dialog when the host refuses the sale', async () => {
       const { embedWidgetCode } = await import('~/utils/dashboard/embedWidget')
       const website = entry({
         versions: [{ id: 'v1', code: embedWidgetCode({ url: 'https://example.com/' }) }],
         activeVersionId: 'v1'
       })
       store.library = [website]
-      store.shareLibraryWidget.mockReturnValueOnce(true)
+      store.canSellLibraryWidget.mockReturnValueOnce(false)
       const wrapper = await mount()
       await openPublish(wrapper)
 
-      expect(store.shareLibraryWidget).toHaveBeenCalledWith(website)
+      expect(store.canSellLibraryWidget).toHaveBeenCalledWith(website)
       expect(share(wrapper).props('open')).toBe(false)
     })
 
-    it('opens a community post preview for an image widget, not the shelf', async () => {
+    it('posts from the community icon, without opening the Sell dialog', async () => {
       const { imageWidgetCode } = await import('~/utils/dashboard/imageWidget')
       const photo = entry({
         title: 'Mood board',
@@ -744,12 +756,32 @@ describe('LibrarySavedTab', () => {
         activeVersionId: 'v1'
       })
       store.library = [photo]
-      store.shareLibraryWidget.mockReturnValueOnce(true)
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Post to community"]').trigger('click')
+
+      // With the off-screen capture the post uses when the entry has no picture yet.
+      expect(store.postLibraryWidget).toHaveBeenCalledWith(photo, expect.any(Function))
+      expect(share(wrapper).props('open')).toBe(false)
+    })
+
+    // The author confirms the picture the listing will carry, so it is the one that ships.
+    it('shows the row picture with its version number, and ships it', async () => {
+      store.thumbnail = 'data:image/jpeg;base64,cm93'
       const wrapper = await mount()
       await openPublish(wrapper)
 
-      expect(store.shareLibraryWidget).toHaveBeenCalledWith(photo)
-      expect(share(wrapper).props('open')).toBe(false)
+      expect(share(wrapper).props()).toMatchObject({
+        thumbnail: 'data:image/jpeg;base64,cm93',
+        versionNumber: 1,
+        canRetakeThumbnail: true
+      })
+
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(publishWidgetArtifact).toHaveBeenCalled())
+      expect(publishWidgetArtifact).toHaveBeenCalledWith(
+        expect.objectContaining({ thumbnail: 'data:image/jpeg;base64,cm93' }),
+        META.scope
+      )
     })
 
     // The scope is the whole point of the dialog: what isn't ticked never leaves

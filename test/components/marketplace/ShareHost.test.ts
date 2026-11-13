@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ShareHost from '~/components/marketplace/ShareHost.vue'
+import { versionPicture, type VersionPicture } from '~/marketplace/versionPicture'
 
 interface ShareRequest {
   kind: string
@@ -31,6 +32,7 @@ interface ShareRequest {
   chatCount?: number
   isWebsite?: boolean
   createdNote?: string
+  picture?: VersionPicture
   build: (scope: unknown) => { payload: unknown, connectors: string[] }
   stamp?: (origin: unknown, meta: unknown) => Promise<void>
 }
@@ -73,7 +75,9 @@ const { state, notify } = vi.hoisted(() => ({
     stamp: vi.fn(async () => {})
   } as unknown as HostState
 }))
-state.request = ref<ShareRequest | null>(null)
+// Typed the way useState types it (Ref<T>): a deep ref at runtime, but `ref<T>()`'s
+// UnwrapRef would turn the picture's own refs into plain values in the type.
+state.request = ref(null) as Ref<ShareRequest | null>
 state.open = ref(true)
 state.postRequest = ref<SharePostRequest | null>(null)
 state.postOpen = ref(false)
@@ -188,6 +192,52 @@ describe('MarketplaceShareHost', () => {
       summary: 'A screen',
       versionCount: 2,
       chatCount: 5
+    })
+  })
+
+  // The Sell dialog confirms the picture the listing card will be: the stored preview at
+  // once, better ones as they land, and Retake for a new one.
+  it('hands the dialog the version picture as it improves, with its number', async () => {
+    let land: (value: string | null) => void = () => {}
+    state.request.value = request({
+      picture: versionPicture({
+        stored: 'data:image/jpeg;base64,b2xk',
+        capture: () => new Promise((resolve) => { land = resolve }),
+        autoCapture: 'always',
+        version: 4
+      })
+    })
+    const wrapper = await mount()
+
+    expect(modal(wrapper).props()).toMatchObject({
+      thumbnail: 'data:image/jpeg;base64,b2xk',
+      thumbnailPending: true,
+      versionNumber: 4,
+      canRetakeThumbnail: true
+    })
+
+    land('data:image/jpeg;base64,bmV3')
+    await vi.waitFor(() => expect(modal(wrapper).props('thumbnailPending')).toBe(false))
+    expect(modal(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,bmV3')
+  })
+
+  it('retakes the picture when the dialog asks', async () => {
+    const capture = vi.fn(async () => 'data:image/jpeg;base64,bmV3')
+    state.request.value = request({ picture: versionPicture({ capture }) })
+    const wrapper = await mount()
+
+    modal(wrapper).vm.$emit('retakeThumbnail')
+    await vi.waitFor(() => expect(modal(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,bmV3'))
+    expect(capture).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends no picture props for a request without one', async () => {
+    const wrapper = await mount()
+    expect(modal(wrapper).props()).toMatchObject({
+      thumbnail: null,
+      thumbnailPending: false,
+      versionNumber: null,
+      canRetakeThumbnail: false
     })
   })
 

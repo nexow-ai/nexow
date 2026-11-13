@@ -7,6 +7,7 @@ import { ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import SharePostModal from '~/components/community/SharePostModal.vue'
 import type { SharePostRequest } from '~/composables/marketplace/useShareHost'
+import { versionPicture } from '~/marketplace/versionPicture'
 
 const { notify, publishDirect, fetchMock } = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -232,5 +233,101 @@ describe('CommunitySharePostModal', () => {
       expect.objectContaining({ postId: 'post-1' })
     )
     expect(bumpWidgetOriginTick).toHaveBeenCalled()
+  })
+
+  describe('the picture of the version being posted', () => {
+    const entry = {
+      id: 'lib-2',
+      title: 'Ticker',
+      versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+      activeVersionId: 'v1',
+      createdAt: 1,
+      updatedAt: 1
+    } as SharePostRequest['entry']
+    const STORED = 'data:image/jpeg;base64,c3RvcmVk'
+    const FRESH = 'data:image/jpeg;base64,ZnJlc2g='
+
+    function deferred() {
+      let resolve!: (value: string | null) => void
+      const promise = new Promise<string | null>((r) => { resolve = r })
+      return { promise, resolve }
+    }
+
+    const frame = (wrapper: Awaited<ReturnType<typeof mount>>) =>
+      wrapper.find('[data-testid="publish-thumbnail"]')
+
+    it('opens on the stored preview with its version number, then swaps to the fresh capture', async () => {
+      const shot = deferred()
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        picture: versionPicture({ stored: STORED, capture: () => shot.promise, autoCapture: 'always', version: 3 })
+      })
+
+      expect(frame(wrapper).find('img').attributes('src')).toBe(STORED)
+      expect(frame(wrapper).text()).toContain('v3')
+      // Retake is hidden while a picture is still being taken.
+      expect(wrapper.find('[data-testid="publish-thumbnail-retake"]').exists()).toBe(false)
+
+      shot.resolve(FRESH)
+      await vi.waitFor(() => expect(frame(wrapper).find('img').attributes('src')).toBe(FRESH))
+    })
+
+    it('says a preview is coming, then offers Retake when none came', async () => {
+      const shot = deferred()
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        picture: versionPicture({ capture: () => shot.promise, autoCapture: 'always' })
+      })
+      expect(frame(wrapper).text()).toContain('Preparing a preview')
+
+      shot.resolve(null)
+      await vi.waitFor(() => expect(frame(wrapper).text()).toContain('No preview yet'))
+      expect(wrapper.find('[data-testid="publish-thumbnail-retake"]').exists()).toBe(true)
+    })
+
+    it('takes a new picture on Retake and shows it', async () => {
+      const capture = vi.fn(async () => FRESH)
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        picture: versionPicture({ stored: STORED, capture })
+      })
+      expect(capture).not.toHaveBeenCalled()
+
+      await wrapper.find('[data-testid="publish-thumbnail-retake"]').trigger('click')
+      expect(capture).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(frame(wrapper).find('img').attributes('src')).toBe(FRESH))
+    })
+
+    it('shows no frame when there is no picture and no way to take one', async () => {
+      const wrapper = await mount({ kind: 'other', title: 'Ticker', entry, picture: versionPicture({}) })
+      expect(frame(wrapper).exists()).toBe(false)
+    })
+
+    it('waits for a capture still running, then posts that picture', async () => {
+      publishDirect.mockResolvedValueOnce({ postId: 'post-2' })
+      const shot = deferred()
+      const wrapper = await mount({
+        kind: 'other',
+        title: 'Ticker',
+        entry,
+        picture: versionPicture({ stored: STORED, capture: () => shot.promise, autoCapture: 'always' })
+      })
+
+      await wrapper.findAll('button').find((b) => b.text() === 'Post')!.trigger('click')
+      await new Promise((r) => setTimeout(r, 0))
+      expect(publishDirect).not.toHaveBeenCalled()
+
+      shot.resolve(FRESH)
+      await vi.waitFor(() => expect(publishDirect).toHaveBeenCalled())
+      expect(publishDirect).toHaveBeenCalledWith(expect.objectContaining({
+        artifact: expect.objectContaining({ kind: 'widget', thumbnail: FRESH })
+      }))
+    })
   })
 })

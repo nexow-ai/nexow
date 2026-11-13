@@ -117,6 +117,14 @@ export interface Database {
           pinned_at: string | null
           created_at: string
           updated_at: string
+          /** Emoji → reactor count (0197; a key is removed at 0). Optional: deploys
+           *  ship before migrations, so an unmigrated database omits it. */
+          reaction_counts?: Json
+          /** Sum of reaction_counts (0197). */
+          reaction_total?: number
+          /** Bumped whenever any counter on the row changes (0197); keep the copy
+           *  with the higher rev. */
+          counts_rev?: number
         }
         Insert: {
           id?: string
@@ -133,6 +141,9 @@ export interface Database {
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
         }
         Update: {
           id?: string
@@ -149,6 +160,9 @@ export interface Database {
           pinned_at?: string | null
           created_at?: string
           updated_at?: string
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
         }
         Relationships: []
       }
@@ -3072,6 +3086,33 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      // Anonymous error reports (0200, service role only). No identifying columns by design.
+      error_events: {
+        Row: {
+          id: number
+          created_at: string
+          build: string
+          device: string | null
+          kind: string
+          message: string
+          fingerprint: string
+          frames: string
+          count: number
+        }
+        Insert: {
+          id?: number
+          created_at?: string
+          build: string
+          device?: string | null
+          kind: string
+          message: string
+          fingerprint: string
+          frames?: string
+          count?: number
+        }
+        Update: never
+        Relationships: []
+      }
       // Anonymous performance samples (0163, service role only). No identity columns by design.
       perf_samples: {
         Row: {
@@ -3117,6 +3158,77 @@ export interface Database {
           inp_ms?: number | null
           long_tasks?: number
           long_task_ms?: number
+        }
+        Update: never
+        Relationships: []
+      }
+      // Public-form inbound rows (0199, service role only: insert + select).
+      contact_messages: {
+        Row: {
+          id: string
+          received_at: string
+          inbox: string
+          type: string
+          name: string
+          email: string
+          message: string
+          user_agent: string | null
+          origin: string | null
+        }
+        Insert: {
+          id?: string
+          received_at?: string
+          inbox: string
+          type: string
+          name: string
+          email: string
+          message: string
+          user_agent?: string | null
+          origin?: string | null
+        }
+        Update: never
+        Relationships: []
+      }
+      app_bug_reports: {
+        Row: {
+          id: string
+          received_at: string
+          title: string
+          description: string
+          version: string | null
+          diagnostics: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          id?: string
+          received_at?: string
+          title: string
+          description: string
+          version?: string | null
+          diagnostics?: string | null
+          user_agent?: string | null
+        }
+        Update: never
+        Relationships: []
+      }
+      newsletter_signups: {
+        Row: {
+          id: string
+          received_at: string
+          email: string
+          /** Generated: lower(email). Unique — the upsert's conflict target. */
+          email_norm: string
+          source: string
+          user_agent: string | null
+          origin: string | null
+        }
+        Insert: {
+          id?: string
+          received_at?: string
+          email: string
+          source: string
+          user_agent?: string | null
+          origin?: string | null
         }
         Update: never
         Relationships: []
@@ -4106,6 +4218,12 @@ export interface Database {
         Args: { p_older_than?: string; p_limit?: number }
         Returns: number
       }
+      /** Delete anonymous error reports older than the retention (0200, service role only;
+       *  7-day floor). Returns how many rows it removed. */
+      purge_old_error_events: {
+        Args: { p_older_than?: string; p_limit?: number }
+        Returns: number
+      }
       /** Account deletion (0157, service role only): drop the leaving account's
        *  unpaid orders and blank its handle on payout rows the FKs keep. */
       prepare_account_deletion: {
@@ -4275,7 +4393,62 @@ export interface Database {
           liked_by_viewer: boolean
           following_author: boolean
           media: Json
+          /** 0197 counters — optional until the migration is applied. */
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
         }[]
+      }
+      /** 0197: the last 72 h of the discover feed by decayed engagement. */
+      community_trending: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: {
+          id: string
+          profile_id: string
+          body: string | null
+          kind: string
+          artifact: Json | null
+          visibility: string
+          created_at: string
+          updated_at: string
+          like_count: number
+          comment_count: number
+          install_count: number
+          view_count: number
+          author_username: string | null
+          author_display_name: string | null
+          author_avatar_url: string | null
+          author_country_code: string | null
+          author_accent_color: string | null
+          // unknown, not Json: recursive Json trips TS2589 in row consumers.
+          author_profile_theme: unknown
+          liked_by_viewer: boolean
+          following_author: boolean
+          media: Json
+          reaction_counts?: Json
+          reaction_total?: number
+          counts_rev?: number
+          trend_score?: number
+        }[]
+      }
+      /** 0197: hashtags on public feed posts in the last p_hours, by distinct posts. */
+      community_trending_tags: {
+        Args: {
+          p_hours?: number
+          p_limit?: number
+        }
+        Returns: {
+          tag: string
+          post_count: number
+          last_used_at: string
+        }[]
+      }
+      /** 0197: `{ enabled, v }` — whether to join the `community:live` topic. */
+      community_live_config: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       search_posts: {
         Args: {

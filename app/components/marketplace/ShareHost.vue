@@ -16,10 +16,29 @@ const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, username } = useShareDialog()
 const { openAuth } = useAuthModal()
 
+/** Waiting on the work a share started in the background (a canvas widget's library
+ *  copy and thumbnail), before the publish itself begins. Shown as the same spinner. */
+const preparing = ref(false)
+
 async function onPublish(meta: ShareMeta) {
   const current = request.value
-  if (!current) return
-  const { payload, connectors } = current.build(meta.scope)
+  if (!current || preparing.value || publishing.value) return
+  preparing.value = true
+  let built: Awaited<ReturnType<typeof current.build>> = null
+  try {
+    built = await current.build(meta.scope)
+  }
+  catch {
+    built = null
+  }
+  finally {
+    preparing.value = false
+  }
+  if (!built) {
+    notify({ level: 'error', title: t('marketplace.publish.failed') })
+    return
+  }
+  const { payload, connectors } = built
 
   const { result, error } = await publish({
     kind: current.kind,
@@ -98,11 +117,16 @@ async function onPublish(meta: ShareMeta) {
     :origin="request.origin ?? null"
     :origin-is-mine="host.originIsMine(request.origin)"
     :saved-wallet="savedWallet"
-    :publishing="publishing"
+    :publishing="publishing || preparing"
     :version-count="request.versionCount ?? 0"
     :chat-count="request.chatCount ?? 0"
     :data-feed-endpoints="request.dataFeedEndpoints ?? []"
     :is-website="request.isWebsite === true"
+    :thumbnail="request.picture?.src.value ?? null"
+    :thumbnail-pending="request.picture?.pending.value ?? false"
+    :version-number="request.picture?.version ?? null"
+    :can-retake-thumbnail="request.picture?.canRetake ?? false"
+    @retake-thumbnail="request.picture?.retake()"
     @update:open="(v: boolean) => { if (!v) host.close() }"
     @publish="onPublish"
   />

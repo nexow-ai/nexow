@@ -11,6 +11,8 @@ const props = defineProps<{
   summary: string
   /** Shown as a pill when set and positive. */
   priceUsdc?: number
+  /** What the version looks like, in place of the kind's icon (see PublishThumbnail). */
+  thumbnail?: string | null
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -18,7 +20,13 @@ const { t } = useI18n({ useScope: 'global' })
 
 <template>
   <div class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5">
-    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+    <img
+      v-if="props.thumbnail"
+      :src="props.thumbnail"
+      alt=""
+      class="h-8 w-11 shrink-0 rounded-md border border-default bg-elevated/40 object-cover"
+    >
+    <span v-else class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
       <UIcon :name="ASSET_ICONS[props.kind]" class="size-4 text-primary" />
     </span>
     <div class="min-w-0 flex-1">

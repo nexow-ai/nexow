@@ -23,6 +23,18 @@
   "observability": {
     "enabled": true
   },
+  // Contact-form notifications (server/utils/contactMail.ts) via Cloudflare Email
+  // Sending. nexow.studio is the onboarded sender domain (nexow.ai's mail is Google
+  // Workspace; onboarding it would add a second _dmarc record). Production only on
+  // purpose: bindings don't inherit, so dev/stg have none and the mailer no-ops there
+  // (smoke tests against x-dev must not mail the real inbox).
+  "send_email": [
+    {
+      "name": "CONTACT_MAIL",
+      "allowed_sender_addresses": ["contact@nexow.studio"],
+      "allowed_destination_addresses": ["admin@nexow.ai"]
+    }
+  ],
   // Keep the *.<subdomain>.workers.dev URL as a fallback alongside custom domains.
   "workers_dev": true,
   // Scheduled sweeps. Nitro's `scheduledTasks` wires a `scheduled()` handler that

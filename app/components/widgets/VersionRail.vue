@@ -2,7 +2,9 @@
 import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
 import { answerTokens, formatTokens } from '~/codegen/usage'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
-import { nextOrdinal, type PublicCommit } from '~/widgets/history'
+import { versionOrdinals, type PublicCommit } from '~/widgets/history'
+import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
+import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
 import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
 // The version timeline: a narrow rail down the right edge of the widget chat, one
@@ -63,11 +65,31 @@ const props = withDefaults(
     ancestry?: PublicCommit[]
     /** The widget's identity: its traceable id, where it began, what it forked from. */
     lineage?: WidgetLineage
+    /** The local widget, so the version tree can offer its owner's controls. */
+    widgetId?: string
   }>(),
-  { selectedVersionId: null, jumpableIds: () => [], ancestry: () => [], lineage: undefined }
+  { selectedVersionId: null, jumpableIds: () => [], ancestry: () => [], lineage: undefined, widgetId: undefined }
 )
 
-const emit = defineEmits<{ select: [versionId: string]; jump: [versionId: string] }>()
+const emit = defineEmits<{
+  select: [versionId: string]
+  jump: [versionId: string]
+  /** An inherited commit was clicked: the host fetches its code from the registry
+   *  (~/composables/widgets/useRepoInstall importCommit) and selects it. */
+  fetch: [commit: { lineageId: string; commitId: string }]
+}>()
+
+// Each commit's own picture, at the URL its author's browser uploaded it to
+// (~/widgets/versionThumbs). Derived, so a version nobody rendered is a 404 — hidden on error.
+const versionThumbUrl = useVersionThumbUrl()
+const brokenThumbs = ref<Record<string, true>>({})
+function thumbFor(node: RailNode): string | null {
+  if (brokenThumbs.value[node.key]) return null
+  return versionThumbUrl(node.authorId, node.commitId)
+}
+function onThumbError(node: RailNode): void {
+  brokenThumbs.value = { ...brokenThumbs.value, [node.key]: true }
+}
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -80,6 +102,13 @@ const collapsed = usePersistedBooleanState('nexow-version-rail-collapsed', false
 function toggleCollapsed() {
   collapsed.value = !collapsed.value
 }
+
+const treeOpen = ref(false)
+/** The commit the widget is running — "you are here" in the tree. */
+const activeCommitId = computed(() => {
+  const active = props.history.find((v) => v.id === props.activeVersionId)
+  return active ? commitIdOf(active) : null
+})
 
 /** Set lookup: history can be long and this is read once per node per render. */
 const jumpable = computed(() => new Set(props.jumpableIds))
@@ -103,6 +132,14 @@ interface RailNode {
   sourceN?: number
   /** Commits trimmed from the record between this node and the next older one. */
   gapAfter?: number
+  /** The commit's id and the one it was built on (see ~/widgets/commit). */
+  commitId?: string
+  parentCommitId?: string
+  /** The number of the commit it was built on, when that is NOT the node drawn just
+   *  below it — i.e. this commit started a branch ("from v3"). */
+  branchFrom?: number
+  /** The repo an inherited commit lives in, when its code can be asked for. */
+  fetchLineageId?: string
   /** The local version, when this copy holds the code. Ancestors have none. */
   version?: WidgetVersion
 }
@@ -122,7 +159,11 @@ const chronological = computed<RailNode[]>(() => {
       ...(c.fork ? { fork: true } : {}),
       ...(c.model ? { model: c.model } : {}),
       ...(c.codeHash ? { codeHash: c.codeHash } : {}),
-      ...(typeof c.n === 'number' ? { sourceN: c.n } : {})
+      ...(typeof c.n === 'number' ? { sourceN: c.n } : {}),
+      ...(publicCommitIdOf(c) ? { commitId: publicCommitIdOf(c) } : {}),
+      ...(c.parentId ? { parentCommitId: c.parentId } : {}),
+      // Its own repo when it travelled with one; else the widget this copy is of.
+      ...((c.lineageId ?? props.lineage?.id) ? { fetchLineageId: c.lineageId ?? props.lineage?.id } : {})
     })
   })
   // `history` arrives newest-first (the shape the rail displays); reverse it here so
@@ -139,19 +180,30 @@ const chronological = computed<RailNode[]>(() => {
       ...(p?.fork ? { fork: true } : {}),
       ...(p?.model ? { model: p.model } : {}),
       ...(p?.codeHash ? { codeHash: p.codeHash } : {}),
+      commitId: commitIdOf(v),
+      ...(p?.parentCommitId ? { parentCommitId: p.parentCommitId } : {}),
       version: v
     })
   }
-  // Honour an ordinal that travelled with a commit rather than counting positions. On a
-  // history trimmed in the middle, counting would slide everything after the gap down
-  // and quietly disagree with the copy it was installed from about what `v200` means.
-  // Commits with no ordinal (local versions, and anything published before ordinals
-  // existed) continue from the last one seen, which is the old behaviour exactly.
+  // One numbering for the whole record (~/widgets/commit): the number a commit was
+  // stamped or published with, else the old count. Shared with the run prompt and the
+  // editor chip through versionOrdinals, so they cannot disagree about what `v4` is.
+  const local = versionOrdinals(props.history, props.ancestry)
   let last = -1
-  return nodes.map((node) => {
-    const n = nextOrdinal(last, node.sourceN)
-    last = n
+  const numbered = nodes.map((node) => {
+    const stamped = node.version ? local.get(node.version.id) : node.sourceN
+    const n = typeof stamped === 'number' ? stamped : last + 1
+    last = Math.max(last, n)
     return { ...node, n }
+  })
+  // A commit whose parent is not the one drawn just below it started a branch: an owner
+  // going back to an older version, or a fork built on someone else's commit.
+  const byCommit = new Map(numbered.filter((x) => x.commitId).map((x) => [x.commitId!, x.n]))
+  return numbered.map((node, i) => {
+    const below = numbered[i - 1]
+    if (!node.parentCommitId || !below || below.commitId === node.parentCommitId) return node
+    const from = byCommit.get(node.parentCommitId)
+    return from === undefined ? node : { ...node, branchFrom: from }
   })
 })
 
@@ -226,7 +278,10 @@ const installedLabel = computed(() => {
  *  worse lie than showing it as inert. */
 function onNodeClick(node: RailNode) {
   const v = node.version
-  if (!v) return
+  if (!v) {
+    if (node.commitId && node.fetchLineageId) emit('fetch', { lineageId: node.fetchLineageId, commitId: node.commitId })
+    return
+  }
   // Branched, not `emit(cond ? 'jump' : 'select', …)`: a typed emit resolves its
   // payload from a literal event name, and a union of names matches no overload.
   if (jumpable.value.has(v.id)) emit('jump', v.id)
@@ -369,6 +424,25 @@ function labelFor(node: RailNode): string {
     </UPopover>
       </div>
 
+      <!-- The whole tree: every version and fork of this widget, back to its first. -->
+      <button
+        v-if="lineage && !collapsed"
+        type="button"
+        class="version-rail-toggle"
+        :aria-label="t('widget.repoTree.open')"
+        :title="t('widget.repoTree.open')"
+        @click.stop="treeOpen = true"
+      >
+        <UIcon name="i-lucide-git-fork" class="size-3.5" />
+      </button>
+      <WidgetsRepoTreeSheet
+        v-if="lineage"
+        v-model:open="treeOpen"
+        :lineage-id="lineage.id"
+        :current-commit-id="activeCommitId"
+        :widget-id="widgetId ?? null"
+      />
+
       <button
         type="button"
         class="version-rail-toggle"
@@ -408,7 +482,7 @@ function labelFor(node: RailNode): string {
             'version-node--fork': node.fork
           }"
           :aria-current="isActive(node) ? 'true' : undefined"
-          :aria-disabled="!node.version ? 'true' : undefined"
+          :aria-disabled="!node.version && !(node.commitId && node.fetchLineageId) ? 'true' : undefined"
           :aria-label="labelFor(node)"
           @click="onNodeClick(node)"
         >
@@ -428,6 +502,11 @@ function labelFor(node: RailNode): string {
             class="version-node-forkmark size-3"
           />
           <UIcon
+            v-else-if="node.branchFrom !== undefined"
+            name="i-lucide-git-fork"
+            class="version-node-forkmark size-3"
+          />
+          <UIcon
             v-else-if="node.version && jumpable.has(node.version.id)"
             name="i-lucide-corner-down-left"
             class="version-node-jump size-3"
@@ -436,6 +515,15 @@ function labelFor(node: RailNode): string {
 
         <template #content>
           <div class="version-card">
+            <img
+              v-if="thumbFor(node)"
+              :src="thumbFor(node)!"
+              alt=""
+              class="version-card-thumb"
+              loading="lazy"
+              draggable="false"
+              @error="onThumbError(node)"
+            >
             <div class="version-card-head">
               <span class="version-card-n">v{{ node.n }}</span>
               <span class="version-card-id">{{ shortId(node) }}</span>
@@ -466,13 +554,18 @@ function labelFor(node: RailNode): string {
               <UIcon name="i-lucide-git-branch" class="size-3 shrink-0" />
               {{ t('widget.chat.versionRail.forkedHere') }}
             </p>
+            <!-- Built on an older commit than the one drawn below it: a branch. -->
+            <p v-else-if="node.branchFrom !== undefined" class="version-card-hint">
+              <UIcon name="i-lucide-git-fork" class="size-3 shrink-0" />
+              {{ t('widget.chat.versionRail.branchedFrom', { n: node.branchFrom }) }}
+            </p>
 
             <p v-if="cardPrompt(node)" class="version-card-prompt">{{ cardPrompt(node) }}</p>
 
             <!-- An inherited commit: real, attributable, and not runnable from here.
                  Saying so is the honest alternative to hiding it. -->
             <p v-if="!node.version" class="version-card-note">
-              {{ t('widget.chat.versionRail.ancestorNote') }}
+              {{ node.commitId && node.fetchLineageId ? t('widget.chat.versionRail.ancestorFetch') : t('widget.chat.versionRail.ancestorNote') }}
             </p>
 
             <p v-else-if="jumpable.has(node.version.id)" class="version-card-hint">
@@ -874,6 +967,18 @@ function labelFor(node: RailNode): string {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+/* The commit's own picture: what this version looked like when its author ran it. */
+.version-card-thumb {
+  display: block;
+  width: calc(100% + 1.3rem);
+  max-height: 9rem;
+  margin: -0.55rem -0.65rem 0.2rem;
+  object-fit: cover;
+  object-position: top;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
 }
 
 .version-card-n {

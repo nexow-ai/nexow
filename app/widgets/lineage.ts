@@ -27,6 +27,9 @@
 // Pure module — no I/O, no Nuxt. The db layer persists what these functions return.
 
 import type { WidgetVersion } from '~/widgets/db'
+import type { PublicCommit } from '~/widgets/history'
+import { commitIdOf } from '~/widgets/commitId'
+import { commitNumbers, parentVersionOf, stampCommit } from '~/widgets/commit'
 
 /** Who committed something, as recorded at the time (never re-resolved later). */
 export interface LineageActor {
@@ -42,6 +45,9 @@ export interface LineageFork extends LineageActor {
    *  Recorded as a content hash, not a version id: ids are re-minted on every copy,
    *  so only the hash still means anything on the other side of an install. */
   atCodeHash?: string
+  /** The exact commit it forked at (see ~/widgets/commitId) — the commit the forker's
+   *  first change was BUILT ON, not whatever happened to be newest. */
+  atCommitId?: string
   /** Human anchor for the fork point: which numbered commit of the parent it was. */
   atVersion: number
   /** When the fork happened. */
@@ -51,7 +57,7 @@ export interface LineageFork extends LineageActor {
 /** How this copy arrived on this device, when it did not start here. */
 export interface LineageInstall extends LineageActor {
   /** 'file' is an exported screen bundle re-imported from a .zip (app/screens). */
-  source: 'marketplace' | 'community' | 'library' | 'copy' | 'file'
+  source: 'marketplace' | 'community' | 'library' | 'copy' | 'file' | 'repo'
   at: number
   /** Marketplace only: the published asset + version this copy materialised from. */
   assetId?: string
@@ -110,7 +116,7 @@ export function forkedLineage(
   newId: string,
   at: number,
   by: LineageActor,
-  fork: { atVersion: number; atCodeHash?: string }
+  fork: { atVersion: number; atCodeHash?: string; atCommitId?: string }
 ): WidgetLineage {
   return {
     id: newId,
@@ -122,6 +128,7 @@ export function forkedLineage(
       atVersion: fork.atVersion,
       at,
       ...(fork.atCodeHash ? { atCodeHash: fork.atCodeHash } : {}),
+      ...(fork.atCommitId ? { atCommitId: fork.atCommitId } : {}),
       ...(by.authorId ? { authorId: by.authorId } : {}),
       ...(by.authorUsername ? { authorUsername: by.authorUsername } : {})
     }
@@ -230,15 +237,20 @@ export function lineageContributors(
  * The lineage a commit lands on — and the fork decision — resolved in ONE place so
  * the IndexedDB writer and its cloud twin cannot drift on what counts as a fork.
  *
- * Mutates `version.provenance.fork` when the commit forks, because the fork point has
- * to be legible from the version list alone: that is what the rail draws, and what
- * someone installing THIS copy reads to see where it split off and under whom.
+ * Mutates `version.provenance`: `fork` when the commit forks, because the fork point has
+ * to be legible from the version list alone (that is what the rail draws, and what someone
+ * installing THIS copy reads to see where it split off and under whom), and the commit's
+ * identity — id, parent commit, lineage, number (see ~/widgets/commit). Every commit path
+ * calls this, so every commit is stamped without any of them changing.
+ *
+ * The fork point is the version the change was BUILT ON (`version.parentId`): restoring v3
+ * of someone's ten-version widget and editing it forks at v3, not at v10.
  *
  * `mintId` is injected rather than imported so this module stays pure (and so the two
  * db layers keep using their own id source).
  */
 export function resolveCommitLineage(
-  existing: { versions: readonly WidgetVersion[]; lineage?: WidgetLineage } | undefined,
+  existing: { versions: readonly WidgetVersion[]; lineage?: WidgetLineage; ancestry?: readonly PublicCommit[] } | undefined,
   version: WidgetVersion,
   mintId: () => string
 ): WidgetLineage {
@@ -246,7 +258,14 @@ export function resolveCommitLineage(
     authorId: version.provenance?.authorId,
     authorUsername: version.provenance?.authorUsername
   }
-  if (!existing) return newLineage(mintId(), version.createdAt, actor)
+  const holder = existing
+    ? { versions: [...existing.versions], ancestry: existing.ancestry ? [...existing.ancestry] : undefined, lineage: existing.lineage }
+    : undefined
+  if (!existing) {
+    const lineage = newLineage(mintId(), version.createdAt, actor)
+    stampCommit(undefined, version, lineage.id)
+    return lineage
+  }
 
   // A record can exist with NO versions — every widget chatted with before its first
   // build has one, because the thread is persisted from the first message. That first
@@ -256,14 +275,22 @@ export function resolveCommitLineage(
   const current = existing.lineage ?? (existing.versions.length
     ? adoptedLineage(mintId(), existing.versions, version.createdAt)
     : newLineage(mintId(), version.createdAt, actor))
-  if (!isForkingCommit(current, existing.versions, actor)) return current
+  if (!isForkingCommit(current, existing.versions, actor)) {
+    stampCommit(holder && { ...holder, lineage: current }, version, current.id)
+    return current
+  }
 
   if (version.provenance) version.provenance.fork = true
-  return forkedLineage(current, mintId(), version.createdAt, actor, {
-    // 0-based, same scale as the rail: the last parent commit the fork still shares.
-    atVersion: Math.max(0, existing.versions.length - 1),
-    atCodeHash: existing.versions[existing.versions.length - 1]?.provenance?.codeHash
+  const parent = parentVersionOf(existing.versions, version)
+  const numbers = commitNumbers({ versions: [...existing.versions], ancestry: existing.ancestry ? [...existing.ancestry] : undefined })
+  const forked = forkedLineage(current, mintId(), version.createdAt, actor, {
+    // Same scale as the rail: the parent commit's number since inception.
+    atVersion: parent ? numbers.get(commitIdOf(parent)) ?? 0 : 0,
+    atCodeHash: parent?.provenance?.codeHash,
+    atCommitId: parent ? commitIdOf(parent) : undefined
   })
+  stampCommit(holder && { ...holder, lineage: current }, version, forked.id)
+  return forked
 }
 
 /**
@@ -294,6 +321,7 @@ export function parseLineage(value: unknown): WidgetLineage | undefined {
         atVersion: typeof fork.atVersion === 'number' ? fork.atVersion : 0,
         at: typeof fork.at === 'number' ? fork.at : createdAt,
         ...(typeof fork.atCodeHash === 'string' ? { atCodeHash: fork.atCodeHash } : {}),
+        ...(typeof fork.atCommitId === 'string' && /^[a-z0-9-]{8,96}$/.test(fork.atCommitId) ? { atCommitId: fork.atCommitId } : {}),
         ...(typeof fork.authorId === 'string' ? { authorId: fork.authorId } : {}),
         ...(typeof fork.authorUsername === 'string' ? { authorUsername: fork.authorUsername } : {})
       }

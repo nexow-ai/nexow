@@ -77,6 +77,7 @@ const pendingTarget = ref<'canvas' | 'library'>('canvas')
 const historyOpen = ref(false)
 /** The "what forked from this" sheet. */
 const lineageOpen = ref(false)
+const treeOpen = ref(false)
 
 // Every listing has a backing post (0103), so the page can host the very same
 // reaction bar the feed uses. ReactionBar reads its store from an injection, so the
@@ -716,9 +717,20 @@ onBeforeUnmount(() => {
                that someone took it further. Both facts are lineage-only, so they are
                absent for kinds that have no lineage rather than shown as zero. -->
           <div
-            v-if="item.forkedFromLineageId || item.forkCount"
+            v-if="item.forkedFromLineageId || item.forkCount || (item.kind === 'widget' && item.lineageId)"
             class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px]"
           >
+            <!-- The widget's whole version tree: every version and fork, back to the
+                 original first version (the public registry, 0193). -->
+            <button
+              v-if="item.kind === 'widget' && item.lineageId"
+              type="button"
+              class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
+              @click="treeOpen = true"
+            >
+              <UIcon name="i-lucide-git-fork" class="size-3" />
+              {{ t('widget.repoTree.open') }}
+            </button>
             <span v-if="item.forkedFromLineageId" class="inline-flex items-center gap-1 text-dimmed">
               <UIcon name="i-lucide-git-fork" class="size-3 text-primary/70" />
               {{ t('marketplace.item.isFork') }}
@@ -762,6 +774,13 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </Teleport>
+
+  <!-- Mounted unconditionally: a v-if on `item` re-created it whenever the listing
+       refreshed, and each new instance loaded the tree again. -->
+  <WidgetsRepoTreeSheet
+    v-model:open="treeOpen"
+    :lineage-id="item?.kind === 'widget' ? item.lineageId ?? null : null"
+  />
 
   <MarketplaceLineageSheet
     v-model:open="lineageOpen"

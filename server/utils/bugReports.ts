@@ -1,10 +1,13 @@
 // Persistence seam for community bug reports.
 //
-// There is no database yet, so a report is currently captured to the server log
-// (and nothing leaves the host). `recordBugReport` is the single place that
-// owns persistence: when the DB lands, swap the body of this function for the
-// insert and every caller keeps working unchanged. Keep it returning the stored
-// record (with id + receivedAt) so the route can echo a reference back.
+// `recordBugReport` is the single place that owns persistence: it inserts the
+// report into `public.app_bug_reports` (migration 0199) with the service role, and
+// falls back to the `[bug-report]` log line when that write cannot happen (table
+// not migrated yet, no service key, any insert error) — the report is never lost
+// and the route never 5xxs over storage. Keep it returning the record (with id +
+// receivedAt) so the route can echo a reference back.
+
+import { clipHeader, isoTime, persistOrLog, storableRow } from './inboundStore'
 
 export interface BugReportInput {
   title: string
@@ -33,7 +36,20 @@ export interface RecordBugReportOptions {
   userAgent?: string | null
 }
 
-export function recordBugReport(input: BugReportInput, opts: RecordBugReportOptions): BugReport {
+/** The `app_bug_reports` row for a report (column names per migration 0199). */
+export function bugReportRow(report: BugReport) {
+  return storableRow({
+    id: report.id,
+    received_at: isoTime(report.receivedAt),
+    title: report.title,
+    description: report.description,
+    version: report.version,
+    diagnostics: report.diagnostics,
+    user_agent: clipHeader(report.userAgent),
+  })
+}
+
+export async function recordBugReport(input: BugReportInput, opts: RecordBugReportOptions): Promise<BugReport> {
   const report: BugReport = {
     id: opts.id,
     receivedAt: opts.receivedAt,
@@ -41,9 +57,7 @@ export function recordBugReport(input: BugReportInput, opts: RecordBugReportOpti
     ...input
   }
 
-  // TODO(db): replace this log with the persistent write once the store exists.
-  // Until then the report is at least visible in the deployment's logs.
-  console.info('[bug-report]', JSON.stringify(report))
+  await persistOrLog('bug-report', report, (db) => db.from('app_bug_reports').insert(bugReportRow(report)))
 
   return report
 }

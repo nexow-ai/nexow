@@ -22,6 +22,7 @@
 
 import type { WidgetVersion, WidgetVersionOrigin } from '~/widgets/db'
 import type { LineageActor } from '~/widgets/lineage'
+import { commitIdOf, isCommitId, publicCommitIdOf } from '~/widgets/commitId'
 
 /** One commit, as it travels: metadata only, no prompt / code / spend. */
 export interface PublicCommit extends LineageActor {
@@ -46,6 +47,15 @@ export interface PublicCommit extends LineageActor {
   /** Model that wrote it, for `origin: 'ai'`. Named because "which AI built this"
    *  is part of what an installer is entitled to know about code they will run. */
   model?: string
+  /** The commit's id (see ~/widgets/commitId). Absent on history published before ids
+   *  travelled — `publicCommitIdOf()` derives it from the hash for those. */
+  id?: string
+  /** The commit it was built on: the edge that makes history a tree, not a line. */
+  parentId?: string
+  /** The repo (lineage) it was committed in. */
+  lineageId?: string
+  /** Its author uploaded a still of it (`profile-posts/<authorId>/widget-thumbs/<id>.jpg`). */
+  thumb?: boolean
 }
 
 /** Ancestry is unbounded by nature (a widget can be forked forever), and it rides in
@@ -79,16 +89,27 @@ export function versionOrdinals(
   history: readonly WidgetVersion[],
   ancestry: readonly PublicCommit[] = []
 ): Map<string, number> {
+  // A commit's stamped number when it has one (~/widgets/commit: unique within its
+  // lineage, so a branch or a fork keeps the number it was committed with), the old count
+  // otherwise — so the rail, the run prompt and the editor chip keep agreeing. Keyed by
+  // version id, so two versions can never share an entry.
   let last = -1
   for (const c of [...ancestry].sort((a, b) => a.createdAt - b.createdAt)) {
-    last = nextOrdinal(last, c.n)
+    const n = isOrdinal(c.n) ? c.n : last + 1
+    last = Math.max(last, n)
   }
   const out = new Map<string, number>()
   for (const v of [...history].reverse()) {
-    last = nextOrdinal(last)
-    out.set(v.id, last)
+    const stamped = v.provenance?.n
+    const n = isOrdinal(stamped) ? stamped : last + 1
+    last = Math.max(last, n)
+    out.set(v.id, n)
   }
   return out
+}
+
+function isOrdinal(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
 
 /**
@@ -102,8 +123,10 @@ export function versionOrdinals(
 function numberCommits(chronological: readonly PublicCommit[]): PublicCommit[] {
   let last = -1
   return chronological.map((c) => {
-    const n = nextOrdinal(last, c.n)
-    last = n
+    // A stamped number is kept as it is — branches and forks are not monotonic in time
+    // (see ~/widgets/commit). Unnumbered commits count on from the highest seen.
+    const n = typeof c.n === 'number' && Number.isInteger(c.n) && c.n >= 0 ? c.n : last + 1
+    last = Math.max(last, n)
     return { ...c, n }
   })
 }
@@ -130,12 +153,23 @@ export function toPublicCommit(v: WidgetVersion): PublicCommit {
   return {
     createdAt: v.createdAt,
     origin: p?.origin ?? 'ai',
+    id: commitIdOf(v),
     ...(p?.codeHash ? { codeHash: p.codeHash } : {}),
+    ...(isCommitId(p?.parentCommitId) ? { parentId: p.parentCommitId } : {}),
+    ...(p?.lineageId ? { lineageId: p.lineageId } : {}),
+    ...(typeof p?.n === 'number' ? { n: p.n } : {}),
     ...(p?.authorId ? { authorId: p.authorId } : {}),
     ...(p?.authorUsername ? { authorUsername: p.authorUsername } : {}),
     ...(p?.fork ? { fork: true } : {}),
     ...(p?.model ? { model: p.model } : {})
   }
+}
+
+/** The key two records agree on for "the same commit": its id, else (a pre-hash entry)
+ *  when and by whom. Never the bare content hash — two commits that produced identical
+ *  code (a revert) are two commits. */
+export function commitKey(c: PublicCommit): string {
+  return publicCommitIdOf(c) ?? `t:${c.createdAt}:${c.authorId ?? ''}`
 }
 
 /**
@@ -153,7 +187,7 @@ export function publishableHistory(
   const out: PublicCommit[] = []
   const seen = new Set<string>()
   const push = (c: PublicCommit) => {
-    const key = c.codeHash ? `h:${c.codeHash}` : `t:${c.createdAt}:${c.authorId ?? ''}`
+    const key = commitKey(c)
     if (seen.has(key)) return
     seen.add(key)
     out.push(c)
@@ -175,10 +209,11 @@ export function ancestryForInstall(
   materialized: readonly WidgetVersion[]
 ): PublicCommit[] {
   if (!published?.length) return []
-  const local = new Set(
-    materialized.map((v) => v.provenance?.codeHash).filter((h): h is string => !!h)
-  )
-  return published.filter((c) => !c.codeHash || !local.has(c.codeHash))
+  const local = new Set(materialized.map((v) => commitIdOf(v)))
+  return published.filter((c) => {
+    const id = publicCommitIdOf(c)
+    return !id || !local.has(id)
+  })
 }
 
 /**
@@ -206,10 +241,10 @@ export function ancestryAfterPrune(
   const merged = publishableHistory(existing, []).concat(dropped)
     .sort((a, b) => a.createdAt - b.createdAt)
     .filter((c, i, all) => {
-      // Dedupe by content hash: a commit demoted twice (pruned, then its copy pruned
-      // again) must not appear twice on the timeline.
-      if (!c.codeHash) return true
-      return all.findIndex((x) => x.codeHash === c.codeHash) === i
+      // Dedupe by commit: a commit demoted twice (pruned, then its copy pruned again)
+      // must not appear twice on the timeline.
+      const key = commitKey(c)
+      return all.findIndex((x) => commitKey(x) === key) === i
     })
   // A demoted version keeps whatever ordinal it already had; only the ones that never
   // carried one get counted in.
@@ -236,7 +271,11 @@ export function parsePublicHistory(value: unknown): PublicCommit[] {
       ...(typeof c.authorId === 'string' ? { authorId: c.authorId } : {}),
       ...(typeof c.authorUsername === 'string' ? { authorUsername: c.authorUsername } : {}),
       ...(c.fork === true ? { fork: true } : {}),
-      ...(typeof c.model === 'string' ? { model: c.model } : {})
+      ...(typeof c.model === 'string' ? { model: c.model } : {}),
+      ...(isCommitId(c.id) ? { id: c.id } : {}),
+      ...(isCommitId(c.parentId) ? { parentId: c.parentId } : {}),
+      ...(typeof c.lineageId === 'string' && c.lineageId ? { lineageId: c.lineageId.slice(0, 64) } : {}),
+      ...(c.thumb === true ? { thumb: true } : {})
     })
   }
   return out

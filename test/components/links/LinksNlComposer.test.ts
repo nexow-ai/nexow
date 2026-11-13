@@ -123,6 +123,17 @@ describe('LinksNlComposer', () => {
     expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('link this to the chart')
   })
 
+  // The parser's own refusals used to be hard-coded English; they now carry a code and
+  // render in the UI language.
+  it('translates a refusal the parser coded instead of showing its English fallback', async () => {
+    plan.mockResolvedValue({ action: 'unsupported', reason: 'English fallback', code: 'no_widget' })
+    const wrapper = await mount()
+    await submit(wrapper, 'link this to the chart')
+
+    expect(wrapper.text()).toContain("Couldn't tell which widget to wire with")
+    expect(wrapper.text()).not.toContain('English fallback')
+  })
+
   it('reports a failed call rather than looking like nothing happened', async () => {
     plan.mockResolvedValue(null)
     planError.value = 'ai_unavailable'

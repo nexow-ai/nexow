@@ -10,7 +10,7 @@
 // chunk and mounted them before the dashboard the user actually booted onto. That entry chunk
 // is what a phone has to download, parse and run before anything paints, and iOS
 // gives a WKWebView tab a far tighter budget than desktop Chrome does. So each panel
-// is now an async chunk (the `Lazy` prefix compiles to its own dynamic import) and the
+// is now an async chunk (its own dynamic import, see panelChunks.ts) and the
 // stack warms them ONE PER IDLE SLICE — the same trick useWidgetsActive plays on the
 // screens you are not looking at, and ~/widgets/mountQueue plays on widget runtimes.
 //
@@ -22,6 +22,11 @@
 // it stays mounted, so the invariant above — and every scroll position and graph
 // behind it — is exactly as it was.
 //
+// A panel opened BEFORE the warm-up reached it opens on a frame (UiPanelPlaceholder)
+// and mounts once that frame has slid in — see "COLD OPENS" below. Panel data loads
+// hang off the same signal (usePanelLife): nothing is fetched for a panel until it
+// has been opened.
+//
 // CHUNK LOAD FAILURES. A Nuxt restart (`.nuxt/dist` wiped mid-session) or a stale
 // deploy hash makes `import('./MarketplacePanel.vue')` 503. The browser caches that
 // rejected module promise, so remounting the same Lazy* URL never hits the network
@@ -29,8 +34,11 @@
 // appears. The only reliable recovery is reloading the app once the server is back;
 // open state lives in sessionStorage, so the panel the user wanted comes back with
 // the reload. Debounced + capped so a warm-up storm of 503s cannot loop.
+import type { Component } from 'vue'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
-import { whenIdle } from '~/utils/idle'
+import { CUSTOM_PANEL_CHUNK, loadPanelChunk, panelChunkKey, resolvedPanelChunk } from '~/composables/ui-chrome/panelChunks'
+import { PANEL_SLIDE_MS } from '~/composables/ui-chrome/useFollowPanelSlide'
+import { whenIdle, whenIdleAsync } from '~/utils/idle'
 import { IDLE_AFTER_MS, whenChromeQuiet } from '~/composables/ui-chrome/useChromeBusy'
 import { whenBootWidgetsSettled } from '~/widgets/bootGate'
 
@@ -40,6 +48,7 @@ defineProps<{
 
 const { isPanelOpen } = usePanelBehavior()
 const { expandedPanelId, collapsePanel } = usePanelExpand()
+const { t } = useI18n({ useScope: 'global' })
 // User-created custom panels: rendered after the static catalogue through ONE
 // shared component (so there is one async chunk for all of them, not one per id).
 const { panels: customPanels } = useCustomPanels()
@@ -150,21 +159,33 @@ function stepWarmup() {
 // that the boot is still building. A cold-boot profile charged over a second of the
 // main thread to those reads alone, under a splash that hides every panel anyway.
 // The gate is bounded (it gives up on a stalled widget), so the warm-up always starts.
-onMounted(() => { void whenBootWidgetsSettled().then(() => { if (!warmupGone) stepWarmup() }) })
+/**
+ * PANEL CODE, AHEAD OF ANY OPEN. The warm-up above waits for the person to pause, so
+ * an active session can reach for a panel long before the warm-up reaches it. The
+ * code is fetched separately and sooner — one chunk per idle slice once the boot has
+ * settled, with no quiet period — because it costs a module parse, not a mount: no
+ * component is built and no data is asked for. A cold open then swaps its frame for
+ * the real panel right as the slide ends, instead of waiting on the network.
+ */
+const PREFETCH_DEADLINE_MS = 2_000
+async function prefetchChunks() {
+  for (const id of warmOrder.value) {
+    if (warmupGone) return
+    if (resolvedPanelChunk(id)) continue
+    await whenIdleAsync(PREFETCH_DEADLINE_MS)
+    if (warmupGone) return
+    // A failure is reported where it matters — when the stack asks for the panel.
+    await loadPanelChunk(id).catch(() => {})
+  }
+}
+onMounted(() => {
+  void whenBootWidgetsSettled().then(() => {
+    if (warmupGone) return
+    stepWarmup()
+    void prefetchChunks()
+  })
+})
 onBeforeUnmount(() => { warmupGone = true; warmupStop?.(); warmupStop = null })
-
-/** Panels that opened before the warm-up did. Sticky: a panel opened and closed
- *  again inside that window must not be torn down and rebuilt at idle. */
-const opened = reactive<Record<string, boolean>>({})
-watch(
-  () => allPanelIds.value.map(id => isPanelOpen(id)),
-  (states) => {
-    allPanelIds.value.forEach((id, i) => { if (states[i]) opened[id] = true })
-  },
-  { immediate: true }
-)
-
-const mounts = (id: string) => warmed.value.has(id) || opened[id] === true
 
 /**
  * DORMANT PANELS.
@@ -248,8 +269,9 @@ onBeforeUnmount(() => {
  * transform animation the compositor runs alone. Closing is the mirror: the stack holds
  * the column at the panel's width (`--nexow-panel-w`) for the length of the slide-out,
  * then lets it go. Both are classes on the panel root, like `chrome-panel-dormant`.
+ * Chrome standing against the panels' border (the toolbar tray, the dock) rides the
+ * same slide on the compositor — see useFollowPanelSlide.
  */
-const PANEL_SLIDE_MS = 200
 const { widthFor } = usePanelBehavior()
 const sliding = reactive<Record<string, 'in' | 'out' | undefined>>({})
 const slideTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -282,6 +304,37 @@ onBeforeUnmount(() => {
   for (const t of slideTimers.values()) clearTimeout(t)
   slideTimers.clear()
 })
+
+/**
+ * COLD OPENS: THE FRAME FIRST, THE PANEL AT REST.
+ *
+ * Opening a panel moves the canvas, the toolbar and the dock at once — they are all
+ * positioned from the open FLAG (usePanelBehavior's openPanelsWidth). A panel the
+ * warm-up had not reached yet used to mount only then: fetch its chunk (seconds on a
+ * cold dev server), build its tree (100-400ms), and only then appear. The toolbar
+ * jumped aside, and the panel turned up afterwards with its slide long over.
+ *
+ * Now every open is answered on the same frame. If the real panel is not mounted,
+ * UiPanelPlaceholder — the same column and title bar — slides in, and the real panel
+ * takes its place once the slide is done: its mount lands on a panel at rest instead
+ * of on the animation, and never before its code is in.
+ *
+ * settled   — open and done sliding in: on screen, at rest.
+ * activated — has settled at least once (sticky). A cold panel mounts on it, and the
+ *             panels' data loads hang off it through UiPanelScope (usePanelLife), so
+ *             a panel the warm-up mounted in the background fetches nothing until
+ *             someone opens it. A panel opened and shut again inside its slide never
+ *             activates — there was nothing to show it for.
+ */
+const settled = (id: string) => isPanelOpen(id) && sliding[id] !== 'in'
+const activated = reactive<Record<string, boolean>>({})
+watch(
+  () => allPanelIds.value.map(id => settled(id)),
+  (states) => {
+    allPanelIds.value.forEach((id, i) => { if (states[i]) activated[id] = true })
+  },
+  { immediate: true }
+)
 
 /** Class handed to each panel root — see `dormant` and `sliding` above. */
 const paneClass = (id: string) => [
@@ -341,13 +394,13 @@ function noteChunkError(raw: unknown) {
     // Only reload immediately when the dead chunk is one the user can already
     // see (persisted open / deep link). Warm-up failures of closed panels stay
     // quiet — opening that panel later triggers the same reload path.
-    if (isPanelOpen(a.id) || opened[a.id]) scheduleChunkReload()
+    if (isPanelOpen(a.id) || activated[a.id]) scheduleChunkReload()
   }
   // Every custom panel shares one chunk, so its death marks them all.
   if (msg.includes('CustomPanel')) {
     for (const p of customPanels.value) {
       deadChunks[p.id] = true
-      if (isPanelOpen(p.id) || opened[p.id]) scheduleChunkReload()
+      if (isPanelOpen(p.id) || activated[p.id]) scheduleChunkReload()
     }
   }
 }
@@ -370,6 +423,74 @@ onBeforeUnmount(() => {
   window.removeEventListener('unhandledrejection', onChunkRejection)
   if (reloadTimer) clearTimeout(reloadTimer)
 })
+
+/** Each panel's component once its chunk is in, by chunk key (all custom panels
+ *  share one). shallowReactive: the components themselves are markRaw'd. */
+const chunks = shallowReactive<Record<string, Component>>({})
+const componentFor = (id: string) => chunks[panelChunkKey(id)]
+
+function requestChunk(id: string) {
+  const key = panelChunkKey(id)
+  if (chunks[key]) return
+  const ready = resolvedPanelChunk(id)
+  if (ready) {
+    chunks[key] = ready
+    return
+  }
+  loadPanelChunk(id).then(
+    (component) => { chunks[key] ??= component },
+    (err: unknown) => {
+      // The import is the one place that KNOWS which panel failed — no need to read
+      // it out of an error message. Every custom panel shares the chunk that died.
+      const ids = key === CUSTOM_PANEL_CHUNK ? customPanels.value.map(p => p.id) : [id]
+      for (const dead of ids) {
+        deadChunks[dead] = true
+        if (isPanelOpen(dead) || activated[dead]) scheduleChunkReload()
+      }
+      noteChunkError(err)
+    }
+  )
+}
+
+// A panel's code is asked for when the warm-up reaches it or someone opens it,
+// whichever comes first (the idle prefetch usually has it in hand by then).
+watch(
+  () => allPanelIds.value.filter(id => warmed.value.has(id) || isPanelOpen(id)),
+  (ids) => { for (const id of ids) requestChunk(id) },
+  { immediate: true }
+)
+
+/** The real panel is mounted once its code is in and either the warm-up has reached
+ *  it (closed, in the background — the point of the warm-up) or it has been shown.
+ *  A warm-up step that lands in the middle of the panel's own open slide waits for
+ *  the slide: a panel arriving mid-animation would restart it from the edge. Sticky
+ *  — once mounted, a panel stays mounted. */
+const rendered = reactive<Record<string, boolean>>({})
+const wantsReal = (id: string) =>
+  !!componentFor(id)
+  && (activated[id] === true || (warmed.value.has(id) && !(isPanelOpen(id) && sliding[id] === 'in')))
+watch(
+  () => allPanelIds.value.map(id => wantsReal(id)),
+  (wants) => {
+    allPanelIds.value.forEach((id, i) => { if (wants[i]) rendered[id] = true })
+  },
+  { immediate: true }
+)
+
+/** The frame stands in while the panel is on screen (or sliding off it) without its
+ *  real component. */
+const showsFrame = (id: string) => !rendered[id] && (isPanelOpen(id) || sliding[id] === 'out')
+
+/** Title on a cold panel's frame — the one its own title bar shows. */
+const FRAME_TITLE_KEY: Record<string, string> = {
+  copilot: 'copilot.title',
+  account: 'header.account',
+  community: 'community.title',
+  marketplace: 'marketplace.title',
+  library: 'library.title',
+  connectors: 'connections.title',
+  settings: 'settings.title'
+}
 
 // Opening a panel whose chunk already died: don't wait for the debounced warm-up
 // reload — the user just asked for it. Same capped reloadNuxtApp path.
@@ -419,19 +540,54 @@ watch(
 
     <!-- Same order as PANEL_ACTIONS (the strip's default left → right). v-if gates the FIRST
          mount only (see the header) — Vue keeps the template's order as each
-         one arrives, so a panel that mounts early can't jump the queue. -->
-    <LazyLibraryPanel v-if="mounts('library')" :class="paneClass('library')" :style="paneStyle('library')" />
-    <LazyCopilotPanel v-if="mounts('copilot')" :class="paneClass('copilot')" :style="paneStyle('copilot')" />
-    <LazyAccountPanel v-if="mounts('account')" :class="paneClass('account')" :style="paneStyle('account')" />
-    <LazyCommunityPanel v-if="mounts('community')" :class="paneClass('community')" :style="paneStyle('community')" />
-    <LazyMarketplacePanel v-if="mounts('marketplace')" :class="paneClass('marketplace')" :style="paneStyle('marketplace')" />
-    <LazyConnectionsPanel v-if="mounts('connectors')" :class="paneClass('connectors')" :style="paneStyle('connectors')" />
-    <LazySettingsPanel v-if="mounts('settings')" :class="paneClass('settings')" :style="paneStyle('settings')" />
+         one arrives, so a panel that mounts early can't jump the queue. UiPanelScope
+         renders nothing of its own (the <aside> stays a direct child); it hands the
+         panel inside it the settled/activated flags its data loads wait for. -->
+    <UiPanelScope
+      v-for="a in PANEL_ACTIONS"
+      :key="a.id"
+      :settled="settled(a.id)"
+      :activated="activated[a.id] === true"
+    >
+      <component
+        :is="componentFor(a.id)"
+        v-if="rendered[a.id]"
+        :class="paneClass(a.id)"
+        :style="paneStyle(a.id)"
+      />
+      <UiPanelPlaceholder
+        v-else-if="showsFrame(a.id)"
+        :panel-id="a.id"
+        :title="t(FRAME_TITLE_KEY[a.id] ?? `header.${a.labelKey}`)"
+        :icon="a.icon"
+        :class="paneClass(a.id)"
+        :style="paneStyle(a.id)"
+      />
+    </UiPanelScope>
     <!-- User-created custom panels, after the catalogue. One component for all of
          them; each panel's heavy part (the widget runtime) is v-if'd on its open
          flag inside, so the warm-up mounts only the cheap closed shells. -->
-    <template v-for="p in customPanels" :key="p.id">
-      <LazyPanelsCustomPanel v-if="mounts(p.id)" :panel="p" :class="paneClass(p.id)" :style="paneStyle(p.id)" />
-    </template>
+    <UiPanelScope
+      v-for="p in customPanels"
+      :key="p.id"
+      :settled="settled(p.id)"
+      :activated="activated[p.id] === true"
+    >
+      <component
+        :is="componentFor(p.id)"
+        v-if="rendered[p.id]"
+        :panel="p"
+        :class="paneClass(p.id)"
+        :style="paneStyle(p.id)"
+      />
+      <UiPanelPlaceholder
+        v-else-if="showsFrame(p.id)"
+        :panel-id="p.id"
+        :title="p.title"
+        :icon="p.icon"
+        :class="paneClass(p.id)"
+        :style="paneStyle(p.id)"
+      />
+    </UiPanelScope>
   </div>
 </template>

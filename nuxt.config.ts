@@ -120,14 +120,21 @@ export default defineNuxtConfig({
   // i18n: greenfield, no route prefixes (the app is a single screen). Locale
   // files live in i18n/locales/{code}/*.json (one file per namespace); v10
   // lazy-loads the active locale on startup and others on switch. Language
-  // persists in a cookie and is switched from Settings → General.
+  // persists in a cookie and is switched from Settings → General. en/es are kept
+  // in strict key parity; pt/fr/de/zh/ja are machine translations that may lag,
+  // falling back to en per key (i18n/i18n.config.ts, i18n/README.md).
   i18n: {
     langDir: 'locales',
     strategy: 'no_prefix',
     defaultLocale: 'en',
     locales: [
       { code: 'en', name: 'English', files: localeFiles('en') },
-      { code: 'es', name: 'Español', files: localeFiles('es') }
+      { code: 'es', name: 'Español', files: localeFiles('es') },
+      { code: 'pt', name: 'Português', files: localeFiles('pt') },
+      { code: 'fr', name: 'Français', files: localeFiles('fr') },
+      { code: 'de', name: 'Deutsch', files: localeFiles('de') },
+      { code: 'zh', name: '中文', files: localeFiles('zh') },
+      { code: 'ja', name: '日本語', files: localeFiles('ja') }
     ],
     detectBrowserLanguage: {
       useCookie: true,
@@ -914,7 +921,37 @@ export default defineNuxtConfig({
         // them, re-optimizes and RELOADS THE PAGE — the panel came back empty-handed and
         // read as "the blob is broken". Production chunking is unaffected.
         'kwami',
-        'three'
+        'three',
+        // The widget file viewers/editors (app/components/files/*), each loaded behind a
+        // dynamic import: unlisted, the first PDF / Word file / video edit of a dev session
+        // re-optimizes and reloads the page — for Word, right as the user presses Edit.
+        'pdfjs-dist/legacy/build/pdf.mjs',
+        'pdf-lib',
+        'docx-preview',
+        'mammoth',
+        'docx',
+        'mediabunny',
+        // SheetJS: the spreadsheet viewer and the chat's .xlsx → CSV both import it lazily.
+        'xlsx',
+        // The Word editor (UEditor's Tiptap), loaded only when a .docx is edited. ALL of
+        // what UEditor imports, so one optimizer pass bundles them together: a package
+        // discovered late is bundled on its own with a second copy of ProseMirror, and
+        // the editor then throws "Adding different instances of a keyed plugin".
+        '@tiptap/core',
+        '@tiptap/pm/state',
+        '@tiptap/pm/model',
+        '@tiptap/pm/view',
+        '@tiptap/vue-3',
+        '@tiptap/vue-3/menus',
+        '@tiptap/starter-kit',
+        '@tiptap/markdown',
+        '@tiptap/suggestion',
+        '@tiptap/extension-code',
+        '@tiptap/extension-drag-handle-vue-3',
+        '@tiptap/extension-horizontal-rule',
+        '@tiptap/extension-image',
+        '@tiptap/extension-mention',
+        '@tiptap/extension-placeholder'
       ]
     }
   }

@@ -46,7 +46,12 @@ describe('token verification', () => {
 
   it('a missing, tampered, wrong-key or expired token is the SAME 401', async () => {
     const good = await mintToken()
-    const tampered = good.slice(0, -2) + (good.endsWith('aa') ? 'bb' : 'aa')
+    // Flip the signature's FIRST character, which carries six real bits. The last one
+    // doesn't: a 32-byte MAC is 43 base64url chars and the final char's low 2 bits are
+    // padding the decoder drops, so rewriting the tail left the MAC intact ~1 run in
+    // 1000 — and the "tampered" token verified (CI, PR #289).
+    const [claims, mac] = good.split('.') as [string, string]
+    const tampered = `${claims}.${mac[0] === 'A' ? 'B' : 'A'}${mac.slice(1)}`
     const wrongKey = await mintToken({}, 'another-key')
     const expired = await mintToken({ exp: Date.now() - 1000 }).catch(() => null)
     const cases = [null, 'garbage', tampered, wrongKey]

@@ -10,6 +10,8 @@
 // publish is one round trip and can't half-succeed into an orphan post.
 
 import type { Database, Json } from '~/types/database.types'
+import { collectAssetPointers } from '~/widgets/assets'
+import { publishAssetCopies } from '~/widgets/assetStore'
 import type { AssetKind, AssetMedia, AssetOrigin, AssetPayload } from '~/marketplace/assetTypes'
 import type { ScreenPayload } from '~/marketplace/assetTypes'
 import { payloadConnectors } from '~/marketplace/capture'
@@ -120,6 +122,9 @@ export function useAssetPublish() {
     if (isLegacyPublishKind(input.kind)) return { error: 'legacyKind' }
     publishing.value = true
     try {
+      // The widget's own files (images, PDFs, … — ~/widgets/assets) go public WITH its
+      // code, or a buyer would get pointers to bytes only the author can read.
+      await publishAssetCopies(collectAssetPointers(input.payload)).catch(() => 0)
       const { data, error } = await supabase.rpc('publish_marketplace_asset', {
         p_kind: input.kind,
         p_payload: input.payload as unknown as Json,

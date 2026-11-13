@@ -10,6 +10,7 @@ import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { embedWidgetCode } from '~/utils/dashboard/embedWidget'
 import { rememberPoster, resetPosters } from '~/widgets/posters'
 import { composerState } from '~/widgets/chatComposerState'
+import { emitStoreChangeLocally } from '~/utils/persistence/crossTab'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { backendNotDeployedLog } from '~/widgets/apps/bridgeReplies'
 import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
@@ -240,6 +241,33 @@ describe('WidgetView — a build landing', () => {
 
     composerState(id).queue.value = []
     revision.value++
+    await flushPromises()
+    expect(view.get(id)).toBe('ui')
+  })
+
+  // The LIVE failure: a build that finished on the SERVER lands a new widget's first code
+  // through the store, not the revision. Flipping to the UI then unmounted the chat panel
+  // with a prompt still queued behind that build.
+  it('keeps the chat open when a server build lands the first code with a prompt queued', async () => {
+    const id = 'land2'
+    await mount({ widget: { ...widget, id } })
+    const view = useWidgetView()
+    view.set(id, 'prompt')
+    composerState(id).queue.value = [{ id: 'q1', text: 'make it green', at: 1 }]
+    loadCode.mockImplementationOnce(async () => { activeCode.value = 'export function render(){}'; return null })
+    emitStoreChangeLocally('widgets', id)
+    await flushPromises()
+    expect(view.get(id)).toBe('prompt')
+    composerState(id).queue.value = []
+  })
+
+  it('still shows the widget when a server build lands the first code and nothing is queued', async () => {
+    const id = 'land3'
+    await mount({ widget: { ...widget, id } })
+    const view = useWidgetView()
+    view.set(id, 'prompt')
+    loadCode.mockImplementationOnce(async () => { activeCode.value = 'export function render(){}'; return null })
+    emitStoreChangeLocally('widgets', id)
     await flushPromises()
     expect(view.get(id)).toBe('ui')
   })

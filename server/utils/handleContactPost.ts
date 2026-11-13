@@ -5,6 +5,7 @@ import type { H3Event } from 'h3'
 import { applyMarketingCors } from './marketingCors'
 import { validateContactBody } from './requestGuards'
 import { CONTACT_TYPES, recordContactMessage, type ContactType } from './contact'
+import { sendContactMail } from './contactMail'
 
 interface ContactBody {
   name?: string
@@ -47,7 +48,8 @@ export async function handleContactPost(event: H3Event) {
     throw createError({ statusCode: 400, statusMessage: 'Message is too short' })
   }
 
-  const record = recordContactMessage(
+  // Stored (or, if storage is unavailable, logged) before we answer; never throws.
+  const record = await recordContactMessage(
     { name, email, type, message },
     {
       id: randomUUID(),
@@ -56,6 +58,10 @@ export async function handleContactPost(event: H3Event) {
       origin: getRequestHeader(event, 'origin') ?? null,
     },
   )
+
+  // Notify the routed inbox off the response path (waitUntil); a no-op when the
+  // Email binding is not provisioned, and a failure is only logged.
+  sendContactMail(event, record)
 
   return { ok: true, id: record.id }
 }

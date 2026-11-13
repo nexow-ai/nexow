@@ -10,6 +10,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import { isPostEditable } from '~/utils/postEditWindow'
 import type { Database } from '~/types/database.types'
 import type { CommentAuthor, CommunityComment } from '~/types/profileFeed'
+import { useCommunityLive } from '~/composables/community/useCommunityLive'
 
 const PAGE_SIZE = 50
 
@@ -18,6 +19,8 @@ let channelSeq = 0
 export function useCommunityComments(postId: string) {
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
+  const live = useCommunityLive()
+  let offLive: (() => void) | null = null
 
   const comments = ref<CommunityComment[]>([])
   const loading = ref(false)
@@ -225,7 +228,27 @@ export function useCommunityComments(postId: string) {
     return {}
   }
 
+  /** Drop a comment and every reply under it (parent_id cascades server-side). */
+  function removeSubtree(rootId: string) {
+    const doomed = new Set([rootId])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const c of comments.value) {
+        if (c.parent_id && doomed.has(c.parent_id) && !doomed.has(c.id)) {
+          doomed.add(c.id)
+          grew = true
+        }
+      }
+    }
+    if (comments.value.some((c) => doomed.has(c.id))) {
+      comments.value = comments.value.filter((c) => !doomed.has(c.id))
+    }
+  }
+
   function stopRealtime() {
+    offLive?.()
+    offLive = null
     if (!channel) return
     void supabase.removeChannel(channel)
     channel = null
@@ -234,6 +257,12 @@ export function useCommunityComments(postId: string) {
   function startRealtime() {
     if (!import.meta.client) return
     stopRealtime()
+    // Someone else's deletion never reaches the postgres_changes channel (a DELETE
+    // payload carries only the primary key, so the post_id filter can't match it).
+    // The live stream names the deleted comment instead.
+    offLive = live.onActivity(postId, (event) => {
+      if (event.type === 'uncomment' && event.commentId) removeSubtree(event.commentId)
+    })
     channel = supabase
       .channel(`community-comments-${postId}-${++channelSeq}`)
       .on(

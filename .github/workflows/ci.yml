@@ -97,6 +97,60 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+  # The production build + first-visit payload budget on every PR into `dev` or
+  # `stg`. Deploy has always run `perf:budget`, but CI never built, so a PR could
+  # be green here and then fail at Deploy — after the merge, with the branch
+  # already moved. Same build as Deploy (swap + 12 GB heap), dummy Supabase vars
+  # (the build guard only needs them non-empty).
+  budget:
+    name: Build + payload budget
+    needs: [promotion]
+    if: >
+      always()
+      && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
+      && github.event_name == 'pull_request'
+      && (github.base_ref == 'dev' || github.base_ref == 'stg')
+    runs-on: ubuntu-latest
+    env:
+      NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Copied verbatim from deploy.yml — see the note there: the build peaks at
+      # ~12.5 GB RSS and the runner has 8 GB RAM.
+      - name: Add swap for the build
+        run: |
+          set -euo pipefail
+          free -h
+          target=/mnt/swapfile
+          [ -d /mnt ] || target=/swapfile
+          avail_gb=$(df --output=avail -BG "$(dirname "$target")" | tail -1 | tr -dc '0-9')
+          size_gb=$(( avail_gb > 20 ? 16 : avail_gb - 4 ))
+          if [ "$size_gb" -lt 4 ]; then
+            echo "::warning::Only ${avail_gb} GB free on $(dirname "$target"); keeping the runner's default swap."
+            exit 0
+          fi
+          sudo swapoff -a
+          sudo rm -f "$target"
+          sudo fallocate -l "${size_gb}G" "$target"
+          sudo chmod 600 "$target"
+          sudo mkswap "$target" >/dev/null
+          sudo swapon "$target"
+          free -h
+
+      - name: Build (Cloudflare Workers)
+        env:
+          NODE_OPTIONS: --max-old-space-size=12288
+        run: bun run build
+
+      - name: Check the first-visit payload budget
+        run: bun run perf:budget
 
   # The full suite on every PR into `dev` or `stg`. Split across parallel runners:
   # in one job it took ~50 minutes on a 2-core runner — ~540 of the files boot a
@@ -132,6 +186,10 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Test shard ${{ matrix.shard }}/6
+        # A slice can't meet the per-area floors either (vitest.config.ts): most of
+        # those files read 0% in any one shard. The merge job applies them.
+        env:
+          COVERAGE_SLICE: '1'
         run: >
           bunx vitest run --shard=${{ matrix.shard }}/6 --reporter=blob --reporter=default
           --coverage
@@ -214,7 +272,7 @@ jobs:
   # on those pushes so branch status is success after a merge.
   gate:
     name: CI gate
-    needs: [promotion, checks, tests, coverage, migrations]
+    needs: [promotion, checks, budget, tests, coverage, migrations]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -223,13 +281,14 @@ jobs:
           set -euo pipefail
           promo='${{ needs.promotion.result }}'
           checks='${{ needs.checks.result }}'
+          budget='${{ needs.budget.result }}'
           tests='${{ needs.tests.result }}'
           coverage='${{ needs.coverage.result }}'
           migrations='${{ needs.migrations.result }}'
-          echo "promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage} migrations=${migrations}"
-          for r in "$promo" "$checks" "$tests" "$coverage" "$migrations"; do
+          echo "promotion=${promo} checks=${checks} budget=${budget} tests=${tests} coverage=${coverage} migrations=${migrations}"
+          for r in "$promo" "$checks" "$budget" "$tests" "$coverage" "$migrations"; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
-              echo "::error::CI failed (promotion=${promo} checks=${checks} tests=${tests} coverage=${coverage} migrations=${migrations})"
+              echo "::error::CI failed (promotion=${promo} checks=${checks} budget=${budget} tests=${tests} coverage=${coverage} migrations=${migrations})"
               exit 1
             fi
           done
@@ -241,6 +300,7 @@ jobs:
           always()
           && github.event_name == 'pull_request'
           && (needs.checks.result == 'failure'
+              || needs.budget.result == 'failure'
               || needs.tests.result == 'failure'
               || needs.coverage.result == 'failure'
               || needs.migrations.result == 'failure')
@@ -252,7 +312,7 @@ jobs:
               marker,
               '⚠️ **CI gate is red on this PR.**',
               '',
-              'This repository cannot enforce required checks (private plan without branch protection), so a red gate is still mergeable. Do not merge until Checks / Tests / Coverage / Migration drift are green.',
+              'This repository cannot enforce required checks (private plan without branch protection), so a red gate is still mergeable. Do not merge until Checks / Build + payload budget / Tests / Coverage / Migration drift are green.',
             ].join('\n')
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,

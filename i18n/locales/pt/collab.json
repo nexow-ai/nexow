@@ -1,0 +1,162 @@
+{
+  "collab": {
+    "name": "Colaboração ao vivo",
+    "action": "Colaborar ao vivo…",
+    "manage": "Colaboradores…",
+    "manageCount": "Colaboradores ({count})",
+    "badgeAlone": "Ao vivo — ninguém aqui ainda",
+    "tab": {
+      "hereCount": "{count} aqui",
+      "peopleLabel": "{count} colaboradores nesta tela",
+      "presence": {
+        "editing": "{name} — editando agora",
+        "viewing": "{name} — assistindo",
+        "idle": "{name} — inativo",
+        "away": "{name} — ausente"
+      },
+      "roleSuffix": {
+        "owner": "proprietário",
+        "editor": "editor",
+        "viewer": "visualizador"
+      }
+    },
+    "modal": {
+      "title": "Colaborar em “{name}”",
+      "descriptionOff": "Convide seus contatos para esta tela. Vocês verão os cursores uns dos outros, e cada movimento, redimensionamento e prompt chega para todos ao mesmo tempo. Nada se torna público — só as pessoas que você escolher podem abri-la.",
+      "descriptionOn": "Esta tela está ao vivo. Quem você convidou pode abri-la e trabalhar nela com você.",
+      "statusOff": "Fora do ar",
+      "statusWaiting": "Ao vivo · aguardando outras pessoas",
+      "statusHere": "Ao vivo · {count} aqui",
+      "startCta": "Convidar e entrar ao vivo",
+      "startCtaEmpty": "Escolha alguém para convidar",
+      "rosterTitle": "Quem foi convidado",
+      "youOwner": "Você · proprietário",
+      "here": "Aqui agora",
+      "notHereYet": "Ainda não está aqui",
+      "addTitle": "Adicionar dos seus contatos",
+      "addCta": "Adicionar pessoas",
+      "noFriends": "Ainda não há contatos em comum. As pessoas que você e elas seguem mutuamente aparecem aqui.",
+      "searchPlaceholder": "Buscar contatos",
+      "roleEditor": "Editor",
+      "roleViewer": "Visualizador",
+      "roleEditorHint": "Mover, redimensionar, adicionar e dar prompts a widgets.",
+      "roleViewerHint": "Assistir e apontar — não pode alterar nada.",
+      "remove": "Remover desta tela",
+      "removeConfirmTitle": "Remover {name}?",
+      "removeConfirmDesc": "A pessoa é desconectada na hora e a tela some do espaço de trabalho Compartilhado dela.",
+      "copyLink": "Copiar link de convite",
+      "copyLinkHint": "O link só abre para as pessoas que você convidou.",
+      "seats": "{used} de {total} vagas usadas",
+      "seatsFull": "Todas as vagas do seu plano estão ocupadas.",
+      "endAction": "Encerrar sessão ao vivo",
+      "endTitle": "Encerrar esta sessão ao vivo?",
+      "endDescription": "Todos são desconectados na hora. A tela e tudo nela continuam sendo seus — você pode iniciar uma nova sessão quando quiser.",
+      "endConfirm": "Encerrar sessão",
+      "ok": "OK"
+    },
+    "budget": {
+      "title": "Créditos de IA",
+      "toggle": "Deixar colaboradores usarem meus créditos",
+      "toggleHint": "Seus convidados não precisam de plano nem de créditos próprios. Os prompts que enviarem nesta tela são cobrados do seu saldo, até o limite abaixo.",
+      "off": "Colaboradores podem mover e redimensionar, mas não podem enviar prompts.",
+      "capLabel": "Limite desta sessão",
+      "used": "{used} de {total} créditos usados",
+      "spent": "Orçamento da sessão esgotado",
+      "guestRemaining": "{remaining} créditos compartilhados restantes",
+      "guestSpent": "O orçamento da sessão do anfitrião acabou — os prompts estão pausados."
+    },
+    "toast": {
+      "started": "“{screen}” está ao vivo.",
+      "joined": "{name} entrou em “{screen}”",
+      "invited": "{name} agora pode entrar em “{screen}”",
+      "removed": "{name} não pode mais entrar",
+      "roleChanged": "{name} agora é {role}",
+      "endedOwn": "Sessão ao vivo encerrada.",
+      "ended": "{name} encerrou a sessão ao vivo em “{screen}”",
+      "startFailed": "Não foi possível iniciar a sessão ao vivo.",
+      "inviteFailed": "Não foi possível enviar esse convite.",
+      "connectionLost": "Conexão ao vivo perdida — reconectando…",
+      "reconnected": "De volta à sessão ao vivo."
+    },
+    "invite": {
+      "title": "{name} convidou você para uma tela ao vivo",
+      "body": "Abra “{screen}” com a pessoa e trabalhem nela juntos.",
+      "join": "Entrar",
+      "later": "Agora não",
+      "expired": "Essa sessão ao vivo foi encerrada.",
+      "noAccess": "Você não foi convidado para esta tela, ou o convite foi retirado.",
+      "back": "Voltar ao meu espaço de trabalho"
+    },
+    "guest": {
+      "workspaceName": "Compartilhado",
+      "workspaceTitle": "Compartilhado comigo",
+      "empty": "As telas para as quais convidam você aparecem aqui, ao vivo.",
+      "emptyHint": "Você receberá uma notificação quando alguém convidar você.",
+      "ownerLabel": "Tela de {name}",
+      "connecting": "Entrando na tela de {name}…",
+      "leave": "Sair desta tela",
+      "leaveTitle": "Sair de “{name}”?",
+      "leaveDescription": "Ela some de Compartilhado. {owner} pode convidar você de novo quando quiser.",
+      "keepCopy": "Salvar uma cópia no meu espaço de trabalho",
+      "copySaved": "“{name}” copiada para {workspace}.",
+      "poweredBy": "Ao vivo no Nexow",
+      "poweredByCta": "Compartilhe uma tela sua"
+    },
+    "role": {
+      "viewerChip": "Assistindo",
+      "viewerHint": "Você pode assistir e apontar. Peça a {name} acesso de edição para alterar coisas.",
+      "requestEdit": "Pedir para editar",
+      "requestSent": "Acesso de edição pedido a {name}.",
+      "requestReceived": "{name} gostaria de editar “{screen}”",
+      "grant": "Deixar editar",
+      "deny": "Agora não",
+      "granted": "Agora você pode editar esta tela.",
+      "revoked": "{name} voltou você para o modo de visualização."
+    },
+    "canvas": {
+      "movingBy": "{name} está movendo isto",
+      "resizingBy": "{name} está redimensionando isto",
+      "promptingBy": "{name} está criando este widget",
+      "typing": "{name} está digitando…",
+      "turnBusy": "{name} está criando este widget — entre quando terminar.",
+      "cursorsOffSmall": "Os cursores ao vivo ficam desligados em telas pequenas.",
+      "undoOff": "Desfazer fica desligado enquanto uma tela está ao vivo."
+    },
+    "gate": {
+      "title": "Construam uma tela juntos",
+      "body": "Convide seus contatos para uma tela e trabalhem nela lado a lado — cursores ao vivo, edições ao vivo, um só canvas.",
+      "seatsSupporter": "Até {count} pessoas ao mesmo tempo",
+      "seatsSponsor": "Até {count} pessoas, várias telas ao vivo ao mesmo tempo e modo apresentador",
+      "cta": "Ver planos",
+      "guestFree": "Você nunca precisa de um plano para entrar — só para ser o anfitrião.",
+      "bulletCursors": "Veja o cursor de todos enquanto se movem",
+      "bulletRoles": "Dê a cada pessoa acesso de edição ou de visualização",
+      "bulletPrompt": "Dê prompts ao mesmo widget, um turno de cada vez"
+    },
+    "lapsed": {
+      "title": "Sua sessão ao vivo está pausada",
+      "body": "A colaboração ao vivo vem com o {tier}. Sua tela e tudo nela estão intactos — retome quando quiser.",
+      "resume": "Ver planos",
+      "guestTitle": "Pausada",
+      "guestBody": "A sessão ao vivo de {name} está pausada por enquanto."
+    },
+    "errors": {
+      "notSignedIn": "Entre para colaborar.",
+      "notAFriend": "Você só pode convidar pessoas que você e elas seguem mutuamente.",
+      "tooManyMembers": "Isso precisa de mais uma vaga do que seu plano tem.",
+      "tooManySessions": "Você já tem tantas telas ao vivo quanto seu plano permite.",
+      "notOwner": "Só o proprietário da tela pode alterar isto.",
+      "notAMember": "Você não está nesta tela.",
+      "sessionEnded": "Essa sessão ao vivo foi encerrada.",
+      "sessionPaused": "Esta sessão ao vivo está pausada.",
+      "readOnlyShare": "Você tem acesso somente de visualização a esta tela.",
+      "screenLocked": "Desbloqueie a tela antes de entrar ao vivo.",
+      "alreadyLive": "Esta tela já está ao vivo.",
+      "ownerCannotLeave": "O proprietário encerra a sessão em vez de sair dela.",
+      "budgetSpent": "O orçamento da sessão do anfitrião acabou — os prompts estão pausados.",
+      "privacyMode": "A colaboração ao vivo fica desligada enquanto o modo privado está ativo.",
+      "tierRequired": "A colaboração ao vivo faz parte do {tier}.",
+      "generic": "Algo deu errado com a sessão ao vivo."
+    }
+  }
+}

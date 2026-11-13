@@ -12,7 +12,7 @@
 //   - 'attach' — the widget's own code should be rebuilt against a Connection /
 //                Bot / Agent. The instruction seeds the rebuild bar.
 //
-// NAMING: the UI calls a 'link' a "Wire" (ES "Cable"). The prompt below says WIRE in
+// NAMING: the UI calls a 'link' a "Wire" (in every locale). The prompt below says WIRE in
 // prose so the model's wording matches the UI, but the ACTION TOKENS it must emit are
 // still `"link"` / `"attach"` — parseLinkPlan matches on those literals. Never rename
 // a quoted token here without changing the parser with it.
@@ -65,9 +65,18 @@ export interface LinkPlanAttach {
   instruction: string
 }
 
+/** Why the PARSER (not the model) refused a plan. The model writes its own `reason` in
+ *  the user's language; these are the parser's fallbacks, which used to be hard-coded
+ *  English sentences — so a Spanish user got English the moment a plan didn't resolve.
+ *  The UI translates the code (links.nl.reason.*); `reason` keeps an English rendering
+ *  for logs and non-UI callers. */
+export type LinkPlanRefusal = 'no_plan' | 'not_a_wire' | 'no_widget' | 'no_source'
+
 export interface LinkPlanUnsupported {
   action: 'unsupported'
   reason: string
+  /** Set when the refusal is the parser's own, not a reason the model gave. */
+  code?: LinkPlanRefusal
 }
 
 export type LinkPlan = LinkPlanLink | LinkPlanAttach | LinkPlanUnsupported
@@ -97,6 +106,7 @@ RULES
 - Set "bidirectional": true only when the user asks for both directions ("sync", "both ways", "keep them in step", "and vice-versa"). Otherwise false.
 - The "instruction" is read by a generator that cannot see this conversation. Make it self-contained and concrete — name the event or value that flows (e.g. the selected symbol, the timeframe, the clicked row), and which side sends it. Do not mention widget ids in it; describe the widgets in words.
 - Use "unsupported" when the request names something that is not in the inventory, when it is too vague to identify one counterpart, or when it asks for something other than wiring (e.g. "make it blue"). Say plainly what is missing so the user can fix it — do not guess at a counterpart to avoid answering.
+- Write "title" and "reason" in the language the user's request is written in.
 - "attach" may list several sources when the request genuinely names several. "link" is always exactly one other widget; if the user describes wiring to several widgets, pick the primary one and mention the rest in the instruction.`
 
 function renderWidgets(widgets: LinkPlanWidgetCandidate[]): string {
@@ -156,12 +166,20 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
  * generated against a widget that does not exist, silently doing nothing. An
  * unresolvable answer degrades to 'unsupported', which the UI can show.
  */
+const REFUSAL_EN: Record<LinkPlanRefusal, string> = {
+  no_plan: 'The model did not return a usable plan. Try rephrasing.',
+  not_a_wire: 'That request could not be turned into a wire.',
+  no_widget: 'Could not tell which widget to wire with. Name it and try again.',
+  no_source: 'Could not tell which connection, bot or agent to use.'
+}
+const refuse = (code: LinkPlanRefusal): LinkPlanUnsupported => ({ action: 'unsupported', reason: REFUSAL_EN[code], code })
+
 export function parseLinkPlan(raw: string, input: LinkPlanInput): LinkPlan {
   let parsed: unknown
   try {
     parsed = JSON.parse(extractJson(raw))
   } catch {
-    return { action: 'unsupported', reason: 'The model did not return a usable plan. Try rephrasing.' }
+    return refuse('no_plan')
   }
 
   const p = asRecord(parsed)
@@ -169,20 +187,23 @@ export function parseLinkPlan(raw: string, input: LinkPlanInput): LinkPlan {
   const instruction = str(p.instruction)
 
   if (action === 'unsupported' || str(p.reason)) {
-    return { action: 'unsupported', reason: str(p.reason) || 'That request could not be turned into a wire.' }
+    const reason = str(p.reason)
+    return reason ? { action: 'unsupported', reason } : refuse('not_a_wire')
   }
 
   if (action === 'link') {
     const targetWidgetId = str(p.targetWidgetId)
     const known = input.widgets.some((w) => w.id === targetWidgetId)
     if (!known || targetWidgetId === input.self.id || !instruction) {
-      return { action: 'unsupported', reason: 'Could not tell which widget to wire with. Name it and try again.' }
+      return refuse('no_widget')
     }
     return {
       action: 'link',
       targetWidgetId,
       bidirectional: p.bidirectional === true,
-      title: str(p.title).slice(0, 80) || 'New wire',
+      // Empty when the model named nothing: the caller supplies a localized default
+      // (links.nl.newWire) rather than this module baking in an English one.
+      title: str(p.title).slice(0, 80),
       instruction
     }
   }
@@ -193,10 +214,10 @@ export function parseLinkPlan(raw: string, input: LinkPlanInput): LinkPlan {
       .map((s) => ({ kind: str(asRecord(s).kind) as LinkPlanSourceKind, id: str(asRecord(s).id) }))
       .filter((s) => input.sources.some((c) => c.kind === s.kind && c.id === s.id))
     if (!sources.length || !instruction) {
-      return { action: 'unsupported', reason: 'Could not tell which connection, bot or agent to use.' }
+      return refuse('no_source')
     }
     return { action: 'attach', sources, instruction }
   }
 
-  return { action: 'unsupported', reason: 'The model did not return a usable plan. Try rephrasing.' }
+  return refuse('no_plan')
 }

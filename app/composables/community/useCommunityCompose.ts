@@ -13,6 +13,8 @@
 // data to new post") and CommunityComposer talk to one draft.
 
 import type { Database, Json } from '~/types/database.types'
+import { collectAssetPointers } from '~/widgets/assets'
+import { publishAssetCopies } from '~/widgets/assetStore'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
 import { getWidgetState } from '~/widgets/db'
@@ -327,6 +329,8 @@ export function useCommunityCompose() {
     if (!held) posting.value = true
     try {
       const artifactRow = attached ? feedWidgetArtifact(attached) : null
+      // The widget's own files go public with the code it shares (~/widgets/assetStore).
+      if (artifactRow) await publishAssetCopies(collectAssetPointers(artifactRow)).catch(() => 0)
       if (attached && !artifactRow) return { error: 'failed' }
       const { data: post, error: postErr } = await supabase
         .from('profile_posts')
@@ -393,6 +397,8 @@ export function useCommunityCompose() {
       // rides the profile_posts row directly. Publishing to the marketplace is
       // the library's separate "Publish to marketplace" action.
       const artifactRow = attached ? feedWidgetArtifact(attached) : null
+      // The widget's own files go public with the code it shares (~/widgets/assetStore).
+      if (artifactRow) await publishAssetCopies(collectAssetPointers(artifactRow)).catch(() => 0)
       if (attached && !artifactRow) return { error: 'failed' }
       // Paste-and-post race: posting right after typing a URL must not beat the
       // debounced unfurl to the insert — wait for it (or start it) here, like

@@ -269,6 +269,53 @@ describe('persistBuildResult — writes the SPLIT form', () => {
   })
 })
 
+describe('persistBuildResult — the head keeps its files (HEAD WINS for pointers)', () => {
+  const OWNER = '11111111-2222-3333-4444-555555555555'
+  const pointer = (sha: string) => JSON.stringify({ $asset: 1, name: 'r.pdf', kind: 'pdf', mime: 'application/pdf', size: 1, sha256: sha.repeat(64), ext: 'pdf', owner: OWNER }, null, 2) + '\n'
+
+  function seedWidget(files: { path: string; code: string }[]) {
+    store.docs.push(
+      { user_id: 'u1', collection: 'widget', doc_id: 'w1', data: { widgetId: 'w1', versions: [], activeVersionId: 'v1' }, deleted: false, origin: null },
+      {
+        user_id: 'u1',
+        collection: 'widget-version',
+        doc_id: 'w1:v1',
+        data: { widgetId: 'w1', version: { id: 'v1', prompt: 'p', code: files[0]!.code, files, createdAt: 1 } },
+        deleted: false,
+        origin: null
+      }
+    )
+  }
+
+  const run = async (files?: { path: string; code: string }[]) => {
+    const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')
+    const { versionId } = await persistBuildResult(makeDb(), {
+      userId: 'u1', widgetId: 'w1', turnId: 'turn-files', userText: 'chart it', text: 'done',
+      code: 'export async function render(ctx){ /* new */ }', files: files ?? null,
+      thinking: '', actions: [], usage: null, durationMs: 1, model: 'claude-test'
+    })
+    const doc = docsOf('widget-version').find((d) => d.doc_id === `w1:${versionId}`)!
+    return (doc.data as { version: { files?: { path: string; code: string }[] } }).version.files ?? []
+  }
+
+  it('carries a file uploaded while the build ran into the build\'s commit', async () => {
+    seedWidget([{ path: 'index.js', code: 'old' }, { path: 'assets/r.pdf.json', code: pointer('a') }])
+    // The build started before the upload: its tree has no pointer at all.
+    const files = await run()
+    expect(files.map((f) => f.path)).toEqual(['index.js', 'assets/r.pdf.json'])
+    expect(files[0]!.code).toContain('/* new */')
+  })
+
+  it('ignores a pointer the build (or an MCP whole-tree write) fabricated', async () => {
+    seedWidget([{ path: 'index.js', code: 'old' }, { path: 'lib/x.js', code: 'x' }])
+    const files = await run([
+      { path: 'index.js', code: 'export async function render(ctx){ /* new */ }' },
+      { path: 'assets/forged.pdf.json', code: pointer('b') }
+    ])
+    expect(files.map((f) => f.path)).toEqual([])
+  })
+})
+
 describe('persistBuildResult — idempotency on the turn id', () => {
   it('a second persist of the SAME turn appends nothing and charges nothing', async () => {
     const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')

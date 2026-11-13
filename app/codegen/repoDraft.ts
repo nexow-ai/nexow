@@ -17,10 +17,12 @@
 // ACTED ON, not merely accurate: they end in the next move, they name the file and the
 // line, and a failure says what to do differently. Vagueness here costs a whole round.
 
+import { MODULE_MAX_LINES, isSizedModule, moduleSummary, oversizedWriteNote } from './granularity'
 import { BACKEND_DIR, ENTRY_PATH, isBackendPath, isManifestPath, isValidPath, MANIFEST_PATH, MAX_FILE_CHARS, MAX_FILES, MAX_TREE_CHARS, normalizeFiles, treeSize, type WidgetFile } from '~/widgets/files'
 import { importsOf, resolvePath } from '~/widgets/moduleGraph'
 import { DOCS_DIR, README_PATH, docHomeFor, isStrayDocPath } from '~/widgets/docs'
 import { formatManifestIssues, parseManifest } from '~/widgets/apps/manifest'
+import { assetDisplayPath, isAssetPointerPath } from '~/widgets/assets'
 import { lineDiff } from './lineDiff'
 import type { WidgetToolMeta } from './turnEvents'
 
@@ -105,6 +107,14 @@ function countLines(code: string): number {
   return code ? code.split('\n').length : 0
 }
 
+/** SMALL FILES, ALWAYS (see ~/codegen/granularity): a write that leaves a code module over
+ *  the limit says so while the model is still building, when a split costs least. */
+function sizeNote(path: string, code: string): string {
+  if (!isSizedModule(path)) return ''
+  const lines = countLines(code)
+  return lines > MODULE_MAX_LINES ? oversizedWriteNote(path, lines) : ''
+}
+
 /** Named exports a file declares — the map's most useful column, and cheap. */
 function exportsOf(code: string): string[] {
   const out = new Set<string>()
@@ -129,9 +139,13 @@ export function repoMap(files: readonly WidgetFile[]): string {
   const rows = files.map((f) => {
     const rel = importsOf(f.code).map((r) => r.specifier).filter((s) => s.startsWith('.'))
     const ex = exportsOf(f.code)
+    // The module's own one-line description (its leading comment): with it a later build
+    // picks the file it needs from the map instead of opening the others to find out.
+    const about = isSizedModule(f.path) ? moduleSummary(f.code) : ''
     return [
       `${f.path}${f.path === ENTRY_PATH ? '  (entry)' : ''}`,
       `${countLines(f.code)} lines`,
+      about ? `— ${about}` : '',
       ex.length ? `exports: ${ex.slice(0, 6).join(', ')}` : '',
       rel.length ? `imports: ${rel.join(', ')}` : ''
     ].filter(Boolean).join('   ')
@@ -179,11 +193,27 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (!touched.includes(path)) touched.push(path)
   }
 
+  /** The pointer guard, shared by write/edit (through refuseWrite), delete and move. */
+  function refusePointer(path: string): string | null {
+    if (!isAssetPointerPath(path)) return null
+    return `${path} is a pointer to the uploaded file ${assetDisplayPath(path)} — the user's file, not code. `
+      + 'It cannot be written, edited, moved or deleted by the builder. Read it with ctx.files '
+      + '(ctx.files.url / ctx.files.read) or show it with ctx.embed.file / ctx.files.open; '
+      + 'the user adds and removes files from the Code tab or the chat "+" menu.'
+  }
+
   /** Guard shared by every write. Returns a refusal string, or null to proceed.
    *  `vacating` is a path that will be gone after this write (a rename's source),
    *  so the file-count and tree-size checks see the net result rather than
    *  treating the destination as a brand-new file sitting next to the old one. */
   function refuseWrite(path: string, content: string, adding: boolean, vacating?: string): string | null {
+    // A file POINTER (assets/<name>.<ext>.json) names an uploaded image/video/PDF/Word/Excel
+    // file's bytes in storage. Only uploads and the file editors write one: a pointer the
+    // model wrote would name bytes that don't exist (or someone else's), and the build's
+    // commit keeps the head's pointers anyway (withHeadAssets) — so refuse it here, where
+    // the refusal costs one round and says what to do instead.
+    const pointerRefusal = refusePointer(path)
+    if (pointerRefusal) return pointerRefusal
     if (!isValidPath(path)) {
       return `Invalid path "${path}". Use a relative POSIX path with an extension — chart.js, `
         + 'lib/format.js, data.json. No leading slash, no ".." segments.'
@@ -297,7 +327,7 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       ? ` Nothing imports ${path} yet — add the import in the file that needs it.`
       : ''
     return `${adding ? 'Created' : 'Wrote'} ${path} (${countLines(content)} lines, ${fmtSize(content.length)}). `
-      + `${files.size} files in the widget.${note}${dangling.length ? '' : ''}`
+      + `${files.size} files in the widget.${note}${dangling.length ? '' : ''}${sizeNote(path, content)}`
   }
 
   function doEdit(input: Record<string, unknown>): string {
@@ -367,9 +397,10 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       added: diff.added * (all ? hits.length : 1),
       removed: diff.removed * (all ? hits.length : 1)
     }
-    return all
+    return (all
       ? `Edited ${path}: ${hits.length} replacements. The file is now ${countLines(next)} lines.`
-      : `Edited ${path}: 1 replacement at line ${lineOf(code, hits[0]!)}. The file is now ${countLines(next)} lines.`
+      : `Edited ${path}: 1 replacement at line ${lineOf(code, hits[0]!)}. The file is now ${countLines(next)} lines.`)
+      + sizeNote(path, next)
   }
 
   function doDelete(input: Record<string, unknown>): string {
@@ -379,6 +410,8 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       lastOk = false
       return `${ENTRY_PATH} is the entry point the app imports and cannot be deleted. Rewrite it with write_file instead.`
     }
+    const pointerRefusal = refusePointer(path)
+    if (pointerRefusal) { lastOk = false; return pointerRefusal }
     const importers = importersOf(path)
     files.delete(path)
     revision++
@@ -399,6 +432,8 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       lastOk = false
       return `${ENTRY_PATH} is the entry point the app imports and cannot be renamed.`
     }
+    const fromRefusal = refusePointer(from)
+    if (fromRefusal) { lastOk = false; return fromRefusal }
     const refusal = refuseWrite(to, code, true, from)
     if (refusal) { lastOk = false; return refusal }
 

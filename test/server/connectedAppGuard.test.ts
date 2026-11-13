@@ -217,6 +217,7 @@ const RPC_LEDGER: Record<string, Exposure> = {
 
   add_private_room_member: 'social',
   cancel_connection_request: 'social',
+  community_live_config: 'social',
   create_chat_room: 'social',
   delete_chat_message: 'social',
   join_public_room: 'social',
@@ -276,7 +277,18 @@ const RPC_LEDGER: Record<string, Exposure> = {
   my_marketplace_identity: 'reads',
   session_meets_mfa: 'reads',
 
-  sync_push: 'legacy'
+  sync_push: 'legacy',
+  // The public widget registry (0193): a person's own repos (register, push, chat,
+  // pictures, hiding a fork of their own widget) and reads of the public tree. Code is
+  // returned only under the same visibility + paywall check as any reader's.
+  widget_repo_register: 'widgets',
+  widget_repo_push: 'widgets',
+  widget_repo_push_chat: 'widgets',
+  widget_repo_set_thumb: 'widgets',
+  widget_repo_hide_fork: 'widgets',
+  widget_repo_tree: 'reads',
+  widget_repo_commits: 'reads',
+  widget_repo_checkout: 'marketplace',
 }
 
 /** A table whose name says it holds credentials or security state. */

@@ -1322,3 +1322,83 @@ describe('runWidgetToolLoop — onActivity', () => {
     expect(activity).toBe(51) // the block start + every input_json_delta
   })
 })
+
+// SMALL FILES, ALWAYS (see ~/codegen/granularity): a module THIS turn left past the limit is
+// split before the turn ends, so the next build never has to read one big file to change one
+// thing — and a module the turn never touched is left alone.
+describe('runWidgetToolLoop — the split pass', () => {
+  const history = [{ role: 'user' as const, content: 'a crypto punk city game' }]
+  const chatBase = { model: 'm', maxTokens: 100, system: 'sys', userContent: '', tools: WIDGET_CHAT_TOOLS, history }
+  const big = (n: number) => ['// the whole city in one file'].concat(Array.from({ length: n - 1 }, (_, i) => `export const v${i} = ${i}`)).join('\n')
+  function repo(seed: Record<string, string> = {}) {
+    const tree = new Map(Object.entries(seed))
+    return {
+      tree,
+      verify: { snapshot: () => ({ code: tree.get('index.js') ?? '', files: [...tree].map(([path, code]) => ({ path, code })) }) },
+      executeTool: async (name: string, input: Record<string, unknown>) => {
+        if (name === 'write_file') { tree.set(String(input.path), String(input.content)); return 'Wrote' }
+        if (name === 'edit_file') {
+          tree.set(String(input.path), (tree.get(String(input.path)) ?? '').replace(String(input.old_string), String(input.new_string)))
+          return 'Edited'
+        }
+        return ''
+      }
+    }
+  }
+
+  it('splits a module this turn left oversized, and keeps the reply the user already read', async () => {
+    const r = repo({ 'index.js': "import './lib/world.js'\nexport function render(){}" })
+    const { client, streamArgs } = fakeClient([
+      { text: [''], content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/world.js', content: big(320) } }] },
+      { text: ['Built the city.'], content: [] },
+      // The split pass: the module goes into small files, the original down to the wiring.
+      { text: [''], content: [
+        { type: 'tool_use', id: 's1', name: 'write_file', input: { path: 'lib/world/streets.js', content: big(150) } },
+        { type: 'tool_use', id: 's2', name: 'write_file', input: { path: 'lib/world.js', content: "export * from './world/streets.js'" } }
+      ] },
+      { text: ['Split lib/world.js into lib/world/.'], content: [] }
+    ])
+    const out = await runWidgetToolLoop({ ...chatBase, client, ...r, onDelta: () => {} })
+    expect(streamArgs).toHaveLength(4)
+    const asked = JSON.stringify((streamArgs[2]!.messages as { content: unknown }[]).at(-1)!.content)
+    expect(asked).toContain('over the 250-line limit')
+    expect(asked).toContain('lib/world.js (320 lines)')
+    expect(asked).toContain('MOVE the code as-is')
+    expect(r.tree.get('lib/world.js')).toBe("export * from './world/streets.js'")
+    expect(out).toBe('Built the city.')
+  })
+
+  it('leaves alone a big module the turn never touched, and data files of any size', async () => {
+    const r = repo({ 'index.js': 'export function render(){}', 'lib/legacy.js': big(600) })
+    const { client, streamArgs } = fakeClient([
+      { text: [''], content: [
+        { type: 'tool_use', id: 'e1', name: 'edit_file', input: { path: 'index.js', old_string: 'render(){}', new_string: 'render(ctx){}' } },
+        { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'data/cities.json', content: big(900) } }
+      ] },
+      { text: ['Fixed the signature.'], content: [] }
+    ])
+    expect(await runWidgetToolLoop({ ...chatBase, client, ...r, onDelta: () => {} })).toBe('Fixed the signature.')
+    expect(streamArgs).toHaveLength(2)
+  })
+
+  it('counts a build agent’s writes as the turn’s own', async () => {
+    const r = repo({ 'index.js': 'export function render(){}' })
+    const { client, streamArgs } = fakeClient([
+      { text: [''], content: [{ type: 'tool_use', id: 'ta', name: 'run_agent', input: { role: 'build', task: 'write the world', files: ['lib/world.js'] } }] },
+      // The agent's own round: it writes an oversized module, then reports.
+      { text: [''], content: [{ type: 'tool_use', id: 'aw', name: 'write_file', input: { path: 'lib/world.js', content: big(300) } }] },
+      { text: ['FILES: lib/world.js — world()'], content: [] },
+      { text: ['Built.'], content: [] },
+      { text: ['Split.'], content: [] }
+    ])
+    // A budget big enough to delegate: below it run_agent is refused and the builder writes itself.
+    await runWidgetToolLoop({ ...chatBase, maxTokens: 64_000, client, ...r, agents: { deadlineAt: Date.now() + 600_000 }, onDelta: () => {} })
+    // The agent ran in its own lane (its write never reached the builder's conversation)…
+    const builderSaw = JSON.stringify(streamArgs[3]!.messages)
+    expect(builderSaw).not.toContain('"id":"aw"')
+    expect(builderSaw).toContain('FILES: lib/world.js')
+    // …and its oversized module still got the split pass.
+    const last = JSON.stringify((streamArgs.at(-1)!.messages as { content: unknown }[]).at(-1)!.content)
+    expect(last).toContain('lib/world.js (300 lines)')
+  })
+})

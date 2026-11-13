@@ -29,7 +29,7 @@ const { recordPostView } = useRecordPostView()
 
 const loading = ref(false)
 // artifact widened to unknown: the recursive Json type trips TS2589 in spreads.
-type LoadedPost = Omit<PostRow, 'artifact'> & { artifact: unknown, media: ProfileFeedMedia[] }
+type LoadedPost = Omit<PostRow, 'artifact' | 'reaction_counts'> & { artifact: unknown, media: ProfileFeedMedia[] }
 const post = ref<LoadedPost | null>(null)
 const author = ref<AuthorRow | null>(null)
 
@@ -59,7 +59,7 @@ watch(postId, async (id) => {
       supabase.from('profile_post_media').select('*').eq('post_id', row.id).order('position', { ascending: true })
     ])
     if (postId.value !== id) return
-    post.value = { ...(row as unknown as Omit<PostRow, 'artifact'> & { artifact: unknown }), media: (media ?? []) as ProfileFeedMedia[] }
+    post.value = { ...(row as unknown as Omit<PostRow, 'artifact' | 'reaction_counts'> & { artifact: unknown }), media: (media ?? []) as ProfileFeedMedia[] }
     author.value = (authorRow as AuthorRow | null) ?? null
     // Opened, not merely scrolled past. The listing branch above returned already:
     // record_asset_view counts the backing post's view on that path.

@@ -36,6 +36,22 @@ const { store, notify } = vi.hoisted(() => ({
 
 vi.mock('~/utils/notify', () => ({ notify }))
 
+// What the dialog shows: the drawing itself is ~/marketplace/layoutPicture's to test; here it
+// is a picture the test lands by hand.
+const drawing = vi.hoisted(() => ({ screens: null as unknown, land: (_src: string) => {} }))
+vi.mock('~/marketplace/layoutPicture', async () => {
+  const { markRaw, ref } = await import('vue')
+  return {
+    screensPicture: vi.fn((screens: unknown) => {
+      drawing.screens = screens
+      const src = ref<string | null>(null)
+      const pending = ref(true)
+      drawing.land = (value: string) => { src.value = value; pending.value = false }
+      return markRaw({ src, pending, version: null, canRetake: false, retake: () => {}, settled: async () => src.value })
+    })
+  }
+})
+
 mockNuxtImport('useDashboards', () => () => ({
   workspaces: ref(store.workspaces),
   activeWorkspaceId: ref('ws1'),
@@ -283,6 +299,19 @@ describe('LibraryWorkspacesTab', () => {
 
     const openPublish = async (w: Awaited<ReturnType<typeof mount>>) =>
       w.find('button[aria-label="Publish to marketplace"]').trigger('click')
+
+    it('shows what the workspace\'s screens look like, drawn once the dialog is open', async () => {
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(drawing.screens).toEqual([screen(2), screen(1)])
+      expect(share(wrapper).props('thumbnail')).toBeNull()
+      expect(share(wrapper).props('thumbnailPending')).toBe(true)
+
+      drawing.land('data:image/jpeg;base64,ZHJhd24=')
+      await vi.waitFor(() => expect(share(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,ZHJhd24='))
+      expect(share(wrapper).props('thumbnailPending')).toBe(false)
+    })
 
     it('will not open the dialog without an account', async () => {
       store.account = false

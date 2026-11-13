@@ -25,13 +25,17 @@
 //     single field can carry inside the middleware's byte budget), then the shape 400s. A
 //     4001-character message must not be reported as "too short" and a 10 MB one must not
 //     reach the log line. The caps are measured on the RAW field, before trimming;
-//   * `recordContactMessage` is the persistence seam — a `console.info` today, a DB insert
-//     and a mail to the routed inbox tomorrow. What the handler HANDS it is the contract
-//     that survives that swap, so the tests read the recorded payload: normalised name /
-//     email / message, the inquiry type folded to a known value, and the origin +
-//     user-agent captured for abuse triage. Crucially the caller supplies NONE of it — the
-//     id, the timestamp, the destination inbox and the provenance are all server-chosen,
-//     and a body field of the same name must not be able to steer any of them.
+//   * `recordContactMessage` is the persistence seam — a `contact_messages` row (0199),
+//     or, when storage is unavailable, the `[contact]` log line. Most tests below run with
+//     the table NOT migrated yet (PGRST205: deploys ship before migrations), so the log
+//     line is the observable payload; the stored-row path has its own describe at the
+//     bottom. What the handler HANDS the seam is the contract: normalised name / email /
+//     message, the inquiry type folded to a known value, and the origin + user-agent
+//     captured for abuse triage. Crucially the caller supplies NONE of it — the id, the
+//     timestamp, the destination inbox and the provenance are all server-chosen, and a
+//     body field of the same name must not be able to steer any of them;
+//   * the routed inbox is mailed through Cloudflare Email when the CONTACT_MAIL binding
+//     exists — off the response path (waitUntil), and never at the cost of a 2xx.
 //
 // `server/api/health.get.ts` is a ZERO-BYTE file. There is no handler and no statement to
 // exercise, so the only honest test is the canary at the bottom of this file, which fails
@@ -45,6 +49,11 @@ import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { FIELD_CAPS } from '~~/server/utils/requestGuards'
 import type { ContactMessage } from '~~/server/utils/contact'
+import { CONTACT_MAIL_BINDING, type ContactMail } from '~~/server/utils/contactMail'
+import { inboundFake, resetInboundFake } from './inboundDbFake'
+
+// The service-role client is an in-memory PostgREST stand-in (see ./inboundDbFake).
+vi.mock('~~/server/utils/supabaseService', async () => (await import('./inboundDbFake')).supabaseServiceMock())
 
 // ---- request/response plumbing --------------------------------------------------
 //
@@ -117,9 +126,12 @@ beforeAll(async () => {
 // log line is captured and read back instead. That keeps the assertions on the real
 // payload while keeping the reporter quiet.
 const infoCalls: unknown[][] = []
+const warnCalls: unknown[][] = []
 
 beforeAll(() => {
   vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => { infoCalls.push(args) })
+  vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => { warnCalls.push(args) })
+  vi.spyOn(console, 'debug').mockImplementation(() => {})
 })
 
 afterAll(() => { vi.restoreAllMocks() })
@@ -169,6 +181,11 @@ const STRANGER_ORIGINS = [
 beforeEach(() => {
   bodyToReturn = undefined
   infoCalls.length = 0
+  warnCalls.length = 0
+  resetInboundFake()
+  // The deploy-before-migration state: every insert answers PGRST205 and the message
+  // falls back to the log line these tests read. The migrated state is tested below.
+  inboundFake.migrated = false
 })
 
 describe('OPTIONS /api/contact (CORS preflight)', () => {
@@ -571,6 +588,145 @@ describe('POST /api/contact — rejection', () => {
       statusCode: 400,
       statusMessage: 'Invalid email'
     })
+  })
+})
+
+describe('POST /api/contact — storage', () => {
+  it('stores one contact_messages row under the id it answers with, and logs nothing', async () => {
+    inboundFake.migrated = true
+    bodyToReturn = valid()
+    const res = await contactPost(event({ origin: 'https://nexow.ai', 'user-agent': 'Mozilla/5.0 (Test)' }))
+
+    expect(res).toEqual({ ok: true, id: res.id })
+    expect(inboundFake.tables.contact_messages).toHaveLength(1)
+    const row = inboundFake.tables.contact_messages![0]!
+    expect(row).toEqual({
+      id: res.id,
+      received_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+      inbox: 'admin@nexow.ai',
+      type: 'sales',
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      message: 'We would like a team plan for twelve analysts.',
+      user_agent: 'Mozilla/5.0 (Test)',
+      origin: 'https://nexow.ai'
+    })
+    expect(infoCalls).toHaveLength(0)
+    expect(warnCalls).toHaveLength(0)
+  })
+
+  it('still answers 2xx when the table is missing (PGRST205), and the message is in the log', async () => {
+    bodyToReturn = valid()
+    const res = await contactPost(event())
+    expect(res.ok).toBe(true)
+    expect(lastRecorded().id).toBe(res.id)
+    // One warning, carrying the code — not the message a second time.
+    expect(warnCalls).toHaveLength(1)
+    expect(warnCalls[0]![1]).toEqual({ code: 'PGRST205' })
+    expect(JSON.stringify(warnCalls)).not.toContain('ada@example.com')
+  })
+
+  it('still answers 2xx when the deploy has no service key', async () => {
+    inboundFake.noServiceKey = true
+    bodyToReturn = valid()
+    await expect(contactPost(event())).resolves.toMatchObject({ ok: true })
+    expect(lastRecorded().email).toBe('ada@example.com')
+  })
+
+  it('stores nothing for a rejected submission', async () => {
+    inboundFake.migrated = true
+    bodyToReturn = { ...valid(), email: 'not-an-email' }
+    await expect(contactPost(event())).rejects.toMatchObject({ statusCode: 400 })
+    expect(inboundFake.writes).toHaveLength(0)
+  })
+})
+
+describe('POST /api/contact — mail to the routed inbox', () => {
+  /** A real event carrying a CONTACT_MAIL binding and a waitUntil that collects. */
+  function mailEvent(send: ((m: ContactMail) => Promise<unknown>) | null, h: Record<string, string> = {}) {
+    const ev = makeEvent(h)
+    const pending: Promise<unknown>[] = []
+    if (send) (ev.context as Record<string, unknown>).cloudflare = { env: { [CONTACT_MAIL_BINDING]: { send } } }
+    ;(ev as unknown as { waitUntil: (p: Promise<unknown>) => void }).waitUntil = (p) => { pending.push(p) }
+    return { ev, pending }
+  }
+
+  it('mails the stored message to its inbox, replying to the sender, without waiting for it', async () => {
+    inboundFake.migrated = true
+    let release!: () => void
+    const sent: ContactMail[] = []
+    const send = vi.fn((m: ContactMail) => {
+      sent.push(m)
+      return new Promise<void>((resolve) => { release = resolve })
+    })
+    const { ev, pending } = mailEvent(send)
+    bodyToReturn = valid()
+
+    // The response resolves while the send is still in flight: it rides waitUntil.
+    const res = await contactPost(ev)
+    expect(res.ok).toBe(true)
+    expect(pending).toHaveLength(1)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+
+    expect(sent[0]).toMatchObject({
+      to: 'admin@nexow.ai',
+      from: { email: 'contact@nexow.studio' },
+      replyTo: 'ada@example.com',
+      subject: '[Contact: sales] Ada Lovelace'
+    })
+    expect(sent[0]!.text).toContain(`Reference: ${res.id}`)
+    expect(sent[0]!.text).toContain('We would like a team plan for twelve analysts.')
+    release()
+    await Promise.all(pending)
+  })
+
+  it('still mails when storage is unavailable — the notice matters most then', async () => {
+    const send = vi.fn(async () => ({ messageId: 'm1' }))
+    const { ev, pending } = mailEvent(send)
+    bodyToReturn = valid()
+    await expect(contactPost(ev)).resolves.toMatchObject({ ok: true })
+    await Promise.all(pending)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers 2xx when the send fails, logging the code only', async () => {
+    inboundFake.migrated = true
+    const send = vi.fn(async () => {
+      throw Object.assign(new Error('rate limited'), { code: 'E_RATE_LIMIT_EXCEEDED' })
+    })
+    const { ev, pending } = mailEvent(send)
+    bodyToReturn = valid()
+    const res = await contactPost(ev)
+    expect(res.ok).toBe(true)
+    await Promise.all(pending)
+    expect(warnCalls).toEqual([['[contact-mail] not sent', { id: res.id, code: 'E_RATE_LIMIT_EXCEEDED' }]])
+  })
+
+  it('answers 2xx and sends nothing when the binding is not provisioned', async () => {
+    inboundFake.migrated = true
+    const { ev, pending } = mailEvent(null)
+    bodyToReturn = valid()
+    await expect(contactPost(ev)).resolves.toMatchObject({ ok: true })
+    expect(pending).toHaveLength(0)
+  })
+
+  it('keeps a CR/LF in the name out of the subject header', async () => {
+    const sent: ContactMail[] = []
+    const { ev, pending } = mailEvent(async (m) => { sent.push(m) })
+    bodyToReturn = { ...valid(), name: 'Ada\r\nBcc: victim@evil.test' }
+    await contactPost(ev)
+    await Promise.all(pending)
+    expect(sent[0]!.subject).not.toMatch(/[\r\n]/)
+    expect(sent[0]!.replyTo).toBe('ada@example.com')
+  })
+
+  it('sends nothing for a rejected submission', async () => {
+    const send = vi.fn(async () => undefined)
+    const { ev, pending } = mailEvent(send)
+    bodyToReturn = { ...valid(), message: 'hi' }
+    await expect(contactPost(ev)).rejects.toMatchObject({ statusCode: 400 })
+    expect(pending).toHaveLength(0)
+    expect(send).not.toHaveBeenCalled()
   })
 })
 

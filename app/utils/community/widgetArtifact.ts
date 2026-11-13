@@ -18,8 +18,12 @@ import {
   type PublicCommit
 } from '~/widgets/history'
 import { parseLineage, type WidgetLineage } from '~/widgets/lineage'
+import { commitIdOf, isCommitId } from '~/widgets/commitId'
+import { chatWithCommitIds } from '~/widgets/commit'
+import { parseWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import { demoDataForCode, type WidgetDemoData } from '~/widgets/demoData'
-import { canonicalTree, normalizeFiles, versionFiles, type WidgetFile } from '~/widgets/files'
+import { demoTreeKey } from '~/widgets/assets'
+import { normalizeFiles, versionFiles, type WidgetFile } from '~/widgets/files'
 
 /** The default answer, and the one every payload published before the question
  *  existed is read as: the runnable head, and nothing the author typed. */
@@ -86,6 +90,7 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
   ancestry?: PublicCommit[]
   chat?: WidgetChatMessage[]
   api?: WidgetApiSpec
+  icon?: WidgetIconSpec
 } {
   const description = artifact.description?.trim() ?? ''
   const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim())
@@ -111,7 +116,8 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
     // because a draft pre-bound to a stranger's vault rows would greet its new
     // owner with "that connection is not one of yours" against ids they never
     // chose. Arriving unbound, the publish dialog asks them to pick instead.
-    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {})
+    ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {}),
+    ...(parseWidgetIcon(artifact.icon) ? { icon: parseWidgetIcon(artifact.icon)! } : {})
   }
 }
 
@@ -139,6 +145,9 @@ export function chatFromArtifact(artifact: WidgetArtifact): WidgetChatMessage[] 
       // imported turn look like a build and dated turns that had produced nothing.
       ...(typeof message.at === 'number' ? { at: message.at } : {}),
       ...(message.versionId ? { versionId: message.versionId, builtVersion: true } : {}),
+      // The commit the turn built: what the install remaps `versionId` through (the
+      // published version ids are the author's, re-minted on this copy).
+      ...(isCommitId(message.commitId) ? { commitId: message.commitId, builtVersion: true } : {}),
       // Attribution survives the install: this is what lets a remixer's copy still show
       // the original creators beside their turns, linked to their profiles.
       ...(message.authorId || message.authorUsername
@@ -190,11 +199,12 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
       code: active.code,
       ...publishedFiles(active),
       createdAt: active.createdAt,
-      // Attribution rides along; the prompt and the usage do not.
-      ...(active.provenance ? { provenance: publicProvenance(active.provenance) } : {})
+      // Attribution and commit identity ride along; the prompt and the usage do not.
+      provenance: publicProvenance({ origin: 'ai', ...active.provenance, commitId: commitIdOf(active) })
     }],
     connectors: (artifact.connectors ?? []).slice(0, 20),
     ...(artifact.thumbnail ? { thumbnail: artifact.thumbnail } : {}),
+    ...(parseWidgetIcon(artifact.icon) ? { icon: parseWidgetIcon(artifact.icon)! } : {}),
     // Demo candles for the code being shared. PUBLIC MARKET DATA ONLY — the one
     // shape allowed to travel, recorded at a single call site (see the privacy
     // boundary in ~/widgets/demoData). It is what lets a reader without the
@@ -219,12 +229,12 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
  *  a widget with no recording carries no `demo` key at all.
  *
  *  MUST STAY PAIRED WITH THE RECORDER. Recordings are stored under `hash(key)` where
- *  useWidgetBridge writes the key as `canonicalTree(files)`; reading with anything else
+ *  useWidgetBridge writes the key as `demoTreeKey(files)`; reading with anything else
  *  — the entry file's source, say — misses every entry and publishes no demo data, with
  *  no error anywhere. Change one side and you must change the other. */
 function demoForVersions(version: WidgetVersion | undefined): { demo: WidgetDemoData } | null {
   if (!version) return null
-  const demo = demoDataForCode(canonicalTree(versionFiles(version)))
+  const demo = demoDataForCode(demoTreeKey(versionFiles(version)))
   return demo ? { demo } : null
 }
 
@@ -257,6 +267,7 @@ export function publishableChat(chat: readonly WidgetChatMessage[] | undefined):
         ? { at: message.at }
         : typeof message.builtAt === 'number' ? { at: message.builtAt } : {}),
       ...(message.versionId ? { versionId: message.versionId } : {}),
+      ...(isCommitId(message.commitId) ? { commitId: message.commitId } : {}),
       // WHO. Without this a remixed thread credits everyone's words to whoever
       // published it last — see PublishedChatMessage.
       ...(message.author?.id ? { authorId: message.author.id } : {}),
@@ -330,7 +341,10 @@ export function publishWidgetArtifact(
   // the asset traceable and its royalty chain honest. Withholding the source is not the
   // same as withholding the credit, and only the first was asked for.
   const history = publishableHistory(artifact.history, runnable)
-  const chat = effective.chat ? publishableChat(artifact.chat) : []
+  // Each turn names its commit, not just the author's local version id, so the copy an
+  // installer gets can link the transcript to its own re-minted versions.
+  const chat = effective.chat ? publishableChat(chatWithCommitIds(artifact.chat ?? [], versions)) : []
+  const icon = parseWidgetIcon(artifact.icon)
 
   return {
     kind: 'widget',
@@ -347,11 +361,14 @@ export function publishWidgetArtifact(
       // pointing at files that never left the author's machine.
       ...publishedFiles(version),
       createdAt: version.createdAt,
-      // Attribution rides along; the usage does not.
-      ...(version.provenance ? { provenance: publicProvenance(version.provenance) } : {})
+      // Attribution and commit identity ride along; the usage does not. The commit id is
+      // written out explicitly (derived when the version predates the stamp) so a reader
+      // never has to re-derive it from a body it may not hold.
+      provenance: publicProvenance({ origin: 'ai', ...version.provenance, commitId: commitIdOf(version) })
     })),
     connectors: (artifact.connectors ?? []).slice(0, 20),
     ...(artifact.thumbnail ? { thumbnail: artifact.thumbnail } : {}),
+    ...(icon ? { icon } : {}),
     // Public market candles only (see feedWidgetArtifact and the privacy boundary
     // in ~/widgets/demoData). Attached even for a COMPILED publish: withholding
     // the source is not the same as withholding a working preview, and OHLCV for
@@ -389,7 +406,12 @@ function publicProvenance(p: WidgetVersionProvenance): WidgetVersionProvenance {
     ...(p.codeHash ? { codeHash: p.codeHash } : {}),
     ...(p.model ? { model: p.model } : {}),
     ...(p.fork ? { fork: true } : {}),
-    ...(p.upstream ? { upstream: p.upstream } : {})
+    ...(p.upstream ? { upstream: p.upstream } : {}),
+    // The commit's place in the version tree (0192 lets these through).
+    ...(isCommitId(p.commitId) ? { commitId: p.commitId } : {}),
+    ...(isCommitId(p.parentCommitId) ? { parentCommitId: p.parentCommitId } : {}),
+    ...(p.lineageId ? { lineageId: p.lineageId } : {}),
+    ...(typeof p.n === 'number' && Number.isInteger(p.n) && p.n >= 0 ? { n: p.n } : {})
   }
 }
 
