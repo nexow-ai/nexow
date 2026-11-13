@@ -26,6 +26,7 @@
     "mammoth": "1.13.0",
     "marked": "^18.0.5",
     "mediabunny": "1.65.2",
+    "mermaid": "12.2.0",
     "mongodb": "^7.5.0",
     "mysql2": "^3.23.2",
     "nuxt": "^4.4.8",

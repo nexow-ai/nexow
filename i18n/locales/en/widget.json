@@ -1224,7 +1224,56 @@
         "Finding the sentence that explains the widget…"
       ],
       "fileEmpty": "This file is empty.",
-      "misplaced": "belongs in {dir}/"
+      "misplaced": "belongs in {dir}/",
+      "edit": "Edit",
+      "writeYourself": "Write them yourself",
+      "diagramError": "This diagram could not be drawn — check its mermaid syntax.",
+      "hero": {
+        "noPicture": "No picture of this version yet.",
+        "noVersion": "The first build will show up here.",
+        "takePicture": "Take picture",
+        "retake": "Take a new picture of this version",
+        "pictureFailed": "Couldn't take a picture of this version — it didn't render in time.",
+        "reading": "Older version",
+        "changeIcon": "Change icon",
+        "editHint": "Double-click the name to rename it, click the icon to change it."
+      },
+      "editor": {
+        "edit": "Write",
+        "preview": "Preview",
+        "save": "Save docs",
+        "cancel": "Cancel",
+        "discard": "Discard changes",
+        "saved": "Docs saved as a new version.",
+        "saveFailed": "Couldn't save the docs.",
+        "preparing": "Opening the docs…",
+        "uploading": "Adding files…",
+        "placeholder": "Describe what this widget shows, where its data comes from and how to use it…",
+        "newPage": "New page",
+        "newPagePlaceholder": "Page title, e.g. Getting started",
+        "add": "Add",
+        "rename": "Rename page",
+        "deletePage": "Delete page",
+        "pageExists": "A page with that name already exists.",
+        "mediaUnsupported": "{name} can't go in the docs — add pictures or videos.",
+        "toolbar": {
+          "undo": "Undo",
+          "redo": "Redo",
+          "style": "Text style",
+          "paragraph": "Paragraph",
+          "heading": "Heading {level}",
+          "bold": "Bold",
+          "italic": "Italic",
+          "strike": "Strikethrough",
+          "code": "Inline code",
+          "bulletList": "Bulleted list",
+          "orderedList": "Numbered list",
+          "quote": "Quote",
+          "codeBlock": "Code block",
+          "media": "Add picture or video",
+          "diagram": "Add a diagram (mermaid)"
+        }
+      }
     },
     "matches": {
       "title": "Existing widgets match your idea",

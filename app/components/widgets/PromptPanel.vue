@@ -11,6 +11,7 @@ import { scannableCode, versionFiles } from '~/widgets/files'
 import { isAppWidget } from '~/widgets/apps/tree'
 import { describeUpload, type UploadedFile } from '~/widgets/upload'
 import type { AssetChange } from '~/widgets/assets'
+import type { DocsChange } from '~/widgets/docsEdit'
 import { notify } from '~/utils/notify'
 import { type WidgetLogEntry } from '~/widgets/db'
 
@@ -369,6 +370,15 @@ async function onCommitAssets(change: AssetChange): Promise<string | null> {
   return null
 }
 
+/** The Docs tab's Save: one version holding the edited pages and the files they embed. */
+async function onSaveDocs(change: DocsChange): Promise<string | null> {
+  const result = await versions.saveDocs(change)
+  if (!result.savedVersion) return result.error ?? t('widget.docs.editor.saveFailed')
+  codeDraft.value = await versions.refresh()
+  emit('generated', { savedVersion: true })
+  return null
+}
+
 async function onUploadFiles(uploads: UploadedFile[]) {
   if (uploading.value) return
   uploading.value = true
@@ -501,11 +511,20 @@ async function onUploadFiles(uploads: UploadedFile[]) {
               </div>
 
               <!-- Docs tab — the README and docs/*.md of the version the rail is
-                   pointing at. Read-only: docs are written by a build (the empty
-                   state's Create docs button, or any chat turn) or uploaded from
-                   the Code tab. -->
+                   pointing at, under the widget's face (picture, title, icon). Written
+                   by a build or by hand (Edit), saved as one version. -->
               <div v-else-if="tab === 'docs'" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-                <WidgetsDocsTab :widget-id="widgetId" :files="selectedFiles" />
+                <WidgetsDocsTab
+                  :widget-id="widgetId"
+                  :files="selectedFiles"
+                  :title="widgetTitle"
+                  :version="selectedVersion ?? null"
+                  :ordinal="selectedOrdinal"
+                  :running="!readingOlder"
+                  :read-only="versions.readOnly.value"
+                  :save-docs="onSaveDocs"
+                  @rename="emit('rename', $event)"
+                />
               </div>
 
               <!-- Links (Wires) tab — same reading head: the wiring shown is the

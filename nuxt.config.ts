@@ -797,7 +797,8 @@ export default defineNuxtConfig({
       // ~120 per-example chunks, of which a new account installs only the categories
       // it picked during onboarding. Precaching would download all of them on every
       // install. (chunkFileNames above puts them under _nuxt/starter/.)
-      globIgnores: ['**/ccxt*.js', '**/_nuxt/starter/**'],
+      // Mermaid (docs diagrams, ~2 MB) is the same: fetched the first time a doc draws one.
+      globIgnores: ['**/ccxt*.js', '**/mermaid*.js', '**/_nuxt/starter/**'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy
@@ -884,6 +885,9 @@ export default defineNuxtConfig({
               || id.includes('__vite-browser-external')
             ) return 'chunk-helpers'
             if (id.includes('node_modules/ccxt/')) return 'ccxt'
+            // Docs diagrams: only a doc with a ```mermaid block loads it (enhanceDocs). One
+            // named chunk, so the service worker can leave it out of the precache too.
+            if (id.includes('node_modules/mermaid/') || id.includes('node_modules/@mermaid-js/')) return 'mermaid'
             // The built-in examples (app/onboarding/starterPackFiles.ts): every file of
             // one example's folder — template, chat, every version — in ONE chunk, so
             // seeding a widget is one request. Only the lazy `?raw` content reads match;
@@ -894,6 +898,7 @@ export default defineNuxtConfig({
           },
           chunkFileNames: (chunk: { name?: string }) => {
             if (chunk.name === 'ccxt') return '_nuxt/ccxt.[hash].js'
+            if (chunk.name === 'mermaid') return '_nuxt/mermaid.[hash].js'
             // Named so the service worker can leave them out of the precache below.
             if (chunk.name?.startsWith('starter-')) return '_nuxt/starter/[name].[hash].js'
             return '_nuxt/[hash].js'
@@ -909,6 +914,9 @@ export default defineNuxtConfig({
         'buffer',
         'idb',
         'marked',
+        // Docs diagrams (```mermaid, ~/components/code/enhanceDocs.client). Lazy — only a doc
+        // with a diagram loads it — so without this the first one reloads the dev page.
+        'mermaid',
         'tweetnacl',
         'hls.js',
         // The Genymotion web player (UMD + lodash). Loaded lazily by PhoneEmbed; listed

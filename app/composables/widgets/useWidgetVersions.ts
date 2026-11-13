@@ -33,6 +33,7 @@ import { ENTRY_PATH, isSingleFile, versionFiles, type WidgetFile } from '~/widge
 import { planUpload, type UploadPlan, type UploadedFile } from '~/widgets/upload'
 import { withHeadAssets, type AssetChange } from '~/widgets/assets'
 import { commitAssetChange, type AssetCommitResult } from '~/widgets/assetCommit'
+import { docsCommitLabel, planDocsSave, type DocsChange, type DocsSavePlan } from '~/widgets/docsEdit'
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 import { isAppVersion } from '~/widgets/apps/tree'
@@ -108,6 +109,9 @@ export interface UseWidgetVersions {
   /** Add, replace or remove uploaded FILES (images, video, PDF, Word, Excel — pointers
    *  under assets/, see ~/widgets/assets) on the SELECTED version, like addFiles. */
   commitAssets(change: AssetChange): Promise<AssetCommitResult>
+  /** Commit a hand edit of the docs — pages and the pictures/videos they embed — as ONE
+   *  version on the SELECTED version (~/widgets/docsEdit). */
+  saveDocs(change: DocsChange): Promise<DocsSavePlan & { savedVersion: boolean }>
   /** Cancel the in-flight generation (Stop button). */
   cancel(): void
 }
@@ -567,6 +571,31 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   }
 
   /**
+   * Commit docs a person edited in the Docs tab: pages written, removed or renamed, plus the
+   * pictures and videos added in the same edit — ONE version (~/widgets/docsEdit), parented to
+   * the version being read, like saveCode / addFiles. Refused on a compiled copy.
+   */
+  async function saveDocs(change: DocsChange): Promise<DocsSavePlan & { savedVersion: boolean }> {
+    if (readOnly.value) {
+      return { files: null, error: 'This widget was published compiled — its files cannot be changed.', changed: [], savedVersion: false }
+    }
+    const plan = planDocsSave(versionFiles(selectedVersion.value), change)
+    if (!plan.files) return { ...plan, savedVersion: false }
+    await addVersion(widgetId(), {
+      prompt: docsCommitLabel(plan.changed),
+      code: plan.files.find((f) => f.path === ENTRY_PATH)?.code ?? '',
+      files: plan.files,
+      parentId: selectedVersion.value?.id ?? undefined,
+      provenance: { origin: 'manual', ...authorStamp() }
+    })
+    picks.clear(widgetId())
+    await refresh()
+    broadcastStoreChange('widgets', widgetId())
+    deployCommitted(false)
+    return { ...plan, savedVersion: true }
+  }
+
+  /**
    * The builder's door into ~/widgets/assetCommit: same commit as a running widget's, but
    * based on the SELECTED version (the one the Code tab is showing), like addFiles and
    * saveCode — a file dropped while reading v4 joins v4's tree.
@@ -611,6 +640,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     updateCurrent,
     addFiles,
     commitAssets,
+    saveDocs,
     cancel: abort
   }
 }

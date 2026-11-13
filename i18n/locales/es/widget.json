@@ -1224,7 +1224,56 @@
         "Buscando la frase que explica el widget…"
       ],
       "fileEmpty": "Este archivo está vacío.",
-      "misplaced": "va en {dir}/"
+      "misplaced": "va en {dir}/",
+      "edit": "Editar",
+      "writeYourself": "Escribirlos tú",
+      "diagramError": "No se pudo dibujar este diagrama: revisa su sintaxis mermaid.",
+      "hero": {
+        "noPicture": "Aún no hay imagen de esta versión.",
+        "noVersion": "La primera build aparecerá aquí.",
+        "takePicture": "Tomar imagen",
+        "retake": "Tomar una imagen nueva de esta versión",
+        "pictureFailed": "No se pudo tomar una imagen de esta versión: no se mostró a tiempo.",
+        "reading": "Versión anterior",
+        "changeIcon": "Cambiar icono",
+        "editHint": "Haz doble clic en el nombre para renombrarlo y clic en el icono para cambiarlo."
+      },
+      "editor": {
+        "edit": "Escribir",
+        "preview": "Vista previa",
+        "save": "Guardar docs",
+        "cancel": "Cancelar",
+        "discard": "Descartar cambios",
+        "saved": "Docs guardados como una versión nueva.",
+        "saveFailed": "No se pudieron guardar los docs.",
+        "preparing": "Abriendo los docs…",
+        "uploading": "Añadiendo archivos…",
+        "placeholder": "Describe qué muestra este widget, de dónde salen sus datos y cómo se usa…",
+        "newPage": "Página nueva",
+        "newPagePlaceholder": "Título de la página, p. ej. Primeros pasos",
+        "add": "Añadir",
+        "rename": "Renombrar página",
+        "deletePage": "Eliminar página",
+        "pageExists": "Ya existe una página con ese nombre.",
+        "mediaUnsupported": "{name} no puede ir en los docs: añade imágenes o vídeos.",
+        "toolbar": {
+          "undo": "Deshacer",
+          "redo": "Rehacer",
+          "style": "Estilo de texto",
+          "paragraph": "Párrafo",
+          "heading": "Título {level}",
+          "bold": "Negrita",
+          "italic": "Cursiva",
+          "strike": "Tachado",
+          "code": "Código en línea",
+          "bulletList": "Lista con viñetas",
+          "orderedList": "Lista numerada",
+          "quote": "Cita",
+          "codeBlock": "Bloque de código",
+          "media": "Añadir imagen o vídeo",
+          "diagram": "Añadir un diagrama (mermaid)"
+        }
+      }
     },
     "matches": {
       "title": "Widgets existentes coinciden con tu idea",
