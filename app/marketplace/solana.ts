@@ -58,6 +58,7 @@ export class PayError extends Error {
 /** The slice of Phantom's injected provider this app uses. */
 interface PhantomProvider {
   isPhantom?: boolean
+  isConnected?: boolean
   publicKey?: { toBase58(): string } | null
   connect(options?: { onlyIfTrusted?: boolean }): Promise<{ publicKey: { toBase58(): string } }>
   disconnect(): Promise<void>
@@ -222,7 +223,24 @@ export async function connectPhantom(silent = false): Promise<string | null> {
     return publicKey.toBase58()
   } catch (err) {
     if (silent) return null
+    // Phantom DROPS a connect request that arrives while it is locked: the person
+    // unlocks, approves, and the original promise still rejects — often as 4001 "User
+    // rejected the request", which reads as a cancel and used to fail the join in
+    // silence. If the site is trusted now, a silent connect succeeds with no second
+    // popup, and that (not the stale rejection) is the truth.
+    const recovered = await recoverConnection(provider)
+    if (recovered) return recovered
     throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+  }
+}
+
+async function recoverConnection(provider: PhantomProvider): Promise<string | null> {
+  try {
+    if (provider.isConnected && provider.publicKey) return provider.publicKey.toBase58()
+    const { publicKey } = await provider.connect({ onlyIfTrusted: true })
+    return publicKey ? publicKey.toBase58() : null
+  } catch {
+    return null
   }
 }
 
@@ -254,11 +272,23 @@ export async function signMessageWithPhantom(message: string): Promise<string> {
   const address = await connectPhantom()
   if (!address) throw new PayError('rejected')
 
+  const bytes = new TextEncoder().encode(message)
   try {
-    const { signature } = await provider.signMessage(new TextEncoder().encode(message), 'utf8')
+    const { signature } = await provider.signMessage(bytes, 'utf8')
     return base58(signature)
   } catch (err) {
-    throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+    if (isUserRejection(err)) throw new PayError('rejected', errorText(err))
+    // Phantom answers "Unexpected error" when a request lands while its previous popup
+    // (the connect, a moment ago) is still closing. One more try, a beat later, opens a
+    // clean popup; a second failure is reported, and the caller can prove the wallet
+    // another way (signMemoProofWithPhantom).
+    await new Promise(r => setTimeout(r, 700))
+    try {
+      const { signature } = await provider.signMessage(bytes, 'utf8')
+      return base58(signature)
+    } catch (again) {
+      throw new PayError(isUserRejection(again) ? 'rejected' : 'failed', errorText(again))
+    }
   }
 }
 
@@ -498,6 +528,37 @@ export async function buildTransferForLink(input: PayInput, payer: string): Prom
  * wallet changes (it may not, because the fee payer is not the user) would fail
  * that check rather than move value.
  */
+/**
+ * Prove a wallet by SIGNING (never sending) a transaction whose only instruction is a
+ * memo carrying `message` — for wallets that can't sign a plain message (Phantom's
+ * "Unexpected error" on signMessage, Ledger-backed accounts). Returns the signed
+ * transaction, base64. No fee is paid: nothing is ever broadcast.
+ */
+export async function signMemoProofWithPhantom(message: string, wallet: string): Promise<string> {
+  const provider = phantomProvider()
+  if (!provider) throw new PayError('noWallet')
+  if (typeof provider.signTransaction !== 'function') throw new PayError('failed', 'signTransaction unsupported')
+  const [{ Connection, PublicKey, Transaction, TransactionInstruction }, { Buffer }, { MEMO_PROGRAM_ID }] = await Promise.all([
+    import('@solana/web3.js'),
+    import('buffer'),
+    import('~/dao/messages')
+  ])
+  const owner = new PublicKey(wallet)
+  const { blockhash } = await new Connection(rpcEndpoint(), 'confirmed').getLatestBlockhash('confirmed')
+  const tx = new Transaction({ feePayer: owner, recentBlockhash: blockhash })
+  tx.add(new TransactionInstruction({
+    programId: new PublicKey(MEMO_PROGRAM_ID),
+    keys: [{ pubkey: owner, isSigner: true, isWritable: false }],
+    data: Buffer.from(message, 'utf8')
+  }))
+  try {
+    const signed = await provider.signTransaction(tx) as { serialize(o: object): Uint8Array }
+    return Buffer.from(signed.serialize({ requireAllSignatures: true, verifySignatures: false })).toString('base64')
+  } catch (err) {
+    throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+  }
+}
+
 export async function signTransactionsWithPhantom(base64s: string[]): Promise<string[]> {
   const provider = phantomProvider()
   if (!provider) throw new PayError('noWallet')

@@ -20,7 +20,7 @@ import type {
   DaoStats
 } from '~/dao/types'
 import { daoLinkMessage } from '~/dao/messages'
-import { PayError, base58Decode, signMessageWithPhantom } from '~/marketplace/solana'
+import { PayError, base58Decode, signMemoProofWithPhantom, signMessageWithPhantom } from '~/marketplace/solana'
 import { phantomLinkAddress } from '~/marketplace/phantomLink'
 
 const config = ref<DaoConfig | null>(null)
@@ -38,6 +38,16 @@ const joinStep = ref<'connect' | 'sign' | 'mint' | null>(null)
 /** A phone came back from Phantom LINKED but not yet signed (trip one of two): the
  *  join card offers the signature as the next tap instead of starting over. */
 const linkPending = ref(false)
+/** What actually went wrong on the last join, in a sentence — shown under an
+ *  "unknown" error so a failure is never just "Something went wrong". */
+const joinErrorDetail = ref<string | null>(null)
+
+function describeError(err: unknown): string {
+  const e = err as { statusCode?: number; status?: number; data?: { statusMessage?: string; message?: string }; statusMessage?: string; message?: string }
+  const status = e?.statusCode ?? e?.status
+  const text = e?.data?.statusMessage ?? e?.data?.message ?? e?.statusMessage ?? e?.message ?? String(err)
+  return (status ? `${status} · ${text}` : text).slice(0, 180)
+}
 
 let channel: RealtimeChannel | null = null
 let channelSeq = 0
@@ -166,11 +176,11 @@ export function useDao() {
     channel = null
   }
 
-  async function linkMember(wallet: string, signature: string): Promise<void> {
+  async function linkMember(wallet: string, proof: { signature: string } | { transaction: string }): Promise<void> {
     joinStep.value = 'mint'
     membership.value = await daoFetch<DaoMembership>('/api/dao/members/link', {
       method: 'POST',
-      body: { wallet, signature }
+      body: { wallet, ...proof }
     })
     void loadOverview()
   }
@@ -190,6 +200,7 @@ export function useDao() {
     const wallet = useSolanaWallet()
     busy.value = 'join'
     joinStep.value = 'connect'
+    joinErrorDetail.value = null
     try {
       if (wallet.canLink.value) {
         const linked = phantomLinkAddress()
@@ -211,12 +222,24 @@ export function useDao() {
         return why
       }
       joinStep.value = 'sign'
-      const signature = await signMessageWithPhantom(daoLinkMessage(address, uid))
-      await linkMember(address, signature)
+      const message = daoLinkMessage(address, uid)
+      let proof: { signature: string } | { transaction: string }
+      try {
+        proof = { signature: await signMessageWithPhantom(message) }
+      } catch (err) {
+        // A cancel stays a cancel. Anything else is the wallet failing to sign a plain
+        // message (Phantom's "Unexpected error", a Ledger account): prove the wallet
+        // with a never-sent memo transaction instead — every wallet can sign one.
+        if (!(err instanceof PayError) || err.code === 'rejected') throw err
+        console.warn('[dao] join: signMessage failed, proving the wallet with a memo transaction', err.message)
+        proof = { transaction: await signMemoProofWithPhantom(message, address) }
+      }
+      await linkMember(address, proof)
       return null
     } catch (err) {
       const code = daoErrorCode(err)
-      console.warn('[dao] join failed', code, err)
+      joinErrorDetail.value = describeError(err)
+      console.warn('[dao] join failed', code, joinErrorDetail.value, err)
       return code
     } finally {
       busy.value = null
@@ -248,7 +271,7 @@ export function useDao() {
       if (joined.error || !joined.signature || !address) return { outcome: joined.error === 'rejected' ? 'rejected' : 'failed' }
       busy.value = 'join'
       try {
-        await linkMember(address, joined.signature)
+        await linkMember(address, { signature: joined.signature })
         return { outcome: 'joined' }
       } catch (err) {
         return { outcome: 'failed', code: daoErrorCode(err) }
@@ -328,6 +351,7 @@ export function useDao() {
     membershipLoading: readonly(membershipLoading),
     busy: readonly(busy),
     joinStep: readonly(joinStep),
+    joinErrorDetail: readonly(joinErrorDetail),
     linkPending: readonly(linkPending),
     enabled,
     load,

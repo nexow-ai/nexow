@@ -5,7 +5,8 @@
 import { notify } from '~/utils/notify'
 
 export function useJoinFeedback() {
-  const { t } = useI18n({ useScope: 'global' })
+  const { t, te } = useI18n({ useScope: 'global' })
+  const dao = useDao()
   return (code: string | null): void => {
     if (!code) return
     if (code === 'rejected') {
@@ -14,8 +15,13 @@ export function useJoinFeedback() {
     }
     notify({
       level: 'error',
-      title: t(`dao.errors.${code}`, t(`community.dao.errors.${code}`, t('community.dao.errors.unknown'))),
-      description: code === 'wallet_connect_failed' ? t('dao.errors.unlockHint') : undefined
+      // Look the key up where it lives — a miss on the first namespace logs a warning.
+      title: te(`dao.errors.${code}`)
+        ? t(`dao.errors.${code}`)
+        : te(`community.dao.errors.${code}`) ? t(`community.dao.errors.${code}`) : t('community.dao.errors.unknown'),
+      description: code === 'wallet_connect_failed'
+        ? t('dao.errors.unlockHint')
+        : code === 'unknown' ? (dao.joinErrorDetail.value ?? undefined) : undefined
     })
   }
 }

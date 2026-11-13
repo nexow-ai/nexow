@@ -94,6 +94,12 @@ export interface LinkPayInput {
   payouts?: PayoutLeg[]
 }
 
+/** One connect at a time, shared by every caller (a double-tap must not open two
+ *  popups) — and bounded: a request Phantom never answers (a popup closed some way it
+ *  doesn't report) must not leave every later Connect returning nothing until reload. */
+let connectInFlight: Promise<string | null> | null = null
+const CONNECT_TIMEOUT_MS = 120_000
+
 export function useSolanaWallet() {
   const address = useState<string | null>('nexow-wallet-address', () => null)
   const connecting = useState<boolean>('nexow-wallet-connecting', () => false)
@@ -222,7 +228,10 @@ export function useSolanaWallet() {
    * the caller has nothing left to do, because the page is leaving.
    */
   async function connect(): Promise<string | null> {
-    if (connecting.value) return address.value
+    if (connectInFlight) return connectInFlight
+    // A trip to the Phantom app is already leaving (the flag is left set on the way
+    // out): a second tap must not start a second one.
+    if (canLink.value && connecting.value) return address.value
     error.value = null
     if (canLink.value) {
       // Left true on the way out: the button stays busy for the moment between the
@@ -237,15 +246,24 @@ export function useSolanaWallet() {
       return null
     }
     connecting.value = true
-    try {
-      address.value = await connectPhantom(false)
-      return address.value
-    } catch (err) {
-      error.value = err instanceof PayError ? err.code : 'failed'
-      return null
-    } finally {
-      connecting.value = false
-    }
+    connectInFlight = (async () => {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new PayError('failed', 'Phantom did not answer the connect request')), CONNECT_TIMEOUT_MS)
+        })
+        address.value = await Promise.race([connectPhantom(false), timeout])
+        return address.value
+      } catch (err) {
+        error.value = err instanceof PayError ? err.code : 'failed'
+        return null
+      } finally {
+        if (timer) clearTimeout(timer)
+        connecting.value = false
+        connectInFlight = null
+      }
+    })()
+    return connectInFlight
   }
 
   async function disconnect(): Promise<void> {

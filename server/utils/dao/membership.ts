@@ -1,6 +1,6 @@
 // Membership reads/writes shared by the /api/dao/members/* routes.
 
-import { PublicKey } from '@solana/web3.js'
+import { ComputeBudgetProgram, PublicKey, Transaction } from '@solana/web3.js'
 import nacl from 'tweetnacl'
 import type { DaoSettings } from './settings'
 import { decodeGovernance, getAccount } from './chain'
@@ -9,8 +9,8 @@ import { memberTarget, syncMemberWeights } from './members'
 import { activeMember, failOn, type Db, type DaoMemberRow } from './db'
 import { daoError } from './route'
 import { serverReputation } from '../reputation'
-import { base58DecodeExact } from '../../../app/marketplace/base58'
-import { DAO_LINK_VERSION, daoLinkMessage } from '../../../app/dao/messages'
+import { base58DecodeExact, base58Encode } from '../../../app/marketplace/base58'
+import { DAO_LINK_VERSION, MEMO_PROGRAM_ID, daoLinkMessage } from '../../../app/dao/messages'
 import { canPropose, daoWeightFor } from '../../../app/dao/weight'
 import type { DaoMembership } from '../../../app/dao/types'
 
@@ -30,6 +30,37 @@ export function verifyLinkSignature(wallet: string, userId: string, signature: s
   } catch {
     return false
   }
+}
+
+/**
+ * The other proof of a wallet: a transaction signed by it (fee payer and only signer)
+ * whose memo is EXACTLY daoLinkMessage(wallet, userId), for wallets that can't sign a
+ * plain message. Never broadcast — it proves the key, nothing else. Compute-budget
+ * instructions a wallet may add are tolerated; anything else is refused. Returns the
+ * wallet's signature (base58) to record, or null.
+ */
+export function verifyLinkTransaction(wallet: string, userId: string, base64: string): string | null {
+  if (typeof base64 !== 'string' || base64.length > 4096) return null
+  let tx: Transaction
+  try {
+    tx = Transaction.from(Buffer.from(base64, 'base64'))
+  } catch {
+    return null
+  }
+  if (tx.feePayer?.toBase58() !== wallet) return null
+  const memo = new PublicKey(MEMO_PROGRAM_ID)
+  const memos = tx.instructions.filter(ix => ix.programId.equals(memo))
+  const others = tx.instructions.filter(ix => !ix.programId.equals(memo) && !ix.programId.equals(ComputeBudgetProgram.programId))
+  if (memos.length !== 1 || others.length) return null
+  if (Buffer.from(memos[0]!.data).toString('utf8') !== daoLinkMessage(wallet, userId, DAO_LINK_VERSION)) return null
+  if (tx.signatures.length !== 1) return null
+  try {
+    if (!tx.verifySignatures()) return null
+  } catch {
+    return null
+  }
+  const sig = tx.signatures[0]!.signature
+  return sig ? base58Encode(sig) : null
 }
 
 async function activeProposalOf(db: Db, userId: string): Promise<string | null> {

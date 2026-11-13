@@ -21,6 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
 import {
+  PayError,
+  connectPhantom,
   hasPhantom,
   isMobileBrowser,
   phantomBrowseUrl,
@@ -320,10 +322,37 @@ describe('the connected address', () => {
 
   it('reports a refused popup as a rejection rather than a failure', async () => {
     const provider = installProvider()
-    provider.connect.mockRejectedValueOnce(Object.assign(new Error('User rejected'), { code: 4001 }))
+    // Refused for real: the site stays untrusted, so the silent "trusted now?" check
+    // that rescues an unlock-dropped connect is refused too.
+    provider.connect.mockRejectedValue(Object.assign(new Error('User rejected'), { code: 4001 }))
     const wallet = await mountWallet()
 
     expect(await wallet.connect()).toBeNull()
     expect(wallet.error.value).toBe('rejected')
+  })
+})
+
+// Phantom drops a connect that arrives while it is LOCKED: the person unlocks and
+// approves, yet the original promise rejects — often as 4001, which reads as a cancel.
+// That made "join the DAO" fail in silence right after unlocking the wallet.
+describe('connecting through an unlock', () => {
+  it('recovers the connection the person approved while unlocking', async () => {
+    const provider = installProvider()
+    provider.connect
+      .mockRejectedValueOnce(Object.assign(new Error('User rejected the request.'), { code: 4001 }))
+      .mockResolvedValueOnce({ publicKey: { toBase58: () => ADDRESS } })
+
+    await expect(connectPhantom(false)).resolves.toBe(ADDRESS)
+    // The recovery never opens a second popup: it only asks if the site is trusted now.
+    expect(provider.connect).toHaveBeenLastCalledWith({ onlyIfTrusted: true })
+  })
+
+  it('still reports a real cancel as a cancel', async () => {
+    const provider = installProvider()
+    provider.connect.mockRejectedValue(Object.assign(new Error('User rejected the request.'), { code: 4001 }))
+
+    const err = await connectPhantom(false).catch(e => e)
+    expect(err).toBeInstanceOf(PayError)
+    expect((err as PayError).code).toBe('rejected')
   })
 })
