@@ -116,11 +116,12 @@ describe('useDock items and popup anchoring', () => {
 
   it('toggles items but refuses to hide the last visible one', async () => {
     const dock = await mountDock(1200)
-    // Default cluster: the original three plus Community; the other panel
-    // shortcuts are opt-in.
-    expect(dock.visibleItems.value).toEqual(['copilot', 'community', 'notifications', 'messages'])
+    // Default cluster: the original three, Kwami's mic and Community; the other
+    // panel shortcuts are opt-in.
+    expect(dock.visibleItems.value).toEqual(['copilot', 'kwami', 'community', 'notifications', 'messages'])
 
     dock.toggleItem('copilot')
+    dock.toggleItem('kwami')
     dock.toggleItem('community')
     dock.toggleItem('notifications')
     expect(dock.visibleItems.value).toEqual(['messages'])
