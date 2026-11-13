@@ -304,9 +304,7 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
         return null
       }
       const actual = creditsFor(usage, opts.model)
-      // settle_credits charges least(pending, reserved): report the same number.
-      spend = { usage, credits: Math.min(actual, granted) }
-      await db.rpc('record_pending', {
+      const pending = await db.rpc('record_pending', {
         p_hold_id: holdId as string,
         p_actual: actual,
         p_usage: usage as unknown as Json, // camelCase TokenUsage stored verbatim
@@ -314,6 +312,10 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
         p_kind: opts.kind,
         p_label: (result.label ?? '').slice(0, 200)
       })
+      // Once pending_* landed the charge stands (settle now, or the sweep settles it later).
+      // settle_credits charges least(pending, reserved): report the same number. A failed
+      // record_pending means the sweep REFUNDS the hold, so nothing is reported as spent.
+      if (!pending?.error) spend = { usage, credits: Math.min(actual, granted) }
       await db.rpc('settle_credits', { p_hold_id: holdId as string })
     } catch (err) {
       // The response is already sent; a settle failure here can't be surfaced. If

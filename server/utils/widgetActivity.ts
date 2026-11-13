@@ -161,6 +161,39 @@ export function gateActivityFor(
   return id ? { activity: { widgetId: id, kind, event } } : {}
 }
 
+/** The deployment fields a lifecycle row needs (structural, so this file imports no app code). */
+export interface ActivityDeploymentRef {
+  id: string
+  deployer_id: string
+  widget_id: string | null
+  lineage_id: string
+  slug: string
+  version_id: string | null
+}
+
+/** A lifecycle row (deploy / undeploy / pause / resume) in the widget's Stats tab. */
+export function logDeploymentLifecycle(
+  deployment: ActivityDeploymentRef,
+  kind: 'deploy' | 'undeploy' | 'pause' | 'resume',
+  status: 'ok' | 'error',
+  summary: string | null,
+  event?: H3Event | null,
+  details?: Record<string, unknown>
+): void {
+  logWidgetActivity({
+    userId: deployment.deployer_id,
+    widgetId: deployment.widget_id,
+    lineageId: deployment.lineage_id,
+    deploymentId: deployment.id,
+    category: 'lifecycle',
+    kind,
+    name: deployment.slug,
+    status,
+    summary,
+    details: { versionId: deployment.version_id ?? null, ...(details ?? {}) }
+  }, { event })
+}
+
 // ---- input redaction ------------------------------------------------------------------
 
 /** Key tokens that mark a secret. Matched per camelCase / snake_case token, so `apiKey`,

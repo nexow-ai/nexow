@@ -633,7 +633,7 @@ describe('POST /api/widgets/generate', () => {
         holdId: 'test-hold',
         granted: 999_999,
         cappedMaxTokens: opts.maxTokens,
-        finish: vi.fn(async () => {})
+        finish: vi.fn(async () => null)
       }
     })
 

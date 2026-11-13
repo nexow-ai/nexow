@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 409, statusMessage: 'This job is already running — try again in a moment' })
   }
   try {
-    const result = await runJobNow({ supabase, env: appCloudflareEnv(event), deployment, job: { ...job, attempts } })
+    const result = await runJobNow({ supabase, env: appCloudflareEnv(event), deployment, job: { ...job, attempts }, event })
     return { ok: result.status === 'ok', status: result.status, durationMs: result.durationMs, logs: result.logs, error: result.error }
   } catch (err) {
     await releaseAppJob(supabase, job)

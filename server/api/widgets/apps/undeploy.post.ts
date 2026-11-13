@@ -14,6 +14,6 @@ export default defineEventHandler(async (event) => {
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const supabase = serverSupabaseServiceRole<Database>(event)
-  const result = await undeployWidgetApp({ supabase, env: appCloudflareEnv(event), userId, lineageId })
+  const result = await undeployWidgetApp({ event, supabase, env: appCloudflareEnv(event), userId, lineageId })
   return result.ok ? { ok: true } : { ok: false, reason: result.reason }
 })

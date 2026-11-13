@@ -46,6 +46,7 @@ import { readBoolEnv } from '../../../../../../utils/runtimeEnv'
 import { clientIp } from '../../../../../../utils/deviceGeo'
 import { findBlockingRule } from '../../../../../../utils/ipBlocks'
 import { cachedIpBlocks } from '../../../../../../utils/ipBlockCache'
+import { logWidgetActivity, trimActivityInput } from '../../../../../../utils/widgetActivity'
 import {
   ApiRequestError,
   buildInput,
@@ -199,6 +200,37 @@ export default defineEventHandler(async (event) => {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>
   }
 
+  // The request in the widget's Stats tab, filed under the endpoint's owner. Only once the
+  // endpoint is known: an earlier 404 has no owner, and logging after the fact changes
+  // nothing the caller can observe ("404, never 403" holds).
+  let found: ResolvedEndpoint | null = null
+  let logged = false
+  let who: { id?: string | null; username?: string | null; role?: string | null } | null = null
+  let cacheState: 'hit' | 'stale' | 'miss' | 'bypass' = 'bypass'
+  let tier: string | null = null
+  const logRequest = (status: 'ok' | 'error' | 'timeout' | 'refused', httpStatus: number, summary: string | null = null) => {
+    if (!found || logged) return
+    logged = true
+    logWidgetActivity({
+      userId: found.ownerId,
+      lineageId: found.lineageId,
+      category: 'api',
+      kind: 'endpoint',
+      name: `${found.controller}/${found.name}`,
+      status,
+      httpStatus,
+      durationMs: Date.now() - now,
+      caller: who,
+      summary,
+      details: {
+        method,
+        cache: cacheState,
+        ...(tier ? { tier } : {}),
+        ...(method === 'GET' ? { query: trimActivityInput(getQuery(event), 1024) } : { body: trimActivityInput(body) })
+      }
+    }, { event })
+  }
+
   try {
     // ---- 4. Resolve the endpoint in one statement. -----------------------
     const { data: resolved } = await db.rpc('resolve_widget_api_endpoint', {
@@ -214,6 +246,7 @@ export default defineEventHandler(async (event) => {
     // 405: saying "wrong method" confirms the endpoint exists, and the whole
     // namespace refuses to do that.
     if (endpoint.method !== method) throw notFound()
+    found = endpoint
 
     // ---- 5. Who is asking. ------------------------------------------------
     // The tier decides whether an answer is needed at all, but identity is
@@ -244,6 +277,8 @@ export default defineEventHandler(async (event) => {
     // send access-control-allow-credentials), so this only ever resolves for a
     // same-origin session or an explicit bearer.
     const effectiveAuthTier = strictest(endpoint.auth, endpoint.minimumAuth)
+    tier = effectiveAuthTier
+    who = { id: callerId, username: callerUsername, role: bearer.kind }
 
     // ---- 6. The tier gate — before a single step runs. --------------------
     if (effectiveAuthTier !== 'public' && !callerId) {
@@ -366,6 +401,7 @@ export default defineEventHandler(async (event) => {
       payload = served.payload
       fetchedAt = served.fetchedAt
       stale = served.stale
+      cacheState = served.stale ? 'stale' : served.fetchedAt && Date.parse(served.fetchedAt) < now ? 'hit' : 'miss'
     } else {
       payload = await executeSteps(endpoint.steps, ctx, deps, endpoint.respond ?? undefined)
       fetchedAt = new Date(now).toISOString()
@@ -398,24 +434,34 @@ export default defineEventHandler(async (event) => {
     if (stale) setResponseHeader(event, 'x-nexow-stale', '1')
     setResponseHeader(event, 'content-type', 'application/json; charset=utf-8')
 
-    // Best-effort: a counter must never cost the caller their response.
-    void Promise.resolve(
+    // Best-effort: a counter must never cost the caller their response. Rides waitUntil so a
+    // Worker does not cancel it the moment the response is sent.
+    const hit = Promise.resolve(
       db.rpc('bump_widget_api_hit', { p_endpoint_id: endpoint.endpointId, p_param_key: key })
     ).catch(() => {})
+    if (typeof event.waitUntil === 'function') event.waitUntil(hit)
+    logRequest('ok', 200)
 
     return json
   } catch (err: unknown) {
     if (err instanceof Refusal) {
+      logRequest('refused', err.statusCode, err.message)
       throw createError({ statusCode: err.statusCode, statusMessage: err.message })
     }
     if (err instanceof ApiRequestError || err instanceof ApiExecError || err instanceof ApiEvalError) {
       // These messages are written for the author of the endpoint and describe
       // the SPEC, never anyone's data — the same trade the codegen verifier
       // makes when it reports a lint failure.
+      logRequest(err.statusCode >= 500 ? 'error' : 'refused', err.statusCode, err.message)
       throw createError({ statusCode: err.statusCode, statusMessage: err.message })
     }
-    if (err && typeof err === 'object' && 'statusCode' in err) throw err
+    if (err && typeof err === 'object' && 'statusCode' in err) {
+      const code = Number((err as { statusCode?: unknown }).statusCode) || 500
+      logRequest(code >= 500 ? 'error' : 'refused', code, (err as { statusMessage?: string }).statusMessage ?? null)
+      throw err
+    }
     console.error('[nexow] widget api request failed', err)
+    logRequest('error', 500, 'This endpoint could not answer')
     throw createError({ statusCode: 500, statusMessage: 'This endpoint could not answer' })
   }
 })
