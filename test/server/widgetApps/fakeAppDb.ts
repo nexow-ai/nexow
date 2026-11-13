@@ -35,6 +35,16 @@ type Filter = { kind: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'is' | 'in' |
 
 const isBefore = (a: unknown, b: unknown) => typeof a === 'string' && a < String(b)
 
+/** A column, or a PostgREST JSON path into one (`data->lineage->>id`: `->>` reads text). */
+function valueAt(row: Row, col: string): any {
+  if (!col.includes('->')) return row[col]
+  const [head, ...path] = col.split(/->>?/)
+  let v: any = row[head!]
+  for (const key of path) v = v && typeof v === 'object' ? v[key] : undefined
+  if (/->>[^>]*$/.test(col) && v != null && typeof v === 'object') return JSON.stringify(v)
+  return v
+}
+
 function orMatches(row: Row, expr: string): boolean {
   return expr.split(',').some((term) => {
     const [col, op, ...rest] = term.split('.')
@@ -103,15 +113,16 @@ export function makeFakeDb(tables: string[] = []): FakeDb {
 
     private matches(row: Row): boolean {
       return this.filters.every((f) => {
+        const v = valueAt(row, f.col)
         switch (f.kind) {
-          case 'eq': return row[f.col] === f.value
-          case 'neq': return row[f.col] !== f.value
-          case 'is': return (row[f.col] ?? null) === f.value
-          case 'lt': return isBefore(row[f.col], f.value) || (typeof row[f.col] === 'number' && row[f.col] < (f.value as number))
-          case 'lte': return row[f.col] === f.value || isBefore(row[f.col], f.value) || (typeof row[f.col] === 'number' && row[f.col] <= (f.value as number))
-          case 'gt': return typeof row[f.col] === 'number' ? row[f.col] > (f.value as number) : isBefore(f.value, row[f.col])
-          case 'gte': return row[f.col] === f.value || (typeof row[f.col] === 'number' ? row[f.col] >= (f.value as number) : isBefore(f.value, row[f.col]))
-          case 'in': return (f.value as unknown[]).includes(row[f.col])
+          case 'eq': return v === f.value
+          case 'neq': return v !== f.value
+          case 'is': return (v ?? null) === f.value
+          case 'lt': return isBefore(v, f.value) || (typeof v === 'number' && v < (f.value as number))
+          case 'lte': return v === f.value || isBefore(v, f.value) || (typeof v === 'number' && v <= (f.value as number))
+          case 'gt': return typeof v === 'number' ? v > (f.value as number) : isBefore(f.value, v)
+          case 'gte': return v === f.value || (typeof v === 'number' ? v >= (f.value as number) : isBefore(f.value, v))
+          case 'in': return (f.value as unknown[]).includes(v)
           case 'or': return orMatches(row, String(f.value))
         }
       })

@@ -405,6 +405,69 @@ describe('deployWidgetApp slugs', () => {
     await expect(deploy()).rejects.toThrow(/insert failed: permission denied/)
   })
 
+  describe('held by the backend of a deleted widget', () => {
+    const head = (docId: string, data: Row | null, deleted = false) =>
+      rowsIn(db, 'user_docs').push({ user_id: 'alice', collection: 'widget', doc_id: docId, deleted, data })
+    /** The production shape: the widget was deleted (its head tombstoned, data gone) and its
+     *  deployment was left active under the name the successor asks for. */
+    function ghostApp(over: Row = {}) {
+      rowsIn(db, 'widget_app_deployments').push({ id: 'ghost', lineage_id: 'lin-ghost', deployer_id: 'alice', widget_id: 'w-gone', slug: 'quotes', status: 'active', pause_reason: null, manifest: {}, ...over })
+      head('w-gone', null, true)
+    }
+    const ghostRow = () => rowsIn(db, 'widget_app_deployments').find((r) => r.id === 'ghost')!
+    const ownRow = () => rowsIn(db, 'widget_app_deployments').find((r) => r.lineage_id === 'lin-1')
+
+    it('retires that backend and deploys under the name', async () => {
+      ghostApp()
+      expect((await deploy()).ok).toBe(true)
+      expect(engine.remove).toHaveBeenCalledTimes(1)
+      expect(ghostRow()).toMatchObject({ status: 'removed' })
+      expect(ownRow()).toMatchObject({ slug: 'quotes', status: 'active' })
+    })
+
+    it('an automatic deploy takes the name too, instead of a suffix', async () => {
+      ghostApp()
+      expect((await deploy({ autoSlug: true })).ok).toBe(true)
+      expect(ownRow()!.slug).toBe('quotes')
+    })
+
+    it('leaves it serving while another widget of the deployer carries its lineage', async () => {
+      ghostApp()
+      head('w-copy', { lineage: { id: 'lin-ghost', createdAt: 1 } })
+      expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
+      expect(ghostRow().status).toBe('active')
+      expect(engine.remove).not.toHaveBeenCalled()
+    })
+
+    it('leaves it serving when its widget head is absent rather than deleted', async () => {
+      ghostApp()
+      rowsIn(db, 'user_docs').length = 0
+      expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
+      expect(ghostRow().status).toBe('active')
+    })
+
+    it('leaves it serving when its lineage is published (installed copies may use it)', async () => {
+      ghostApp()
+      rowsIn(db, 'marketplace_assets').push({ id: 'asset-1', lineage_id: 'lin-ghost', kind: 'widget' })
+      expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
+      expect(ghostRow().status).toBe('active')
+    })
+
+    it('leaves it paused when privacy mode paused it', async () => {
+      ghostApp({ status: 'paused', pause_reason: 'privacy' })
+      expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
+      expect(ghostRow().status).toBe('paused')
+    })
+
+    it('does not touch it when this app keeps the suffixed name an automatic deploy gave it', async () => {
+      ghostApp()
+      rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice', slug: 'quotes-2', status: 'active', attempts: 0, manifest: {}, lease_until: null })
+      expect((await deploy()).ok).toBe(true)
+      expect(ghostRow().status).toBe('active')
+      expect(ownRow()!.slug).toBe('quotes-2')
+    })
+  })
+
   describe('autoSlug', () => {
     it('takes the first free suffix, and the backend sees that slug as ctx.app.slug', async () => {
       otherApp('quotes')

@@ -146,6 +146,38 @@ export function suffixedSlug(slug: string, n: number): string {
   return slug.slice(0, SLUG_MAX_CHARS - suffix.length).replace(/-+$/, '') + suffix
 }
 
+type SlugHolder = Pick<DeploymentRow, 'id' | 'slug' | 'manifest' | 'status' | 'lineage_id' | 'widget_id' | 'pause_reason'>
+
+/**
+ * Whether the deployment holding a slug outlived its widget. Deleting a widget does not take
+ * its backend down, and the row it leaves holds its address with no screen left to show it
+ * and no button to undeploy it, so every Deploy of a successor under that name was refused
+ * with advice nobody could follow.
+ *
+ * It takes positive evidence: the holder's own widget head TOMBSTONED, and no other widget of
+ * the deployer carrying its lineage. A head that is merely absent (never uploaded, a
+ * privacy-mode account) proves nothing; a privacy pause is the owner's own choice; and a
+ * published lineage may be the canonical backend of copies other people installed. Any
+ * failed read answers "not a ghost", which leaves the refusal in place.
+ */
+async function isGhostDeployment(supabase: Db, deployerId: string, holder: SlugHolder): Promise<boolean> {
+  if (!holder.widget_id || holder.pause_reason === 'privacy') return false
+  const docs = appTable<{ doc_id: string; deleted: boolean }>(supabase, 'user_docs')
+  const [head, alive, published] = await Promise.all([
+    docs.select('deleted').eq('user_id', deployerId).eq('collection', 'widget').eq('doc_id', holder.widget_id).maybeSingle(),
+    appTable<{ doc_id: string }>(supabase, 'user_docs')
+      .select('doc_id')
+      .eq('user_id', deployerId)
+      .eq('collection', 'widget')
+      .eq('deleted', false)
+      .eq('data->lineage->>id', holder.lineage_id)
+      .limit(1),
+    appTable<{ id: string }>(supabase, 'marketplace_assets').select('id').eq('lineage_id', holder.lineage_id).limit(1)
+  ])
+  if (head.error || alive.error || published.error) return false
+  return head.data?.deleted === true && !alive.data?.length && !published.data?.length
+}
+
 /** A 23505 on the deployer+slug index, as opposed to the (lineage, deployer) key. */
 function isSlugConflict(error: { code?: string; message?: string; details?: string } | null | undefined): boolean {
   if (error?.code !== '23505') return false
@@ -336,12 +368,12 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
     return { ok: true, deployment: (same as DeploymentRow[] | null)?.[0] ?? existing }
   }
   const { data: mine, error: mineError } = await deployments
-    .select('id, slug, manifest, status')
+    .select('id, slug, manifest, status, lineage_id, widget_id, pause_reason')
     .eq('deployer_id', i.userId)
     .neq('status', 'removed')
   if (mineError) throw new Error(`deployments read failed: ${mineError.message}`)
   // An update of the author's own row for this lineage never counts against itself.
-  const others = ((mine ?? []) as Pick<DeploymentRow, 'id' | 'slug' | 'manifest'>[]).filter((r) => r.id !== existing?.id)
+  const others = ((mine ?? []) as SlugHolder[]).filter((r) => r.id !== existing?.id)
   if (others.length >= DEPLOYMENT_QUOTAS[tier]) {
     return refuse('quota', 403, `Your plan allows ${DEPLOYMENT_QUOTAS[tier]} deployed apps — undeploy one or upgrade`)
   }
@@ -368,6 +400,21 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
   // owner's Redeploy asked for the bare slug and was refused as taken, and a later automatic
   // deploy moved a live URL back to the bare slug the moment it came free.
   const kept = existing?.slug && existing.slug !== manifest.slug && suffixed.includes(existing.slug) ? [existing.slug] : []
+  // The name asked for, held by the backend of a widget the deployer deleted: take it down
+  // (the same undeploy as the Backend tab's, so the reaper retries a failed script DELETE)
+  // and the name is free. Only when this deploy would otherwise not get it.
+  const ghost = kept.length ? undefined : others.find((r) => r.slug === manifest.slug)
+  if (ghost && (await isGhostDeployment(i.supabase, i.userId, ghost))) {
+    try {
+      const retired = await undeployWidgetApp({ supabase: i.supabase, env: i.env, userId: i.userId, lineageId: ghost.lineage_id, engine: i.engine, now })
+      if (retired.ok) {
+        taken.delete(ghost.slug)
+        console.info('[widget-apps] retired the backend of a deleted widget to free its slug', ghost.id, ghost.slug)
+      }
+    } catch (err) {
+      console.warn('[widget-apps] could not retire a deleted widget\'s backend', ghost.id, err instanceof Error ? err.message : err)
+    }
+  }
   const slugs = [...new Set([...kept, ...(i.autoSlug ? suffixed : [manifest.slug])])].filter((slug) => !taken.has(slug))
 
   // The id is minted here so `script_name` (a generated column, `w-<id>`) is known

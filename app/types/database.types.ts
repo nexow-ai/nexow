@@ -3208,6 +3208,62 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      // Per-widget activity (0206): sampled per-event detail for the Stats tab. Owner-read via RLS;
+      // written only by the log_widget_activity RPC (service role).
+      widget_activity: {
+        Row: {
+          id: string
+          user_id: string
+          scope: string
+          widget_id: string | null
+          lineage_id: string | null
+          deployment_id: string | null
+          invocation_id: string | null
+          parent_invocation_id: string | null
+          category: string
+          kind: string
+          name: string | null
+          status: string
+          http_status: number | null
+          duration_ms: number | null
+          wa_calls: number | null
+          model: string | null
+          tokens: Json | null
+          credits: number
+          mode: string | null
+          caller_id: string | null
+          caller_username: string | null
+          caller_role: string | null
+          summary: string | null
+          details: Json | null
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      // Exact per-minute / per-hour activity totals behind the Stats tab charts (0206).
+      widget_activity_rollups: {
+        Row: {
+          user_id: string
+          scope: string
+          grain: string
+          bucket: string
+          category: string
+          kind: string
+          n: number
+          errors: number
+          kept: number
+          kept_err: number
+          tokens: number
+          credits: number
+          ms_sum: number
+          ms_max: number
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       // Anonymous performance samples (0163, service role only). No identity columns by design.
       perf_samples: {
         Row: {
@@ -4316,6 +4372,32 @@ export interface Database {
       /** Delete anonymous error reports older than the retention (0200, service role only;
        *  7-day floor). Returns how many rows it removed. */
       purge_old_error_events: {
+        Args: { p_older_than?: string; p_limit?: number }
+        Returns: number
+      }
+      /** Write a batch (≤500) of widget activity rows: exact rollups + capped detail (0206,
+       *  service role only). Returns how many detail rows were kept. */
+      log_widget_activity: {
+        Args: { p_rows: Json }
+        Returns: number
+      }
+      /** The caller's own activity totals for the Stats tab charts, re-bucketed (0206). */
+      widget_activity_series: {
+        Args: { p_scopes: string[]; p_since: string; p_until: string; p_bucket_secs: number }
+        Returns: {
+          bucket: string
+          category: string
+          kind: string
+          n: number
+          errors: number
+          tokens: number
+          credits: number
+          ms_sum: number
+          ms_max: number
+        }[]
+      }
+      /** Widget activity retention (0206, service role only; 7-day floor on detail rows). */
+      purge_old_widget_activity: {
         Args: { p_older_than?: string; p_limit?: number }
         Returns: number
       }
