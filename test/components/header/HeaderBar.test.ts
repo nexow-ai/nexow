@@ -53,4 +53,20 @@ describe('HeaderBar', () => {
     railAutoHide.value = false
     reportRailWidth(null)
   })
+
+  // The rail is sized in rem, so the Compact density makes it 21px. A width floor at
+  // the default 24px left the column 3px wider than the rail, and the accent rule —
+  // drawn on the rail's real edge — ran that far short of where the tabs began.
+  it('follows a docked rail narrower than the default chrome square', async () => {
+    const { railOpen, railAutoHide, reportRailWidth } = useWorkspaceRail()
+    railOpen.value = true
+    railAutoHide.value = false
+    reportRailWidth(21)
+
+    const wrapper = await mountSuspended(HeaderBar)
+    const brand = wrapper.find('header .flex.shrink-0.items-center')
+    expect(brand.attributes('style')).toContain('width: 21px')
+
+    reportRailWidth(null)
+  })
 })
