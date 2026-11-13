@@ -133,8 +133,8 @@ watch(
     <LibraryWidgetFinder />
 
     <!-- The chrome's accent rule: rail + header — one path so the comet never
-         hand-offs. Panels keep their own borders; the static rule stops at the
-         app column but the comet carries on across the stack's borders. -->
+         hand-offs. Panels keep their own plain borders: the rule and its comet
+         stop at the app column (docked, they carry on across the title bars). -->
     <UiChromeAccent />
 
     <!-- First-sign-in AI provider choice when a local key already exists. -->

@@ -736,9 +736,9 @@ html.dark .shiki span,
 
 /* Covers the whole workspace row and sits above both bars (the header is z-50),
    since the line crosses from one into the other — and above the panel stack
-   (z-[70]) so the comet can continue across the panels' borders. Safe up here:
-   the static rule still stops at the app column, the beam only strokes along
-   border lines, and the overlay takes no pointer events. */
+   (z-[70]) so a docked stack's title bars carry the header's rule on top of them.
+   Safe up here: the rule and its comet only stroke along the chrome's border lines
+   (never down a panel's own border), and the overlay takes no pointer events. */
 .chrome-accent {
   position: absolute;
   inset: 0;
@@ -756,13 +756,6 @@ html.dark .shiki span,
   fill: none;
   stroke: var(--ui-primary);
   stroke-width: 1;
-}
-
-/* The rule truncated at the panel stack — in the DOM to be measured (getTotalLength
-   needs real geometry), never on screen. */
-.chrome-accent__probe {
-  fill: none;
-  stroke: none;
 }
 
 .chrome-accent__beam {
