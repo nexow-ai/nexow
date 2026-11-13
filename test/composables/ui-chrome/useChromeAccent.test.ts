@@ -15,20 +15,19 @@
 //     falling back to a subpath of its own when there is no header rule to join;
 //   * the half-pixel axes (`bottom - 0.5`, `left + 0.5`) that keep a 1px stroke on a
 //     bar's last row of pixels;
-//   * the beam's phase contract — the legs start where the rule reaches the stack so
-//     the light splits into the panel borders as it arrives, and the gap outruns a
-//     whole cycle so only one comet is ever on the line.
+//   * the beam's contract — it rides the rule alone (no longer splitting down the
+//     panels' own borders: one light too many beside the rail's and the header's),
+//     and the gap outruns a whole cycle so only one comet is ever on the line.
 //
 // The module is pure (no DOM, no Nuxt app), so this runs in the node environment.
 
 import { describe, it, expect } from 'vitest'
 import { ref } from 'vue'
+import * as accent from '~/composables/ui-chrome/useChromeAccent'
 import {
-  chromeAccentLegs,
   chromeAccentPath,
   roundedPolyline,
   useChromeAccentBeam,
-  type AccentLeg,
   type ChromeGeo,
   type HeaderTab,
   type PanelTab
@@ -282,51 +281,23 @@ describe('chromeAccentPath — the run across a docked panel stack', () => {
   })
 })
 
-describe('chromeAccentLegs — the light through an open panel stack', () => {
-  const panel = stack({ docked: false })
-
-  it('has no legs while every panel is closed', () => {
-    expect(chromeAccentLegs(geo())).toEqual([])
-  })
-
-  it('fans three legs out of the junction, each carrying its own length', () => {
-    const legs = chromeAccentLegs(geo({ panel }))
-    expect(legs).toHaveLength(3)
-    // px = panel.left + 0.5 (the panels' first pixel column); py = headerBottom - 0.5.
-    expect(legs[0]!.d).toBe('M1000.5,47.5L1000.5,0') // up the title bar's left edge
-    expect(legs[1]!.d).toBe('M1000.5,47.5L1000.5,800') // down the body's left edge
-    expect(legs[2]!.d).toBe('M1000.5,47.5L1400,47.5') // out along the title-bar rule
-    // Straight lines, so the length rides along instead of a getTotalLength round-trip.
-    expect(legs.map(l => Math.round(l.len))).toEqual([48, 753, 400])
-  })
-
-  it('drops the title-bar run once docked — the rule itself travels it', () => {
-    const legs = chromeAccentLegs(geo({ panel: stack() }))
-    expect(legs).toHaveLength(2)
-    // Only the stack's left border is left to split into, up and down.
-    expect(legs.map(l => l.d)).toEqual(['M1000.5,47.5L1000.5,0', 'M1000.5,47.5L1000.5,800'])
-  })
-})
-
 describe('useChromeAccentBeam', () => {
-  const leg = (len: number): AccentLeg => ({ d: '', len })
-
   it('stays dark until the rule has a length to travel', () => {
-    const { enabled } = useChromeAccentBeam(ref(0), ref<AccentLeg[]>([]))
+    const { enabled } = useChromeAccentBeam(ref(0))
     expect(enabled.value).toBe(false)
   })
 
   it('overshoots the path so the head runs off the end — that overshoot is the rest', () => {
-    const { enabled, vars } = useChromeAccentBeam(ref(1000), ref<AccentLeg[]>([]))
+    const { enabled, vars } = useChromeAccentBeam(ref(1000))
     expect(enabled.value).toBe(true)
-    // sweep = length + longest leg + SPEED * REST = 1000 + 0 + 320 * 2.6 = 1832.
+    // sweep = length + SPEED * REST = 1000 + 320 * 2.6 = 1832.
     expect(vars.value['--beam-from']).toBe('0px')
     expect(vars.value['--beam-to']).toBe('-1832px')
     expect(vars.value['--beam-cycle']).toBe(`${(1832 / 320) * 1000}ms`)
   })
 
   it('keeps the gap longer than a whole cycle, so only one comet is ever on the line', () => {
-    const { vars } = useChromeAccentBeam(ref(1000), ref<AccentLeg[]>([]))
+    const { vars } = useChromeAccentBeam(ref(1000))
     const gap = parseFloat(vars.value['--beam-gap'])
     const sweep = -parseFloat(vars.value['--beam-to'])
     const head = parseFloat(vars.value['--beam-head'])
@@ -335,50 +306,19 @@ describe('useChromeAccentBeam', () => {
     expect(gap).toBeGreaterThan(sweep)
   })
 
-  it('phases the legs to the junction when the rule runs on past it', () => {
-    // Docked, the rule carries on across the panels, so the legs branch off part way
-    // along rather than at the end — and the cycle outlasts whichever finishes last.
-    const { vars, legVars } = useChromeAccentBeam(ref(1400), ref([leg(400)]), ref(1000))
-    expect(legVars.value['--beam-from']).toBe('1000px')
-    // span = max(rule 1400, junction 1000 + leg 400) = 1400, + 832px of rest.
-    expect(vars.value['--beam-to']).toBe('-2232px')
-    expect(legVars.value['--beam-cycle']).toBe(vars.value['--beam-cycle'])
-  })
-
-  it('stretches the cycle when a leg outruns the end of the rule', () => {
-    const { vars } = useChromeAccentBeam(ref(1400), ref([leg(800)]), ref(1000))
-    expect(vars.value['--beam-to']).toBe(`-${1000 + 800 + 832}px`)
-  })
-
-  it('phases the legs a rule-length late so all three light up as the head leaves the rule', () => {
-    const { vars, legVars } = useChromeAccentBeam(ref(1000), ref([leg(400), leg(120)]))
-    expect(vars.value['--beam-from']).toBe('0px')
-    expect(legVars.value['--beam-from']).toBe('1000px')
-    // Same clock, same speed — only the start position differs.
-    expect(legVars.value['--beam-cycle']).toBe(vars.value['--beam-cycle'])
-    expect(parseFloat(legVars.value['--beam-from']) - parseFloat(legVars.value['--beam-to']))
-      .toBe(parseFloat(vars.value['--beam-from']) - parseFloat(vars.value['--beam-to']))
-  })
-
-  it('stretches the cycle to outlast the LONGEST leg, not their sum', () => {
-    const legs = ref([leg(400), leg(120)])
-    const { vars } = useChromeAccentBeam(ref(1000), legs)
-    expect(vars.value['--beam-to']).toBe(`-${1000 + 400 + 832}px`)
-
-    // The legs run concurrently, so a shorter one changes nothing…
-    legs.value = [leg(400), leg(120), leg(50)]
-    expect(vars.value['--beam-to']).toBe(`-${1000 + 400 + 832}px`)
-    // …while a longer one stretches the cycle.
-    legs.value = [leg(900)]
-    expect(vars.value['--beam-to']).toBe(`-${1000 + 900 + 832}px`)
-  })
-
   it('follows the rule as the chrome reflows', () => {
     const length = ref(500)
-    const { enabled, vars, legVars } = useChromeAccentBeam(length, ref<AccentLeg[]>([]))
+    const { enabled, vars } = useChromeAccentBeam(length)
     expect(vars.value['--beam-to']).toBe(`-${500 + 832}px`)
     length.value = 0
     expect(enabled.value).toBe(false)
-    expect(legVars.value['--beam-from']).toBe('0px')
+  })
+
+  // The panels' own borders stay plain: the light lives on the rail's and the header's
+  // rule only. Nothing is left to split it down a panel's edge, and the beam hands back
+  // one set of vars — for the rule.
+  it('carries no light down the panels\' borders', () => {
+    expect('chromeAccentLegs' in accent).toBe(false)
+    expect(Object.keys(useChromeAccentBeam(ref(1000))).sort()).toEqual(['enabled', 'vars'])
   })
 })
