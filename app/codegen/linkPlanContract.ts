@@ -12,7 +12,7 @@
 //   - 'attach' — the widget's own code should be rebuilt against a Connection /
 //                Bot / Agent. The instruction seeds the rebuild bar.
 //
-// NAMING: the UI calls a 'link' a "Wire" (ES "Cable"). The prompt below says WIRE in
+// NAMING: the UI calls a 'link' a "Wire" (in every locale). The prompt below says WIRE in
 // prose so the model's wording matches the UI, but the ACTION TOKENS it must emit are
 // still `"link"` / `"attach"` — parseLinkPlan matches on those literals. Never rename
 // a quoted token here without changing the parser with it.

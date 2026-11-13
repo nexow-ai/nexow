@@ -161,8 +161,8 @@
         "description": "Al cerrar un grupo va a Grupos en la biblioteca — arrastra el paquete entero de vuelta a cualquier pantalla."
       },
       "pauseWidgetLinks": {
-        "title": "Pausa un cable",
-        "description": "En la pestaña Cables de un widget, desactiva un cable con su interruptor sin borrar el cableado entre widgets."
+        "title": "Pausa un Wire",
+        "description": "En la pestaña Wires de un widget, desactiva un Wire con su interruptor sin borrar el cableado entre widgets."
       },
       "resumeDraft": {
         "title": "Retoma un borrador",
@@ -365,12 +365,12 @@
         "description": "Guarda credenciales de broker o DB cifradas en el servidor para que los bots Tier-2 vigilen cuentas o escriban sinks sin navegador."
       },
       "linkTopicVocabulary": {
-        "title": "Topics estándar de cables",
-        "description": "Los cables traducen symbol, timeframe, selection y click:* entre widgets — mapea formatos de símbolo por venue en el glue."
+        "title": "Topics estándar de Wires",
+        "description": "Los Wires traducen symbol, timeframe, selection y click:* entre widgets — mapea formatos de símbolo por venue en el glue."
       },
       "linkJsonSafe": {
-        "title": "Payloads de cable JSON-safe",
-        "description": "Los eventos de cable cruzan un boundary de structured clone. Solo strings, números y objetos planos — sin funciones ni DOM."
+        "title": "Payloads de Wire JSON-safe",
+        "description": "Los eventos de Wire cruzan un boundary de structured clone. Solo strings, números y objetos planos — sin funciones ni DOM."
       },
       "widgetStatePersist": {
         "title": "ctx.setState sobrevive al reload",
@@ -510,7 +510,7 @@
         "groups": "Cierra un grupo y acaba aquí, en Grupos. Arrastra el conjunto entero a cualquier pantalla."
       },
       "pauseWidgetLinks": {
-        "wires": "Pasa el cursor por el título de un widget cableado y abre Cables. Cada cable tiene un interruptor: apágalo para pausarlo sin deshacer el cableado."
+        "wires": "Pasa el cursor por el título de un widget cableado y abre Wires. Cada Wire tiene un interruptor: apágalo para pausarlo sin deshacer el cableado."
       },
       "resumeDraft": {
         "drafts": "Los builds sin terminar esperan aquí, en Biblioteca, como borradores. Retoma uno y su chat sigue donde se quedó."

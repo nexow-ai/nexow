@@ -1,7 +1,7 @@
 // The Link contract — shared between the AI codegen (server system prompt) and
 // the client runtime loader (LinksRuntime.vue / the sandbox 'link' mode).
 //
-// NAMING: the UI calls these "Wires" (ES "Cables"); every identifier here stays
+// NAMING: the UI calls these "Wires" (the name in every locale); every identifier here stays
 // `link*`. The PROMPT text below says "Wire" so the model's own prose matches what
 // the user sees; the JSON/API tokens it emits must keep saying `link`.
 //

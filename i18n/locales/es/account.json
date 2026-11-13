@@ -638,7 +638,7 @@
       "items": {
         "credits": {
           "title": "100.000 créditos de IA gratis",
-          "desc": "Genera widgets, cables y agentes: sin necesidad de tu propia clave de API."
+          "desc": "Genera widgets, Wires y agentes: sin necesidad de tu propia clave de API."
         },
         "signupCredits": {
           "title": "100.000 CRÉDITOS GRATIS",
@@ -792,18 +792,18 @@
     },
     "signupBonus": {
       "title": "¡Bonus de bienvenida desbloqueado!",
-      "body": "Tus créditos de IA gratis ya están listos: suficientes para crear tus primeros widgets, cables y agentes sin una clave propia.",
+      "body": "Tus créditos de IA gratis ya están listos: suficientes para crear tus primeros widgets, Wires y agentes sin una clave propia.",
       "amount": "+{n} CRÉDITOS GRATIS",
       "cta": "Empezar a crear"
     },
     "usage": {
-      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
+      "empty": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, Wires y títulos aparecerá aquí.",
       "areaWidgets": "Widgets",
       "areaCopilot": "Copilot",
       "areaPhones": "Teléfonos",
       "areaCommunity": "Comunidad",
       "emptyPhones": "Aún no hay uso de teléfonos: los minutos del dispositivo y el alquiler del número aparecerán aquí.",
-      "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, cables y títulos aparecerá aquí.",
+      "emptyWidgets": "Aún no hay uso de IA: el gasto de tokens de las generaciones de widgets, Wires y títulos aparecerá aquí.",
       "emptyCopilot": "Aún no hay uso de Copilot — el gasto de tokens de tus chats con Copilot aparecerá aquí.",
       "emptyCommunity": "El seguimiento de uso de la comunidad llegará pronto.",
       "generations": "{count} generación | {count} generaciones",
@@ -812,7 +812,7 @@
       "cache": "Caché",
       "tokens": "{tokens} tokens",
       "kindWidget": "Widget",
-      "kindLink": "Cable",
+      "kindLink": "Wire",
       "kindTitle": "Título",
       "kindBot": "Bot",
       "kindAgent": "Agente",
