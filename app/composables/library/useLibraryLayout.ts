@@ -25,6 +25,21 @@ const COLS_CLASS: Record<number, string> = {
 /** First width that fits two cards, and the line's middle metadata column. */
 const TILE_MIN_WIDTH = 420
 
+/** Widgets themselves (the Library and On canvas tabs) are PHONE cards at every width
+ *  — the 9:16 card of Discover, the Store and the profile (main.css → "Phone cards").
+ *  Two columns in the slimmest panel, then one more per ~150px. */
+const PHONE_COLS_CLASS: Record<number, string> = {
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+  6: 'grid-cols-6'
+}
+const PHONE_CARD_PX = 140
+const PHONE_GAP_PX = 8
+/** The panel's own horizontal padding (p-2 on both sides). */
+const PANEL_PAD_PX = 16
+
 export function useLibraryLayout() {
   const { widthFor } = usePanelBehavior()
 
@@ -59,5 +74,14 @@ export function useLibraryLayout() {
    *  so a wide panel's cards carry the category / provenance a slim list drops. */
   const showMeta = computed(() => panelWidth.value >= TILE_MIN_WIDTH)
 
-  return { panelWidth, cols, layout, gridClass, nestedGridClass, showMeta }
+  /** Columns of phone cards: as many ~140px cards as fit, never fewer than two. */
+  const phoneCols = computed(() => {
+    const room = panelWidth.value - PANEL_PAD_PX + PHONE_GAP_PX
+    return Math.min(6, Math.max(2, Math.floor(room / (PHONE_CARD_PX + PHONE_GAP_PX))))
+  })
+
+  /** Container for a list of widgets: a grid of phone cards at every panel width. */
+  const phoneGridClass = computed<string>(() => `grid items-start gap-2 ${PHONE_COLS_CLASS[phoneCols.value]}`)
+
+  return { panelWidth, cols, layout, gridClass, nestedGridClass, showMeta, phoneCols, phoneGridClass }
 }
