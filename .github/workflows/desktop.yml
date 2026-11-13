@@ -1,0 +1,133 @@
+name: Desktop
+
+# The native desktop app (desktop/): a Rust core and a Qt 6 / QML shell that hosts the
+# same widgets as the web app. Runs on PRs that touch it, the wire contract it shares
+# with the web app, or the sandbox runtime it embeds; releases on `desktop-v*` tags.
+#
+# The web workflows skip desktop-only changes: see the `changes` jobs in ci.yml and
+# deploy.yml, and release.yml's paths-ignore. Web semantic-release never sees these tags
+# (its tagFormat is `v${version}`).
+on:
+  pull_request:
+    branches: [main, stg, dev]
+    paths:
+      - 'desktop/**'
+      - 'shared/widget-contract/**'
+      - 'app/widgets/sandbox.ts'
+      - 'app/widgets/sandbox/**'
+      - 'app/widgets/replRuntime.ts'
+      - '.github/workflows/desktop.yml'
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # `bun install` runs `nuxt prepare`, which needs these set (dummy values, as in ci.yml).
+  # The desktop build itself needs node_modules only to emit the sandbox document.
+  NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+  NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
+
+jobs:
+  build:
+    name: Build + test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest / windows-latest come later: on a private repo they bill 10x / 2x
+        # the Linux minutes, and the skeleton has nothing platform-specific to prove yet.
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      # desktop/app/build.rs emits the widget sandbox document from app/widgets/sandbox.ts.
+      - name: Install JS dependencies
+        working-directory: .
+        run: bun install --frozen-lockfile
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.10.*'
+          modules: 'qtwebengine qtwebchannel qtpositioning'
+          cache: true
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build release
+        run: cargo build --release -p nexow-desktop
+
+      - name: Upload the binary
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexow-desktop-${{ matrix.os }}
+          path: desktop/target/release/nexow-desktop
+          retention-days: 7
+
+  release:
+    name: Release ${{ github.ref_name }}
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require the tag to match the desktop version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("desktop/Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          if [ "desktop-v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match desktop/Cargo.toml's version (${version}). Tag desktop-v${version}, or bump the version."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexow-desktop-ubuntu-latest
+          path: dist
+
+      - name: Publish a prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          chmod +x dist/nexow-desktop
+          archive="nexow-desktop-${VERSION}-linux-x86_64.tar.gz"
+          tar -czf "$archive" -C dist nexow-desktop
+          gh release create "$GITHUB_REF_NAME" "$archive" \
+            --prerelease \
+            --title "Nexow desktop ${VERSION}" \
+            --notes "Walking-skeleton build of the native desktop app. Linux x86_64 only. It links Qt 6.10 dynamically, so Qt 6.10 with Qt WebEngine and Qt WebChannel must be installed; a self-contained bundle (AppImage / dmg / msi) comes later."
