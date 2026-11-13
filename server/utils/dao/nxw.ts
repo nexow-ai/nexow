@@ -23,7 +23,7 @@ import type { DaoSettings } from './settings'
 import { USDC_DECIMALS, daoKeys, treasuryAddresses } from './build'
 import { feePayerKey, mintAuthorityKey } from './keys'
 import { getBalance, getTokenBalance, getTokenSupply, latestBlockhash, recentSignatures, rpcCall, sendAndConfirm } from './chain'
-import { daoError, txBytes } from './route'
+import { daoError, txBytes } from './errors'
 import {
   NXW_DECIMALS,
   NXW_FAUCET_USDC,
