@@ -1,8 +1,9 @@
 // Monitor → Backends: what the fleet view must SHOW. The data path (reads, live refresh,
 // generation guard) is useWidgetAppFleet's and tested there; this mounts the tab over a
 // fleet double and asserts the empty state, the stat bar numbers, the attention banner
-// as a filter, and that Open reveals the widget the `?widget=<id>` way and lands it on
-// its Backend tab.
+// as a filter, that Open reveals the widget the `?widget=<id>` way and lands it on
+// its Backend tab, and that a backend whose widget is on no screen can be undeployed
+// from here (behind a confirm).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { computed, ref } from 'vue'
 import { readFileSync } from 'node:fs'
@@ -38,6 +39,7 @@ function makeFleet() {
     busy: ref<string | null>(null),
     refresh: vi.fn(async () => {}),
     resume: vi.fn(async () => true),
+    undeploy: vi.fn(async () => true),
     start: vi.fn(),
     stop: vi.fn()
   }
@@ -328,5 +330,37 @@ describe('MonitorBackendsTab', () => {
     await vi.waitFor(() => expect(notifySpy).toHaveBeenCalled())
     expect(notifySpy.mock.calls[0]![0]).toMatchObject({ level: 'warn', title: en('openMissing') })
     expect(openSpy).not.toHaveBeenCalled()
+  })
+
+  it('offers Undeploy only where no screen shows the widget', async () => {
+    seedFleet()
+    const w = await mount()
+    const withUndeploy = w.findAll('.backend-row').filter((r) => r.find('.backend-undeploy').exists()).map((r) => r.attributes('data-deployment'))
+    // a, retry and auto are on the Desk screen (auto hidden, but placed); b and mine are on none.
+    expect(withUndeploy.sort()).toEqual(['b', 'mine'])
+  })
+
+  it('Undeploy asks first, names the backend, and undeploys that deployment once confirmed', async () => {
+    seedFleet()
+    const w = await mount()
+    const modal = () => w.findComponent({ name: 'UiConfirmModal' })
+    expect(modal().props('open')).toBe(false)
+    await w.find('.backend-row[data-deployment="b"] .backend-undeploy').trigger('click')
+    expect(modal().props('open')).toBe(true)
+    expect(modal().props('title')).toBe(en('undeployConfirm').replace('{name}', 'Manifest b'))
+    expect(fleet.undeploy).not.toHaveBeenCalled()
+    modal().vm.$emit('confirm')
+    await vi.waitFor(() => expect(fleet.undeploy).toHaveBeenCalledWith('b'))
+    expect(modal().props('open')).toBe(false)
+  })
+
+  it('dismissing the confirm undeploys nothing', async () => {
+    seedFleet()
+    const w = await mount()
+    await w.find('.backend-row[data-deployment="mine"] .backend-undeploy').trigger('click')
+    w.findComponent({ name: 'UiConfirmModal' }).vm.$emit('update:open', false)
+    await w.vm.$nextTick()
+    expect(w.findComponent({ name: 'UiConfirmModal' }).props('open')).toBe(false)
+    expect(fleet.undeploy).not.toHaveBeenCalled()
   })
 })

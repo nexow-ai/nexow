@@ -405,7 +405,7 @@ describe('deployWidgetApp slugs', () => {
     await expect(deploy()).rejects.toThrow(/insert failed: permission denied/)
   })
 
-  describe('held by the backend of a deleted widget', () => {
+  describe('held by a backend no screen reaches (widget removed, or its lineage moved on)', () => {
     const head = (docId: string, data: Row | null, deleted = false) =>
       rowsIn(db, 'user_docs').push({ user_id: 'alice', collection: 'widget', doc_id: docId, deleted, data })
     /** The production shape: the widget was deleted (its head tombstoned, data gone) and its
@@ -446,11 +446,22 @@ describe('deployWidgetApp slugs', () => {
       expect(ghostRow().status).toBe('active')
     })
 
-    it('leaves it serving when its lineage is published (installed copies may use it)', async () => {
+    it('leaves it serving while something calls it (installed copies, public routes)', async () => {
       ghostApp()
-      rowsIn(db, 'marketplace_assets').push({ id: 'asset-1', lineage_id: 'lin-ghost', kind: 'widget' })
+      rowsIn(db, 'widget_app_usage').push({ deployment_id: 'ghost', day: new Date().toISOString().slice(0, 10), trigger: 'api', invocations: 3 })
       expect(await deploy()).toMatchObject({ ok: false, reason: 'slugTaken' })
       expect(ghostRow().status).toBe('active')
+    })
+
+    it('its own job runs, and calls older than a day, do not count as use', async () => {
+      ghostApp()
+      const today = new Date().toISOString().slice(0, 10)
+      rowsIn(db, 'widget_app_usage').push(
+        { deployment_id: 'ghost', day: today, trigger: 'job', invocations: 96 },
+        { deployment_id: 'ghost', day: '2026-01-01', trigger: 'api', invocations: 40 }
+      )
+      expect((await deploy()).ok).toBe(true)
+      expect(ghostRow().status).toBe('removed')
     })
 
     it('leaves it paused when privacy mode paused it', async () => {
@@ -465,6 +476,96 @@ describe('deployWidgetApp slugs', () => {
       expect((await deploy()).ok).toBe(true)
       expect(ghostRow().status).toBe('active')
       expect(ownRow()!.slug).toBe('quotes-2')
+    })
+
+    const library = (lineageId: string) =>
+      rowsIn(db, 'user_docs').push({ user_id: 'alice', collection: 'library', doc_id: `lib-${lineageId}`, deleted: false, data: { lineage: { id: lineageId, createdAt: 1 } } })
+
+    it('takes it down when the widget is kept only in the library and the backend holds nothing', async () => {
+      ghostApp()
+      library('lin-ghost')
+      expect((await deploy()).ok).toBe(true)
+      expect(ghostRow().status).toBe('removed')
+      expect(ownRow()!.slug).toBe('quotes')
+    })
+
+    it('takes it down when the widget is still there but its lineage moved on', async () => {
+      rowsIn(db, 'widget_app_deployments').push({ id: 'ghost', lineage_id: 'lin-ghost', deployer_id: 'alice', widget_id: 'w-moved', slug: 'quotes', status: 'active', pause_reason: null, manifest: {} })
+      head('w-moved', { lineage: { id: 'lin-new', createdAt: 2 } })
+      expect((await deploy()).ok).toBe(true)
+      expect(ghostRow().status).toBe('removed')
+    })
+
+    it('a failed one goes even with calls on record: it serves nobody', async () => {
+      ghostApp({ status: 'failed' })
+      rowsIn(db, 'widget_app_usage').push({ deployment_id: 'ghost', day: new Date().toISOString().slice(0, 10), trigger: 'api', invocations: 3 })
+      expect((await deploy()).ok).toBe(true)
+      expect(ghostRow().status).toBe('removed')
+    })
+
+    it.each([
+      ['a data row', 'widget_app_rows', { deployment_id: 'ghost', collection: 'notes', deleted: false }],
+      ['another member', 'widget_app_members', { deployment_id: 'ghost', user_id: 'bob' }],
+      ['a secret', 'widget_app_secrets', { deployment_id: 'ghost', name: 'API_KEY' }],
+      ['a payment', 'widget_app_payments', { id: 'pay-1', deployment_id: 'ghost' }]
+    ])('leaves one holding %s to its owner, and the refusal names that app and where to undeploy it', async (_what, table, data) => {
+      ghostApp({ manifest: { name: 'Old quotes' } })
+      rowsIn(db, table).push(data)
+      const r = await deploy()
+      expect(r).toMatchObject({ ok: false, reason: 'slugTaken' })
+      if (!r.ok) {
+        expect(r.message).toContain('"Old quotes"')
+        expect(r.message).toContain('Backends')
+      }
+      expect(ghostRow().status).toBe('active')
+      expect(engine.remove).not.toHaveBeenCalled()
+    })
+
+    it('the deployer\'s own membership and a deleted data row are not data', async () => {
+      ghostApp()
+      rowsIn(db, 'widget_app_members').push({ deployment_id: 'ghost', user_id: 'alice' })
+      rowsIn(db, 'widget_app_rows').push({ deployment_id: 'ghost', collection: 'notes', deleted: true })
+      expect((await deploy()).ok).toBe(true)
+      expect(ghostRow().status).toBe('removed')
+    })
+
+    describe('the plan quota', () => {
+      const fill = (n: number, over: Row = {}) => {
+        for (let k = 0; k < n; k++) {
+          rowsIn(db, 'widget_app_deployments').push({ id: `d${k}`, lineage_id: `other-${k}`, deployer_id: 'alice', slug: `app-${k}`, status: 'active', manifest: {}, ...over })
+        }
+      }
+
+      it('failed deployments hold no seat', async () => {
+        fill(10, { status: 'failed' })
+        expect((await deploy()).ok).toBe(true)
+        expect(rowsIn(db, 'widget_app_deployments').filter((r) => r.status === 'failed')).toHaveLength(10)
+      })
+
+      it('an unreachable backend gives up its seat, and only that one goes', async () => {
+        fill(9)
+        ghostApp({ slug: 'old-thing' })
+        expect((await deploy()).ok).toBe(true)
+        expect(ghostRow().status).toBe('removed')
+        expect(rowsIn(db, 'widget_app_deployments').filter((r) => r.status === 'active' && /^d\d+$/.test(r.id))).toHaveLength(9)
+      })
+
+      it('still refuses when no seat can be freed', async () => {
+        fill(10)
+        expect(await deploy()).toMatchObject({ ok: false, reason: 'quota' })
+      })
+
+      it('over the AI cap, only an AI app\'s seat is taken back', async () => {
+        docs.record = record({ manifest: { ...MANIFEST, permissions: { ai: {} } } })
+        // A plain unreachable app first in line: retiring it would not help.
+        rowsIn(db, 'widget_app_deployments').push({ id: 'plain-ghost', lineage_id: 'lin-plain', deployer_id: 'alice', widget_id: 'w-plain', slug: 'plain', status: 'active', pause_reason: null, manifest: {} })
+        head('w-plain', null, true)
+        fill(2, { manifest: { permissions: { ai: {} } } })
+        ghostApp({ slug: 'old-ai', manifest: { permissions: { ai: {} } } })
+        expect((await deploy()).ok).toBe(true)
+        expect(ghostRow().status).toBe('removed')
+        expect(rowsIn(db, 'widget_app_deployments').find((r) => r.id === 'plain-ghost')!.status).toBe('active')
+      })
     })
   })
 

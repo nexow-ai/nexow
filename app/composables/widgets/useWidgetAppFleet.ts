@@ -209,6 +209,32 @@ export function useWidgetAppFleet(options: UseWidgetAppFleetOptions = {}) {
     }
   }
 
+  /** Take a backend down from the list: the only door to one whose widget is on no screen
+   *  (removed, or kept only in the library). Same route as the Backend tab's Undeploy. */
+  async function undeploy(deploymentId: string): Promise<boolean> {
+    const d = deployments.value.find((row) => row.id === deploymentId)
+    if (!d || busy.value) return false
+    busy.value = deploymentId
+    try {
+      const out = await $fetch<{ ok?: boolean; reason?: string }>('/api/widgets/apps/undeploy', {
+        method: 'POST',
+        body: { lineageId: d.lineage_id }
+      })
+      // notDeployed: someone else (another tab, the sweep) got there first. Same outcome.
+      if (out && out.ok === false && out.reason !== 'notDeployed') {
+        error.value = out.reason ?? 'Request failed'
+        return false
+      }
+      await load()
+      return true
+    } catch (e) {
+      error.value = errorMessage(e)
+      return false
+    } finally {
+      busy.value = null
+    }
+  }
+
   // ---- live refresh (useWidgetApp's survival kit) ----------------------------------
   let channel: RealtimeChannel | null = null
   let channelUserId: string | null = null
@@ -341,6 +367,7 @@ export function useWidgetAppFleet(options: UseWidgetAppFleetOptions = {}) {
     busy,
     refresh: load,
     resume,
+    undeploy,
     start,
     stop
   }

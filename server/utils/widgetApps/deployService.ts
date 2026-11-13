@@ -40,10 +40,12 @@ import { AI_DEPLOYMENT_QUOTAS, DEPLOYMENT_QUOTAS, clampScheduleMs, widgetAppLimi
 import { scheduleJitterMs } from '~/widgets/apps/health'
 import { readWidgetDoc } from '../widgetBuildJobs'
 import { readAccountTier } from '../accountTier'
+import { logDeploymentLifecycle } from '../widgetActivity'
 import { decryptSecret } from '../secretBox'
 import { widgetAppEngine, type EngineModule, type WidgetAppEngine } from './engine'
 import { storedManifest } from './realtimePublish'
 import { JOB_APPROVAL_PAUSE, applyRouteHolds, jobsNeedApproval, type HeldManifest } from './holds'
+import { holdsQuotaSeat, isRetirableForDeploy, type OrphanCandidate } from './orphans'
 import {
   appTable,
   engineDeployment,
@@ -146,37 +148,12 @@ export function suffixedSlug(slug: string, n: number): string {
   return slug.slice(0, SLUG_MAX_CHARS - suffix.length).replace(/-+$/, '') + suffix
 }
 
-type SlugHolder = Pick<DeploymentRow, 'id' | 'slug' | 'manifest' | 'status' | 'lineage_id' | 'widget_id' | 'pause_reason'>
+/** The deployer's other rows, as much of each as the quota, the slug and orphans.ts read. */
+type Neighbour = OrphanCandidate & Pick<DeploymentRow, 'slug' | 'manifest'>
 
-/**
- * Whether the deployment holding a slug outlived its widget. Deleting a widget does not take
- * its backend down, and the row it leaves holds its address with no screen left to show it
- * and no button to undeploy it, so every Deploy of a successor under that name was refused
- * with advice nobody could follow.
- *
- * It takes positive evidence: the holder's own widget head TOMBSTONED, and no other widget of
- * the deployer carrying its lineage. A head that is merely absent (never uploaded, a
- * privacy-mode account) proves nothing; a privacy pause is the owner's own choice; and a
- * published lineage may be the canonical backend of copies other people installed. Any
- * failed read answers "not a ghost", which leaves the refusal in place.
- */
-async function isGhostDeployment(supabase: Db, deployerId: string, holder: SlugHolder): Promise<boolean> {
-  if (!holder.widget_id || holder.pause_reason === 'privacy') return false
-  const docs = appTable<{ doc_id: string; deleted: boolean }>(supabase, 'user_docs')
-  const [head, alive, published] = await Promise.all([
-    docs.select('deleted').eq('user_id', deployerId).eq('collection', 'widget').eq('doc_id', holder.widget_id).maybeSingle(),
-    appTable<{ doc_id: string }>(supabase, 'user_docs')
-      .select('doc_id')
-      .eq('user_id', deployerId)
-      .eq('collection', 'widget')
-      .eq('deleted', false)
-      .eq('data->lineage->>id', holder.lineage_id)
-      .limit(1),
-    appTable<{ id: string }>(supabase, 'marketplace_assets').select('id').eq('lineage_id', holder.lineage_id).limit(1)
-  ])
-  if (head.error || alive.error || published.error) return false
-  return head.data?.deleted === true && !alive.data?.length && !published.data?.length
-}
+/** How many of the deployer's rows one deploy will inspect for orphans before giving up on
+ *  making room: each costs a handful of reads, and the sweep tidies the rest. */
+const RETIRE_CHECKS = 10
 
 /** A 23505 on the deployer+slug index, as opposed to the (lineage, deployer) key. */
 function isSlugConflict(error: { code?: string; message?: string; details?: string } | null | undefined): boolean {
@@ -249,14 +226,17 @@ function deployTags(row: Pick<DeploymentRow, 'deployer_id' | 'lineage_id'>, tier
   return [`deployer:${row.deployer_id}`, `lineage:${row.lineage_id}`, `plan:${tier}`]
 }
 
-async function markFailed(supabase: Db, id: string, message: string, nowIso: string): Promise<DeploymentRow | undefined> {
+async function markFailed(supabase: Db, id: string, message: string, nowIso: string, event?: H3Event): Promise<DeploymentRow | undefined> {
   const { data } = await appTable<DeploymentRow>(supabase, 'widget_app_deployments')
     .update({ status: 'failed', status_error: message.slice(0, 2000), lease_until: null, updated_at: nowIso })
     .eq('id', id)
     .select('*')
   forgetDeployment(id)
-  return (data as DeploymentRow[] | null)?.[0]
+  const failed = (data as DeploymentRow[] | null)?.[0]
+  if (failed) logDeploymentLifecycle(failed, 'deploy', 'error', message, event)
+  return failed
 }
+
 
 /**
  * Reconcile `widget_app_jobs` with the manifest: declared jobs are upserted (an
@@ -368,53 +348,68 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
     return { ok: true, deployment: (same as DeploymentRow[] | null)?.[0] ?? existing }
   }
   const { data: mine, error: mineError } = await deployments
-    .select('id, slug, manifest, status, lineage_id, widget_id, pause_reason')
+    .select('id, deployer_id, slug, manifest, status, lineage_id, widget_id, pause_reason, updated_at')
     .eq('deployer_id', i.userId)
     .neq('status', 'removed')
   if (mineError) throw new Error(`deployments read failed: ${mineError.message}`)
   // An update of the author's own row for this lineage never counts against itself.
-  const others = ((mine ?? []) as SlugHolder[]).filter((r) => r.id !== existing?.id)
-  if (others.length >= DEPLOYMENT_QUOTAS[tier]) {
-    return refuse('quota', 403, `Your plan allows ${DEPLOYMENT_QUOTAS[tier]} deployed apps — undeploy one or upgrade`)
-  }
+  let others = ((mine ?? []) as Neighbour[]).filter((r) => r.id !== existing?.id)
+  const isAi = (r: Neighbour) => !!r.manifest?.permissions?.ai
   const wantsAi = !!manifest.permissions?.ai
-  if (wantsAi) {
-    const aiOthers = others.filter((r) => !!r.manifest?.permissions?.ai).length
-    if (aiOthers >= AI_DEPLOYMENT_QUOTAS[tier]) {
-      return refuse('aiQuota', 403, `Your plan allows ${AI_DEPLOYMENT_QUOTAS[tier]} apps with AI — remove permissions.ai or upgrade`)
-    }
-  }
+  const seated = () => others.filter(holdsQuotaSeat)
+  const overQuota = () => seated().length >= DEPLOYMENT_QUOTAS[tier]
+  const overAiQuota = () => wantsAi && seated().filter(isAi).length >= AI_DEPLOYMENT_QUOTAS[tier]
 
-  // A slug is one URL per deployer: `others` is exactly the set the partial unique index
-  // covers, so a clash is answered here and the index only ever catches a racing deploy.
-  const slugTaken = async () => {
-    const message = `The address "${manifest.slug}" is already used by another app you deployed. Change "slug" in app.json, or undeploy that app.`
-    // A row the sweep is re-driving has to end somewhere: no write here means its attempts
-    // never climb, so it would be retried on every sweep with nobody told why.
-    const stuck = existing?.status === 'deploying' ? await markFailed(i.supabase, existing.id, message, nowIso) : undefined
-    return refuse('slugTaken', 409, message, stuck ? { deployment: stuck } : {})
-  }
-  const taken = new Set(others.map((r) => r.slug))
   const suffixed = Array.from({ length: AUTO_SLUG_ATTEMPTS }, (_, n) => suffixedSlug(manifest.slug, n + 1))
   // A row an automatic deploy put under `<slug>-2` keeps that address. Without this, the
   // owner's Redeploy asked for the bare slug and was refused as taken, and a later automatic
   // deploy moved a live URL back to the bare slug the moment it came free.
   const kept = existing?.slug && existing.slug !== manifest.slug && suffixed.includes(existing.slug) ? [existing.slug] : []
-  // The name asked for, held by the backend of a widget the deployer deleted: take it down
-  // (the same undeploy as the Backend tab's, so the reaper retries a failed script DELETE)
-  // and the name is free. Only when this deploy would otherwise not get it.
-  const ghost = kept.length ? undefined : others.find((r) => r.slug === manifest.slug)
-  if (ghost && (await isGhostDeployment(i.supabase, i.userId, ghost))) {
+
+  // Making room. A row whose widget is on none of the deployer's screens any more (removed,
+  // or its lineage moved on) and that holds no data is taken down when it stands in this
+  // deploy's way: the address asked for, or the last seat of the plan. It is the Backend
+  // tab's undeploy, so the reaper retries a failed script DELETE. See orphans.ts.
+  const retire = async (r: Neighbour): Promise<void> => {
     try {
-      const retired = await undeployWidgetApp({ supabase: i.supabase, env: i.env, userId: i.userId, lineageId: ghost.lineage_id, engine: i.engine, now })
-      if (retired.ok) {
-        taken.delete(ghost.slug)
-        console.info('[widget-apps] retired the backend of a deleted widget to free its slug', ghost.id, ghost.slug)
-      }
+      const done = await undeployWidgetApp({ event: i.event, supabase: i.supabase, env: i.env, userId: i.userId, lineageId: r.lineage_id, engine: i.engine, now })
+      if (!done.ok) return
+      others = others.filter((o) => o.id !== r.id)
+      console.info('[widget-apps] retired an unreachable backend to make room', r.id, r.slug)
     } catch (err) {
-      console.warn('[widget-apps] could not retire a deleted widget\'s backend', ghost.id, err instanceof Error ? err.message : err)
+      console.warn('[widget-apps] could not retire an unreachable backend', r.id, err instanceof Error ? err.message : err)
     }
   }
+  const holder = kept.length ? undefined : others.find((r) => r.slug === manifest.slug)
+  if (holder && (await isRetirableForDeploy(i.supabase, holder))) await retire(holder)
+  if (overQuota() || overAiQuota()) {
+    // Over the AI cap, only an AI app's seat helps (and it frees a plain seat too).
+    const pool = overAiQuota() ? seated().filter(isAi) : seated()
+    for (const r of pool.slice(0, RETIRE_CHECKS)) {
+      if (!overQuota() && !overAiQuota()) break
+      if (await isRetirableForDeploy(i.supabase, r)) await retire(r)
+    }
+  }
+
+  if (overQuota()) {
+    return refuse('quota', 403, `Your plan allows ${DEPLOYMENT_QUOTAS[tier]} deployed apps — undeploy one or upgrade`)
+  }
+  if (overAiQuota()) {
+    return refuse('aiQuota', 403, `Your plan allows ${AI_DEPLOYMENT_QUOTAS[tier]} apps with AI — remove permissions.ai or upgrade`)
+  }
+
+  // A slug is one URL per deployer: `others` is exactly the set the partial unique index
+  // covers, so a clash is answered here and the index only ever catches a racing deploy.
+  const slugTaken = async () => {
+    const owner = others.find((r) => r.slug === manifest.slug)
+    const named = owner?.manifest?.name ? ` ("${owner.manifest.name}")` : ''
+    const message = `The address "${manifest.slug}" is already used by another app you deployed${named}. Change "slug" in app.json, or undeploy that app (Settings → Performance → Backends lists every one).`
+    // A row the sweep is re-driving has to end somewhere: no write here means its attempts
+    // never climb, so it would be retried on every sweep with nobody told why.
+    const stuck = existing?.status === 'deploying' ? await markFailed(i.supabase, existing.id, message, nowIso, i.event) : undefined
+    return refuse('slugTaken', 409, message, stuck ? { deployment: stuck } : {})
+  }
+  const taken = new Set(others.map((r) => r.slug))
   const slugs = [...new Set([...kept, ...(i.autoSlug ? suffixed : [manifest.slug])])].filter((slug) => !taken.has(slug))
 
   // The id is minted here so `script_name` (a generated column, `w-<id>`) is known
@@ -476,14 +471,14 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
     engine = i.engine ?? widgetAppEngine(i.env ?? null)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return refuse('deployFailed', 503, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso) })
+    return refuse('deployFailed', 503, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso, i.event) })
   }
   let secrets: Record<string, string>
   try {
     secrets = await loadDeploymentSecrets(i.supabase, row.id, manifest, i.event)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return refuse('deployFailed', 422, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso) })
+    return refuse('deployFailed', 422, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso, i.event) })
   }
   const uploaded = await engine.deploy({
     deployment: engineDeployment(row),
@@ -492,7 +487,7 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
     tags: deployTags(row, tier)
   })
   if (!uploaded.ok) {
-    return refuse('deployFailed', 422, uploaded.error, { deployment: await markFailed(i.supabase, row.id, uploaded.error, nowIso) })
+    return refuse('deployFailed', 422, uploaded.error, { deployment: await markFailed(i.supabase, row.id, uploaded.error, nowIso, i.event) })
   }
 
   // ---- 4. Describe + lint: every declared handler must exist. ---------------
@@ -512,11 +507,11 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
     }))
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return refuse('deployFailed', 503, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso) })
+    return refuse('deployFailed', 503, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso, i.event) })
   }
   if (!envelope.ok) {
     const message = `the backend failed to load: ${envelope.error?.message ?? 'unknown error'}`
-    return refuse('deployFailed', 422, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso) })
+    return refuse('deployFailed', 422, message, { deployment: await markFailed(i.supabase, row.id, message, nowIso, i.event) })
   }
   const exportsSeen = (envelope.result ?? {}) as Partial<BackendExports>
   const lint = lintManifestAgainstExports(manifest, {
@@ -527,7 +522,7 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
   })
   if (lint.length) {
     const message = lint.join('\n')
-    return refuse('deployFailed', 422, message, { issues: lint, deployment: await markFailed(i.supabase, row.id, message, nowIso) })
+    return refuse('deployFailed', 422, message, { issues: lint, deployment: await markFailed(i.supabase, row.id, message, nowIso, i.event) })
   }
 
   // ---- 5. Jobs, membership, activation. ---------------------------------------
@@ -555,6 +550,11 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
   if (activateError) throw new Error(`deployment activation failed: ${activateError.message}`)
   forgetDeployment(row.id)
   const deployment = (activated as DeploymentRow[] | null)?.[0] ?? { ...row, status: 'active' as const, deployed_at: nowIso, lease_until: null, attempts: 0 }
+  logDeploymentLifecycle(deployment, 'deploy', 'ok', null, i.event, {
+    jobs: Object.keys(deployment.manifest.jobs ?? {}).length,
+    routes: Object.keys(deployment.manifest.api ?? {}).length,
+    held: !!i.holdRisky
+  })
   return { ok: true, deployment }
 }
 
@@ -593,6 +593,7 @@ export type UndeployResult = { ok: true } | { ok: false; reason: 'notDeployed' }
  * Cloudflare API hiccup here never leaves an orphan script nobody knows about.
  */
 export async function undeployWidgetApp(i: {
+  event?: H3Event
   supabase: Db
   env?: Record<string, unknown> | null
   userId: string
@@ -615,5 +616,6 @@ export async function undeployWidgetApp(i: {
   if (error) throw new Error(`undeploy failed: ${error.message}`)
   await appTable<JobRow>(i.supabase, 'widget_app_jobs').delete().eq('deployment_id', row.id)
   forgetDeployment(row.id)
+  logDeploymentLifecycle(row, 'undeploy', 'ok', null, i.event)
   return { ok: true }
 }

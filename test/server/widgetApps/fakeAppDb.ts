@@ -79,6 +79,8 @@ export function makeFakeDb(tables: string[] = []): FakeDb {
   class Query {
     private filters: Filter[] = []
     private selected = false
+    /** `alias:column->path` entries of the select list, computed onto each returned row. */
+    private aliases: [string, string][] = []
     private mode: 'single' | 'maybe' | null = null
     private limitN: number | null = null
     private sortBy: { col: string; asc: boolean } | null = null
@@ -103,7 +105,14 @@ export function makeFakeDb(tables: string[] = []): FakeDb {
       this.filters.push({ kind: 'or', col: '', value: expr })
       return this
     }
-    select(_cols?: string) { this.selected = true; return this }
+    select(cols?: string) {
+      this.selected = true
+      for (const part of (cols ?? '').split(',')) {
+        const m = /^\s*(\w+):([\w>-]+)\s*$/.exec(part)
+        if (m) this.aliases.push([m[1]!, m[2]!])
+      }
+      return this
+    }
     limit(n: number) { this.limitN = n; return this }
     order(col: string, opts?: { ascending?: boolean }) { this.sortBy = { col, asc: opts?.ascending !== false }; return this }
     maybeSingle() { this.mode = 'maybe'; return this }
@@ -137,6 +146,7 @@ export function makeFakeDb(tables: string[] = []): FakeDb {
       switch (this.op) {
         case 'select': {
           out = rows.filter((r) => this.matches(r))
+          if (this.aliases.length) out = out.map((r) => ({ ...r, ...Object.fromEntries(this.aliases.map(([a, path]) => [a, valueAt(r, path) ?? null])) }))
           if (this.sortBy) {
             const { col, asc } = this.sortBy
             out = [...out].sort((a, b) => String(a[col] ?? '').localeCompare(String(b[col] ?? '')) * (asc ? 1 : -1))
