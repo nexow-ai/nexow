@@ -35,7 +35,6 @@ import { PALETTE_ICONS, PALETTE_IDS, paletteSwatch, rollPalette, type PaletteId 
 import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type SkinFilter } from '~/kwami/catalog'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
 import { displacementCap, throttleDisplacement } from '~/kwami/displacementThrottle'
-import { keepAnalyserOffSpeakers } from '~/kwami/micRouting'
 import { isKwamiRenderer, sceneBackgroundConfig, KWAMI_RENDERERS, type KwamiRendererId } from '~/kwami/avatarConfig'
 import { applyLookDiff, blackHoleLookFromPreset, defaultLook, eyeLookFromPreset, type Look, type LookRendererId } from '~/kwami/looks'
 import { avatarStateFor } from '~/kwami/voice/voiceMachine'
@@ -425,11 +424,9 @@ function syncVoice() {
   }
   connectedStream = want
   if (!want) return
-  // kwami ≤2.2 routes this analyser to the speakers — you would hear yourself, and
-  // Kwami twice (see ~/kwami/micRouting). Cut that edge before and after.
-  keepAnalyserOffSpeakers(readAnalyser?.())
+  // The analyser is a tap, never a hop to the speakers (kwami ≥2.3), so connecting the
+  // mic or Kwami's voice to it plays nothing back.
   void audio.connectMediaStream(want)
-    .then(() => keepAnalyserOffSpeakers(readAnalyser?.()))
     .catch((err: unknown) => console.warn('[kwami] voice stream not connected', err))
   if (liveRenderer.value === 'black-hole' && !bandsFrame) bandsFrame = requestAnimationFrame(pumpBands)
 }
