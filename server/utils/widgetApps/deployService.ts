@@ -45,7 +45,7 @@ import { decryptSecret } from '../secretBox'
 import { widgetAppEngine, type EngineModule, type WidgetAppEngine } from './engine'
 import { storedManifest } from './realtimePublish'
 import { JOB_APPROVAL_PAUSE, applyRouteHolds, jobsNeedApproval, type HeldManifest } from './holds'
-import { holdsQuotaSeat, isRetirableForDeploy, type OrphanCandidate } from './orphans'
+import { holdsQuotaSeat, isRetirableForDeploy, lineageHasLiveWidget, type OrphanCandidate } from './orphans'
 import {
   appTable,
   engineDeployment,
@@ -154,6 +154,50 @@ type Neighbour = OrphanCandidate & Pick<DeploymentRow, 'slug' | 'manifest'>
 /** How many of the deployer's rows one deploy will inspect for orphans before giving up on
  *  making room: each costs a handful of reads, and the sweep tidies the rest. */
 const RETIRE_CHECKS = 10
+
+/**
+ * This widget's own backend, still filed under the lineage the widget had before its lineage
+ * moved. Without this, a record re-created under a fresh lineage looked undeployed. Causes:
+ *   - the automations migration minted a lineage on every re-creation until 2026-11-14;
+ *   - a head written without its lineage gets a fresh one at its next commit.
+ * The Deploy that followed was then refused on its own address, or put up a second backend
+ * beside the first.
+ *
+ * The row is treated as this app when all three hold:
+ *   - it belongs to this widget;
+ *   - it answers to the address app.json asks for, or to the suffixed one an automatic deploy
+ *     gave it;
+ *   - no other widget of the deployer still carries its old lineage.
+ * It then moves to the widget's lineage, keeping its id, data, jobs, secrets and public
+ * address. A different slug in the same widget is a different app (a new conversation in an
+ * emptied box): it gets its own row, and the old one is left to orphans.ts. Any failed read
+ * or a racing deploy (the (lineage, deployer) key) answers null, and the normal path runs.
+ */
+async function adoptMovedDeployment(
+  supabase: Db,
+  deployerId: string,
+  widgetId: string,
+  lineageId: string,
+  slug: string,
+  nowIso: string
+): Promise<DeploymentRow | null> {
+  const names = Array.from({ length: AUTO_SLUG_ATTEMPTS }, (_, n) => suffixedSlug(slug, n + 1))
+  const table = appTable<DeploymentRow>(supabase, 'widget_app_deployments')
+  const { data, error } = await table.select('*').eq('deployer_id', deployerId).eq('widget_id', widgetId).neq('status', 'removed')
+  if (error) return null
+  const row = ((data ?? []) as DeploymentRow[]).find((r) => r.lineage_id !== lineageId && names.includes(r.slug))
+  if (!row || (await lineageHasLiveWidget(supabase, deployerId, row.lineage_id))) return null
+  const { data: moved, error: moveError } = await table
+    .update({ lineage_id: lineageId, updated_at: nowIso })
+    .eq('id', row.id)
+    .eq('lineage_id', row.lineage_id)
+    .select('*')
+  const adopted = moveError ? undefined : (moved as DeploymentRow[] | null)?.[0]
+  if (!adopted) return null
+  forgetDeployment(adopted.id)
+  console.info('[widget-apps] moved a backend to its widget\'s new lineage', adopted.id, row.lineage_id, '->', lineageId)
+  return adopted
+}
 
 /** A 23505 on the deployer+slug index, as opposed to the (lineage, deployer) key. */
 function isSlugConflict(error: { code?: string; message?: string; details?: string } | null | undefined): boolean {
@@ -333,7 +377,8 @@ export async function deployWidgetApp(i: DeployWidgetAppInput): Promise<DeployWi
 
   // ---- 2. Plan + the row as the lock. ---------------------------------------
   const tier = await readAccountTier(i.supabase, i.userId)
-  const existing = await loadDeploymentFor(i.supabase, lineageId, i.userId)
+  const existing = (await loadDeploymentFor(i.supabase, lineageId, i.userId))
+    ?? (await adoptMovedDeployment(i.supabase, i.userId, i.widgetId, lineageId, manifest.slug, nowIso))
   if (existing && existing.status === 'deploying' && existing.lease_until && Date.parse(existing.lease_until) > now) {
     return refuse('deployInProgress', 409, 'This app is already being deployed — try again in a moment', { deployment: existing })
   }

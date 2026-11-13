@@ -103,6 +103,18 @@ export async function deploymentOrphanState(
   return inLibrary.data?.length ? 'archived' : 'gone'
 }
 
+/** Whether a live widget of the deployer carries this lineage. A failed read answers true. */
+export async function lineageHasLiveWidget(supabase: Db, deployerId: string, lineageId: string): Promise<boolean> {
+  const { data, error } = await appTable<{ doc_id: string }>(supabase, 'user_docs')
+    .select('doc_id')
+    .eq('user_id', deployerId)
+    .eq('collection', 'widget')
+    .eq('deleted', false)
+    .eq('data->lineage->>id', lineageId)
+    .limit(1)
+  return !!error || !!data?.length
+}
+
 /**
  * Whether taking this backend down would lose anything: data rows, members other than the
  * deployer (who is joined automatically), secrets the owner set, or payment records. A

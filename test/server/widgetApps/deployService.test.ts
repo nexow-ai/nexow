@@ -639,6 +639,54 @@ describe('deployWidgetApp slugs', () => {
   })
 })
 
+describe('deployWidgetApp and a backend filed under the widget\'s old lineage', () => {
+  /** This widget's backend, deployed while the widget still had lineage `lin-old`. */
+  const oldRow = (over: Row = {}) =>
+    rowsIn(db, 'widget_app_deployments').push({ id: 'dep-old', lineage_id: 'lin-old', deployer_id: 'alice', widget_id: 'w1', slug: 'quotes', status: 'active', attempts: 0, manifest: {}, lease_until: null, ...over })
+  const deploymentsNow = () => rowsIn(db, 'widget_app_deployments')
+
+  it('moves it to the widget\'s lineage: same row, same data, no second backend', async () => {
+    oldRow()
+    rowsIn(db, 'widget_app_rows').push({ deployment_id: 'dep-old', collection: 'notes', deleted: false })
+    const r = await deploy()
+    expect(r.ok).toBe(true)
+    expect(deploymentsNow()).toHaveLength(1)
+    expect(deploymentsNow()[0]).toMatchObject({ id: 'dep-old', lineage_id: 'lin-1', slug: 'quotes', status: 'active' })
+    expect(engine.deploys[0]!.deployment.id).toBe('dep-old')
+    expect(db.calls.some((c) => c.table === 'widget_app_deployments' && c.op === 'insert')).toBe(false)
+  })
+
+  it('also when it answers to the suffixed address an automatic deploy gave it', async () => {
+    oldRow({ slug: 'quotes-2' })
+    expect((await deploy()).ok).toBe(true)
+    expect(deploymentsNow()).toHaveLength(1)
+    expect(deploymentsNow()[0]).toMatchObject({ id: 'dep-old', lineage_id: 'lin-1', slug: 'quotes-2' })
+  })
+
+  it('a different address in the same widget is a different app: it gets its own row', async () => {
+    oldRow({ slug: 'x-by-nexow' })
+    expect((await deploy()).ok).toBe(true)
+    expect(deploymentsNow()).toHaveLength(2)
+    expect(deploymentsNow().find((r) => r.id === 'dep-old')).toMatchObject({ lineage_id: 'lin-old', status: 'active' })
+  })
+
+  it('leaves it where it is while another widget still carries the old lineage', async () => {
+    oldRow({ slug: 'quotes-2' })
+    rowsIn(db, 'user_docs').push({ user_id: 'alice', collection: 'widget', doc_id: 'w-copy', deleted: false, data: { lineage: { id: 'lin-old' } } })
+    expect((await deploy()).ok).toBe(true)
+    expect(deploymentsNow().find((r) => r.id === 'dep-old')).toMatchObject({ lineage_id: 'lin-old' })
+    expect(deploymentsNow().filter((r) => r.lineage_id === 'lin-1')).toHaveLength(1)
+  })
+
+  it('never takes another widget\'s row, or a removed one', async () => {
+    oldRow({ widget_id: 'w-other', slug: 'quotes-2' })
+    oldRow({ id: 'dep-removed', status: 'removed' })
+    expect((await deploy()).ok).toBe(true)
+    expect(deploymentsNow().find((r) => r.id === 'dep-old')).toMatchObject({ lineage_id: 'lin-old' })
+    expect(deploymentsNow().find((r) => r.id === 'dep-removed')).toMatchObject({ lineage_id: 'lin-old', status: 'removed' })
+  })
+})
+
 describe('deployWidgetApp and the stored manifest', () => {
   it('declares the reserved rows-ping channel on the row, on top of the author\'s own channels', async () => {
     docs.record = record({ manifest: { ...MANIFEST, channels: { ticks: { subscribe: 'public', publish: 'backend' } } } })
