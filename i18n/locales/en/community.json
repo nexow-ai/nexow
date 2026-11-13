@@ -474,14 +474,23 @@
       "more": "and {n} more"
     },
     "search": {
-      "placeholder": "Search posts or people…",
+      "placeholder": "Search people, widgets and posts…",
       "postsPlaceholder": "Search this profile's posts…",
       "clear": "Clear search",
-      "button": "Search people and posts",
       "empty": "No people or posts match your search.",
       "emptyPosts": "No posts match your search.",
       "people": "People",
-      "posts": "Posts"
+      "posts": "Posts",
+      "all": "All",
+      "widgets": "Widgets",
+      "recent": "Recent",
+      "clearRecent": "Clear",
+      "removeRecent": "Remove “{q}” from recent searches",
+      "trending": "Trending",
+      "browseWidgets": "Browse widgets",
+      "seeAll": "See all",
+      "noMatch": "Nothing matches “{q}”",
+      "noMatchHint": "Try another word, a name, or a #tag."
     },
     "filters": {
       "mosaic": "Mosaic",

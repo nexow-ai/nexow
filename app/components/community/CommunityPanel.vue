@@ -13,8 +13,9 @@
 //               floating dock (useMessagesPopup) and are untouched by this tab.
 //  - DAO:       Nexow DAO placeholder
 // The viewer's own profile lives in Account → Profile (legacy ?community=you
-// deep links still land there). People/post search is a popover on the tab row
-// (was the People tab) and a real Search tab once the panel is expanded.
+// deep links still land there).
+//  - Search:    people, widgets and posts in one field (CommunitySearchPanel) — a real
+//               tab at every width (it used to be a cramped popover on the tab row).
 // Messages and notifications live in the floating dock popups. Per-action
 // auth: reads are public, actions call openAuth.
 import { notify } from '~/utils/notify'
@@ -27,6 +28,7 @@ import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useC
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { NO_FEED_FILTER, feedFilterFromQuery, isFeedFilterActive, type FeedFilter } from '~/utils/community/feedFilter'
 import { categoryLabelKey } from '~/widgets/categoryStyle'
+import type { WidgetCategory } from '~/codegen/metaContract'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 
 type CommunityTab = 'discover' | 'chat' | 'dao' | 'search'
@@ -95,9 +97,6 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 const tab = ref<CommunityTab>('discover')
-// People/post search: a popover on the collapsed tab row, a real tab once
-// the sheet is expanded (used to be a dedicated People tab).
-const searchOpen = ref(false)
 // Everyone / friends / following, a toggle inside the feed (following used to
 // be a separate tab). Sticky while the panel lives; signed-out users only get
 // 'discover'.
@@ -145,13 +144,12 @@ const requestedRoomId = computed(() => (tab.value === 'chat' && route.query.room
 // /?community=dao&proposal=<id> (the link committed into every on-chain proposal's
 // descriptionLink) opens that proposal's detail. DaoTab owns clearing it.
 const requestedProposalId = computed(() => (tab.value === 'dao' && route.query.proposal) ? String(route.query.proposal) : null)
-const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao', 'search']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
-// stopped being a standalone tab: those links land on the Search tab when the
-// sheet is expanded, or Discover with the search popover open when it isn't.
+// stopped being a standalone tab: those links land on the Search tab, on people.
 // 'contacts' is what the friends scope was called before mutual follows were
 // named friends: links already out there still land where they meant to.
 function applyRequestedTab(requested: string) {
@@ -170,13 +168,9 @@ function applyRequestedTab(requested: string) {
   } else if (requested === 'contacts') {
     tab.value = 'discover'
     scope.value = 'friends'
-  } else if (requested === 'people' || requested === 'search') {
-    if (expanded.value) {
-      tab.value = 'search'
-    } else {
-      tab.value = 'discover'
-      searchOpen.value = true
-    }
+  } else if (requested === 'people') {
+    tab.value = 'search'
+    void nextTick(() => searchPanel.value?.showPeople())
   } else if (requested === 'marketplace') {
     tab.value = 'discover'
   } else if (requested === 'messages') {
@@ -292,25 +286,10 @@ const tabItems = computed(() => {
       icon: 'i-lucide-message-circle',
       chip: { show: chatRooms.unreadRoomCount.value > 0 }
     },
-    { value: 'dao', label: t('community.tabs.dao'), icon: 'i-lucide-landmark' }
+    { value: 'dao', label: t('community.tabs.dao'), icon: 'i-lucide-landmark' },
+    { value: 'search', label: t('community.tabs.search'), icon: 'i-lucide-search' }
   ]
-  if (expanded.value) {
-    items.push({ value: 'search', label: t('community.tabs.search'), icon: 'i-lucide-search' })
-  }
   return items
-})
-
-// Collapsed: search is a popover. Expanded: it is a tab. Carry an open
-// search across the toggle so the query isn't abandoned mid-type.
-watch(expanded, (isExpanded) => {
-  if (isExpanded) {
-    if (searchOpen.value) {
-      tab.value = 'search'
-      searchOpen.value = false
-    }
-    return
-  }
-  if (tab.value === 'search') tab.value = 'discover'
 })
 
 const emptyText = computed(() => {
@@ -331,8 +310,8 @@ const emptyText = computed(() => {
 
 // Friends / Following run dry for exactly one reason: you don't follow anyone
 // (back) yet. Explaining the mutual-follow rule without offering a way to act on
-// it strands the viewer, so the empty state also opens the people search — the
-// same surface the tab-row magnifier (or expanded Search tab) drives. It stays
+// it strands the viewer, so the empty state also opens the people search (the
+// Search tab, on people). It stays
 // out of the way when the feed only *looks* empty: a hashtag / friend-tag /
 // widget filter narrowing it. Independent of the view — mosaic and reels both
 // empty out for the same reason.
@@ -345,16 +324,21 @@ const emptyActionLabel = computed(() => {
 })
 
 // Plain ref rather than useTemplateRef — the latter breaks under mountSuspended.
-const searchPopover = ref<{ showPeople: () => void } | null>(null)
+const searchPanel = ref<{ showPeople: () => void } | null>(null)
 
 function onEmptyAction() {
-  if (expanded.value) {
-    tab.value = 'search'
-    void nextTick(() => searchPopover.value?.showPeople())
-    return
-  }
-  searchPopover.value?.showPeople()
-  searchOpen.value = true
+  tab.value = 'search'
+  // The tab body mounts behind the tab Transition; ask once it is there.
+  void nextTick(() => searchPanel.value?.showPeople())
+  setTimeout(() => searchPanel.value?.showPeople(), 250)
+}
+
+/** A widget category picked on the Search tab: Discover, narrowed to it. */
+function onBrowseCategory(category: WidgetCategory) {
+  feedFilter.value = { widgetsOnly: true, category }
+  exploreFocus.value = null
+  if (tab.value === 'discover') void feed.setFilter(feedFilter.value)
+  else tab.value = 'discover'
 }
 
 function onFriendTagChange(next: string | null) {
@@ -516,11 +500,7 @@ watch(
         </div>
       </header>
 
-      <UiPanelTabs v-model="tab" :items="tabItems">
-        <template v-if="!expanded" #trailing>
-          <CommunitySearchPopover ref="searchPopover" v-model:open="searchOpen" />
-        </template>
-      </UiPanelTabs>
+      <UiPanelTabs v-model="tab" :items="tabItems" />
 
       <!-- Active tab body fills the sheet. Each tab manages its own scrolling. -->
       <div class="flex min-h-0 w-full flex-1 flex-col">
@@ -660,7 +640,10 @@ watch(
 
         <CommunitySearchPanel
           v-else-if="tab === 'search'"
-          ref="searchPopover"
+          ref="searchPanel"
+          :active="panelSettled"
+          @open-post="openPost"
+          @browse-category="onBrowseCategory"
         />
         <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" />
         <CommunityDaoTab v-else :initial-proposal-id="requestedProposalId" />

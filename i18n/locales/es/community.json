@@ -474,14 +474,23 @@
       "more": "y {n} más"
     },
     "search": {
-      "placeholder": "Buscar publicaciones o personas…",
+      "placeholder": "Busca personas, widgets y publicaciones…",
       "postsPlaceholder": "Buscar publicaciones de este perfil…",
       "clear": "Borrar búsqueda",
-      "button": "Buscar personas y publicaciones",
       "empty": "Ninguna persona ni publicación coincide con tu búsqueda.",
       "emptyPosts": "Ninguna publicación coincide con tu búsqueda.",
       "people": "Personas",
-      "posts": "Publicaciones"
+      "posts": "Publicaciones",
+      "all": "Todo",
+      "widgets": "Widgets",
+      "recent": "Recientes",
+      "clearRecent": "Borrar",
+      "removeRecent": "Quitar «{q}» de las búsquedas recientes",
+      "trending": "Tendencias",
+      "browseWidgets": "Explorar widgets",
+      "seeAll": "Ver todo",
+      "noMatch": "Nada coincide con «{q}»",
+      "noMatchHint": "Prueba otra palabra, un nombre o un #tag."
     },
     "filters": {
       "mosaic": "Mosaico",

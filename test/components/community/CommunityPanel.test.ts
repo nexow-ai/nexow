@@ -26,8 +26,8 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 380px')
     expect(wrapper.text()).toContain('Community')
-    // The real tabs: Discover / Chat / DAO. Profile moved to Account.
-    for (const label of ['Discover', 'Rooms', 'DAO']) {
+    // The real tabs: Discover / Chat / DAO / Search. Profile moved to Account.
+    for (const label of ['Discover', 'Rooms', 'DAO', 'Search']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     expect(wrapper.find('button[aria-label="You"]').exists()).toBe(false)
@@ -38,23 +38,27 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('button[aria-label="Friends"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Following"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
-    // The people/post search trigger sits in the tab row.
-    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Search"]').exists()).toBe(false)
+    // Search is a tab of its own now — the cramped tab-row popover is gone.
+    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(false)
   })
 
-  it('promotes search to a tab when the panel is expanded', async () => {
+  it('opens Search as a full tab at the panel\'s normal width', async () => {
+    const { communityOpen } = useCommunity()
+    communityOpen.value = true
+    const wrapper = await mountSuspended(CommunityPanel)
+
+    await wrapper.find('button[aria-label="Search"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="community-search"]').exists()).toBe(true))
+    expect(wrapper.find('input[placeholder="Search people, widgets and posts…"]').exists()).toBe(true)
+  })
+
+  it('keeps Search a tab when the panel is maximized', async () => {
     const { communityOpen } = useCommunity()
     const { togglePanelExpanded } = usePanelExpand()
     communityOpen.value = true
     togglePanelExpanded('community')
     const wrapper = await mountSuspended(CommunityPanel)
     expect(wrapper.find('button[aria-label="Search"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(false)
-
-    await wrapper.find('button[aria-label="Search"]').trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('input[placeholder="Search posts or people…"]').exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {
