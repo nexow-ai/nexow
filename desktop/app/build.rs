@@ -21,10 +21,8 @@ fn main() {
         .qt_module("WebEngineQuick")
         .qt_module("WebChannel")
         .files(["src/widget_host.rs", "src/webengine.rs"])
-        .cc_builder(|cc| {
-            cc.include("cpp");
-            cc.file("cpp/webengine_init.cpp");
-        })
+        .include_dir("cpp")
+        .cpp_file("cpp/webengine_init.cpp")
         .build();
     println!("cargo:rerun-if-changed=cpp");
 }
