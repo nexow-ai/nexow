@@ -330,13 +330,6 @@ onBeforeUnmount(() => {
     :class="[panelsEmpty ? '' : 'px-1.5', draggingId ? 'panels-dragging select-none' : '']"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
-    <!-- One divider, always at the left of the strip — never between buttons. -->
-    <div
-      v-if="!panelsEmpty"
-      class="mr-1 h-6 w-px shrink-0 bg-border"
-      aria-hidden="true"
-    />
-
     <!-- Merged: one trigger (hamburger ↔ X with the popover) + panel list. -->
     <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
       <div

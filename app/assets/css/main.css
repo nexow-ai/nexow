@@ -618,8 +618,8 @@ html.dark .shiki span,
 }
 
 /* Panel title bar — same height as the main header so content centres on the
-   y-axis (h-8 was 2rem, one step too tall). Panels stack above the chrome
-   accent, so they keep their own bottom border in both push and overlay. */
+   y-axis (h-8 was 2rem, one step too tall). Overlaid, the bottom border is the
+   panel's own; docked, the accent's rule draws it (see PUSH MODE below). */
 .chrome-panel-header {
   display: flex;
   height: var(--nexow-chrome-bar-size);
@@ -968,8 +968,12 @@ html.dark .shiki span,
  * ───────────────────────────────────────────────────────────────────────── */
 .chrome-panel-stack--docked .chrome-panel-header {
   /* No inset: a hung tab row starts ON the accent, the way the header's tab
-     row ends on it. The 1px gray border stays under the light. */
+     row ends on it. The border keeps its pixel but hands its colour to the light,
+     like the main header's: where the rule dips around a hung tab its fillets
+     leave that row, and a gray border left under it stuck out past both ends of
+     the selected tab. */
   margin-bottom: 0;
+  border-bottom-color: transparent;
 }
 
 .chrome-panel-stack--docked .chrome-panel-subheader--flush {
@@ -1011,6 +1015,7 @@ html.dark .shiki span,
 .chrome-panel-expanded .chrome-panel-header {
   margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
+  border-bottom-color: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 .chrome-panel-expanded .chrome-panel-subheader--flush {
@@ -1304,7 +1309,8 @@ html.dark .shiki span,
 
 /* ── Phone cards ──────────────────────────────────────────────────────────────
    The 9:16 card every gallery of widgets wears: the Discover mosaic, Rooms, the
-   Store, a profile's Widgets tab, Search and Trending. The content fills the card
+   Store, a profile's Widgets tab, Search, Trending and an empty widget's community
+   gallery. The content fills the card
    edge to edge, and what it is sits on a frosted-glass panel at the bottom.
 
    No hover MOTION (see the no-hover-motion note): a stronger ring and shadow, the
