@@ -157,6 +157,17 @@ describe('AccountProfileThemePicker — the user\'s own themes', () => {
     expect(pressedLabels(wrapper)).toEqual([])
   })
 
+  it('locks a saved theme that needs a plan the account lacks — nothing is written', async () => {
+    // A profile override renders UNGATED for every visitor, so a paid look saved
+    // on a higher plan (or installed, or kept through a lapse) can't ride through.
+    const paid = theme('t1', 'Neon Dreams', 'aurora')
+    useAppearance().userThemes.value = [paid]
+    const wrapper = await mount({ preset: null, snapshot: null })
+    expect(wrapper.find('button[aria-label^="Unlock with"]').exists()).toBe(true)
+    await wrapper.find('button[aria-label="Neon Dreams"]').trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
   it('highlights a preset rather than a user theme when a preset id is stored', async () => {
     // Same look, two sources — the explicit preset id wins the highlight.
     useAppearance().userThemes.value = [theme('t1', 'Clone', 'terminal')]
