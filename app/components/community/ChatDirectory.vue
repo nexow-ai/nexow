@@ -11,7 +11,7 @@ import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 const emit = defineEmits<{ open: [roomId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { rooms, loading, loadingMore, search, loadMore } = useChatRoomDirectory()
+const { rooms, loading, loadingMore, search, loadMore, startLive, stopLive } = useChatRoomDirectory()
 const { joinRoom } = useChatRooms()
 const joiningId = ref<string | null>(null)
 const q = ref('')
@@ -25,7 +25,11 @@ function cardOf(room: ChatRoomDirectoryEntry) {
   return { ...room, kind: 'public' as const }
 }
 
-onMounted(() => { void search('') })
+onMounted(() => {
+  void search('')
+  startLive()
+})
+onBeforeUnmount(stopLive)
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 function onInput(value: string) {

@@ -74,6 +74,11 @@ function onFullscreen(): void {
   else void node.requestFullscreen?.().catch(() => {})
 }
 
+const uploadPercent = computed(() => {
+  const r = live.recording.value
+  return r.state === 'uploading' && r.bytes > 0 ? Math.floor((r.sent / r.bytes) * 100) : 0
+})
+
 const endedLabel = computed(() => {
   const ms = live.endedInfo.value?.durationMs ?? 0
   return live.role.value === 'host' || live.recording.value.state !== 'off'
@@ -252,6 +257,7 @@ onBeforeUnmount(() => {
       <template v-if="live.recording.value.state === 'uploading'">
         <span class="flex items-center gap-1 text-muted">
           <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />{{ t('community.chat.live.stage.recordingUploading') }}
+          <span class="tabular-nums">{{ uploadPercent }}%</span>
         </span>
       </template>
       <span v-else-if="live.recording.value.state === 'posted'" class="text-success">{{ t('community.chat.live.stage.recordingPosted') }}</span>

@@ -21,6 +21,7 @@ import { isRecorderBusy, setRoomLiveBusy } from '~/capture/captureLock'
 import { classifyDisplayCaptureError } from '~/capture/captureErrors'
 import { cameraConstraints, displayMediaOptions, MIC_CONSTRAINTS, newCaptureController } from '~/capture/mediaSources'
 import { extensionForMime } from '~/capture/recorderCodecs'
+import { uploadResumable } from '~/capture/resumableUpload'
 import {
   endLive,
   endLiveBeacon,
@@ -68,11 +69,12 @@ interface LocalMedia {
 export type RecordingState =
   | { state: 'off' }
   | { state: 'recording' }
-  | { state: 'uploading'; bytes: number }
+  | { state: 'uploading'; bytes: number; sent: number }
   | { state: 'posted'; url: string }
   | { state: 'failed'; blobUrl: string; fileName: string }
 
 const HEARTBEAT_MS = 30_000
+const COUNT_MS = 5_000
 const NO_LOCAL: LocalMedia = { screen: null, screenAudio: null, camera: null, mic: null }
 
 const phase = ref<LivePhase>('idle')
@@ -98,6 +100,7 @@ let room: LiveKitRoom | null = null
 let epoch = 0
 let peak = 0
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+let countTimer: ReturnType<typeof setInterval> | null = null
 let recorder: LiveRecording | null = null
 let pagehideArmed = false
 
@@ -106,6 +109,7 @@ let pagehideArmed = false
 let supabase: ReturnType<typeof useSupabaseClient<Database>> | null = null
 let currentUserId: () => string | null = () => null
 let wake: { requestHold: (tag: string) => void; releaseHold: (tag: string) => void } | null = null
+let publicConfig: { supabase?: { url?: string; key?: string } } | null = null
 
 /** Load livekit-client ahead of the click (a slow import between the click and the screen
  *  picker would cost the picker its user activation). */
@@ -142,10 +146,29 @@ async function openTrack(kind: 'mic' | 'camera'): Promise<MediaStreamTrack | nul
 }
 
 function updateViewers(): void {
-  // Only the host publishes, so every OTHER participant is a viewer — for the host that is
-  // all of them; for a viewer it is the others minus the host plus themself. Same number.
-  viewers.value = room ? room.remoteParticipants.size : 0
+  // Viewers join HIDDEN (their tokens say so — see server/utils/livekit.ts): nobody sees them
+  // in remoteParticipants, so an audience of N costs N updates, not N². The count is the
+  // server's instead — everyone in the room but the host. It lands a few seconds after
+  // joining (LiveKit's room updates, no event: hence the poll); until then a viewer counts
+  // themself.
+  if (!room) {
+    viewers.value = 0
+    return
+  }
+  const n = room.numParticipants
+  viewers.value = n > 0 ? Math.max(0, n - 1) : role.value === 'viewer' ? 1 : 0
   if (role.value === 'host') peak = Math.max(peak, viewers.value)
+}
+
+function stopCounting(): void {
+  if (countTimer) clearInterval(countTimer)
+  countTimer = null
+}
+
+function startCounting(): void {
+  stopCounting()
+  updateViewers()
+  countTimer = setInterval(updateViewers, COUNT_MS)
 }
 
 function sourceOf(publication: RemoteTrackPublication): RemoteMedia['source'] | null {
@@ -200,6 +223,7 @@ function wireRoom(r: LiveKitRoom, mine: number): void {
 function clearHeartbeat(): void {
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   heartbeatTimer = null
+  stopCounting()
 }
 
 function onPagehide(): void {
@@ -214,6 +238,7 @@ function armPagehide(on: boolean): void {
 }
 
 function reset(): void {
+  stopCounting()
   role.value = null
   roomId.value = null
   sessionId.value = null
@@ -335,7 +360,7 @@ async function goLive(o: GoLiveOptions): Promise<boolean> {
   media.screen?.addEventListener('ended', onScreenEnded)
   phase.value = 'live'
   startedAt.value = Date.now()
-  updateViewers()
+  startCounting()
   armPagehide(true)
   heartbeatTimer = setInterval(() => void beat(mine), HEARTBEAT_MS)
   if (o.record) startRecordingNow()
@@ -495,15 +520,32 @@ async function postRecording(blob: Blob, rid: string, sid: string): Promise<void
   const fallback = () => {
     recording.value = { state: 'failed', blobUrl: URL.createObjectURL(blob), fileName }
   }
-  if (!uid || !supabase) return fallback()
-  recording.value = { state: 'uploading', bytes: blob.size }
+  const project = publicConfig?.supabase
+  if (!uid || !supabase || !project?.url) return fallback()
+  const accessToken = (await supabase.auth.getSession()).data.session?.access_token
+  if (!accessToken) return fallback()
+  recording.value = { state: 'uploading', bytes: blob.size, sent: 0 }
   const path = `${uid}/room-live/${sid}.${extensionForMime(mime)}`
-  const { error: upErr } = await supabase.storage.from('profile-posts').upload(path, blob, {
-    contentType: mime.split(';')[0],
-    cacheControl: '31536000',
-    upsert: true
-  })
-  if (upErr) return fallback()
+  // Resumable (TUS, 6 MB chunks): a recording runs to hundreds of MB, and one dropped
+  // request shouldn't cost the whole upload.
+  try {
+    await uploadResumable({
+      supabaseUrl: project.url,
+      apiKey: project.key,
+      accessToken,
+      bucket: 'profile-posts',
+      objectName: path,
+      file: blob,
+      contentType: mime.split(';')[0]!,
+      cacheControl: '31536000',
+      upsert: true,
+      onProgress: (sent) => {
+        recording.value = { state: 'uploading', bytes: blob.size, sent }
+      }
+    })
+  } catch {
+    return fallback()
+  }
   const url = supabase.storage.from('profile-posts').getPublicUrl(path).data.publicUrl
   try {
     await endLive(rid, sid, { recordingUrl: url })
@@ -579,7 +621,7 @@ async function watch(rid: string): Promise<void> {
   }
   phase.value = 'live'
   audioBlocked.value = !r.canPlaybackAudio
-  updateViewers()
+  startCounting()
 }
 
 function finishViewer(): void {
@@ -678,6 +720,7 @@ export function useRoomLive() {
     const auth = useAuth()
     currentUserId = () => auth.userId.value ?? null
     wake = useWakeLock()
+    publicConfig = useRuntimeConfig().public as typeof publicConfig
   }
   const screenTrack = computed(() => remote.value.find((m) => m.source === 'screen' && !m.muted) ?? null)
   const cameraTrack = computed(() => remote.value.find((m) => m.source === 'camera' && !m.muted) ?? null)

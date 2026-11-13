@@ -39,6 +39,13 @@ describe('liveKitClaims', () => {
     expect(claims.video.canPublish).toBe(true)
   })
 
+  it('hides a viewer from the other participants when asked, never by default', () => {
+    const hidden = liveKitClaims({ identity: 'u1', room: 'r', canPublish: false, hidden: true, ttlSeconds: 60 }) as { video: Record<string, unknown> }
+    expect(hidden.video.hidden).toBe(true)
+    const host = liveKitClaims({ identity: 'u1', room: 'r', canPublish: true, ttlSeconds: 60 }) as { video: Record<string, unknown> }
+    expect(host.video).not.toHaveProperty('hidden')
+  })
+
   it('keeps the data channel and self-metadata closed for everyone', () => {
     for (const canPublish of [true, false]) {
       const claims = liveKitClaims({ identity: 'u1', room: 'r', canPublish, ttlSeconds: 60 }) as { video: Record<string, unknown> }

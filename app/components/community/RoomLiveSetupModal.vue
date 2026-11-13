@@ -3,6 +3,11 @@
 // then the button. LiveKit loads while the dialog is open, so the click goes STRAIGHT to
 // the screen picker — getDisplayMedia needs the click's user activation, and a slow import
 // in between would cost it (see useRoomLive's header).
+//
+// With the camera on, the dialog shows it (mirrored), so the owner sees themself before
+// going live. The preview is closed — synchronously — on the click, before the session
+// opens the camera again: the picker still gets the click.
+import { cameraConstraints } from '~/capture/mediaSources'
 import { useRoomLive } from '~/composables/community/useRoomLive'
 
 const open = defineModel<boolean>('open', { default: false })
@@ -34,8 +39,50 @@ watch(open, (isOpen) => {
 
 const hasSource = computed(() => screen.value || camera.value)
 
+// ---- Camera preview ------------------------------------------------------------------------
+const previewEl = ref<HTMLVideoElement | null>(null)
+const previewFailed = ref(false)
+let preview: MediaStream | null = null
+let previewSeq = 0
+
+function stopPreview(): void {
+  previewSeq++
+  for (const track of preview?.getTracks() ?? []) track.stop()
+  preview = null
+  if (previewEl.value) previewEl.value.srcObject = null
+}
+
+async function startPreview(): Promise<void> {
+  stopPreview()
+  previewFailed.value = false
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return
+  const mine = previewSeq
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(640, 360), audio: false })
+    // Closed (or the camera switched off) while the browser was asking.
+    if (mine !== previewSeq || !open.value || !camera.value) {
+      for (const track of stream.getTracks()) track.stop()
+      return
+    }
+    preview = stream
+    if (previewEl.value) {
+      previewEl.value.srcObject = stream
+      void previewEl.value.play()?.catch(() => {})
+    }
+  } catch {
+    if (mine === previewSeq) previewFailed.value = true
+  }
+}
+
+watch(() => open.value && camera.value, (on) => {
+  if (on) void startPreview()
+  else stopPreview()
+}, { immediate: true })
+onBeforeUnmount(stopPreview)
+
 function onGoLive(): void {
   if (!ready.value || !hasSource.value) return
+  stopPreview()
   // No await before this call: the screen picker inside it needs the click.
   void live.goLive({ roomId: props.roomId, screen: screen.value, camera: camera.value, mic: mic.value, record: record.value })
   open.value = false
@@ -58,6 +105,21 @@ const rows = computed(() => [
   >
     <template #body>
       <div class="flex flex-col gap-1" data-testid="room-live-setup">
+        <div class="relative mb-1 aspect-video w-full overflow-hidden rounded-lg bg-black">
+          <video
+            v-show="camera && !previewFailed"
+            ref="previewEl"
+            autoplay
+            muted
+            playsinline
+            class="size-full -scale-x-100 object-cover"
+            data-testid="room-live-preview"
+          />
+          <div v-if="!camera || previewFailed" class="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-white/60">
+            <UIcon :name="camera ? 'i-lucide-video-off' : (screen ? 'i-lucide-monitor-up' : 'i-lucide-video-off')" class="size-6" />
+            <span v-if="previewFailed" class="text-xs">{{ t('community.chat.live.notices.cameraUnavailable') }}</span>
+          </div>
+        </div>
         <label
           v-for="row in rows"
           :key="row.key"
@@ -71,7 +133,7 @@ const rows = computed(() => [
             <span class="block text-sm font-medium text-highlighted">{{ row.label }}</span>
             <span class="block text-xs text-muted">{{ row.hint }}</span>
           </span>
-          <USwitch v-model="row.model.value" :disabled="row.disabled" :data-testid="`room-live-${row.key}`" />
+          <USwitch v-model="row.model.value" :disabled="row.disabled" :data-testid="`room-live-toggle-${row.key}`" />
         </label>
         <p v-if="!hasSource" class="px-2 text-xs text-warning">{{ t('community.chat.live.setup.needSource') }}</p>
         <p v-if="loadFailed" class="px-2 text-xs text-error">{{ t('community.chat.live.errors.unsupported') }}</p>

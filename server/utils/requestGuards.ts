@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao' | 'copilotRuns' | 'roomLive'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao' | 'copilotRuns' | 'roomLive' | 'widgetActivity'
 
 export interface RateRule {
   limit: number
@@ -110,7 +110,11 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   copilotRuns: { limit: 240, windowMs: 60_000 },
   // Room live sessions: start / end (rare), the host's 30 s heartbeat, a viewer's join
   // token. No media passes through here — LiveKit carries it — so a modest budget.
-  roomLive: { limit: 120, windowMs: 60_000 }
+  roomLive: { limit: 120, windowMs: 60_000 },
+  // The Stats tab's network report: each open widget's host batches its data calls and
+  // posts them every ~15 s. No tokens; carved out of codegen's 20/min so a busy screen
+  // cannot spend the builder's budget.
+  widgetActivity: { limit: 120, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -171,7 +175,9 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // A browser call's answer can carry up to four widget captures (≤520 KB JPEG each,
   // see copilotBrowserCalls.ts); everything else here is a few ids.
   copilotRuns: 3 * 1024 * 1024,
-  roomLive: 8 * 1024
+  roomLive: 8 * 1024,
+  // ≤200 network events of a few hundred bytes each.
+  widgetActivity: 128 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -352,6 +358,8 @@ export function guardScope(path: string): GuardScope | null {
   // prefix so the platform-codegen kill-switch (NEXOW_PLATFORM_CODEGEN=off) cannot
   // take deploys and backend calls down with it.
   if (p.startsWith('/api/widgets/apps/')) return 'widgetApp'
+  // The Stats tab's network report spends no tokens either.
+  if (p.startsWith('/api/widgets/activity/')) return 'widgetActivity'
   if (p.startsWith('/api/widget-app/')) return 'widgetAppTicket'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   // Bot codegen spends the operator key, so it shares the codegen scope (and its

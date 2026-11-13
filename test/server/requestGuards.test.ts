@@ -525,3 +525,11 @@ describe('widgetBuildSliceMs — the ops knob only ever shortens a slice', () =>
     }
   })
 })
+
+describe('guardScope — the Stats tab network report (0206)', () => {
+  it('has its own scope, never the codegen budget a build spends', () => {
+    expect(guardScope('/api/widgets/activity/report')).toBe('widgetActivity')
+    expect(guardScope('/api/widgets/activity/report?x=1')).toBe('widgetActivity')
+    expect(guardScope('/api/widgets/generate')).toBe('codegen')
+  })
+})

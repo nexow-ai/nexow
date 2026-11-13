@@ -137,7 +137,7 @@ describe('POST token', () => {
     const res = await routes.token(event())
     expect(rpc).toHaveBeenCalledWith('room_live_status', { p_room_id: ROOM })
     expect(res.role).toBe('viewer')
-    expect(decodeJwt(res.token).video).toMatchObject({ room: `nexow-room-${ROOM}-${SESSION}`, canPublish: false, canSubscribe: true })
+    expect(decodeJwt(res.token).video).toMatchObject({ room: `nexow-room-${ROOM}-${SESSION}`, canPublish: false, canSubscribe: true, hidden: true })
   })
 
   it('recognises the host coming back', async () => {
@@ -146,6 +146,7 @@ describe('POST token', () => {
     const res = await routes.token(event())
     expect(res.role).toBe('host')
     expect((decodeJwt(res.token).video as Record<string, unknown>).canPublish).toBe(true)
+    expect(decodeJwt(res.token).video).not.toHaveProperty('hidden')
   })
 
   it('is 409 and tokenless when the room is not live (or not readable)', async () => {

@@ -201,3 +201,43 @@ describe('CommunityRoomCard while live', () => {
     expect(wrapper.text()).not.toContain('[live]')
   })
 })
+
+describe('CommunityRoomLiveSetupModal', () => {
+  beforeEach(() => {
+    fake.state = makeState()
+  })
+
+  it('previews the camera, lets it go when switched off, and frees it before going live', async () => {
+    const { default: RoomLiveSetupModal } = await import('~/components/community/RoomLiveSetupModal.vue')
+    const previewTrack = { stop: vi.fn() }
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [previewTrack] }))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia, getDisplayMedia: vi.fn() },
+      configurable: true
+    })
+    const wrapper = await mountSuspended(RoomLiveSetupModal, { props: { open: true, roomId: 'r1', roomTitle: 'Crypto night' }, attachTo: document.body })
+    try {
+      await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+      expect((getUserMedia.mock.calls[0] as unknown as [MediaStreamConstraints])[0].audio).toBe(false)
+      await vi.waitFor(() => expect(fake.state.prepare).toHaveBeenCalled())
+
+      // Camera off: the preview lets the camera go.
+      const cameraSwitch = document.body.querySelector('[data-testid="room-live-toggle-camera"]') as HTMLElement
+      cameraSwitch.click()
+      await vi.waitFor(() => expect(previewTrack.stop).toHaveBeenCalled())
+
+      // Back on, then Go live: the preview is released first, and the session gets the choices.
+      previewTrack.stop.mockClear()
+      cameraSwitch.click()
+      await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2))
+      await new Promise((r) => setTimeout(r, 0))
+      const start = document.body.querySelector('[data-testid="room-live-start"]') as HTMLButtonElement
+      await vi.waitFor(() => expect(start.disabled).toBe(false))
+      start.click()
+      expect(previewTrack.stop).toHaveBeenCalled()
+      expect(fake.state.goLive).toHaveBeenCalledWith({ roomId: 'r1', screen: true, camera: true, mic: true, record: false })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})

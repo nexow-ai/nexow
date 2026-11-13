@@ -31,6 +31,8 @@ const lk = vi.hoisted(() => {
   class Room {
     handlers = new Map<string, ((...a: unknown[]) => void)[]>()
     remoteParticipants = new Map<string, unknown>()
+    /** The server's count (hidden viewers included). */
+    numParticipants = 0
     canPlaybackAudio = true
     published: { track: unknown, source: string }[] = []
     pubs = new Map<string, { mute: () => Promise<void>, unmute: () => Promise<void> }>()
@@ -81,10 +83,14 @@ vi.mock('~/community/live/liveRecording', () => ({ startLiveRecording: rec.start
 // ── Nuxt context ──────────────────────────────────────────────────────────────────────────
 const wake = vi.hoisted(() => ({ requestHold: vi.fn(), releaseHold: vi.fn() }))
 const storage = vi.hoisted(() => ({
-  upload: vi.fn(async () => ({ error: null as null | { message: string } })),
   getPublicUrl: vi.fn((path: string) => ({ data: { publicUrl: `https://x.supabase.co/storage/v1/object/public/profile-posts/${path}` } }))
 }))
-mockNuxtImport('useSupabaseClient', () => () => ({ storage: { from: () => storage } }))
+const upload = vi.hoisted(() => ({ resumable: vi.fn() }))
+vi.mock('~/capture/resumableUpload', () => ({ uploadResumable: upload.resumable }))
+mockNuxtImport('useSupabaseClient', () => () => ({
+  storage: { from: () => storage },
+  auth: { getSession: async () => ({ data: { session: { access_token: 'user-jwt' } } }) }
+}))
 mockNuxtImport('useAuth', () => () => ({ userId: ref('me') }))
 mockNuxtImport('useWakeLock', () => () => wake)
 
@@ -142,7 +148,10 @@ beforeEach(async () => {
   api.heartbeatLive.mockReset().mockResolvedValue(true)
   wake.requestHold.mockClear()
   wake.releaseHold.mockClear()
-  storage.upload.mockReset().mockResolvedValue({ error: null })
+  upload.resumable.mockReset().mockImplementation(async (input: { onProgress?: (s: number, t: number) => void, file: Blob }) => {
+    input.onProgress?.(input.file.size, input.file.size)
+  })
+  Object.assign(useRuntimeConfig().public, { supabase: { url: 'https://x.supabase.co', key: 'anon-key' } })
   rec.handle = null
   rec.start.mockReset().mockImplementation(() => {
     rec.handle = { stop: vi.fn(async () => new Blob(['x'], { type: 'video/webm' })), setSources: vi.fn() }
@@ -244,8 +253,8 @@ describe('going live (host)', () => {
     const live = useRoomLive()
     await live.goLive(all)
     const room = lk.rooms[0]
-    room.remoteParticipants.set('v1', {})
-    room.remoteParticipants.set('v2', {})
+    // Viewers are hidden: the count is the server's, host included.
+    room.numParticipants = 3
     room.emit('participantConnected', {})
     expect(live.viewers.value).toBe(2)
     await live.end()
@@ -264,7 +273,15 @@ describe('going live (host)', () => {
     await live.goLive({ ...all, record: true })
     expect(live.recording.value.state).toBe('recording')
     await live.end()
-    expect(storage.upload).toHaveBeenCalledWith('me/room-live/sess-1.webm', expect.any(Blob), expect.objectContaining({ contentType: 'video/webm' }))
+    expect(upload.resumable).toHaveBeenCalledWith(expect.objectContaining({
+      supabaseUrl: 'https://x.supabase.co',
+      apiKey: 'anon-key',
+      accessToken: 'user-jwt',
+      bucket: 'profile-posts',
+      objectName: 'me/room-live/sess-1.webm',
+      contentType: 'video/webm',
+      upsert: true
+    }))
     expect(api.endLive).toHaveBeenLastCalledWith('room-1', 'sess-1', {
       recordingUrl: 'https://x.supabase.co/storage/v1/object/public/profile-posts/me/room-live/sess-1.webm'
     })
@@ -272,7 +289,7 @@ describe('going live (host)', () => {
   })
 
   it('offers the recording as a download when the upload is refused', async () => {
-    storage.upload.mockResolvedValueOnce({ error: { message: 'Payload too large' } })
+    upload.resumable.mockRejectedValueOnce(new Error('413'))
     const createObjectURL = vi.fn(() => 'blob:rec')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
     const live = useRoomLive()
@@ -301,7 +318,7 @@ describe('going live (host)', () => {
     await live.goLive({ ...all, record: true })
     abortRoomLive()
     expect(api.endLive).toHaveBeenCalledWith('room-1', 'sess-1', { peakViewers: 0 })
-    expect(storage.upload).not.toHaveBeenCalled()
+    expect(upload.resumable).not.toHaveBeenCalled()
     expect(live.phase.value).toBe('idle')
     expect(isRoomLiveBusy()).toBe(false)
   })
@@ -334,16 +351,25 @@ describe('watching (viewer)', () => {
     expect(live.cameraTrack.value?.id).toBe('t2')
   })
 
-  it('counts the other viewers', async () => {
-    api.joinLive.mockResolvedValueOnce(VIEW)
-    const live = useRoomLive()
-    await live.watch('room-2')
-    const room = lk.rooms[0]
-    room.remoteParticipants.set('host', {})
-    room.remoteParticipants.set('other', {})
-    room.emit('participantConnected', {})
-    // host + one other in the room, plus me, minus the host
-    expect(live.viewers.value).toBe(2)
+  it('counts the audience from the server (viewers are hidden from each other)', async () => {
+    vi.useFakeTimers()
+    try {
+      api.joinLive.mockResolvedValueOnce(VIEW)
+      const live = useRoomLive()
+      await live.watch('room-2')
+      // Before the server's first room update, a viewer counts themself.
+      expect(live.viewers.value).toBe(1)
+      const room = lk.rooms[0]
+      room.numParticipants = 4 // host + me + two others
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(live.viewers.value).toBe(3)
+      live.leave()
+      room.numParticipants = 9
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(live.viewers.value).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('ends with the host', async () => {

@@ -48,6 +48,9 @@ export interface LiveKitTokenInput {
   room: string
   /** The host publishes; viewers only subscribe. */
   canPublish: boolean
+  /** Invisible to the other participants: viewers don't see (or get updates about) each
+   *  other, so an audience of N costs N, not N², and the count comes from the server. */
+  hidden?: boolean
   /** Seconds the token is valid for joining. */
   ttlSeconds: number
 }
@@ -64,7 +67,8 @@ export function liveKitClaims(input: LiveKitTokenInput): Record<string, unknown>
       // Chat stays in Nexow's own room thread; nothing rides LiveKit's data channel.
       canPublishData: false,
       // A viewer can't rename itself or set metadata the host would trust.
-      canUpdateOwnMetadata: false
+      canUpdateOwnMetadata: false,
+      ...(input.hidden ? { hidden: true } : {})
     }
   }
 }

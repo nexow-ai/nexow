@@ -8,6 +8,7 @@
 // unlike the "my rooms" list in useChatRooms.
 
 import { liveStartedAtOf } from '~/composables/community/useChatRooms'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import { ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import { fetchOnlineCounts } from '~/utils/community/roomPresence'
@@ -29,6 +30,8 @@ export interface ChatRoomDirectoryEntry {
 }
 
 const PAGE_SIZE = 20
+
+let directorySeq = 0
 
 export function useChatRoomDirectory() {
   const supabase = useSupabaseClient<Database>()
@@ -112,5 +115,31 @@ export function useChatRoomDirectory() {
     }
   }
 
-  return { rooms, loading, loadingMore, hasMore, error, query, search, loadMore }
+  // ---- Live: a listed room going live (or ending) shows at once, without a reload. ----------
+  // Only patches rooms already in the list — the directory's order and paging stay put.
+  let channel: RealtimeChannel | null = null
+  function startLive(): void {
+    if (!import.meta.client || channel) return
+    channel = supabase
+      .channel(`chat-room-directory-${++directorySeq}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_rooms' }, (payload) => {
+        const row = payload.new as Record<string, unknown>
+        if (typeof row.id !== 'string' || !rooms.value.some((r) => r.id === row.id)) return
+        rooms.value = rooms.value.map((r) => (r.id === row.id
+          ? {
+              ...r,
+              liveStartedAt: liveStartedAtOf(row),
+              lastMessageAt: typeof row.last_message_at === 'string' ? row.last_message_at : r.lastMessageAt
+            }
+          : r))
+      })
+      .subscribe()
+  }
+  function stopLive(): void {
+    if (!channel) return
+    void supabase.removeChannel(channel)
+    channel = null
+  }
+
+  return { rooms, loading, loadingMore, hasMore, error, query, search, loadMore, startLive, stopLive }
 }

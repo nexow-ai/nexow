@@ -28,6 +28,8 @@ export default defineEventHandler(async (event) => {
     identity: userId,
     room: liveKitRoomName(roomId, row.session_id),
     canPublish: isHost,
+    // Viewers are invisible to each other (and the count comes from the server).
+    hidden: !isHost,
     ttlSeconds: isHost ? HOST_TOKEN_TTL_S : VIEWER_TOKEN_TTL_S
   }, cfg)
   return {
