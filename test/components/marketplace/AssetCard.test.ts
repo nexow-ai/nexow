@@ -1,8 +1,8 @@
-// ONE LISTING, AS A FIXED-SIZE CARD.
+// ONE LISTING, AS A PHONE-SHAPED CARD (the Discover mosaic's 9:16 card).
 //
-// The card is no longer a resizable mosaic tile — every card is the same shape and
-// always leads with a picture (the widget's captured thumbnail, an author's cover
-// shot, a layout wireframe, a theme's swatch) before falling back to a kind glyph.
+// Every card is the same shape and is filled by a picture (the widget's captured
+// thumbnail, an author's cover shot, a layout wireframe, a theme's swatch) before
+// falling back to generated art and the kind's glyph.
 // What is asserted here is CONTENT, not a size ladder: what a listing with a
 // description shows versus one without, what a bot/agent's spec line stands in for
 // when there is no picture to draw, and the paywall's hard rule that a priced,
@@ -92,10 +92,27 @@ describe('MarketplaceAssetCard media', () => {
     expect(wrapper.find('button[aria-label="Open this listing"]').exists()).toBe(true)
   })
 
-  it('falls back to the kind glyph when there is nothing to draw a picture from', async () => {
+  it('falls back to generated art and the kind glyph when there is nothing to draw a picture from', async () => {
     const wrapper = await mount({ kind: 'bot' }, null)
-    expect(wrapper.find('button[aria-label="Open this listing"]').exists()).toBe(false)
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="asset-card-art"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('BTC desk')
+  })
+
+  // A capture is not ours to crop: it sits whole over a blurred copy of itself, so a
+  // landscape widget fills the phone-shaped card without losing its edges.
+  it('fits the widget’s picture over a blurred copy of itself', async () => {
+    const wrapper = await mount({}, { ...widget, thumbnail: 'data:image/jpeg;base64,AAAA' })
+    const pictures = wrapper.findAll('img')
+    expect(pictures).toHaveLength(2)
+    expect(pictures[0]!.classes()).toContain('phone-backdrop')
+    expect(pictures[1]!.classes()).toContain('object-contain')
+  })
+
+  it('is phone-shaped, with its details on the glass', async () => {
+    const wrapper = await mount({}, widget)
+    expect(wrapper.find('[data-testid="asset-card"]').classes()).toContain('aspect-[9/16]')
+    expect(wrapper.find('[data-testid="asset-card-glass"]').text()).toContain('BTC desk')
   })
 
   it('shows the author’s cover shot ahead of the widget’s own thumbnail', async () => {
@@ -167,9 +184,9 @@ describe('MarketplaceAssetCard paywall', () => {
     expect(wrapper.emitted('buy')).toEqual([['canvas'], ['library']])
   })
 
-  it('states the price without a click, on the card itself', async () => {
+  it('states the price without a click, on a badge outside the hover glass', async () => {
     const wrapper = await mount(priced)
-    expect(wrapper.text()).toContain('12')
+    expect(wrapper.find('[data-testid="asset-card-price"]').text()).toContain('12')
   })
 
   // `owned` is the server's answer, which is also why an author browsing their own
