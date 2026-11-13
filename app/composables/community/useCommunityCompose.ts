@@ -17,7 +17,9 @@ import { collectAssetPointers } from '~/widgets/assets'
 import { publishAssetCopies } from '~/widgets/assetStore'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { LibraryEntry } from '~/widgets/db'
-import { getWidgetState } from '~/widgets/db'
+import { getWidgetState, setLibraryEntryCategory } from '~/widgets/db'
+import { normalizeWidgetCategory } from '~/codegen/metaContract'
+import { generateMeta, needsDiscoveryMeta } from '~/composables/widgets/useWidgetMeta'
 import { scannableCode } from '~/widgets/files'
 import { feedWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { detectWidgetConnectors } from '~/composables/marketplace/useAssetPublish'
@@ -159,15 +161,27 @@ export function useCommunityCompose() {
     return [...ids]
   }
 
-  const { ensureWidgetMeta } = useWidgetMeta()
+  const { ensureWidgetMeta, setAuthorCategory } = useWidgetMeta()
   /** True while discovery metadata is being AI-completed for the attachment. */
   const metaPending = ref(false)
+  /**
+   * The attachment's category story. `suggested` is the metadata model's pick (it wears
+   * a sparkle in the picker); `entryId` / `sourceWidgetId` are where the chosen category
+   * is written back once the post lands — the library entry and, when attached from a
+   * live widget, its record — so the next publish starts from the author's choice.
+   */
+  const attachedCategory = useState<{
+    suggested: string | null
+    entryId: string | null
+    sourceWidgetId: string | null
+  } | null>('nexow-community-compose-category', () => null)
 
   /** Attach a saved library widget as the post's shareable artifact. Discovery
    *  metadata (description/category/tags) prefills from the entry or the source
    *  widget — AI-completed on the spot when missing — and stays editable in the
    *  composer until the post ships. */
   function attachWidget(entry: LibraryEntry, opts?: { sourceWidgetId?: string }) {
+    const byAuthor = entry.meta?.categoryByAuthor === true
     artifact.value = {
       kind: 'widget',
       title: entry.title,
@@ -175,36 +189,64 @@ export function useCommunityCompose() {
       activeVersionId: entry.activeVersionId,
       connectors: detectConnectors(entry, opts?.sourceWidgetId),
       description: entry.meta?.description ?? '',
-      category: entry.meta?.category ?? 'other',
+      category: normalizeWidgetCategory(entry.meta?.category),
       tags: entry.meta?.tags ?? []
     }
-    // Backfill: entries/widgets predating metadata get theirs generated now, so
-    // the author reviews real suggestions instead of empty fields.
-    if (!entry.meta && opts?.sourceWidgetId) {
-      metaPending.value = true
-      void ensureWidgetMeta(opts.sourceWidgetId, entry.title)
-        .then((meta) => {
-          if (!meta) return
-          const current = artifact.value
-          if (current?.kind === 'widget' && current.title === entry.title) {
-            artifact.value = {
-              ...current,
-              description: current.description || meta.description,
-              category: current.category && current.category !== 'other' ? current.category : meta.category,
-              tags: current.tags?.length ? current.tags : meta.tags
-            }
-          }
-        })
-        .finally(() => {
-          metaPending.value = false
-        })
+    attachedCategory.value = {
+      suggested: !byAuthor && entry.meta?.category ? normalizeWidgetCategory(entry.meta.category) : null,
+      entryId: entry.id,
+      sourceWidgetId: opts?.sourceWidgetId ?? null
     }
+    // Backfill: entries/widgets predating metadata get theirs generated now, so the
+    // author picks from a real suggestion instead of a silent 'other'.
+    if (!needsDiscoveryMeta(entry.meta)) return
+    const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions[entry.versions.length - 1]
+    metaPending.value = true
+    const generated = opts?.sourceWidgetId
+      ? ensureWidgetMeta(opts.sourceWidgetId, entry.title)
+      : active
+        ? generateMeta({ title: entry.title, prompt: active.prompt, code: scannableCode(active) })
+        : Promise.resolve(null)
+    void generated
+      .then((meta) => {
+        if (!meta) return
+        const current = artifact.value
+        // Only onto the attachment that asked (a different widget may be attached now).
+        if (current?.kind !== 'widget' || attachedCategory.value?.entryId !== entry.id) return
+        const keepCategory = byAuthor || current.category !== normalizeWidgetCategory(entry.meta?.category)
+        artifact.value = {
+          ...current,
+          description: current.description || meta.description,
+          category: keepCategory ? current.category : normalizeWidgetCategory(meta.category),
+          tags: current.tags?.length ? current.tags : meta.tags
+        }
+        const story = attachedCategory.value
+        if (!byAuthor && story) attachedCategory.value = { ...story, suggested: normalizeWidgetCategory(meta.category) }
+      })
+      .catch(() => {})
+      .finally(() => {
+        metaPending.value = false
+      })
   }
 
   /** Author edits to the attachment's discovery metadata (composer fields). */
   function updateArtifactMeta(patch: { description?: string; category?: string; tags?: string[] }) {
     if (artifact.value?.kind !== 'widget') return
-    artifact.value = { ...artifact.value, ...patch }
+    const next = patch.category === undefined ? patch : { ...patch, category: normalizeWidgetCategory(patch.category) }
+    artifact.value = { ...artifact.value, ...next }
+  }
+
+  /** What the picker should mark as the model's pick, if anything. */
+  const suggestedCategory = computed(() => attachedCategory.value?.suggested ?? null)
+
+  /** The posted widget's category is the author's now (WidgetMeta.categoryByAuthor). */
+  async function rememberCategory(category: string) {
+    const target = attachedCategory.value
+    if (!target) return
+    await Promise.all([
+      target.entryId ? setLibraryEntryCategory(target.entryId, category).catch(() => {}) : Promise.resolve(),
+      target.sourceWidgetId ? setAuthorCategory(target.sourceWidgetId, category).catch(() => {}) : Promise.resolve()
+    ])
   }
 
   /** The mosaic tile's picture, captured by the composer right after attaching (see
@@ -218,12 +260,14 @@ export function useCommunityCompose() {
 
   function clearArtifact() {
     artifact.value = null
+    attachedCategory.value = null
   }
 
   function reset() {
     body.value = ''
     files.value = []
     artifact.value = null
+    attachedCategory.value = null
     visibilityOverride.value = null
     linkPreview.value = null
     dismissedLinkUrl.value = null
@@ -422,7 +466,10 @@ export function useCommunityCompose() {
         artifact: attached,
         link
       })
-      if (!result.error) reset()
+      if (!result.error) {
+        if (attached?.kind === 'widget') await rememberCategory(normalizeWidgetCategory(attached.category))
+        reset()
+      }
       return result
     } finally {
       posting.value = false
@@ -442,6 +489,7 @@ export function useCommunityCompose() {
     updateArtifactMeta,
     setArtifactThumbnail,
     metaPending,
+    suggestedCategory,
     clearArtifact,
     linkPreview,
     linkPreviewLoading,

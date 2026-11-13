@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// Compact post composer at the top of the Community feed (signed-in only). Mirrors
-// the profile composer in AccountPublicProfile but publishes through
-// useCommunityCompose and asks the parent to refresh the aggregated feed. Can also
-// attach a saved library widget as a shareable artifact — a community share only;
-// listing in the marketplace is the library's separate "Publish to marketplace".
+// The Community post composer (signed-in only) — in the "New post" dialog and on the
+// owner's own profile. Publishes through useCommunityCompose and asks the parent to
+// refresh the aggregated feed. Can also attach a saved library widget as a shareable
+// artifact — a community share only; selling is the widget's marketplace door.
+//
+// Everything attached is SHOWN before Post: photos and videos as previews straight
+// from the local files (CommunityComposerMedia), a widget as the picture its mosaic
+// card will carry or the widget itself, live (CommunityComposerWidget).
 import { notify } from '~/utils/notify'
-import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import { linkArtifactDomain } from '~/utils/community/postLink'
 import { linkProviderLabel } from '~/utils/community/linkProviders'
@@ -15,20 +17,23 @@ import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { appendEmojiPick, type EmojiPickKind } from '~/utils/community/emojiPick'
 
 const props = withDefaults(defineProps<{
-  /** Inside the feed's own spacing (the Feed view's first item): no divider rule. */
+  /** Inside its host's own spacing (a dialog, a profile tab): no divider rule. */
   flush?: boolean
-}>(), { flush: false })
+  /** Open on the full editor rather than the one-line "write something" pill (the
+   *  New post dialog, which only exists to write one). */
+  startExpanded?: boolean
+}>(), { flush: false, startExpanded: false })
 
 const emit = defineEmits<{ (e: 'posted'): void }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const {
   body, files, artifact, visibility, posting, canPost,
-  addFiles, removeFile, attachWidget, updateArtifactMeta, setArtifactThumbnail, metaPending, clearArtifact,
+  addFiles, removeFile, attachWidget, updateArtifactMeta, setArtifactThumbnail, metaPending, suggestedCategory, clearArtifact,
   linkPreview, refreshLinkPreview, dismissLinkPreview, submit
 } = useCommunityCompose()
 const { library, loadLibrary } = useWidgetLibrary()
-const { pictureFor } = useWidgetThumbnails()
+const { pictureFor, ensureThumbnailsLoaded } = useWidgetThumbnails()
 
 const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
   label: t(`community.visibility.${tier}`),
@@ -38,11 +43,8 @@ const visibilityItems = computed(() => POST_VISIBILITIES.map((tier) => ({
   onSelect: () => { visibility.value = tier }
 })))
 
-// Discovery-metadata review fields on the attached widget.
-const categoryItems: { value: string; label: string }[] = WIDGET_CATEGORIES.map((c) => ({ value: c, label: c }))
-function tagListFrom(raw: string): string[] {
-  return [...new Set(raw.split(/[,;]/).map((s) => s.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 8)
-}
+/** The draft's media cap (useCommunityCompose keeps the first eight). */
+const MAX_MEDIA = 8
 
 const mentions = useMentionSuggestions(body)
 
@@ -73,7 +75,7 @@ const composer = ref<{ vanishAndSubmit: () => void } | null>(null)
 const thumbnailStage = ref<{ captureCode: (source: string | readonly WidgetFile[]) => Promise<string | null> } | null>(null)
 const attachOpen = ref(false)
 const dropActive = ref(false)
-const collapsed = ref(true)
+const collapsed = ref(!props.startExpanded)
 let dragDepth = 0
 
 const communityPlaceholders = computed(() => [
@@ -87,6 +89,11 @@ const hasDraft = computed(() => !!body.value.trim() || files.value.length > 0 ||
 const expanded = computed(() => !collapsed.value || hasDraft.value || dropActive.value)
 
 onMounted(() => { void loadLibrary() })
+
+// The widget picker shows each saved widget's picture, so load them when it opens.
+watch(attachOpen, (open) => {
+  if (open) void ensureThumbnailsLoaded()
+})
 
 function onMediaPicked(e: Event) {
   const input = e.target as HTMLInputElement
@@ -237,19 +244,12 @@ defineExpose({ expand: expandComposer })
       />
     </div>
 
-    <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5">
-      <button
-        v-for="(file, index) in files"
-        :key="`${file.name}-${index}`"
-        type="button"
-        class="flex max-w-full items-center gap-1 rounded-full border border-default bg-default px-2 py-1 text-[11px] text-muted"
-        @click="removeFile(index)"
-      >
-        <UIcon :name="file.type.startsWith('video/') ? 'i-lucide-video' : 'i-lucide-image'" class="size-3" />
-        <span class="max-w-32 truncate">{{ file.name }}</span>
-        <UIcon name="i-lucide-x" class="size-3" />
-      </button>
-    </div>
+    <CommunityComposerMedia
+      :files="files"
+      :max="MAX_MEDIA"
+      :disabled="posting"
+      @remove="removeFile"
+    />
 
     <!-- Link preview (WhatsApp-style): what the shared URL will look like, with
          an X to post the text without the card. Hidden once a widget is attached
@@ -294,62 +294,15 @@ defineExpose({ expand: expandComposer })
       />
     </div>
 
-    <div
+    <CommunityComposerWidget
       v-if="artifact"
-      class="mt-2 rounded-lg border border-primary/40 bg-primary/5 px-2 py-1.5"
-    >
-      <div class="flex items-center gap-2">
-        <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
-        <span class="min-w-0 flex-1 truncate text-xs text-highlighted">{{ artifact.title }}</span>
-        <span class="shrink-0 text-[10px] uppercase tracking-wide text-dimmed">{{ $t('community.artifact.widget') }}</span>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="ghost"
-          size="3xs"
-          square
-          :aria-label="$t('community.compose.removeWidget')"
-          @click="clearArtifact"
-        />
-      </div>
-      <!-- Discovery metadata review: AI-prefilled, author-editable before the
-           post ships. What's saved here is what post search and the feed card
-           will show. -->
-      <div class="mt-1.5 flex flex-col gap-1.5">
-        <div v-if="metaPending" class="flex items-center gap-1.5 text-[11px] text-muted">
-          <UIcon name="i-lucide-loader-circle" class="size-3 animate-spin" />
-          {{ $t('community.compose.metaGenerating') }}
-        </div>
-        <template v-else>
-          <UTextarea
-            :model-value="artifact.description ?? ''"
-            :rows="2"
-            autoresize
-            size="xs"
-            :placeholder="$t('community.compose.metaDescription')"
-            @update:model-value="updateArtifactMeta({ description: $event })"
-          />
-          <div class="flex items-center gap-1.5">
-            <USelect
-              :model-value="artifact.category || 'other'"
-              :items="categoryItems"
-              value-key="value"
-              size="xs"
-              class="w-32 shrink-0"
-              :aria-label="$t('community.compose.metaCategory')"
-              @update:model-value="updateArtifactMeta({ category: $event })"
-            />
-            <UInput
-              :model-value="(artifact.tags ?? []).join(', ')"
-              size="xs"
-              class="min-w-0 flex-1"
-              :placeholder="$t('community.compose.metaTags')"
-              @update:model-value="updateArtifactMeta({ tags: tagListFrom($event) })"
-            />
-          </div>
-        </template>
-      </div>
-    </div>
+      :artifact="artifact"
+      :suggested-category="suggestedCategory"
+      :meta-pending="metaPending"
+      :disabled="posting"
+      @remove="clearArtifact"
+      @update-meta="updateArtifactMeta"
+    />
 
     <div class="mt-1.5 flex items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 items-center gap-1">
@@ -378,7 +331,7 @@ defineExpose({ expand: expandComposer })
             :aria-label="$t('community.compose.attachWidget')"
           />
           <template #content>
-            <div class="max-h-64 w-56 overflow-y-auto p-1">
+            <div class="max-h-72 w-64 overflow-y-auto p-1">
               <p v-if="!library.length" class="p-3 text-center text-xs text-dimmed">
                 {{ $t('community.compose.noWidgets') }}
               </p>
@@ -386,10 +339,19 @@ defineExpose({ expand: expandComposer })
                 v-for="entry in library"
                 :key="entry.id"
                 type="button"
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default hover:bg-elevated"
+                class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-default hover:bg-elevated"
                 @click="pickWidget(entry)"
               >
-                <UIcon name="i-lucide-box" class="size-4 shrink-0 text-dimmed" />
+                <span class="flex h-8 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-elevated ring-1 ring-inset ring-default">
+                  <img
+                    v-if="pictureFor(entry.id)"
+                    :src="pictureFor(entry.id)!"
+                    alt=""
+                    class="h-full w-full object-cover"
+                    loading="lazy"
+                  >
+                  <UIcon v-else name="i-lucide-box" class="size-4 text-dimmed" />
+                </span>
                 <span class="truncate">{{ entry.title }}</span>
               </button>
             </div>

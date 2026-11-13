@@ -4,7 +4,10 @@
 // SUCCESSFUL publish, a failed publish has to say why and keep the draft, a
 // non-media drop must be refused out loud, and the discovery metadata on an
 // attached widget (which is what the marketplace and post search will show) has
-// to be editable — and normalised — before the post ships.
+// to be editable — and normalised — before the post ships. Everything attached is
+// SHOWN before Post: photos and videos as previews from the local files (their
+// object URLs released when they leave), a widget as its picture, and the category
+// it is filed under picked in plain sight.
 //
 // The draft store, the widget library and the mention lookup are mocked: each has
 // its own suite and all three talk to Supabase / IndexedDB.
@@ -32,6 +35,7 @@ const artifact = ref<PostArtifact | null>(null)
 const visibility = ref<PostVisibility>('public')
 const posting = ref(false)
 const metaPending = ref(false)
+const suggestedCategory = ref<string | null>(null)
 
 const addFiles = vi.fn((list: File[]) => {
   files.value = [...files.value, ...list]
@@ -66,6 +70,7 @@ mockNuxtImport('useCommunityCompose', () => () => ({
   updateArtifactMeta,
   setArtifactThumbnail,
   metaPending,
+  suggestedCategory,
   clearArtifact,
   submit
 }))
@@ -74,7 +79,12 @@ const library = ref<LibraryEntry[]>([])
 const loadLibrary = vi.fn(async () => {})
 
 mockNuxtImport('useWidgetLibrary', () => () => ({ library, loadLibrary }))
-mockNuxtImport('useWidgetThumbnails', () => () => ({ thumbnailFor: () => undefined, pictureFor: () => undefined }))
+const pictures = new Map<string, string>()
+mockNuxtImport('useWidgetThumbnails', () => () => ({
+  thumbnailFor: () => undefined,
+  pictureFor: (id: string) => pictures.get(id),
+  ensureThumbnailsLoaded: vi.fn(async () => {})
+}))
 
 const mentions = {
   suggestions: ref<MentionSuggestion[]>([]),
@@ -121,11 +131,17 @@ beforeEach(() => {
   visibility.value = 'public'
   posting.value = false
   metaPending.value = false
+  suggestedCategory.value = null
+  pictures.clear()
   library.value = []
   mentions.open.value = false
   mentions.suggestions.value = []
   mentions.mentionedProfiles.value = []
   bodyAtSubmit = null
+  // happy-dom only addresses its own Blobs; the composer just needs a URL per file.
+  let seq = 0
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:preview-${++seq}`)
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   notices.length = 0
   clearNotifyThrottle()
   registerNotifySink((n) => { notices.push(n) })
@@ -135,8 +151,11 @@ beforeEach(() => {
 // The off-screen capture stage is real infrastructure (mounts a live widget
 // runtime to rasterize a picture) unrelated to what this file tests; stubbed
 // out so picking a widget doesn't try to drive a real sandboxed runtime.
+// The live widget preview (shown while no picture exists) is the same sandbox runtime.
 const mount = (): Promise<VueWrapper> =>
-  mountSuspended(CommunityComposer, { global: { stubs: { WidgetsThumbnailStage: true } } }) as unknown as Promise<VueWrapper>
+  mountSuspended(CommunityComposer, {
+    global: { stubs: { WidgetsThumbnailStage: true, CommunityWidgetPreview: { template: '<div />' } } }
+  }) as unknown as Promise<VueWrapper>
 
 const button = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll('button').find((b) => b.text().includes(label))
@@ -275,13 +294,36 @@ describe('CommunityComposer — publishing', () => {
 })
 
 describe('CommunityComposer — attached media', () => {
-  it('lists each staged file and removes the one clicked', async () => {
+  it('previews each staged file before posting and removes the one asked', async () => {
     files.value = [file('chart.png', 'image/png'), file('clip.mp4', 'video/mp4')]
     const wrapper = await mount()
-    expect(wrapper.text()).toContain('chart.png')
-    expect(wrapper.text()).toContain('clip.mp4')
-    await button(wrapper, 'clip.mp4')!.trigger('click')
+    const items = wrapper.findAll('[data-testid="composer-media-item"]')
+    expect(items).toHaveLength(2)
+    // The photo as a picture, the video as a video — from the local file.
+    expect(items[0]!.find('img').attributes('src')).toMatch(/^blob:/)
+    expect(items[1]!.find('video').attributes('src')).toMatch(/^blob:.*#t=0\.1$/)
+    expect(wrapper.text()).toContain('2 / 8')
+    await wrapper.find('button[aria-label="Remove clip.mp4"]').trigger('click')
     expect(removeFile).toHaveBeenCalledWith(1)
+  })
+
+  it('gives a single photo the big preview', async () => {
+    files.value = [file('chart.png', 'image/png')]
+    const wrapper = await mount()
+    const items = wrapper.findAll('[data-testid="composer-media-item"]')
+    expect(items).toHaveLength(1)
+    expect(items[0]!.classes()).toContain('max-h-64')
+    expect(wrapper.text()).not.toContain('1 / 8')
+  })
+
+  it('releases a preview\'s object URL once its file leaves the draft', async () => {
+    files.value = [file('a.png', 'image/png'), file('b.png', 'image/png')]
+    const wrapper = await mount()
+    const src = wrapper.findAll('[data-testid="composer-media-item"] img')[1]!.attributes('src')
+    files.value = files.value.slice(0, 1)
+    await nextTick()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(src)
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
   })
 
   it('offers a drop target and opens up as soon as files are dragged over', async () => {
@@ -350,6 +392,44 @@ describe('CommunityComposer — attached widget', () => {
     expect(wrapper.text()).toContain('Widget')
     await wrapper.find('button[aria-label="Remove widget"]').trigger('click')
     expect(clearArtifact).toHaveBeenCalledTimes(1)
+  })
+
+  it('previews the widget as the picture its post will carry', async () => {
+    artifact.value = widgetArtifact({ thumbnail: 'data:image/png;base64,AAAA' })
+    const wrapper = await mount()
+    expect(wrapper.find('[data-testid="composer-widget-picture"]').attributes('src')).toBe('data:image/png;base64,AAAA')
+    expect(wrapper.find('[data-testid="composer-widget-live"]').exists()).toBe(false)
+  })
+
+  it('runs the widget itself while its picture is still being taken', async () => {
+    artifact.value = widgetArtifact()
+    const wrapper = await mount()
+    expect(wrapper.find('[data-testid="composer-widget-picture"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="composer-widget-live"]').exists()).toBe(true)
+  })
+
+  it('files the widget under a category the author picks, marking the suggested one', async () => {
+    artifact.value = widgetArtifact({ category: 'markets' })
+    suggestedCategory.value = 'markets'
+    const wrapper = await mount()
+    const radios = wrapper.findAll('[role="radio"]')
+    expect(radios).toHaveLength(11)
+    const markets = radios.find((r) => r.text().includes('Markets'))!
+    expect(markets.attributes('aria-checked')).toBe('true')
+    expect(markets.find('[aria-label="Suggested"]').exists()).toBe(true)
+
+    await radios.find((r) => r.text().includes('Fun'))!.trigger('click')
+    expect(updateArtifactMeta).toHaveBeenCalledWith({ category: 'fun' })
+  })
+
+  it('shows each saved widget\'s picture in the picker', async () => {
+    library.value = [entry('w1', 'Order book')]
+    pictures.set('w1', 'data:image/png;base64,BBBB')
+    const wrapper = await mount()
+    await wrapper.find('button[aria-label="Attach a widget"]').trigger('click')
+    await nextTick()
+    const row = [...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('Order book'))!
+    expect(row.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,BBBB')
   })
 
   it('waits for the AI-completed details instead of showing empty fields', async () => {
