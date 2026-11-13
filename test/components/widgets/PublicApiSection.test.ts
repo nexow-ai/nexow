@@ -1,5 +1,5 @@
-// The API tab. What matters here is not layout but the two things a mistake
-// would leak or misstate:
+// The Public API section of the Backend tab (it used to be the API tab). What
+// matters here is not layout but the two things a mistake would leak or misstate:
 //
 //   * a URL is only ever shown for an endpoint that is actually LIVE — an
 //     unpublished spec has no address that resolves, and printing one would
@@ -8,16 +8,18 @@
 //     floor is applied, not what the endpoint declared for itself.
 //
 // Unpublished onboarding is the other contract: the explainer is on screen,
-// public-endpoint switches write the draft (not the live API), and Publish
-// widget ships the HTTP surface then the marketplace/community listing.
+// public-endpoint switches write the draft (not the live API), and the first
+// publish ships the HTTP surface, then the marketplace/community listing when a
+// destination is on. A widget with no API is not published from here at all —
+// that is the header's Share, not a backend concern.
 //
-// The composable is mocked: this asserts the tab's contract with it, and
+// The composable is mocked: this asserts the section's contract with it, and
 // useWidgetApi has its own coverage against the spec modules.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import ApiTab from '~/components/widgets/ApiTab.vue'
+import PublicApiSection from '~/components/widgets/PublicApiSection.vue'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { emptyApiSpec, flattenEndpoints } from '~/widgets/apiSpec'
 
@@ -116,7 +118,7 @@ vi.mock('~/composables/connections/useConnections', async () => {
 vi.mock('~/composables/widgets/useWidgetEditorTab', () => ({
   useWidgetEditorTab: () => ({
     set: state.setEditorTab,
-    get: () => 'api',
+    get: () => 'backend',
     open: vi.fn(),
     clear: vi.fn(),
     tabs: { value: {} }
@@ -130,9 +132,9 @@ vi.mock('~/composables/marketplace/useShareHost', () => ({
   })
 }))
 
-async function mount() {
-  const wrapper = await mountSuspended(ApiTab, {
-    props: { widgetId: 'w1', widgetTitle: 'Quotes' }
+async function mount(props: { legacy?: boolean } = {}) {
+  const wrapper = await mountSuspended(PublicApiSection, {
+    props: { widgetId: 'w1', widgetTitle: 'Quotes', ...props }
   })
   await flushPromises()
   return wrapper
@@ -142,7 +144,7 @@ function clickNamed(wrapper: Awaited<ReturnType<typeof mount>>, name: string) {
   return wrapper.findAll('button').find((b) => b.text().includes(name))!.trigger('click')
 }
 
-describe('ApiTab', () => {
+describe('PublicApiSection', () => {
   beforeEach(() => {
     state.live = { enabled: false, endpoints: [], ownerUsername: null, slug: undefined }
     state.issues = []
@@ -210,7 +212,7 @@ describe('ApiTab', () => {
     expect(wrapper.html()).toContain('symbol')
   })
 
-  it('the flattened order the tab renders matches the URL order', () => {
+  it('the flattened order the section renders matches the URL order', () => {
     expect(flattenEndpoints(SPEC).map((f) => f.path)).toEqual(['quotes/latest', 'quotes/submit'])
   })
 
@@ -267,12 +269,49 @@ describe('ApiTab', () => {
     expect(state.shareCanvasCommunity).toHaveBeenCalledWith({ id: 'w1', title: 'Quotes' })
   })
 
-  it('still publishes a widget with no API when a destination is on', async () => {
-    state.spec = emptyApiSpec()
+  it('publishes the API alone when both destinations are off', async () => {
+    const wrapper = await mount()
+    await wrapper.get('[aria-label="Marketplace"]').trigger('click')
+    await wrapper.get('[aria-label="Community"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Publish widget'))).toBe(false)
+    await clickNamed(wrapper, 'Publish API')
+    await flushPromises()
+    expect(state.publish).toHaveBeenCalled()
+    expect(state.shareCanvasWidget).not.toHaveBeenCalled()
+    expect(state.shareCanvasCommunity).not.toHaveBeenCalled()
+  })
+
+  it('stops before the listing when the API publish is refused', async () => {
+    state.publish.mockResolvedValue({ ok: false, issues: [{ at: 'quotes/latest', message: 'no connection for oanda' }] } as never)
     const wrapper = await mount()
     await clickNamed(wrapper, 'Publish widget')
     await flushPromises()
-    expect(state.publish).not.toHaveBeenCalled()
-    expect(state.shareCanvasWidget).toHaveBeenCalledWith({ id: 'w1', title: 'Quotes' })
+    expect(state.shareCanvasWidget).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('no connection for oanda')
+  })
+
+  it('offers no publish card while nothing is declared — a widget alone is shared from its header', async () => {
+    state.spec = emptyApiSpec()
+    const wrapper = await mount()
+    expect(wrapper.text()).not.toMatch(/publish this widget to/i)
+    expect(wrapper.findAll('button').some((b) => /publish/i.test(b.text()))).toBe(false)
+  })
+
+  it('heads the section Public API, with the endpoint count and whether it is live', async () => {
+    const wrapper = await mount()
+    const header = wrapper.get('.public-api-section header')
+    expect(header.text()).toContain('Public API')
+    expect(header.text()).toContain('2')
+    expect(header.text()).toContain('Not published')
+    state.live = { enabled: true, endpoints: [], ownerUsername: 'alice', slug: 'quotes-api' }
+    const live = await mount()
+    expect(live.get('.public-api-section header').text()).toContain('Live')
+  })
+
+  it('on an app widget, says the spec predates its backend and new endpoints go in app.json', async () => {
+    expect((await mount()).find('.public-api-legacy').exists()).toBe(false)
+    const wrapper = await mount({ legacy: true })
+    expect(wrapper.get('.public-api-legacy').text()).toMatch(/app\.json/)
   })
 })

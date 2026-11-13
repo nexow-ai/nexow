@@ -130,15 +130,15 @@ const stubs = {
   // The Stats tab boots its own live-preview Runtime + reads IndexedDB history —
   // none of that is under test here, only that the panel routes to it.
   WidgetsStatsTab: { template: '<div class="stats-stub">stats</div>' },
-  // App-widget tabs. Stubbed to their contract with the panel: which tree they are
-  // handed (the ACTIVE one) and which lineage.
-  WidgetsAppBackendTab: {
-    props: ['widgetId', 'files', 'lineageId', 'activeVersionId', 'installed'],
-    template: '<div class="backend-stub" :data-lineage="lineageId" :data-active="activeVersionId" :data-paths="(files || []).map(f => f.path).join(\',\')">backend</div>'
+  // Backend / Data. Stubbed to their contract with the panel: which tree they are
+  // handed (the ACTIVE one), which lineage, and whether the record carries an API spec.
+  WidgetsBackendTab: {
+    props: ['widgetId', 'widgetTitle', 'files', 'loading', 'hasApiSpec', 'lineageId', 'activeVersionId', 'installed'],
+    template: '<div class="backend-stub" :data-lineage="lineageId" :data-active="activeVersionId" :data-spec="String(!!hasApiSpec)" :data-loading="String(!!loading)" :data-paths="(files || []).map(f => f.path).join(\',\')">backend</div>'
   },
-  WidgetsAppDataTab: {
-    props: ['widgetId', 'files', 'lineageId'],
-    template: '<div class="data-stub" :data-paths="(files || []).map(f => f.path).join(\',\')">data</div>'
+  WidgetsDataTab: {
+    props: ['widgetId', 'files', 'lineageId', 'loading', 'apiSpec'],
+    template: '<div class="data-stub" :data-spec="String(!!apiSpec)" :data-paths="(files || []).map(f => f.path).join(\',\')">data</div>'
   },
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
   // One commit rail, owned by the panel so Chat / Wires / Code share the same
@@ -175,7 +175,7 @@ function panelTab(wrapper: Awaited<ReturnType<typeof mount>>, label: string) {
   throw new Error(`tab button "${label}" not found`)
 }
 
-async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'prompt' | 'code' | 'docs' | 'logs' | 'links' | 'stats' | 'backend' | 'data' | 'api') {
+async function selectTab(wrapper: Awaited<ReturnType<typeof mount>>, value: 'prompt' | 'code' | 'docs' | 'logs' | 'links' | 'stats' | 'backend' | 'data') {
   const tabs = wrapper.findComponent({ name: 'UiSegmentedControl' })
   if (tabs.exists()) {
     await tabs.vm.$emit('update:modelValue', value)
@@ -532,8 +532,8 @@ describe('WidgetPromptPanel', () => {
 // ---- App widgets: Backend / Data tabs ---------------------------------------
 // A tree carrying app.json + backend/index.js is an APP widget. Only then do the
 // Backend and Data tabs exist — and they read the ACTIVE version (what deploys), not
-// the rail's reading head. The declarative API tab steps aside for an app unless the
-// record already carries a spec.
+// the rail's reading head. Backend exists for EVERY code widget (a browser-only one keeps
+// its Public API there); there is no separate API tab any more.
 describe('WidgetPromptPanel app tabs', () => {
   const APP_FILES = [
     { path: 'index.js', code: 'export function render(){}' },
@@ -546,17 +546,17 @@ describe('WidgetPromptPanel app tabs', () => {
     return items.map((i) => i.value)
   }
 
-  it('hides Backend / Data for an ordinary widget, keeps API', async () => {
+  it('an ordinary widget gets Backend (its Public API lives there) but no Data', async () => {
     activeVersion.value = { id: 'v1', prompt: 'p', code: 'export function render(){}', createdAt: 1 }
     record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1' }
     const wrapper = await mount()
     const values = tabValues(wrapper)
-    expect(values).not.toContain('backend')
+    expect(values.indexOf('backend')).toBe(values.indexOf('code') + 1)
     expect(values).not.toContain('data')
-    expect(values).toContain('api')
+    expect(values).not.toContain('api')
   })
 
-  it('shows Backend / Data for an app tree and drops the API tab without a spec', async () => {
+  it('shows Backend / Data for an app tree, and no API tab', async () => {
     activeVersion.value = { id: 'v1', prompt: 'p', code: APP_FILES[0]!.code, files: APP_FILES, createdAt: 1 }
     record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1', lineage: { id: 'lin-1', createdAt: 1 } }
     const wrapper = await mount()
@@ -566,11 +566,35 @@ describe('WidgetPromptPanel app tabs', () => {
     expect(values).not.toContain('api')
   })
 
-  it('keeps the API tab for an app whose record already carries a spec', async () => {
+  it('a widget without a backend gets Data once its Public API stores records', async () => {
+    activeVersion.value = { id: 'v1', prompt: 'p', code: 'export function render(){}', createdAt: 1 }
+    const spec = {
+      version: 1,
+      controllers: [{ name: 'list', endpoints: [{ name: 'join', method: 'POST', auth: 'public', steps: [{ op: 'records.put', as: 'r', collection: 'waitlist', data: {} }] }] }]
+    }
+    // A spec with no records steps stores nothing: no Data tab. (Checked first: a selected
+    // tab is deliberately kept in the strip.)
+    record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1', api: { version: 1, controllers: [] } }
+    const plain = await mount()
+    expect(tabValues(plain)).not.toContain('data')
+
+    record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1', api: spec }
+    const wrapper = await mount()
+    const values = tabValues(wrapper)
+    expect(values.indexOf('data')).toBe(values.indexOf('backend') + 1)
+    await selectTab(wrapper, 'data')
+    expect(wrapper.get('.data-stub').attributes('data-spec')).toBe('true')
+  })
+
+  it('tells the Backend tab when the record carries a declarative spec', async () => {
     activeVersion.value = { id: 'v1', prompt: 'p', code: APP_FILES[0]!.code, files: APP_FILES, createdAt: 1 }
     record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1', api: { version: 1, controllers: [] } }
     const wrapper = await mount()
-    expect(tabValues(wrapper)).toContain('api')
+    expect(tabValues(wrapper)).not.toContain('api')
+    await selectTab(wrapper, 'backend')
+    const stub = wrapper.get('.backend-stub')
+    expect(stub.attributes('data-spec')).toBe('true')
+    expect(stub.attributes('data-loading')).toBe('false')
   })
 
   it('the Backend tab reads the ACTIVE tree even while the rail points at an older commit, and hides the rail', async () => {

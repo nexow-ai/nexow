@@ -53,7 +53,7 @@ const HIDDEN_AT_REST = ['translate-y-[calc(100%+0.75rem)]', 'opacity-0', 'pointe
 beforeEach(() => {
   useWidgetView().set('w1', 'ui')
   useWidgetEditorTab().clear('w1')
-  markWidgetApp(useWidgetAppState(), 'w1', false, false)
+  markWidgetApp(useWidgetAppState(), 'w1', false)
 })
 
 afterEach(() => {
@@ -94,39 +94,38 @@ describe('DashboardWidgetBoxFooter over the running widget', () => {
 
   it('carries the editor tabs in the builder strip order, app-only ones hidden', async () => {
     await mount()
-    expect(labels()).toEqual(['Chat', 'Wires', 'Docs', 'Code', 'API', 'Terminal', 'Stats'])
+    expect(labels()).toEqual(['Chat', 'Wires', 'Docs', 'Code', 'Backend', 'Terminal', 'Stats'])
   })
 
-  it('an app widget leads with the APP badge and adds Backend and Data', async () => {
+  it('an app widget leads with the APP badge and adds Data after Backend', async () => {
     await mount()
     markWidgetApp(useWidgetAppState(), 'w1', true)
     await nextTick()
     expect(labels()[0]).toBe('App')
-    expect(labels()).toEqual(expect.arrayContaining(['Backend', 'Data']))
+    expect(labels().indexOf('Data')).toBe(labels().indexOf('Backend') + 1)
     expect(wrapper!.findComponent(AppBadgeStub).props('side')).toBe('top')
   })
 
-  // Same rule as the builder's own strip: an app widget's routes live in its manifest,
-  // so API is offered only to one that still carries a declarative spec.
-  it('an app widget has no API tab unless its record carries a spec', async () => {
-    markWidgetApp(useWidgetAppState(), 'w1', true)
+  it('a widget without a backend gets Data once its Public API stores records', async () => {
     await mount()
-    expect(labels()).not.toContain('API')
-    markWidgetApp(useWidgetAppState(), 'w1', true, true)
+    expect(labels()).not.toContain('Data')
+    markWidgetApp(useWidgetAppState(), 'w1', false, true)
     await nextTick()
-    expect(labels()).toContain('API')
-    // The boot path (no record) re-marks the tree without forgetting the spec.
-    markWidgetApp(useWidgetAppState(), 'w1', true)
+    expect(labels().indexOf('Data')).toBe(labels().indexOf('Backend') + 1)
+    // The boot path (no record) re-marks the tree without forgetting what the record said.
+    markWidgetApp(useWidgetAppState(), 'w1', false)
     await nextTick()
-    expect(labels()).toContain('API')
+    expect(labels()).toContain('Data')
   })
 
-  it('keeps API while it is the open tab, so the bar and the body agree', async () => {
-    markWidgetApp(useWidgetAppState(), 'w1', true, false)
-    useWidgetView().set('w1', 'prompt')
-    useWidgetEditorTab().set('w1', 'api')
-    await mount({ isPrompt: true })
-    expect(labels()).toContain('API')
+  // The old API tab is the Public API section of Backend, for app and browser-only alike.
+  it('has no API tab for either kind of widget', async () => {
+    await mount()
+    expect(labels()).not.toContain('API')
+    markWidgetApp(useWidgetAppState(), 'w1', true)
+    await nextTick()
+    expect(labels()).not.toContain('API')
+    expect(labels()).toContain('Backend')
   })
 
   it('an open APP popover holds the bar up after the pointer leaves the box', async () => {
