@@ -4369,6 +4369,7 @@ export interface Database {
           p_media_type?: string | null
           p_tag?: string | null
           p_friend_tag?: string | null
+          p_category?: string | null
         }
         Returns: {
           id: string
