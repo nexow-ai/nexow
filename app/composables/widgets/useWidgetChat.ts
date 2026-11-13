@@ -1552,6 +1552,12 @@ export function useWidgetChat(widgetId: () => string) {
     // A fold is a turn too: it holds the composer and spends tokens, so Stop has to
     // reach it. Harmless when nothing is folding.
     compactController?.abort()
+    // Make the release STICK. Clearing the mirror alone lasted until the next refresh: the
+    // row is still 'running' until the cancel lands — and if the disconnect beat it, it was
+    // parked for its next slice, which this very tab then claimed and drove. The build
+    // came straight back, as if Stop had done nothing. A settled turn's row neither locks
+    // the composer nor gets driven here (Retry un-settles it — see resume()).
+    if (turnId) markWidgetTurnSettled(turnId)
     ai.abort(turnId ?? undefined)
     // A continued build this tab is driving: the cancel above is what makes it final (the
     // slice reads it), and dropping the stream stops the slice now.
