@@ -302,6 +302,35 @@ describe('bundleToDocs', () => {
     for (const id of ['s1', 's2', 's3']) expect(find('screen', id)).toBeTruthy()
   })
 
+  it('keeps every head field but versions and chat: lineage, origin, app, icon travel with the move', () => {
+    const rec = {
+      widgetId: 'w-app',
+      versions: [{ id: 'v1', prompt: '', code: 'x', createdAt: 1 }],
+      activeVersionId: 'v1',
+      chat: [{ id: 'm1', role: 'user', content: 'hi', createdAt: 1 }],
+      meta: { title: 'App' },
+      lineage: { id: 'lin-app', createdAt: 1, originAuthorId: 'u1' },
+      origin: { kind: 'widget', source: 'migration', legacyId: 'bot-1' },
+      app: { target: 'canonical' },
+      icon: { glyph: 'x' }
+    }
+    const moved = bundleToDocs({ ...bundle, widgets: { ...bundle.widgets, widgets: [rec] } } as never).writes
+    const head = moved.find((w) => w.collection === 'widget' && w.docId === 'w-app')?.data
+    // A head without its lineage got a fresh one at the next commit, and lost its backend.
+    expect(head).toEqual({
+      widgetId: 'w-app',
+      versions: [],
+      activeVersionId: 'v1',
+      meta: { title: 'App' },
+      lineage: rec.lineage,
+      origin: rec.origin,
+      app: rec.app,
+      icon: rec.icon
+    })
+    expect(moved.some((w) => w.collection === 'widget-version' && w.docId === 'w-app:v1')).toBe(true)
+    expect(moved.some((w) => w.collection === 'widget-chat' && w.docId === 'w-app:m1')).toBe(true)
+  })
+
   it('replicates only durable settings keys; drops chrome, bookkeeping and logs', () => {
     expect(find('settings', 'nexow-locale')?.data).toEqual({ v: 'es' })
     expect(find('settings', 'nexow:polygon-direct')?.data).toEqual({ v: '1' })
