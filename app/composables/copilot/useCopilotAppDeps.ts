@@ -285,15 +285,18 @@ export function useCopilotAppDeps() {
     }
   }
 
+  // runWithContext is typed `R | Promise<Awaited<R>>` for async callers; a sync factory's
+  // value comes back as-is, so the casts below only narrow the type.
+
   /** The composables, created once inside the Nuxt context. */
   function c(): Lazy {
-    lazy ??= nuxtApp.runWithContext(createComposables)
+    lazy ??= nuxtApp.runWithContext(createComposables) as Lazy
     return lazy
   }
 
   /** Run a composable factory (one that creates per-call state) in the Nuxt context. */
   function inCtx<T>(fn: () => T): T {
-    return nuxtApp.runWithContext(fn)
+    return nuxtApp.runWithContext(fn) as T
   }
 
   function t(key: string, args?: Record<string, unknown>): string {
