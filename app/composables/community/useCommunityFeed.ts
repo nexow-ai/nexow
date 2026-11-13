@@ -45,7 +45,7 @@ export type FeedScope = FeedMode
 
 export type { FeedFilter } from '~/utils/community/feedFilter'
 
-/** Discover surface: the masonry mosaic ('explore') or the one-post-at-a-time
+/** Discover surface: the mosaic of phone-shaped cards ('explore') or the one-post-at-a-time
  *  TikTok-style viewer ('reels'). The feed filter applies to both. */
 export type FeedView = 'explore' | 'reels'
 

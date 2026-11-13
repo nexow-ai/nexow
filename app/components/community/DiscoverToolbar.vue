@@ -4,8 +4,9 @@
 //   [ ▦ ▶ ]  [ 🌐 Everyone ▾ ]                 [ ✎ New post ]
 //    view     scope (signed-in)                compose (signed-in)
 //
-// Two views — the masonry Mosaic and the TikTok-style reels. What the feed is
-// narrowed TO (Only widgets, a category, a hashtag) is the filter rail under this row.
+// Two views — the Mosaic of phone-shaped cards and the TikTok-style reels. What the feed
+// is narrowed TO (Only widgets, a hashtag, a category picked in Search) is the filter rail
+// under this row.
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 
 const props = withDefaults(defineProps<{

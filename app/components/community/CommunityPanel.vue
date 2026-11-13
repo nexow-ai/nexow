@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // The Community side panel: a tabbed social surface.
-//  - Discover:  global latest feed (public, browsable signed-out) as a masonry
-//               Mosaic (the default) or TikTok-style reels; one toolbar row picks
+//  - Discover:  global latest feed (public, browsable signed-out) as a Mosaic of
+//               phone-shaped cards (the default) or TikTok-style reels; one toolbar row picks
 //               the view / scope / New post, and one filter rail narrows it to Only
 //               widgets (categories are picked in Search, which hands Discover a
 //               narrowed feed). Trending tags + posts, profile cards to follow
-//               (after the first six posts) and a live activity line make it a place
+//               (above the posts) and a live activity line make it a place
 //               to DISCOVER, and
 //               every like/reaction/comment lands live (useCommunityLive). The
 //               composer lives in a New post dialog (CommunityComposeModal).
@@ -588,7 +588,6 @@ watch(
               <CommunityExploreGrid
                 v-if="exploreActive"
                 v-model:focused="exploreFocus"
-                :band-after="6"
                 :items="feed.items.value"
                 :loading="feed.loading.value"
                 :loading-more="feed.loadingMore.value"
@@ -604,10 +603,8 @@ watch(
                   <div class="flex flex-col gap-1 pb-1 pt-1">
                     <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
                     <CommunityTrendingRail @open="openTrendingPost" />
+                    <CommunityFollowCards @open-profile="openPeopleProfile" />
                   </div>
-                </template>
-                <template v-if="showDiscovery" #band>
-                  <CommunityFollowCards @open-profile="openPeopleProfile" />
                 </template>
               </CommunityExploreGrid>
               <CommunityExploreReelsView
