@@ -55,6 +55,11 @@ pub enum HostEvent {
     Ignored { kind: String },
     /// The message does not match the contract. A request is still answered.
     Rejected(String),
+    /// The widget answered a [`WidgetHost::capture_request`]: a PNG data URL, or why not.
+    Captured {
+        data_url: Option<String>,
+        error: Option<String>,
+    },
 }
 
 /// The outcome of [`WidgetHost::receive`]: what happened, and what to post back.
@@ -80,6 +85,8 @@ pub struct WidgetHost {
     theme: WidgetTheme,
     state: Map<String, Value>,
     booted: bool,
+    /// The host's own correlation ids, for requests IT sends (capture:request).
+    next_req_id: i64,
 }
 
 impl WidgetHost {
@@ -90,7 +97,20 @@ impl WidgetHost {
             theme,
             state: Map::new(),
             booted: false,
+            next_req_id: 0,
         }
+    }
+
+    /// Ask the widget to rasterize its own root (the frame is opaque-origin, so only the
+    /// widget can). Answered by a `capture:result`, reported as [`HostEvent::Captured`].
+    pub fn capture_request(&mut self) -> Value {
+        self.next_req_id += 1;
+        json!({
+            "__nexow": true,
+            "type": "capture:request",
+            "reqId": self.next_req_id,
+            "opts": { "pixelRatio": 1 }
+        })
     }
 
     /// Whether the widget's render() has settled in the current document.
@@ -156,6 +176,10 @@ impl WidgetHost {
                 self.state = s.state;
                 Handled::event(HostEvent::StateSaved)
             }
+            Ok(InboundMessage::CaptureResult(r)) => Handled::event(HostEvent::Captured {
+                data_url: r.data_url,
+                error: r.error,
+            }),
             Ok(other) => match unserved {
                 Some((kind, reply)) => Handled {
                     event: HostEvent::Unserved { kind },
@@ -358,6 +382,26 @@ mod tests {
             h.receive_json("{not json").event,
             HostEvent::Rejected(_)
         ));
+    }
+
+    #[test]
+    fn capture_round_trip() {
+        let mut h = host();
+        let first = h.capture_request();
+        let second = h.capture_request();
+        parse_outbound(first.clone()).expect("capture:request must match the contract");
+        assert_ne!(first["reqId"], second["reqId"]);
+        let out = h.receive(msg(json!({
+            "type": "capture:result", "reqId": 1, "dataUrl": "data:image/png;base64,AA==", "width": 1, "height": 1
+        })));
+        assert_eq!(
+            out.event,
+            HostEvent::Captured {
+                data_url: Some("data:image/png;base64,AA==".into()),
+                error: None
+            }
+        );
+        assert!(out.replies.is_empty());
     }
 
     #[test]

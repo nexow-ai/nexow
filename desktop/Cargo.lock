@@ -407,6 +407,7 @@ dependencies = [
 name = "nexow-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
