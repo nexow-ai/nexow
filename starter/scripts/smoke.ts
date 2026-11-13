@@ -366,7 +366,9 @@ async function runInPage(input: {
           }
         },
     state: {},
-    user: {},
+    // Signed out, as a sessionless run is: the app sends a WidgetUser or null, and an
+    // empty object here would reach the widget as a ctx.user the app never produces.
+    user: null,
     appOrigin: window.location.origin
   })
   await new Promise((r) => setTimeout(r, settleMs))
