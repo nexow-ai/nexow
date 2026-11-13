@@ -444,6 +444,9 @@ function onViewportChange() {
 }
 
 function bindViewport(open: boolean) {
+  // The watcher below is `immediate`, so this also runs during a SERVER render, where there
+  // is no window — and threw, taking down every server-rendered page (/docs, /p, profiles).
+  if (typeof window === 'undefined') return
   const vv = window.visualViewport
   if (open) {
     window.addEventListener('keydown', onMenuKey)
