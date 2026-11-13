@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import { bootSplashUp } from '~/widgets/bootGate'
-import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
+import { DOCK_PANEL_ITEMS, DOCK_SIZES, toolbarUnderDock, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { reportCanvasChromeBottom } from '~/composables/ui-chrome/useCanvasChromeInset'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
@@ -40,21 +40,27 @@ const notifications = useCommunityNotifications()
 const reputation = useReputation()
 const dock = useDock()
 const { dockVisible } = useDockVisibility()
-const { edge: toolbarEdge } = useToolbarPosition()
+const { edge: toolbarEdge, span: toolbarSpan } = useToolbarPosition()
 const { trayVisible: toolbarTrayVisible } = useToolbar()
 const { setPanelOpen, isPanelOpen } = usePanelBehavior()
 const { haptic } = useHaptics()
 const menu = useScopedOverlayContextMenu('dock')
 const { kbdsFor } = useShortcutConfig()
 
-// Sit above the fast-action toolbar when it docks to the window floor (same
-// 1.5rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
+// Sit above the fast-action toolbar only when the toolbar is on the window floor AND
+// UNDER the pill (same 1.5rem chrome bar as HeaderToolbarDock); side by side on the floor,
+// both keep the bottom. Overlap is judged against the UNFOLDED pill (dock.expandedSpan) so
+// the dock doesn't hop as it folds into its puck; a toolbar not yet measured counts as
+// underneath, so the first frame never puts one on the other.
 const DOCK_BOTTOM_GAP = 12
 const TOOLBAR_BAR_SIZE = 24
+const liftForToolbar = computed(() =>
+  toolbarEdge.value === 'bottom'
+  && toolbarTrayVisible.value
+  && toolbarUnderDock(toolbarSpan.value, dock.expandedSpan.value)
+)
 const dockBottom = computed(() =>
-  toolbarEdge.value === 'bottom' && toolbarTrayVisible.value
-    ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP
-    : DOCK_BOTTOM_GAP
+  liftForToolbar.value ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP : DOCK_BOTTOM_GAP
 )
 
 // Signed-in workspace only — and not switched off from the header's right-click
