@@ -396,6 +396,14 @@
       "fastPathDesc": "Órdenes sencillas como \"siguiente pantalla\", \"abre ajustes\" o \"para\" se ejecutan al instante en este dispositivo, sin pasar por el Copiloto.",
       "signInNeeded": "Para eso tienes que iniciar sesión en pantalla.",
       "turnFailed": "No ha funcionado: tienes los detalles en el chat.",
+      "wake": {
+        "label": "Palabra de activación: \"Hey Kwami\"",
+        "desc": "Di \"Hey Kwami\" para empezar a hablar, sin tocar nada. Solo en este dispositivo y solo en Chrome o Edge: mientras espera su nombre, el navegador envía lo que oye el micrófono a su servicio de voz.",
+        "armed": "Escuchando \"Hey Kwami\".",
+        "unsupported": "Este navegador no tiene reconocimiento de voz para la palabra de activación. Usa Chrome o Edge, o toca el micrófono del dock.",
+        "denied": "El micrófono está bloqueado para este sitio, así que Kwami no puede escuchar su nombre.",
+        "failed": "El reconocimiento de voz falló varias veces y la palabra de activación se detuvo. Actívala de nuevo para reintentarlo."
+      },
       "sayAgain": "No te he entendido. Di sí o no otra vez, por favor.",
       "answerFirst": "Lo haré después. Primero, di sí o no a esto."
     },

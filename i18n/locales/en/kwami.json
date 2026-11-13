@@ -396,6 +396,14 @@
       "fastPathDesc": "Simple commands like \"next screen\", \"open settings\" or \"stop\" run at once on this device instead of going through the Copilot.",
       "signInNeeded": "You need to sign in on screen for that.",
       "turnFailed": "That didn't work — the details are in the chat.",
+      "wake": {
+        "label": "Wake word: \"Hey Kwami\"",
+        "desc": "Say \"Hey Kwami\" to start talking, without a tap. Only on this device, and only in Chrome or Edge: while it waits for the name, your browser sends what the microphone hears to its speech service.",
+        "armed": "Listening for \"Hey Kwami\".",
+        "unsupported": "This browser has no speech recognition for a wake word. Use Chrome or Edge, or tap the mic in the dock.",
+        "denied": "The microphone is blocked for this site, so Kwami can't listen for its name.",
+        "failed": "Speech recognition kept failing, so the wake word stopped. Toggle it to try again."
+      },
       "sayAgain": "I didn't catch that. Please say yes or no again.",
       "answerFirst": "I'll do that next. First, please say yes or no to this one."
     },

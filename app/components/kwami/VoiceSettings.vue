@@ -88,6 +88,19 @@ const idleItems = computed(() => VOICE_IDLE_MINUTES.map((n) => ({
   value: n,
   label: n === 0 ? t('kwami.voice.idle.never') : t('kwami.voice.idle.minutes', { n })
 })))
+
+// "Hey Kwami": device-local and off by default; the toggle is the click the browser may
+// ask for the microphone on.
+const wake = useKwamiWakeWord()
+const wakeNote = computed(() => {
+  if (!wake.supported) return t('kwami.voice.wake.unsupported')
+  switch (wake.state.value) {
+    case 'armed': return t('kwami.voice.wake.armed')
+    case 'denied': return t('kwami.voice.wake.denied')
+    case 'failed': return t('kwami.voice.wake.failed')
+    default: return ''
+  }
+})
 </script>
 
 <template>
@@ -235,6 +248,22 @@ const idleItems = computed(() => VOICE_IDLE_MINUTES.map((n) => ({
         </span>
         <USwitch size="sm" :model-value="voiceSettings.bargeIn" @update:model-value="(v: boolean) => patchVoice({ bargeIn: v })" />
       </label>
+
+      <div class="flex flex-col gap-1 text-xs">
+        <label class="flex items-center justify-between gap-3">
+          <span class="flex flex-col">
+            <span class="text-default">{{ t('kwami.voice.wake.label') }}</span>
+            <span class="text-[10px] text-dimmed">{{ t('kwami.voice.wake.desc') }}</span>
+          </span>
+          <USwitch
+            size="sm"
+            :model-value="wake.enabled.value"
+            :disabled="!wake.supported"
+            @update:model-value="(v: boolean) => wake.setEnabled(v)"
+          />
+        </label>
+        <span v-if="wakeNote" class="text-[10px]" :class="wake.state.value === 'armed' ? 'text-primary' : 'text-warning'">{{ wakeNote }}</span>
+      </div>
 
       <label class="flex items-center justify-between gap-3 text-xs">
         <span class="flex flex-col">

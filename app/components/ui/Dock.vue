@@ -8,7 +8,7 @@ import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 import { useFollowPanelSlide } from '~/composables/ui-chrome/useFollowPanelSlide'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
-import { kwamiVoiceLive, toggleKwamiVoice } from '~/kwami/voice/voiceLive'
+import { kwamiVoiceLive, kwamiWakeArmed, toggleKwamiVoice } from '~/kwami/voice/voiceLive'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
 // Notifications and Messages. Geometry + configuration live in useDock (travel
@@ -561,7 +561,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
         </button>
       </UTooltip>
 
-      <UTooltip v-if="onDashboard && dock.isItemVisible('kwami')" :text="kwamiVoiceLive ? t('kwami.voice.dock.end') : t('kwami.voice.dock.start')">
+      <UTooltip v-if="onDashboard && dock.isItemVisible('kwami')" :text="kwamiVoiceLive ? t('kwami.voice.dock.end') : kwamiWakeArmed ? t('kwami.voice.wake.armed') : t('kwami.voice.dock.start')">
         <button
           type="button"
           class="relative grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
@@ -573,6 +573,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
           @click="tapKwami"
         >
           <span v-if="kwamiVoiceLive" class="dock-kwami-live pointer-events-none absolute inset-0 rounded-full" aria-hidden="true" />
+          <!-- Listening for "Hey Kwami": a dot, so an armed microphone is never invisible. -->
+          <span v-else-if="kwamiWakeArmed" class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-default" aria-hidden="true" />
           <UIcon name="i-lucide-audio-lines" :class="iconSize" />
         </button>
       </UTooltip>

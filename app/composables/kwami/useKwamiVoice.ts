@@ -129,6 +129,9 @@ let endAfterSpeech = false
 let endFallback: ReturnType<typeof setTimeout> | null = null
 /** When the user last started speaking — a spoken yes must START after the read-back. */
 let lastSpeechStartAt = 0
+/** Said in the same breath as the wake word ("Hey Kwami, open settings"): handled as
+ *  the first utterance once the session is ready. */
+let firstUtterance = ''
 /** A confirmation Kwami read back and is listening for a yes/no to. */
 interface VoiceConfirmState {
   id: number
@@ -638,6 +641,11 @@ export function useKwamiVoice() {
       if (readyTimer) clearTimeout(readyTimer)
       readyTimer = null
       dispatch({ type: 'ready' })
+      if (firstUtterance) {
+        const text = firstUtterance
+        firstUtterance = ''
+        void handleTranscript(text)
+      }
     },
     onSpeechStart() {
       lastSpeechStartAt = Date.now()
@@ -702,8 +710,9 @@ export function useKwamiVoice() {
   }
 
   // ── lifecycle ──
-  async function start() {
+  async function start(opts: { firstUtterance?: string } = {}) {
     if (active.value) return
+    firstUtterance = (opts.firstUtterance ?? '').trim().slice(0, 500)
     dispatch({ type: 'start' })
     const s = sanitizeVoiceSettings(voiceSettings.value)
     settingsSnapshot = s
@@ -962,6 +971,7 @@ function cleanup() {
   settingsSnapshot = null
   sessionId = ''
   voiceConversation.value = null
+  firstUtterance = ''
   endAfterSpeech = false
   if (endFallback) clearTimeout(endFallback)
   endFallback = null

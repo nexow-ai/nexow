@@ -36,6 +36,8 @@ const { target: sendPrivatelyTarget } = sendPrivatelyState()
 const { target: widgetInstallTarget } = useWidgetInstall()
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const kwamiTabVisible = computed(() => copilotOpen.value && copilotTab.value === 'kwami')
+// "Hey Kwami" re-arms on every visit where the user turned it on (and the mic is granted).
+useKwamiWakeWord()
 
 // Layout reads only. The coordinator's global watches are wired at the app root
 // (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
