@@ -98,7 +98,11 @@ const activity = computed(() => {
     <span class="wc-status-verb">{{ activity }}…</span>
     <span class="wc-status-meta wc-dim tabular-nums">
       ({{ elapsed }}s<template v-if="tokens > 0"> · {{ t('widget.status.tokens', { count: formatTokens(tokens) }) }}</template><template v-if="queued"> · {{ t('widget.status.queued', { count: queued }) }}</template> ·
-      <button type="button" class="wc-status-stop" @click="emit('stop')">{{ t('widget.status.escToInterrupt') }}</button>)
+      <button type="button" class="wc-status-stop" @click="emit('stop')">
+        <i18n-t keypath="widget.status.escToInterrupt" tag="span" scope="global">
+          <template #key><UKbd value="escape" size="sm" class="wc-status-kbd" /></template>
+        </i18n-t>
+      </button>)
     </span>
   </div>
 </template>

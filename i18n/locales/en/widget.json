@@ -1550,7 +1550,7 @@
         "Orchestrating",
         "Kneading"
       ],
-      "escToInterrupt": "esc to interrupt",
+      "escToInterrupt": "{key} to interrupt",
       "tokens": "↓ ~{count} tokens",
       "reading": "Reading {file}",
       "writing": "Writing {file}",

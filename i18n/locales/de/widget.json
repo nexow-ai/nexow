@@ -1550,7 +1550,7 @@
         "Orchestriert",
         "Knetet"
       ],
-      "escToInterrupt": "Esc zum Unterbrechen",
+      "escToInterrupt": "{key} zum Unterbrechen",
       "tokens": "↓ ~{count} Tokens",
       "reading": "Liest {file}",
       "writing": "Schreibt {file}",

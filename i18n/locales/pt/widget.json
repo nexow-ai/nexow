@@ -1550,7 +1550,7 @@
         "Orquestrando",
         "Amassando"
       ],
-      "escToInterrupt": "esc para interromper",
+      "escToInterrupt": "{key} para interromper",
       "tokens": "↓ ~{count} tokens",
       "reading": "Lendo {file}",
       "writing": "Escrevendo {file}",

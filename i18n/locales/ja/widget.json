@@ -1550,7 +1550,7 @@
         "指揮中",
         "こね中"
       ],
-      "escToInterrupt": "escで中断",
+      "escToInterrupt": "{key}で中断",
       "tokens": "↓ 約{count}トークン",
       "reading": "{file}を読み込み中",
       "writing": "{file}を書き込み中",

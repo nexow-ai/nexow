@@ -1550,7 +1550,7 @@
         "编排中",
         "揉捏中"
       ],
-      "escToInterrupt": "按 esc 中断",
+      "escToInterrupt": "按 {key} 中断",
       "tokens": "↓ 约 {count} 个 token",
       "reading": "正在阅读 {file}",
       "writing": "正在编写 {file}",

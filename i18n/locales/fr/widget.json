@@ -1550,7 +1550,7 @@
         "Orchestration",
         "Pétrissage"
       ],
-      "escToInterrupt": "esc pour interrompre",
+      "escToInterrupt": "{key} pour interrompre",
       "tokens": "↓ ~{count} tokens",
       "reading": "Lecture de {file}",
       "writing": "Écriture de {file}",
