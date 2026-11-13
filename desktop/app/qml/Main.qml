@@ -71,9 +71,10 @@ Window {
                     relay.runsOnSubFrames = false
 
                     userScripts.insert([transport, relay])
-                    // An https base URL makes the relay page (and so the frame) a secure
-                    // context, as the web app is. Nothing is fetched from it.
-                    loadHtml(host.relayHtml, "https://desktop.nexow.invalid/")
+                    // nexow://desktop/relay.html: one real, secure origin for every view
+                    // (see cpp/relay_scheme.cpp), so the frame is a secure context, as on
+                    // the web, and views can share a renderer with --shared-renderer.
+                    url = host.relayUrl
                 }
             }
 

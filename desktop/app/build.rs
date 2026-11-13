@@ -18,11 +18,12 @@ fn main() {
     CxxQtBuilder::new_qml_module(QmlModule::new("ai.nexow.desktop").qml_file("qml/Main.qml"))
         .qt_module("Network")
         .qt_module("Quick")
+        .qt_module("WebEngineCore")
         .qt_module("WebEngineQuick")
         .qt_module("WebChannel")
         .files(["src/widget_host.rs", "src/webengine.rs"])
         .include_dir("cpp")
-        .cpp_file("cpp/webengine_init.cpp")
+        .cpp_files(["cpp/webengine_init.cpp", "cpp/relay_scheme.cpp"])
         .build();
     println!("cargo:rerun-if-changed=cpp");
 }

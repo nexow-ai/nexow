@@ -27,7 +27,7 @@ pub mod qobject {
         #[qml_element]
         #[qproperty(i32, index)]
         #[qproperty(QString, srcdoc)]
-        #[qproperty(QString, relay_html, cxx_name = "relayHtml")]
+        #[qproperty(QString, relay_url, cxx_name = "relayUrl")]
         #[qproperty(QString, relay_script, cxx_name = "relayScript")]
         type WidgetHost = super::WidgetHostRust;
 
@@ -52,7 +52,8 @@ pub mod qobject {
 
 /// The widget sandbox document, emitted from app/widgets/sandbox.ts by build.rs.
 const SANDBOX_SRCDOC: &str = include_str!(concat!(env!("OUT_DIR"), "/sandbox.html"));
-const RELAY_HTML: &str = include_str!("../web/relay.html");
+/// The relay page, served at [`crate::webengine::RELAY_URL`] (see main.rs).
+pub const RELAY_HTML: &str = include_str!("../web/relay.html");
 const RELAY_SCRIPT: &str = include_str!("../web/relay.js");
 
 /// How widgets laid out off screen are parked (`--offscreen`).
@@ -101,6 +102,8 @@ pub struct Launch {
     pub offscreen: Offscreen,
     /// How long after launch the off-screen widgets are parked.
     pub park_after_ms: u32,
+    /// All views share one renderer process (`--shared-renderer`).
+    pub shared_renderer: bool,
 }
 
 static LAUNCH: OnceLock<Launch> = OnceLock::new();
@@ -145,7 +148,7 @@ impl Default for LaunchConfigRust {
 pub struct WidgetHostRust {
     index: i32,
     srcdoc: QString,
-    relay_html: QString,
+    relay_url: QString,
     relay_script: QString,
     /// Built on the first message, once QML has set `index`.
     host: Option<nexow_core::WidgetHost>,
@@ -156,7 +159,7 @@ impl Default for WidgetHostRust {
         Self {
             index: 0,
             srcdoc: QString::from(SANDBOX_SRCDOC),
-            relay_html: QString::from(RELAY_HTML),
+            relay_url: QString::from(crate::webengine::RELAY_URL),
             relay_script: QString::from(RELAY_SCRIPT),
             host: None,
         }

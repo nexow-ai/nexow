@@ -11,6 +11,11 @@
 //!   --visible K          lay out the first K widgets on screen, the rest off screen
 //!   --offscreen MODE     keep | hide | freeze | discard   (default: keep)
 //!   --park-after MS      park the off-screen ones this long after launch (default 8000)
+//!   --shared-renderer    all widget views share one renderer process (Chromium's
+//!                        --process-per-site; they all load nexow://desktop/relay.html),
+//!                        as a browser hosts the iframes of one page. Without it, each
+//!                        view gets its own renderer: more memory, but a runaway widget
+//!                        cannot stall the others.
 //!
 //! RUST_LOG controls logging (default: info). The widgets' own console arrives under
 //! the `widget` target.
@@ -33,10 +38,23 @@ fn main() {
         )
         .init();
 
-    widget_host::set_launch(parse_args());
+    let launch = parse_args();
+    if launch.shared_renderer {
+        let flags = std::env::var("QTWEBENGINE_CHROMIUM_FLAGS").unwrap_or_default();
+        // SAFETY: no other thread exists yet (Qt has not started), so nothing reads the
+        // environment concurrently. Qt WebEngine reads this variable at initialization.
+        unsafe {
+            std::env::set_var(
+                "QTWEBENGINE_CHROMIUM_FLAGS",
+                format!("{flags} --process-per-site").trim(),
+            )
+        };
+    }
+    widget_host::set_launch(launch);
 
     webengine::initialize();
     let mut app = QGuiApplication::new();
+    webengine::serve_relay_page(widget_host::RELAY_HTML);
     let mut engine = QQmlApplicationEngine::new();
     if let Some(engine) = engine.as_mut() {
         engine.load(&QUrl::from("qrc:/qt/qml/ai/nexow/desktop/qml/Main.qml"));
@@ -55,6 +73,7 @@ fn parse_args() -> Launch {
         visible: usize::MAX,
         offscreen: Offscreen::Keep,
         park_after_ms: 8000,
+        shared_renderer: false,
     };
     let mut probe = false;
     let value = |args: &mut dyn Iterator<Item = String>| args.next().unwrap_or_else(|| usage());
@@ -62,6 +81,7 @@ fn parse_args() -> Launch {
         match arg.as_str() {
             "--dark" => launch.dark = true,
             "--probe" => probe = true,
+            "--shared-renderer" => launch.shared_renderer = true,
             "--capture" => launch.capture = Some(PathBuf::from(value(&mut args))),
             "--visible" => launch.visible = value(&mut args).parse().unwrap_or_else(|_| usage()),
             "--offscreen" => {
@@ -90,7 +110,8 @@ fn parse_args() -> Launch {
 fn usage() -> ! {
     eprintln!(
         "usage: nexow-desktop [--dark] [--capture out.png] [--visible K] \
-         [--offscreen keep|hide|freeze|discard] [--park-after MS] [--probe | widget.js ...]"
+         [--offscreen keep|hide|freeze|discard] [--park-after MS] [--shared-renderer] \
+         [--probe | widget.js ...]"
     );
     std::process::exit(2);
 }
