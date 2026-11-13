@@ -34,6 +34,8 @@ export interface ChatRoomSummary {
   /** The viewer sent the last message ("You: " prefix, never unread). */
   lastMessageMine: boolean
   unread: boolean
+  /** When the room went live (a session is open), else null — 0205's chat_rooms.live_started_at. */
+  liveStartedAt: string | null
 }
 
 const rooms = ref<ChatRoomSummary[]>([])
@@ -43,6 +45,23 @@ let channel: RealtimeChannel | null = null
 let channelSeq = 0
 
 const unreadRoomCount = computed(() => rooms.value.filter((r) => r.unread).length)
+
+/** A row's live_started_at, tolerating a database without 0205 yet. */
+export function liveStartedAtOf(row: object): string | null {
+  const value = (row as { live_started_at?: unknown }).live_started_at
+  return typeof value === 'string' ? value : null
+}
+
+/** Main first, then rooms that are live right now, then the most recent activity. */
+export function compareRooms(
+  a: Pick<ChatRoomSummary, 'kind' | 'liveStartedAt' | 'lastMessageAt'>,
+  b: Pick<ChatRoomSummary, 'kind' | 'liveStartedAt' | 'lastMessageAt'>
+): number {
+  if (a.kind === 'main' && b.kind !== 'main') return -1
+  if (b.kind === 'main' && a.kind !== 'main') return 1
+  if (!!a.liveStartedAt !== !!b.liveStartedAt) return a.liveStartedAt ? -1 : 1
+  return Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt)
+}
 
 export function useChatRooms() {
   const supabase = useSupabaseClient<Database>()
@@ -69,9 +88,9 @@ export function useChatRooms() {
         : 'kind.eq.main'
       const { data: rowsData } = await supabase
         .from('chat_rooms')
-        .select(
-          'id, kind, title, description, creator_id, member_count, cover_url, cover_kind, message_count, asset_count, created_at, last_message_at, last_message_preview, last_message_sender_id'
-        )
+        // `*`, not a column list: the live columns (0205) may reach a deploy before the
+        // migration does, and naming a missing column fails the whole list.
+        .select('*')
         .or(filter)
         .order('last_message_at', { ascending: false })
         .limit(100)
@@ -102,14 +121,11 @@ export function useChatRooms() {
             unread: kind !== 'main'
               && !mine
               && !!row.last_message_preview
-              && (!cursor || Date.parse(row.last_message_at) > Date.parse(cursor))
+              && (!cursor || Date.parse(row.last_message_at) > Date.parse(cursor)),
+            liveStartedAt: liveStartedAtOf(row)
           }
         })
-        .sort((a, b) => {
-          if (a.kind === 'main') return -1
-          if (b.kind === 'main') return 1
-          return Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt)
-        })
+        .sort(compareRooms)
     } finally {
       loading.value = false
     }

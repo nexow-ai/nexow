@@ -67,6 +67,7 @@ import {
   type RecordingLimit,
   type RecordingProfile
 } from '~/capture/recorderLimits'
+import { isRoomLiveBusy, registerRecorderIdle } from '~/capture/captureLock'
 import { cameraConstraints, displayMediaOptions, MIC_CONSTRAINTS, newCaptureController } from '~/capture/mediaSources'
 import {
   extensionForMime,
@@ -425,6 +426,9 @@ export function isRecordingScreen(): boolean {
 export function isScreenRecorderIdle(): boolean {
   return state.value === 'idle'
 }
+
+// A room live session asks this before going live (one capture at a time — see captureLock).
+registerRecorderIdle(isScreenRecorderIdle)
 
 /**
  * Stop the take that is running, from a surface that does not mount the
@@ -820,6 +824,12 @@ export function useScreenRecorder() {
     if (state.value !== 'idle') return
     if (!import.meta.client || !supported.value) {
       notify({ level: 'error', title: t('capture.errors.unsupported'), source: 'capture' })
+      return
+    }
+    // This tab is live in a community room: that session already holds the screen,
+    // camera and mic (and a second picker would land on top of it).
+    if (isRoomLiveBusy()) {
+      notify({ level: 'warn', title: t('capture.errors.liveBusy'), source: 'capture' })
       return
     }
 

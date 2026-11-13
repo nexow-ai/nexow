@@ -317,7 +317,8 @@
       "limitNearSize": "Approaching the maximum recording size.",
       "widgetNeedsThisTab": "Choose this tab in the sharing picker to record a widget.",
       "widgetGone": "The widget left the screen, so the recording stopped.",
-      "widgetUnsupported": "Recording a single widget needs a Chromium browser on desktop."
+      "widgetUnsupported": "Recording a single widget needs a Chromium browser on desktop.",
+      "liveBusy": "You're live in a community room — end the live session before recording."
     }
   }
 }
