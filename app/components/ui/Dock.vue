@@ -8,6 +8,7 @@ import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 import { useFollowPanelSlide } from '~/composables/ui-chrome/useFollowPanelSlide'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
+import { kwamiVoiceLive, toggleKwamiVoice } from '~/kwami/voice/voiceLive'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
 // Notifications and Messages. Geometry + configuration live in useDock (travel
@@ -399,16 +400,24 @@ function panelLabel(id: DockItemId): string {
 }
 
 // The customize menu: item labels reuse the same keys as the button tooltips.
-const CORE_ITEMS = ['copilot', 'notifications', 'messages'] as const
+const CORE_ITEMS = ['copilot', 'kwami', 'notifications', 'messages'] as const
 const CORE_ICONS: Record<(typeof CORE_ITEMS)[number], string> = {
   copilot: 'i-lucide-sparkles',
+  kwami: 'i-lucide-audio-lines',
   notifications: 'i-lucide-bell',
   messages: 'i-lucide-message-circle'
 }
 const CORE_LABEL_KEYS: Record<(typeof CORE_ITEMS)[number], string> = {
   copilot: 'header.copilot',
+  kwami: 'kwami.voice.dock.start',
   notifications: 'community.notifications.title',
   messages: 'account.messages.title'
+}
+
+// Kwami's mic: the ONE tap that starts a hands-free session (everything after it is
+// spoken). Reads the leaf flag; the voice stack loads on the first tap.
+function tapKwami() {
+  void toggleKwamiVoice()
 }
 
 function itemCheckbox(id: DockItemId, label: string, icon: string | undefined): ContextMenuItem {
@@ -552,6 +561,22 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
         </button>
       </UTooltip>
 
+      <UTooltip v-if="onDashboard && dock.isItemVisible('kwami')" :text="kwamiVoiceLive ? t('kwami.voice.dock.end') : t('kwami.voice.dock.start')">
+        <button
+          type="button"
+          class="relative grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :class="[buttonSize, kwamiVoiceLive
+            ? 'bg-primary text-inverted hover:bg-primary/90'
+            : 'text-highlighted hover:bg-elevated/70']"
+          :aria-label="kwamiVoiceLive ? t('kwami.voice.dock.end') : t('kwami.voice.dock.start')"
+          :aria-pressed="kwamiVoiceLive"
+          @click="tapKwami"
+        >
+          <span v-if="kwamiVoiceLive" class="dock-kwami-live pointer-events-none absolute inset-0 rounded-full" aria-hidden="true" />
+          <UIcon name="i-lucide-audio-lines" :class="iconSize" />
+        </button>
+      </UTooltip>
+
       <UTooltip v-for="id in panelShortcuts" :key="id" :text="panelLabel(id)" :kbds="kbdsFor(`toggle-${id}`)">
         <button
           type="button"
@@ -626,3 +651,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
   <UiMessagesPopup />
   <UiNotificationsPopup />
 </template>
+
+<style scoped>
+.dock-kwami-live {
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 55%, transparent);
+  animation: dock-kwami-pulse 1.8s ease-out infinite;
+}
+@keyframes dock-kwami-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 55%, transparent); }
+  100% { box-shadow: 0 0 0 9px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-kwami-live { animation: none; }
+}
+</style>

@@ -170,3 +170,74 @@ export function readRealtimeEvent(raw: unknown): RealtimeSignal | null {
 export function isBenignRealtimeError(code: string): boolean {
   return /cancel.*not.*active|response_cancel_not_active|buffer.*(empty|too_small)|item.*not.*found|invalid_value.*item_id/i.test(code)
 }
+
+/**
+ * Barge-in that can't be outrun. Talking over Kwami sends `response.cancel` +
+ * `output_audio_buffer.clear` — but a chunk asked for a moment earlier may not have
+ * STARTED yet: the server answers both with an error (nothing to cancel, nothing
+ * playing) and then plays the chunk anyway, seconds after the user said "stop"
+ * (seen live: response.created 250 ms before the cancel, audio 150 ms after it).
+ *
+ * The tracker remembers every chunk asked for and not yet done; silence() marks them
+ * all. Any of those that the server creates or starts playing afterwards is cancelled /
+ * cleared on sight, and its "audio started" is not reported as Kwami speaking.
+ */
+export interface SilenceTracker {
+  /** A chunk was asked for (speakEvent sent). */
+  sent(chunkId: string): void
+  /** The user talked over Kwami: the events to send now. */
+  silence(): Record<string, unknown>[]
+  /** A server event: what to send in reply, and whether to hide it from the session. */
+  onServerEvent(raw: unknown): { send: Record<string, unknown>[], suppress: boolean }
+}
+
+export function createSilenceTracker(max = 64): SilenceTracker {
+  const pending = new Set<string>()
+  const silenced = new Set<string>()
+  const chunkOf = new Map<string, string>()
+  let active: string | null = null
+  const remember = (set: Set<string>, v: string) => {
+    set.add(v)
+    if (set.size > max) set.delete(set.values().next().value as string)
+  }
+  return {
+    sent(chunkId) {
+      remember(pending, chunkId)
+    },
+    silence() {
+      for (const c of pending) remember(silenced, c)
+      return [
+        active ? { type: 'response.cancel', response_id: active } : { type: 'response.cancel' },
+        { type: 'output_audio_buffer.clear' }
+      ]
+    },
+    onServerEvent(raw) {
+      const e = rec(raw)
+      const r = rec(e.response)
+      const responseId = str(r.id) || str(e.response_id)
+      switch (e.type) {
+        case 'response.created': {
+          const chunk = str(rec(r.metadata).kwami)
+          if (responseId && chunk) chunkOf.set(responseId, chunk)
+          active = responseId || null
+          // Created after the user talked over it: cancel it before it makes a sound.
+          if (chunk && silenced.has(chunk)) return { send: [{ type: 'response.cancel', response_id: responseId }], suppress: false }
+          return { send: [], suppress: false }
+        }
+        case 'response.done': {
+          const chunk = chunkOf.get(responseId) ?? str(rec(r.metadata).kwami)
+          if (chunk) pending.delete(chunk)
+          if (active === responseId) active = null
+          return { send: [], suppress: false }
+        }
+        case 'output_audio_buffer.started': {
+          const chunk = chunkOf.get(responseId)
+          // A silenced chunk began playing anyway: cut it, and don't report it as speech.
+          if (chunk && silenced.has(chunk)) return { send: [{ type: 'output_audio_buffer.clear' }], suppress: true }
+          return { send: [], suppress: false }
+        }
+      }
+      return { send: [], suppress: false }
+    }
+  }
+}

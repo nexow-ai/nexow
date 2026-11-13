@@ -54,7 +54,16 @@ export interface KwamiVoiceSettings {
   /** Browser engine: the system voice's `voiceURI` ('' = the OS default). */
   browserVoice: string
   soul: KwamiSoul
+  /** Minutes of silence before Kwami hangs up (0 = never while the app is visible).
+   *  Never while a build Kwami started is still on its way. */
+  idleMinutes: number
+  /** Simple commands ("next screen", "open settings", "stop") run on the device at
+   *  once instead of going through the Copilot. */
+  fastPath: boolean
 }
+
+/** The idle hang-up choices, in minutes (0 = never while visible). */
+export const VOICE_IDLE_MINUTES = [3, 5, 10, 20, 30, 0] as const
 
 const JARVIS = personaById('jarvis')!
 
@@ -70,7 +79,9 @@ export const DEFAULT_VOICE_SETTINGS: KwamiVoiceSettings = {
   mode: 'handsFree',
   bargeIn: true,
   browserVoice: '',
-  soul: DEFAULT_SOUL
+  soul: DEFAULT_SOUL,
+  idleMinutes: 10,
+  fastPath: true
 }
 
 const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T =>
@@ -96,7 +107,9 @@ export function sanitizeVoiceSettings(input: unknown): KwamiVoiceSettings {
     mode: oneOf(o.mode, ['handsFree', 'pushToTalk'] as const, d.mode),
     bargeIn: typeof o.bargeIn === 'boolean' ? o.bargeIn : d.bargeIn,
     browserVoice: typeof o.browserVoice === 'string' ? o.browserVoice.slice(0, 200) : d.browserVoice,
-    soul: o.soul === undefined ? d.soul : sanitizeSoul(o.soul)
+    soul: o.soul === undefined ? d.soul : sanitizeSoul(o.soul),
+    idleMinutes: typeof o.idleMinutes === 'number' && (VOICE_IDLE_MINUTES as readonly number[]).includes(o.idleMinutes) ? o.idleMinutes : d.idleMinutes,
+    fastPath: typeof o.fastPath === 'boolean' ? o.fastPath : d.fastPath
   }
 }
 

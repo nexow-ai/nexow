@@ -54,17 +54,18 @@ export const DOCK_PANEL_ITEMS = [
   'connectors', 'settings'
 ] as const
 
-/** Everything the dock can show, in pill order: Copilot, the optional panel
- *  shortcuts, then the two popup bubbles. */
+/** Everything the dock can show, in pill order: Copilot, Kwami's mic (the one tap
+ *  that starts a hands-free voice session), the optional panel shortcuts, then the
+ *  two popup bubbles. */
 export const DOCK_ITEMS = [
-  'copilot', ...DOCK_PANEL_ITEMS, 'notifications', 'messages'
+  'copilot', 'kwami', ...DOCK_PANEL_ITEMS, 'notifications', 'messages'
 ] as const
 export type DockItemId = (typeof DOCK_ITEMS)[number]
 
 // Out of the box the pill shows the original bottom-right cluster plus the
 // Community shortcut; the other panel shortcuts are opt-in via the right-click
 // menu.
-const DEFAULT_VISIBLE: ReadonlySet<DockItemId> = new Set(['copilot', 'community', 'notifications', 'messages'])
+const DEFAULT_VISIBLE: ReadonlySet<DockItemId> = new Set(['copilot', 'kwami', 'community', 'notifications', 'messages'])
 
 /** Button sizes the pill can render at (picked in the right-click menu). */
 export const DOCK_SIZES = ['xs', 'sm', 'md', 'lg', 'xl'] as const

@@ -272,7 +272,7 @@
       "interrupt": "Dejar de hablar",
       "queued": "Te he oído, lo envío cuando termine esta respuesta",
       "openKwami": "Abrir Kwami",
-      "endedIdle": "Kwami colgó tras 3 minutos en silencio",
+      "endedIdle": "Kwami colgó tras {minutes} minutos en silencio",
       "restInChat": "El resto está en el chat.",
       "confirmOnScreen": "Esto necesita tu confirmación en pantalla.",
       "price": "Unos {credits} créditos por minuto mientras estés conectado.",
@@ -353,7 +353,51 @@
         "transcribeFailed": "No te he entendido",
         "speakFailed": "Kwami no pudo hablar",
         "unknown": "Se cortó la conexión de voz"
-      }
+      },
+      "widgetConfirmOnScreen": "Un widget pide tu aprobación en pantalla.",
+      "confirmed": "Hecho.",
+      "cancelled": "Cancelado.",
+      "sayYesOrNo": "Di sí o no, por favor.",
+      "buildReady": "Tu widget {title} está listo.",
+      "buildFailed": "No se pudo crear {title}: lo tienes en el chat.",
+      "yourWidget": "nuevo",
+      "listeningChip": "Escuchando sí / no",
+      "surfaces": {
+        "kwami": "Kwami",
+        "notifications": "Notificaciones",
+        "messages": "Mensajes"
+      },
+      "fast": {
+        "listening": "Te escucho.",
+        "bye": "Hasta luego.",
+        "closedAll": "Todo cerrado.",
+        "closed": "{name} cerrado.",
+        "undone": "Deshecho.",
+        "dark": "Modo oscuro.",
+        "light": "Modo claro."
+      },
+      "orb": {
+        "label": "Kwami",
+        "open": "Abrir Kwami",
+        "end": "Terminar la conversación",
+        "working": "Trabajando: {step}",
+        "drag": "Arrastra para mover"
+      },
+      "dock": {
+        "start": "Habla con Kwami",
+        "end": "Terminar la conversación con Kwami"
+      },
+      "idle": {
+        "label": "Colgar tras",
+        "never": "Nunca (con la app abierta)",
+        "minutes": "{n} min"
+      },
+      "fastPathLabel": "Órdenes instantáneas",
+      "fastPathDesc": "Órdenes sencillas como \"siguiente pantalla\", \"abre ajustes\" o \"para\" se ejecutan al instante en este dispositivo, sin pasar por el Copiloto.",
+      "signInNeeded": "Para eso tienes que iniciar sesión en pantalla.",
+      "turnFailed": "No ha funcionado: tienes los detalles en el chat.",
+      "sayAgain": "No te he entendido. Di sí o no otra vez, por favor.",
+      "answerFirst": "Lo haré después. Primero, di sí o no a esto."
     },
     "soul": {
       "title": "Alma",

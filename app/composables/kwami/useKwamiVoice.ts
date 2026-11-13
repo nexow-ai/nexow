@@ -40,9 +40,22 @@ import { INITIAL_VOICE_STATE, voicePhase, voiceReducer, type VoiceAction, type V
 import { pushTiming, summarizeTimings, turnTiming, type VoiceTurnMarks, type VoiceTurnTiming } from '~/kwami/voice/voiceMetrics'
 import { sanitizeVoiceSettings, ttsInstructions, voiceBcp47, VOICE_QUICK_MODEL, type KwamiVoiceSettings } from '~/kwami/voice/voiceSettings'
 import { overallLevel } from '~/kwami/voice/bandLevels'
+import { matchIntent } from '~/kwami/voice/voiceIntents'
+import { acceptsAnswer, matchAnswer, readBack, voiceConfirmLocale, type ReadBackRequest } from '~/kwami/voice/voiceConfirm'
+import { runFastPath } from '~/composables/kwami/kwamiFastPath'
+import { recordVoiceAction, useCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
+import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import { useWidgetBuildFailures } from '~/composables/widgets/useWidgetBuildJobs'
+import { noteAppActivity, onAppLocked } from '~/composables/account/useAppLock'
+import { getWidgetRecord } from '~/widgets/db'
+import { kwamiVoiceLive } from '~/kwami/voice/voiceLive'
 
-/** A silent session ends itself after this long. */
-export const VOICE_IDLE_END_MS = 3 * 60_000
+/** A silent session ends itself after this long (Settings → idleMinutes overrides). */
+export const VOICE_IDLE_END_MS = 10 * 60_000
+/** How often background builds Kwami started are checked for "ready". */
+const BUILD_ANNOUNCE_POLL_MS = 4_000
+/** A build not done after this long is no longer announced. */
+const BUILD_ANNOUNCE_MAX_MS = 20 * 60_000
 /** The connection must say it is ready within this. */
 const READY_TIMEOUT_MS = 12_000
 const METRICS_KEY = 'nexow-kwami-voice-metrics'
@@ -108,9 +121,31 @@ let nextMarks: VoiceTurnMarks = {}
 /** Said while a turn was running — sent when it settles. */
 let held = ''
 let settingsSnapshot: KwamiVoiceSettings | null = null
+/** The conversation Kwami talks in — its OWN thread, whatever is on screen. Set at
+ *  start (the thread in view) or by the first turn's bind; kept until the session ends. */
+const voiceConversation = ref<string | null>(null)
+/** Hang up once the current line has been spoken ("goodbye"). */
+let endAfterSpeech = false
+let endFallback: ReturnType<typeof setTimeout> | null = null
+/** When the user last started speaking — a spoken yes must START after the read-back. */
+let lastSpeechStartAt = 0
+/** A confirmation Kwami read back and is listening for a yes/no to. */
+interface VoiceConfirmState {
+  id: number
+  /** When the read-back audio finished; null while it plays. */
+  readBackEndedAt: number | null
+  asks: number
+}
+let confirmAsk: VoiceConfirmState | null = null
+/** Widget-raised confirmations already pointed out (they stay click-only). */
+const widgetConfirmsNoted = new Set<number>()
+/** Background builds Kwami started: widget id → { title, since }. */
+const pendingBuilds = new Map<string, { title: string, since: number }>()
+let buildPoll: ReturnType<typeof setInterval> | null = null
 
 function dispatch(a: VoiceAction) {
   voiceState.value = voiceReducer(voiceState.value, a)
+  kwamiVoiceLive.value = voiceState.value.status === 'on' || voiceState.value.status === 'starting'
 }
 
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '')
@@ -131,16 +166,32 @@ export function useKwamiVoice() {
   const t = i18n.t as (key: string, named?: Record<string, unknown>) => string
   const locale = i18n.locale as { value: string }
   const timings = usePersistedJsonState<VoiceTurnTiming[]>(METRICS_KEY, () => [], Array.isArray)
+  // Captured in the caller's context: the fast path and the build announcements run
+  // from audio callbacks and timers, where no component is current.
+  const dashboards = useDashboards()
+  const appDeps = useCopilotAppDeps()
+  const buildFailures = useWidgetBuildFailures()
 
   const phase = computed(() => voicePhase(voiceState.value))
   const active = computed(() => voiceState.value.status === 'on' || voiceState.value.status === 'starting')
   const summary = computed(() => summarizeTimings(timings.value))
 
   // ── the followed answer ──
+  /** The transcript Kwami follows: its own conversation, else the one on screen. */
+  function voiceMessages(): CopilotMessage[] {
+    const id = voiceConversation.value
+    return id ? copilot.messagesOf(id) : copilot.messages.value
+  }
+  /** Whether Kwami's conversation has a turn running. */
+  function voiceTurnRunning(): boolean {
+    const id = voiceConversation.value
+    return id ? copilot.isRunning(id) : copilot.isStreaming.value
+  }
+
   const followedMessage = computed<CopilotMessage | null>(() => {
     const id = followedId.value
     if (!id) return null
-    return copilot.messages.value.find((m) => m.id === id) ?? null
+    return voiceMessages().find((m) => m.id === id) ?? null
   })
   const followedEvents = computed<CopilotEvent[]>(() => followedMessage.value?.events ?? [])
 
@@ -167,6 +218,18 @@ export function useKwamiVoice() {
     speakNext()
   }
 
+  /** Stop the audio and drop what is queued WITHOUT silencing the followed answer —
+   *  for a line that must be said now (a confirmation read-back); the answer resumes
+   *  speaking what comes after it. */
+  function cutIn(lines: string[]) {
+    conn?.silence()
+    queue = []
+    inFlight = null
+    saying.value = ''
+    closeAudioSpan()
+    enqueue(lines)
+  }
+
   function hush() {
     conn?.silence()
     queue = []
@@ -189,13 +252,20 @@ export function useKwamiVoice() {
   // ── idle + billing ──
   function armIdle() {
     if (idleTimer) clearTimeout(idleTimer)
+    const minutes = settings().idleMinutes
+    // 0 = never while the app is visible; a hidden tab still hangs up after the default.
+    const ms = minutes > 0 ? minutes * 60_000 : VOICE_IDLE_END_MS
     idleTimer = setTimeout(() => {
       if (!active.value) return
       const s = voiceState.value
       if (s.turn !== 'idle' || s.speaking || s.ear !== 'idle') return armIdle()
-      notify({ level: 'info', title: t('kwami.voice.endedIdle'), record: false })
+      // A build Kwami promised to announce is still on its way, or a confirmation is
+      // waiting: hanging up now would break that promise.
+      if (pendingBuilds.size || confirmAsk) return armIdle()
+      if (minutes === 0 && typeof document !== 'undefined' && document.visibilityState === 'visible') return armIdle()
+      notify({ level: 'info', title: t('kwami.voice.endedIdle', { minutes: Math.round(ms / 60_000) }), record: false })
       end()
-    }, VOICE_IDLE_END_MS)
+    }, ms)
   }
 
   function startTicks(prepaid: number) {
@@ -263,6 +333,11 @@ export function useKwamiVoice() {
     timings.value = pushTiming(timings.value, turnTiming(id, follow.startedAt, follow.marks, (follow.spokenMs + playing) / 1000))
     dispatch({ type: 'turnSettled' })
     armIdle()
+    trackBuilds(follow.msgId)
+    // A long voice conversation folds its history now, in the quiet after the answer,
+    // instead of making the next spoken turn wait on a summary first.
+    const conv = voiceConversation.value
+    if (conv) void copilot.compactIfFull(conv).catch(() => {})
     if (held && active.value) {
       const text = held
       held = ''
@@ -274,9 +349,10 @@ export function useKwamiVoice() {
   function onFollowedChange() {
     const f = follow
     if (!f || f.settled) return
-    let m = f.msgId ? copilot.messages.value.find((x) => x.id === f.msgId) ?? null : null
+    const all = voiceMessages()
+    let m = f.msgId ? all.find((x) => x.id === f.msgId) ?? null : null
     if (!m) {
-      const msgs = copilot.messages.value
+      const msgs = all
       for (let i = msgs.length - 1; i >= 0; i--) {
         const x = msgs[i]!
         if (x.role === 'assistant' && (x.createdAt ?? 0) >= f.startedAt) {
@@ -311,6 +387,12 @@ export function useKwamiVoice() {
     }
     if (m.status && m.status !== 'running') {
       if (!f.silenced) enqueue(f.chunker.flush())
+      // A turn that ended in an error (no credits, sign-in needed, the AI down) used to
+      // settle in silence — someone not looking at the screen heard nothing at all.
+      if (!f.silenced && !f.marks.firstText && m.status === 'error') {
+        const gate = events.some((e) => e.type === 'auth_gate')
+        enqueue([gate ? t('kwami.voice.signInNeeded') : t('kwami.voice.turnFailed')])
+      }
       if (!f.marks.firstText) dispatch({ type: 'answerText' })
       // Settled once nothing more is queued for it (or right away when it says nothing).
       if (!inFlight && !queue.length) settleTurn()
@@ -337,11 +419,25 @@ export function useKwamiVoice() {
     followTick.value++
     if (!fromHold) dispatch({ type: 'sent' })
     const quick = s.replyModel === 'quick'
+    const mine = follow
     void copilot
       .send(text, {
         via: 'voice',
         ...(quick ? { model: VOICE_QUICK_MODEL, reasoningLevel: 'fast' as const } : {}),
-        spoken: { persona: soulAddendum(s.soul) }
+        spoken: { persona: soulAddendum(s.soul) },
+        // Kwami's own thread, whatever is on screen; never the composer's attachments.
+        ...(voiceConversation.value ? { conversationId: voiceConversation.value } : {}),
+        takePending: false,
+        onBound: ({ conversationId, assistantId }) => {
+          voiceConversation.value = conversationId
+          // Follow exactly the answer this turn bound — not "the latest one", which a
+          // turn from another device into the same thread would also be.
+          if (follow === mine && mine) {
+            mine.msgId = assistantId
+            followedId.value = assistantId
+            followTick.value++
+          }
+        }
       })
       .then((accepted) => {
         if (accepted || !active.value) return
@@ -353,7 +449,7 @@ export function useKwamiVoice() {
       })
   }
 
-  function handleTranscript(text: string) {
+  async function handleTranscript(text: string) {
     nextMarks.transcript = Date.now()
     if (!text) {
       dispatch({ type: 'heardNothing' })
@@ -362,13 +458,178 @@ export function useKwamiVoice() {
     }
     heard.value = text
     heardFinal.value = { text, at: Date.now() }
-    const busy = voiceState.value.turn !== 'idle' || copilot.isStreaming.value
+    noteAppActivity()
+
+    // 1. stop / mute / goodbye always win — even over a pending confirmation or a turn.
+    const intent = settings().fastPath ? matchIntent(text, locale.value) : null
+    const control = intent && (intent.kind === 'stop' || intent.kind === 'goodbye' || intent.kind === 'mute' || intent.kind === 'unmute')
+    if (intent && control && await fastPath(intent)) return
+    // 2. a yes/no to the confirmation Kwami just read back.
+    if (answerConfirm(text)) return
+    // 3. simple commands, at once, on the device.
+    if (intent && !control && await fastPath(intent)) return
+    // 4. everything else is a Copilot turn (held while one is still running).
+    const busy = voiceState.value.turn !== 'idle' || voiceTurnRunning()
     if (busy) {
       held = held ? `${held} ${text}` : text
       dispatch({ type: 'queue' })
       return
     }
     sendUtterance(text)
+  }
+
+  /** Run a fast-path intent. False = not certain; let the Copilot handle the words. */
+  async function fastPath(intent: NonNullable<ReturnType<typeof matchIntent>>): Promise<boolean> {
+    try {
+      const out = await runFastPath(intent, {
+        app: () => appDeps.buildAppDeps(),
+        t,
+        stop: () => interrupt(),
+        setMuted: (m) => setMuted(m),
+        undo: () => {
+          if (!dashboards.canUndo.value) return false
+          dashboards.undo()
+          return true
+        }
+      })
+      if (!out) return false
+      dispatch({ type: 'heardNothing' })
+      if (out.record) recordVoiceAction(out.record)
+      if (out.hangUp) {
+        endAfterSpeech = true
+        if (endFallback) clearTimeout(endFallback)
+        // The goodbye line ends the session when its audio stops; this is the backstop.
+        endFallback = setTimeout(() => { if (endAfterSpeech) end() }, 6_000)
+      }
+      if (out.say) cutIn([out.say])
+      else if (out.hangUp) end()
+      return true
+    } catch (err) {
+      console.warn('[kwami-voice] fast path failed — handing it to the Copilot', err)
+      return false
+    }
+  }
+
+  // ── spoken confirmations ──
+  const confirmQueue = useOrderConfirm()
+
+  /** Read a Copilot confirmation back and start listening for the yes/no. */
+  function beginConfirm(req: { id: number } & Record<string, unknown>) {
+    if (confirmAsk?.id === req.id) return
+    const text = voiceConfirmLocale(locale.value) ? readBack(req as unknown as ReadBackRequest, locale.value) : null
+    if (!text) {
+      // A language without a yes/no table: the dialog is the only way to answer.
+      confirmAsk = null
+      confirmQueue.voiceListening.value = false
+      cutIn([t('kwami.voice.confirmOnScreen')])
+      return
+    }
+    confirmAsk = { id: req.id, readBackEndedAt: null, asks: 0 }
+    confirmQueue.voiceListening.value = true
+    cutIn([text])
+  }
+
+  function endConfirm() {
+    confirmAsk = null
+    confirmQueue.voiceListening.value = false
+    // A request said while the question was open goes out now — or, when the question
+    // came from a turn still running (the usual case), when that turn settles.
+    if (held && active.value && !voiceTurnRunning() && voiceState.value.turn === 'idle') {
+      const text = held
+      held = ''
+      sendUtterance(text)
+    }
+  }
+
+  /** Consume an utterance as the answer to the read-back. True = it was (or was noise
+   *  over the read-back, which is dropped). */
+  function answerConfirm(text: string): boolean {
+    const req = confirmQueue.voicePending.value
+    if (!confirmAsk || !req || req.id !== confirmAsk.id) return false
+    const answer = matchAnswer(text, locale.value)
+    // Said over (or right after) the read-back: never an answer — Kwami's own voice
+    // must not be able to confirm what it is reading out. But a real person who
+    // answered a beat early must not be ignored in silence either: ask again, and
+    // count only what is said after that.
+    if (!acceptsAnswer({ speechStartedAt: lastSpeechStartAt, readBackEndedAt: confirmAsk.readBackEndedAt })) {
+      if (answer !== 'unclear' && confirmAsk.readBackEndedAt != null) {
+        confirmAsk.readBackEndedAt = null
+        cutIn([t('kwami.voice.sayAgain')])
+      }
+      return true
+    }
+    if (answer === 'yes') {
+      confirmQueue.settle(req.id, true)
+      endConfirm()
+      cutIn([t('kwami.voice.confirmed')])
+      recordVoiceAction('confirmed by voice')
+      return true
+    }
+    if (answer === 'no') {
+      confirmQueue.settle(req.id, false)
+      endConfirm()
+      cutIn([t('kwami.voice.cancelled')])
+      return true
+    }
+    // Not a yes or a no. A new request ("buy a thousand euro dollar…") is not thrown
+    // away: it waits until this question is answered, then goes to the Copilot — and
+    // it is never taken as an answer to this one.
+    const isRequest = text.trim().split(/\s+/).length > 3
+    if (isRequest) held = held ? `${held} ${text}` : text
+    confirmAsk.asks++
+    if (confirmAsk.asks >= 3) {
+      endConfirm()
+      cutIn([t('kwami.voice.confirmOnScreen')])
+      return true
+    }
+    confirmAsk.readBackEndedAt = null
+    cutIn([isRequest ? t('kwami.voice.answerFirst') : t('kwami.voice.sayYesOrNo')])
+    return true
+  }
+
+  // ── background builds Kwami promised to announce ──
+  /** Collect the background builds a settled voice turn started. */
+  function trackBuilds(msgId: string | null) {
+    if (!msgId) return
+    const m = voiceMessages().find((x) => x.id === msgId)
+    for (const e of m?.events ?? []) {
+      if (e.type !== 'tool' || e.status === 'error') continue
+      const meta = (e.meta ?? {}) as { widgets?: Array<{ id?: string, title?: string }>, background?: boolean, id?: string, title?: string }
+      if (e.name === 'build_dashboard') {
+        for (const w of meta.widgets ?? []) if (w.id) pendingBuilds.set(w.id, { title: w.title ?? '', since: Date.now() })
+      } else if (e.name === 'create_widget' && e.input?.background === true) {
+        const id = e.build?.widgetId ?? meta.id
+        if (id) pendingBuilds.set(id, { title: e.build?.title ?? meta.title ?? '', since: Date.now() })
+      }
+    }
+    if (pendingBuilds.size && !buildPoll) buildPoll = setInterval(() => void pollBuilds(), BUILD_ANNOUNCE_POLL_MS)
+  }
+
+  async function pollBuilds() {
+    if (!pendingBuilds.size || !active.value) {
+      if (buildPoll) clearInterval(buildPoll)
+      buildPoll = null
+      if (!active.value) pendingBuilds.clear()
+      return
+    }
+    const failures = buildFailures.value
+    const titleOf = (id: string, fallback: string) =>
+      dashboards.workspaces.value.flatMap((w) => w.dashboards).flatMap((d) => d.widgets).find((w) => w.id === id)?.title || fallback || t('kwami.voice.yourWidget')
+    for (const [id, info] of [...pendingBuilds]) {
+      if (failures[id]) {
+        pendingBuilds.delete(id)
+        enqueue([t('kwami.voice.buildFailed', { title: titleOf(id, info.title) })])
+        continue
+      }
+      const record = await getWidgetRecord(id).catch(() => undefined)
+      const built = !!record?.versions?.some((v) => (v.code ?? '').trim() || (v.files ?? []).some((f) => f.code.trim()))
+      if (built) {
+        pendingBuilds.delete(id)
+        enqueue([t('kwami.voice.buildReady', { title: titleOf(id, info.title) })])
+      } else if (Date.now() - info.since > BUILD_ANNOUNCE_MAX_MS) {
+        pendingBuilds.delete(id)
+      }
+    }
   }
 
   // ── connection handlers ──
@@ -379,6 +640,8 @@ export function useKwamiVoice() {
       dispatch({ type: 'ready' })
     },
     onSpeechStart() {
+      lastSpeechStartAt = Date.now()
+      noteAppActivity()
       armIdle()
       if ((voiceState.value.speaking || inFlight || queue.length) && settings().bargeIn) hush()
       heard.value = ''
@@ -392,7 +655,7 @@ export function useKwamiVoice() {
       heard.value = replace ? delta : heard.value + delta
     },
     onTranscript(text) {
-      handleTranscript(text)
+      void handleTranscript(text)
     },
     onChunkDone(chunkId) {
       if (chunkId && chunkId === inFlight) {
@@ -400,7 +663,7 @@ export function useKwamiVoice() {
         speakNext()
       }
       if (!inFlight && !queue.length && follow && !follow.settled) {
-        const m = follow.msgId ? copilot.messages.value.find((x) => x.id === follow!.msgId) : null
+        const m = follow.msgId ? voiceMessages().find((x) => x.id === follow!.msgId) : null
         if (m && m.status && m.status !== 'running') settleTurn()
       }
     },
@@ -414,6 +677,12 @@ export function useKwamiVoice() {
     },
     onAudioStop() {
       if (inFlight || queue.length) return
+      // The read-back has been heard in full: from now (plus the echo gap) a yes counts.
+      if (confirmAsk && confirmAsk.readBackEndedAt == null) confirmAsk.readBackEndedAt = Date.now()
+      if (endAfterSpeech) {
+        end()
+        return
+      }
       closeAudioSpan()
       const f = follow
       if (f?.settled && f.timingId) {
@@ -441,6 +710,9 @@ export function useKwamiVoice() {
     heard.value = ''
     saying.value = ''
     held = ''
+    // Kwami talks in the thread that is open now (or a fresh one on the first turn),
+    // and stays in it whatever the user opens on screen afterwards.
+    voiceConversation.value = copilot.activeId.value ?? null
     try {
       const connections = useConnections()
       await connections.ensureLoaded?.().catch(() => {})
@@ -508,11 +780,13 @@ export function useKwamiVoice() {
     else void start()
   }
 
+
   /** Stop the speech AND the turn. */
   function interrupt() {
     held = ''
     hush()
-    if (copilot.isStreaming.value) copilot.stop()
+    const id = voiceConversation.value
+    if (id ? copilot.isRunning(id) : copilot.isStreaming.value) copilot.stop(id ?? undefined)
   }
 
   function setMuted(muted: boolean) {
@@ -550,7 +824,7 @@ export function useKwamiVoice() {
       () => {
         // Read the reactive sources FIRST, unconditionally: a getter that returns early
         // on `!follow` would track nothing on its first run and never run again.
-        const msgs = copilot.messages.value
+        const msgs = voiceMessages()
         void followTick.value
         if (!follow) return null
         const id = follow.msgId
@@ -563,20 +837,45 @@ export function useKwamiVoice() {
       },
       () => onFollowedChange()
     )
-    const { copilotOpen } = useCopilotPanel()
-    watch(copilotOpen, (open) => {
-      if (!open && active.value) end()
-    })
-    const { current } = useOrderConfirm()
+    // Kwami no longer ends with the Copilot panel: opening any other panel closes it
+    // (panel switcher, phones), and a hands-free session must survive that. The
+    // floating orb (KwamiOrb) is its face while the panel is closed.
+
+    // A Copilot confirmation (an app action, a trade): read it back, listen for yes/no.
     watch(
-      () => current.value?.id,
+      () => confirmQueue.voicePending.value?.id,
       (id) => {
-        if (id != null && voiceState.value.status === 'on') enqueue([t('kwami.voice.confirmOnScreen')])
+        if (id == null) {
+          endConfirm()
+          return
+        }
+        const req = confirmQueue.voicePending.value
+        if (req && voiceState.value.status === 'on') beginConfirm(req as unknown as { id: number } & Record<string, unknown>)
       }
     )
+    // A request a WIDGET raised stays click-only — say where to answer it, once.
+    watch(
+      () => confirmQueue.current.value?.id,
+      (id) => {
+        const cur = confirmQueue.current.value
+        if (id == null || !cur || cur.voiceConfirmable || voiceState.value.status !== 'on' || widgetConfirmsNoted.has(id)) return
+        widgetConfirmsNoted.add(id)
+        enqueue([t('kwami.voice.widgetConfirmOnScreen')])
+      }
+    )
+    // A locked app neither listens nor acts.
+    onAppLocked(() => endKwamiVoice())
+    // The browser engine recognises ONE language, picked at start from the UI locale
+    // when the setting is "auto" (the realtime engine detects it by itself): follow a
+    // language change by reconnecting, so "cambia el idioma a español" keeps working.
+    watch(() => locale.value, (next, prev) => {
+      if (next === prev || engine.value !== 'browser' || !active.value || settings().language !== 'auto') return
+      end()
+      void start()
+    })
     // Held while a TYPED turn was running (no followed voice turn to settle): send it
     // once that turn ends.
-    watch(copilot.isStreaming, (streaming) => {
+    watch(() => voiceTurnRunning(), (streaming) => {
       if (streaming || !held || follow || voiceState.value.status !== 'on' || voiceState.value.turn !== 'idle') return
       const text = held
       held = ''
@@ -589,6 +888,8 @@ export function useKwamiVoice() {
     state: computed(() => voiceState.value),
     phase,
     active,
+    /** The conversation Kwami talks in (null until the first turn binds one). */
+    conversationId: computed(() => voiceConversation.value),
     level,
     heard,
     heardFinal,
@@ -614,6 +915,7 @@ export function useKwamiVoice() {
 export function endKwamiVoice() {
   cleanup()
   voiceState.value = voiceReducer(voiceState.value, { type: 'end' })
+  kwamiVoiceLive.value = false
 }
 
 async function openMic(): Promise<MediaStream> {
@@ -659,4 +961,17 @@ function cleanup() {
   engine.value = null
   settingsSnapshot = null
   sessionId = ''
+  voiceConversation.value = null
+  endAfterSpeech = false
+  if (endFallback) clearTimeout(endFallback)
+  endFallback = null
+  confirmAsk = null
+  try {
+    useOrderConfirm().voiceListening.value = false
+  } catch {
+    /* outside a Nuxt context (tests) */
+  }
+  pendingBuilds.clear()
+  if (buildPoll) clearInterval(buildPoll)
+  buildPoll = null
 }

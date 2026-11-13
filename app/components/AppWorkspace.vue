@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useWorkspaceSession } from '~/composables/account/rehydrateWorkspace'
+import { kwamiVoiceLive } from '~/kwami/voice/voiceLive'
 
 const { workspaces, activeWorkspaceIndex } = useDashboards()
 const { revision: workspaceSession } = useWorkspaceSession()
@@ -33,6 +34,8 @@ useAppShortcuts()
 // "Send privately" (0156): one dialog for every widget box, mounted below.
 const { target: sendPrivatelyTarget } = sendPrivatelyState()
 const { target: widgetInstallTarget } = useWidgetInstall()
+const { copilotOpen, copilotTab } = useCopilotPanel()
+const kwamiTabVisible = computed(() => copilotOpen.value && copilotTab.value === 'kwami')
 
 // Layout reads only. The coordinator's global watches are wired at the app root
 // (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
@@ -169,6 +172,11 @@ watch(
 
   <!-- "Install as app": same hoisting, and the same reason its chunk waits for first use. -->
   <LazyWidgetsInstallSheet v-if="widgetInstallTarget" />
+
+  <!-- Kwami's floating orb: the voice session's face while the Kwami tab isn't on
+       screen (hands-free control opens and closes panels under the conversation).
+       Gated on the leaf flag, so the voice stack loads only once a session starts. -->
+  <LazyKwamiOrb v-if="kwamiVoiceLive && !kwamiTabVisible" />
 
   <!-- One listing as its own page (`/?market=<asset-id>`). Mounted at the root,
        not inside the Marketplace panel: the link has to open over whatever you

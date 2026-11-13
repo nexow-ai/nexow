@@ -23,7 +23,7 @@ import {
   readRealtimeEvent,
   REALTIME_CALLS_URL,
   REALTIME_EVENTS_CHANNEL,
-  silenceEvents,
+  createSilenceTracker,
   speakEvent,
   forgetItemEvent
 } from './realtime'
@@ -95,6 +95,8 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
   const send = (ev: Record<string, unknown>) => {
     if (dc.readyState === 'open') dc.send(JSON.stringify(ev))
   }
+  // Talking over Kwami must stop a chunk even if it hadn't started yet (createSilenceTracker).
+  const silences = createSilenceTracker()
 
   dc.onmessage = (msg) => {
     let parsed: unknown
@@ -103,6 +105,9 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
     } catch {
       return
     }
+    const guard = silences.onServerEvent(parsed)
+    for (const ev of guard.send) send(ev)
+    if (guard.suppress) return
     const sig = readRealtimeEvent(parsed)
     if (!sig) return
     switch (sig.kind) {
@@ -173,10 +178,11 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
   return {
     engine: o.engine,
     speak(chunkId, text) {
+      silences.sent(chunkId)
       send(speakEvent(chunkId, text))
     },
     silence() {
-      for (const ev of silenceEvents()) send(ev)
+      for (const ev of silences.silence()) send(ev)
     },
     pressStart() {
       send(pressStartEvent())

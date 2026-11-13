@@ -5,7 +5,7 @@ import { creditsForVoiceMinutes } from '~/codegen/credits'
 import { browserSpeechSupport } from '~/kwami/voice/connections'
 import { pickVoiceEngine } from '~/kwami/voice/engines'
 import { OPENAI_VOICES, RECOMMENDED_VOICES, VOICE_PERSONAS, VOICE_SPEED_MAX, VOICE_SPEED_MIN, voiceLabel, voiceSampleUrl, type OpenAiVoiceId } from '~/kwami/voice/voicePersonas'
-import { VOICE_INSTRUCTIONS_MAX, VOICE_LANGUAGES } from '~/kwami/voice/voiceSettings'
+import { VOICE_IDLE_MINUTES, VOICE_INSTRUCTIONS_MAX, VOICE_LANGUAGES } from '~/kwami/voice/voiceSettings'
 import { isCloudMode } from '~/sync/mode'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -83,6 +83,11 @@ onBeforeUnmount(() => {
   preview?.pause()
   if (import.meta.client && 'speechSynthesis' in window) window.speechSynthesis.removeEventListener?.('voiceschanged', loadBrowserVoices)
 })
+
+const idleItems = computed(() => VOICE_IDLE_MINUTES.map((n) => ({
+  value: n,
+  label: n === 0 ? t('kwami.voice.idle.never') : t('kwami.voice.idle.minutes', { n })
+})))
 </script>
 
 <template>
@@ -230,6 +235,25 @@ onBeforeUnmount(() => {
         </span>
         <USwitch size="sm" :model-value="voiceSettings.bargeIn" @update:model-value="(v: boolean) => patchVoice({ bargeIn: v })" />
       </label>
+
+      <label class="flex items-center justify-between gap-3 text-xs">
+        <span class="flex flex-col">
+          <span class="text-default">{{ t('kwami.voice.fastPathLabel') }}</span>
+          <span class="text-[10px] text-dimmed">{{ t('kwami.voice.fastPathDesc') }}</span>
+        </span>
+        <USwitch size="sm" :model-value="voiceSettings.fastPath" @update:model-value="(v: boolean) => patchVoice({ fastPath: v })" />
+      </label>
+
+      <div class="flex items-center justify-between gap-3 text-xs">
+        <span class="text-default">{{ t('kwami.voice.idle.label') }}</span>
+        <USelect
+          size="xs"
+          class="w-40"
+          :items="idleItems"
+          :model-value="voiceSettings.idleMinutes"
+          @update:model-value="(v) => patchVoice({ idleMinutes: Number(v) })"
+        />
+      </div>
     </div>
   </KwamiSection>
 </template>

@@ -272,7 +272,7 @@
       "interrupt": "Stop talking",
       "queued": "Heard you, sending when this answer is done",
       "openKwami": "Open Kwami",
-      "endedIdle": "Kwami hung up after 3 quiet minutes",
+      "endedIdle": "Kwami hung up after {minutes} quiet minutes",
       "restInChat": "The rest is in the chat.",
       "confirmOnScreen": "This needs your confirmation on screen.",
       "price": "About {credits} credits per minute while connected.",
@@ -353,7 +353,51 @@
         "transcribeFailed": "Couldn't understand that",
         "speakFailed": "Kwami couldn't speak",
         "unknown": "The voice connection dropped"
-      }
+      },
+      "widgetConfirmOnScreen": "A widget is asking for your approval on screen.",
+      "confirmed": "Done.",
+      "cancelled": "Cancelled.",
+      "sayYesOrNo": "Please say yes or no.",
+      "buildReady": "Your {title} widget is ready.",
+      "buildFailed": "{title} could not be built — it is in the chat.",
+      "yourWidget": "new",
+      "listeningChip": "Listening for yes / no",
+      "surfaces": {
+        "kwami": "Kwami",
+        "notifications": "Notifications",
+        "messages": "Messages"
+      },
+      "fast": {
+        "listening": "I'm listening.",
+        "bye": "Bye for now.",
+        "closedAll": "All closed.",
+        "closed": "{name} closed.",
+        "undone": "Undone.",
+        "dark": "Dark mode.",
+        "light": "Light mode."
+      },
+      "orb": {
+        "label": "Kwami",
+        "open": "Open Kwami",
+        "end": "End the conversation",
+        "working": "Working: {step}",
+        "drag": "Drag to move"
+      },
+      "dock": {
+        "start": "Talk to Kwami",
+        "end": "End the conversation with Kwami"
+      },
+      "idle": {
+        "label": "Hang up after",
+        "never": "Never (while open)",
+        "minutes": "{n} min"
+      },
+      "fastPathLabel": "Instant commands",
+      "fastPathDesc": "Simple commands like \"next screen\", \"open settings\" or \"stop\" run at once on this device instead of going through the Copilot.",
+      "signInNeeded": "You need to sign in on screen for that.",
+      "turnFailed": "That didn't work — the details are in the chat.",
+      "sayAgain": "I didn't catch that. Please say yes or no again.",
+      "answerFirst": "I'll do that next. First, please say yes or no to this one."
     },
     "soul": {
       "title": "Soul",
