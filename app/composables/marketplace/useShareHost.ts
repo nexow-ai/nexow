@@ -24,16 +24,44 @@ import { publishWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
 import { readImageWidget } from '~/utils/dashboard/imageWidget'
 import { widgetPublishKind, type WidgetPublishKind } from '~/utils/dashboard/widgetPublishKind'
-import { isCompiledWidget } from '~/widgets/compiled'
+import { isCompiledWidget, type MaybeCompiled } from '~/widgets/compiled'
 import { buildFeedEndpoints, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 import type { WidgetDataCall } from '~/widgets/dataSignature'
 import { PROVIDERS } from '~/connections'
 import { notify } from '~/utils/notify'
-import type { LibraryEntry } from '~/widgets/db'
+// Static, not dynamic: useWidgetLibrary, useWidgetThumbnails and useWidgetDataCalls
+// already import this module, so it costs nothing, and a dynamic import of it has been
+// seen to resolve to an unmocked copy under test.
+import { getThumbnail, getWidgetRecord, type LibraryEntry, type WidgetVersion } from '~/widgets/db'
 import { scannableCode } from '~/widgets/files'
+import { activeCommitNumber } from '~/widgets/commit'
+import { commitIdOf } from '~/widgets/commitId'
+import type { PublicCommit } from '~/widgets/history'
+import { loadHostedPicture, versionPicture, type VersionPicture, type VersionPictureOptions } from '~/marketplace/versionPicture'
+import { screensPicture } from '~/marketplace/layoutPicture'
+import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
+import { isCloudMode } from '~/sync/mode'
+
+/** What the version being published looks like, for the door to show and ship. */
+export interface SharePreview {
+  picture?: VersionPicture
+}
+
+/** Whatever holds the version being published: a widget record or a library entry. */
+interface PictureHolder {
+  versions: WidgetVersion[]
+  activeVersionId: string | null
+  ancestry?: PublicCommit[]
+}
+
+/** What a share publishes: the payload and the listing's connector facets. */
+export interface ShareBuild {
+  payload: AssetPayload
+  connectors: string[]
+}
 
 /** Everything the host needs to render the dialog and publish what it collects. */
-export interface ShareRequest {
+export interface ShareRequest extends SharePreview {
   kind: AssetKind
   title: string
   /** Overrides the dialog's computed count line. */
@@ -58,8 +86,10 @@ export interface ShareRequest {
    *  around someone else's URL, which has no business on the marketplace shelf. */
   isWebsite?: boolean
   /** The payload + connector facets, built at publish time — after the author has
-   *  said how much of it should travel. */
-  build: (scope: WidgetPublishScope) => { payload: AssetPayload; connectors: string[] }
+   *  said how much of it should travel. May wait for work the share started in the
+   *  background (a canvas widget's library copy and thumbnail); null means that work
+   *  failed and there is nothing safe to publish. */
+  build: (scope: WidgetPublishScope) => ShareBuild | null | Promise<ShareBuild | null>
   /** Persist the provenance stamp onto whatever local record backs this share, so
    *  the NEXT publish continues the lineage instead of forking one. */
   stamp?: (origin: AssetOrigin, meta: ShareMeta) => Promise<void>
@@ -68,12 +98,18 @@ export interface ShareRequest {
 }
 
 /** A community post preview — websites, photos, videos and other non-code starters. */
-export interface SharePostRequest {
-  kind: Exclude<WidgetPublishKind, 'code'>
+export interface SharePostRequest extends SharePreview {
+  /** Never 'code' or 'file' (those post as 'other', a widget post), never 'phone' or 'pc'
+   *  (refused before a post opens). */
+  kind: Exclude<WidgetPublishKind, 'code' | 'file' | 'phone' | 'pc'>
   title: string
   url?: string
   imageUrl?: string
   entry?: LibraryEntry
+  /** The library copy still being written, when the post opened before it was ready
+   *  (a live canvas widget). The modal waits for it only when it needs it: to build a
+   *  widget post, or to stamp the copy after posting. */
+  entryReady?: Promise<LibraryEntry | null>
   /** Live canvas widget to stamp after the post lands, so the header can link it. */
   widgetId?: string
 }
@@ -119,7 +155,45 @@ export function useShareHost() {
   const { saveWidgetToLibrary } = useWidgetLibrary()
   const { saveScreen, stampScreenOrigin } = useScreenLibrary()
   const { saveWorkspace, stampWorkspaceOrigin } = useWorkspaceLibrary()
-  const { captureThumbnailFor } = useWidgetThumbnails()
+  const { captureThumbnailFor, thumbnailFor, replaceVersionThumb } = useWidgetThumbnails()
+  const { userId } = useAuth()
+  const versionThumbUrl = useVersionThumbUrl()
+
+  /** The preview already stored for an id (a canvas widget or a library entry): the
+   *  in-memory mirror first, then the store itself, since the mirror loads lazily. */
+  async function storedThumbnail(id: string): Promise<string | null> {
+    return thumbnailFor(id) ?? (await getThumbnail(id).catch(() => undefined))?.dataUrl ?? null
+  }
+
+  /**
+   * The picture of the version `holder` runs, for a publish door (~/marketplace/versionPicture).
+   * The uploaded picture is read only in cloud storage: privacy mode never uploads one, and
+   * reading it would still tell the cloud which commit is being looked at. A version with no
+   * author stamp was made here before stamping, so its picture is in this account's folder.
+   */
+  function versionPictureFor(
+    holder: PictureHolder,
+    opts: Pick<VersionPictureOptions, 'stored' | 'capture' | 'autoCapture'> & {
+      /** The live canvas widget being photographed: a Retake replaces the uploaded picture
+       *  only while it still runs this version. */
+      widgetId?: string
+    }
+  ): VersionPicture {
+    const { widgetId, ...picture } = opts
+    const active = holder.versions.find((v) => v.id === holder.activeVersionId) ?? holder.versions.at(-1)
+    const url = active && isCloudMode()
+      ? versionThumbUrl(active.provenance?.authorId ?? userId.value, commitIdOf(active))
+      : null
+    const commit = active ? { commitId: commitIdOf(active), author: active.provenance?.authorId } : null
+    return versionPicture({
+      ...picture,
+      hosted: url ? () => loadHostedPicture(url) : null,
+      version: activeCommitNumber(holder),
+      onRetake: commit
+        ? (shot) => { void replaceVersionThumb(shot, commit, widgetId).catch(() => {}) }
+        : null
+    })
+  }
 
   /** Open the dialog on an already-built request. */
   function share(next: ShareRequest) {
@@ -150,13 +224,17 @@ export function useShareHost() {
     title: string,
     code: string,
     entry?: LibraryEntry,
-    widgetId?: string
+    widgetId?: string,
+    entryReady?: Promise<LibraryEntry | null>
   ): boolean {
     const kind = widgetPublishKind(code)
-    if (kind === 'code') return false
-    // A phone is a billed resource bound to one account: never a post, never a listing.
-    if (kind === 'phone') {
-      notify({ level: 'warn', title: t('phones.share.refused'), force: true })
+    // An uploaded file posts like a program does — as a widget post with its picture (the
+    // file's own thumbnail) — it just can't be SOLD (refuseSale).
+    if (kind === 'code' || kind === 'file') return false
+    // A phone or a PC is a billed resource bound to one account: never a post, never a
+    // listing.
+    if (kind === 'phone' || kind === 'pc') {
+      notify({ level: 'warn', title: boundRefusal(kind), force: true })
       return true
     }
     const embed = readEmbedWidget(code)
@@ -167,71 +245,151 @@ export function useShareHost() {
       ...(embed ? { url: embed.url } : {}),
       ...(image ? { imageUrl: image.url } : {}),
       ...(entry ? { entry } : {}),
+      ...(entryReady ? { entryReady } : {}),
       ...(widgetId ? { widgetId } : {})
     })
     return true
   }
 
-  /** Library publish button: starters go to the post preview, not the shelf. */
-  function shareLibraryWidget(entry: LibraryEntry) {
-    if (!requireAccount()) return false
-    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code
+  /** The code a library entry runs: its active version, else its newest. */
+  function entryCode(entry: LibraryEntry): string {
+    return entry.versions.find((v) => v.id === entry.activeVersionId)?.code
       ?? entry.versions.at(-1)?.code
       ?? ''
-    return sharePostFromCode(entry.title, code, entry)
   }
 
   /**
-   * Share a widget that is live on the canvas. Archives it to the library first,
-   * because the library entry — not the canvas box — is what carries the widget's
-   * version history and its origin stamp. (The canvas already archived on its way
-   * into the old feed-post flow, for the same reason.)
+   * Refuse to SELL what is not the author's to sell, out loud. Republishing someone's
+   * COMPILED program is exactly what publishing it compiled said no to; a starter (a
+   * website, a photo, a video) wraps someone else's content; a phone is a billed
+   * resource bound to one account. True when refused.
    */
-  async function shareCanvasWidget(widget: { id: string; title: string }) {
-    if (!requireAccount()) return
-    const entry = await saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
-    if (!entry) {
-      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
-      return
+  function refuseSale(subject: MaybeCompiled, code: string): boolean {
+    if (isCompiledWidget(subject)) {
+      notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
+      return true
     }
-    // Republishing someone's COMPILED program is exactly what publishing it compiled said
-    // no to. Unlike the other compiled restrictions this one protects a third party rather
-    // than the installer's expectations, so it refuses out loud instead of hiding a button.
+    const kind = widgetPublishKind(code)
+    if (kind === 'code') return false
+    notify({
+      level: 'warn',
+      title: kind === 'phone' || kind === 'pc' ? boundRefusal(kind) : t('widget.sell.starterRefused'),
+      force: true
+    })
+    return true
+  }
+
+  /** Why a phone or a PC can't go anywhere: it is the author's billed machine. */
+  function boundRefusal(kind: 'phone' | 'pc'): string {
+    return kind === 'phone' ? t('phones.share.refused') : t('widget.pc.shareRefused')
+  }
+
+  /** Library row, marketplace icon: true when the entry may go on to the Sell dialog. */
+  function canSellLibraryWidget(entry: LibraryEntry): boolean {
+    if (!requireAccount()) return false
+    return !refuseSale(entry, entryCode(entry))
+  }
+
+  /**
+   * Library row, community icon: the free post. Starters keep their own preview. There is
+   * no live widget to photograph, so the row hands over `capture` (an off-screen mount),
+   * used when the entry has no picture yet and on Retake.
+   */
+  function postLibraryWidget(entry: LibraryEntry, capture?: () => Promise<string | null>) {
+    if (!requireAccount()) return
     if (isCompiledWidget(entry)) {
       notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
       return
     }
-    const title = widget.title.trim() || entry.title
-    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
-    if (sharePostFromCode(title, code, entry, widget.id)) return
-    // Best-effort mosaic/catalogue picture, captured from the still-live canvas
-    // widget while it's right here — a failed/slow capture just leaves the
-    // listing on its placeholder card, never blocks the share.
-    const thumbnail = await captureThumbnailFor(widget.id)
+    if (sharePostFromCode(entry.title, entryCode(entry), entry)) return
+    sharePost({
+      kind: 'other',
+      title: entry.title,
+      entry,
+      picture: versionPictureFor(entry, {
+        stored: thumbnailFor(entry.id) ?? null,
+        capture: capture ?? null,
+        autoCapture: 'when-missing'
+      })
+    })
+  }
+
+  /**
+   * The widget's stored record, read rather than archived. Everything both doors need
+   * to open on (its code, origin, counts) is already in it, so neither has to wait for
+   * a library write first.
+   */
+  async function readCanvasWidget(widgetId: string) {
+    const rec = await getWidgetRecord(widgetId).catch(() => undefined)
+    if (!rec?.versions.length) {
+      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
+      return null
+    }
+    const code = rec.versions.find((v) => v.id === rec.activeVersionId)?.code ?? rec.versions.at(-1)?.code ?? ''
+    return { rec, code }
+  }
+
+  /**
+   * SELL a widget that is live on the canvas (the marketplace icon).
+   *
+   * Opens at once. It used to archive the widget to the library and then capture its
+   * thumbnail (a 1.2 s settle at the very least, up to 6 s) BEFORE the dialog appeared.
+   * Both still happen, because the library entry, not the canvas box, carries the
+   * widget's history and origin stamp, and the picture is the listing's card, but they
+   * run while the author fills the form, and only the publish waits for them.
+   */
+  async function shareCanvasWidget(widget: { id: string; title: string }) {
+    if (!requireAccount()) return
+    const read = await readCanvasWidget(widget.id)
+    if (!read) return
+    const { rec, code } = read
+    if (refuseSale(rec, code)) return
+    const title = widget.title.trim() || t('marketplace.kinds.widget')
+    const prepared = saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
+    // The mosaic/catalogue picture, captured from the still-live canvas widget while it's
+    // right here. The dialog opens on the preview already stored and improves on it as
+    // better ones land; the listing ships the one the author confirmed.
+    const picture = versionPictureFor(rec, {
+      stored: await storedThumbnail(widget.id),
+      capture: () => captureThumbnailFor(widget.id),
+      autoCapture: 'always',
+      widgetId: widget.id
+    })
     // What this widget actually reads. Hydrated first so a widget that hasn't
-    // re-run since the last reload still offers its recorded calls — the author
-    // may well build on one machine and publish from another.
+    // re-run since the last reload still offers its recorded calls: the author
+    // may well build on one machine and publish from another. (One record read.)
     const calls = useWidgetDataCalls()
     await calls.hydrateFor(widget.id).catch(() => {})
     const dataCalls = calls.listFor(widget.id)
+    // What the author chose in the dialog — read again once the publish lands (stamp).
+    let publishedScope: WidgetPublishScope | null = null
+    // The archived entry, once `build` has waited for it; `stamp` runs after `build`.
+    let archivedEntry: LibraryEntry | null = null
     share({
       kind: 'widget',
       title,
       isWebsite: !!readEmbedWidget(code),
       summary: t('marketplace.publish.summaryWidget'),
       widgetCount: 1,
-      description: entry.meta?.description,
-      category: entry.meta?.category,
-      tags: entry.meta?.tags,
-      origin: entry.origin ?? null,
-      versionCount: entry.versions.length,
-      chatCount: entry.chat?.length ?? 0,
+      description: rec.meta?.description,
+      category: rec.meta?.category,
+      tags: rec.meta?.tags,
+      origin: rec.origin ?? null,
+      versionCount: rec.versions.length,
+      chatCount: rec.chat?.length ?? 0,
       dataFeedEndpoints: feedEndpointsFor(dataCalls),
-      dataFeedLineageId: entry.lineage?.id,
-      build: (scope: WidgetPublishScope) => {
+      dataFeedLineageId: rec.lineage?.id,
+      picture,
+      build: async (scope: WidgetPublishScope) => {
+        publishedScope = scope
+        const [archived, thumbnail] = await Promise.all([prepared, picture.settled()])
+        // No library copy means no lineage to hang the listing on. Refusing beats
+        // silently forking a new one on every publish.
+        if (!archived) return null
+        archivedEntry = archived
         // The whole tree: a listing's connector facets must declare a venue named in
         // lib/data.js exactly as one named in index.js.
-        const code = scannableCode(entry.versions.find((v) => v.id === entry.activeVersionId))
+        const code = scannableCode(archived.versions.find((v) => v.id === archived.activeVersionId))
         const connectors = detectWidgetConnectors(code)
         // Projected here rather than uploaded whole: what the author didn't tick
         // never leaves the device, and the server sanitizer is the second lock on
@@ -240,22 +398,25 @@ export function useShareHost() {
           {
             kind: 'widget',
             title,
-            versions: entry.versions,
-            activeVersionId: entry.activeVersionId,
+            versions: archived.versions,
+            activeVersionId: archived.activeVersionId,
             connectors,
-            description: entry.meta?.description ?? '',
-            category: entry.meta?.category ?? 'other',
-            tags: entry.meta?.tags ?? [],
+            description: archived.meta?.description ?? '',
+            category: archived.meta?.category ?? 'other',
+            tags: archived.meta?.tags ?? [],
             ...(thumbnail ? { thumbnail } : {}),
-            ...(entry.lineage ? { lineage: entry.lineage } : {}),
-            ...(entry.ancestry?.length ? { history: entry.ancestry } : {}),
-            ...(entry.chat?.length ? { chat: entry.chat } : {})
+            ...(archived.icon ? { icon: archived.icon } : {}),
+            ...(archived.lineage ? { lineage: archived.lineage } : {}),
+            ...(archived.ancestry?.length ? { history: archived.ancestry } : {}),
+            ...(archived.chat?.length ? { chat: archived.chat } : {})
           },
           scope
         )
         return { connectors, payload: (payload ?? { kind: 'widget', title }) as unknown as AssetPayload }
       },
       stamp: async (origin) => {
+        const entry = archivedEntry as LibraryEntry | null
+        if (!entry) return
         const { stampLibraryEntryOrigin, stampWidgetRecordOrigin } = await import('~/widgets/db')
         const { bumpWidgetOriginTick } = await import('~/composables/widgets/useWidgetOriginTick')
         await Promise.all([
@@ -263,6 +424,23 @@ export function useShareHost() {
           stampWidgetRecordOrigin(widget.id, origin).catch(() => {})
         ])
         bumpWidgetOriginTick()
+        // Open the widget's public repo at what was published, and push its whole local
+        // history into it — the listing is a release; the repo is the widget's live history.
+        if (entry.lineage) {
+          const { publishWidgetRepo, repoForPublish } = await import('~/widgets/repo/sync')
+          const repo = repoForPublish(publishedScope, (origin as { priceUsdc?: number }).priceUsdc ? true : false)
+          void publishWidgetRepo({
+            widgetId: widget.id,
+            lineage: entry.lineage,
+            versions: entry.versions,
+            activeVersionId: entry.activeVersionId,
+            ...(publishedScope?.chat && entry.chat ? { chat: entry.chat } : {}),
+            ...repo,
+            allVersions: publishedScope?.versions === 'all',
+            title,
+            ...(entry.icon ? { icon: entry.icon } : {})
+          }).catch((err) => console.warn('[repo] publish sync skipped', err))
+        }
       }
     })
   }
@@ -287,6 +465,7 @@ export function useShareHost() {
       title: dashboard.name,
       widgetCount: entry.screen.widgets.length,
       origin: entry.origin ?? null,
+      picture: screensPicture([entry.screen]),
       build: () => ({
         payload: { kind: 'screen', ...entry.screen, title: dashboard.name } as AssetPayload,
         connectors: detectPayloadConnectors([entry.screen])
@@ -317,6 +496,7 @@ export function useShareHost() {
       widgetCount: countWidgets(entry.screens),
       screenCount: entry.screens.length,
       origin: entry.origin ?? null,
+      picture: screensPicture(entry.screens),
       build: () => ({
         payload: {
           kind: 'workspace',
@@ -338,25 +518,38 @@ export function useShareHost() {
   }
 
   /**
-   * Reshare a live widget to the community feed only — a new post, not a new
-   * marketplace version. Starters keep their preview modal; code widgets attach
-   * the library entry as a widget artifact.
+   * POST a live widget to the community feed for free (the community icon): a new
+   * post, not a marketplace version. Starters keep their preview modal; code widgets
+   * attach the library entry as a widget artifact.
+   *
+   * Opens at once, like the Sell door: the library copy is written while the author
+   * types, and the post waits for it only on Post.
    */
   async function shareCanvasCommunity(widget: { id: string; title: string }) {
     if (!requireAccount()) return
-    const entry = await saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
-    if (!entry) {
-      notify({ level: 'error', title: t('widget.shareToCommunityNoCode') })
-      return
-    }
-    if (isCompiledWidget(entry)) {
+    const read = await readCanvasWidget(widget.id)
+    if (!read) return
+    const { rec, code } = read
+    if (isCompiledWidget(rec)) {
       notify({ level: 'error', title: t('marketplace.publish.compiledCannotRepublish') })
       return
     }
-    const title = widget.title.trim() || entry.title
-    const code = entry.versions.find((v) => v.id === entry.activeVersionId)?.code ?? ''
-    if (sharePostFromCode(title, code, entry, widget.id)) return
-    sharePost({ kind: 'other', title, entry, widgetId: widget.id })
+    const title = widget.title.trim() || t('marketplace.kinds.widget')
+    const entryReady = saveWidgetToLibrary(widget.id, widget.title).catch(() => null)
+    if (sharePostFromCode(title, code, undefined, widget.id, entryReady)) return
+    // The post's picture, the same way the Sell door gets it.
+    sharePost({
+      kind: 'other',
+      title,
+      entryReady,
+      widgetId: widget.id,
+      picture: versionPictureFor(rec, {
+        stored: await storedThumbnail(widget.id),
+        capture: () => captureThumbnailFor(widget.id),
+        autoCapture: 'always',
+        widgetId: widget.id
+      })
+    })
   }
 
   return {
@@ -368,7 +561,9 @@ export function useShareHost() {
     postOpen,
     sharePost,
     closePost,
-    shareLibraryWidget,
+    canSellLibraryWidget,
+    postLibraryWidget,
+    versionPictureFor,
     originIsMine,
     shareCanvasWidget,
     shareCanvasCommunity,

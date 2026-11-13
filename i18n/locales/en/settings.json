@@ -208,9 +208,9 @@
       },
       "performance": {
         "title": "Performance data",
-        "enabled": "Share anonymous performance data",
-        "hint": "How long the app took to load and how smooth it felt, plus coarse device facts (like “5–8 CPU cores”). No account, no address, no page content. Never sent in privacy mode.",
-        "hintOff": "Nothing about load times or smoothness leaves your browser."
+        "enabled": "Share anonymous performance data and error reports",
+        "hint": "How long the app took to load and how smooth it felt, plus coarse device facts (like “5–8 CPU cores”), and a scrubbed note when something breaks. No account, no address, no page content. Never sent in privacy mode.",
+        "hintOff": "Nothing about load times, smoothness or errors leaves your browser."
       },
       "ai": {
         "title": "AI provider",

@@ -10,6 +10,7 @@ import { versionOrdinals } from '~/widgets/history'
 import { scannableCode, versionFiles } from '~/widgets/files'
 import { isAppWidget } from '~/widgets/apps/tree'
 import { describeUpload, type UploadedFile } from '~/widgets/upload'
+import type { AssetChange } from '~/widgets/assets'
 import { notify } from '~/utils/notify'
 import { type WidgetLogEntry } from '~/widgets/db'
 
@@ -20,8 +21,11 @@ const props = withDefaults(
     logs?: WidgetLogEntry[]
     /** Prefill the Links tab's new-link target (canvas "Link to…" gesture). */
     linkTargetId?: string
+    /** The widget box's footer is showing the editor tabs (and "Show widget") under this
+     *  panel — drop the strip at the top rather than show every tab twice. */
+    footerTabs?: boolean
   }>(),
-  { logs: () => [] }
+  { logs: () => [], linkTargetId: undefined, footerTabs: false }
 )
 
 const { t } = useI18n({ useScope: 'global' })
@@ -249,7 +253,8 @@ const railProps = computed(() => ({
   lineage: versions.record.value?.lineage,
   activeVersionId: activeVersion.value?.id ?? null,
   selectedVersionId: selectedVersion.value?.id ?? null,
-  jumpableIds: tab.value === 'prompt' ? chatJumpableIds.value : []
+  jumpableIds: tab.value === 'prompt' ? chatJumpableIds.value : [],
+  widgetId: props.widgetId
 }))
 
 /** Nothing committed and nothing inherited: no line to draw. */
@@ -266,6 +271,15 @@ const pendingVersionId = ref<string | null>(null)
  * in the chat, not cheap at all now that it sits beside the editor. So the Code tab
  * asks first, and only when there is actually something to lose.
  */
+/** An inherited commit, fetched from the widget's public history and selected. */
+async function onRailFetch(commit: { lineageId: string; commitId: string }) {
+  const { importCommit } = await import('~/composables/widgets/useRepoInstall')
+  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch(() => null)
+  if (!version) return
+  await versions.refresh()
+  onRailSelect(version.id)
+}
+
 function onRailSelect(versionId: string) {
   if (versionId === selectedVersion.value?.id) return
   if (tab.value === 'code' && isModified.value) {
@@ -344,6 +358,17 @@ function onCancelCode() {
 // version, so a hand-added file lands on the rail exactly like a hand-edited module.
 const uploading = ref(false)
 
+// The widget's uploaded FILES (images, video, PDF, Word, Excel): added, edited or removed
+// from the Code tab. Same tail as a code upload — the new version is the active one, so
+// the widget on the canvas reloads.
+async function onCommitAssets(change: AssetChange): Promise<string | null> {
+  const result = await versions.commitAssets(change)
+  if (!result.versionId) return result.error ?? t('widget.code.uploadFailed')
+  codeDraft.value = await versions.refresh()
+  emit('generated', { savedVersion: true })
+  return null
+}
+
 async function onUploadFiles(uploads: UploadedFile[]) {
   if (uploading.value) return
   uploading.value = true
@@ -380,8 +405,10 @@ async function onUploadFiles(uploads: UploadedFile[]) {
       <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
            to the running widget is always visible and never hidden behind a
            hover state or a `hasCode` gate. The track is a pill (same radius as
-           the chips inside it) with the accent stroke all the way around. -->
-      <div class="widget-editor-tabs flex shrink-0 items-center gap-1">
+           the chips inside it) with the accent stroke all the way around.
+           Not when the box's footer carries the same tabs: it is pinned under this
+           panel while it is open, "Show widget" included. -->
+      <div v-if="!footerTabs" class="widget-editor-tabs flex shrink-0 items-center gap-1">
         <UiSegmentedControl
           fill
           pill
@@ -465,6 +492,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                   :read-only="versions.readOnly.value"
                   :widget-title="widgetTitle"
                   :uploading="uploading"
+                  :commit-assets="onCommitAssets"
                   @save="onSaveCode"
                   @update-current="onUpdateCurrent"
                   @cancel="onCancelCode"
@@ -557,6 +585,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
           v-bind="railProps"
           @select="onRailSelect"
           @jump="onRailJump"
+          @fetch="onRailFetch"
         />
       </div>
     </div>

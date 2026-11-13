@@ -1,0 +1,629 @@
+{
+  "tips": {
+    "badge": "TIPP",
+    "understood": "Verstanden",
+    "try": "Ausprobieren",
+    "demo": {
+      "done": "Alles klar"
+    },
+    "deactivate": {
+      "action": "Tipps ausschalten",
+      "title": "Tipps ausschalten?",
+      "description": "Du siehst keine regelmäßigen Produkttipps mehr. Du kannst sie jederzeit unter Einstellungen → Allgemein wieder einschalten.",
+      "confirm": "Ausschalten",
+      "cancel": "Tipps behalten"
+    },
+    "categories": {
+      "canvas": "Canvas",
+      "widgets": "Widgets",
+      "panels": "Panels",
+      "chrome": "Oberfläche",
+      "screens": "Bildschirme",
+      "library": "Bibliothek",
+      "marketplace": "Marktplatz",
+      "community": "Community",
+      "copilot": "Copilot",
+      "connectors": "Konnektoren",
+      "themes": "Designs",
+      "shortcuts": "Tastenkürzel",
+      "privacy": "Datenschutz",
+      "settings": "Einstellungen",
+      "developer": "Entwickler",
+      "fun": "Spaß"
+    },
+    "items": {
+      "rightClick": {
+        "title": "Rechtsklick für mehr",
+        "description": "Vergiss die rechte Maustaste nicht – Widgets, Panels und die Kopfleiste haben nützliche Kontextmenüs."
+      },
+      "shortcuts": {
+        "title": "Tastenkürzel",
+        "description": "Arbeite schneller mit Einstellungen → Tastenkürzel. Fast jede Aktion hat ein Kürzel, das du anpassen kannst."
+      },
+      "groupWidgets": {
+        "title": "Verwandte Widgets gruppieren",
+        "description": "Klicke mit Shift auf mehrere Widgets und wähle dann im Kontextmenü Gruppieren, um sie zusammenzuhalten."
+      },
+      "linkWidgets": {
+        "title": "Widgets miteinander verbinden",
+        "description": "Ziehe vom unteren Anschluss eines Widgets auf ein anderes oder wähle Rechtsklick → Wire zu…, damit sie Daten teilen."
+      },
+      "lockDashboard": {
+        "title": "Dashboard sperren",
+        "description": "Wenn das Layout passt, sperre den Canvas in der Symbolleiste, damit sich nichts versehentlich bewegt."
+      },
+      "undoRedo": {
+        "title": "Rückgängig & Wiederholen",
+        "description": "Layout-Änderungen sind umkehrbar – mit Rückgängig und Wiederholen in der Symbolleiste gehst du durch die letzten Änderungen."
+      },
+      "library": {
+        "title": "Widget-Bibliothek",
+        "description": "Schließe ein Widget und es landet in der Bibliothek. Ziehe jeden Eintrag wieder auf einen Bildschirm, wenn du ihn brauchst."
+      },
+      "marketplace": {
+        "title": "Den Marktplatz durchstöbern",
+        "description": "Sieh dir Community-Widgets live an, filtere nach Kategorie oder Konnektor und füge sie direkt zu deinem Canvas hinzu."
+      },
+      "copilot": {
+        "title": "Frag Copilot",
+        "description": "Copilot kann das Web durchsuchen, deine Verbindungen prüfen und neue Widgets bauen – privat in deinem Browser."
+      },
+      "connectors": {
+        "title": "Einmal verbinden, überall nutzen",
+        "description": "Verknüpfe Börsen und Broker unter Konnektoren – Widgets, Bots und Copilot können diese Konten alle mitnutzen."
+      },
+      "themes": {
+        "title": "Mach es zu deinem",
+        "description": "Erstelle Designs für Farben, Schriften, Rundung und Dichte – und teile sie mit anderen."
+      },
+      "autohide": {
+        "title": "Oberfläche aufräumen",
+        "description": "Klicke mit rechts auf die Kopfleiste, um sie oder die Arbeitsbereich-Seitenleiste automatisch auszublenden – für einen ablenkungsfreien Canvas."
+      },
+      "fullscreen": {
+        "title": "Vollbild nutzen",
+        "description": "Nutze das Vollbild in der Kopfleiste für eine saubere Trading-Ansicht von Rand zu Rand."
+      },
+      "panelButtons": {
+        "title": "Panel-Leiste anpassen",
+        "description": "Klicke mit rechts auf die Panel-Leiste, um einzelne selten genutzte Panel-Schaltflächen ein- oder auszublenden."
+      },
+      "screenshot": {
+        "title": "Layout festhalten",
+        "description": "Mache in der Symbolleiste einen Screenshot des Dashboards, wenn du ein Setup teilen oder dokumentieren willst."
+      },
+      "screenRecording": {
+        "title": "Eine Anleitung aufnehmen",
+        "description": "Dieselbe Schaltfläche in der Symbolleiste nimmt auch Video auf – aktiviere die Kamerablase, um ein Dashboard live zu kommentieren."
+      },
+      "community": {
+        "title": "Die Community entdecken",
+        "description": "Stöbere in Dashboards und Widgets anderer Trader – folge Leuten und entdecke neue Ideen."
+      },
+      "multiSelect": {
+        "title": "Mehrere Widgets auswählen",
+        "description": "Halte Shift und klicke auf Widgets, um mehrere auszuwählen, bevor du sie gruppierst, verschiebst oder gemeinsam bearbeitest."
+      },
+      "saveScreen": {
+        "title": "Bildschirme für später speichern",
+        "description": "Speichere einen aktiven Bildschirm in der Bibliothek, um genau dieses Layout an einem anderen Tag wieder zu öffnen."
+      },
+      "joinWidgets": {
+        "title": "Widgets in Tabs vereinen",
+        "description": "Rechtsklick → Verbinden mit…, um Widgets als Tabs oder Mosaik zu stapeln – anders als ein fixiertes Gruppen-Layout."
+      },
+      "mosaicTabs": {
+        "title": "Tabs ↔ Mosaik wechseln",
+        "description": "Bei einem verbundenen Set wechselst du in der Gruppenkopfzeile zwischen Tabs und Mosaik für die dichteste Ansicht."
+      },
+      "autoLayoutPresets": {
+        "title": "Bildschirm automatisch anordnen",
+        "description": "Symbolleiste → Layout anordnen bietet Auto, Raster, Fokus, Spalten oder Zeilen und ordnet alles in einem rückgängig machbaren Schritt neu an."
+      },
+      "hideWidgetOnCanvas": {
+        "title": "Ausblenden statt löschen",
+        "description": "Rechtsklick auf ein Widget → Vom Canvas ausblenden, und hole es jederzeit über Widgets → Auf dem Canvas zurück."
+      },
+      "locateWidget": {
+        "title": "Ein Widget schnell finden",
+        "description": "Nutze unter Widgets → Auf dem Canvas das Fadenkreuz einer Zeile, um zum Arbeitsbereich und Bildschirm dieses Widgets zu springen."
+      },
+      "lockSingleWidget": {
+        "title": "Ein Widget sperren",
+        "description": "Sperre ein einzelnes Widget über sein Menü, damit es stehen bleibt, während du alles andere umordnest."
+      },
+      "hideWidgetHeader": {
+        "title": "Widget-Rahmen entfernen",
+        "description": "Blende die Kopfzeile eines Widgets oder einer Gruppe für ein saubereres Panel aus – im selben Kontextmenü stellst du sie wieder her."
+      },
+      "canvasPanScroll": {
+        "title": "Einen großen Canvas scrollen",
+        "description": "Klicke mit rechts auf leere Canvas-Fläche und erlaube horizontales oder vertikales Scrollen, wenn Widgets über den Sichtbereich hinausragen."
+      },
+      "resizeNeighbors": {
+        "title": "Nachbarn beim Skalieren verschieben",
+        "description": "Aktiviere in den Einstellungen Nachbar-Widgets mitskalieren, damit das Ziehen an einem Rand angrenzende Widgets verschiebt, statt zu stoppen."
+      },
+      "widgetContentZoom": {
+        "title": "Widget-Inhalt zoomen",
+        "description": "Klicke mit rechts auf ein Widget, um seinen Live-Inhalt zu vergrößern oder zu verkleinern – unabhängig vom Maximieren des Rahmens."
+      },
+      "dropImagesOnCanvas": {
+        "title": "Bilder auf dem Dashboard ablegen",
+        "description": "Ziehe Bilddateien auf den Canvas, um sie als Widgets einzufügen, ohne zuerst einen Builder zu öffnen."
+      },
+      "saveWorkspace": {
+        "title": "Einen ganzen Arbeitsbereich speichern",
+        "description": "Widgets → Arbeitsbereiche speichert jeden Bildschirm unter einem Namen, damit du das ganze Setup später wieder öffnen kannst."
+      },
+      "archiveGroupOnClose": {
+        "title": "Gruppen beim Schließen archivieren",
+        "description": "Schließe eine Gruppe und sie landet unter Gruppen in der Bibliothek – ziehe das ganze Bündel auf einen beliebigen Bildschirm zurück."
+      },
+      "pauseWidgetLinks": {
+        "title": "Einen Wire pausieren",
+        "description": "Schalte im Wires-Tab eines Widgets einen Wire aus, um ihn zu pausieren, ohne die Verbindung zwischen Widgets zu löschen."
+      },
+      "resumeDraft": {
+        "title": "Einen Entwurf fortsetzen",
+        "description": "Mit Entwurfs-Widgets in der Bibliothek setzt du die Unterhaltung auf dem Canvas dort fort, wo die Generierung aufgehört hat."
+      },
+      "jumpToScreenNumber": {
+        "title": "Zu Bildschirm 1–9 springen",
+        "description": "Drücke 1–9, um sofort zu diesem Bildschirm-Tab zu wechseln – ohne in der Tab-Leiste zu suchen."
+      },
+      "screenTabMenu": {
+        "title": "Bildschirme über Tabs verwalten",
+        "description": "Klicke mit rechts auf einen Bildschirm-Tab, um dieses Dashboard umzubenennen, zu sperren oder zu entfernen, ohne ein Panel zu öffnen."
+      },
+      "panelOverlayMode": {
+        "title": "Panels über dem Canvas schweben lassen",
+        "description": "Rechtsklick auf ein Seitenpanel → Panel-Einstellungen, um das Dashboard zu überlagern oder immer nur ein Panel offen zu halten."
+      },
+      "moveToolbarEdge": {
+        "title": "Symbolleiste überall andocken",
+        "description": "Ziehe die schwebende Symbolleiste an ihren Griffen oder klicke mit rechts darauf, um sie oben, unten, links oder rechts zu fixieren."
+      },
+      "dockCustomize": {
+        "title": "Das untere Dock anpassen",
+        "description": "Klicke mit rechts auf das Dock, um Copilot, Nachrichten und Benachrichtigungen anzuheften, die Größe zu ändern oder es im Leerlauf zu verkleinern."
+      },
+      "sendWidgetToCopilot": {
+        "title": "Widget-Kontext an Copilot senden",
+        "description": "Rechtsklick auf ein Widget → Bild oder Daten an Copilot senden, wenn du Hilfe zu dem brauchst, was auf dem Bildschirm zu sehen ist."
+      },
+      "privacyMode": {
+        "title": "Datenschutzmodus (nur Gerät)",
+        "description": "Einstellungen → Sicherheit → Datenschutzmodus hält Arbeitsbereiche und Schlüssel nur in diesem Browser – Cloud-Sync aus, Cloud-Bots pausiert."
+      },
+      "backupRestore": {
+        "title": "Diesen Browser sichern",
+        "description": "Einstellungen → Allgemein → Sichern & Wiederherstellen exportiert eine Datei, mit der du lokale Daten später verschieben oder wiederherstellen kannst."
+      },
+      "libraryBulkSelect": {
+        "title": "Gespeicherte Widgets in großen Mengen verwalten",
+        "description": "Aktiviere im Bibliothek-Tab Widgets auswählen, um viele gespeicherte Vorlagen auf einmal zu löschen oder zu verwalten."
+      },
+      "reuseMatchingWidgets": {
+        "title": "Ähnliche Widgets wiederverwenden",
+        "description": "Wähle beim Beschreiben eines neuen Widgets einen passenden Vorschlag aus Bibliothek oder Marktplatz, statt von Grund auf zu generieren."
+      },
+      "editWidgetCode": {
+        "title": "Code direkt bearbeiten",
+        "description": "Öffne den Code-Tab eines Widgets, um das Modul anzupassen, und aktualisiere dann die aktuelle Version oder speichere eine neue."
+      },
+      "widgetLogsTab": {
+        "title": "Mit Widget-Logs debuggen",
+        "description": "Nutze den Terminal-Tab eines Widgets, um Laufzeitfehler und Warnungen zu filtern, ohne den Canvas zu verlassen."
+      },
+      "publishSavedLayout": {
+        "title": "Gespeicherte Layouts veröffentlichen",
+        "description": "Gespeicherte Widgets, Bildschirme und Arbeitsbereiche in der Bibliothek kannst du im Marktplatz veröffentlichen, damit andere sie installieren."
+      },
+      "panelRightClickInfo": {
+        "title": "Erfahre, was ein Panel macht",
+        "description": "Klicke mit rechts in ein Seitenpanel für eine kurze Beschreibung, eine Ausblenden-Schaltfläche und Layout-Optionen."
+      },
+      "panelButtonLabels": {
+        "title": "Panel-Schaltflächen beschriften",
+        "description": "Klicke mit rechts auf die Kopfleiste und aktiviere Schaltflächenbeschriftungen anzeigen, wenn reine Icon-Schaltflächen schwer zu unterscheiden sind."
+      },
+      "copilotQuickToggles": {
+        "title": "Tastenkürzel für Copilot",
+        "description": "Bei geöffnetem Copilot kannst du über Einstellungen → Tastenkürzel Websuche, Konnektoren, Widgets oder Reasoning per Tastatur umschalten."
+      },
+      "installApp": {
+        "title": "Nexow installieren",
+        "description": "Einstellungen → Dieses Gerät → Installieren fügt eine Verknüpfung auf dem Startbildschirm oder in der Taskleiste hinzu, wo dein Browser das unterstützt."
+      },
+      "screenshotCropPublish": {
+        "title": "Aufnahmen zuschneiden & teilen",
+        "description": "Schneide nach Dashboard-Screenshot einen Bereich zu und wähle dann im erscheinenden Hinweis Speichern oder Veröffentlichen."
+      },
+      "manualCloudSync": {
+        "title": "Vor dem Sync prüfen",
+        "description": "Das Cloud-Sync-Symbol kann statt Echtzeit Prüfen & bestätigen nutzen – praktisch, wenn du auf mehreren Geräten arbeitest."
+      },
+      "ungroupWidgets": {
+        "title": "Gruppe auflösen, wenn du Platz brauchst",
+        "description": "Klicke mit rechts auf eine Gruppenkopfzeile, um die Gruppe aufzulösen und die Widgets wieder als einzelne Boxen auf dem Canvas zu verteilen."
+      },
+      "rightClickMaximize": {
+        "title": "Über das Menü maximieren",
+        "description": "Rechtsklick auf ein Widget → Maximieren, um den Canvas auszufüllen, und danach im selben Menü Wiederherstellen."
+      },
+      "rightClickDownloadImage": {
+        "title": "Widget-Snapshot herunterladen",
+        "description": "Rechtsklick auf ein Widget → Bild herunterladen, um das Bildschirmbild zu speichern, ohne das ganze Dashboard aufzunehmen."
+      },
+      "rightClickShareToPost": {
+        "title": "Ein Widget in der Community teilen",
+        "description": "Rechtsklick auf ein Widget → Bild oder Daten an neuen Beitrag senden, um aus dem, was du gerade siehst, einen Community-Entwurf zu starten."
+      },
+      "rightClickReportBug": {
+        "title": "Von überall einen Fehler melden",
+        "description": "Fast jedes Rechtsklick-Menü endet mit Fehler melden – nutze es, wenn an dieser Stelle etwas nicht stimmt."
+      },
+      "rightClickToolbarActions": {
+        "title": "Die schwebende Symbolleiste ausmisten",
+        "description": "Klicke mit rechts auf die Symbolleiste, um einzelne Aktionen ein- oder auszublenden – behalte Rückgängig, Screenshot und Co. nur, wenn du sie brauchst."
+      },
+      "ctxMenuHeaderShowDock": {
+        "title": "Das Dock zurückholen",
+        "description": "Dock ausgeblendet? Rechtsklick auf die Kopfleiste → Dock anzeigen, und die schwebenden Verknüpfungen sind wieder da."
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "title": "Die Symbolleiste zurückholen",
+        "description": "Rückgängig oder Screenshot fehlt? Rechtsklick auf die Kopfleiste → Symbolleiste anzeigen, um die schwebende Leiste wiederherzustellen."
+      },
+      "ctxMenuWorkspaceIcon": {
+        "title": "Einen Arbeitsbereich über die Leiste verwalten",
+        "description": "Klicke mit rechts auf ein Arbeitsbereich-Quadrat in der Seitenleiste, um ihn umzubenennen oder zu entfernen – ganz ohne Panel."
+      },
+      "ctxMenuWorkspaceRail": {
+        "title": "Menü der Arbeitsbereich-Seitenleiste",
+        "description": "Klicke mit rechts auf leere Fläche der Arbeitsbereich-Seitenleiste, um sie automatisch auszublenden oder in den Vollbildmodus zu wechseln."
+      },
+      "ctxMenuPanelHideFromBar": {
+        "title": "Eine Panel-Schaltfläche ausblenden",
+        "description": "Rechtsklick in ein geöffnetes Seitenpanel → Aus Panel-Leiste ausblenden, wenn du diese Verknüpfung nicht mehr in der Kopfleiste willst."
+      },
+      "ctxMenuPanelOneAtATime": {
+        "title": "Ein Panel nach dem anderen",
+        "description": "Klicke mit rechts auf die Panel-Schaltflächenleiste oder eine Panel-Fläche und aktiviere Nur ein Panel gleichzeitig, damit das Öffnen eines Panels die anderen schließt."
+      },
+      "ctxMenuPanelResizable": {
+        "title": "Seitenpanels in der Größe ändern",
+        "description": "Klicke mit rechts auf ein Seitenpanel, aktiviere Größenveränderbare Panels und ziehe dann am Rand des Panels, um die Breite festzulegen."
+      },
+      "ctxMenuPanelSettingsJump": {
+        "title": "Panel-Einstellungen über das Menü",
+        "description": "Rechtsklick auf ein beliebiges Seitenpanel → Panel-Einstellungen…, um direkt zu Darstellung → Panels zu springen."
+      },
+      "ctxMenuDockMinimizeReset": {
+        "title": "Ein umherwanderndes Dock bändigen",
+        "description": "Rechtsklick auf das Dock → Minimieren, um es einzuklappen, oder Position zurücksetzen, falls du es an einen seltsamen Ort gezogen hast."
+      },
+      "ctxMenuEmptyChrome": {
+        "title": "Auch leere Leisten haben Menüs",
+        "description": "Wenn die Panel-Leiste oder Symbolleiste leer aussieht, klicke mit rechts auf die leere Stelle – das Menü lässt dich Schaltflächen und Aktionen wiederherstellen."
+      },
+      "rightClickAgain": {
+        "title": "Rechtsklick immer noch vergessen?",
+        "description": "Wir haben nützliche Sachen mit Absicht hinter die rechte Maustaste gepackt. Nicht aus Bosheit. Meistens."
+      },
+      "coffeeBeforeCharts": {
+        "title": "Erst Kaffee, dann Charts",
+        "description": "Ein gesperrtes Dashboard schützt dich nicht davor, vor dem Koffein zu traden. Die Wissenschaft sammelt noch Daten."
+      },
+      "ghostWidgets": {
+        "title": "Vorsicht vor dem Geister-Widget",
+        "description": "Wenn ein Widget verschwunden ist, ist es wahrscheinlich ausgeblendet – nicht verhext. Wirf einen Blick auf Widgets → Auf dem Canvas, bevor du einen Exorzisten rufst."
+      },
+      "catOnKeyboard": {
+        "title": "Katzen lieben Bildschirm 1–9",
+        "description": "Mit diesen Zifferntasten wechselst du sofort den Bildschirm. Deine Katze weiß das schon. Du hättest es zuerst lernen sollen."
+      },
+      "toTheMoonLayout": {
+        "title": "To the moon… aber vorsichtig",
+        "description": "Automatisch anordnen kann einen chaotischen Canvas mit einem Klick retten. Dein P&L ist ein eigener Feature-Wunsch."
+      },
+      "bananaPeelUndo": {
+        "title": "Rückgängig ist kein Lebensstil",
+        "description": "Ja, Rückgängig gibt es. Nein, es macht den Trade nicht ungeschehen, den du ganz sicher platzieren wolltest. Nur das Layout."
+      },
+      "rocketBeforeReady": {
+        "title": "Setze Bots ein, nicht Vibes",
+        "description": "Mission Control sieht cooler aus, wenn der Bot tatsächlich eine Bedingung hat. Vibes sind kein gültiger Auslöser… noch nicht."
+      },
+      "dramaFreePanels": {
+        "title": "Weniger Drama, mehr Panels",
+        "description": "Wenn alle Panels gleichzeitig offen sind, ist das keine Strategie – das ist ein Musical. Probier Nur ein Panel gleichzeitig."
+      },
+      "wifiBlamesNobody": {
+        "title": "Es war das WLAN",
+        "description": "Der Sync sieht sauer aus? Gib zuerst dem Netzwerk die Schuld. Dann prüfe den Datenschutzmodus. Dann wieder dem Netzwerk die Schuld."
+      },
+      "partyWhenItWorks": {
+        "title": "Feiere den grünen Hinweis",
+        "description": "Wenn ein Widget beim ersten Versuch gebaut wird, mach einen Screenshot. Dein zukünftiges Ich braucht den Beweis, dass Wunder geschehen."
+      },
+      "sandboxNoNetwork": {
+        "title": "Sandbox blockiert direkten Netzwerkzugriff",
+        "description": "Widget-Code läuft in einem abgeriegelten iframe – kein fetch. Alle Marktdaten und der Handel laufen über ctx und die Host-Bridge."
+      },
+      "ctxDataHttp": {
+        "title": "Öffentliches HTTP über ctx.data.http()",
+        "description": "Rufe schlüssellose oder per API-Schlüssel geschützte öffentliche Endpunkte über den Host-Proxy auf. Der iframe kann keine eigenen Netzwerkverbindungen öffnen."
+      },
+      "directFetchBlocked": {
+        "title": "fetch() im Widget-Code schlägt fehl",
+        "description": "fetch, WebSocket und XMLHttpRequest werden per CSP blockiert und vom Linter entfernt – nutze stattdessen Verbindungen oder ctx.data.http()."
+      },
+      "cloudConnectionTier2": {
+        "title": "Cloud-Verbindungen für Bots mit Schlüsseln",
+        "description": "Speichere verschlüsselte Broker- oder DB-Zugangsdaten serverseitig, damit Tier-2-Bots Konten überwachen oder Senken beschreiben können, ohne dass ein Browser offen ist."
+      },
+      "linkTopicVocabulary": {
+        "title": "Standard-Wire-Themen",
+        "description": "Wires übersetzen symbol, timeframe, selection und click:* zwischen Widgets – ordne börsenspezifische Symbolformate im Wire-Glue zu."
+      },
+      "linkJsonSafe": {
+        "title": "JSON-sichere Wire-Payloads",
+        "description": "Wire-Ereignisse überqueren eine Structured-Clone-Grenze. Übergib nur Strings, Zahlen und einfache Objekte – keine Funktionen oder DOM-Knoten."
+      },
+      "widgetStatePersist": {
+        "title": "ctx.setState überlebt Neuladen",
+        "description": "Führe Laufzeit-Auswahlen wie symbol, timeframe oder view flach in den Widget-Zustand zusammen – der Host speichert sie für das nächste Laden."
+      },
+      "widgetOnResume": {
+        "title": "Nach Pause im Hintergrund neu laden",
+        "description": "Live-Abos pausieren, wenn ein Bildschirm ausgeblendet ist. Nutze ctx.onResume, um den Verlauf neu zu laden und Lücken zu füllen, sobald er wieder sichtbar ist."
+      },
+      "orderConfirmGate": {
+        "title": "Trading wird immer bestätigt",
+        "description": "Widget-Bridge und Copilot-Trading-Tools rufen vor dem Platzieren oder Schließen von Orders eine Bestätigung auf – kein stilles Senden."
+      },
+      "databaseUseQuery": {
+        "title": "SQL-Venues nutzen ctx.data.query",
+        "description": "Postgres und ClickHouse sind keine Kerzen-Feeds – lies sie mit schreibgeschütztem SQL über ctx.data.query({'{'} sql, provider {'}'})."
+      },
+      "getVenueDocTool": {
+        "title": "Codegen liest Venue-Dokumentation",
+        "description": "Die Widget-Generierung kann mitgelieferte Konnektor-Dokus zu Symbolen, Authentifizierung und API-Eigenheiten abrufen, bevor sie das Modul schreibt."
+      },
+      "codegenPrivateKey": {
+        "title": "Privater KI-Modus bleibt lokal",
+        "description": "Mit Privat – dein API-Schlüssel läuft die Codegenerierung im Browser. Der Schlüssel liegt in IndexedDB und wird nicht an Nexow-Server gesendet."
+      },
+      "backgroundWidgetBuild": {
+        "title": "Cloud-Builds laufen im Hintergrund weiter",
+        "description": "Cloud-Builds mit Anmeldung laufen serverseitig weiter, nachdem du den Chat verlassen hast – die App übernimmt die fertige Version, sobald sie vorliegt."
+      },
+      "widgetVersionHistory": {
+        "title": "Frühere Codegen-Versionen wiederherstellen",
+        "description": "Jede erfolgreiche Generierung fügt eine Version hinzu. Wechsle im Widget-Editor die aktive Version, ohne den Verlauf zu verlieren."
+      }
+    },
+    "demos": {
+      "rightClick": {
+        "widget": "Klicke mit rechts auf den Titel eines Widgets für sein Menü – maximieren, zoomen, ausblenden, mit einem anderen Widget verbinden, an Copilot senden.",
+        "header": "Die Kopfleiste hat ein eigenes Menü: automatisch ausblenden, Symbolleiste, Dock, Schaltflächenbeschriftungen, Vollbild.",
+        "dock": "Sogar das Dock reagiert auf einen Rechtsklick. Wenn etwas zu fehlen scheint, probiere zuerst die rechte Maustaste."
+      },
+      "shortcuts": {
+        "list": "Einstellungen → Tastenkürzel listet jedes Kürzel nach Bereich gruppiert auf – und du kannst jedes auf Tasten deiner Wahl ändern."
+      },
+      "groupWidgets": {
+        "select": "Halte Shift und klicke auf zwei oder mehr Widgets – oder klicke mit rechts auf eines → Gruppieren mit… und klicke dann die anderen an.",
+        "group": "Ein Hinweis in der Ecke zählt deine Auswahl. Drücke Gruppe erstellen, und sie bewegen und skalieren sich als eine Einheit."
+      },
+      "linkWidgets": {
+        "port": "Fahre über ein Widget, und am unteren Rand erscheint ein Anschluss. Ziehe ihn auf ein anderes Widget, um beide zu verbinden.",
+        "menu": "Oder Rechtsklick auf den Titel → Wire zu… und wähle das Widget, das zuhören soll."
+      },
+      "lockDashboard": {
+        "lock": "Das ist das Schloss. Klicke darauf, und der Bildschirm friert ein – nichts lässt sich ziehen oder skalieren, bis du erneut klickst."
+      },
+      "undoRedo": {
+        "undo": "Rückgängig geht deine letzten Layout-Änderungen einzeln zurück…",
+        "redo": "…und Wiederholen geht wieder vorwärts. Beide haben auch Tastenkürzel."
+      },
+      "library": {
+        "library": "Jedes Widget, das du schließt, landet hier in der Bibliothek. Ziehe eines auf einen beliebigen Bildschirm zurück, wenn du es brauchst."
+      },
+      "marketplace": {
+        "browse": "Einträge hier haben eine Live-Vorschau. Filtere nach Kategorie oder Verbindung und füge eines direkt zu deinem Canvas hinzu."
+      },
+      "copilot": {
+        "ask": "Frag in einfachen Worten. Copilot kann das Web durchsuchen, deine Verbindungen ansehen und Widgets für dich bauen."
+      },
+      "connectors": {
+        "connect": "Verbinde hier einmal eine Börse oder einen Broker – Widgets, Bots und Copilot nutzen dieses Konto alle mit."
+      },
+      "themes": {
+        "pick": "Wähle ein Design oder erstelle dein eigenes – Farben, Schriften, Rundung, Dichte – und teile es, wenn es gut ist."
+      },
+      "autohide": {
+        "header": "Rechtsklick auf die Kopfleiste → Kopfleiste automatisch ausblenden. Sie gleitet zurück, sobald dein Cursor den oberen Rand berührt.",
+        "rail": "Dasselbe Menü kann auch diese Arbeitsbereich-Seitenleiste automatisch ausblenden."
+      },
+      "fullscreen": {
+        "header": "Rechtsklick auf die Kopfleiste → Vollbild oder drücke F11 für eine saubere Ansicht von Rand zu Rand."
+      },
+      "panelButtons": {
+        "strip": "Klicke mit rechts auf diese Panel-Schaltflächen, um zu wählen, welche in der Leiste bleiben."
+      },
+      "screenshot": {
+        "camera": "Klicke auf die Kamera → Screenshot. Die Aufnahme erscheint in einem Hinweis, bereit zum Speichern oder Veröffentlichen."
+      },
+      "screenRecording": {
+        "camera": "Dieselbe Kamera → Video aufnehmen. Schalte zuerst Kamerablase ein, dann kannst du live kommentieren."
+      },
+      "community": {
+        "browse": "Dashboards und Widgets, die andere Trader teilen, erscheinen hier. Folge den Leuten, deren Ideen dir gefallen."
+      },
+      "multiSelect": {
+        "select": "Halte Shift und klicke auf Widgets, um mehrere auszuwählen, und verschiebe sie dann oder bearbeite sie gemeinsam."
+      },
+      "saveScreen": {
+        "save": "Hier unter Bildschirme hält Bildschirm in Bibliothek speichern genau dieses Layout fest, damit du es jederzeit wieder öffnen kannst."
+      },
+      "joinWidgets": {
+        "join": "Rechtsklick auf den Titel eines Widgets → Verbinden mit…, klicke die zu stapelnden an und wähle dann im Hinweis in der Ecke Verbund erstellen."
+      },
+      "mosaicTabs": {
+        "toggle": "Das Kopfzeilenmenü eines verbundenen Sets wechselt zwischen Tabs und Mosaik – das Mosaik zeigt alle Widgets auf einmal."
+      },
+      "autoLayoutPresets": {
+        "arrange": "Klicke auf Layout anordnen und wähle Auto, Raster, Fokus, Spalten oder Zeilen. Ein Rückgängig stellt alles wieder her."
+      },
+      "hideWidgetOnCanvas": {
+        "hide": "Rechtsklick auf den Titel eines Widgets → Vom Canvas ausblenden. Es ist nur verstaut, nicht gelöscht.",
+        "find": "Ausgeblendete Widgets warten hier unter Auf dem Canvas. Hole jedes davon aus dieser Liste zurück."
+      },
+      "locateWidget": {
+        "locate": "Jedes deiner Widgets steht unter Auf dem Canvas. Das Fadenkreuz in einer Zeile springt zu seinem Arbeitsbereich und Bildschirm."
+      },
+      "lockSingleWidget": {
+        "lock": "Rechtsklick auf den Titel eines Widgets → Widget sperren. Es bleibt stehen, während du alles andere umordnest."
+      },
+      "hideWidgetHeader": {
+        "hide": "Rechtsklick auf den Titel → Kopfzeile ausblenden für eine sauberere Box. Dasselbe Menü holt sie zurück."
+      },
+      "canvasPanScroll": {
+        "canvas": "Rechtsklick auf eine leere Stelle des Canvas → horizontales oder vertikales Scrollen erlauben, wenn Widgets über den Rand hinausgehen."
+      },
+      "resizeNeighbors": {
+        "setting": "Aktiviere unter Einstellungen → Allgemein Nachbar-Widgets mitskalieren – das Ziehen an einem Rand verschiebt dann die Widgets daneben."
+      },
+      "widgetContentZoom": {
+        "zoom": "Rechtsklick auf den Titel eines Widgets → Vergrößern oder Verkleinern. Das skaliert den Inhalt, nicht die Box."
+      },
+      "dropImagesOnCanvas": {
+        "drop": "Ziehe Bilddateien von deinem Computer direkt auf diesen Canvas – jede landet als eigenes Widget."
+      },
+      "saveWorkspace": {
+        "save": "Hier unter Arbeitsbereiche kannst du jeden Bildschirm unter einem Namen speichern und das ganze Setup später wieder öffnen."
+      },
+      "archiveGroupOnClose": {
+        "groups": "Schließe eine Gruppe und sie landet hier unter Gruppen. Ziehe das ganze Bündel auf einen beliebigen Bildschirm zurück."
+      },
+      "pauseWidgetLinks": {
+        "wires": "Fahre über den Titel eines verbundenen Widgets und öffne Wires. Jeder Wire hat einen Schalter – schalte ihn aus, um den Wire zu pausieren, ohne etwas zu trennen."
+      },
+      "resumeDraft": {
+        "drafts": "Unfertige Builds warten hier in der Bibliothek als Entwürfe. Setze einen fort, und sein Chat macht dort weiter, wo er aufgehört hat."
+      },
+      "jumpToScreenNumber": {
+        "tabs": "Das sind deine Bildschirme. Drücke 1 bis 9 auf der Tastatur, um direkt zu diesem Tab zu springen."
+      },
+      "screenTabMenu": {
+        "tab": "Klicke mit rechts auf einen Bildschirm-Tab, um ihn umzubenennen, zu sperren, seinen Link zu kopieren, ihn zu veröffentlichen oder zu entfernen."
+      },
+      "panelOverlayMode": {
+        "panel": "Rechtsklick in ein geöffnetes Panel → Panel-Einstellungen…, damit Panels über dem Dashboard schweben, statt es zusammenzudrücken."
+      },
+      "moveToolbarEdge": {
+        "grips": "Greife die Symbolleiste an einem Griff und ziehe sie an einen beliebigen Rand – oder klicke mit rechts darauf und fixiere sie oben, unten, links oder rechts."
+      },
+      "dockCustomize": {
+        "dock": "Klicke mit rechts auf das Dock, um seine Panels zu wählen, die Größe zu ändern oder es im Leerlauf schrumpfen zu lassen."
+      },
+      "sendWidgetToCopilot": {
+        "send": "Rechtsklick auf den Titel eines Widgets → Bild an Copilot senden oder Daten an Copilot senden, und frag dann zu dem, was du siehst."
+      },
+      "privacyMode": {
+        "privacy": "Der Datenschutzmodus steckt hier unter Einstellungen → Sicherheit. Er hält Arbeitsbereiche und Schlüssel nur in diesem Browser – kein Cloud-Sync."
+      },
+      "backupRestore": {
+        "backup": "Scrolle unter Einstellungen → Allgemein bis Sichern & Wiederherstellen – exportiere eine Datei, um die Daten dieses Browsers zu verschieben oder wiederherzustellen."
+      },
+      "libraryBulkSelect": {
+        "select": "Aktiviere hier Widgets auswählen, um viele gespeicherte Widgets auf einmal zu löschen oder zu verwalten."
+      },
+      "reuseMatchingWidgets": {
+        "add": "Füge ein Widget hinzu und beginne es zu beschreiben. Wenn ein Treffer aus Bibliothek oder Marktplatz auftaucht, wähle ihn, statt zu generieren."
+      },
+      "editWidgetCode": {
+        "code": "Fahre über den Titel eines Widgets, und seine Editor-Tabs erscheinen. Code öffnet das Modul – aktualisiere diese Version oder speichere eine neue."
+      },
+      "widgetLogsTab": {
+        "logs": "Fahre über den Titel eines Widgets und öffne Terminal, um seine Laufzeitfehler und Warnungen direkt auf dem Canvas zu filtern."
+      },
+      "publishSavedLayout": {
+        "publish": "Alles, was in der Bibliothek gespeichert ist – Widgets, Bildschirme, Arbeitsbereiche – kann im Marktplatz veröffentlicht werden."
+      },
+      "panelRightClickInfo": {
+        "panel": "Klicke mit rechts in ein Panel für eine kurze Notiz dazu, was es tut, eine Ausblenden-Schaltfläche und Layout-Optionen."
+      },
+      "panelButtonLabels": {
+        "header": "Rechtsklick auf die Kopfleiste → Schaltflächenbeschriftungen anzeigen, wenn reine Icon-Panel-Schaltflächen schwer zu unterscheiden sind."
+      },
+      "copilotQuickToggles": {
+        "shortcuts": "Die Schalter von Copilot – Websuche, Verbindungen, Widgets, Reasoning – haben hier unter Tastenkürzel eigene Kürzel."
+      },
+      "installApp": {
+        "install": "Einstellungen → Dieses Gerät → Installieren bringt Nexow auf deinen Startbildschirm oder in die Taskleiste, wo dein Browser es erlaubt."
+      },
+      "screenshotCropPublish": {
+        "camera": "Mache einen Screenshot über die Kamera, ziehe den gewünschten Ausschnitt zum Zuschneiden und wähle dann im Hinweis Speichern oder Veröffentlichen."
+      },
+      "manualCloudSync": {
+        "sync": "Das Cloud-Symbol am Ende der Symbolleiste kann von Echtzeit-Sync auf Prüfen & bestätigen umgestellt werden."
+      },
+      "ungroupWidgets": {
+        "ungroup": "Rechtsklick auf die Kopfzeile einer Gruppe → Gruppe auflösen, um ihre Widgets wieder als einzelne Boxen zu verteilen."
+      },
+      "rightClickMaximize": {
+        "maximize": "Rechtsklick auf den Titel eines Widgets → Maximieren, um den Canvas auszufüllen. Dasselbe Menü stellt es wieder her."
+      },
+      "rightClickDownloadImage": {
+        "download": "Rechtsklick auf den Titel eines Widgets → Bild herunterladen, um nur dieses Widget zu speichern, nicht das ganze Dashboard."
+      },
+      "rightClickShareToPost": {
+        "share": "Klicke mit rechts auf den Titel eines Widgets und sende sein Bild oder seine Daten an einen neuen Beitrag – das startet einen Community-Entwurf."
+      },
+      "rightClickReportBug": {
+        "widget": "Klicke mit rechts auf fast alles – dieses Widget, die Kopfleiste, das Dock – und das Menü endet mit Fehler melden."
+      },
+      "rightClickToolbarActions": {
+        "toolbar": "Klicke mit rechts auf die Symbolleiste, um jede Aktion ein- oder auszublenden – behalte nur die, die du wirklich nutzt."
+      },
+      "ctxMenuHeaderShowDock": {
+        "header": "Dock ausgeblendet? Rechtsklick auf die Kopfleiste → Dock anzeigen, und es ist wieder da."
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "header": "Symbolleiste verloren? Rechtsklick auf die Kopfleiste → Symbolleiste anzeigen, um die schwebende Leiste zurückzuholen."
+      },
+      "ctxMenuWorkspaceIcon": {
+        "square": "Klicke mit rechts auf ein Arbeitsbereich-Quadrat, um es umzubenennen, seinen Link zu kopieren, es zu veröffentlichen oder zu schließen."
+      },
+      "ctxMenuWorkspaceRail": {
+        "rail": "Klicke mit rechts auf leere Fläche dieser Seitenleiste, um sie automatisch auszublenden oder in den Vollbildmodus zu wechseln."
+      },
+      "ctxMenuPanelHideFromBar": {
+        "panel": "Rechtsklick in ein geöffnetes Panel → Aus Panel-Leiste ausblenden, um seine Schaltfläche aus der Kopfleiste zu entfernen."
+      },
+      "ctxMenuPanelOneAtATime": {
+        "strip": "Rechtsklick auf die Panel-Schaltflächen → Nur ein Panel gleichzeitig, und das Öffnen eines Panels schließt die anderen."
+      },
+      "ctxMenuPanelResizable": {
+        "panel": "Rechtsklick auf ein Panel → Größenveränderbare Panels, dann ziehe am Rand des Panels auf die gewünschte Breite."
+      },
+      "ctxMenuPanelSettingsJump": {
+        "panel": "Rechtsklick auf ein beliebiges Panel → Panel-Einstellungen… springt direkt dorthin, wo Panels konfiguriert werden."
+      },
+      "ctxMenuDockMinimizeReset": {
+        "dock": "Rechtsklick auf das Dock → Dock minimieren, um es einzuklappen, oder Position zurücksetzen, falls es an einen seltsamen Ort gewandert ist."
+      },
+      "ctxMenuEmptyChrome": {
+        "strip": "Auch eine leere Panel-Leiste hat ein Menü – klicke mit rechts auf die Stelle, um Schaltflächen zurückzuholen.",
+        "toolbar": "Genauso bei der Symbolleiste: Rechtsklick darauf stellt jede ausgeblendete Aktion wieder her."
+      },
+      "codegenPrivateKey": {
+        "setting": "Wähle unter Konnektoren → KI → Claude die Option Privat – dein API-Schlüssel. Builds laufen dann in diesem Browser, und der Schlüssel verlässt ihn nie."
+      }
+    }
+  }
+}

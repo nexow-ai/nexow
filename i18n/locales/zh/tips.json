@@ -1,0 +1,629 @@
+{
+  "tips": {
+    "badge": "提示",
+    "understood": "明白了",
+    "try": "试试",
+    "demo": {
+      "done": "知道了"
+    },
+    "deactivate": {
+      "action": "关闭提示",
+      "title": "关闭提示？",
+      "description": "你将不再看到定期的产品提示。你可以随时在设置 → 常规中重新开启。",
+      "confirm": "关闭",
+      "cancel": "保留提示"
+    },
+    "categories": {
+      "canvas": "画布",
+      "widgets": "小组件",
+      "panels": "面板",
+      "chrome": "界面",
+      "screens": "屏幕",
+      "library": "库",
+      "marketplace": "市场",
+      "community": "社区",
+      "copilot": "Copilot",
+      "connectors": "连接器",
+      "themes": "主题",
+      "shortcuts": "快捷键",
+      "privacy": "隐私",
+      "settings": "设置",
+      "developer": "开发者",
+      "fun": "趣味"
+    },
+    "items": {
+      "rightClick": {
+        "title": "右键点击查看更多",
+        "description": "别忘了鼠标右键——小组件、面板和顶栏都有实用的右键菜单。"
+      },
+      "shortcuts": {
+        "title": "键盘快捷键",
+        "description": "在设置 → 快捷键中加快你的工作流程。几乎每个操作都有可自定义的按键绑定。"
+      },
+      "groupWidgets": {
+        "title": "将相关小组件分组",
+        "description": "按住 Shift 点击多个小组件，然后从右键菜单中选择“分组”，让它们保持在一起。"
+      },
+      "linkWidgets": {
+        "title": "将小组件连线",
+        "description": "从小组件底部的端口拖到另一个小组件上，或右键点击 → 连线到…，让它们共享数据。"
+      },
+      "lockDashboard": {
+        "title": "锁定仪表盘",
+        "description": "布局调整好后，从工具栏锁定画布，避免误操作移动内容。"
+      },
+      "undoRedo": {
+        "title": "撤销和重做",
+        "description": "布局更改是可逆的——使用工具栏中的“撤销”和“重做”逐步回退或前进最近的编辑。"
+      },
+      "library": {
+        "title": "小组件库",
+        "description": "关闭小组件后它会进入“库”。需要时可随时将任意条目拖回屏幕。"
+      },
+      "marketplace": {
+        "title": "浏览市场",
+        "description": "实时预览社区小组件，按类别或连接器筛选，并直接添加到你的画布。"
+      },
+      "copilot": {
+        "title": "向 Copilot 提问",
+        "description": "Copilot 可以搜索网络、检查你的连接并构建新的小组件——在你的浏览器中私密运行。"
+      },
+      "connectors": {
+        "title": "连接一次，处处复用",
+        "description": "在“连接器”中关联交易所和券商——小组件、机器人和 Copilot 都可以复用这些账户。"
+      },
+      "themes": {
+        "title": "打造你的风格",
+        "description": "创建包含颜色、字体、圆角和密度的外观主题——然后分享给他人。"
+      },
+      "autohide": {
+        "title": "清理界面",
+        "description": "右键点击顶栏即可自动隐藏它或工作区侧边栏，获得无干扰的画布。"
+      },
+      "fullscreen": {
+        "title": "进入全屏",
+        "description": "想要干净、边到边的交易视图时，使用顶栏中的全屏。"
+      },
+      "panelButtons": {
+        "title": "自定义面板栏",
+        "description": "右键点击面板栏，显示或隐藏你很少使用的面板按钮。"
+      },
+      "screenshot": {
+        "title": "捕获你的布局",
+        "description": "想要分享或记录某个设置时，从工具栏对仪表盘截图。"
+      },
+      "screenRecording": {
+        "title": "录制演示",
+        "description": "同一个工具栏按钮也能录制视频——开启摄像头气泡即可在屏幕上讲解仪表盘。"
+      },
+      "community": {
+        "title": "探索社区",
+        "description": "浏览其他交易者分享的仪表盘和小组件——关注他们，发现新点子。"
+      },
+      "multiSelect": {
+        "title": "选择多个小组件",
+        "description": "按住 Shift 点击小组件进行多选，然后再一起分组、移动或操作。"
+      },
+      "saveScreen": {
+        "title": "保存屏幕以备后用",
+        "description": "将实时屏幕保存到库，之后可以随时重新打开那一模一样的布局。"
+      },
+      "joinWidgets": {
+        "title": "将小组件合并为标签页",
+        "description": "右键点击 → 与…合并，将小组件堆叠为标签页或马赛克——与固定的分组布局不同。"
+      },
+      "mosaicTabs": {
+        "title": "在标签页 ↔ 马赛克之间切换",
+        "description": "对于合并的组合，可从分组标题栏在“标签页”和“马赛克”之间切换，获得最密集的视图。"
+      },
+      "autoLayoutPresets": {
+        "title": "自动排列屏幕",
+        "description": "工具栏 → 整理布局可选择自动、网格、聚焦、列或行，并通过一次可撤销的步骤重新排列所有内容。"
+      },
+      "hideWidgetOnCanvas": {
+        "title": "隐藏而不删除",
+        "description": "右键点击小组件 → 从画布隐藏，之后可随时从小组件 → 画布上将其找回。"
+      },
+      "locateWidget": {
+        "title": "快速找到小组件",
+        "description": "在小组件 → 画布上中，点击某一行的十字准星即可跳转到该小组件所在的工作区和屏幕。"
+      },
+      "lockSingleWidget": {
+        "title": "锁定单个小组件",
+        "description": "从菜单中锁定单个小组件，在你调整其他所有内容时它保持不动。"
+      },
+      "hideWidgetHeader": {
+        "title": "去掉小组件边框装饰",
+        "description": "隐藏小组件或分组的标题栏，让面板更简洁——可从同一个右键菜单恢复。"
+      },
+      "canvasPanScroll": {
+        "title": "滚动大画布",
+        "description": "右键点击画布空白处，当小组件超出视口时允许水平或垂直滚动。"
+      },
+      "resizeNeighbors": {
+        "title": "调整大小时推开邻居",
+        "description": "在设置中启用“调整小组件邻居大小”，拖动边缘时会推动相邻的小组件，而不是停住。"
+      },
+      "widgetContentZoom": {
+        "title": "缩放小组件内容",
+        "description": "右键点击小组件即可放大或缩小其实时内容——与最大化框体是分开的。"
+      },
+      "dropImagesOnCanvas": {
+        "title": "将图片拖放到仪表盘",
+        "description": "将图片文件拖到画布上，即可直接作为小组件放入，无需先打开构建器。"
+      },
+      "saveWorkspace": {
+        "title": "保存整个工作区",
+        "description": "小组件 → 工作区会将每个屏幕保存在同一个名称下，方便之后重新打开完整设置。"
+      },
+      "archiveGroupOnClose": {
+        "title": "关闭时归档分组",
+        "description": "关闭分组后，它会进入库中的“分组”——可将整个组合拖回任意屏幕。"
+      },
+      "pauseWidgetLinks": {
+        "title": "暂停 Wire",
+        "description": "在小组件的 Wires 标签页中关闭某个 Wire 即可暂停它，而不会删除小组件之间的连线。"
+      },
+      "resumeDraft": {
+        "title": "继续草稿构建",
+        "description": "库中的草稿小组件可让你在画布上从生成中断处继续对话。"
+      },
+      "jumpToScreenNumber": {
+        "title": "跳转到屏幕 1–9",
+        "description": "按 1–9 即可立即切换到对应的屏幕标签页——无需在标签栏中寻找。"
+      },
+      "screenTabMenu": {
+        "title": "通过标签页管理屏幕",
+        "description": "右键点击屏幕标签页即可重命名、锁定或移除该仪表盘，无需打开面板。"
+      },
+      "panelOverlayMode": {
+        "title": "让面板浮在画布上方",
+        "description": "右键点击侧边面板 → 面板设置，可让面板覆盖仪表盘，或每次只保持打开一个面板。"
+      },
+      "moveToolbarEdge": {
+        "title": "将工具栏停靠在任意位置",
+        "description": "拖动浮动工具栏的手柄，或右键点击它将其固定在顶部、底部、左侧或右侧。"
+      },
+      "dockCustomize": {
+        "title": "自定义底部程序坞",
+        "description": "右键点击程序坞可固定 Copilot、消息、通知，更改大小，或在空闲时缩小。"
+      },
+      "sendWidgetToCopilot": {
+        "title": "将小组件上下文发送给 Copilot",
+        "description": "想就屏幕上的内容获得帮助时，右键点击小组件 → 向 Copilot 发送图片或数据。"
+      },
+      "privacyMode": {
+        "title": "隐私模式（仅限设备）",
+        "description": "设置 → 安全 → 隐私模式会将工作区和密钥仅保留在此浏览器中——云同步关闭，云端机器人暂停。"
+      },
+      "backupRestore": {
+        "title": "备份此浏览器",
+        "description": "设置 → 常规 → 备份和恢复会导出一个文件，方便你之后迁移或恢复本地数据。"
+      },
+      "libraryBulkSelect": {
+        "title": "批量管理已保存的小组件",
+        "description": "在“库”标签页中开启“选择小组件”，可一次性删除或管理许多已保存的模板。"
+      },
+      "reuseMatchingWidgets": {
+        "title": "复用相似的小组件",
+        "description": "在描述新小组件时，选择匹配的库或市场建议，而不是从头生成。"
+      },
+      "editWidgetCode": {
+        "title": "直接编辑代码",
+        "description": "打开小组件的“代码”标签页调整模块，然后更新当前版本或另存为新版本。"
+      },
+      "widgetLogsTab": {
+        "title": "通过小组件日志调试",
+        "description": "使用小组件上的“终端”标签页筛选运行时错误和警告，无需离开画布。"
+      },
+      "publishSavedLayout": {
+        "title": "发布已保存的布局",
+        "description": "库中已保存的小组件、屏幕和工作区可以发布到市场供他人安装。"
+      },
+      "panelRightClickInfo": {
+        "title": "了解面板的作用",
+        "description": "在侧边面板内右键点击，可查看简短说明、隐藏按钮和布局开关。"
+      },
+      "panelButtonLabels": {
+        "title": "为面板按钮添加标签",
+        "description": "当仅有图标的面板按钮难以区分时，右键点击顶栏并启用“显示按钮标签”。"
+      },
+      "copilotQuickToggles": {
+        "title": "Copilot 控制快捷键",
+        "description": "打开 Copilot 后，可在设置 → 快捷键中用键盘切换网络搜索、连接器、小组件或推理。"
+      },
+      "installApp": {
+        "title": "安装 Nexow",
+        "description": "设置 → 此设备 → 安装会在浏览器支持的情况下添加主屏幕或任务栏快捷方式。"
+      },
+      "screenshotCropPublish": {
+        "title": "裁剪并分享截图",
+        "description": "仪表盘截图后，裁剪一个区域，然后从弹出的提示消息中保存或发布。"
+      },
+      "manualCloudSync": {
+        "title": "同步前先审核",
+        "description": "云同步标签可以使用“审核并确认”代替实时同步——在多台设备上编辑时很方便。"
+      },
+      "ungroupWidgets": {
+        "title": "需要空间时取消分组",
+        "description": "右键点击分组标题栏即可取消分组，让小组件以独立的框体散开回到画布上。"
+      },
+      "rightClickMaximize": {
+        "title": "从菜单中最大化",
+        "description": "右键点击小组件 → 最大化以填满画布，完成后再从同一菜单中还原。"
+      },
+      "rightClickDownloadImage": {
+        "title": "下载小组件快照",
+        "description": "右键点击小组件 → 下载图片，保存屏幕上的内容，而无需捕获整个仪表盘。"
+      },
+      "rightClickShareToPost": {
+        "title": "将小组件分享到社区",
+        "description": "右键点击小组件 → 发送图片或数据到新帖子，根据你正在看的内容创建社区草稿。"
+      },
+      "rightClickReportBug": {
+        "title": "随处报告问题",
+        "description": "几乎每个右键菜单的末尾都有“报告问题”——当该界面看起来不对劲时就用它。"
+      },
+      "rightClickToolbarActions": {
+        "title": "精简浮动工具栏",
+        "description": "右键点击工具栏即可显示或隐藏各个操作——仅在需要时保留撤销、截图等。"
+      },
+      "ctxMenuHeaderShowDock": {
+        "title": "找回程序坞",
+        "description": "隐藏了底部程序坞？右键点击顶栏 → 显示程序坞，即可找回浮动快捷方式。"
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "title": "找回工具栏",
+        "description": "找不到撤销或截图？右键点击顶栏 → 显示工具栏，即可恢复浮动托盘。"
+      },
+      "ctxMenuWorkspaceIcon": {
+        "title": "从侧栏管理工作区",
+        "description": "右键点击侧边栏中的工作区方块即可重命名或移除——无需打开面板。"
+      },
+      "ctxMenuWorkspaceRail": {
+        "title": "工作区侧边栏菜单",
+        "description": "右键点击工作区侧边栏的空白处即可自动隐藏它或进入全屏。"
+      },
+      "ctxMenuPanelHideFromBar": {
+        "title": "隐藏面板按钮",
+        "description": "想把某个快捷方式从顶栏移除时，在打开的侧边面板内右键点击 → 从面板栏隐藏。"
+      },
+      "ctxMenuPanelOneAtATime": {
+        "title": "一次一个面板",
+        "description": "右键点击面板按钮栏或面板表面并启用“一次一个面板”，这样打开一个就会关闭其他面板。"
+      },
+      "ctxMenuPanelResizable": {
+        "title": "调整侧边面板大小",
+        "description": "右键点击侧边面板并开启“可调整大小的面板”，然后拖动面板边缘设置宽度。"
+      },
+      "ctxMenuPanelSettingsJump": {
+        "title": "从菜单进入面板设置",
+        "description": "右键点击任意侧边面板 → 面板设置…，可直接跳转到外观 → 面板。"
+      },
+      "ctxMenuDockMinimizeReset": {
+        "title": "驯服乱跑的程序坞",
+        "description": "右键点击程序坞 → 最小化可将其折叠，如果你把它拖到了奇怪的地方，可选择“重置位置”。"
+      },
+      "ctxMenuEmptyChrome": {
+        "title": "空的栏也有菜单",
+        "description": "如果面板栏或工具栏看起来是空的，右键点击那个空白处——菜单仍可让你恢复按钮和操作。"
+      },
+      "rightClickAgain": {
+        "title": "还在忘记右键？",
+        "description": "我们特意把实用功能放在鼠标右键后面。不是因为我们坏。大部分时候不是。"
+      },
+      "coffeeBeforeCharts": {
+        "title": "先咖啡，后图表",
+        "description": "锁定的仪表盘无法保护你不在摄入咖啡因之前交易。科学界仍在收集数据。"
+      },
+      "ghostWidgets": {
+        "title": "当心幽灵小组件",
+        "description": "如果小组件消失了，多半是被隐藏了——而不是闹鬼。请先查看小组件 → 画布上，再去请驱魔人。"
+      },
+      "catOnKeyboard": {
+        "title": "猫咪爱屏幕 1–9",
+        "description": "这些数字键可以立即切换屏幕。你的猫早就知道了。本该你先学会的。"
+      },
+      "toTheMoonLayout": {
+        "title": "冲向月球……小心点",
+        "description": "自动排列可以一键修复凌乱的画布。你的盈亏则是另一个功能需求。"
+      },
+      "bananaPeelUndo": {
+        "title": "撤销不是生活方式",
+        "description": "是的，有撤销。不，它无法撤回你肯定打算下的那笔交易。仅限布局。"
+      },
+      "rocketBeforeReady": {
+        "title": "部署机器人，而不是感觉",
+        "description": "机器人真的有触发条件时，Mission Control 看起来更酷。感觉不是有效的触发器……目前还不是。"
+      },
+      "dramaFreePanels": {
+        "title": "少点戏剧，多点面板",
+        "description": "如果所有面板同时打开，那不是策略——那是音乐剧。试试“一次一个面板”。"
+      },
+      "wifiBlamesNobody": {
+        "title": "都是 Wi‑Fi 的错",
+        "description": "同步看起来很生气？先怪网络。然后检查隐私模式。然后再怪网络。"
+      },
+      "partyWhenItWorks": {
+        "title": "庆祝绿色提示",
+        "description": "当小组件第一次就构建成功时，截个图。未来的你需要证明奇迹确实会发生。"
+      },
+      "sandboxNoNetwork": {
+        "title": "沙盒阻止直接联网",
+        "description": "小组件代码在锁定的 iframe 中运行——没有 fetch。所有市场数据和交易都通过 ctx 和主机桥接进行。"
+      },
+      "ctxDataHttp": {
+        "title": "通过 ctx.data.http() 访问公共 HTTP",
+        "description": "通过主机代理调用无需密钥或需要 API 密钥的公共端点。iframe 无法自行建立网络连接。"
+      },
+      "directFetchBlocked": {
+        "title": "小组件代码中的 fetch() 会失败",
+        "description": "fetch、WebSocket 和 XMLHttpRequest 被 CSP 阻止并被 lint 剔除——请改用“连接”或 ctx.data.http()。"
+      },
+      "cloudConnectionTier2": {
+        "title": "用于带密钥机器人的云连接",
+        "description": "在服务器端存储加密的券商或数据库凭据，让 Tier-2 机器人无需打开浏览器即可监控账户或写入目标。"
+      },
+      "linkTopicVocabulary": {
+        "title": "标准 Wire 主题",
+        "description": "Wire 在小组件之间转换 symbol、timeframe、selection 和 click:*——请在 Wire 胶水代码中映射各交易所特有的代码格式。"
+      },
+      "linkJsonSafe": {
+        "title": "JSON 安全的 Wire 负载",
+        "description": "Wire 事件会穿过结构化克隆边界。只传递字符串、数字和普通对象——不要传函数或 DOM 节点。"
+      },
+      "widgetStatePersist": {
+        "title": "ctx.setState 在重新加载后保留",
+        "description": "将 symbol、timeframe 或 view 等运行时选择浅合并到小组件状态——主机会为下次加载持久化它们。"
+      },
+      "widgetOnResume": {
+        "title": "离屏暂停后重新获取",
+        "description": "屏幕隐藏时，实时订阅会暂停。使用 ctx.onResume 在屏幕再次显示时重新获取历史数据并补全空缺。"
+      },
+      "orderConfirmGate": {
+        "title": "交易始终需要确认",
+        "description": "小组件桥接和 Copilot 的交易工具在下单或平仓前会调用确认关口——不会静默发送。"
+      },
+      "databaseUseQuery": {
+        "title": "SQL 数据源使用 ctx.data.query",
+        "description": "Postgres 和 ClickHouse 不是 K 线数据源——请通过 ctx.data.query({'{'} sql, provider {'}'}) 用只读 SQL 读取。"
+      },
+      "getVenueDocTool": {
+        "title": "代码生成会阅读交易所文档",
+        "description": "小组件生成在编写模块之前，可以拉取内置的连接器文档，了解代码、认证和 API 的特殊之处。"
+      },
+      "codegenPrivateKey": {
+        "title": "私有 AI 模式保持本地",
+        "description": "使用“私有——你的 API 密钥”时，代码生成在浏览器中运行。密钥存放在 IndexedDB 中，不会发送到 Nexow 服务器。"
+      },
+      "backgroundWidgetBuild": {
+        "title": "云端构建在后台完成",
+        "description": "已登录的云端构建在你离开聊天后仍会在服务器端继续运行——完成后应用会自动获取成品版本。"
+      },
+      "widgetVersionHistory": {
+        "title": "恢复之前的代码生成版本",
+        "description": "每次成功生成都会新增一个版本。可在小组件编辑器中切换当前版本，而不会丢失历史。"
+      }
+    },
+    "demos": {
+      "rightClick": {
+        "widget": "右键点击小组件的标题查看其菜单——最大化、缩放、隐藏、与另一个小组件连线、发送给 Copilot。",
+        "header": "顶栏有自己的菜单：自动隐藏、工具栏、程序坞、按钮标签、全屏。",
+        "dock": "连程序坞也响应右键。当觉得缺了什么时，先试试右键。"
+      },
+      "shortcuts": {
+        "list": "设置 → 快捷键按区域分组列出了每个按键绑定——你可以把其中任何一个改成你喜欢的按键。"
+      },
+      "groupWidgets": {
+        "select": "按住 Shift 点击两个或更多小组件——或右键点击其中一个 → 与…分组，再点击其他的。",
+        "group": "角落的提示消息会统计你的选择。点击“创建分组”，它们就会作为一个整体移动和调整大小。"
+      },
+      "linkWidgets": {
+        "port": "悬停在小组件上，其底部边缘会显示一个端口。将它拖到另一个小组件上即可将两者连线。",
+        "menu": "或者右键点击标题 → 连线到…，然后选择应该监听的小组件。"
+      },
+      "lockDashboard": {
+        "lock": "这就是锁。点击后屏幕会冻结——在你再次点击之前，什么都无法拖动或调整大小。"
+      },
+      "undoRedo": {
+        "undo": "“撤销”会逐步回退你最近的布局编辑……",
+        "redo": "……“重做”则再向前走。两者也都有键盘快捷键。"
+      },
+      "library": {
+        "library": "你关闭的每个小组件都会进入这里的“库”。需要时可将其拖回任意屏幕。"
+      },
+      "marketplace": {
+        "browse": "这里的商品可实时预览。按类别或连接筛选，然后直接添加到你的画布。"
+      },
+      "copilot": {
+        "ask": "用平实的话提问。Copilot 可以搜索网络、查看你的连接并为你构建小组件。"
+      },
+      "connectors": {
+        "connect": "在这里连接一次交易所或券商——小组件、机器人和 Copilot 都会复用该账户。"
+      },
+      "themes": {
+        "pick": "选择一个主题或创建你自己的——颜色、字体、圆角、密度——做得好就分享出去。"
+      },
+      "autohide": {
+        "header": "右键点击顶栏 → 自动隐藏顶栏。每当光标碰到顶部边缘，它就会滑回来。",
+        "rail": "同一个菜单也可以自动隐藏此工作区侧边栏。"
+      },
+      "fullscreen": {
+        "header": "右键点击顶栏 → 全屏，或按 F11，获得干净、边到边的视图。"
+      },
+      "panelButtons": {
+        "strip": "右键点击这些面板按钮，选择哪些保留在栏中。"
+      },
+      "screenshot": {
+        "camera": "点击相机 → 截图。截图会在提示消息中返回，可随时保存或发布。"
+      },
+      "screenRecording": {
+        "camera": "同一个相机 → 录制视频。先开启“摄像头气泡”，就可以在屏幕上讲解。"
+      },
+      "community": {
+        "browse": "其他交易者分享的仪表盘和小组件会显示在这里。关注你喜欢其点子的人。"
+      },
+      "multiSelect": {
+        "select": "按住 Shift 点击小组件即可选择多个，然后一起移动或操作它们。"
+      },
+      "saveScreen": {
+        "save": "在这里的“屏幕”中，“将屏幕保存到库”会保留这个确切的布局，你可以随时重新打开。"
+      },
+      "joinWidgets": {
+        "join": "右键点击小组件的标题 → 与…合并，点击要堆叠的小组件，然后点击角落提示消息中的“创建合并”。"
+      },
+      "mosaicTabs": {
+        "toggle": "合并组合的标题菜单可在标签页和马赛克之间切换——马赛克会一次显示所有小组件。"
+      },
+      "autoLayoutPresets": {
+        "arrange": "点击“整理布局”，选择自动、网格、聚焦、列或行。一次“撤销”即可全部还原。"
+      },
+      "hideWidgetOnCanvas": {
+        "hide": "右键点击小组件的标题 → 从画布隐藏。它只是被收起，并未删除。",
+        "find": "被隐藏的小组件会在这里的“画布上”等你。从此列表中可找回任意一个。"
+      },
+      "locateWidget": {
+        "locate": "你拥有的每个小组件都列在“画布上”中。点击某一行的十字准星即可跳转到其工作区和屏幕。"
+      },
+      "lockSingleWidget": {
+        "lock": "右键点击小组件的标题 → 锁定小组件。在你调整其他所有内容时它保持不动。"
+      },
+      "hideWidgetHeader": {
+        "hide": "右键点击标题 → 隐藏标题栏，让框体更简洁。同一个菜单可将其恢复。"
+      },
+      "canvasPanScroll": {
+        "canvas": "右键点击画布上的空白处 → 当小组件超出边缘时允许水平或垂直滚动。"
+      },
+      "resizeNeighbors": {
+        "setting": "在设置 → 常规中开启“调整小组件邻居大小”——拖动边缘时会推动旁边的小组件。"
+      },
+      "widgetContentZoom": {
+        "zoom": "右键点击小组件的标题 → 放大或缩小。它缩放的是内部内容，而不是框体。"
+      },
+      "dropImagesOnCanvas": {
+        "drop": "将图片文件从你的电脑直接拖到这块画布上——每个文件都会作为独立的小组件落下。"
+      },
+      "saveWorkspace": {
+        "save": "在这里的“工作区”中，你可以将每个屏幕保存在同一个名称下，之后重新打开整套设置。"
+      },
+      "archiveGroupOnClose": {
+        "groups": "关闭分组后，它会进入这里的“分组”。可将整个组合拖回任意屏幕。"
+      },
+      "pauseWidgetLinks": {
+        "wires": "悬停在已连线小组件的标题上并打开 Wires。每个 Wire 都有一个开关——关闭它即可暂停该 Wire，而不会取消任何连线。"
+      },
+      "resumeDraft": {
+        "drafts": "未完成的构建会作为草稿等在这里的“库”中。继续其中一个，它的聊天会从中断处接着进行。"
+      },
+      "jumpToScreenNumber": {
+        "tabs": "这些是你的屏幕。按键盘上的 1 到 9 即可直接跳转到对应的标签页。"
+      },
+      "screenTabMenu": {
+        "tab": "右键点击屏幕标签页可重命名、锁定、复制链接、发布或移除它。"
+      },
+      "panelOverlayMode": {
+        "panel": "在打开的面板内右键点击 → 面板设置…，让面板浮在仪表盘上方，而不是挤压它。"
+      },
+      "moveToolbarEdge": {
+        "grips": "抓住工具栏的手柄，将其拖到任意边缘——或右键点击它，将其固定在顶部、底部、左侧或右侧。"
+      },
+      "dockCustomize": {
+        "dock": "右键点击程序坞可选择其中的面板、更改大小，或让它在空闲时缩小。"
+      },
+      "sendWidgetToCopilot": {
+        "send": "右键点击小组件的标题 → 向 Copilot 发送图片或向 Copilot 发送数据，然后就你看到的内容提问。"
+      },
+      "privacyMode": {
+        "privacy": "隐私模式位于这里的设置 → 安全中。它将工作区和密钥仅保留在此浏览器中——没有云同步。"
+      },
+      "backupRestore": {
+        "backup": "将设置 → 常规向下滚动到“备份和恢复”——导出一个文件，以迁移或恢复此浏览器的数据。"
+      },
+      "libraryBulkSelect": {
+        "select": "在这里开启“选择小组件”，即可一次性删除或管理许多已保存的小组件。"
+      },
+      "reuseMatchingWidgets": {
+        "add": "添加一个小组件并开始描述它。当出现库或市场的匹配项时，选择它而不是重新生成。"
+      },
+      "editWidgetCode": {
+        "code": "悬停在小组件的标题上，其编辑器标签页就会出现。“代码”会打开模块——更新此版本或保存为新版本。"
+      },
+      "widgetLogsTab": {
+        "logs": "悬停在小组件的标题上并打开“终端”，即可在画布上直接筛选其运行时错误和警告。"
+      },
+      "publishSavedLayout": {
+        "publish": "库中保存的任何内容——小组件、屏幕、工作区——都可以发布到市场。"
+      },
+      "panelRightClickInfo": {
+        "panel": "在面板内右键点击，可查看其作用的简短说明、隐藏按钮和布局开关。"
+      },
+      "panelButtonLabels": {
+        "header": "当仅有图标的面板按钮难以区分时，右键点击顶栏 → 显示按钮标签。"
+      },
+      "copilotQuickToggles": {
+        "shortcuts": "Copilot 的开关——网络搜索、连接、小组件、推理——在这里的“快捷键”中有按键绑定。"
+      },
+      "installApp": {
+        "install": "设置 → 此设备 → 安装会在浏览器允许的情况下，将 Nexow 放到你的主屏幕或任务栏。"
+      },
+      "screenshotCropPublish": {
+        "camera": "从相机截图，拖动裁剪你想要的部分，然后从提示消息中保存或发布。"
+      },
+      "manualCloudSync": {
+        "sync": "工具栏末尾的云标签可以从“实时同步”切换到“审核并确认”。"
+      },
+      "ungroupWidgets": {
+        "ungroup": "右键点击分组的标题栏 → 取消分组，让其中的小组件以独立的框体散开。"
+      },
+      "rightClickMaximize": {
+        "maximize": "右键点击小组件的标题 → 最大化以填满画布。同一个菜单可将其还原。"
+      },
+      "rightClickDownloadImage": {
+        "download": "右键点击小组件的标题 → 下载图片，仅保存此小组件，而不是整个仪表盘。"
+      },
+      "rightClickShareToPost": {
+        "share": "右键点击小组件的标题，将其图片或数据发送到新帖子——这会创建一个社区草稿。"
+      },
+      "rightClickReportBug": {
+        "widget": "右键点击几乎任何东西——这个小组件、顶栏、程序坞——菜单的末尾都有“报告问题”。"
+      },
+      "rightClickToolbarActions": {
+        "toolbar": "右键点击工具栏即可显示或隐藏每个操作——只保留你真正用到的。"
+      },
+      "ctxMenuHeaderShowDock": {
+        "header": "隐藏了程序坞？右键点击顶栏 → 显示程序坞，它就回来了。"
+      },
+      "ctxMenuHeaderShowToolbar": {
+        "header": "工具栏不见了？右键点击顶栏 → 显示工具栏，即可找回浮动托盘。"
+      },
+      "ctxMenuWorkspaceIcon": {
+        "square": "右键点击工作区方块可重命名、复制链接、发布或关闭它。"
+      },
+      "ctxMenuWorkspaceRail": {
+        "rail": "右键点击此侧边栏的空白处即可自动隐藏它或进入全屏。"
+      },
+      "ctxMenuPanelHideFromBar": {
+        "panel": "在打开的面板内右键点击 → 从面板栏隐藏，即可从顶栏移除其按钮。"
+      },
+      "ctxMenuPanelOneAtATime": {
+        "strip": "右键点击面板按钮 → 一次一个面板，这样打开一个面板就会关闭其他面板。"
+      },
+      "ctxMenuPanelResizable": {
+        "panel": "右键点击面板 → 可调整大小的面板，然后将面板边缘拖到你想要的宽度。"
+      },
+      "ctxMenuPanelSettingsJump": {
+        "panel": "右键点击任意面板 → 面板设置…，可直接跳转到面板的配置位置。"
+      },
+      "ctxMenuDockMinimizeReset": {
+        "dock": "右键点击程序坞 → 最小化程序坞可将其折叠，如果它跑到了奇怪的地方，可选择“重置位置”。"
+      },
+      "ctxMenuEmptyChrome": {
+        "strip": "空的面板栏仍然有菜单——右键点击那个位置即可找回按钮。",
+        "toolbar": "工具栏也一样：右键点击它即可恢复你隐藏的任何操作。"
+      },
+      "codegenPrivateKey": {
+        "setting": "在连接器 → AI → Claude 中，选择“私有——你的 API 密钥”。构建将在此浏览器中运行，密钥永远不会离开它。"
+      }
+    }
+  }
+}

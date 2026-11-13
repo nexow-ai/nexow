@@ -14,6 +14,7 @@ import { useLivePreviewBudget } from '~/composables/community/useLivePreviewBudg
 import { parseWidgetDemoData } from '~/widgets/demoData'
 import { useThumbnailBackfill } from '~/composables/community/useThumbnailBackfill'
 import type { WidgetArtifact } from '~/types/profileFeed'
+import { textTileBackground } from '~/utils/community/postVisual'
 
 const props = withDefaults(defineProps<{
   postId: string
@@ -52,6 +53,12 @@ const props = withDefaults(defineProps<{
 })
 
 const { t } = useI18n({ useScope: 'global' })
+
+// The waiting cover (no live slot, no captured picture): the widget's own icon on a
+// colour of its own, like an app on a home screen — a mosaic of these reads as a
+// shelf of apps, not a wall of grey boxes. The icon's background tints the colour.
+const coverIcon = computed(() => props.artifact.icon?.url ?? null)
+const coverBackground = computed(() => textTileBackground(props.postId, props.artifact.icon?.background ?? null))
 
 const active = computed(() => resolveActiveWidgetVersion(props.artifact))
 const code = computed(() => active.value?.code.trim() || null)
@@ -191,11 +198,40 @@ onBeforeUnmount(() => {
     >
     <div
       v-else
-      class="flex h-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80 px-4 text-center"
+      class="widget-cover relative flex h-full flex-col items-center justify-center gap-2.5 overflow-hidden px-4 text-center text-white"
       :class="compact ? '' : 'min-h-[200px]'"
+      :style="{ background: coverBackground }"
     >
-      <UIcon name="i-lucide-box" class="size-5 text-primary/60" />
-      <p class="truncate text-xs font-medium text-muted">{{ artifact.title }}</p>
+      <span class="widget-cover__light" aria-hidden="true" />
+      <img
+        v-if="coverIcon"
+        :src="coverIcon"
+        alt=""
+        class="relative rounded-[22%] object-cover shadow-xl ring-1 ring-white/30"
+        :class="compact ? 'size-12' : 'size-16'"
+        loading="lazy"
+      >
+      <span
+        v-else
+        class="relative flex items-center justify-center rounded-[22%] bg-white/20 shadow-xl ring-1 ring-white/35 backdrop-blur-sm"
+        :class="compact ? 'size-12' : 'size-16'"
+      >
+        <UIcon name="i-lucide-box" :class="compact ? 'size-6' : 'size-8'" />
+      </span>
+      <!-- Mosaic tiles caption the title themselves. -->
+      <p v-if="!compact" class="relative line-clamp-2 max-w-[80%] text-sm font-semibold drop-shadow">{{ artifact.title }}</p>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Two soft highlights and a floor shade, so the flat gradient reads as a lit surface. */
+.widget-cover__light {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 55% at 22% 12%, rgb(255 255 255 / 0.28), transparent 70%),
+    radial-gradient(60% 50% at 88% 100%, rgb(0 0 0 / 0.22), transparent 70%);
+  pointer-events: none;
+}
+</style>

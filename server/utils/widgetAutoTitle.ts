@@ -18,7 +18,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
-import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, sanitizeTitle } from '../../app/codegen/titleContract'
+import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseNameAndIconStrict } from '../../app/codegen/titleContract'
+import type { WidgetIconPending } from '../../app/widgets/iconChoice'
 import { usageFromMessage, zeroUsage } from '../../app/codegen/usage'
 import { openCreditGateForUser, estimateTokens } from './billing/credits'
 
@@ -42,11 +43,31 @@ export function headHasTitle(head: unknown): boolean {
   return nonEmpty(h.title) || nonEmpty(meta?.title) || nonEmpty(meta?.name)
 }
 
-/** The head with [title] filed as its name, or null when it already has one. */
-export function withAutoTitle(head: Record<string, unknown>, title: string): Record<string, unknown> | null {
+/** Does this head already carry an icon — chosen, or picked and waiting to be drawn? */
+export function headHasIcon(head: unknown): boolean {
+  if (!head || typeof head !== 'object') return false
+  const h = head as Record<string, unknown>
+  return !!h.icon || !!h.iconPending
+}
+
+/**
+ * The head with [title] filed as its name — and, when it has no icon yet, [icon] parked as
+ * `iconPending` for the next browser to draw (~/widgets/iconChoice) — or null when it already
+ * has a name. A chosen icon is never replaced.
+ */
+export function withAutoTitle(
+  head: Record<string, unknown>,
+  title: string,
+  icon?: Omit<WidgetIconPending, 'at'> | null,
+  now = Date.now()
+): Record<string, unknown> | null {
   if (headHasTitle(head)) return null
   const meta = head.meta && typeof head.meta === 'object' ? (head.meta as Record<string, unknown>) : {}
-  return { ...head, meta: { ...meta, title } }
+  return {
+    ...head,
+    meta: { ...meta, title },
+    ...(icon && !headHasIcon(head) ? { iconPending: { ...icon, at: now } } : {})
+  }
 }
 
 /** One title from the model, or '' when it gave nothing nameable. Injected in tests. */
@@ -59,7 +80,7 @@ function defaultModelCall(apiKey: string): TitleModelCall {
       {
         model: TITLE_MODEL,
         max_tokens: maxTokens,
-        system: TITLE_SYSTEM_PROMPT,
+        system: NAME_AND_ICON_SYSTEM_PROMPT,
         messages: [{ role: 'user', content: prompt }]
       },
       { signal }
@@ -85,18 +106,28 @@ export async function askTitleModel(
   prompt: string,
   call?: TitleModelCall
 ): Promise<string> {
+  return (await askNameAndIcon(payerId, prompt, call)).title
+}
+
+/** The title and the icon choice from one model call (see NAME_AND_ICON_SYSTEM_PROMPT). */
+export async function askNameAndIcon(
+  payerId: string,
+  prompt: string,
+  call?: TitleModelCall
+): Promise<{ title: string; icon: Omit<WidgetIconPending, 'at'> | null }> {
+  const none = { title: '', icon: null }
   const text = prompt.trim().slice(0, PROMPT_CAP)
-  if (!text) return ''
+  if (!text) return none
   const modelCall = call ?? (() => {
     const key = serverApiKey()
     return key ? defaultModelCall(key) : null
   })()
-  if (!modelCall) return ''
+  if (!modelCall) return none
 
   const gate = await openCreditGateForUser(payerId, {
     model: TITLE_MODEL,
-    maxTokens: 32,
-    inputCap: estimateTokens(text.length + TITLE_SYSTEM_PROMPT.length),
+    maxTokens: NAME_AND_ICON_MAX_TOKENS,
+    inputCap: estimateTokens(text.length + NAME_AND_ICON_SYSTEM_PROMPT.length),
     rounds: 1,
     kind: 'title',
     route: 'task:widgets:title'
@@ -110,12 +141,12 @@ export async function askTitleModel(
       .filter((block): block is Anthropic.TextBlock => block.type === 'text')
       .map((block) => block.text)
       .join('')
-    // sanitizeTitle, not resolveWidgetTitle: a prompt-derived name must not be
+    // Strict (sanitizeTitle, not resolveWidgetTitle): a prompt-derived name must not be
     // written as the widget's name (see the header).
-    return sanitizeTitle(raw)
+    return parseNameAndIconStrict(raw)
   } catch {
     await gate.finish({ usage: zeroUsage() }) // nothing spent → full refund
-    return ''
+    return none
   } finally {
     clearTimeout(timer)
   }
@@ -146,14 +177,14 @@ export async function nameUnnamedWidget(
     const first = await readHead()
     if (!first || headHasTitle(first.head)) return null
 
-    const title = await askTitleModel(args.payerId ?? args.userId, args.prompt, args.call)
+    const { title, icon } = await askNameAndIcon(args.payerId ?? args.userId, args.prompt, args.call)
     if (!title) return null
 
     // Two tries: a concurrent write that is NOT a name (a device acking the turn,
     // a thumbnail-driven touch) moves `updated_at` without naming the widget.
     let current: Awaited<ReturnType<typeof readHead>> = first
     for (let attempt = 0; attempt < 2 && current; attempt++) {
-      const next = withAutoTitle(current.head, title)
+      const next = withAutoTitle(current.head, title, icon)
       if (!next) return null // named meanwhile — that name stands
       const { data, error } = await db
         .from('user_docs')

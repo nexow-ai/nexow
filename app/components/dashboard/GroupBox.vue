@@ -83,6 +83,8 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
   zoom: () => canvas.zoom.value,
+  // Optional-chained: a box mounted standalone (tests) may get a context without it.
+  view: () => canvas.view?.value,
   // Reflowing, an arrange drop only trades slots in the phone stack; the desktop
   // rects are left alone (see DashboardCanvas.onSwapBoxes).
   onSwap: (targetId) =>

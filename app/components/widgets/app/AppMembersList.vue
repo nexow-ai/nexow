@@ -53,16 +53,14 @@ const initials = (m: AppMember) => (m.username ?? m.name ?? '?').slice(0, 1).toU
 </script>
 
 <template>
-  <section class="flex flex-col gap-1.5">
-    <div class="flex items-center gap-2">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('widget.app.members.title') }}</h3>
-      <span class="text-[11px] text-dimmed">{{ t('widget.app.members.count', { n: count }) }}</span>
+  <div class="flex flex-col gap-1.5">
+    <div v-if="!loaded" class="flex items-center gap-2">
+      <span class="text-[11px] text-muted">{{ t('widget.app.members.count', { n: count }) }}</span>
       <UButton
-        v-if="!loaded"
         class="ml-auto"
         size="xs"
         color="neutral"
-        variant="ghost"
+        variant="soft"
         icon="i-lucide-users"
         :label="t('widget.app.members.load')"
         :loading="loading"
@@ -101,5 +99,5 @@ const initials = (m: AppMember) => (m.username ?? m.name ?? '?').slice(0, 1).toU
         />
       </div>
     </div>
-  </section>
+  </div>
 </template>

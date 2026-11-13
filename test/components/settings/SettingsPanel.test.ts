@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import SettingsPanel from '~/components/settings/SettingsPanel.vue'
@@ -27,6 +27,12 @@ function tabButton(wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: s
 }
 
 describe('SettingsPanel', () => {
+  afterEach(() => {
+    const { settingsOpen, settingsTab } = useSettings()
+    settingsOpen.value = false
+    settingsTab.value = 'general'
+  })
+
   it('renders the settings header and every tab', async () => {
     const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(wrapper.text()).toContain('Settings')
@@ -38,6 +44,7 @@ describe('SettingsPanel', () => {
   it('mounts the Devices body only once its tab has been opened', async () => {
     // Unlike its v-show siblings it loads the device ledger and goes live on
     // mount, so a tab nobody has opened must not pull that.
+    useSettings().settingsOpen.value = true
     const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(wrapper.findComponent({ name: 'SettingsDevices' }).exists()).toBe(false)
     await tabButton(wrapper, 'Devices').trigger('click')
@@ -49,6 +56,7 @@ describe('SettingsPanel', () => {
   describe('Themes tab', () => {
     it('mounts the library + editor only once its tab has been opened', async () => {
       useSettings().settingsTab.value = 'general'
+      useSettings().settingsOpen.value = true
       const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
       expect(wrapper.findComponent({ name: 'ThemesTab' }).exists()).toBe(false)
       await tabButton(wrapper, 'Themes').trigger('click')
@@ -170,9 +178,23 @@ describe('SettingsPanel', () => {
   })
 
   it('shows the Security tab body when selected', async () => {
+    useSettings().settingsOpen.value = true
     const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
     expect(tabButton(wrapper, 'Security').exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'AccountSecurityTab' }).exists()).toBe(false)
     await tabButton(wrapper, 'Security').trigger('click')
+    expect(wrapper.findComponent({ name: 'AccountSecurityTab' }).exists()).toBe(true)
+  })
+
+  // The stack warms this panel in the background. A persisted tab preference must not
+  // mount (and load) a lazy tab for a panel nobody has opened — only the open does.
+  it('mounts a remembered lazy tab only once the panel is opened', async () => {
+    const { settingsOpen, settingsTab } = useSettings()
+    settingsTab.value = 'security'
+    const wrapper = await mountSuspended(SettingsPanel, { global: { stubs } })
+    expect(wrapper.findComponent({ name: 'AccountSecurityTab' }).exists()).toBe(false)
+    settingsOpen.value = true
+    await nextTick()
     expect(wrapper.findComponent({ name: 'AccountSecurityTab' }).exists()).toBe(true)
   })
 

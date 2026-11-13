@@ -1,0 +1,134 @@
+{
+  "native": {
+    "title": "Appareil",
+    "intro": "Ce que Nexow peut faire avec cet appareil. Tout dépend de votre navigateur — la liste en bas indique précisément ce qu'il prend en charge.",
+    "install": {
+      "title": "Installer Nexow",
+      "hint": "Ajoutez Nexow à votre écran d'accueil ou à votre barre des tâches pour un accès rapide en plein écran — et pour activer les notifications push sur iOS.",
+      "button": "Installer",
+      "installed": "Nexow est installé sur cet appareil.",
+      "stepsIos": "Dans Safari, appuyez sur le bouton Partager, puis choisissez « Sur l'écran d'accueil ».",
+      "stepsMenu": "Pas d'installation en un geste dans ce navigateur — ouvrez son menu et cherchez « Installer l'application »."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "push": "Notifications push",
+      "pushHint": "Les alertes de bots et d'agents parviennent à cet appareil même quand Nexow est fermé.",
+      "pushOn": "Cet appareil est abonné.",
+      "enable": "Activer",
+      "disable": "Désactiver",
+      "test": "Envoyer un test",
+      "testSent": "Notification de test envoyée.",
+      "testFailed": "La notification de test n'a pas pu être livrée.",
+      "topics": "M'envoyer",
+      "topic": {
+        "alerts": "Alertes de bots et d'agents",
+        "messages": "Messages privés",
+        "community": "J'aime, commentaires et abonnements",
+        "system": "Compte et facturation"
+      },
+      "blocked": {
+        "install": "Installez d'abord Nexow sur votre écran d'accueil — iOS n'autorise les notifications que pour les applications installées.",
+        "denied": "Votre navigateur bloque les notifications pour ce site. Autorisez-les dans les paramètres du site, puis réessayez.",
+        "unsupported": "Ce navigateur ne peut pas recevoir de notifications push.",
+        "unconfigured": "Les notifications push ne sont pas configurées sur ce serveur Nexow.",
+        "signedOut": "Connectez-vous pour recevoir des notifications."
+      },
+      "local": "Alertes pendant que Nexow est ouvert",
+      "localHint": "Affiche une notification quand quelque chose arrive dans un onglet en arrière-plan. Aucun serveur impliqué."
+    },
+    "screen": {
+      "title": "Écran",
+      "keepAwake": "Garder l'écran allumé",
+      "keepAwakeHint": "Empêche l'affichage de s'assombrir tant qu'un tableau de bord est ouvert. Se désactive tout seul quand vous quittez.",
+      "keepAwakeActive": "L'écran reste allumé.",
+      "landscape": "Verrouiller en paysage",
+      "landscapeHint": "Fixez l'orientation pour les écrans riches en graphiques. Applications installées uniquement.",
+      "lock": "Verrouiller",
+      "unlock": "Déverrouiller",
+      "lockFailed": "Votre navigateur ne l'autorise que pour une application installée ou en plein écran."
+    },
+    "feedback": {
+      "title": "Retour tactile",
+      "haptics": "Vibration",
+      "hapticsHint": "Un bref bourdonnement lors des appuis, appuis longs et erreurs.",
+      "shake": "Secouer pour signaler un bug",
+      "shakeHint": "Secouez le téléphone pour ouvrir le formulaire de signalement de bug.",
+      "shakeDenied": "L'accès au mouvement a été refusé. Autorisez-le dans les paramètres du site de votre navigateur."
+    },
+    "tools": {
+      "title": "Outils",
+      "scan": "Scanner un code QR",
+      "scanHint": "Ouvrez un lien Nexow en pointant la caméra dessus.",
+      "invite": "Inviter depuis les contacts",
+      "inviteHint": "Choisissez quelqu'un dans votre carnet d'adresses — l'invitation est rédigée dans votre propre application de messagerie.",
+      "inviteSubject": "Viens créer des tableaux de bord avec moi sur Nexow",
+      "inviteBody": "J'utilise Nexow pour créer des tableaux de bord de marché en direct. Je pense que ça te plairait : {url}",
+      "inviteNoContact": "Aucun contact n'a été choisi.",
+      "nfc": "Partager par NFC",
+      "nfcHint": "Écrivez le lien de votre profil sur une étiquette NFC.",
+      "nfcWrite": "Écrire l'étiquette",
+      "nfcWritten": "Étiquette écrite.",
+      "nfcFailed": "Cette étiquette n'a pas pu être écrite."
+    },
+    "voice": {
+      "start": "Dicter",
+      "stop": "Arrêter la dictée",
+      "denied": "L'accès au microphone a été refusé",
+      "network": "La dictée nécessite une connexion"
+    },
+    "scan": {
+      "title": "Scanner un code",
+      "hint": "Pointez la caméra vers un code QR.",
+      "aim": "Placez le code dans le cadre.",
+      "unsupported": "Ce navigateur ne peut pas scanner de codes. Chrome sur Android ou Chrome sur ordinateur le peuvent.",
+      "denied": "L'accès à la caméra a été refusé.",
+      "noCamera": "Aucune caméra n'a été trouvée sur cet appareil.",
+      "inUse": "La caméra est utilisée par une autre application.",
+      "external": "Ce code pointe vers un site extérieur à Nexow, il n'a donc pas été ouvert :",
+      "copy": "Copier",
+      "again": "Scanner à nouveau"
+    },
+    "capabilities": {
+      "title": "Ce que ce navigateur prend en charge",
+      "supported": "Disponible",
+      "unsupported": "Indisponible",
+      "denied": "Bloqué",
+      "prompt": "Demandera",
+      "granted": "Autorisé",
+      "installedOnly": "Installer d'abord",
+      "group": {
+        "alerts": "Alertes",
+        "capture": "Caméra et microphone",
+        "sensors": "Capteurs",
+        "data": "Fichiers et partage",
+        "system": "Système"
+      },
+      "cap": {
+        "push": "Notifications push",
+        "badge": "Badge d'icône",
+        "haptics": "Vibration",
+        "motion": "Capteurs de mouvement",
+        "geolocation": "Localisation",
+        "orientationLock": "Verrouillage de l'orientation",
+        "nfc": "NFC",
+        "camera": "Caméra",
+        "microphone": "Microphone",
+        "displayCapture": "Enregistrement d'écran",
+        "barcode": "Scan de codes QR et codes-barres",
+        "speech": "Dictée vocale",
+        "fileSystem": "Enregistrer et ouvrir des fichiers",
+        "share": "Feuille de partage",
+        "shareFiles": "Partager des fichiers",
+        "clipboard": "Presse-papiers",
+        "contacts": "Sélecteur de contacts",
+        "storagePersist": "Stockage protégé",
+        "wakeLock": "Garder l'écran allumé",
+        "idle": "Détection d'inactivité",
+        "network": "Type de connexion",
+        "backgroundSync": "Synchronisation en arrière-plan",
+        "periodicSync": "Synchronisation périodique en arrière-plan"
+      }
+    }
+  }
+}

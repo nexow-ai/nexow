@@ -19,11 +19,19 @@ import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useSiteLaunch } from '~/composables/widgets/useSiteLaunch'
 import type { SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
+import { useWidgetAutoIcon } from '~/composables/widgets/useWidgetAutoIcon'
 import { getWidgetRecord, setActiveVersion } from '~/widgets/db'
 import { versionOrdinals } from '~/widgets/history'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
+import { readFileWidget } from '~/utils/dashboard/fileWidget'
 import { readPhoneWidget } from '~/utils/dashboard/phoneWidget'
+import { widgetContentKind } from '~/utils/dashboard/widgetContentKind'
+import {
+  useWidgetContentKinds,
+  type WidgetContentEntry,
+  type WidgetEditorKind
+} from '~/composables/widgets/useWidgetContentKinds'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
@@ -47,8 +55,10 @@ const props = withDefaults(
      *  fallthrough: the dev build keeps the template's comments, which makes this
      *  component's root a fragment that fallthrough cannot reach. */
     bodyStyle?: Record<string, string>
+    /** The host box's footer carries the editor tabs — the builder drops its own strip. */
+    footerTabs?: boolean
   }>(),
-  { isLocked: false, dashboardLocked: false, maximized: false, bodyStyle: undefined }
+  { isLocked: false, dashboardLocked: false, maximized: false, bodyStyle: undefined, footerTabs: false }
 )
 
 const emit = defineEmits<{
@@ -63,6 +73,9 @@ const emit = defineEmits<{
   focus: []
   shortcutKey: [import('~/composables/shortcuts/useAppShortcuts').ForwardedShortcutKey]
   contextmenu: [{ x: number; y: number }]
+  /** How many errors the running version has logged — the footer's Terminal button
+   *  marks them, as the builder's own tab strip did. */
+  logErrors: [count: number]
 }>()
 
 /** True only while a screen recording is pointed at THIS widget. */
@@ -76,6 +89,7 @@ const viewMode = computed(() => view.get(props.widget.id))
 
 const { saveWidgetToLibrary, libraryOpen } = useWidgetLibrary()
 const thumbnails = useWidgetThumbnails()
+const autoIcon = useWidgetAutoIcon()
 // The ghost fly (widget → Library toggle) after the first version renders.
 const widgetFly = useWidgetFly()
 const {
@@ -146,6 +160,11 @@ watch(
 // Console output / runtime errors streamed up from WidgetRuntime, buffered + each
 // version's history persisted to IndexedDB.
 const { logs, activeVersionId, onLog, clearLogs, flushLogs, hydrateFor } = useWidgetLogs()
+watch(
+  () => logs.value.reduce((n, l) => (l.level === 'error' ? n + 1 : n), 0),
+  (count) => emit('logErrors', count),
+  { immediate: true }
+)
 
 // RUNTIME AUTO-REPAIR. A crash in the version an AI build JUST produced fires one
 // automatic chat repair turn — the runtime host is the only place that can do
@@ -322,6 +341,15 @@ watch(() => props.widget.id, loadCodeAndRestoreView)
 onMounted(() => {
   if (!import.meta.client) return
   void thumbnails.ensureThumbnailsLoaded().then(() => {
+    // An icon a server build picked but could not draw (~/widgets/iconChoice) is drawn by
+    // the first browser that shows the widget. No-op when it has an icon or nothing pending.
+    if (widgetVisible.value) void autoIcon.consumePending(props.widget.id).catch(() => { /* retried next mount */ })
+    // Commits made on another device, the phone or a server build reach the widget's public
+    // repo from here (lazy: the registry is not on the canvas's critical path).
+    if (widgetVisible.value) {
+      const id = props.widget.id
+      void import('~/widgets/repo/sync').then((m) => m.reconcileWidgetRepo(id)).catch(() => {})
+    }
     if (thumbnails.thumbnailFor(props.widget.id)) {
       // Already captured — but a library entry sharing this widget's code may
       // still be preview-less (deployed before propagation existed): fill it.
@@ -521,6 +549,10 @@ const embedTarget = computed(() => readEmbedWidget(activeCode.value))
 // else asks for the builder explicitly, and gets it until they leave edit mode.
 const forceBuilder = ref(false)
 const editingEmbed = computed(() => !!embedTarget.value && !forceBuilder.value)
+// A File widget (one uploaded image / video / PDF / Word / Excel file) edits its FILE the
+// same way, with the same escape hatch into the builder.
+const fileTarget = computed(() => readFileWidget(activeCode.value))
+const editingFile = computed(() => !!fileTarget.value && !forceBuilder.value)
 
 watch(viewMode, (mode) => {
   if (mode !== 'prompt') forceBuilder.value = false
@@ -549,6 +581,37 @@ watch(
   { immediate: true }
 )
 onBeforeUnmount(() => phoneWidgets.set(props.widget.id, null))
+
+// What this widget IS (code, or a website / photo / file / camera / phone / desktop
+// starter) and which editor its edit view opens, published for the chrome around it:
+// only a code widget's box shows the builder footer, and the header's edit button is
+// Chat, the starter's own editor, or nothing. Written once the code is in; empty until
+// then. The editor follows the routing in the template below (phone → file → embed →
+// builder), read from the targets rather than `editingEmbed` / `editingFile`: the
+// builder escape hatch is a moment inside an open edit view, not what the widget is.
+const contentKinds = useWidgetContentKinds()
+const contentEntry = computed((): WidgetContentEntry | null => {
+  if (!codeLoaded.value) return null
+  const kind = widgetContentKind(activeCode.value)
+  const editor: WidgetEditorKind | null = phoneTarget.value
+    ? 'phone'
+    : fileTarget.value
+      ? 'file'
+      : embedTarget.value
+        ? 'embed'
+        : kind === 'code' ? 'builder' : null
+  return { kind, editor }
+})
+watch(
+  [() => props.widget.id, contentEntry],
+  ([id, entry], prev) => {
+    const prevId = prev?.[0]
+    if (prevId && prevId !== id) contentKinds.set(prevId, null)
+    contentKinds.set(id, entry)
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => contentKinds.set(props.widget.id, null))
 
 const { removeWidget: removeWidgetFromStore, dashboardIdOf } = useDashboards()
 function onPhoneDeleted() {
@@ -612,9 +675,19 @@ onMounted(() => {
     // build (background job / another device) completing: show the result, exactly
     // like the local revision watcher does. Later refinements keep the view as-is.
     const hadCode = !!activeCode.value
+    const codeBefore = activeCode.value
     void loadCode().then(async () => {
+      // New code from elsewhere (a background build, another device) is a version this
+      // device has never photographed: give it its preview and its own hosted picture.
+      // Another tab of this browser already did — the upload is remembered across tabs,
+      // so that costs at most one extra local capture.
+      if (activeCode.value && activeCode.value !== codeBefore && widgetVisible.value) {
+        void thumbnails.captureThumbnailFor(props.widget.id, { settleMs: 2500 })
+      }
+      // …unless a prompt is queued behind that build: the conversation stays on screen
+      // until the last one lands, exactly as the revision watcher does for a local build.
       if (!hadCode && activeCode.value && viewMode.value === 'prompt' && !generation.generating.value) {
-        view.set(props.widget.id, 'ui')
+        if (!hasQueuedPrompts(props.widget.id)) view.set(props.widget.id, 'ui')
         return
       }
       // No code arrived — but the change may have been a CONVERSATION (a peer's first
@@ -710,6 +783,16 @@ watch(
       @rename="emit('update', { title: $event })"
       @deleted="onPhoneDeleted"
     />
+    <LazyFilesFileWidgetEditor
+      v-else-if="viewMode === 'prompt' && !isLocked && editingFile && fileTarget"
+      class="widget-body-panel"
+      :widget-id="widget.id"
+      :files="activeFiles"
+      :path="fileTarget.path"
+      @saved="view.set(widget.id, 'ui')"
+      @close="view.set(widget.id, 'ui')"
+      @open-builder="openBuilderFromEmbed"
+    />
     <LazyWidgetsEmbedEditor
       v-else-if="viewMode === 'prompt' && !isLocked && editingEmbed && embedTarget"
       class="widget-body-panel"
@@ -727,6 +810,7 @@ watch(
       :widget-title="widget.title"
       :logs="logs"
       :link-target-id="linkTargetId"
+      :footer-tabs="footerTabs"
       @generated="onGenerated"
       @rename="emit('update', { title: $event })"
       @clear-logs="clearLogs"
@@ -743,6 +827,7 @@ watch(
       :paused="!widgetVisible"
       :poster="poster"
       :title="widget.title"
+      files-writable
       @contextmenu="emit('contextmenu', $event)"
       @focus="emit('focus')"
       @shortcut-key="emit('shortcutKey', $event)"

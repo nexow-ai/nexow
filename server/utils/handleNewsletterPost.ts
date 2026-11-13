@@ -23,7 +23,7 @@ export async function handleNewsletterPost(event: H3Event) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid email' })
   }
 
-  const signup = recordNewsletterSignup(
+  const signup = await recordNewsletterSignup(
     { email, source: normalizeNewsletterSource(body?.source) },
     {
       id: randomUUID(),

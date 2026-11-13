@@ -1,10 +1,14 @@
 // Persistence seam for marketing-site contact-form messages.
 //
-// There is no dedicated table yet, so a message is currently captured to the
-// server log (and nothing leaves the host). `recordContactMessage` is the
-// single place that owns persistence: when the DB — or an outbound email to the
-// routed inbox — lands, swap the body of this function and every caller keeps
-// working unchanged.
+// `recordContactMessage` is the single place that owns persistence: it inserts
+// the message into `public.contact_messages` (migration 0199) with the service
+// role. If that write cannot happen — table not migrated yet (PGRST205), no
+// service key, any insert error — the message falls back to the `[contact]` log
+// line it has always written, so nothing is lost and the submitter still gets a
+// 2xx. The notification mail to `record.inbox` is sent by the route
+// (server/utils/contactMail.ts), off the response path.
+
+import { clipHeader, isoTime, persistOrLog, storableRow } from './inboundStore'
 
 export type ContactType = 'support' | 'sales' | 'partnership' | 'other'
 
@@ -52,7 +56,22 @@ export interface RecordContactOptions {
   origin?: string | null
 }
 
-export function recordContactMessage(input: ContactInput, opts: RecordContactOptions): ContactMessage {
+/** The `contact_messages` row for a record (column names per migration 0199). */
+export function contactRow(record: ContactMessage) {
+  return storableRow({
+    id: record.id,
+    received_at: isoTime(record.receivedAt),
+    inbox: record.inbox,
+    type: record.type,
+    name: record.name,
+    email: record.email,
+    message: record.message,
+    user_agent: clipHeader(record.userAgent),
+    origin: clipHeader(record.origin),
+  })
+}
+
+export async function recordContactMessage(input: ContactInput, opts: RecordContactOptions): Promise<ContactMessage> {
   const record: ContactMessage = {
     id: opts.id,
     receivedAt: opts.receivedAt,
@@ -65,9 +84,7 @@ export function recordContactMessage(input: ContactInput, opts: RecordContactOpt
     message: input.message,
   }
 
-  // TODO(db): replace this log with the persistent write — and the notification
-  // to `record.inbox` — once the store / mailer exists.
-  console.info('[contact]', JSON.stringify(record))
+  await persistOrLog('contact', record, (db) => db.from('contact_messages').insert(contactRow(record)))
 
   return record
 }

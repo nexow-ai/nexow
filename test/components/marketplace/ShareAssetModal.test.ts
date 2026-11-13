@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { ref } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ShareAssetModal from '~/components/marketplace/ShareAssetModal.vue'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
+import type { MyListing } from '~/composables/marketplace/useMarketplaceAssets'
 import { TERMS_VERSION } from '~/marketplace/terms'
 
 // Hoisted: vi.mock factories run before imports, so they cannot close over TERMS_VERSION.
@@ -14,6 +15,10 @@ const sellerIdentity = vi.hoisted(() => ({
   termsSignedAt: null as string | null,
   termsSigned: true
 }))
+
+// The author's own listings: what an update of a paid widget is checked against.
+const market = vi.hoisted(() => ({ myListings: vi.fn() }))
+mockNuxtImport('useMarketplaceAssets', () => () => market)
 
 vi.mock('~/composables/account/useAuth', () => ({
   useAuth: () => ({
@@ -76,12 +81,14 @@ async function publishFromForm(wrapper: Awaited<ReturnType<typeof mount>>) {
   click('Publish')
 }
 
-/** A widget's community door: form → review → post. */
-async function postFromForm(wrapper: Awaited<ReturnType<typeof mount>>) {
-  click('Post for free')
+/** A widget's Sell dialog: a one-tap price → review → list. Needs a payout wallet. */
+async function sellFromForm(wrapper: Awaited<ReturnType<typeof mount>>, price = '20') {
+  click(price)
+  await wrapper.vm.$nextTick()
+  click('Review')
   await wrapper.vm.$nextTick()
   await wrapper.vm.$nextTick()
-  click('Post to community')
+  click(`List for ${price} USDC`)
 }
 
 async function settle(wrapper: Awaited<ReturnType<typeof mount>>) {
@@ -93,6 +100,11 @@ function type(input: HTMLInputElement, value: string) {
   input.value = value
   input.dispatchEvent(new Event('input'))
 }
+
+beforeEach(() => {
+  market.myListings.mockReset()
+  market.myListings.mockResolvedValue([])
+})
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -279,10 +291,9 @@ describe('MarketplaceShareAssetModal', () => {
 // that call visible and narrow by default. Publishing your own words is not something
 // anyone should discover having done.
 describe('MarketplaceShareAssetModal · how much of it travels', () => {
+  const wallet = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
   const widget = (props: Record<string, unknown> = {}) =>
-    mount({ kind: 'widget', title: 'BTC chart', widgetCount: 1, versionCount: 6, chatCount: 4, ...props })
-
-  const switches = () => [...document.body.querySelectorAll('button[role="switch"]')]
+    mount({ kind: 'widget', title: 'BTC chart', widgetCount: 1, versionCount: 6, chatCount: 4, savedWallet: wallet, ...props })
 
   it('offers all three shapes when the widget has a history and a thread', async () => {
     await widget()
@@ -303,8 +314,8 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
 
   it('publishes the head alone, and none of the words, unless asked', async () => {
     const wrapper = await widget()
-    await postFromForm(wrapper)
-    await wrapper.vm.$nextTick()
+    await sellFromForm(wrapper)
+    await settle(wrapper)
 
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
       scope: { versions: 'latest', chat: false }
@@ -318,15 +329,16 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
     await wrapper.vm.$nextTick()
     click('All versions')
     await wrapper.vm.$nextTick()
+    click('20')
+    await wrapper.vm.$nextTick()
 
     // Said out loud on the way past, because neither can be taken back.
-    click('Post for free')
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
+    click('Review')
+    await settle(wrapper)
     expect(bodyText()).toContain('All 6 versions travel')
     expect(bodyText()).toContain('build conversation travels with it')
 
-    click('Post to community')
+    click('List for 20 USDC')
     await wrapper.vm.$nextTick()
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
       scope: { versions: 'all', chat: true }
@@ -351,12 +363,13 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
     // Nothing left to ask: one version, no words.
     expect(bodyText()).not.toContain('All versions')
 
-    click('Post for free')
+    click('20')
     await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
+    click('Review')
+    await settle(wrapper)
     expect(bodyText()).toContain('One compiled version travels')
 
-    click('Post to community')
+    click('List for 20 USDC')
     await wrapper.vm.$nextTick()
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
       scope: { versions: 'latest', chat: false, compiled: true }
@@ -369,36 +382,10 @@ describe('MarketplaceShareAssetModal · how much of it travels', () => {
   })
 })
 
-describe('MarketplaceShareAssetModal · website widgets and the shelf', () => {
+describe('MarketplaceShareAssetModal · the shelf switch (screens and the other kinds)', () => {
   const priceSlot = () => document.body.querySelector('[data-slot="pricing"]')
   const marketplaceSwitch = () =>
     document.body.querySelector<HTMLButtonElement>('[aria-label="List in the Marketplace"]')
-
-  // A website widget is someone else's page in a frame. The shelf and the price
-  // that lives under it are not offered — there is nothing original to sell.
-  it('offers no Sell door, and no price, for a website widget', async () => {
-    await mount({ kind: 'widget', isWebsite: true, title: 'example.com', widgetCount: 1 })
-
-    expect(marketplaceSwitch()).toBeNull()
-    expect(priceSlot()).toBeNull()
-    expect(bodyText()).toContain('Community post')
-    expect(bodyText()).toContain('can’t be sold')
-    expect(buttons().some((b) => (b.textContent ?? '').trim() === 'Sell')).toBe(false)
-    expect(buttons().some((b) => (b.textContent ?? '').includes('Post for free'))).toBe(true)
-  })
-
-  it('publishes a website widget to the feed only, free', async () => {
-    const wrapper = await mount({ kind: 'widget', isWebsite: true, title: 'example.com', widgetCount: 1 })
-    await postFromForm(wrapper)
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
-      listInMarketplace: false,
-      shareToFeed: true,
-      priceUsdc: 0,
-      royaltyBps: 0
-    })
-  })
 
   it('folds the price away when the shelf is switched off, and brings it back', async () => {
     const wrapper = await mount()
@@ -435,58 +422,30 @@ describe('MarketplaceShareAssetModal · website widgets and the shelf', () => {
   })
 })
 
-// A widget is shared through one of two doors. The community icon posts it for free;
-// the marketplace icon opens the Sell modal, which lists it for a price. There is no
-// free shelf listing and no paid feed post: each door means exactly one thing.
-describe('MarketplaceShareAssetModal · a widget’s two doors', () => {
+// For a widget this dialog is the marketplace icon's SELL dialog and nothing else. The
+// free post is the community icon's own modal, so there is no free shelf listing and
+// no paid feed post here: the door already said which this is.
+describe('MarketplaceShareAssetModal · selling a widget', () => {
   const wallet = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
   const widget = (props: Record<string, unknown> = {}) =>
     mount({ kind: 'widget', title: 'BTC chart', widgetCount: 1, versionCount: 3, chatCount: 2, ...props })
   const hasButton = (label: string) => buttons().some((b) => (b.textContent ?? '').trim() === label)
 
-  it('offers the community post and the Sell door instead of destination switches', async () => {
+  it('asks only what a sale needs: no destination switches, no Free option', async () => {
     await widget()
 
-    expect(hasButton('Post for free')).toBe(true)
-    expect(hasButton('Sell')).toBe(true)
-    expect(hasButton('Review')).toBe(false)
-    expect(bodyText()).toContain('Community post')
-    expect(document.body.querySelector('[aria-label="List in the Marketplace"]')).toBeNull()
-    expect(document.body.querySelector('[data-slot="pricing"]')).toBeNull()
-    expect(document.body.querySelector('input[aria-label="Price"]')).toBeNull()
-  })
-
-  it('posts to the community for free, on the feed only', async () => {
-    const wrapper = await widget()
-
-    click('Post for free')
-    await settle(wrapper)
-    expect(bodyText()).toContain('It is free')
-    expect(bodyText()).toContain('community feed')
-    expect(bodyText()).not.toContain('goes live in the Marketplace')
-
-    click('Post to community')
-    await settle(wrapper)
-
-    expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
-      listInMarketplace: false,
-      shareToFeed: true,
-      feedVisibility: 'public',
-      priceUsdc: 0,
-      sellerWallet: '',
-      royaltyBps: 0,
-      media: []
-    })
-  })
-
-  it('sells through its own modal: a price, the payout wallet, then a reviewed listing', async () => {
-    const wrapper = await widget({ savedWallet: wallet })
-
-    click('Sell')
-    await settle(wrapper)
     expect(bodyText()).toContain('Sell BTC chart on the Marketplace')
+    expect(document.body.querySelector('[aria-label="List in the Marketplace"]')).toBeNull()
+    expect(bodyText()).not.toContain('Share to community')
+    expect(hasButton('Free')).toBe(false)
+    expect(document.body.querySelector('[data-slot="pricing"]')?.classList.contains('publish-slot--open')).toBe(true)
+    expect(document.body.querySelector('input[aria-label="Price"]')).not.toBeNull()
     // The DAO fee is the buyer's surcharge, never a cut of the seller's price.
     expect(bodyText()).toContain('buyers pay it on top')
+  })
+
+  it('lists it for a price, on the shelf only, after a review', async () => {
+    const wrapper = await widget({ savedWallet: wallet })
 
     click('20')
     await settle(wrapper)
@@ -503,44 +462,115 @@ describe('MarketplaceShareAssetModal · a widget’s two doors', () => {
       shareToFeed: false,
       body: '',
       priceUsdc: 20,
-      sellerWallet: wallet,
-      scope: { versions: 'latest', chat: false }
+      sellerWallet: wallet
     })
   })
 
-  it('holds a sale with nowhere to send the money', async () => {
+  it('holds a sale with no price, or nowhere to send the money', async () => {
     const wrapper = await widget()
 
-    click('Sell')
+    click('Review')
     await settle(wrapper)
+    expect(hasButton('List for 0 USDC')).toBe(false)
+
     click('20')
     await settle(wrapper)
     click('Review')
     await settle(wrapper)
-
     expect(hasButton('List for 20 USDC')).toBe(false)
     expect(wrapper.emitted('publish')).toBeFalsy()
   })
 
-  it('backing out of the Sell modal leaves a free post, not a priced one', async () => {
-    const wrapper = await widget({ savedWallet: wallet })
+  // A website widget is someone else's page in a frame: nothing original to sell. The
+  // canvas and library refuse before this opens; the dialog refuses too, and says why.
+  it('refuses to list a website widget, and says why', async () => {
+    const wrapper = await widget({ isWebsite: true, title: 'example.com', savedWallet: wallet })
 
-    click('Sell')
+    expect(bodyText()).toContain('nothing of yours to sell')
+    expect(document.body.querySelector('[data-slot="pricing"]')?.classList.contains('publish-slot--open')).toBe(false)
+    click('Review')
     await settle(wrapper)
-    click('20')
-    await settle(wrapper)
-    click('Back')
-    await settle(wrapper)
+    expect(wrapper.emitted('publish')).toBeFalsy()
+  })
+})
 
-    await postFromForm(wrapper)
+// Selling an update of your own PAID widget starts from the terms the version being
+// updated sells on, read from your own listings, so a reprice is followed too.
+describe('MarketplaceShareAssetModal · selling an update of a paid widget', () => {
+  const wallet = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+  const mine = origin({ kind: 'widget', assetId: 'a2', rootId: 'a1', version: 2 })
+  const listing = (over: Partial<MyListing> = {}): MyListing => ({
+    assetId: 'a2',
+    kind: 'widget',
+    rootId: 'a1',
+    version: 2,
+    title: 'BTC chart',
+    category: 'markets',
+    priceUsdc: 20,
+    sellerWallet: wallet,
+    installCount: 0,
+    unlisted: false,
+    publishedAt: '2026-11-01T00:00:00Z',
+    salesCount: 3,
+    earnedUsdc: 60,
+    royaltyBps: 1000,
+    ...over
+  })
+  const widget = async (props: Record<string, unknown> = {}) => {
+    const wrapper = await mount({
+      kind: 'widget',
+      title: 'BTC chart',
+      widgetCount: 1,
+      versionCount: 3,
+      chatCount: 0,
+      origin: mine,
+      originIsMine: true,
+      ...props
+    })
+    // The listing lookup resolves after mount.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await settle(wrapper)
+    return wrapper
+  }
+  const priceInput = () => document.body.querySelector<HTMLInputElement>('input[aria-label="Price"]')
+
+  it('starts from the price, wallet and royalty the updated version sells on', async () => {
+    market.myListings.mockResolvedValue([listing()])
+    const wrapper = await widget()
+
+    expect(priceInput()?.value).toBe('20')
+    click('Review')
+    await settle(wrapper)
+    click('List for 20 USDC')
     await settle(wrapper)
 
     expect(wrapper.emitted('publish')![0]![0]).toMatchObject({
-      listInMarketplace: false,
-      shareToFeed: true,
-      priceUsdc: 0,
-      sellerWallet: ''
+      listInMarketplace: true,
+      priceUsdc: 20,
+      sellerWallet: wallet,
+      royaltyBps: 1000
     })
+  })
+
+  it('falls back to the newest listing of the lineage when the exact version is not found', async () => {
+    market.myListings.mockResolvedValue([listing({ assetId: 'a9', version: 4, priceUsdc: 35 })])
+    await widget()
+
+    expect(priceInput()?.value).toBe('35')
+  })
+
+  it('starts empty when the version it updates is free', async () => {
+    market.myListings.mockResolvedValue([listing({ priceUsdc: 0 })])
+    await widget()
+
+    expect(priceInput()?.value).toBe('')
+  })
+
+  it('never looks up a listing for a remake of someone else’s widget', async () => {
+    await widget({ origin: origin({ kind: 'widget', authorId: 'u2', authorUsername: 'bob' }), originIsMine: false })
+
+    expect(market.myListings).not.toHaveBeenCalled()
+    expect(priceInput()?.value).toBe('')
   })
 })
 

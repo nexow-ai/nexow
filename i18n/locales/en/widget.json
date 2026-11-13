@@ -1,6 +1,7 @@
 {
   "widget": {
     "pc": {
+      "shareRefused": "PCs can’t be shared or published.",
       "pickerTitle": "Launch a PC",
       "os": {
         "windows": "Windows",
@@ -67,17 +68,68 @@
     "showHeader": "Show header",
     "hideHeader": "Hide header",
     "floatAsWindow": "Float as window",
+    "repoTree": {
+      "title": "Version tree",
+      "subtitle": "Every version and fork of this widget, back to its first version.",
+      "open": "Version tree",
+      "loading": "Loading the tree…",
+      "empty": "This widget has no public history yet",
+      "emptyHint": "Its tree appears once it, or the widget it was copied from, is published.",
+      "startedBy": "Started by {'@'}{author}",
+      "forks": "no forks | 1 fork | {count} forks",
+      "contributors": "no contributors | 1 contributor | {count} contributors",
+      "versions": "no versions | 1 version | {count} versions",
+      "otherForks": "No other forks | 1 other fork | {count} other forks",
+      "noCommits": "No versions of it are recorded yet. They appear here as its author keeps building it.",
+      "loadMore": "Load more forks",
+      "hideLane": "Hide this fork",
+      "youAreHere": "You are here",
+      "forkPoint": "First change of a fork",
+      "preview": "Preview this version",
+      "previewHint": "Running read-only — nothing is installed yet.",
+      "closePreview": "Close preview",
+      "useVersion": "Use this version",
+      "installed": "v{n} added to your screen",
+      "installFailed": "That version's code isn't available to you",
+      "codePrivate": "Its code is private to its author",
+      "owner": {
+        "titleWidget": "Your widget's public history",
+        "titleFork": "Your fork",
+        "metadataHint": "Others see that it exists, its versions and who made them, but not its code or chat.",
+        "openHint": "Others can see its code and install any version. New versions sync while sync is on.",
+        "publishCode": "Publish code",
+        "publishCodeChat": "Publish code + chat",
+        "stopSharing": "Stop sharing code",
+        "sync": "Sync new versions",
+        "published": "Published. Its versions now carry their code.",
+        "failed": "Couldn't update the public history. Try again."
+      },
+      "visibility": {
+        "metadata": "History",
+        "source": "Code",
+        "public": "Code + chat"
+      }
+    },
+    "iconEditor": {
+      "title": "Widget icon",
+      "hint": "Shown on the canvas, in the library and as its app icon.",
+      "save": "Save icon",
+      "cancel": "Cancel",
+      "failed": "Couldn't save the icon. Try again."
+    },
     "headerItems": {
       "title": "Header items",
       "description": "Choose what this bar shows. Applies to every widget.",
       "showAll": "Show all",
       "empty": "Header items — right-click to show buttons",
+      "widgetIcon": "Widget icon",
       "siteIcon": "Site icon",
       "connections": "Connections",
       "publicBadge": "Public widget badge",
       "publishLinks": "Published links",
       "usageBadge": "Activity badge",
       "offScreenLinks": "Off-screen wires",
+      "chat": "Chat",
       "editorTabs": "Editor tabs (footer)",
       "capture": "Capture",
       "publish": "Publish",
@@ -96,7 +148,8 @@
       "window": "Window"
     },
     "footer": {
-      "aria": "Widget editor tabs"
+      "aria": "Widget editor tabs",
+      "grip": "Drag to move along the bottom · double-click to centre"
     },
     "hideFromCanvas": "Hide from canvas",
     "rerender": "Rerender",
@@ -130,6 +183,10 @@
     "resizeRight": "Resize from the right edge",
     "resizeBottom": "Resize from the bottom edge",
     "resizeLeft": "Resize from the left edge",
+    "resizeTopLeft": "Resize from the top-left corner",
+    "resizeTopRight": "Resize from the top-right corner",
+    "resizeBottomLeft": "Resize from the bottom-left corner",
+    "resizeBottomRight": "Resize from the bottom-right corner",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
@@ -139,7 +196,13 @@
     "sendDataToCopilot": "Send data to Copilot",
     "sendImageToPost": "Send image to new post",
     "sendDataToPost": "Send data to new post",
-    "shareToCommunity": "Publish widget",
+    "publishDoors": {
+      "post": "Post to community",
+      "sell": "Sell on Marketplace"
+    },
+    "sell": {
+      "starterRefused": "Websites, photos, videos and files can’t be sold. Post them to the community instead."
+    },
     "shareToCommunityStaged": "{name} is ready to publish",
     "shareToCommunityNoCode": "Generate this widget before publishing it",
     "shareToCommunityError": "Couldn’t prepare this widget for publishing",
@@ -635,8 +698,11 @@
         "jumpHint": "Click to jump to the message that built it",
         "trimmed": "{n} earlier commit isn't carried in this copy | {n} earlier commits aren't carried in this copy",
         "ancestor": "Commit {n} — made before this copy",
+        "ancestorFetch": "Made before this copy existed. Click to load its code from the widget's public history, if its author shared it.",
+        "fetchFailed": "That version's code isn't available — its author hasn't shared it.",
         "ancestorNote": "Made before this copy existed. Its code isn't stored on this device, but the commit is part of this widget's record.",
         "forkedHere": "Forked here",
+        "branchedFrom": "Branched from v{n}",
         "forkedFrom": "Forked from another widget at commit {n}",
         "forkedFromAuthor": "Forked from {'@'}{author}'s widget at commit {n}",
         "startedBy": "Started by {'@'}{author}",
@@ -703,9 +769,11 @@
         "pdf": "PDF",
         "text": "Markdown or text",
         "sheet": "Excel spreadsheet",
+        "word": "Word document",
+        "video": "Video",
         "remove": "Remove {name}",
         "reject": {
-          "unsupported": "{name} isn't a supported file — attach an image, a PDF, an Excel spreadsheet, or a text/markdown file.",
+          "unsupported": "{name} isn't a supported file — attach an image, a video, a PDF, a Word document, an Excel spreadsheet, or a text/markdown file.",
           "tooLarge": "{name} is too large to attach.",
           "tooMany": "{name} wasn't attached — a turn can carry 4 files.",
           "readFailed": "Couldn't read {name}."
@@ -738,9 +806,23 @@
         "reasoning": "Reasoning",
         "reasoningHint": "Show the model's thinking while it builds, and save it to the chat history",
         "turbo": "Turbo",
-        "turboHint": "Build with Claude Opus 5.5 in fast mode — writes several times faster, costs more credits",
+        "turboHint": "Run a team of up to 20 agents in parallel — much faster on big builds, uses more tokens. Off: one agent, step by step",
         "compact": "Compact",
         "compactHint": "Summarize older turns to free up context"
+      },
+      "turbo": {
+        "title": "Turn on Turbo?",
+        "queueTitle": "Send the queue in parallel?",
+        "description": "Turbo works with a team of up to {max} agents at once.",
+        "queueBody": "Parallel sends your whole queue as one turn: a team of agents works on the requests at the same time, one per independent request. That turn runs with Turbo.",
+        "pointSpeed": "Big requests are split across up to {max} agents writing at the same time, so large builds finish much sooner.",
+        "pointCost": "Every agent spends its own tokens: a Turbo turn can use several times what a normal turn does — up to about {max}× on the largest builds.",
+        "pointSmart": "The builder sizes the team to the task: a small change still runs as one agent.",
+        "pointSolo": "With Turbo off, one agent does the work step by step — the cheapest way to build.",
+        "remember": "Don't ask again on this device",
+        "cancel": "Cancel",
+        "confirm": "Turn on Turbo",
+        "confirmQueue": "Run in parallel"
       },
       "contextTip": "{used} / {limit} context ({pct}%)",
       "compacted": "Compacted {count} earlier message | Compacted {count} earlier messages",
@@ -822,6 +904,19 @@
         "queued": "queued",
         "queueRemove": "Remove from queue",
         "queueReturned": "Queued prompts moved back to the composer",
+        "queueCount": "{count} queued",
+        "queueMode": "How the queue runs",
+        "queueSequential": "In order",
+        "queueSequentialHint": "One prompt per turn, in the order you typed them",
+        "queueParallel": "Parallel",
+        "queueParallelHint": "The whole queue as one turn — a team of agents works on the requests at the same time (Turbo)",
+        "queuePausedFailed": "Paused — the last turn failed",
+        "queuePausedRefused": "Paused — the next prompt could not start",
+        "queueResume": "Resume",
+        "queueEdit": "Edit queued prompt",
+        "queueEditLabel": "Queued prompt",
+        "queueEditSave": "Save",
+        "queueEditCancel": "Cancel edit",
         "hint": {
           "shortcuts": "? for shortcuts",
           "plan": "shift+tab: plan mode",
@@ -847,7 +942,7 @@
           "clear": "Clear this conversation",
           "retry": "Retry the last turn",
           "stop": "Stop the running turn",
-          "turbo": "Toggle Turbo (fast builds)",
+          "turbo": "Toggle Turbo (a team of parallel agents)",
           "web": "Toggle web search",
           "reasoning": "Set reasoning: fast, balanced or deep",
           "connect": "Pin a connection to this conversation",
@@ -1048,6 +1143,7 @@
           "data": "  data            venues & feeds — history, http, query,\n                  scrape, search, subscribe, order, …",
           "embed": "  embed           host overlays — media(), web(), camera(),\n                  clear()",
           "store": "  store           durable key/value — put/get/list/delete\n                  (user content; survives reloads)",
+          "files": "  files           the widget's uploaded files — list/url/\n                  read/pick/save/remove/open",
           "theme": "  theme           live palette — colors, dark, …",
           "onThemeChange": "  onThemeChange   (cb) → unsubscribe; fires on theme tweak",
           "onResume": "  onResume        (cb) → unsubscribe; fires when the\n                  screen becomes visible again",
@@ -1102,6 +1198,8 @@
       "uploadFiles": "Upload files ({exts})",
       "uploadDone": "Files added",
       "uploadFailed": "Nothing was uploaded",
+      "removeFile": "Remove this file from the widget",
+      "removeFileConfirm": "Remove {name} from this widget? Earlier versions keep it.",
       "uploadUnreadable": "Those files could not be read as text",
       "downloadZip": "Download {name}.zip",
       "downloadFailed": "The download could not be prepared"
@@ -1282,6 +1380,12 @@
       "behind": "Redeploy to update",
       "deployedAt": "Deployed {when}",
       "notDeployedHint": "Deploy to start its jobs and open its routes under your account.",
+      "loading": "Loading backend…",
+      "loadFailed": "Couldn't load the backend",
+      "retry": "Retry",
+      "refresh": "Refresh",
+      "liveHint": "Deploys, runs and pauses show up live",
+      "notDeclared": "Not declared in app.json: {list}",
       "heldStrip": "{names} is waiting for your OK: it would spend your credits or read your accounts",
       "notDeployedStrip": "Backend not deployed",
       "target": {
@@ -1318,7 +1422,9 @@
         "duration": "{ms} ms",
         "trigger": "Trigger",
         "noLogs": "No log lines.",
-        "calls": "{n} backend calls"
+        "calls": "{n} backend calls",
+        "showMore": "Show {n} more",
+        "showLess": "Show less"
       },
       "routes": {
         "title": "Routes",
@@ -1391,11 +1497,26 @@
         "page": "Page {page} of {pages}",
         "prev": "Previous",
         "next": "Next",
-        "readAccess": "{read} can read",
+        "readBy": {
+          "backend": "Only the backend can read",
+          "members": "Members can read",
+          "public": "Anyone can read"
+        },
         "id": "ID",
         "createdAt": "Created",
         "updatedAt": "Updated",
-        "createdBy": "Created by"
+        "createdBy": "Created by",
+        "noCollectionsTitle": "No collections",
+        "notDeployedTitle": "Not deployed yet",
+        "loadFailed": "Couldn't read this collection",
+        "range": "{from}–{to} of {total}",
+        "noMatches": "No rows match this filter.",
+        "emptyHint": "Rows your backend writes show up here.",
+        "liveHint": "Rows update live as the backend writes them",
+        "readOnly": "Only the deployer can edit rows.",
+        "copy": "Copy JSON",
+        "copied": "Copied",
+        "justNow": "just now"
       },
       "migration": {
         "screenName": "Automations",
@@ -1577,6 +1698,13 @@
       "step3": "Pick Nexow, choose this widget, and place it.",
       "liveNote": "It refreshes on its own, at the pace its data changes.",
       "pictureNote": "Ask Nexow to add live data to this widget and the phone shows its numbers instead of a picture."
+    },
+    "a11y": {
+      "box": "{title} widget",
+      "keys": "Arrow keys move it, Alt+Arrow keys resize it, Shift+F10 opens its menu.",
+      "moved": "{title} moved to {x}, {y}",
+      "resized": "{title} resized to {w} by {h}",
+      "pickHint": "Press Enter to link to {title}"
     }
   }
 }

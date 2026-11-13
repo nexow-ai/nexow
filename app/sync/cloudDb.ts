@@ -53,7 +53,12 @@ import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from '~/widgets/db
 import { hashWidgetCode, hashWidgetFiles } from '~/widgets/db/codeHash'
 import { commitFields, versionFiles } from '~/widgets/files'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
-import type { PublicCommit } from '~/widgets/history'
+import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
+import { cloneVersionsForCopy } from '~/widgets/commit'
+import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
+import type { WidgetIconPending } from '~/widgets/iconChoice'
+import type { WidgetRepoLink } from '~/widgets/repo/types'
+import { titledMeta, withKeptTitle } from '~/widgets/db/meta'
 import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
@@ -277,8 +282,61 @@ export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise
   const head = cacheGet<WidgetRecord>('widget', widgetId)
   enqueueDoc('widget', widgetId, {
     ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    meta: clone(meta)
+    meta: clone(withKeptTitle(meta, head?.meta))
   } satisfies WidgetRecord)
+}
+
+/** Name the widget on its head (`meta.title`), where the phone and the server read it. */
+export async function setWidgetTitle(widgetId: string, title: string): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!head || (head.meta?.title ?? '') === title) return
+  enqueueDoc('widget', widgetId, {
+    ...headOnly({ ...head, widgetId }),
+    meta: clone(titledMeta(head.meta, title))
+  } satisfies WidgetRecord)
+}
+
+/** See the IndexedDB twin: an inherited commit's code, held here without committing. */
+export async function addCheckedOutVersion(widgetId: string, version: WidgetVersion): Promise<WidgetVersion | null> {
+  decomposeLegacy(widgetId)
+  const record = assembleRecord(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!record || !head) return null
+  const commitId = commitIdOf(version)
+  const held = record.versions.find((v) => commitIdOf(v) === commitId)
+  if (held) return clone(held)
+  const stored: WidgetVersion = { ...clone(version), id: newId() }
+  const parent = record.versions.find((v) => commitIdOf(v) === version.provenance?.parentCommitId)
+  if (parent) stored.parentId = parent.id
+  else delete stored.parentId
+  // One new version doc (append-only, like a commit), and the head's ancestry without it.
+  putVersionDoc(widgetId, stored)
+  const ancestry = (head.ancestry ?? []).filter((c) => publicCommitIdOf(c) !== commitId)
+  const next: WidgetRecord = { ...headOnly({ ...head, widgetId }), ancestry: ancestry.length ? ancestry : undefined }
+  if (!ancestry.length) delete next.ancestry
+  enqueueDoc('widget', widgetId, next)
+  return clone(stored)
+}
+
+/** Record (or clear) this copy's place in the registry — see WidgetRecord.repo. */
+export async function setWidgetRepo(widgetId: string, link: WidgetRepoLink | null): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!head) return
+  const next: WidgetRecord = { ...headOnly({ ...head, widgetId }), repo: link ? clone(link) : undefined }
+  if (!link) delete next.repo
+  enqueueDoc('widget', widgetId, next)
+}
+
+/** Park (or clear) an undrawn icon choice — see WidgetRecord.iconPending. */
+export async function setWidgetIconPending(widgetId: string, pending: WidgetIconPending | null): Promise<void> {
+  decomposeLegacy(widgetId)
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (!head) return
+  const next: WidgetRecord = { ...headOnly({ ...head, widgetId }), iconPending: pending ? clone(pending) : undefined }
+  if (!pending) delete next.iconPending
+  enqueueDoc('widget', widgetId, next)
 }
 
 export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOrigin): Promise<void> {
@@ -333,14 +391,12 @@ export async function createWidgetRecord(
   /** The picture its owner chose — see the IndexedDB twin. */
   icon?: WidgetIconSpec
 ): Promise<void> {
-  versions = pruneVersions(clone(versions), activeVersionId)
-  const idMap = new Map<string, string>()
-  for (const v of versions) idMap.set(v.id, newId())
-  const cloned: WidgetVersion[] = versions.map((v) => ({
-    ...v,
-    id: idMap.get(v.id)!,
-    parentId: v.parentId ? idMap.get(v.parentId) : undefined
-  }))
+  // Pruning drops code, never credit: what falls out is demoted to ancestry, as the
+  // IndexedDB twin does (this driver used to drop it).
+  const sourceVersions = clone(versions)
+  versions = pruneVersions(sourceVersions, activeVersionId)
+  ancestry = ancestryAfterPrune(ancestry, sourceVersions, versions)
+  const { versions: cloned, idMap } = cloneVersionsForCopy(versions, newId)
   // Field-by-field ON PURPOSE — see the IndexedDB twin: a copy must not inherit the
   // source's conversation, but `meta` describes the code (which IS copied) and
   // `origin` describes where the code came from.

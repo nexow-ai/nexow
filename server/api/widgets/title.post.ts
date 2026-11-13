@@ -3,7 +3,7 @@
 // the task is trivial compared to codegen.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { TITLE_SYSTEM_PROMPT, TITLE_MODEL, resolveWidgetTitle } from '../../../app/codegen/titleContract'
+import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseNameAndIcon } from '../../../app/codegen/titleContract'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
@@ -34,13 +34,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
   }
 
-  // Reserve credits before spending the operator's key. Tiny (Haiku, ≤32 tokens), but
+  // Reserve credits before spending the operator's key. Tiny (Haiku, ≤64 tokens), but
   // still metered so platform-mode usage is fully accounted. Settle the real usage
   // after the call; release (full refund) if the call fails.
   const gate = await openCreditGate(event, {
     model: TITLE_MODEL,
-    maxTokens: 32,
-    inputCap: estimateTokens(prompt.length + TITLE_SYSTEM_PROMPT.length),
+    maxTokens: NAME_AND_ICON_MAX_TOKENS,
+    inputCap: estimateTokens(prompt.length + NAME_AND_ICON_SYSTEM_PROMPT.length),
     rounds: 1,
     kind: 'title',
     route: '/api/widgets/title'
@@ -52,7 +52,9 @@ export default defineEventHandler(async (event) => {
     message = await client.messages.create({
       model: TITLE_MODEL,
       max_tokens: gate.cappedMaxTokens,
-      system: TITLE_SYSTEM_PROMPT,
+      // The icon is picked in the same call (~/widgets/iconChoice): line 1 is still the
+      // title, so every caller that only wants a name reads it exactly as before.
+      system: NAME_AND_ICON_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }]
     })
   } catch (err) {
@@ -72,5 +74,13 @@ export default defineEventHandler(async (event) => {
   // account's token-usage history. The title falls back to the prompt's own words
   // when the model answered with a refusal instead of a name — the route's job is
   // to return something nameable, never a sentence about why it can't.
-  return { title: resolveWidgetTitle(text, prompt), usage: usageFromMessage(message) ?? undefined }
+  //
+  // `icon` is a CHOICE (a symbol on a colour from the editors' own lists), absent when the
+  // model named something off-list. Older clients and the phone ignore it.
+  const named = parseNameAndIcon(text, prompt)
+  return {
+    title: named.title,
+    ...(named.icon ? { icon: named.icon } : {}),
+    usage: usageFromMessage(message) ?? undefined
+  }
 })

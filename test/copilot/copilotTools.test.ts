@@ -36,7 +36,14 @@ function makeDeps(over: Partial<CopilotToolDeps> = {}) {
     listLinks: vi.fn(async () => [
       { id: 'l1', title: 'Watchlist → chart', sourceWidgetId: 'w1', targetWidgetId: 'w2', bidirectional: false, enabled: true, hasCode: true }
     ]),
-    linkWidgets: vi.fn(async (_s: string, _t: string, opts: { title?: string }) => ({ id: 'l2', title: opts.title ?? 'New link' })),
+    linkWidgets: vi.fn(async (_s: string, _t: string, opts: { title?: string, bidirectional?: boolean }) => ({
+      id: 'l2',
+      title: opts.title ?? 'New link',
+      sourceTitle: 'Watchlist',
+      targetTitle: 'Chart',
+      bidirectional: !!opts.bidirectional,
+      updated: false
+    })),
     listScreens: () => [
       { id: 's1', name: 'Screen 1', active: true, widgetCount: 2 },
       { id: 's2', name: 'Founder HQ', active: false, widgetCount: 0 }

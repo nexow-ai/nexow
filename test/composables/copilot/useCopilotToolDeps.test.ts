@@ -105,8 +105,15 @@ vi.mock('~/composables/links/useLinks', () => ({
     links: linksMock.links,
     load: async () => { linksMock.loadCalls++ },
     get: (id: string) => linksMock.links.value.find((l) => l.id === id),
+    findBetween: (a: string, b: string) => linksMock.links.value.find((l) =>
+      (l.sourceWidgetId === a && l.targetWidgetId === b) || (l.sourceWidgetId === b && l.targetWidgetId === a)),
+    // UPSERT on the pair, like the real store.
     create: async (input: Record<string, unknown>) => {
       linksMock.createArgs.push(input)
+      const existing = linksMock.links.value.find((l) =>
+        (l.sourceWidgetId === input.sourceWidgetId && l.targetWidgetId === input.targetWidgetId) ||
+        (l.sourceWidgetId === input.targetWidgetId && l.targetWidgetId === input.sourceWidgetId))
+      if (existing) return existing
       const link = {
         id: `link-${++linksMock.seq}`,
         sourceWidgetId: String(input.sourceWidgetId),
@@ -549,6 +556,8 @@ describe('link tools', () => {
     // A title was supplied, so no auto-naming round trip.
     expect(linksMock.titlePrompts).toEqual([])
     expect(res.title).toBe('Relay')
+    // What the step card needs to say it in the user's language.
+    expect(res).toMatchObject({ sourceTitle: 'Watchlist', targetTitle: 'Chart', bidirectional: true, updated: false })
   })
 
   it('auto-names an untitled link from its prompt', async () => {
@@ -613,6 +622,33 @@ describe('link tools', () => {
     await expect(deps.linkWidgets(a.id, b.id, { prompt: 'wire them' }))
       .rejects.toThrow('Link generation did not produce code')
     expect(linksMock.removed).toHaveLength(1)
+  })
+
+  // create() upserts on the pair: re-wiring two widgets that already have a wire hands
+  // back THAT wire, code and history included. A failed re-generation is an edit that
+  // never landed — it must not cost the user the wire they had.
+  it('keeps a pre-existing wire when re-generating it fails', async () => {
+    const a = addWidget()
+    const b = addWidget()
+    await deps.linkWidgets(a.id, b.id, { prompt: 'wire them', title: 'Mine' })
+    linksMock.saves = false
+
+    await expect(deps.linkWidgets(b.id, a.id, { prompt: 'now also the timeframe' })).rejects.toThrow()
+    expect(linksMock.removed).toEqual([])
+    expect(linksMock.links.value).toHaveLength(1)
+  })
+
+  it('does not auto-rename a pre-existing wire', async () => {
+    const a = addWidget()
+    const b = addWidget()
+    await deps.linkWidgets(a.id, b.id, { prompt: 'wire them', title: 'Mine' })
+    linksMock.autoTitle = 'Something else'
+
+    const res = await deps.linkWidgets(a.id, b.id, { prompt: 'now also the timeframe' })
+    expect(linksMock.titlePrompts).toEqual([])
+    expect(linksMock.renames).toEqual([])
+    expect(res.title).toBe('Mine')
+    expect(res.updated).toBe(true)
   })
 })
 

@@ -1,0 +1,321 @@
+{
+  "themes": {
+    "title": "Temas",
+    "empty": {
+      "title": "Crie seu primeiro tema",
+      "subtitle": "Salve predefinições de aparência com cores, fontes, raio e mais para alternar rapidamente entre experiências.",
+      "cta": "Criar"
+    },
+    "namePlaceholder": "Nome do tema",
+    "descriptionPlaceholder": "Descreva este tema (opcional)",
+    "name": "Nome do tema",
+    "description": "Descrição",
+    "preview": "Prévia",
+    "shared": "Publicado no marketplace",
+    "apply": "Aplicar",
+    "duplicate": "Duplicar",
+    "delete": "Excluir",
+    "addTheme": "Criar novo tema",
+    "publish": "Publicar no marketplace",
+    "publishHint": "Liste este tema no marketplace para que outras pessoas o instalem e usem.",
+    "published": "Tema publicado",
+    "publishedDescription": "'{name}' foi publicado no marketplace.",
+    "discoverComingSoon": "Descoberta de temas em breve",
+    "install": "Instalar",
+    "uninstall": "Remover",
+    "installing": "Instalando...",
+    "deleteConfirm": "Excluir '{name}'?",
+    "deleteConfirmDescription": "Este tema será excluído permanentemente. Esta ação não pode ser desfeita.",
+    "myThemes": "Meus temas",
+    "library": "Biblioteca",
+    "libraryCollapse": "Recolher biblioteca de temas",
+    "libraryExpand": "Expandir biblioteca de temas",
+    "newTheme": "Novo tema",
+    "saveChanges": "Salvar alterações",
+    "revert": "Reverter",
+    "unsavedChanges": "{name} — alterações não salvas",
+    "unsavedShort": "Alterações não salvas",
+    "rename": "Renomear",
+    "export": "Exportar",
+    "saveAsNew": "Salvar como novo tema",
+    "customUnsaved": "Personalizado — não salvo",
+    "duplicateSuffix": "Cópia de {name}",
+    "themeActions": "Ações para {name}",
+    "templates": "Modelos",
+    "cap": "{n} / {max}",
+    "capReached": "Limite de temas atingido",
+    "capReachedHint": "Você pode manter até {max} temas. Exclua um para abrir espaço.",
+    "customize": "Personalizar",
+    "discoverEmpty": "Ainda não há temas da comunidade.",
+    "byAuthor": "por {name}",
+    "installCount": "{count} instalação | {count} instalações",
+    "installed": "Tema instalado",
+    "installedDescription": "'{name}' foi adicionado aos seus temas.",
+    "unsaved": {
+      "title": "Alterações não salvas",
+      "body": "“{name}” tem alterações não salvas. Salvar antes de trocar?",
+      "saveContinue": "Salvar e continuar",
+      "discard": "Descartar",
+      "cancel": "Cancelar"
+    },
+    "editor": {
+      "switchMode": "Alternar modo de cor",
+      "editingTheme": "Editando o tema {theme}.",
+      "accent": "Destaque",
+      "gradientAccents": "Gradientes",
+      "customColor": "Cor personalizada",
+      "customAccentColor": "Cor de destaque personalizada",
+      "neutral": "Neutro",
+      "customNeutral": "Neutro personalizado",
+      "neutralHint": "Define o fundo da página, os painéis, as bordas e o tom do texto. Substitua o fundo explicitamente em {target}.",
+      "neutralHintTarget": "Superfícies → Fundo",
+      "radius": "Raio",
+      "app": "App",
+      "widgetsLabel": "Widgets",
+      "densityTitle": "Densidade",
+      "density": {
+        "comfortable": "Confortável",
+        "compact": "Compacta",
+        "spacious": "Espaçosa"
+      },
+      "logoTitle": "Logo",
+      "logo": {
+        "full": "Completo",
+        "short": "Ícone",
+        "none": "Nenhum",
+        "account": "Conta"
+      },
+      "splashLoaderTitle": "Carregador",
+      "splashLoaderHint": "Exibido enquanto o app carrega na primeira visita. Estilo e cores entram em vigor no próximo recarregamento.",
+      "splashLoader": {
+        "rounded": "Circular",
+        "horizontal": "Horizontal",
+        "fill": "Progresso",
+        "background": "Fundo",
+        "pulse": "Pulso",
+        "orbit": "Órbita",
+        "shimmer": "Brilho",
+        "bars": "Barras",
+        "ripple": "Ondulação",
+        "comet": "Cometa"
+      },
+      "fonts": {
+        "title": "Fontes",
+        "sans": "Sans",
+        "mono": "Mono"
+      },
+      "internalWidgets": "Widgets internos",
+      "widgets": {
+        "up": "Alta / otimista",
+        "down": "Baixa / pessimista",
+        "grid": "Grade",
+        "accent": "Destaque",
+        "bg": "Fundo",
+        "text": "Texto"
+      },
+      "minWidthTitle": "Largura mínima do widget",
+      "minWidthHint": "Em telas pequenas, os widgets param de encolher nessa largura e quebram para a linha seguinte. Celulares sempre quebram, seja qual for sua escolha aqui.",
+      "minWidth": {
+        "off": "Desligado"
+      },
+      "surfaces": {
+        "title": "Superfícies",
+        "background": "Fundo",
+        "elevated": "Elevada",
+        "border": "Borda"
+      },
+      "text": {
+        "title": "Texto",
+        "heading": "Título",
+        "body": "Corpo",
+        "muted": "Atenuado"
+      },
+      "tabs": {
+        "general": "Geral",
+        "canvas": "Canvas",
+        "widgets": "Widgets",
+        "panels": "Painéis",
+        "loader": "Carregador",
+        "modal": "Modal",
+        "profile": "Perfil"
+      },
+      "widgetRadius": "Raio",
+      "canvas": {
+        "title": "Canvas",
+        "background": "Fundo",
+        "grid": "Pontos da grade",
+        "hint": "O canvas do painel atrás dos seus widgets.",
+        "patternTitle": "Padrão",
+        "patternScale": "Escala",
+        "patterns": {
+          "dots": "Pontos",
+          "grid": "Grade",
+          "lines": "Linhas",
+          "crosshatch": "Hachura",
+          "noise": "Granulado",
+          "none": "Sólido",
+          "iso": "Isométrico",
+          "rings": "Anéis",
+          "diamonds": "Losangos",
+          "topo": "Topografia",
+          "circuit": "Circuito"
+        },
+        "aurora": "Aurora",
+        "auroraHint": "Um brilho lento de destaque flutuando atrás do canvas.",
+        "auroraMotion": "Movimento da aurora",
+        "auroraMotions": {
+          "calm": "Calmo",
+          "balanced": "Equilibrado",
+          "vivid": "Vívido",
+          "storm": "Tempestade"
+        }
+      },
+      "panels": {
+        "title": "Painéis",
+        "background": "Fundo",
+        "border": "Borda",
+        "header": "Barra de título",
+        "hint": "Painéis laterais — Biblioteca, Bots, Comunidade, este aqui."
+      },
+      "modal": {
+        "title": "Modais",
+        "background": "Fundo",
+        "border": "Borda",
+        "overlay": "Sobreposição",
+        "hint": "Um fundo definido substitui o efeito de vidro."
+      },
+      "toast": {
+        "title": "Avisos",
+        "background": "Fundo",
+        "border": "Borda",
+        "text": "Texto"
+      },
+      "profile": {
+        "title": "Perfil público",
+        "background": "Fundo da página",
+        "cardBg": "Fundo do cartão",
+        "cardBorder": "Borda do cartão",
+        "accent": "Destaque",
+        "hint": "Como seu perfil público e suas publicações no feed da comunidade aparecem quando este tema é o tema do seu perfil.",
+        "heading": "Títulos"
+      },
+      "logoHint": "Conta mostra sua foto de perfil no canto — clique nela para trocar de conta.",
+      "logoLockedHint": "Sua foto de perfil como botão do canto, com troca de conta em um clique, é um recurso Lite.",
+      "tier": {
+        "free": "Free",
+        "supporter": "Lite",
+        "sponsor": "Elite",
+        "partner": "Partner",
+        "lockedHint": "Desbloqueie com {tier}",
+        "unlockedHint": "Incluído no seu plano {tier}"
+      },
+      "surprise": {
+        "label": "Surpreenda-me",
+        "tooltip": "Sorteie um visual totalmente novo — uma cor, harmonizada em todo o tema"
+      },
+      "customGradient": {
+        "title": "Crie um gradiente",
+        "build": "Crie o seu",
+        "from": "De",
+        "mid": "Meio",
+        "to": "Para",
+        "angle": "Ângulo"
+      },
+      "rgbMode": {
+        "title": "Modo RGB",
+        "hint": "Faz o destaque percorrer lentamente todas as cores, como uma fita de LED ao vivo"
+      },
+      "letterSpacingTitle": "Espaçamento entre letras",
+      "letterSpacingHint": "Espaçamento em todos os rótulos, títulos e parágrafos.",
+      "letterSpacing": {
+        "tight": "Apertado",
+        "normal": "Normal",
+        "wide": "Largo",
+        "wider": "Mais largo"
+      },
+      "elevationTitle": "Profundidade",
+      "elevationHint": "O quanto widgets, painéis, modais e o dock se destacam da página.",
+      "elevation": {
+        "flat": "Plana",
+        "soft": "Suave",
+        "raised": "Elevada",
+        "dramatic": "Dramática"
+      },
+      "glassTitle": "Vidro",
+      "glassHint": "Desfoque e tom das superfícies flutuantes — modais, avisos e o dock.",
+      "glass": {
+        "off": "Desligado",
+        "light": "Leve",
+        "medium": "Médio",
+        "heavy": "Pesado"
+      },
+      "vignetteTitle": "Vinheta",
+      "vignette": {
+        "off": "Desligada",
+        "soft": "Suave",
+        "medium": "Média",
+        "strong": "Forte"
+      },
+      "widgetSurfaceTitle": "Superfície da caixa",
+      "widgetSurface": {
+        "default": "Padrão",
+        "solid": "Sólida",
+        "glass": "Vidro",
+        "outline": "Contorno"
+      },
+      "widgetHoverTitle": "Hover",
+      "widgetHover": {
+        "default": "Padrão",
+        "none": "Nenhum",
+        "lift": "Elevar",
+        "glow": "Brilho"
+      },
+      "panelSurfaceTitle": "Superfície do painel",
+      "panelGlassTitle": "Painéis fosco",
+      "panelGlass": {
+        "off": "Desligado",
+        "soft": "Suave",
+        "medium": "Médio",
+        "heavy": "Pesado"
+      },
+      "panelAccentBorderTitle": "Borda de destaque",
+      "panelAccentBorderHint": "Desenha a borda esquerda do painel aberto na cor de destaque em vez da borda neutra.",
+      "panelGlowTitle": "Brilho da borda",
+      "panelGlowHint": "Um halo de destaque ao longo da borda do painel aberto.",
+      "panelEdgeBeamTitle": "Feixe na borda",
+      "panelEdgeBeamHint": "Transforma a borda esquerda do painel aberto em uma linha iluminada, com um feixe percorrendo-a.",
+      "profileGlowTitle": "Aura do perfil",
+      "profileGlowHint": "Um brilho lento de destaque atrás do seu perfil público — os visitantes também o veem.",
+      "preview": {
+        "title": "Prévia",
+        "hint": "Ao vivo",
+        "heading": "Portfólio",
+        "body": "Tudo, num relance.",
+        "action": "Abrir",
+        "chip": "Ao vivo",
+        "toast": "Salvo",
+        "gated": "Exibido no seu plano — requer {tier}"
+      }
+    },
+    "io": {
+      "importExportTheme": "Importar / exportar tema",
+      "nameToSave": "Nome para salvar este tema (opcional)",
+      "copied": "Copiado",
+      "copyJson": "Copiar JSON",
+      "downloadJson": "Baixar arquivo JSON",
+      "appliedNote": "Aplicado — {note}",
+      "importFile": "Importar arquivo",
+      "close": "Fechar",
+      "save": "Salvar",
+      "apply": "Aplicar",
+      "clipboardUnavailable": "Área de transferência indisponível",
+      "invalidJson": "JSON inválido",
+      "couldNotReadFile": "Não foi possível ler o arquivo",
+      "invalidSettingsReset": "{count} configuração inválida foi redefinida para o padrão. | {count} configurações inválidas foram redefinidas para o padrão."
+    },
+    "shareUpdate": "Publicar atualização",
+    "shareSummary": "Publica as cores, fontes e espaçamento deste tema",
+    "browseMarketplace": "Explorar temas no Marketplace",
+    "needsTier": "Renderiza por completo no {tier}"
+  }
+}

@@ -89,7 +89,10 @@ describe('glance feed tokens', () => {
     const db = fakeDb({})
     const token = await issueGlanceFeedToken(db, 'alice')
     expect(await resolveGlanceFeedToken(db, token)).toBe('alice')
-    expect(await resolveGlanceFeedToken(db, `${token.slice(0, -2)}xx`)).toBeNull()
+    // Always a different string: rewriting the tail to a fixed `xx` was a no-op whenever
+    // the token already ended in `xx`.
+    const tampered = `${token.slice(0, -1)}${token.endsWith('x') ? 'y' : 'x'}`
+    expect(await resolveGlanceFeedToken(db, tampered)).toBeNull()
     expect(await revokeGlanceFeedToken(db, token)).toBe(true)
     expect(await resolveGlanceFeedToken(db, token)).toBeNull()
     expect(await revokeGlanceFeedToken(db, token)).toBe(false)

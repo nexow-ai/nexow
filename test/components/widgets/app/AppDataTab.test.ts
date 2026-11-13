@@ -10,16 +10,27 @@ import { flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AppDataTab from '~/components/widgets/app/AppDataTab.vue'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 
-const EN = JSON.parse(readFileSync(join(process.cwd(), 'i18n/locales/en/widget.json'), 'utf8')).widget.app.data
+const APP = JSON.parse(readFileSync(join(process.cwd(), 'i18n/locales/en/widget.json'), 'utf8')).widget.app
+const EN = APP.data
 
-const appState = { deploymentId: ref<string | null>('dep-1'), loaded: ref(true) }
+const appState = {
+  deploymentId: ref<string | null>('dep-1'),
+  loaded: ref(true),
+  loading: ref(false),
+  error: ref<string | null>(null)
+}
+const retry = vi.fn(async () => {})
 vi.mock('~/composables/widgets/useWidgetApp', () => ({
   useWidgetApp: () => ({
     own: computed(() => (appState.deploymentId.value ? { id: appState.deploymentId.value } : null)),
     deploymentId: computed(() => appState.deploymentId.value),
     loaded: appState.loaded,
-    load: vi.fn(async () => {})
+    loading: appState.loading,
+    error: appState.error,
+    load: vi.fn(async () => {}),
+    retry
   })
 }))
 
@@ -98,6 +109,10 @@ async function mount(props: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   appState.deploymentId.value = 'dep-1'
+  appState.loaded.value = true
+  appState.loading.value = false
+  appState.error.value = null
+  retry.mockClear()
   for (const fn of [data.query, data.loadCounts, data.updateRow, data.deleteRow, data.exportCsv]) fn.mockClear()
 })
 
@@ -111,7 +126,7 @@ describe('WidgetsAppDataTab', () => {
     expect(data.query).toHaveBeenCalledWith(expect.objectContaining({ collection: 'quotes', page: 0, pageSize: 50 }))
     // Schema columns lead when declared.
     expect(w.find('.table-stub').attributes('data-fields')).toBe('symbol,price')
-    expect(w.text()).toContain(EN.readAccess.replace('{read}', 'public'))
+    expect(w.find('.app-data-read').text()).toBe(EN.readBy.public)
   })
 
   it('switching collection resets paging and filter and re-queries', async () => {
@@ -170,10 +185,36 @@ describe('WidgetsAppDataTab', () => {
     click.mockRestore()
   })
 
-  it('without a deployment it says so instead of querying', async () => {
+  it('without a deployment it says so instead of querying, with the way to the Backend tab', async () => {
     appState.deploymentId.value = null
     const w = await mount()
     expect(w.text()).toContain(EN.notDeployed)
     expect(w.find('.table-stub').exists()).toBe(false)
+    await w.findAll('button').find((b) => b.text().trim() === APP.openBackend)!.trigger('click')
+    expect(useWidgetEditorTab().get('w1')).toBe('backend')
+  })
+
+  // The record is read after the tab mounts: no lineage yet is "loading", never a verdict.
+  it('shows a skeleton while the lineage / first status read are on their way', async () => {
+    const early = await mount({ lineageId: undefined })
+    expect(early.find('[aria-busy="true"]').exists()).toBe(true)
+    expect(early.text()).not.toContain(EN.notDeployed)
+
+    appState.loaded.value = false
+    const reading = await mount()
+    expect(reading.find('[aria-busy="true"]').exists()).toBe(true)
+    expect(reading.find('.table-stub').exists()).toBe(false)
+  })
+
+  // It used to fall through to an empty table with nothing saying why.
+  it('a failed status read shows the error and Retry instead of an empty table', async () => {
+    appState.loaded.value = false
+    appState.error.value = 'Could not read the deployment: timeout'
+    const w = await mount()
+    expect(w.text()).toContain(APP.loadFailed)
+    expect(w.text()).toContain('Could not read the deployment: timeout')
+    expect(w.find('.table-stub').exists()).toBe(false)
+    await w.findAll('button').find((b) => b.text().trim() === APP.retry)!.trigger('click')
+    expect(retry).toHaveBeenCalled()
   })
 })

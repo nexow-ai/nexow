@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // What the next turn carries besides the prose: pinned connections and staged files.
 import type { StagedAttachment } from '~/composables/widgets/useWidgetChatAttachments'
+import { attachmentIconFor } from '~/files/opener'
 
 defineProps<{
   venues: { id: string; name: string; logoUrl: string | null; logoFit: 'contain' | 'cover' }[]
@@ -10,10 +11,7 @@ defineProps<{
 const emit = defineEmits<{ unpin: [id: string]; remove: [id: string] }>()
 const { t } = useI18n({ useScope: 'global' })
 
-function attachmentIcon(kind: 'image' | 'pdf' | 'text'): string {
-  if (kind === 'image') return 'i-lucide-image'
-  return kind === 'pdf' ? 'i-lucide-file-text' : 'i-lucide-file-code-2'
-}
+
 </script>
 
 <template>
@@ -35,8 +33,8 @@ function attachmentIcon(kind: 'image' | 'pdf' | 'text'): string {
     </UTooltip>
     <UTooltip v-for="a in staged" :key="a.id" :text="a.name">
       <span class="context-chip">
-        <img v-if="a.kind === 'image' && a.url" :src="a.url" :alt="a.name" class="size-3.5 shrink-0 rounded-[3px] object-cover">
-        <UIcon v-else :name="attachmentIcon(a.kind)" class="size-3 shrink-0 text-primary/70" />
+        <img v-if="(a.kind === 'image' || a.kind === 'video') && a.url" :src="a.url" :alt="a.name" class="size-3.5 shrink-0 rounded-[3px] object-cover">
+        <UIcon v-else :name="attachmentIconFor(a)" class="size-3 shrink-0 text-primary/70" />
         <span class="max-w-24 truncate">{{ a.name }}</span>
         <button v-if="!busy" type="button" class="context-chip-x" :aria-label="t('widget.chat.attach.remove', { name: a.name })" @click="emit('remove', a.id)">
           <UIcon name="i-lucide-x" class="size-2.5" />

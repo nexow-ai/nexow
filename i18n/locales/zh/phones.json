@@ -1,0 +1,204 @@
+{
+  "phones": {
+    "tile": "添加手机",
+    "create": {
+      "title": "新手机",
+      "subtitle": "选择号码所属的国家。按月租用。",
+      "kindSubtitle": "此小组件内的云端 Android 设备——可带真实手机号码，也可单独使用。",
+      "countryTitle": "选择号码",
+      "kind": {
+        "number": {
+          "title": "带号码的手机",
+          "body": "真实号码加 Android 设备。按月租用。",
+          "bodyFrom": "真实号码加 Android 设备。{price}/月起。",
+          "unavailable": "此部署暂不提供号码。"
+        },
+        "device": {
+          "title": "仅 Android 设备",
+          "body": "仅 Android 设备——没有号码，没有月租。"
+        }
+      },
+      "countryLabel": "国家",
+      "countryPlaceholder": "选择国家",
+      "countriesLoading": "正在加载国家…",
+      "countriesError": "无法加载国家。",
+      "retry": "重试",
+      "monthly": "{price}/月",
+      "unavailable": "目前不可用",
+      "numberType": {
+        "local": "本地号码",
+        "mobile": "手机号码"
+      },
+      "perMinute": "开机时约每分钟 {credits} 积分",
+      "next": "继续",
+      "back": "返回",
+      "cancel": "取消",
+      "accept": "我接受手机条款",
+      "confirm": "创建手机",
+      "confirmDevice": "启动设备",
+      "creating": "正在创建…",
+      "signIn": "登录后才能添加手机。",
+      "orphaned": "手机已创建，但无法关联到此小组件，因此已被移除。",
+      "errors": {
+        "planRequired": "手机属于{tier}。",
+        "notConfigured": "此部署暂不提供手机。",
+        "numbersNotConfigured": "此部署不提供手机号码——你仍然可以启动 Android 设备。",
+        "capReached": "你已达到套餐的手机数量上限。",
+        "insufficientCredits": "积分不足以支付第一个月和几分钟的使用。",
+        "insufficientCreditsDevice": "积分不足以支付几分钟的使用。",
+        "generic": "无法创建手机。请重试。"
+      }
+    },
+    "locked": {
+      "title": "手机属于{tier}",
+      "body": "云端 Android 设备——需要的话还可带真实手机号码——就在你的画布上。",
+      "seePlans": "查看套餐",
+      "cap": "你的套餐包含 {count} 部手机——删除一部后才能再添加。"
+    },
+    "terms": {
+      "title": "手机条款",
+      "body": [
+        "手机是 Nexow 代你从其服务提供商处租用的云端 Android 设备，可带或不带真实手机号码。你需对使用它所做的一切负责。",
+        "设备时间按每分钟积分计费，从你开机起，直到其保存并停止为止。号码（如果你选择了号码）每 30 天按积分计费；如果无法支付租金，手机将被暂停，宽限期结束后号码将被释放且无法找回。",
+        "空闲的手机会自动保存并关机。应用、账户和设置会在会话之间保留在设备上。删除手机会释放其号码（如果有），并永久销毁该设备。",
+        "目前不支持紧急呼叫、语音通话和外发消息。部分服务会拒绝向虚拟号码发送验证码；Nexow 无法保证任何应用或服务会接受此号码。",
+        "请合法使用手机，且仅用于你有权持有的账户。垃圾信息、欺诈、骚扰、冒充以及任何违反服务提供商可接受使用政策的行为都将导致手机被终止，并可能导致你的账户被终止。",
+        "收到的消息会被存储，以便在收件箱中显示并送达设备。请勿将手机用于任何你不希望与账户一起存储的内容。"
+      ]
+    },
+    "status": {
+      "provisioning": "设置中",
+      "ready": "关机",
+      "starting": "启动中",
+      "online": "开机",
+      "stopping": "保存中",
+      "suspended": "已暂停",
+      "error": "错误",
+      "deleting": "删除中"
+    },
+    "provisioning": {
+      "title": "正在设置你的手机",
+      "titleDevice": "正在设置你的 Android 设备",
+      "steps": {
+        "rent": "正在预留第一个月",
+        "number": "正在预留号码",
+        "image": "正在准备设备镜像",
+        "image_wait": "正在准备设备镜像",
+        "recipe": "正在构建设备"
+      }
+    },
+    "embed": {
+      "powerOn": "开机",
+      "powerOff": "关机",
+      "costPerMinute": "开机时约 {credits} 积分/分钟",
+      "noNumberYet": "号码待分配",
+      "androidOnly": "Android 设备",
+      "starting": "正在启动设备…",
+      "saving": "正在保存设备…",
+      "deleting": "正在删除…",
+      "loadingPlayer": "正在加载播放器…",
+      "connecting": "正在连接到视频流…",
+      "streamingElsewhere": "正在其他视图中串流",
+      "streamHere": "在此串流",
+      "errorTitle": "出错了",
+      "retry": "重试",
+      "suspended": {
+        "title": "手机已暂停",
+        "body": "无法支付月租。",
+        "topUp": "充值"
+      },
+      "creditsPaused": {
+        "title": "已暂停——积分已用完",
+        "body": "添加积分以重新开机。"
+      },
+      "providerPaused": {
+        "title": "设备已丢失",
+        "body": "自上次关机以来的任何更改均未保存。"
+      },
+      "gone": "此手机已不存在。",
+      "goneHint": "关闭小组件即可将其移除。",
+      "smsFrom": "来自 {from} 的短信",
+      "errors": {
+        "insufficient_credits": "积分不足。",
+        "regulatory": "该国家需要监管审批，目前尚未获得。",
+        "no_numbers": "该国家目前没有可用号码。",
+        "country_unavailable": "该国家不可用。",
+        "numbers_not_configured": "此部署目前不提供手机号码。",
+        "image_timeout": "设备镜像准备时间过长。",
+        "image_failed": "无法准备设备镜像。",
+        "no_slots": "目前没有空闲的云手机名额。",
+        "start_timeout": "设备启动时间过长。",
+        "device_lost": "设备已被提供商收回。",
+        "save_failed": "无法保存设备。",
+        "generic": "手机遇到了问题。"
+      }
+    },
+    "player": {
+      "errors": {
+        "loadFailed": "无法加载手机播放器。",
+        "sessionFailed": "无法打开串流会话。",
+        "badToken": "串流令牌被拒绝。",
+        "expired": "串流会话已过期。",
+        "unavailable": "设备暂时无法连接。",
+        "shutdown": "设备已关闭。",
+        "closed": "串流已关闭。",
+        "iceFailed": "视频连接失败。请检查网络后重试。"
+      }
+    },
+    "editor": {
+      "open": "手机设置",
+      "title": "手机",
+      "back": "显示手机",
+      "status": "状态",
+      "number": "号码",
+      "copyNumber": "复制号码",
+      "copied": "号码已复制",
+      "deviceOnly": "仅 Android 设备",
+      "noNumber": "没有手机号码。",
+      "country": "国家",
+      "power": "电源",
+      "inbox": "收件箱",
+      "inboxEmpty": "还没有消息。发送到此号码的短信会显示在这里。",
+      "delivered": "已送达",
+      "pending": "待处理",
+      "resend": "重新发送到设备",
+      "resendQueued": "已排队——下次打开手机视图时会送达。",
+      "usage": "用量",
+      "sessionMinutes": "本次会话 {minutes} 分钟",
+      "notRunning": "未运行",
+      "rentPaidUntil": "租金已付至 {date}",
+      "credits": "可用 {credits} 积分",
+      "usageTab": "打开用量",
+      "settings": "设置",
+      "titleLabel": "小组件标题",
+      "danger": "危险区域",
+      "delete": "删除手机",
+      "deleteBody": "释放号码并销毁设备。此操作无法撤销。",
+      "deleteBodyDevice": "销毁设备及其上的所有内容。此操作无法撤销。",
+      "deleteConfirm": "删除手机",
+      "deleteFailed": "无法删除手机。"
+    },
+    "menu": {
+      "powerOn": "开机",
+      "powerOff": "关机",
+      "copyNumber": "复制号码",
+      "fit": "适应手机尺寸",
+      "delete": "删除手机"
+    },
+    "close": {
+      "title": "关闭此手机小组件？",
+      "body": "在你删除之前，手机会保留其号码（及租金）。你可以从“库”中将其找回。",
+      "bodyDevice": "在你删除之前，设备会保留其应用和数据。你可以从“库”中将其找回。",
+      "keep": "关闭小组件，保留手机",
+      "delete": "删除手机",
+      "cancel": "取消"
+    },
+    "privacy": {
+      "blocked": "开启隐私模式前，请先删除你的手机。"
+    },
+    "share": {
+      "refused": "手机无法分享或发布。"
+    },
+    "powerFailed": "无法更改电源状态。"
+  }
+}

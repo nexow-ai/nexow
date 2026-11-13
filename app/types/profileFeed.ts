@@ -2,6 +2,7 @@ import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type { ProfilePrivateColumn } from '~/account/profileColumns'
 import type { Database } from '~/types/database.types'
 import type { WidgetVersion } from '~/widgets/db'
+import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { PublicSharedScreenSummary } from '~/types/sharedScreens'
@@ -29,6 +30,9 @@ export interface WidgetArtifact {
    *  absent on legacy artifacts and on captures that failed (falls back to a
    *  placeholder card). */
   thumbnail?: string
+  /** The widget's own icon (see ~/widgets/widgetIcon), so a copy still looks like the
+   *  widget it came from. Sanitized server-side by sanitize_widget_icon (0192). */
+  icon?: WidgetIconSpec
   /** Replayable demo MARKET data (public OHLCV candles only — the privacy
    *  boundary lives in ~/widgets/demoData), recorded while the author ran the
    *  widget and attached at publish. Previews replay it when the reader lacks
@@ -159,6 +163,9 @@ export interface PublishedChatMessage {
   at?: number
   /** The version this turn produced, so the transcript lines up with the code. */
   versionId?: string
+  /** That version's commit id (see ~/widgets/commitId): what an installer's copy matches
+   *  the turn back to, since the version id itself is re-minted on install. */
+  commitId?: string
   /**
    * WHO said it — the profile id, the username as it was, and an avatar to render.
    *
@@ -184,9 +191,12 @@ export type ProfileFeedPostRow = Database['public']['Tables']['profile_posts']['
 // select their own column list and mostly don't ask for it, so it is optional here
 // rather than required: the flag governs one query's WHERE clause, not what a post
 // card can render.
-export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact' | 'feed_listed'> & {
+export type ProfileFeedPost = Omit<ProfileFeedPostRow, 'artifact' | 'feed_listed' | 'reaction_counts'> & {
   artifact: unknown | null
   feed_listed?: boolean
+  /** 0197 emoji → count jsonb (absent before the migration). `unknown` rather than
+   *  the recursive Json type, which Vue's ref unwrapping can't instantiate. */
+  reaction_counts?: unknown
   media: ProfileFeedMedia[]
 }
 
@@ -224,9 +234,11 @@ export interface PublicPostSnapshot {
 // parsed to ProfileFeedMedia[] client-side.
 export type CommunityFeedRow = Database['public']['Functions']['community_feed']['Returns'][number]
 
-export interface CommunityFeedItem extends Omit<CommunityFeedRow, 'media' | 'artifact'> {
+export interface CommunityFeedItem extends Omit<CommunityFeedRow, 'media' | 'artifact' | 'reaction_counts'> {
   media: ProfileFeedMedia[]
   artifact: PostArtifact | null
+  /** 0197 emoji → count jsonb; absent on an un-migrated database. */
+  reaction_counts?: unknown
 }
 
 // The structural post shape the shared CommunityPostCard renders. Both

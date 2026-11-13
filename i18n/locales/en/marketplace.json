@@ -83,6 +83,14 @@
       "summaryScreen": "{widgets} widgets on this screen",
       "summaryWorkspace": "{screens} screens · {widgets} widgets",
       "summaryWidget": "Publishes this widget's active version",
+      "thumbnail": {
+        "alt": "Preview of {name}",
+        "preparing": "Preparing a preview…",
+        "updating": "Updating the preview to this version",
+        "empty": "No preview yet",
+        "retake": "Retake",
+        "retakeHint": "Take a new picture of this version"
+      },
       "updateOf": "Update of your v{version}",
       "updateNote": "This publishes a new version of your asset. Installs stay on their current version until they update.",
       "remakeOf": "Remake of {'@'}{name}'s v{version}",
@@ -187,18 +195,11 @@
       },
       "summaryWidgetCompiled": "Publishes this widget as one compiled version",
       "compiledCannotRepublish": "This widget was published compiled, so it cannot be republished.",
-      "doors": {
-        "post": "Post for free",
-        "postConfirm": "Post to community",
-        "sell": "Sell",
-        "postTitle": "Community post",
-        "postHint": "Posted free: anyone who can see the post can install it. To charge for it, sell it on the Marketplace instead.",
-        "postHintWebsite": "Posted free: anyone who can see the post can install it. A website widget wraps someone else’s page, so it can’t be sold."
-      },
       "sell": {
         "title": "Sell {name} on the Marketplace",
         "list": "List for {price}",
-        "daoFee": "If the community DAO has voted a marketplace fee, buyers pay it on top. You still receive your full price."
+        "daoFee": "If the community DAO has voted a marketplace fee, buyers pay it on top. You still receive your full price.",
+        "website": "A website widget wraps someone else’s page, so there is nothing of yours to sell. Post it to the community instead."
       },
       "royalty": {
         "title": "Royalty on remakes",

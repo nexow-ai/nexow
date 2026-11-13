@@ -145,6 +145,22 @@ describe('CommunityReactionBar — the like control', () => {
   })
 })
 
+/** The reaction summary (stacked top emoji + total) opens a popover of chips —
+ *  one per reaction, teleported to the body. */
+async function openChips(wrapper: VueWrapper): Promise<HTMLButtonElement[]> {
+  const summary = wrapper.find('button.reaction-summary')
+  expect(summary.exists()).toBe(true)
+  await summary.trigger('click')
+  await nextTick()
+  // Teleported popovers from earlier mounts linger in the body — keep the LAST
+  // chip per emoji, which belongs to the popover this mount just opened.
+  const all = [...document.body.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')]
+    .filter((b) => /^(🔥|👍)/.test(b.textContent?.trim() ?? ''))
+  const latest = new Map<string, HTMLButtonElement>()
+  for (const b of all) latest.set(b.textContent!.trim().slice(0, 2), b)
+  return [...latest.values()]
+}
+
 describe('CommunityReactionBar — comments and reactions', () => {
   it('hides the comment toggle unless a count is supplied', async () => {
     const hidden = await mount({ post: post() })
@@ -158,14 +174,19 @@ describe('CommunityReactionBar — comments and reactions', () => {
     expect(shown.emitted('comments')).toHaveLength(1)
   })
 
-  it('renders one chip per aggregated reaction and toggles the one clicked', async () => {
+  it('stacks the top reactions with their total, and opens one chip per reaction', async () => {
     state.chips = [{ emoji: '🔥', count: 3 }, { emoji: '👍', count: 1 }]
     const wrapper = await mount({ post: post() })
-    const chips = wrapper.findAll('button').filter((b) => b.text().startsWith('🔥') || b.text().startsWith('👍'))
-    expect(chips).toHaveLength(2)
-    expect(chips[0]!.text()).toContain('3')
+    const summary = wrapper.find('button.reaction-summary')
+    expect(summary.text()).toContain('🔥')
+    expect(summary.text()).toContain('4')
 
-    await chips[0]!.trigger('click')
+    const chips = await openChips(wrapper)
+    expect(chips).toHaveLength(2)
+    expect(chips[0]!.textContent).toContain('3')
+
+    chips[0]!.dispatchEvent(new Event('click', { bubbles: true }))
+    await nextTick()
     expect(toggleReaction).toHaveBeenCalledWith('post-1', '🔥')
   })
 
@@ -173,23 +194,27 @@ describe('CommunityReactionBar — comments and reactions', () => {
     state.chips = [{ emoji: '🔥', count: 3 }, { emoji: '👍', count: 1 }]
     state.viewerReactions = new Set(['🔥'])
     const wrapper = await mount({ post: post() })
-    const chips = wrapper.findAll('button').filter((b) => b.text().startsWith('🔥') || b.text().startsWith('👍'))
-    expect(chips[0]!.classes()).toContain('bg-primary/10')
-    expect(chips[1]!.classes()).not.toContain('bg-primary/10')
+    const chips = await openChips(wrapper)
+    const fire = chips.find((b) => b.textContent?.includes('🔥'))!
+    const thumbs = chips.find((b) => b.textContent?.includes('👍'))!
+    expect(fire.getAttribute('aria-pressed')).toBe('true')
+    expect(fire.className).toContain('bg-primary/10')
+    expect(thumbs.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('can be asked to drop the chips entirely (the compact tile look)', async () => {
+  it('can be asked to drop the reaction summary entirely (the compact tile look)', async () => {
     state.chips = [{ emoji: '🔥', count: 3 }]
     const wrapper = await mount({ post: post(), showChips: false })
-    expect(wrapper.findAll('button').filter((b) => b.text().startsWith('🔥'))).toHaveLength(0)
+    expect(wrapper.find('button.reaction-summary').exists()).toBe(false)
   })
 
   it('reports a failed reaction to the user', async () => {
     state.chips = [{ emoji: '🔥', count: 3 }]
     state.reactionResult = { error: 'nope' }
     const wrapper = await mount({ post: post() })
-    const chip = wrapper.findAll('button').find((b) => b.text().startsWith('🔥'))
-    await chip!.trigger('click')
+    const chips = await openChips(wrapper)
+    chips[0]!.dispatchEvent(new Event('click', { bubbles: true }))
+    await nextTick()
     await nextTick()
     expect(notices.map((n) => n.title)).toContain('Could not update reaction')
   })

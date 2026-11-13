@@ -1,0 +1,30 @@
+{
+  "common": {
+    "close": "Schließen",
+    "loading": "Wird geladen…",
+    "expandPanel": "Panel erweitern",
+    "collapsePanel": "Panel wiederherstellen",
+    "cancel": "Abbrechen",
+    "reportBug": "Fehler melden",
+    "share": "Teilen",
+    "publish": "Veröffentlichen",
+    "save": "Speichern",
+    "back": "Zurück",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link kopiert",
+    "tabLabels": {
+      "title": "Tab-Beschriftungen",
+      "auto": "Automatisch anpassen",
+      "names": "Symbol und Name",
+      "titles": "Nur Name",
+      "icons": "Nur Symbol",
+      "trim": "Auf {count} Buchstaben kürzen"
+    },
+    "cookieConsent": {
+      "message": "Wir verwenden Cookies, um deine Einstellungen zu speichern und Nexow in deinem Browser am Laufen zu halten.",
+      "privacy": "Datenschutzerklärung",
+      "accept": "Akzeptieren"
+    },
+    "skipToCanvas": "Zu den Widgets springen"
+  }
+}

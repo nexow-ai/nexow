@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The manifest's jobs, each paired with its deployment row (absent before the first
-// deploy). The manifest is the list; the rows are the facts about it.
+// deploy). The manifest is the list; the rows are the facts about it. The heading and
+// count live on the Backend tab's section card (AppSection).
 import type { AppJobRow, RunJobResponse } from '~/widgets/apps/api'
 import type { JobSpec } from '~/widgets/apps/manifest'
 
@@ -26,8 +27,7 @@ const items = computed(() =>
 </script>
 
 <template>
-  <section class="flex flex-col gap-1.5">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ t('widget.app.jobs.title') }}</h3>
+  <div class="flex flex-col gap-1.5">
     <p v-if="!items.length" class="text-[11px] text-muted">{{ t('widget.app.jobs.empty') }}</p>
     <template v-else>
       <WidgetsAppJobRow
@@ -45,5 +45,5 @@ const items = computed(() =>
       />
       <p class="text-[10px] text-dimmed">{{ t('widget.app.jobs.perJobHint') }}</p>
     </template>
-  </section>
+  </div>
 </template>

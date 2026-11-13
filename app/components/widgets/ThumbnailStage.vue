@@ -44,8 +44,21 @@ async function captureCode(source: StageSource): Promise<string | null> {
   return (await stage(source)).thumbnail
 }
 
+/**
+ * One mount at a time. The stage holds a single widget, and a publish dialog can ask twice
+ * (a picture when it opens or on Retake, then the smoke test on publish); a second run
+ * replacing the first mid-capture would answer for the wrong widget, or for none.
+ */
+let queue: Promise<unknown> = Promise.resolve()
+
 /** Same single mount, both answers: the thumbnail and what the run revealed. */
-async function stage(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
+function stage(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
+  const run = queue.then(() => stageNow(source), () => stageNow(source))
+  queue = run.catch(() => {})
+  return run
+}
+
+async function stageNow(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
   const id = `thumb-stage:${crypto.randomUUID()}`
   logs = []
   const files = filesOf(source)
@@ -69,10 +82,15 @@ defineExpose({ captureCode, stage, smokeTest })
 </script>
 
 <template>
+  <!-- Inside the viewport, under everything and invisible — NOT translated off-screen.
+       Chrome stops rendering a cross-origin iframe that is entirely outside the
+       viewport, so the sandbox never answered the capture request: every staged
+       capture ran into its 20 s timeout twice and came back empty (and the smoke
+       test read that as "renders nothing"). -->
   <div
     v-if="pending"
     aria-hidden="true"
-    class="pointer-events-none fixed left-0 top-0 h-[360px] w-[480px] -translate-x-full opacity-0"
+    class="pointer-events-none fixed left-0 top-0 -z-10 h-[360px] w-[480px] opacity-0"
   >
     <WidgetsRuntime :code="pending.code" :files="pending.files" :widget-id="pending.id" stats="off" @log="onLog" />
   </div>

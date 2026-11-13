@@ -17,6 +17,8 @@ import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 // assert the composable's orchestration deterministically.
 vi.mock('~/widgets/db', () => ({
   getWidgetRecord: vi.fn(),
+  // commitGeneratedCode reads the head fresh, to keep files uploaded mid-build.
+  getActiveVersion: vi.fn(async () => null),
   addVersion: vi.fn(),
   setActiveVersion: vi.fn(),
   updateVersionCode: vi.fn()

@@ -9,7 +9,9 @@ import { useBoxSwap } from '~/composables/widgets/useBoxSwap'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetHeaderItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import { useLinkPick } from '~/composables/links/useLinkPick'
+import { useWireActivity } from '~/composables/links/useWidgetBus'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { handleWidgetShortcutKey } from '~/composables/shortcuts/useAppShortcuts'
@@ -24,6 +26,9 @@ import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { usePhones } from '~/composables/phones/usePhones'
 import { phoneHasNumber } from '~/utils/phones/phoneKind'
 import { notify } from '~/utils/notify'
+import { boxKeyAction, gripKeyAction, type WidgetKeyAction } from '~/utils/dashboard/widgetKeyboard'
+import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
+import { announce } from '~/utils/ui/announce'
 
 const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
@@ -37,6 +42,9 @@ const props = defineProps<{
    *  offScreenLinksByWidget) — header pill + jump menu, since there's nowhere
    *  on this canvas to draw a line to. */
   offScreenLinks?: OffScreenLinkEntry[]
+  /** At least one live Wire touches this widget: the link port stays visible and pings
+   *  when a wire delivers into it. */
+  wired?: boolean
 }>()
 
 // Canvas size + sibling set come from the canvas context (provided by
@@ -223,10 +231,16 @@ function toggleEdit() {
 // hover, pinned under the builder while it is open. Unlocked widgets only, and only
 // while the header chrome menu's `editorTabs` piece is on — that one app-wide switch
 // still governs the tabs.
+// CODE widgets only: a website, photo, uploaded file (video, audio, PDF, Word, Excel),
+// camera, phone or desktop is a viewer of one thing, edited in its own way or not at all,
+// and has no program for those tabs to be about (see widgetContentKind).
 const { isVisible: headerShows } = useWidgetHeaderItems()
+const contentKinds = useWidgetContentKinds()
 const showFooter = computed(() =>
-  !isTiled.value && !isLocked.value && headerShows('editorTabs')
+  !isTiled.value && !isLocked.value && headerShows('editorTabs') && contentKinds.isCode(props.widget.id)
 )
+// The running version's logged errors (from the body), marked on the footer's Terminal.
+const logErrors = ref(0)
 // Its buttons mount on the box's first pointer/focus contact — nothing to see before.
 const footerArmed = ref(false)
 function armFooter() {
@@ -244,7 +258,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture } = useCanvasBox({
+const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture, nudge } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -260,6 +274,8 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
   toContentPoint: canvas.toContentPoint,
   edgeAutoScroll: canvas.edgeAutoScroll,
   zoom: () => canvas.zoom.value,
+  // Optional-chained: a box mounted standalone (tests) may get a context without it.
+  view: () => canvas.view?.value,
   onSwap: (targetId) => emit('swap', targetId),
   onArrange: (prefer) => emit('arrange', prefer),
   floating: () => !!props.widget.floating,
@@ -487,6 +503,18 @@ const linkDragging = computed(() => linkPick.dragging.value && isPickSource.valu
 // Whether to offer the drag-to-link port at all (standalone, unlocked, with peers).
 const canLink = computed(() => !isLocked.value && !expanded.value && canvas.topLevelItems.value.length > 1)
 
+// A wire at work, made visible: the port of a wired widget stays faintly shown, and
+// pings each time a wire delivers into it — so picking a symbol in one widget visibly
+// lands in the other even when that widget doesn't change (it already had the value, or
+// it ignores the topic, which is then a thing you can see rather than guess). Only
+// deliveries after this box mounted count: a remount isn't news.
+const { widgetActivity } = useWireActivity()
+const boxMountedAt = Date.now()
+const wireInAt = computed(() => {
+  const at = widgetActivity.value.get(props.widget.id) ?? 0
+  return at > boxMountedAt ? at : 0
+})
+
 // Drag from the bottom rhombus port: start the link drag. The canvas takes over
 // (pointer-capturing overlay + geometry hit-test) to resolve the drop target.
 function onLinkPortDown(e: PointerEvent) {
@@ -596,6 +624,65 @@ function onWidgetShortcutKey(e: ForwardedShortcutKey) {
   handleWidgetShortcutKey(e, props.widget.id)
 }
 
+// ---- Keyboard: the box is a focusable group (keys: utils/dashboard/widgetKeyboard) --
+// The resize grips join the tab order only while focus is inside this box, so a
+// screen of widgets isn't eight extra tab stops each.
+const focusWithin = ref(false)
+const keysHintId = computed(() => `widget-keys-${props.widget.id}`)
+
+function onBoxFocusIn(e: FocusEvent) {
+  armFooter()
+  focusWithin.value = true
+  // The box itself took focus (Tab, the skip link): it becomes THE focused widget,
+  // so the k / s / f / Backspace shortcuts and bring-to-front act on it.
+  if (e.target === e.currentTarget) emit('focus')
+}
+
+function onBoxFocusOut(e: FocusEvent) {
+  const root = e.currentTarget as HTMLElement
+  if (!root.contains(e.relatedTarget as Node | null)) focusWithin.value = false
+}
+
+function announceGeometry(kind: 'moved' | 'resized') {
+  // Read the rect after the store write has re-rendered the box.
+  void nextTick(() => {
+    const r = box.value
+    const title = props.widget.title || t('widget.openTile')
+    announce(kind === 'moved'
+      ? t('widget.a11y.moved', { title, x: Math.round(r.x), y: Math.round(r.y) })
+      : t('widget.a11y.resized', { title, w: Math.round(r.w), h: Math.round(r.h) }))
+  })
+}
+
+function runKeyAction(e: KeyboardEvent, action: WidgetKeyAction | null) {
+  if (!action) return
+  if (action.kind === 'menu') {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    openMenu(r.left + 16, r.top + 16)
+  } else if (action.kind === 'pick') {
+    linkPick.choose(props.widget.id)
+  } else if (action.kind === 'move') {
+    if (!nudge('drag', action.dx, action.dy)) return
+    announceGeometry('moved')
+  } else {
+    if (!nudge('resize', action.dx, action.dy, action.edge)) return
+    announceGeometry('resized')
+  }
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+function onBoxKey(e: KeyboardEvent) {
+  // Only keys pressed on the box itself: typing in its chat or pressing a header
+  // button bubbles here too, and those keys belong to that control.
+  if (e.target !== e.currentTarget) return
+  runKeyAction(e, boxKeyAction(e, pickTargetable.value))
+}
+
+function onGripKey(e: KeyboardEvent, edge: WidgetResizeEdge) {
+  runKeyAction(e, gripKeyAction(e, edge))
+}
+
 // Closing useful work is non-destructive: generated code becomes a normal Library
 // entry, and a mid-conversation widget becomes a resumable draft. A truly empty
 // placeholder simply closes. Every close route lands in DashboardCanvas so it can
@@ -645,15 +732,18 @@ function sendDataToCopilot() {
 // stages the draft and toasts the result.
 const compose = useCommunityCompose()
 
-// The share button opens THE share dialog — the same one the library, the bots
-// panel, the agents panel and the themes panel open. It used to stage a community
-// post instead, which meant a widget had two different "share" doors leading to
-// two different outcomes; the dialog covers that case as its feed-post opt-in, and
-// adds the marketplace listing (free or priced) the post route never could.
+// The two publish doors in the header: the community icon posts the widget to the
+// feed for free (the community post modal), the marketplace icon sells it (the Sell
+// dialog). Two buttons, two modals, each opening at once, rather than one dialog
+// that first asks which and makes the author wait for a thumbnail before it does.
 const shareHost = useShareHost()
 
-async function shareToCommunity() {
-  await shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
+function postToCommunity() {
+  void shareHost.shareCanvasCommunity({ id: props.widget.id, title: props.widget.title })
+}
+
+function sellOnMarketplace() {
+  void shareHost.shareCanvasWidget({ id: props.widget.id, title: props.widget.title })
 }
 
 // "Send privately" (0156): this widget to one person, as a DM. Nothing is posted,
@@ -1137,7 +1227,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   <div
     ref="boxEl"
     :data-widget-id="widget.id"
-    class="group absolute"
+    tabindex="0"
+    role="group"
+    :aria-label="t('widget.a11y.box', { title: widget.title || t('widget.openTile') })"
+    :aria-describedby="keysHintId"
+    class="group absolute outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     :class="[
       interacting || !placed ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'widget-box--arranging' : '',
@@ -1179,7 +1273,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     }"
     @pointerdown="onWidgetPointerDown"
     @pointerenter="armFooter"
-    @focusin="armFooter"
+    @focusin="onBoxFocusIn"
+    @focusout="onBoxFocusOut"
+    @keydown="onBoxKey"
     @contextmenu.prevent.stop="onContextMenu"
     @transitionend.self="onBoxSettled"
   >
@@ -1226,14 +1322,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @keydown.enter.prevent="toggleTile"
       @keydown.space.prevent="toggleTile"
     >
-      <!-- Tile mark, in priority order: site favicon (embed) → connection
-           logos → the widgets-panel cube (same glyph as the library rail). -->
+      <!-- Tile mark, in priority order: the widget's own icon → site favicon
+           (embed) → connection logos → the widgets-panel cube (same glyph as the
+           library rail). -->
       <span class="shrink-0 transition-transform duration-200 group-hover/tile:scale-110">
-        <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
-          <WidgetsConnectionsIcons :widgets="[{ id: widget.id, title: widget.title }]" size="lg">
-            <UIcon name="i-lucide-box" class="size-6 text-primary" />
-          </WidgetsConnectionsIcons>
-        </WidgetsEmbedSiteIcon>
+        <WidgetsWidgetIcon :widget-id="widget.id" size="lg">
+          <WidgetsEmbedSiteIcon :widget-id="widget.id" size="lg">
+            <WidgetsConnectionsIcons :widgets="[{ id: widget.id, title: widget.title }]" size="lg">
+              <UIcon name="i-lucide-box" class="size-6 text-primary" />
+            </WidgetsConnectionsIcons>
+          </WidgetsEmbedSiteIcon>
+        </WidgetsWidgetIcon>
       </span>
       <!-- Click is swallowed here so renaming the tile doesn't also open it;
            double-click starts the edit, exactly like the header title. -->
@@ -1269,7 +1368,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderWidget"
-      @share="shareToCommunity"
+      @post-community="postToCommunity"
+      @sell="sellOnMarketplace"
       @send-privately="sendWidgetPrivately"
       @install-app="installAsApp"
       @screenshot="downloadImage"
@@ -1287,7 +1387,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       :is-locked="isLocked"
       :dashboard-locked="!!locked"
       :maximized="expanded"
+      :footer-tabs="showFooter"
       @update="emit('update', $event)"
+      @log-errors="logErrors = $event"
       @toggle-header="emit('toggleHeader')"
       @toggle-lock="emit('toggleLock')"
       @remove="requestRemove"
@@ -1300,19 +1402,26 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @contextmenu="openMenu($event.x, $event.y)"
     />
 
-    <!-- Builder footer: header-height bar of editor tabs. Over the running widget
-         it slides up OVER the body while the box is hovered (focused, on touch);
-         under the builder it is pinned in the flow. Inside the clipping shell so
-         it takes the rounded bottom corners. -->
+    <!-- Builder footer: a toolbar-style pill of editor tabs that slides along the
+         bottom edge (dragged to `footerPos`, kept on the widget). Over the running
+         widget it rises OVER the body while the box is hovered (focused, on touch);
+         under the builder it sits in a strip of its own. Inside the clipping shell so
+         the hidden pill tucks under the bottom edge. -->
     <DashboardWidgetBoxFooter
       v-if="showFooter"
       :widget-id="widget.id"
       :is-prompt="isPrompt"
       :armed="footerArmed"
       :active="active"
+      :pos="widget.footerPos"
+      :log-errors="logErrors"
+      @update:pos="emit('update', { footerPos: $event })"
     />
 
     </div>
+
+    <!-- Screen-reader hint for the focused box (aria-describedby on the root). -->
+    <span :id="keysHintId" class="sr-only">{{ pickTargetable ? t('widget.a11y.pickHint', { title: widget.title }) : t('widget.a11y.keys') }}</span>
 
     <!-- Border resize grips — hidden while reflowing (sizes come from the
          flex-wrap layout, not a manual resize).
@@ -1331,6 +1440,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="horizontal"
         :aria-label="$t('widget.resizeTop')"
         @pointerdown.stop="start($event, 'resize', 'top')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'top')"
       >
         <span class="grip-pill grip-pill-h" />
       </div>
@@ -1340,6 +1451,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="vertical"
         :aria-label="$t('widget.resizeRight')"
         @pointerdown.stop="start($event, 'resize', 'right')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'right')"
       >
         <span class="grip-pill grip-pill-v" />
       </div>
@@ -1349,6 +1462,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="horizontal"
         :aria-label="$t('widget.resizeBottom')"
         @pointerdown.stop="start($event, 'resize', 'bottom')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'bottom')"
       >
         <span class="grip-pill grip-pill-h" />
       </div>
@@ -1358,29 +1473,47 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         aria-orientation="vertical"
         :aria-label="$t('widget.resizeLeft')"
         @pointerdown.stop="start($event, 'resize', 'left')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'left')"
       >
         <span class="grip-pill grip-pill-v" />
       </div>
       <div
         class="grip grip-corner absolute left-0 top-0 z-30 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeTopLeft')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'top-left')"
         @pointerdown.stop="start($event, 'resize', 'top-left')"
       >
         <span class="grip-dot" />
       </div>
       <div
         class="grip grip-corner absolute right-0 top-0 z-30 size-6 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeTopRight')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'top-right')"
         @pointerdown.stop="start($event, 'resize', 'top-right')"
       >
         <span class="grip-dot" />
       </div>
       <div
         class="grip grip-corner absolute bottom-0 left-0 z-30 size-6 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeBottomLeft')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'bottom-left')"
         @pointerdown.stop="start($event, 'resize', 'bottom-left')"
       >
         <span class="grip-dot" />
       </div>
       <div
         class="grip grip-corner absolute bottom-0 right-0 z-30 size-6 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        role="separator"
+        :aria-label="$t('widget.resizeBottomRight')"
+        :tabindex="focusWithin ? 0 : -1"
+        @keydown="onGripKey($event, 'bottom-right')"
         @pointerdown.stop="start($event, 'resize', 'bottom-right')"
       >
         <span class="grip-dot" />
@@ -1410,11 +1543,19 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <UTooltip v-if="canLink" :text="$t('widget.dragToLink')">
       <div
         class="absolute bottom-0 left-1/2 z-30 size-2 -translate-x-1/2 translate-y-1/2 rotate-45 cursor-crosshair touch-none rounded-[2px] border border-primary bg-elevated shadow-sm transition-opacity"
-        :class="linkDragging ? 'bg-primary opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
+        :class="linkDragging
+          ? 'bg-primary opacity-100'
+          : wired
+            ? 'opacity-60 group-hover:opacity-100'
+            : 'opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100'"
         :aria-label="$t('widget.dragToLink')"
         @pointerdown="onLinkPortDown"
         @click.stop
-      />
+      >
+        <!-- Keyed on the delivery time, so each one re-creates the element and the
+             one-shot animation plays again; nothing animates while wires are quiet. -->
+        <span v-if="wired && wireInAt" :key="wireInAt" class="wire-ping" aria-hidden="true" />
+      </div>
     </UTooltip>
 
     <UiContextMenu :open="menuOpen" :x="menuX" :y="menuY" :items="menuItems" :show-report-bug="false" @close="closeMenu" />
@@ -1438,6 +1579,32 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 </template>
 
 <style scoped>
+/* ---- Wire ping --------------------------------------------------------------
+   One-shot: a wire delivered into this widget. Inherits the port's rotation, so it
+   reads as the diamond itself flashing outward. */
+.wire-ping {
+  position: absolute;
+  inset: -1px;
+  border-radius: 2px;
+  background: var(--ui-primary);
+  pointer-events: none;
+  animation: wire-ping 0.7s ease-out forwards;
+}
+
+@keyframes wire-ping {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+
+@keyframes wire-ping-fade {
+  0% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire-ping { animation-name: wire-ping-fade; }
+}
+
 /* ---- Resize grips ---------------------------------------------------------
    The strip is the (generous) hit area; the pill/dot inside is what's drawn.
    Both fade in with the box's hover and saturate under the pointer. */
@@ -1478,6 +1645,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 /* …and the one under the pointer becomes the accent, slightly enlarged. */
 .grip:hover .grip-pill,
 .grip:hover .grip-dot {
+  opacity: 1;
+  background: var(--ui-primary);
+  transform: scale(1.15);
+}
+
+/* A keyboard-focused grip reads like a hovered one (grips are invisible at rest). */
+.grip:focus-visible {
+  outline: none;
+}
+.grip:focus-visible .grip-pill,
+.grip:focus-visible .grip-dot {
   opacity: 1;
   background: var(--ui-primary);
   transform: scale(1.15);

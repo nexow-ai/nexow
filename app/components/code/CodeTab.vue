@@ -5,7 +5,20 @@ import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 import { languageForPath } from '~/components/code/codeLang'
 import { notify } from '~/utils/notify'
 import { UPLOAD_EXTENSIONS, type UploadedFile } from '~/widgets/upload'
-import { zipSlug, zipTextFiles } from '~/widgets/zip'
+import { zipSlug, zipTextFiles, type ZipEntry } from '~/widgets/zip'
+import {
+  assetDisplayPath,
+  assetExtensions,
+  assetKindOf,
+  assetPathFor,
+  findAsset,
+  isAssetPointerPath,
+  type AssetChange,
+  type AssetPointer
+} from '~/widgets/assets'
+import { assetBytes, putAsset } from '~/widgets/assetStore'
+import { assetErrorMessage } from '~/files/fileWidgetTree'
+import { ownsAsset } from '~/files/ownership'
 
 // Code tab body: file explorer, native editor and save actions. The editor is always shown
 // (no separate read-only view) so scroll, selection, and editing stay predictable.
@@ -40,8 +53,12 @@ const props = withDefaults(
     /** True while an upload is being committed — the button waits rather than letting a
      *  second pick race the first one's version write. */
     uploading?: boolean
+    /** Commit a change to the widget's uploaded FILES (images, video, PDF, Word, Excel —
+     *  see ~/widgets/assets) on the version shown. Resolves null or a user-facing error.
+     *  Absent: those files are view-only here. */
+    commitAssets?: (change: AssetChange) => Promise<string | null>
   }>(),
-  { generating: false, streamedCode: '', readOnly: false, widgetTitle: '', uploading: false }
+  { generating: false, streamedCode: '', readOnly: false, widgetTitle: '', uploading: false, commitAssets: undefined }
 )
 
 const emit = defineEmits<{
@@ -76,6 +93,22 @@ watch(files, (next) => {
 })
 
 const isEntryActive = computed(() => activePath.value === ENTRY_PATH)
+// An uploaded file's pointer opens in the file viewer (its owner can edit it there), never
+// as the JSON it is stored as.
+const activeAsset = computed(() => (isAssetPointerPath(activePath.value) ? findAsset(files.value, activePath.value) : null))
+const assetEditable = computed(() => !props.readOnly && !!props.commitAssets && !!activeAsset.value && ownsAsset(activeAsset.value.pointer))
+async function commitActiveAsset(next: AssetPointer): Promise<string | null> {
+  const a = activeAsset.value
+  if (!a || !props.commitAssets) return t('files.state.missing')
+  return props.commitAssets({ put: [{ path: a.path, pointer: next }] })
+}
+async function removeActiveAsset() {
+  const a = activeAsset.value
+  if (!a || !props.commitAssets) return
+  if (!window.confirm(t('widget.code.removeFileConfirm', { name: a.pointer.name }))) return
+  const error = await props.commitAssets({ remove: [a.path] })
+  if (error) notify({ level: 'error', title: error, force: true })
+}
 const activeFileCode = computed(
   () => files.value.find((f) => f.path === activePath.value)?.code ?? ''
 )
@@ -172,10 +205,19 @@ async function onDownload() {
   if (downloading.value) return
   downloading.value = true
   try {
-    const bytes = zipTextFiles(
-      files.value.map((f) => ({ path: f.path, text: f.code })),
-      { prefix: archiveName.value }
-    )
+    // An uploaded file goes in as ITSELF (`assets/report.pdf`), not as its pointer — the
+    // archive is the widget as someone would want it on disk. One it can't read (a private
+    // file of someone else's) keeps its pointer, so nothing silently disappears.
+    const entries: ZipEntry[] = await Promise.all(files.value.map(async (f): Promise<ZipEntry> => {
+      const asset = isAssetPointerPath(f.path) ? findAsset([f], f.path) : null
+      if (!asset) return { path: f.path, text: f.code }
+      try {
+        return { path: assetDisplayPath(f.path), text: '', data: new Uint8Array(await assetBytes(asset.pointer)) }
+      } catch {
+        return { path: f.path, text: f.code }
+      }
+    }))
+    const bytes = zipTextFiles(entries, { prefix: archiveName.value })
     const outcome = await saveFile(
       new Blob([bytes as BlobPart], { type: 'application/zip' }),
       {
@@ -209,14 +251,20 @@ async function onUpload() {
   picking.value = true
   try {
     const picked = await openFiles({
-      mimeType: 'text/plain',
-      extensions: [...UPLOAD_EXTENSIONS],
+      // One filter for both halves of a widget: its code, and the files it shows.
+      mimeType: props.commitAssets ? 'application/octet-stream' : 'text/plain',
+      extensions: [...UPLOAD_EXTENSIONS, ...(props.commitAssets ? assetExtensions().map((e) => `.${e}`) : [])],
       multiple: true,
       pickerId: 'widget-source'
     })
     if (!picked.length) return
+    // Images, video, PDF, Word, Excel: stored as bytes, committed as pointers.
+    const binaries = props.commitAssets ? picked.filter((f) => !!assetKindOf(f)) : []
+    if (binaries.length) await uploadAssets(binaries)
+    const textFiles = picked.filter((f) => !binaries.includes(f))
+    if (!textFiles.length) return
     const read = await Promise.all(
-      picked.map(async (file): Promise<UploadedFile | null> => {
+      textFiles.map(async (file): Promise<UploadedFile | null> => {
         try {
           return { name: file.name, text: await file.text() }
         } catch {
@@ -233,6 +281,29 @@ async function onUpload() {
   } finally {
     picking.value = false
   }
+}
+
+async function uploadAssets(list: File[]) {
+  if (!props.commitAssets) return
+  const put: { path: string; pointer: AssetPointer }[] = []
+  for (const file of list) {
+    try {
+      const pointer = await putAsset(file, { name: file.name })
+      // Re-uploading a file with the same name REPLACES it (the same rule as code uploads).
+      const existing = files.value.find((f) => isAssetPointerPath(f.path) && findAsset([f], f.path)?.pointer.name === file.name)
+      put.push({ path: existing?.path ?? assetPathFor(pointer.name, pointer.ext, pointer.sha256), pointer })
+    } catch (err) {
+      notify({ level: 'error', title: assetErrorMessage(err, t, file.name), force: true })
+    }
+  }
+  if (!put.length) return
+  const error = await props.commitAssets({ put })
+  if (error) {
+    notify({ level: 'error', title: t('widget.code.uploadFailed'), description: error, force: true })
+    return
+  }
+  activePath.value = put[0]!.path
+  notify({ level: 'success', title: t('widget.code.uploadDone'), description: put.map((p) => p.pointer.name).join(', '), record: false, force: true })
 }
 
 // Collapsing is a CHOICE, never a width rule.
@@ -253,7 +324,7 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
          in and out of the repo. -->
     <div class="code-tab-toolbar flex shrink-0 items-center gap-1">
       <UIcon name="i-lucide-file-code-2" class="size-3 shrink-0 text-dimmed" />
-      <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-dimmed">{{ activePath }}</span>
+      <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-dimmed">{{ assetDisplayPath(activePath) }}</span>
       <UTooltip
         v-if="!readOnly"
         :text="t('widget.code.uploadFiles', { exts: UPLOAD_EXTENSIONS.join(' ') })"
@@ -267,6 +338,17 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
           :disabled="generating"
           :aria-label="t('widget.code.uploadFiles', { exts: UPLOAD_EXTENSIONS.join(' ') })"
           @click="onUpload"
+        />
+      </UTooltip>
+      <UTooltip v-if="assetEditable" :text="t('widget.code.removeFile')">
+        <UButton
+          size="3xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-trash-2"
+          :disabled="generating"
+          :aria-label="t('widget.code.removeFile')"
+          @click="removeActiveAsset"
         />
       </UTooltip>
       <UTooltip :text="t('widget.code.downloadZip', { name: archiveName })">
@@ -334,6 +416,15 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
           <CodeStreamWaitingAscii v-if="waitingForFirstCode" />
           <CodeBlock v-else :code="previewCode" />
         </div>
+        <div v-else-if="activeAsset" class="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-default">
+          <FilesFileViewer
+            :key="activeAsset.path"
+            :pointer="activeAsset.pointer"
+            :path="activeAsset.displayPath"
+            :can-edit="assetEditable"
+            :commit="commitActiveAsset"
+          />
+        </div>
         <div v-else-if="editorReadOnly && !isEntryActive" class="min-h-0 flex-1 overflow-auto">
           <CodeBlock :code="activeFileCode" :language="languageForPath(activePath)" />
         </div>
@@ -345,7 +436,7 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
         />
 
         <p
-          v-if="!generating && !isEntryActive"
+          v-if="!generating && !isEntryActive && !activeAsset"
           class="flex shrink-0 items-start gap-1.5 rounded-lg border border-default p-2 text-[11px] leading-4 text-muted"
         >
           <UIcon name="i-lucide-eye" class="mt-px size-3.5 shrink-0" />

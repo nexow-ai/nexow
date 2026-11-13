@@ -10,6 +10,8 @@ import { useLinkLogs } from '~/composables/links/useLinkLogs'
 import { useLinkableWidgets } from '~/composables/links/useLinkableWidgets'
 import { getWidgetRecord } from '~/widgets/db'
 import { activeLinkCode, type Link } from '~/widgets/db/linkDb'
+import { scannableCode } from '~/widgets/files'
+import { scanBusTopics, scanWireTopics, topicMismatches } from '~/widgets/busTopics'
 
 const props = defineProps<{
   linkId: string
@@ -92,6 +94,10 @@ const activeVersion = computed(() => {
 const history = computed(() => (editing.value ? [...editing.value.versions].reverse() : []))
 const isModified = computed(() => (editing.value ? codeDraft.value !== activeLinkCode(editing.value) : false))
 
+// Each check reads two widget records asynchronously; a newer one (direction flipped,
+// code regenerated, another wire opened) must not be overwritten by an older answer.
+let checkSeq = 0
+
 /**
  * Advisory: a wire between two widgets that don't speak the event bus is the single
  * most common way wiring "does nothing", and it is invisible — both endpoints look
@@ -103,32 +109,54 @@ const isModified = computed(() => (editing.value ? codeDraft.value !== activeLin
  * someone can act on and one they can only worry about.
  */
 async function checkEndpoints(link: Link) {
-  endpointWarnings.value = []
+  const seq = ++checkSeq
   const [a, b] = await Promise.all([
     getWidgetRecord(link.sourceWidgetId),
     getWidgetRecord(link.targetWidgetId)
   ])
+  if (seq !== checkSeq) return
+  endpointWarnings.value = []
   if (!a || !b) return
+  // EVERY frontend file, not `version.code`: that is the entry module alone, and a
+  // multi-file widget's ctx.emit / ctx.on usually sit in a sub-module — reading only
+  // index.js told people a perfectly wired widget "never emits events".
   const codeOf = (rec: { versions: { id: string, code: string }[], activeVersionId: string | null }) =>
-    rec.versions.find((v) => v.id === rec.activeVersionId)?.code ?? ''
-  const emits = (code: string) => code.includes('ctx.emit(')
-  const reacts = (code: string) => code.includes('ctx.on(')
+    scannableCode(rec.versions.find((v) => v.id === rec.activeVersionId))
   const nameOf = (id: string) =>
     (id === props.widgetId ? props.widgetTitle : titleFor(id)) || t('links.unknownWidget')
+  const wire = scanWireTopics(activeLinkCode(link))
 
   const out: string[] = []
   // A is the source: it drives the wire, so it has to emit. B receives, so it has to
-  // react. A two-way wire needs both of both.
-  const sides: { id: string, code: string, needsEmit: boolean, needsReact: boolean }[] = [
-    { id: link.sourceWidgetId, code: codeOf(a), needsEmit: true, needsReact: link.bidirectional },
-    { id: link.targetWidgetId, code: codeOf(b), needsEmit: link.bidirectional, needsReact: true }
+  // react. A two-way wire needs both of both. `listens`/`sends` are what the wire's own
+  // code asks of that side, for the topic-level check below.
+  const sides = [
+    { id: link.sourceWidgetId, code: codeOf(a), needsEmit: true, needsReact: link.bidirectional, listens: wire.fromA, sends: wire.toA },
+    { id: link.targetWidgetId, code: codeOf(b), needsEmit: link.bidirectional, needsReact: true, listens: wire.fromB, sends: wire.toB }
   ]
   for (const side of sides) {
     // A widget with no code at all is not yet built; the empty-widget state says that
     // far better than an event advisory would.
     if (!side.code.trim()) continue
-    if (side.needsEmit && !emits(side.code)) out.push(t('links.endpointNeedsEmit', { name: nameOf(side.id) }))
-    if (side.needsReact && !reacts(side.code)) out.push(t('links.endpointNeedsReact', { name: nameOf(side.id) }))
+    const bus = scanBusTopics(side.code)
+    const name = nameOf(side.id)
+    // Coarse first: an endpoint that doesn't speak the bus at all needs a re-prompt, and
+    // naming topics it doesn't use would only bury that.
+    if (side.needsEmit && !bus.emitsAny) out.push(t('links.endpointNeedsEmit', { name }))
+    if (side.needsReact && !bus.reactsAny) out.push(t('links.endpointNeedsReact', { name }))
+    // Then per topic: the wire is generated and the widget speaks the bus, but they
+    // disagree on a NAME — the wire waits for `symbol` and the widget emits `ticker`.
+    // That wire is correct code that will never fire, and nothing else would say so.
+    const { notEmitted, notHeard } = topicMismatches(
+      { listens: side.needsEmit ? side.listens : [], sends: side.needsReact ? side.sends : [] },
+      bus
+    )
+    for (const topic of notEmitted) {
+      out.push(t('links.endpointTopicNotEmitted', { name, topic, topics: bus.emits.join(', ') }))
+    }
+    for (const topic of notHeard) {
+      out.push(t('links.endpointTopicNotHeard', { name, topic, topics: bus.reacts.join(', ') }))
+    }
   }
   endpointWarnings.value = out
 }
@@ -145,7 +173,9 @@ watch(() => props.linkId, () => {
 
 // Flipping direction changes what each endpoint has to be able to do, and re-generating
 // may be what taught a widget to emit in the first place.
-watch(() => [editing.value?.bidirectional, editing.value?.activeVersionId], () => {
+// The active CODE too, not just its version id: "Update current" rewrites the code in
+// place, and the topic check reads what the wire's code asks for.
+watch(() => [editing.value?.bidirectional, editing.value?.activeVersionId, editing.value ? activeLinkCode(editing.value) : ''], () => {
   const l = editing.value
   if (l) void checkEndpoints(l)
 })

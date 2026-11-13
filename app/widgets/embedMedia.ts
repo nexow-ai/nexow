@@ -1,4 +1,6 @@
 import { firstPartyHostnames } from './pwa/origin'
+import { assetFiles, findAsset } from './assets'
+import type { WidgetFile } from './files'
 
 export type EmbeddedMediaProvider =
   | 'youtube'
@@ -67,10 +69,38 @@ export type EmbeddedMedia =
       title: string
       phoneId: string
     }
+  | {
+      /** One of the widget's OWN uploaded files (~/widgets/assets): an image, video, MP3,
+       *  PDF, Word or Excel document, drawn by app/components/files/FileEmbed.vue. Keyed
+       *  by its path in the widget's tree only — the overlay reads the pointer from the
+       *  widget's CURRENT files, so the sandbox can't name bytes the widget doesn't hold,
+       *  and a saved edit swaps the bytes without a remount. */
+      kind: 'file'
+      provider: Extract<EmbeddedMediaProvider, 'device'>
+      url: string
+      title: string
+      /** The file's display path (`assets/report.pdf`). */
+      path: string
+    }
 
 type MediaResolver = (url: URL, title?: string) => EmbeddedMedia | null
 
 const PHONE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The embed `ctx.embed.file(path)` asks for, checked against the widget's tree. Throws a
+ *  message the widget shows when the path names no file it holds. */
+export function resolveFileEmbed(params: unknown, files: readonly WidgetFile[]): EmbeddedMedia {
+  const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>
+  const raw = typeof p.path === 'string' ? p.path.trim().replace(/^\.?\//, '') : ''
+  if (!raw) throw new Error('ctx.embed.file needs the path of one of this widget\'s files, like "assets/report.pdf".')
+  const asset = findAsset(files, raw)
+  if (!asset) {
+    const have = assetFiles(files).map((a) => a.displayPath)
+    throw new Error(`This widget has no file at "${raw}".${have.length ? ` It has: ${have.join(', ')}.` : ' Add one from the Code tab or the chat "+" menu.'}`)
+  }
+  const title = typeof p.title === 'string' && p.title.trim() ? p.title.trim() : asset.pointer.name
+  return { kind: 'file', provider: 'device', url: `asset:${asset.displayPath}`, title, path: asset.displayPath }
+}
 
 /** The embed a Phone widget's starter code asks for. Validates the id shape only;
  *  ownership is the server's call at /api/phones/:id/session. */
@@ -560,5 +590,6 @@ export function sameEmbeddedMedia(a: EmbeddedMedia | null, b: EmbeddedMedia | nu
   if (a.kind === 'camera' && b.kind === 'camera') return a.facingMode === b.facingMode
   if (a.kind === 'pc' && b.kind === 'pc') return a.vmId === b.vmId
   if (a.kind === 'phone' && b.kind === 'phone') return a.phoneId === b.phoneId
+  if (a.kind === 'file' && b.kind === 'file') return a.path === b.path
   return false
 }

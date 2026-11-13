@@ -46,6 +46,15 @@ const mode = ref<'build' | 'plan'>('build')
 const notes = ref<any[]>([])
 const enqueue = vi.fn((item: any) => { queue.value = [...queue.value, { id: `q${queue.value.length}`, at: 1, ...item }] })
 const dequeue = vi.fn((id: string) => { queue.value = queue.value.filter((q) => q.id !== id) })
+// Editing a queued prompt in place, and the queue's pause.
+const editingQueuedId = ref<string | null>(null)
+const queueHold = ref<any>(null)
+const beginEditQueued = vi.fn((id: string) => { editingQueuedId.value = id })
+const endEditQueued = vi.fn((id: string, text?: string) => {
+  editingQueuedId.value = null
+  if (text !== undefined) queue.value = queue.value.map((q) => (q.id === id ? { ...q, text } : q))
+})
+const resumeQueue = vi.fn(() => { queueHold.value = null })
 const setMode = vi.fn((next: 'build' | 'plan') => { mode.value = next })
 const note = vi.fn()
 const reset = vi.fn()
@@ -54,14 +63,19 @@ const reset = vi.fn()
 // staged on the next turn. Both are per-widget stores of their own, mocked here so
 // the component test drives them directly instead of through localStorage + a
 // FileReader.
-const prefs = ref<any>({ reasoningLevel: 'fast', webSearch: false, turbo: false, venueIds: [] })
+const prefs = ref<any>({ reasoningLevel: 'fast', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] })
 const toggleVenue = vi.fn((id: string) => {
   const list = prefs.value.venueIds as string[]
   prefs.value = { ...prefs.value, venueIds: list.includes(id) ? list.filter((v) => v !== id) : [...list, id] }
 })
-const toggle = vi.fn((key: 'webSearch' | 'turbo') => {
+const toggle = vi.fn((key: 'webSearch' | 'team') => {
   prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
 })
+const setTeam = vi.fn((on: boolean) => { prefs.value = { ...prefs.value, team: on } })
+const setQueueMode = vi.fn((m: string) => { prefs.value = { ...prefs.value, queueMode: m } })
+// Turbo's cost consent, remembered per device.
+const turboRemembered = ref(false)
+const rememberTurbo = vi.fn(() => { turboRemembered.value = true })
 const toggleReasoning = vi.fn(() => {
   prefs.value = { ...prefs.value, reasoningLevel: prefs.value.reasoningLevel === 'fast' ? 'balanced' : 'fast' }
 })
@@ -76,9 +90,12 @@ vi.mock('~/composables/account/useAuth', () => ({
 }))
 
 vi.mock('~/composables/widgets/useWidgetChatPrefs', () => ({
+  useTurboConsent: vi.fn(() => ({ remembered: turboRemembered, remember: rememberTurbo, forget: vi.fn() })),
   useWidgetChatPrefs: vi.fn(() => ({
     prefs,
     toggle,
+    setTeam,
+    setQueueMode,
     setReasoning: vi.fn(),
     toggleReasoning,
     toggleVenue,
@@ -135,6 +152,11 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
     enqueue,
     dequeue,
     takeQueue: vi.fn(() => []),
+    editingQueuedId,
+    queueHold,
+    beginEditQueued,
+    endEditQueued,
+    resumeQueue,
     mode,
     setMode,
     notes,
@@ -231,10 +253,13 @@ beforeEach(() => {
   compacting.value = false
   compactContext.mockClear()
   queue.value = []
+  editingQueuedId.value = null
+  queueHold.value = null
+  turboRemembered.value = false
   mode.value = 'build'
   notes.value = []
   stop.mockReturnValue([])
-  prefs.value = { reasoningLevel: 'fast', webSearch: false, turbo: false, venueIds: [] }
+  prefs.value = { reasoningLevel: 'fast', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] }
   stagedAttachments.value = []
   userId.value = 'me'
   vi.clearAllMocks()
@@ -421,17 +446,45 @@ describe('WidgetsPromptChat', () => {
     expect(wrapper.find('button[aria-label="Deep"]').exists()).toBe(false)
   })
 
-  // Turbo runs builds on Opus 5.5 in fast mode — premium-priced, so it must read as
-  // off unless the widget opted in, and the button must actually flip it.
+  // Turbo runs a parallel team of up to 20 agents — every agent spends tokens, so it reads
+  // as off unless the widget opted in, and switching it on asks first.
   describe('the Turbo toggle', () => {
-    it('is off unless the widget opted in, and flips the preference', async () => {
-      prefs.value = { reasoningLevel: 'balanced', webSearch: false, turbo: false, venueIds: [] }
+    it('is off unless the widget opted in, and asks for the cost before turning on', async () => {
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] }
       const wrapper = await mount()
       const button = wrapper.find('button[aria-label="Turbo"]')
       expect(button.attributes('aria-pressed')).toBe('false')
       await button.trigger('click')
-      expect(toggle).toHaveBeenCalledWith('turbo')
-      expect(prefs.value.turbo).toBe(true)
+      // Not on yet: the consent dialog is open.
+      expect(setTeam).not.toHaveBeenCalled()
+      const consent = wrapper.findComponent({ name: 'WidgetsChatTurboConsent' })
+      expect(consent.props('open')).toBe(true)
+      expect(consent.props('purpose')).toBe('turbo')
+      consent.vm.$emit('confirm', false)
+      await nextTick()
+      expect(setTeam).toHaveBeenCalledWith(true)
+      expect(prefs.value.team).toBe(true)
+      expect(rememberTurbo).not.toHaveBeenCalled()
+    })
+
+    it('turns on straight away once this device said "don\'t ask again", and off without asking', async () => {
+      turboRemembered.value = true
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Turbo"]').trigger('click')
+      expect(setTeam).toHaveBeenLastCalledWith(true)
+      expect(wrapper.findComponent({ name: 'WidgetsChatTurboConsent' }).props('open')).toBe(false)
+      await nextTick()
+      await wrapper.find('button[aria-label="Turbo"]').trigger('click')
+      expect(setTeam).toHaveBeenLastCalledWith(false)
+    })
+
+    it('remembers the consent when asked to', async () => {
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Turbo"]').trigger('click')
+      wrapper.findComponent({ name: 'WidgetsChatTurboConsent' }).vm.$emit('confirm', true)
+      await nextTick()
+      expect(rememberTurbo).toHaveBeenCalledTimes(1)
+      expect(setTeam).toHaveBeenCalledWith(true)
     })
   })
 
@@ -443,11 +496,11 @@ describe('WidgetsPromptChat', () => {
     })
 
     it('reflects off (Fast) and on (anything else) in its pressed state', async () => {
-      prefs.value = { reasoningLevel: 'fast', webSearch: false, turbo: false, venueIds: [] }
+      prefs.value = { reasoningLevel: 'fast', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] }
       const off = await mount()
       expect(off.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('false')
 
-      prefs.value = { reasoningLevel: 'balanced', webSearch: false, turbo: false, venueIds: [] }
+      prefs.value = { reasoningLevel: 'balanced', webSearch: false, team: false, queueMode: 'sequential', venueIds: [] }
       const on = await mount()
       expect(on.find('button[aria-label="Reasoning"]').attributes('aria-pressed')).toBe('true')
     })
@@ -528,6 +581,66 @@ describe('WidgetsPromptChat', () => {
     expect(send).not.toHaveBeenCalled()
     expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ text: 'then add a dark theme' }))
     expect(wrapper.find('.wc-queue-item').text()).toContain('then add a dark theme')
+  })
+
+  describe('the queue', () => {
+    it('puts the edit button right after the remove button on each row', async () => {
+      sending.value = true
+      queue.value = [{ id: 'q1', text: 'add a legend', at: 1 }]
+      const wrapper = await mount()
+      const buttons = wrapper.find('.wc-queue-item').findAll('button').map((b) => b.attributes('aria-label'))
+      expect(buttons).toEqual(['Remove from queue', 'Edit queued prompt'])
+    })
+
+    it('edits a queued prompt in place: Enter saves, Esc cancels', async () => {
+      sending.value = true
+      queue.value = [{ id: 'q1', text: 'add a legend', at: 1 }]
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Edit queued prompt"]').trigger('click')
+      expect(beginEditQueued).toHaveBeenCalledWith('q1')
+      await nextTick()
+      const editor = wrapper.find('.wc-queue-editor')
+      expect((editor.element as HTMLTextAreaElement).value).toBe('add a legend')
+      await editor.setValue('add a legend at the bottom')
+      await editor.trigger('keydown', { key: 'Enter' })
+      expect(endEditQueued).toHaveBeenCalledWith('q1', 'add a legend at the bottom')
+      await nextTick()
+      expect(wrapper.find('.wc-queue-item').text()).toContain('add a legend at the bottom')
+
+      await wrapper.find('button[aria-label="Edit queued prompt"]').trigger('click')
+      await nextTick()
+      await wrapper.find('.wc-queue-editor').trigger('keydown', { key: 'Escape' })
+      expect(endEditQueued).toHaveBeenLastCalledWith('q1')
+      // Esc in the queue editor closes the edit; it must not stop the running build.
+      expect(stop).not.toHaveBeenCalled()
+    })
+
+    it('offers In order / Parallel once two prompts wait, and Parallel asks for Turbo\'s cost first', async () => {
+      sending.value = true
+      queue.value = [{ id: 'q1', text: 'add a legend', at: 1 }, { id: 'q2', text: 'dark theme', at: 2 }]
+      const wrapper = await mount()
+      const modes = wrapper.findAll('.wc-queue-mode')
+      expect(modes.map((b) => b.text())).toEqual(['In order', 'Parallel'])
+      expect(modes[0]!.attributes('aria-checked')).toBe('true')
+      await modes[1]!.trigger('click')
+      expect(setQueueMode).not.toHaveBeenCalled()
+      const consent = wrapper.findComponent({ name: 'WidgetsChatTurboConsent' })
+      expect(consent.props('purpose')).toBe('queue')
+      consent.vm.$emit('confirm', false)
+      await nextTick()
+      expect(setQueueMode).toHaveBeenCalledWith('parallel')
+      expect(setTeam).not.toHaveBeenCalled()
+    })
+
+    it('says why a paused queue waits, and Resume carries on', async () => {
+      sending.value = true
+      queue.value = [{ id: 'q1', text: 'add a legend', at: 1 }]
+      queueHold.value = { reason: 'failed', at: 1 }
+      const wrapper = await mount()
+      expect(wrapper.find('.wc-queue-paused').text()).toContain('the last turn failed')
+      await wrapper.find('.wc-queue-resume').trigger('click')
+      expect(resumeQueue).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('Stop hands the queued prompts back to the composer', async () => {

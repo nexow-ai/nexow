@@ -13,6 +13,7 @@
 // two never actually overlap. Fixed positioning uses viewport coords, matching the ring.
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { ToolbarEdge } from '~/composables/ui-chrome/useToolbarPosition'
+import { useFollowPanelSlide } from '~/composables/ui-chrome/useFollowPanelSlide'
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -80,6 +81,9 @@ function onContextMenu(e: MouseEvent) {
 
 const trayEl = ref<HTMLElement | null>(null)
 onMounted(() => reportTrayEl(trayEl.value))
+// Opening/closing a panel moves the right-edge ring: ride the panel's slide instead
+// of gliding there on the main thread after it (see useFollowPanelSlide).
+useFollowPanelSlide(trayEl, () => trayVisible.value && !dragging.value)
 onBeforeUnmount(() => reportTrayEl(null))
 </script>
 

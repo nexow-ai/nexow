@@ -102,7 +102,8 @@ describe('the tool is armed in ONE place, not four', () => {
   })
 
   it('is dispatched inside the shared loop, before the executor is consulted', () => {
-    const loop = readFileSync('app/codegen/widgetToolLoop.ts', 'utf8')
+    // The loop's tool dispatch (executeOne) lives in toolLoop/dispatch.ts.
+    const loop = readFileSync('app/codegen/toolLoop/dispatch.ts', 'utf8')
     const dispatch = loop.indexOf("name === 'write_api_spec'")
     // The executor call now carries a call context ({ toolUseId }), so match the prefix.
     const delegate = loop.indexOf('await opts.executeTool(name, input')

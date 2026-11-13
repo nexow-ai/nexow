@@ -8,6 +8,7 @@
 // (`codeDraft`) and passes it into the actions that need it, so the modified
 // check and saves operate on the live editor contents.
 
+import type { GeneratedName } from '~/composables/codegen/useAnthropicStream'
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
 import { totalTokens, type TokenUsage } from '~/codegen/usage'
@@ -20,6 +21,7 @@ import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick
 import { useConnections } from '~/composables/connections/useConnections'
 import {
   addVersion,
+  getActiveVersion,
   getWidgetRecord,
   setActiveVersion,
   type AddVersionProvenance,
@@ -29,6 +31,8 @@ import {
 import { broadcastStoreChange } from '~/utils/persistence/crossTab'
 import { ENTRY_PATH, isSingleFile, versionFiles, type WidgetFile } from '~/widgets/files'
 import { planUpload, type UploadPlan, type UploadedFile } from '~/widgets/upload'
+import { withHeadAssets, type AssetChange } from '~/widgets/assets'
+import { commitAssetChange, type AssetCommitResult } from '~/widgets/assetCommit'
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 import { isAppVersion } from '~/widgets/apps/tree'
@@ -85,6 +89,8 @@ export interface UseWidgetVersions {
   commitGeneratedCode(args: { prompt: string; code: string; files?: WidgetFile[] | null; usage?: TokenUsage | null; auto?: boolean; model?: string; deployBackend?: boolean }): Promise<{ savedVersion: boolean } | null>
   /** Derive a short title from a prompt (empty string on failure). */
   generateTitle(promptText: string): Promise<string>
+  /** The title plus an icon choice for it, from the same call (icon null when none fits). */
+  generateName(promptText: string): Promise<GeneratedName>
   /** Roll back to a previous version (sets it active). Resolves false when that version no
    *  longer exists — history is pruned locally, so a chat chip can outlive its version. */
   restore(versionId: string): Promise<boolean>
@@ -99,6 +105,9 @@ export interface UseWidgetVersions {
    *  result as a new version. The returned plan says what landed and why, so the caller
    *  can report it; `savedVersion` is false for every refusal (`plan.error` explains). */
   addFiles(uploads: UploadedFile[]): Promise<UploadPlan & { savedVersion: boolean }>
+  /** Add, replace or remove uploaded FILES (images, video, PDF, Word, Excel — pointers
+   *  under assets/, see ~/widgets/assets) on the SELECTED version, like addFiles. */
+  commitAssets(change: AssetChange): Promise<AssetCommitResult>
   /** Cancel the in-flight generation (Stop button). */
   cancel(): void
 }
@@ -113,7 +122,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // so the live preview reflects the request this composable actually drives.
   // That state is shared per widget id (useWidgetGeneration), so a generation
   // started here keeps streaming into whatever panel instance is mounted next.
-  const { generate: generateCode, generateTitle, generating, streamedCode, error, abort } = useWidgetAI(widgetId())
+  const { generate: generateCode, generateTitle, generateNameAndIcon, generating, streamedCode, error, abort } = useWidgetAI(widgetId())
   const { revision } = useWidgetGeneration(widgetId())
   const { providerInfo, connectedVenueBriefs, connectedVenueDocs } = useConnections()
   // For stamping usage events with what actually ran (model + who paid).
@@ -223,7 +232,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function refresh(): Promise<string> {
     record.value = (await getWidgetRecord(widgetId())) ?? null
     // Header chrome (editor-tab icons, the app badge) asks the shared map, not the record.
-    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value))
+    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value), !!record.value?.api)
     return selectedVersion.value?.code ?? ''
   }
 
@@ -241,6 +250,13 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     // it from IndexedDB (reload / last-writer-wins, not a merge).
     broadcastStoreChange('widgets', widgetId())
     deployCommitted(Boolean(opts.fromBuilder))
+    // The widget's public repo, when it has one (or this commit just forked a registered
+    // widget): pushed shortly after, off the critical path. Lazy, so the registry code
+    // stays out of every bundle that commits.
+    const id = widgetId()
+    if (isCloudMode() && !widgetCollabId(id)) {
+      void import('~/widgets/repo/sync').then((m) => m.notifyRepoCommitted(id)).catch(() => {})
+    }
   }
 
   // DEPLOY ON COMMIT. A backend the builder wrote goes live with its commit, first deploy
@@ -374,12 +390,19 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     // hand over; refuse before a version is minted rather than after.
     if (readOnly.value) return null
     const prompt = args.prompt.trim() || '(chat edit)'
+    // HEAD WINS for file pointers (~/widgets/assets). The turn's tree is a snapshot of the
+    // version it started from; a file uploaded, edited or removed while it ran lives only in
+    // the CURRENT head, so read that fresh — `record` is this instance's copy and can be
+    // stale by a whole build. A tree with no pointers on either side passes through as-is.
+    const head = await getActiveVersion(widgetId())
+    const built = args.files?.length ? args.files : [{ path: ENTRY_PATH, code }]
+    const tree = withHeadAssets(built, head ? versionFiles(head) : null)
     const version = await addVersion(widgetId(), {
       prompt,
-      code,
+      code: tree.find((f) => f.path === ENTRY_PATH)?.code ?? code,
       // Only present when the build produced a tree; addVersion drops it back to the
       // single-file shape when there is one file, so nothing changes for most widgets.
-      ...(args.files?.length ? { files: args.files } : {}),
+      ...(tree.length > 1 || args.files?.length ? { files: tree } : {}),
       parentId: record.value?.activeVersionId ?? undefined,
       usage: args.usage ?? undefined,
       provenance: aiStamp(args.model)
@@ -543,6 +566,27 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return { ...plan, savedVersion: true }
   }
 
+  /**
+   * The builder's door into ~/widgets/assetCommit: same commit as a running widget's, but
+   * based on the SELECTED version (the one the Code tab is showing), like addFiles and
+   * saveCode — a file dropped while reading v4 joins v4's tree.
+   */
+  async function commitAssets(change: AssetChange): Promise<AssetCommitResult> {
+    if (readOnly.value) {
+      return { files: null, error: 'This widget was published compiled — its files cannot be changed.', added: [], replaced: [], removed: [], versionId: null }
+    }
+    const result = await commitAssetChange(widgetId(), change, {
+      base: selectedVersion.value ?? null,
+      author: authorStamp()
+    })
+    if (result.versionId) {
+      picks.clear(widgetId())
+      await refresh()
+      deployCommitted(false)
+    }
+    return result
+  }
+
   return {
     record,
     activeVersion,
@@ -561,10 +605,12 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     generate,
     commitGeneratedCode,
     generateTitle,
+    generateName: generateNameAndIcon,
     restore,
     saveCode,
     updateCurrent,
     addFiles,
+    commitAssets,
     cancel: abort
   }
 }

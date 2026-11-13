@@ -19,6 +19,13 @@
       "hint": "Reads your widgets, connections, bots and agents to work out what you mean.",
       "nothingToWire": "Nothing to wire up yet — add another widget, a connection, a bot or an agent first.",
       "failed": "Couldn't work out what to wire. Try again, or pick from the list below.",
+      "newWire": "New wire",
+      "reason": {
+        "no_plan": "Couldn't make sense of that. Try rephrasing it.",
+        "not_a_wire": "That request couldn't be turned into a wire.",
+        "no_widget": "Couldn't tell which widget to wire with. Name it and try again.",
+        "no_source": "Couldn't tell which connection, bot or agent to use."
+      },
       "examples": [
         "Sync the symbol both ways with the chart",
         "When I click a row here, filter the other widget",
@@ -68,6 +75,10 @@
     "jumpToScreen": "Jump to screen",
     "endpointNeedsEmit": "{name} never emits events, so this wire has nothing to carry. Re-prompt it in the Prompt tab (e.g. “emit symbol changes”).",
     "endpointNeedsReact": "{name} never reacts to events, so it won't show what this wire delivers. Re-prompt it in the Prompt tab (e.g. “react to an incoming symbol”).",
+    "endpointTopicNotEmitted": "This wire waits for “{topic}” from {name}, but {name} only emits {topics}. Re-prompt the wire to listen for one of those.",
+    "endpointTopicNotHeard": "This wire sends “{topic}” to {name}, but {name} only listens for {topics}. Re-prompt the wire to send one of those.",
+    "activityNow": "now",
+    "lastCarried": "Last carried “{topic}” into {name} · {when}",
     "describePlaceholder": "Describe the wire — e.g. 'when I change the symbol here, change it in the other widget, and vice-versa'",
     "regenerate": "Regenerate",
     "generate": "Generate",

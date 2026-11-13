@@ -14,7 +14,8 @@ import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
 import { settleAiMode } from '~/composables/codegen/useAiProviderPrompt'
 import type { WidgetFile } from '~/widgets/files'
-import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle, titleFromPrompt } from '~/codegen/titleContract'
+import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseIconFromReply, parseNameAndIcon, titleFromPrompt } from '~/codegen/titleContract'
+import type { WidgetIconPending } from '~/widgets/iconChoice'
 import {
   runWidgetToolLoop,
   type ChatTurn,
@@ -26,6 +27,7 @@ import {
 } from '~/codegen/widgetToolLoop'
 import { drainActivity, type ActivityEvent, type ActivityLoopPhase, type AgentActivity, type AgentLogActivity, type PlanActivity } from '~/codegen/activity'
 import type { TurnTimings } from '~/codegen/turnTimings'
+import type { TeamMode } from '~/codegen/teamMode'
 import type { ToolCallContext, ToolExecution, WidgetTodoItem, WidgetToolMeta } from '~/codegen/turnEvents'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from '~/codegen/config'
@@ -71,9 +73,11 @@ export interface StreamOptions {
   thinking?: boolean
   /** Anthropic output effort (output_config.effort) — 'high' for deep-think. */
   effort?: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
-  /** 'fast' runs the private tool loop at fast output speed (Turbo); platform mode
+  /** 'fast' runs the private tool loop at fast output speed (fast mode); platform mode
    *  carries it in `body` for the route. */
   speed?: 'fast'
+  /** The Turbo button for the private tool loop (platform mode carries it in `body`). */
+  team?: TeamMode
   /** Proxy-mode request (platform). */
   endpoint: string
   body: unknown
@@ -226,6 +230,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
         thinking: opts.thinking,
         effort: opts.effort,
         speed: opts.speed,
+        team: opts.team,
         serverTools: opts.serverTools,
         system: opts.system,
         userContent: opts.userContent,
@@ -493,8 +498,20 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
 export const TITLE_TIMEOUT_MS = 15_000
 
 export async function generateTitle(prompt: string): Promise<string> {
+  return (await generateNameAndIcon(prompt)).title
+}
+
+/** A widget's name and an icon choice for it, from ONE call (~/widgets/iconChoice). `icon` is
+ *  null whenever the model named something off-list or the call fell back to the prompt. */
+export interface GeneratedName {
+  title: string
+  icon: Omit<WidgetIconPending, 'at'> | null
+}
+
+export async function generateNameAndIcon(prompt: string): Promise<GeneratedName> {
   const text = prompt.trim()
-  if (!text) return ''
+  if (!text) return { title: '', icon: null }
+  const fallback = (): GeneratedName => ({ title: titleFromPrompt(text), icon: null })
   await settleAiMode()
   const { mode, apiKey } = useApiKey()
   const logUsage = (usage: TokenUsage | null) => {
@@ -506,13 +523,13 @@ export async function generateTitle(prompt: string): Promise<string> {
     if (mode.value === 'private') {
       const builder = useBuilderProvider()
       await builder.whenProviderReady()
-      if (!builder.privateReady.value) return titleFromPrompt(text)
+      if (!builder.privateReady.value) return fallback()
       const client = await builder.createPrivateClient(apiKey.value)
       const message = await client.messages.create(
         {
           model: TITLE_MODEL,
-          max_tokens: 32,
-          system: TITLE_SYSTEM_PROMPT,
+          max_tokens: NAME_AND_ICON_MAX_TOKENS,
+          system: NAME_AND_ICON_SYSTEM_PROMPT,
           messages: [{ role: 'user', content: text }]
         },
         { signal: deadline.signal }
@@ -521,7 +538,7 @@ export async function generateTitle(prompt: string): Promise<string> {
       const raw = message.content
         .map((b) => (b.type === 'text' ? b.text : ''))
         .join('')
-      return resolveWidgetTitle(raw, text)
+      return parseNameAndIcon(raw, text)
     }
     const res = await fetch('/api/widgets/title', {
       method: 'POST',
@@ -529,14 +546,18 @@ export async function generateTitle(prompt: string): Promise<string> {
       body: JSON.stringify({ prompt: text }),
       signal: deadline.signal
     })
-    if (!res.ok) return titleFromPrompt(text)
-    const data = (await res.json()) as { title?: string; usage?: unknown }
+    if (!res.ok) return fallback()
+    const data = (await res.json()) as { title?: string; icon?: unknown; usage?: unknown }
     logUsage(coerceUsage(data.usage))
-    return (data.title ?? '').trim() || titleFromPrompt(text)
+    return {
+      title: (data.title ?? '').trim() || titleFromPrompt(text),
+      // Re-checked here: the route's answer is network data like any other.
+      icon: parseIconFromReply(data.icon)
+    }
   } catch {
     // Includes the deadline firing: a name derived from the prompt is a perfectly good
     // answer, and the point is that this function ALWAYS answers.
-    return titleFromPrompt(text)
+    return fallback()
   } finally {
     deadline.settle()
   }

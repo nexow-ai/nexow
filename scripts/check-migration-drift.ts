@@ -54,7 +54,7 @@ try {
   if (missing.length) {
     console.error('Database is behind the repo. Unapplied migrations:')
     for (const file of missing) console.error(`  - ${file}`)
-    console.error('Apply with `supabase db push` (linked project) or the SQL editor.')
+    console.error('Apply with `bun run db:push` (= `supabase db push --remote`) or the SQL editor.')
     process.exit(1)
   }
   console.log('OK: every repo migration is recorded on the project.')

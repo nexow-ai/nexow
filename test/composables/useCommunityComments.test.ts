@@ -10,6 +10,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useCommunityComments } from '~/composables/community/useCommunityComments'
+import { __injectLivePayloadForTests, __resetCommunityLiveForTests } from '~/composables/community/useCommunityLive'
 import type { CommunityComment } from '~/types/profileFeed'
 
 const state = {
@@ -176,5 +177,57 @@ describe('useCommunityComments', () => {
     expect(state.writes).toContainEqual({ table: 'profile_post_comment_likes', op: 'delete' })
     expect(thread.comments.value[0]!.liked_by_viewer).toBe(false)
     expect(thread.comments.value[0]!.like_count).toBe(1)
+  })
+})
+
+describe('useCommunityComments — deletions from other people, live', () => {
+  // A postgres_changes DELETE carries only the primary key, so the thread's
+  // post_id filter never matches someone else's deletion. The live stream names
+  // the deleted comment; its replies go with it (parent_id cascades server-side).
+  const POST = '11111111-1111-4111-8111-111111111111'
+  const ROOT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const REPLY = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const NESTED = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  const OTHER = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  const ACTOR = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+
+  beforeEach(() => {
+    reset()
+    __resetCommunityLiveForTests()
+    vi.clearAllMocks()
+  })
+
+  it('removes the deleted comment and every reply under it', async () => {
+    state.commentRows = [
+      commentRow(ROOT, { post_id: POST }),
+      commentRow(REPLY, { post_id: POST, parent_id: ROOT }),
+      commentRow(NESTED, { post_id: POST, parent_id: REPLY }),
+      commentRow(OTHER, { post_id: POST })
+    ]
+    const thread = useCommunityComments(POST)
+    await thread.load()
+    thread.startRealtime()
+
+    __injectLivePayloadForTests({
+      v: 1, t: 'uncomment', p: POST, a: ACTOR, at: 1, c: ROOT,
+      n: { rev: 2, like: 0, comment: 1, view: 0, install: 0, rt: 0, rc: {} }
+    })
+
+    expect(thread.comments.value.map((c) => c.id)).toEqual([OTHER])
+    thread.stopRealtime()
+  })
+
+  it('stops listening once the thread closes', async () => {
+    state.commentRows = [commentRow(ROOT, { post_id: POST })]
+    const thread = useCommunityComments(POST)
+    await thread.load()
+    thread.startRealtime()
+    thread.stopRealtime()
+
+    __injectLivePayloadForTests({
+      v: 1, t: 'uncomment', p: POST, a: ACTOR, at: 1, c: ROOT,
+      n: { rev: 2, like: 0, comment: 0, view: 0, install: 0, rt: 0, rc: {} }
+    })
+    expect(thread.comments.value.map((c) => c.id)).toEqual([ROOT])
   })
 })

@@ -3,8 +3,9 @@
 // controls (capture, publish, maximize, lock/remove). Collapses to zero height
 // (rather than unmounting) so show/hide animates while the body grows to fill.
 // Pure chrome — every action bubbles to WidgetBox, which owns the widget state.
-// The builder's editor tabs and the APP badge are NOT here: they live in the
-// widget's footer (DashboardWidgetBoxFooter).
+// The builder's editor tabs and the APP badge live in the widget's footer
+// (DashboardWidgetBoxFooter) — all but Chat, which also leads the hover controls
+// here: the one tab people reach for from the title bar.
 //
 // Which pieces the bar actually carries is a user setting (useWidgetHeaderItems),
 // flipped from the two chrome clusters' own right-click menu — the same move as
@@ -12,8 +13,11 @@
 // bubbling its right-click to WidgetBox, so the widget menu stays where it was.
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import { isRecordingWidget } from '~/composables/ui-chrome/useScreenRecorder'
+import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
 const props = defineProps<{
@@ -40,7 +44,10 @@ const emit = defineEmits<{
   toggleMaximize: []
   toggleFullscreen: []
   rerender: []
-  share: []
+  /** The community icon: post it to the feed, free. */
+  postCommunity: []
+  /** The marketplace icon: list it for a price. */
+  sell: []
   sendPrivately: []
   installApp: []
   remove: []
@@ -69,6 +76,32 @@ function onChromeContextMenu(e: MouseEvent) {
 /** A take pointed at this widget promotes its control out of the hover cluster. */
 const recordingHere = computed(() => isRecordingWidget(props.widgetId))
 
+// Chat — the builder's first tab, also here at the head of the hover controls. Same
+// toggle as the footer's: it opens the chat, and from the open chat it goes back to the
+// running widget.
+// Only a CODE widget has a chat worth a button. A starter's edit view is its own editor
+// (the phone's settings, the website address, the file editor), so the button opens that
+// and says so. A photo, camera, desktop or empty widget has none — its edit view is the
+// builder, reachable from the menu or the shortcut to start over — so no button, unless
+// that view is open: then it stays, as the way back.
+const editorTabs = useWidgetEditorTab()
+const contentKinds = useWidgetContentKinds()
+const chat = computed(() => {
+  switch (contentKinds.editorOf(props.widgetId)) {
+    case 'phone': return { icon: 'i-lucide-smartphone', label: t('phones.editor.open') }
+    case 'embed': return { icon: 'i-lucide-link', label: t('widget.embedEditTitle') }
+    case 'file': return { icon: 'i-lucide-file-pen-line', label: t('files.widgetEditor.title') }
+    default: return { icon: 'i-lucide-message-square', label: t('widget.tabs.prompt') }
+  }
+})
+const chatOpen = computed(() => props.isPrompt && editorTabs.get(props.widgetId) === 'prompt')
+/** The button is worth showing: the widget has an editor, or its edit view is open. */
+const hasChat = computed(() => !props.isLocked && shows('chat') && (!!contentKinds.editorOf(props.widgetId) || chatOpen.value))
+
+function openChat() {
+  editorTabs.open(props.widgetId, 'prompt')
+}
+
 // True when the trailing cluster would render nothing at all — every control
 // hidden and no live status mark. A hidden button can't be right-clicked, so the
 // bar then shows a faint stub instead: the same escape hatch the panel strip
@@ -78,6 +111,7 @@ const trailingEmpty = computed(() => {
   return ![
     !!props.offScreenLinks?.length && shows('offScreenLinks'),
     recordingHere.value,
+    hasChat.value,
     !recordingHere.value && shows('capture'),
     shows('publish'),
     shows('rerender'),
@@ -154,15 +188,32 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
   const groups: WidgetHeaderMenuGroup[] = []
 
   const actions = [
+    ...(hasChat.value
+      ? [{
+          id: 'chat',
+          icon: chat.value.icon,
+          label: chat.value.label,
+          kbds: kbdsFor('toggle-edit'),
+          active: chatOpen.value,
+          onSelect: openChat
+        }]
+      : []),
     ...(shows('publish')
       ? [{
-          id: 'publish',
-          icon: 'i-lucide-share-2',
-          label: t('widget.shareToCommunity'),
-          onSelect: () => emit('share')
+          // Two doors, never one dialog asking which: free to the community, or
+          // for a price on the Marketplace.
+          id: 'postCommunity',
+          icon: COMMUNITY_ICON,
+          label: t('widget.publishDoors.post'),
+          onSelect: () => emit('postCommunity')
         }, {
-          // Beside Publish: the other way a widget leaves the account, to one
-          // person instead of everyone.
+          id: 'sell',
+          icon: 'i-lucide-store',
+          label: t('widget.publishDoors.sell'),
+          onSelect: () => emit('sell')
+        }, {
+          // Beside the publish doors: the other way a widget leaves the account, to
+          // one person instead of everyone.
           id: 'sendPrivately',
           icon: 'i-lucide-lock',
           label: t('widget.sendPrivately.menu'),
@@ -296,6 +347,8 @@ function onDblClick(e: MouseEvent) {
       <div class="contents" @contextmenu.capture.prevent.stop="onChromeContextMenu">
         <!-- Embedded website: the site's own favicon before the title, matching
              how connection logos already lead a data widget's name. -->
+        <!-- The widget's own icon (picked by its first build, editable here). -->
+        <WidgetsWidgetIcon v-if="shows('widgetIcon')" :widget-id="widgetId" size="md" :editable="!isLocked" />
         <WidgetsEmbedSiteIcon v-if="shows('siteIcon')" :widget-id="widgetId" size="md" />
         <!-- Data connections this widget uses, as logos before the title; hover one
              for its account / status detail (standard connections + custom fetch). -->
@@ -391,12 +444,26 @@ function onDblClick(e: MouseEvent) {
         class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
       >
         <template v-if="actionsArmed">
-        <!-- capture → publish → re-boot → collapse / minimize / maximize / close.
-             (The builder's editor tabs moved to the hover footer.)
+        <!-- chat → capture → publish → re-boot → collapse / minimize / maximize /
+             close. (The other editor tabs live in the hover footer.)
 
              `hidden` (not opacity / max-width) so the row is out of the flex
              min-content at rest and the title can use the bar. Shown on hover,
              keyboard focus, or a coarse/touch pointer. -->
+        <UTooltip v-if="hasChat" :text="chat.label" :kbds="kbdsFor('toggle-edit')">
+          <UButton
+            :icon="chat.icon"
+            :color="chatOpen ? 'primary' : 'neutral'"
+            :variant="chatOpen ? 'soft' : 'ghost'"
+            size="xs"
+            square
+            class="header-chat"
+            :aria-label="chat.label"
+            :aria-pressed="chatOpen"
+            @pointerdown.stop
+            @click="openChat"
+          />
+        </UTooltip>
         <DashboardWidgetCaptureButton
           v-if="!recordingHere && shows('capture')"
           :widget-id="widgetId"
@@ -405,18 +472,34 @@ function onDblClick(e: MouseEvent) {
           @screenshot="emit('screenshot')"
           @share-image="emit('shareImage')"
         />
-        <UTooltip v-if="shows('publish')" :text="$t('widget.shareToCommunity')">
-          <UButton
-            icon="i-lucide-share-2"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="$t('widget.shareToCommunity')"
-            @pointerdown.stop
-            @click="emit('share')"
-          />
-        </UTooltip>
+        <!-- The two publish doors: post it to the community for free, or sell it on
+             the Marketplace. Each opens its own modal, straight away. -->
+        <template v-if="shows('publish')">
+          <UTooltip :text="t('widget.publishDoors.post')">
+            <UButton
+              :icon="COMMUNITY_ICON"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('widget.publishDoors.post')"
+              @pointerdown.stop
+              @click="emit('postCommunity')"
+            />
+          </UTooltip>
+          <UTooltip :text="t('widget.publishDoors.sell')">
+            <UButton
+              icon="i-lucide-store"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :aria-label="t('widget.publishDoors.sell')"
+              @pointerdown.stop
+              @click="emit('sell')"
+            />
+          </UTooltip>
+        </template>
         <UTooltip v-if="shows('rerender')" :text="$t('widget.rerender')">
           <UButton
             icon="i-lucide-refresh-cw"

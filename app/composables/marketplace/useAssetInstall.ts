@@ -17,6 +17,7 @@ import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import { commitFields, versionFiles } from '~/widgets/files'
 import { copiedLineage, newLineage, type LineageInstall } from '~/widgets/lineage'
 import { ancestryForInstall, parsePublicHistory } from '~/widgets/history'
+import { commitIdOf } from '~/widgets/commitId'
 import { addLink, addLinkVersion, setLinkEnabled } from '~/widgets/db/linkDb'
 import {
   originFromInstall,
@@ -253,6 +254,26 @@ export function useAssetInstall() {
     return kind ? { kind } : {}
   }
 
+  /** Install a widget release through the registry (0193) at the commit it published.
+   *  False when the registry is not there, does not hold the release, or returns no code
+   *  this reader may run — the payload path then installs exactly as before. */
+  async function installFromRegistry(
+    artifact: WidgetArtifact,
+    install: LineageInstall,
+    origin: AssetOrigin
+  ): Promise<boolean> {
+    const lineageId = artifact.lineage?.id
+    const head = artifact.versions?.find((v) => v.id === artifact.activeVersionId) ?? artifact.versions?.at(-1)
+    if (!lineageId || !head) return false
+    try {
+      const { installCommitWith } = await import('~/composables/widgets/useRepoInstall')
+      const widgetId = await installCommitWith(deployWidgetArtifact, lineageId, commitIdOf(head), { origin, install })
+      return !!widgetId
+    } catch {
+      return false
+    }
+  }
+
   /** Put an already-entitled install result to work. */
   async function materializeInstall(
     result: NonNullable<Awaited<ReturnType<typeof fetchForInstallOrPrice>>['result']>,
@@ -278,6 +299,14 @@ export function useAssetInstall() {
       const artifact = result.payload as WidgetArtifact
       const input = libraryInputFromArtifact(artifact)
       if (target === 'canvas') {
+        // A release the registry holds installs FROM the registry: the copy arrives with
+        // its version tree back to the widget's first version, every readable older
+        // version, and the conversation along the way — not just the payload's snapshot.
+        // The install itself was already counted (and the paywall checked) above.
+        if (await installFromRegistry(artifact, install, origin)) {
+          void notifyMissingConnectors(artifact.connectors)
+          return 'widget'
+        }
         // The origin rides the live record itself, so archiving the widget later
         // snapshots a stamped library entry and republishing keeps the lineage.
         await deployWidgetArtifact(input, undefined, install, origin)

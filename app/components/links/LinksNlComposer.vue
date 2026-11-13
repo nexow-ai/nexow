@@ -70,7 +70,9 @@ async function submit() {
     return
   }
   if (plan.action === 'unsupported') {
-    notice.value = plan.reason
+    // The parser's own refusals carry a code to translate; a reason the model wrote is
+    // already in the user's language (the planner prompt asks for that).
+    notice.value = plan.code ? t(`links.nl.reason.${plan.code}`) : plan.reason
     return
   }
   text.value = ''

@@ -1,0 +1,321 @@
+{
+  "themes": {
+    "title": "テーマ",
+    "empty": {
+      "title": "最初のテーマを作成",
+      "subtitle": "色、フォント、角丸などの外観プリセットを保存して、体験をすばやく切り替えられます。",
+      "cta": "作成"
+    },
+    "namePlaceholder": "テーマ名",
+    "descriptionPlaceholder": "このテーマの説明（任意）",
+    "name": "テーマ名",
+    "description": "説明",
+    "preview": "プレビュー",
+    "shared": "マーケットプレイスに公開済み",
+    "apply": "適用",
+    "duplicate": "複製",
+    "delete": "削除",
+    "addTheme": "新しいテーマを作成",
+    "publish": "マーケットプレイスに公開",
+    "publishHint": "このテーマをマーケットプレイスに掲載して、他の人がインストールして使えるようにします。",
+    "published": "テーマを公開しました",
+    "publishedDescription": "'{name}'をマーケットプレイスに公開しました。",
+    "discoverComingSoon": "テーマの検索機能は近日公開",
+    "install": "インストール",
+    "uninstall": "削除",
+    "installing": "インストール中...",
+    "deleteConfirm": "'{name}'を削除しますか？",
+    "deleteConfirmDescription": "このテーマは完全に削除されます。この操作は元に戻せません。",
+    "myThemes": "マイテーマ",
+    "library": "ライブラリ",
+    "libraryCollapse": "テーマライブラリを折りたたむ",
+    "libraryExpand": "テーマライブラリを展開",
+    "newTheme": "新しいテーマ",
+    "saveChanges": "変更を保存",
+    "revert": "元に戻す",
+    "unsavedChanges": "{name} — 未保存の変更",
+    "unsavedShort": "未保存の変更",
+    "rename": "名前を変更",
+    "export": "エクスポート",
+    "saveAsNew": "新しいテーマとして保存",
+    "customUnsaved": "カスタム — 未保存",
+    "duplicateSuffix": "{name}のコピー",
+    "themeActions": "{name}の操作",
+    "templates": "テンプレート",
+    "cap": "{n} / {max}",
+    "capReached": "テーマの上限に達しました",
+    "capReachedHint": "テーマは最大{max}件まで保持できます。空きを作るには1件削除してください。",
+    "customize": "カスタマイズ",
+    "discoverEmpty": "コミュニティのテーマはまだありません。",
+    "byAuthor": "作成者：{name}",
+    "installCount": "{count}インストール | {count}インストール",
+    "installed": "テーマをインストールしました",
+    "installedDescription": "'{name}'をテーマに追加しました。",
+    "unsaved": {
+      "title": "未保存の変更",
+      "body": "「{name}」に未保存の変更があります。切り替える前に保存しますか？",
+      "saveContinue": "保存して続ける",
+      "discard": "破棄",
+      "cancel": "キャンセル"
+    },
+    "editor": {
+      "switchMode": "カラーモードを切り替え",
+      "editingTheme": "{theme}テーマを編集中です。",
+      "accent": "アクセント",
+      "gradientAccents": "グラデーション",
+      "customColor": "カスタムカラー",
+      "customAccentColor": "カスタムアクセントカラー",
+      "neutral": "ニュートラル",
+      "customNeutral": "カスタムニュートラル",
+      "neutralHint": "ページの背景、パネル、枠線、文字のトーンを設定します。背景は{target}で個別に上書きできます。",
+      "neutralHintTarget": "サーフェス → 背景",
+      "radius": "角丸",
+      "app": "アプリ",
+      "widgetsLabel": "ウィジェット",
+      "densityTitle": "密度",
+      "density": {
+        "comfortable": "標準",
+        "compact": "コンパクト",
+        "spacious": "ゆったり"
+      },
+      "logoTitle": "ロゴ",
+      "logo": {
+        "full": "フル",
+        "short": "アイコン",
+        "none": "なし",
+        "account": "アカウント"
+      },
+      "splashLoaderTitle": "ローダー",
+      "splashLoaderHint": "初回アクセスでアプリの読み込み中に表示されます。スタイルと色は次回のリロードで反映されます。",
+      "splashLoader": {
+        "rounded": "円形",
+        "horizontal": "水平",
+        "fill": "進行状況",
+        "background": "背景",
+        "pulse": "パルス",
+        "orbit": "オービット",
+        "shimmer": "シマー",
+        "bars": "バー",
+        "ripple": "リップル",
+        "comet": "コメット"
+      },
+      "fonts": {
+        "title": "フォント",
+        "sans": "サンセリフ",
+        "mono": "等幅"
+      },
+      "internalWidgets": "内部ウィジェット",
+      "widgets": {
+        "up": "上昇 / 強気",
+        "down": "下落 / 弱気",
+        "grid": "グリッド",
+        "accent": "アクセント",
+        "bg": "背景",
+        "text": "テキスト"
+      },
+      "minWidthTitle": "ウィジェットの最小幅",
+      "minWidthHint": "小さい画面では、ウィジェットはこの幅より縮まず、次の行に折り返されます。スマートフォンでは、ここでの設定にかかわらず常に折り返されます。",
+      "minWidth": {
+        "off": "オフ"
+      },
+      "surfaces": {
+        "title": "サーフェス",
+        "background": "背景",
+        "elevated": "浮き上がり",
+        "border": "枠線"
+      },
+      "text": {
+        "title": "テキスト",
+        "heading": "見出し",
+        "body": "本文",
+        "muted": "控えめ"
+      },
+      "tabs": {
+        "general": "一般",
+        "canvas": "キャンバス",
+        "widgets": "ウィジェット",
+        "panels": "パネル",
+        "loader": "ローダー",
+        "modal": "モーダル",
+        "profile": "プロフィール"
+      },
+      "widgetRadius": "角丸",
+      "canvas": {
+        "title": "キャンバス",
+        "background": "背景",
+        "grid": "グリッドの点",
+        "hint": "ウィジェットの背後にあるダッシュボードのキャンバスです。",
+        "patternTitle": "パターン",
+        "patternScale": "スケール",
+        "patterns": {
+          "dots": "ドット",
+          "grid": "グリッド",
+          "lines": "ライン",
+          "crosshatch": "クロスハッチ",
+          "noise": "グレイン",
+          "none": "ベタ塗り",
+          "iso": "アイソメトリック",
+          "rings": "リング",
+          "diamonds": "ダイヤモンド",
+          "topo": "等高線",
+          "circuit": "回路"
+        },
+        "aurora": "オーロラ",
+        "auroraHint": "キャンバスの背後をゆっくり漂うアクセントの輝きです。",
+        "auroraMotion": "オーロラの動き",
+        "auroraMotions": {
+          "calm": "穏やか",
+          "balanced": "バランス",
+          "vivid": "鮮やか",
+          "storm": "嵐"
+        }
+      },
+      "panels": {
+        "title": "パネル",
+        "background": "背景",
+        "border": "枠線",
+        "header": "タイトルバー",
+        "hint": "サイドパネル：ライブラリ、ボット、コミュニティ、そしてこのパネル。"
+      },
+      "modal": {
+        "title": "モーダル",
+        "background": "背景",
+        "border": "枠線",
+        "overlay": "オーバーレイ",
+        "hint": "背景を設定すると、ガラス効果の代わりに適用されます。"
+      },
+      "toast": {
+        "title": "トースト",
+        "background": "背景",
+        "border": "枠線",
+        "text": "テキスト"
+      },
+      "profile": {
+        "title": "公開プロフィール",
+        "background": "ページの背景",
+        "cardBg": "カードの背景",
+        "cardBorder": "カードの枠線",
+        "accent": "アクセント",
+        "hint": "このテーマをプロフィールテーマにしたときの、公開プロフィールとコミュニティフィードでの投稿の表示方法です。",
+        "heading": "見出し"
+      },
+      "logoHint": "「アカウント」は、隅にプロフィール画像を表示します。クリックするとアカウントを切り替えられます。",
+      "logoLockedHint": "プロフィール画像を隅のボタンにして、ワンクリックでアカウントを切り替える機能は、Liteの機能です。",
+      "tier": {
+        "free": "Free",
+        "supporter": "Lite",
+        "sponsor": "Elite",
+        "partner": "Partner",
+        "lockedHint": "{tier}でロック解除",
+        "unlockedHint": "{tier}プランに含まれています"
+      },
+      "surprise": {
+        "label": "おまかせ",
+        "tooltip": "まったく新しい外観を生成：1つの色を、テーマ全体で調和させます"
+      },
+      "customGradient": {
+        "title": "グラデーションを作る",
+        "build": "自分で作る",
+        "from": "開始",
+        "mid": "中間",
+        "to": "終了",
+        "angle": "角度"
+      },
+      "rgbMode": {
+        "title": "RGBモード",
+        "hint": "ライブLEDストリップのように、アクセントがすべての色をゆっくり移り変わります"
+      },
+      "letterSpacingTitle": "文字間隔",
+      "letterSpacingHint": "すべてのラベル、タイトル、段落にわたるトラッキングです。",
+      "letterSpacing": {
+        "tight": "狭い",
+        "normal": "標準",
+        "wide": "広い",
+        "wider": "最も広い"
+      },
+      "elevationTitle": "奥行き",
+      "elevationHint": "ウィジェット、パネル、モーダル、ドックがページからどれだけ浮き上がるかです。",
+      "elevation": {
+        "flat": "フラット",
+        "soft": "ソフト",
+        "raised": "浮き上がり",
+        "dramatic": "ドラマチック"
+      },
+      "glassTitle": "ガラス",
+      "glassHint": "モーダル、トースト、ドックなど、浮いたサーフェスのぼかしと色合いです。",
+      "glass": {
+        "off": "オフ",
+        "light": "弱",
+        "medium": "中",
+        "heavy": "強"
+      },
+      "vignetteTitle": "ビネット",
+      "vignette": {
+        "off": "オフ",
+        "soft": "ソフト",
+        "medium": "中",
+        "strong": "強"
+      },
+      "widgetSurfaceTitle": "ボックスのサーフェス",
+      "widgetSurface": {
+        "default": "デフォルト",
+        "solid": "ソリッド",
+        "glass": "ガラス",
+        "outline": "アウトライン"
+      },
+      "widgetHoverTitle": "ホバー",
+      "widgetHover": {
+        "default": "デフォルト",
+        "none": "なし",
+        "lift": "持ち上げ",
+        "glow": "グロー"
+      },
+      "panelSurfaceTitle": "パネルのサーフェス",
+      "panelGlassTitle": "すりガラスのパネル",
+      "panelGlass": {
+        "off": "オフ",
+        "soft": "ソフト",
+        "medium": "中",
+        "heavy": "強"
+      },
+      "panelAccentBorderTitle": "アクセントの縁",
+      "panelAccentBorderHint": "開いているパネルの左の枠線を、ニュートラルな枠線ではなくアクセントカラーで描画します。",
+      "panelGlowTitle": "縁のグロー",
+      "panelGlowHint": "開いているパネルの縁に沿ったアクセントの輝きです。",
+      "panelEdgeBeamTitle": "縁のビーム",
+      "panelEdgeBeamHint": "開いているパネルの左の枠線を光る線にし、その上をビームが流れ落ちます。",
+      "profileGlowTitle": "プロフィールのオーラ",
+      "profileGlowHint": "公開プロフィールの背後にゆっくり広がるアクセントの輝きです。訪問者にも表示されます。",
+      "preview": {
+        "title": "プレビュー",
+        "hint": "ライブ",
+        "heading": "ポートフォリオ",
+        "body": "すべてをひと目で。",
+        "action": "開く",
+        "chip": "ライブ",
+        "toast": "保存しました",
+        "gated": "お使いのプランで表示中 — {tier}が必要です"
+      }
+    },
+    "io": {
+      "importExportTheme": "テーマのインポート / エクスポート",
+      "nameToSave": "このテーマを保存する名前（任意）",
+      "copied": "コピーしました",
+      "copyJson": "JSONをコピー",
+      "downloadJson": "JSONファイルをダウンロード",
+      "appliedNote": "適用しました — {note}",
+      "importFile": "ファイルをインポート",
+      "close": "閉じる",
+      "save": "保存",
+      "apply": "適用",
+      "clipboardUnavailable": "クリップボードを利用できません",
+      "invalidJson": "無効なJSONです",
+      "couldNotReadFile": "ファイルを読み込めませんでした",
+      "invalidSettingsReset": "無効な設定{count}件をデフォルトにリセットしました。 | 無効な設定{count}件をデフォルトにリセットしました。"
+    },
+    "shareUpdate": "更新を公開",
+    "shareSummary": "このテーマの色、フォント、間隔を公開します",
+    "browseMarketplace": "マーケットプレイスでテーマを探す",
+    "needsTier": "{tier}で完全に表示されます"
+  }
+}

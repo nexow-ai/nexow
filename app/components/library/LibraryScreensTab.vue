@@ -10,6 +10,8 @@ import { notify } from '~/utils/notify'
 import type { ScreenLibraryEntry } from '~/widgets/db'
 import { screenBoxes } from '~/marketplace/assetTypes'
 import { detectPayloadConnectors } from '~/composables/marketplace/useAssetPublish'
+import { screensPicture } from '~/marketplace/layoutPicture'
+import type { VersionPicture } from '~/marketplace/versionPicture'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -71,9 +73,13 @@ async function addToCanvas(entry: ScreenLibraryEntry) {
 const publishTarget = ref<ScreenLibraryEntry | null>(null)
 const publishOpen = ref(false)
 
+// What it looks like: every widget's stored preview in its box (~/marketplace/layoutPicture).
+const publishPicture = shallowRef<VersionPicture | null>(null)
+
 function openPublish(entry: ScreenLibraryEntry) {
   if (!requireAccount()) return
   publishTarget.value = entry
+  publishPicture.value = screensPicture([entry.screen])
   publishOpen.value = true
 }
 
@@ -293,6 +299,8 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
     :origin-is-mine="originIsMine"
     :saved-wallet="savedWallet"
     :publishing="publishing"
+    :thumbnail="publishPicture?.src.value ?? null"
+    :thumbnail-pending="publishPicture?.pending.value ?? false"
     @publish="onPublish"
   />
 </template>

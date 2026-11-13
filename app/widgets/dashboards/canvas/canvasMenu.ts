@@ -1,0 +1,292 @@
+// DashboardCanvas: the items of the canvas's right-click (and long-press) menu.
+import { computed, type Ref } from 'vue'
+import type { ContextMenuItem } from '@nuxt/ui'
+import type { Dashboard, useDashboards } from '~/composables/widgets/useDashboards'
+import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN } from '~/utils/dashboard/zoom'
+import { BOARD_INSERT_MENU, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { FULLSCREEN_KBDS, type useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
+import type { useScreenCollab } from '~/composables/collab/useScreenCollab'
+import type { useShareHost } from '~/composables/marketplace/useShareHost'
+import type { useScreenBundle } from '~/composables/widgets/useScreenBundle'
+
+type Dashboards = ReturnType<typeof useDashboards>
+type ScreenBundle = ReturnType<typeof useScreenBundle>
+
+export interface CanvasMenuDeps {
+  dashboard: () => Dashboard
+  t: (key: string, params?: Record<string, unknown>) => string
+  kbdsFor: ReturnType<typeof useShortcutConfig>['kbdsFor']
+  // canvas state
+  locked: Ref<boolean>
+  reflow: Ref<boolean>
+  zoom: Ref<number>
+  allowXScroll: Ref<boolean>
+  allowYScroll: Ref<boolean>
+  boardElements: Ref<BoardElement[]>
+  // app chrome toggles
+  fullscreen: Ref<boolean>
+  toggleFullscreen: () => unknown
+  autoHide: Ref<boolean>
+  toggleAutoHide: () => unknown
+  railAutoHide: Ref<boolean>
+  toggleRailAutoHide: () => unknown
+  trayVisible: Ref<boolean>
+  toggleTray: () => unknown
+  showReportBugModal: () => unknown
+  // screen bundle + sharing
+  exportingScreen: Ref<boolean>
+  importingScreen: Ref<boolean>
+  exportScreen: ScreenBundle['exportScreen']
+  importScreen: ScreenBundle['importScreen']
+  isCollabGuest: Ref<boolean>
+  collabSession: Ref<ReturnType<ReturnType<typeof useScreenCollab>['sessionForScreen']>>
+  collabInviteOpen: Ref<boolean>
+  shareHost: ReturnType<typeof useShareHost>
+  // dialogs the menu opens
+  confirmClearOpen: Ref<boolean>
+  confirmRemoveOpen: Ref<boolean>
+  // actions
+  dashboards: Dashboards['dashboards']
+  activeWorkspace: Dashboards['activeWorkspace']
+  addWidget: Dashboards['addWidget']
+  toggleLock: Dashboards['toggleLock']
+  zoomCanvas: Dashboards['zoomCanvas']
+  resetCanvasZoom: Dashboards['resetCanvasZoom']
+  toggleAllowXScroll: Dashboards['toggleAllowXScroll']
+  toggleAllowYScroll: Dashboards['toggleAllowYScroll']
+  onInsertBoardKind: (kind: BoardElementKind) => void
+  openHiggsfield: () => void
+}
+
+// Right-click context menu for the canvas.
+export function createCanvasMenuItems({
+  dashboard,
+  t,
+  kbdsFor,
+  locked,
+  reflow,
+  zoom,
+  allowXScroll,
+  allowYScroll,
+  boardElements,
+  fullscreen,
+  toggleFullscreen,
+  autoHide,
+  toggleAutoHide,
+  railAutoHide,
+  toggleRailAutoHide,
+  trayVisible,
+  toggleTray,
+  showReportBugModal,
+  exportingScreen,
+  importingScreen,
+  exportScreen,
+  importScreen,
+  isCollabGuest,
+  collabSession,
+  collabInviteOpen,
+  shareHost,
+  confirmClearOpen,
+  confirmRemoveOpen,
+  dashboards,
+  activeWorkspace,
+  addWidget,
+  toggleLock,
+  zoomCanvas,
+  resetCanvasZoom,
+  toggleAllowXScroll,
+  toggleAllowYScroll,
+  onInsertBoardKind,
+  openHiggsfield
+}: CanvasMenuDeps) {
+  return computed<ContextMenuItem[][]>(() => [
+    [
+      {
+        label: t('widget.addWidget'),
+        icon: 'i-lucide-plus',
+        kbds: kbdsFor('add-widget'),
+        disabled: locked.value,
+        onSelect: () => addWidget(dashboard().id)
+      },
+      {
+        label: t('widget.board.insert'),
+        icon: 'i-lucide-shapes',
+        disabled: locked.value,
+        children: [
+          ...BOARD_INSERT_MENU.map(({ kind, icon }) => ({
+            label: t(`widget.board.${kind}`),
+            icon,
+            onSelect: () => onInsertBoardKind(kind)
+          })),
+          {
+            label: t('widget.board.generateMenu'),
+            icon: 'i-lucide-wand-sparkles',
+            onSelect: () => openHiggsfield()
+          }
+        ]
+      },
+      {
+        label: locked.value ? t('widget.unlockDashboard') : t('widget.lockDashboard'),
+        icon: locked.value ? 'i-lucide-lock-open' : 'i-lucide-lock',
+        kbds: kbdsFor('toggle-lock'),
+        onSelect: () => toggleLock(dashboard().id)
+      }
+    ],
+    [
+      // Zoom is a VIEW control, so it stays usable on a locked screen and while
+      // reflowing it is simply absent — the phone stack has no zoom (see `zoom`).
+      {
+        label: t('widget.zoomIn'),
+        icon: 'i-lucide-zoom-in',
+        kbds: kbdsFor('canvas-zoom-in'),
+        disabled: reflow.value || zoom.value >= CANVAS_ZOOM_MAX,
+        onSelect: () => zoomCanvas(1, dashboard().id)
+      },
+      {
+        label: t('widget.zoomOut'),
+        icon: 'i-lucide-zoom-out',
+        kbds: kbdsFor('canvas-zoom-out'),
+        disabled: reflow.value || zoom.value <= CANVAS_ZOOM_MIN,
+        onSelect: () => zoomCanvas(-1, dashboard().id)
+      },
+      {
+        // Same three labels the WIDGET menu uses for its own zoom — one vocabulary
+        // for "make this bigger", whichever "this" the menu was opened on.
+        label: t('widget.resetZoom', { pct: Math.round(zoom.value * 100) }),
+        icon: 'i-lucide-scan',
+        kbds: kbdsFor('canvas-zoom-reset'),
+        disabled: reflow.value || zoom.value === CANVAS_ZOOM_DEFAULT,
+        onSelect: () => resetCanvasZoom(dashboard().id)
+      }
+    ],
+    [
+      {
+        label: t('widget.allowXScroll'),
+        icon: 'i-lucide-unfold-horizontal',
+        type: 'checkbox' as const,
+        checked: allowXScroll.value,
+        disabled: reflow.value,
+        onSelect: () => toggleAllowXScroll(dashboard().id)
+      },
+      {
+        label: t('widget.allowYScroll'),
+        icon: 'i-lucide-unfold-vertical',
+        type: 'checkbox' as const,
+        checked: allowYScroll.value,
+        disabled: reflow.value,
+        onSelect: () => toggleAllowYScroll(dashboard().id)
+      }
+    ],
+    [
+      {
+        label: t('header.fullscreen'),
+        icon: 'i-lucide-maximize',
+        type: 'checkbox' as const,
+        checked: fullscreen.value,
+        kbds: [...FULLSCREEN_KBDS],
+        onSelect: () => { void toggleFullscreen() }
+      },
+      {
+        label: t('header.autohideHeader'),
+        icon: 'i-lucide-panel-top-dashed',
+        type: 'checkbox' as const,
+        checked: autoHide.value,
+        kbds: kbdsFor('toggle-header-autohide'),
+        onSelect: () => toggleAutoHide()
+      },
+      {
+        label: t('header.autohideWorkspace'),
+        icon: 'i-lucide-panel-left-dashed',
+        type: 'checkbox' as const,
+        checked: railAutoHide.value,
+        kbds: kbdsFor('toggle-workspace-autohide'),
+        onSelect: () => toggleRailAutoHide()
+      },
+      {
+        label: t('header.showToolbar'),
+        icon: 'i-lucide-sliders-horizontal',
+        type: 'checkbox' as const,
+        checked: trayVisible.value,
+        kbds: kbdsFor('toggle-toolbar'),
+        onSelect: () => toggleTray()
+      }
+    ],
+    [
+      // Down/up the whole screen as a folder — the canvas's counterpart to the Code
+      // tab's per-widget source download, and the only door that carries EVERYTHING
+      // (history, conversations, settings) rather than the runnable head a publish
+      // carries. See app/screens/bundle.ts.
+      {
+        label: t('widget.bundle.export'),
+        icon: 'i-lucide-folder-down',
+        disabled: exportingScreen.value || (!dashboard().widgets.length && !boardElements.value.length),
+        onSelect: () => { void exportScreen(dashboard()) }
+      },
+      {
+        // Additive and never destructive: the file arrives as a NEW screen, so this
+        // stays available on a LOCKED screen — the lock protects this canvas, and an
+        // import does not touch it.
+        label: t('widget.bundle.import'),
+        icon: 'i-lucide-folder-up',
+        disabled: importingScreen.value,
+        onSelect: () => { void importScreen() }
+      }
+    ],
+    [
+      // Same Collaborate live… item as the screen-tab menu, parked with Publish
+      // so the two sharing doors stay next to each other on the canvas too.
+      ...(!isCollabGuest.value
+        ? [{
+            // Deliberately NOT disabled for a free account: the dialog it opens
+            // shows the feature and routes to the plans. Only a locked screen
+            // blocks it — going live on a screen nobody may edit is a contradiction.
+            label: collabSession.value
+              ? t('collab.manageCount', { count: collabSession.value.memberCount ?? 0 })
+              : t('collab.action'),
+            icon: 'i-lucide-users',
+            disabled: !!dashboard().locked && !collabSession.value,
+            onSelect: () => { collabInviteOpen.value = true }
+          }]
+        : []),
+      {
+        // Same ShareAssetModal the screen-tab / workspace-rail menus open.
+        label: t('widget.publishScreen'),
+        icon: 'i-lucide-share-2',
+        disabled: !dashboard().widgets.length,
+        onSelect: () => { void shareHost.shareLiveScreen(dashboard()) }
+      },
+      {
+        label: t('widget.publishWorkspace'),
+        icon: 'i-lucide-share-2',
+        disabled: !activeWorkspace.value.dashboards.some((d) => d.widgets.length),
+        onSelect: () => { void shareHost.shareLiveWorkspace(activeWorkspace.value) }
+      }
+    ],
+    [
+      {
+        label: t('common.reportBug'),
+        icon: 'i-lucide-bug',
+        onSelect: () => showReportBugModal()
+      },
+      {
+        label: t('widget.cleanDashboard'),
+        icon: 'i-lucide-brush-cleaning',
+        color: 'error',
+        disabled: locked.value || !dashboard().widgets.length,
+        onSelect: () => {
+          confirmClearOpen.value = true
+        }
+      },
+      {
+        label: t('widget.closeScreen'),
+        icon: 'i-lucide-x',
+        color: 'error',
+        // The last remaining screen can't be removed.
+        disabled: dashboards.value.length <= 1,
+        onSelect: () => {
+          confirmRemoveOpen.value = true
+        }
+      }
+    ]
+  ])
+}

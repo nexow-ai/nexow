@@ -6,7 +6,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChatMode } from '~/widgets/chatCommands'
 import { CHAT_COMMANDS, filterCommands, parseSlash } from '~/widgets/chatCommands'
 import { applyCompletion, extractTrigger, mentionedFilesIn, mentionedVenuesIn, rankMentions, type MentionCandidate } from '~/widgets/chatMentions'
-import type { QueuedPrompt } from '~/composables/widgets/useWidgetChat'
+import type { QueueHold, QueuedPrompt } from '~/composables/widgets/useWidgetChat'
+import type { QueueMode } from '~/composables/widgets/useWidgetChatPrefs'
 import type { StagedAttachment } from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetChatHistory } from '~/composables/widgets/useWidgetChatHistory'
 import type { PaletteItem } from '~/components/widgets/chat/Palette.vue'
@@ -23,6 +24,10 @@ const props = defineProps<{
   disabled?: boolean
   mode: ChatMode
   queue: QueuedPrompt[]
+  /** The queued prompt open for editing, how the queue drains, and why it is paused. */
+  queueEditingId?: string | null
+  queueMode?: QueueMode
+  queueHold?: QueueHold | null
   /** Paths of the widget's current tree, for "@file" completion. */
   filePaths: string[]
   /** Connections for "@venue" completion. */
@@ -59,6 +64,11 @@ const emit = defineEmits<{
   removeAttachment: [id: string]
   dictate: [text: string]
   dequeue: [id: string]
+  queueEdit: [id: string]
+  queueSave: [id: string, text: string]
+  queueCancel: [id: string]
+  queueMode: [mode: QueueMode]
+  queueResume: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -302,7 +312,18 @@ defineExpose({
 
 <template>
   <div class="wc-composer-wrap">
-    <WidgetsChatQueue :items="queue" @remove="(id) => emit('dequeue', id)" />
+    <WidgetsChatQueue
+      :items="queue"
+      :editing-id="queueEditingId ?? null"
+      :mode="queueMode ?? 'sequential'"
+      :hold="queueHold ?? null"
+      @remove="(id) => emit('dequeue', id)"
+      @edit="(id) => emit('queueEdit', id)"
+      @save="(id, text) => emit('queueSave', id, text)"
+      @cancel="(id) => emit('queueCancel', id)"
+      @update:mode="(m) => emit('queueMode', m)"
+      @resume="emit('queueResume')"
+    />
     <div class="wc-composer composer-box" :class="{ 'wc-composer--busy': busy, 'wc-composer--plan': mode === 'plan' }">
       <WidgetsChatPalette
         v-if="paletteOpen && trigger"

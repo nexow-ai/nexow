@@ -1,0 +1,323 @@
+{
+  "header": {
+    "addWidget": "添加小组件",
+    "toggleColorMode": "切换颜色模式",
+    "autohideHeader": "自动隐藏顶栏",
+    "autohideWorkspace": "自动隐藏工作区侧边栏",
+    "showToolbar": "显示工具栏",
+    "showDock": "显示程序坞",
+    "fullscreen": "全屏",
+    "connectors": "连接器",
+    "library": "小组件",
+    "copilot": "Copilot",
+    "account": "账户",
+    "community": "社区",
+    "marketplace": "市场",
+    "settings": "设置",
+    "customPanel": "自定义面板",
+    "moreActions": "更多操作",
+    "panels": "面板",
+    "panelButtons": {
+      "empty": "面板——右键点击以显示按钮",
+      "showLabels": "显示按钮标签",
+      "resetOrder": "重置按钮顺序"
+    },
+    "descriptions": {
+      "connectors": "连接交易所、券商和数据提供商，然后管理你的账户和 API 密钥。",
+      "library": "浏览小组件、分组和 Wire，添加到你的仪表盘。",
+      "copilot": "AI 助手，能搜索网络、读取你的连接和小组件并构建新的小组件——在你的浏览器中私密运行。",
+      "account": "你的个人资料、套餐、token 用量和云同步。",
+      "community": "探索并分享社区的仪表盘和小组件。",
+      "marketplace": "浏览社区分享的小组件——按类别或连接器搜索、实时预览并添加到你的画布。",
+      "settings": "外观、语言、键盘快捷键、隐私和性能。",
+      "customPanel": "你升级为独立面板的小组件——带有完整历史的分支，位于面板栏中。"
+    },
+    "info": {
+      "close": "关闭面板",
+      "hide": "从面板栏隐藏",
+      "settings": "面板设置…"
+    },
+    "toolbar": {
+      "addWidget": "添加小组件",
+      "quickInsert": "快速插入",
+      "autoLayout": "整理布局",
+      "refreshAll": "全部刷新",
+      "screenshot": "仪表盘截图",
+      "undo": "撤销",
+      "redo": "重做",
+      "lock": "锁定仪表盘",
+      "clean": "清理仪表盘",
+      "colorMode": "颜色模式",
+      "credits": "积分",
+      "cloudSync": "云同步",
+      "workspaceSidebar": "工作区侧边栏",
+      "empty": "工具栏——右键点击以显示操作",
+      "layouts": {
+        "hint": "重新排序并调整每个画布项目的大小——小组件、图片、视频等——以填满屏幕。",
+        "auto": "自动",
+        "autoHint": "保持你设定的大小，均衡排列行",
+        "grid": "网格",
+        "gridHint": "等大的方块",
+        "focus": "聚焦",
+        "focusHint": "一个主角项目，其余在其旁边",
+        "columns": "列",
+        "columnsHint": "并排，全高",
+        "rows": "行",
+        "rowsHint": "堆叠，全宽"
+      },
+      "dockTop": "程序坞置顶",
+      "dockRight": "程序坞靠右",
+      "dockBottom": "程序坞置底",
+      "dockLeft": "程序坞靠左"
+    },
+    "credits": {
+      "title": "积分",
+      "topUp": "添加积分",
+      "lowBalance": "余额不足——请充值以继续生成。",
+      "tip": "可用 {n} 积分",
+      "planTip": "比较套餐并升级",
+      "upgrade": {
+        "title": "选择你的套餐",
+        "subtitle": "Free 起步，Lite 留足成长空间，Elite 全都拥有。",
+        "billing": {
+          "monthly": "按月",
+          "yearly": "按年"
+        },
+        "yearlySave": "免费 2 个月",
+        "save": "节省 {amount}",
+        "perMonth": "/月",
+        "billedYearly": "按年计费 {total}",
+        "billedMonthly": "按月计费",
+        "freePrice": "免费",
+        "freeForever": "永久",
+        "current": "当前",
+        "mostPopular": "超值之选",
+        "ctaCurrent": "你的套餐",
+        "ctaBuy": "获取 {plan}",
+        "ctaBusy": "正在打开结账页…",
+        "compareTitle": "并排对比",
+        "trustStripe": "安全的 Stripe 结账",
+        "trustCancel": "随时取消",
+        "trustInstant": "积分即时到账",
+        "hooks": {
+          "free": "一次性 {n} 积分",
+          "supporter": "每月 {n} 积分",
+          "sponsor": "每月 {n} 积分"
+        },
+        "hookSubs": {
+          "free": "足够探索——之后就需要购买充值。",
+          "supporter": "每月补充，含 30 个后端和 10 个 AI 后端。",
+          "sponsor": "全部功能：300 个后端、100 个 AI 后端，每个屏幕都有 Copilot。"
+        },
+        "rows": {
+          "credits": "积分",
+          "backends": "后端",
+          "aiBackends": "AI 后端",
+          "copilot": "Copilot",
+          "connections": "连接",
+          "ui": "外观"
+        },
+        "cells": {
+          "free": {
+            "credits": "注册赠送 {n}",
+            "backends": "10",
+            "aiBackends": "3",
+            "copilot": "仅全局",
+            "connections": "不限浏览器连接",
+            "ui": "标准"
+          },
+          "supporter": {
+            "credits": "每月 {n}",
+            "backends": "30",
+            "aiBackends": "10",
+            "copilot": "每个工作区",
+            "connections": "不限浏览器连接",
+            "ui": "渐变强调色 + 专属界面"
+          },
+          "sponsor": {
+            "credits": "每月 {n}",
+            "backends": "300",
+            "aiBackends": "100",
+            "copilot": "每个屏幕",
+            "connections": "+ 自定义构建器",
+            "ui": "高级版 + 你的标志"
+          }
+        }
+      }
+    },
+    "sync": {
+      "title": "云同步",
+      "state": {
+        "live": "实时",
+        "liveTip": "云同步：实时",
+        "liveBody": "这台设备上的更改会实时同步到你的账户。",
+        "syncing": "正在同步…",
+        "syncingBody": "正在送达你的最新更改…",
+        "offline": "离线",
+        "offlineTip": "云同步：离线——点击查看详情",
+        "offlineBody": "更改保留在这台设备上，连接恢复后会同步。",
+        "off": "未连接",
+        "offTip": "云同步：未连接",
+        "offBody": "云同步尚未开始。"
+      },
+      "retry": "立即重试",
+      "local": {
+        "title": "仅本地",
+        "badge": "仅本地",
+        "tip": "隐私模式：你的数据保留在这台设备上",
+        "body": "隐私模式已开启——你的数据只存在于这台设备上，绝不会同步到云端。"
+      },
+      "save": "保存到云端",
+      "pull": "拉取更新",
+      "review": "查看更改",
+      "allSaved": "所有内容均已保存。",
+      "updatesBody": "另一台设备保存了更新的更改。",
+      "divergedBody": "这台设备和云端都发生了更改——保存前请先查看。",
+      "never": "从未保存",
+      "savedAt": "{time}已保存",
+      "saving": "正在保存…",
+      "unsavedChanges": "有未保存的更改",
+      "realtimePending": "正在自动同步…",
+      "chip": {
+        "live": "LIVE"
+      },
+      "updatesAvailable": "有可用更新",
+      "revert": "还原更改",
+      "revertConfirm": {
+        "title": "还原本地更改？",
+        "description": "这会放弃这台设备上未保存的编辑，并恢复到最近一次云端快照。你可以在账户 → 安全中撤销此操作。",
+        "confirm": "还原更改",
+        "cancel": "继续编辑"
+      },
+      "mode": {
+        "realtime": "实时同步",
+        "realtimeHint": "更改会在各设备间自动保存。",
+        "manual": "审核并确认",
+        "manualHint": "由你决定何时保存到云端。"
+      },
+      "tip": {
+        "clean": "所有更改均已保存",
+        "realtimePending": "正在自动同步",
+        "unsaved": "{n} 项未保存的更改 | {n} 项未保存的更改",
+        "updates": "另一台设备有可用更新",
+        "diverged": "双方都有更改——请查看",
+        "syncing": "正在同步…",
+        "error": "同步失败——点击查看详情"
+      },
+      "domains": {
+        "widgets": "小组件",
+        "layout": "布局",
+        "settings": "设置",
+        "connections": "连接"
+      },
+      "count": {
+        "added": "新增 {n}",
+        "modified": "更改 {n}",
+        "removed": "移除 {n}",
+        "updated": "已更新"
+      },
+      "rel": {
+        "now": "刚刚",
+        "min": "{n} 分钟前",
+        "hour": "{n} 小时前",
+        "day": "{n} 天前"
+      },
+      "toast": {
+        "savedTitle": "已保存到云端",
+        "savedBody": "你的更改已同步。"
+      }
+    }
+  },
+  "screenshot": {
+    "toast": {
+      "title": "截图已捕获",
+      "description": "{name} 已就绪。",
+      "save": "保存",
+      "publish": "发布",
+      "cancel": "取消"
+    },
+    "crop": {
+      "title": "裁剪截图",
+      "hint": "拖动以选择仪表盘的一个区域，或使用完整截图。",
+      "full": "使用完整截图",
+      "useSelection": "使用所选区域",
+      "cancel": "取消"
+    },
+    "errors": {
+      "unsupported": "此设备或浏览器不支持屏幕捕获。",
+      "failed": "无法捕获屏幕。"
+    }
+  },
+  "capture": {
+    "toolbar": {
+      "tooltip": "捕获仪表盘",
+      "stop": "停止录制——{time}"
+    },
+    "options": {
+      "screenshot": "截图",
+      "screenshotHint": "仪表盘的静态画面，保存前可裁剪。",
+      "record": "录制视频",
+      "recordHint": "录制仪表盘直到你停止，最长 10 分钟。",
+      "recordUnsupported": "屏幕录制需要桌面浏览器。",
+      "includeLabel": "录制中包含",
+      "camera": "摄像头气泡",
+      "noCamera": "这台设备上没有摄像头",
+      "mic": "麦克风",
+      "noMic": "这台设备上没有麦克风",
+      "tabAudio": "标签页音频",
+      "scopeLabel": "录制内容",
+      "scope": {
+        "canvas": "此屏幕",
+        "canvasHint": "仅仪表盘——不含顶栏、面板或工具栏。",
+        "tab": "整个应用",
+        "tabHint": "标签页中的一切，包括面板和菜单。",
+        "screen": "整个屏幕",
+        "screenHint": "超出浏览器范围——其他应用和你的桌面。以 720p 录制。"
+      }
+    },
+    "hud": {
+      "label": "录制控制",
+      "pause": "暂停",
+      "resume": "继续",
+      "stop": "停止录制",
+      "muteMic": "静音麦克风",
+      "unmuteMic": "取消麦克风静音",
+      "muteTab": "静音标签页音频",
+      "unmuteTab": "取消标签页音频静音",
+      "showCamera": "显示摄像头气泡",
+      "hideCamera": "隐藏摄像头气泡",
+      "turnOnCamera": "开启摄像头",
+      "cameraBubble": "摄像头气泡——拖动以移动",
+      "cameraBlocked": "此网站的摄像头已被阻止——请在浏览器中允许，然后再次点击"
+    },
+    "review": {
+      "title": "录制已就绪",
+      "save": "保存",
+      "publish": "发布",
+      "share": "分享",
+      "shareTitle": "Nexow 录制",
+      "discard": "放弃",
+      "saved": "录制已保存。",
+      "downloaded": "录制已下载。",
+      "tooLargeToPublish": "太大，无法发布——最大 {max}。你仍然可以保存或分享。",
+      "wasHidden": "录制期间此标签页处于后台，因此部分视频可能会卡住。"
+    },
+    "errors": {
+      "unsupported": "此设备或浏览器不支持屏幕录制。",
+      "noCodec": "此浏览器无法录制视频。",
+      "failed": "无法开始录制。",
+      "empty": "录制内容为空。",
+      "blankSource": "共享的来源没有发送任何画面——录制内容可能是空白的。",
+      "saveFailed": "无法保存录制。",
+      "cameraDenied": "此网站的摄像头已被阻止。请通过浏览器地址栏中的图标允许，然后在录制控制中开启摄像头。",
+      "cameraUnavailable": "摄像头不可用——仅录制屏幕。",
+      "micUnavailable": "麦克风不可用——将在没有麦克风的情况下录制。",
+      "limitReached": "已达录制上限——正在停止并保留已捕获的内容。",
+      "limitNearDuration": "即将达到 10 分钟的上限。",
+      "limitNearSize": "即将达到录制大小上限。",
+      "widgetNeedsThisTab": "请在共享选择器中选择此标签页以录制小组件。",
+      "widgetGone": "小组件已离开屏幕，因此录制已停止。",
+      "widgetUnsupported": "录制单个小组件需要桌面版 Chromium 浏览器。"
+    }
+  }
+}

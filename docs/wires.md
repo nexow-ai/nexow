@@ -101,11 +101,68 @@ Two fallbacks cover what a tag can't reach:
   is the first one, fired by someone going straight from generating a wire to
   trying it.
 
+## A wire carries state, so it survives a missing frame
+
+A wire's value has to outlive the receiving frame not being there when it changed: a
+widget on a parked screen or another workspace has no iframe, a regenerated one swaps
+its document, and at page load peers boot a few at a time. Two halves cover that:
+
+* **The hub holds the last value per (widget, topic)** that a wire delivered, and
+  replays it into each frame as it registers — into that frame only, and as a dead end
+  (its trace already counts every outgoing wire as used, so a remount never
+  re-broadcasts stale state across the graph). The widget's own emit on a held topic
+  overwrites the entry, so a remount never undoes a change made in the receiving
+  widget. `click:*` topics are never held (replaying one would repeat the action), and
+  an entry is dropped once its wire is disabled or deleted.
+* **The sandbox parks a delivery that finds no `ctx.on` handler yet** (`SANDBOX_VERSION`
+  v42). The host registers a frame on `'ready'`, before init and before `render()` has
+  subscribed, so every boot used to drop whatever arrived in that gap. The latest value
+  per topic is replayed on the first subscription, or dropped a few seconds after boot.
+
+## What a wire looks like
+
+The canvas draws every wire whose two ends are on the screen (`DashboardLinkLines`,
+geometry from `app/widgets/wireLines.ts`), and each part of the drawing means something:
+
+* **Where it runs.** A line goes from one box's edge to the other's, behind the boxes.
+  It used to run centre to centre, which left almost all of it hidden and its two
+  ends under the boxes.
+* **Which way it sends.** There is an arrowhead at each end the wire delivers into.
+  The direction comes from the wire's own code (`ctx.fromA` / `ctx.toB` mean A → B,
+  `ctx.fromB` / `ctx.toA` mean B → A). Code that names topics with expressions falls
+  back to the wire's two-way setting. A wire with no code yet is dashed, faint and
+  has no arrowheads: it carries nothing either way.
+* **When it carries.** Each delivery sends a dot along the line toward the widget it
+  landed in. It runs once and is keyed by delivery, so an idle canvas never animates,
+  and switching to a screen doesn't replay old traffic.
+* **Neighbours get a seam.** An auto-arranged screen (Auto layout, a Copilot-composed
+  screen) tiles boxes edge to edge, so there is no gap between neighbours to draw a
+  line in. For boxes side by side or stacked, the wire becomes a badge on their shared
+  border instead. It sits a third of the way along the border, because the middle is
+  where the resize grip and the link port are. It carries a chevron for each way the
+  wire sends and rings on each delivery. Badges paint above tiled boxes and under
+  floating windows and a maximized box (`CANVAS_BOX_Z`), because half of each badge
+  lies over each neighbour. Boxes that overlap, or only meet at a corner, draw nothing.
+* **On a phone**, or any canvas under the minimum widget width, boxes reflow into a
+  stack. Wires are drawn from the stack's rects (`reflowRects`), the same ones the
+  boxes use, so stacked neighbours get seams in the 12px gaps. A hidden widget draws
+  no wire: it keeps its slot but shows nothing to point at.
+
+A wire with only one end on this screen has no line. Its local widget carries an edge
+badge naming the other end and jumping to its screen instead.
+
+The Copilot's wiring steps (`link_widgets`, `list_links`) say what happened in the
+user's language on a line under the step card. Examples are "Wired Watchlist → Chart ·
+“Symbol relay”", "Rewired …" when the pair already had a wire, a plain failure line,
+and a count of wires with how many carry nothing. The result text in the expanded card
+is what the model read: English, with ids. It stays that way, because the model writes
+its reply from it.
+
 ## What a wire cannot do
 
 * **Reach a widget that has no sandbox right now.** Off-workspace widgets have no
   iframe at all (`useWidgetsActive`'s mount gate), so nothing can be delivered to one
-  until you switch to it. The picker labels that group. Off-*screen* widgets of the
+  until you switch to it — at which point it receives the held value (above). The picker labels that group. Off-*screen* widgets of the
   visible workspace stay mounted and do receive only while their screen fits the live
   budget (`app/widgets/screenBudget.ts`: the screens shown most recently, then the
   neighbours of the one on display); a screen outside it is parked the same way an
@@ -113,7 +170,13 @@ Two fallbacks cover what a tag can't reach:
 * **Work between widgets that don't speak the bus.** A wire between two widgets
   that never call `ctx.emit` / `ctx.on` generates fine and then does nothing, with
   no error anywhere. The wire editor checks both endpoints per direction and says
-  which widget needs which half.
+  which widget needs which half — and, once the wire has code, checks topic NAMES
+  too (`app/widgets/busTopics.ts`): a wire waiting for `symbol` from a widget that
+  only emits `ticker` is correct code that will never fire. Both checks read every
+  frontend file (`scannableCode`), never `version.code` — that is the entry module
+  alone, and a multi-file widget's bus calls usually live in a sub-module. The
+  generator gets the same view of each endpoint (`wireSource`: the whole tree, or
+  just the code around each bus call when the tree is large).
 
 ## Verifying a change to any of this
 
@@ -128,6 +191,12 @@ happy-dom, and every bug listed above is invisible without it.
 
 ## Debugging one
 
+0. **Look.** Each delivery runs a dot along the wire's line (or rings its seam badge).
+   A wired widget's port (the diamond on its bottom edge) stays visible and pings each
+   time a wire delivers into it. Each row in the Wires tab shows the topic it last
+   carried and how long ago. All three read `useWireActivity`, which is throttled to at
+   most 4 reactive writes a second whatever the traffic. A line with no arrowhead
+   pointing at the widget you expected means the wire's code doesn't send that way.
 1. **"Test it"** (`LinksTestBar`) feeds the wire's own runtime and reports what
    came out: not running / forwarded nothing / delivered / delivered but the
    target isn't mounted. That last one is a *working* wire.

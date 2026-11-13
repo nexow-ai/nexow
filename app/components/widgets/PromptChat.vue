@@ -5,7 +5,7 @@
 // the version rail's jump, the context menu, like/report, and the slash commands'
 // context. Thread state is shared per widget id so it survives this panel unmounting
 // when a build shows the running widget.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
@@ -14,7 +14,8 @@ import { CONTEXT_COMPACT_OFFER } from '~/codegen/aiContext'
 import { PLAN_BUILD_OPTION } from '~/codegen/widgetPrompt'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
-import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
+import { useWidgetAutoIcon } from '~/composables/widgets/useWidgetAutoIcon'
+import { useTurboConsent, useWidgetChatPrefs, type QueueMode } from '~/composables/widgets/useWidgetChatPrefs'
 import { useWidgetChatAttachments } from '~/composables/widgets/useWidgetChatAttachments'
 import { useWidgetChatFeedback } from '~/composables/widgets/useWidgetChatFeedback'
 import { useWidgetBuildLive, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
@@ -27,6 +28,11 @@ import { findPublicApiByPin, isPublicApiPin, loadPublicApiDirectory } from '~/co
 import { onStoreChange } from '~/utils/persistence/crossTab'
 import { notify } from '~/utils/notify'
 import { versionFiles } from '~/widgets/files'
+import { getActiveVersion } from '~/widgets/db'
+import { findAsset, type AssetPointer, type WidgetAsset } from '~/widgets/assets'
+import { commitAssetChange } from '~/widgets/assetCommit'
+import { WIDGET_FILE_OPENER } from '~/files/opener'
+import { ownsAsset } from '~/files/ownership'
 import { findCommand, type ChatCommandContext, type ChatMode } from '~/widgets/chatCommands'
 import type { ComposerSubmit } from '~/components/widgets/chat/Composer.vue'
 import '~/assets/css/widget-chat.css'
@@ -56,9 +62,49 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const chat = useWidgetChat(() => props.widgetId)
-const { messages, sending, backgroundBuilding, error, history, contextTokens, contextLimit, contextRatio, compacting, queue, mode, notes } = chat
-const { prefs, toggle, toggleReasoning, toggleVenue, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
+const autoIcon = useWidgetAutoIcon()
+const { messages, sending, backgroundBuilding, error, history, contextTokens, contextLimit, contextRatio, compacting, queue, mode, notes, editingQueuedId, queueHold } = chat
+const { prefs, toggle, setTeam, setQueueMode, toggleReasoning, toggleVenue, setReasoning } = useWidgetChatPrefs(() => props.widgetId)
+
+// ── Turbo: a parallel team, switched on only once its cost is agreed to ──
+const turboConsent = useTurboConsent()
+/** What the open consent dialog would switch on, or null when it is closed. */
+const consentFor = ref<'turbo' | 'queue' | null>(null)
+function onToggle(key: 'webSearch' | 'turbo') {
+  if (key === 'webSearch') return toggle('webSearch')
+  if (prefs.value.team) return setTeam(false)
+  if (turboConsent.remembered.value) return setTeam(true)
+  consentFor.value = 'turbo'
+}
+/** Parallel runs the queue as one team turn, so it takes the same consent as Turbo. */
+function onQueueMode(next: QueueMode) {
+  if (next !== 'parallel' || turboConsent.remembered.value) return setQueueMode(next)
+  consentFor.value = 'queue'
+}
+function onTurboConsent(remember: boolean) {
+  if (remember) turboConsent.remember()
+  if (consentFor.value === 'queue') setQueueMode('parallel')
+  else setTeam(true)
+}
 const attachments = useWidgetChatAttachments(() => props.widgetId)
+
+// A sent attachment that was saved into the widget opens in the file viewer, from the
+// widget's CURRENT files (a later edit of the same file shows the edited one).
+const openedFile = ref<WidgetAsset | null>(null)
+provide(WIDGET_FILE_OPENER, (path: string) => {
+  void getActiveVersion(props.widgetId).then((v) => {
+    const asset = v ? findAsset(versionFiles(v), path) : null
+    if (asset) openedFile.value = asset
+    else notify({ level: 'warn', title: t('files.state.missing'), force: true })
+  })
+})
+async function commitOpenedFile(next: AssetPointer): Promise<string | null> {
+  const asset = openedFile.value
+  if (!asset) return t('files.state.missing')
+  const result = await commitAssetChange(props.widgetId, { put: [{ path: asset.path, pointer: next }] })
+  if (!result.error) openedFile.value = { ...asset, pointer: next }
+  return result.error
+}
 const staged = attachments.staged
 const buildState = useWidgetBuildState()
 const buildLive = useWidgetBuildLive()
@@ -246,9 +292,17 @@ async function onSend(payload: ComposerSubmit | string) {
     await chat.refresh()
     if (chat.isFirstPrompt.value && isDefaultWidgetTitle(props.widgetTitle)) {
       naming.value = true
-      chat
-        .generateTitle(msg)
-        .then((title) => { if (title) emit('rename', title) })
+      // One call names the widget AND picks its icon (~/widgets/iconChoice). The icon is
+      // only a default: applyAutoIcon never replaces one somebody chose.
+      const widgetId = props.widgetId
+      const naming$ = chat.generateName
+        ? chat.generateName(msg)
+        : chat.generateTitle(msg).then((title) => ({ title, icon: null }))
+      naming$
+        .then(({ title, icon }) => {
+          if (title) emit('rename', title)
+          if (icon) void autoIcon.apply(widgetId, icon).catch(() => { /* the default picture stands */ })
+        })
         .catch(() => { /* cosmetic — the default title stands */ })
         .finally(() => { naming.value = false })
     }
@@ -313,6 +367,19 @@ async function onJumpToVersion(versionId: string) {
   onLoadVersion(versionId)
   await scrollToVersionMessage(versionId)
 }
+/** "Go back to the original": an inherited commit's code, fetched from the widget's public
+ *  history, held here as a version (not a commit — nothing forks until it is edited). */
+async function onFetchCommit(commit: { lineageId: string; commitId: string }) {
+  const { importCommit } = await import('~/composables/widgets/useRepoInstall')
+  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch(() => null)
+  if (!version) {
+    notify({ level: 'warn', title: t('widget.chat.versionRail.fetchFailed') })
+    return
+  }
+  await chat.refresh()
+  chat.select(version.id)
+}
+
 function onLoadVersion(versionId: string) {
   if (!history.value.some((v) => v.id === versionId)) {
     notify({ level: 'warn', title: t('widget.chat.versionGone') })
@@ -468,7 +535,7 @@ const commandContext: ChatCommandContext = {
     retry: () => onRetry(),
     stop: () => onStop()
   },
-  prefs: { toggle, setReasoning, toggleReasoning },
+  prefs: { toggle: onToggle, setReasoning, toggleReasoning },
   mode: () => mode.value,
   setMode: (next: ChatMode) => chat.setMode(next),
   ui: {
@@ -580,12 +647,15 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           :disabled="disabled"
           :mode="mode"
           :queue="queue"
+          :queue-editing-id="editingQueuedId"
+          :queue-mode="prefs.queueMode"
+          :queue-hold="queueHold"
           :file-paths="filePaths"
           :venues="mentionVenues"
           :placeholders="widgetChatPlaceholders"
           :web-search="prefs.webSearch"
           :reasoning-on="prefs.reasoningLevel !== 'fast'"
-          :turbo="prefs.turbo"
+          :turbo="prefs.team"
           :pinned-venues="pinnedVenues"
           :staged="staged"
           :show-context="messages.length > 0"
@@ -599,7 +669,7 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           @stop="onStop"
           @update:mode="chat.setMode"
           @command="onCommand"
-          @toggle="toggle"
+          @toggle="onToggle"
           @toggle-reasoning="toggleReasoning"
           @compact="onCompact"
           @files="onFiles"
@@ -608,6 +678,11 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           @remove-attachment="attachments.remove"
           @dictate="appendDictated"
           @dequeue="chat.dequeue"
+          @queue-edit="chat.beginEditQueued"
+          @queue-save="chat.endEditQueued"
+          @queue-cancel="(id: string) => chat.endEditQueued(id)"
+          @queue-mode="onQueueMode"
+          @queue-resume="chat.resumeQueue"
         />
       </div>
 
@@ -619,8 +694,10 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
         :active-version-id="activeVersionId"
         :selected-version-id="selectedVersionId"
         :jumpable-ids="jumpableVersionIds"
+        :widget-id="widgetId"
         @select="onLoadVersion"
         @jump="onJumpToVersion"
+        @fetch="onFetchCommit"
       />
     </div>
 
@@ -647,6 +724,22 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
       :code="reportTargetVersion?.code ?? null"
       :response="feedback.reportTarget.value?.content ?? null"
       :thinking="feedback.reportTarget.value?.thinking ?? null"
+    />
+
+    <LazyFilesFileViewerModal
+      v-if="openedFile"
+      :pointer="openedFile.pointer"
+      :path="openedFile.displayPath"
+      :can-edit="ownsAsset(openedFile.pointer)"
+      :commit="commitOpenedFile"
+      @close="openedFile = null"
+    />
+
+    <WidgetsChatTurboConsent
+      :open="consentFor !== null"
+      :purpose="consentFor ?? 'turbo'"
+      @update:open="(open: boolean) => { if (!open) consentFor = null }"
+      @confirm="onTurboConsent"
     />
 
     <UiConfirmModal

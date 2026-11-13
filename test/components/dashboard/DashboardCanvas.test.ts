@@ -12,6 +12,7 @@ import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
 import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 import { useState } from '#app'
+import { makeAssetPointer } from '~/widgets/assets'
 
 const toastAdd = vi.fn()
 mockNuxtImport('useToast', () => () => ({ add: toastAdd, remove: vi.fn() }))
@@ -27,6 +28,20 @@ mockNuxtImport('useScreenBundle', () => () => ({
   exporting: ref(false),
   importing: ref(false)
 }))
+
+// Uploads are spied so a drop can be held mid-upload; everything else in the store is real.
+const putAssetMock = vi.hoisted(() => vi.fn())
+vi.mock('~/widgets/assetStore', async (orig) => ({
+  ...(await orig<typeof import('~/widgets/assetStore')>()),
+  putAsset: putAssetMock
+}))
+const pointerFor = (file: File) => makeAssetPointer({
+  name: file.name,
+  ext: file.name.split('.').pop()!,
+  size: file.size,
+  sha256: 'a'.repeat(64),
+  owner: '11111111-2222-3333-4444-555555555555'
+})
 
 // DashboardCanvas takes a `dashboard` prop and renders a WidgetBox per widget,
 // or an empty state when there are none. WidgetBox is stubbed so the canvas can
@@ -507,6 +522,30 @@ describe('DashboardCanvas', () => {
       dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [notes], getData: () => '', setData: () => {} }
     })
     expect(importScreen).not.toHaveBeenCalled()
+  })
+
+  // An upload to storage takes seconds (a video, a long PDF); a second file dropped
+  // meanwhile used to be ignored without a word. Drops queue instead.
+  it('queues a file dropped while another is still uploading', async () => {
+    putAssetMock.mockReset()
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    putAssetMock.mockImplementationOnce(async (file: File) => { await held; return pointerFor(file) })
+    putAssetMock.mockImplementation(async (file: File) => pointerFor(file))
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: makeDashboard() },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    const drop = (file: File) => wrapper.find('.canvas-grid').trigger('drop', {
+      dataTransfer: { dropEffect: '', effectAllowed: '', types: ['Files'], files: [file], getData: () => '', setData: () => {} }
+    })
+    await drop(new File(['v'], 'clip.mp4', { type: 'video/mp4' }))
+    await drop(new File(['p'], 'report.pdf', { type: 'application/pdf' }))
+    expect(putAssetMock).toHaveBeenCalledTimes(1)
+
+    release()
+    await vi.waitFor(() => expect(putAssetMock).toHaveBeenCalledTimes(2))
+    expect(putAssetMock.mock.calls.map((c) => (c[0] as File).name)).toEqual(['clip.mp4', 'report.pdf'])
   })
 
   it('handles a drop with a malformed payload without throwing', async () => {

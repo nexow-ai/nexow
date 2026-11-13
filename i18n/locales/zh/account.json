@@ -1,0 +1,1873 @@
+{
+  "account": {
+    "title": "账户",
+    "close": "关闭账户",
+    "moreActions": "账户选项",
+    "tabProfile": "主页",
+    "tabInbox": "收件箱",
+    "tabContacts": "联系人",
+    "tabReputation": "声誉",
+    "contacts": {
+      "heading": "{count} 位联系人",
+      "subheading": "仅你可见的私密标签——好友、家人、工作等。",
+      "untagged": "未加标签",
+      "friendsGroup": "好友",
+      "emptyTitle": "你的圈子从这里开始",
+      "emptyBody": "与好友和家人建立连接，再为他们添加标签，让你的动态更贴近个人。",
+      "shareProfile": "分享我的主页",
+      "shareFallback": "来 Nexow 和我一起玩",
+      "needUsername": "请先在你的主页上设置用户名，这样别人才能找到你。",
+      "addPlaceholder": "用户名或邮箱",
+      "addAction": "添加联系人",
+      "addHint": "用户名会发送连接请求。邮箱会打开带有你主页链接的邀请邮件。",
+      "cancel": "取消",
+      "inviteSubject": "在 Nexow 上与我建立连接",
+      "inviteBody": "我想在 Nexow 上与你建立连接——这是我的主页：{url}",
+      "inviteOpened": "已在你的邮件应用中打开邀请草稿。",
+      "queryTooShort": "请至少输入 2 个字符。",
+      "notFound": "没有找到“{query}”。",
+      "thatsYou": "这是你自己——请试试别人的用户名。",
+      "alreadyFriend": "你已与 {name} 建立连接。",
+      "noMatch": "此标签下还没有联系人。",
+      "message": "发消息"
+    },
+    "profileTab": {
+      "signedOutTitle": "你的主页",
+      "signedOutBody": "登录后可查看你的主页、帖子和互动。",
+      "signIn": "登录"
+    },
+    "reputation": {
+      "refresh": "刷新",
+      "tabBadges": "徽章",
+      "tabHistory": "历史",
+      "pointsLabel": "声誉",
+      "pts": "分",
+      "level": {
+        "bronze": "青铜",
+        "silver": "白银",
+        "gold": "黄金",
+        "platinum": "铂金",
+        "legend": "传奇"
+      },
+      "toNext": "距离{level}还差 {n} 分",
+      "maxLevel": "登顶——传奇身份。",
+      "badges": "徽章",
+      "earnedCount": "已获得 {earned}/{total}",
+      "progressOf": "{value}/{next}",
+      "retry": "重试",
+      "hint": "通过发帖、构建小组件、发布到市场以及参与社区来赚取分数和徽章。每个徽章等级都会向你的余额发放真实积分。点按任意徽章即可了解其含义和获得方式。",
+      "achievements": {
+        "pioneer": {
+          "title": "先驱",
+          "desc": "为长期坚持而设的徽章——记录你的账户在 Nexow 上的天数。",
+          "how": "没什么花样：持续使用 Nexow。{bronze} 天获得青铜，{silver} 天获得白银，{gold} 天获得黄金。",
+          "why": "时间的积累会悄悄提升你的声誉分，也表明你是长期同行者。"
+        },
+        "storyteller": {
+          "title": "讲述者",
+          "desc": "你在社区动态中分享想法、动态和观点。",
+          "how": "在你的主页发布帖子。{bronze} 篇获得青铜，{silver} 篇获得白银，{gold} 篇获得黄金。",
+          "why": "帖子是别人发现你的方式——每一篇都会增加声誉分。"
+        },
+        "crowdPleaser": {
+          "title": "人气之星",
+          "desc": "你的帖子很受欢迎。此徽章统计你收到的点赞。",
+          "how": "分享让人想点赞的作品。收到 {bronze} 个赞获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "点赞说明你的声音引发共鸣——它们也计入你的声誉分。"
+        },
+        "conversationalist": {
+          "title": "健谈者",
+          "desc": "你活跃在回复区——用评论让话题延续。",
+          "how": "在社区中评论帖子。撰写 {bronze} 条评论获得青铜，{silver} 条获得白银，{gold} 条获得黄金。",
+          "why": "有思考的回复能建立信任，让动态保持人情味。"
+        },
+        "hypeTrain": {
+          "title": "热议列车",
+          "desc": "大家在你的帖子下热烈讨论——此徽章统计你收到的评论。",
+          "how": "发布值得讨论的内容。帖子收到 {bronze} 条评论获得青铜，{silver} 条获得白银，{gold} 条获得黄金。",
+          "why": "作品下的讨论说明你引发了值得围绕的话题。"
+        },
+        "magnet": {
+          "title": "磁石",
+          "desc": "有人选择关注你——你的受众在增长。",
+          "how": "用有价值的帖子和主页赢得粉丝。{bronze} 位粉丝获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "粉丝会放大你分享的一切，并提升你的声誉。"
+        },
+        "socialButterfly": {
+          "title": "社交达人",
+          "desc": "你充满好奇——关注他人以随时了解动态。",
+          "how": "关注你喜欢其作品的人。关注 {bronze} 人获得青铜，{silver} 人获得白银，{gold} 人获得黄金。",
+          "why": "关注能丰富你的动态，也表明你融入了社区。"
+        },
+        "innerCircle": {
+          "title": "核心圈",
+          "desc": "互相关注就成为好友——你在 Nexow 上值得信赖的圈子。",
+          "how": "关注回关你的人。{bronze} 位好友获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "好友是你的自己人——更紧密的连接，更深的社区根基。"
+        },
+        "architect": {
+          "title": "建筑师",
+          "desc": "你在打造工具——小组件保存在你的资料库中。",
+          "how": "在资料库中创建小组件。构建 {bronze} 个小组件获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "构建是 Nexow 的核心；每个小组件都能赢得可观的声誉分。"
+        },
+        "shipwright": {
+          "title": "造船匠",
+          "desc": "你不仅构建，还发布了供他人使用的资源。",
+          "how": "在市场上架资源。发布 {bronze} 个资源获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "发布影响深远：既帮助他人，也大幅提升声誉。"
+        },
+        "sensation": {
+          "title": "轰动",
+          "desc": "你发布的作品正在被其他人安装。",
+          "how": "发布有用的市场资源。收到 {bronze} 次安装获得青铜，{silver} 次获得白银，{gold} 次获得黄金。",
+          "why": "安装量证明你的作品广为流传——这是最强的声誉信号之一。"
+        },
+        "curator": {
+          "title": "策展人",
+          "desc": "你在主页上收集并整理看板。",
+          "how": "创建灵感板/看板。创建 {bronze} 个看板获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "看板展现品味和背景——一个关于你所关心之事的视觉故事。"
+        },
+        "automator": {
+          "title": "自动化达人",
+          "desc": "你部署了小组件后端，让例行任务无需你盯着也能运行。",
+          "how": "部署小组件后端。部署 {bronze} 个后端获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "自动化就是杠杆——说明你在构建系统，而不只是一次性作品。"
+        },
+        "bugHunter": {
+          "title": "漏洞猎手",
+          "desc": "你通过提交举报帮助保持社区整洁。",
+          "how": "发现异常时提交社区举报。提交 {bronze} 次举报获得青铜，{silver} 次获得白银，{gold} 次获得黄金。",
+          "why": "守护者让 Nexow 对所有人更安全——举报也计入声誉。"
+        },
+        "cheerleader": {
+          "title": "啦啦队长",
+          "desc": "你慷慨点赞——为他人的作品喝彩。",
+          "how": "给你喜欢的帖子点赞。送出 {bronze} 个赞获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "支持的能量让社区更温暖，每个赞同样会增加分数。"
+        },
+        "greenLight": {
+          "title": "绿灯",
+          "desc": "你在聊天中标记顺利完成的小组件构建。",
+          "how": "在成功的构建回复下点按“顺利”。{bronze} 次构建点赞获得青铜，{silver} 次获得白银，{gold} 次获得黄金。",
+          "why": "积极的构建信号有助于训练什么才是好结果——并计入声誉。"
+        },
+        "buildFlagger": {
+          "title": "构建标记者",
+          "desc": "你在聊天中标记出错的小组件构建。",
+          "how": "在有问题的回复下使用“报告构建”。{bronze} 次构建报告获得青铜，{silver} 次获得白银，{gold} 次获得黄金。",
+          "why": "如实的失败报告让代码生成对所有人更好——这种守护会换来声誉。"
+        },
+        "emojiSommelier": {
+          "title": "表情鉴赏家",
+          "desc": "你的回应很有品味——在恰当的时刻用恰当的表情。",
+          "how": "对帖子留下回应。送出 {bronze} 个回应获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "回应是快速的社交黏合剂——让对话保持轻松活跃。"
+        },
+        "nightOwl": {
+          "title": "夜猫子",
+          "desc": "你在大多数人入睡的安静时段发帖。",
+          "how": "在 UTC 00:00–04:59 之间发布帖子。{bronze} 篇夜间帖子获得青铜，{silver} 篇获得白银，{gold} 篇获得黄金。",
+          "why": "给深夜党的一份趣味荣誉——是在日常发帖之外的纯徽章乐趣。"
+        },
+        "penPal": {
+          "title": "笔友",
+          "desc": "你开启了真正的对话——与他人的私信会话。",
+          "how": "发起私信会话。{bronze} 个私信会话获得青铜，{silver} 个获得白银，{gold} 个获得黄金。",
+          "why": "私信把动态变成友谊——更深的联系，更强的社区。"
+        },
+        "immortal": {
+          "title": "不朽",
+          "desc": "为极致忠诚而设的传奇勋章——在 Nexow 上陪伴多年。",
+          "how": "保留你的账户 {threshold} 天。只有一道硬门槛，没有等级。",
+          "why": "很少有人能达到。这是献给从未离开的构建者的无声奖杯。"
+        },
+        "folkHero": {
+          "title": "民间英雄",
+          "desc": "为大规模成为大众宠儿而设的传奇勋章。",
+          "how": "你的帖子累计获得 {threshold} 个赞。",
+          "why": "证明你的声音影响深远——传奇荣誉并大幅提升声誉。"
+        },
+        "luminary": {
+          "title": "杰出人物",
+          "desc": "为吸引真正受众而设的传奇勋章。",
+          "how": "粉丝数增长到 {threshold}。",
+          "why": "你是众人环绕的灯塔——平台上罕见的社交引力。"
+        },
+        "blockbuster": {
+          "title": "大片",
+          "desc": "为无处不在的市场作品而设的传奇勋章。",
+          "how": "你发布的资源安装量达到 {threshold} 次。",
+          "why": "你的作品成了他人的基础设施——这就是传奇般的影响力。"
+        },
+        "grandArchitect": {
+          "title": "大建筑师",
+          "desc": "为庞大的个人小组件库而设的传奇勋章。",
+          "how": "在你的资料库中构建 {threshold} 个小组件。",
+          "why": "数量与匠心兼备——你已把构建变成了规模化的实践。"
+        },
+        "overmind": {
+          "title": "超级意识",
+          "desc": "为指挥一支庞大后端舰队而设的传奇勋章。",
+          "how": "部署 {threshold} 个小组件后端。",
+          "why": "你像控制室一样编排自动化——构建者的巅峰状态。"
+        },
+        "oracle": {
+          "title": "先知",
+          "desc": "为高耸的帖子档案而设的稀有勋章。",
+          "how": "发布 {threshold} 篇帖子——超越黄金讲述者。",
+          "why": "你的动态是一部编年史。献给才思不竭之人的稀有荣誉。"
+        },
+        "agora": {
+          "title": "广场",
+          "desc": "为遍布回复区而设的稀有勋章。",
+          "how": "撰写 {threshold} 条评论——超越黄金健谈者。",
+          "why": "你是论坛的纽带——献给不知疲倦的交谈者的稀有地位。"
+        },
+        "catalyst": {
+          "title": "催化剂",
+          "desc": "为引发大量讨论的帖子而设的稀有勋章。",
+          "how": "你的帖子收到 {threshold} 条评论——超越黄金热议列车。",
+          "why": "你不只是发帖——你在话题中发起运动。"
+        },
+        "foundry": {
+          "title": "铸造厂",
+          "desc": "为发布大型市场目录而设的稀有勋章。",
+          "how": "发布 {threshold} 个市场资源——超越黄金造船匠。",
+          "why": "你是一间工作室，而不是一击即中的发布者——稀有的构建者荣誉。"
+        },
+        "pantheon": {
+          "title": "万神殿",
+          "desc": "为策划出一座博物馆规模的看板而设的稀有勋章。",
+          "how": "创建 {threshold} 个看板——超越黄金策展人。",
+          "why": "规模化的品味。你的主页成为他人探索的画廊。"
+        },
+        "dynasty": {
+          "title": "王朝",
+          "desc": "为庞大的好友圈而设的稀有勋章。",
+          "how": "结识 {threshold} 位好友——超越黄金核心圈。",
+          "why": "你的圈子就是一座宫廷——Nexow 上罕见的社交资本。"
+        },
+        "warden": {
+          "title": "典狱官",
+          "desc": "为不知疲倦的社区守护而设的稀有勋章。",
+          "how": "提交 {threshold} 次社区举报——超越黄金漏洞猎手。",
+          "why": "秩序维系和平。献给守护所有人的稀有敬意。"
+        },
+        "benefactor": {
+          "title": "恩主",
+          "desc": "为以惊人规模点赞他人作品而设的稀有勋章。",
+          "how": "送出 {threshold} 个赞——超越黄金啦啦队长。",
+          "why": "慷慨会不断累积。你托起了整个动态。"
+        },
+        "midnightSun": {
+          "title": "午夜太阳",
+          "desc": "为在无尽长夜中发帖而设的稀有勋章。",
+          "how": "在 UTC 00:00–04:59 之间发布 {threshold} 篇帖子——超越黄金夜猫子。",
+          "why": "夜班的王冠——献给永远在线的构建者的稀有风采。"
+        },
+        "nexus": {
+          "title": "枢纽",
+          "desc": "为开启一张私信对话网而设的稀有勋章。",
+          "how": "发起 {threshold} 个私信会话——超越黄金笔友。",
+          "why": "每个收件箱似乎都通向这里——罕见的连接者身份。"
+        },
+        "tagClose": {
+          "title": "好友",
+          "desc": "那些周六你真会发消息的朋友。",
+          "how": "打开好友的主页并将其标记为“好友”。{bronze} 位获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "标签是只有你能看到的私密备注，可让你把动态筛选到最重要的人。"
+        },
+        "tagFamily": {
+          "title": "家人",
+          "desc": "你归入家人的朋友。",
+          "how": "在好友主页将其标记为“家人”。{bronze} 位获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "“家人”筛选能把嘈杂的动态变成你绝不想错过的几条更新。"
+        },
+        "tagWork": {
+          "title": "同事",
+          "desc": "你归入工作的朋友。",
+          "how": "在好友主页将其标记为“工作”。{bronze} 位获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "把工作分开，让你想看时能看，不想看时能跳过。"
+        },
+        "tagTeam": {
+          "title": "队友",
+          "desc": "与你并肩构建的朋友。",
+          "how": "在好友主页将其标记为“团队”。{bronze} 位获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "团队筛选是了解一起交付的伙伴动态的最快方式。"
+        },
+        "tagSchool": {
+          "title": "同学",
+          "desc": "你在学习中认识的朋友。",
+          "how": "在好友主页将其标记为“学校”。{bronze} 位获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "老同学会四散各地。标签让他们在课程结束后仍然好找。"
+        },
+        "tagMentor": {
+          "title": "导师",
+          "desc": "你向其学习的朋友。",
+          "how": "在好友主页将其标记为“导师”。{bronze} 位获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "写明你向谁学习，方便你回头认真阅读他们的内容。"
+        },
+        "tagFavorite": {
+          "title": "特别关注",
+          "desc": "你绝不想错过的朋友。",
+          "how": "在好友主页将其标记为“特别关注”。{bronze} 位获得青铜，{silver} 位获得白银，{gold} 位获得黄金。",
+          "why": "在只有五分钟的日子里，特别关注筛选就是你的动态。"
+        },
+        "tagPartner": {
+          "title": "另一半",
+          "desc": "为标记你的伴侣而设的稀有勋章。",
+          "how": "将 {threshold} 位好友标记为“伴侣”。一个人，一枚勋章——这里没有等级。",
+          "why": "有些关系不是排行榜。这一枚只是默默地计数。"
+        },
+        "tagLove": {
+          "title": "坠入爱河",
+          "desc": "为标记你所爱之人而设的稀有勋章。",
+          "how": "将 {threshold} 位好友标记为“挚爱”。一个人，一枚勋章——这里没有等级。",
+          "why": "有些标签比动态更安静。这一枚只是陪伴着你。"
+        },
+        "rolodex": {
+          "title": "名片簿",
+          "desc": "为通讯录丰富多样而设的稀有勋章。",
+          "how": "至少各使用一次 {threshold} 种不同的好友标签。",
+          "why": "看重广度而非深度：说明你真的在整理认识的人，而不是把他们混在一起。"
+        }
+      },
+      "rare": "稀有",
+      "rareUnlocked": "已解锁",
+      "legendary": "传奇",
+      "legendaryUnlocked": "已解锁",
+      "maxTier": "已满级",
+      "maxTiers": "已满级",
+      "stripEmpty": "获得你的第一枚徽章",
+      "unlockedTitle": "徽章已解锁",
+      "unlockedBody": "{tier} · {title}",
+      "badgeModal": {
+        "unlocked": "徽章已解锁",
+        "tierUnlocked": "{tier}已解锁",
+        "rareUnlocked": "稀有徽章已解锁",
+        "legendaryUnlocked": "传奇徽章已解锁",
+        "what": "含义",
+        "how": "你是如何获得的",
+        "howEarn": "如何获得",
+        "why": "为何重要",
+        "progress": "你的进度",
+        "tiersLabel": "等级",
+        "nice": "太棒了！",
+        "next": "下一枚徽章",
+        "viewWall": "查看全部徽章",
+        "remaining": "另外 {n} 个",
+        "locked": "尚未获得",
+        "earned": "已获得",
+        "tapHint": "点按查看详情"
+      },
+      "timeline": {
+        "title": "成就历史",
+        "count": "{n} 次解锁",
+        "today": "今天",
+        "yesterday": "昨天",
+        "empty": "你的解锁记录将在这里排列——获得一枚徽章即可开启时间线。",
+        "emptyLegacy": "新的解锁记录将显示在这里。在此日志开始之前已获得的徽章仍保留在上方的徽章墙。",
+        "loading": "正在加载你的解锁记录…",
+        "upNext": "接下来"
+      },
+      "since": "自 {date}",
+      "sinceUnknown": "在徽章日志开始之前获得",
+      "grid": {
+        "search": "搜索徽章",
+        "open": "打开你的徽章",
+        "all": "全部",
+        "earned": "已获得",
+        "locked": "未解锁",
+        "empty": "没有匹配的徽章。",
+        "clearFilters": "显示所有徽章",
+        "ladder": "等级",
+        "reach": "达到 {n}",
+        "earlier": "更早获得",
+        "notEarnedYet": "尚未获得",
+        "expand": "点按查看含义和获得时间。",
+        "collapse": "点按关闭。"
+      },
+      "reward": {
+        "credits": "+{n} 积分",
+        "section": "积分奖励",
+        "modalCaption": "徽章奖励 · 已计入你的积分余额",
+        "earnedFromBadge": "已获得 +{n} 积分",
+        "nextTier": "下一等级可得 +{n} 积分",
+        "pending": "积分待发放——服务器尚未验证此等级",
+        "earnedTotal": "已从徽章获得 {n} 积分",
+        "claiming": "正在添加你的徽章积分…",
+        "toastTitle": "徽章奖励",
+        "toastBody": "{count} 枚徽章 +{n} 积分 | {count} 枚徽章 +{n} 积分",
+        "viewCredits": "查看积分"
+      }
+    },
+    "tabUsage": "用量",
+    "tabStore": "商店",
+    "tabNotices": "通知",
+    "tabTokenPacks": "积分包",
+    "tabPlans": "套餐",
+    "tabSecurity": "安全",
+    "tokenPacks": {
+      "heading": "积分包",
+      "subheading": "来一包，为你的 AI 充能，继续构建。积分有效期约一年。",
+      "balance": "你的库存",
+      "credits": "积分",
+      "buy": "领取积分包",
+      "buying": "正在打开…",
+      "perK": "{price} / 1K",
+      "bonus": "+{pct}% 赠送",
+      "bestValue": "最超值",
+      "footnote": "Stripe 安全结账。付款完成后，积分会立即到账。",
+      "signIn": "登录后购买",
+      "tiers": {
+        "cr20k": {
+          "name": "入门小袋",
+          "tagline": "先试试水。"
+        },
+        "cr75k": {
+          "name": "加速背包",
+          "tagline": "有空间去尝试。"
+        },
+        "cr250k": {
+          "name": "能量宝箱",
+          "tagline": "认真构建的燃料。"
+        },
+        "cr750k": {
+          "name": "传奇金库",
+          "tagline": "放手一搏。"
+        }
+      }
+    },
+    "notices": {
+      "hint": "平台告知此账户的所有内容，最新的在前。",
+      "empty": "还没有通知",
+      "clear": "清除历史",
+      "clearConfirm": "确定？",
+      "now": "刚刚",
+      "loading": "正在加载你的历史…",
+      "emptyFiltered": "没有该类通知",
+      "statAll": "全部",
+      "statAchievements": "已获得",
+      "statAttention": "需要你处理",
+      "statTips": "提示",
+      "chartCount": "{n} 条通知",
+      "range": {
+        "7d": "7天",
+        "30d": "30天",
+        "1y": "1年"
+      },
+      "kinds": {
+        "achievement": "成就",
+        "tip": "提示",
+        "promo": "优惠",
+        "alert": "警报",
+        "system": "系统",
+        "error": "错误"
+      },
+      "chartTitle": "活动",
+      "chartEmpty": "此范围内没有内容",
+      "sourceApp": "应用"
+    },
+    "messages": {
+      "title": "消息",
+      "close": "关闭消息",
+      "unnamed": "未命名",
+      "tabs": {
+        "conversations": "聊天",
+        "friends": "好友",
+        "followers": "粉丝",
+        "following": "关注中"
+      },
+      "online": "在线",
+      "offline": "离线",
+      "typing": "正在输入…",
+      "secureChannel": "> 安全通道已建立 · 端到端中继在线",
+      "today": "今天",
+      "yesterday": "昨天",
+      "now": "刚刚",
+      "seen": "{time}已读",
+      "delivered": "已送达",
+      "sent": "已发送",
+      "empty": "还没有消息。打个招呼吧！",
+      "emptyConversations": "还没有对话",
+      "emptyConversationsHint": "打开好友、粉丝或关注列表来开始聊天。",
+      "emptyFriends": "还没有好友。当你和某人互相关注时，对方就成为可以聊天的好友。",
+      "emptyFollowers": "还没有粉丝。",
+      "emptyFollowing": "你还没有关注任何人。",
+      "emptyBlocked": "你还没有屏蔽任何人。",
+      "youPrefix": "你：{text}",
+      "noPreview": "还没有消息",
+      "placeholder": "写消息…",
+      "send": "发送",
+      "open": "打开聊天",
+      "back": "返回",
+      "viewProfile": "查看主页",
+      "unavailable": "私信不可用",
+      "needsMutual": "{name} 回关你之后，你才能给对方发消息。",
+      "needsMutualShort": "对方需要回关你才能聊天。",
+      "sendFailed": "无法发送你的消息。",
+      "actionFailed": "出了点问题，请重试。",
+      "messageMenu": "消息操作",
+      "copy": "复制",
+      "copied": "已复制",
+      "edit": "编辑",
+      "editing": "正在编辑消息",
+      "cancelEdit": "取消编辑",
+      "saveEdit": "保存",
+      "edited": "已编辑",
+      "editFailed": "无法保存你的更改。",
+      "editWindowPassed": "消息仅可在 15 分钟内编辑。",
+      "deleteForMe": "为我删除",
+      "deleteForEveryone": "为所有人删除",
+      "deleteForEveryoneTitle": "为所有人删除？",
+      "deleteForEveryoneBody": "该消息及其照片和视频将对聊天中的所有人移除。他们会看到有一条消息被删除。",
+      "deleteFailed": "无法删除消息。",
+      "deleteWindowPassed": "消息仅可在 48 小时内为所有人删除。",
+      "deleted": "此消息已被删除",
+      "deletedMine": "你删除了此消息",
+      "react": "用 {emoji} 回应",
+      "reactFailed": "无法更新回应。",
+      "emoji": {
+        "open": "表情、贴纸和 GIF",
+        "more": "更多回应",
+        "recent": "最近使用",
+        "searchPlaceholder": "搜索表情…",
+        "searchStickers": "搜索贴纸…",
+        "searchEmpty": "没有匹配的表情。",
+        "stickers": "贴纸",
+        "sticker": "贴纸",
+        "mediaOpen": "贴纸和 GIF",
+        "animatedStickers": "动态贴纸",
+        "normalStickers": "普通贴纸",
+        "gifs": "GIF",
+        "memes": "梗图",
+        "nexow": "Nexow",
+        "emojiArt": "表情画",
+        "sendSticker": "发送贴纸 {sticker}",
+        "sendGif": "发送 GIF",
+        "sendMeme": "发送梗图",
+        "logos": "连接",
+        "searchLogos": "搜索连接…",
+        "logosEmpty": "没有匹配的连接。",
+        "sendLogo": "发送 {name} 徽标",
+        "useLogo": "使用 {name} 徽标",
+        "groups": {
+          "smileys": "笑脸",
+          "gestures": "手势",
+          "people": "人物",
+          "hearts": "爱心",
+          "animals": "动物",
+          "nature": "自然",
+          "food": "饮食",
+          "activity": "活动",
+          "games": "游戏",
+          "travel": "旅行和地点",
+          "weather": "天气",
+          "clothing": "服饰",
+          "music": "音乐",
+          "objects": "物品",
+          "markets": "市场",
+          "symbols": "符号",
+          "flags": "旗帜"
+        },
+        "packs": {
+          "reactions": "回应",
+          "markets": "市场",
+          "vibes": "氛围",
+          "love": "爱"
+        }
+      },
+      "follow": "关注",
+      "unfollow": "取消关注",
+      "removeFriend": "移除好友",
+      "block": "屏蔽",
+      "unblock": "取消屏蔽",
+      "blocked": "已屏蔽",
+      "moreActions": "{name} 的更多操作",
+      "crt": "终端皮肤",
+      "crtOn": "终端皮肤已开启",
+      "crtOff": "终端皮肤已关闭",
+      "loadOlder": "加载更早的消息",
+      "jumpToLatest": "最新",
+      "attachmentPhoto": "照片",
+      "attachmentVideo": "视频 {duration}",
+      "attachmentUnavailable": "不可用",
+      "widgetShareCard": "小组件 · 私密发送"
+    },
+    "signIn": "登录",
+    "signedInAs": "已登录为",
+    "switcher": {
+      "title": "此设备上的账户",
+      "expand": "显示此设备上的账户",
+      "collapse": "隐藏此设备上的账户",
+      "addAccount": "添加账户",
+      "unnamed": "账户",
+      "active": "当前",
+      "lastActiveNow": "刚刚活跃",
+      "lastActiveMin": "{n} 分钟前活跃",
+      "lastActiveHour": "{n} 小时前活跃",
+      "lastActiveDay": "{n} 天前活跃",
+      "lastActiveOn": "活跃于 {date}",
+      "lastActiveUnknown": "上次活跃时间未知",
+      "stats": {
+        "friends": "好友",
+        "followers": "粉丝",
+        "likes": "点赞",
+        "posts": "帖子",
+        "reputation": "声誉"
+      },
+      "switchingTo": "正在切换到 {account}…",
+      "removeFromDevice": "从此设备移除 {account}",
+      "removeTitle": "从此设备移除？",
+      "removeDescription": "从此设备移除 {account}。你的云端数据是安全的——重新登录即可恢复。",
+      "removeConfirm": "移除",
+      "removeCancel": "取消",
+      "removed": "账户已从此设备移除",
+      "removeFailed": "无法移除账户",
+      "openSwitcher": "切换账户——{name}"
+    },
+    "benefits": {
+      "title": "解锁完整的 Nexow",
+      "subtitle": "创建免费账户即可获得：",
+      "soon": "即将推出",
+      "live": "已上线",
+      "cta": "创建免费账户",
+      "ctaHint": "免费 · 无需信用卡 · 30 秒",
+      "items": {
+        "credits": {
+          "title": "100,000 免费 AI 积分",
+          "desc": "生成小组件、Wires 和智能体——无需你自己的 API 密钥。"
+        },
+        "signupCredits": {
+          "title": "100,000 免费积分",
+          "desc": "开通账户即送。"
+        },
+        "sync": {
+          "title": "同步所有设备",
+          "desc": "你的工作区、小组件、连接和主题，在任何登录处都能使用。"
+        },
+        "community": {
+          "title": "全球社区",
+          "desc": "发现世界各地的创作者，并分享你的作品。"
+        },
+        "marketplace": {
+          "title": "小组件市场",
+          "desc": "购买和出售社区打造的小组件。"
+        },
+        "backends": {
+          "title": "后端",
+          "desc": "为小组件配置后端——定时任务、提醒和数据在云端持续运行，无需打开标签页。"
+        },
+        "strategies": {
+          "title": "发布并关注策略",
+          "desc": "经审计的业绩记录——订阅信号并从中获利。"
+        },
+        "rewards": {
+          "title": "赚取经验值和奖励",
+          "desc": "随着构建不断升级，并将活跃度转化为奖励。"
+        }
+      }
+    },
+    "plans": {
+      "comingSoon": "套餐即将推出。",
+      "heading": "选择你的套餐",
+      "subheading": "免费开始。随成长升级。",
+      "subheading2": "随时可取消。",
+      "tabPlans": "套餐",
+      "tabPacks": "积分包",
+      "tabBilling": "账单",
+      "billing": {
+        "monthly": "按月",
+        "yearly": "按年"
+      },
+      "yearlySave": "免费 2 个月",
+      "perMonth": "/月",
+      "billedYearly": "按年计费，共 {total}",
+      "billedMonthly": "按月计费",
+      "free": "免费",
+      "freeForever": "永久",
+      "custom": "定制",
+      "partnerPrice": "让我们一起构建",
+      "popular": "回报最佳",
+      "currentPlan": "你当前的套餐",
+      "currentPlanBadge": "当前套餐",
+      "everythingIn": "包含 {plan} 的全部内容，另加：",
+      "soonTitle": "付费套餐即将推出",
+      "soonBody": "我们正在完善计费功能。感谢你的支持！",
+      "stats": {
+        "creditsSignup": "注册赠送积分",
+        "creditsMonthly": "积分 / 月",
+        "backends": "个后端",
+        "aiBackends": "个 AI 后端"
+      },
+      "items": {
+        "free": {
+          "name": "免费",
+          "tagline": "构建所需的一切。",
+          "cta": "免费开始",
+          "features": {
+            "unlimited": "不限数量的屏幕、工作区和小组件",
+            "panels": "1 个自定义小组件面板",
+            "connections": "不限数量的浏览器连接",
+            "sync": "不限设备的同步",
+            "credits": "注册赠送 100,000 积分 · 可随时购买更多",
+            "copilot": "全局 Copilot",
+            "security": "高级账户安全",
+            "community": "社区和市场访问权限"
+          }
+        },
+        "supporter": {
+          "name": "Lite",
+          "tagline": "适合需要更多空间的创作者。",
+          "cta": "升级到 Lite",
+          "features": {
+            "credits": "每月 {n} 积分",
+            "limits": "最多 30 个后端和 10 个 AI 后端",
+            "panels": "4 个自定义小组件面板",
+            "copilot": "每个工作区一个 Copilot",
+            "gradient": "第二强调色（渐变）",
+            "ui": "专属界面和外观选项"
+          }
+        },
+        "sponsor": {
+          "name": "Elite",
+          "tagline": "适合迈向专业的高级用户。",
+          "cta": "升级到 Elite",
+          "features": {
+            "credits": "每月 {n} 积分",
+            "limits": "最多 300 个后端和 100 个 AI 后端",
+            "panels": "12 个自定义小组件面板",
+            "builder": "自定义连接（Connector Builder）",
+            "copilot": "每个屏幕一个 Copilot",
+            "logo": "上传你自己的徽标",
+            "ui": "高级界面定制"
+          }
+        },
+        "partner": {
+          "name": "Partner",
+          "tagline": "适合需要一切的团队。",
+          "cta": "联系我们",
+          "features": {
+            "infra": "私有基础设施",
+            "setup": "专人上门式部署",
+            "dev": "一流的定制开发",
+            "personalization": "定制品牌和个性化",
+            "support": "专属支持"
+          }
+        }
+      }
+    },
+    "credits": {
+      "buyCredits": "购买积分",
+      "buyTitle": "购买 AI 积分",
+      "buySubtitle": "一次性充值——积分有效期约一年。订阅仍是每积分最划算的价格。",
+      "credits": "积分",
+      "bestValue": "最超值",
+      "off": "优惠 {pct}%",
+      "buyFootnote": "你将被重定向到 Stripe 安全付款。付款完成后，积分会立即出现在你的余额中。",
+      "checkoutError": "无法开始结账——请稍后重试。"
+    },
+    "billing": {
+      "empty": "还没有付款记录——订阅续费和积分购买将显示在这里。",
+      "invoice": "发票",
+      "kind": {
+        "subscription": "订阅",
+        "purchase": "积分购买",
+        "refund": "退款",
+        "adjustment": "调整"
+      },
+      "cancelledTitle": "结账已取消",
+      "cancelledBody": "未产生任何扣款。",
+      "upgradedTitle": "欢迎使用 {plan}！",
+      "upgradedBody": "你的套餐已生效，本月积分已到账。",
+      "creditsAddedTitle": "积分已到账！",
+      "creditsAddedBody": "你的充值已完成，可以使用了。",
+      "creditsAddedAmount": "+{n} AI 积分",
+      "creditsNewBalance": "新余额：{n}",
+      "creditsPendingTitle": "已收到付款",
+      "creditsPendingBody": "你的积分仍在处理中——请稍后刷新，或查看账户 → 套餐 → 账单。",
+      "done": "完成"
+    },
+    "signupBonus": {
+      "title": "欢迎礼包已解锁！",
+      "body": "你的免费 AI 积分已就绪——足够你无需自己的密钥就构建第一批小组件、Wires 和智能体。",
+      "amount": "+{n} 免费积分",
+      "cta": "开始构建"
+    },
+    "usage": {
+      "empty": "还没有 AI 用量——小组件、Wire 和标题生成所消耗的 token 将显示在这里。",
+      "areaWidgets": "小组件",
+      "areaCopilot": "Copilot",
+      "areaPhones": "手机",
+      "areaCommunity": "社区",
+      "emptyPhones": "还没有手机用量——设备时长和号码租用将显示在这里。",
+      "emptyWidgets": "还没有 AI 用量——小组件、Wire 和标题生成所消耗的 token 将显示在这里。",
+      "emptyCopilot": "还没有 Copilot 用量——你的 Copilot 聊天所消耗的 token 将显示在这里。",
+      "emptyCommunity": "社区用量跟踪即将推出。",
+      "generations": "{count} 次生成 | {count} 次生成",
+      "input": "输入",
+      "output": "输出",
+      "cache": "缓存",
+      "tokens": "{tokens} token",
+      "kindWidget": "小组件",
+      "kindLink": "Wire",
+      "kindTitle": "标题",
+      "kindBot": "机器人",
+      "kindAgent": "智能体",
+      "kindVm": "虚拟机",
+      "kindPhone": "手机",
+      "creditsTitle": "AI 积分",
+      "creditsAvailable": "可用",
+      "creditsReserved": "已预留 {n}",
+      "creditsPlan": "套餐",
+      "creditsUsed": "已使用 {n} 积分",
+      "creditsShort": "{n} 积",
+      "charts": {
+        "dailyTitle": "每日消耗",
+        "peak": "峰值 {n}",
+        "today": "今天",
+        "mixTitle": "Token 构成",
+        "modelsTitle": "按模型",
+        "otherModels": "其他（{n}）"
+      },
+      "areaBackends": "后端",
+      "emptyBackends": "还没有后端用量——已部署的小组件后端所消耗的 AI 费用将显示在这里。",
+      "kindBackend": "后端"
+    },
+    "viewProfile": "查看你的主页",
+    "onboarding": {
+      "robotAlt": "NEXO，你的新手引导机器人",
+      "skip": "跳过",
+      "next": "下一步",
+      "back": "返回",
+      "start": "开始探索",
+      "stepLabel": "第 {n} 步，共 {total} 步",
+      "friend": "朋友",
+      "setup": {
+        "title": "快速设置",
+        "steps": {
+          "you": "你",
+          "interests": "兴趣",
+          "build": "就绪"
+        },
+        "greet": "你好，我是 NEXO",
+        "intro": "只需三次点击，你的工作区就准备好了。一切都会实时变化，之后你也可以随时更改。",
+        "nameLabel": "我该怎么称呼你？",
+        "namePh": "你的名字",
+        "colorLabel": "选择一种颜色",
+        "colorHint": "整个应用会围绕它重新着色。",
+        "languageLabel": "语言",
+        "continue": "继续",
+        "build": "构建我的工作区",
+        "skipExamples": "跳过，从空白开始",
+        "building": "正在构建你的工作区…",
+        "buildingHint": "正在安装每个示例及其构建对话。",
+        "readyTitle": "你的工作区已就绪，{name}",
+        "readyBody": "{screens} 个屏幕和 {widgets} 个可运行的小组件，每个都附带构建它的聊天。打开任意一个，让它修改即可。",
+        "emptyTitle": "一切就绪，{name}",
+        "emptyBody": "你的画布是空的，正等着你。你可以随时在设置 → 通用中添加示例小组件。",
+        "buildFailed": "我刚才无法获取示例。你可以随时在设置 → 通用中添加它们。",
+        "tourCta": "带我转转（1 分钟）",
+        "exploreCta": "我自己探索"
+      },
+      "replay": {
+        "title": "引导教程",
+        "hint": "再次见到 NEXO，并带你逛一遍应用。",
+        "action": "重播教程"
+      },
+      "colors": {
+        "emerald": "祖母绿",
+        "teal": "青色",
+        "sky": "天蓝",
+        "indigo": "靛蓝",
+        "violet": "紫罗兰",
+        "fuchsia": "紫红",
+        "rose": "玫瑰",
+        "amber": "琥珀",
+        "lime": "青柠"
+      },
+      "langNames": {
+        "en": "英语",
+        "es": "西班牙语",
+        "fr": "法语",
+        "de": "德语",
+        "pt": "葡萄牙语",
+        "it": "意大利语",
+        "ca": "加泰罗尼亚语",
+        "nl": "荷兰语",
+        "zh": "中文",
+        "ja": "日语",
+        "ko": "韩语",
+        "ar": "阿拉伯语",
+        "hi": "印地语",
+        "ru": "俄语"
+      },
+      "tour": {
+        "finish": "完成",
+        "canvas": {
+          "title": "你的画布",
+          "body": "这就是画布，{name}。这里的每个方框都是真实、实时的小组件：打开一个可以阅读构建它的聊天，或让它修改。可以把它们拖到任何地方；不会有你没选的网格来吸附。"
+        },
+        "screens": {
+          "title": "屏幕",
+          "body": "你选的每个类别都有自己的屏幕。从这些标签页之间切换，也可以随意添加自己的屏幕。"
+        },
+        "workspaces": {
+          "title": "工作区",
+          "body": "这个侧栏放着你的工作区，每个都是独立的屏幕世界：一个做交易，另一个做研究。你的示例位于名为“示例”的工作区中。点击方块即可在它们之间飞跃。"
+        },
+        "library": {
+          "title": "小组件",
+          "body": "你构建的一切都会进入“小组件”面板——小组件、屏幕、整个工作区。需要时可随时把其中一个拖回画布。",
+          "choices": {
+            "charts": "图表和市场",
+            "feeds": "新闻和信息流",
+            "surprise": "给我个惊喜"
+          },
+          "replies": {
+            "charts": "那就图表。AI 很擅长这个——K 线、深度，凡是你描述的都行。",
+            "feeds": "好选择。信息流能让屏幕保持鲜活，不用你动手。",
+            "surprise": "哈哈，我喜欢你。让 Copilot 来点“酷的东西”，看看会发生什么。"
+          }
+        },
+        "connections": {
+          "title": "连接器",
+          "body": "在这里接入交易所、券商、数据库和公共数据。很多根本不需要密钥——几秒钟就能开始拉取实时数据。",
+          "choices": {
+            "crypto": "加密货币",
+            "stocks": "股票和期货",
+            "data": "只要数据"
+          },
+          "replies": {
+            "crypto": "那就从无需密钥的开始——公开市场数据，无需注册，一键上线。",
+            "stocks": "这类有一大堆。有些需要账户，有些不需要。",
+            "data": "完美——无需密钥的场所无需交出任何东西就能给你真实数据。"
+          }
+        },
+        "copilot": {
+          "title": "Copilot",
+          "body": "我只是迎宾委员会；真正干活的是 Copilot。让它构建小组件、接线机器人，或解释它刚做了什么——它能深入应用内部去完成。"
+        },
+        "marketplace": {
+          "title": "市场",
+          "body": "别人构建的小组件、屏幕、主题、机器人和智能体。安装后会直接放入你的工作区——有些免费，有些付费。"
+        },
+        "community": {
+          "title": "社区",
+          "body": "社交的一面：关注创作者、分享你的作品，并把喜欢的内容保存到看板。",
+          "choices": {
+            "share": "我会分享",
+            "lurk": "我只看看"
+          },
+          "replies": {
+            "share": "太好了。画布上的任何内容都能两次点击发布。",
+            "lurk": "潜水是受人尊重的传统。所有公开内容无需发帖即可浏览。"
+          }
+        },
+        "themes": {
+          "title": "主题",
+          "body": "还记得你选的那种颜色吗？它就在这里。打造一整套外观，保存下来，如果满意就发布出去。"
+        }
+      },
+      "finale": {
+        "title": "一切就绪，{name}",
+        "body": "教程到此结束。我已把一切放回你离开时的样子——应用现在属于你了。想再找我，我在设置里。",
+        "cta": "带我去我的画布",
+        "seedLabel": "你的第一个小组件",
+        "buildCta": "帮我构建这个"
+      },
+      "starterTitle": "我的第一个小组件",
+      "starterSubjects": {
+        "crypto": "比特币",
+        "stocks": "标普 500",
+        "data": "世界人口"
+      },
+      "starterPrompts": {
+        "charts": "一个{subject}的实时图表，包含 K 线、成交量和 24 小时涨跌标记。",
+        "feeds": "一个关于{subject}的实时头条信息流，最新的在前，并带时间戳。",
+        "surprise": "给我一个关于{subject}的实时且视觉震撼的惊喜。"
+      }
+    },
+    "starterPack": {
+      "workspace": "示例",
+      "settingsTitle": "示例小组件",
+      "settingsHint": "选择类别，在新的“示例”工作区中为每个类别获得一个包含成品小组件及其构建对话的屏幕。",
+      "settingsAction": "浏览示例",
+      "added": "已添加示例工作区",
+      "addFailed": "无法添加示例"
+    },
+    "templateCategories": {
+      "title": "你喜欢什么？",
+      "subtitle": "选几个。每一个都会变成一个包含成品小组件的屏幕，你可以打开、编辑和二次创作。",
+      "groups": {
+        "markets": "金钱与市场",
+        "live": "实时世界",
+        "everyday": "日常生活",
+        "play": "玩乐与创作"
+      },
+      "count": "{n} 个小组件 | {n} 个小组件",
+      "selectAll": "全选",
+      "clear": "清除",
+      "summary": "{screens} 个屏幕 · {widgets} 个小组件 | {screens} 个屏幕 · {widgets} 个小组件",
+      "none": "请至少选择一个类别",
+      "more": "+{n}",
+      "modalTitle": "示例小组件",
+      "modalSubtitle": "选择类别，为每个类别获得一个包含可运行示例及其构建对话的屏幕。",
+      "add": "添加 {n} 个屏幕 | 添加 {n} 个屏幕",
+      "addEmpty": "添加屏幕",
+      "adding": "正在添加…",
+      "trading": {
+        "name": "交易",
+        "blurb": "订单簿、K 线、筛选器和跨交易所价差。",
+        "idea": "一个 BTC/USDT 的实时订单流小组件：深度阶梯、最新成交和买卖压力仪表。"
+      },
+      "derivatives": {
+        "name": "衍生品",
+        "blurb": "资金费率、未平仓量、期权微笑和基差曲线。",
+        "idea": "一个对比各交易所 BTC 和 ETH 永续合约的资金费率热力图，含 8 小时历史。"
+      },
+      "crypto": {
+        "name": "加密货币与 DeFi",
+        "blurb": "市场热力图、情绪、TVL、稳定币和链上代币。",
+        "idea": "前 50 名币种的热力图，按市值定大小，按 24 小时涨跌着色。"
+      },
+      "predictions": {
+        "name": "预测市场",
+        "blurb": "选举、事件及其他一切的实时赔率。",
+        "idea": "本周交易最活跃的预测市场追踪器，附每个市场的赔率和 7 天迷你走势图。"
+      },
+      "finance": {
+        "name": "个人理财",
+        "blurb": "净资产、储蓄目标、订阅、贷款和货币。",
+        "idea": "一个月度预算追踪器，含分类、支出环形图和距发薪日还剩多少。"
+      },
+      "realtime": {
+        "name": "实时数据",
+        "blurb": "地震、航班、国际空间站、世界新闻和降雨，实时呈现。",
+        "idea": "过去 24 小时地震的实时世界地图，按震级定大小，旁边附动态列表。"
+      },
+      "weather": {
+        "name": "天气与天空",
+        "blurb": "预报、空气质量、极光、黄金时刻和月亮。",
+        "idea": "我所在城市的 7 天预报，含每小时气温、降雨概率、日出和日落。"
+      },
+      "news": {
+        "name": "新闻与阅读",
+        "blurb": "头条、Hacker News、维基百科、太空新闻和新论文。",
+        "idea": "一个新闻摘要，把今天的头条汇总到一个列表中，最新的在前，并注明来源。"
+      },
+      "social": {
+        "name": "社交",
+        "blurb": "Bluesky、Mastodon、Hacker News、Lemmy 和 DEV 上大家都在聊什么。",
+        "idea": "一个热门看板，显示 Bluesky 和 Mastodon 此刻正在讨论的内容。"
+      },
+      "places": {
+        "name": "地图与地点",
+        "blurb": "你周围有什么、收藏的地点、公共假日和旅行日志。",
+        "idea": "我周边一公里内咖啡馆和公园的地图，附一个可筛选的列表。"
+      },
+      "productivity": {
+        "name": "效率",
+        "blurb": "任务、看板、规划、笔记和倒计时。",
+        "idea": "一个专注看板，含今日三件优先事项、番茄钟和已完成列表。"
+      },
+      "health": {
+        "name": "健康与习惯",
+        "blurb": "饮水、睡眠、呼吸、冥想、断食和体重。",
+        "idea": "一个每日习惯追踪器，追踪饮水、睡眠和步数，含连续天数和每周图表。"
+      },
+      "sports": {
+        "name": "运动与健身",
+        "blurb": "比分、积分榜、锻炼、跑步和间歇计时器。",
+        "idea": "今日足球比赛的实时比分板，可按联赛筛选。"
+      },
+      "learning": {
+        "name": "学习",
+        "blurb": "每日一词、测验、闪卡和打字练习。",
+        "idea": "一套西班牙语动词闪卡，含间隔重复和进度条。"
+      },
+      "journal": {
+        "name": "日记",
+        "blurb": "每天一句话、写作提示、成就和梦想。",
+        "idea": "一本感恩日记，每天早晨有新的提示，并附过往记录的日历。"
+      },
+      "tools": {
+        "name": "工具",
+        "blurb": "时钟、时区、单位换算、二维码和密码。",
+        "idea": "一个世界时钟，显示我合作的城市，并标明此刻谁在办公时间。"
+      },
+      "games": {
+        "name": "游戏",
+        "blurb": "街机经典和 3D 小玩具，专为小组件打造。",
+        "idea": "一个霓虹方块下落游戏，含幽灵方块、暂存槽和高分榜。"
+      },
+      "puzzles": {
+        "name": "谜题与纸牌",
+        "blurb": "数独、扫雷、纸牌接龙、文字游戏和记忆。",
+        "idea": "一个每日文字谜题，含提示和连续天数计数器。"
+      },
+      "fun": {
+        "name": "趣味与创意",
+        "blurb": "涂鸦、做节拍、掷骰子、转转盘。",
+        "idea": "一个生成艺术玩具，绘制跟随我鼠标流动的图案。"
+      },
+      "experiments": {
+        "name": "实验",
+        "blurb": "戳一戳任意公共 API、询问 Wikidata、绘制世界经济图表。",
+        "idea": "基于我从没听说过的某个公共 API 构建的令人惊喜的东西。"
+      }
+    },
+    "auth": {
+      "emailTitle": "登录或创建账户",
+      "emailDescription": "输入你的邮箱以继续。",
+      "emailLabel": "邮箱",
+      "emailPlaceholder": "you{'@'}example.com",
+      "continue": "继续",
+      "securityHint": "SOC 安全 · 加密 · 隐私优先",
+      "or": "或",
+      "google": "Google",
+      "lastUsed": "上次使用",
+      "providers": {
+        "google": "Google",
+        "apple": "Apple",
+        "github": "GitHub"
+      },
+      "oauthOnlyTitle": "使用你的服务商登录",
+      "oauthOnlyDescription": "此邮箱已通过 {providers} 注册。请使用同一服务商登录。",
+      "oauthOnlyTitleOne": "使用 {provider} 登录",
+      "oauthOnlyDescriptionOne": "此邮箱已通过 {provider} 注册。请继续使用 {provider} 登录。",
+      "back": "返回",
+      "passwordTitle": "欢迎回来",
+      "passwordDescription": "输入密码以登录。",
+      "passwordLabel": "密码",
+      "passwordPlaceholder": "你的密码",
+      "showPassword": "显示密码",
+      "hidePassword": "隐藏密码",
+      "signInAction": "登录",
+      "forgot": "忘记密码？",
+      "signupTitle": "创建你的账户",
+      "signupDescription": "设置用户名和密码即可完成。",
+      "confirmPasswordLabel": "确认密码",
+      "createAccount": "创建账户",
+      "passwordMismatch": "两次输入的密码不一致。",
+      "passwordTooShort": "请至少使用 8 个字符。",
+      "emailInvalid": "请输入有效的邮箱。",
+      "resetTitle": "重置你的密码",
+      "resetDescription": "我们会给你发送一封邮件，其中的链接可用于设置新密码。",
+      "sendReset": "发送重置链接",
+      "resetSent": "请查收邮件中的重置链接。",
+      "checkEmailTitle": "确认你的邮箱",
+      "checkEmailDescription": "我们已向 {email} 发送了确认链接。点击它即可激活账户——我们会在此自动为你登录。",
+      "checkEmailWaiting": "正在等你点击链接…",
+      "checkEmailConfirmed": "邮箱已确认——正在为你登录…",
+      "checkEmailResend": "重新发送邮件",
+      "checkEmailResendIn": "{s} 秒后可重新发送",
+      "checkEmailResent": "确认邮件已再次发送。",
+      "linkExpired": "此登录链接无效或已过期。请重新登录。",
+      "oauthFailed": "登录已取消或未完成。",
+      "setPasswordTitle": "设置新密码",
+      "setPasswordDescription": "为你的账户选择一个新密码。",
+      "newPasswordLabel": "新密码",
+      "updatePassword": "更新密码",
+      "passwordUpdated": "密码已更新。",
+      "googleOnlyTitle": "使用 Google 登录",
+      "googleOnlyDescription": "此邮箱已通过 Google 注册。请继续使用 Google 登录。",
+      "claimUsernameTitle": "选择你的用户名",
+      "claimUsernameDescription": "选择一个唯一的 {'@'}用户名——社区将以此认识你。",
+      "accountCreated": "账户已创建。",
+      "welcome": "已登录。",
+      "done": "完成",
+      "change": "更改",
+      "username": {
+        "label": "用户名",
+        "placeholder": "你的用户名",
+        "hint": "3–24 个字符 · 小写字母、数字和 _",
+        "checking": "正在检查是否可用…",
+        "available": "该用户名可用。",
+        "taken": "该用户名已被占用。",
+        "error": "无法检查该用户名。请重试。",
+        "required": "请选择用户名。",
+        "checkFirst": "请等待用户名检查完成。",
+        "claim": "占用用户名",
+        "claimed": "用户名已占用。",
+        "signOutInstead": "改为退出登录",
+        "invalid": {
+          "short": "请至少使用 3 个字符。",
+          "long": "最多使用 24 个字符。",
+          "charset": "仅限小写字母、数字和 _"
+        }
+      },
+      "mfaTitle": "输入你的验证码",
+      "mfaDescription": "打开你的验证器应用，输入它为 Nexow 显示的 6 位数字。",
+      "mfaRecoveryTitle": "丢失了验证器？",
+      "mfaRecoveryDescription": "输入你开启两步验证时保存的某个恢复码。",
+      "mfa": {
+        "codeLabel": "6 位验证码",
+        "lost": "丢失了验证器？",
+        "verify": "验证",
+        "useCode": "使用恢复码",
+        "recoveryLabel": "恢复码",
+        "recoveryPlaceholder": "XXXXX-XXXXX",
+        "recoveryHint": "每个恢复码只能使用一次。使用后会从你的账户中移除两步验证——不会让你绕过它直接登录。",
+        "recovered": "两步验证已移除",
+        "recoveredBody": "你的恢复码已被接受。拿到新设备后，请尽快在设置的安全中重新设置两步验证。",
+        "backToCode": "返回验证码"
+      }
+    },
+    "profile": {
+      "hero": {
+        "posts": "帖子 | 帖子",
+        "followers": "粉丝 | 粉丝",
+        "following": "关注",
+        "message": "发消息",
+        "copyLink": "复制主页链接",
+        "report": "举报主页",
+        "block": "屏蔽",
+        "blocked": "已屏蔽该用户。",
+        "blockFailed": "无法屏蔽此用户。",
+        "blockConfirmTitle": "屏蔽此用户？",
+        "blockConfirmBody": "你们将互相取消关注，并且不再看到彼此的帖子和消息。",
+        "tabs": {
+          "posts": "帖子",
+          "widgets": "小组件",
+          "dashboards": "仪表盘",
+          "boards": "看板",
+          "replies": "回复",
+          "likes": "点赞",
+          "activity": "动态"
+        },
+        "emptyPosts": "还没有帖子。",
+        "emptyWidgets": "还没有分享的小组件。",
+        "emptyReplies": "还没有回复。",
+        "emptyLikes": "还没有点赞的帖子。",
+        "notFound": "此主页不存在。"
+      },
+      "relations": {
+        "followers": {
+          "title": "粉丝",
+          "empty": "还没有粉丝。"
+        },
+        "following": {
+          "title": "关注中",
+          "empty": "还没有关注任何人。"
+        },
+        "loadFailed": "无法加载此列表。"
+      },
+      "signInPrompt": "登录后设置你的主页。",
+      "usernameHint": "你的公开社区用户名",
+      "displayName": "名称",
+      "displayNamePlaceholder": "你的名字",
+      "description": "简介",
+      "descriptionPlaceholder": "一句话介绍",
+      "country": "国家/地区",
+      "countryOnPosts": "在帖子上显示国家/地区",
+      "countryWorld": "全球",
+      "countrySearchPlaceholder": "搜索国家/地区…",
+      "color": "颜色",
+      "colorOnPosts": "在帖子上显示颜色",
+      "theme": "主页主题",
+      "themeHint": "应用于你的公开主页",
+      "themePreview": "实时预览",
+      "showcase": {
+        "title": "主页上的徽章",
+        "label": "主页徽章",
+        "hint": "最多选择 {max} 枚已获得的徽章显示在你的公开主页上。",
+        "empty": "先在“声誉”中获得徽章，然后在此选择要展示的徽章。",
+        "openReputation": "打开声誉",
+        "showing": "显示 {n} / {max}"
+      },
+      "avatar": "头像",
+      "banner": "横幅",
+      "change": "更改",
+      "remove": "移除",
+      "save": "保存主页",
+      "saved": "主页已保存。",
+      "uploading": "正在上传…",
+      "uploadFailed": "上传失败",
+      "unnamed": "Nexow 用户",
+      "emptyBio": "还没有简介。",
+      "edit": "编辑主页",
+      "cancel": "取消",
+      "postToCommunity": "发布到社区",
+      "viewPublic": "查看公开主页",
+      "copyPublicLink": "复制公开主页链接",
+      "publicLinkCopied": "主页链接已复制。",
+      "openApp": "打开应用",
+      "signUp": "注册",
+      "myProfile": "我的主页",
+      "search": {
+        "placeholder": "按名称或 {'@'}用户名搜索主页",
+        "hint": "查找你认识的人或发现新的主页。",
+        "empty": "没有找到主页。",
+        "clear": "清除搜索",
+        "searching": "正在搜索…",
+        "followFailed": "无法更新关注。",
+        "relation": {
+          "self": "你",
+          "friend": "好友",
+          "follower": "粉丝",
+          "following": "关注中"
+        }
+      },
+      "react": "回应",
+      "reactWith": "用 {emoji} 回应",
+      "reactMore": "更多回应",
+      "reactFailed": "无法更新回应",
+      "comment": "评论",
+      "sendSticker": "发送 {name} 贴纸",
+      "viewersOnline": "{count} 人在线 | {count} 人在线",
+      "liveHere": "{count} 人在此 · 回应 | {count} 人在此 · 回应",
+      "liveReact": "在此回应",
+      "liveSignIn": "登录后回应",
+      "contextMenu": {
+        "title": "留下你的印记",
+        "copyLink": "复制主页链接"
+      },
+      "notFound": "未找到主页",
+      "notFoundHint": "该 Nexow 用户名尚不存在。",
+      "feed": {
+        "title": "动态",
+        "count": "{count} 篇帖子 | {count} 篇帖子",
+        "live": "直播",
+        "placeholder": "你在构建、关注或分享什么？",
+        "addMedia": "添加媒体",
+        "post": "发布",
+        "emptyOwner": "你的公开动态是空的。分享一条更新、图片轮播或视频来开启它。",
+        "emptyPublic": "还没有公开帖子。",
+        "postFailed": "无法发布帖子",
+        "delete": "删除帖子",
+        "deleteConfirmTitle": "删除帖子？",
+        "deleteConfirmDesc": "这会将帖子从你的公开动态中永久移除，且无法撤销。",
+        "deleteFailed": "无法删除帖子",
+        "pinnedTitle": "置顶",
+        "pinned": "置顶",
+        "pin": "置顶帖子",
+        "unpin": "取消置顶",
+        "pinFailed": "无法更新置顶"
+      },
+      "community": {
+        "title": "社区",
+        "subtitle": "{name} 在 Nexow 上的动态",
+        "tabProfile": "主页",
+        "tabCommunity": "社区",
+        "empty": "还没有社区动态",
+        "emptyHint": "帖子、评论和点赞将显示在这里。",
+        "error": "无法加载动态。",
+        "end": "你已看完全部内容。",
+        "widget": "小组件",
+        "viewWidget": "查看小组件",
+        "someone": "某人",
+        "filters": {
+          "all": "全部",
+          "posts": "帖子",
+          "comments": "评论",
+          "likes": "点赞"
+        },
+        "action": {
+          "post": "分享了一篇帖子",
+          "commentOwn": "评论了自己的帖子",
+          "commentOn": "评论了 {name} 的帖子",
+          "commentPrefix": "评论了",
+          "likeOwn": "赞了自己的帖子",
+          "like": "赞了 {name} 的帖子",
+          "likePrefix": "赞了"
+        }
+      }
+    },
+    "security": {
+      "signInPrompt": "登录后管理你的账户。",
+      "emailLabel": "邮箱",
+      "changePassword": "更改密码",
+      "signOut": "退出登录",
+      "sync": {
+        "title": "云同步",
+        "description": "让你的工作区、小组件和设置在各设备间保持同步。",
+        "realtime": "实时同步",
+        "realtimeHint": "编辑时实时更新每个打开的标签页和设备——屏幕、小组件和布局。默认开启。",
+        "auto": "自动同步",
+        "autoHint": "工作时自动同步。",
+        "secrets": "同步凭据",
+        "secretsHint": "同时同步你的 API 密钥和连接器凭据。默认关闭——开启后，它们会加密存储在云端以便到达你的其他设备（运营方在技术上可以解密）。",
+        "now": "立即同步",
+        "syncing": "正在同步…",
+        "lastSynced": "上次同步 {time}",
+        "neverSynced": "尚未同步",
+        "error": "同步错误",
+        "pending": "有未保存的更改",
+        "save": "保存到云端",
+        "saveConfirmTitle": "保存到云端？",
+        "saveConfirmBody": "上传此设备的更改，使其到达你的其他设备。",
+        "saveConfirm": "立即保存",
+        "saveCancel": "取消",
+        "reconcileTitle": "选择要保留的版本",
+        "reconcileDescription": "此设备和云端的数据不同。以哪一个为准？",
+        "useThisDevice": "使用此设备",
+        "useThisDeviceHint": "用此设备上的内容覆盖云端。",
+        "useCloud": "使用云端",
+        "useCloudHint": "用云端版本替换此设备（将重新加载应用）。你当前的数据会先保存，因此可以撤销。",
+        "dismiss": "暂不",
+        "headerHint": "在顶栏保存和拉取",
+        "establish": {
+          "title": "将你的作品保存到云端？",
+          "description": "这是你登录前创建的，而你的账户尚未存储任何内容。保存后，它将成为你登录的每台设备拉取的起点。",
+          "count": {
+            "widgets": "画布上 {n} 个",
+            "library": "资料库中 {n} 个",
+            "groups": "{n} 个分组 | {n} 个分组",
+            "connections": "{n} 个连接 | {n} 个连接"
+          },
+          "save": "保存到云端",
+          "keepLocal": "保持此设备本地",
+          "keepLocalHint": "不会上传任何内容，也不会再次询问。你仍可随时从顶栏保存。"
+        },
+        "merge": {
+          "title": "合并更改",
+          "descConflicts": "{n} 个区域在两端都有更改——请选择保留哪一个。 | {n} 个区域在两端都有更改——请选择保留哪一个。",
+          "descClean": "查看将在此设备和云端之间同步的内容。",
+          "keptLocal": "保留此设备的版本",
+          "tookCloud": "已从云端更新",
+          "thisDevice": "此设备",
+          "cloud": "云端",
+          "apply": "应用合并",
+          "allLocal": "全部保留此设备的内容",
+          "allCloud": "全部采用云端的内容",
+          "autoMerged": "另有 {n} 项已自动合并"
+        },
+        "secretsConfirm": {
+          "onTitle": "同步你的凭据？",
+          "onBody": "这会加密你的 API 密钥和连接器凭据，并存储在云端，以便同步到你登录的每台设备。它们是静态加密的，但运营方在技术上可以解密。仅在你信任的设备和账户上开启此项。",
+          "onConfirm": "上传并同步",
+          "offTitle": "停止同步凭据？",
+          "offBody": "新的快照将不再包含你的 API 密钥或连接器凭据。已上传的凭据会保留在云端，直到你下次同步替换该快照。",
+          "offConfirm": "关闭",
+          "cancel": "取消"
+        }
+      },
+      "signOutConfirm": {
+        "title": "退出登录",
+        "description": "隐私模式只在此设备上保存你的作品。退出登录前，请选择如何处理它们。",
+        "cloudDescription": "你的作品安全地保存在账户的云端。",
+        "cloudHint": "退出登录会清理此设备——工作区的本地副本将被移除。你回来时用密码登录，一切会从云端加载。",
+        "cloudConfirm": "退出登录",
+        "keepTitle": "退出登录",
+        "keepHint": "你的工作区会先保存到此设备上你的账户名下，然后清除。在此重新登录即可接着上次的进度。",
+        "clearTitle": "退出登录并从此设备擦除",
+        "clearHint": "不保留任何内容——你的工作区将从此浏览器中永久擦除。适用于共享或公共电脑。",
+        "eraseConfirmTitle": "从此设备擦除所有内容？",
+        "eraseConfirmHint": "在隐私模式下，此设备持有你工作区的唯一副本。此操作无法撤销。",
+        "eraseConfirm": "擦除并退出登录",
+        "back": "返回",
+        "bankFailed": "无法保存你工作区的副本，因此未退出登录。",
+        "cancel": "取消"
+      },
+      "recovery": {
+        "title": "恢复以前的数据",
+        "intro": "任何替换了此设备数据的操作都会留下一份副本。如果是误操作，可以恢复其中一份。",
+        "stashFailed": "无法保存当前数据的副本，因此未恢复任何内容。请释放一些存储空间后重试。",
+        "reason": {
+          "pull": "被云端副本替换",
+          "merge": "被合并替换",
+          "revert": "被还原替换",
+          "switch": "在你切换账户时被替换",
+          "import": "被备份恢复替换"
+        },
+        "counts": {
+          "widgets": "{n} 个小组件 | {n} 个小组件",
+          "library": "资料库中 {n} 个 | 资料库中 {n} 个",
+          "groups": "{n} 个分组 | {n} 个分组",
+          "connections": "{n} 个连接 | {n} 个连接"
+        },
+        "restore": "恢复",
+        "restoring": "正在恢复…",
+        "dismiss": "忽略",
+        "dismissAll": "全部清除",
+        "tornTitle": "恢复被中断",
+        "tornBody": "此设备可能持有替换了一半的数据。恢复下方的某个副本即可使其回到已知良好的状态。",
+        "flushFailed": "恢复的数据无法同步到云端，因此未恢复任何内容。请检查网络后重试。",
+        "empty": "没有可撤销的内容。替换此设备数据的恢复和导入操作会先保存在这里。"
+      },
+      "oauthOnly": "此账户通过服务商登录，因此这里没有可更改的密码。",
+      "sections": {
+        "signIn": "登录",
+        "device": "此设备",
+        "data": "你的数据和 AI",
+        "advanced": "高级防护",
+        "advancedHint": "在我们的服务器上强制执行，而不是在此浏览器中——触发其中任一项的会话会在到达你的数据之前就被拒绝。",
+        "recovery": "恢复"
+      },
+      "posture": {
+        "level": {
+          "exposed": "暴露",
+          "basic": "基础",
+          "solid": "稳固",
+          "hardened": "加固"
+        },
+        "next": "最佳下一步：{control}。",
+        "allSet": "你可用的所有控制项均已开启。",
+        "check": {
+          "mfa": "两步验证",
+          "recovery": "恢复码",
+          "appLock": "应用锁 PIN",
+          "storage": "仅设备存储",
+          "alerts": "安全警报",
+          "locationGuard": "位置防护",
+          "vaultStepUp": "保险库二次验证"
+        }
+      },
+      "ai": {
+        "title": "你的数据和提示词去向何处",
+        "description": "两个独立的选择：由哪个 AI 处理你的提示词，以及你的工作区存储在哪里。两种组合你都可以选。",
+        "privateTitle": "私有 AI——你自己的密钥",
+        "privateBody": "提示词使用你的密钥，直接从此浏览器发送到 Anthropic。我们的服务器永远看不到它们，也不会为此向你计费。",
+        "platformTitle": "平台 AI——我们的密钥",
+        "platformBody": "提示词经过我们的服务器，由其使用我们的密钥调用 Anthropic，并以积分计费。",
+        "noKey": "尚未保存 Anthropic 密钥——添加之前将无法生成。",
+        "keyHomeDevice": "你的密钥在此设备上静态加密，且永不离开此设备。",
+        "keyHomeVault": "你的密钥加密保存在账户保险库中，以便到达你的其他设备。",
+        "localTitle": "仅设备存储",
+        "localBody": "你的小组件、屏幕和凭据都保存在此设备上。不会进行任何复制，因此机器人、智能体和你的其他设备都会暂停。",
+        "cloudTitle": "云存储",
+        "cloudBody": "你的工作区会复制到你的账户，使每台设备、机器人和智能体看到相同的内容。凭据加密存储在保险库中。",
+        "privateLimit": "私有模式让提示词不经过我们——但不会对 Anthropic 隐藏，它仍会接收并处理每个请求。",
+        "platformLimit": "平台模式意味着你的提示词文本在发往 Anthropic 的途中会经过我们的服务器。如果你在意这一点，请切换到使用自己密钥的私有模式。",
+        "pinNudge": "无论选哪个，密钥的安全程度都取决于持有它的浏览器——开启应用锁，将其封在 PIN 之后。",
+        "manage": "在连接器中更改 AI",
+        "manageStorage": "更改存储（隐私模式）"
+      },
+      "alerts": {
+        "title": "安全警报",
+        "description": "记录账户发生的事情并第一时间告知你：从未用过的浏览器、熟悉的浏览器突然出现在另一个国家、被拒绝的连接、两步验证被开启或关闭。",
+        "switchLabel": "记录并提醒",
+        "switchHint": "警报会到达你打开的每个屏幕，并保留在下方日志中。",
+        "empty": "还没有记录。日志从你开启此项的那一刻开始——更早的活动从未被存储。",
+        "showAll": "显示全部 {n} 项",
+        "showLess": "收起",
+        "saveFailed": "无法保存",
+        "dormant": "你的套餐已不再包含警报，因此不会记录任何内容。你的设置会保留，待包含时恢复。"
+      },
+      "location": {
+        "title": "位置防护",
+        "description": "指定你的账户可以从哪些国家/地区连接。其他任何地方都会在我们的服务器上被拒绝，并使该设备退出登录。",
+        "armed": "允许的国家/地区",
+        "off": "允许来自任何地方",
+        "disarm": "允许所有地方",
+        "remove": "移除 {country}",
+        "addPlaceholder": "添加国家/地区…",
+        "atCap": "你已达到 {n} 个国家/地区的上限",
+        "failOpen": "我们无法定位的连接——VPN、企业代理、Tor——会被放行。此防护只会缩小会话可能出现的范围；它并不是门上唯一的锁。",
+        "needsMfa": "请先开启两步验证。如果你去了未列出的地方，验证码是解除防护的唯一方式。",
+        "needsMfaTitle": "需要先开启两步验证",
+        "lockoutTitle": "请先添加 {country}",
+        "saveFailed": "无法保存位置防护",
+        "dormant": "你的套餐已不再包含这些防护，因此它们不会生效。你的设置会保留，待包含时恢复。",
+        "searchPlaceholder": "搜索国家/地区…"
+      },
+      "stepUp": {
+        "label": "打开保险库需要验证码",
+        "hint": "你存储的 API 密钥和连接凭据会保持封存，直到此会话输入验证器验证码——即使它已登录。"
+      },
+      "events": {
+        "review": "查看安全情况",
+        "new_device": "新设备已登录",
+        "new_location": "来自新国家/地区的登录",
+        "blocked_ip": "连接被拒绝——地址被屏蔽",
+        "blocked_country": "连接被拒绝——不受信任的国家/地区",
+        "device_revoked": "设备已退出登录",
+        "mfa_enabled": "两步验证已开启",
+        "mfa_disabled": "两步验证已关闭",
+        "mfa_recovered": "已使用恢复码移除两步验证",
+        "recovery_generated": "已生成新的恢复码",
+        "password_changed": "密码已更改",
+        "policy_changed": "安全设置已更改"
+      }
+    },
+    "appLock": {
+      "title": "应用锁",
+      "statusOn": "开",
+      "statusOff": "关",
+      "description": "用毛玻璃锁屏覆盖此设备上的应用，只有你的 4 位 PIN 才能解除。锁定时，加密你存储的 API 密钥、连接凭据和已保存会话的密钥本身也会被封在 PIN 之下——此设备上没有任何东西能解密它们。",
+      "forgetWarning": "PIN 无法找回。忘记它意味着擦除存储的密钥并使此设备退出登录。",
+      "enable": "开启",
+      "disable": "关闭",
+      "changePin": "更改 PIN",
+      "lockNow": "立即锁定",
+      "autoLock": {
+        "label": "自动锁定",
+        "hint": "闲置一段时间后再次锁定。",
+        "never": "从不",
+        "after": "{m} 分钟后"
+      },
+      "enabledToast": "应用锁已开启——你存储的密钥已封在 PIN 之下",
+      "changedToast": "PIN 已更新",
+      "disabledToast": "应用锁已关闭",
+      "pad": {
+        "backspace": "删除最后一位数字"
+      },
+      "skip": {
+        "label": "不再询问",
+        "m15": "15 分钟",
+        "m30": "30 分钟",
+        "h1": "1 小时",
+        "h4": "4 小时",
+        "d1": "1 天",
+        "w1": "1 周"
+      },
+      "overlay": {
+        "title": "Nexow 已锁定",
+        "subtitle": "输入你的 4 位 PIN",
+        "wrong": "PIN 错误——请重试",
+        "cooldown": "尝试次数过多——请在 {s} 秒后重试",
+        "forgot": "忘记 PIN？",
+        "forgotTitle": "忘记了 PIN？",
+        "forgotBody": "PIN 保护着此设备上所有存储内容的加密密钥。无法找回——没有它绕过锁屏的唯一方法，就是擦除它所保护的内容。",
+        "forgotLoseKeys": "此设备上存储的 API 密钥、连接凭据和已保存会话将被永久擦除。",
+        "forgotSignOut": "此设备将退出登录。你的云端数据仍安全地受账户密码保护。",
+        "forgotConfirm": "擦除密钥并退出登录",
+        "forgotWiping": "正在擦除…",
+        "forgotCancel": "返回"
+      },
+      "dialog": {
+        "enableTitle": "设置你的 PIN",
+        "changeTitle": "更改你的 PIN",
+        "disableTitle": "关闭应用锁",
+        "step": {
+          "current": "输入你当前的 PIN",
+          "new": "选择一个 4 位 PIN",
+          "confirm": "再次输入以确认"
+        },
+        "mismatch": "两次 PIN 不一致——请重新选择",
+        "failed": "出了点问题——请重试",
+        "securing": "正在保护你的密钥…",
+        "cancel": "取消"
+      },
+      "how": {
+        "step1": "你的 API 密钥、连接凭据和已保存会话在此设备上用浏览器为你保管的密钥加密。",
+        "step2": "开启应用锁会用你的 4 位 PIN 重新包裹该密钥，因此没有你，密钥本身就无法使用。",
+        "step3": "锁定时，封在其下的所有内容都只是密文——锁屏不是盖在应用上的幕布，而是缺失的那把密钥。"
+      },
+      "scope": "它只覆盖此设备。保护云端副本的是你的账户密码和两步验证码；PIN 保护的是有人正坐在其前面的浏览器。",
+      "throttle": "输错 PIN 会触发不断增长的冷却时间，且重新加载后依然有效，因此无法暴力猛试键盘。"
+    },
+    "privacy": {
+      "title": "隐私",
+      "modeCloud": "云存储",
+      "modeLocal": "仅此设备",
+      "statusCloud": "你的数据存放在 Nexow 的云端，并实时跟随你的账户到每台设备。",
+      "statusLocal": "你的数据只存放在此浏览器中。你的任何内容都不会存储在 Nexow 的云端。",
+      "switchLabel": "隐私模式",
+      "switchHint": "将所有内容移出云端，仅保存在此设备上。",
+      "trade": {
+        "cloudTitle": "云端（默认）",
+        "cloudBody": "所有内容在你的设备之间实时同步。连接器密钥加密存放在 Nexow 的保险库中，仅为你解密。",
+        "localTitle": "隐私模式",
+        "localBody": "所有内容都留在此浏览器中。没有多设备同步，云端机器人会暂停，其存储的券商凭据会被删除。"
+      },
+      "activate": {
+        "title": "将你的数据移出云端？",
+        "body": "所有内容——工作区、小组件、连接和密钥——都会复制到此设备，然后从 Nexow 的云端删除。你的其他设备将失去访问权限。云端机器人会暂停，其券商凭据会被永久删除。",
+        "confirmWord": "PRIVATE",
+        "typeToConfirm": "输入 {word} 以确认。",
+        "confirm": "移到此设备",
+        "cancel": "取消"
+      },
+      "deactivate": {
+        "title": "将你的数据移回云端？",
+        "body": "此设备上的所有内容都会上传到你的账户，你的密钥会移入加密保险库，本地副本将被移除。暂存的机器人会以暂停状态恢复——请重新输入它们的券商凭据以启用。",
+        "confirm": "移到云端",
+        "cancel": "取消"
+      },
+      "progress": "正在移动你的数据——请保持此标签页打开…",
+      "steps": {
+        "collab": "正在关闭你的实时共享屏幕",
+        "flush": "正在送达你的最新更改",
+        "files": "正在移动你小组件中的文件",
+        "secrets": "正在获取你的加密密钥",
+        "snapshot": "正在保存恢复快照",
+        "import": "正在将所有内容复制到此设备",
+        "verify": "正在验证设备副本",
+        "bots": "正在暂停并暂存你的机器人",
+        "profile": "正在更新你的账户",
+        "wipe-cloud": "正在删除云端副本",
+        "export": "正在为此设备创建快照",
+        "upload": "正在上传到你的账户",
+        "vault": "正在将你的密钥封入保险库",
+        "wipe-local": "正在移除本地副本",
+        "hydrate": "正在从云端上线"
+      },
+      "done": {
+        "activated": "隐私模式已开启——你的数据现在只存放在此设备上。",
+        "deactivated": "云存储已开启——你的数据现在跟随你的账户。",
+        "undecryptable": "这些存储的凭据无法解密，需要重新输入：{names}",
+        "botsStashed": "{n} 个机器人已暂停并暂存在此设备上。 | {n} 个机器人已暂停并暂存在此设备上。",
+        "botsCreds": "券商凭据无法恢复——如果你回到云端，请重新输入。",
+        "cloudWipeFailed": "你的数据已在此设备上，但云端副本无法删除：{message}",
+        "retryWipe": "重试"
+      },
+      "error": "移动失败：{message}",
+      "errorNothingLost": "没有任何损失——你的数据仍在原处。",
+      "errorBotsRemoved": "你的机器人已被暂停，其券商凭据已从云端删除（无法恢复）。其他所有内容仍在原处。",
+      "postDefault": {
+        "title": "默认发帖受众",
+        "desc": "除非你在编辑器中选择其他受众，否则新帖子的可见范围。",
+        "saveFailed": "无法保存默认受众"
+      }
+    },
+    "wall": {
+      "title": "欢迎来到 Nexow",
+      "subtitle": "登录以打开你的仪表盘——你的工作区、小组件和机器人会实时跟随你的账户到每台设备。"
+    },
+    "boot": {
+      "errorEyebrow": "信号丢失",
+      "errorTitle": "无法加载你的工作区",
+      "errorSubtitle": "Nexow 无法连接云端来加载你的账户。请检查网络后重试。",
+      "retry": "重试",
+      "hydrating": "正在加载你的工作区…"
+    },
+    "mfa": {
+      "title": "两步验证",
+      "statusOn": "开",
+      "statusOff": "关",
+      "description": "在密码之外，再要求输入验证器应用中的 6 位验证码。这是这里唯一一个仅凭被盗密码无法绕过的控制项。",
+      "codePlaceholder": "000000",
+      "covers": {
+        "signIn": "每台设备上的每次登录都会要求验证码——包括使用 Google 登录。",
+        "vault": "开启保险库二次验证后，你存储的 API 密钥会保持封存，直到输入验证码。",
+        "notDevice": "它无法防范已经坐在你已解锁浏览器前的人——这正是应用锁的作用。"
+      },
+      "enable": "开启",
+      "disable": "关闭",
+      "disableTitle": "关闭两步验证？",
+      "disableBody": "仅凭密码即可再次登录。任何未使用的恢复码将失效，依赖第二因素的防护（位置防护、保险库二次验证）将不再可用。",
+      "disableConfirm": "关闭",
+      "disableFailed": "无法关闭两步验证",
+      "enabledToast": "两步验证已开启",
+      "disabledToast": "两步验证已关闭",
+      "enrol": {
+        "title": "设置两步验证",
+        "description": "用验证器应用扫描二维码，然后输入它显示的 6 位数字。",
+        "preparing": "正在准备你的设置码…",
+        "step1": "1. 用验证器应用扫描此码",
+        "step2": "2. 输入它显示的 6 位验证码",
+        "manual": "无法扫描？请改为在应用中输入此密钥。",
+        "copySecret": "复制设置密钥",
+        "qrAlt": "验证器应用的二维码",
+        "verify": "验证并开启",
+        "cancel": "取消",
+        "failed": "无法开始两步验证设置"
+      },
+      "recovery": {
+        "title": "恢复码",
+        "remaining": "{total} 个中还有 {n} 个未使用。",
+        "none": "没有剩余恢复码。请生成一组新的——否则丢失验证器会把你锁在门外。",
+        "generate": "生成恢复码",
+        "regenerate": "新恢复码",
+        "explainer": "开启后，我们会给你一次性恢复码。如果你丢失了验证器所在的设备，它们就是你重新进入的途径。",
+        "failed": "无法生成恢复码",
+        "dialogTitle": "保存你的恢复码",
+        "dialogBody": "请把这些保存在不依赖此设备也能访问的地方——密码管理器，或打印后收好。",
+        "onceWarning": "这些恢复码只会显示这一次。我们只存储每个恢复码的单向哈希，所以包括我们在内，没人能在之后把它们读回给你。",
+        "copy": "全部复制",
+        "copied": "已复制",
+        "download": "下载 .txt",
+        "done": "我已保存",
+        "saveFirst": "请复制或下载后再继续。",
+        "savedHint": "保存到安全的地方了吗？很好。",
+        "whatTheyDo": "每个恢复码只能使用一次，使用后会从你的账户中移除两步验证，而不是直接让你登录。之后你可以在新设备上重新设置。",
+        "fileHeader": "Nexow 恢复码——每个只能使用一次。使用恢复码会从你的账户中移除两步验证。",
+        "fileFooter": "生成新的一组会使上面的所有恢复码失效。"
+      }
+    },
+    "deletion": {
+      "dangerTitle": "危险区域",
+      "dangerHint": "永久删除你的 Nexow 账户及其存储的所有内容。",
+      "action": "删除我的账户",
+      "modalTitle": "删除你的账户？",
+      "modalDescription": "此操作无法撤销。Nexow 会立即删除：",
+      "whatData": "你的主页、帖子、评论、点赞、关注、消息和上传的文件",
+      "whatWorkspace": "你同步的小组件、仪表盘、机器人、智能体和已保存的连接（包括云端保险库中的密钥）",
+      "whatBilling": "你的订阅将立即取消且不再扣费，你剩余的积分也将清除",
+      "whatWallet": "已关联的钱包地址。已在区块链上的代币任何人都无法触及，会留在你的钱包中",
+      "kept": "不带你姓名而保留的内容：他人已安装的市场上架项、已完成的销售以及你提交的举报。Stripe 会依法保留其支付记录。",
+      "typeLabel": "输入 {word} 或 {handle} 以确认",
+      "typeLabelNoHandle": "输入 {word} 以确认",
+      "confirm": "永久删除",
+      "cancel": "取消",
+      "reauthTitle": "确认是你本人",
+      "reauthPassword": "为了你的安全，请再次输入密码。",
+      "passwordLabel": "密码",
+      "reauthOAuth": "为了你的安全，请使用 {provider} 重新登录。你将回到这里完成操作。",
+      "reauthOAuthAction": "使用 {provider} 登录",
+      "signInAgain": "重新登录",
+      "stepUpTitle": "输入你的验证器验证码",
+      "stepUpBody": "你的账户使用两步验证。请输入应用中的六位数字以继续。",
+      "codeLabel": "验证码",
+      "continue": "继续",
+      "errorConfirm": "该确认内容不匹配。请完全按所示输入。",
+      "errorNetwork": "无法连接到 Nexow。请检查网络后重试——未删除任何内容。",
+      "errorAuth": "你的会话已结束。请重新登录，然后重试。",
+      "errorServer": "我们这边出了点问题。请重试；重试会从中断处继续。",
+      "errorBilling": "你的订阅无法取消，因此未删除任何内容。请稍后重试。",
+      "deleting": "正在删除你的账户…",
+      "deletedToast": "你的账户已被删除",
+      "page": {
+        "title": "删除你的 Nexow 账户",
+        "metaDescription": "如何删除你的 Nexow 账户和数据、会删除什么、会保留什么，以及需要多长时间。",
+        "intro": "你可以随时从网页或移动应用中删除你的 Nexow 账户。删除是即时且永久的。",
+        "howTitle": "如何删除你的账户",
+        "howWeb": "在网页上：登录，打开设置 → 通用，然后在底部选择“删除我的账户”。",
+        "howApp": "在 Nexow 应用中：打开你的主页 → 设置，然后在底部选择“删除我的账户”。",
+        "howConfirm": "输入 DELETE（或你的 {'@'}用户名）以确认。如果你登录已有一段时间，或使用两步验证，会先要求你确认是本人。",
+        "button": "登录并删除我的账户",
+        "buttonSignedIn": "前往账户删除",
+        "deletedTitle": "你的账户已被删除",
+        "deletedBody": "你的数据已被移除，此设备已退出登录。感谢你使用 Nexow。",
+        "deletedTitleShort": "账户已删除",
+        "whatTitle": "会删除什么",
+        "whatList": "主页和用户名、帖子、评论、点赞和关注、私信和你创建的群聊、上传的照片和视频、同步的小组件、仪表盘、机器人和智能体、已保存的连接和保险库密钥、设备和安全设置，以及 Nexow 持有的积分和账单历史。",
+        "billingTitle": "订阅",
+        "billingBody": "任何有效订阅都会立即取消，不再扣费，也不会开具按比例的发票。剩余积分将作废。",
+        "keptTitle": "不带你身份而保留的内容",
+        "keptBody": "他人已安装的市场上架项会继续可用，但不再有作者。已完成的市场销售会为卖家保留记录，并移除买家。你提交的针对其他账户的举报会在审核中保留，但不带你的姓名。Stripe 会在法律要求的期限内保留发票和支付记录。区块链交易本质上是公开且永久的。",
+        "timingTitle": "时间安排",
+        "timingBody": "确认后立即删除。加密数据库备份中的副本会在 30 天内被覆盖。极简日志仅记录有账户被删除，不含姓名、邮箱或标识符。",
+        "contactTitle": "无法登录？",
+        "contactBody": "如果你无法再访问你的账户，请从账户上的邮箱地址联系我们，我们会为你删除。"
+      }
+    },
+    "connectedApps": {
+      "title": "已连接的应用",
+      "intro": "你允许使用你的 Nexow 账户的应用，例如 Claude。在你断开连接之前，它们会以你账户的权限行事。",
+      "empty": "没有应用连接到你的账户。",
+      "grantedOn": "连接于 {date}",
+      "disconnect": "断开连接",
+      "disconnected": "{name} 已断开连接",
+      "loadFailed": "无法加载你已连接的应用。",
+      "disconnectFailed": "无法断开此应用。请重试。"
+    },
+    "oauthConsent": {
+      "pageTitle": "允许访问 · Nexow",
+      "loading": "正在检查请求…",
+      "title": "{name} 想使用你的 Nexow 账户",
+      "signedInAs": "已登录为 {email}",
+      "willAllow": "如果你允许，{name} 将能够：",
+      "canRead": "读取你的工作区、仪表盘、小组件及其保存的数据",
+      "canWrite": "创建和重命名小组件，并更改其保存的数据",
+      "canSpend": "使用你的 AI 积分构建小组件",
+      "canPost": "在你要求时发布社区帖子",
+      "cannot": "它永远看不到你的密码、连接密钥或保险库机密。",
+      "redirect": "你将被送回 {uri}。",
+      "revoke": "你可以随时在设置 → 安全 → 已连接的应用中断开它。",
+      "allow": "允许",
+      "deny": "取消",
+      "signIn": "登录以继续",
+      "signInDetail": "登录你想要连接的 Nexow 账户。",
+      "secondFactor": "输入你的两步验证码以继续",
+      "secondFactorDetail": "此账户使用两步验证。请在允许访问前确认。",
+      "missing": "此链接不完整。请从引导你来到这里的应用重新开始连接。",
+      "failed": "此请求已过期或不再有效。请从引导你来到这里的应用重新开始连接。",
+      "switchAccount": "使用其他账户"
+    }
+  }
+}

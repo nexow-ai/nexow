@@ -4,6 +4,8 @@
 //
 // DOM-free so it stays safe to import from the Nitro server route.
 
+import { iconInstructions, parseIconLine, parseIconPending, type WidgetIconPending } from '~/widgets/iconChoice'
+
 // Keep titles short by design: a few words, no surrounding quotes/punctuation.
 // The last two sentences matter as much as the first: asked to name a widget it
 // would decline to BUILD, a model answers with a refusal instead of a title, and
@@ -17,6 +19,21 @@ export const TITLE_SYSTEM_PROMPT = [
   'a title naming the subject, even when the description looks impossible, unclear or',
   'like something you would not build. Never reply with a refusal, apology or question.'
 ].join(' ')
+
+/**
+ * The same naming task with the widget's icon picked in the same breath (~/widgets/iconChoice):
+ * line 1 is the title, exactly as TITLE_SYSTEM_PROMPT asks for it, line 2 the icon. One call,
+ * one round trip, a dozen more output tokens — and every reader that only wants the title
+ * still gets it from the first line.
+ */
+export const NAME_AND_ICON_SYSTEM_PROMPT = [
+  TITLE_SYSTEM_PROMPT.replace('Reply with the title only.', 'Put the title alone on the first line.'),
+  iconInstructions(),
+  'Reply with exactly those two lines and nothing else.'
+].join(' ')
+
+/** Room for the title line plus the icon line. */
+export const NAME_AND_ICON_MAX_TOKENS = 64
 
 /** The fast/cheap model used for the trivial title task. */
 export const TITLE_MODEL = 'claude-haiku-4-5-20251001'
@@ -172,4 +189,38 @@ export function titleFromPrompt(prompt: string): string {
  */
 export function resolveWidgetTitle(raw: string, prompt: string): string {
   return sanitizeTitle(raw) || titleFromPrompt(prompt)
+}
+
+/**
+ * Split a name-and-icon reply: the title (resolved exactly as resolveWidgetTitle does, so a
+ * refusal still never becomes a name) and the icon choice, or null when the icon line is
+ * missing or names something the editors don't offer.
+ */
+export function parseNameAndIcon(
+  raw: string,
+  prompt: string
+): { title: string; icon: Omit<WidgetIconPending, 'at'> | null } {
+  const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  const iconLine = lines.find((line) => /^icon\s*[:=-]/i.test(line))
+  const titleLine = lines.find((line) => line !== iconLine) ?? ''
+  return {
+    title: resolveWidgetTitle(titleLine, prompt),
+    icon: iconLine ? parseIconLine(iconLine) : null
+  }
+}
+
+/** Same split for the server-side namer, which must not fall back to the prompt's words. */
+export function parseNameAndIconStrict(raw: string): { title: string; icon: Omit<WidgetIconPending, 'at'> | null } {
+  const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  const iconLine = lines.find((line) => /^icon\s*[:=-]/i.test(line))
+  const titleLine = lines.find((line) => line !== iconLine) ?? ''
+  return { title: sanitizeTitle(titleLine), icon: iconLine ? parseIconLine(iconLine) : null }
+}
+
+/** An icon choice that arrived as JSON (the title route's `icon`), or null. */
+export function parseIconFromReply(raw: unknown): Omit<WidgetIconPending, 'at'> | null {
+  const parsed = parseIconPending(raw && typeof raw === 'object' ? { ...(raw as object), at: 0 } : raw)
+  if (!parsed) return null
+  const { at: _at, ...choice } = parsed
+  return choice
 }

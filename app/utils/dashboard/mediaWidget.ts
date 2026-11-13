@@ -13,6 +13,35 @@ export interface MediaWidgetInput {
   openLabel?: string
 }
 
+const MEDIA_KINDS: readonly MediaWidgetKind[] = ['video', 'audio', 'pdf', 'word', 'excel']
+
+/** The `const media = {…};` line mediaWidgetCode writes, on its own line. */
+const MEDIA_PAYLOAD_RE = /^ {2}const media = (\{.*\});$/m
+
+/**
+ * The file of a widget that is EXACTLY the media-file starter (video, audio, PDF, Word,
+ * Excel) — or null for anything else. Round-trip against mediaWidgetCode, like
+ * readImageWidget, so a generated widget that happens to play a <video> stays code.
+ */
+export function readMediaWidget(code: string | null | undefined): MediaWidgetInput | null {
+  if (!code) return null
+  const payload = MEDIA_PAYLOAD_RE.exec(code)?.[1]
+  if (!payload) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(payload)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object') return null
+  const { url, title, kind, kindLabel, openLabel } = parsed as Record<string, unknown>
+  if (typeof url !== 'string' || typeof title !== 'string') return null
+  if (!MEDIA_KINDS.includes(kind as MediaWidgetKind)) return null
+  if (typeof kindLabel !== 'string' || typeof openLabel !== 'string') return null
+  const input: MediaWidgetInput = { url, title, kind: kind as MediaWidgetKind, kindLabel, openLabel }
+  return mediaWidgetCode(input) === code ? input : null
+}
+
 /**
  * A widget that plays or presents one uploaded file.
  *

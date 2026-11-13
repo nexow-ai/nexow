@@ -16,10 +16,14 @@ const state = vi.hoisted(() => ({
   tombstones: 0,
   /** Old performance samples the "database" holds. */
   samples: 0,
+  /** Old error reports the "database" holds. */
+  errorEvents: 0,
   calls: [] as { p_older_than: string; p_limit: number }[],
   sampleCalls: [] as { p_older_than: string; p_limit: number }[],
+  errorCalls: [] as { p_older_than: string; p_limit: number }[],
   rpcError: null as string | null,
   sampleRpcError: null as string | null,
+  errorRpcError: null as string | null,
   clientError: null as string | null
 }))
 
@@ -28,6 +32,13 @@ vi.mock('~~/server/utils/supabaseService', () => ({
     if (state.clientError) throw new Error(state.clientError)
     return {
       rpc: async (fn: string, args: { p_older_than: string; p_limit: number }) => {
+        if (fn === 'purge_old_error_events') {
+          state.errorCalls.push(args)
+          if (state.errorRpcError) return { data: null, error: { message: state.errorRpcError } }
+          const n = Math.min(state.errorEvents, args.p_limit)
+          state.errorEvents -= n
+          return { data: n, error: null }
+        }
         if (fn === 'purge_old_perf_samples') {
           state.sampleCalls.push(args)
           if (state.sampleRpcError) return { data: null, error: { message: state.sampleRpcError } }
@@ -47,7 +58,7 @@ vi.mock('~~/server/utils/supabaseService', () => ({
 }))
 
 interface JobResult { purged: number; batches?: number; more?: boolean; error?: string }
-interface PurgeResult extends JobResult { perfSamples: JobResult }
+interface PurgeResult extends JobResult { perfSamples: JobResult; errorEvents: JobResult }
 let purge: { run: () => Promise<{ result: PurgeResult }> }
 let retention: string
 
@@ -61,10 +72,13 @@ beforeAll(async () => {
 beforeEach(() => {
   state.tombstones = 0
   state.samples = 0
+  state.errorEvents = 0
   state.calls = []
   state.sampleCalls = []
+  state.errorCalls = []
   state.rpcError = null
   state.sampleRpcError = null
+  state.errorRpcError = null
   state.clientError = null
 })
 
@@ -113,8 +127,10 @@ describe('docs:purge', () => {
     const { result } = await purge.run()
     expect(result).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
     expect(result.perfSamples).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
+    expect(result.errorEvents).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
     expect(state.calls).toHaveLength(0)
     expect(state.sampleCalls).toHaveLength(0)
+    expect(state.errorCalls).toHaveLength(0)
   })
 })
 
@@ -154,5 +170,46 @@ describe('docs:purge — performance samples', () => {
     expect(result.purged).toBe(300)
     expect(result.error).toBeUndefined()
     expect(result.perfSamples.error).toBe('perf job down')
+  })
+})
+
+describe('docs:purge — error reports', () => {
+  it('asks for the 30-day retention, well above the 7-day SQL floor', async () => {
+    const mod = await import('~~/server/tasks/docs/purge')
+    expect(mod.ERROR_EVENT_RETENTION).toBe('30 days')
+    await purge.run()
+    expect(state.errorCalls[0]).toEqual({ p_older_than: '30 days', p_limit: 10_000 })
+  })
+
+  it('drains a backlog batch by batch, and caps one invocation', async () => {
+    state.errorEvents = 15_000
+    let { result } = await purge.run()
+    expect(result.errorEvents).toEqual({ purged: 15_000, batches: 2, more: false })
+
+    state.errorEvents = 10_000 * 21
+    ;({ result } = await purge.run())
+    expect(result.errorEvents.batches).toBe(20)
+    expect(result.errorEvents.more).toBe(true)
+    expect(state.errorEvents).toBe(10_000)
+  })
+
+  it('is isolated from the other jobs — including before 0200 is applied, when the function is missing', async () => {
+    state.tombstones = 10
+    state.samples = 20
+    state.errorRpcError = 'Could not find the function public.purge_old_error_events(p_limit, p_older_than) in the schema cache'
+    const { result } = await purge.run()
+    expect(result.purged).toBe(10)
+    expect(result.error).toBeUndefined()
+    expect(result.perfSamples).toEqual({ purged: 20, batches: 1, more: false })
+    expect(result.errorEvents.error).toMatch(/purge_old_error_events/)
+    expect(result.errorEvents.purged).toBe(0)
+  })
+
+  it('still runs when an earlier job failed', async () => {
+    state.rpcError = 'tombstone job down'
+    state.sampleRpcError = 'perf job down'
+    state.errorEvents = 5
+    const { result } = await purge.run()
+    expect(result.errorEvents).toEqual({ purged: 5, batches: 1, more: false })
   })
 })

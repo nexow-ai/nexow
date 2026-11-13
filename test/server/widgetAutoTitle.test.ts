@@ -138,8 +138,35 @@ describe('nameUnnamedWidget', () => {
     expect(title).toBe('Prix EUR/USD en direct')
     expect(store.rows[0]!.data).toEqual({ widgetId: 'w1', activeVersionId: 'v1', meta: { title: 'Prix EUR/USD en direct' } })
     expect(store.rows[0]!.origin).toBe('server:widget-build')
-    expect(store.gateOpen).toHaveBeenCalledWith('u1', expect.objectContaining({ kind: 'title', maxTokens: 32 }))
+    // 64: the same call also picks the widget's icon on a second line.
+    expect(store.gateOpen).toHaveBeenCalledWith('u1', expect.objectContaining({ kind: 'title', maxTokens: 64 }))
     expect(store.gateFinish).toHaveBeenCalled()
+  })
+
+  it('parks the icon the model picked as iconPending, for a browser to draw', async () => {
+    const { nameUnnamedWidget } = await import('~~/server/utils/widgetAutoTitle')
+    seedHead({ widgetId: 'w1', activeVersionId: 'v1' })
+    const call = vi.fn(async () => reply('FX Ticker\nicon: glyph trending-up #2563EB'))
+
+    await nameUnnamedWidget(makeDb(), { userId: 'u1', widgetId: 'w1', prompt: PROMPT, call })
+
+    const data = store.rows[0]!.data as { meta: { title: string }, iconPending?: Record<string, unknown>, icon?: unknown }
+    expect(data.meta.title).toBe('FX Ticker')
+    expect(data.iconPending).toMatchObject({ kind: 'glyph', glyph: 'trending-up', background: '#2563EB' })
+    // Never a URL-less `icon`: the phone reads `icon.url` as always present.
+    expect(data.icon).toBeUndefined()
+  })
+
+  it('refuses an icon off the editors\' lists and still names the widget', async () => {
+    const { nameUnnamedWidget } = await import('~~/server/utils/widgetAutoTitle')
+    seedHead({ widgetId: 'w1', activeVersionId: 'v1' })
+    const call = vi.fn(async () => reply('FX Ticker\nicon: glyph skull #123456'))
+
+    await nameUnnamedWidget(makeDb(), { userId: 'u1', widgetId: 'w1', prompt: PROMPT, call })
+
+    const data = store.rows[0]!.data as { meta: { title: string }, iconPending?: unknown }
+    expect(data.meta.title).toBe('FX Ticker')
+    expect(data.iconPending).toBeUndefined()
   })
 
   it('bills the payer of the turn, not the owner, on a shared screen', async () => {

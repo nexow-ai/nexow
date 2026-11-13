@@ -74,6 +74,17 @@ export interface CopilotScreenInfo {
   widgetCount: number
 }
 
+/** What link_widgets made — enough for the step card to say it in the user's language. */
+export interface CopilotWireResult {
+  id: string
+  title: string
+  sourceTitle: string
+  targetTitle: string
+  bidirectional: boolean
+  /** The pair already had a wire: this call re-generated it rather than adding one. */
+  updated: boolean
+}
+
 /** An inter-widget Link as seen by the link tools. */
 export interface CopilotLinkInfo {
   id: string
@@ -153,7 +164,7 @@ export interface CopilotToolDeps {
     sourceWidgetId: string,
     targetWidgetId: string,
     opts: { prompt: string, bidirectional?: boolean, title?: string }
-  ) => Promise<{ id: string, title: string }>
+  ) => Promise<CopilotWireResult>
   /** List the screens (dashboards) of the active workspace. */
   listScreens: () => CopilotScreenInfo[]
   /** Create a screen (optionally named) and make it active. */
@@ -765,7 +776,11 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
             bidirectional: input.bidirectional === true,
             title: typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           })
-          return { content: `Wired the widgets: "${link.title}" (id ${link.id}) is live — ${behavior}`, meta: link }
+          const route = `"${link.sourceTitle}" ${link.bidirectional ? '<->' : '->'} "${link.targetTitle}"`
+          return {
+            content: `${link.updated ? 'Re-generated the existing wire' : 'Wired the widgets'}: "${link.title}" (id ${link.id}) ${route} is live — ${behavior}`,
+            meta: link
+          }
         }
 
         case 'list_links': {

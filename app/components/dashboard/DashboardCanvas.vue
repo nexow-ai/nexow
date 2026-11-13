@@ -1,32 +1,30 @@
 <script setup lang="ts">
-import { whenIdle } from '~/utils/idle'
-import { bootSplashUp } from '~/widgets/bootGate'
-import type { ContextMenuItem } from '@nuxt/ui'
-import { canvasScrollEnabled, type Dashboard, type Widget } from '~/composables/widgets/useDashboards'
-import { activeLinkCode } from '~/widgets/db/linkDb'
-import { DEFAULT_PX, computeFlowLayout, contentExtents, shouldReflow, type FlowItem } from '~/utils/dashboard/layout'
-import { CANVAS_ZOOM_DEFAULT, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom } from '~/utils/dashboard/zoom'
-import { useAppearance, MIN_WIDGET_WIDTHS } from '~/composables/settings/useAppearance'
-import { imageWidgetTitle } from '~/utils/dashboard/imageWidget'
-import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
-import { BOARD_INSERT_MENU, boardElementHasContent, isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
-import {
-  claimDashboardImagePasteEvent,
-  clipboardImageFiles,
-  DASHBOARD_IMAGE_ACCEPT,
-  DASHBOARD_VIDEO_ACCEPT,
-  isDashboardImageFile,
-  isDashboardVideoFile,
-  isEditablePasteTarget
-} from '~/utils/dashboard/mediaInput'
-import { notify } from '~/utils/notify'
+import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
+import { DEFAULT_PX } from '~/utils/dashboard/layout'
+import { useAppearance } from '~/composables/settings/useAppearance'
 import { isRecordingScreen } from '~/composables/ui-chrome/useScreenRecorder'
-import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
-import { CLOSE_MOTION_MS } from '~/composables/widgets/useScreenClose'
+// The canvas's logic, one concern per module (~/widgets/dashboards/canvas). This
+// file wires them together and keeps the template.
+import { useCanvasBoxReveal } from '~/widgets/dashboards/canvas/useCanvasBoxReveal'
+import { createCanvasLayout } from '~/widgets/dashboards/canvas/canvasLayout'
+import { createCanvasGeometry } from '~/widgets/dashboards/canvas/canvasGeometry'
+import { createCanvasPicking } from '~/widgets/dashboards/canvas/canvasPicking'
+import { createCanvasWires } from '~/widgets/dashboards/canvas/canvasWires'
+import { useCanvasCollab } from '~/widgets/dashboards/canvas/useCanvasCollab'
+import { useCanvasMeasure } from '~/widgets/dashboards/canvas/useCanvasMeasure'
+import { createCanvasDrop } from '~/widgets/dashboards/canvas/canvasDrop'
+import { useCanvasFocus } from '~/widgets/dashboards/canvas/useCanvasFocus'
+import { createCanvasBoardInsert } from '~/widgets/dashboards/canvas/canvasBoardInsert'
+import { useCanvasRemoval } from '~/widgets/dashboards/canvas/useCanvasRemoval'
+import { createCanvasMenuItems } from '~/widgets/dashboards/canvas/canvasMenu'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
 const props = withDefaults(defineProps<{ dashboard: Dashboard; active?: boolean }>(), { active: true })
+// The props as getters, for the canvas modules. Not named `dashboard` / `active`:
+// a setup binding would shadow the props the template reads by those names.
+const getDashboard = () => props.dashboard
+const isActive = () => props.active
 
 
 // Screens within the visible workspace stay MOUNTED (so horizontal switches don't
@@ -95,7 +93,7 @@ const {
   toggleWidgetFloating,
   raiseFloatingWidget,
   clearWidgets,
-  addImageWidget,
+  addFileWidget,
   addBoardElement,
   updateBoardElement,
   removeBoardElement,
@@ -145,11 +143,6 @@ const linkPick = useLinkPick()
 const selection = useWidgetSelection()
 const { focusedWidgetId } = useWidgetFocus()
 
-/** Focus a free widget, and if it is a window bring it to the front of that stack. */
-function focusWidgetBox(id: string) {
-  focusedWidgetId.value = id
-  raiseFloatingWidget(props.dashboard.id, id)
-}
 const { kbdsFor } = useShortcutConfig()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { autoHide, toggleAutoHide } = useHeaderChrome()
@@ -163,61 +156,10 @@ const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.grou
 // Hidden widgets skip RENDERING only — they stay in freeWidgets so placement
 // and collision keep reserving their spot (unhiding never overlaps anything).
 const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
-
-// BOXES IN BATCHES. A box is a header, a menu, a body and a hundred-odd nodes of chrome,
-// and a screen that mounts for the first time (a cold screen switch, a boot) built every
-// one of them in the same task — measured, 24 boxes were one 800ms freeze landing on
-// the frame the slide started on. The first batch mounts at once; each idle slice adds
-// the next, so the whole screen is up within a few frames with the browser free in
-// between. A widget added into a slot the window already covers shows at once; the
-// one that would extend the window waits for the next idle slice, same as the tail
-// of a cold mount. The mount queue keeps ordering the runtimes themselves.
-const BOX_BATCH = 8
-// Only the screen on display opens with a batch in its first render. A live screen
-// that is NOT on display (a neighbour kept warm by the budget, the other workspace's
-// active screen) starts with no boxes and takes them one batch per idle slice —
-// measured, every live canvas opening with eight boxes put ~30 boxes into the boot's
-// first task (one 1.4s task, most of a cold boot's blocking time) for screens nobody
-// was looking at. Becoming active promotes the opening batch at once.
-const revealedBoxes = ref(!import.meta.client ? Number.POSITIVE_INFINITY : props.active ? BOX_BATCH : 0)
-watch(() => props.active, (on) => {
-  if (on && revealedBoxes.value < BOX_BATCH) {
-    revealedBoxes.value = BOX_BATCH
-    revealBoxes()
-  }
-})
-const renderedFreeWidgets = computed(() =>
-  revealedBoxes.value >= visibleFreeWidgets.value.length
-    ? visibleFreeWidgets.value
-    : visibleFreeWidgets.value.slice(0, revealedBoxes.value)
-)
-let stopReveal: (() => void) | null = null
-function revealBoxes() {
-  stopReveal?.()
-  stopReveal = null
-  if (revealedBoxes.value >= visibleFreeWidgets.value.length) return
-  stopReveal = whenIdle(() => {
-    stopReveal = null
-    revealedBoxes.value = Math.min(visibleFreeWidgets.value.length, revealedBoxes.value + BOX_BATCH)
-    revealBoxes()
-  }, 80)
-}
-watch(() => visibleFreeWidgets.value.length, (n, prev) => {
-  // A single widget added inside the already-open window shows at once. The
-  // immediate run has no previous length — that is the opening batch, which
-  // starts at BOX_BATCH and must not grow until an idle slice.
-  // `revealed >= prev` is one past that window: with 8 shown, prev is 8 too, so
-  // the 9th box mounted in this same task, ahead of the idle callback the
-  // batching exists to wait for. Strictly greater means the new index is
-  // already inside the slice, so the bump does not extend the window.
-  if (prev !== undefined && n === prev + 1 && revealedBoxes.value > prev) {
-    revealedBoxes.value = Math.max(revealedBoxes.value, n)
-  }
-  revealBoxes()
-}, { immediate: true })
-onBeforeUnmount(() => { stopReveal?.(); stopReveal = null })
+// Boxes mount in batches, not all in the first render (see useCanvasBoxReveal).
+const { renderedFreeWidgets } = useCanvasBoxReveal(isActive, visibleFreeWidgets)
 const groups = computed(() => props.dashboard.groups ?? [])
-// Whiteboard annotation layer (see the insert handlers further down). Declared
+// Whiteboard annotation layer (see canvasBoardInsert for the inserts). Declared
 // up here with the other canvas-level collections because the reflow layout
 // reads it too: on a phone the content-bearing ones join the stack.
 const boardElements = computed(() => props.dashboard.boardElements ?? [])
@@ -257,226 +199,6 @@ const membersByGroup = computed(() => {
   return next
 })
 
-// Clicking empty canvas (or Escape) cancels an in-progress pick + clears the
-// multi-select.
-function onCanvasPointerDown() {
-  focusedWidgetId.value = null
-  // Widget iframes keep keyboard focus after a click on this non-focusable
-  // layer. Pull focus here so +/− reach the parent shortcut listener.
-  canvasEl.value?.focus({ preventScroll: true })
-  linkPick.reset()
-  selection.clear()
-  selectedBoardId.value = null
-}
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    if (linkPick.sourceId.value) linkPick.reset()
-    selection.clear()
-    selectedBoardId.value = null
-    return
-  }
-  // Delete/Backspace removes the selected board element — but never while the
-  // keystroke belongs to a text field (editing an element's content, an input…).
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBoardId.value && screenVisible.value && !locked.value) {
-    const t = e.target as HTMLElement | null
-    if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
-    removeBoardElement(props.dashboard.id, selectedBoardId.value)
-    selectedBoardId.value = null
-  }
-}
-
-// While a pick is active (link drag/menu OR "Group with…"), a full-canvas overlay
-// captures pointer events — without it, a widget's sandboxed iframe would swallow
-// the move/release and the pick would never resolve. The target is found by
-// geometry (which box contains the pointer), not elementFromPoint.
-const linkPicking = computed(() => !!linkPick.sourceId.value)
-// The shield is also up during the "Group with…" / "Join with…" multi-select so
-// clicks anywhere on a widget (even over its iframe) toggle selection.
-const picking = computed(() => linkPicking.value || selection.selecting.value)
-const linkDragging = computed(() => linkPick.dragging.value)
-
-// The canvas point as fractions (0..1), or null when unmeasured / off-canvas.
-function canvasPoint(clientX: number, clientY: number): { x: number; y: number } | null {
-  const el = canvasEl.value
-  if (!el) return null
-  const rect = el.getBoundingClientRect()
-  // Scroll offsets are in SCREEN pixels, like the rect — the zoom lives on the
-  // content layer inside the scroller — so divide once, at the end, to land in
-  // the canvas's own coordinate space. This is the single conversion the whole
-  // subtree uses (drag, resize, hit-testing, collab cursors), which is why zoom
-  // needs no special case anywhere else.
-  const z = zoom.value
-  return {
-    x: (clientX - rect.left + el.scrollLeft) / z,
-    y: (clientY - rect.top + el.scrollTop) / z
-  }
-}
-
-function pointFrac(clientX: number, clientY: number): { fx: number; fy: number } | null {
-  const pt = canvasPoint(clientX, clientY)
-  if (!pt || !size.value.w || !size.value.h) return null
-  return { fx: pt.x / size.value.w, fy: pt.y / size.value.h }
-}
-
-
-// Free, visible widget under the pointer (members live inside groups, not on
-// the canvas, so they're excluded). Used by link-pick and multi-select.
-// While reflowing, boxes are laid out by pixel rects — fraction geometry would
-// miss/mis-hit, so prefer those rects when present.
-function widgetAt(clientX: number, clientY: number): string | null {
-  const ws = visibleFreeWidgets.value
-  if (reflow.value) {
-    const pt = canvasPoint(clientX, clientY)
-    if (!pt) return null
-    const rects = reflowRects.value
-    for (let i = ws.length - 1; i >= 0; i--) {
-      const w = ws[i]
-      if (!w) continue
-      const r = rects.get(w.id)
-      if (r && pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) return w.id
-    }
-    return null
-  }
-  const p = pointFrac(clientX, clientY)
-  if (!p) return null
-  for (let i = ws.length - 1; i >= 0; i--) {
-    const w = ws[i]
-    if (w && p.fx >= w.fx && p.fx <= w.fx + w.fw && p.fy >= w.fy && p.fy <= w.fy + w.fh) return w.id
-  }
-  return null
-}
-
-function onPickMove(e: PointerEvent) {
-  if (linkPick.dragging.value) linkPick.movePointer(e.clientX, e.clientY)
-}
-// Multi-select uses click (not pointerup) so the context-menu click that
-// entered the mode — whose pointerup can land on the freshly-mounted shield —
-// does not immediately unselect the seed widget.
-function onSelectionClick(e: MouseEvent) {
-  if (!selection.selecting.value) return
-  const wid = widgetAt(e.clientX, e.clientY)
-  if (wid) selection.toggle(wid)
-}
-function onPickUp(e: PointerEvent) {
-  if (selection.selecting.value) return
-  // Link pick.
-  const tid = widgetAt(e.clientX, e.clientY)
-  if (tid && tid !== linkPick.sourceId.value) linkPick.choose(tid)
-  else linkPick.reset()
-  linkPick.endDrag()
-}
-
-// Subtle lines between linked widgets (both endpoints on this screen). Drawn
-// behind the widgets; purely cosmetic, no interaction.
-const linkLines = computed(() => {
-  const w = size.value.w
-  const h = size.value.h
-  if (!w || !h) return []
-  // Reflow lays boxes out by the flow engine, not their fractions, so the
-  // fraction-based anchors below would be wrong — drop the cosmetic lines there.
-  if (reflow.value) return []
-  // A link endpoint may be a grouped member, which has no canvas position — in
-  // that case anchor the line to the member's GROUP centre instead.
-  const idx = byId.value
-  const anchor = (id: string): { x: number; y: number } | null => {
-    const wd = idx.get(id)
-    if (!wd) return null
-    if (wd.groupId) {
-      const g = groups.value.find((gr) => gr.id === wd.groupId)
-      return g ? { x: (g.fx + g.fw / 2) * w, y: (g.fy + g.fh / 2) * h } : null
-    }
-    return { x: (wd.fx + wd.fw / 2) * w, y: (wd.fy + wd.fh / 2) * h }
-  }
-  const out: { id: string; live: boolean; x1: number; y1: number; x2: number; y2: number }[] = []
-  for (const l of links.value) {
-    const a = anchor(l.sourceWidgetId)
-    const b = anchor(l.targetWidgetId)
-    if (!a || !b) continue
-    out.push({
-      id: l.id,
-      // "Live" = actually wiring events: enabled AND has generated code. A just-
-      // created, not-yet-described link is drawn faint/dashed until it does.
-      live: l.enabled && !!activeLinkCode(l),
-      x1: a.x,
-      y1: a.y,
-      x2: b.x,
-      y2: b.y
-    })
-  }
-  return out
-})
-
-// Where every widget in the account lives, for resolving a Link endpoint that isn't
-// on THIS screen (linkLines' anchor() only knows this screen's widgets). First
-// dashboard/workspace found wins — a widget id is unique across the account.
-const globalWidgetLocation = computed(() => {
-  const m = new Map<string, { title: string, dashboardId: string, workspaceId: string }>()
-  for (const ws of workspaces.value) {
-    for (const d of ws.dashboards) {
-      for (const w of d.widgets) {
-        if (!m.has(w.id)) m.set(w.id, { title: w.title, dashboardId: d.id, workspaceId: ws.id })
-      }
-    }
-  }
-  return m
-})
-
-// Enabled links with exactly one endpoint on this screen — nothing to draw a line
-// between (linkLines skips them), but the local widget still gets a small edge badge
-// pointing at where the wiring actually goes (see WidgetBox.vue's off-screen-links
-// prop). Keyed by the LOCAL free-widget id; a local endpoint that's a grouped member
-// is skipped — grouped widgets render inside GroupBox with no box of their own to
-// anchor a badge to.
-// ONE shared empty array for the (overwhelmingly common) widget with no off-screen
-// links. A fresh `[]` per widget per render is never `Object.is`-equal to the last
-// one, so Vue saw changed props for EVERY box on every canvas render — which is every
-// frame of a drag, because the geometry a drag writes invalidates the canvas itself.
-// One allocation turned a one-box gesture into N box re-renders per frame.
-const NO_LINKS: OffScreenLinkEntry[] = []
-
-const offScreenLinksByWidget = computed(() => {
-  const map = new Map<string, OffScreenLinkEntry[]>()
-  const idx = byId.value
-  for (const l of links.value) {
-    if (!l.enabled) continue
-    const localIsSource = idx.has(l.sourceWidgetId)
-    const localIsTarget = idx.has(l.targetWidgetId)
-    if (localIsSource === localIsTarget) continue // both here (drawn as a line) or neither here
-    const localId = localIsSource ? l.sourceWidgetId : l.targetWidgetId
-    if (idx.get(localId)?.groupId) continue
-    const otherId = localIsSource ? l.targetWidgetId : l.sourceWidgetId
-    const loc = globalWidgetLocation.value.get(otherId)
-    const entry = {
-      linkId: l.id,
-      otherId,
-      otherTitle: loc?.title ?? t('links.unknownWidget'),
-      otherDashboardId: loc?.dashboardId ?? '',
-      otherWorkspaceId: loc?.workspaceId ?? ''
-    }
-    const list = map.get(localId)
-    if (list) list.push(entry)
-    else map.set(localId, [entry])
-  }
-  return map
-})
-
-// The live line drawn while dragging from a widget's rhombus port: from the
-// source widget's bottom-centre to the current cursor (mapped to canvas coords).
-const dragLine = computed(() => {
-  if (reflow.value) return null
-  if (!linkPick.dragging.value || !linkPick.sourceId.value) return null
-  const src = props.dashboard.widgets.find((w) => w.id === linkPick.sourceId.value)
-  const el = canvasEl.value
-  if (!src || !el) return null
-  const rect = el.getBoundingClientRect()
-  return {
-    x1: (src.fx + src.fw / 2) * size.value.w,
-    y1: (src.fy + src.fh) * size.value.h,
-    x2: linkPick.pointer.value.x - rect.left,
-    y2: linkPick.pointer.value.y - rect.top
-  }
-})
-
 const canvasEl = ref<HTMLElement | null>(null)
 // Live canvas size; widgets derive their pixel geometry from these + fractions,
 // so they scale proportionally whenever the screen resizes.
@@ -490,160 +212,35 @@ const canvasEl = ref<HTMLElement | null>(null)
 const size = ref({ w: 0, h: 0 })
 const measured = computed(() => size.value.w > 0 && size.value.h > 0)
 
-// ---- Small-screen reflow (Appearance → Minimum widget width) ----------------
-// When the canvas is too narrow to keep every box above the configured minimum
-// width, the free canvas gives way to a wrapping flex layout: each box renders
-// from a flow-computed rect (see computeFlowLayout) instead of its fractions.
+// Small-screen reflow, scroll axes and zoom live in canvasLayout.
 const { prefs, effectivePrefs } = useAppearance()
-const minWidgetWidthPx = computed(() => MIN_WIDGET_WIDTHS[prefs.value.minWidgetWidth] ?? 0)
 // Backdrop reads the GATED prefs: the non-default patterns and the aurora are
 // Supporter/Sponsor features, and this is where they turn into pixels.
 const canvasPattern = computed(() => effectivePrefs.value.canvasPattern)
 const canvasAurora = computed(() => effectivePrefs.value.canvasAurora)
 const canvasVignette = computed(() => effectivePrefs.value.canvasVignette)
-
-// Phones ALWAYS reflow, whatever the width pref says. Screens are overwhelmingly
-// authored on a desktop, and projecting one of those onto a handset as a free
-// canvas produces a grid of unreadable slivers with no way to scroll to the rest.
-// The pref stays in charge of the in-between sizes (a narrowed desktop window, a
-// tablet); on a phone the wrapping stack is the only layout that works, so `off`
-// disables the width-driven reflow, not the device-driven one.
 const { isPhone, viewportRevision } = usePhoneLayout()
-// Below this the flow can't keep two columns anyway, and forcing a wider minimum
-// would make a lone box overflow its row. Only used when the pref is `off`.
-const PHONE_FALLBACK_MIN_W = 240
-const flowMinWidth = computed(() => minWidgetWidthPx.value || (isPhone.value ? PHONE_FALLBACK_MIN_W : 0))
+const {
+  reflow,
+  stackedBoardElements,
+  flow,
+  reflowRects,
+  allowXScroll,
+  allowYScroll,
+  zoom,
+  contentSize,
+  canvasOverflowClass,
+  scrollContentStyle
+} = createCanvasLayout({ dashboard: getDashboard, size, topLevelItems, boardElements, prefs, isPhone })
 
-// Reflow on phones, and on narrow viewports where free-canvas boxes would render
-// below the minimum width (the rule itself lives in layout.ts, next to the engine
-// it switches on).
-const reflow = computed(() =>
-  shouldReflow({
-    canvasW: size.value.w,
-    minWidth: minWidgetWidthPx.value,
-    isPhone: isPhone.value,
-    items: topLevelItems.value
-  })
-)
+const { canvasPoint, pointFrac, edgeAutoScroll, visibleCanvasCenter } = createCanvasGeometry({ canvasEl, size, zoom })
 
-// Board elements that take a slot in the phone stack: the ones carrying content
-// of their own (a photo, a video, a note). The free canvas is the only layout
-// where a bare shape or a connector arrow means anything — see
-// boardElementHasContent — so decoration keeps sitting reflow out, while media
-// inserted on a phone stays visible ON that phone instead of only on a desktop.
-const stackedBoardElements = computed(() =>
-  reflow.value ? boardElements.value.filter(boardElementHasContent) : []
-)
-
-// The flow layout (rects by id + total content height), recomputed only while
-// reflowing. Boxes read their rect from the context; the height sizes the scroller.
-// Heights and stack order come from the screen's PHONE-ONLY overrides when it has
-// them (mobileFh / mobileOrder) so small-screen edits never touch the desktop
-// geometry the same items render from on a big screen.
-const flow = computed(() => {
-  if (!reflow.value) return { rects: new Map(), height: 0 }
-  const items: FlowItem[] = [
-    ...topLevelItems.value.map((it) => ({
-      id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh,
-      // A parked widget stays an icon here too — see computeFlowLayout.
-      tiled: it.tiled
-    })),
-    // Annotations have no phone height override of their own; they flow at their
-    // canvas proportions, like any box the user hasn't resized on a phone.
-    ...stackedBoardElements.value.map((el) => ({ id: el.id, fx: el.fx, fy: el.fy, fw: el.fw, fh: el.fh }))
-  ]
-  return computeFlowLayout(items, size.value.w, flowMinWidth.value, {
-    canvasH: size.value.h,
-    order: props.dashboard.mobileOrder
-  })
-})
-const reflowRects = computed(() => flow.value.rects)
-
-const allowXScroll = computed(() => canvasScrollEnabled(props.dashboard.allowXScroll))
-const allowYScroll = computed(() => canvasScrollEnabled(props.dashboard.allowYScroll))
-
-// Canvas zoom. Forced back to 100% while reflowing: the phone stack is a
-// single column sized to the viewport, so scaling it is either a horizontal
-// scrollbar or a wasted margin — never what "zoom" is being asked for there.
-const zoom = computed(() => (reflow.value ? 1 : clampCanvasZoom(props.dashboard.zoom)))
-
-const contentSize = computed(() =>
-  // Board elements live in the same fraction space as boxes — a note dragged
-  // past the fold has to grow the paper the same way a widget does, or the
-  // annotation sits in unscrollable overflow. SharedScreenView already unions
-  // both layers; the live canvas has to match.
-  contentExtents([...topLevelItems.value, ...boardElements.value], size.value, {
-    allowX: allowXScroll.value,
-    allowY: allowYScroll.value
-  })
-)
-
-const canvasOverflowClass = computed(() => {
-  // Reflowing, the stack is as tall as it needs to be and always scrolls — a
-  // screen built on a desktop unrolls into a column that can run many viewports
-  // long. `overscroll-contain` keeps that scroll from chaining into the document
-  // (pull-to-refresh yanking the whole app away mid-read), and `touch-pan-y`
-  // hands vertical panning to the compositor while leaving horizontal gestures
-  // for the screen/workspace swipes.
-  if (reflow.value) return 'overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y'
-  if (allowXScroll.value && allowYScroll.value) return 'overflow-auto'
-  if (allowXScroll.value) return 'overflow-x-auto overflow-y-hidden'
-  if (allowYScroll.value) return 'overflow-y-auto overflow-x-hidden'
-  return 'overflow-hidden'
+const { picking, linkDragging, onPickMove, onSelectionClick, onPickUp } = createCanvasPicking({
+  linkPick, selection, visibleFreeWidgets, reflow, reflowRects, canvasPoint, pointFrac
 })
 
-// How far content must reach past the viewport before it counts as overflow.
-// Anything closer is rounding (fractions × size carry float noise, zoom divides
-// the viewport into a non-integer length) — see scrollContentStyle.
-const SCROLL_SLACK_PX = 1
-
-const scrollContentStyle = computed(() => {
-  if (reflow.value) return { width: '100%', minWidth: '100%', minHeight: '100%' }
-  const cs = contentSize.value
-  const z = zoom.value
-  const vw = size.value.w
-  const vh = size.value.h
-  // This layer must never be bigger than the scrollport unless something really
-  // sits past the fold, because the canvas measures itself from the scrollport:
-  // one stray pixel of overflow brings up a scrollbar, the scrollbar shrinks
-  // clientWidth/clientHeight, every box re-derives from the smaller size, the
-  // overflow is gone, the scrollbar goes, and the next measure starts it all
-  // over — the screen and its widgets vibrating, one relayout per frame. That
-  // pixel used to come from `Math.ceil` over float noise ((fx + fw) * w landing
-  // at 1000.0000001 → 1001px), from ceil(viewport / zoom) * zoom overshooting
-  // the scrollport, and from the boxes' own overhang (edge grips and the link
-  // port straddle the border, a box mid-glide is still at its old size).
-  //
-  // So: covering the screen is a percentage, which resolves against the exact
-  // (fractional) scrollport of this out-of-flow layer's containing block — not
-  // a rounded clientWidth. A pixel length is used only when the content runs
-  // past the viewport by more than the slack, i.e. on a real scroll. And
-  // `overflow: clip` keeps descendants' overhang out of the scrollable area:
-  // the scroll extent is this layer's box, which the code above decides, never
-  // a grip or a tooltip that happens to poke past the last widget. Divided by
-  // zoom so scale() still reaches every edge.
-  const cover = `${100 / z}%`
-  const axis = (enabled: boolean, content: number, viewport: number) => {
-    if (!enabled || !viewport) return cover
-    return content - viewport / z > SCROLL_SLACK_PX ? `${Math.ceil(content)}px` : cover
-  }
-  return {
-    // Out of flow, so the explicit length is the size — the boxes cannot
-    // shrink-wrap this layer back down to themselves.
-    position: 'absolute' as const,
-    top: '0',
-    left: '0',
-    width: axis(allowXScroll.value, cs.w, vw),
-    height: axis(allowYScroll.value, cs.h, vh),
-    minWidth: cover,
-    minHeight: cover,
-    overflow: 'clip' as const,
-    // Left off entirely at 100% rather than written as scale(1): a transform
-    // makes this element the containing block for any fixed-position descendant,
-    // and the default path should keep behaving exactly as it always has.
-    transform: z === 1 ? undefined : `scale(${z})`,
-    transformOrigin: '0 0'
-  }
+const { linkLines, NO_LINKS, offScreenLinksByWidget, wiredWidgetIds, dragLine } = createCanvasWires({
+  dashboard: getDashboard, links, linkPick, workspaces, byId, groups, size, reflow, reflowRects, canvasEl, t
 })
 
 // ---- Live collaboration ----------------------------------------------------
@@ -651,73 +248,13 @@ const scrollContentStyle = computed(() => {
 // useCollabSession watches its `enabled` getter immediately, so a `collabLive`
 // defined above `reflow` reads it inside its own temporal dead zone and throws
 // on mount.
-// Cursors ride the session's private channel, in the SAME 0..1 fraction space
-// the canvas already stores widget geometry in — so nothing needs converting and
-// a pointer lands beside the same widget on a phone and a 4K monitor.
-//
-// `enabled: screenVisible` is the cost model, not an optimisation: off-screen
-// screens stay MOUNTED in this app, so without it every screen in every
-// workspace would be streaming pointers. Presence keeps running either way (your
-// avatar stays in the tab, dimmed) — that asymmetry lives in useCollabSession.
-const collab = useScreenCollab()
-const collabScreens = useCollabScreens()
-const collabSessionId = computed(() => collab.sessionForScreen(props.dashboard.id)?.id ?? null)
-// Owner invite dialog — same CollabInviteModal the screen-tab menu opens.
-// Guests never host; their tab menu is Keep copy / Leave instead.
-const collabInviteOpen = ref(false)
-const collabSession = computed(() => collab.sessionForScreen(props.dashboard.id))
-const isCollabGuest = computed(
-  () => !!props.dashboard.collabId && !props.dashboard.collabOwned
-)
-// Reflow throws fraction geometry away entirely (the same rule that makes
-// linkLines return [] on a phone), so a cursor drawn from fractions would land
-// on nothing.
-const collabLive = computed(() => screenVisible.value && !reflow.value)
-const collabRoom = useCollabSession(collabSessionId, { enabled: collabLive })
-const collabCursors = computed(() => (collabLive.value ? collabRoom.cursors.value : []))
+const { collabInviteOpen, collabSession, isCollabGuest, collabCursors, onCollabPointerMove, collabViewer } =
+  useCanvasCollab({ dashboard: getDashboard, screenVisible, reflow, pointFrac })
 
-function onCollabPointerMove(e: PointerEvent) {
-  if (!collabSessionId.value || !collabLive.value) return
-  const p = pointFrac(e.clientX, e.clientY)
-  if (p) collabRoom.sendCursor(p.fx, p.fy)
-}
-
-// Pan the canvas while a drag rides its edge, so a box can travel to a part of
-// the screen that isn't visible yet — a stack taller than the viewport while
-// reflowing, and on the free canvas any screen with a scroll axis enabled. The
-// pointer can only ever reach the edge of the window, so without this the
-// reachable area IS the viewport and a scrollable canvas is only scrollable to
-// look at, not to build on.
-const EDGE_SCROLL_ZONE = 48
-const EDGE_SCROLL_STEP = 14
-
-/** Scroll one step toward whichever edge `client` is riding. Returns true when
- *  the canvas actually moved — the drag loop keeps panning on that answer, and
- *  a canvas already at its end reports false rather than spinning. */
-// The drag loop asks every frame, and the canvas does not move during a drag — but a
-// rect read on a frame whose layout the drag just dirtied is a forced layout, forty
-// times per drag (measured: a third of the drag's script time). One reading per 100ms.
-let edgeRect: DOMRect | null = null
-let edgeRectAt = 0
-function edgeAutoScroll(clientX: number, clientY: number): boolean {
-  const el = canvasEl.value
-  if (!el) return false
-  const now = performance.now()
-  if (!edgeRect || now - edgeRectAt > 100) {
-    edgeRect = el.getBoundingClientRect()
-    edgeRectAt = now
-  }
-  const rect = edgeRect
-  const step = (near: boolean, far: boolean) =>
-    near ? -EDGE_SCROLL_STEP : far ? EDGE_SCROLL_STEP : 0
-  const dx = step(clientX < rect.left + EDGE_SCROLL_ZONE, clientX > rect.right - EDGE_SCROLL_ZONE)
-  const dy = step(clientY < rect.top + EDGE_SCROLL_ZONE, clientY > rect.bottom - EDGE_SCROLL_ZONE)
-  if (!dx && !dy) return false
-  const beforeX = el.scrollLeft
-  const beforeY = el.scrollTop
-  el.scrollBy({ left: dx, top: dy })
-  return el.scrollLeft !== beforeX || el.scrollTop !== beforeY
-}
+// Measuring the canvas (and the settled scroll position) lives in useCanvasMeasure.
+const { view, onCanvasScroll } = useCanvasMeasure({
+  canvasEl, size, zoom, allowXScroll, allowYScroll, active: isActive, workspaceActive, viewportRevision, setCanvasSize
+})
 
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
 // instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
@@ -730,143 +267,12 @@ provideCanvasContext({
   reflow,
   reflowRects,
   zoom,
+  view,
   toContentPoint: canvasPoint,
   edgeAutoScroll
 })
 
-// Placement (useDashboards bounds) follows the screen the user is looking at.
-// Every mounted canvas used to write the same slot, so a background screen's
-// measurement replaced the one new widgets are laid out against.
-function publishSize(w: number, h: number) {
-  if (!workspaceActive.value || !props.active) return
-  setCanvasSize(w, h)
-}
-
-function measure() {
-  const el = canvasEl.value
-  if (!el) return
-  const w = el.clientWidth
-  const h = el.clientHeight
-  // A zero reading is never the truth about a canvas that widgets are laid out on —
-  // it is a detached element, a display:none ancestor, or a ResizeObserver firing for
-  // a subtree the browser has stopped rendering. Adopting it re-derives every widget's
-  // pixel geometry from a zero box and then again from the real one a frame later:
-  // a full relayout of the screen, twice, for no change. Keep the last good size.
-  if (!w || !h) return
-  size.value = { w, h }
-  publishSize(w, h)
-}
-
-// Mobile browsers report stale element sizes for a frame or two around a
-// rotation, and a tab that has been backgrounded (phone locked, app switched)
-// often comes back having resized while it was hidden — in both cases the
-// ResizeObserver either fires against the old viewport or was throttled away
-// entirely, leaving every box sized for a screen that no longer exists. Take a
-// fresh reading after the next two frames, once layout has settled.
-let settleRaf: number | null = null
-function remeasureSettled() {
-  if (settleRaf !== null) cancelAnimationFrame(settleRaf)
-  settleRaf = requestAnimationFrame(() => {
-    settleRaf = requestAnimationFrame(() => {
-      settleRaf = null
-      measure()
-    })
-  })
-}
-
-function onVisibilityChange() {
-  if (document.visibilityState === 'visible') remeasureSettled()
-}
-
-// Rotating (or flipping between phone and desktop layout) invalidates every
-// cached pixel size on the canvas.
-watch(viewportRevision, remeasureSettled)
-
-// Toggling a scroll axis swaps overflow:hidden ↔ overflow:auto, which can
-// change clientWidth/clientHeight by a scrollbar. Remeasure so the next
-// contentExtents pass is against the real scrollport, not the pre-toggle one.
-watch([allowXScroll, allowYScroll], () => remeasureSettled())
-
-// ---- a panel sliding open: one relayout, not one per frame -------------------------
-//
-// In push mode a side panel takes its width from the app column over a 200ms width
-// transition, so the canvas shrinks a little every frame. Measuring each of those
-// frames re-derived every box's pixel rect a dozen times, retargeting each box's own
-// 300ms glide and resizing every widget iframe on every frame of the slide — on a
-// production build, 72 iframes resized about eight times each per panel open, and
-// three of every four frames dropped.
-//
-// The final width is known the moment the panels' width changes (push mode subtracts
-// exactly that from the column), so it is adopted at once: the boxes start their one
-// glide to where they will end up while the panel slides in beside them, and the
-// ResizeObserver readings of the frames in between are ignored. One true measurement
-// follows the slide, in case the prediction was off (a panel evicted by the overflow
-// rule, overlay forced on mid-slide). A panel-edge resize drag is not a slide and keeps
-// tracking the pointer live.
-const { openPanelsWidth, overlayActive, isResizing: panelResizing } = usePanelBehavior()
-const PANEL_SLIDE_MS = 200
-let measureHold: ReturnType<typeof setTimeout> | null = null
-function endMeasureHold() {
-  measureHold = null
-  measure()
-}
-watch(openPanelsWidth, (next, prev) => {
-  const delta = next - prev
-  if (!delta || overlayActive.value || panelResizing.value || !canvasEl.value) return
-  if (measureHold) clearTimeout(measureHold)
-  // A screen that is not on display keeps the size it has: re-deriving its boxes and
-  // resizing its live iframes for a panel nobody can see it beside is pure cost (two
-  // thirds of the iframe resizes a panel open caused). It measures when it is shown.
-  if (!props.active) {
-    measureHold = setTimeout(() => { measureHold = null }, PANEL_SLIDE_MS + 80)
-    return
-  }
-  const { w, h } = size.value
-  if (w - delta > 0 && h > 0) {
-    size.value = { w: w - delta, h }
-    publishSize(w - delta, h)
-  }
-  measureHold = setTimeout(endMeasureHold, PANEL_SLIDE_MS + 80)
-})
-// A size measured while this canvas was off-screen stayed on its own boxes, but
-// publishSize withheld it from the shared placement slot. The moment this canvas
-// is the one on display, that box has to be published: ResizeObserver will not
-// report a size that did not change, and a widget placed before the settled
-// reading below would otherwise land against the previous screen's dimensions.
-watch([workspaceActive, () => props.active], ([ws, screen]) => {
-  if (!ws || !screen) return
-  // A panel slide this canvas skipped is still in flight, so its local size is the
-  // pre-slide box. Publishing that would replace the width the screen on display
-  // already adopted; the settled reading picks up the real one.
-  if (!measureHold) {
-    const { w, h } = size.value
-    if (w > 0 && h > 0) publishSize(w, h)
-  }
-  remeasureSettled()
-})
-
-let observer: ResizeObserver | null = null
-
 onMounted(() => {
-  // Observer-first: the ResizeObserver's first notification arrives right after the
-  // next layout, where the clientWidth/clientHeight reads are free. Reading them here,
-  // in the mounted hook, forced a style and layout pass over the half-built workspace
-  // (a cold-boot trace charged 85ms of the first render's task to that one read). The
-  // size is seeded from the last known canvas meanwhile, and boxes stay invisible
-  // until a real measurement, so nothing is laid out twice or shifts.
-  if (canvasEl.value && typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(() => { if (!measureHold) measure() })
-    observer.observe(canvasEl.value)
-    // Under the splash the document is still being built and the read would force the
-    // pass; the observer's first notification follows the first layout instead. Once the
-    // boot is over (a screen added later, a canvas remounting) the tree is clean and the
-    // read is cheap — take it now so the first paint already has the right size.
-    if (!bootSplashUp()) measure()
-  } else {
-    measure()
-  }
-  document.addEventListener('visibilitychange', onVisibilityChange)
-  window.addEventListener('pageshow', remeasureSettled)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('dragenter', onGlobalDragEnter)
   window.addEventListener('dragover', onGlobalDragOver)
@@ -876,18 +282,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  observer?.disconnect()
-  observer = null
-  if (measureHold) {
-    clearTimeout(measureHold)
-    measureHold = null
-  }
-  if (settleRaf !== null) {
-    cancelAnimationFrame(settleRaf)
-    settleRaf = null
-  }
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-  window.removeEventListener('pageshow', remeasureSettled)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('dragenter', onGlobalDragEnter)
   window.removeEventListener('dragover', onGlobalDragOver)
@@ -897,547 +291,72 @@ onBeforeUnmount(() => {
   clearDropPreview()
 })
 
-/**
- * Read-only, for either of the two reasons the canvas has.
- *
- * A viewer on a live shared screen is stopped by the SAME mechanism as a locked
- * screen — one behaviour to reason about, one to test, and the drag engine's
- * existing `blocked()` gate gives it for free. What a viewer gets that a locked
- * screen doesn't is a way out: the role chip's "Ask to edit".
- */
-const collabViewer = computed(() =>
-  !!props.dashboard.collabId && !collabScreens.canWrite(props.dashboard.collabId)
-)
+// Read-only: a locked screen, or a viewer on a live shared screen (collabViewer).
 const locked = computed(() => !!props.dashboard.locked || collabViewer.value)
-const fileDragging = ref(false)
-const imageDropUploading = ref(false)
 
-// Drop shield: while a library row is being dragged onto the active screen, a
-// full-canvas overlay captures drag events above widget iframes. HTML5 DnD over
-// sandboxed iframes forces expensive cross-process compositing and feels laggy.
-const showDropShield = computed(() => props.active && (libraryDragging.value || fileDragging.value))
-
-// Drop-preview ghost — positioned via direct DOM writes (rAF-coalesced) so
-// dragover doesn't tick Vue's reactivity every pointer event.
+// The drop-preview ghost (positioned by canvasDrop with direct DOM writes).
 const dropPreviewEl = ref<HTMLElement | null>(null)
-let pendingDrop: { x: number; y: number } | null = null
-let dropPreviewRaf: number | null = null
-
-function paintDropPreview() {
-  dropPreviewRaf = null
-  const el = dropPreviewEl.value
-  const host = canvasEl.value
-  const at = pendingDrop
-  if (!el || !host || !at) return
-  const pt = canvasPoint(at.x, at.y)
-  if (!pt) return
-  const x = Math.max(0, Math.min(pt.x - DEFAULT_PX.w / 2, contentSize.value.w - DEFAULT_PX.w))
-  const y = Math.max(0, Math.min(pt.y - DEFAULT_PX.h / 2, contentSize.value.h - DEFAULT_PX.h))
-  el.style.transform = `translate(${x}px, ${y}px)`
-}
-
-function scheduleDropPreview(clientX: number, clientY: number) {
-  pendingDrop = { x: clientX, y: clientY }
-  if (dropPreviewRaf === null) dropPreviewRaf = requestAnimationFrame(paintDropPreview)
-}
-
-function clearDropPreview() {
-  pendingDrop = null
-  if (dropPreviewRaf !== null) {
-    cancelAnimationFrame(dropPreviewRaf)
-    dropPreviewRaf = null
-  }
-}
-
-function hasFileDrag(e: DragEvent): boolean {
-  return Array.from(e.dataTransfer?.types ?? []).includes('Files')
-}
-
-function droppedFiles(e: DragEvent): File[] {
-  return Array.from(e.dataTransfer?.files ?? [])
-}
-
-function isPointInsideCanvas(e: DragEvent): boolean {
-  const el = canvasEl.value
-  if (!el) return false
-  const rect = el.getBoundingClientRect()
-  return e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom
-}
-
-function onDragEnter(e: DragEvent) {
-  if (hasFileDrag(e)) fileDragging.value = true
-}
-
-function onDragLeave(e: DragEvent) {
-  clearDropPreview()
-  if (!isPointInsideCanvas(e)) fileDragging.value = false
-}
-
-function onGlobalDragEnter(e: DragEvent) {
-  if (props.active && hasFileDrag(e)) fileDragging.value = true
-}
-
-function onGlobalDragOver(e: DragEvent) {
-  if (props.active && hasFileDrag(e)) fileDragging.value = true
-}
-
-function onGlobalDragLeave(e: DragEvent) {
-  const outsideWindow =
-    e.clientX <= 0 ||
-    e.clientY <= 0 ||
-    e.clientX >= window.innerWidth ||
-    e.clientY >= window.innerHeight
-  if (outsideWindow) fileDragging.value = false
-}
-
-function onGlobalDrop() {
-  fileDragging.value = false
-}
-
-async function handleImageDrop(files: File[], at: { x: number; y: number }) {
-  const images = files.filter(isDashboardImageFile)
-  if (!images.length) {
-    notify({ level: 'warn', title: t('widget.imageDropUnsupported'), force: true })
-    return
-  }
-
-  const userId = auth.userId.value
-  if (!userId) {
-    // Claims can lag the live session by a beat — only prompt when truly signed out.
-    if (!auth.isAuthenticated.value) {
-      openAuth('email')
-      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
-    }
-    return
-  }
-
-  if (imageDropUploading.value) return
-  imageDropUploading.value = true
-  let failed = 0
-  try {
-    for (const [index, file] of images.entries()) {
-      try {
-        const url = await uploadDashboardImage(file, userId, index)
-        const offset = index * 28
-        const ok = await addImageWidget({
-          url,
-          title: imageWidgetTitle(file.name),
-          at: { x: at.x + offset, y: at.y + offset }
-        }, props.dashboard.id)
-        if (!ok) failed++
-      } catch {
-        failed++
-      }
-    }
-  } finally {
-    imageDropUploading.value = false
-  }
-  if (failed) notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
-}
-
-function visibleCanvasCenter(): { x: number; y: number } | null {
-  const el = canvasEl.value
-  if (!el) return null
-  return {
-    x: el.scrollLeft + el.clientWidth / 2,
-    y: el.scrollTop + el.clientHeight / 2
-  }
-}
-
-function onGlobalPaste(e: ClipboardEvent) {
-  if (!screenVisible.value || locked.value || isEditablePasteTarget(e.target)) return
-  const files = clipboardImageFiles(e.clipboardData)
-  if (!files.length) return
-  const at = visibleCanvasCenter()
-  if (!at) return
-  if (!claimDashboardImagePasteEvent(e)) return
-  void handleImageDrop(files, at)
-}
-
-// Show the copy cursor while a library widget hovers the canvas (and, by calling
-// preventDefault, mark the canvas as a valid drop target).
-function onDragOver(e: DragEvent) {
-  if (e.dataTransfer) e.dataTransfer.dropEffect = locked.value ? 'none' : 'copy'
-  if (hasFileDrag(e)) {
-    fileDragging.value = true
-    return
-  }
-  if (!locked.value && libraryDragging.value && props.active) scheduleDropPreview(e.clientX, e.clientY)
-}
-
-// Drop a dashboard file (image -> Supabase-backed image widget) or a widget dragged
-// from the library panel/open widget list, deploying a copy centred on the drop point.
-function onDrop(e: DragEvent) {
-  endLibraryDrag()
-  clearDropPreview()
-  fileDragging.value = false
-
-  // A dropped .zip is a screen bundle — the same import the context menu offers, by the
-  // gesture people reach for first. Deliberately BEFORE the lock check: an import adds a
-  // NEW screen and never touches this one, so the lock that protects this canvas has no
-  // say in it (the menu item is enabled on a locked screen for the same reason). It is
-  // also the route that still works when a browser refuses to open a file dialog at all.
-  const dropped = droppedFiles(e)
-  const bundle = dropped.length === 1 && /\.zip$/i.test(dropped[0]!.name) ? dropped[0]! : null
-  if (bundle) {
-    void importScreen(bundle)
-    return
-  }
-
-  if (locked.value) return
-  const el = canvasEl.value
-  if (!el) return
-  const pt = canvasPoint(e.clientX, e.clientY)
-  if (!pt) return
-  const at = { x: pt.x, y: pt.y }
-
-  if (dropped.length || hasFileDrag(e)) {
-    void handleImageDrop(dropped, at)
-    return
-  }
-
-  const payload = readDrop(e)
-  if (!payload) return
-  if (payload.kind === 'library') {
-    const entry = library.value.find((x) => x.id === payload.id)
-    if (entry) void deployFromLibrary(entry, at)
-  } else {
-    void deployFromWidget(payload.id, at)
-  }
-}
-
-// Whiteboard annotation layer: freeform board elements (text, notes, shapes,
-// lines) rendered natively over/under the widgets. Inserted from the canvas
-// context menu at the point that was right-clicked (or long-pressed): the
-// client coords are captured when the menu opens and converted to canvas
-// coords on select, so the element lands under the cursor.
-const selectedBoardId = ref<string | null>(null)
-// The just-inserted element mounts straight into text editing — type right away,
-// no double-click hunt. Cleared as soon as the selection moves elsewhere.
-const autoEditBoardId = ref<string | null>(null)
-watch(selectedBoardId, (v) => {
-  if (v !== autoEditBoardId.value) autoEditBoardId.value = null
+const {
+  imageDropUploading,
+  showDropShield,
+  clearDropPreview,
+  onDragEnter,
+  onDragLeave,
+  onDragOver,
+  onDrop,
+  onGlobalDragEnter,
+  onGlobalDragOver,
+  onGlobalDragLeave,
+  onGlobalDrop,
+  onGlobalPaste
+} = createCanvasDrop({
+  dashboard: getDashboard, active: isActive, locked, screenVisible, canvasEl, dropPreviewEl, contentSize,
+  canvasPoint, visibleCanvasCenter, auth, openAuth, library, readDrop, libraryDragging, endLibraryDrag,
+  importScreen, addFileWidget, deployFromLibrary, deployFromWidget, t
 })
-// Focusing a widget dismisses the annotation selection (and its toolbar) —
-// the two selections never coexist, like widget focus vs multi-select.
-watch(focusedWidgetId, (v) => {
-  if (v) selectedBoardId.value = null
+
+// Focus and selection (and the canvas's keyboard handling) live in useCanvasFocus.
+const { focusWidgetBox, selectedBoardId, autoEditBoardId, onCanvasPointerDown, onKeydown } = useCanvasFocus({
+  dashboard: getDashboard, canvasEl, focusedWidgetId, linkPick, selection, screenVisible, locked,
+  raiseFloatingWidget, removeBoardElement
 })
-const menuClientPoint = ref<{ x: number; y: number } | null>(null)
 
-function insertBoardElement(kind: BoardElementKind, src?: string, opts: { above?: boolean } = {}) {
-  const p = menuClientPoint.value
-  const at = p ? canvasPoint(p.x, p.y) ?? undefined : undefined
-  const id = addBoardElement({ kind, at, src }, props.dashboard.id)
-  if (!id) return
-  // Part of the same insert, not a second edit — one undo step removes it again.
-  if (opts.above) updateBoardElement(props.dashboard.id, id, { above: true }, { withSnapshot: false })
-  selectedBoardId.value = id
-  // Media has no text to type into — skip the auto-edit handoff.
-  autoEditBoardId.value = isBoardMediaKind(kind) ? null : id
-}
+const {
+  menuClientPoint,
+  higgsfieldOpen,
+  openHiggsfield,
+  onHiggsfieldGenerated,
+  generateFromPalette,
+  onInsertBoardKind,
+  insertFromPalette,
+  startFromPalette
+} = createCanvasBoardInsert({
+  dashboard: getDashboard, auth, openAuth, uploadDashboardImage, imageDropUploading, selectedBoardId,
+  autoEditBoardId, canvasPoint, visibleFreeWidgets, groups, addWidget, addBoardElement, updateBoardElement, t
+})
 
-function pickBoardMediaFile(kind: 'image' | 'video'): Promise<File | null> {
-  return new Promise((resolve) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = kind === 'image' ? DASHBOARD_IMAGE_ACCEPT : DASHBOARD_VIDEO_ACCEPT
-    input.onchange = () => resolve(input.files?.[0] ?? null)
-    // Cancel leaves the dialog with no change event in some browsers — clear
-    // after the next tick so a dismissed picker doesn't hang forever.
-    input.addEventListener('cancel', () => resolve(null), { once: true })
-    input.click()
-  })
-}
-
-async function insertBoardMedia(kind: 'image' | 'video', opts: { above?: boolean } = {}) {
-  const userId = auth.userId.value
-  if (!userId) {
-    if (!auth.isAuthenticated.value) {
-      openAuth('email')
-      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
-    }
-    return
-  }
-  const file = await pickBoardMediaFile(kind)
-  if (!file) return
-  const ok = kind === 'image' ? isDashboardImageFile(file) : isDashboardVideoFile(file)
-  if (!ok) {
-    notify({ level: 'warn', title: t('widget.board.mediaUnsupported'), force: true })
-    return
-  }
-  if (imageDropUploading.value) return
-  imageDropUploading.value = true
-  try {
-    const src = await uploadDashboardImage(file, userId)
-    insertBoardElement(kind, src, opts)
-  } catch {
-    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
-  } finally {
-    imageDropUploading.value = false
-  }
-}
-
-// "Generate with Higgsfield…": the modal produces a File, and from there it is the
-// same upload + insert as a picked image/video. A video can take minutes, so the
-// spot to land on (the right-click point, if any) and the above/under choice are
-// captured when the modal opens, not read back when the file arrives.
-const higgsfieldOpen = ref(false)
-let higgsfieldTarget: { point: { x: number; y: number } | null; above: boolean } = { point: null, above: false }
-
-function openHiggsfield(opts: { above?: boolean } = {}) {
-  if (!auth.userId.value) {
-    if (!auth.isAuthenticated.value) {
-      openAuth('email')
-      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
-    }
-    return
-  }
-  higgsfieldTarget = { point: menuClientPoint.value, above: !!opts.above }
-  higgsfieldOpen.value = true
-}
-
-async function onHiggsfieldGenerated(kind: 'image' | 'video', file: File) {
-  const userId = auth.userId.value
-  if (!userId) return
-  try {
-    const src = await uploadDashboardImage(file, userId)
-    menuClientPoint.value = higgsfieldTarget.point
-    insertBoardElement(kind, src, { above: higgsfieldTarget.above })
-  } catch {
-    notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
-  }
-}
-
-function generateFromPalette() {
-  menuClientPoint.value = null
-  const occupied = visibleFreeWidgets.value.length > 0 || groups.value.length > 0
-  openHiggsfield({ above: occupied })
-}
-
-function onInsertBoardKind(kind: BoardElementKind, opts: { above?: boolean } = {}) {
-  if (isBoardMediaKind(kind)) void insertBoardMedia(kind, opts)
-  else insertBoardElement(kind, undefined, opts)
-}
-
-// Insert from a palette (empty screen / quick-insert flash) rather than from the
-// context menu. Two things differ from a right-click insert:
-//
-//  • There is no click point to land on, so clear the one the last right-click
-//    left behind — otherwise the element materializes wherever that menu was
-//    opened, which may be nowhere near what the user is looking at.
-//  • Without a point it lands dead centre, and board elements paint UNDER the
-//    widgets: on a screen that already has boxes it would arrive invisible (and,
-//    for a note, take the auto-edit focus behind a widget). Something you just
-//    asked for has to show up, so a palette insert onto an occupied screen goes
-//    above them. Its context menu still sends it back down.
-function insertFromPalette(kind: BoardElementKind) {
-  menuClientPoint.value = null
-  const occupied = visibleFreeWidgets.value.length > 0 || groups.value.length > 0
-  onInsertBoardKind(kind, { above: occupied })
-}
-
-// Camera / website / app skip the welcome hero: the new box opens on its chat,
-// with a one-line draft the user can send or rewrite. The title stays the
-// "Widget N" placeholder so the first message still names it.
-function startFromPalette(kind: PaletteStarter) {
-  const id = addWidget(props.dashboard.id)
-  if (!id) return
-  useWidgetDraft(() => id).set(t(`widget.paletteStarter.prompt.${kind}`))
-  useWidgetView().set(id, 'prompt')
-}
+const {
+  confirmClearOpen,
+  confirmClear,
+  confirmRemoveOpen,
+  confirmRemoveDashboard,
+  pendingRemove,
+  widgetIsClosing,
+  requestRemoveWidget,
+  confirmRemoveWidget
+} = useCanvasRemoval({
+  dashboard: getDashboard, toast, isPhone, widgetHasContent, removeWidget, clearWidgets, undo, t
+})
 
 // Right-click context menu for the canvas.
-const menuItems = computed<ContextMenuItem[][]>(() => [
-  [
-    {
-      label: t('widget.addWidget'),
-      icon: 'i-lucide-plus',
-      kbds: kbdsFor('add-widget'),
-      disabled: locked.value,
-      onSelect: () => addWidget(props.dashboard.id)
-    },
-    {
-      label: t('widget.board.insert'),
-      icon: 'i-lucide-shapes',
-      disabled: locked.value,
-      children: [
-        ...BOARD_INSERT_MENU.map(({ kind, icon }) => ({
-          label: t(`widget.board.${kind}`),
-          icon,
-          onSelect: () => onInsertBoardKind(kind)
-        })),
-        {
-          label: t('widget.board.generateMenu'),
-          icon: 'i-lucide-wand-sparkles',
-          onSelect: () => openHiggsfield()
-        }
-      ]
-    },
-    {
-      label: locked.value ? t('widget.unlockDashboard') : t('widget.lockDashboard'),
-      icon: locked.value ? 'i-lucide-lock-open' : 'i-lucide-lock',
-      kbds: kbdsFor('toggle-lock'),
-      onSelect: () => toggleLock(props.dashboard.id)
-    }
-  ],
-  [
-    // Zoom is a VIEW control, so it stays usable on a locked screen and while
-    // reflowing it is simply absent — the phone stack has no zoom (see `zoom`).
-    {
-      label: t('widget.zoomIn'),
-      icon: 'i-lucide-zoom-in',
-      kbds: kbdsFor('canvas-zoom-in'),
-      disabled: reflow.value || zoom.value >= CANVAS_ZOOM_MAX,
-      onSelect: () => zoomCanvas(1, props.dashboard.id)
-    },
-    {
-      label: t('widget.zoomOut'),
-      icon: 'i-lucide-zoom-out',
-      kbds: kbdsFor('canvas-zoom-out'),
-      disabled: reflow.value || zoom.value <= CANVAS_ZOOM_MIN,
-      onSelect: () => zoomCanvas(-1, props.dashboard.id)
-    },
-    {
-      // Same three labels the WIDGET menu uses for its own zoom — one vocabulary
-      // for "make this bigger", whichever "this" the menu was opened on.
-      label: t('widget.resetZoom', { pct: Math.round(zoom.value * 100) }),
-      icon: 'i-lucide-scan',
-      kbds: kbdsFor('canvas-zoom-reset'),
-      disabled: reflow.value || zoom.value === CANVAS_ZOOM_DEFAULT,
-      onSelect: () => resetCanvasZoom(props.dashboard.id)
-    }
-  ],
-  [
-    {
-      label: t('widget.allowXScroll'),
-      icon: 'i-lucide-unfold-horizontal',
-      type: 'checkbox' as const,
-      checked: allowXScroll.value,
-      disabled: reflow.value,
-      onSelect: () => toggleAllowXScroll(props.dashboard.id)
-    },
-    {
-      label: t('widget.allowYScroll'),
-      icon: 'i-lucide-unfold-vertical',
-      type: 'checkbox' as const,
-      checked: allowYScroll.value,
-      disabled: reflow.value,
-      onSelect: () => toggleAllowYScroll(props.dashboard.id)
-    }
-  ],
-  [
-    {
-      label: t('header.fullscreen'),
-      icon: 'i-lucide-maximize',
-      type: 'checkbox' as const,
-      checked: fullscreen.value,
-      kbds: [...FULLSCREEN_KBDS],
-      onSelect: () => { void toggleFullscreen() }
-    },
-    {
-      label: t('header.autohideHeader'),
-      icon: 'i-lucide-panel-top-dashed',
-      type: 'checkbox' as const,
-      checked: autoHide.value,
-      kbds: kbdsFor('toggle-header-autohide'),
-      onSelect: () => toggleAutoHide()
-    },
-    {
-      label: t('header.autohideWorkspace'),
-      icon: 'i-lucide-panel-left-dashed',
-      type: 'checkbox' as const,
-      checked: railAutoHide.value,
-      kbds: kbdsFor('toggle-workspace-autohide'),
-      onSelect: () => toggleRailAutoHide()
-    },
-    {
-      label: t('header.showToolbar'),
-      icon: 'i-lucide-sliders-horizontal',
-      type: 'checkbox' as const,
-      checked: trayVisible.value,
-      kbds: kbdsFor('toggle-toolbar'),
-      onSelect: () => toggleTray()
-    }
-  ],
-  [
-    // Down/up the whole screen as a folder — the canvas's counterpart to the Code
-    // tab's per-widget source download, and the only door that carries EVERYTHING
-    // (history, conversations, settings) rather than the runnable head a publish
-    // carries. See app/screens/bundle.ts.
-    {
-      label: t('widget.bundle.export'),
-      icon: 'i-lucide-folder-down',
-      disabled: exportingScreen.value || (!props.dashboard.widgets.length && !boardElements.value.length),
-      onSelect: () => { void exportScreen(props.dashboard) }
-    },
-    {
-      // Additive and never destructive: the file arrives as a NEW screen, so this
-      // stays available on a LOCKED screen — the lock protects this canvas, and an
-      // import does not touch it.
-      label: t('widget.bundle.import'),
-      icon: 'i-lucide-folder-up',
-      disabled: importingScreen.value,
-      onSelect: () => { void importScreen() }
-    }
-  ],
-  [
-    // Same Collaborate live… item as the screen-tab menu, parked with Publish
-    // so the two sharing doors stay next to each other on the canvas too.
-    ...(!isCollabGuest.value
-      ? [{
-          // Deliberately NOT disabled for a free account: the dialog it opens
-          // shows the feature and routes to the plans. Only a locked screen
-          // blocks it — going live on a screen nobody may edit is a contradiction.
-          label: collabSession.value
-            ? t('collab.manageCount', { count: collabSession.value.memberCount ?? 0 })
-            : t('collab.action'),
-          icon: 'i-lucide-users',
-          disabled: !!props.dashboard.locked && !collabSession.value,
-          onSelect: () => { collabInviteOpen.value = true }
-        }]
-      : []),
-    {
-      // Same ShareAssetModal the screen-tab / workspace-rail menus open.
-      label: t('widget.publishScreen'),
-      icon: 'i-lucide-share-2',
-      disabled: !props.dashboard.widgets.length,
-      onSelect: () => { void shareHost.shareLiveScreen(props.dashboard) }
-    },
-    {
-      label: t('widget.publishWorkspace'),
-      icon: 'i-lucide-share-2',
-      disabled: !activeWorkspace.value.dashboards.some((d) => d.widgets.length),
-      onSelect: () => { void shareHost.shareLiveWorkspace(activeWorkspace.value) }
-    }
-  ],
-  [
-    {
-      label: t('common.reportBug'),
-      icon: 'i-lucide-bug',
-      onSelect: () => showReportBugModal()
-    },
-    {
-      label: t('widget.cleanDashboard'),
-      icon: 'i-lucide-brush-cleaning',
-      color: 'error',
-      disabled: locked.value || !props.dashboard.widgets.length,
-      onSelect: () => {
-        confirmClearOpen.value = true
-      }
-    },
-    {
-      label: t('widget.closeScreen'),
-      icon: 'i-lucide-x',
-      color: 'error',
-      // The last remaining screen can't be removed.
-      disabled: dashboards.value.length <= 1,
-      onSelect: () => {
-        confirmRemoveOpen.value = true
-      }
-    }
-  ]
-])
+const menuItems = createCanvasMenuItems({
+  dashboard: getDashboard, t, kbdsFor, locked, reflow, zoom, allowXScroll, allowYScroll, boardElements,
+  fullscreen, toggleFullscreen, autoHide, toggleAutoHide, railAutoHide, toggleRailAutoHide, trayVisible,
+  toggleTray, showReportBugModal, exportingScreen, importingScreen, exportScreen, importScreen,
+  isCollabGuest, collabSession, collabInviteOpen, shareHost, confirmClearOpen, confirmRemoveOpen,
+  dashboards, activeWorkspace, addWidget, toggleLock, zoomCanvas, resetCanvasZoom, toggleAllowXScroll,
+  toggleAllowYScroll, onInsertBoardKind, openHiggsfield
+})
 
 // Right-click context menu for empty canvas areas (widgets handle their own).
 const {
@@ -1478,89 +397,6 @@ function onSwapBoxes(sourceId: string, targetId: string) {
   if (reflow.value) swapMobileOrder(props.dashboard.id, sourceId, targetId)
   else swapBoxes(props.dashboard.id, sourceId, targetId)
 }
-
-const confirmClearOpen = ref(false)
-
-function confirmClear() {
-  clearWidgets(props.dashboard.id)
-}
-
-const confirmRemoveOpen = ref(false)
-const { closeScreen } = useScreenClose()
-
-async function confirmRemoveDashboard() {
-  confirmRemoveOpen.value = false
-  await closeScreen(props.dashboard)
-}
-
-// Single-widget removal. Every removal path (header close button, widget context
-// menu, the remove-widget shortcut) funnels through WidgetBox's `remove` emit.
-// Phones keep a confirm modal (easy to mis-tap the close control); desktop closes
-// immediately and offers a short undo toast — same undo stack the toolbar uses.
-const pendingRemove = ref<Widget | null>(null)
-const closingWidgetIds = ref<string[]>([])
-
-function showWidgetClosedToast(widget: Widget, saved: boolean) {
-  // Horizontal puts Undo beside the close control; items-start + flex-col-reverse
-  // restore the original top-aligned trash/X and stack Undo under X next to the
-  // description (DOM order is Undo then Close, so reverse puts X on top).
-  toast.add({
-    title: t('widget.widgetClosedToast', { name: widget.title || t('widget.untitledWidget') }),
-    description: saved ? t('widget.widgetClosedToastSaved') : undefined,
-    icon: 'i-lucide-trash-2',
-    color: 'neutral',
-    duration: 5000,
-    orientation: 'horizontal',
-    ui: {
-      root: 'items-start',
-      description: 'text-xs text-muted',
-      actions: 'flex-col-reverse items-end gap-1.5'
-    },
-    actions: [
-      {
-        label: t('header.toolbar.undo'),
-        icon: 'i-lucide-undo-2',
-        color: 'neutral',
-        variant: 'outline',
-        onClick: async () => { await undo() }
-      }
-    ]
-  })
-}
-
-function widgetIsClosing(id: string): boolean {
-  return closingWidgetIds.value.includes(id)
-}
-
-async function closeWidget(widget: Widget, showToast = false) {
-  if (widgetIsClosing(widget.id)) return
-  closingWidgetIds.value.push(widget.id)
-  const saved = await widgetHasContent(widget.id).catch(() => false)
-  if (
-    import.meta.client
-    && !(typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  ) {
-    await new Promise(resolve => window.setTimeout(resolve, CLOSE_MOTION_MS))
-  }
-  removeWidget(props.dashboard.id, widget.id)
-  closingWidgetIds.value = closingWidgetIds.value.filter(id => id !== widget.id)
-  if (showToast) showWidgetClosedToast(widget, saved)
-}
-
-function requestRemoveWidget(widget: Widget) {
-  if (isPhone.value) {
-    pendingRemove.value = widget
-    return
-  }
-  void closeWidget(widget, true)
-}
-
-async function confirmRemoveWidget() {
-  const widget = pendingRemove.value
-  pendingRemove.value = null
-  if (widget) await closeWidget(widget)
-}
 </script>
 
 <template>
@@ -1572,6 +408,7 @@ async function confirmRemoveWidget() {
     tabindex="-1"
     class="canvas-grid absolute inset-0 outline-none"
     :class="canvasOverflowClass"
+    @scroll.passive="onCanvasScroll"
     @pointermove="onCollabPointerMove"
     @pointerdown.self="onCanvasPointerDownWithPress"
     @contextmenu.self.prevent="onCanvasContextMenu"
@@ -1651,6 +488,7 @@ async function confirmRemoveWidget() {
         :active="focusedWidgetId === w.id"
         :locked="locked"
         :off-screen-links="offScreenLinksByWidget.get(w.id) ?? NO_LINKS"
+        :wired="wiredWidgetIds.has(w.id)"
         @focus="focusWidgetBox(w.id)"
         @update="updateWidget(props.dashboard.id, w.id, $event)"
         @drag-start="beginGesture()"
