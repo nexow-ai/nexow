@@ -952,7 +952,7 @@
           "code": "打开“代码”标签页",
           "logs": "打开“日志”标签页",
           "wires": "打开“Wires”标签页",
-          "api": "打开“API”标签页",
+          "api": "打开公共 API（“后端”标签页）",
           "stats": "打开“统计”标签页",
           "backend": "打开“后端”标签页",
           "data": "打开“数据”标签页"
@@ -1062,7 +1062,6 @@
       "prompt": "聊天",
       "docs": "文档",
       "code": "代码",
-      "api": "API",
       "links": "Wires",
       "logs": "终端",
       "stats": "统计",
@@ -1319,6 +1318,8 @@
       "latestShort": "最新"
     },
     "api": {
+      "title": "公共 API",
+      "legacyNote": "此小组件拥有后端之前声明的端点。它们会继续提供服务；新端点请作为路由写入 app.json。",
       "live": "已上线",
       "notPublished": "未发布",
       "unpublishedChanges": "有未发布的更改",
@@ -1341,7 +1342,6 @@
       "toCommunity": "社区",
       "toCommunityHint": "分享到信息流，让大家发现它。",
       "publishWidget": "发布小组件",
-      "needEndpointOrPlace": "请添加一个端点，或选择“市场”或“社区”。",
       "invalidTitle": "此 API 暂时无法发布",
       "usesYourKey": "在你的连接上运行。调用方只能看到数据，永远看不到你的密钥。",
       "confirmTitle": "发布此 API？",
@@ -1526,6 +1526,26 @@
         "noticeBodyLocal": "每一个都已转换为“自动化”屏幕上的应用小组件。部署后端需要云模式。",
         "open": "打开自动化"
       }
+    },
+    "backend": {
+      "browserOnly": {
+        "title": "在浏览器中运行",
+        "body": "尚无服务器后端。添加后端即可运行定时任务、将数据存入数据库并保管密钥——即使没人打开此小组件。",
+        "add": "添加后端",
+        "prompt": "为这个小组件添加后端，让它可以"
+      }
+    },
+    "apiData": {
+      "loadFailed": "无法读取此小组件的数据",
+      "forbiddenTitle": "只有作者能看到这些数据",
+      "forbidden": "此副本使用其作者的公共 API，因此它存储的记录属于作者。",
+      "unpublishedTitle": "尚未存储任何内容",
+      "unpublished": "公共 API 发布后，一旦有端点保存了内容，记录就会显示在这里。",
+      "noCollections": "此小组件的公共 API 不存储记录。",
+      "onlyYou": "只有你能看到",
+      "emptyHint": "你的公共 API 保存的行会显示在这里。",
+      "deleteDescription": "此操作无法撤销。",
+      "full": "此小组件存储的记录已达上限（10,000 条）。"
     },
     "status": {
       "verbs": [

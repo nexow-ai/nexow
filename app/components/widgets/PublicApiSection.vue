@@ -1,22 +1,27 @@
 <script setup lang="ts">
-// The API tab — a widget's own HTTP surface, as a console the author can read
-// and exercise.
+// The Public API section of the Backend tab: a widget's declarative HTTP surface,
+// as a console the author can read and exercise.
 //
 // Swagger-shaped on purpose: a list of controllers, each expanding into
 // endpoints, each showing its verb, its URL, who may call it, what it takes and
 // what it answers — plus a "Try it" that fires the REAL request at the REAL URL,
 // so what the console proves is the deployed endpoint rather than a simulation.
 //
-// The tab is READ-MOSTLY. Endpoints are authored in Chat ("add an endpoint that
-// returns the last 100 candles"), because a step pipeline is a poor thing to
-// hand-write in a form and a good thing to describe in a sentence. What this tab
-// owns is the consequential half: seeing what is exposed, seeing who can reach
-// it, picking which endpoints are public, publishing the widget (marketplace
-// and/or community), and taking the API down.
+// READ-MOSTLY. Endpoints are authored in Chat ("add an endpoint that returns the
+// last 100 candles"), because a step pipeline is a poor thing to hand-write in a
+// form and a good thing to describe in a sentence. What this section owns is the
+// consequential half: seeing what is exposed, seeing who can reach it, picking
+// which endpoints are public, publishing them (and, with them, the widget to the
+// marketplace and/or community), and taking the API down.
 //
 // Two states it must never confuse, because the difference is who can see the
 // data: the DRAFT spec on the widget record, and what is actually LIVE. The
 // header says which is which, and every URL shown is a URL that really resolves.
+//
+// It used to be a tab of its own. It lives in Backend now because it is the same
+// question — what does this widget serve — answered without a deployment: an app
+// widget's routes sit above it, and for an app this section only appears while
+// its record still carries a spec from before it had a backend (`legacy`).
 import { computed, onMounted, ref, toRaw } from 'vue'
 import { API_AUTH_TIERS, type FlatApiEndpoint, type WidgetApiAuth } from '~/widgets/apiSpec'
 import type { PublishConnection } from '~/widgets/apiPublish'
@@ -24,6 +29,8 @@ import type { PublishConnection } from '~/widgets/apiPublish'
 const props = defineProps<{
   widgetId: string
   widgetTitle: string
+  /** An APP widget's leftover spec: still served, but new endpoints belong in app.json. */
+  legacy?: boolean
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -60,8 +67,8 @@ const controllers = computed(() => {
 
 const hasApi = computed(() => api.endpoints.value.length > 0)
 /** First publish: the HTTP surface is not serving yet. The live console is a
- *  different page — this is the onboarding that explains the door, lets the
- *  author pick who may walk through it, and ships the widget itself. */
+ *  different state — this is the onboarding that explains the door, lets the
+ *  author pick who may walk through it, and ships it. */
 const isOffline = computed(() => !api.live.value.enabled)
 
 // ---- Try it ----------------------------------------------------------------
@@ -120,9 +127,10 @@ const toMarketplace = ref(true)
 const toCommunity = ref(true)
 
 const consequences = computed(() => api.preview(publishConnections.value).consequences)
-const canPublishApi = computed(() => hasApi.value && api.valid.value)
-const canPublishWidget = computed(() => toMarketplace.value || toCommunity.value)
-const canPublish = computed(() => canPublishApi.value || canPublishWidget.value)
+const canPublish = computed(() => hasApi.value && api.valid.value)
+/** With a destination on, the first publish also lists the widget; with none, it is
+ *  the API alone. (A widget with no API is shared from its header, not from here.) */
+const shipsWidget = computed(() => toMarketplace.value || toCommunity.value)
 
 function goToChat(): void {
   editorTabs.set(props.widgetId, 'prompt')
@@ -164,13 +172,11 @@ async function doPublish(): Promise<void> {
   await publishApi()
 }
 
-/** Unpublished card: ship the selected public endpoints, then the widget. */
-async function doPublishWidget(): Promise<void> {
-  if (hasApi.value) {
-    if (!api.valid.value) return
-    const ok = await publishApi()
-    if (!ok) return
-  }
+/** First publish: ship the selected public endpoints, then list the widget. */
+async function doFirstPublish(): Promise<void> {
+  if (!canPublish.value) return
+  const ok = await publishApi()
+  if (!ok) return
   if (toMarketplace.value) {
     await shareHost.shareCanvasWidget({ id: props.widgetId, title: props.widgetTitle })
     return
@@ -194,26 +200,39 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
 </script>
 
 <template>
-  <div class="api-tab flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm">
-    <!-- Header: what is live, and the one consequential action once it is. -->
-    <div class="flex flex-wrap items-center gap-2">
+  <WidgetsAppSection
+    class="public-api-section"
+    icon="i-lucide-webhook"
+    :title="t('widget.api.title')"
+    :count="hasApi ? api.endpoints.value.length : null"
+  >
+    <template #actions>
       <UBadge
+        size="sm"
         :color="api.live.value.enabled ? 'success' : 'neutral'"
         variant="subtle"
         :label="api.live.value.enabled ? t('widget.api.live') : t('widget.api.notPublished')"
       />
-      <span v-if="api.live.value.enabled && api.live.value.slug" class="font-mono text-xs opacity-70">
+    </template>
+
+    <p v-if="legacy" class="public-api-legacy text-[11px] leading-snug text-muted">
+      {{ t('widget.api.legacyNote') }}
+    </p>
+
+    <!-- Live: where it serves, and the one consequential action. -->
+    <div v-if="!isOffline" class="flex flex-wrap items-center gap-2">
+      <span v-if="api.live.value.slug" class="min-w-0 truncate font-mono text-xs opacity-70">
         /{{ api.live.value.ownerUsername }}/api/widgets/{{ api.live.value.slug }}
       </span>
       <UBadge
         v-if="api.unpublished.value && hasApi"
+        size="sm"
         color="warning"
         variant="subtle"
         :label="t('widget.api.unpublishedChanges')"
       />
-      <div class="ml-auto flex items-center gap-2">
+      <div class="ml-auto flex items-center gap-1.5">
         <UButton
-          v-if="api.live.value.enabled"
           size="xs"
           variant="ghost"
           color="neutral"
@@ -221,7 +240,7 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
           @click="api.disable()"
         />
         <UButton
-          v-if="hasApi && !isOffline"
+          v-if="hasApi"
           size="xs"
           color="primary"
           :loading="api.publishing.value"
@@ -232,37 +251,31 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
       </div>
     </div>
 
-    <!-- Unpublished: explain the door, pick who may call it, ship the widget. -->
+    <!-- Nothing declared: explain the door, and where endpoints come from. -->
     <div
-      v-if="isOffline"
-      class="api-unpublished flex flex-col items-center gap-4"
+      v-if="isOffline && !hasApi && !api.issues.value.length"
+      class="public-api-empty flex flex-col items-center gap-2 py-1 text-center"
     >
-      <div class="flex w-full flex-col items-center gap-2 text-center">
+      <div class="w-full max-w-[11rem]">
         <WidgetsApiEmptyArt class="api-empty-art" />
-        <div class="flex max-w-[18rem] flex-col items-center gap-1">
-          <p class="text-[13px] font-semibold tracking-tight text-highlighted">
-            {{ t('widget.api.emptyTitle') }}
-          </p>
-          <p class="text-[11px] leading-snug text-muted">
-            {{ t('widget.api.emptyBody') }}
-          </p>
-        </div>
       </div>
-
-      <div
-        v-if="!hasApi && !api.issues.value.length"
-        class="flex w-full max-w-[20rem] flex-col items-center gap-2 text-center"
-      >
+      <div class="flex max-w-[20rem] flex-col items-center gap-1">
+        <p class="text-[13px] font-semibold tracking-tight text-highlighted">
+          {{ t('widget.api.emptyTitle') }}
+        </p>
+        <p class="text-[11px] leading-snug text-muted">
+          {{ t('widget.api.emptyBody') }}
+        </p>
         <p class="text-[11px] leading-snug text-muted">{{ t('widget.api.emptyHint') }}</p>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="soft"
-          icon="i-lucide-message-square"
-          :label="t('widget.api.askInChat')"
-          @click="goToChat"
-        />
       </div>
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="soft"
+        icon="i-lucide-message-square"
+        :label="t('widget.api.askInChat')"
+        @click="goToChat"
+      />
     </div>
 
     <!-- Spec problems. Shown inline while editing rather than only at publish. -->
@@ -286,9 +299,9 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
          anyone may call — the rest stay private to the author. -->
     <div v-if="hasApi && isOffline" class="space-y-1">
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+        <h4 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('widget.api.publicEndpoints') }}
-        </h3>
+        </h4>
         <UButton
           size="xs"
           color="neutral"
@@ -301,7 +314,7 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
       <p class="text-[11px] leading-snug text-muted">{{ t('widget.api.publicEndpointsHint') }}</p>
     </div>
     <div v-for="controller in controllers" :key="controller.name" class="space-y-1">
-      <h3 class="font-mono text-xs uppercase tracking-wide opacity-60">{{ controller.name }}</h3>
+      <h4 class="font-mono text-xs uppercase tracking-wide opacity-60">{{ controller.name }}</h4>
 
       <div
         v-for="flat in controller.endpoints"
@@ -431,12 +444,12 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
       </div>
     </div>
 
-    <!-- Destinations + ship. Only on the first publish — republish keeps the
-         existing confirm dialog, because the widget is already listed. -->
-    <div v-if="isOffline" class="flex flex-col gap-2">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
+    <!-- First publish: the API, and where the widget is listed with it. Republish keeps
+         the confirm dialog instead, because by then the widget is already out. -->
+    <div v-if="isOffline && hasApi" class="flex flex-col gap-2 pt-1">
+      <h4 class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">
         {{ t('widget.api.whereTitle') }}
-      </h3>
+      </h4>
 
       <div
         class="flex items-start gap-2 rounded-lg border p-2.5"
@@ -480,23 +493,20 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
         />
       </div>
 
-      <ul v-if="hasApi && consequences.length" class="list-disc space-y-1 pl-4 text-[11px] text-muted">
+      <ul v-if="consequences.length" class="list-disc space-y-1 pl-4 text-[11px] text-muted">
         <li v-for="(line, i) in consequences" :key="i">{{ line }}</li>
       </ul>
       <ul v-if="publishIssues.length" class="list-disc space-y-1 pl-4 text-xs text-error">
         <li v-for="(line, i) in publishIssues" :key="i">{{ line }}</li>
       </ul>
-      <p v-if="!canPublish" class="text-[11px] text-muted">
-        {{ t('widget.api.needEndpointOrPlace') }}
-      </p>
 
       <UButton
         color="primary"
         :loading="api.publishing.value"
         :disabled="!canPublish"
-        :label="t('widget.api.publishWidget')"
+        :label="shipsWidget ? t('widget.api.publishWidget') : t('widget.api.publish')"
         class="self-stretch sm:self-end"
-        @click="doPublishWidget"
+        @click="doFirstPublish"
       />
     </div>
 
@@ -532,18 +542,5 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
         </div>
       </template>
     </UModal>
-  </div>
+  </WidgetsAppSection>
 </template>
-
-<style scoped>
-.api-tab {
-  container: api-tab / size;
-}
-
-/* A short inspector: the pitch stays, the drawing is what goes. */
-@container api-tab (max-height: 22rem) {
-  .api-empty-art {
-    display: none;
-  }
-}
-</style>

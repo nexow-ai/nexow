@@ -114,7 +114,7 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
     ...(ancestry.length ? { ancestry } : {}),
     ...(chat.length ? { chat } : {}),
     // The author's declared API arrives as the new holder's DRAFT: visible in the
-    // API tab, publishable under their own username, live for nobody until they
+    // Public API (Backend tab), publishable under their own username, live for nobody until they
     // say so. Stripped again on the way IN — not because the payload is trusted
     // (planApiPublish refuses a connection that is not the caller's own), but
     // because a draft pre-bound to a stranger's vault rows would greet its new

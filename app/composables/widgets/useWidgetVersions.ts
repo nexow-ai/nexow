@@ -37,6 +37,7 @@ import { docsCommitLabel, planDocsSave, type DocsChange, type DocsSavePlan } fro
 import { markAiBuild } from '~/widgets/autoRepair'
 import { isCompiledWidget } from '~/widgets/compiled'
 import { isAppVersion } from '~/widgets/apps/tree'
+import { specCollections } from '~/widgets/apiSpec'
 import { markWidgetApp, useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
 import { flushOutbox } from '~/sync/outbox'
@@ -236,7 +237,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   async function refresh(): Promise<string> {
     record.value = (await getWidgetRecord(widgetId())) ?? null
     // Header chrome (editor-tab icons, the app badge) asks the shared map, not the record.
-    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value), !!record.value?.api)
+    markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value), specCollections(record.value?.api).length > 0)
     return selectedVersion.value?.code ?? ''
   }
 

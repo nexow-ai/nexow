@@ -952,7 +952,7 @@
           "code": "Abrir a aba Código",
           "logs": "Abrir a aba Logs",
           "wires": "Abrir a aba Wires",
-          "api": "Abrir a aba API",
+          "api": "Abrir a API pública (aba Backend)",
           "stats": "Abrir a aba Stats",
           "backend": "Abrir a aba Backend",
           "data": "Abrir a aba Dados"
@@ -1062,7 +1062,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Código",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Stats",
@@ -1319,6 +1318,8 @@
       "latestShort": "mais recente"
     },
     "api": {
+      "title": "API pública",
+      "legacyNote": "Endpoints declarados antes de este widget ter um backend. Continuam ativos; os novos vão no app.json como rotas.",
       "live": "Ativa",
       "notPublished": "Não publicada",
       "unpublishedChanges": "Alterações não publicadas",
@@ -1341,7 +1342,6 @@
       "toCommunity": "Comunidade",
       "toCommunityHint": "Compartilhe-o no feed para que as pessoas o encontrem.",
       "publishWidget": "Publicar widget",
-      "needEndpointOrPlace": "Adicione um endpoint ou escolha Marketplace ou Comunidade.",
       "invalidTitle": "Esta API ainda não pode ser publicada",
       "usesYourKey": "Roda na sua conexão. Quem chama vê os dados, nunca suas chaves.",
       "confirmTitle": "Publicar esta API?",
@@ -1526,6 +1526,26 @@
         "noticeBodyLocal": "Cada um foi convertido em um widget de app na tela \"Automações\". Fazer deploy de um backend exige o modo nuvem.",
         "open": "Abrir Automações"
       }
+    },
+    "backend": {
+      "browserOnly": {
+        "title": "Roda no navegador",
+        "body": "Ainda sem backend no servidor. Adicione um para rodar tarefas agendadas, guardar dados num banco de dados e manter segredos — mesmo com o widget fechado.",
+        "add": "Adicionar backend",
+        "prompt": "Adicione um backend a este widget para que ele possa "
+      }
+    },
+    "apiData": {
+      "loadFailed": "Não foi possível ler os dados deste widget",
+      "forbiddenTitle": "Só o autor vê estes dados",
+      "forbidden": "Esta cópia usa a API pública do autor, então os registros que ela guarda são dele.",
+      "unpublishedTitle": "Nada guardado ainda",
+      "unpublished": "Os registros aparecem aqui quando a API pública é publicada e um dos endpoints guarda algo.",
+      "noCollections": "A API pública deste widget não guarda registros.",
+      "onlyYou": "Só você pode ver isto",
+      "emptyHint": "As linhas que sua API pública guarda aparecem aqui.",
+      "deleteDescription": "Não dá para desfazer.",
+      "full": "Este widget já guarda o máximo de registros permitido (10.000)."
     },
     "status": {
       "verbs": [

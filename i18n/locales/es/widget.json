@@ -954,7 +954,7 @@
           "code": "Abre la pestaña Código",
           "logs": "Abre la pestaña Logs",
           "wires": "Abre la pestaña Wires",
-          "api": "Abre la pestaña API",
+          "api": "Abre la API pública (pestaña Backend)",
           "stats": "Abre la pestaña Stats",
           "backend": "Abre la pestaña Backend",
           "data": "Abre la pestaña Datos"
@@ -1064,7 +1064,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Código",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Estadísticas",
@@ -1370,6 +1369,8 @@
       "latestShort": "última"
     },
     "api": {
+      "title": "API pública",
+      "legacyNote": "Endpoints declarados antes de que este widget tuviera backend. Siguen activos; los nuevos van en app.json como rutas.",
       "live": "Activa",
       "notPublished": "Sin publicar",
       "unpublishedChanges": "Cambios sin publicar",
@@ -1392,7 +1393,6 @@
       "toCommunity": "Comunidad",
       "toCommunityHint": "Compártelo en el feed para que la gente lo encuentre.",
       "publishWidget": "Publicar widget",
-      "needEndpointOrPlace": "Añade un endpoint, o elige Marketplace o Comunidad.",
       "invalidTitle": "Esta API todavía no se puede publicar",
       "usesYourKey": "Se ejecuta con tu conexión. Quien la llame ve los datos, nunca tus claves.",
       "confirmTitle": "¿Publicar esta API?",
@@ -1577,6 +1577,26 @@
         "noticeBodyLocal": "Cada uno se convirtió en un widget con backend en la pantalla \"Automatizaciones\". Desplegar un backend requiere el modo nube.",
         "open": "Abrir Automatizaciones"
       }
+    },
+    "backend": {
+      "browserOnly": {
+        "title": "Se ejecuta en el navegador",
+        "body": "Aún no tiene backend en servidor. Añade uno para ejecutar tareas programadas, guardar datos en una base de datos y custodiar secretos, aunque nadie tenga el widget abierto.",
+        "add": "Añadir backend",
+        "prompt": "Añade un backend a este widget para que pueda "
+      }
+    },
+    "apiData": {
+      "loadFailed": "No se pudieron leer los datos de este widget",
+      "forbiddenTitle": "Solo el autor ve estos datos",
+      "forbidden": "Esta copia usa la API pública de su autor, así que los registros que guarda son suyos.",
+      "unpublishedTitle": "Aún no hay nada guardado",
+      "unpublished": "Los registros aparecen aquí cuando la API pública está publicada y uno de sus endpoints guarda algo.",
+      "noCollections": "La API pública de este widget no guarda registros.",
+      "onlyYou": "Solo tú puedes verlos",
+      "emptyHint": "Las filas que guarda tu API pública aparecen aquí.",
+      "deleteDescription": "No se puede deshacer.",
+      "full": "Este widget ya guarda tantos registros como puede (10.000)."
     },
     "status": {
       "verbs": [

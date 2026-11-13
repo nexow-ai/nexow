@@ -952,7 +952,7 @@
           "code": "Ouvrir l'onglet Code",
           "logs": "Ouvrir l'onglet Logs",
           "wires": "Ouvrir l'onglet Wires",
-          "api": "Ouvrir l'onglet API",
+          "api": "Ouvrir l'API publique (onglet Backend)",
           "stats": "Ouvrir l'onglet Stats",
           "backend": "Ouvrir l'onglet Backend",
           "data": "Ouvrir l'onglet Data"
@@ -1062,7 +1062,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Code",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Stats",
@@ -1319,6 +1318,8 @@
       "latestShort": "dernière"
     },
     "api": {
+      "title": "API publique",
+      "legacyNote": "Endpoints déclarés avant que ce widget ait un backend. Ils restent servis ; les nouveaux vont dans app.json comme routes.",
       "live": "En ligne",
       "notPublished": "Non publiée",
       "unpublishedChanges": "Modifications non publiées",
@@ -1341,7 +1342,6 @@
       "toCommunity": "Communauté",
       "toCommunityHint": "Partagez-le dans le fil pour que les gens puissent le trouver.",
       "publishWidget": "Publier le widget",
-      "needEndpointOrPlace": "Ajoutez un point d'accès, ou choisissez Marketplace ou Communauté.",
       "invalidTitle": "Cette API ne peut pas encore être publiée",
       "usesYourKey": "S'exécute sur votre connexion. Les appelants voient les données, jamais vos clés.",
       "confirmTitle": "Publier cette API ?",
@@ -1526,6 +1526,26 @@
         "noticeBodyLocal": "Chacun a été converti en widget d'application sur l'écran « Automatisations ». Déployer un backend nécessite le mode cloud.",
         "open": "Ouvrir Automatisations"
       }
+    },
+    "backend": {
+      "browserOnly": {
+        "title": "S'exécute dans le navigateur",
+        "body": "Pas encore de backend serveur. Ajoutez-en un pour lancer des tâches planifiées, stocker des données dans une base et garder des secrets — même quand personne n'a le widget ouvert.",
+        "add": "Ajouter un backend",
+        "prompt": "Ajoute un backend à ce widget pour qu'il puisse "
+      }
+    },
+    "apiData": {
+      "loadFailed": "Impossible de lire les données de ce widget",
+      "forbiddenTitle": "Seul l'auteur voit ces données",
+      "forbidden": "Cette copie utilise l'API publique de son auteur : les enregistrements qu'elle stocke sont les siens.",
+      "unpublishedTitle": "Rien n'est encore stocké",
+      "unpublished": "Les enregistrements apparaissent ici une fois l'API publique publiée et dès qu'un de ses endpoints enregistre quelque chose.",
+      "noCollections": "L'API publique de ce widget ne stocke pas d'enregistrements.",
+      "onlyYou": "Vous seul pouvez les voir",
+      "emptyHint": "Les lignes enregistrées par votre API publique apparaissent ici.",
+      "deleteDescription": "Action irréversible.",
+      "full": "Ce widget stocke déjà autant d'enregistrements que permis (10 000)."
     },
     "status": {
       "verbs": [

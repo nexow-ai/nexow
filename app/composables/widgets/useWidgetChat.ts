@@ -266,7 +266,7 @@ export function useWidgetChat(widgetId: () => string) {
   // away from a component (see View.vue), so it is built then, in the context captured now.
   const nuxtApp = tryUseNuxtApp()
   const apiAttempts = useWidgetApiPublishAttempts()
-  /** The owner's connections, as the publish planner reads them (see ApiTab). */
+  /** The owner's connections, as the publish planner reads them (see PublicApiSection). */
   const publishConnections = () => Object.values(allConnections.value).map((c) => ({
     id: c.id,
     venueId: c.venueId,

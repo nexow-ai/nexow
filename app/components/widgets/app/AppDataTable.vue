@@ -29,6 +29,8 @@ const props = defineProps<{
   canExport: boolean
   /** The row open in the inspector, highlighted in the table. */
   selectedId?: string | null
+  /** Under an empty, unfiltered collection: where rows come from. Default: the backend. */
+  emptyHint?: string
 }>()
 
 const emit = defineEmits<{
@@ -303,7 +305,7 @@ function onSelect(_e: Event, row: { original: Flat }) {
         <div class="flex flex-col items-center gap-1.5 py-6 text-center">
           <UIcon :name="filter ? 'i-lucide-search-x' : 'i-lucide-inbox'" class="size-5 text-dimmed" />
           <p class="text-xs text-muted">{{ filter ? t('widget.app.data.noMatches') : t('widget.app.data.empty') }}</p>
-          <p v-if="!filter" class="text-[11px] text-dimmed">{{ t('widget.app.data.emptyHint') }}</p>
+          <p v-if="!filter" class="text-[11px] text-dimmed">{{ emptyHint ?? t('widget.app.data.emptyHint') }}</p>
           <UButton
             v-else
             size="xs"

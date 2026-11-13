@@ -954,7 +954,7 @@
           "code": "Open the Code tab",
           "logs": "Open the Logs tab",
           "wires": "Open the Wires tab",
-          "api": "Open the API tab",
+          "api": "Open the Public API (Backend tab)",
           "stats": "Open the Stats tab",
           "backend": "Open the Backend tab",
           "data": "Open the Data tab"
@@ -1064,7 +1064,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Code",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Stats",
@@ -1370,6 +1369,8 @@
       "latestShort": "latest"
     },
     "api": {
+      "title": "Public API",
+      "legacyNote": "Endpoints declared before this widget had a backend. They keep serving; new endpoints go in app.json as routes.",
       "live": "Live",
       "notPublished": "Not published",
       "unpublishedChanges": "Unpublished changes",
@@ -1392,7 +1393,6 @@
       "toCommunity": "Community",
       "toCommunityHint": "Share it on the feed so people can find it.",
       "publishWidget": "Publish widget",
-      "needEndpointOrPlace": "Add an endpoint, or pick Marketplace or Community.",
       "invalidTitle": "This API can't be published yet",
       "usesYourKey": "Runs on your connection. Callers see the data, never your keys.",
       "confirmTitle": "Publish this API?",
@@ -1577,6 +1577,26 @@
         "noticeBodyLocal": "Each one was converted into an app widget on the \"Automations\" screen. Deploying a backend needs cloud mode.",
         "open": "Open Automations"
       }
+    },
+    "backend": {
+      "browserOnly": {
+        "title": "Runs in the browser",
+        "body": "No server backend yet. Add one to run scheduled jobs, keep data in a database and hold secrets — even while nobody has the widget open.",
+        "add": "Add a backend",
+        "prompt": "Add a backend to this widget so it can "
+      }
+    },
+    "apiData": {
+      "loadFailed": "Couldn't read this widget's data",
+      "forbiddenTitle": "Only the author sees this data",
+      "forbidden": "This copy uses its author's Public API, so the records it stores are theirs.",
+      "unpublishedTitle": "Nothing stored yet",
+      "unpublished": "Records appear here once the Public API is published and one of its endpoints saves something.",
+      "noCollections": "This widget's Public API doesn't store records.",
+      "onlyYou": "Only you can see these",
+      "emptyHint": "Rows your Public API saves show up here.",
+      "deleteDescription": "This can't be undone.",
+      "full": "This widget already stores as many records as it may (10,000)."
     },
     "status": {
       "verbs": [
