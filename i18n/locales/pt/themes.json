@@ -316,6 +316,19 @@
     "shareUpdate": "Publicar atualização",
     "shareSummary": "Publica as cores, fontes e espaçamento deste tema",
     "browseMarketplace": "Explorar temas no Marketplace",
-    "needsTier": "Renderiza por completo no {tier}"
+    "needsTier": "Renderiza por completo no {tier}",
+    "collections": {
+      "all": "Todos",
+      "minimal": "Minimal",
+      "moody": "Sombrios",
+      "soft": "Suaves",
+      "vivid": "Vívidos",
+      "premium": "Premium"
+    },
+    "showAll": "Ver todos os {n}",
+    "showLess": "Ver menos",
+    "premiumHint": "Aurora, gradientes, vidro e painéis iluminados. Veja-os aqui — um plano os desbloqueia.",
+    "upgrade": "Fazer upgrade",
+    "unlockWith": "Desbloquear com {tier}"
   }
 }

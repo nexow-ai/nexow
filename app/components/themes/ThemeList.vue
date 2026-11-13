@@ -1,21 +1,25 @@
 <script setup lang="ts">
-// The theme library: built-in templates (presets) + the user's themes
-// (capped at MAX_THEMES) as a collapsible colour grid. Selecting a theme APPLIES
-// it — selection and "theme under edit" are the same thing — so switching away
-// from unsaved edits asks first (save / discard / cancel). Creating a theme
-// snapshots the current look.
+// The theme library: the user's themes (capped at MAX_THEMES) first, then the
+// built-in templates in a shelved gallery — every one a ThemeCard painted in its
+// own colours. Selecting a theme APPLIES it — selection and "theme under edit"
+// are the same thing — so switching away from unsaved edits asks first (save /
+// discard / cancel). Creating a theme snapshots the current look.
+//
+// Premium templates the account can't render are LOCKED: the card still paints
+// the full look, but picking it opens the plans upgrade rather than applying a
+// folded-back version of it.
 import { useAppearance, canonicalLook, requiredTier, type UserTheme } from '~/composables/settings/useAppearance'
 import { TIER_LOOKS } from '~/themes/tiers'
 import { MAX_THEMES } from '~/themes/contract'
-import { PRESETS, applyPreset, exportAppearance } from '~/utils/appearance/appearancePresets'
+import { PRESETS, applyPreset, exportAppearance, presetLooks, type PresetLook } from '~/utils/appearance/appearancePresets'
 import { themeAssetPayload } from '~/marketplace/themeAssets'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
-import type { ThemeGridItem } from '~/components/themes/ThemeGrid.vue'
+import type { ThemeGridItem } from '~/themes/themeCard'
 import { notify } from '~/utils/notify'
 import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 
 const {
-  prefs, isDefault, userThemes, editingThemeId, editingTheme, isEditingDirty,
+  prefs, isDefault, userThemes, editingThemeId, editingTheme, isEditingDirty, activeKey,
   applyUserTheme, addUserTheme, updateUserTheme, renameUserTheme,
   duplicateUserTheme, deleteUserTheme, revertActiveTheme, patchUserTheme
 } = useAppearance()
@@ -37,21 +41,36 @@ function themeTier(theme: UserTheme) {
   return { tier: needed, accent: TIER_LOOKS[needed].accent }
 }
 
-// Presets resolve over the defaults (applyPreset), so the swatch previews
-// exactly what applying one produces.
-const presetLooks = computed(() =>
-  PRESETS.map(p => ({ id: p.id, label: p.label, themes: applyPreset(p.id).themes }))
-)
+// Presets resolve over the defaults (applyPreset, memoised in presetLooks), so
+// each card previews exactly what applying it produces.
+const looks = presetLooks()
+
+/** A premium template this account can't render yet. */
+function presetLocked(look: PresetLook) {
+  return look.tier !== 'free' && !has(look.tier)
+}
 
 const presetItems = computed<ThemeGridItem[]>(() =>
-  presetLooks.value.map(preset => ({
-    id: preset.id,
-    label: preset.label,
-    light: preset.themes.light,
-    dark: preset.themes.dark,
-    selected: isPresetActive(preset.id),
-    menu: presetMenu(preset)
-  }))
+  looks.map((look) => {
+    const locked = presetLocked(look)
+    return {
+      id: look.id,
+      label: look.label,
+      prefs: look.prefs,
+      collection: look.collection,
+      selected: isPresetActive(look.id),
+      tier: locked
+        ? {
+            accent: TIER_LOOKS[look.tier].accent,
+            mark: look.tier,
+            label: t('themes.unlockWith', { tier: t(`themes.editor.tier.${look.tier}`) }),
+            onClick: () => promptUpgrade(),
+            locks: true
+          }
+        : null,
+      menu: presetMenu(look, locked)
+    }
+  })
 )
 
 const userThemeItems = computed<ThemeGridItem[]>(() =>
@@ -60,8 +79,8 @@ const userThemeItems = computed<ThemeGridItem[]>(() =>
     return {
       id: theme.id,
       label: theme.name,
-      light: theme.prefs.themes.light,
-      dark: theme.prefs.themes.dark,
+      // The theme under edit shows the LIVE look, so its card follows the editor.
+      prefs: isThemeActive(theme.id) ? prefs.value : theme.prefs,
       selected: isThemeActive(theme.id),
       shared: theme.isShared,
       dirty: isThemeActive(theme.id) && isEditingDirty.value,
@@ -85,8 +104,8 @@ const activeLibrarySwatch = computed(() => {
       dark: editingTheme.value.prefs.themes.dark
     }
   }
-  const preset = presetLooks.value.find(p => isPresetActive(p.id))
-  if (preset) return { light: preset.themes.light, dark: preset.themes.dark }
+  const preset = looks.find(p => isPresetActive(p.id))
+  if (preset) return { light: preset.prefs.themes.light, dark: preset.prefs.themes.dark }
   return null
 })
 
@@ -100,6 +119,13 @@ function isThemeActive(id: string) {
 const showCustomHint = computed(() =>
   prefs.value.activePreset === null && editingThemeId.value === null && !isDefault.value
 )
+const customItem = computed<ThemeGridItem>(() => ({
+  id: '__custom',
+  label: t('themes.customUnsaved'),
+  prefs: prefs.value,
+  selected: true,
+  menu: [[{ label: t('themes.saveAsNew'), icon: 'i-lucide-plus', onSelect: () => openNew() }]]
+}))
 
 function capToast() {
   notify({ level: 'warn', title: t('themes.capReached'), description: t('themes.capReachedHint', { max: MAX_THEMES }) })
@@ -276,11 +302,18 @@ function confirmDelete() {
 }
 
 // --- kebab menus ---
-function presetMenu(preset: { id: string, label: string }) {
+function presetMenu(look: PresetLook, locked: boolean) {
+  if (locked) {
+    return [[{
+      label: t('themes.unlockWith', { tier: t(`themes.editor.tier.${look.tier}`) }),
+      icon: 'i-lucide-sparkles',
+      onSelect: () => promptUpgrade()
+    }]]
+  }
   return [[{
     label: t('themes.customize'),
     icon: 'i-lucide-copy',
-    onSelect: () => openDuplicate(preset.id, preset.label)
+    onSelect: () => openDuplicate(look.id, look.label)
   }]]
 }
 function themeMenu(theme: UserTheme) {
@@ -323,13 +356,14 @@ function themeMenu(theme: UserTheme) {
         />
         <span v-if="!libraryOpen" class="truncate normal-case tracking-normal text-muted">
           {{ editingTheme?.name
-            || presetLooks.find(p => isPresetActive(p.id))?.label
+            || looks.find(p => isPresetActive(p.id))?.label
             || t('themes.customUnsaved') }}
         </span>
       </button>
       <div class="flex items-center gap-1">
         <ThemesThemeImportExport />
-        <UTooltip :text="atCap ? t('themes.capReachedHint', { max: MAX_THEMES }) : t('themes.newTheme')">
+        <!-- Collapsed only: open, the dashed New theme card does this job. -->
+        <UTooltip v-if="!libraryOpen" :text="atCap ? t('themes.capReachedHint', { max: MAX_THEMES }) : t('themes.newTheme')">
           <UButton
             icon="i-lucide-plus"
             size="3xs"
@@ -344,51 +378,51 @@ function themeMenu(theme: UserTheme) {
       </div>
     </div>
 
-    <div v-if="libraryOpen" class="flex flex-col gap-3">
-      <!-- Templates (built-in presets) -->
-      <div class="flex flex-col gap-1.5">
-        <p class="px-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">
-          {{ t('themes.templates') }}
-        </p>
-        <ThemesThemeGrid
-          :items="presetItems"
-          @select="applyPresetRow"
-        />
-      </div>
-
-      <!-- My themes -->
-      <div class="flex flex-col gap-1.5">
+    <div v-if="libraryOpen" class="flex flex-col gap-4">
+      <!-- My themes — first: they're yours, and there are at most MAX_THEMES. -->
+      <section class="flex flex-col gap-1.5">
         <p class="px-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">
           {{ t('themes.myThemes') }}
           <span class="ml-1 normal-case tracking-normal">{{ t('themes.cap', { n: userThemes.length, max: MAX_THEMES }) }}</span>
         </p>
-        <p v-if="!userThemes.length" class="px-1.5 py-1 text-xs text-dimmed">
+        <p v-if="!userThemes.length" class="px-1 text-xs text-dimmed">
           {{ t('themes.empty.subtitle') }}
         </p>
-        <ThemesThemeGrid
-          v-else
-          :items="userThemeItems"
-          @select="selectTheme"
-        />
+        <ThemesThemeGrid :items="userThemeItems" @select="selectTheme">
+          <template #after>
+            <!-- The live look when it isn't a saved theme or a template: shown as
+                 its own card so "save this" has something to point at. -->
+            <ThemesThemeCard
+              v-if="showCustomHint"
+              :item="customItem"
+              :mode="activeKey"
+              @select="openNew()"
+            />
+            <button
+              type="button"
+              class="new-card"
+              :disabled="atCap"
+              :aria-label="t('themes.newTheme')"
+              :title="atCap ? t('themes.capReachedHint', { max: MAX_THEMES }) : undefined"
+              @click="openNew()"
+            >
+              <span class="new-card__plus">
+                <UIcon name="i-lucide-plus" class="size-4" />
+              </span>
+              <span class="text-[11px] font-medium text-default">{{ t('themes.newTheme') }}</span>
+              <span class="text-[10px] text-dimmed">{{ t('themes.cap', { n: userThemes.length, max: MAX_THEMES }) }}</span>
+            </button>
+          </template>
+        </ThemesThemeGrid>
+      </section>
 
-        <!-- Custom, unsaved look not tied to a theme -->
-        <div
-          v-if="showCustomHint"
-          class="mt-0.5 flex items-center justify-between gap-2 rounded-md border border-dashed border-default px-2 py-1.5"
-        >
-          <span class="min-w-0 truncate text-xs text-dimmed">{{ t('themes.customUnsaved') }}</span>
-          <UButton
-            :label="t('themes.saveAsNew')"
-            icon="i-lucide-plus"
-            size="xs"
-            color="neutral"
-            variant="subtle"
-            class="shrink-0"
-            :disabled="atCap"
-            @click="openNew()"
-          />
-        </div>
-      </div>
+      <!-- Templates: built-in looks, shelved -->
+      <section class="flex flex-col gap-1.5">
+        <p class="px-1 text-[10px] font-medium uppercase tracking-wide text-dimmed">
+          {{ t('themes.templates') }}
+        </p>
+        <ThemesPresetGallery :items="presetItems" @select="applyPresetRow" />
+      </section>
     </div>
 
     <!-- Name modal: New / Rename / Duplicate / preset fork -->
@@ -481,3 +515,41 @@ function themeMenu(theme: UserTheme) {
     />
   </div>
 </template>
+
+<style scoped>
+/* The "New theme" tile: same footprint as a card, dashed like an empty slot. */
+.new-card {
+  display: flex;
+  min-height: 5.25rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border-radius: 0.625rem;
+  border: 1px dashed var(--ui-border-accented);
+  color: var(--ui-text-muted);
+  transition: border-color 0.15s, background-color 0.15s;
+  cursor: pointer;
+}
+.new-card:hover:not(:disabled) {
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 5%, transparent);
+}
+.new-card:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.new-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.new-card__plus {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-highlighted);
+}
+</style>

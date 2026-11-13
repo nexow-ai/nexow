@@ -316,6 +316,19 @@
     "shareUpdate": "Publier la mise à jour",
     "shareSummary": "Publie les couleurs, polices et espacements de ce thème",
     "browseMarketplace": "Parcourir les thèmes sur le Marketplace",
-    "needsTier": "Rendu complet avec {tier}"
+    "needsTier": "Rendu complet avec {tier}",
+    "collections": {
+      "all": "Tous",
+      "minimal": "Minimal",
+      "moody": "Sombres",
+      "soft": "Doux",
+      "vivid": "Vifs",
+      "premium": "Premium"
+    },
+    "showAll": "Voir les {n}",
+    "showLess": "Voir moins",
+    "premiumHint": "Aurore, dégradés, verre et panneaux lumineux. Prévisualisez-les ici — un forfait les débloque.",
+    "upgrade": "Passer au supérieur",
+    "unlockWith": "Débloquer avec {tier}"
   }
 }

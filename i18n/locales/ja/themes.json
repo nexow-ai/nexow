@@ -316,6 +316,19 @@
     "shareUpdate": "更新を公開",
     "shareSummary": "このテーマの色、フォント、間隔を公開します",
     "browseMarketplace": "マーケットプレイスでテーマを探す",
-    "needsTier": "{tier}で完全に表示されます"
+    "needsTier": "{tier}で完全に表示されます",
+    "collections": {
+      "all": "すべて",
+      "minimal": "ミニマル",
+      "moody": "ムーディー",
+      "soft": "ソフト",
+      "vivid": "ビビッド",
+      "premium": "プレミアム"
+    },
+    "showAll": "{n} 件すべて表示",
+    "showLess": "表示を減らす",
+    "premiumHint": "オーロラ、グラデーション、ガラス、光るパネル。ここでプレビュー — プランで解除できます。",
+    "upgrade": "アップグレード",
+    "unlockWith": "{tier}で解除"
   }
 }

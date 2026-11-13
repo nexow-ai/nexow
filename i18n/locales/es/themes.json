@@ -316,6 +316,19 @@
     "shareUpdate": "Publicar actualización",
     "shareSummary": "Publica los colores, tipografías y espaciado de este tema",
     "browseMarketplace": "Explorar temas en el Mercado",
-    "needsTier": "Se ve completo con {tier}"
+    "needsTier": "Se ve completo con {tier}",
+    "collections": {
+      "all": "Todos",
+      "minimal": "Minimal",
+      "moody": "Oscuros",
+      "soft": "Suaves",
+      "vivid": "Vivos",
+      "premium": "Premium"
+    },
+    "showAll": "Ver los {n}",
+    "showLess": "Ver menos",
+    "premiumHint": "Aurora, degradados, cristal y paneles iluminados. Míralos aquí — un plan los desbloquea.",
+    "upgrade": "Mejorar plan",
+    "unlockWith": "Desbloquear con {tier}"
   }
 }

@@ -316,6 +316,19 @@
     "shareUpdate": "发布更新",
     "shareSummary": "发布此主题的颜色、字体和间距",
     "browseMarketplace": "在市场中浏览主题",
-    "needsTier": "在 {tier} 上完整呈现"
+    "needsTier": "在 {tier} 上完整呈现",
+    "collections": {
+      "all": "全部",
+      "minimal": "极简",
+      "moody": "暗调",
+      "soft": "柔和",
+      "vivid": "鲜艳",
+      "premium": "高级"
+    },
+    "showAll": "显示全部 {n} 个",
+    "showLess": "收起",
+    "premiumHint": "极光、渐变、玻璃和发光面板。可在此预览 — 订阅方案即可解锁。",
+    "upgrade": "升级",
+    "unlockWith": "使用 {tier} 解锁"
   }
 }
