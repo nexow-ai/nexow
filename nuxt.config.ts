@@ -12,7 +12,10 @@ const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 // Local scheduled sweeps cannot run without NUXT_SUPABASE_SECRET_KEY and they still
 // import the copilot/agent/widget runners every minute. Skip the cron map unless
 // someone explicitly opts back in with NUXT_DEV_TASKS=1.
-const isNuxtDev = process.argv.includes('dev')
+// `nuxt dev` evaluates this file in a forked child (@nuxt/cli's dev/index.mjs) whose argv has
+// no 'dev', so argv alone missed it and every local dev server ran the cron map against the
+// shared (hosted) database. The child does carry NODE_ENV=development.
+const isNuxtDev = process.argv.includes('dev') || process.env.NODE_ENV === 'development'
 const enableScheduledTasks = !isNuxtDev || process.env.NUXT_DEV_TASKS === '1'
 
 // Fallback precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
