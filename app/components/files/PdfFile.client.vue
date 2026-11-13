@@ -41,27 +41,67 @@ const geomOf = (source: number) => geoms.value[source] ?? geoms.value[0] ?? LETT
 const rotationOf = (slot: PageSlot) => normalizeRotation(geomOf(slot.source).rotate + slot.rotation)
 const getText = (source: number) => textOf!(source)
 
-onMounted(async () => {
+// An open that fails for no reason the file itself explains — pdf.js or its worker didn't
+// load, the download dropped — is usually fine a moment later. A File widget meets those
+// at the worst time: it opens while the rest of the page boots, and after a reload is the
+// first time its bytes come from the network instead of memory. So a 'failed' open logs
+// the real error (the message on screen can't name it), retries once by itself, then
+// offers Try again. A password or a broken file fails the same way every time: no retry.
+const RETRY_DELAY_MS = 800
+const retryable = ref(false)
+let autoRetried = false
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+
+async function open() {
+  state.value = 'loading'
+  retryable.value = false
+  let opened: Awaited<ReturnType<typeof openPdf>> | null = null
   try {
-    const opened = await openPdf(await props.loadBytes())
+    opened = await openPdf(await props.loadBytes())
     if (!alive) return void opened.task.destroy()
-    task = opened.task
     const d = markRaw(opened.doc)
     // Every page is laid out at page 1's size until its own is known (sizes rarely differ).
     const first = geomOfPage(await d.getPage(1))
+    if (!alive) return void opened.task.destroy()
+    task = opened.task
     geoms.value = Array.from({ length: d.numPages }, () => first)
     history.value = createHistory({ pages: initialPages(d.numPages), marks: [] })
     textOf = textContentCache(d)
     doc.value = d
     state.value = 'ready'
+    if (failure.value) {
+      failure.value = ''
+      emit('error', '')
+    }
     void loadGeometries(d)
   } catch (err) {
+    void opened?.task.destroy()
     if (!alive) return
+    const reason = pdfOpenError(err)
+    if (reason === 'failed') {
+      console.warn('[nexow] PDF could not be opened', props.pointer.name, err)
+      if (!autoRetried) {
+        autoRetried = true
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          if (alive) void open()
+        }, RETRY_DELAY_MS)
+        return
+      }
+    }
     state.value = 'error'
-    failure.value = t(`files.pdf.error.${pdfOpenError(err)}`)
+    retryable.value = reason === 'failed'
+    failure.value = t(`files.pdf.error.${reason}`)
     emit('error', failure.value)
   }
-})
+}
+
+function retry() {
+  if (state.value !== 'error') return
+  void open()
+}
+
+onMounted(() => void open())
 
 async function loadGeometries(d: PDFDocumentProxy) {
   const out = geoms.value.slice()
@@ -78,6 +118,7 @@ async function loadGeometries(d: PDFDocumentProxy) {
 
 onBeforeUnmount(() => {
   alive = false
+  if (retryTimer) clearTimeout(retryTimer)
   io?.disconnect()
   resizer?.disconnect()
   if (scrollFrame) cancelAnimationFrame(scrollFrame)
@@ -386,6 +427,15 @@ const thumbsShown = computed(() => showThumbs.value && (!props.compact || props.
         <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
           <UIcon name="i-lucide-file-x" class="size-6 text-muted" />
           <p class="text-xs text-muted">{{ failure }}</p>
+          <UButton
+            v-if="retryable"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-rotate-cw"
+            :label="t('files.pdf.retry')"
+            @click="retry"
+          />
         </div>
       </div>
       <div

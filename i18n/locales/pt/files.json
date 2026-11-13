@@ -126,6 +126,7 @@
     },
     "pdf": {
       "opening": "Abrindo o PDF…",
+      "retry": "Tentar novamente",
       "document": "Páginas do PDF",
       "pageOf": "{n} / {total}",
       "pageInput": "Número da página",

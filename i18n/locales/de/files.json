@@ -126,6 +126,7 @@
     },
     "pdf": {
       "opening": "PDF wird geöffnet…",
+      "retry": "Erneut versuchen",
       "document": "PDF-Seiten",
       "pageOf": "{n} / {total}",
       "pageInput": "Seitenzahl",

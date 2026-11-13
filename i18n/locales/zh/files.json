@@ -126,6 +126,7 @@
     },
     "pdf": {
       "opening": "正在打开 PDF…",
+      "retry": "重试",
       "document": "PDF 页面",
       "pageOf": "{n} / {total}",
       "pageInput": "页码",

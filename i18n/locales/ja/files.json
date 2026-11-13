@@ -126,6 +126,7 @@
     },
     "pdf": {
       "opening": "PDFを開いています…",
+      "retry": "再試行",
       "document": "PDFのページ",
       "pageOf": "{n} / {total}",
       "pageInput": "ページ番号",
