@@ -73,7 +73,9 @@ const RPM_ENV: Record<GuardScope, string> = {
   errors: 'NEXOW_ERRORS_RPM',
   widgetApp: 'NEXOW_WIDGET_APP_RPM',
   widgetAppTicket: 'NEXOW_WIDGET_APP_TICKET_RPM',
-  phone: 'NEXOW_PHONE_RPM'
+  phone: 'NEXOW_PHONE_RPM',
+  copilotRuns: 'NEXOW_COPILOT_RUNS_RPM',
+  roomLive: 'NEXOW_ROOM_LIVE_RPM'
 }
 
 function ruleFor(event: H3Event, scope: GuardScope) {
