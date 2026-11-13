@@ -122,6 +122,20 @@ describe('premium appearance classification', () => {
     rgb.rgbMode = true
     expect(requiredTier(rgb)).toBe('sponsor')
   })
+
+  it('prices the profile-picture splash at Supporter and folds it back below that', () => {
+    const p = defaultAppearance()
+    expect(p.splashAvatar).toBe(false)
+    p.splashAvatar = true
+    expect(requiredTier(p)).toBe('supporter')
+    expect(gatePremiumPrefs(p, 'free').splashAvatar).toBe(false)
+    expect(gatePremiumPrefs(p, 'supporter')).toBe(p)
+  })
+
+  it('clamps a non-boolean splashAvatar to off', () => {
+    expect(sanitizePrefs({ splashAvatar: 'yes' }).splashAvatar).toBe(false)
+    expect(sanitizePrefs({ splashAvatar: true }).splashAvatar).toBe(true)
+  })
 })
 
 describe('appearanceTier', () => {
