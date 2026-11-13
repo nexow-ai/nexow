@@ -14,6 +14,7 @@
 // which is why an author browsing their own listing can Save without paying.
 import { formatUsdc } from '~/marketplace/usdc'
 import { cardStats, compactCount } from '~/marketplace/cardStats'
+import { categoryIcon as categoryIconFor, categoryLabelKey } from '~/widgets/categoryStyle'
 import {
   ASSET_ICONS,
   SINGLE_TARGET_KINDS,
@@ -99,24 +100,10 @@ const tags = computed(() =>
     : []
 )
 
-const CATEGORY_ICONS: Record<string, string> = {
-  trading: 'i-lucide-candlestick-chart',
-  markets: 'i-lucide-chart-line',
-  news: 'i-lucide-newspaper',
-  analytics: 'i-lucide-chart-column',
-  monitoring: 'i-lucide-activity',
-  productivity: 'i-lucide-list-todo',
-  data: 'i-lucide-database',
-  social: 'i-lucide-users',
-  utilities: 'i-lucide-wrench',
-  fun: 'i-lucide-sparkles',
-  other: 'i-lucide-circle-ellipsis'
-}
-
 function categoryLabel(slug: string): string {
-  return t(`widget.categories.${slug}`, slug)
+  return t(categoryLabelKey(slug), slug)
 }
-const categoryIcon = computed(() => CATEGORY_ICONS[props.row.category] ?? 'i-lucide-tag')
+const categoryIcon = computed(() => categoryIconFor(props.row.category))
 
 /** What the card says it contains, under its title. */
 const contents = computed(() => {

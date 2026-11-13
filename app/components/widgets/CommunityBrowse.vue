@@ -6,6 +6,7 @@
 // the same purchase gate as the marketplace, then lands here once it settles.
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
+import { categoryIcon as categoryIconFor, categoryLabelKey } from '~/widgets/categoryStyle'
 import { formatUsdc } from '~/marketplace/usdc'
 import { compactCount } from '~/marketplace/cardStats'
 import {
@@ -51,20 +52,6 @@ const checkoutOpen = ref(false)
 let seq = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 
-const CATEGORY_ICONS: Record<string, string> = {
-  trading: 'i-lucide-candlestick-chart',
-  markets: 'i-lucide-chart-line',
-  news: 'i-lucide-newspaper',
-  analytics: 'i-lucide-chart-column',
-  monitoring: 'i-lucide-activity',
-  productivity: 'i-lucide-list-todo',
-  data: 'i-lucide-database',
-  social: 'i-lucide-users',
-  utilities: 'i-lucide-wrench',
-  fun: 'i-lucide-sparkles',
-  other: 'i-lucide-circle-ellipsis'
-}
-
 const hasFilters = computed(
   () => !!query.value.trim() || category.value !== null || priceFilter.value !== 'all'
 )
@@ -72,11 +59,11 @@ const hasFilters = computed(
 const dismissible = computed(() => !busyId.value && !gateOpen.value && !checkoutOpen.value)
 
 function categoryLabel(slug: string) {
-  return t(`widget.categories.${slug}`, slug)
+  return t(categoryLabelKey(slug), slug)
 }
 
 function categoryIcon(slug: string) {
-  return CATEGORY_ICONS[slug] ?? 'i-lucide-tag'
+  return categoryIconFor(slug)
 }
 
 function authorName(row: CatalogueAsset) {

@@ -32,6 +32,7 @@
 import { whenIdle } from '~/utils/idle'
 import { onPanelActivated } from '~/composables/ui-chrome/usePanelLife'
 import { notify } from '~/utils/notify'
+import { categoryIcon, categoryLabelKey } from '~/widgets/categoryStyle'
 import { PROVIDERS } from '~/connections'
 import { parseAssetPreview, type AssetKind } from '~/marketplace/assetTypes'
 import type { WidgetArtifact } from '~/types/profileFeed'
@@ -269,26 +270,9 @@ function widgetPreview(row: CatalogueAsset): WidgetArtifact | null {
 }
 
 function categoryLabel(slug: string): string {
-  return t(`widget.categories.${slug}`, slug)
+  return t(categoryLabelKey(slug), slug)
 }
 
-const CATEGORY_ICONS: Record<string, string> = {
-  trading: 'i-lucide-candlestick-chart',
-  markets: 'i-lucide-chart-line',
-  news: 'i-lucide-newspaper',
-  analytics: 'i-lucide-chart-column',
-  monitoring: 'i-lucide-activity',
-  productivity: 'i-lucide-list-todo',
-  data: 'i-lucide-database',
-  social: 'i-lucide-users',
-  utilities: 'i-lucide-wrench',
-  fun: 'i-lucide-sparkles',
-  other: 'i-lucide-circle-ellipsis'
-}
-
-function categoryIcon(slug: string): string {
-  return CATEGORY_ICONS[slug] ?? 'i-lucide-tag'
-}
 
 /** The line under a card's title: what the widget connects to, so "do I need an
  *  account somewhere for this?" is answered before anyone opens it. Names come from
