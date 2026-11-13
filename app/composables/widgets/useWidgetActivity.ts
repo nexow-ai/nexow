@@ -12,7 +12,8 @@
 // Deploys ship before migrations: a missing function or table (PGRST202 / PGRST205) sets
 // `available` false and the tab says so, instead of showing an error.
 
-import { computed, ref, shallowRef, type Ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import { getUsageEvents, type UsageEvent } from '~/account/usageDb'
 import type { AppRunLog } from '~/widgets/apps/api'
@@ -48,17 +49,27 @@ export interface ActivityRunLog {
 export interface UseWidgetActivityInput {
   widgetId: () => string
   lineageId: () => string | null | undefined
+  /** More scopes this widget's rows live under (a PC widget's `vm:<key>`). */
+  extraScopes?: () => string[]
+  /** A new row of this widget arrived over Realtime (coalesced). The caller refetches. */
+  onLive?: () => void
 }
+
+/** Realtime events within this window become one refetch. */
+const LIVE_COALESCE_MS = 1500
+const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 
 export function useWidgetActivity(input: UseWidgetActivityInput) {
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
 
-  /** The scope keys this widget's rows are filed under (0206): its lineage and w:<id>. */
+  /** The scope keys this widget's rows are filed under (0206): its lineage, w:<id>, and any
+   *  extra (a PC widget's vm:<key>). */
   const scopes = computed(() => {
     const out = [`w:${input.widgetId()}`]
     const lineage = input.lineageId()
     if (lineage) out.unshift(lineage)
+    for (const extra of input.extraScopes?.() ?? []) if (extra && !out.includes(extra)) out.push(extra)
     return out
   })
 
@@ -223,6 +234,82 @@ export function useWidgetActivity(input: UseWidgetActivityInput) {
       .limit(50)
     if (err) return []
     return ((data ?? []) as unknown as WidgetActivityEvent[]).filter((e) => e.id !== event.id)
+  }
+
+  // ---- live push --------------------------------------------------------------------
+  // 0206 puts widget_activity in the Realtime publication (RLS applies): a new row of this
+  // widget triggers one coalesced refetch. The caller's 30 s poll stays as the fallback, so
+  // a channel that drops only costs latency. On a database without 0206 the channel reports
+  // SUBSCRIBED and then nothing arrives, which is harmless.
+
+  let channel: RealtimeChannel | null = null
+  let channelSeq = 0
+  let liveTimer: ReturnType<typeof setTimeout> | null = null
+  let resubTimer: ReturnType<typeof setTimeout> | null = null
+  let resubAttempt = 0
+  let subscribedFor: string | null = null
+
+  function onRow(payload: { new?: { scope?: unknown } }) {
+    const scope = payload?.new?.scope
+    if (typeof scope !== 'string' || !scopes.value.includes(scope)) return
+    if (liveTimer) return
+    liveTimer = setTimeout(() => {
+      liveTimer = null
+      input.onLive?.()
+    }, LIVE_COALESCE_MS)
+  }
+
+  function unsubscribe() {
+    if (resubTimer) clearTimeout(resubTimer)
+    resubTimer = null
+    const old = channel
+    channel = null
+    subscribedFor = null
+    if (old) void supabase.removeChannel(old)
+  }
+
+  function subscribe(userId: string) {
+    unsubscribe()
+    subscribedFor = userId
+    const ch = supabase
+      .channel(`widget-activity:${userId}:${++channelSeq}`)
+      .on(
+        'postgres_changes' as never,
+        { event: 'INSERT', schema: 'public', table: 'widget_activity', filter: `user_id=eq.${userId}` },
+        onRow as never
+      )
+    channel = ch
+    ch.subscribe((state: string) => {
+      if (channel !== ch) return
+      if (state === 'SUBSCRIBED') {
+        resubAttempt = 0
+        return
+      }
+      if ((state === 'CHANNEL_ERROR' || state === 'TIMED_OUT' || state === 'CLOSED') && !resubTimer && subscribedFor === userId) {
+        const delay = RESUBSCRIBE_DELAYS_MS[Math.min(resubAttempt, RESUBSCRIBE_DELAYS_MS.length - 1)]!
+        resubAttempt++
+        resubTimer = setTimeout(() => {
+          resubTimer = null
+          if (subscribedFor === userId) subscribe(userId)
+        }, delay)
+      }
+    })
+  }
+
+  if (import.meta.client && input.onLive && getCurrentInstance()) {
+    watch(
+      () => auth.userId.value,
+      (uid) => {
+        if (uid) subscribe(uid)
+        else unsubscribe()
+      },
+      { immediate: true }
+    )
+    onBeforeUnmount(() => {
+      if (liveTimer) clearTimeout(liveTimer)
+      liveTimer = null
+      unsubscribe()
+    })
   }
 
   return {

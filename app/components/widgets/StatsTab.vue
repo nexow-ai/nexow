@@ -17,6 +17,7 @@ import type { WidgetLogEntry } from '~/widgets/db'
 import type { WidgetStatsRollup } from '~/widgets/stats/types'
 import { bucketSeries, niceMax, formatBytes, formatBytesRate, formatPct, formatMs, formatCount, type SeriesPoint } from '~/widgets/stats/chartMath'
 import { RUNTIME_RANGES, STATS_RANGES, STATS_RANGE_CONFIG, windowSinceFor, type StatsRange } from '~/widgets/stats/activity'
+import { readPcWidget } from '~/utils/dashboard/pcWidget'
 
 const props = defineProps<{
   widgetId: string
@@ -39,6 +40,8 @@ const { t } = useI18n({ useScope: 'global' })
 const stats = useWidgetStats()
 const { activeCode, activeFiles, loadCode } = useWidgetCode()
 const loaded = ref(false)
+/** A PC widget's machine key: its metered time is part of this widget's spend. */
+const vmKey = computed(() => readPcWidget(activeCode.value)?.vmId ?? null)
 
 onMounted(async () => {
   await loadCode(props.widgetId)
@@ -295,6 +298,7 @@ const memoryLabel = computed(() =>
         :lineage-id="lineageId ?? null"
         :is-app="isApp"
         :has-api="hasApi"
+        :vm-key="vmKey"
         :range="range"
         :since="windowSince"
         :active-index="activeBucket"

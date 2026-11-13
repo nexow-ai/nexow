@@ -1,15 +1,18 @@
 <script setup lang="ts">
 // The server half of the Stats tab: what this widget cost and did — AI spend (builder turns,
-// a backend's ctx.ai, its cloud agents), backend invocations, public API requests, deploys —
-// as summary tiles, three line charts with clickable nodes, and the events behind a node.
+// a backend's ctx.ai, its cloud agents), a PC widget's machine time, backend invocations,
+// public API requests, its own data calls through the host, deploys — as summary tiles, line
+// charts with clickable nodes, and the events behind a node. New rows arrive over Realtime
+// (coalesced); a 30 s poll is the fallback.
 //
 // StatsTab owns the range and the shared hover/pin index (so these charts and the runtime
 // history read the same moment). A pinned bucket loads its events; no pin lists the range.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { ActivityCategory } from '~/widgets/stats/activityKinds'
+import { vmActivityScope, type ActivityCategory } from '~/widgets/stats/activityKinds'
 import {
   API_SERIES,
   BACKEND_SERIES,
+  NETWORK_SERIES,
   SPEND_SERIES,
   STATS_RANGE_CONFIG,
   activityTotals,
@@ -31,6 +34,8 @@ const props = defineProps<{
   isApp?: boolean
   /** The widget publishes a declarative API: the Public API chart shows even while empty. */
   hasApi?: boolean
+  /** A PC widget's machine key: its metered time is filed under vm:<key>. */
+  vmKey?: string | null
   range: StatsRange
   since: number
   activeIndex: number | null
@@ -46,7 +51,16 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const a = (key: string, params?: Record<string, unknown>) => t(`widget.stats.activity.${key}`, params ?? {})
 
-const activity = useWidgetActivity({ widgetId: () => props.widgetId, lineageId: () => props.lineageId })
+const activity = useWidgetActivity({
+  widgetId: () => props.widgetId,
+  lineageId: () => props.lineageId,
+  extraScopes: () => (props.vmKey ? [vmActivityScope(props.vmKey)] : []),
+  // Something new happened: refresh the totals and the list in view.
+  onLive: () => {
+    refresh()
+    reloadEvents()
+  }
+})
 const buckets = computed(() => STATS_RANGE_CONFIG[props.range].buckets)
 
 // ---- loading -----------------------------------------------------------------------
@@ -68,7 +82,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
 })
-watch(() => [props.range, props.since, props.lineageId, props.widgetId] as const, refresh)
+watch(() => [props.range, props.since, props.lineageId, props.widgetId, props.vmKey] as const, refresh)
 
 // ---- totals + charts ---------------------------------------------------------------
 
@@ -86,6 +100,7 @@ function chartSeries(defs: readonly ActivitySeriesDef[]): ActivityChartSeries[] 
 const spendSeries = computed(() => chartSeries(SPEND_SERIES))
 const backendSeries = computed(() => chartSeries(BACKEND_SERIES))
 const apiSeries = computed(() => chartSeries(API_SERIES))
+const networkSeries = computed(() => chartSeries(NETWORK_SERIES))
 
 /** All cells of a chart's category, for its tooltip extras and error rings. */
 function categoryCells(category: ActivityCategory) {
@@ -94,15 +109,18 @@ function categoryCells(category: ActivityCategory) {
 const aiCells = computed(() => categoryCells('ai'))
 const backendCells = computed(() => categoryCells('backend'))
 const apiCells = computed(() => categoryCells('api'))
+const networkCells = computed(() => categoryCells('network'))
 
 const backendErrors = computed(() => backendCells.value.map((c) => c.errors > 0))
 const apiErrorBuckets = computed(() => apiCells.value.map((c) => c.errors > 0))
 const aiErrors = computed(() => aiCells.value.map((c) => c.errors > 0))
+const networkErrors = computed(() => networkCells.value.map((c) => c.errors > 0))
 
 // Every widget is built by AI, so its spend chart always shows; the other two show for a
 // widget that can have that traffic, or once there is some.
 const showBackend = computed(() => !!props.isApp || chartHasData(activity.grid.value, BACKEND_SERIES))
 const showApi = computed(() => !!props.hasApi || chartHasData(activity.grid.value, API_SERIES))
+const showNetwork = computed(() => chartHasData(activity.grid.value, NETWORK_SERIES))
 
 const fmtCredits = (v: number) => formatCount(Math.round(v))
 const fmtCount = (v: number) => formatCount(Math.round(v))
@@ -124,6 +142,14 @@ function backendExtras(i: number): ActivityTooltipRow[] {
   if (c.errors) rows.push({ label: a('tip.failed'), value: formatCount(c.errors) })
   return rows
 }
+function networkExtras(i: number): ActivityTooltipRow[] {
+  const c = networkCells.value[i]
+  if (!c || c.n === 0) return []
+  const rows: ActivityTooltipRow[] = []
+  if (c.msSum > 0) rows.push({ label: a('tip.avgMs'), value: formatMs(c.msSum / c.n) })
+  if (c.errors) rows.push({ label: a('tip.failed'), value: formatCount(c.errors) })
+  return rows
+}
 function apiExtras(i: number): ActivityTooltipRow[] {
   const c = apiCells.value[i]
   if (!c || c.n === 0) return []
@@ -136,7 +162,14 @@ function apiExtras(i: number): ActivityTooltipRow[] {
 const tiles = computed(() => {
   const tt = totals.value
   return [
-    { key: 'credits', label: a('tiles.credits'), value: formatCount(tt.credits), sub: a('tiles.aiCalls', { n: formatCount(tt.aiCalls) }) },
+    {
+      key: 'credits',
+      label: a('tiles.credits'),
+      value: formatCount(tt.credits),
+      sub: tt.computeCredits > 0
+        ? a('tiles.pcCredits', { n: formatCount(tt.computeCredits) })
+        : a('tiles.aiCalls', { n: formatCount(tt.aiCalls) })
+    },
     { key: 'tokens', label: a('tiles.tokens'), value: formatCount(tt.tokens), sub: ' ' },
     {
       key: 'backend',
@@ -154,6 +187,13 @@ const tiles = computed(() => {
         tt.apiAvgMs !== null ? a('tiles.avgLatency', { ms: formatMs(tt.apiAvgMs) }) : ''
       ].filter(Boolean).join(' · ') || ' ',
       warn: tt.apiErrors > 0
+    },
+    {
+      key: 'network',
+      label: a('tiles.network'),
+      value: formatCount(tt.network),
+      sub: tt.networkErrors ? a('tiles.failed', { n: formatCount(tt.networkErrors) }) : ' ',
+      warn: tt.networkErrors > 0
     }
   ]
 })
@@ -204,7 +244,7 @@ const pinnedLabel = computed(() => (props.pinnedIndex === null ? null : props.bu
     </div>
 
     <!-- Summary for the range. Values in text ink; nothing here is a series colour. -->
-    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" :class="{ 'opacity-60': activity.loading.value }">
+    <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" :class="{ 'opacity-60': activity.loading.value }">
       <div v-for="tile in tiles" :key="tile.key" class="tile" :data-tile="tile.key">
         <span class="tile-label">{{ tile.label }}</span>
         <span class="tile-value">{{ tile.value }}</span>
@@ -252,6 +292,22 @@ const pinnedLabel = computed(() => (props.pinnedIndex === null ? null : props.bu
         :format="fmtCount"
         :error-buckets="apiErrorBuckets"
         :extra-rows="apiExtras"
+        :bucket-label="bucketLabel"
+        :active-index="activeIndex"
+        :pinned-index="pinnedIndex"
+        @hover="emit('hover', $event)"
+        @pin="emit('pin', $event)"
+      />
+    </div>
+
+    <div v-if="showNetwork" class="chart-card" data-chart="network">
+      <span class="chart-title">{{ a('charts.network') }}</span>
+      <WidgetsActivityChart
+        :series="networkSeries"
+        :ariaLabel="a('chartAria.network')"
+        :format="fmtCount"
+        :error-buckets="networkErrors"
+        :extra-rows="networkExtras"
         :bucket-label="bucketLabel"
         :active-index="activeIndex"
         :pinned-index="pinnedIndex"

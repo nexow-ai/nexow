@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import {
   API_SERIES,
   BACKEND_SERIES,
+  NETWORK_SERIES,
   SPEND_SERIES,
   STATS_RANGE_CONFIG,
   activityTotals,
@@ -19,7 +20,7 @@ import {
   windowSinceFor
 } from '~/widgets/stats/activity'
 import { sumSeries } from '~/widgets/stats/chartMath'
-import { activityScope, type WidgetActivityBucketRow } from '~/widgets/stats/activityKinds'
+import { activityScope, vmActivityScope, type WidgetActivityBucketRow } from '~/widgets/stats/activityKinds'
 import type { UsageEvent } from '~/account/usageDb'
 
 const MIN = 60_000
@@ -135,5 +136,34 @@ describe('helpers', () => {
     expect(activityScope('lin', 'w')).toBe('lin')
     expect(activityScope(null, 'w')).toBe('w:w')
     expect(activityScope(undefined, undefined)).toBeNull()
+  })
+})
+
+describe('a PC widget and the widget\'s own data calls', () => {
+  it('adds a PC\'s machine time to the spend chart and the credits tile', () => {
+    const grid = gridFromRows([
+      row({ at: since, kind: 'build', credits: 10 }),
+      row({ at: since, category: 'compute', kind: 'vm-run', credits: 37 }),
+      row({ at: since + MIN, category: 'compute', kind: 'vm-storage', credits: 3 })
+    ], since, MIN, 60)
+    const pc = SPEND_SERIES.find((d) => d.key === 'pc')!
+    expect(seriesValues(seriesCells(grid, pc, 60), pc.measure).slice(0, 2)).toEqual([37, 3])
+    expect(activityTotals(grid)).toMatchObject({ credits: 50, computeCredits: 40 })
+  })
+
+  it('counts data calls, http calls and stream ticks, with their failures', () => {
+    const grid = gridFromRows([
+      row({ at: since, category: 'network', kind: 'data', n: 4, errors: 1, ms_sum: 400 }),
+      row({ at: since, category: 'network', kind: 'http', n: 2 }),
+      row({ at: since, category: 'network', kind: 'stream', n: 60, errors: 2 })
+    ], since, MIN, 60)
+    const values = Object.fromEntries(NETWORK_SERIES.map((d) => [d.key, seriesValues(seriesCells(grid, d, 60), d.measure)[0]]))
+    expect(values).toEqual({ dataCalls: 4, httpCalls: 2, streamTicks: 60 })
+    expect(activityTotals(grid)).toMatchObject({ network: 66, networkErrors: 3 })
+    expect(chartHasData(grid, NETWORK_SERIES)).toBe(true)
+  })
+
+  it('files a PC under its vm key', () => {
+    expect(vmActivityScope('abc')).toBe('vm:abc')
   })
 })

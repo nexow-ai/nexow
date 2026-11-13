@@ -12,6 +12,9 @@
 --             backend    a backend invocation: job, event, tool, or the widget UI's ctx.backend.call
 --             api        a request to one of the widget's public URLs: a declarative API endpoint, a
 --                        data feed, or a backend app route
+--             network    the widget's own data calls through the host (ctx.data, ctx.http, live
+--                        streams), reported by the browser that ran it, in batches
+--             compute    a PC widget's metered machine time and storage, filed under 'vm:' || vm_key
 --             lifecycle  deploy, undeploy, pause, resume
 --
 -- WHO OWNS A ROW. `user_id` is the account the event belongs to: the payer of an AI call, the deployer
@@ -51,7 +54,7 @@ create table if not exists public.widget_activity (
   invocation_id        uuid,
   -- The invocation that caused this one: a cloud agent's tool call points at the agent's run.
   parent_invocation_id uuid,
-  category             text not null check (category in ('ai', 'backend', 'api', 'lifecycle')),
+  category             text not null check (category in ('ai', 'backend', 'api', 'network', 'compute', 'lifecycle')),
   kind                 text not null check (kind ~ '^[a-z][a-z0-9-]{0,39}$'),
   name                 text check (name is null or char_length(name) <= 120),
   status               text not null check (status in ('ok', 'error', 'timeout', 'refused')),
@@ -87,7 +90,7 @@ create table if not exists public.widget_activity_rollups (
   scope     text not null check (char_length(scope) between 1 and 200),
   grain     text not null check (grain in ('m', 'h')),
   bucket    timestamptz not null,
-  category  text not null check (category in ('ai', 'backend', 'api', 'lifecycle')),
+  category  text not null check (category in ('ai', 'backend', 'api', 'network', 'compute', 'lifecycle')),
   kind      text not null check (kind ~ '^[a-z][a-z0-9-]{0,39}$'),
   n         bigint not null default 0,
   errors    bigint not null default 0,
@@ -150,7 +153,9 @@ revoke all on function private.widget_activity_uuid(text) from public, anon, aut
 --
 -- p_rows is a JSON array (at most 500) of objects shaped like server/utils/widgetActivity.ts
 -- ActivityRow: user_id, scope, category, kind, status are required; `detail: false` counts the event
--- without keeping a detail row (the server sheds detail under a burst).
+-- without keeping a detail row (the server sheds detail under a burst). `count` / `error_count`
+-- let one row stand for several events (a live stream's ticks between two reports): the rollups
+-- add `count` (default 1) and `error_count` (default: count when the status is not ok).
 --
 -- Per minute group, in sorted order so two batches lock rows in the same order:
 --   1. upsert the minute rollup, reading back how many detail rows the minute already kept;
@@ -189,6 +194,8 @@ begin
         e ->> 'kind' as kind,
         e ->> 'status' as status,
         coalesce((e ->> 'detail')::boolean, true) as keep_detail,
+        least(100000, greatest(1, coalesce((e ->> 'count')::numeric, 1)))::bigint as cnt,
+        (e ->> 'error_count') as err_raw,
         coalesce(
           (coalesce((e -> 'tokens' ->> 'inputTokens')::numeric, 0)
             + coalesce((e -> 'tokens' ->> 'outputTokens')::numeric, 0)
@@ -205,7 +212,7 @@ begin
       select * from r
       where user_id is not null
         and scope is not null and scope <> ''
-        and category in ('ai', 'backend', 'api', 'lifecycle')
+        and category in ('ai', 'backend', 'api', 'network', 'compute', 'lifecycle')
         and kind ~ '^[a-z][a-z0-9-]{0,39}$'
         and status in ('ok', 'error', 'timeout', 'refused')
     )
@@ -215,8 +222,12 @@ begin
       date_trunc('minute', at) as bucket,
       category,
       kind,
-      count(*) as n,
-      count(*) filter (where status <> 'ok') as errors,
+      sum(cnt)::bigint as n,
+      sum(case
+        when err_raw ~ '^[0-9]{1,9}$' then least(cnt, err_raw::bigint)
+        when status <> 'ok' then cnt
+        else 0
+      end)::bigint as errors,
       sum(tok)::bigint as tok,
       sum(credits)::bigint as credits,
       sum(ms)::bigint as ms_sum,
@@ -317,8 +328,13 @@ begin
       date_trunc('hour', least(now(), greatest(now() - interval '1 day', coalesce((e ->> 'created_at')::timestamptz, now())))) as hour,
       e ->> 'category' as category,
       e ->> 'kind' as kind,
-      count(*) as n,
-      count(*) filter (where e ->> 'status' <> 'ok') as errors,
+      sum(least(100000, greatest(1, coalesce((e ->> 'count')::numeric, 1))))::bigint as n,
+      sum(case
+        when (e ->> 'error_count') ~ '^[0-9]{1,9}$'
+          then least(least(100000, greatest(1, coalesce((e ->> 'count')::numeric, 1))), (e ->> 'error_count')::numeric)
+        when e ->> 'status' <> 'ok' then least(100000, greatest(1, coalesce((e ->> 'count')::numeric, 1)))
+        else 0
+      end)::bigint as errors,
       sum(coalesce(
         (coalesce((e -> 'tokens' ->> 'inputTokens')::numeric, 0)
           + coalesce((e -> 'tokens' ->> 'outputTokens')::numeric, 0)
@@ -332,7 +348,7 @@ begin
     from jsonb_array_elements(p_rows) as e
     where private.widget_activity_uuid(e ->> 'user_id') is not null
       and coalesce(e ->> 'scope', '') <> ''
-      and e ->> 'category' in ('ai', 'backend', 'api', 'lifecycle')
+      and e ->> 'category' in ('ai', 'backend', 'api', 'network', 'compute', 'lifecycle')
       and (e ->> 'kind') ~ '^[a-z][a-z0-9-]{0,39}$'
       and e ->> 'status' in ('ok', 'error', 'timeout', 'refused')
     group by 1, 2, 3, 4, 5
@@ -352,6 +368,25 @@ $$;
 
 revoke all on function public.log_widget_activity(jsonb) from public, anon, authenticated;
 grant execute on function public.log_widget_activity(jsonb) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Live push: the Stats tab subscribes to its owner's new detail rows (RLS applies to Realtime)
+-- and refetches the totals, instead of waiting for its 30-second poll. Detail rows are capped
+-- per minute, so a busy public URL cannot flood the channel.
+-- ---------------------------------------------------------------------------
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'widget_activity'
+    ) then
+    alter publication supabase_realtime add table public.widget_activity;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- widget_activity_series: the chart totals for the caller's own scopes, re-bucketed to

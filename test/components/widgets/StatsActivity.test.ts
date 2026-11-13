@@ -18,7 +18,8 @@ const fake = vi.hoisted(() => ({
   loadSeries: vi.fn(async () => {}),
   loadEvents: vi.fn(async () => {}),
   loadRunLog: vi.fn(async () => ({ status: 'error', error: 'boom', durationMs: 12, logs: [{ level: 'error', message: 'stack line', time: 1 }] })),
-  loadRelated: vi.fn(async () => [] as unknown[])
+  loadRelated: vi.fn(async () => [] as unknown[]),
+  input: null as null | { extraScopes?: () => string[]; onLive?: () => void }
 }))
 
 vi.mock('~/composables/widgets/useWidgetActivity', async () => {
@@ -26,7 +27,7 @@ vi.mock('~/composables/widgets/useWidgetActivity', async () => {
   const { gridFromRows: grid } = await import('~/widgets/stats/activity')
   return {
     ACTIVITY_PAGE: 40,
-    useWidgetActivity: () => ({
+    useWidgetActivity: (input: typeof fake.input) => (fake.input = input, {
       scopes: computed(() => ['lin-1', 'w:w1']),
       signedIn: computed(() => fake.signedIn),
       available: ref(fake.available),
@@ -196,6 +197,37 @@ describe('WidgetsStatsActivity', () => {
     fake.signedIn = false
     wrapper = await mount()
     expect(wrapper.find('[data-testid="activity-unavailable"]').text()).toContain('Sign in')
+  })
+
+  it('asks for a PC widget\'s machine time under its vm key', async () => {
+    await mount({ vmKey: 'abc' })
+    expect(fake.input?.extraScopes?.()).toEqual(['vm:abc'])
+    await mount()
+    expect(fake.input?.extraScopes?.()).toEqual([])
+  })
+
+  it('shows the network chart once the widget made data calls, and a PC in the spend chart', async () => {
+    let wrapper = await mount()
+    expect(wrapper.find('[data-chart="network"]').exists()).toBe(false)
+    fake.rows = [
+      bucketRow({ at: SINCE, category: 'network', kind: 'data', n: 6, errors: 1 }),
+      bucketRow({ at: SINCE, category: 'compute', kind: 'vm-run', credits: 40 })
+    ]
+    wrapper = await mount({ vmKey: 'abc' })
+    expect(wrapper.find('[data-chart="network"]').exists()).toBe(true)
+    expect(wrapper.find('[data-tile="network"]').text()).toContain('6')
+    expect(wrapper.find('[data-tile="network"]').text()).toContain('1 failed')
+    expect(wrapper.find('[data-tile="credits"]').text()).toContain('40 on the PC')
+    expect(wrapper.find('[data-chart="spend"]').text()).toContain('PC')
+  })
+
+  it('refetches the totals and the list when a new row arrives live', async () => {
+    await mount()
+    fake.loadSeries.mockClear()
+    fake.loadEvents.mockClear()
+    fake.input?.onLive?.()
+    expect(fake.loadSeries).toHaveBeenCalledTimes(1)
+    expect(fake.loadEvents).toHaveBeenCalledTimes(1)
   })
 })
 

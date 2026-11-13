@@ -36,6 +36,8 @@ const chips = computed(() => ([
   { value: 'ai', label: t('widget.stats.activity.categories.ai') },
   { value: 'backend', label: t('widget.stats.activity.categories.backend') },
   { value: 'api', label: t('widget.stats.activity.categories.api') },
+  { value: 'network', label: t('widget.stats.activity.categories.network') },
+  { value: 'compute', label: t('widget.stats.activity.categories.compute') },
   { value: 'lifecycle', label: t('widget.stats.activity.categories.lifecycle') }
 ] as { value: ActivityCategory | null; label: string }[]))
 
@@ -43,6 +45,8 @@ const CATEGORY_ICON: Record<ActivityCategory, string> = {
   ai: 'i-lucide-sparkles',
   backend: 'i-lucide-server',
   api: 'i-lucide-globe',
+  network: 'i-lucide-arrow-down-up',
+  compute: 'i-lucide-monitor',
   lifecycle: 'i-lucide-rocket'
 }
 
@@ -61,6 +65,11 @@ function when(e: WidgetActivityEvent): string {
 
 /** The one number that matters for this kind of row. */
 function metric(e: WidgetActivityEvent): string {
+  if (e.category === 'compute') return t('widget.stats.activity.creditsShort', { n: formatCount(e.credits) })
+  if (e.category === 'network' && e.kind === 'stream') {
+    const ticks = typeof e.details?.ticks === 'number' ? e.details.ticks : 0
+    return t('widget.stats.activity.ticksShort', { n: formatCount(ticks) })
+  }
   if (e.category === 'ai') {
     const tok = eventTokens(e)
     const credits = e.credits > 0 ? t('widget.stats.activity.creditsShort', { n: formatCount(e.credits) }) : ''

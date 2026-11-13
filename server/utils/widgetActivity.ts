@@ -48,6 +48,14 @@ export interface WidgetActivityInput {
   details?: Record<string, unknown> | null
   /** Epoch ms; defaults to now. */
   at?: number
+  /** File under this scope instead of lineage / widget (a PC's `vm:<key>`). */
+  scopeKey?: string | null
+  /** How many events this row stands for (a stream's ticks). Default 1. */
+  count?: number
+  /** How many of them failed. Default: all of them when the status is not ok. */
+  errorCount?: number
+  /** false → counted in the charts, no detail row kept (routine meter ticks). */
+  detail?: boolean
 }
 
 /** The wire shape `log_widget_activity` reads (snake_case, as 0206 stores it). */
@@ -78,6 +86,8 @@ export interface ActivityRowWire {
   created_at: string
   /** false → counted in the rollups, no detail row kept. */
   detail?: boolean
+  count?: number
+  error_count?: number
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -93,7 +103,7 @@ const intOrUndefined = (v: number | null | undefined): number | undefined =>
 /** Build the wire row, or null when it cannot be filed (no owner, no scope, bad kind). Pure. */
 export function buildActivityRow(input: WidgetActivityInput): ActivityRowWire | null {
   const userId = uuidOrUndefined(input.userId ?? undefined)
-  const scope = activityScope(input.lineageId, input.widgetId)
+  const scope = input.scopeKey || activityScope(input.lineageId, input.widgetId)
   if (!userId || !scope || !KIND_RE.test(input.kind)) return null
   const row: ActivityRowWire = {
     user_id: userId,
@@ -143,6 +153,11 @@ export function buildActivityRow(input: WidgetActivityInput): ActivityRowWire | 
   const summary = clip(input.summary, 300)
   if (summary) row.summary = summary
   if (input.details && Object.keys(input.details).length > 0) row.details = input.details
+  const count = intOrUndefined(input.count)
+  if (count !== undefined && count > 1) row.count = Math.min(count, 100_000)
+  const errorCount = intOrUndefined(input.errorCount)
+  if (errorCount !== undefined) row.error_count = Math.min(errorCount, row.count ?? 1)
+  if (input.detail === false) row.detail = false
   return row
 }
 

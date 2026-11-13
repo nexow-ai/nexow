@@ -253,3 +253,13 @@ describe('the queue', () => {
     })
   })
 })
+
+describe('rows that stand for more than one event, or for a PC', () => {
+  it('carries a stream\'s tick count and failures, and a PC\'s own scope', () => {
+    const stream = buildActivityRow({ userId: USER, widgetId: 'w', category: 'network', kind: 'stream', status: 'ok', count: 15, errorCount: 20 })!
+    expect(stream).toMatchObject({ scope: 'w:w', count: 15, error_count: 15 })
+    const pc = buildActivityRow({ userId: USER, scopeKey: 'vm:abc', category: 'compute', kind: 'vm-run', status: 'ok', credits: 37, detail: false })!
+    expect(pc).toMatchObject({ scope: 'vm:abc', credits: 37, detail: false })
+    expect(pc.count).toBeUndefined()
+  })
+})

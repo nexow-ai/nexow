@@ -7,7 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import type { WidgetActivityEvent } from '~/widgets/stats/activityKinds'
 import type { AppRunLog } from '~/widgets/apps/api'
 import { eventTokens } from '~/widgets/stats/activity'
-import { formatCount, formatMs } from '~/widgets/stats/chartMath'
+import { formatBytes, formatCount, formatMs } from '~/widgets/stats/chartMath'
 import type { ActivityRunLog } from '~/composables/widgets/useWidgetActivity'
 
 const props = defineProps<{
@@ -22,6 +22,12 @@ const k = (key: string, params?: Record<string, unknown>) => t(`widget.stats.act
 const details = computed<Record<string, unknown>>(() => (props.event.details && typeof props.event.details === 'object' ? props.event.details : {}))
 
 interface Fact { label: string; value: string; mono?: boolean }
+
+/** 75 → "1 h 15 min": a PC session reads in hours, not milliseconds. */
+function minutesText(m: number): string {
+  const mins = Math.max(0, Math.round(m))
+  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`
+}
 
 const facts = computed<Fact[]>(() => {
   const e = props.event
@@ -52,6 +58,16 @@ const facts = computed<Fact[]>(() => {
   if (e.category === 'ai') {
     out.push({ label: k('credits'), value: formatCount(e.credits) })
     if (e.mode) out.push({ label: k('mode'), value: k(`modes.${e.mode}`) })
+  }
+  if (typeof d.inBytes === 'number' || typeof d.outBytes === 'number') {
+    out.push({ label: k('bytes'), value: `${k('received')} ${formatBytes(Number(d.inBytes ?? 0))} · ${k('sent')} ${formatBytes(Number(d.outBytes ?? 0))}` })
+  }
+  if (typeof d.ticks === 'number') out.push({ label: k('ticks'), value: `${formatCount(d.ticks)}${typeof d.failed === 'number' && d.failed > 0 ? ` · ${k('failedTicks', { n: formatCount(d.failed) })}` : ''}` })
+  if (e.category === 'compute') {
+    out.push({ label: k('credits'), value: formatCount(e.credits) })
+    if (typeof d.provider === 'string') out.push({ label: k('machine'), value: [d.os, d.size, d.provider, d.region].filter((v) => typeof v === 'string').join(' · '), mono: true })
+    if (typeof d.sessionMinutes === 'number') out.push({ label: k('session'), value: minutesText(d.sessionMinutes) })
+    if (typeof d.storageGb === 'number') out.push({ label: k('storage'), value: `${d.storageGb} GB` })
   }
   if (e.caller_username || e.caller_id || e.caller_role) {
     const who = e.caller_username ? `@${e.caller_username}` : e.caller_id ? e.caller_id.slice(0, 8) : k('anonymous')

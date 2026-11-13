@@ -2,7 +2,7 @@
 // (server/utils/widgetActivity.ts) and the Stats tab that reads it (useWidgetActivity).
 // DOM-free and import-free: the Nitro bundle imports this file too.
 
-export const ACTIVITY_CATEGORIES = ['ai', 'backend', 'api', 'lifecycle'] as const
+export const ACTIVITY_CATEGORIES = ['ai', 'backend', 'api', 'network', 'compute', 'lifecycle'] as const
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number]
 
 export const ACTIVITY_STATUSES = ['ok', 'error', 'timeout', 'refused'] as const
@@ -18,6 +18,7 @@ export const ACTIVITY_KINDS = {
     'prewarm', // the prompt-cache warm-up before a turn
     'title', // a title the builder asked for
     'auto-title', // the server-side first-build title + icon
+    'meta', // the discovery metadata written when the widget is published
     'backend-chat', // a backend's ctx.ai.chat
     'backend-agent' // a backend's cloud agent, ctx.ai.agent
   ],
@@ -32,10 +33,24 @@ export const ACTIVITY_KINDS = {
     'feed', // a profile data feed (0132)
     'app-route' // a backend app route at /<user>/apps/<slug>/…
   ],
+  network: [
+    'data', // a ctx.data call through a connection (reported by the browser that ran it)
+    'http', // a ctx.http call through the host's proxy
+    'stream' // a live stream's ticks between two reports (one row, `count` ticks)
+  ],
+  compute: [
+    'vm-run', // a PC widget's running minutes
+    'vm-storage' // a stopped PC's disk snapshot
+  ],
   lifecycle: ['deploy', 'undeploy', 'pause', 'resume']
 } as const satisfies Record<ActivityCategory, readonly string[]>
 
 export type ActivityKind = (typeof ACTIVITY_KINDS)[ActivityCategory][number]
+
+/** The scope key a PC widget's machine time is filed under (its code carries the vm key). */
+export function vmActivityScope(vmKey: string): string {
+  return `vm:${vmKey}`
+}
 
 /** The scope key a row is filed under: the lineage when the event knows it (backend and
  *  API rows), else the widget id (builder spend only knows the widget). Mirrors 0206. */
