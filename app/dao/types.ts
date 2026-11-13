@@ -81,6 +81,9 @@ export interface DaoProposalView {
   txSignatures: Record<string, string>
   postId: string | null
   createdAt: string
+  /** The CALLER's confirmed vote on it, on list responses (undefined when not asked,
+   *  null when signed out or not voted) — what lets a card vote in one tap. */
+  myChoice?: 'approve' | 'deny' | 'veto' | null
 }
 
 export interface DaoVoteView {
