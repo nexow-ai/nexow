@@ -2,7 +2,8 @@
   "dao": {
     "tabs": {
       "vote": "Vote",
-      "insights": "Insights"
+      "insights": "Insights",
+      "nxw": "NXW"
     },
     "hero": {
       "tagline": "Nexow, steered by the people who build on it. Your reputation is your vote.",
@@ -159,6 +160,51 @@
       "poolTitle": "Credits pool",
       "poolSub": "Balance after each contribution and payout",
       "poolEmpty": "No pool activity yet"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "The Nexow DAO token. Mint 1 NXW for {price} USDC.",
+      "onChain": "NXW on the explorer",
+      "mintedLabel": "Minted so far",
+      "ofCap": "of the {cap} open mint",
+      "capMeter": "Share of the open mint already minted",
+      "historyTitle": "NXW minted over time",
+      "historySub": "Total supply after each mint, read from the chain",
+      "historyEmpty": "No NXW minted yet. Be the first.",
+      "mints": "{n} mint | {n} mints",
+      "mintTitle": "Mint NXW",
+      "amount": "Amount of NXW to mint",
+      "youPay": "You pay",
+      "youGet": "You get",
+      "tooMuch": "At most {n} NXW per mint.",
+      "mintCta": "Mint {n} NXW",
+      "busy": {
+        "connect": "Connecting your wallet…",
+        "build": "Preparing the mint…",
+        "sign": "Approve in Phantom…",
+        "send": "Minting on chain…"
+      },
+      "atomic": "One transaction: your USDC goes to the DAO treasury and your NXW is minted together, or neither happens.",
+      "sponsored": "Nexow pays the network fee. You only need USDC.",
+      "faucetBody": "Testing on Devnet? Get free test USDC to mint with.",
+      "faucetCta": "Get {n} USDC",
+      "fauceted": "{n} test USDC are on their way to your wallet.",
+      "minted": "Minted {n} NXW.",
+      "recent": "Latest mints",
+      "offTitle": "NXW minting isn’t live here",
+      "offBody": "This deployment has no NXW mint configured yet.",
+      "ago": {
+        "s": "{n}s ago",
+        "m": "{n}m ago",
+        "h": "{n}h ago",
+        "d": "{n}d ago"
+      },
+      "errors": {
+        "nxw_not_live": "NXW minting isn’t live on this deployment.",
+        "nxw_cap_reached": "That would go past the 10M open-mint cap.",
+        "insufficient_usdc": "Your wallet doesn’t have enough USDC for this mint.",
+        "faucet_unavailable": "The test USDC faucet isn’t available right now."
+      }
     }
   }
 }

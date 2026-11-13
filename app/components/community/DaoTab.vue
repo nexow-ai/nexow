@@ -26,11 +26,12 @@ const route = useRoute()
 const router = useRouter()
 const { urlSync } = useUrlBehavior()
 
-type Inner = 'proposals' | 'insights' | 'treasury' | 'you'
+type Inner = 'proposals' | 'insights' | 'nxw' | 'treasury' | 'you'
 const inner = ref<Inner>('proposals')
 const innerItems = computed(() => [
   { value: 'proposals', label: t('dao.tabs.vote'), icon: 'i-lucide-vote' },
   { value: 'insights', label: t('dao.tabs.insights'), icon: 'i-lucide-chart-column' },
+  { value: 'nxw', label: t('dao.tabs.nxw'), icon: 'i-lucide-coins' },
   { value: 'treasury', label: t('community.dao.tabs.treasury'), icon: 'i-lucide-vault' },
   { value: 'you', label: t('community.dao.tabs.you'), icon: 'i-lucide-user-round' }
 ])
@@ -166,6 +167,7 @@ function toBallots() {
           @join="toJoin"
         />
         <CommunityDaoInsights v-else-if="inner === 'insights'" />
+        <CommunityDaoNxw v-else-if="inner === 'nxw'" />
         <CommunityDaoTreasury v-else-if="inner === 'treasury'" @open="openProposalId = $event" />
         <CommunityDaoYou v-else :now="now" @open="openProposalId = $event" @compose="compose()" />
       </div>

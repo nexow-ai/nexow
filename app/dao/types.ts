@@ -141,6 +141,10 @@ export interface DaoRewardPreview {
 }
 
 export type DaoErrorCode =
+  | 'nxw_not_live'
+  | 'nxw_cap_reached'
+  | 'insufficient_usdc'
+  | 'faucet_unavailable'
   | 'dao_not_configured'
   | 'dao_not_migrated'
   | 'not_member'
@@ -178,4 +182,25 @@ export interface DaoStats {
   byKind: Record<string, number>
   /** The credits pool's balance after each ledger entry, oldest first. */
   poolSeries: { at: string; balance: number }[]
+}
+
+/** GET /api/dao/nxw — the NXW minting panel. */
+export interface DaoNxw {
+  /** A mint is configured on this deployment. */
+  live: boolean
+  cluster: 'mainnet-beta' | 'devnet'
+  mint: string | null
+  priceUsdc: number
+  /** Open-mint hard cap, whole NXW. */
+  cap: number
+  maxPerMint: number
+  decimals: number
+  /** Whole test USDC the devnet faucet hands out (0 = no faucet). */
+  faucetUsdc: number
+  /** Whole NXW minted so far. */
+  supply: number
+  /** Supply over time, oldest first (ms, whole NXW). */
+  history: { t: number; value: number }[]
+  /** The latest mints, newest first. */
+  recent: { signature: string; t: number; amount: number; wallet: string | null }[]
 }
