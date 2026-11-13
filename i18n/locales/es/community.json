@@ -484,19 +484,14 @@
       "posts": "Publicaciones"
     },
     "filters": {
-      "discover": "Descubrir",
       "mosaic": "Mosaico",
-      "all": "Todo",
-      "explore": "Explorar",
-      "images": "Imágenes",
-      "videos": "Vídeos",
-      "widgets": "Widgets",
-      "bots": "Bots",
-      "agents": "Agentes",
       "reels": "Reels",
       "views": "Vistas de descubrir",
-      "contentKinds": "Filtros de contenido",
-      "emptyKinds": "Nada coincide con estos filtros."
+      "label": "Filtrar el feed",
+      "onlyWidgets": "Solo widgets",
+      "clearTag": "Dejar de filtrar por #{tag}",
+      "emptyCategory": "Todavía no hay widgets en {category}.",
+      "emptyWidgets": "Todavía no hay widgets aquí."
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
@@ -504,7 +499,9 @@
       "backToGrid": "Volver al mosaico",
       "mute": "Silenciar",
       "unmute": "Activar sonido",
-      "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets."
+      "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets.",
+      "previous": "Publicación anterior",
+      "next": "Publicación siguiente"
     },
     "time": {
       "now": "ahora"
@@ -579,8 +576,9 @@
       },
       "metaGenerating": "Completando los detalles del widget…",
       "metaDescription": "¿Qué hace este widget? (visible en la búsqueda y el mercado)",
-      "metaCategory": "Categoría",
-      "metaTags": "etiquetas, separadas, por comas"
+      "metaTags": "etiquetas, separadas, por comas",
+      "removeMedia": "Quitar {name}",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "Compartir en la comunidad",
@@ -1063,12 +1061,7 @@
       "summary": "Sin reacciones | {n} reacción | {n} reacciones"
     },
     "toolbar": {
-      "feed": "Feed",
-      "filters": "Filtros",
-      "clear": "Borrar",
-      "show": "Mostrar",
-      "friendTags": "Etiquetas de amigos",
-      "compose": "Escribir una publicación"
+      "newPost": "Nueva publicación"
     },
     "pulse": {
       "label": "En vivo",

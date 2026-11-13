@@ -79,6 +79,39 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('button[aria-label="New room"]').exists()).toBe(true)
   })
 
+  it('Discover has two views and one filter — Only widgets, then the widget categories', async () => {
+    const { communityOpen } = useCommunity()
+    communityOpen.value = true
+    const wrapper = await mountSuspended(CommunityPanel)
+
+    // Mosaic + TikTok-style reels; the Feed timeline view is gone.
+    expect(wrapper.findAll('[data-testid^="discover-view-"]').map((b) => b.attributes('data-testid')))
+      .toEqual(['discover-view-explore', 'discover-view-reels'])
+    expect(wrapper.find('[data-testid="feed-filter-widgets"]').text()).toContain('Only widgets')
+    expect(wrapper.find('[data-testid="feed-filter-category-trading"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="feed-filter-category-other"]').exists()).toBe(true)
+    // Bots and agents are widgets now; images / videos are no longer shelves.
+    for (const label of ['Bots', 'Agents', 'Images', 'Videos']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
+    }
+    // No mosaic tile can be resized any more.
+    expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(false)
+  })
+
+  it('picking a category switches Only widgets on with it', async () => {
+    const { communityOpen } = useCommunity()
+    communityOpen.value = true
+    const wrapper = await mountSuspended(CommunityPanel)
+    const widgets = () => wrapper.find('[data-testid="feed-filter-widgets"]')
+    expect(widgets().attributes('aria-checked')).toBe('false')
+
+    await wrapper.find('[data-testid="feed-filter-category-news"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="feed-filter-category-news"]').attributes('aria-pressed')).toBe('true')
+    expect(widgets().attributes('aria-checked')).toBe('true')
+  })
+
   it('fills the expanded sheet instead of a centred reading column', async () => {
     const { communityOpen } = useCommunity()
     const { togglePanelExpanded } = usePanelExpand()

@@ -484,19 +484,9 @@
       "posts": "Publicações"
     },
     "filters": {
-      "discover": "Descobrir",
       "mosaic": "Mosaico",
-      "all": "Tudo",
-      "explore": "Explorar",
-      "images": "Imagens",
-      "videos": "Vídeos",
-      "widgets": "Widgets",
-      "bots": "Bots",
-      "agents": "Agentes",
       "reels": "Reels",
-      "views": "Visualizações de Descobrir",
-      "contentKinds": "Filtros de conteúdo",
-      "emptyKinds": "Nada corresponde a estes filtros."
+      "views": "Visualizações de Descobrir"
     },
     "explore": {
       "resizeTile": "Redimensionar bloco",
@@ -579,7 +569,6 @@
       },
       "metaGenerating": "Completando os detalhes do widget…",
       "metaDescription": "O que este widget faz? (aparece na busca e no marketplace)",
-      "metaCategory": "Categoria",
       "metaTags": "tags, separadas, por vírgula"
     },
     "sharePost": {
@@ -1060,14 +1049,7 @@
       "trayLabel": "Reações rápidas",
       "summary": "Nenhuma reação | {n} reação | {n} reações"
     },
-    "toolbar": {
-      "feed": "Feed",
-      "filters": "Filtros",
-      "clear": "Limpar",
-      "show": "Mostrar",
-      "friendTags": "Tags de amigos",
-      "compose": "Escrever uma publicação"
-    },
+    "toolbar": {},
     "pulse": {
       "label": "Ao vivo",
       "newPosts": "Novas publicações | {n} nova publicação | {n} novas publicações",

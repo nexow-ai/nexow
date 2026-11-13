@@ -2,8 +2,10 @@
 //  - ReactionBurst: someone ELSE's reaction floats up on the post; the viewer's own
 //    echo doesn't (their tap already played the bigger local burst);
 //  - ReactionTray: the quick row sends the emoji it was tapped on;
-//  - DiscoverToolbar: one row — view switch, scope (signed-in only), filters with
-//    a count badge;
+//  - DiscoverToolbar: one row — the two views (Mosaic / reels), scope and New post
+//    (both signed-in only);
+//  - FeedFilterRail: Only widgets + the widget categories, a category implying
+//    widgets, and the active #hashtag with its own ✕;
 //  - TrendingTags: the active tag stays first and clears on tap;
 //  - NewPostsPill: hidden until posts wait, then says how many and reveals them.
 
@@ -13,6 +15,7 @@ import { nextTick, ref } from 'vue'
 import ReactionBurst from '~/components/community/ReactionBurst.vue'
 import ReactionTray from '~/components/community/ReactionTray.vue'
 import DiscoverToolbar from '~/components/community/DiscoverToolbar.vue'
+import FeedFilterRail from '~/components/community/FeedFilterRail.vue'
 import TrendingTags from '~/components/community/TrendingTags.vue'
 import NewPostsPill from '~/components/community/NewPostsPill.vue'
 import {
@@ -89,30 +92,68 @@ describe('CommunityReactionTray', () => {
 })
 
 describe('CommunityDiscoverToolbar', () => {
-  const base = { view: 'explore' as const, scope: 'discover' as const, kinds: [] }
+  const base = { view: 'explore' as const, scope: 'discover' as const }
 
-  it('switches views from one row of icon buttons', async () => {
+  it('switches between the two views from one row of icon buttons', async () => {
     const wrapper = await mountSuspended(DiscoverToolbar, { props: { ...base } })
+    const views = wrapper.findAll('[role="group"] button')
+    expect(views.map((b) => b.attributes('aria-label'))).toEqual(['Mosaic', 'Reels'])
     const pressed = wrapper.findAll('[role="group"] button[aria-pressed="true"]')
     expect(pressed).toHaveLength(1)
     expect(pressed[0]!.attributes('aria-label')).toBe('Mosaic')
 
-    await wrapper.find('button[aria-label="Feed"]').trigger('click')
-    expect(wrapper.emitted('update:view')).toEqual([['feed']])
+    await wrapper.find('button[aria-label="Reels"]').trigger('click')
+    expect(wrapper.emitted('update:view')).toEqual([['reels']])
   })
 
-  it('offers the scope only to a signed-in viewer', async () => {
+  it('offers the scope and New post only to a signed-in viewer', async () => {
     const anon = await mountSuspended(DiscoverToolbar, { props: { ...base } })
     expect(anon.find('button[aria-label="Feed scope"]').exists()).toBe(false)
+    expect(anon.find('[data-testid="discover-new-post"]').exists()).toBe(false)
     const authed = await mountSuspended(DiscoverToolbar, { props: { ...base, authed: true } })
     expect(authed.find('button[aria-label="Feed scope"]').text()).toContain('Everyone')
+    await authed.find('[data-testid="discover-new-post"]').trigger('click')
+    expect(authed.emitted('compose')).toHaveLength(1)
   })
 
-  it('badges the filter button with how many filters are on', async () => {
-    const wrapper = await mountSuspended(DiscoverToolbar, {
-      props: { ...base, kinds: ['image', 'video'], friendTag: 'family' }
-    })
-    expect(wrapper.find('button[aria-label="Filters"]').text()).toContain('3')
+  it('has no filter popover — the rail under it is the one filter', async () => {
+    const wrapper = await mountSuspended(DiscoverToolbar, { props: { ...base, authed: true } })
+    expect(wrapper.find('button[aria-label="Filters"]').exists()).toBe(false)
+  })
+})
+
+describe('CommunityFeedFilterRail', () => {
+  const none = { widgetsOnly: false, category: null }
+
+  it('toggles Only widgets', async () => {
+    const wrapper = await mountSuspended(FeedFilterRail, { props: { modelValue: none } })
+    await wrapper.find('[data-testid="feed-filter-widgets"]').trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([{ widgetsOnly: true, category: null }])
+  })
+
+  it('a category implies widgets; pressing it again lifts it', async () => {
+    const wrapper = await mountSuspended(FeedFilterRail, { props: { modelValue: none } })
+    await wrapper.find('[data-testid="feed-filter-category-fun"]').trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([{ widgetsOnly: false, category: 'fun' }])
+
+    await wrapper.setProps({ modelValue: { widgetsOnly: false, category: 'fun' } })
+    expect(wrapper.find('[data-testid="feed-filter-widgets"]').attributes('aria-checked')).toBe('true')
+    await wrapper.find('[data-testid="feed-filter-category-fun"]').trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.[1]).toEqual([{ widgetsOnly: false, category: null }])
+  })
+
+  it('turning Only widgets off lifts the category too', async () => {
+    const wrapper = await mountSuspended(FeedFilterRail, { props: { modelValue: { widgetsOnly: true, category: 'news' } } })
+    await wrapper.find('[data-testid="feed-filter-widgets"]').trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([{ widgetsOnly: false, category: null }])
+  })
+
+  it('shows the active hashtag first, with its own way out', async () => {
+    const wrapper = await mountSuspended(FeedFilterRail, { props: { modelValue: none, tag: 'btc' } })
+    const tag = wrapper.find('[data-testid="feed-filter-tag"]')
+    expect(tag.text()).toContain('#btc')
+    await tag.trigger('click')
+    expect(wrapper.emitted('clear-tag')).toHaveLength(1)
   })
 })
 

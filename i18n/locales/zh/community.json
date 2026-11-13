@@ -484,19 +484,9 @@
       "posts": "帖子"
     },
     "filters": {
-      "discover": "发现",
       "mosaic": "马赛克",
-      "all": "全部",
-      "explore": "探索",
-      "images": "图片",
-      "videos": "视频",
-      "widgets": "小组件",
-      "bots": "机器人",
-      "agents": "智能体",
       "reels": "Reels",
-      "views": "发现视图",
-      "contentKinds": "内容筛选",
-      "emptyKinds": "没有符合这些筛选条件的内容。"
+      "views": "发现视图"
     },
     "explore": {
       "resizeTile": "调整图块大小",
@@ -579,7 +569,6 @@
       },
       "metaGenerating": "正在补全小组件详情…",
       "metaDescription": "这个小组件有什么用？（显示在搜索和市场中）",
-      "metaCategory": "分类",
       "metaTags": "标签，用，逗号，分隔"
     },
     "sharePost": {
@@ -1060,14 +1049,7 @@
       "trayLabel": "快速回应",
       "summary": "没有回应 | {n} 个回应 | {n} 个回应"
     },
-    "toolbar": {
-      "feed": "动态",
-      "filters": "筛选",
-      "clear": "清除",
-      "show": "显示",
-      "friendTags": "好友标签",
-      "compose": "发帖"
-    },
+    "toolbar": {},
     "pulse": {
       "label": "直播",
       "newPosts": "新帖子 | {n} 条新帖子 | {n} 条新帖子",

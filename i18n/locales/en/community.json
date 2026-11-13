@@ -484,19 +484,14 @@
       "posts": "Posts"
     },
     "filters": {
-      "discover": "Discover",
       "mosaic": "Mosaic",
-      "all": "All",
-      "explore": "Explore",
-      "images": "Images",
-      "videos": "Videos",
-      "widgets": "Widgets",
-      "bots": "Bots",
-      "agents": "Agents",
       "reels": "Reels",
       "views": "Discover views",
-      "contentKinds": "Content filters",
-      "emptyKinds": "Nothing matches these filters."
+      "label": "Filter the feed",
+      "onlyWidgets": "Only widgets",
+      "clearTag": "Stop filtering by #{tag}",
+      "emptyCategory": "No widgets in {category} yet.",
+      "emptyWidgets": "No widgets here yet."
     },
     "explore": {
       "resizeTile": "Resize tile",
@@ -504,7 +499,9 @@
       "backToGrid": "Back to mosaic",
       "mute": "Mute",
       "unmute": "Unmute",
-      "reelsEmpty": "Nothing to play yet — images, videos and widgets show up here."
+      "reelsEmpty": "Nothing to play yet — images, videos and widgets show up here.",
+      "previous": "Previous post",
+      "next": "Next post"
     },
     "time": {
       "now": "now"
@@ -579,8 +576,9 @@
       },
       "metaGenerating": "Completing widget details…",
       "metaDescription": "What does this widget do? (shown in search and on the marketplace)",
-      "metaCategory": "Category",
-      "metaTags": "tags, comma, separated"
+      "metaTags": "tags, comma, separated",
+      "removeMedia": "Remove {name}",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "Share to community",
@@ -1063,12 +1061,7 @@
       "summary": "No reactions | {n} reaction | {n} reactions"
     },
     "toolbar": {
-      "feed": "Feed",
-      "filters": "Filters",
-      "clear": "Clear",
-      "show": "Show",
-      "friendTags": "Friend tags",
-      "compose": "Write a post"
+      "newPost": "New post"
     },
     "pulse": {
       "label": "Live",

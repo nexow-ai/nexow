@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // The Community side panel: a tabbed social surface.
-//  - Discover:  global latest feed (public, browsable signed-out) as a timeline
-//               (Feed), a mosaic (Mosaic, the default) or Reels; one toolbar row
-//               switches view / scope / filters. Trending tags + posts, people to
+//  - Discover:  global latest feed (public, browsable signed-out) as a masonry
+//               Mosaic (the default) or TikTok-style reels; one toolbar row picks
+//               the view / scope / New post, and one filter rail narrows it to Only
+//               widgets or a widget category. Trending tags + posts, people to
 //               follow and a live activity line make it a place to DISCOVER, and
-//               every like/reaction/comment lands live (useCommunityLive).
+//               every like/reaction/comment lands live (useCommunityLive). The
+//               composer lives in a New post dialog (CommunityComposeModal).
 //  - Chat:      community rooms — a single global Main room everyone can post
 //               in, plus public rooms anyone can browse/join and invite-only
 //               private rooms. Distinct from 1:1/group DMs, which stay in the
@@ -23,7 +25,8 @@ import { usePanelSettled } from '~/composables/ui-chrome/usePanelLife'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
-import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
+import { NO_FEED_FILTER, feedFilterFromQuery, isFeedFilterActive, type FeedFilter } from '~/utils/community/feedFilter'
+import { categoryLabelKey } from '~/widgets/categoryStyle'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 
 type CommunityTab = 'discover' | 'chat' | 'dao' | 'search'
@@ -110,15 +113,15 @@ watch(tab, (next) => {
 // `--full` so Discover's mosaic can use the width instead of a reading column.
 const expanded = computed(() => communityOpen.value && isPanelExpanded('community'))
 
-// Explore is a client-side view (mosaic over the unfiltered feed), not a
-// server filter — selecting it resets the RPC filter to 'all'. Declared before
-// the deep-link reader below so a shared/returned URL can restore them.
+// Mosaic or reels — two views over the same feed. Declared before the deep-link
+// reader below so a shared/returned URL can restore them.
 const view = ref<FeedView>('explore')
-/** Multi-select content kinds; empty = show every post. */
-const contentKinds = ref<ContentKindFilter[]>([])
-const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
+/** Only widgets / one widget category — applied by the server (useCommunityFeed). */
+const feedFilter = ref<FeedFilter>({ ...NO_FEED_FILTER })
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
+/** The New post dialog. */
+const composeOpen = ref(false)
 
 // Deep-link: /?community=<tab>[&view=<filter>][&post=<id>] mirrors the open
 // panel, active tab, content view and Explore anchor so a refresh, a shared link,
@@ -143,13 +146,7 @@ const requestedRoomId = computed(() => (tab.value === 'chat' && route.query.room
 // descriptionLink) opens that proposal's detail. DaoTab owns clearing it.
 const requestedProposalId = computed(() => (tab.value === 'dao' && route.query.proposal) ? String(route.query.proposal) : null)
 const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao']
-const URL_VIEWS: readonly FeedView[] = ['feed', 'explore', 'reels']
-// Legacy exclusive-filter deep links land on the mosaic with that kind selected.
-const LEGACY_VIEW_KINDS: Record<string, ContentKindFilter> = {
-  image: 'image',
-  video: 'video',
-  widget: 'widget'
-}
+const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
@@ -200,13 +197,11 @@ if (import.meta.client && linkedCommunity.value !== null) {
   communityOpen.value = true
   applyRequestedTab(linkedCommunity.value)
   const requestedView = String(route.query.view ?? '')
-  if ((URL_VIEWS as readonly string[]).includes(requestedView)) {
-    view.value = requestedView as FeedView
-  } else if (requestedView === 'all' || requestedView in LEGACY_VIEW_KINDS) {
-    view.value = 'explore'
-    const kind = LEGACY_VIEW_KINDS[requestedView]
-    if (kind) contentKinds.value = [kind]
-  }
+  // Anything that isn't one of today's two views (the old Feed timeline, the old
+  // image/video/widget shelves) lands on the mosaic; `?view=widget` and
+  // `?category=<slug>` narrow it the way they meant to.
+  view.value = (URL_VIEWS as readonly string[]).includes(requestedView) ? requestedView as FeedView : 'explore'
+  feedFilter.value = feedFilterFromQuery(requestedView, route.query.category)
   const requestedPost = String(route.query.post ?? '')
   if (requestedPost && view.value === 'explore') exploreFocus.value = requestedPost
 }
@@ -228,8 +223,8 @@ watch(urlTab, (current) => {
 }, { immediate: true })
 
 watch(
-  () => [communityOpen.value, route.path, view.value, exploreFocus.value, urlSync.value] as const,
-  ([open, path, currentView, focusedPost, sync]) => {
+  () => [communityOpen.value, route.path, view.value, exploreFocus.value, feedFilter.value.category, urlSync.value] as const,
+  ([open, path, currentView, focusedPost, category, sync]) => {
     if (!import.meta.client) return
     if (path !== '/') {
       if (open) closeCommunity()
@@ -240,12 +235,19 @@ watch(
     // Explore anchor only makes sense while the mosaic view is active.
     const nextView = mirror && currentView !== 'explore' ? currentView : undefined
     const nextPost = mirror && currentView === 'explore' && focusedPost ? focusedPost : undefined
+    const nextCategory = mirror && category ? category : undefined
     const query = { ...route.query }
-    if ((query.view ?? undefined) === nextView && (query.post ?? undefined) === nextPost) return
+    if (
+      (query.view ?? undefined) === nextView
+      && (query.post ?? undefined) === nextPost
+      && (query.category ?? undefined) === nextCategory
+    ) return
     if (nextView) query.view = nextView
     else delete query.view
     if (nextPost) query.post = nextPost
     else delete query.post
+    if (nextCategory) query.category = nextCategory
+    else delete query.category
     // The URL is a cosmetic mirror of panel state — a failed/aborted replace
     // (redundant navigation, torn-down test environment) must never surface
     // as an unhandled rejection.
@@ -256,9 +258,8 @@ watch(
 
 watch(composeRequested, () => {
   tab.value = 'discover'
-  // The composer only shows on the everyone feed.
-  scope.value = 'discover'
   closeProfilePeek()
+  composeOpen.value = true
 })
 
 // Hashtag intent (a #tag clicked in any post/comment): route the feed to the
@@ -313,6 +314,9 @@ watch(expanded, (isExpanded) => {
 })
 
 const emptyText = computed(() => {
+  const category = feedFilter.value.category
+  if (category) return t('community.filters.emptyCategory', { category: t(categoryLabelKey(category), category) })
+  if (feedFilter.value.widgetsOnly) return t('community.filters.emptyWidgets')
   if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (feed.tag.value) return t('community.feed.emptyTag')
   if (feed.friendTag.value) {
@@ -322,9 +326,6 @@ const emptyText = computed(() => {
   }
   if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
-    return t('community.filters.emptyKinds')
-  }
   return t('community.feed.emptyDiscover')
 })
 
@@ -332,13 +333,12 @@ const emptyText = computed(() => {
 // (back) yet. Explaining the mutual-follow rule without offering a way to act on
 // it strands the viewer, so the empty state also opens the people search — the
 // same surface the tab-row magnifier (or expanded Search tab) drives. It stays
-// out of the way when the
-// feed only *looks* empty: a hashtag/friend-tag filter narrowing it, or content
-// kinds hiding posts that did load. Independent of the view — list, mosaic and
-// Reels all empty out for the same reason.
+// out of the way when the feed only *looks* empty: a hashtag / friend-tag /
+// widget filter narrowing it. Independent of the view — mosaic and reels both
+// empty out for the same reason.
 const emptyActionLabel = computed(() => {
   if (!auth.isAuthenticated.value) return undefined
-  if (feed.tag.value || feed.friendTag.value) return undefined
+  if (feed.tag.value || feed.friendTag.value || isFeedFilterActive(feedFilter.value)) return undefined
   if (feed.items.value.length) return undefined
   if (feed.mode.value !== 'friends' && feed.mode.value !== 'following') return undefined
   return t('community.feed.findPeople')
@@ -362,26 +362,25 @@ function onFriendTagChange(next: string | null) {
   void feed.setFriendTag(next)
 }
 
-function onFilterChange(next: FeedView) {
+function onViewChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (feed.filter.value !== 'all') void feed.setFilter('all')
 }
 
-function onContentKindsChange(next: ContentKindFilter[]) {
-  contentKinds.value = next
+function onFeedFilterChange(next: FeedFilter) {
+  feedFilter.value = next
   exploreFocus.value = null
+  void feed.setFilter(next)
 }
 
 const exploreActive = computed(() => view.value === 'explore')
 const reelsActive = computed(() => view.value === 'reels')
-const feedActive = computed(() => view.value === 'feed')
 
 // --- Discovery + live -----------------------------------------------------------
 
 /** Trending surfaces only make sense on the unfiltered everyone-feed. */
 const showDiscovery = computed(() =>
-  scope.value === 'discover' && !feed.tag.value && !contentKinds.value.length
+  scope.value === 'discover' && !feed.tag.value && !isFeedFilterActive(feedFilter.value)
 )
 
 function onTagSelect(next: string | null) {
@@ -401,43 +400,23 @@ function openPeopleProfile(username: string) {
   void openCommunityProfile(username)
 }
 
-// New posts from others wait behind the pill. Reading the timeline from the very
-// top, they slide straight in instead (after a beat, so a photo post's media rows
-// have landed too).
-const feedAtTop = ref(true)
-const feedList = ref<{ scrollToTop: () => void } | null>(null)
-let autoRevealTimer: ReturnType<typeof setTimeout> | null = null
-
-watch(() => feed.pending.value.length, (count) => {
-  if (autoRevealTimer) clearTimeout(autoRevealTimer)
-  autoRevealTimer = null
-  if (!count || !feedActive.value || !feedAtTop.value) return
-  autoRevealTimer = setTimeout(() => {
-    autoRevealTimer = null
-    if (feedActive.value && feedAtTop.value) void feed.flushPending()
-  }, 1500)
-})
-
+// New posts from others wait behind the pill until the viewer asks for them.
 async function revealPending() {
   await feed.flushPending()
-  if (feedActive.value) feedList.value?.scrollToTop()
-  else document.querySelector('[data-explore-scroller]')?.scrollTo({ top: 0, behavior: 'smooth' })
+  document.querySelector('[data-explore-scroller]')?.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-// Floating compose button on the mosaic / reels: jump to the timeline and open the composer.
-const composerRef = ref<{ expand: () => void } | null>(null)
-function composeFromFab() {
-  view.value = 'feed'
-  exploreFocus.value = null
-  void nextTick(() => {
-    feedList.value?.scrollToTop()
-    composerRef.value?.expand()
-  })
+function openCompose() {
+  if (!auth.isAuthenticated.value) {
+    openAuth('email')
+    return
+  }
+  composeOpen.value = true
 }
 
-onBeforeUnmount(() => {
-  if (autoRevealTimer) clearTimeout(autoRevealTimer)
-})
+function onPosted() {
+  void feed.refreshNewest()
+}
 
 /** Reels holds no modal/permalink opinion of its own — comment taps always
  *  land on the full post permalink, same as the mosaic's mobile behavior. */
@@ -467,8 +446,7 @@ watch(
       feed.stopRealtime()
       return
     }
-    // Discover views filter client-side; the RPC always loads the unfiltered feed.
-    void feed.loadInitial(currentScope as FeedMode, 'all')
+    void feed.loadInitial(currentScope as FeedMode, feedFilter.value)
     feed.startRealtime()
     void trending.load()
   },
@@ -589,19 +567,29 @@ watch(
         >
           <!-- A soft glow of the theme colour behind the toolbar: depth, not motion. -->
           <span class="community-aurora" aria-hidden="true" />
-          <!-- One row: view · scope · filters. -->
+          <!-- One row: view · scope · New post. -->
           <CommunityDiscoverToolbar
             :view="view"
             :scope="scope"
-            :kinds="contentKinds"
-            :friend-tag="feed.friendTag.value"
             :authed="auth.isAuthenticated.value"
-            @update:view="onFilterChange"
+            @update:view="onViewChange"
             @update:scope="(next: FeedScope) => { scope = next }"
-            @update:kinds="onContentKindsChange"
-            @update:friend-tag="onFriendTagChange"
+            @compose="openCompose"
           />
-          <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
+          <!-- Friends only: narrow to one of the viewer's own friend tags. -->
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'friends'"
+            class="!pt-0 pb-2"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
+          />
+          <!-- One filter: Only widgets, then the categories widgets are filed under. -->
+          <CommunityFeedFilterRail
+            :model-value="feedFilter"
+            :tag="feed.tag.value"
+            @update:model-value="onFeedFilterChange"
+            @clear-tag="onClearTag"
+          />
           <CommunityLiveStrip :posts="feed.items.value" @open="openPost" />
 
           <div class="relative min-h-0 flex-1">
@@ -613,45 +601,10 @@ watch(
 
             <!-- Keyed by view so each switch plays the same short entrance. -->
             <div :key="view" class="community-view h-full">
-              <CommunityFeed
-                v-if="feedActive"
-                ref="feedList"
-                :items="filteredItems"
-                :loading="feed.loading.value"
-                :loading-more="feed.loadingMore.value"
-                :done="feed.done.value"
-                :error="feed.error.value"
-                :empty-text="emptyText"
-                :empty-action-label="emptyActionLabel"
-                :fresh-ids="feed.freshIds.value"
-                @load-more="feed.loadMore()"
-                @follow="onFollow"
-                @empty-action="onEmptyAction"
-                @at-top="(atTop: boolean) => { feedAtTop = atTop }"
-              >
-                <template #top>
-                  <div class="flex flex-col gap-3 px-3 pb-3 pt-1">
-                    <CommunityComposer
-                      v-if="auth.isAuthenticated.value && scope === 'discover'"
-                      ref="composerRef"
-                      flush
-                      @posted="feed.refreshNewest()"
-                    />
-                    <div v-if="showDiscovery" class="-mx-3">
-                      <CommunityTrendingRail @open="openTrendingPost" />
-                    </div>
-                  </div>
-                </template>
-                <template #interstitial>
-                  <div v-if="showDiscovery" class="-mx-3">
-                    <CommunityPeopleRail @open-profile="openPeopleProfile" />
-                  </div>
-                </template>
-              </CommunityFeed>
               <CommunityExploreGrid
-                v-else-if="exploreActive"
+                v-if="exploreActive"
                 v-model:focused="exploreFocus"
-                :items="filteredItems"
+                :items="feed.items.value"
                 :loading="feed.loading.value"
                 :loading-more="feed.loadingMore.value"
                 :done="feed.done.value"
@@ -663,7 +616,8 @@ watch(
                 @empty-action="onEmptyAction"
               >
                 <template v-if="showDiscovery" #top>
-                  <div class="pb-1 pt-1">
+                  <div class="flex flex-col gap-1 pb-1 pt-1">
+                    <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
                     <CommunityTrendingRail @open="openTrendingPost" />
                   </div>
                 </template>
@@ -674,7 +628,7 @@ watch(
               <CommunityExploreReelsView
                 v-else-if="reelsActive"
                 class="mx-auto max-w-[28rem]"
-                :items="filteredItems"
+                :items="feed.items.value"
                 :loading="feed.loading.value"
                 :loading-more="feed.loadingMore.value"
                 :done="feed.done.value"
@@ -683,21 +637,22 @@ watch(
                 @load-more="feed.loadMore()"
                 @follow="onFollow"
                 @open-post="onReelsOpenPost"
-                @close="onFilterChange('explore')"
+                @close="onViewChange('explore')"
                 @empty-action="onEmptyAction"
               />
             </div>
 
-            <!-- Compose from the mosaic / reels: jump to the timeline's composer. -->
+            <!-- Write a post from the mosaic. -->
             <Transition name="community-fab">
               <UButton
-                v-if="auth.isAuthenticated.value && scope === 'discover' && !feedActive"
+                v-if="auth.isAuthenticated.value && exploreActive"
                 icon="i-lucide-pen-line"
                 color="primary"
                 size="lg"
                 class="absolute bottom-4 right-4 z-20 rounded-full shadow-lg shadow-primary/30"
-                :aria-label="t('community.toolbar.compose')"
-                @click="composeFromFab"
+                :aria-label="t('community.toolbar.newPost')"
+                data-testid="community-compose-fab"
+                @click="openCompose"
               />
             </Transition>
           </div>
@@ -719,6 +674,9 @@ watch(
     <CommunityBoardPickerModal />
     <!-- Posts opened from a trending card or the live line. -->
     <CommunityPostModal v-model:post-id="openedPostId" />
+    <!-- New post: the composer, from the toolbar, the pen button or any "send to a
+         new post" action elsewhere in the app. -->
+    <CommunityComposeModal v-model:open="composeOpen" @posted="onPosted" />
   </aside>
 </template>
 

@@ -1,40 +1,39 @@
 <script setup lang="ts">
-// Discover's one-row control strip — it replaces three stacked rows (scope pill,
-// friend-tag chips, view + kind chips) that ate ~120px of a 320px column and wrapped:
+// Discover's control row:
 //
-//   [ ≡ ▦ ▶ ]  [ 🌐 Everyone ▾ ]                 [ ⚙ 2 ]
-//    view        scope (signed-in)               filters (kinds, friend tags)
+//   [ ▦ ▶ ]  [ 🌐 Everyone ▾ ]                 [ ✎ New post ]
+//    view     scope (signed-in)                compose (signed-in)
+//
+// Two views — the masonry Mosaic and the TikTok-style reels. What the feed is
+// narrowed TO (Only widgets, a category, a hashtag) is the filter rail under this row.
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
-import type { ContentKindFilter } from '~/utils/community/contentKindFilter'
 
 const props = withDefaults(defineProps<{
   view: FeedView
   scope: FeedScope
-  kinds: ContentKindFilter[]
-  friendTag?: string | null
-  /** Scope + friend tags need an account. */
+  /** Scope + compose need an account. */
   authed?: boolean
   /** Hide the view switcher (a page that is always one view). */
   hideViews?: boolean
+  /** Hide the New post button (a host without a compose dialog). */
+  hideCompose?: boolean
 }>(), {
-  friendTag: null,
   authed: false,
-  hideViews: false
+  hideViews: false,
+  hideCompose: false
 })
 
 const emit = defineEmits<{
   'update:view': [value: FeedView]
   'update:scope': [value: FeedScope]
-  'update:kinds': [value: ContentKindFilter[]]
-  'update:friendTag': [value: string | null]
+  compose: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
 const VIEWS = [
-  { value: 'feed', icon: 'i-lucide-rows-3', labelKey: 'community.toolbar.feed' },
-  { value: 'explore', icon: 'i-lucide-layout-grid', labelKey: 'community.filters.mosaic' },
-  { value: 'reels', icon: 'i-lucide-clapperboard', labelKey: 'community.filters.reels' }
+  { value: 'explore', icon: 'i-lucide-layout-dashboard', labelKey: 'community.filters.mosaic' },
+  { value: 'reels', icon: 'i-lucide-smartphone', labelKey: 'community.filters.reels' }
 ] as const satisfies readonly { value: FeedView, icon: string, labelKey: string }[]
 
 const SCOPES = [
@@ -53,18 +52,11 @@ const scopeItems = computed(() => [SCOPES.map((s) => ({
   onSelect: () => emit('update:scope', s.value)
 }))])
 
-const activeFilters = computed(() => props.kinds.length + (props.friendTag ? 1 : 0))
-
-function clearFilters() {
-  if (props.kinds.length) emit('update:kinds', [])
-  if (props.friendTag) emit('update:friendTag', null)
-}
-
 const viewIndex = computed(() => Math.max(0, VIEWS.findIndex((v) => v.value === props.view)))
 </script>
 
 <template>
-  <div class="discover-toolbar flex shrink-0 items-center gap-1.5 px-3 py-2">
+  <div class="discover-toolbar @container/discover flex shrink-0 items-center gap-1.5 px-3 py-2">
     <div
       v-if="!hideViews"
       class="view-switch relative inline-flex shrink-0 items-center rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
@@ -84,6 +76,7 @@ const viewIndex = computed(() => Math.max(0, VIEWS.findIndex((v) => v.value === 
           :class="item.value === view ? 'text-primary' : 'text-muted hover:text-highlighted'"
           :aria-label="t(item.labelKey)"
           :aria-pressed="item.value === view"
+          :data-testid="`discover-view-${item.value}`"
           @click="emit('update:view', item.value)"
         >
           <UIcon :name="item.icon" class="size-4" />
@@ -107,50 +100,19 @@ const viewIndex = computed(() => Math.max(0, VIEWS.findIndex((v) => v.value === 
 
     <slot name="trailing" />
 
-    <UPopover :content="{ align: 'end', sideOffset: 6 }">
-      <UButton
-        icon="i-lucide-sliders-horizontal"
-        color="neutral"
-        :variant="activeFilters ? 'soft' : 'ghost'"
-        size="sm"
-        class="relative rounded-full"
-        :aria-label="t('community.toolbar.filters')"
-      >
-        <span
-          v-if="activeFilters"
-          class="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-inverted"
-        >{{ activeFilters }}</span>
-      </UButton>
-      <template #content>
-        <div class="flex w-64 flex-col gap-3 p-3">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-semibold text-highlighted">{{ t('community.toolbar.filters') }}</p>
-            <UButton
-              v-if="activeFilters"
-              :label="t('community.toolbar.clear')"
-              color="neutral"
-              variant="link"
-              size="xs"
-              @click="clearFilters"
-            />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <p class="text-[11px] font-medium uppercase tracking-wide text-dimmed">{{ t('community.toolbar.show') }}</p>
-            <CommunityContentFilter
-              :model-value="kinds"
-              @update:model-value="emit('update:kinds', $event)"
-            />
-          </div>
-          <div v-if="authed && scope === 'friends'" class="flex flex-col gap-1.5">
-            <p class="text-[11px] font-medium uppercase tracking-wide text-dimmed">{{ t('community.toolbar.friendTags') }}</p>
-            <CommunityFriendTagFilter
-              :model-value="friendTag"
-              @update:model-value="emit('update:friendTag', $event)"
-            />
-          </div>
-        </div>
-      </template>
-    </UPopover>
+    <UButton
+      v-if="authed && !hideCompose"
+      icon="i-lucide-pen-line"
+      color="primary"
+      variant="soft"
+      size="sm"
+      class="shrink-0 rounded-full"
+      :aria-label="t('community.toolbar.newPost')"
+      data-testid="discover-new-post"
+      @click="emit('compose')"
+    >
+      <span class="hidden @xs/discover:inline">{{ t('community.toolbar.newPost') }}</span>
+    </UButton>
   </div>
 </template>
 

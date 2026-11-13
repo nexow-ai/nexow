@@ -18,6 +18,13 @@ import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { Database } from '~/types/database.types'
 import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import {
+  NO_FEED_FILTER,
+  matchesFeedFilter,
+  sameFeedFilter,
+  showsWidgetsOnly,
+  type FeedFilter
+} from '~/utils/community/feedFilter'
 import { tokenizeSocialText } from '~/utils/community/textTokens'
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import { isBlockedProfile } from '~/composables/community/useBlockedProfiles'
@@ -30,24 +37,38 @@ import {
   type PendingPost
 } from '~/utils/community/liveActivity'
 
-// 'marketplace' is Discover restricted to widget/artifact posts (the shared-widget
-// gallery) — no following filter, kind = 'widget'. 'friends' narrows the feed to
-// mutual follows (profile_friends on the server).
-export type FeedMode = 'discover' | 'friends' | 'following' | 'marketplace'
+// 'friends' narrows the feed to mutual follows (profile_friends on the server).
+export type FeedMode = 'discover' | 'friends' | 'following'
 
-/** The user-facing scope pill on the Discover feed (marketplace is not a scope). */
-export type FeedScope = Exclude<FeedMode, 'marketplace'>
+/** The user-facing scope on the Discover feed. */
+export type FeedScope = FeedMode
 
-/** Legacy server post-type filter (Marketplace still forces widget). Content
- *  kind filtering in Discover is client-side via ContentKindFilter chips. */
-export type FeedFilter = 'all' | 'image' | 'video' | 'widget'
+export type { FeedFilter } from '~/utils/community/feedFilter'
 
-/** Discover surface: the timeline of post cards ('feed'), the mosaic ('explore')
- *  or the one-post-at-a-time swipe viewer ('reels'). Content-kind chips filter
- *  whichever view is active. */
-export type FeedView = 'feed' | 'explore' | 'reels'
+/** Discover surface: the masonry mosaic ('explore') or the one-post-at-a-time
+ *  TikTok-style viewer ('reels'). The feed filter applies to both. */
+export type FeedView = 'explore' | 'reels'
 
 const PAGE_SIZE = 20
+
+/**
+ * Whether the database knows community_feed's `p_category` (migration 0202). Deploys
+ * ship before migrations, so a client can meet a database that doesn't: the first
+ * refusal flips this off for the session and categories filter in the browser instead
+ * (over pages fetched with `p_kind = 'widget'`, so they only hold widgets anyway).
+ */
+let categoryServer = true
+
+/** A PostgREST refusal that means "no community_feed takes these arguments". */
+function isMissingCategoryArg(err: { code?: string, message?: string } | null): boolean {
+  if (!err) return false
+  return err.code === 'PGRST202' || err.code === 'PGRST203' || /p_category/.test(err.message ?? '')
+}
+
+/** Test seam: forget a fallback decided by an earlier test. */
+export function resetCommunityFeedServerSupport() {
+  categoryServer = true
+}
 
 // Unique channel topic per subscription. A fixed name would make supabase-js hand
 // back an already-subscribed channel across panel instances / tab switches, and
@@ -116,7 +137,8 @@ export function useCommunityFeed() {
   const live = useCommunityLive()
 
   const mode = ref<FeedMode>('discover')
-  const filter = ref<FeedFilter>('all')
+  /** Only widgets / one widget category (see ~/utils/community/feedFilter). */
+  const filter = ref<FeedFilter>({ ...NO_FEED_FILTER })
   /** Hashtag filter (without '#'); null = no tag filter. Marketplace ignores it. */
   const tag = ref<string | null>(null)
   /** Friend-tag filter (a slug the viewer applied to their own friends, e.g.
@@ -147,27 +169,45 @@ export function useCommunityFeed() {
   let freshTimer: ReturnType<typeof setTimeout> | null = null
 
   function feedRpcArgs() {
-    const marketplace = mode.value === 'marketplace'
+    const category = filter.value.category
     return {
-      p_mode: marketplace ? 'discover' : mode.value,
+      p_mode: mode.value,
       p_limit: PAGE_SIZE,
-      p_kind: marketplace || filter.value === 'widget' ? 'widget' : null,
-      p_media_type: marketplace || filter.value === 'widget' || filter.value === 'all'
-        ? null
-        : filter.value,
-      p_tag: marketplace ? null : tag.value,
-      p_friend_tag: mode.value === 'friends' ? friendTag.value : null
-    } as const
+      p_kind: showsWidgetsOnly(filter.value) ? 'widget' : null,
+      p_media_type: null,
+      p_tag: tag.value,
+      p_friend_tag: mode.value === 'friends' ? friendTag.value : null,
+      // Only sent when a category is picked: a database without 0202 then still
+      // serves every other call.
+      ...(category && categoryServer ? { p_category: category } : {})
+    }
   }
 
-  async function fetchPage(before: string | null): Promise<CommunityFeedItem[]> {
-    const { data, error: err } = await supabase.rpc('community_feed', {
-      ...feedRpcArgs(),
-      p_before: before
-    })
+  /**
+   * One page, newest-first. `rows` are the posts that pass the filter; `raw` and
+   * `oldest` describe what the SERVER returned, which is what paging must follow — a
+   * page the browser filtered down (the pre-0202 fallback) still moves the cursor on.
+   */
+  async function fetchPage(before: string | null): Promise<{ rows: CommunityFeedItem[], raw: number, oldest: string | null }> {
+    const args = feedRpcArgs()
+    let { data, error: err } = await supabase.rpc('community_feed', { ...args, p_before: before })
+    if (err && 'p_category' in args && isMissingCategoryArg(err)) {
+      categoryServer = false
+      const { p_category: _dropped, ...rest } = args
+      ;({ data, error: err } = await supabase.rpc('community_feed', { ...rest, p_before: before }))
+    }
     if (err) throw new Error(err.message?.trim() || 'Could not load the feed')
-    return (data ?? []).map(toItem)
+    const all = (data ?? []).map(toItem)
+    const wanted = filter.value
+    return {
+      rows: all.filter((item) => matchesFeedFilter(item, wanted)),
+      raw: all.length,
+      oldest: all.length ? all[all.length - 1]!.created_at : null
+    }
   }
+
+  /** The created_at the next older page starts below (the oldest row the server sent). */
+  let cursor: string | null = null
 
   /** Merge rows into the loaded window: replace existing ids, add new, re-sort. */
   function mergeItems(rows: CommunityFeedItem[]) {
@@ -184,9 +224,9 @@ export function useCommunityFeed() {
     pending.value = prunePending(pending.value, (id) => ids.has(id))
   }
 
-  async function loadInitial(next: FeedMode = mode.value, nextFilter: FeedFilter = 'all'): Promise<void> {
+  async function loadInitial(next: FeedMode = mode.value, nextFilter: FeedFilter = filter.value): Promise<void> {
     mode.value = next
-    filter.value = next === 'marketplace' ? 'all' : nextFilter
+    filter.value = { ...nextFilter }
     // A friend tag outside the friends scope would filter the feed from a row
     // the viewer can no longer see. Leaving the scope drops it.
     if (next !== 'friends') friendTag.value = null
@@ -195,8 +235,9 @@ export function useCommunityFeed() {
     done.value = false
     try {
       const page = await fetchPage(null)
-      items.value = sortDesc(page)
-      done.value = page.length < PAGE_SIZE
+      items.value = sortDesc(page.rows)
+      cursor = page.oldest
+      done.value = page.raw < PAGE_SIZE
       pending.value = []
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
@@ -206,13 +247,13 @@ export function useCommunityFeed() {
   }
 
   async function loadMore(): Promise<void> {
-    if (loadingMore.value || done.value || !items.value.length) return
+    if (loadingMore.value || done.value || !cursor) return
     loadingMore.value = true
     try {
-      const cursor = items.value[items.value.length - 1]!.created_at
       const page = await fetchPage(cursor)
-      mergeItems(page)
-      if (page.length < PAGE_SIZE) done.value = true
+      mergeItems(page.rows)
+      cursor = page.oldest ?? cursor
+      if (page.raw < PAGE_SIZE) done.value = true
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -225,7 +266,7 @@ export function useCommunityFeed() {
     if (refreshing) return
     refreshing = true
     try {
-      mergeItems(await fetchPage(null))
+      mergeItems((await fetchPage(null)).rows)
     } catch {
       // Best-effort; the next interaction or reopen will reconcile.
     } finally {
@@ -269,8 +310,10 @@ export function useCommunityFeed() {
     // The feed RPC leaves blocked authors out, so the pill would promise a post
     // that never shows up.
     if (isBlockedProfile(post.authorId)) return false
-    if (filter.value !== 'all') return false
-    if (mode.value === 'marketplace' && post.kind && post.kind !== 'widget') return false
+    // Only widgets / a category: a post known to be something else can't show up. A
+    // widget's category isn't on the live row, so it is let through; the flush
+    // refetches with the real filter.
+    if (showsWidgetsOnly(filter.value) && post.kind && post.kind !== 'widget') return false
     if (tag.value) {
       // Only the postgres_changes row carries the body to test the tag against.
       if (post.fromBroadcast || !post.body) return false
@@ -504,8 +547,9 @@ export function useCommunityFeed() {
     if (freshTimer) clearTimeout(freshTimer)
   })
 
+  /** Narrow to widgets / one widget category (or clear it) and reload. */
   async function setFilter(next: FeedFilter): Promise<void> {
-    if (filter.value === next || mode.value === 'marketplace') return
+    if (sameFeedFilter(filter.value, next)) return
     await loadInitial(mode.value, next)
   }
 

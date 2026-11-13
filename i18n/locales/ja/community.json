@@ -484,19 +484,9 @@
       "posts": "投稿"
     },
     "filters": {
-      "discover": "発見",
       "mosaic": "モザイク",
-      "all": "すべて",
-      "explore": "探索",
-      "images": "画像",
-      "videos": "動画",
-      "widgets": "ウィジェット",
-      "bots": "ボット",
-      "agents": "エージェント",
       "reels": "リール",
-      "views": "発見の表示方法",
-      "contentKinds": "コンテンツフィルター",
-      "emptyKinds": "これらのフィルターに一致するものはありません。"
+      "views": "発見の表示方法"
     },
     "explore": {
       "resizeTile": "タイルのサイズを変更",
@@ -579,7 +569,6 @@
       },
       "metaGenerating": "ウィジェットの詳細を補完中…",
       "metaDescription": "このウィジェットは何をしますか？（検索とマーケットプレイスに表示されます）",
-      "metaCategory": "カテゴリ",
       "metaTags": "タグ, カンマ, 区切り"
     },
     "sharePost": {
@@ -1060,14 +1049,7 @@
       "trayLabel": "クイックリアクション",
       "summary": "リアクションなし | {n}件のリアクション | {n}件のリアクション"
     },
-    "toolbar": {
-      "feed": "フィード",
-      "filters": "フィルター",
-      "clear": "クリア",
-      "show": "表示",
-      "friendTags": "フレンドのタグ",
-      "compose": "投稿を書く"
-    },
+    "toolbar": {},
     "pulse": {
       "label": "ライブ",
       "newPosts": "新しい投稿 | 新しい投稿 {n}件 | 新しい投稿 {n}件",
