@@ -78,6 +78,9 @@ jobs:
       NUXT_PUBLIC_SUPABASE_URL: ${{ secrets.NUXT_PUBLIC_SUPABASE_URL }}
       NUXT_PUBLIC_SUPABASE_KEY: ${{ secrets.NUXT_PUBLIC_SUPABASE_KEY }}
       NUXT_PUBLIC_CREDIT_MARGIN_PCT: ${{ secrets.NUXT_PUBLIC_CREDIT_MARGIN_PCT }}
+      # Room live sessions (LiveKit Cloud): baked into the client like the others. Unset =
+      # no "Go live" in this build (the server routes also answer 503 without their keys).
+      NUXT_PUBLIC_LIVEKIT_URL: ${{ secrets.NUXT_PUBLIC_LIVEKIT_URL }}
       # The build needs more than 8 GB of V8 heap (see "Add swap for the build"). The build
       # script keeps 8192 as its local default and lets this value win.
       NODE_OPTIONS: --max-old-space-size=12288
