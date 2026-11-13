@@ -10,6 +10,8 @@ import { useChatRooms, type ChatRoomSummary } from '~/composables/community/useC
 import { useChatRoomChat, type ChatRoomMessage } from '~/composables/community/useChatRoomChat'
 import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 import { useChatScroll } from '~/composables/community/useChatScroll'
+import { roomLiveConfigured, useRoomLive } from '~/composables/community/useRoomLive'
+import type { Database } from '~/types/database.types'
 import { useCommunityCompose } from '~/composables/community/useCommunityCompose'
 import type { ShareMenuItem } from '~/composables/community/useShareMenu'
 import { buildChatRoomRows, dayKey } from '~/utils/community/chatRoomRows'
@@ -40,6 +42,46 @@ const rows = computed(() => buildChatRoomRows(chat.messages.value, { viewerId: a
 // server-enforced (RLS' is_chat_room_owner), which also covers a room whose
 // ownership moved via chat_room_promote_owner after the original creator left.
 const viewerIsOwner = computed(() => !!auth.userId.value && props.room.creatorId === auth.userId.value)
+
+// ---- Live sessions (useRoomLive, 0205) ------------------------------------------------------
+// Going live is the OWNER's (members role, not creator_id — ownership moves when an owner
+// leaves); start_room_live re-checks it. Main has no owner.
+const supabase = useSupabaseClient<Database>()
+const live = useRoomLive()
+const liveConfigured = roomLiveConfigured()
+const ownerByRole = ref(false)
+const liveSetupOpen = ref(false)
+async function loadOwnRole(): Promise<void> {
+  const uid = auth.userId.value
+  if (!uid || props.room.kind === 'main' || !liveConfigured) return
+  const { data } = await supabase
+    .from('chat_room_members')
+    .select('role')
+    .eq('room_id', props.room.id)
+    .eq('profile_id', uid)
+    .maybeSingle()
+  ownerByRole.value = data?.role === 'owner'
+}
+const hostingHere = computed(() => live.roomId.value === props.room.id && live.role.value === 'host'
+  && ['starting', 'live', 'ending'].includes(live.phase.value))
+const canGoLive = computed(() => liveConfigured && ownerByRole.value && props.room.kind !== 'main'
+  && !props.room.liveStartedAt && !hostingHere.value)
+/** Who is live: the newest `live` message's sender. */
+const liveHostName = computed(() => {
+  const msgs = chat.messages.value
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i]!
+    if (m.kind === 'live' && !m.deletedAt) return senderName(m)
+  }
+  return null
+})
+function isCurrentLive(message: ChatRoomMessage): boolean {
+  const meta = message.mediaMeta as { sessionId?: unknown } | null
+  return !!props.room.liveSessionId && meta?.sessionId === props.room.liveSessionId
+}
+function onWatchLive(): void {
+  void live.watch(props.room.id)
+}
 
 const menuItems = computed(() => {
   const items: { label: string, icon: string, color?: 'error', onSelect: () => void }[] = []
@@ -212,6 +254,7 @@ function onLoadOlder() {
 }
 
 onMounted(async () => {
+  void loadOwnRole()
   chat.startRealtime()
   chat.startHeartbeat()
   await chat.load()
@@ -262,6 +305,20 @@ watch(() => chat.messages.value.length, () => {
           </template>
         </span>
       </div>
+      <span v-if="room.liveStartedAt || hostingHere" class="rounded-full bg-red-600 px-1.5 text-[10px] font-bold tracking-wide text-white">
+        {{ t('community.chat.live.badge') }}
+      </span>
+      <UButton
+        v-else-if="canGoLive"
+        icon="i-lucide-radio"
+        color="error"
+        variant="soft"
+        size="xs"
+        data-testid="room-go-live"
+        @click="liveSetupOpen = true"
+      >
+        {{ t('community.chat.live.goLive') }}
+      </UButton>
       <CommunityShareMenu
         v-if="shareUrl"
         :url="shareUrl"
@@ -283,6 +340,9 @@ watch(() => chat.messages.value.length, () => {
         />
       </UDropdownMenu>
     </div>
+
+    <!-- Live session: the stage sits above the chat, which keeps flowing under it. -->
+    <CommunityRoomLiveStage v-if="liveConfigured" :room="room" :host-name="liveHostName" />
 
     <!-- Messages -->
     <div class="relative min-h-0 flex-1">
@@ -358,7 +418,16 @@ watch(() => chat.messages.value.length, () => {
                       <UIcon name="i-lucide-trash-2" class="size-3" />
                     </button>
 
+                    <CommunityRoomLiveMessage
+                      v-if="row.message.kind === 'live' && !row.message.deletedAt"
+                      :meta="row.message.mediaMeta"
+                      :author-name="senderName(row.message)"
+                      :current="isCurrentLive(row.message)"
+                      @watch="onWatchLive"
+                      @media-load="follow"
+                    />
                     <CommunityChatBubble
+                      v-else
                       :message="row.message"
                       :mine="row.mine"
                       :tail="row.lastOfGroup"
@@ -433,6 +502,13 @@ watch(() => chat.messages.value.length, () => {
         @click="onSend"
       />
     </div>
+
+    <CommunityRoomLiveSetupModal
+      v-if="canGoLive || liveSetupOpen"
+      v-model:open="liveSetupOpen"
+      :room-id="room.id"
+      :room-title="room.title"
+    />
 
     <CommunityChatRoomMembersPanel
       v-if="room.kind === 'private'"

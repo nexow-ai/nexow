@@ -36,6 +36,8 @@ export interface ChatRoomSummary {
   unread: boolean
   /** When the room went live (a session is open), else null — 0205's chat_rooms.live_started_at. */
   liveStartedAt: string | null
+  /** The open session's id (matches its `live` message's media_meta.sessionId). */
+  liveSessionId: string | null
 }
 
 const rooms = ref<ChatRoomSummary[]>([])
@@ -49,6 +51,12 @@ const unreadRoomCount = computed(() => rooms.value.filter((r) => r.unread).lengt
 /** A row's live_started_at, tolerating a database without 0205 yet. */
 export function liveStartedAtOf(row: object): string | null {
   const value = (row as { live_started_at?: unknown }).live_started_at
+  return typeof value === 'string' ? value : null
+}
+
+/** A row's live_session_id, tolerating a database without 0205 yet. */
+export function liveSessionIdOf(row: object): string | null {
+  const value = (row as { live_session_id?: unknown }).live_session_id
   return typeof value === 'string' ? value : null
 }
 
@@ -122,7 +130,8 @@ export function useChatRooms() {
               && !mine
               && !!row.last_message_preview
               && (!cursor || Date.parse(row.last_message_at) > Date.parse(cursor)),
-            liveStartedAt: liveStartedAtOf(row)
+            liveStartedAt: liveStartedAtOf(row),
+            liveSessionId: liveSessionIdOf(row)
           }
         })
         .sort(compareRooms)

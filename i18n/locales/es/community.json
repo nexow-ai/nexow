@@ -934,6 +934,88 @@
         "unread": "Mensajes nuevos",
         "changeCover": "Cambiar la portada",
         "coverFailed": "No se pudo cambiar la portada."
+      },
+      "live": {
+        "badge": "EN DIRECTO",
+        "card": "En directo — toca para verlo",
+        "preview": "Directo",
+        "goLive": "Emitir en directo",
+        "setup": {
+          "title": "En directo en {room}",
+          "description": "Puede verlo cualquiera que pueda leer esta sala. El chat sigue bajo la emisión y los miembros reciben una notificación.",
+          "screen": "Pantalla",
+          "screenHint": "Una pantalla, una ventana o una pestaña",
+          "camera": "Cámara",
+          "cameraHint": "Tú, en un círculo sobre la pantalla",
+          "mic": "Micrófono",
+          "micHint": "Tu voz",
+          "record": "Grabar la sesión",
+          "recordHint": "Tu navegador la graba y la publica en la sala al terminar (hasta 30 minutos).",
+          "needSource": "Activa la pantalla o la cámara.",
+          "start": "Emitir en directo",
+          "cancel": "Cancelar"
+        },
+        "stage": {
+          "isLive": "{name} está en directo",
+          "someone": "El propietario",
+          "watch": "Ver",
+          "viewers": "{n} viendo",
+          "unmute": "Toca para oír",
+          "leave": "Salir",
+          "fullscreen": "Pantalla completa",
+          "end": "Terminar",
+          "endConfirm": "¿Terminar el directo para todos?",
+          "endYes": "Terminar directo",
+          "micOn": "Silenciar micrófono",
+          "micOff": "Activar micrófono",
+          "cameraOn": "Apagar cámara",
+          "cameraOff": "Encender cámara",
+          "screenOn": "Dejar de compartir la pantalla",
+          "screenOff": "Compartir una pantalla",
+          "starting": "Empezando el directo…",
+          "joining": "Entrando…",
+          "ending": "Terminando…",
+          "rec": "REC",
+          "waiting": "Esperando la imagen…",
+          "ended": "Directo terminado · {duration}",
+          "endedViewer": "El directo ha terminado",
+          "recordingUploading": "Publicando la grabación…",
+          "recordingPosted": "La grabación está en la sala",
+          "recordingFailed": "No se pudo publicar la grabación: descárgala.",
+          "download": "Descargar",
+          "dismiss": "Cerrar",
+          "hostElsewhere": "Tu directo sigue abierto desde otra pestaña.",
+          "endElsewhere": "Terminarlo"
+        },
+        "message": {
+          "wentLive": "empezó un directo",
+          "liveNow": "En directo",
+          "watch": "Ver",
+          "ended": "Directo · {duration}",
+          "recording": "Grabación"
+        },
+        "errors": {
+          "unavailable": "Los directos aún no están configurados en este servidor.",
+          "notSignedIn": "Inicia sesión para unirte a los directos.",
+          "notOwner": "Solo el propietario de la sala puede emitir en directo.",
+          "mainRoom": "Main no puede emitir en directo.",
+          "noSources": "Comparte la pantalla o enciende la cámara para emitir.",
+          "rateLimited": "Demasiados directos seguidos: inténtalo más tarde.",
+          "notLive": "Esta sala no está en directo ahora.",
+          "roomNotFound": "Esta sala ya no existe.",
+          "failed": "Algo salió mal con el directo.",
+          "unsupported": "Este navegador no admite directos.",
+          "recorderBusy": "Hay una grabación de pantalla en curso: termínala antes de emitir.",
+          "screenFailed": "No se pudo compartir la pantalla.",
+          "connectFailed": "No se pudo conectar al directo.",
+          "connectionLost": "Se cortó la conexión y el directo terminó."
+        },
+        "notices": {
+          "micUnavailable": "El micrófono no está disponible: estás en directo sin sonido.",
+          "cameraUnavailable": "La cámara no está disponible.",
+          "recordingUnsupported": "Este navegador no puede grabar: estás en directo sin grabación.",
+          "recordingLimit": "Límite de grabación alcanzado: la grabación se detuvo, sigues en directo."
+        }
       }
     },
     "roomPage": {
@@ -1031,13 +1113,15 @@
         "collab_invite": "te ha invitado a una pantalla en vivo",
         "dao_result": "— tu propuesta del DAO tiene resultado",
         "dao_bounty": "actualizó una recompensa del DAO",
-        "dao_alert": "— una propuesta del DAO fue marcada para el consejo"
+        "dao_alert": "— una propuesta del DAO fue marcada para el consejo",
+        "room_live": "empezó un directo en una de tus salas"
       },
       "clearAll": "Borrar todo",
       "clearAllConfirm": "¿Seguro?",
       "delete": "Eliminar notificación",
       "close": "Cerrar notificaciones",
-      "newInstallTitle": "Nueva instalación 📦"
+      "newInstallTitle": "Nueva instalación 📦",
+      "roomLiveTitle": "En directo ahora"
     },
     "publicPage": {
       "dashboard": "Dashboard",

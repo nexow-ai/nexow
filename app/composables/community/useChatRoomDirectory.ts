@@ -7,6 +7,7 @@
 // Per-instance (not a singleton) — the directory is a transient browse view,
 // unlike the "my rooms" list in useChatRooms.
 
+import { liveStartedAtOf } from '~/composables/community/useChatRooms'
 import { ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import { fetchOnlineCounts } from '~/utils/community/roomPresence'
@@ -24,6 +25,7 @@ export interface ChatRoomDirectoryEntry {
   createdAt: string
   lastMessageAt: string
   isMember: boolean
+  liveStartedAt: string | null
 }
 
 const PAGE_SIZE = 20
@@ -43,7 +45,8 @@ export function useChatRoomDirectory() {
     const uid = auth.userId.value
     let request = supabase
       .from('chat_rooms')
-      .select('id, title, description, member_count, cover_url, cover_kind, message_count, asset_count, created_at, last_message_at')
+      // `*`: tolerates a database without 0205's live columns yet (see useChatRooms.load).
+      .select('*')
       .eq('kind', 'public')
       .order('last_message_at', { ascending: false })
       .range(offset, offset + PAGE_SIZE)
@@ -80,7 +83,8 @@ export function useChatRoomDirectory() {
       onlineCount: onlineCounts.get(r.id) ?? 0,
       createdAt: r.created_at,
       lastMessageAt: r.last_message_at,
-      isMember: memberIds.has(r.id)
+      isMember: memberIds.has(r.id),
+      liveStartedAt: liveStartedAtOf(r)
     }))
   }
 

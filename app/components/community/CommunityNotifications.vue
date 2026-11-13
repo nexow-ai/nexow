@@ -44,6 +44,7 @@ function iconFor(type: CommunityNotification['type']): string {
   if (type === 'dao_result') return 'i-lucide-landmark'
   if (type === 'dao_bounty') return 'i-lucide-badge-dollar-sign'
   if (type === 'dao_alert') return 'i-lucide-shield-alert'
+  if (type === 'room_live') return 'i-lucide-radio'
   return 'i-lucide-user-plus'
 }
 
@@ -62,6 +63,13 @@ function onRowClick(n: CommunityNotification) {
   // find it.
   if (n.type === 'collab_invite' && n.collab_session_id) {
     void useCollabWorkspace().open(n.collab_session_id)
+    emit('close')
+    return
+  }
+  // A room going live opens that room (Community → Rooms), where the stage offers Watch.
+  if (n.type === 'room_live' && n.chat_room_id) {
+    openCommunityTab('chat')
+    void router.replace({ path: '/', query: { ...route.query, community: 'chat', room: n.chat_room_id } })
     emit('close')
     return
   }

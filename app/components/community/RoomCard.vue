@@ -8,6 +8,9 @@
 // What the room is — its name, what is being said in it, who is there — sits on a frosted
 // glass panel at the bottom, always visible (unlike the mosaic's hover glass: a room's
 // liveliness IS its picture). No hover motion: a stronger ring, nothing moves.
+//
+// A room whose owner is LIVE (useRoomLive) says so first: a red LIVE badge in place of the
+// kind badge and a red ring — the list also sorts live rooms to the top (compareRooms).
 import { textTileBackground } from '~/utils/community/postVisual'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { compactCount } from '~/marketplace/cardStats'
@@ -28,6 +31,8 @@ export interface RoomCardData {
   lastMessagePreview?: string | null
   lastMessageMine?: boolean
   unread?: boolean
+  /** A live session is open in the room (chat_rooms.live_started_at). */
+  liveStartedAt?: string | null
 }
 
 const props = withDefaults(defineProps<{
@@ -49,9 +54,13 @@ const kind = computed<ChatRoomKind>(() => props.room.kind ?? 'public')
 const kindIcon = computed(() => (kind.value === 'main' ? 'i-lucide-flame' : kind.value === 'private' ? 'i-lucide-lock' : 'i-lucide-globe'))
 const generated = computed(() => textTileBackground(props.room.id))
 
+const live = computed(() => !!props.room.liveStartedAt)
+
 /** What the glass says under the name: the last message, else what the room is about. */
 const subtitle = computed(() => {
-  const body = (props.room.lastMessagePreview ?? '').replace(/\s+/g, ' ').trim()
+  if (live.value) return t('community.chat.live.card')
+  const raw = props.room.lastMessagePreview === '[live]' ? t('community.chat.live.preview') : props.room.lastMessagePreview
+  const body = (raw ?? '').replace(/\s+/g, ' ').trim()
   if (body) return props.room.lastMessageMine ? t('account.messages.youPrefix', { text: body }) : body
   return props.room.description ?? ''
 })
@@ -88,7 +97,7 @@ function onFile(e: Event) {
   <article
     ref="root"
     class="room-card phone-card relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default"
-    :class="{ 'room-card--unread': room.unread }"
+    :class="{ 'room-card--unread': room.unread && !live, 'room-card--live': live }"
     :style="{ '--d': `${Math.min(index, 12) * 40}ms` }"
     data-testid="room-card"
   >
@@ -130,7 +139,11 @@ function onFile(e: Event) {
 
     <!-- Badges: what kind of room, who is in it right now, unread. -->
     <div class="pointer-events-none absolute inset-x-2 top-2 z-[2] flex items-start justify-between gap-1.5">
-      <span class="phone-badge">
+      <span v-if="live" class="room-live-badge" data-testid="room-card-live">
+        <span class="room-live-badge-dot" />
+        {{ t('community.chat.live.badge') }}
+      </span>
+      <span v-else class="phone-badge">
         <UIcon :name="kindIcon" class="size-3" />
         {{ t(`community.chat.card.kind.${kind}`) }}
       </span>
@@ -189,6 +202,34 @@ function onFile(e: Event) {
 .room-card--unread {
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 60%, transparent);
 }
+.room-card--live {
+  box-shadow: 0 0 0 2px rgb(239 68 68 / 0.85);
+}
+.room-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  background: rgb(220 38 38);
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1rem;
+  box-shadow: 0 2px 8px rgb(220 38 38 / 0.45);
+}
+.room-live-badge-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: white;
+  animation: room-live-blink 1.4s ease-in-out infinite;
+}
+@keyframes room-live-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
 .room-card-art-light {
   position: absolute;
   inset: 0;
@@ -212,7 +253,8 @@ function onFile(e: Event) {
   80%, 100% { box-shadow: 0 0 0 6px rgb(52 211 153 / 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .room-live-dot {
+  .room-live-dot,
+  .room-live-badge-dot {
     animation: none;
   }
 }

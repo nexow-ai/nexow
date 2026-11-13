@@ -934,6 +934,88 @@
         "unread": "New messages",
         "changeCover": "Change the cover",
         "coverFailed": "Couldn’t change the cover."
+      },
+      "live": {
+        "badge": "LIVE",
+        "card": "Live now — tap to watch",
+        "preview": "Live session",
+        "goLive": "Go live",
+        "setup": {
+          "title": "Go live in {room}",
+          "description": "Everyone who can read this room can watch. The chat keeps going under the stream, and members get a notification.",
+          "screen": "Screen",
+          "screenHint": "A screen, a window or a tab",
+          "camera": "Camera",
+          "cameraHint": "You, in a circle over the screen",
+          "mic": "Microphone",
+          "micHint": "Your voice",
+          "record": "Record the session",
+          "recordHint": "Your browser records it and posts it to the room when you end (up to 30 minutes).",
+          "needSource": "Turn on the screen or the camera.",
+          "start": "Go live",
+          "cancel": "Cancel"
+        },
+        "stage": {
+          "isLive": "{name} is live",
+          "someone": "The owner",
+          "watch": "Watch",
+          "viewers": "{n} watching",
+          "unmute": "Tap to hear",
+          "leave": "Leave",
+          "fullscreen": "Full screen",
+          "end": "End",
+          "endConfirm": "End the live session for everyone?",
+          "endYes": "End live",
+          "micOn": "Mute microphone",
+          "micOff": "Unmute microphone",
+          "cameraOn": "Turn camera off",
+          "cameraOff": "Turn camera on",
+          "screenOn": "Stop sharing the screen",
+          "screenOff": "Share a screen",
+          "starting": "Going live…",
+          "joining": "Joining…",
+          "ending": "Ending…",
+          "rec": "REC",
+          "waiting": "Waiting for the picture…",
+          "ended": "Live ended · {duration}",
+          "endedViewer": "The live session ended",
+          "recordingUploading": "Posting the recording…",
+          "recordingPosted": "The recording is in the room",
+          "recordingFailed": "The recording couldn't be posted — download it instead.",
+          "download": "Download",
+          "dismiss": "Close",
+          "hostElsewhere": "Your live session is still open from another tab.",
+          "endElsewhere": "End it"
+        },
+        "message": {
+          "wentLive": "went live",
+          "liveNow": "Live now",
+          "watch": "Watch",
+          "ended": "Live session · {duration}",
+          "recording": "Recording"
+        },
+        "errors": {
+          "unavailable": "Live sessions aren't set up on this server yet.",
+          "notSignedIn": "Sign in to join live sessions.",
+          "notOwner": "Only the room's owner can go live.",
+          "mainRoom": "Main can't go live.",
+          "noSources": "Share your screen or turn on the camera to go live.",
+          "rateLimited": "Too many live sessions in a row — try again later.",
+          "notLive": "This room isn't live right now.",
+          "roomNotFound": "This room doesn't exist anymore.",
+          "failed": "Something went wrong with the live session.",
+          "unsupported": "This browser can't do live sessions.",
+          "recorderBusy": "A screen recording is running — finish it before going live.",
+          "screenFailed": "Couldn't share the screen.",
+          "connectFailed": "Couldn't connect to the live session.",
+          "connectionLost": "The connection dropped, so the live session ended."
+        },
+        "notices": {
+          "micUnavailable": "The microphone is unavailable — you're live without sound.",
+          "cameraUnavailable": "The camera is unavailable.",
+          "recordingUnsupported": "This browser can't record — you're live without a recording.",
+          "recordingLimit": "Recording limit reached — the recording stopped, you're still live."
+        }
       }
     },
     "roomPage": {
@@ -1031,13 +1113,15 @@
         "collab_invite": "invited you to a live screen",
         "dao_result": "— your DAO proposal has a result",
         "dao_bounty": "updated a DAO bounty",
-        "dao_alert": "— a DAO proposal was flagged for the council"
+        "dao_alert": "— a DAO proposal was flagged for the council",
+        "room_live": "went live in a room you’re in"
       },
       "clearAll": "Clear all",
       "clearAllConfirm": "Sure?",
       "delete": "Delete notification",
       "close": "Close notifications",
-      "newInstallTitle": "New install 📦"
+      "newInstallTitle": "New install 📦",
+      "roomLiveTitle": "Live now"
     },
     "publicPage": {
       "dashboard": "Dashboard",

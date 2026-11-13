@@ -2,7 +2,7 @@
 -- the mic) and the people who can read the room watch, while the chat goes on.
 --
 -- The media never touches this database: it rides LiveKit Cloud (an SFU), and our server
--- only mints short-lived join tokens (server/utils/livekit.ts, server/api/rooms/[id]/live/*).
+-- only mints short-lived join tokens (server/utils/livekit.ts, server/api/rooms/[id]/live/).
 -- What lives here is the SESSION — who is live where, since when — so that:
 --   - the room cards and the thread know a room is live: chat_rooms.live_session_id /
 --     live_started_at, which ride chat_rooms' existing realtime publication (0121);

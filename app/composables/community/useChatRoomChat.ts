@@ -10,7 +10,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { CommentAuthor } from '~/types/profileFeed'
 
-export type ChatMessageKind = 'text' | 'image' | 'video' | 'gif' | 'sticker'
+// `live`: written only by start_room_live (0205) — a live session's card in the thread.
+export type ChatMessageKind = 'text' | 'image' | 'video' | 'gif' | 'sticker' | 'live'
 
 export interface ChatRoomMessage {
   id: string
