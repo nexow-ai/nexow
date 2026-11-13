@@ -2,7 +2,8 @@
   "dao": {
     "tabs": {
       "vote": "投票",
-      "insights": "データ"
+      "insights": "データ",
+      "nxw": "NXW"
     },
     "hero": {
       "tagline": "Nexow を動かすのは、その上で作る人たち。あなたの評判があなたの一票です。",
@@ -159,6 +160,51 @@
       "poolTitle": "クレジットプール",
       "poolSub": "寄付と支払いごとの残高",
       "poolEmpty": "プールの動きはまだありません"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "Nexow DAO のトークン。{price} USDC で 1 NXW を発行。",
+      "onChain": "エクスプローラーで NXW を見る",
+      "mintedLabel": "これまでの発行量",
+      "ofCap": "{cap} のオープン発行枠のうち",
+      "capMeter": "発行済みのオープン発行枠の割合",
+      "historyTitle": "NXW 発行量の推移",
+      "historySub": "発行ごとの総供給量（チェーンから取得）",
+      "historyEmpty": "まだ NXW は発行されていません。最初の一人に。",
+      "mints": "{n} 回の発行 | {n} 回の発行",
+      "mintTitle": "NXW を発行",
+      "amount": "発行する NXW の量",
+      "youPay": "支払う",
+      "youGet": "受け取る",
+      "tooMuch": "1 回の発行は最大 {n} NXW です。",
+      "mintCta": "{n} NXW を発行",
+      "busy": {
+        "connect": "ウォレットに接続中…",
+        "build": "発行を準備中…",
+        "sign": "Phantom で承認してください…",
+        "send": "オンチェーンで発行中…"
+      },
+      "atomic": "1 つのトランザクション：USDC が DAO トレジャリーへ送られ、NXW が同時に発行されます。どちらかだけ起こることはありません。",
+      "sponsored": "ネットワーク手数料は Nexow が負担します。必要なのは USDC だけです。",
+      "faucetBody": "Devnet でテスト中？発行用のテスト USDC を無料で受け取れます。",
+      "faucetCta": "{n} USDC を受け取る",
+      "fauceted": "{n} テスト USDC をウォレットへ送っています。",
+      "minted": "{n} NXW を発行しました。",
+      "recent": "最近の発行",
+      "offTitle": "ここでは NXW 発行は利用できません",
+      "offBody": "このデプロイにはまだ NXW のミントが設定されていません。",
+      "ago": {
+        "s": "{n} 秒前",
+        "m": "{n} 分前",
+        "h": "{n} 時間前",
+        "d": "{n} 日前"
+      },
+      "errors": {
+        "nxw_not_live": "このデプロイでは NXW 発行は利用できません。",
+        "nxw_cap_reached": "10M のオープン発行上限を超えてしまいます。",
+        "insufficient_usdc": "この発行に必要な USDC がウォレットにありません。",
+        "faucet_unavailable": "テスト USDC のフォーセットは現在利用できません。"
+      }
     }
   }
 }

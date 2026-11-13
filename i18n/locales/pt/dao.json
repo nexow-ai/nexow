@@ -2,7 +2,8 @@
   "dao": {
     "tabs": {
       "vote": "Votar",
-      "insights": "Dados"
+      "insights": "Dados",
+      "nxw": "NXW"
     },
     "hero": {
       "tagline": "O Nexow, conduzido por quem constrói nele. Sua reputação é o seu voto.",
@@ -159,6 +160,51 @@
       "poolTitle": "Fundo de créditos",
       "poolSub": "Saldo após cada contribuição e pagamento",
       "poolEmpty": "Sem movimentos no fundo ainda"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "O token da DAO do Nexow. Emita 1 NXW por {price} USDC.",
+      "onChain": "NXW no explorador",
+      "mintedLabel": "Emitidos até agora",
+      "ofCap": "da emissão aberta de {cap}",
+      "capMeter": "Parte da emissão aberta já emitida",
+      "historyTitle": "NXW emitidos ao longo do tempo",
+      "historySub": "Oferta total após cada emissão, lida da blockchain",
+      "historyEmpty": "Nenhum NXW emitido ainda. Seja o primeiro.",
+      "mints": "{n} emissão | {n} emissões",
+      "mintTitle": "Emitir NXW",
+      "amount": "Quantidade de NXW a emitir",
+      "youPay": "Você paga",
+      "youGet": "Você recebe",
+      "tooMuch": "No máximo {n} NXW por emissão.",
+      "mintCta": "Emitir {n} NXW",
+      "busy": {
+        "connect": "Conectando sua carteira…",
+        "build": "Preparando a emissão…",
+        "sign": "Aprove no Phantom…",
+        "send": "Emitindo on-chain…"
+      },
+      "atomic": "Uma única transação: seus USDC vão para a tesouraria da DAO e seus NXW são emitidos juntos, ou nada acontece.",
+      "sponsored": "O Nexow paga a taxa de rede. Você só precisa de USDC.",
+      "faucetBody": "Testando na Devnet? Pegue USDC de teste grátis para emitir.",
+      "faucetCta": "Pegar {n} USDC",
+      "fauceted": "{n} USDC de teste estão a caminho da sua carteira.",
+      "minted": "Você emitiu {n} NXW.",
+      "recent": "Últimas emissões",
+      "offTitle": "A emissão de NXW não está ativa aqui",
+      "offBody": "Este ambiente ainda não tem um mint de NXW configurado.",
+      "ago": {
+        "s": "há {n} s",
+        "m": "há {n} min",
+        "h": "há {n} h",
+        "d": "há {n} d"
+      },
+      "errors": {
+        "nxw_not_live": "A emissão de NXW não está ativa neste ambiente.",
+        "nxw_cap_reached": "Isso ultrapassaria o limite de 10M da emissão aberta.",
+        "insufficient_usdc": "Sua carteira não tem USDC suficiente para esta emissão.",
+        "faucet_unavailable": "A torneira de USDC de teste não está disponível agora."
+      }
     }
   }
 }

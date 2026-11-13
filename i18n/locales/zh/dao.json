@@ -2,7 +2,8 @@
   "dao": {
     "tabs": {
       "vote": "投票",
-      "insights": "数据"
+      "insights": "数据",
+      "nxw": "NXW"
     },
     "hero": {
       "tagline": "Nexow 由在其上构建的人共同掌舵。你的声誉就是你的选票。",
@@ -159,6 +160,51 @@
       "poolTitle": "积分池",
       "poolSub": "每次贡献和支付后的余额",
       "poolEmpty": "积分池暂无变动"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "Nexow DAO 的代币。每 {price} USDC 铸造 1 NXW。",
+      "onChain": "在浏览器中查看 NXW",
+      "mintedLabel": "已铸造",
+      "ofCap": "共 {cap} 的公开铸造额度",
+      "capMeter": "已铸造的公开额度占比",
+      "historyTitle": "NXW 铸造走势",
+      "historySub": "每次铸造后的总供应量，读取自链上",
+      "historyEmpty": "还没有铸造 NXW。成为第一个吧。",
+      "mints": "{n} 次铸造 | {n} 次铸造",
+      "mintTitle": "铸造 NXW",
+      "amount": "要铸造的 NXW 数量",
+      "youPay": "你支付",
+      "youGet": "你获得",
+      "tooMuch": "每次最多铸造 {n} NXW。",
+      "mintCta": "铸造 {n} NXW",
+      "busy": {
+        "connect": "正在连接你的钱包…",
+        "build": "正在准备铸造…",
+        "sign": "请在 Phantom 中确认…",
+        "send": "正在链上铸造…"
+      },
+      "atomic": "一笔交易：你的 USDC 进入 DAO 金库，同时铸造你的 NXW，否则什么都不会发生。",
+      "sponsored": "网络手续费由 Nexow 支付。你只需要 USDC。",
+      "faucetBody": "在 Devnet 测试？免费领取测试 USDC 来铸造。",
+      "faucetCta": "领取 {n} USDC",
+      "fauceted": "{n} 测试 USDC 正在发送到你的钱包。",
+      "minted": "已铸造 {n} NXW。",
+      "recent": "最新铸造",
+      "offTitle": "此处未开放 NXW 铸造",
+      "offBody": "此部署尚未配置 NXW 铸币地址。",
+      "ago": {
+        "s": "{n} 秒前",
+        "m": "{n} 分钟前",
+        "h": "{n} 小时前",
+        "d": "{n} 天前"
+      },
+      "errors": {
+        "nxw_not_live": "此部署未开放 NXW 铸造。",
+        "nxw_cap_reached": "这将超过 10M 的公开铸造上限。",
+        "insufficient_usdc": "你的钱包没有足够的 USDC 完成此次铸造。",
+        "faucet_unavailable": "测试 USDC 水龙头暂不可用。"
+      }
     }
   }
 }

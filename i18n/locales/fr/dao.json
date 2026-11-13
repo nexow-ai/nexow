@@ -2,7 +2,8 @@
   "dao": {
     "tabs": {
       "vote": "Voter",
-      "insights": "Données"
+      "insights": "Données",
+      "nxw": "NXW"
     },
     "hero": {
       "tagline": "Nexow, piloté par celles et ceux qui construisent dessus. Votre réputation est votre vote.",
@@ -159,6 +160,51 @@
       "poolTitle": "Réserve de crédits",
       "poolSub": "Solde après chaque contribution et paiement",
       "poolEmpty": "Aucun mouvement dans la réserve pour l’instant"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "Le jeton de la DAO Nexow. Émettez 1 NXW pour {price} USDC.",
+      "onChain": "NXW sur l’explorateur",
+      "mintedLabel": "Émis jusqu’ici",
+      "ofCap": "de l’émission ouverte de {cap}",
+      "capMeter": "Part de l’émission ouverte déjà émise",
+      "historyTitle": "NXW émis au fil du temps",
+      "historySub": "Offre totale après chaque émission, lue sur la blockchain",
+      "historyEmpty": "Aucun NXW émis pour l’instant. Soyez le premier.",
+      "mints": "{n} émission | {n} émissions",
+      "mintTitle": "Émettre des NXW",
+      "amount": "Quantité de NXW à émettre",
+      "youPay": "Vous payez",
+      "youGet": "Vous recevez",
+      "tooMuch": "Au plus {n} NXW par émission.",
+      "mintCta": "Émettre {n} NXW",
+      "busy": {
+        "connect": "Connexion de votre wallet…",
+        "build": "Préparation de l’émission…",
+        "sign": "Approuvez dans Phantom…",
+        "send": "Émission on-chain…"
+      },
+      "atomic": "Une seule transaction : vos USDC vont à la trésorerie de la DAO et vos NXW sont émis ensemble, ou rien ne se passe.",
+      "sponsored": "Nexow paie les frais de réseau. Il vous faut seulement des USDC.",
+      "faucetBody": "Vous testez sur Devnet ? Obtenez des USDC de test gratuits pour émettre.",
+      "faucetCta": "Obtenir {n} USDC",
+      "fauceted": "{n} USDC de test arrivent sur votre wallet.",
+      "minted": "Vous avez émis {n} NXW.",
+      "recent": "Dernières émissions",
+      "offTitle": "L’émission de NXW n’est pas active ici",
+      "offBody": "Ce déploiement n’a pas encore de mint NXW configuré.",
+      "ago": {
+        "s": "il y a {n} s",
+        "m": "il y a {n} min",
+        "h": "il y a {n} h",
+        "d": "il y a {n} j"
+      },
+      "errors": {
+        "nxw_not_live": "L’émission de NXW n’est pas active sur ce déploiement.",
+        "nxw_cap_reached": "Cela dépasserait le plafond de 10M de l’émission ouverte.",
+        "insufficient_usdc": "Votre wallet n’a pas assez d’USDC pour cette émission.",
+        "faucet_unavailable": "Le robinet d’USDC de test n’est pas disponible pour le moment."
+      }
     }
   }
 }

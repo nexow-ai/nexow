@@ -2,7 +2,8 @@
   "dao": {
     "tabs": {
       "vote": "Abstimmen",
-      "insights": "Zahlen"
+      "insights": "Zahlen",
+      "nxw": "NXW"
     },
     "hero": {
       "tagline": "Nexow, gesteuert von denen, die darauf bauen. Deine Reputation ist deine Stimme.",
@@ -159,6 +160,51 @@
       "poolTitle": "Credit-Pool",
       "poolSub": "Stand nach jeder Einzahlung und Auszahlung",
       "poolEmpty": "Noch keine Bewegungen im Pool"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "Der Token der Nexow-DAO. Präge 1 NXW für {price} USDC.",
+      "onChain": "NXW im Explorer",
+      "mintedLabel": "Bisher geprägt",
+      "ofCap": "von {cap} offener Prägung",
+      "capMeter": "Anteil der offenen Prägung, der schon geprägt ist",
+      "historyTitle": "Geprägte NXW im Zeitverlauf",
+      "historySub": "Gesamtmenge nach jeder Prägung, aus der Chain gelesen",
+      "historyEmpty": "Noch keine NXW geprägt. Sei die oder der Erste.",
+      "mints": "{n} Prägung | {n} Prägungen",
+      "mintTitle": "NXW prägen",
+      "amount": "Menge an NXW zum Prägen",
+      "youPay": "Du zahlst",
+      "youGet": "Du erhältst",
+      "tooMuch": "Höchstens {n} NXW pro Prägung.",
+      "mintCta": "{n} NXW prägen",
+      "busy": {
+        "connect": "Wallet wird verbunden…",
+        "build": "Prägung wird vorbereitet…",
+        "sign": "In Phantom bestätigen…",
+        "send": "Wird on-chain geprägt…"
+      },
+      "atomic": "Eine Transaktion: Deine USDC gehen ins DAO-Treasury und deine NXW werden zusammen geprägt, oder nichts passiert.",
+      "sponsored": "Nexow zahlt die Netzwerkgebühr. Du brauchst nur USDC.",
+      "faucetBody": "Testest du auf Devnet? Hol dir kostenlose Test-USDC zum Prägen.",
+      "faucetCta": "{n} USDC holen",
+      "fauceted": "{n} Test-USDC sind unterwegs zu deiner Wallet.",
+      "minted": "{n} NXW geprägt.",
+      "recent": "Letzte Prägungen",
+      "offTitle": "NXW-Prägung ist hier nicht aktiv",
+      "offBody": "Für dieses Deployment ist noch kein NXW-Mint eingerichtet.",
+      "ago": {
+        "s": "vor {n} s",
+        "m": "vor {n} Min.",
+        "h": "vor {n} Std.",
+        "d": "vor {n} T."
+      },
+      "errors": {
+        "nxw_not_live": "NXW-Prägung ist auf diesem Deployment nicht aktiv.",
+        "nxw_cap_reached": "Das würde die 10M-Grenze der offenen Prägung überschreiten.",
+        "insufficient_usdc": "Deine Wallet hat nicht genug USDC für diese Prägung.",
+        "faucet_unavailable": "Der Test-USDC-Faucet ist gerade nicht verfügbar."
+      }
     }
   }
 }
