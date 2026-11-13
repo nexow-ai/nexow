@@ -65,6 +65,22 @@ registerEndpoint('/api/dao/me', () => ({
   canPropose: linked, lastSyncedAt: null, syncError: null, activeProposalId: null
 }))
 registerEndpoint('/api/dao/proposals', () => proposals)
+const day = (i: number) => new Date(Date.now() - (13 - i) * 86_400_000).toISOString().slice(0, 10)
+registerEndpoint('/api/dao/stats', () => ({
+  days: Array.from({ length: 14 }, (_, i) => day(i)),
+  membersByDay: Array.from({ length: 14 }, (_, i) => ({ day: day(i), members: 30 + i })),
+  votesByDay: Array.from({ length: 14 }, (_, i) => ({ day: day(i), votes: i % 3, weight: (i % 3) * 3 })),
+  powerByLevel: [
+    { level: 'bronze', members: 10, weight: 0 },
+    { level: 'silver', members: 20, weight: 20 },
+    { level: 'gold', members: 8, weight: 24 },
+    { level: 'platinum', members: 2, weight: 16 },
+    { level: 'legend', members: 0, weight: 0 }
+  ],
+  outcomes: { passed: 6, defeated: 2, vetoed: 1, cancelled: 1 },
+  byKind: { roadmap: 5, grant: 3, bounty: 2 },
+  poolSeries: [{ at: day(0), balance: 50_000 }, { at: day(6), balance: 70_000 }, { at: day(12), balance: 98_000 }]
+}))
 
 async function mount() {
   const wrapper = await mountSuspended(DaoTab)
@@ -83,8 +99,8 @@ describe('getting a vote', () => {
 
     expect(card.exists()).toBe(true)
     expect(card.text()).toContain('Get your vote')
-    // Their reputation's worth, before they touch a wallet.
-    expect(wrapper.find('[data-testid="dao-weight"]').text()).toBe('3')
+    // Their reputation's worth, before they touch a wallet (it counts up to it).
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="dao-weight"]').text()).toBe('3'))
     expect(wrapper.find('[data-testid="dao-join"]').text()).toContain('Join with Phantom')
     // On devnet, the one setting that makes Phantom work at all.
     expect(wrapper.find('[data-testid="dao-devnet-hint"]').text()).toContain('Testnet Mode')
@@ -141,5 +157,40 @@ describe('an empty ballot', () => {
     for (const title of ['Roadmap idea', 'Grant', 'Bounty', 'Revenue share']) {
       expect(empty.text()).toContain(title)
     }
+  })
+})
+
+describe('the DAO in charts', () => {
+  it('draws trends in the hero tiles', async () => {
+    linked = true
+    proposals = []
+    const wrapper = await mount()
+
+    for (const id of ['members', 'votes', 'pool']) {
+      expect(wrapper.find(`[data-testid="dao-tile-${id}"] svg[role="img"]`).exists()).toBe(true)
+    }
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="dao-tile-members"]').text()).toContain('+7 this week'))
+  })
+
+  it('opens Insights on votes per day, who holds the votes, decisions and the pool', async () => {
+    linked = true
+    proposals = []
+    const wrapper = await mount()
+    // The segmented control keeps a hidden mirror row of ghost buttons: skip it.
+    const tab = wrapper.findAll('button')
+      .filter(b => !b.element.closest('[aria-hidden="true"]'))
+      .find(b => (b.attributes('aria-label') ?? b.text()).trim() === 'Insights')
+    expect(tab).toBeTruthy()
+    await tab!.trigger('click')
+    await flushPromises()
+
+    const insights = wrapper.find('[data-testid="dao-insights"]')
+    expect(insights.exists()).toBe(true)
+    const text = insights.text()
+    for (const title of ['Votes cast', 'Who holds the votes', 'Decisions', 'Credits pool']) expect(text).toContain(title)
+    // 6 of 10 decided proposals passed.
+    expect(text).toContain('60%')
+    // Power by level: one block per level that holds votes (bronze holds none).
+    expect(insights.findAll('.dao-seg')).toHaveLength(3)
   })
 })
