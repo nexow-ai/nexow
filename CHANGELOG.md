@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.68.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.5...v0.68.1-dev.6) (2026-11-13)
+
+
+### Bug Fixes
+
+* **i18n:** keep Wires as the product name in Spanish ([c622e78](https://github.com/nexow-ai/nexow/commit/c622e784afc44c9661747043ab12303fef709404))
+* **i18n:** shorten the German best-value badge and translate Portuguese jobs ([e285f9a](https://github.com/nexow-ai/nexow/commit/e285f9aa9e9701b1fc3f430fdd79369396c2deb5))
+
 ## [0.68.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.4...v0.68.1-dev.5) (2026-11-12)
 
 
