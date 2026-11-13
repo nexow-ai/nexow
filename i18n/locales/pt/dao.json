@@ -1,7 +1,8 @@
 {
   "dao": {
     "tabs": {
-      "vote": "Votar"
+      "vote": "Votar",
+      "insights": "Dados"
     },
     "hero": {
       "tagline": "O Nexow, conduzido por quem constrói nele. Sua reputação é o seu voto.",
@@ -12,7 +13,13 @@
       "devnet": "Devnet",
       "mainnet": "Solana",
       "devnetTip": "Rede de testes: tokens e USDC aqui não têm valor real. Todo o resto funciona exatamente como funcionará na mainnet.",
-      "mainnetTip": "Ao vivo na Solana mainnet: cada proposta, voto e pagamento fica on-chain."
+      "mainnetTip": "Ao vivo na Solana mainnet: cada proposta, voto e pagamento fica on-chain.",
+      "liveLabel": "Ao vivo",
+      "pulse": "{n} votação aberta | {n} votações abertas",
+      "nextCloses": "a próxima fecha em",
+      "quiet": "Nenhuma votação aberta agora. Comece a primeira abaixo.",
+      "votes14": "Votos · 14 d",
+      "weekDelta": "+{n} esta semana"
     },
     "onboard": {
       "title": "Ganhe seu voto",
@@ -104,7 +111,13 @@
         "veto": "Veto"
       },
       "weight": "{n} voto | {n} votos",
-      "moreVoters": "e mais {n}"
+      "moreVoters": "e mais {n}",
+      "endsAt": "Termina às {time}",
+      "momentum": "Como a votação andou",
+      "now": "agora",
+      "toPass": "{n} para aprovar",
+      "turnout": "Participação",
+      "turnoutOf": "de {n} votos"
     },
     "treasury": {
       "sol": "{sol} SOL para taxas",
@@ -122,6 +135,30 @@
       "leaveBody": "Seus votos são revogados e esta carteira é desvinculada. Você pode voltar quando quiser.",
       "leaveCancel": "Ficar",
       "noProposals": "Você ainda não propôs nada."
+    },
+    "insights": {
+      "votesTitle": "Votos dados",
+      "last14": "Últimos 14 dias",
+      "votesEmpty": "Nenhum voto nos últimos 14 dias",
+      "votesTip": "{day} · poder de voto {weight}",
+      "powerTitle": "Quem tem os votos",
+      "powerSub": "Poder de voto por nível de reputação · {members} membro | Poder de voto por nível de reputação · {members} membros",
+      "powerEmpty": "Nenhum poder de voto emitido ainda",
+      "levelTip": "{level} · {n} membro | {level} · {n} membros",
+      "decisionsTitle": "Decisões",
+      "decisionsSub": "{n} proposta decidida | {n} propostas decididas",
+      "passRate": "aprovadas",
+      "decisionsEmpty": "Nenhuma proposta foi decidida ainda.",
+      "outcomes": {
+        "passed": "Aprovadas",
+        "defeated": "Rejeitadas",
+        "vetoed": "Vetadas",
+        "cancelled": "Canceladas"
+      },
+      "kindsTitle": "{n} proposta por tipo | {n} propostas por tipo",
+      "poolTitle": "Fundo de créditos",
+      "poolSub": "Saldo após cada contribuição e pagamento",
+      "poolEmpty": "Sem movimentos no fundo ainda"
     }
   }
 }

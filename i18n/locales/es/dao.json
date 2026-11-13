@@ -1,7 +1,8 @@
 {
   "dao": {
     "tabs": {
-      "vote": "Votar"
+      "vote": "Votar",
+      "insights": "Datos"
     },
     "hero": {
       "tagline": "Nexow, dirigido por quienes construyen en él. Tu reputación es tu voto.",
@@ -12,7 +13,13 @@
       "devnet": "Devnet",
       "mainnet": "Solana",
       "devnetTip": "Red de pruebas: los tokens y USDC de aquí no tienen valor real. Todo lo demás funciona igual que funcionará en mainnet.",
-      "mainnetTip": "En vivo en Solana mainnet: cada propuesta, voto y pago queda en cadena."
+      "mainnetTip": "En vivo en Solana mainnet: cada propuesta, voto y pago queda en cadena.",
+      "liveLabel": "En vivo",
+      "pulse": "{n} votación abierta | {n} votaciones abiertas",
+      "nextCloses": "la próxima cierra en",
+      "quiet": "No hay votaciones abiertas ahora. Empieza la primera abajo.",
+      "votes14": "Votos · 14 d",
+      "weekDelta": "+{n} esta semana"
     },
     "onboard": {
       "title": "Consigue tu voto",
@@ -104,7 +111,13 @@
         "veto": "Veto"
       },
       "weight": "{n} voto | {n} votos",
-      "moreVoters": "y {n} más"
+      "moreVoters": "y {n} más",
+      "endsAt": "Termina a las {time}",
+      "momentum": "Cómo avanzó la votación",
+      "now": "ahora",
+      "toPass": "{n} para aprobar",
+      "turnout": "Participación",
+      "turnoutOf": "de {n} votos"
     },
     "treasury": {
       "sol": "{sol} SOL para comisiones",
@@ -122,6 +135,30 @@
       "leaveBody": "Tus votos se revocan y esta wallet se desvincula. Puedes volver a unirte cuando quieras.",
       "leaveCancel": "Quedarme",
       "noProposals": "Aún no has propuesto nada."
+    },
+    "insights": {
+      "votesTitle": "Votos emitidos",
+      "last14": "Últimos 14 días",
+      "votesEmpty": "Sin votos en los últimos 14 días",
+      "votesTip": "{day} · poder de voto {weight}",
+      "powerTitle": "Quién tiene los votos",
+      "powerSub": "Poder de voto por nivel de reputación · {members} miembro | Poder de voto por nivel de reputación · {members} miembros",
+      "powerEmpty": "Aún no se ha emitido poder de voto",
+      "levelTip": "{level} · {n} miembro | {level} · {n} miembros",
+      "decisionsTitle": "Decisiones",
+      "decisionsSub": "{n} propuesta decidida | {n} propuestas decididas",
+      "passRate": "aprobadas",
+      "decisionsEmpty": "Aún no se ha decidido ninguna propuesta.",
+      "outcomes": {
+        "passed": "Aprobadas",
+        "defeated": "Rechazadas",
+        "vetoed": "Vetadas",
+        "cancelled": "Canceladas"
+      },
+      "kindsTitle": "{n} propuesta por tipo | {n} propuestas por tipo",
+      "poolTitle": "Bolsa de créditos",
+      "poolSub": "Saldo tras cada aportación y pago",
+      "poolEmpty": "Aún sin movimientos en la bolsa"
     }
   }
 }

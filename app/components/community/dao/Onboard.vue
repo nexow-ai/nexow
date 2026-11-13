@@ -43,6 +43,15 @@ const steps = computed(() => {
 
 // --- what your reputation is worth --------------------------------------------------
 const weight = computed(() => (m.value?.linked ? m.value.mintedWeight : m.value?.targetWeight) ?? 0)
+const weightShown = useCountUp(weight)
+const mintedShown = useCountUp(computed(() => m.value?.mintedWeight ?? 0))
+
+// The moment you're in: a burst on the member strip — only on a real join in this
+// session (false → true), never on a page that loads already joined.
+const celebrate = ref(0)
+watch(() => m.value?.linked, (now, before) => {
+  if (now && before === false) celebrate.value++
+})
 const nextLevel = computed(() => {
   const points = m.value?.points ?? 0
   const next = REPUTATION_LEVELS.find(l => l.min > points)
@@ -111,8 +120,9 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
     class="dao-member mx-3 flex items-center gap-2.5 rounded-xl px-3 py-2"
     data-testid="dao-member"
   >
-    <span class="dao-member__votes flex size-9 shrink-0 flex-col items-center justify-center rounded-lg leading-none text-primary">
-      <span class="text-[15px] font-bold tabular-nums">{{ m.mintedWeight }}</span>
+    <span class="dao-member__votes relative flex size-9 shrink-0 flex-col items-center justify-center rounded-lg leading-none text-primary">
+      <CommunityDaoBurst :trigger="celebrate" />
+      <span class="text-[15px] font-bold tabular-nums">{{ Math.round(mintedShown ?? 0) }}</span>
       <span class="text-[8px] font-semibold uppercase tracking-wider">{{ t('dao.onboard.votesShort') }}</span>
     </span>
     <div class="min-w-0 flex-1">
@@ -145,7 +155,7 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
   </section>
 
   <!-- Everyone else: the path to a vote. -->
-  <section v-else class="dao-onboard mx-3 rounded-2xl p-3" data-testid="dao-onboard">
+  <section v-else class="dao-onboard dao-onboard--glow relative mx-3 rounded-2xl p-3" data-testid="dao-onboard">
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
         <p class="text-[13px] font-semibold text-highlighted">{{ t('dao.onboard.title') }}</p>
@@ -166,14 +176,14 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
           </span>
           <span class="truncate text-[11px] font-medium" :class="s.done || s.current ? 'text-highlighted' : 'text-dimmed'">{{ s.label }}</span>
         </li>
-        <li v-if="i < steps.length - 1" class="dao-step__bar h-px w-3 shrink-0" :class="s.done ? 'dao-step__bar--done' : ''" aria-hidden="true" />
+        <li v-if="i < steps.length - 1" class="dao-step__bar relative h-0.5 w-4 shrink-0 overflow-hidden rounded-full" :class="s.done ? 'dao-step__bar--done' : ''" aria-hidden="true" />
       </template>
     </ol>
 
     <!-- What you'd hold -->
     <div v-if="auth.isAuthenticated.value && m" class="dao-onboard__power mt-3 flex items-center gap-3 rounded-xl px-3 py-2.5">
       <div class="text-center">
-        <p class="text-2xl font-bold tabular-nums leading-none text-highlighted" data-testid="dao-weight">{{ weight }}</p>
+        <p class="dao-onboard__weight text-[28px] font-bold tabular-nums leading-none text-highlighted" data-testid="dao-weight">{{ Math.round(weightShown ?? 0) }}</p>
         <p class="mt-0.5 text-[10px] text-dimmed">{{ t('dao.onboard.votesLabel', weight) }}</p>
       </div>
       <div class="min-w-0 flex-1">
@@ -195,24 +205,24 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
     <!-- The one button -->
     <div class="mt-3 flex flex-col gap-1.5">
       <template v-if="!auth.isAuthenticated.value">
-        <UButton block icon="i-lucide-log-in" :label="t('dao.onboard.signIn')" @click="openAuth('email')" />
+        <UButton block size="lg" class="dao-cta" icon="i-lucide-log-in" :label="t('dao.onboard.signIn')" @click="openAuth('email')" />
       </template>
       <div v-else-if="!m" class="flex justify-center py-1.5">
         <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
       </div>
       <template v-else-if="dao.linkPending.value">
-        <UButton block icon="i-lucide-pen-line" :loading="joining" :label="t('dao.onboard.finishSign')" @click="join" />
+        <UButton block size="lg" class="dao-cta" icon="i-lucide-pen-line" :loading="joining" :label="t('dao.onboard.finishSign')" @click="join" />
         <p class="text-center text-[10.5px] text-dimmed">{{ t('dao.onboard.finishSignHint') }}</p>
       </template>
       <template v-else-if="wallet.installed.value">
-        <UButton block icon="i-lucide-wallet" :loading="joining" :label="joining && stepLabel ? stepLabel : t('dao.onboard.join')" data-testid="dao-join" @click="join" />
+        <UButton block size="lg" class="dao-cta" icon="i-lucide-wallet" :loading="joining" :label="joining && stepLabel ? stepLabel : t('dao.onboard.join')" data-testid="dao-join" @click="join" />
       </template>
       <template v-else-if="wallet.canLink.value">
-        <UButton block icon="i-lucide-smartphone" :loading="joining" :label="t('dao.onboard.joinApp')" data-testid="dao-join" @click="join" />
+        <UButton block size="lg" class="dao-cta" icon="i-lucide-smartphone" :loading="joining" :label="t('dao.onboard.joinApp')" data-testid="dao-join" @click="join" />
         <UButton block variant="ghost" color="neutral" size="xs" icon="i-lucide-external-link" :label="t('dao.onboard.openInPhantom')" @click="wallet.openInPhantom()" />
       </template>
       <template v-else>
-        <UButton block icon="i-lucide-download" :to="wallet.installUrl" target="_blank" :label="t('dao.onboard.install')" />
+        <UButton block size="lg" class="dao-cta" icon="i-lucide-download" :to="wallet.installUrl" target="_blank" :label="t('dao.onboard.install')" />
         <UButton block variant="ghost" color="neutral" size="xs" icon="i-lucide-rotate-cw" :label="t('dao.onboard.installed')" @click="reloadForWallet" />
       </template>
     </div>
@@ -282,8 +292,68 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
   background: var(--ui-border-accented);
 }
 
-.dao-step__bar--done {
+.dao-step__bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: var(--ui-primary);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dao-step__bar--done::after {
+  transform: scaleX(1);
+}
+
+.dao-step--current {
+  animation: dao-step-breathe 2.4s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+/* The next thing to do, outlined by a slow comet of light. */
+@property --dao-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.dao-onboard--glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(from var(--dao-angle), transparent 0deg, transparent 230deg, color-mix(in oklch, var(--ui-primary) 85%, white) 310deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: dao-comet 5s linear infinite;
+  animation-play-state: paused;
+}
+
+.dao-onboard__weight {
+  font-family: var(--nexow-font-display, inherit);
+  letter-spacing: -0.02em;
+}
+
+.dao-cta {
+  box-shadow: 0 10px 24px -12px color-mix(in oklch, var(--ui-primary) 75%, transparent);
+}
+
+:global(.dao-visible) .dao-onboard--glow::before,
+:global(.dao-visible) .dao-step--current {
+  animation-play-state: running;
+}
+
+@keyframes dao-comet { to { --dao-angle: 360deg; } }
+@keyframes dao-step-breathe { 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--ui-primary) 18%, transparent); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .dao-onboard--glow::before,
+  .dao-step--current { animation: none; }
+  .dao-step__bar::after { transition: none; }
 }
 
 .dao-member {

@@ -26,10 +26,11 @@ const route = useRoute()
 const router = useRouter()
 const { urlSync } = useUrlBehavior()
 
-type Inner = 'proposals' | 'treasury' | 'you'
+type Inner = 'proposals' | 'insights' | 'treasury' | 'you'
 const inner = ref<Inner>('proposals')
 const innerItems = computed(() => [
   { value: 'proposals', label: t('dao.tabs.vote'), icon: 'i-lucide-vote' },
+  { value: 'insights', label: t('dao.tabs.insights'), icon: 'i-lucide-chart-column' },
   { value: 'treasury', label: t('community.dao.tabs.treasury'), icon: 'i-lucide-vault' },
   { value: 'you', label: t('community.dao.tabs.you'), icon: 'i-lucide-user-round' }
 ])
@@ -146,7 +147,7 @@ function toBallots() {
     :class="{ 'dao-visible': visible }"
   >
     <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto pb-6">
-      <CommunityDaoHero />
+      <CommunityDaoHero :active="visible" :now="now" @ballots="toBallots" />
 
       <div ref="onboard" class="scroll-mt-2">
         <CommunityDaoOnboard @vote="toBallots" />
@@ -164,6 +165,7 @@ function toBallots() {
           @compose="compose"
           @join="toJoin"
         />
+        <CommunityDaoInsights v-else-if="inner === 'insights'" />
         <CommunityDaoTreasury v-else-if="inner === 'treasury'" @open="openProposalId = $event" />
         <CommunityDaoYou v-else :now="now" @open="openProposalId = $event" @compose="compose()" />
       </div>
@@ -175,6 +177,52 @@ function toBallots() {
 </template>
 
 <style>
+/* Chart colours, validated with the dataviz palette checks (OKLab ΔE, CVD, contrast):
+   approve/deny ΔE 9.4 (deutan) light, 8.6 (protan) dark; dark mode is its own steps
+   from the same ramps, not an inversion. Levels are ordinal: one green ramp, light→dark. */
+:root {
+  --dao-c-yes: #00c950;
+  --dao-c-no: #e34948;
+  --dao-c-accent: #00a63e;
+  --dao-c-grid: color-mix(in oklch, var(--ui-border) 85%, transparent);
+  --dao-c-seq-1: #7bf1a8;
+  --dao-c-seq-2: #05df72;
+  --dao-c-seq-3: #00a63e;
+  --dao-c-seq-4: #016630;
+}
+.dark {
+  --dao-c-yes: #008300;
+  --dao-c-no: #e66767;
+  --dao-c-accent: #00a63e;
+  --dao-c-seq-1: #016630;
+  --dao-c-seq-2: #008236;
+  --dao-c-seq-3: #00a63e;
+  --dao-c-seq-4: #05df72;
+}
+
+/* One tooltip look for every DAO chart: value first, label second. */
+.dao-chart__tip {
+  position: absolute;
+  top: -4px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  translate: -50% -100%;
+  pointer-events: none;
+  white-space: nowrap;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  color: var(--ui-text-muted);
+  background: var(--ui-bg);
+  box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--ui-border);
+}
+.dao-chart__tip strong {
+  font-size: 12px;
+  color: var(--ui-text-highlighted);
+}
+
 /* Proposal-kind tones, shared by every DAO surface (cards, templates, detail). */
 .dao-tone--violet { --dao-tone: oklch(0.62 0.19 293); }
 .dao-tone--emerald { --dao-tone: oklch(0.65 0.15 163); }

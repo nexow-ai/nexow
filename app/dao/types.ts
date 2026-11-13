@@ -24,6 +24,9 @@ export interface DaoConfig {
   /** Seconds, read from the Treasury governance on chain (null if unavailable). */
   votingTime: number | null
   cooloffTime: number | null
+  /** Share (0–100) of ALL community votes a proposal needs as approvals to pass
+   *  (the governance's YesVotePercentage threshold); null if unavailable. */
+  approvePct?: number | null
 }
 
 export interface DaoOverview {
@@ -163,3 +166,16 @@ export type DaoErrorCode =
   | 'treasury_insufficient'
   | 'submit_failed'
   | 'invalid'
+
+/** GET /api/dao/stats — the numbers behind the DAO's charts. */
+export interface DaoStats {
+  /** The last 14 UTC days, oldest first (YYYY-MM-DD). */
+  days: string[]
+  membersByDay: { day: string; members: number }[]
+  votesByDay: { day: string; votes: number; weight: number }[]
+  powerByLevel: { level: string; members: number; weight: number }[]
+  outcomes: { passed: number; defeated: number; vetoed: number; cancelled: number }
+  byKind: Record<string, number>
+  /** The credits pool's balance after each ledger entry, oldest first. */
+  poolSeries: { at: string; balance: number }[]
+}

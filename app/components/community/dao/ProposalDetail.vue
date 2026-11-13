@@ -8,6 +8,7 @@
 import { explorerAddressUrl, explorerTxUrl, formatUsdc, shortAddress } from '~/marketplace/usdc'
 import { DAO_KIND_STYLE, daoCountdown, daoElapsed, daoStateColor } from '~/dao/display'
 import { vetoWindowOpen } from '~/dao/states'
+import { momentum, votesToPass } from '~/dao/charts'
 import { notify } from '~/utils/notify'
 
 const proposalId = defineModel<string | null>('proposalId', { default: null })
@@ -100,9 +101,37 @@ const timeline = computed(() => {
   })
 })
 
+// --- momentum + turnout -----------------------------------------------------------
+const voteWindow = computed(() => {
+  const start = Date.parse(p.value?.votingAt ?? '')
+  const end = Date.parse(p.value?.votingEndsAt ?? '')
+  return Number.isFinite(start) && Number.isFinite(end) && end > start ? { start, end } : null
+})
+const momentumPoints = computed(() => (voteWindow.value
+  ? momentum((detail.value?.votes ?? []).map(v => ({ createdAt: v.createdAt, choice: v.choice, weight: v.weight })), voteWindow.value.start, voteWindow.value.end)
+  : []))
+const totalWeight = computed(() => dao.overview.value?.totalWeight ?? 0)
+// The threshold is the community governance's; council ballots (bounty payouts) don't use it.
+const toPass = computed(() => (councilOnly.value ? null : votesToPass(dao.config.value?.approvePct, totalWeight.value)))
+const turnout = computed(() => (totalWeight.value ? Math.min(100, Math.round((total.value / totalWeight.value) * 100)) : null))
+const momentumLabels = computed(() => ({
+  yes: t('dao.detail.choice.approve'),
+  no: t('dao.detail.choice.deny'),
+  pass: t('dao.detail.toPass', { n: toPass.value ?? 0 }),
+  now: t('dao.detail.now')
+}))
+
 // --- voters -------------------------------------------------------------------------
 const votes = computed(() => detail.value?.votes ?? [])
 const shownVotes = computed(() => votes.value.slice(0, 8))
+
+/** Circumference of the countdown ring (r = 28). */
+const RING = 2 * Math.PI * 28
+const endsAt = computed(() => {
+  const iso = p.value?.state === 'cooloff' ? p.value.cooloffEndsAt : p.value?.votingEndsAt
+  return iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+})
+const celebrate = ref(0)
 
 const txLinks = computed(() => Object.entries(p.value?.txSignatures ?? {}).filter(([, sig]) => typeof sig === 'string'))
 
@@ -111,6 +140,7 @@ async function cast(choice: 'approve' | 'deny' | 'veto') {
   const code = await vote(choice)
   if (code === 'away') return
   if (!code) {
+    celebrate.value++
     notify({ level: 'success', title: t(`community.dao.detail.voted.${choice}`) })
     void dao.loadProposals()
     return
@@ -178,14 +208,34 @@ async function joinHere() {
               <li v-if="i < timeline.length - 1" class="mt-3 h-px w-3 shrink-0 @sm/detail:w-8" :class="ph.state === 'done' ? 'bg-primary' : 'bg-accented'" aria-hidden="true" />
             </template>
           </ol>
-          <div v-if="clock" class="mt-3 flex items-center gap-2.5">
-            <div class="min-w-0 flex-1">
-              <div class="h-1.5 overflow-hidden rounded-full bg-elevated">
-                <div class="dao-detail__elapsed h-full rounded-full" :style="{ width: `${Math.round(elapsed * 100)}%` }" />
-              </div>
-              <p class="mt-1 text-[11px] text-muted">{{ p.state === 'cooloff' ? t('dao.detail.vetoCloses') : t('dao.detail.votingCloses') }}</p>
+          <!-- The time left, as a ring that empties. -->
+          <div v-if="clock" class="mt-3 flex items-center gap-3">
+            <div class="relative size-16 shrink-0">
+              <svg viewBox="0 0 64 64" class="size-full -rotate-90" aria-hidden="true">
+                <circle cx="32" cy="32" r="28" fill="none" stroke-width="5" class="dao-ring__track" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="28"
+                  fill="none"
+                  stroke-width="5"
+                  stroke-linecap="round"
+                  class="dao-ring__left"
+                  :class="clock.ms < 60_000 ? 'dao-ring__left--urgent' : ''"
+                  :stroke-dasharray="RING"
+                  :stroke-dashoffset="RING * elapsed"
+                />
+              </svg>
+              <span
+                class="absolute inset-0 flex items-center justify-center text-[13px] font-bold tabular-nums"
+                :class="clock.ms < 60_000 ? 'text-error' : 'text-highlighted'"
+                data-testid="dao-detail-clock"
+              >{{ clock.label }}</span>
             </div>
-            <span class="text-xl font-bold tabular-nums text-highlighted" :class="clock.ms < 60_000 ? 'text-error' : ''" data-testid="dao-detail-clock">{{ clock.label }}</span>
+            <div class="min-w-0">
+              <p class="text-[12.5px] font-semibold text-highlighted">{{ p.state === 'cooloff' ? t('dao.detail.vetoCloses') : t('dao.detail.votingCloses') }} {{ clock.label }}</p>
+              <p class="text-[11px] text-muted">{{ t('dao.detail.endsAt', { time: endsAt }) }}</p>
+            </div>
           </div>
         </div>
 
@@ -255,8 +305,32 @@ async function joinHere() {
           </div>
         </div>
 
+        <!-- How the vote moved, and how much of the DAO has spoken -->
+        <div v-if="voteWindow" class="dao-detail__life rounded-xl p-3" data-testid="dao-momentum">
+          <p class="mb-1 text-[12px] font-semibold text-highlighted">{{ t('dao.detail.momentum') }}</p>
+          <CommunityDaoChartMomentum
+            :points="momentumPoints"
+            :start="voteWindow.start"
+            :end="voteWindow.end"
+            :now="now"
+            :to-pass="toPass"
+            :labels="momentumLabels"
+            :title="t('dao.detail.momentum')"
+          />
+          <div v-if="turnout !== null" class="mt-3">
+            <div class="flex items-baseline justify-between gap-2 text-[11px]">
+              <span class="font-medium text-muted">{{ t('dao.detail.turnout') }}</span>
+              <span class="tabular-nums text-dimmed"><strong class="text-highlighted">{{ turnout }}%</strong> {{ t('dao.detail.turnoutOf', { n: totalWeight.toLocaleString() }) }}</span>
+            </div>
+            <div class="dao-meter mt-1 h-2 overflow-hidden rounded-full" role="meter" :aria-valuenow="turnout" aria-valuemin="0" aria-valuemax="100" :aria-label="t('dao.detail.turnout')">
+              <div class="dao-meter__fill h-full rounded-full" :style="{ width: `${turnout}%` }" />
+            </div>
+          </div>
+        </div>
+
         <!-- Your vote -->
-        <div class="flex flex-col gap-2">
+        <div class="relative flex flex-col gap-2">
+          <CommunityDaoBurst :trigger="celebrate" :count="18" />
           <p v-if="myVote" class="flex items-center gap-1.5 rounded-lg bg-primary/8 px-3 py-2 text-[12px] font-medium text-highlighted">
             <UIcon name="i-lucide-check-circle-2" class="size-4 text-primary" />
             {{ t(`community.dao.detail.youVoted.${myVote.choice}`, { n: myVote.weight }) }}
@@ -375,9 +449,26 @@ async function joinHere() {
   box-shadow: inset 0 0 0 1px var(--ui-border);
 }
 
-.dao-detail__elapsed {
-  background: linear-gradient(90deg, color-mix(in oklch, var(--dao-tone) 45%, transparent), var(--dao-tone));
-  transition: width 1s linear;
+.dao-meter {
+  background: color-mix(in oklch, var(--dao-c-accent) 16%, transparent);
+}
+
+.dao-meter__fill {
+  background: var(--dao-c-accent);
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dao-ring__track {
+  stroke: color-mix(in oklch, var(--ui-border-accented) 70%, transparent);
+}
+
+.dao-ring__left {
+  stroke: var(--dao-tone);
+  transition: stroke-dashoffset 1s linear, stroke 0.3s ease;
+}
+
+.dao-ring__left--urgent {
+  stroke: var(--ui-error);
 }
 
 .dao-ph--done {
@@ -408,6 +499,6 @@ async function joinHere() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dao-detail__elapsed { transition: none; }
+  .dao-ring__left { transition: none; }
 }
 </style>

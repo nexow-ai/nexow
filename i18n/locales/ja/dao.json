@@ -1,7 +1,8 @@
 {
   "dao": {
     "tabs": {
-      "vote": "投票"
+      "vote": "投票",
+      "insights": "データ"
     },
     "hero": {
       "tagline": "Nexow を動かすのは、その上で作る人たち。あなたの評判があなたの一票です。",
@@ -12,7 +13,13 @@
       "devnet": "Devnet",
       "mainnet": "Solana",
       "devnetTip": "テストネットワーク：ここのトークンと USDC に実際の価値はありません。それ以外はメインネットとまったく同じように動きます。",
-      "mainnetTip": "Solana メインネットで稼働中：提案、投票、支払いはすべてオンチェーンです。"
+      "mainnetTip": "Solana メインネットで稼働中：提案、投票、支払いはすべてオンチェーンです。",
+      "liveLabel": "受付中",
+      "pulse": "受付中の投票 {n} 件 | 受付中の投票 {n} 件",
+      "nextCloses": "次の締め切りまで",
+      "quiet": "今は受付中の投票がありません。下から最初の提案を始めましょう。",
+      "votes14": "投票 · 14日",
+      "weekDelta": "今週 +{n}"
     },
     "onboard": {
       "title": "投票権を手に入れよう",
@@ -104,7 +111,13 @@
         "veto": "拒否権"
       },
       "weight": "{n} 票 | {n} 票",
-      "moreVoters": "ほか {n} 人"
+      "moreVoters": "ほか {n} 人",
+      "endsAt": "{time} に終了",
+      "momentum": "投票の推移",
+      "now": "現在",
+      "toPass": "可決まで {n}",
+      "turnout": "投票率",
+      "turnoutOf": "全 {n} 票中"
     },
     "treasury": {
       "sol": "手数料用 {sol} SOL",
@@ -122,6 +135,30 @@
       "leaveBody": "投票権は取り消され、このウォレットのリンクは解除されます。いつでも再参加できます。",
       "leaveCancel": "とどまる",
       "noProposals": "まだ何も提案していません。"
+    },
+    "insights": {
+      "votesTitle": "投票数",
+      "last14": "直近 14 日",
+      "votesEmpty": "直近 14 日の投票はありません",
+      "votesTip": "{day} · 投票力 {weight}",
+      "powerTitle": "誰が投票権を持っているか",
+      "powerSub": "評判レベル別の投票力 · メンバー {members} 人 | 評判レベル別の投票力 · メンバー {members} 人",
+      "powerEmpty": "まだ投票権は発行されていません",
+      "levelTip": "{level} · {n} 人 | {level} · {n} 人",
+      "decisionsTitle": "決定",
+      "decisionsSub": "決定済みの提案 {n} 件 | 決定済みの提案 {n} 件",
+      "passRate": "可決",
+      "decisionsEmpty": "まだ決定した提案はありません。",
+      "outcomes": {
+        "passed": "可決",
+        "defeated": "否決",
+        "vetoed": "拒否権",
+        "cancelled": "取り消し"
+      },
+      "kindsTitle": "種類別の提案 {n} 件 | 種類別の提案 {n} 件",
+      "poolTitle": "クレジットプール",
+      "poolSub": "寄付と支払いごとの残高",
+      "poolEmpty": "プールの動きはまだありません"
     }
   }
 }

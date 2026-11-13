@@ -1,7 +1,8 @@
 {
   "dao": {
     "tabs": {
-      "vote": "Vote"
+      "vote": "Vote",
+      "insights": "Insights"
     },
     "hero": {
       "tagline": "Nexow, steered by the people who build on it. Your reputation is your vote.",
@@ -12,7 +13,13 @@
       "devnet": "Devnet",
       "mainnet": "Solana",
       "devnetTip": "Test network: tokens and USDC here have no real value. Everything else works exactly as it will on mainnet.",
-      "mainnetTip": "Live on Solana mainnet: every proposal, vote and payout is on chain."
+      "mainnetTip": "Live on Solana mainnet: every proposal, vote and payout is on chain.",
+      "liveLabel": "Live",
+      "pulse": "{n} open vote | {n} open votes",
+      "nextCloses": "next closes in",
+      "quiet": "No votes open right now. Start the first one below.",
+      "votes14": "Votes · 14d",
+      "weekDelta": "+{n} this week"
     },
     "onboard": {
       "title": "Get your vote",
@@ -104,7 +111,13 @@
         "veto": "Veto"
       },
       "weight": "{n} vote | {n} votes",
-      "moreVoters": "and {n} more"
+      "moreVoters": "and {n} more",
+      "endsAt": "Ends at {time}",
+      "momentum": "How the vote moved",
+      "now": "now",
+      "toPass": "{n} to pass",
+      "turnout": "Turnout",
+      "turnoutOf": "of {n} votes"
     },
     "treasury": {
       "sol": "{sol} SOL for fees",
@@ -122,6 +135,30 @@
       "leaveBody": "Your votes are revoked and this wallet is unlinked. You can join again any time.",
       "leaveCancel": "Stay",
       "noProposals": "You haven't proposed anything yet."
+    },
+    "insights": {
+      "votesTitle": "Votes cast",
+      "last14": "Last 14 days",
+      "votesEmpty": "No votes in the last 14 days",
+      "votesTip": "{day} · voting power {weight}",
+      "powerTitle": "Who holds the votes",
+      "powerSub": "Voting power by reputation level · {members} member | Voting power by reputation level · {members} members",
+      "powerEmpty": "No voting power minted yet",
+      "levelTip": "{level} · {n} member | {level} · {n} members",
+      "decisionsTitle": "Decisions",
+      "decisionsSub": "{n} proposal decided | {n} proposals decided",
+      "passRate": "passed",
+      "decisionsEmpty": "No proposal has been decided yet.",
+      "outcomes": {
+        "passed": "Passed",
+        "defeated": "Defeated",
+        "vetoed": "Vetoed",
+        "cancelled": "Cancelled"
+      },
+      "kindsTitle": "{n} proposal by kind | {n} proposals by kind",
+      "poolTitle": "Credits pool",
+      "poolSub": "Balance after each contribution and payout",
+      "poolEmpty": "No pool activity yet"
     }
   }
 }

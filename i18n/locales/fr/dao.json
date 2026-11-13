@@ -1,7 +1,8 @@
 {
   "dao": {
     "tabs": {
-      "vote": "Voter"
+      "vote": "Voter",
+      "insights": "Données"
     },
     "hero": {
       "tagline": "Nexow, piloté par celles et ceux qui construisent dessus. Votre réputation est votre vote.",
@@ -12,7 +13,13 @@
       "devnet": "Devnet",
       "mainnet": "Solana",
       "devnetTip": "Réseau de test : les jetons et l'USDC ici n'ont aucune valeur réelle. Tout le reste fonctionne exactement comme sur le mainnet.",
-      "mainnetTip": "En direct sur le mainnet Solana : chaque proposition, vote et paiement est on-chain."
+      "mainnetTip": "En direct sur le mainnet Solana : chaque proposition, vote et paiement est on-chain.",
+      "liveLabel": "En direct",
+      "pulse": "{n} vote ouvert | {n} votes ouverts",
+      "nextCloses": "le prochain se termine dans",
+      "quiet": "Aucun vote ouvert pour l’instant. Lancez le premier ci-dessous.",
+      "votes14": "Votes · 14 j",
+      "weekDelta": "+{n} cette semaine"
     },
     "onboard": {
       "title": "Obtenez votre vote",
@@ -104,7 +111,13 @@
         "veto": "Veto"
       },
       "weight": "{n} vote | {n} votes",
-      "moreVoters": "et {n} de plus"
+      "moreVoters": "et {n} de plus",
+      "endsAt": "Se termine à {time}",
+      "momentum": "L’évolution du vote",
+      "now": "maintenant",
+      "toPass": "{n} pour adopter",
+      "turnout": "Participation",
+      "turnoutOf": "sur {n} votes"
     },
     "treasury": {
       "sol": "{sol} SOL pour les frais",
@@ -122,6 +135,30 @@
       "leaveBody": "Vos votes sont révoqués et ce wallet est délié. Vous pouvez revenir à tout moment.",
       "leaveCancel": "Rester",
       "noProposals": "Vous n'avez encore rien proposé."
+    },
+    "insights": {
+      "votesTitle": "Votes exprimés",
+      "last14": "14 derniers jours",
+      "votesEmpty": "Aucun vote ces 14 derniers jours",
+      "votesTip": "{day} · pouvoir de vote {weight}",
+      "powerTitle": "Qui détient les votes",
+      "powerSub": "Pouvoir de vote par niveau de réputation · {members} membre | Pouvoir de vote par niveau de réputation · {members} membres",
+      "powerEmpty": "Aucun pouvoir de vote émis pour l’instant",
+      "levelTip": "{level} · {n} membre | {level} · {n} membres",
+      "decisionsTitle": "Décisions",
+      "decisionsSub": "{n} proposition tranchée | {n} propositions tranchées",
+      "passRate": "adoptées",
+      "decisionsEmpty": "Aucune proposition n’a encore été tranchée.",
+      "outcomes": {
+        "passed": "Adoptées",
+        "defeated": "Rejetées",
+        "vetoed": "Avec veto",
+        "cancelled": "Annulées"
+      },
+      "kindsTitle": "{n} proposition par type | {n} propositions par type",
+      "poolTitle": "Réserve de crédits",
+      "poolSub": "Solde après chaque contribution et paiement",
+      "poolEmpty": "Aucun mouvement dans la réserve pour l’instant"
     }
   }
 }

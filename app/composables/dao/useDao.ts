@@ -16,7 +16,8 @@ import type {
   DaoErrorCode,
   DaoMembership,
   DaoOverview,
-  DaoProposalView
+  DaoProposalView,
+  DaoStats
 } from '~/dao/types'
 import { daoLinkMessage } from '~/dao/messages'
 import { PayError, base58Decode, signMessageWithPhantom } from '~/marketplace/solana'
@@ -24,6 +25,7 @@ import { phantomLinkAddress } from '~/marketplace/phantomLink'
 
 const config = ref<DaoConfig | null>(null)
 const overview = ref<DaoOverview | null>(null)
+const stats = ref<DaoStats | null>(null)
 const live = ref<DaoProposalView[]>([])
 const closed = ref<DaoProposalView[]>([])
 const membership = ref<DaoMembership | null>(null)
@@ -92,6 +94,16 @@ export function useDao() {
     }
   }
 
+  /** The charts' numbers (members/votes over time, power by level, outcomes, pool). */
+  async function loadStats(): Promise<void> {
+    if (!enabled.value) return
+    try {
+      stats.value = await daoFetch<DaoStats>('/api/dao/stats')
+    } catch {
+      // Charts keep their last render; a failed read must not blank them.
+    }
+  }
+
   async function loadProposals(): Promise<void> {
     if (!enabled.value) return
     loading.value = true
@@ -127,7 +139,7 @@ export function useDao() {
   async function load(): Promise<void> {
     const cfg = await loadConfig()
     if (!cfg?.enabled) return
-    await Promise.all([loadOverview(), loadProposals(), loadMembership()])
+    await Promise.all([loadOverview(), loadProposals(), loadMembership(), loadStats()])
   }
 
   function scheduleReload(): void {
@@ -136,6 +148,7 @@ export function useDao() {
       reloadTimer = null
       void loadProposals()
       void loadOverview()
+      void loadStats()
     }, 400)
   }
 
@@ -299,6 +312,7 @@ export function useDao() {
   return {
     config: computed(() => config.value),
     overview: computed(() => overview.value),
+    stats: computed(() => stats.value),
     live: computed(() => live.value),
     closed: computed(() => closed.value),
     membership: computed(() => membership.value),
@@ -311,6 +325,7 @@ export function useDao() {
     load,
     loadConfig,
     loadOverview,
+    loadStats,
     loadProposals,
     loadMembership,
     startRealtime,
@@ -327,6 +342,7 @@ export function useDao() {
 export function __resetDaoForTests(): void {
   config.value = null
   overview.value = null
+  stats.value = null
   live.value = []
   closed.value = []
   membership.value = null

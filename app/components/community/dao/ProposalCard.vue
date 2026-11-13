@@ -45,6 +45,7 @@ const canVote = computed(() =>
 )
 const showJoin = computed(() => p.value.state === 'voting' && p.value.governance === 'treasury' && !myChoice.value && !member.value?.linked)
 const casting = ref<'approve' | 'deny' | null>(null)
+const celebrate = ref(0)
 
 async function vote(choice: 'approve' | 'deny') {
   if (!auth.isAuthenticated.value) return emit('join')
@@ -52,6 +53,7 @@ async function vote(choice: 'approve' | 'deny') {
   try {
     if (await castDaoVote(p.value.id, choice) === 'away') return
     myChoice.value = choice
+    celebrate.value++
     notify({ level: 'success', title: t(`community.dao.detail.voted.${choice}`) })
     void dao.loadProposals()
   } catch (err) {
@@ -109,7 +111,7 @@ async function vote(choice: 'approve' | 'deny') {
 
     <!-- Where it stands -->
     <div class="mt-2.5">
-      <div class="flex h-2 overflow-hidden rounded-full bg-elevated">
+      <div class="dao-card__bar flex h-2 overflow-hidden rounded-full bg-elevated">
         <div class="dao-card__yes h-full transition-[width] duration-500" :style="{ width: `${yesPct}%` }" />
         <div class="dao-card__no h-full transition-[width] duration-500" :style="{ width: `${noPct}%` }" />
       </div>
@@ -120,8 +122,11 @@ async function vote(choice: 'approve' | 'deny') {
       </div>
     </div>
 
-    <!-- Your part -->
-    <div v-if="myChoice" class="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium" :class="myChoice === 'approve' ? 'text-primary' : 'text-muted'">
+    <!-- Your part. The burst lives on this stable wrapper: the buttons it celebrates
+         are gone by the time it fires. -->
+    <div class="relative">
+    <CommunityDaoBurst :trigger="celebrate" />
+    <div v-if="myChoice" class="dao-card__voted mt-2.5 flex items-center gap-1.5 text-[11px] font-medium" :class="myChoice === 'approve' ? 'text-primary' : 'text-muted'">
       <UIcon name="i-lucide-check-circle-2" class="size-3.5" />
       {{ t(`dao.card.youVoted.${myChoice}`) }}
     </div>
@@ -162,6 +167,7 @@ async function vote(choice: 'approve' | 'deny') {
       <UIcon name="i-lucide-shield" class="size-3.5 shrink-0" />
       {{ t('dao.card.cooloff') }}
     </p>
+    </div>
   </article>
 </template>
 
@@ -200,6 +206,25 @@ async function vote(choice: 'approve' | 'deny') {
   background: var(--ui-primary);
 }
 
+/* The tally sweeps in once, when the card first appears. */
+.dao-card__bar {
+  animation: dao-bar-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.dao-card__voted {
+  animation: dao-voted-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes dao-bar-in {
+  from { clip-path: inset(0 100% 0 0 round 9999px); }
+  to { clip-path: inset(0 0 0 0 round 9999px); }
+}
+
+@keyframes dao-voted-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+
 .dao-card__no {
   background: color-mix(in oklch, var(--ui-error) 65%, transparent);
 }
@@ -219,6 +244,8 @@ async function vote(choice: 'approve' | 'deny') {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dao-card__bar,
+  .dao-card__voted { animation: none; }
   .dao-card__live-dot { animation: none; }
   .dao-card__elapsed { transition: none; }
 }

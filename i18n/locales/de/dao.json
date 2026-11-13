@@ -1,7 +1,8 @@
 {
   "dao": {
     "tabs": {
-      "vote": "Abstimmen"
+      "vote": "Abstimmen",
+      "insights": "Zahlen"
     },
     "hero": {
       "tagline": "Nexow, gesteuert von denen, die darauf bauen. Deine Reputation ist deine Stimme.",
@@ -12,7 +13,13 @@
       "devnet": "Devnet",
       "mainnet": "Solana",
       "devnetTip": "Testnetz: Tokens und USDC haben hier keinen echten Wert. Alles andere funktioniert genau wie im Mainnet.",
-      "mainnetTip": "Live im Solana-Mainnet: jeder Vorschlag, jede Stimme und jede Auszahlung ist on-chain."
+      "mainnetTip": "Live im Solana-Mainnet: jeder Vorschlag, jede Stimme und jede Auszahlung ist on-chain.",
+      "liveLabel": "Live",
+      "pulse": "{n} offene Abstimmung | {n} offene Abstimmungen",
+      "nextCloses": "die nächste endet in",
+      "quiet": "Gerade ist keine Abstimmung offen. Starte unten die erste.",
+      "votes14": "Stimmen · 14 T",
+      "weekDelta": "+{n} diese Woche"
     },
     "onboard": {
       "title": "Hol dir deine Stimme",
@@ -104,7 +111,13 @@
         "veto": "Veto"
       },
       "weight": "{n} Stimme | {n} Stimmen",
-      "moreVoters": "und {n} weitere"
+      "moreVoters": "und {n} weitere",
+      "endsAt": "Endet um {time}",
+      "momentum": "Wie sich die Abstimmung entwickelte",
+      "now": "jetzt",
+      "toPass": "{n} zum Annehmen",
+      "turnout": "Beteiligung",
+      "turnoutOf": "von {n} Stimmen"
     },
     "treasury": {
       "sol": "{sol} SOL für Gebühren",
@@ -122,6 +135,30 @@
       "leaveBody": "Deine Stimmen werden widerrufen und diese Wallet wird getrennt. Du kannst jederzeit wieder beitreten.",
       "leaveCancel": "Bleiben",
       "noProposals": "Du hast noch nichts vorgeschlagen."
+    },
+    "insights": {
+      "votesTitle": "Abgegebene Stimmen",
+      "last14": "Letzte 14 Tage",
+      "votesEmpty": "Keine Stimmen in den letzten 14 Tagen",
+      "votesTip": "{day} · Stimmkraft {weight}",
+      "powerTitle": "Wer die Stimmen hält",
+      "powerSub": "Stimmkraft nach Reputationslevel · {members} Mitglied | Stimmkraft nach Reputationslevel · {members} Mitglieder",
+      "powerEmpty": "Noch keine Stimmkraft erzeugt",
+      "levelTip": "{level} · {n} Mitglied | {level} · {n} Mitglieder",
+      "decisionsTitle": "Entscheidungen",
+      "decisionsSub": "{n} Vorschlag entschieden | {n} Vorschläge entschieden",
+      "passRate": "angenommen",
+      "decisionsEmpty": "Noch wurde kein Vorschlag entschieden.",
+      "outcomes": {
+        "passed": "Angenommen",
+        "defeated": "Abgelehnt",
+        "vetoed": "Mit Veto",
+        "cancelled": "Abgebrochen"
+      },
+      "kindsTitle": "{n} Vorschlag nach Art | {n} Vorschläge nach Art",
+      "poolTitle": "Credit-Pool",
+      "poolSub": "Stand nach jeder Einzahlung und Auszahlung",
+      "poolEmpty": "Noch keine Bewegungen im Pool"
     }
   }
 }

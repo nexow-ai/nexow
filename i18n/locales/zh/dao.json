@@ -1,7 +1,8 @@
 {
   "dao": {
     "tabs": {
-      "vote": "投票"
+      "vote": "投票",
+      "insights": "数据"
     },
     "hero": {
       "tagline": "Nexow 由在其上构建的人共同掌舵。你的声誉就是你的选票。",
@@ -12,7 +13,13 @@
       "devnet": "Devnet",
       "mainnet": "Solana",
       "devnetTip": "测试网络：这里的代币和 USDC 没有真实价值。其他一切都与主网完全一致。",
-      "mainnetTip": "已在 Solana 主网上线：每个提案、投票和付款都在链上。"
+      "mainnetTip": "已在 Solana 主网上线：每个提案、投票和付款都在链上。",
+      "liveLabel": "进行中",
+      "pulse": "{n} 个进行中的投票 | {n} 个进行中的投票",
+      "nextCloses": "下一个将于此后结束",
+      "quiet": "目前没有进行中的投票。在下方发起第一个吧。",
+      "votes14": "投票 · 14 天",
+      "weekDelta": "本周 +{n}"
     },
     "onboard": {
       "title": "获取你的投票权",
@@ -104,7 +111,13 @@
         "veto": "否决"
       },
       "weight": "{n} 票 | {n} 票",
-      "moreVoters": "还有 {n} 人"
+      "moreVoters": "还有 {n} 人",
+      "endsAt": "结束于 {time}",
+      "momentum": "投票走势",
+      "now": "现在",
+      "toPass": "通过需 {n}",
+      "turnout": "参与度",
+      "turnoutOf": "共 {n} 票"
     },
     "treasury": {
       "sol": "{sol} SOL 用于手续费",
@@ -122,6 +135,30 @@
       "leaveBody": "你的投票权将被撤销，此钱包将被解绑。你随时可以重新加入。",
       "leaveCancel": "留下",
       "noProposals": "你还没有发起任何提案。"
+    },
+    "insights": {
+      "votesTitle": "已投票数",
+      "last14": "最近 14 天",
+      "votesEmpty": "最近 14 天没有投票",
+      "votesTip": "{day} · 投票权 {weight}",
+      "powerTitle": "谁持有投票权",
+      "powerSub": "按声誉等级的投票权 · {members} 名成员 | 按声誉等级的投票权 · {members} 名成员",
+      "powerEmpty": "尚未铸造投票权",
+      "levelTip": "{level} · {n} 名成员 | {level} · {n} 名成员",
+      "decisionsTitle": "决定",
+      "decisionsSub": "已决定 {n} 个提案 | 已决定 {n} 个提案",
+      "passRate": "通过",
+      "decisionsEmpty": "还没有提案被决定。",
+      "outcomes": {
+        "passed": "已通过",
+        "defeated": "未通过",
+        "vetoed": "已否决",
+        "cancelled": "已取消"
+      },
+      "kindsTitle": "按类型的 {n} 个提案 | 按类型的 {n} 个提案",
+      "poolTitle": "积分池",
+      "poolSub": "每次贡献和支付后的余额",
+      "poolEmpty": "积分池暂无变动"
     }
   }
 }

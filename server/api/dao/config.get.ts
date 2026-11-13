@@ -13,7 +13,7 @@ import { serviceRoleClient } from '../../utils/supabaseService'
 import { DAO_PROPOSE_MIN_WEIGHT } from '../../../app/dao/weight'
 import type { DaoConfig } from '../../../app/dao/types'
 
-let timingCache: { key: string; at: number; votingTime: number | null; cooloffTime: number | null } | null = null
+let timingCache: { key: string; at: number; votingTime: number | null; cooloffTime: number | null; approvePct: number | null } | null = null
 
 export default defineEventHandler(async (event): Promise<DaoConfig> => {
   const settings = daoSettings(event)
@@ -34,7 +34,8 @@ export default defineEventHandler(async (event): Promise<DaoConfig> => {
     councilWallets: settings.councilWallets,
     proposeMinWeight: DAO_PROPOSE_MIN_WEIGHT,
     votingTime: null,
-    cooloffTime: null
+    cooloffTime: null,
+    approvePct: null
   }
   setResponseHeader(event, 'cache-control', 'public, max-age=60')
   if (!settings.enabled) {
@@ -52,17 +53,22 @@ export default defineEventHandler(async (event): Promise<DaoConfig> => {
   const t = await treasuryAddresses(keys)
   let votingTime: number | null = null
   let cooloffTime: number | null = null
+  let approvePct: number | null = null
   if (timingCache && timingCache.key === settings.treasuryGovernance && Date.now() - timingCache.at < 10 * 60_000) {
     votingTime = timingCache.votingTime
     cooloffTime = timingCache.cooloffTime
+    approvePct = timingCache.approvePct
   } else {
     try {
       const raw = await getAccount(settings.solana, settings.treasuryGovernance)
       if (raw) {
-        const gov = decodeGovernance<{ config: { baseVotingTime: number; votingCoolOffTime: number } }>(Governance, raw, settings.programId)
+        const gov = decodeGovernance<{ config: { baseVotingTime: number; votingCoolOffTime: number; communityVoteThreshold?: { type: number; value?: number } } }>(Governance, raw, settings.programId)
         votingTime = gov.config.baseVotingTime
         cooloffTime = gov.config.votingCoolOffTime
-        timingCache = { key: settings.treasuryGovernance, at: Date.now(), votingTime, cooloffTime }
+        // YesVotePercentage (type 0) is the only threshold the DAO bootstraps with.
+        const threshold = gov.config.communityVoteThreshold
+        approvePct = threshold && threshold.type === 0 && typeof threshold.value === 'number' ? threshold.value : null
+        timingCache = { key: settings.treasuryGovernance, at: Date.now(), votingTime, cooloffTime, approvePct }
       }
     } catch (err) {
       console.warn('[dao] could not read governance config', err)
@@ -77,6 +83,7 @@ export default defineEventHandler(async (event): Promise<DaoConfig> => {
     escrow: { native: t.escrowNative.toBase58(), usdc: t.escrowUsdc.toBase58() },
     feePayer: new PublicKey(feePayerKey(settings).publicKey).toBase58(),
     votingTime,
-    cooloffTime
+    cooloffTime,
+    approvePct
   }
 })
