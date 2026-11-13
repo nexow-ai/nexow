@@ -47,7 +47,13 @@ export async function openPdf(data: ArrayBuffer): Promise<{ task: PDFDocumentLoa
     wasmUrl: `${assets}wasm/`,
     iccUrl: `${assets}iccs/`
   })
-  return { task, doc: await task.promise }
+  try {
+    return { task, doc: await task.promise }
+  } catch (err) {
+    // The task owns a worker; a failed open would otherwise leave it running.
+    void task.destroy()
+    throw err
+  }
 }
 
 export function isRenderCancel(err: unknown): boolean {
