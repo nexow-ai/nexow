@@ -418,7 +418,7 @@
       "buying": "Wird geöffnet…",
       "perK": "{price} / 1K",
       "bonus": "+{pct} % Bonus",
-      "bestValue": "Bestes Preis-Leistungs-Verhältnis",
+      "bestValue": "Preistipp",
       "footnote": "Sicherer Stripe-Checkout. Credits landen in deinem Guthaben, sobald die Zahlung abgeschlossen ist.",
       "signIn": "Zum Kaufen anmelden",
       "tiers": {
@@ -764,7 +764,7 @@
       "buyTitle": "KI-Credits kaufen",
       "buySubtitle": "Einmalige Aufladung – Credits sind etwa ein Jahr gültig. Ein Abo bleibt der beste Preis pro Credit.",
       "credits": "Credits",
-      "bestValue": "Bestes Preis-Leistungs-Verhältnis",
+      "bestValue": "Preistipp",
       "off": "{pct} % Rabatt",
       "buyFootnote": "Du wirst zu Stripe weitergeleitet, um sicher zu bezahlen. Credits erscheinen in deinem Guthaben, sobald die Zahlung abgeschlossen ist.",
       "checkoutError": "Der Checkout konnte nicht gestartet werden – versuche es gleich noch einmal."

@@ -179,7 +179,7 @@
       "list": "Implantações",
       "lastRun": "última execução {time}",
       "neverRun": "sem execuções ainda",
-      "jobs": "{n} job | {n} jobs",
+      "jobs": "{n} tarefa | {n} tarefas",
       "open": "Abrir",
       "openAria": "Abrir {name} na aba Backend",
       "openMissing": "Esse widget não está mais neste dispositivo.",
