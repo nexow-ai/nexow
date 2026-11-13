@@ -15,6 +15,7 @@
 // requires when extended thinking and tools are combined (same rule the widget loop
 // relies on).
 
+import { APP_SERIAL_TOOLS } from './appActions'
 import { usageFromMessage, type TokenUsage } from '~/codegen/usage'
 
 // ── Structural views of the Anthropic SDK surface the loop touches ──
@@ -82,12 +83,21 @@ export interface ServerToolSpec {
   [k: string]: unknown
 }
 
+/** An image a tool hands the model alongside its text (base64, no data: prefix). */
+export interface ToolResultImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp'
+  data: string
+}
+
 /** Result of executing one client tool. `content` is the model-facing text; `meta`
- *  is structured data the UI renders in the step card. */
+ *  is structured data the UI renders in the step card. `images` reach the model only:
+ *  they are mapped into the tool_result blocks and never into events, meta or the
+ *  conversation doc (a screenshot per step would bloat every replicated copy). */
 export interface ToolResult {
   content: string
   isError?: boolean
   meta?: unknown
+  images?: ToolResultImage[]
 }
 
 /** Per-call context the loop hands an executor. */
@@ -117,7 +127,10 @@ export const COPILOT_SERIAL_TOOLS: ReadonlySet<string> = new Set([
   'create_screen',
   'switch_screen',
   'arrange_widgets',
-  'link_widgets'
+  'link_widgets',
+  // The app group acts on the app the user is LOOKING at: "open settings, then switch
+  // screen" must happen in that order, and two view changes must not race.
+  ...APP_SERIAL_TOOLS
 ])
 
 /** One web search result surfaced in the timeline. */
@@ -193,7 +206,19 @@ interface ToolUseBlock {
   input?: Record<string, unknown>
 }
 
-type ToolResultParam = { type: 'tool_result', tool_use_id: string | undefined, content: string, is_error?: boolean }
+type ToolResultBlock =
+  | { type: 'text', text: string }
+  | { type: 'image', source: { type: 'base64', media_type: string, data: string } }
+type ToolResultParam = { type: 'tool_result', tool_use_id: string | undefined, content: string | ToolResultBlock[], is_error?: boolean }
+
+/** The API's tool_result content: plain text, or text + images when a tool saw something. */
+export function toolResultContent(result: ToolResult): string | ToolResultBlock[] {
+  if (!result.images?.length) return result.content
+  return [
+    { type: 'text', text: result.content },
+    ...result.images.map((img) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: img.mediaType, data: img.data } }))
+  ]
+}
 
 /**
  * Run one round's tool calls: concurrently, except that a serial tool is a barrier.
@@ -222,8 +247,11 @@ async function runToolCalls(
     // re-executes from its checkpoint). Recording "the crew was interrupted" as a
     // finished step would hand THAT to the director instead of the crew's real reports.
     if (opts.signal?.aborted) throw new Error('Copilot run aborted')
-    opts.onEvent({ kind: 'tool-result', toolUseId: tu.id ?? '', name, result })
-    results[i] = { type: 'tool_result', tool_use_id: tu.id, content: result.content, is_error: result.isError }
+    // Images go to the model only — the event (timeline, persisted conversation,
+    // checkpoint) carries the text.
+    const { images: _images, ...recorded } = result
+    opts.onEvent({ kind: 'tool-result', toolUseId: tu.id ?? '', name, result: recorded })
+    results[i] = { type: 'tool_result', tool_use_id: tu.id, content: toolResultContent(result), is_error: result.isError }
   }
   let batch: Array<Promise<void>> = []
   for (let i = 0; i < toolUses.length; i++) {

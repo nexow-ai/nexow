@@ -23,6 +23,8 @@
       "webHint": "Search the web for current information",
       "trading": "Trading",
       "tradingHint": "Allow trade tools (always confirm before executing)",
+      "app": "App control",
+      "appHint": "Let the Copilot operate the app: open panels, switch screens and workspaces, message people, read notifications, change settings (always asks before sending or deleting)",
       "reasoning": "Reasoning",
       "reasoningFast": "Fast",
       "reasoningFastHint": "Skip extended thinking for quicker replies",
@@ -201,6 +203,15 @@
       "failed": "Couldn't wire these widgets",
       "listed": "No wires yet | 1 wire | {count} wires",
       "idle": "{count} not carrying anything"
+    },
+    "confirm": {
+      "deleteWorkspace": "Delete the workspace \"{workspace}\" and every screen in it?",
+      "closeScreen": "Close the screen \"{screen}\"? It is saved to your library first.",
+      "clearScreen": "Remove every widget from \"{screen}\"?",
+      "sendMessage": "Send this message to {person}?",
+      "sendGroupMessage": "Send this message to the group \"{group}\"?",
+      "communityPost": "Publish this post to the community?",
+      "installAsset": "Install this marketplace listing ({target})?"
     }
   }
 }

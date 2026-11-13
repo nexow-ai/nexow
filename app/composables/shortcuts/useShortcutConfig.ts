@@ -61,6 +61,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'copilot-toggle-widgets', label: 'Toggle widgets', group: 'Copilot', defaultCombo: 'meta_alt_2' },
   { id: 'copilot-toggle-web', label: 'Toggle web search', group: 'Copilot', defaultCombo: 'meta_alt_3' },
   { id: 'copilot-toggle-trading', label: 'Toggle trading', group: 'Copilot', defaultCombo: 'meta_alt_4' },
+  { id: 'copilot-toggle-app', label: 'Toggle app control', group: 'Copilot', defaultCombo: 'meta_alt_6' },
   { id: 'copilot-toggle-crt', label: 'Toggle CRT mode', group: 'Copilot', defaultCombo: 'meta_alt_5' },
   { id: 'copilot-reasoning-fast', label: 'Reasoning: fast', group: 'Copilot', defaultCombo: 'alt_f' },
   { id: 'copilot-reasoning-balanced', label: 'Reasoning: balanced', group: 'Copilot', defaultCombo: 'alt_b' },

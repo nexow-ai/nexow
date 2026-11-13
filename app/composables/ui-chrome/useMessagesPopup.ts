@@ -34,16 +34,30 @@ export function useMessagesPopup() {
     notificationsOpen.value = false
   }
 
+  // "Open this group chat" intent — the group twin of chatRequest (the Copilot's
+  // `messages op:"open" group:"…"`). MessagesTab watches it; nonce so repeats re-fire.
+  const groupRequest = useState<{ groupId: string, nonce: number } | null>(
+    'nexow-messages-group-request',
+    () => null
+  )
+
   function openMessagesWith(peer: MessagesPeer) {
     openMessages()
     chatRequest.value = { peer, nonce: Date.now() }
   }
 
+  function openMessagesWithGroup(groupId: string) {
+    openMessages()
+    groupRequest.value = { groupId, nonce: Date.now() }
+  }
+
   return {
     messagesOpen,
     chatRequest: readonly(chatRequest),
+    groupRequest: readonly(groupRequest),
     toggleMessages,
     openMessages,
-    openMessagesWith
+    openMessagesWith,
+    openMessagesWithGroup
   }
 }

@@ -6,6 +6,7 @@ export const COPILOT_CONTROL_SHORTCUT_IDS = [
   'copilot-toggle-widgets',
   'copilot-toggle-web',
   'copilot-toggle-trading',
+  'copilot-toggle-app',
   'copilot-toggle-crt',
   'copilot-reasoning-fast',
   'copilot-reasoning-balanced',

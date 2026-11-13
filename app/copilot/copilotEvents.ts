@@ -62,6 +62,8 @@ export function createCopilotEventRecorder(getEvents: () => CopilotEvent[] | und
     if (e?.type !== 'tool') return
     if (patch.build) e.build = patch.build
     if (patch.ask) e.ask = patch.ask
+    if (patch.browserCall === null) delete e.browserCall
+    else if (patch.browserCall) e.browserCall = patch.browserCall
   }
 
   function push(ev: CopilotEvent) {

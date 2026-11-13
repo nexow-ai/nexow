@@ -1,0 +1,876 @@
+// The Copilot's `app` tool group: operate Nexow itself — panels, workspaces, screens,
+// widgets, people, messages, notifications, settings — so a user can run the whole app
+// by talking to Kwami (or typing to the Copilot).
+//
+// Same shape as copilotTools.ts: static tool definitions plus an executor over INJECTED
+// deps, so this module imports no composables and every rule here is unit-testable with
+// fakes. The rules that live here, not in the deps:
+//   - names are resolved through appActions (one vocabulary for browser, server and the
+//     voice fast path), and an ambiguous name is asked about, never guessed;
+//   - consequential calls (send, post, delete, close, install) wait for the user's yes
+//     through `deps.confirm` before anything happens;
+//   - text written by OTHER people, or read out of widget data, reaches the model inside
+//     <untrusted> markers (appActions.untrusted).
+//
+// Schemas are deliberately STATIC (no screen names, people or shortcut combos in them):
+// tool definitions sit at the front of the prompt-cache prefix, so anything that changes
+// per user or per turn would re-write the whole cached prompt on every turn.
+
+import type { ToolDef, ToolResult } from './copilotAgentLoop'
+import type { CopilotSizePreset, CopilotToolDeps } from './copilotTools'
+import {
+  APP_SURFACES,
+  SCREEN_OPS,
+  SURFACE_TABS,
+  TIDY_STYLES,
+  WIDGET_APP_OPS,
+  WIDGET_EDITOR_TABS,
+  WIDGET_LAYOUT_OPS,
+  WIDGET_OPS,
+  WIDGET_RESIZE_PRESETS,
+  WIDGET_VIEW_OPS,
+  WORKSPACE_OPS,
+  enumArg,
+  intArg,
+  isAppSurface,
+  matchByName,
+  resolveScreen,
+  resolveWidget,
+  resolveWorkspace,
+  screenPath,
+  strArg,
+  untrusted,
+  type AppSurface,
+  type AppTree,
+  type ScreenHit,
+  type AppTreeWidget
+} from './appActions'
+
+// ───────────────────────────── deps ──────────────────────────────
+
+/** A person the user can reach. */
+export interface AppPerson {
+  id: string
+  username: string
+  displayName?: string
+  /** DMs need the other person to follow you (send_direct_message's can_dm rule). */
+  canDm: boolean
+  relation?: string
+}
+
+/** One image a tool hands the model (base64, no data: prefix). */
+export interface AppToolImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp'
+  data: string
+}
+
+/** Explicit settings to SET — never toggles, so a repeated round can't flip one twice. */
+export interface AppSettingsPatch {
+  mode?: 'light' | 'dark' | 'system'
+  theme?: string
+  language?: string
+  uiZoom?: 'in' | 'out' | 'reset'
+  headerAutohide?: boolean
+  railVisible?: boolean
+  toolbarVisible?: boolean
+  dockVisible?: boolean
+  webSearch?: boolean
+  trading?: boolean
+  reasoning?: 'fast' | 'balanced' | 'deep'
+}
+
+/** What a confirmation is about. The host turns it into a sentence in the user's own
+ *  language (copilot.confirm.<action>) — this module stays free of i18n. */
+export type AppConfirmAction =
+  | 'deleteWorkspace'
+  | 'closeScreen'
+  | 'clearScreen'
+  | 'sendMessage'
+  | 'sendGroupMessage'
+  | 'communityPost'
+  | 'installAsset'
+
+export interface AppConfirmRequest {
+  action: AppConfirmAction
+  /** Values the sentence names (workspace, screen, person, asset…). */
+  args: Record<string, string>
+  /** Shown (and read back) verbatim: the message or post text. */
+  detail?: string
+  danger?: boolean
+}
+
+export type NotificationSource = 'social' | 'inbox' | 'notices'
+
+/** Everything the app tools need from the live app. Built by useCopilotAppDeps. */
+export interface CopilotAppDeps {
+  /** Workspaces → screens → widgets, and where the user is. */
+  tree: () => AppTree
+  /** The full app-state readout (appStateSummary). */
+  stateSummary: () => string
+  /** One line: where the user is and what's open — returned after every view change. */
+  where: () => string
+
+  openSurface: (surface: AppSurface, opts: { tab?: string, query?: string, item?: string, expand?: boolean }) => void | Promise<void>
+  closeSurface: (surface: AppSurface | 'all') => void
+  goToScreen: (workspaceId: string, screenId: string) => void | Promise<void>
+
+  workspace: {
+    create: (name: string, icon?: string) => { id: string, name: string, screenId: string }
+    rename: (id: string, name: string, icon?: string) => void
+    remove: (id: string) => void
+  }
+  screen: {
+    /** Create a screen in `workspaceId` (default: the active one) and switch to it. */
+    create: (name: string | undefined, workspaceId?: string) => { id: string, name: string }
+    rename: (id: string, name: string) => void
+    /** Close = save the screen to the library, then remove it. */
+    close: (id: string) => Promise<void>
+    duplicate: (id: string) => Promise<{ id: string, name: string }>
+    moveToWorkspace: (id: string, workspaceId: string) => void
+    setLock: (id: string, locked: boolean) => void
+    clear: (id: string) => void
+    tidy: (id: string, style?: string) => { moved: number, skipped: boolean }
+    /** Set the canvas zoom (1 = 100%); returns the zoom applied after clamping. */
+    setZoom: (id: string, zoom: number) => number
+  }
+  widget: {
+    /** A view op on a widget (focus, maximize…). Returns a short outcome line. */
+    view: (hit: ScreenHit & { widget: AppTreeWidget }, op: (typeof WIDGET_VIEW_OPS)[number], tab?: string) => Promise<string>
+    rename: (id: string, title: string) => void
+    /** Close = archive to the library (revertible). */
+    close: (id: string) => void
+    duplicate: (id: string) => Promise<string | undefined>
+    moveToScreen: (id: string, screenId: string) => void
+    resize: (id: string, preset: string) => void
+    setLock: (id: string, locked: boolean) => void
+    setHidden: (id: string, hidden: boolean) => void
+    saveToLibrary: (id: string) => Promise<void>
+    backend: (id: string, op: 'deploy' | 'pause' | 'resume') => Promise<string>
+  }
+
+  /** Capture what widgets look like now. `null` = the visible screen. */
+  look: (widgetIds: string[] | null) => Promise<{ text: string, images: AppToolImage[] }>
+  readWidgetData: (widgetId: string, opts: { table?: string, limit: number, sort?: string }) => Promise<string>
+  applySettings: (patch: AppSettingsPatch) => Promise<string>
+  revertLastChange: () => Promise<string>
+
+  findPeople: (query: string) => Promise<AppPerson[]>
+  messages: {
+    conversations: (limit: number) => Promise<string>
+    read: (peer: AppPerson, limit: number) => Promise<string>
+    send: (peer: AppPerson, text: string) => Promise<void>
+    open: (peer: AppPerson) => void
+    groups: () => Promise<Array<{ id: string, title: string }>>
+    readGroup: (id: string, limit: number) => Promise<string>
+    sendGroup: (id: string, text: string) => Promise<void>
+    openGroup: (id: string) => void
+  }
+  notifications: {
+    list: (source: NotificationSource, unreadOnly: boolean, limit: number) => Promise<string>
+    markRead: (source: NotificationSource) => Promise<string>
+    open: (source: NotificationSource) => void
+  }
+  communityPost: (text: string, widgetId?: string) => Promise<string>
+  marketplace: {
+    search: (query: string, kind: string | undefined, limit: number) => Promise<string>
+    open: (assetId: string) => void
+    install: (assetId: string, target: 'canvas' | 'library') => Promise<string>
+  }
+  library: {
+    list: (query: string | undefined, limit: number) => Promise<string>
+    deploy: (ref: string) => Promise<string>
+    save: (widgetId: string) => Promise<string>
+  }
+
+  /** Ask the user to approve (dialog + Kwami's spoken yes/no). True = go ahead. */
+  confirm: (req: AppConfirmRequest) => Promise<boolean>
+}
+
+/** The core widget deps build_dashboard drives. */
+export type AppBuildDeps = Pick<CopilotToolDeps, 'createWidget'>
+
+// ───────────────────────────── definitions ──────────────────────────────
+
+const surfaceDoc = APP_SURFACES.map((s) => (SURFACE_TABS[s].length ? `${s} (tabs: ${SURFACE_TABS[s].join(', ')})` : s)).join('; ')
+
+/** The `app` group's tool definitions. Static — see the header. */
+export function copilotAppToolDefs(): ToolDef[] {
+  return [
+    {
+      name: 'app_state',
+      description: "Where the user is and what is open: the active workspace and screen, every workspace with its screens, the widgets on the active screen, open panels and tabs, unread notifications/messages, theme and language. The turn's <app_state> block usually answers this already — call it after acting when you need the fresh state.",
+      input_schema: { type: 'object', properties: {} }
+    },
+    {
+      name: 'open_surface',
+      description: `Open a panel or popover of the app, optionally on a tab. Surfaces: ${surfaceDoc}. "kwami" is the Copilot's voice avatar tab. Use \`item\` for a connection venue id (connectors), a marketplace listing id (marketplace) or "@username" (a person's profile); \`query\` searches the marketplace or connections.`,
+      input_schema: {
+        type: 'object',
+        properties: {
+          surface: { type: 'string', enum: [...APP_SURFACES] },
+          tab: { type: 'string', description: 'A tab of that surface (see the list).' },
+          query: { type: 'string', description: 'Search text (marketplace, connectors).' },
+          item: { type: 'string', description: 'A venue id, a listing id, or "@username".' },
+          expand: { type: 'boolean', description: 'Maximize the panel.' }
+        },
+        required: ['surface']
+      }
+    },
+    {
+      name: 'close_surface',
+      description: 'Close a panel or popover, or "all" of them.',
+      input_schema: {
+        type: 'object',
+        properties: { surface: { type: 'string', enum: [...APP_SURFACES, 'all'] } },
+        required: ['surface']
+      }
+    },
+    {
+      name: 'manage_workspace',
+      description: 'Create, rename or delete a workspace (the vertical rail; each holds screens). Creating one switches to it. To switch workspaces, use switch_screen with `workspace`. Delete asks the user first.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: [...WORKSPACE_OPS] },
+          workspace: { type: 'string', description: 'The workspace to rename/delete: name, position ("2", "second") or id. Default: the active one.' },
+          name: { type: 'string', description: 'The new name (create, rename).' },
+          icon: { type: 'string', description: 'Optional 1-2 character rail icon.' }
+        },
+        required: ['op']
+      }
+    },
+    {
+      name: 'manage_screen',
+      description: 'Change a screen (a tab of the active workspace): rename; close (saved to the library first, asks the user); duplicate; move_to_workspace; lock/unlock its widgets; clear (removes every widget, asks the user); tidy (re-compose gaplessly, optional style); zoom (canvas zoom, 1 = 100%). Use create_screen to add one.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: [...SCREEN_OPS] },
+          screen: { type: 'string', description: 'Name, position ("2", "last"), next/previous or id. Default: the active screen.' },
+          workspace: { type: 'string', description: 'Look for the screen in this workspace only.' },
+          name: { type: 'string', description: 'New name (rename).' },
+          toWorkspace: { type: 'string', description: 'Target workspace (move_to_workspace).' },
+          style: { type: 'string', enum: [...TIDY_STYLES], description: 'Layout style for tidy.' },
+          zoom: { type: 'number', description: 'Canvas zoom for op "zoom", e.g. 0.8 or 1.25.' }
+        },
+        required: ['op']
+      }
+    },
+    {
+      name: 'widget_action',
+      description: `Act on one widget, by title, position or id. View: ${WIDGET_VIEW_OPS.join(', ')} (open_tab opens a builder tab: ${WIDGET_EDITOR_TABS.join(', ')} — backend also holds the widget's Public API; open_builder shows its prompt chat; show_ui returns to the widget). Layout: ${WIDGET_LAYOUT_OPS.join(', ')} (close archives it to the library — revertible; resize takes a preset). App: ${WIDGET_APP_OPS.join(', ')} (backend ops apply to widgets with a deployed backend). Browser fullscreen cannot be entered by voice — use maximize.`,
+      input_schema: {
+        type: 'object',
+        properties: {
+          widget: { type: 'string', description: 'Widget title, position on the active screen, or id.' },
+          op: { type: 'string', enum: [...WIDGET_OPS] },
+          tab: { type: 'string', enum: [...WIDGET_EDITOR_TABS], description: 'For open_tab.' },
+          name: { type: 'string', description: 'New title (rename).' },
+          screen: { type: 'string', description: 'Target screen (move_to_screen).' },
+          workspace: { type: 'string', description: 'Target screen\'s workspace (move_to_screen).' },
+          preset: { type: 'string', enum: [...WIDGET_RESIZE_PRESETS], description: 'Size for resize.' }
+        },
+        required: ['widget', 'op']
+      }
+    },
+    {
+      name: 'build_dashboard',
+      description: 'Build a whole dashboard at once: a NEW screen with 1-8 widgets that all build IN PARALLEL in the background. Returns as soon as the builds have started (each widget appears and fills in when it is ready; the user is told). Prefer this over create_screen + several create_widget calls whenever the user asks for a dashboard/board/desk about something.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'The new screen\'s name.' },
+          workspace: { type: 'string', description: 'Put the screen in this workspace (default: the active one).' },
+          widgets: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 8,
+            items: {
+              type: 'object',
+              properties: {
+                prompt: { type: 'string', description: 'What this widget shows/does — specific about data, venue, symbol, timeframe.' },
+                title: { type: 'string' },
+                size: { type: 'string', enum: ['hero', 'wide', 'tall', 'card'] }
+              },
+              required: ['prompt']
+            }
+          }
+        },
+        required: ['name', 'widgets']
+      }
+    },
+    {
+      name: 'look',
+      description: 'See widgets as they are on screen right now: a picture of each plus its readout (title, prompt, state). Omit `widget` for the whole visible screen (up to 4 widgets). Use before describing, analyzing or reviewing what a widget shows.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          widget: { type: 'string', description: 'One widget (title, position or id). Omit for the visible screen.' }
+        }
+      }
+    },
+    {
+      name: 'read_widget_data',
+      description: "Read rows from a widget's own backend data store (widgets with a deployed backend — what its Data tab shows). Omit `table` to list the tables.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          widget: { type: 'string', description: 'Widget title, position or id.' },
+          table: { type: 'string' },
+          limit: { type: 'number', description: 'Max rows (≤200).' },
+          sort: { type: 'string', description: 'Column to sort by, newest/largest first.' }
+        },
+        required: ['widget']
+      }
+    },
+    {
+      name: 'app_settings',
+      description: 'Change app settings. Every field is an explicit value to SET (not a toggle): color mode, theme (a preset or saved theme name), interface language (en, es, pt, fr, de, zh, ja), interface zoom, header autohide, workspace rail / toolbar / dock visibility, and the Copilot\'s web search, trading tools and reasoning level.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          mode: { type: 'string', enum: ['light', 'dark', 'system'] },
+          theme: { type: 'string' },
+          language: { type: 'string' },
+          uiZoom: { type: 'string', enum: ['in', 'out', 'reset'] },
+          headerAutohide: { type: 'boolean' },
+          railVisible: { type: 'boolean' },
+          toolbarVisible: { type: 'boolean' },
+          dockVisible: { type: 'boolean' },
+          webSearch: { type: 'boolean' },
+          trading: { type: 'boolean' },
+          reasoning: { type: 'string', enum: ['fast', 'balanced', 'deep'] }
+        }
+      }
+    },
+    {
+      name: 'revert_last_change',
+      description: 'Undo what this conversation\'s previous turn did to the layout (screens, workspaces, widget boxes), restoring the canvas as it was before that turn. Refuses if the layout changed since. Use for "undo that" / "put it back".',
+      input_schema: { type: 'object', properties: {} }
+    },
+    {
+      name: 'find_people',
+      description: 'Find people on Nexow by name or @username (your contacts first). Says whether you can message each one (DMs need them to follow you).',
+      input_schema: {
+        type: 'object',
+        properties: { query: { type: 'string' } },
+        required: ['query']
+      }
+    },
+    {
+      name: 'messages',
+      description: 'Direct messages. conversations = the inbox with the latest message of each; read = recent messages with one person or group; send = send a message (always asks the user first, reading back the exact text and recipient); open = show the conversation on screen. Name the person by "@username" or name, or a group by its title.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: ['conversations', 'read', 'send', 'open'] },
+          peer: { type: 'string', description: '"@username" or a name.' },
+          group: { type: 'string', description: 'A group chat title (instead of peer).' },
+          text: { type: 'string', description: 'The message to send, exactly as the user wants it.' },
+          limit: { type: 'number' }
+        },
+        required: ['op']
+      }
+    },
+    {
+      name: 'notifications',
+      description: 'Notifications. source "social" = the bell (likes, follows, comments, mentions, installs; default), "inbox" = comments/replies/mentions waiting for an answer, "notices" = app alerts and badges. list, mark_read (marks the source read), open (shows it on screen).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: ['list', 'mark_read', 'open'] },
+          source: { type: 'string', enum: ['social', 'inbox', 'notices'] },
+          unreadOnly: { type: 'boolean' },
+          limit: { type: 'number' }
+        },
+        required: ['op']
+      }
+    },
+    {
+      name: 'community_post',
+      description: 'Publish a post to the community feed, optionally attaching a widget. Always asks the user first.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          widget: { type: 'string', description: 'A widget to attach (title or id).' }
+        },
+        required: ['text']
+      }
+    },
+    {
+      name: 'marketplace',
+      description: 'The widget marketplace. search (by text, optional kind: widget, screen, workspace, bot, agent, theme); open (show a listing); install a FREE listing onto the canvas or into the library (asks the user first; paid listings open on screen because payment needs the wallet).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: ['search', 'open', 'install'] },
+          query: { type: 'string' },
+          kind: { type: 'string', enum: ['widget', 'screen', 'workspace', 'bot', 'agent', 'theme'] },
+          assetId: { type: 'string' },
+          target: { type: 'string', enum: ['canvas', 'library'] },
+          limit: { type: 'number' }
+        },
+        required: ['op']
+      }
+    },
+    {
+      name: 'library',
+      description: "The user's widget library (saved and archived widgets). list (optional search); deploy (put a saved widget back on the active screen, by title or id); save (save a widget from the canvas).",
+      input_schema: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: ['list', 'deploy', 'save'] },
+          query: { type: 'string' },
+          entry: { type: 'string', description: 'Library entry title or id (deploy).' },
+          widget: { type: 'string', description: 'Canvas widget (save).' },
+          limit: { type: 'number' }
+        },
+        required: ['op']
+      }
+    }
+  ]
+}
+
+// ───────────────────────────── executor ──────────────────────────────
+
+const declined = (what: string): ToolResult => ({ content: `Not done — the user declined: ${what}.`, meta: { declined: true } })
+
+/** The exact person a DM goes to — never a guess between two. */
+async function resolvePeer(deps: CopilotAppDeps, ref: string): Promise<AppPerson> {
+  const raw = ref.trim()
+  const handle = raw.startsWith('@') ? raw.slice(1).toLowerCase() : null
+  const people = await deps.findPeople(handle ?? raw)
+  if (handle) {
+    const exact = people.find((p) => p.username.toLowerCase() === handle)
+    if (exact) return exact
+    throw new Error(`Nobody is @${handle}.${people.length ? ` Did you mean ${people.slice(0, 5).map((p) => `@${p.username}`).join(', ')}?` : ''}`)
+  }
+  if (!people.length) throw new Error(`Found nobody called "${raw}". Ask for their @username.`)
+  const { hits } = matchByName(raw, people, (p) => p.displayName || p.username, (p) => p.id)
+  const byHandle = people.filter((p) => p.username.toLowerCase() === raw.toLowerCase())
+  const chosen = byHandle.length === 1 ? byHandle : hits
+  if (chosen.length === 1) return chosen[0]!
+  const list = (chosen.length ? chosen : people).slice(0, 6).map((p) => `${p.displayName || p.username} (@${p.username})`).join(', ')
+  throw new Error(`Several people match "${raw}": ${list}. Ask which one (by @username).`)
+}
+
+function personLabel(p: AppPerson): string {
+  return p.displayName && p.displayName !== p.username ? `${p.displayName} (@${p.username})` : `@${p.username}`
+}
+
+function requireScreen(deps: CopilotAppDeps, screen: string | undefined, workspace: string | undefined): ScreenHit {
+  const tree = deps.tree()
+  const r = resolveScreen({ screen: screen ?? tree.activeScreenId, workspace }, tree)
+  if (!r.ok) throw new Error(r.error)
+  return r.value
+}
+
+function parseZoom(v: unknown): number | null {
+  const n = Number(v)
+  if (!Number.isFinite(n) || n <= 0) return null
+  return n > 5 ? n / 100 : n
+}
+
+function parseSettings(input: Record<string, unknown>): AppSettingsPatch {
+  const patch: AppSettingsPatch = {}
+  const mode = enumArg(input, 'mode', ['light', 'dark', 'system'] as const)
+  if (mode) patch.mode = mode
+  const theme = strArg(input, 'theme', 80)
+  if (theme) patch.theme = theme
+  const language = strArg(input, 'language', 12)
+  if (language) patch.language = language.toLowerCase()
+  const uiZoom = enumArg(input, 'uiZoom', ['in', 'out', 'reset'] as const)
+  if (uiZoom) patch.uiZoom = uiZoom
+  for (const k of ['headerAutohide', 'railVisible', 'toolbarVisible', 'dockVisible', 'webSearch', 'trading'] as const) {
+    if (typeof input[k] === 'boolean') patch[k] = input[k] as boolean
+  }
+  const reasoning = enumArg(input, 'reasoning', ['fast', 'balanced', 'deep'] as const)
+  if (reasoning) patch.reasoning = reasoning
+  return patch
+}
+
+/**
+ * The executor for the `app` group. Returns null for a tool it doesn't own, so
+ * makeCopilotExecutor can fall through to its own switch.
+ */
+export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) {
+  return async function executeAppTool(name: string, input: Record<string, unknown>): Promise<ToolResult | null> {
+    switch (name) {
+      case 'app_state':
+        return { content: deps.stateSummary() }
+
+      case 'open_surface': {
+        const surface = input.surface
+        if (!isAppSurface(surface)) throw new Error(`Unknown surface. Surfaces: ${APP_SURFACES.join(', ')}.`)
+        const tab = strArg(input, 'tab', 40)?.toLowerCase()
+        const tabs = SURFACE_TABS[surface]
+        if (tab && !tabs.includes(tab)) {
+          throw new Error(tabs.length ? `"${surface}" has no tab "${tab}". Tabs: ${tabs.join(', ')}.` : `"${surface}" has no tabs.`)
+        }
+        await deps.openSurface(surface, {
+          tab,
+          query: strArg(input, 'query', 200),
+          item: strArg(input, 'item', 120),
+          expand: input.expand === true
+        })
+        return { content: `Opened ${surface}${tab ? ` (${tab})` : ''}. ${deps.where()}`, meta: { surface, tab } }
+      }
+
+      case 'close_surface': {
+        const surface = input.surface
+        if (surface !== 'all' && !isAppSurface(surface)) throw new Error(`Unknown surface. Use one of ${APP_SURFACES.join(', ')} or "all".`)
+        deps.closeSurface(surface as AppSurface | 'all')
+        return { content: `Closed ${surface === 'all' ? 'every panel' : surface}. ${deps.where()}`, meta: { surface } }
+      }
+
+      case 'manage_workspace': {
+        const op = enumArg(input, 'op', WORKSPACE_OPS)
+        if (!op) throw new Error(`manage_workspace needs op: ${WORKSPACE_OPS.join(', ')}.`)
+        const tree = deps.tree()
+        if (op === 'create') {
+          const name = strArg(input, 'name', 60)
+          if (!name) throw new Error('A new workspace needs a name.')
+          const ws = deps.workspace.create(name, strArg(input, 'icon', 2))
+          await deps.goToScreen(ws.id, ws.screenId)
+          return { content: `Created the workspace "${ws.name}" and switched to it. ${deps.where()}`, meta: ws }
+        }
+        const ref = strArg(input, 'workspace', 80) ?? tree.activeWorkspaceId
+        const r = resolveWorkspace(ref, tree)
+        if (!r.ok) throw new Error(r.error)
+        const ws = r.value
+        if (op === 'rename') {
+          const name = strArg(input, 'name', 60)
+          if (!name) throw new Error('Say the new name.')
+          deps.workspace.rename(ws.id, name, strArg(input, 'icon', 2))
+          return { content: `Renamed the workspace "${ws.name}" to "${name}".`, meta: { id: ws.id, name } }
+        }
+        if (tree.workspaces.length <= 1) throw new Error('This is the only workspace — it cannot be deleted.')
+        const ok = await deps.confirm({
+          action: 'deleteWorkspace',
+          args: { workspace: ws.name, screens: String(ws.screens.length) },
+          danger: true
+        })
+        if (!ok) return declined(`delete the workspace "${ws.name}"`)
+        deps.workspace.remove(ws.id)
+        return { content: `Deleted the workspace "${ws.name}". ${deps.where()}`, meta: { id: ws.id } }
+      }
+
+      case 'manage_screen': {
+        const op = enumArg(input, 'op', SCREEN_OPS)
+        if (!op) throw new Error(`manage_screen needs op: ${SCREEN_OPS.join(', ')}.`)
+        const hit = requireScreen(deps, strArg(input, 'screen', 80), strArg(input, 'workspace', 80))
+        const label = `"${screenPath(hit)}"`
+        switch (op) {
+          case 'rename': {
+            const name = strArg(input, 'name', 60)
+            if (!name) throw new Error('Say the new name.')
+            deps.screen.rename(hit.screen.id, name)
+            return { content: `Renamed ${label} to "${name}".`, meta: { id: hit.screen.id, name } }
+          }
+          case 'close': {
+            const ok = await deps.confirm({ action: 'closeScreen', args: { screen: screenPath(hit) } })
+            if (!ok) return declined(`close ${label}`)
+            await deps.screen.close(hit.screen.id)
+            return { content: `Closed ${label} — it was saved to the library first. ${deps.where()}`, meta: { id: hit.screen.id } }
+          }
+          case 'duplicate': {
+            const copy = await deps.screen.duplicate(hit.screen.id)
+            return { content: `Duplicated ${label} as "${copy.name}".`, meta: copy }
+          }
+          case 'move_to_workspace': {
+            const to = strArg(input, 'toWorkspace', 80)
+            if (!to) throw new Error('Say which workspace to move it to (toWorkspace).')
+            const r = resolveWorkspace(to, deps.tree())
+            if (!r.ok) throw new Error(r.error)
+            if (r.value.id === hit.workspace.id) return { content: `${label} is already in "${r.value.name}".` }
+            deps.screen.moveToWorkspace(hit.screen.id, r.value.id)
+            return { content: `Moved ${label} to the workspace "${r.value.name}".`, meta: { id: hit.screen.id, workspaceId: r.value.id } }
+          }
+          case 'lock':
+          case 'unlock':
+            deps.screen.setLock(hit.screen.id, op === 'lock')
+            return { content: `${op === 'lock' ? 'Locked' : 'Unlocked'} every widget on ${label}.` }
+          case 'clear': {
+            const count = hit.screen.widgets?.length ?? 0
+            if (!count) return { content: `${label} is already empty.` }
+            const ok = await deps.confirm({ action: 'clearScreen', args: { screen: screenPath(hit), count: String(count) }, danger: true })
+            if (!ok) return declined(`clear ${label}`)
+            deps.screen.clear(hit.screen.id)
+            return { content: `Removed all ${count} widget(s) from ${label} (they are in the library).` }
+          }
+          case 'tidy': {
+            const res = deps.screen.tidy(hit.screen.id, enumArg(input, 'style', TIDY_STYLES))
+            return { content: `Re-composed ${label}: ${res.moved} box(es) moved, no gaps.`, meta: res }
+          }
+          case 'zoom': {
+            const z = parseZoom(input.zoom)
+            if (z == null) throw new Error('Give a zoom like 0.8 or 1.25 (1 = 100%).')
+            const applied = deps.screen.setZoom(hit.screen.id, z)
+            return { content: `Zoomed ${label} to ${Math.round(applied * 100)}%.` }
+          }
+        }
+        return null
+      }
+
+      case 'widget_action': {
+        const op = enumArg(input, 'op', WIDGET_OPS)
+        if (!op) throw new Error(`widget_action needs op: ${WIDGET_OPS.join(', ')}.`)
+        const tree = deps.tree()
+        const r = resolveWidget(strArg(input, 'widget', 120) ?? '', tree)
+        if (!r.ok) throw new Error(r.error)
+        const hit = r.value
+        const label = `"${hit.widget.title}"`
+        if ((WIDGET_VIEW_OPS as readonly string[]).includes(op)) {
+          const tab = enumArg(input, 'tab', WIDGET_EDITOR_TABS)
+          if (op === 'open_tab' && !tab) throw new Error(`open_tab needs a tab: ${WIDGET_EDITOR_TABS.join(', ')}.`)
+          const line = await deps.widget.view(hit, op as (typeof WIDGET_VIEW_OPS)[number], tab)
+          return { content: line, meta: { widgetId: hit.widget.id, op } }
+        }
+        switch (op) {
+          case 'rename': {
+            const name = strArg(input, 'name', 80)
+            if (!name) throw new Error('Say the new title.')
+            deps.widget.rename(hit.widget.id, name)
+            return { content: `Renamed ${label} to "${name}".` }
+          }
+          case 'close':
+            deps.widget.close(hit.widget.id)
+            return { content: `Closed ${label} — it is archived in the library and revert_last_change can put it back.` }
+          case 'duplicate': {
+            const id = await deps.widget.duplicate(hit.widget.id)
+            return { content: id ? `Duplicated ${label} (new id ${id}).` : `Could not duplicate ${label}.`, isError: !id }
+          }
+          case 'move_to_screen': {
+            const target = strArg(input, 'screen', 80)
+            if (!target) throw new Error('Say which screen to move it to.')
+            const s = resolveScreen({ screen: target, workspace: strArg(input, 'workspace', 80) }, tree)
+            if (!s.ok) throw new Error(s.error)
+            if (s.value.screen.id === hit.screen.id) return { content: `${label} is already on "${screenPath(s.value)}".` }
+            deps.widget.moveToScreen(hit.widget.id, s.value.screen.id)
+            return { content: `Moved ${label} to "${screenPath(s.value)}".` }
+          }
+          case 'resize': {
+            const preset = enumArg(input, 'preset', WIDGET_RESIZE_PRESETS)
+            if (!preset) throw new Error(`resize needs a preset: ${WIDGET_RESIZE_PRESETS.join(', ')}.`)
+            deps.widget.resize(hit.widget.id, preset)
+            return { content: `Resized ${label} to ${preset}.` }
+          }
+          case 'lock':
+          case 'unlock':
+            deps.widget.setLock(hit.widget.id, op === 'lock')
+            return { content: `${op === 'lock' ? 'Locked' : 'Unlocked'} ${label}.` }
+          case 'hide':
+          case 'show':
+            deps.widget.setHidden(hit.widget.id, op === 'hide')
+            return { content: `${op === 'hide' ? 'Hid' : 'Showed'} ${label}.` }
+          case 'save_to_library':
+            await deps.widget.saveToLibrary(hit.widget.id)
+            return { content: `Saved ${label} to the library.` }
+          case 'deploy_backend':
+          case 'pause_backend':
+          case 'resume_backend':
+            return { content: await deps.widget.backend(hit.widget.id, op === 'deploy_backend' ? 'deploy' : op === 'pause_backend' ? 'pause' : 'resume') }
+        }
+        return null
+      }
+
+      case 'build_dashboard': {
+        if (!build) throw new Error('Widget building is turned off for this conversation.')
+        const name = strArg(input, 'name', 60)
+        if (!name) throw new Error('build_dashboard needs a screen name.')
+        const specs = (Array.isArray(input.widgets) ? input.widgets : [])
+          .map((w) => (w ?? {}) as Record<string, unknown>)
+          .map((w) => ({
+            prompt: strArg(w, 'prompt', 6000) ?? '',
+            title: strArg(w, 'title', 80),
+            size: enumArg(w, 'size', ['hero', 'wide', 'tall', 'card'] as const) as CopilotSizePreset | undefined
+          }))
+          .filter((w) => w.prompt)
+          .slice(0, 8)
+        if (!specs.length) throw new Error('build_dashboard needs widgets: [{ prompt }, …] (1-8).')
+        let workspaceId: string | undefined
+        const wsRef = strArg(input, 'workspace', 80)
+        if (wsRef) {
+          const r = resolveWorkspace(wsRef, deps.tree())
+          if (!r.ok) throw new Error(r.error)
+          workspaceId = r.value.id
+        }
+        const screen = deps.screen.create(name, workspaceId)
+        const started = await Promise.allSettled(specs.map((s) =>
+          build.createWidget(s.prompt, s.title, s.size, undefined, { screenId: screen.id, background: true })
+        ))
+        const ok = started.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+        const failed = started.flatMap((r) => (r.status === 'rejected' ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : []))
+        try {
+          deps.screen.tidy(screen.id)
+        } catch {
+          /* layout is a finish, not a precondition */
+        }
+        const lines = ok.map((w) => `- "${w.title}" (id ${w.id})`)
+        return {
+          content: `Created the screen "${screen.name}" and started ${ok.length} widget build(s) in parallel — they fill in as each finishes, and the user is told when they are ready:\n${lines.join('\n')}${failed.length ? `\n${failed.length} could not start: ${failed.join('; ')}` : ''}`,
+          isError: !ok.length,
+          meta: { screen, widgets: ok, failed }
+        }
+      }
+
+      case 'look': {
+        const ref = strArg(input, 'widget', 120)
+        let ids: string[] | null = null
+        if (ref) {
+          const r = resolveWidget(ref, deps.tree())
+          if (!r.ok) throw new Error(r.error)
+          ids = [r.value.widget.id]
+        }
+        const seen = await deps.look(ids)
+        return { content: untrusted(seen.text), images: seen.images, meta: { widgets: ids, images: seen.images.length } }
+      }
+
+      case 'read_widget_data': {
+        const r = resolveWidget(strArg(input, 'widget', 120) ?? '', deps.tree())
+        if (!r.ok) throw new Error(r.error)
+        const text = await deps.readWidgetData(r.value.widget.id, {
+          table: strArg(input, 'table', 80),
+          limit: intArg(input, 'limit', 50, 200),
+          sort: strArg(input, 'sort', 80)
+        })
+        return { content: untrusted(text) }
+      }
+
+      case 'app_settings': {
+        const patch = parseSettings(input)
+        if (!Object.keys(patch).length) throw new Error('Say which setting to change.')
+        return { content: await deps.applySettings(patch), meta: patch }
+      }
+
+      case 'revert_last_change':
+        return { content: await deps.revertLastChange() }
+
+      case 'find_people': {
+        const query = strArg(input, 'query', 80)
+        if (!query) throw new Error('Say who to look for.')
+        const people = await deps.findPeople(query.replace(/^@/, ''))
+        if (!people.length) return { content: `Nobody found for "${query}".` }
+        return {
+          content: `People:\n${people.slice(0, 10).map((p) => `- ${personLabel(p)}${p.relation ? ` — ${p.relation}` : ''}; ${p.canDm ? 'can be messaged' : 'cannot be messaged (they don\'t follow the user)'}`).join('\n')}`,
+          meta: { people: people.slice(0, 10) }
+        }
+      }
+
+      case 'messages': {
+        const op = enumArg(input, 'op', ['conversations', 'read', 'send', 'open'] as const)
+        if (!op) throw new Error('messages needs op: conversations, read, send or open.')
+        const limit = intArg(input, 'limit', op === 'conversations' ? 15 : 20, 50)
+        if (op === 'conversations') return { content: untrusted(await deps.messages.conversations(limit)) }
+
+        const groupRef = strArg(input, 'group', 80)
+        if (groupRef) {
+          const groups = await deps.messages.groups()
+          const { hits } = matchByName(groupRef, groups, (g) => g.title, (g) => g.id)
+          if (hits.length !== 1) {
+            throw new Error(hits.length ? `Several groups match "${groupRef}": ${hits.map((g) => `"${g.title}"`).join(', ')}.` : `No group chat is called "${groupRef}".`)
+          }
+          const g = hits[0]!
+          if (op === 'read') return { content: untrusted(await deps.messages.readGroup(g.id, limit)) }
+          if (op === 'open') {
+            deps.messages.openGroup(g.id)
+            return { content: `Opened the group "${g.title}".` }
+          }
+          const text = strArg(input, 'text', 4000)
+          if (!text) throw new Error('Say what to send.')
+          const ok = await deps.confirm({ action: 'sendGroupMessage', args: { group: g.title }, detail: text })
+          if (!ok) return declined(`send the message to "${g.title}"`)
+          await deps.messages.sendGroup(g.id, text)
+          return { content: `Sent to the group "${g.title}": "${text}"` }
+        }
+
+        const peerRef = strArg(input, 'peer', 80)
+        if (!peerRef) throw new Error('Say who (peer: "@username" or a name) or which group.')
+        const peer = await resolvePeer(deps, peerRef)
+        if (op === 'read') return { content: untrusted(await deps.messages.read(peer, limit)) }
+        if (op === 'open') {
+          deps.messages.open(peer)
+          return { content: `Opened the conversation with ${personLabel(peer)}.` }
+        }
+        const text = strArg(input, 'text', 4000)
+        if (!text) throw new Error('Say what to send.')
+        if (!peer.canDm) throw new Error(`${personLabel(peer)} can't be messaged: they don't follow the user.`)
+        const ok = await deps.confirm({ action: 'sendMessage', args: { person: personLabel(peer) }, detail: text })
+        if (!ok) return declined(`send the message to ${personLabel(peer)}`)
+        await deps.messages.send(peer, text)
+        return { content: `Sent to ${personLabel(peer)}: "${text}"`, meta: { peer: peer.username } }
+      }
+
+      case 'notifications': {
+        const op = enumArg(input, 'op', ['list', 'mark_read', 'open'] as const)
+        if (!op) throw new Error('notifications needs op: list, mark_read or open.')
+        const source = enumArg(input, 'source', ['social', 'inbox', 'notices'] as const) ?? 'social'
+        if (op === 'open') {
+          deps.notifications.open(source)
+          return { content: `Opened ${source === 'social' ? 'the notifications' : source === 'inbox' ? 'the inbox' : 'the notices'}. ${deps.where()}` }
+        }
+        if (op === 'mark_read') return { content: await deps.notifications.markRead(source) }
+        return { content: untrusted(await deps.notifications.list(source, input.unreadOnly === true, intArg(input, 'limit', 15, 50))) }
+      }
+
+      case 'community_post': {
+        const text = strArg(input, 'text', 4000)
+        if (!text) throw new Error('Say what to post.')
+        let widgetId: string | undefined
+        let widgetTitle: string | undefined
+        const ref = strArg(input, 'widget', 120)
+        if (ref) {
+          const r = resolveWidget(ref, deps.tree())
+          if (!r.ok) throw new Error(r.error)
+          widgetId = r.value.widget.id
+          widgetTitle = r.value.widget.title
+        }
+        const ok = await deps.confirm({ action: 'communityPost', args: { widget: widgetTitle ?? '' }, detail: text })
+        if (!ok) return declined('publish the post')
+        return { content: await deps.communityPost(text, widgetId) }
+      }
+
+      case 'marketplace': {
+        const op = enumArg(input, 'op', ['search', 'open', 'install'] as const)
+        if (!op) throw new Error('marketplace needs op: search, open or install.')
+        if (op === 'search') {
+          const kind = strArg(input, 'kind', 20)
+          return { content: untrusted(await deps.marketplace.search(strArg(input, 'query', 200) ?? '', kind, intArg(input, 'limit', 8, 20))) }
+        }
+        const assetId = strArg(input, 'assetId', 80)
+        if (!assetId) throw new Error('Give the listing id (from a search).')
+        if (op === 'open') {
+          deps.marketplace.open(assetId)
+          return { content: `Opened the listing. ${deps.where()}` }
+        }
+        const target = enumArg(input, 'target', ['canvas', 'library'] as const) ?? 'canvas'
+        const ok = await deps.confirm({ action: 'installAsset', args: { asset: assetId, target } })
+        if (!ok) return declined('install the listing')
+        return { content: await deps.marketplace.install(assetId, target) }
+      }
+
+      case 'library': {
+        const op = enumArg(input, 'op', ['list', 'deploy', 'save'] as const)
+        if (!op) throw new Error('library needs op: list, deploy or save.')
+        if (op === 'list') return { content: await deps.library.list(strArg(input, 'query', 120), intArg(input, 'limit', 20, 50)) }
+        if (op === 'deploy') {
+          const entry = strArg(input, 'entry', 120)
+          if (!entry) throw new Error('Say which library entry to put on the screen.')
+          return { content: await deps.library.deploy(entry) }
+        }
+        const r = resolveWidget(strArg(input, 'widget', 120) ?? '', deps.tree())
+        if (!r.ok) throw new Error(r.error)
+        return { content: await deps.library.save(r.value.widget.id) }
+      }
+
+      default:
+        return null
+    }
+  }
+}
+
+/** The surfaces' i18n-free labels used in result lines. */
+export function surfaceLabel(s: AppSurface | 'all'): string {
+  return s === 'all' ? 'every panel' : s
+}

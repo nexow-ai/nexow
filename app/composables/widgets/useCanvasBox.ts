@@ -146,7 +146,11 @@ export function useCanvasBox(opts: {
   const layer = useCanvasBoxLayer()
   const othersRaised = computed(() => layer.othersRaised(opts.id()))
   watch(raised, (on) => layer.markRaised(opts.id(), on), { immediate: true })
-  onUnmounted(() => layer.markRaised(opts.id(), false))
+  watch([maximized, fullscreen], ([max, full]) => layer.markMode(opts.id(), full ? 'fullscreen' : max ? 'maximized' : null), { immediate: true })
+  onUnmounted(() => {
+    layer.markRaised(opts.id(), false)
+    layer.markMode(opts.id(), null)
+  })
 
   function dockedPx(): PxRect {
     if (opts.reflow?.()) {

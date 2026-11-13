@@ -13,6 +13,7 @@ import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useLinks } from '~/composables/links/useLinks'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import type { CopilotProviderCard, CopilotToolDeps } from '~/copilot/copilotTools'
+import { useCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
 
 export function useCopilotToolDeps() {
   const nuxtApp = useNuxtApp()
@@ -37,6 +38,7 @@ export function useCopilotToolDeps() {
   const orderConfirm = useOrderConfirm()
   const linksStore = useLinks()
   const conns = useConnections()
+  const appDeps = useCopilotAppDeps()
 
   function toCopilotProviderCards(): CopilotProviderCard[] {
     return conns.providerInfo().map((c) => ({
@@ -76,8 +78,14 @@ export function useCopilotToolDeps() {
     return conns.ensureLoaded()
   }
 
-  function buildDeps(): CopilotToolDeps {
+  /**
+   * `app` adds the `app` group's deps (operate the app itself) — only for the Copilot's
+   * own turns, never the Agents test tab. `signal` withdraws any confirmation those
+   * tools leave open when the turn is stopped or abandoned.
+   */
+  function buildDeps(opts: { app?: boolean, signal?: AbortSignal, conversationId?: string } = {}): CopilotToolDeps {
     return {
+      ...(opts.app ? { app: appDeps.buildAppDeps({ signal: opts.signal, conversationId: opts.conversationId }) } : {}),
       providerInfo: toCopilotProviderCards,
       runtimeConnFor: (venueId, opts) => conns.runtimeConnFor(venueId, opts),
       providers: PROVIDERS,
@@ -180,10 +188,21 @@ export function useCopilotToolDeps() {
       // the widgets:build sweep finishes it server-side and it lands on the canvas on
       // reload. Each build is id-isolated (its own useWidgetChat/useWidgetGeneration
       // state), so parallel conversations build without racing — no shared lock needed.
-      createWidget: async (prompt, title, size, onShell) => {
+      createWidget: async (prompt, title, size, onShell, createOpts) => {
         const text = prompt.trim()
         if (!text) throw new Error('A widget prompt is required')
-        const d = dashboards.activeDashboard.value
+        // An explicit screen (parallel builds of one dashboard) wins over whatever is
+        // active NOW — the user may have switched screens since the call was made.
+        // Dashboard ops act on the active workspace, so bring the screen's up first.
+        const screenId = createOpts?.screenId
+        if (screenId) {
+          const home = dashboards.workspaces.value.find((ws) => ws.dashboards.some((x) => x.id === screenId))
+          if (!home) throw new Error('The screen to build on no longer exists')
+          if (home.id !== dashboards.activeWorkspaceId.value) dashboards.setActiveWorkspace(home.id)
+        }
+        const d = screenId
+          ? dashboards.dashboards.value.find((x) => x.id === screenId)
+          : dashboards.activeDashboard.value
         if (!d) throw new Error('No active dashboard to add a widget to')
         const before = new Set(d.widgets.map((w) => w.id))
         const added = dashboards.addWidget(d.id, { size })
@@ -213,6 +232,19 @@ export function useCopilotToolDeps() {
           : chat.generateTitle(text)
               .then((auto) => { if (auto) dashboards.updateWidget(d.id, created.id, { title: auto }) })
               .catch(() => {})
+        if (createOpts?.background) {
+          // Started, not awaited: the build is the widget's own durable turn (a
+          // widget_build_jobs row in platform mode), so it finishes — and lands on every
+          // device — whether or not this Copilot turn is still around. A failed build
+          // stays visible in the widget's own chat; it must not fail the Copilot turn.
+          void chat.send(text)
+            .then((built) => {
+              if (built?.builtVersion) widgetView.set(created.id, 'ui')
+              else if (chat.messages.value.some((m) => m.role === 'assistant' && !m.error && m.content.trim())) widgetView.set(created.id, 'prompt')
+            })
+            .catch((err) => console.warn('[copilot] background widget build failed', err))
+          return { id: created.id, title: title ?? created.title }
+        }
         const [built] = await Promise.all([chat.send(text), namePromise])
         if (!built?.builtVersion) {
           // Two very different outcomes reach here. The widget agent legitimately
@@ -258,7 +290,10 @@ export function useCopilotToolDeps() {
         widgetView.set(widgetId, 'ui')
         return { id: widgetId, title: target.title }
       },
-      requestOrderConfirm: (req) => orderConfirm.requestOrderConfirm(req)
+      // Copilot trades are what the user ASKED for, so Kwami may take a spoken yes for
+      // them (after reading the order back). Widget-raised requests never carry this.
+      requestOrderConfirm: (req) =>
+        orderConfirm.requestOrderConfirm({ ...req, origin: 'copilot', voiceConfirmable: true }, { signal: opts.signal })
     }
   }
 
