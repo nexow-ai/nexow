@@ -11,6 +11,7 @@ import {
   useTabLabelsMenuItem
 } from '~/composables/ui-chrome/useTabLabels'
 import { resolveConnectionIcon } from '~/connections/logoAssets'
+import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 
 const {
   dashboards,
@@ -520,7 +521,7 @@ onBeforeUnmount(() => {
       <UPopover
         v-if="editingId === d.id"
         :open="true"
-        :content="{ side: 'bottom', align: 'start' }"
+        :content="{ side: 'bottom', align: 'start', onOpenAutoFocus: selectRenameField }"
         @update:open="onEditorOpenChange"
       >
         <div
@@ -589,7 +590,7 @@ onBeforeUnmount(() => {
             </div>
             <UInput
               v-model="editName"
-              autofocus
+              data-rename-field
               size="sm"
               :placeholder="t('screens.namePlaceholder')"
               @keydown.enter="commitEdit"

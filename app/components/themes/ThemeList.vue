@@ -12,6 +12,7 @@ import { themeAssetPayload } from '~/marketplace/themeAssets'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import type { ThemeGridItem } from '~/components/themes/ThemeGrid.vue'
 import { notify } from '~/utils/notify'
+import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 
 const {
   prefs, isDefault, userThemes, editingThemeId, editingTheme, isEditingDirty,
@@ -391,12 +392,12 @@ function themeMenu(theme: UserTheme) {
     </div>
 
     <!-- Name modal: New / Rename / Duplicate / preset fork -->
-    <UiModal v-model:open="nameModal.open" :title="nameModalTitle">
+    <UiModal v-model:open="nameModal.open" :title="nameModalTitle" :content="{ onOpenAutoFocus: selectRenameField }">
       <template #body>
         <form @submit.prevent="confirmName()">
           <UInput
             v-model="nameModal.value"
-            autofocus
+            data-rename-field
             size="sm"
             class="w-full"
             icon="i-lucide-tag"

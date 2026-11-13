@@ -9,6 +9,7 @@ import {
   useWorkspaceTabLabels
 } from '~/composables/ui-chrome/useTabLabels'
 import { resolveConnectionIcon } from '~/connections/logoAssets'
+import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 
 // Compact icon rail under the header. Each workspace is a square showing its letter
 // (full name on hover); the active one is highlighted. The + sits right after the
@@ -558,7 +559,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
         :open="editingId === ws.id"
-        :content="{ side: 'right', align: 'center' }"
+        :content="{ side: 'right', align: 'center', onOpenAutoFocus: selectRenameField }"
         @update:open="onEditorOpenChange"
       >
         <template #anchor>
@@ -645,7 +646,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
             </div>
             <UInput
               v-model="editName"
-              autofocus
+              data-rename-field
               size="sm"
               :placeholder="$t('workspaces.namePlaceholder')"
               @keydown.enter="commitEdit"
