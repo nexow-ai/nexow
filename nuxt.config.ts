@@ -571,7 +571,19 @@ export default defineNuxtConfig({
       // https://x.nexow.ai once that custom domain is bound to the production
       // worker in Cloudflare. Override with NUXT_PUBLIC_PUBLIC_PROFILE_ORIGIN;
       // empty = current origin. Inlined at build (ssr:false) → redeploy to change.
-      publicProfileOrigin: ''
+      publicProfileOrigin: '',
+      // The native apps offered in Settings → This device (app/native/nativeApps.ts): a
+      // phone gets its store, a computer the desktop download for its OS. Each is an
+      // https URL from NUXT_PUBLIC_<NAME> (e.g. NUXT_PUBLIC_APP_STORE_URL). Empty = that
+      // card says "not available yet" instead of a button that goes nowhere. Inlined at
+      // build (ssr:false), so CI passes them in deploy.yml → redeploy to change.
+      appStoreUrl: '',
+      playStoreUrl: '',
+      // A downloads page, for any OS without its own build link below.
+      desktopDownloadUrl: '',
+      desktopDownloadUrlMac: '',
+      desktopDownloadUrlWindows: '',
+      desktopDownloadUrlLinux: ''
     }
   },
   compatibilityDate: '2025-07-15',

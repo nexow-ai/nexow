@@ -10,6 +10,24 @@
       "stepsIos": "In Safari, tap the Share button, then choose “Add to Home Screen”.",
       "stepsMenu": "No one-tap install in this browser — open its menu and look for “Install app”."
     },
+    "apps": {
+      "mobileTitle": "Get the Nexow app",
+      "mobileHint": "The native Nexow app for your phone, with your widgets right on the home screen.",
+      "appStore": "Download on the App Store",
+      "playStore": "Get it on Google Play",
+      "mobileSoonAppStore": "Coming soon to the App Store.",
+      "mobileSoonPlayStore": "Coming soon to Google Play.",
+      "desktopTitle": "Nexow for desktop",
+      "desktopHint": "Run Nexow as a native app on your computer.",
+      "download": "Download for {os}",
+      "downloadGeneric": "Download",
+      "desktopSoon": "Not available for {os} yet.",
+      "os": {
+        "mac": "macOS",
+        "windows": "Windows",
+        "linux": "Linux"
+      }
+    },
     "notifications": {
       "title": "Notifications",
       "push": "Push notifications",
