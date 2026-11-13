@@ -25,10 +25,52 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  # Whether this push changes the web app at all. A push that only touches the
+  # native app (desktop/ and its own workflow) skips `deploy` INSIDE this workflow
+  # rather than through a workflow-level paths filter: the run still concludes
+  # success, so Sync stg to main (a workflow_run on this workflow) still promotes
+  # those commits. Fails safe: a dispatch, a new-branch push (all-zero `before`),
+  # an API error or the compare API's 300-file cap all count as a web change.
+  changes:
+    name: Detect web changes
     if: >
       github.event_name == 'workflow_dispatch'
       || !contains(github.event.head_commit.message, '[release-commit]')
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      - name: List the push's changed files
+        id: diff
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          web=true
+          if [ "$EVENT" = push ] && [ -n "${BEFORE//0/}" ]; then
+            if files="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${AFTER}" --jq '.files[].filename')"; then
+              count="$(printf '%s\n' "$files" | grep -c . || true)"
+              other="$(printf '%s\n' "$files" | grep -vE '^(desktop/|\.github/workflows/desktop\.yml$)' | grep -c . || true)"
+              echo "changed=${count} outside-desktop=${other}"
+              if [ "$count" -gt 0 ] && [ "$count" -lt 300 ] && [ "$other" -eq 0 ]; then
+                web=false
+              fi
+            else
+              echo "::warning::Could not compare ${BEFORE}...${AFTER}; deploying."
+            fi
+          fi
+          echo "web=${web}"
+          echo "web=${web}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [changes]
+    if: >
+      (github.event_name == 'workflow_dispatch'
+       || !contains(github.event.head_commit.message, '[release-commit]'))
+      && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
