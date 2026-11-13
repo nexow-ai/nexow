@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "Ladeanimation",
       "splashLoaderHint": "Wird beim ersten Besuch angezeigt, während die App lädt. Stil und Farben gelten ab dem nächsten Neuladen.",
+      "splashAvatar": {
+        "title": "Profilbild beim Laden",
+        "hint": "Dein Avatar ersetzt das Nexow-Zeichen auf dem Ladebildschirm.",
+        "noAvatar": "Füge zuerst unter Konto → Profil ein Profilbild hinzu."
+      },
       "splashLoader": {
         "rounded": "Kreisförmig",
         "horizontal": "Horizontal",

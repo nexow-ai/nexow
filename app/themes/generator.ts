@@ -160,7 +160,10 @@ export function rollAppearance(base: AppearancePrefs, opts: RollOptions): Appear
     panelEdgeBeam: meetsTier(tier, FEATURE_TIER.panelEdgeBeam) && chance(0.25, rand),
     profileGlow: meetsTier(tier, FEATURE_TIER.profileGlow) && chance(0.35, rand),
     rgbMode: meetsTier(tier, FEATURE_TIER.rgbMode) && chance(0.12, rand),
-    splashLoader: pick(loaders, rand) as AppearancePrefs['splashLoader']
+    splashLoader: pick(loaders, rand) as AppearancePrefs['splashLoader'],
+    // Personal, not a look: a roll keeps the avatar splash as it was, only
+    // dropping it when this tier can't render it.
+    splashAvatar: base.splashAvatar && meetsTier(tier, FEATURE_TIER.splashAvatar)
   }
 
   // Colour DOMAINS (surfaces/text/panels/…) are deliberately left as they are:

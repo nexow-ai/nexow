@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "Indicateur de chargement",
       "splashLoaderHint": "Affiché pendant le chargement de l'app à la première visite. Le style et les couleurs prennent effet au prochain rechargement.",
+      "splashAvatar": {
+        "title": "Photo de profil au chargement",
+        "hint": "Votre avatar remplace le logo Nexow sur l’écran de chargement.",
+        "noAvatar": "Ajoutez d’abord une photo de profil dans Compte → Profil."
+      },
       "splashLoader": {
         "rounded": "Circulaire",
         "horizontal": "Horizontal",

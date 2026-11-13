@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "ローダー",
       "splashLoaderHint": "初回アクセスでアプリの読み込み中に表示されます。スタイルと色は次回のリロードで反映されます。",
+      "splashAvatar": {
+        "title": "読み込み画面にプロフィール画像",
+        "hint": "読み込み画面の Nexow マークがあなたのアバターに置き換わります。",
+        "noAvatar": "先に アカウント → プロフィール でプロフィール画像を追加してください。"
+      },
       "splashLoader": {
         "rounded": "円形",
         "horizontal": "水平",

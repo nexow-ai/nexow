@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "Loader",
       "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
+      "splashAvatar": {
+        "title": "Profile picture on the loader",
+        "hint": "Your avatar replaces the Nexow mark on the loading screen.",
+        "noAvatar": "Add a profile picture in Account → Profile first."
+      },
       "splashLoader": {
         "rounded": "Circular",
         "horizontal": "Horizontal",
