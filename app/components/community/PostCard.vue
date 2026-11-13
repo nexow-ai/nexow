@@ -65,6 +65,9 @@ const props = withDefaults(defineProps<{
   following?: boolean
   /** Just revealed from the "new posts" pill — glows in. */
   fresh?: boolean
+  /** The host shows this post's thread itself (the asset modal's comments column),
+   *  so the card renders none inline; its comment button emits `comments` instead. */
+  externalComments?: boolean
 }>(), {
   authorUsername: null,
   authorAvatar: null,
@@ -77,13 +80,16 @@ const props = withDefaults(defineProps<{
   editable: false,
   showFollow: false,
   following: false,
-  fresh: false
+  fresh: false,
+  externalComments: false
 })
 
 const emit = defineEmits<{
   delete: []
   pin: [pinned: boolean]
   follow: []
+  /** externalComments: the comment button was pressed — the host's thread takes it. */
+  comments: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -1262,10 +1268,10 @@ defineExpose({
       :post="post"
       :comment-count="post.comment_count"
       :view-count="variant === 'row' ? null : post.view_count"
-      :comments-active="showComments"
+      :comments-active="showComments || externalComments"
       class="shrink-0 text-dimmed"
       :class="isFocus ? '' : variant === 'row' ? '-mx-1.5 mt-2.5' : 'mt-2'"
-      @comments="showComments = !showComments"
+      @comments="externalComments ? emit('comments') : (showComments = !showComments)"
     >
       <template #after-like>
         <CommunityLikers kind="post" :id="post.id" :count="post.like_count" />
@@ -1301,7 +1307,7 @@ defineExpose({
     </CommunityReactionBar>
 
     <Transition
-      v-if="showInteractions"
+      v-if="showInteractions && !externalComments"
       name="comments-panel"
       @before-enter="beforeCommentsEnter"
       @enter="commentsEnter"

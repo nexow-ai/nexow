@@ -301,3 +301,40 @@ describe('CommunityPostCard — panel (permalink details)', () => {
     expect(api.priceUsdc).toBe(7)
   })
 })
+
+// The asset modals show the thread in a column beside the post (CommunityPostCommentsRail),
+// so the card must not open a second copy inline — its comment button hands off instead.
+describe('CommunityPostCard — thread shown by the host', () => {
+  const stubs = {
+    CommunityWidgetPreview: true,
+    CommunityReactionBar: true,
+    CommunityComments: true
+  }
+
+  const mountFocus = (props: Record<string, unknown> = {}) =>
+    mountSuspended(PostCard, {
+      props: { post: post(), authorName: 'Alex', variant: 'focus', interactive: true, ...props },
+      global: { stubs, provide: { [PROFILE_POST_INTERACTIONS_KEY as symbol]: {} as never } }
+    })
+
+  it('renders no inline thread and hands the comment button to the host', async () => {
+    const wrapper = await mountFocus({ externalComments: true })
+    const bar = wrapper.findComponent({ name: 'CommunityReactionBar' })
+    expect(bar.props('commentsActive')).toBe(true)
+
+    bar.vm.$emit('comments')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('comments')).toHaveLength(1)
+    expect(wrapper.find('community-comments-stub').exists()).toBe(false)
+  })
+
+  it('still toggles its own thread when the host shows none', async () => {
+    const wrapper = await mountFocus()
+    wrapper.findComponent({ name: 'CommunityReactionBar' }).vm.$emit('comments')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('comments')).toBeUndefined()
+    expect(wrapper.find('community-comments-stub').exists()).toBe(true)
+  })
+})

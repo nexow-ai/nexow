@@ -5,8 +5,13 @@
 // instead so community and catalogue share one shell.
 //
 // Chrome matches MarketplaceAssetPage: Teleport overlay, max-w-4xl card,
-// title bar with copy + close. The focus PostCard fills the body.
+// title bar with copy + close. The focus PostCard fills the body, and the post's
+// comments get a column of their own (CommunityPostCommentsRail): on a wide
+// screen (lg+) the modal widens and the thread sits at the RIGHT of the post,
+// each side scrolling on its own inside a viewport-tall card; narrower, the
+// thread stacks under the post and the overlay scrolls.
 import { notify } from '~/utils/notify'
+import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import { parsePostLinkArtifact } from '~/utils/community/postLink'
 import { publicPostUrl } from '~/utils/community/postUrl'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
@@ -46,6 +51,12 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+
+// The thread follows the card: where the card is interactive (an interactions store
+// is provided) its comments move into the column; elsewhere neither shows them.
+const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
+const showThread = computed(() => !!props.post && !!interactions)
+const rail = ref<{ focusComposer: () => void } | null>(null)
 
 const hasAsset = computed(() => {
   const post = props.post
@@ -128,8 +139,12 @@ onBeforeUnmount(() => {
       class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
       @click.self="close"
     >
-      <!-- Same shell as MarketplaceAssetPage. -->
-      <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl">
+      <!-- Same shell as MarketplaceAssetPage. With the comments column it widens
+           and, beside the post (lg+), fits the viewport so each side scrolls. -->
+      <div
+        class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl"
+        :class="showThread ? 'lg:max-h-[calc(100dvh-3rem)] lg:max-w-6xl' : ''"
+      >
         <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,var(--ui-color-neutral-500)_30%,transparent)] px-3 py-2">
           <UIcon :name="headerIcon" class="size-4 shrink-0 text-primary" />
           <p class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
@@ -166,25 +181,36 @@ onBeforeUnmount(() => {
 
         <div
           v-else-if="post"
-          class="flex min-h-0 flex-col overflow-y-auto p-3 sm:p-4"
+          class="flex min-h-0 flex-1 flex-col lg:flex-row"
+          :class="showThread ? 'lg:min-h-[min(28rem,calc(100dvh-6rem))]' : ''"
         >
-          <CommunityPostCard
-            :key="post.id"
-            :post="post"
-            :author-name="authorName"
-            :author-username="authorUsername"
-            :author-avatar="authorAvatar"
-            :author-country-code="authorCountryCode"
-            :author-accent-color="authorAccentColor"
-            :author-profile-theme="authorProfileTheme"
-            :variant="hasAsset ? 'focus' : 'card'"
-            time-format="relative"
-            interactive
-            :show-follow="showFollow"
-            :following="following"
-            class="rounded-none border-0 shadow-none"
-            @follow="emit('follow')"
-            @delete="emit('delete')"
+          <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-3 sm:p-4">
+            <CommunityPostCard
+              :key="post.id"
+              :post="post"
+              :author-name="authorName"
+              :author-username="authorUsername"
+              :author-avatar="authorAvatar"
+              :author-country-code="authorCountryCode"
+              :author-accent-color="authorAccentColor"
+              :author-profile-theme="authorProfileTheme"
+              :variant="hasAsset ? 'focus' : 'card'"
+              time-format="relative"
+              interactive
+              :external-comments="showThread"
+              :show-follow="showFollow"
+              :following="following"
+              class="rounded-none border-0 shadow-none"
+              @follow="emit('follow')"
+              @delete="emit('delete')"
+              @comments="rail?.focusComposer()"
+            />
+          </div>
+          <CommunityPostCommentsRail
+            v-if="showThread"
+            ref="rail"
+            :post-id="post.id"
+            :count="post.comment_count"
           />
         </div>
 

@@ -653,6 +653,7 @@
       "edited": "editado",
       "empty": "Aún no hay comentarios.",
       "showEarlier": "Ver comentarios anteriores",
+      "title": "Comentarios",
       "widget": {
         "run": "Ejecutar",
         "stop": "Detener"

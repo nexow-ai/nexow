@@ -545,3 +545,40 @@ describe('CommunityComments', () => {
     })
   })
 })
+
+// The post / asset modals give the thread a column of its own (CommunityPostCommentsRail):
+// the thread scrolls inside it and the composer stays pinned under it.
+describe('CommunityComments — rail layout', () => {
+  const mountRail = () => mountSuspended(CommunityComments, { props: { postId: 'p1', layout: 'rail' } })
+
+  it('scrolls the thread inside its column and pins the composer under it', async () => {
+    store.comments = [comment()]
+    const wrapper = await mountRail()
+
+    expect(wrapper.attributes('data-layout')).toBe('rail')
+    const thread = wrapper.find('[data-testid="comments-thread"]')
+    const composer = wrapper.find('[data-testid="comments-composer"]')
+    expect(thread.classes()).toEqual(expect.arrayContaining(['flex-1', 'min-h-0', 'overflow-y-auto']))
+    expect(composer.classes()).toContain('shrink-0')
+    expect(composer.find('textarea').exists()).toBe(true)
+    expect(thread.find('textarea').exists()).toBe(false)
+    expect(nodes(wrapper)).toHaveLength(1)
+  })
+
+  it('stays a plain block under a post by default', async () => {
+    const wrapper = await mount()
+    expect(wrapper.attributes('data-layout')).toBe('inline')
+    expect(wrapper.find('[data-testid="comments-thread"]').classes()).not.toContain('overflow-y-auto')
+  })
+
+  it('lets the host land in the composer', async () => {
+    const wrapper = await mountRail()
+    const textarea = wrapper.find('textarea').element as HTMLTextAreaElement
+    const focus = vi.spyOn(textarea, 'focus')
+
+    ;(wrapper.vm as unknown as { focusComposer: () => void }).focusComposer()
+    await nextTick()
+
+    expect(focus).toHaveBeenCalled()
+  })
+})

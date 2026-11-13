@@ -148,6 +148,21 @@ describe('CommunityPostModal', () => {
     expect(document.body.querySelector('button[aria-label="Like"]')).toBeTruthy()
   })
 
+  // Beside the post on a wide screen, under it on a narrow one: one thread, in its own
+  // column, never a second copy inside the card.
+  it('shows the comments in their own column, not inside the card', async () => {
+    const wrapper = await mountSuspended(PostModal, { props: { postId: null } })
+    await open(wrapper as unknown as VueWrapper)
+
+    const rail = document.body.querySelector('[data-testid="post-comments-rail"]')
+    expect(rail).toBeTruthy()
+    expect(rail!.textContent).toContain('Comments')
+    expect(rail!.querySelector('textarea')).toBeTruthy()
+    expect(document.body.querySelector('article')!.querySelector('textarea')).toBeNull()
+    // The row that puts them side by side from lg up.
+    expect(rail!.parentElement!.classList.contains('lg:flex-row')).toBe(true)
+  })
+
   it('shows a spinner while the post is still in flight', async () => {
     hold()
     const wrapper = await mountSuspended(PostModal, { props: { postId: null } })
