@@ -39,6 +39,13 @@ function pressedLabels(wrapper: VueWrapper): string[] {
     .filter((label): label is string => !!label)
 }
 
+/** The gallery folds "All" to its featured first row; unfold it. */
+async function showAll(wrapper: VueWrapper): Promise<void> {
+  const toggle = wrapper.findAll('button').find(b => b.text().startsWith('Show all'))
+  expect(toggle).toBeTruthy()
+  await toggle!.trigger('click')
+}
+
 function lastSelection(wrapper: VueWrapper): ProfileThemeSelection {
   const events = wrapper.emitted('update:modelValue') as unknown[][] | undefined
   return events![events!.length - 1]![0] as ProfileThemeSelection
@@ -51,8 +58,24 @@ beforeEach(() => {
 describe('AccountProfileThemePicker — built-in presets', () => {
   it('offers every built-in preset by name', async () => {
     const wrapper = await mount({ preset: null, snapshot: null })
+    await showAll(wrapper)
     const text = wrapper.text()
     for (const preset of PRESETS) expect(text).toContain(preset.label)
+  })
+
+  it('unfolds by itself when the stored preset sits below the fold', async () => {
+    // Terminal is not in the featured first row — the picker must not hide the
+    // very thing the profile is wearing.
+    const wrapper = await mount({ preset: 'terminal', snapshot: null })
+    expect(wrapper.find('button[aria-label="Terminal"]').exists()).toBe(true)
+  })
+
+  it('locks premium presets for a free account: the card opens the upgrade, nothing is written', async () => {
+    const wrapper = await mount({ preset: null, snapshot: null })
+    const aurora = wrapper.find('button[aria-label="Aurora"]')
+    expect(aurora.exists()).toBe(true)
+    await aurora.trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
   it('highlights the default preset on a legacy row with neither preset nor snapshot', async () => {
@@ -78,6 +101,7 @@ describe('AccountProfileThemePicker — built-in presets', () => {
 
   it('writes both the preset id and its resolved snapshot when a preset is picked', async () => {
     const wrapper = await mount({ preset: null, snapshot: null })
+    await showAll(wrapper)
     const button = wrapper.find('button[aria-label="Solarized"]')
     expect(button.exists()).toBe(true)
     await button.trigger('click')
