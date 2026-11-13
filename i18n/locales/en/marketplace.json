@@ -99,6 +99,8 @@
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "What does this dashboard help with?",
       "categoryLabel": "Category",
+      "categorySuggested": "Suggested",
+      "categorySuggesting": "Suggesting…",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "tags, comma-separated",
       "shareToFeed": "Share to community",

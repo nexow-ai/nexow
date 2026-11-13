@@ -46,11 +46,11 @@ import { cloneVersionsForCopy } from '~/widgets/commit'
 import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
 import type { WidgetRepoLink } from '~/widgets/repo/types'
-import { titledMeta, withKeptTitle } from './meta'
+import { titledMeta, withAuthorCategory, withKeptTitle } from './meta'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
 
 export { newId, pruneVersions } from './prune'
-export { titledMeta, withKeptTitle } from './meta'
+export { titledMeta, withAuthorCategory, withKeptTitle } from './meta'
 export { mergeChatThreads } from './plainChat'
 export type { LibraryHistoryPatch } from './libraryMerge'
 
@@ -539,6 +539,11 @@ export interface WidgetMeta {
   description: string
   category: string
   tags: string[]
+  /**
+   * True once the AUTHOR chose `category` (at publish time) rather than the metadata model.
+   * A later regeneration keeps it — see withKeptTitle.
+   */
+  categoryByAuthor?: boolean
   /**
    * The widget's NAME — the one canonical place for it on the record. The phone's rename,
    * the server's auto-title and 0156's share-accept all write it here, and the server reads
@@ -1616,6 +1621,20 @@ export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): 
   const entry = (await tx.store.get(id)) as LibraryEntry | undefined
   if (!entry) return
   entry.origin = origin
+  entry.updatedAt = Date.now()
+  await tx.store.put(entry)
+  await tx.done
+}
+
+/** Record the category the author picked when publishing a saved widget (see
+ *  WidgetMeta.categoryByAuthor). A missing entry is a no-op. */
+export async function setLibraryEntryCategory(id: string, category: string): Promise<void> {
+  if (isCloudMode()) return cloud.setLibraryEntryCategory(id, category)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  if (!entry) return
+  entry.meta = withAuthorCategory(entry.meta, category)
   entry.updatedAt = Date.now()
   await tx.store.put(entry)
   await tx.done

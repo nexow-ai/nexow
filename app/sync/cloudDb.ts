@@ -58,7 +58,7 @@ import { cloneVersionsForCopy } from '~/widgets/commit'
 import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
 import type { WidgetRepoLink } from '~/widgets/repo/types'
-import { titledMeta, withKeptTitle } from '~/widgets/db/meta'
+import { titledMeta, withAuthorCategory, withKeptTitle } from '~/widgets/db/meta'
 import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
@@ -556,6 +556,16 @@ export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): 
   const entry = cacheGet<LibraryEntry>('library', id)
   if (!entry) return
   enqueueDoc('library', id, { ...clone(entry), origin: clone(origin), updatedAt: Date.now() })
+}
+
+export async function setLibraryEntryCategory(id: string, category: string): Promise<void> {
+  const entry = cacheGet<LibraryEntry>('library', id)
+  if (!entry) return
+  enqueueDoc('library', id, {
+    ...clone(entry),
+    meta: withAuthorCategory(clone(entry.meta), category),
+    updatedAt: Date.now()
+  })
 }
 
 /** Fold a widget's history into an existing entry — see the IndexedDB twin for why a

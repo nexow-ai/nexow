@@ -34,6 +34,7 @@ import { notify } from '~/utils/notify'
 // seen to resolve to an unmocked copy under test.
 import { getThumbnail, getWidgetRecord, type LibraryEntry, type WidgetVersion } from '~/widgets/db'
 import { scannableCode } from '~/widgets/files'
+import { needsDiscoveryMeta } from '~/composables/widgets/useWidgetMeta'
 import { activeCommitNumber } from '~/widgets/commit'
 import { commitIdOf } from '~/widgets/commitId'
 import type { PublicCommit } from '~/widgets/history'
@@ -70,6 +71,10 @@ export interface ShareRequest extends SharePreview {
   screenCount?: number
   description?: string
   category?: string
+  /** True when `category` is one the author already picked (WidgetMeta.categoryByAuthor). */
+  categoryByAuthor?: boolean
+  /** Discovery metadata is still being generated; the dialog's suggestion lands later. */
+  categoryPending?: boolean
   tags?: string[]
   origin?: AssetOrigin | null
   /** Versions this thing has, and turns in its conversation — what the "how much of
@@ -158,6 +163,7 @@ export function useShareHost() {
   const { captureThumbnailFor, thumbnailFor, replaceVersionThumb } = useWidgetThumbnails()
   const { userId } = useAuth()
   const versionThumbUrl = useVersionThumbUrl()
+  const { ensureWidgetMeta, setAuthorCategory } = useWidgetMeta()
 
   /** The preview already stored for an id (a canvas widget or a library entry): the
    *  in-memory mirror first, then the store itself, since the mirror loads lazily. */
@@ -365,6 +371,9 @@ export function useShareHost() {
     let publishedScope: WidgetPublishScope | null = null
     // The archived entry, once `build` has waited for it; `stamp` runs after `build`.
     let archivedEntry: LibraryEntry | null = null
+    // A widget with no discovery metadata yet gets it generated now, so the dialog's
+    // category picker lands on a real suggestion instead of a silent 'other'.
+    const metaMissing = needsDiscoveryMeta(rec.meta)
     share({
       kind: 'widget',
       title,
@@ -373,6 +382,8 @@ export function useShareHost() {
       widgetCount: 1,
       description: rec.meta?.description,
       category: rec.meta?.category,
+      categoryByAuthor: rec.meta?.categoryByAuthor === true,
+      categoryPending: metaMissing,
       tags: rec.meta?.tags,
       origin: rec.origin ?? null,
       versionCount: rec.versions.length,
@@ -414,14 +425,20 @@ export function useShareHost() {
         )
         return { connectors, payload: (payload ?? { kind: 'widget', title }) as unknown as AssetPayload }
       },
-      stamp: async (origin) => {
+      stamp: async (origin, meta) => {
         const entry = archivedEntry as LibraryEntry | null
         if (!entry) return
-        const { stampLibraryEntryOrigin, stampWidgetRecordOrigin } = await import('~/widgets/db')
+        const { setLibraryEntryCategory, stampLibraryEntryOrigin, stampWidgetRecordOrigin } = await import('~/widgets/db')
         const { bumpWidgetOriginTick } = await import('~/composables/widgets/useWidgetOriginTick')
         await Promise.all([
           stampLibraryEntryOrigin(entry.id, origin).catch(() => {}),
           stampWidgetRecordOrigin(widget.id, origin).catch(() => {})
+        ])
+        // The category the author confirmed is theirs now: the next publish starts from
+        // it, and the metadata refresh after a code change keeps it.
+        await Promise.all([
+          setLibraryEntryCategory(entry.id, meta.category).catch(() => {}),
+          setAuthorCategory(widget.id, meta.category).catch(() => {})
         ])
         bumpWidgetOriginTick()
         // Open the widget's public repo at what was published, and push its whole local
@@ -443,6 +460,28 @@ export function useShareHost() {
         }
       }
     })
+    if (metaMissing) {
+      const opened = request.value
+      void ensureWidgetMeta(widget.id, title).then((meta) => {
+        // Only onto the dialog that asked: a newer share replaced the request.
+        const current = request.value
+        if (!current || current !== opened) return
+        request.value = {
+          ...current,
+          categoryPending: false,
+          ...(meta
+            ? {
+                description: current.description || meta.description,
+                category: meta.category,
+                categoryByAuthor: meta.categoryByAuthor === true,
+                tags: current.tags?.length ? current.tags : meta.tags
+              }
+            : {})
+        }
+      }).catch(() => {
+        if (request.value === opened && request.value) request.value = { ...request.value, categoryPending: false }
+      })
+    }
   }
 
   /**

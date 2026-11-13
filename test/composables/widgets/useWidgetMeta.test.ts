@@ -245,4 +245,37 @@ describe('useWidgetMeta', () => {
     await ensureWidgetMeta('named2', 'My board', { force: true })
     expect(setWidgetMeta).toHaveBeenCalledWith('named2', { ...GENERATED, title: 'My board' })
   })
+
+  // The category the AUTHOR picked at publish time is theirs: the refresh after the next
+  // code change must not swap it for the model's guess. (The storage drivers keep it on
+  // the record through withKeptTitle; ensureWidgetMeta reports what was kept.)
+  it('a forced refresh keeps a category the author picked', async () => {
+    put({
+      widgetId: 'picked',
+      versions: [{ id: 'v1', code: 'C', prompt: 'p' }],
+      activeVersionId: 'v1',
+      meta: { description: 'old', category: 'fun', tags: [], categoryByAuthor: true }
+    })
+    const { ensureWidgetMeta } = useWidgetMeta()
+    expect(await ensureWidgetMeta('picked', 'T', { force: true }))
+      .toEqual({ ...GENERATED, category: 'fun', categoryByAuthor: true })
+  })
+
+  it('records the author\'s category on the widget, keeping its other details', async () => {
+    put({
+      widgetId: 'choose',
+      versions: [{ id: 'v1', code: 'C', prompt: 'p' }],
+      activeVersionId: 'v1',
+      meta: { description: 'Depth', category: 'markets', tags: ['btc'] }
+    })
+    const { setAuthorCategory } = useWidgetMeta()
+    await setAuthorCategory('choose', 'trading')
+    expect(setWidgetMeta).toHaveBeenCalledWith('choose', {
+      description: 'Depth', category: 'trading', tags: ['btc'], categoryByAuthor: true
+    })
+    // The same pick again writes nothing.
+    vi.mocked(setWidgetMeta).mockClear()
+    await setAuthorCategory('choose', 'trading')
+    expect(setWidgetMeta).not.toHaveBeenCalled()
+  })
 })

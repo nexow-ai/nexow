@@ -1,6 +1,7 @@
-// Community post preview for non-code widgets. Code still goes through the
-// marketplace dialog; this one has to show what the post will look like and
-// publish it without wiping an in-progress composer draft.
+// The community door: a free post to the feed. It has to show what the post will
+// look like and publish it without wiping an in-progress composer draft — and, for
+// a widget, file it under a category the author SAW and confirmed (the model's pick
+// preselected), written back to the widget so the next publish starts from it.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref } from 'vue'
@@ -31,16 +32,30 @@ vi.mock('~/utils/notify', async (importOriginal) => ({
 
 vi.stubGlobal('$fetch', fetchMock)
 
-const { stampLibraryEntryOrigin, stampWidgetRecordOrigin, bumpWidgetOriginTick } = vi.hoisted(() => ({
+const { stampLibraryEntryOrigin, stampWidgetRecordOrigin, bumpWidgetOriginTick, setLibraryEntryCategory } = vi.hoisted(() => ({
   stampLibraryEntryOrigin: vi.fn(async () => {}),
   stampWidgetRecordOrigin: vi.fn(async () => {}),
-  bumpWidgetOriginTick: vi.fn()
+  bumpWidgetOriginTick: vi.fn(),
+  setLibraryEntryCategory: vi.fn(async () => {})
 }))
 
 vi.mock('~/widgets/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/widgets/db')>()),
   stampLibraryEntryOrigin,
-  stampWidgetRecordOrigin
+  stampWidgetRecordOrigin,
+  setLibraryEntryCategory
+}))
+
+const { generateMeta, ensureWidgetMeta, setAuthorCategory } = vi.hoisted(() => ({
+  generateMeta: vi.fn(async () => ({ description: 'Generated', category: 'news', tags: ['rss'] })),
+  ensureWidgetMeta: vi.fn(async () => null as null | { description: string, category: string, tags: string[] }),
+  setAuthorCategory: vi.fn(async () => {})
+}))
+
+vi.mock('~/composables/widgets/useWidgetMeta', () => ({
+  generateMeta,
+  needsDiscoveryMeta: (meta?: { description?: string, tags?: string[] }) => !(meta?.description?.trim() || meta?.tags?.length),
+  useWidgetMeta: () => ({ ensureWidgetMeta, setAuthorCategory })
 }))
 
 vi.mock('~/composables/widgets/useWidgetOriginTick', () => ({
@@ -233,6 +248,55 @@ describe('CommunitySharePostModal', () => {
       expect.objectContaining({ postId: 'post-1' })
     )
     expect(bumpWidgetOriginTick).toHaveBeenCalled()
+  })
+
+  describe('the category a posted widget is filed under', () => {
+    const base = {
+      title: 'Ticker',
+      versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+      activeVersionId: 'v1',
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const radio = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
+      wrapper.findAll('[role="radio"]').find((r) => r.text().includes(label))!
+
+    it('preselects the widget\'s own category as the suggestion and ships the author\'s pick', async () => {
+      publishDirect.mockResolvedValueOnce({ postId: 'post-9' })
+      const entry = { ...base, id: 'lib-9', meta: { description: 'Prices', category: 'markets', tags: ['btc'] } }
+      const wrapper = await mount({ kind: 'other', title: 'Ticker', entry: entry as SharePostRequest['entry'], widgetId: 'w-9' })
+
+      await vi.waitFor(() => expect(radio(wrapper, 'Markets').attributes('aria-checked')).toBe('true'))
+      expect(radio(wrapper, 'Markets').find('[aria-label="Suggested"]').exists()).toBe(true)
+      expect(generateMeta).not.toHaveBeenCalled()
+
+      await radio(wrapper, 'Fun').trigger('click')
+      await wrapper.findAll('button').find((b) => b.text() === 'Post')!.trigger('click')
+
+      await vi.waitFor(() => expect(setAuthorCategory).toHaveBeenCalled())
+      expect(publishDirect).toHaveBeenCalledWith(expect.objectContaining({
+        artifact: expect.objectContaining({ kind: 'widget', category: 'fun', description: 'Prices' })
+      }))
+      // Written back: the next publish of this widget starts from the author's choice.
+      expect(setLibraryEntryCategory).toHaveBeenCalledWith('lib-9', 'fun')
+      expect(setAuthorCategory).toHaveBeenCalledWith('w-9', 'fun')
+    })
+
+    it('asks the model for a suggestion when the widget has no details yet', async () => {
+      const entry = { ...base, id: 'lib-10' }
+      const wrapper = await mount({ kind: 'other', title: 'Ticker', entry: entry as SharePostRequest['entry'] })
+
+      await vi.waitFor(() => expect(radio(wrapper, 'News').attributes('aria-checked')).toBe('true'))
+      expect(generateMeta).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ticker', code: expect.stringContaining('render') }))
+    })
+
+    it('keeps a category the author already chose, without suggesting one', async () => {
+      const entry = { ...base, id: 'lib-11', meta: { description: 'x', category: 'trading', tags: [], categoryByAuthor: true } }
+      const wrapper = await mount({ kind: 'other', title: 'Ticker', entry: entry as SharePostRequest['entry'] })
+
+      await vi.waitFor(() => expect(radio(wrapper, 'Trading').attributes('aria-checked')).toBe('true'))
+      expect(wrapper.find('[aria-label="Suggested"]').exists()).toBe(false)
+    })
   })
 
   describe('the picture of the version being posted', () => {

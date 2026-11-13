@@ -99,6 +99,8 @@
       "descriptionLabel": "Descripción",
       "descriptionPlaceholder": "¿Para qué sirve este panel?",
       "categoryLabel": "Categoría",
+      "categorySuggested": "Sugerida",
+      "categorySuggesting": "Sugiriendo…",
       "tagsLabel": "Etiquetas",
       "tagsPlaceholder": "etiquetas, separadas por comas",
       "shareToFeed": "Compartir con la comunidad",

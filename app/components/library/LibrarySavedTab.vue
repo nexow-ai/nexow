@@ -13,7 +13,8 @@ import { widgetGlyph } from '~/widgets/widgetGlyph'
 //
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
-import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
+import { isDraftEntry, setLibraryEntryCategory, stampLibraryEntryOrigin, type LibraryEntry, type WidgetMeta } from '~/widgets/db'
+import { generateMeta, needsDiscoveryMeta } from '~/composables/widgets/useWidgetMeta'
 import { scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
@@ -285,6 +286,29 @@ function captureEntry(entry: LibraryEntry): Promise<string | null> {
 const publishPicture = shallowRef<VersionPicture | null>(null)
 /** The publish is waiting for its picture and smoke test, before the publish call itself. */
 const preparingPublish = ref(false)
+/** Discovery metadata generated for an entry that had none, so the Sell dialog's
+ *  category picker opens on a real suggestion rather than a silent 'other'. */
+const publishMeta = ref<WidgetMeta | null>(null)
+const publishMetaPending = ref(false)
+
+async function suggestPublishMeta(entry: LibraryEntry) {
+  publishMeta.value = null
+  publishMetaPending.value = false
+  if (!needsDiscoveryMeta(entry.meta)) return
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions[entry.versions.length - 1]
+  if (!active) return
+  publishMetaPending.value = true
+  try {
+    const meta = await generateMeta({ title: entry.title, prompt: active.prompt, code: scannableCode(active) })
+    if (publishTarget.value?.id === entry.id) publishMeta.value = meta
+  }
+  finally {
+    if (publishTarget.value?.id === entry.id) publishMetaPending.value = false
+  }
+}
+
+/** What the dialog opens on: the entry's own metadata, else the generated suggestion. */
+const publishTargetMeta = computed(() => publishMeta.value ?? publishTarget.value?.meta)
 
 /** The marketplace icon: the Sell dialog. Starters, compiled copies and phones are
  *  refused out loud (there is nothing of the author's own to sell). */
@@ -299,6 +323,7 @@ function openPublish(entry: LibraryEntry) {
   })
   publishTarget.value = entry
   publishOpen.value = true
+  void suggestPublishMeta(entry)
 }
 
 /** The community icon: post it to the feed, free. */
@@ -420,6 +445,8 @@ async function onPublish(meta: ShareMeta) {
     entry.id,
     originFromPublish('widget', result, username.value, entry.origin)
   ).catch(() => {})
+  // The category the author confirmed is theirs now (see WidgetMeta.categoryByAuthor).
+  await setLibraryEntryCategory(entry.id, meta.category).catch(() => {})
   await loadLibrary()
   publishOpen.value = false
   notify({ level: 'success', title: t('marketplace.publish.published', { version: result.version }) })
@@ -753,9 +780,11 @@ function createWidget() {
     :title="publishTarget?.title ?? ''"
     :widget-count="1"
     :summary="t('marketplace.publish.summaryWidget')"
-    :description="publishTarget?.meta?.description"
-    :category="publishTarget?.meta?.category"
-    :tags="publishTarget?.meta?.tags"
+    :description="publishTargetMeta?.description"
+    :category="publishTargetMeta?.category"
+    :category-by-author="publishTarget?.meta?.categoryByAuthor === true"
+    :category-pending="publishMetaPending"
+    :tags="publishTargetMeta?.tags"
     :origin="publishTarget?.origin ?? null"
     :origin-is-mine="originIsMine"
     :saved-wallet="savedWallet"
