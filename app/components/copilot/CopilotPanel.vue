@@ -69,6 +69,8 @@ const tabItems = computed(() => [
               @click="newChat()"
             />
           </UTooltip>
+          <!-- Claude Code, Codex, Cursor… onto this account's Nexow MCP. -->
+          <McpConnectButton />
           <UiPanelExpandButton :panel-id="'copilot'" />
           <UButton
             icon="i-lucide-x"
