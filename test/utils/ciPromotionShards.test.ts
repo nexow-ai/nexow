@@ -42,6 +42,8 @@ describe('the promotion suite in CI', () => {
     }
     expect(tests).toContain('fail-fast: false')
     expect(tests).toContain('include-hidden-files: true')
+    // A slice can't meet the per-area floors either; the merge job applies them.
+    expect(tests).toMatch(/COVERAGE_SLICE: '1'/)
   })
 
   it('holds the merged report to the floor in vitest.config.ts', () => {
@@ -55,7 +57,15 @@ describe('the promotion suite in CI', () => {
 
   it('does not let the gate pass while tests failed or were cancelled', () => {
     const gate = job('gate')
-    expect(gate).toMatch(/needs: \[promotion, checks, tests, coverage, migrations\]/)
+    expect(gate).toMatch(/needs: \[promotion, checks, budget, tests, coverage, migrations\]/)
     expect(gate).toContain('cancelled')
+  })
+
+  it('builds and checks the first-visit payload budget on PRs, so a green PR cannot fail Deploy', () => {
+    const budget = job('budget')
+    expect(budget).toContain('bun run build')
+    expect(budget).toContain('bun run perf:budget')
+    expect(budget).toContain('--max-old-space-size=12288')
+    expect(job('gate')).toMatch(/budget='\$\{\{ needs\.budget\.result \}\}'/)
   })
 })
