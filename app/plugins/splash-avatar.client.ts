@@ -12,6 +12,10 @@ import { syncSplashAvatar } from '~/utils/appearance/splashAvatar'
 export default defineNuxtPlugin(() => {
   const { prefs } = useAppearance()
   const { userId, profile } = useAuth()
+  // Nothing to mirror without these refs. Component tests stub useAuth / useAppearance with
+  // only the parts they need (`{ userId }`), and an unguarded `.value` here was an unhandled
+  // rejection that failed the whole vitest run.
+  if (!prefs || !userId || !profile) return
 
   let signedOut = false
   watch(userId, (now, before) => {
