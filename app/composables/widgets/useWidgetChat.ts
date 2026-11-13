@@ -757,7 +757,8 @@ export function useWidgetChat(widgetId: () => string) {
       const { summary, usage } = await summarizeWidgetChat({
         transcript,
         model: aiModel.value,
-        signal: controller.signal
+        signal: controller.signal,
+        widgetId: widgetId()
       })
       // A fold that produced nothing must not replace the conversation with nothing.
       if (!summary) throw new Error('The summary came back empty')

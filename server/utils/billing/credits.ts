@@ -27,6 +27,7 @@ import type { TokenUsage } from '~/codegen/usage'
 import { totalTokens } from '~/codegen/usage'
 import { reserveBreakdown, minReserve, affordableMaxTokens, creditsFor } from '~/codegen/credits'
 import { readBoolEnv, readBoolEnvDefault } from '../runtimeEnv'
+import { logWidgetActivity } from '../widgetActivity'
 
 // Hold TTL. Must exceed CODEGEN_TIMEOUT_MS (120s) by a wide margin so the reconcile
 // sweep never expires a hold whose generation is still legitimately streaming.
@@ -76,6 +77,31 @@ export interface CreditGateOptions {
    * sweep releases the hold mid-run and `settle_credits` then charges nothing for it.
    */
   ttlSeconds?: number
+  /**
+   * The widget this spend belongs to, for the widget's Stats tab (migration 0206). When set,
+   * `finish()` logs one `ai` activity row with the tokens and the credits actually charged.
+   * Logging rides waitUntil and never touches the money path.
+   */
+  activity?: CreditGateActivity
+}
+
+/** Which widget an AI spend is filed under. Needs a widget id or a lineage id. */
+export interface CreditGateActivity {
+  widgetId?: string | null
+  lineageId?: string | null
+  deploymentId?: string | null
+  /** The backend invocation that asked (`ctx.ai.*` inside a job, route or tool). */
+  invocationId?: string | null
+  /** The activity kind (app/widgets/stats/activityKinds.ts, category ai). */
+  kind: string
+  /** The request, so the write rides its waitUntil. */
+  event?: H3Event | null
+}
+
+/** What a settled gate spent. `credits` is what the ledger charges (clamped to the hold). */
+export interface CreditGateSpend {
+  usage: TokenUsage
+  credits: number
 }
 
 /** Bounds on a requested hold lifetime: never shorter than the default, never > 1 h. */
@@ -93,7 +119,47 @@ export interface CreditGate {
    * a full refund when nothing was spent. Never throws — a settle failure is logged and
    * left for the sweep to reconcile, so it can't crash an already-sent response.
    */
-  finish(result: { usage: TokenUsage; outChars?: number; label?: string }): Promise<void>
+  finish(result: CreditGateFinish): Promise<CreditGateSpend | null>
+}
+
+export interface CreditGateFinish {
+  usage: TokenUsage
+  outChars?: number
+  label?: string
+  /** Extra detail for the activity row (agent rounds, tool names…). Never prompt text. */
+  details?: Record<string, unknown>
+  /** The activity status when the call did not complete cleanly. Default 'ok'. */
+  status?: 'ok' | 'error' | 'timeout'
+}
+
+/** Log the activity row for a finished gate. No-op without `activity`. */
+function logGateActivity(
+  userId: string,
+  opts: Pick<CreditGateOptions, 'activity' | 'model'>,
+  result: CreditGateFinish,
+  spend: CreditGateSpend
+): void {
+  const a = opts.activity
+  if (!a) return
+  logWidgetActivity(
+    {
+      userId,
+      widgetId: a.widgetId,
+      lineageId: a.lineageId,
+      deploymentId: a.deploymentId,
+      invocationId: a.invocationId,
+      category: 'ai',
+      kind: a.kind,
+      status: result.status ?? 'ok',
+      model: opts.model,
+      tokens: spend.usage,
+      credits: spend.credits,
+      mode: 'platform',
+      summary: result.label,
+      details: result.details
+    },
+    { event: a.event }
+  )
 }
 
 /**
@@ -125,12 +191,21 @@ export async function openCreditGate(event: H3Event, opts: CreditGateOptions): P
 
 /** The NEXOW_CREDIT_GATE=0 gate: full output budget, no hold, settle is a no-op. */
 function ungatedCreditGate(userId: string, opts: CreditGateOptions): CreditGate {
+  let finalized = false
   return {
     userId,
     holdId: 'ungated',
     granted: 0,
     cappedMaxTokens: opts.maxTokens,
-    async finish() {}
+    async finish(result) {
+      if (finalized) return null
+      finalized = true
+      // Nothing is billed, but the widget's Stats tab still counts the tokens.
+      if (!result?.usage || totalTokens(result.usage) === 0) return null
+      const spend = { usage: result.usage, credits: 0 }
+      logGateActivity(userId, opts, result, spend)
+      return spend
+    }
   }
 }
 
@@ -203,9 +278,10 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
   }
 
   let finalized = false
-  async function finish(result: { usage: TokenUsage; outChars?: number; label?: string }): Promise<void> {
-    if (finalized) return
+  async function finish(result: CreditGateFinish): Promise<CreditGateSpend | null> {
+    if (finalized) return null
     finalized = true
+    let spend: CreditGateSpend | null = null
     try {
       let usage = result.usage
       const outChars = result.outChars ?? 0
@@ -225,9 +301,11 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
       }
       if (totalTokens(usage) === 0) {
         await db.rpc('release_hold', { p_hold_id: holdId as string }) // full refund
-        return
+        return null
       }
       const actual = creditsFor(usage, opts.model)
+      // settle_credits charges least(pending, reserved): report the same number.
+      spend = { usage, credits: Math.min(actual, granted) }
       await db.rpc('record_pending', {
         p_hold_id: holdId as string,
         p_actual: actual,
@@ -243,6 +321,8 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
       // otherwise the sweep releases it. Either way, log loudly.
       console.error('[credits] settle failed; sweep will reconcile hold', holdId, err)
     }
+    if (spend) logGateActivity(userId, opts, result, spend)
+    return spend
   }
 
   return { userId, holdId, granted, cappedMaxTokens, finish }

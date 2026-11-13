@@ -19,12 +19,15 @@ import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { buildEffortOverride, buildModelOverride, validateWidgetPrewarmBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { gateActivityFor } from '../../utils/widgetActivity'
 import { applyWidgetTurn, leadingContextBlock, type TurnCarrier } from '../../utils/turnRequest'
 import type { WidgetTurnRequest } from '../../utils/widgetTurn'
 import type { WidgetFile } from '../../../app/widgets/files'
 
 interface PrewarmBody {
   stable?: string
+  /** The widget the spend belongs to (its Stats tab). */
+  widgetId?: string
   model?: string
   fast?: boolean
   deep?: boolean
@@ -84,7 +87,8 @@ export default defineEventHandler(async (event) => {
     inputCap: estimateTokens(stable.length + WIDGET_CHAT_SYSTEM.length),
     rounds: 1,
     kind: 'widget',
-    route: '/api/widgets/prewarm'
+    route: '/api/widgets/prewarm',
+    ...gateActivityFor(body?.widgetId, 'prewarm', event)
   })
 
   const client = new Anthropic({ apiKey })

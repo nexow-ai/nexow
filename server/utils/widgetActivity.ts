@@ -146,6 +146,21 @@ export function buildActivityRow(input: WidgetActivityInput): ActivityRowWire | 
   return row
 }
 
+/** A widget id from a request body, or null: a non-empty string of at most 128 chars. */
+export function activityWidgetIdOf(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : null
+}
+
+/** Spread into CreditGateOptions: files the gate's spend under `widgetId` when there is one. */
+export function gateActivityFor(
+  widgetId: unknown,
+  kind: string,
+  event?: H3Event | null
+): { activity?: { widgetId: string; kind: string; event?: H3Event | null } } {
+  const id = activityWidgetIdOf(widgetId)
+  return id ? { activity: { widgetId: id, kind, event } } : {}
+}
+
 // ---- input redaction ------------------------------------------------------------------
 
 /** Key tokens that mark a secret. Matched per camelCase / snake_case token, so `apiKey`,
@@ -228,6 +243,56 @@ export function trimActivityInput(value: unknown, max = 2048): unknown {
   }
   if (json.length <= max) return clean
   return { truncated: true, bytes: json.length, preview: `${json.slice(0, max)}…` }
+}
+
+/** The slice of a backend invocation's envelope an activity row describes. */
+export interface ActivityEnvelope {
+  ok: boolean
+  status?: number
+  error?: { message: string; code?: string }
+  logs?: Array<{ level: string; message: string; time: number }>
+  usage?: { waCalls?: number; httpCalls?: number; wallMs?: number }
+}
+
+const LOG_TAIL_LINES = 20
+const LOG_LINE_CHARS = 200
+
+/**
+ * The `details` of a backend invocation row: what was asked (trimmed + redacted), the handler's
+ * error code, and the tail of its console output. The full log stays on the run row when there
+ * is one (widget_app_runs.id = the invocation id).
+ */
+export function activityInvocationDetails(
+  request: { input?: unknown; query?: unknown; body?: unknown; method?: string; route?: string } | null,
+  envelope?: ActivityEnvelope | null,
+  extra?: Record<string, unknown>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (request?.method) out.method = request.method
+  if (request?.route) out.route = request.route
+  const input = trimActivityInput(request?.input)
+  if (input !== undefined) out.input = input
+  const query = trimActivityInput(request?.query, 1024)
+  if (query !== undefined) out.query = query
+  const body = trimActivityInput(request?.body)
+  if (body !== undefined) out.body = body
+  if (envelope) {
+    if (typeof envelope.status === 'number') out.handlerStatus = envelope.status
+    if (envelope.error?.code) out.errorCode = envelope.error.code
+    if (envelope.error?.message) out.error = envelope.error.message.slice(0, 300)
+    if (typeof envelope.usage?.httpCalls === 'number') out.httpCalls = envelope.usage.httpCalls
+    if (typeof envelope.usage?.wallMs === 'number') out.wallMs = envelope.usage.wallMs
+    const logs = envelope.logs ?? []
+    if (logs.length > 0) {
+      out.logCount = logs.length
+      out.logTail = logs.slice(-LOG_TAIL_LINES).map((l) => ({
+        level: l.level,
+        time: l.time,
+        message: typeof l.message === 'string' && l.message.length > LOG_LINE_CHARS ? `${l.message.slice(0, LOG_LINE_CHARS)}…` : l.message
+      }))
+    }
+  }
+  return extra ? { ...out, ...extra } : out
 }
 
 // ---- the queue ------------------------------------------------------------------------

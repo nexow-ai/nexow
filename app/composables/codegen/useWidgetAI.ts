@@ -263,7 +263,8 @@ export function useWidgetAI(widgetId: string) {
       // deadline has to outlast it — otherwise the guard meant to catch dead
       // connections starts aborting healthy long builds instead.
       stallMs: AI_STREAM_BUILD_STALL_MS,
-      body: input,
+      // widgetId files the spend under this widget in its Stats tab.
+      body: { ...input, widgetId },
       tools: widgetGenerationTools(hasDocs),
       executeTool: makeDocExecutor(input.docIndex),
       signal,
@@ -891,10 +892,21 @@ export function useWidgetAI(widgetId: string) {
     }
     const res = await $fetch<{ usage?: TokenUsage }>('/api/widgets/prewarm', {
       method: 'POST',
-      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch, speed: run.speed }
+      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch, speed: run.speed, widgetId }
     })
     return res.usage ?? null
   }
 
-  return { generating, streamedCode, error, generate, chat, generateTitle, generateNameAndIcon, abort, prewarm }
+  return {
+    generating,
+    streamedCode,
+    error,
+    generate,
+    chat,
+    // Bound to this widget so a title's spend is filed under it (Stats tab).
+    generateTitle: (prompt: string) => generateTitle(prompt, { widgetId }),
+    generateNameAndIcon: (prompt: string) => generateNameAndIcon(prompt, { widgetId }),
+    abort,
+    prewarm
+  }
 }

@@ -19,6 +19,7 @@
 // preset exposes bindings to a scheduled handler.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { flushWidgetActivity } from '../../utils/widgetActivity'
 import { readAccountTier } from '../../utils/accountTier'
 import { AI_DEPLOYMENT_QUOTAS, DEPLOYMENT_QUOTAS, widgetAppLimits } from '~/widgets/apps/plans'
 import { appTable, engineDeployment, forgetDeployment, type DeploymentRow, type JobRow } from '../../utils/widgetApps/deployments'
@@ -230,6 +231,8 @@ export default defineTask({
     if (summary.failed || summary.stuck || summary.deferred || summary.paused || summary.planPaused || summary.error) {
       console.warn('[widgets:apps]', JSON.stringify(summary))
     }
+    // Activity rows the tick queued (Stats tab): a task has no waitUntil, so write them now.
+    await flushWidgetActivity()
     return { result: summary }
   }
 })
