@@ -23,6 +23,7 @@
     "hls.js": "^1.6.17",
     "idb": "^8.0.3",
     "kwami": "^2.3.0",
+    "livekit-client": "2.22.3",
     "mammoth": "1.13.0",
     "marked": "^18.0.5",
     "mediabunny": "1.65.2",

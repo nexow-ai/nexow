@@ -470,12 +470,13 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert' | 'room_live'
           post_id: string | null
           comment_id: string | null
           request_id: string | null
           collab_session_id: string | null
           dao_proposal_id: string | null
+          chat_room_id: string | null
           read: boolean
           created_at: string
         }
@@ -483,12 +484,13 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert' | 'room_live'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
           collab_session_id?: string | null
           dao_proposal_id?: string | null
+          chat_room_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -496,12 +498,13 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert' | 'room_live'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
           collab_session_id?: string | null
           dao_proposal_id?: string | null
+          chat_room_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -2634,6 +2637,8 @@ export interface Database {
           last_message_at: string
           last_message_preview: string | null
           last_message_sender_id: string | null
+          live_session_id: string | null
+          live_started_at: string | null
         }
         Insert: {
           id?: string
@@ -2650,6 +2655,8 @@ export interface Database {
           last_message_at?: string
           last_message_preview?: string | null
           last_message_sender_id?: string | null
+          live_session_id?: string | null
+          live_started_at?: string | null
         }
         Update: {
           id?: string
@@ -2666,6 +2673,50 @@ export interface Database {
           last_message_at?: string
           last_message_preview?: string | null
           last_message_sender_id?: string | null
+          live_session_id?: string | null
+          live_started_at?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_live_sessions: {
+        Row: {
+          id: string
+          room_id: string
+          host_id: string
+          started_at: string
+          heartbeat_at: string
+          ended_at: string | null
+          sources: unknown
+          recording: boolean
+          recording_url: string | null
+          message_id: string | null
+          peak_viewers: number
+        }
+        Insert: {
+          id?: string
+          room_id: string
+          host_id: string
+          started_at?: string
+          heartbeat_at?: string
+          ended_at?: string | null
+          sources?: Json
+          recording?: boolean
+          recording_url?: string | null
+          message_id?: string | null
+          peak_viewers?: number
+        }
+        Update: {
+          id?: string
+          room_id?: string
+          host_id?: string
+          started_at?: string
+          heartbeat_at?: string
+          ended_at?: string | null
+          sources?: Json
+          recording?: boolean
+          recording_url?: string | null
+          message_id?: string | null
+          peak_viewers?: number
         }
         Relationships: []
       }
@@ -5232,6 +5283,28 @@ export interface Database {
       touch_room_presence: {
         Args: { p_room: string }
         Returns: undefined
+      }
+      start_room_live: {
+        Args: { p_room_id: string; p_sources: Json; p_recording?: boolean }
+        Returns: string
+      }
+      heartbeat_room_live: {
+        Args: { p_session_id: string }
+        Returns: boolean
+      }
+      end_room_live: {
+        Args: { p_session_id: string; p_recording_url?: string | null; p_peak_viewers?: number | null }
+        Returns: boolean
+      }
+      room_live_status: {
+        Args: { p_room_id: string }
+        Returns: {
+          session_id: string
+          host_id: string
+          started_at: string
+          sources: unknown
+          recording: boolean
+        }[]
       }
       send_chat_message: {
         Args: {

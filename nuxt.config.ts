@@ -543,6 +543,10 @@ export default defineNuxtConfig({
       androidCertSha256: ''
     },
     public: {
+      // Room live sessions (LiveKit Cloud): the project's wss:// URL. Empty = the feature
+      // is off on this deploy (no "Go live"). The API key/secret are server-only and read
+      // from the request env (server/utils/livekit.ts).
+      livekitUrl: '',
       // Profit margin (%) on AI credits over real provider cost. Override with
       // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)
       // on both the client (Plans/Buy-credits UI) and the server (grant routes), so the
@@ -917,6 +921,8 @@ export default defineNuxtConfig({
         // Docs diagrams (```mermaid, ~/components/code/enhanceDocs.client). Lazy — only a doc
         // with a diagram loads it — so without this the first one reloads the dev page.
         'mermaid',
+        // Room live sessions (~/composables/community/useRoomLive): lazy, same reason.
+        'livekit-client',
         'tweetnacl',
         'hls.js',
         // The Genymotion web player (UMD + lodash). Loaded lazily by PhoneEmbed; listed
