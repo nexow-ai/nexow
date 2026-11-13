@@ -1088,6 +1088,14 @@
       "window": "last 3 days",
       "tagsLabel": "Trending hashtags",
       "people": "People to follow"
+    },
+    "followCards": {
+      "title": "Profiles to follow",
+      "open": "Open {name}’s profile",
+      "official": "Official account",
+      "builder": "Builds and shares widgets on Nexow.",
+      "followers": "follower | followers",
+      "recentWidgets": "Recent widgets"
     }
   }
 }

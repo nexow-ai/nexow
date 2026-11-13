@@ -142,6 +142,21 @@ describe('CommunityFeedFilterRail', () => {
     expect(wrapper.emitted('update:modelValue')?.[1]).toEqual([{ widgetsOnly: false, category: null }])
   })
 
+  // The community panel's Discover: categories are picked in Search; the rail only shows
+  // the one in force, so a narrowed feed always has its way out.
+  it('without the category list, shows only the active category — tap lifts it', async () => {
+    const bare = await mountSuspended(FeedFilterRail, { props: { modelValue: none, categories: false } })
+    expect(bare.find('[data-testid^="feed-filter-category-"]').exists()).toBe(false)
+
+    const narrowed = await mountSuspended(FeedFilterRail, {
+      props: { modelValue: { widgetsOnly: true, category: 'news' }, categories: false }
+    })
+    const chips = narrowed.findAll('[data-testid^="feed-filter-category-"]')
+    expect(chips.map((c) => c.attributes('data-testid'))).toEqual(['feed-filter-category-news'])
+    await chips[0]!.trigger('click')
+    expect(narrowed.emitted('update:modelValue')?.[0]).toEqual([{ widgetsOnly: true, category: null }])
+  })
+
   it('turning Only widgets off lifts the category too', async () => {
     const wrapper = await mountSuspended(FeedFilterRail, { props: { modelValue: { widgetsOnly: true, category: 'news' } } })
     await wrapper.find('[data-testid="feed-filter-widgets"]').trigger('click')

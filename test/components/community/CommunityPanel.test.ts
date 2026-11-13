@@ -83,7 +83,7 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('button[aria-label="New room"]').exists()).toBe(true)
   })
 
-  it('Discover has two views and one filter — Only widgets, then the widget categories', async () => {
+  it('Discover has two views and one filter — Only widgets; the categories live in Search', async () => {
     const { communityOpen } = useCommunity()
     communityOpen.value = true
     const wrapper = await mountSuspended(CommunityPanel)
@@ -92,8 +92,7 @@ describe('CommunityPanel', () => {
     expect(wrapper.findAll('[data-testid^="discover-view-"]').map((b) => b.attributes('data-testid')))
       .toEqual(['discover-view-explore', 'discover-view-reels'])
     expect(wrapper.find('[data-testid="feed-filter-widgets"]').text()).toContain('Only widgets')
-    expect(wrapper.find('[data-testid="feed-filter-category-trading"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="feed-filter-category-other"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid^="feed-filter-category-"]').exists()).toBe(false)
     // Bots and agents are widgets now; images / videos are no longer shelves.
     for (const label of ['Bots', 'Agents', 'Images', 'Videos']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
@@ -102,18 +101,24 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(false)
   })
 
-  it('picking a category switches Only widgets on with it', async () => {
+  // Categories are picked in Search, which hands Discover a narrowed feed. Discover then
+  // shows the one in force — and only it — as a pressed chip that lifts it.
+  it('a category picked in Search narrows Discover, which shows it as one chip to lift', async () => {
     const { communityOpen } = useCommunity()
     communityOpen.value = true
     const wrapper = await mountSuspended(CommunityPanel)
-    const widgets = () => wrapper.find('[data-testid="feed-filter-widgets"]')
-    expect(widgets().attributes('aria-checked')).toBe('false')
+
+    await wrapper.find('button[aria-label="Search"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="community-search-category-news"]').exists()).toBe(true))
+    await wrapper.find('[data-testid="community-search-category-news"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="feed-filter-category-news"]').exists()).toBe(true))
+    expect(wrapper.findAll('[data-testid^="feed-filter-category-"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="feed-filter-category-news"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="feed-filter-widgets"]').attributes('aria-checked')).toBe('true')
 
     await wrapper.find('[data-testid="feed-filter-category-news"]').trigger('click')
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.find('[data-testid="feed-filter-category-news"]').attributes('aria-pressed')).toBe('true')
-    expect(widgets().attributes('aria-checked')).toBe('true')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid^="feed-filter-category-"]').exists()).toBe(false))
   })
 
   it('fills the expanded sheet instead of a centred reading column', async () => {

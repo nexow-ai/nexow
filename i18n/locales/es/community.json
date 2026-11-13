@@ -1088,6 +1088,14 @@
       "window": "últimos 3 días",
       "tagsLabel": "Hashtags en tendencia",
       "people": "Personas a seguir"
+    },
+    "followCards": {
+      "title": "Perfiles para seguir",
+      "open": "Abrir el perfil de {name}",
+      "official": "Cuenta oficial",
+      "builder": "Crea y comparte widgets en Nexow.",
+      "followers": "seguidor | seguidores",
+      "recentWidgets": "Widgets recientes"
     }
   }
 }

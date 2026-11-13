@@ -3,8 +3,10 @@
 //  - Discover:  global latest feed (public, browsable signed-out) as a masonry
 //               Mosaic (the default) or TikTok-style reels; one toolbar row picks
 //               the view / scope / New post, and one filter rail narrows it to Only
-//               widgets or a widget category. Trending tags + posts, people to
-//               follow and a live activity line make it a place to DISCOVER, and
+//               widgets (categories are picked in Search, which hands Discover a
+//               narrowed feed). Trending tags + posts, profile cards to follow
+//               (after the first six posts) and a live activity line make it a place
+//               to DISCOVER, and
 //               every like/reaction/comment lands live (useCommunityLive). The
 //               composer lives in a New post dialog (CommunityComposeModal).
 //  - Chat:      community rooms — a single global Main room everyone can post
@@ -563,10 +565,12 @@ watch(
             :model-value="feed.friendTag.value"
             @update:model-value="onFriendTagChange"
           />
-          <!-- One filter: Only widgets, then the categories widgets are filed under. -->
+          <!-- One filter: Only widgets. Categories are picked in Search (it hands Discover
+               a narrowed feed); here only the one in force shows, to lift it. -->
           <CommunityFeedFilterRail
             :model-value="feedFilter"
             :tag="feed.tag.value"
+            :categories="false"
             @update:model-value="onFeedFilterChange"
             @clear-tag="onClearTag"
           />
@@ -584,6 +588,7 @@ watch(
               <CommunityExploreGrid
                 v-if="exploreActive"
                 v-model:focused="exploreFocus"
+                :band-after="6"
                 :items="feed.items.value"
                 :loading="feed.loading.value"
                 :loading-more="feed.loadingMore.value"
@@ -601,8 +606,8 @@ watch(
                     <CommunityTrendingRail @open="openTrendingPost" />
                   </div>
                 </template>
-                <template v-if="showDiscovery && auth.isAuthenticated.value" #band>
-                  <CommunityPeopleRail @open-profile="openPeopleProfile" />
+                <template v-if="showDiscovery" #band>
+                  <CommunityFollowCards @open-profile="openPeopleProfile" />
                 </template>
               </CommunityExploreGrid>
               <CommunityExploreReelsView

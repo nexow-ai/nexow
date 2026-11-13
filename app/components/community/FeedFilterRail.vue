@@ -5,6 +5,11 @@
 // active one lifts it — and picking a category implies widgets, so the switch shows
 // on (and can't be turned off) while one is picked.
 //
+// `categories: false` (the community panel's Discover tab) leaves the category list out:
+// there, categories are picked in Search, which hands Discover a filtered feed. The ACTIVE
+// category still shows — one pressed chip, tap to lift it — so a narrowed feed always says
+// why it is narrowed and how to undo it.
+//
 // Presentation only: the host owns the filter (v-model) and the reloading.
 import { WIDGET_CATEGORIES, type WidgetCategory } from '~/codegen/metaContract'
 import { showsWidgetsOnly, type FeedFilter } from '~/utils/community/feedFilter'
@@ -14,7 +19,14 @@ const filter = defineModel<FeedFilter>({ required: true })
 const props = withDefaults(defineProps<{
   /** The hashtag the feed is narrowed to, shown first with an ✕. */
   tag?: string | null
-}>(), { tag: null })
+  /** Offer every widget category as a chip (false: only the active one, to lift it). */
+  categories?: boolean
+}>(), { tag: null, categories: true })
+
+/** The chips to draw: all of them, or — without the list — just the one in force. */
+const categoryChips = computed<WidgetCategory[]>(() =>
+  props.categories ? [...WIDGET_CATEGORIES] : (filter.value.category ? [filter.value.category] : [])
+)
 
 const emit = defineEmits<{ 'clear-tag': [] }>()
 
@@ -107,10 +119,10 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
         {{ t('community.filters.onlyWidgets') }}
       </button>
 
-      <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+      <span v-if="categoryChips.length" class="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
 
       <WidgetsCategoryChip
-        v-for="slug in WIDGET_CATEGORIES"
+        v-for="slug in categoryChips"
         :key="slug"
         :category="slug"
         :pressed="filter.category === slug"
