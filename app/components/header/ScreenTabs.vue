@@ -768,7 +768,9 @@ onBeforeUnmount(() => {
     </UTooltip>
 
     <!-- Hidden mirrors: every tab at natural width (title + letter) and at
-         icon-only width, so the fit can hide names before overflowing. -->
+         icon-only width, so the fit can hide names before overflowing. Same box as
+         the live .chrome-tab-screen: padding only, NO border (the live tab lost its
+         border in July; a leftover one here budgeted 2px of nothing per tab). -->
     <div
       ref="mirrorEl"
       aria-hidden="true"
@@ -778,7 +780,7 @@ onBeforeUnmount(() => {
         v-for="d in dashboards"
         :key="d.id"
         :data-id="d.id"
-        class="flex shrink-0 items-center rounded-t-md border px-2.5 text-sm"
+        class="flex shrink-0 items-center px-2.5 text-sm"
       >
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
@@ -817,7 +819,7 @@ onBeforeUnmount(() => {
         v-for="d in dashboards"
         :key="`c-${d.id}`"
         :data-id="d.id"
-        class="flex shrink-0 items-center rounded-t-md border px-1.5 text-sm"
+        class="flex shrink-0 items-center px-1.5 text-sm"
       >
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
