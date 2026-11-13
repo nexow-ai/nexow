@@ -1,0 +1,127 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "投票"
+    },
+    "hero": {
+      "tagline": "Nexow を動かすのは、その上で作る人たち。あなたの評判があなたの一票です。",
+      "treasury": "トレジャリー",
+      "members": "メンバー",
+      "live": "受付中の投票",
+      "pool": "クレジットプール",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "テストネットワーク：ここのトークンと USDC に実際の価値はありません。それ以外はメインネットとまったく同じように動きます。",
+      "mainnetTip": "Solana メインネットで稼働中：提案、投票、支払いはすべてオンチェーンです。"
+    },
+    "onboard": {
+      "title": "投票権を手に入れよう",
+      "subtitle": "3 ステップ、約 1 分。あとは Nexow が何を作り、トレジャリーをどこに使うかをあなたが決めます。",
+      "free": "無料",
+      "stepsLabel": "DAO に参加する手順",
+      "steps": {
+        "account": "アカウント",
+        "wallet": "ウォレット",
+        "votes": "投票権"
+      },
+      "votesLabel": "票 | 票",
+      "votesShort": "票",
+      "from": "あなたの{level}の評判から · {points} pt",
+      "next": "{level}まであと {points} pt（投票力 {n}）",
+      "bronze": "ブロンズにはまだ投票権がありません。今のうちに参加しておけば、シルバーに到達したときに投票権が自動で届きます。",
+      "signIn": "サインインして参加",
+      "join": "Phantom で参加",
+      "joinApp": "Phantom アプリで参加",
+      "openInPhantom": "または Phantom 内で Nexow を開く",
+      "install": "Phantom を入手（無料）",
+      "installed": "インストールした、再読み込み",
+      "finishSign": "Phantom で署名して完了",
+      "finishSignHint": "ウォレットは接続済みです。署名ひとつで完了です。",
+      "busy": {
+        "connect": "ウォレットに接続中…",
+        "sign": "Phantom でメッセージに署名してください…",
+        "mint": "投票権を発行中…"
+      },
+      "sponsored": "参加は署名だけで支払いではありません。メンバーの投票手数料はすべて Nexow が負担します。",
+      "devnetHint": "この DAO は Solana Devnet で動いています。参加する前に Phantom でテストネットモード（設定 → 開発者設定）をオンにしてください。",
+      "joined": "参加しました！投票力：{n}。",
+      "linked": "ウォレットを接続しました。もう一度タップして署名し、参加を完了してください。",
+      "memberTitle": "メンバーです",
+      "update": "{n} に更新",
+      "waiting": "受付中の {n} 件に投票 | 受付中の {n} 件に投票"
+    },
+    "card": {
+      "yes": "賛成",
+      "no": "反対",
+      "noVotesYet": "まだ投票なし。最初の一票を",
+      "noVotes": "投票なし",
+      "joinToVote": "DAO に参加して投票する",
+      "cooloff": "投票で可決。評議会の拒否権ウィンドウが開いています。",
+      "youVoted": {
+        "approve": "賛成に投票しました",
+        "deny": "反対に投票しました",
+        "veto": "拒否権を行使しました"
+      },
+      "voteLanded": "あなたの投票はオンチェーンに記録されました。"
+    },
+    "list": {
+      "emptyTitle": "まだ投票対象はありません",
+      "emptyBody": "すべての決定は提案から始まります。出発点を選んでください：",
+      "templates": {
+        "roadmap": {
+          "title": "ロードマップのアイデア",
+          "body": "Nexow が次に何を作るかコミュニティに問いかけます。"
+        },
+        "grant": {
+          "title": "助成金",
+          "body": "トレジャリーからクリエイターを支援します。"
+        },
+        "bounty": {
+          "title": "バウンティ",
+          "body": "誰でも引き受けられるタスクに報酬をかけます。"
+        },
+        "revenue_share": {
+          "title": "収益分配",
+          "body": "マーケットプレイス手数料を決めるか、トップクリエイターに報酬を出します。"
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "提案",
+        "voting": "投票中",
+        "cooloff": "拒否権ウィンドウ",
+        "outcome": "決定"
+      },
+      "votingCloses": "投票終了まで",
+      "vetoCloses": "評議会の拒否権ウィンドウ終了まで",
+      "joinTitle": "この件に参加しませんか？",
+      "joinBody": "署名ひとつで無料で DAO に参加し、ここですぐ投票できます。あなたの評判による投票力は {n} です。",
+      "voters": "投票した人",
+      "choice": {
+        "approve": "賛成",
+        "deny": "反対",
+        "veto": "拒否権"
+      },
+      "weight": "{n} 票 | {n} 票",
+      "moreVoters": "ほか {n} 人"
+    },
+    "treasury": {
+      "sol": "手数料用 {sol} SOL",
+      "escrow": "バウンティのエスクローに {amount}",
+      "lockedNote": "このトレジャリーの鍵は誰も持っていません。動かせるのは可決された提案だけです。寄付は誰でもできます。",
+      "credits": "クレジット"
+    },
+    "you": {
+      "memberSince": "あなたのメンバーシップ",
+      "ladderTitle": "評判が投票権になる仕組み",
+      "ladderBody": "Nexow の評判レベルが投票権を決め、レベルアップに合わせて増えていきます。アカウントは作成から {days} 日以上必要で、提案には {n} 票が必要です。",
+      "here": "あなた",
+      "canPropose": "提案可",
+      "leaveTitle": "DAO を退会しますか？",
+      "leaveBody": "投票権は取り消され、このウォレットのリンクは解除されます。いつでも再参加できます。",
+      "leaveCancel": "とどまる",
+      "noProposals": "まだ何も提案していません。"
+    }
+  }
+}

@@ -86,26 +86,40 @@ function when(blockTime: number | null): string {
 
 <template>
   <div class="flex flex-col gap-3">
-    <!-- On-chain USDC -->
-    <section class="rounded-xl border border-default bg-elevated/30 p-3">
-      <div class="flex items-center justify-between gap-2">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">{{ t('community.dao.treasury.usdcTitle') }}</p>
+    <!-- On-chain USDC: the money only a passed proposal can move. -->
+    <section class="dao-vault relative overflow-hidden rounded-2xl p-3.5">
+      <div class="dao-vault__glow pointer-events-none absolute inset-0" aria-hidden="true" />
+      <div class="relative flex items-center justify-between gap-2">
+        <p class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-primary/80">
+          <UIcon name="i-lucide-vault" class="size-3.5" />
+          {{ t('community.dao.treasury.usdcTitle') }}
+        </p>
         <a
           v-if="dao.config.value?.treasury.native"
           :href="explorerAddressUrl(dao.config.value.treasury.native, cluster)"
           target="_blank"
           rel="noopener"
-          class="text-[10px] tabular-nums text-dimmed hover:text-highlighted"
-        >{{ shortAddress(dao.config.value.treasury.native, 5, 5) }}</a>
+          class="flex items-center gap-1 text-[10.5px] tabular-nums text-dimmed hover:text-highlighted"
+        >
+          {{ shortAddress(dao.config.value.treasury.native, 4, 4) }}
+          <UIcon name="i-lucide-external-link" class="size-3" />
+        </a>
       </div>
-      <p class="mt-1 text-xl font-semibold tabular-nums text-highlighted">{{ treasuryUsdc }}</p>
-      <p class="text-[11px] text-muted">
-        {{ t('community.dao.treasury.usdcBody', { sol: lamportsToSol(ov ? ov.treasury.sol : 0), escrow: escrowUsdc }) }}
+      <p class="relative mt-1 text-[26px] font-bold tabular-nums leading-tight text-highlighted">{{ treasuryUsdc }}</p>
+      <div class="relative mt-1.5 flex flex-wrap gap-1.5 text-[10.5px] tabular-nums">
+        <span class="rounded-full bg-elevated/70 px-2 py-0.5 text-muted">{{ t('dao.treasury.sol', { sol: lamportsToSol(ov ? ov.treasury.sol : 0) }) }}</span>
+        <span class="rounded-full bg-elevated/70 px-2 py-0.5 text-muted">{{ t('dao.treasury.escrow', { amount: escrowUsdc }) }}</span>
+      </div>
+      <p class="relative mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-muted">
+        <UIcon name="i-lucide-lock" class="mt-px size-3 shrink-0" />
+        {{ t('dao.treasury.lockedNote') }}
       </p>
-      <div class="mt-2.5 flex items-center gap-1.5">
-        <UInput v-model="donation" size="xs" inputmode="decimal" class="w-28" :placeholder="t('community.dao.treasury.donatePlaceholder')" />
+      <div class="relative mt-3 flex items-center gap-1.5">
+        <UInput v-model="donation" size="sm" inputmode="decimal" class="min-w-0 flex-1" placeholder="0.00">
+          <template #trailing><span class="text-[10px] font-semibold text-dimmed">USDC</span></template>
+        </UInput>
         <UButton
-          size="xs"
+          size="sm"
           icon="i-lucide-heart-handshake"
           :loading="donating"
           :disabled="!wallet.installed.value || !parsePrice(donation)"
@@ -113,18 +127,22 @@ function when(blockTime: number | null): string {
           @click="donate"
         />
       </div>
-      <p v-if="!wallet.installed.value" class="mt-1 text-[10px] text-dimmed">{{ t('community.dao.treasury.needsPhantom') }}</p>
+      <p v-if="!wallet.installed.value" class="relative mt-1 text-[10.5px] text-dimmed">{{ t('community.dao.treasury.needsPhantom') }}</p>
     </section>
 
     <!-- Credits pool -->
-    <section class="rounded-xl border border-default bg-elevated/30 p-3">
-      <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">{{ t('community.dao.treasury.poolTitle') }}</p>
-      <p class="mt-1 text-xl font-semibold tabular-nums text-highlighted">{{ (ov?.pool.balance ?? 0).toLocaleString() }}</p>
-      <p class="text-[11px] text-muted">{{ t('community.dao.treasury.poolBody', { reserved: (ov?.pool.reserved ?? 0).toLocaleString() }) }}</p>
-      <div class="mt-2.5 flex items-center gap-1.5">
-        <UInput v-model="contribution" size="xs" inputmode="numeric" class="w-28" :placeholder="t('community.dao.treasury.contributePlaceholder')" />
+    <section class="dao-panel rounded-2xl p-3.5">
+      <p class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">
+        <UIcon name="i-lucide-coins" class="size-3.5" />
+        {{ t('community.dao.treasury.poolTitle') }}
+      </p>
+      <p class="mt-1 text-xl font-bold tabular-nums text-highlighted">{{ (ov?.pool.balance ?? 0).toLocaleString() }} <span class="text-[11px] font-medium text-dimmed">{{ t('dao.treasury.credits') }}</span></p>
+      <p class="text-[11px] leading-snug text-muted">{{ t('community.dao.treasury.poolBody', { reserved: (ov?.pool.reserved ?? 0).toLocaleString() }) }}</p>
+      <div class="mt-3 flex items-center gap-1.5">
+        <UInput v-model="contribution" size="sm" inputmode="numeric" class="min-w-0 flex-1" :placeholder="t('community.dao.treasury.contributePlaceholder')" />
         <UButton
-          size="xs"
+          size="sm"
+          variant="soft"
           icon="i-lucide-coins"
           :loading="dao.busy.value === 'contribute'"
           :disabled="!(Number(contribution) > 0)"
@@ -135,12 +153,12 @@ function when(blockTime: number | null): string {
     </section>
 
     <!-- Governance-set marketplace fee -->
-    <section class="flex items-center justify-between gap-2 rounded-xl border border-default bg-elevated/30 px-3 py-2.5">
+    <section class="dao-panel flex items-center justify-between gap-3 rounded-2xl px-3.5 py-3">
       <div class="min-w-0">
-        <p class="text-[12px] font-medium text-highlighted">{{ t('community.dao.treasury.feeTitle') }}</p>
-        <p class="text-[11px] text-muted">{{ t('community.dao.treasury.feeBody') }}</p>
+        <p class="text-[12px] font-semibold text-highlighted">{{ t('community.dao.treasury.feeTitle') }}</p>
+        <p class="text-[11px] leading-snug text-muted">{{ t('community.dao.treasury.feeBody') }}</p>
       </div>
-      <span class="shrink-0 text-sm font-semibold tabular-nums text-primary">{{ feePct }}%</span>
+      <span class="shrink-0 rounded-lg bg-primary/10 px-2 py-1 text-sm font-bold tabular-nums text-primary">{{ feePct }}%</span>
     </section>
 
     <!-- Bounty board -->
@@ -150,15 +168,20 @@ function when(blockTime: number | null): string {
         v-for="b in bounties"
         :key="b.id"
         type="button"
-        class="flex items-center justify-between gap-2 rounded-lg border border-default bg-elevated/30 px-3 py-2 text-left hover:border-primary/40"
+        class="dao-panel dao-tone--amber flex items-center gap-2.5 rounded-xl px-3 py-2 text-left"
         @click="emit('open', b.proposalId)"
       >
-        <span class="min-w-0 truncate text-[12px] text-highlighted">{{ b.title }}</span>
-        <span class="flex shrink-0 items-center gap-1.5 text-[10px] tabular-nums text-muted">
-          <span v-if="b.usdcCents">{{ formatUsdc(b.usdcCents / 100) }}</span>
-          <span v-if="b.credits">{{ t('community.dao.credits', { n: b.credits.toLocaleString() }) }}</span>
-          <UBadge size="sm" variant="subtle" color="neutral">{{ t(`community.dao.bounty.status.${b.status}`) }}</UBadge>
+        <span class="dao-bounty__icon flex size-7 shrink-0 items-center justify-center rounded-lg">
+          <UIcon name="i-lucide-target" class="size-3.5" />
         </span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-[12px] font-medium text-highlighted">{{ b.title }}</span>
+          <span class="flex items-center gap-1.5 text-[10.5px] tabular-nums text-muted">
+            <span v-if="b.usdcCents">{{ formatUsdc(b.usdcCents / 100) }}</span>
+            <span v-if="b.credits">{{ t('community.dao.credits', { n: b.credits.toLocaleString() }) }}</span>
+          </span>
+        </span>
+        <UBadge size="sm" variant="subtle" color="neutral" class="shrink-0">{{ t(`community.dao.bounty.status.${b.status}`) }}</UBadge>
       </button>
     </section>
 
@@ -171,10 +194,12 @@ function when(blockTime: number | null): string {
         :href="explorerTxUrl(a.signature, cluster)"
         target="_blank"
         rel="noopener"
-        class="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[11px] text-muted hover:bg-elevated/60 hover:text-highlighted"
+        class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[11px] text-muted hover:bg-elevated/60 hover:text-highlighted"
       >
-        <span class="flex min-w-0 items-center gap-1.5">
-          <UIcon :name="a.ok ? 'i-lucide-arrow-left-right' : 'i-lucide-circle-x'" class="size-3 shrink-0" />
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="flex size-5 shrink-0 items-center justify-center rounded-md" :class="a.ok ? 'bg-primary/10 text-primary' : 'bg-error/10 text-error'">
+            <UIcon :name="a.ok ? 'i-lucide-arrow-left-right' : 'i-lucide-circle-x'" class="size-3" />
+          </span>
           <span class="truncate tabular-nums">{{ shortAddress(a.signature, 6, 6) }}</span>
         </span>
         <span class="shrink-0 text-[10px] text-dimmed">{{ when(a.blockTime) }}</span>
@@ -182,3 +207,28 @@ function when(blockTime: number | null): string {
     </section>
   </div>
 </template>
+
+<style scoped>
+.dao-vault {
+  background: linear-gradient(150deg, color-mix(in oklch, var(--ui-primary) 13%, var(--ui-bg)), color-mix(in oklch, var(--ui-bg-elevated) 50%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 26%, transparent);
+}
+
+.dao-vault__glow {
+  background: radial-gradient(90% 70% at 100% 0%, color-mix(in oklch, var(--ui-primary) 14%, transparent), transparent 65%);
+}
+
+.dao-panel {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 38%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ui-border);
+}
+
+button.dao-panel:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--dao-tone, var(--ui-primary)) 45%, var(--ui-border));
+}
+
+.dao-bounty__icon {
+  color: var(--dao-tone);
+  background: color-mix(in oklch, var(--dao-tone) 14%, transparent);
+}
+</style>

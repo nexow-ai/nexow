@@ -1,0 +1,127 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "Votar"
+    },
+    "hero": {
+      "tagline": "O Nexow, conduzido por quem constrói nele. Sua reputação é o seu voto.",
+      "treasury": "Tesouraria",
+      "members": "Membros",
+      "live": "Votações abertas",
+      "pool": "Fundo de créditos",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "Rede de testes: tokens e USDC aqui não têm valor real. Todo o resto funciona exatamente como funcionará na mainnet.",
+      "mainnetTip": "Ao vivo na Solana mainnet: cada proposta, voto e pagamento fica on-chain."
+    },
+    "onboard": {
+      "title": "Ganhe seu voto",
+      "subtitle": "Três passos, cerca de um minuto. Depois você decide o que o Nexow constrói e para onde vai a tesouraria.",
+      "free": "Grátis",
+      "stepsLabel": "Passos para entrar na DAO",
+      "steps": {
+        "account": "Conta",
+        "wallet": "Carteira",
+        "votes": "Votos"
+      },
+      "votesLabel": "voto | votos",
+      "votesShort": "votos",
+      "from": "Da sua reputação {level} · {points} pts",
+      "next": "{points} pts para {level} (poder de voto {n})",
+      "bronze": "Bronze ainda não dá voto. Entre mesmo assim: seus votos chegam sozinhos quando você alcançar Prata.",
+      "signIn": "Entre para participar",
+      "join": "Entrar com Phantom",
+      "joinApp": "Entrar com o app Phantom",
+      "openInPhantom": "Ou abra o Nexow dentro do Phantom",
+      "install": "Instalar Phantom (grátis)",
+      "installed": "Já instalei, recarregar",
+      "finishSign": "Assine no Phantom para concluir",
+      "finishSignHint": "Sua carteira está conectada. Uma assinatura e pronto.",
+      "busy": {
+        "connect": "Conectando sua carteira…",
+        "sign": "Assine a mensagem no Phantom…",
+        "mint": "Emitindo seus votos…"
+      },
+      "sponsored": "Entrar é uma assinatura, não um pagamento, e o Nexow paga a taxa de cada voto dos membros.",
+      "devnetHint": "Esta DAO roda na Solana Devnet. No Phantom, ative o Modo Testnet (Configurações → Configurações de desenvolvedor) antes de entrar.",
+      "joined": "Você entrou! Poder de voto: {n}.",
+      "linked": "Carteira conectada. Toque mais uma vez para assinar e concluir.",
+      "memberTitle": "Você é membro",
+      "update": "Atualizar para {n}",
+      "waiting": "Vote em {n} proposta aberta | Vote em {n} propostas abertas"
+    },
+    "card": {
+      "yes": "Sim",
+      "no": "Não",
+      "noVotesYet": "Sem votos ainda, seja o primeiro",
+      "noVotes": "Sem votos",
+      "joinToVote": "Entre na DAO para votar nisto",
+      "cooloff": "Aprovada na votação. A janela de veto do conselho está aberta.",
+      "youVoted": {
+        "approve": "Você votou sim",
+        "deny": "Você votou não",
+        "veto": "Você vetou"
+      },
+      "voteLanded": "Seu voto está on-chain."
+    },
+    "list": {
+      "emptyTitle": "Nada em votação ainda",
+      "emptyBody": "Toda decisão começa como uma proposta. Escolha por onde começar:",
+      "templates": {
+        "roadmap": {
+          "title": "Ideia para o roadmap",
+          "body": "Pergunte à comunidade o que o Nexow constrói a seguir."
+        },
+        "grant": {
+          "title": "Bolsa",
+          "body": "Financie um criador com a tesouraria."
+        },
+        "bounty": {
+          "title": "Recompensa",
+          "body": "Ofereça um prêmio por uma tarefa que qualquer um pode assumir."
+        },
+        "revenue_share": {
+          "title": "Divisão de receita",
+          "body": "Defina a taxa do marketplace ou recompense os melhores criadores."
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "Proposta",
+        "voting": "Votação",
+        "cooloff": "Janela de veto",
+        "outcome": "Decisão"
+      },
+      "votingCloses": "A votação fecha em",
+      "vetoCloses": "A janela de veto do conselho fecha em",
+      "joinTitle": "Quer opinar nisto?",
+      "joinBody": "Entre na DAO, grátis com uma assinatura, e vote aqui mesmo. Sua reputação lhe dá poder de voto {n}.",
+      "voters": "Quem votou",
+      "choice": {
+        "approve": "Sim",
+        "deny": "Não",
+        "veto": "Veto"
+      },
+      "weight": "{n} voto | {n} votos",
+      "moreVoters": "e mais {n}"
+    },
+    "treasury": {
+      "sol": "{sol} SOL para taxas",
+      "escrow": "{amount} em custódia de recompensas",
+      "lockedNote": "Ninguém tem as chaves desta tesouraria. Só uma proposta aprovada pode movê-la. Qualquer um pode doar.",
+      "credits": "créditos"
+    },
+    "you": {
+      "memberSince": "Sua participação",
+      "ladderTitle": "Como a reputação vira votos",
+      "ladderBody": "Seu nível de reputação no Nexow define seus votos, e eles acompanham você ao subir de nível. Contas precisam ter {days} dias, e propor exige {n} votos.",
+      "here": "Você",
+      "canPropose": "Propõe",
+      "leaveTitle": "Sair da DAO?",
+      "leaveBody": "Seus votos são revogados e esta carteira é desvinculada. Você pode voltar quando quiser.",
+      "leaveCancel": "Ficar",
+      "noProposals": "Você ainda não propôs nada."
+    }
+  }
+}

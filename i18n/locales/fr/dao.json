@@ -1,0 +1,127 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "Voter"
+    },
+    "hero": {
+      "tagline": "Nexow, piloté par celles et ceux qui construisent dessus. Votre réputation est votre vote.",
+      "treasury": "Trésorerie",
+      "members": "Membres",
+      "live": "Votes ouverts",
+      "pool": "Réserve de crédits",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "Réseau de test : les jetons et l'USDC ici n'ont aucune valeur réelle. Tout le reste fonctionne exactement comme sur le mainnet.",
+      "mainnetTip": "En direct sur le mainnet Solana : chaque proposition, vote et paiement est on-chain."
+    },
+    "onboard": {
+      "title": "Obtenez votre vote",
+      "subtitle": "Trois étapes, environ une minute. Ensuite, vous décidez de ce que construit Nexow et de la destination de la trésorerie.",
+      "free": "Gratuit",
+      "stepsLabel": "Étapes pour rejoindre la DAO",
+      "steps": {
+        "account": "Compte",
+        "wallet": "Wallet",
+        "votes": "Votes"
+      },
+      "votesLabel": "vote | votes",
+      "votesShort": "votes",
+      "from": "De votre réputation {level} · {points} pts",
+      "next": "{points} pts avant {level} (pouvoir de vote {n})",
+      "bronze": "Le Bronze ne donne pas encore de vote. Rejoignez quand même : vos votes arriveront d'eux-mêmes au niveau Argent.",
+      "signIn": "Connectez-vous pour rejoindre",
+      "join": "Rejoindre avec Phantom",
+      "joinApp": "Rejoindre avec l'app Phantom",
+      "openInPhantom": "Ou ouvrez Nexow dans Phantom",
+      "install": "Installer Phantom (gratuit)",
+      "installed": "Je l'ai installé, recharger",
+      "finishSign": "Signez dans Phantom pour terminer",
+      "finishSignHint": "Votre wallet est connecté. Une signature et vous y êtes.",
+      "busy": {
+        "connect": "Connexion de votre wallet…",
+        "sign": "Signez le message dans Phantom…",
+        "mint": "Émission de vos votes…"
+      },
+      "sponsored": "Rejoindre est une signature, pas un paiement, et Nexow paie les frais de chaque vote des membres.",
+      "devnetHint": "Cette DAO tourne sur Solana Devnet. Dans Phantom, activez le mode Testnet (Paramètres → Paramètres développeur) avant de rejoindre.",
+      "joined": "Vous y êtes ! Pouvoir de vote : {n}.",
+      "linked": "Wallet connecté. Touchez encore une fois pour signer et terminer.",
+      "memberTitle": "Vous êtes membre",
+      "update": "Passer à {n}",
+      "waiting": "Votez sur {n} proposition ouverte | Votez sur {n} propositions ouvertes"
+    },
+    "card": {
+      "yes": "Oui",
+      "no": "Non",
+      "noVotesYet": "Aucun vote pour l’instant, soyez le premier",
+      "noVotes": "Aucun vote",
+      "joinToVote": "Rejoignez la DAO pour voter",
+      "cooloff": "Adoptée au vote. La fenêtre de veto du conseil est ouverte.",
+      "youVoted": {
+        "approve": "Vous avez voté oui",
+        "deny": "Vous avez voté non",
+        "veto": "Vous y avez opposé un veto"
+      },
+      "voteLanded": "Votre vote est on-chain."
+    },
+    "list": {
+      "emptyTitle": "Rien au vote pour l’instant",
+      "emptyBody": "Chaque décision commence par une proposition. Choisissez un point de départ :",
+      "templates": {
+        "roadmap": {
+          "title": "Idée de roadmap",
+          "body": "Demandez à la communauté ce que Nexow construit ensuite."
+        },
+        "grant": {
+          "title": "Subvention",
+          "body": "Financez un créateur avec la trésorerie."
+        },
+        "bounty": {
+          "title": "Prime",
+          "body": "Mettez une récompense sur une tâche que n'importe qui peut prendre."
+        },
+        "revenue_share": {
+          "title": "Partage des revenus",
+          "body": "Fixez la commission du marketplace ou récompensez les meilleurs créateurs."
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "Proposée",
+        "voting": "Vote",
+        "cooloff": "Fenêtre de veto",
+        "outcome": "Décision"
+      },
+      "votingCloses": "Le vote se termine dans",
+      "vetoCloses": "La fenêtre de veto du conseil se ferme dans",
+      "joinTitle": "Vous voulez donner votre avis ?",
+      "joinBody": "Rejoignez la DAO, gratuitement avec une signature, et votez ici tout de suite. Votre réputation vous donne un pouvoir de vote de {n}.",
+      "voters": "Qui a voté",
+      "choice": {
+        "approve": "Oui",
+        "deny": "Non",
+        "veto": "Veto"
+      },
+      "weight": "{n} vote | {n} votes",
+      "moreVoters": "et {n} de plus"
+    },
+    "treasury": {
+      "sol": "{sol} SOL pour les frais",
+      "escrow": "{amount} en séquestre de primes",
+      "lockedNote": "Personne ne détient les clés de cette trésorerie. Seule une proposition adoptée peut la déplacer. Tout le monde peut donner.",
+      "credits": "crédits"
+    },
+    "you": {
+      "memberSince": "Votre adhésion",
+      "ladderTitle": "Comment la réputation devient des votes",
+      "ladderBody": "Votre niveau de réputation Nexow fixe vos votes, et ils vous suivent quand vous montez de niveau. Les comptes doivent avoir {days} jours, et proposer demande {n} votes.",
+      "here": "Vous",
+      "canPropose": "Propose",
+      "leaveTitle": "Quitter la DAO ?",
+      "leaveBody": "Vos votes sont révoqués et ce wallet est délié. Vous pouvez revenir à tout moment.",
+      "leaveCancel": "Rester",
+      "noProposals": "Vous n'avez encore rien proposé."
+    }
+  }
+}

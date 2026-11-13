@@ -1,0 +1,127 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "Vote"
+    },
+    "hero": {
+      "tagline": "Nexow, steered by the people who build on it. Your reputation is your vote.",
+      "treasury": "Treasury",
+      "members": "Members",
+      "live": "Open votes",
+      "pool": "Credits pool",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "Test network: tokens and USDC here have no real value. Everything else works exactly as it will on mainnet.",
+      "mainnetTip": "Live on Solana mainnet: every proposal, vote and payout is on chain."
+    },
+    "onboard": {
+      "title": "Get your vote",
+      "subtitle": "Three steps, about a minute. Then you decide what Nexow builds and where the treasury goes.",
+      "free": "Free",
+      "stepsLabel": "Steps to join the DAO",
+      "steps": {
+        "account": "Account",
+        "wallet": "Wallet",
+        "votes": "Votes"
+      },
+      "votesLabel": "vote | votes",
+      "votesShort": "votes",
+      "from": "From your {level} reputation · {points} pts",
+      "next": "{points} pts to {level} (voting power {n})",
+      "bronze": "Bronze carries no vote yet. Join now anyway: your votes arrive by themselves when you reach Silver.",
+      "signIn": "Sign in to join",
+      "join": "Join with Phantom",
+      "joinApp": "Join with the Phantom app",
+      "openInPhantom": "Or open Nexow inside Phantom",
+      "install": "Get Phantom (free)",
+      "installed": "I've installed it, reload",
+      "finishSign": "Sign in Phantom to finish",
+      "finishSignHint": "Your wallet is connected. One signature and you're in.",
+      "busy": {
+        "connect": "Connecting your wallet…",
+        "sign": "Sign the message in Phantom…",
+        "mint": "Minting your votes…"
+      },
+      "sponsored": "Joining is a signature, not a payment, and Nexow pays the fee for every member vote.",
+      "devnetHint": "This DAO runs on Solana Devnet. In Phantom, turn on Testnet Mode (Settings → Developer Settings) before you join.",
+      "joined": "You're in! Voting power: {n}.",
+      "linked": "Wallet connected. Tap once more to sign and finish joining.",
+      "memberTitle": "You're a member",
+      "update": "Update to {n}",
+      "waiting": "Vote on {n} open ballot | Vote on {n} open ballots"
+    },
+    "card": {
+      "yes": "Yes",
+      "no": "No",
+      "noVotesYet": "No votes yet, be the first",
+      "noVotes": "No votes",
+      "joinToVote": "Join the DAO to vote on this",
+      "cooloff": "Passed the vote. The council's veto window is open.",
+      "youVoted": {
+        "approve": "You voted yes",
+        "deny": "You voted no",
+        "veto": "You vetoed this"
+      },
+      "voteLanded": "Your vote is on chain."
+    },
+    "list": {
+      "emptyTitle": "Nothing on the ballot yet",
+      "emptyBody": "Every decision starts as a proposal. Pick one to start from:",
+      "templates": {
+        "roadmap": {
+          "title": "Roadmap idea",
+          "body": "Ask the community what Nexow builds next."
+        },
+        "grant": {
+          "title": "Grant",
+          "body": "Fund a creator from the treasury."
+        },
+        "bounty": {
+          "title": "Bounty",
+          "body": "Put a reward on a task anyone can claim."
+        },
+        "revenue_share": {
+          "title": "Revenue share",
+          "body": "Set the marketplace fee or reward top creators."
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "Proposed",
+        "voting": "Voting",
+        "cooloff": "Veto window",
+        "outcome": "Decision"
+      },
+      "votingCloses": "Voting closes in",
+      "vetoCloses": "The council's veto window closes in",
+      "joinTitle": "Want a say in this?",
+      "joinBody": "Join the DAO, free with one signature, and vote here right away. Your reputation gives you a voting power of {n}.",
+      "voters": "Who voted",
+      "choice": {
+        "approve": "Yes",
+        "deny": "No",
+        "veto": "Veto"
+      },
+      "weight": "{n} vote | {n} votes",
+      "moreVoters": "and {n} more"
+    },
+    "treasury": {
+      "sol": "{sol} SOL for fees",
+      "escrow": "{amount} in bounty escrow",
+      "lockedNote": "No one holds the keys to this treasury. Only a passed proposal can move it. Anyone can donate.",
+      "credits": "credits"
+    },
+    "you": {
+      "memberSince": "Your membership",
+      "ladderTitle": "How reputation becomes votes",
+      "ladderBody": "Your Nexow reputation level sets your votes, and they follow you as you level up. Accounts need to be {days} days old, and proposing takes {n} votes.",
+      "here": "You",
+      "canPropose": "Proposes",
+      "leaveTitle": "Leave the DAO?",
+      "leaveBody": "Your votes are revoked and this wallet is unlinked. You can join again any time.",
+      "leaveCancel": "Stay",
+      "noProposals": "You haven't proposed anything yet."
+    }
+  }
+}

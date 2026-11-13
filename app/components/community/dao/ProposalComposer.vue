@@ -18,11 +18,12 @@ import {
   DAO_TITLE_MIN,
   type DaoProposalKind
 } from '~/dao/payload'
-import { lamportsToSol } from '~/dao/display'
+import { DAO_KIND_STYLE, lamportsToSol } from '~/dao/display'
 import { parsePrice } from '~/marketplace/usdc'
 import { notify } from '~/utils/notify'
 
 const open = defineModel<boolean>('open', { default: false })
+const props = defineProps<{ initialKind?: DaoProposalKind }>()
 const emit = defineEmits<{ created: [id: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -48,7 +49,7 @@ const built = ref<DaoBuiltProposal | null>(null)
 const busy = ref(false)
 
 const kindItems = computed(() => (['roadmap', 'grant', 'bounty', 'revenue_share'] as const).map(value => ({
-  value, label: t(`community.dao.kinds.${value}`)
+  value, label: t(`community.dao.kinds.${value}`), icon: DAO_KIND_STYLE[value]?.icon
 })))
 const areaItems = computed(() => DAO_ROADMAP_AREAS.map(value => ({ value, label: t(`community.dao.areas.${value}`) })))
 const modeItems = computed(() => [
@@ -143,6 +144,8 @@ function reset() {
 }
 
 watch(open, (v) => {
+  // Opened from a template ("Fund a bounty"…): start on that kind.
+  if (v && props.initialKind && step.value === 'form') kind.value = props.initialKind
   if (!v && step.value !== 'signing') {
     step.value = 'form'
     built.value = null

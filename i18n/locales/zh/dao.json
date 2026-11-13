@@ -1,0 +1,127 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "投票"
+    },
+    "hero": {
+      "tagline": "Nexow 由在其上构建的人共同掌舵。你的声誉就是你的选票。",
+      "treasury": "金库",
+      "members": "成员",
+      "live": "进行中的投票",
+      "pool": "积分池",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "测试网络：这里的代币和 USDC 没有真实价值。其他一切都与主网完全一致。",
+      "mainnetTip": "已在 Solana 主网上线：每个提案、投票和付款都在链上。"
+    },
+    "onboard": {
+      "title": "获取你的投票权",
+      "subtitle": "三步，大约一分钟。然后由你决定 Nexow 构建什么、金库资金流向哪里。",
+      "free": "免费",
+      "stepsLabel": "加入 DAO 的步骤",
+      "steps": {
+        "account": "账户",
+        "wallet": "钱包",
+        "votes": "投票权"
+      },
+      "votesLabel": "票 | 票",
+      "votesShort": "票",
+      "from": "来自你的{level}声誉 · {points} 分",
+      "next": "距离{level}还差 {points} 分（投票权 {n}）",
+      "bronze": "青铜等级暂无投票权。现在也可以加入：达到白银后投票权会自动到账。",
+      "signIn": "登录以加入",
+      "join": "用 Phantom 加入",
+      "joinApp": "用 Phantom App 加入",
+      "openInPhantom": "或在 Phantom 内打开 Nexow",
+      "install": "获取 Phantom（免费）",
+      "installed": "已安装，重新加载",
+      "finishSign": "在 Phantom 中签名以完成",
+      "finishSignHint": "你的钱包已连接。再签一次名就完成了。",
+      "busy": {
+        "connect": "正在连接你的钱包…",
+        "sign": "请在 Phantom 中签署消息…",
+        "mint": "正在铸造你的投票权…"
+      },
+      "sponsored": "加入只是一次签名，不是付款，且每位成员投票的手续费都由 Nexow 支付。",
+      "devnetHint": "此 DAO 运行在 Solana Devnet。加入前请在 Phantom 中开启测试网模式（设置 → 开发者设置）。",
+      "joined": "你已加入！投票权：{n}。",
+      "linked": "钱包已连接。再点一次签名即可完成加入。",
+      "memberTitle": "你是成员",
+      "update": "更新为 {n}",
+      "waiting": "为 {n} 个进行中的提案投票 | 为 {n} 个进行中的提案投票"
+    },
+    "card": {
+      "yes": "赞成",
+      "no": "反对",
+      "noVotesYet": "暂无投票，来投第一票",
+      "noVotes": "无投票",
+      "joinToVote": "加入 DAO 即可投票",
+      "cooloff": "投票已通过，理事会否决窗口开启中。",
+      "youVoted": {
+        "approve": "你投了赞成",
+        "deny": "你投了反对",
+        "veto": "你否决了此提案"
+      },
+      "voteLanded": "你的投票已上链。"
+    },
+    "list": {
+      "emptyTitle": "暂无待投票的提案",
+      "emptyBody": "每个决定都从一个提案开始。选一个起点：",
+      "templates": {
+        "roadmap": {
+          "title": "路线图想法",
+          "body": "询问社区 Nexow 接下来要构建什么。"
+        },
+        "grant": {
+          "title": "资助",
+          "body": "用金库资助一位创作者。"
+        },
+        "bounty": {
+          "title": "悬赏",
+          "body": "为任何人都能认领的任务设置奖励。"
+        },
+        "revenue_share": {
+          "title": "收入分成",
+          "body": "设置市场手续费或奖励顶尖创作者。"
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "已提出",
+        "voting": "投票中",
+        "cooloff": "否决窗口",
+        "outcome": "结果"
+      },
+      "votingCloses": "投票将于此后结束",
+      "vetoCloses": "理事会否决窗口将于此后关闭",
+      "joinTitle": "想参与这项决定吗？",
+      "joinBody": "加入 DAO，只需一次免费签名，即可在此直接投票。你的声誉给予你 {n} 的投票权。",
+      "voters": "投票者",
+      "choice": {
+        "approve": "赞成",
+        "deny": "反对",
+        "veto": "否决"
+      },
+      "weight": "{n} 票 | {n} 票",
+      "moreVoters": "还有 {n} 人"
+    },
+    "treasury": {
+      "sol": "{sol} SOL 用于手续费",
+      "escrow": "{amount} 在悬赏托管中",
+      "lockedNote": "没有人持有这个金库的私钥。只有通过的提案才能动用它。任何人都可以捐赠。",
+      "credits": "积分"
+    },
+    "you": {
+      "memberSince": "你的成员身份",
+      "ladderTitle": "声誉如何变成投票权",
+      "ladderBody": "你在 Nexow 的声誉等级决定你的投票权，升级后会随之增加。账户需满 {days} 天，发起提案需要 {n} 票。",
+      "here": "你",
+      "canPropose": "可提案",
+      "leaveTitle": "退出 DAO？",
+      "leaveBody": "你的投票权将被撤销，此钱包将被解绑。你随时可以重新加入。",
+      "leaveCancel": "留下",
+      "noProposals": "你还没有发起任何提案。"
+    }
+  }
+}

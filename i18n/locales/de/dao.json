@@ -1,0 +1,127 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "Abstimmen"
+    },
+    "hero": {
+      "tagline": "Nexow, gesteuert von denen, die darauf bauen. Deine Reputation ist deine Stimme.",
+      "treasury": "Treasury",
+      "members": "Mitglieder",
+      "live": "Offene Abstimmungen",
+      "pool": "Credit-Pool",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "Testnetz: Tokens und USDC haben hier keinen echten Wert. Alles andere funktioniert genau wie im Mainnet.",
+      "mainnetTip": "Live im Solana-Mainnet: jeder Vorschlag, jede Stimme und jede Auszahlung ist on-chain."
+    },
+    "onboard": {
+      "title": "Hol dir deine Stimme",
+      "subtitle": "Drei Schritte, etwa eine Minute. Dann entscheidest du, was Nexow baut und wohin das Treasury fließt.",
+      "free": "Kostenlos",
+      "stepsLabel": "Schritte zum Beitritt zur DAO",
+      "steps": {
+        "account": "Konto",
+        "wallet": "Wallet",
+        "votes": "Stimmen"
+      },
+      "votesLabel": "Stimme | Stimmen",
+      "votesShort": "Stimmen",
+      "from": "Aus deiner {level}-Reputation · {points} Pkt.",
+      "next": "{points} Pkt. bis {level} (Stimmkraft {n})",
+      "bronze": "Bronze gibt noch keine Stimme. Tritt trotzdem bei: Deine Stimmen kommen von selbst, sobald du Silber erreichst.",
+      "signIn": "Anmelden zum Beitreten",
+      "join": "Mit Phantom beitreten",
+      "joinApp": "Mit der Phantom-App beitreten",
+      "openInPhantom": "Oder Nexow in Phantom öffnen",
+      "install": "Phantom holen (kostenlos)",
+      "installed": "Installiert, neu laden",
+      "finishSign": "In Phantom signieren zum Abschließen",
+      "finishSignHint": "Deine Wallet ist verbunden. Eine Signatur und du bist dabei.",
+      "busy": {
+        "connect": "Wallet wird verbunden…",
+        "sign": "Signiere die Nachricht in Phantom…",
+        "mint": "Deine Stimmen werden erzeugt…"
+      },
+      "sponsored": "Beitreten ist eine Signatur, keine Zahlung, und Nexow zahlt die Gebühr für jede Mitgliederstimme.",
+      "devnetHint": "Diese DAO läuft auf Solana Devnet. Aktiviere in Phantom den Testnet-Modus (Einstellungen → Entwicklereinstellungen), bevor du beitrittst.",
+      "joined": "Du bist dabei! Stimmkraft: {n}.",
+      "linked": "Wallet verbunden. Tippe noch einmal, um zu signieren und abzuschließen.",
+      "memberTitle": "Du bist Mitglied",
+      "update": "Auf {n} aktualisieren",
+      "waiting": "Stimme über {n} offenen Vorschlag ab | Stimme über {n} offene Vorschläge ab"
+    },
+    "card": {
+      "yes": "Ja",
+      "no": "Nein",
+      "noVotesYet": "Noch keine Stimmen, sei der Erste",
+      "noVotes": "Keine Stimmen",
+      "joinToVote": "Tritt der DAO bei, um abzustimmen",
+      "cooloff": "In der Abstimmung angenommen. Das Veto-Fenster des Rats ist offen.",
+      "youVoted": {
+        "approve": "Du hast mit Ja gestimmt",
+        "deny": "Du hast mit Nein gestimmt",
+        "veto": "Du hast ein Veto eingelegt"
+      },
+      "voteLanded": "Deine Stimme ist on-chain."
+    },
+    "list": {
+      "emptyTitle": "Noch nichts zur Abstimmung",
+      "emptyBody": "Jede Entscheidung beginnt als Vorschlag. Wähle einen Ausgangspunkt:",
+      "templates": {
+        "roadmap": {
+          "title": "Roadmap-Idee",
+          "body": "Frag die Community, was Nexow als Nächstes baut."
+        },
+        "grant": {
+          "title": "Förderung",
+          "body": "Finanziere eine Creatorin oder einen Creator aus dem Treasury."
+        },
+        "bounty": {
+          "title": "Bounty",
+          "body": "Setz eine Belohnung auf eine Aufgabe, die jeder übernehmen kann."
+        },
+        "revenue_share": {
+          "title": "Umsatzbeteiligung",
+          "body": "Lege die Marketplace-Gebühr fest oder belohne Top-Creator."
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "Vorgeschlagen",
+        "voting": "Abstimmung",
+        "cooloff": "Veto-Fenster",
+        "outcome": "Entscheidung"
+      },
+      "votingCloses": "Abstimmung endet in",
+      "vetoCloses": "Das Veto-Fenster des Rats schließt in",
+      "joinTitle": "Willst du mitreden?",
+      "joinBody": "Tritt der DAO bei, kostenlos mit einer Signatur, und stimme gleich hier ab. Deine Reputation gibt dir eine Stimmkraft von {n}.",
+      "voters": "Wer abgestimmt hat",
+      "choice": {
+        "approve": "Ja",
+        "deny": "Nein",
+        "veto": "Veto"
+      },
+      "weight": "{n} Stimme | {n} Stimmen",
+      "moreVoters": "und {n} weitere"
+    },
+    "treasury": {
+      "sol": "{sol} SOL für Gebühren",
+      "escrow": "{amount} im Bounty-Treuhand",
+      "lockedNote": "Niemand hält die Schlüssel zu diesem Treasury. Nur ein angenommener Vorschlag kann es bewegen. Jeder kann spenden.",
+      "credits": "Credits"
+    },
+    "you": {
+      "memberSince": "Deine Mitgliedschaft",
+      "ladderTitle": "Wie aus Reputation Stimmen werden",
+      "ladderBody": "Dein Nexow-Reputationslevel bestimmt deine Stimmen, und sie wachsen mit, wenn du aufsteigst. Konten müssen {days} Tage alt sein, und Vorschlagen braucht {n} Stimmen.",
+      "here": "Du",
+      "canPropose": "Schlägt vor",
+      "leaveTitle": "Die DAO verlassen?",
+      "leaveBody": "Deine Stimmen werden widerrufen und diese Wallet wird getrennt. Du kannst jederzeit wieder beitreten.",
+      "leaveCancel": "Bleiben",
+      "noProposals": "Du hast noch nichts vorgeschlagen."
+    }
+  }
+}
