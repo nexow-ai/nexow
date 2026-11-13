@@ -115,7 +115,9 @@
       "hint": "Shown on the canvas, in the library and as its app icon.",
       "save": "Save icon",
       "cancel": "Cancel",
-      "failed": "Couldn't save the icon. Try again."
+      "failed": "Couldn't save the icon. Try again.",
+      "localHint": "Saved on this device for now, and uploaded as the app icon once you sign in to the cloud.",
+      "photoNeedsSignIn": "A photo icon needs cloud sign-in. Pick an emoji or a symbol, or sign in."
     },
     "headerItems": {
       "title": "Header items",

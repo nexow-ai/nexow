@@ -36,6 +36,14 @@ function cleanBackground(value: unknown): string | null {
   return AUTO_ICON_BACKGROUNDS.includes(hex) ? hex : null
 }
 
+/** A pending choice may also be a PERSON's (the icon editor where nothing can be uploaded,
+ *  ~/composables/widgets/useWidgetAutoIcon), so it takes every colour the editor offers. */
+function cleanPendingBackground(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const hex = value.trim().toUpperCase()
+  return WIDGET_ICON_BACKGROUNDS.includes(hex) ? hex : null
+}
+
 function cleanEmoji(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const emoji = value.trim()
@@ -70,7 +78,7 @@ export function parseIconLine(line: string): Omit<WidgetIconPending, 'at'> | nul
 export function parseIconPending(raw: unknown): WidgetIconPending | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const r = raw as Record<string, unknown>
-  const background = cleanBackground(r.background)
+  const background = cleanPendingBackground(r.background)
   if (!background) return null
   const at = typeof r.at === 'number' && Number.isFinite(r.at) ? r.at : 0
   if (r.kind === 'emoji') {

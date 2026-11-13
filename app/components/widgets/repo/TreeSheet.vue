@@ -6,7 +6,7 @@
 // always drawn, however deep the fork being looked at.
 import { useRepoTree } from '~/composables/widgets/useRepoTree'
 import { useRepoInstall } from '~/composables/widgets/useRepoInstall'
-import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
+import { useVersionPictures } from '~/composables/widgets/useVersionPictures'
 import { shortCommitId } from '~/widgets/commitId'
 import type { GraphRow } from '~/widgets/repo/graph'
 import type { RepoVisibility, WidgetRepo, WidgetRepoLink } from '~/widgets/repo/types'
@@ -27,7 +27,7 @@ const { t } = useI18n({ useScope: 'global' })
 const toast = useToast()
 const repoTree = useRepoTree(() => props.lineageId)
 const { installCommit } = useRepoInstall()
-const thumbUrl = useVersionThumbUrl()
+const versionPictures = useVersionPictures()
 
 watch([open, () => props.lineageId], ([isOpen]) => {
   if (!isOpen) return
@@ -188,14 +188,17 @@ async function showPreview(row: GraphRow): Promise<void> {
 }
 watch(open, (isOpen) => { if (!isOpen) preview.value = null })
 
-const brokenThumbs = ref<Record<string, true>>({})
+// Same picture the rail shows for a commit (~/composables/widgets/useVersionPictures): this
+// device's shot of it first, then the hosted one; a hosted 404 is dropped.
+const brokenSrc = ref<Record<string, true>>({})
 function thumbFor(row: GraphRow): string | null {
-  const key = `${row.commit.lineageId}:${row.commit.id}`
-  if (brokenThumbs.value[key]) return null
-  return thumbUrl(row.commit.authorId, row.commit.id)
+  const src = versionPictures.pictureFor({ commitId: row.commit.id, authorId: row.commit.authorId })
+  return src && !brokenSrc.value[src] ? src : null
 }
-function onThumbError(row: GraphRow): void {
-  brokenThumbs.value = { ...brokenThumbs.value, [`${row.commit.lineageId}:${row.commit.id}`]: true }
+function onThumbError(row: GraphRow, event: Event): void {
+  versionPictures.markBroken(row.commit.id)
+  const src = (event.target as HTMLImageElement | null)?.getAttribute('src')
+  if (src) brokenSrc.value = { ...brokenSrc.value, [src]: true }
 }
 </script>
 
@@ -386,7 +389,7 @@ function onThumbError(row: GraphRow): void {
               alt=""
               loading="lazy"
               class="h-10 w-14 shrink-0 rounded-md border border-default object-cover object-top"
-              @error="onThumbError(row)"
+              @error="onThumbError(row, $event)"
             >
             <div v-else class="h-10 w-14 shrink-0 rounded-md border border-dashed border-default bg-muted" />
             <div class="min-w-0 flex-1">

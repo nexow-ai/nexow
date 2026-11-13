@@ -4,7 +4,8 @@ import { answerTokens, formatTokens } from '~/codegen/usage'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { versionOrdinals, type PublicCommit } from '~/widgets/history'
 import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
-import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
+import { useVersionPictures } from '~/composables/widgets/useVersionPictures'
+import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
 // The version timeline: a narrow rail down the right edge of the widget chat, one
@@ -79,16 +80,25 @@ const emit = defineEmits<{
   fetch: [commit: { lineageId: string; commitId: string }]
 }>()
 
-// Each commit's own picture, at the URL its author's browser uploaded it to
-// (~/widgets/versionThumbs). Derived, so a version nobody rendered is a 404 — hidden on error.
-const versionThumbUrl = useVersionThumbUrl()
-const brokenThumbs = ref<Record<string, true>>({})
+// Each commit's own picture (~/composables/widgets/useVersionPictures): this device's shot of
+// it, else the one its author's browser uploaded, else — for the running version only — the
+// widget's live preview. A hosted picture that 404s (nobody rendered that version) is dropped.
+const versionPictures = useVersionPictures()
+const thumbs = useWidgetThumbnails()
+const brokenSrc = ref<Record<string, true>>({})
 function thumbFor(node: RailNode): string | null {
-  if (brokenThumbs.value[node.key]) return null
-  return versionThumbUrl(node.authorId, node.commitId)
+  const running = isActive(node) && !!props.widgetId
+  const src = versionPictures.pictureFor({
+    commitId: node.commitId,
+    authorId: node.authorId,
+    fallback: running ? thumbs.thumbnailFor?.(props.widgetId!) ?? null : null
+  })
+  return src && !brokenSrc.value[src] ? src : null
 }
-function onThumbError(node: RailNode): void {
-  brokenThumbs.value = { ...brokenThumbs.value, [node.key]: true }
+function onThumbError(node: RailNode, event: Event): void {
+  versionPictures.markBroken(node.commitId)
+  const src = (event.target as HTMLImageElement | null)?.getAttribute('src')
+  if (src) brokenSrc.value = { ...brokenSrc.value, [src]: true }
 }
 
 const { t } = useI18n({ useScope: 'global' })
@@ -522,7 +532,7 @@ function labelFor(node: RailNode): string {
               class="version-card-thumb"
               loading="lazy"
               draggable="false"
-              @error="onThumbError(node)"
+              @error="onThumbError(node, $event)"
             >
             <div class="version-card-head">
               <span class="version-card-n">v{{ node.n }}</span>

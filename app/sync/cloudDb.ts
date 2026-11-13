@@ -126,6 +126,15 @@ export async function getAllWidgetIcons(): Promise<Record<string, string>> {
   return { ...collectWidgetIcons(heads), ...collectWidgetIcons(entries) }
 }
 
+/** Undrawn icon choices of widgets with no uploaded icon — see db.getAllPendingIcons. */
+export async function getAllPendingIcons(): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {}
+  for (const [id, head] of cacheEntries<WidgetRecord | null>('widget')) {
+    if (head?.iconPending && !head.icon) out[id] = head.iconPending
+  }
+  return out
+}
+
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
   // Deliberately NOT assembleRecord: this is the mount path's read, and building a
   // widget's whole version history AND chat thread just to pick one version is what

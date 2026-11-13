@@ -933,6 +933,22 @@ export async function getAllWidgetIcons(): Promise<Record<string, string>> {
   return { ...icons, ...collectWidgetIcons(entries) }
 }
 
+/**
+ * Every widget's undrawn icon choice (WidgetRecord.iconPending) — only for widgets with no
+ * uploaded `icon`, which always wins. Raw: callers parse it (parseIconPending) like any other
+ * replicated data.
+ */
+export async function getAllPendingIcons(): Promise<Record<string, unknown>> {
+  if (isCloudMode()) return cloud.getAllPendingIcons()
+  const database = await db()
+  const out: Record<string, unknown> = {}
+  for (let cursor = await database.transaction(STORE).store.openCursor(); cursor; cursor = await cursor.continue()) {
+    const rec = cursor.value as WidgetRecord
+    if (rec.iconPending && !rec.icon) out[rec.widgetId] = rec.iconPending
+  }
+  return out
+}
+
 /** The currently active version of a widget, or null if none generated yet. */
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
   if (_collab(widgetId)) return collab.getActiveVersion(_collab(widgetId)!, widgetId)

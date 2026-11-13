@@ -115,7 +115,9 @@
       "hint": "Se muestra en el lienzo, en la biblioteca y como icono de su app.",
       "save": "Guardar icono",
       "cancel": "Cancelar",
-      "failed": "No se pudo guardar el icono. Inténtalo de nuevo."
+      "failed": "No se pudo guardar el icono. Inténtalo de nuevo.",
+      "localHint": "Por ahora se guarda en este dispositivo, y se sube como icono de la app cuando inicies sesión en la nube.",
+      "photoNeedsSignIn": "Un icono con foto necesita iniciar sesión en la nube. Elige un emoji o un símbolo, o inicia sesión."
     },
     "headerItems": {
       "title": "Elementos de la cabecera",
