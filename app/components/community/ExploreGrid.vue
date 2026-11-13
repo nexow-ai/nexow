@@ -33,10 +33,14 @@ const props = withDefaults(defineProps<{
   freshIds?: ReadonlySet<string> | null
   /** The `band` slot renders as a full-width row after this many cards. */
   bandAfter?: number
+  /** Where a phone's permalink sends Back (`?from=`); null = plain history back.
+   *  A profile's Widgets tab reuses this grid and is not Discover. */
+  from?: 'discover' | null
 }>(), {
   emptyActionLabel: undefined,
   freshIds: null,
-  bandAfter: 12
+  bandAfter: 12,
+  from: 'discover'
 })
 
 const slots = useSlots()
@@ -99,7 +103,7 @@ onBeforeUnmount(() => {
 
 function openPost(item: CommunityFeedItem) {
   if (isPhone.value) {
-    void navigateTo({ path: publicPostPath(item.id), query: { from: 'discover' } })
+    openPermalink(item.id)
     return
   }
   // Same modal the Marketplace catalogue opens — taller live preview, install/
@@ -112,10 +116,14 @@ function openPost(item: CommunityFeedItem) {
   focused.value = item.id
 }
 
+function openPermalink(id: string) {
+  void navigateTo({ path: publicPostPath(id), query: props.from ? { from: props.from } : undefined })
+}
+
 watch(focused, (id) => {
   if (!id || !isPhone.value) return
   focused.value = null
-  void navigateTo({ path: publicPostPath(id), query: { from: 'discover' } })
+  openPermalink(id)
 })
 
 // The post open in the modal. A deep-linked `focused` id simply waits until
