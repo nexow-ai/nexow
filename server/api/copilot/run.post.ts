@@ -105,7 +105,8 @@ export default defineEventHandler(async (event) => {
         signal: abort.signal,
         abortReason: () => abortReason,
         route: '/api/copilot/run',
-        layoutDb
+        layoutDb,
+        isAttached: () => attached
       })
         .catch((err) => {
           // Infrastructure failure (a DB write) — the lease expires and the sweep

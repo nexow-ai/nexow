@@ -1031,6 +1031,8 @@ export interface Database {
           cancelled_at: string | null
           created_at: string
           updated_at: string
+          layout_before: Json | null
+          layout_after_rev: number | null
         }
         Insert: {
           id?: string
@@ -1047,6 +1049,8 @@ export interface Database {
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
+          layout_before?: Json | null
+          layout_after_rev?: number | null
         }
         Update: {
           id?: string
@@ -1063,6 +1067,46 @@ export interface Database {
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
+          layout_before?: Json | null
+          layout_after_rev?: number | null
+        }
+        Relationships: []
+      }
+      /** Browser calls of a Copilot server run + the resume ledger (0203): service role
+       *  only — see server/utils/copilotBrowserCalls.ts. */
+      copilot_run_calls: {
+        Row: {
+          run_id: string
+          call_id: string
+          user_id: string
+          name: string
+          input_hash: string
+          asked_at: string
+          claimed_at: string | null
+          result: Json | null
+          answered_at: string | null
+        }
+        Insert: {
+          run_id: string
+          call_id: string
+          user_id: string
+          name: string
+          input_hash: string
+          asked_at?: string
+          claimed_at?: string | null
+          result?: Json | null
+          answered_at?: string | null
+        }
+        Update: {
+          run_id?: string
+          call_id?: string
+          user_id?: string
+          name?: string
+          input_hash?: string
+          asked_at?: string
+          claimed_at?: string | null
+          result?: Json | null
+          answered_at?: string | null
         }
         Relationships: []
       }
