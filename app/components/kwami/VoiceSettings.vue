@@ -84,7 +84,9 @@ onBeforeUnmount(() => {
   if (import.meta.client && 'speechSynthesis' in window) window.speechSynthesis.removeEventListener?.('voiceschanged', loadBrowserVoices)
 })
 
-const idleItems = computed(() => VOICE_IDLE_MINUTES.map((n) => ({
+// `value: number`, not the preset union: the select's model is the stored setting, which is
+// typed as a plain number (voiceSettings validates it against the presets on read).
+const idleItems = computed(() => VOICE_IDLE_MINUTES.map((n): { value: number, label: string } => ({
   value: n,
   label: n === 0 ? t('kwami.voice.idle.never') : t('kwami.voice.idle.minutes', { n })
 })))
