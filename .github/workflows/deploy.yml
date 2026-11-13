@@ -81,6 +81,15 @@ jobs:
       # Room live sessions (LiveKit Cloud): baked into the client like the others. Unset =
       # no "Go live" in this build (the server routes also answer 503 without their keys).
       NUXT_PUBLIC_LIVEKIT_URL: ${{ secrets.NUXT_PUBLIC_LIVEKIT_URL }}
+      # Native app links for Settings → This device (app/native/nativeApps.ts). Public
+      # URLs, so Actions VARIABLES rather than secrets. Unset = that card says "not
+      # available yet".
+      NUXT_PUBLIC_APP_STORE_URL: ${{ vars.NUXT_PUBLIC_APP_STORE_URL }}
+      NUXT_PUBLIC_PLAY_STORE_URL: ${{ vars.NUXT_PUBLIC_PLAY_STORE_URL }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_MAC: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_MAC }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_WINDOWS: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_WINDOWS }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_LINUX: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_LINUX }}
       # The build needs more than 8 GB of V8 heap (see "Add swap for the build"). The build
       # script keeps 8192 as its local default and lets this value win.
       NODE_OPTIONS: --max-old-space-size=12288
