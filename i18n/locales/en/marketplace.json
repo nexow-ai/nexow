@@ -417,7 +417,8 @@
       },
       "isFork": "Forked from another widget",
       "forkCount": "{n} built on this",
-      "activity": "Activity"
+      "activity": "Activity",
+      "docs": "Docs"
     },
     "seller": {
       "title": "Set up selling",
@@ -563,6 +564,16 @@
         "trading": "Trading"
       },
       "noTools": "none"
+    },
+    "listingPage": {
+      "open": "Open in Nexow",
+      "free": "Free",
+      "by": "by {author}",
+      "installs": "{count} installs",
+      "notFoundTitle": "Listing not found · Nexow",
+      "notFoundBody": "This listing was removed, or the link is wrong.",
+      "home": "Go to Nexow",
+      "fallbackDescription": "{title}, a widget by {author} on the Nexow marketplace."
     }
   }
 }

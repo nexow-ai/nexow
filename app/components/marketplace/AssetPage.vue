@@ -34,10 +34,11 @@ import {
   type ThemeAssetPreview,
   type WorkspaceAssetPreview
 } from '~/marketplace/assetTypes'
-import { absoluteMarketLink } from '~/deeplink/params'
+import { absoluteListingPageLink } from '~/deeplink/params'
 import { explorerAddressUrl, formatUsdc, shortAddress } from '~/marketplace/usdc'
 import { PROVIDERS } from '~/connections'
 import type { WidgetArtifact } from '~/types/profileFeed'
+import { publishedDocsTree } from '~/widgets/docsPublic'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -120,6 +121,10 @@ const widgetPreview = computed<WidgetArtifact | null>(() =>
     ? ((preview.value as WidgetArtifact | null) ?? null)
     : null
 )
+// The widget's docs — on a paid listing too: the docs are the pitch, only the code is locked
+// (the server sends a docs-only tree for a locked widget, ~/widgets/docsPublic).
+const docsTree = computed(() => (item.value?.kind === 'widget' ? publishedDocsTree(item.value.preview) : null))
+
 const screenPreview = computed(() =>
   item.value?.kind === 'screen' ? ((preview.value as ScreenAssetPreview | null) ?? null) : null
 )
@@ -298,7 +303,8 @@ const copied = ref(false)
 async function copyLink() {
   const current = item.value
   if (!current || !import.meta.client) return
-  const link = absoluteMarketLink(current.assetId, window.location.origin)
+  // The listing's own page: it previews with its title and docs wherever it is pasted.
+  const link = absoluteListingPageLink(current.assetId, window.location.origin)
   try {
     await navigator.clipboard.writeText(link)
     copied.value = true
@@ -587,6 +593,16 @@ onBeforeUnmount(() => {
           <p v-if="item.description" class="whitespace-pre-line text-[13px] leading-5 text-muted">
             {{ item.description }}
           </p>
+
+          <!-- ---- Docs: what the widget says about itself. Shown on a paid listing
+               too (the server sends the docs without the code). ------------------ -->
+          <section v-if="docsTree" class="flex flex-col gap-1.5" data-testid="asset-docs">
+            <h3 class="flex items-center gap-1.5 text-xs font-semibold text-highlighted">
+              <UIcon name="i-lucide-book-open" class="size-3.5" />
+              {{ t('marketplace.item.docs') }}
+            </h3>
+            <WidgetsDocsViewer :files="docsTree" />
+          </section>
 
           <div v-if="tags.length" class="flex flex-wrap gap-1">
             <span

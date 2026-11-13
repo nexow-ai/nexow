@@ -18,7 +18,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import type { VueWrapper } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import CommunityWidgetPreview from '~/components/community/CommunityWidgetPreview.vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
 import { MAX_LIVE_PREVIEWS, __resetLivePreviewBudget } from '~/composables/community/useLivePreviewBudget'
@@ -327,6 +327,43 @@ describe('CommunityWidgetPreview', () => {
     const wrapper = await mount({ postId: 'p1', artifact: artifact(), eager: true })
     const runtime = wrapper.findComponent(WidgetRuntime)
     expect(runtime.props('embedsInert')).toBe(false)
+  })
+
+  // One small button on any surface that shows a published widget — feed, post, listing —
+  // switches to the widget's docs. The sandbox stays mounted underneath, parked.
+  it('switches between the widget and its docs, parking the sandbox while docs show', async () => {
+    const withDocs = artifact({
+      versions: [{
+        id: 'v1',
+        prompt: 'ticker',
+        code: 'export function render(){}',
+        files: [
+          { path: 'index.js', code: 'export function render(){}' },
+          { path: 'README.md', code: '# Price ticker\n\nStreams the last trade.' }
+        ],
+        createdAt: 1
+      }]
+    })
+    const wrapper = await mount({ postId: 'p1', artifact: withDocs, eager: true })
+    const toggle = wrapper.find('[data-testid="widget-docs-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(wrapper.find('[data-testid="widget-docs-pane"]').exists()).toBe(false)
+
+    await toggle.trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(wrapper.find('[data-testid="widget-docs-pane"]').text()).toContain('Streams the last trade.')
+    expect(wrapper.findComponent(WidgetRuntime).exists()).toBe(true)
+    expect(wrapper.findComponent(WidgetRuntime).props('paused')).toBe(true)
+
+    await wrapper.find('[data-testid="widget-docs-toggle"]').trigger('click')
+    expect(wrapper.find('[data-testid="widget-docs-pane"]').exists()).toBe(false)
+    expect(wrapper.findComponent(WidgetRuntime).props('paused')).toBe(false)
+  })
+
+  it('offers no docs switch for a widget without docs', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), eager: true })
+    expect(wrapper.find('[data-testid="widget-docs-toggle"]').exists()).toBe(false)
   })
 
   it('stops observing and frees its slot when the post leaves the feed', async () => {

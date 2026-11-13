@@ -619,7 +619,9 @@
       "viewProfile": "Ver el perfil de {'@'}{name}",
       "messageAuthor": "Enviar un mensaje a {'@'}{name}",
       "connectAuthor": "Pedir conexión con {'@'}{name}",
-      "connectPending": "Solicitud de conexión pendiente con {'@'}{name}"
+      "connectPending": "Solicitud de conexión pendiente con {'@'}{name}",
+      "showDocs": "Ver los docs",
+      "showWidget": "Ver el widget"
     },
     "actions": {
       "like": "Me gusta",
