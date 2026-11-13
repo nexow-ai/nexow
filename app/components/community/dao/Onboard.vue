@@ -156,6 +156,7 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
 
   <!-- Everyone else: the path to a vote. -->
   <section v-else class="dao-onboard dao-onboard--glow relative mx-3 rounded-2xl p-3" data-testid="dao-onboard">
+    <span class="dao-onboard__comet" aria-hidden="true"><span class="dao-onboard__comet-light" /></span>
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
         <p class="text-[13px] font-semibold text-highlighted">{{ t('dao.onboard.title') }}</p>
@@ -311,24 +312,30 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
   animation-play-state: paused;
 }
 
-/* The next thing to do, outlined by a slow comet of light. */
-@property --dao-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-
-.dao-onboard--glow::before {
-  content: '';
+/* The next thing to do, outlined by a slow comet of light. The light is a STATIC conic
+   gradient on a square wider than the card that rotates — `rotate` runs on the compositor,
+   where animating a registered angle that the gradient reads would restyle and repaint on
+   the main thread every frame (test/perf/animationContract) — seen through a 1.5px ring. */
+.dao-onboard__comet {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   border-radius: inherit;
   padding: 1.5px;
-  background: conic-gradient(from var(--dao-angle), transparent 0deg, transparent 230deg, color-mix(in oklch, var(--ui-primary) 85%, white) 310deg, transparent 360deg);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
+}
+
+.dao-onboard__comet-light {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(220%, 260px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 230deg, color-mix(in oklch, var(--ui-primary) 85%, white) 310deg, transparent 360deg);
   animation: dao-comet 5s linear infinite;
   animation-play-state: paused;
 }
@@ -342,16 +349,16 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
   box-shadow: 0 10px 24px -12px color-mix(in oklch, var(--ui-primary) 75%, transparent);
 }
 
-:global(.dao-visible) .dao-onboard--glow::before,
+:global(.dao-visible) .dao-onboard__comet-light,
 :global(.dao-visible) .dao-step--current {
   animation-play-state: running;
 }
 
-@keyframes dao-comet { to { --dao-angle: 360deg; } }
+@keyframes dao-comet { to { rotate: 360deg; } }
 @keyframes dao-step-breathe { 50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--ui-primary) 18%, transparent); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .dao-onboard--glow::before,
+  .dao-onboard__comet-light,
   .dao-step--current { animation: none; }
   .dao-step__bar::after { transition: none; }
 }
