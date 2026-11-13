@@ -1,17 +1,20 @@
 <script setup lang="ts">
-// One card in the Discover masonry: the post's picture in a box of fixed aspect
-// (photo, video's first frame, the widget's captured picture — or the widget itself,
-// running — a link's preview, or a quote on its own colour), and a caption strip
-// under it: what it is, who posted it, and a heart.
+// One card in the Discover mosaic: a PHONE-SHAPED tile (9:16) that the post fills
+// edge to edge — a photo or a video's frames, the widget's own picture (fitted over a
+// blurred copy of itself, so a landscape capture isn't cropped away) or the widget
+// itself running at phone size, a link's preview, or a quote on its own colour.
 //
-// Hover adds no motion (no zoom, lift or tilt — see the no-hover-motion note); what
-// moves is activity: live reactions float up the picture, a post that just arrived
-// glows in, a liked heart pops.
+// What the post is (category, title or caption, author, likes / comments / views and
+// the heart) sits on a frosted-glass panel that fades in on hover or keyboard focus.
+// On touch screens, which have no hover, a slim version of it stays visible.
+//
+// No hover MOTION — no zoom, lift or tilt (see the no-hover-motion note): the glass
+// fades, nothing moves. What moves is activity: live reactions float up the card, a
+// post that just arrived glows in, a liked heart pops.
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
 import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
 import { quoteDisplay, textTileBackground } from '~/utils/community/postVisual'
-import { cardAspect } from '~/utils/community/masonry'
 import { postCategory } from '~/utils/community/feedFilter'
 import { categoryLabelKey, categoryStyle } from '~/widgets/categoryStyle'
 import { compactCount } from '~/marketplace/cardStats'
@@ -45,10 +48,11 @@ const { t } = useI18n({ useScope: 'global' })
 const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 const live = useCommunityLive()
 
-const aspect = computed(() => cardAspect(props.item))
 const cover = computed(() => props.item.media[0] ?? null)
 const widget = computed(() => (props.item.kind === 'widget' && props.item.artifact ? props.item.artifact : null))
 const link = computed(() => (props.item.kind === 'link' ? parsePostLinkArtifact(props.item.artifact) : null))
+/** A picture that is not ours to crop (widget capture, link preview): fitted, on a blur of itself. */
+const fittedPicture = computed(() => widget.value?.thumbnail || link.value?.thumbnailUrl || null)
 
 const category = computed(() => postCategory(props.item))
 // 'other' says nothing about the widget — and most older posts were filed there — so
@@ -67,8 +71,8 @@ function excerpt(body: string | null): string {
   return (body ?? '').replace(/\s+/g, ' ').trim()
 }
 
-/** The caption's headline: a widget's / link's title, else the post's own words
- *  (a quote card already shows those, so it has none). */
+/** The glass panel's headline: a widget's / link's title, else the post's own words
+ *  (a quote card already shows those big, so it has none). */
 const headline = computed(() => {
   if (widget.value) return widget.value.title
   if (link.value) return link.value.title || linkArtifactDomain(link.value)
@@ -76,7 +80,14 @@ const headline = computed(() => {
   return ''
 })
 
-const quote = computed(() => quoteDisplay(props.item.body, aspect.value >= 1 ? 90 : 150, 2))
+/** A widget / link post's caption, under its title on the glass. */
+const caption = computed(() => {
+  if (!widget.value && !link.value) return ''
+  return excerpt(props.item.body) || (widget.value?.description ?? '')
+})
+
+// A tall card holds a generous quote; short copy reads big.
+const quote = computed(() => quoteDisplay(props.item.body, 220, 4))
 
 // --- Video: a real first frame, a muted preview while pointed at, the duration. ---
 const duration = ref<number | null>(null)
@@ -158,7 +169,7 @@ function onClick(event: MouseEvent) {
 <template>
   <a
     :href="publicPostPath(item.id)"
-    class="mosaic-card group relative block overflow-hidden rounded-2xl bg-default ring-1 ring-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    class="mosaic-card group relative block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     :class="{ 'mosaic-card--fresh': fresh }"
     :style="{ '--d': `${Math.min(index, 11) * 35}ms` }"
     :data-post-id="item.id"
@@ -167,177 +178,176 @@ function onClick(event: MouseEvent) {
     @mouseenter="cover?.media_type === 'video' && previewVideo(true)"
     @mouseleave="cover?.media_type === 'video' && previewVideo(false)"
   >
-    <!-- The picture, in a box of fixed aspect so nothing jumps as it loads. -->
-    <div class="relative w-full overflow-hidden bg-elevated/60" :style="{ aspectRatio: String(aspect) }">
-      <template v-if="cover">
-        <img
-          v-if="cover.media_type === 'image'"
-          :src="cover.url"
-          :alt="excerpt(item.body) || authorName"
-          class="absolute inset-0 h-full w-full object-cover"
-          loading="lazy"
-          decoding="async"
-        >
-        <video
-          v-else
-          ref="videoEl"
-          :src="videoSrc(cover.url)"
-          class="absolute inset-0 h-full w-full bg-black object-cover"
-          muted
-          loop
-          playsinline
-          preload="metadata"
-          @loadedmetadata="onVideoMeta"
-        />
-        <span
-          v-if="cover.media_type === 'video'"
-          class="mosaic-badge absolute right-2 top-2"
-        >
-          <UIcon name="i-lucide-play" class="size-2.5" />
-          <span v-if="duration" class="tabular-nums">{{ formatDuration(duration) }}</span>
-        </span>
-        <span v-else-if="item.media.length > 1" class="mosaic-badge absolute right-2 top-2">
-          <UIcon name="i-lucide-copy" class="size-2.5" />
-          <span class="tabular-nums">{{ item.media.length }}</span>
-        </span>
-      </template>
-
-      <!-- Widget: the author's captured picture when there is one (cheap across a whole
-           mosaic); otherwise the widget itself, running non-interactively. -->
-      <template v-else-if="widget">
-        <img
-          v-if="widget.thumbnail"
-          :src="widget.thumbnail"
-          :alt="widget.title"
-          class="absolute inset-0 h-full w-full object-cover"
-          loading="lazy"
-        >
-        <CommunityWidgetPreview
-          v-else
-          :post-id="item.id"
-          :artifact="widget"
-          :backfill-post-id="backfillPostId"
-          compact
-          class="pointer-events-none absolute inset-0 h-full w-full"
-        />
-      </template>
-
-      <!-- Link: the unfurled page's picture, or a palette card with its logo + title. -->
-      <template v-else-if="link">
-        <img
-          v-if="link.thumbnailUrl"
-          :src="link.thumbnailUrl"
-          :alt="link.title ?? ''"
-          class="absolute inset-0 h-full w-full object-cover"
-          loading="lazy"
-          referrerpolicy="no-referrer"
-        >
-        <div
-          v-else
-          class="absolute inset-0 flex flex-col p-3 text-white"
-          :style="{ background: textTileBackground(item.id, item.author_accent_color) }"
-        >
-          <CommunityLinkProviderLogo :provider="link.provider" :icon-url="link.iconUrl" size="sm" tone="light" class="mb-1.5" />
-          <p class="min-h-0 flex-1 overflow-hidden break-all text-[13px] font-semibold leading-5 drop-shadow-sm">
-            {{ link.title || link.url }}
-          </p>
-        </div>
-        <span v-if="link.thumbnailUrl" class="mosaic-badge absolute left-2 top-2">
-          <CommunityLinkProviderLogo :provider="link.provider" :icon-url="link.iconUrl" size="xs" tone="light" />
-          <span class="max-w-28 truncate">{{ link.siteName || linkArtifactDomain(link) }}</span>
-        </span>
-      </template>
-
-      <!-- Text: a quote on its own colour — shorter copy, bigger type. -->
-      <div
-        v-else
-        class="absolute inset-0 flex flex-col p-3.5 text-white"
-        :style="{ background: textTileBackground(item.id, item.author_accent_color) }"
+    <!-- ── The post, edge to edge ─────────────────────────────────────────── -->
+    <template v-if="cover">
+      <img
+        v-if="cover.media_type === 'image'"
+        :src="cover.url"
+        :alt="excerpt(item.body) || authorName"
+        class="absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+        decoding="async"
       >
-        <UIcon name="i-lucide-quote" class="mb-1.5 size-4 shrink-0 text-white/60" />
-        <p class="min-h-0 flex-1 overflow-hidden font-semibold drop-shadow-sm" :class="quote.fontClass">{{ quote.text }}</p>
-      </div>
+      <video
+        v-else
+        ref="videoEl"
+        :src="videoSrc(cover.url)"
+        class="absolute inset-0 h-full w-full bg-black object-cover"
+        muted
+        loop
+        playsinline
+        preload="metadata"
+        @loadedmetadata="onVideoMeta"
+      />
+    </template>
 
-      <!-- Where a widget is filed. -->
+    <!-- A captured widget / link picture: fitted, on a blur of itself — never cropped. -->
+    <template v-else-if="fittedPicture">
+      <img
+        :src="fittedPicture"
+        alt=""
+        aria-hidden="true"
+        class="mosaic-backdrop absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+      >
+      <img
+        :src="fittedPicture"
+        :alt="headline"
+        class="absolute inset-0 h-full w-full object-contain"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+      >
+    </template>
+
+    <!-- A widget with no picture yet: the widget itself, running at phone size. -->
+    <CommunityWidgetPreview
+      v-else-if="widget"
+      :post-id="item.id"
+      :artifact="widget"
+      :backfill-post-id="backfillPostId"
+      compact
+      class="pointer-events-none absolute inset-0 h-full w-full"
+    />
+
+    <!-- A link with no picture: its logo and title on a colour of its own. -->
+    <div
+      v-else-if="link"
+      class="absolute inset-0 flex flex-col justify-center gap-3 p-5 text-white"
+      :style="{ background: textTileBackground(item.id, item.author_accent_color) }"
+    >
+      <CommunityLinkProviderLogo :provider="link.provider" :icon-url="link.iconUrl" size="lg" tone="light" />
+      <p class="line-clamp-6 break-words text-lg font-semibold leading-6 drop-shadow-sm">{{ link.title || link.url }}</p>
+      <p class="truncate text-xs font-medium text-white/75">{{ link.siteName || linkArtifactDomain(link) }}</p>
+    </div>
+
+    <!-- Text: the quote is the picture. -->
+    <div
+      v-else
+      class="absolute inset-0 flex flex-col justify-center p-5 text-white"
+      :style="{ background: textTileBackground(item.id, item.author_accent_color) }"
+    >
+      <UIcon name="i-lucide-quote" class="mb-2 size-6 shrink-0 text-white/60" />
+      <p class="overflow-hidden font-semibold drop-shadow-sm" :class="quote.fontClass">{{ quote.text }}</p>
+    </div>
+
+    <!-- ── Always-on corner badges ────────────────────────────────────────── -->
+    <div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
+      <span v-if="trending" class="mosaic-badge" :aria-label="t('community.trending.title')">
+        <span aria-hidden="true">🔥</span>
+      </span>
+      <span v-else />
+      <span v-if="cover?.media_type === 'video'" class="mosaic-badge">
+        <UIcon name="i-lucide-play" class="size-2.5" />
+        <span v-if="duration" class="tabular-nums">{{ formatDuration(duration) }}</span>
+      </span>
+      <span v-else-if="item.media.length > 1" class="mosaic-badge">
+        <UIcon name="i-lucide-copy" class="size-2.5" />
+        <span class="tabular-nums">{{ item.media.length }}</span>
+      </span>
+    </div>
+
+    <!-- Live reactions from everyone looking at this post. -->
+    <CommunityReactionBurst :post-id="item.id" origin="center" scale="sm" :show-comments="false" />
+
+    <!-- ── The glass: what this post is, on hover / focus ─────────────────── -->
+    <div class="mosaic-glass absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-xl p-2.5 text-white" data-testid="mosaic-card-glass">
       <span
         v-if="categoryChip"
-        class="mosaic-badge mosaic-category absolute left-2 top-2"
+        class="mosaic-glass-extra flex w-fit items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold"
         :style="{ '--chip-hue': String(categoryChip.hue) }"
         data-testid="mosaic-card-category"
       >
         <UIcon :name="categoryChip.icon" class="mosaic-category-icon size-3" />
-        <span class="max-w-28 truncate">{{ categoryChip.label }}</span>
-      </span>
-      <span v-if="trending" class="mosaic-badge absolute bottom-2 left-2" :aria-label="t('community.trending.title')">
-        <span aria-hidden="true">🔥</span>
+        {{ categoryChip.label }}
       </span>
 
-      <!-- Live reactions from everyone looking at this post. -->
-      <CommunityReactionBurst :post-id="item.id" origin="center" scale="sm" :show-comments="false" />
-    </div>
+      <p v-if="headline" class="line-clamp-2 text-[13px] font-semibold leading-4 drop-shadow-sm">{{ headline }}</p>
+      <p v-if="caption" class="mosaic-glass-extra line-clamp-2 text-[11px] leading-4 text-white/80">{{ caption }}</p>
 
-    <!-- Caption: what it is, who posted it, and the heart. -->
-    <div class="flex items-center gap-2 px-2.5 py-2">
-      <div class="min-w-0 flex-1">
-        <p v-if="headline" class="truncate text-[12px] font-semibold leading-4 text-highlighted">{{ headline }}</p>
-        <div class="flex min-w-0 items-center gap-1.5" :class="headline ? 'mt-0.5' : ''">
-          <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" />
-          <span class="truncate text-[11px] text-muted">{{ authorName }}</span>
-          <span
-            v-if="widget && item.install_count"
-            class="shrink-0 text-[10px] tabular-nums text-dimmed"
-          >· {{ t('community.artifact.installs', { n: compactCount(item.install_count) }) }}</span>
-        </div>
+      <div class="flex min-w-0 items-center gap-1.5">
+        <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" class="ring-1 ring-white/40" />
+        <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-white/90">{{ authorName }}</span>
+
+        <template v-if="interactions">
+          <CommunityQuickReactTray :post-id="item.id" tone="dark" align="end" @select="onReaction">
+            <button
+              type="button"
+              class="mosaic-like flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-white transition-colors hover:bg-white/20"
+              :class="{ 'is-liked': liked, 'mosaic-like--pop': likePop }"
+              :aria-label="liked ? t('community.actions.unlike') : t('community.actions.like')"
+              :aria-pressed="liked"
+              data-testid="mosaic-card-like"
+              @click.stop.prevent="onLike"
+            >
+              <UIcon name="i-lucide-heart" class="mosaic-like-heart size-3.5" />
+              <CommunityAnimatedCount v-if="item.like_count" :value="item.like_count" />
+            </button>
+          </CommunityQuickReactTray>
+        </template>
+        <span v-else-if="item.like_count" class="flex shrink-0 items-center gap-1 text-[11px] font-semibold">
+          <UIcon name="i-lucide-heart" class="size-3.5" />
+          <span class="tabular-nums">{{ compactCount(item.like_count) }}</span>
+        </span>
       </div>
 
-      <template v-if="interactions">
-        <CommunityQuickReactTray :post-id="item.id" align="end" @select="onReaction">
-          <button
-            type="button"
-            class="mosaic-like flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-highlighted"
-            :class="{ 'is-liked': liked, 'mosaic-like--pop': likePop }"
-            :aria-label="liked ? t('community.actions.unlike') : t('community.actions.like')"
-            :aria-pressed="liked"
-            data-testid="mosaic-card-like"
-            @click.stop.prevent="onLike"
-          >
-            <UIcon name="i-lucide-heart" class="mosaic-like-heart size-3.5" />
-            <CommunityAnimatedCount v-if="item.like_count" :value="item.like_count" />
-          </button>
-        </CommunityQuickReactTray>
+      <div class="mosaic-glass-extra flex items-center gap-3 text-[11px] font-medium text-white/80">
         <button
-          v-if="item.comment_count"
           type="button"
-          class="flex shrink-0 items-center gap-1 rounded-full px-1.5 py-1 text-[11px] font-semibold text-muted transition-colors hover:bg-elevated hover:text-highlighted"
+          class="flex items-center gap-1 rounded-full transition-colors hover:text-white"
           :aria-label="t('account.profile.comment')"
           @click.stop.prevent="emit('comment')"
         >
           <UIcon name="i-lucide-message-circle" class="size-3.5" />
-          <CommunityAnimatedCount :value="item.comment_count" />
+          <span class="tabular-nums">{{ compactCount(item.comment_count) }}</span>
         </button>
-      </template>
-      <span v-else-if="item.like_count" class="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-muted">
-        <UIcon name="i-lucide-heart" class="size-3.5" />
-        <span class="tabular-nums">{{ compactCount(item.like_count) }}</span>
-      </span>
+        <span class="flex items-center gap-1" :aria-label="t('community.stats.views', { n: compactCount(item.view_count) }, item.view_count)">
+          <UIcon name="i-lucide-eye" class="size-3.5" />
+          <span class="tabular-nums">{{ compactCount(item.view_count) }}</span>
+        </span>
+        <span v-if="widget && item.install_count" class="flex items-center gap-1">
+          <UIcon name="i-lucide-download" class="size-3.5" />
+          <span class="tabular-nums">{{ compactCount(item.install_count) }}</span>
+        </span>
+      </div>
     </div>
   </a>
 </template>
 
 <style scoped>
 .mosaic-card {
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
   transition:
     box-shadow 200ms ease,
     opacity 380ms ease var(--d, 0ms),
     translate 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
 }
 
-/* Static hover: a slightly stronger ring/shadow, no movement. */
+/* Static hover: a stronger ring and shadow, no movement. */
 .mosaic-card:hover {
   box-shadow:
     0 0 0 1px var(--ui-border-accented),
-    0 6px 18px -10px rgb(0 0 0 / 0.35);
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
 }
 
 /* Cards deal in once, the first time they render. */
@@ -368,6 +378,13 @@ function onClick(event: MouseEvent) {
   }
 }
 
+/* The fitted picture's backdrop: the same picture, blurred and dimmed. */
+.mosaic-backdrop {
+  filter: blur(22px) saturate(1.3);
+  transform: scale(1.15);
+  opacity: 0.85;
+}
+
 .mosaic-badge {
   display: inline-flex;
   align-items: center;
@@ -378,20 +395,48 @@ function onClick(event: MouseEvent) {
   font-size: 10px;
   font-weight: 600;
   color: white;
-  background: rgb(0 0 0 / 0.5);
+  background: rgb(0 0 0 / 0.45);
   backdrop-filter: blur(6px);
-  pointer-events: none;
+}
+
+/* Frosted glass that reads over a white widget and a black video alike: a dark tint,
+   a strong blur, a hairline of light on top. It fades; it never moves. */
+.mosaic-glass {
+  /* Dark enough that white text holds over a white widget, not just over photos. */
+  background: rgb(10 10 16 / 0.56);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 8px 24px -12px rgb(0 0 0 / 0.5);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.mosaic-card:hover .mosaic-glass,
+.mosaic-card:focus-visible .mosaic-glass,
+.mosaic-card:focus-within .mosaic-glass {
+  opacity: 1;
+}
+
+/* No hover on touch screens: keep a slim glass (author + heart) always on. */
+@media (hover: none) {
+  .mosaic-glass {
+    opacity: 1;
+  }
+
+  .mosaic-glass-extra {
+    display: none;
+  }
 }
 
 .mosaic-category-icon {
-  color: oklch(0.82 0.14 var(--chip-hue, 250));
-}
-
-.mosaic-like.is-liked {
-  color: var(--ui-error);
+  color: oklch(0.85 0.13 var(--chip-hue, 250));
 }
 
 .mosaic-like.is-liked .mosaic-like-heart {
+  color: var(--ui-error);
   fill: currentColor;
 }
 
@@ -415,7 +460,8 @@ function onClick(event: MouseEvent) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mosaic-card {
+  .mosaic-card,
+  .mosaic-glass {
     transition: none;
   }
 

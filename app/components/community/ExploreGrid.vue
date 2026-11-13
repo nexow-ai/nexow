@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// The Discover Mosaic: Pinterest-style masonry over the feed — columns of cards with
-// varied heights (photos, videos, widgets, links, quotes), sized AUTOMATICALLY from
-// each post (~/utils/community/masonry). There is no resize grip: card sizes are a
-// layout decision, not a chore. The column count follows the width the mosaic
-// actually has — two in the side panel, up to six on a wide sheet or page.
+// The Discover Mosaic: a grid of PHONE-SHAPED cards (9:16), each filled edge to edge
+// by its post — photos, videos, widgets (their picture, or the widget itself running
+// at phone size), links, quotes — with the post's details on a frosted-glass panel
+// that fades in on hover (CommunityMosaicCard). Every card is the same size, so the
+// grid reads in rows, left to right. There is no resize grip. The column count follows
+// the width the mosaic actually has — two in the side panel, up to six on a wide sheet.
 //
 // Clicking a card opens the FULL POST in a big modal over the grid (media carousel,
 // live widget, reactions, comments); marketplace-backed posts open the listing page
@@ -16,7 +17,6 @@
 // come in through slots.
 import { publicPostPath } from '~/utils/community/postUrl'
 import { postListingAssetId } from '~/utils/community/postAssetId'
-import { cardHeight, placeColumns } from '~/utils/community/masonry'
 import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 import type { CommunityFeedItem } from '~/types/profileFeed'
@@ -59,27 +59,19 @@ const { openMarketItem } = useMarketplacePanel()
 
 // --- Columns: from the width the mosaic really has (panel strip vs sheet vs page). ---
 const scroller = ref<HTMLElement | null>(null)
-const { columns: fitted } = useGridColumns(scroller, { minCardPx: 176, gapPx: 8, max: 6 })
+const { columns: fitted } = useGridColumns(scroller, { minCardPx: 168, gapPx: 8, max: 6 })
 const columns = computed(() => Math.max(2, fitted.value))
+const gridStyle = computed(() => ({ gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))` }))
 
-/** The masonry splits around the full-width band, so the band never sits inside a
- *  column (and the cards after it start level again). */
+/** The grid splits around the full-width band (people to follow) after a dozen cards. */
 const segments = computed(() => {
   const at = props.bandAfter
-  const split = !!slots.band && props.items.length > at
-  const parts = split
-    ? [
-        { key: 'head', items: props.items.slice(0, at) },
-        { key: 'band', items: [] as CommunityFeedItem[] },
-        { key: 'tail', items: props.items.slice(at) }
-      ]
-    : [{ key: 'all', items: props.items }]
-  return parts.map((part) => ({
-    ...part,
-    // Card gap ≈ 8px of a ~180px column.
-    columns: part.key === 'band' ? [] : placeColumns(part.items, columns.value, cardHeight, 0.045),
-    offset: part.key === 'tail' ? at : 0
-  }))
+  if (!slots.band || props.items.length <= at) return [{ key: 'all', items: props.items }]
+  return [
+    { key: 'head', items: props.items.slice(0, at) },
+    { key: 'band', items: [] as CommunityFeedItem[] },
+    { key: 'tail', items: props.items.slice(at) }
+  ]
 })
 
 /** Where each post sits in the feed, for the staggered entrance. */
@@ -156,9 +148,8 @@ function authorName(item: CommunityFeedItem): string {
   return item.author_display_name || item.author_username || ''
 }
 
-/** Skeleton column heights (in px) — a masonry-shaped ghost while the first page loads. */
-const GHOST_HEIGHTS = [220, 160, 250, 190, 140, 230, 180, 210, 170]
-const ghostColumns = computed(() => placeColumns(GHOST_HEIGHTS, columns.value, (h) => h))
+/** Ghost cards while the first page loads: two rows of the real grid. */
+const ghostCount = computed(() => columns.value * 2)
 </script>
 
 <template>
@@ -166,15 +157,13 @@ const ghostColumns = computed(() => placeColumns(GHOST_HEIGHTS, columns.value, (
   <div ref="scroller" class="explore-scroller h-full overflow-y-auto overscroll-contain" data-explore-scroller>
     <slot name="top" />
 
-    <div v-if="loading && !items.length" class="flex gap-2 px-2 py-1">
-      <div v-for="(col, c) in ghostColumns" :key="c" class="flex min-w-0 flex-1 flex-col gap-2">
-        <USkeleton
-          v-for="(height, n) in col"
-          :key="n"
-          class="mosaic-ghost w-full rounded-2xl"
-          :style="{ height: `${height}px`, animationDelay: `${(c * 3 + n) * 90}ms` }"
-        />
-      </div>
+    <div v-if="loading && !items.length" class="grid gap-2 px-2 py-1" :style="gridStyle">
+      <USkeleton
+        v-for="n in ghostCount"
+        :key="n"
+        class="mosaic-ghost aspect-[9/16] w-full rounded-2xl"
+        :style="{ animationDelay: `${n * 90}ms` }"
+      />
     </div>
 
     <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 px-8 py-12 text-center">
@@ -202,28 +191,22 @@ const ghostColumns = computed(() => placeColumns(GHOST_HEIGHTS, columns.value, (
         </div>
         <div
           v-else
-          class="masonry flex items-start gap-2 px-2"
+          class="grid gap-2 px-2"
           :class="segment.key === 'tail' ? 'pb-2' : 'py-1'"
-          data-testid="mosaic-masonry"
+          :style="gridStyle"
+          data-testid="mosaic-grid"
         >
-          <div
-            v-for="(column, c) in segment.columns"
-            :key="c"
-            class="flex min-w-0 flex-1 flex-col gap-2"
-            data-testid="mosaic-column"
-          >
-            <CommunityMosaicCard
-              v-for="item in column"
-              :key="item.id"
-              :item="item"
-              :index="indexById.get(item.id) ?? 0"
-              :fresh="freshIds?.has(item.id) ?? false"
-              :trending="trendingIds.has(item.id)"
-              :backfill-post-id="backfillIdFor(item)"
-              @open="openPost(item)"
-              @comment="openPost(item)"
-            />
-          </div>
+          <CommunityMosaicCard
+            v-for="item in segment.items"
+            :key="item.id"
+            :item="item"
+            :index="indexById.get(item.id) ?? 0"
+            :fresh="freshIds?.has(item.id) ?? false"
+            :trending="trendingIds.has(item.id)"
+            :backfill-post-id="backfillIdFor(item)"
+            @open="openPost(item)"
+            @comment="openPost(item)"
+          />
         </div>
       </template>
 

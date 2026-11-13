@@ -1,7 +1,7 @@
-// Smoke tests for the Discover masonry: card kinds render from feed items, each card
-// links to its post permalink, cards are dealt into columns (no resize grips — sizes
-// are automatic), widgets wear the category they were filed under, and the card's
-// own buttons never trigger the card link.
+// Smoke tests for the Discover mosaic: phone-shaped cards (9:16) in an even grid, each
+// filled by its post and linking to its permalink; the post's details sit on a glass
+// panel (category, title, author, likes / comments / views) whose buttons never
+// trigger the card link; no resize grips.
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -142,20 +142,52 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.emitted('empty-action')).toHaveLength(1)
   })
 
-  it('deals cards into masonry columns, in feed order across them, with no resize grip', async () => {
+  it('lays phone-shaped cards out in an even grid, in feed order, with no resize grip', async () => {
     const items = Array.from({ length: 9 }, (_, i) => item(`p${i}`))
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
-    const columns = wrapper.findAll('[data-testid="mosaic-column"]')
+    const grid = wrapper.find('[data-testid="mosaic-grid"]')
     // A narrow (unmeasured) mosaic still gets two columns.
-    expect(columns.length).toBeGreaterThanOrEqual(2)
-    const placed = columns.flatMap((col) => col.findAll('[data-testid="mosaic-card"]').map((card) => card.attributes('data-post-id')))
-    expect(placed.sort()).toEqual(items.map((i) => i.id).sort())
-    // The first two cards open the first two columns.
-    expect(columns[0]!.find('[data-testid="mosaic-card"]').attributes('data-post-id')).toBe('p0')
-    expect(columns[1]!.find('[data-testid="mosaic-card"]').attributes('data-post-id')).toBe('p1')
+    expect(grid.attributes('style')).toContain('repeat(2, minmax(0, 1fr))')
+    const cards = grid.findAll('[data-testid="mosaic-card"]')
+    expect(cards.map((c) => c.attributes('data-post-id'))).toEqual(items.map((i) => i.id))
+    expect(cards[0]!.classes()).toContain('aspect-[9/16]')
     expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(false)
+  })
+
+  it('puts the post\'s details on the glass panel: title, author and counts', async () => {
+    const items = [item('w', {
+      kind: 'widget',
+      body: 'A dice roller for game night',
+      like_count: 5,
+      comment_count: 2,
+      view_count: 40,
+      artifact: { kind: 'widget', title: 'Dice', versions: [], activeVersionId: null, category: 'fun' }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const glass = wrapper.find('[data-testid="mosaic-card-glass"]')
+    expect(glass.text()).toContain('Dice')
+    expect(glass.text()).toContain('A dice roller for game night')
+    expect(glass.text()).toContain('user_w')
+    expect(glass.text()).toContain('40')
+    expect(glass.find('[data-testid="mosaic-card-category"]').text()).toContain('Fun')
+  })
+
+  it('fits a widget\'s captured picture over a blur of itself instead of cropping it', async () => {
+    const items = [item('w', {
+      kind: 'widget',
+      artifact: { kind: 'widget', title: 'Ticker', versions: [], activeVersionId: null, thumbnail: 'data:image/png;base64,AAAA' }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const pictures = wrapper.findAll('img[src="data:image/png;base64,AAAA"]')
+    expect(pictures).toHaveLength(2)
+    expect(pictures[0]!.classes()).toContain('mosaic-backdrop')
+    expect(pictures[1]!.classes()).toContain('object-contain')
   })
 
   it('labels a widget card with the category it was filed under', async () => {
