@@ -12,6 +12,7 @@
 // Draft state is shared via useState so the widget context menu ("Send image /
 // data to new post") and CommunityComposer talk to one draft.
 
+import { getCurrentInstance } from 'vue'
 import type { Database, Json } from '~/types/database.types'
 import { collectAssetPointers } from '~/widgets/assets'
 import { publishAssetCopies } from '~/widgets/assetStore'
@@ -53,7 +54,13 @@ async function dataUrlToFile(dataUrl: string, filename: string): Promise<File> {
 }
 
 export function useCommunityCompose() {
-  const { t } = useI18n({ useScope: 'global' })
+  // useI18n() only works in a component's setup; the Copilot (and Kwami) post through
+  // this composable from a tool call, outside one. The global instance is the same
+  // composer — the app has no component-local messages.
+  const i18n = getCurrentInstance()
+    ? useI18n({ useScope: 'global' })
+    : (useNuxtApp().$i18n as unknown as { t: (key: string, named?: Record<string, unknown>) => string })
+  const t = i18n.t as (key: string, named?: Record<string, unknown>) => string
   const supabase = useSupabaseClient<Database>()
   const auth = useAuth()
   const { requestCompose } = useCommunity()
