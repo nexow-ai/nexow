@@ -159,6 +159,23 @@ vi.mock('~/copilot/copilotTools', () => ({
   makeCopilotExecutor: () => async () => ({ ok: true })
 }))
 
+// The app group's live deps (panels, people, captures…) are their own suite
+// (useCopilotAppDeps.test.ts); here they only have to exist. `appContext` is what the
+// turn's <app_state> block reads.
+vi.mock('~/composables/copilot/useCopilotAppDeps', () => ({
+  useCopilotAppDeps: () => ({
+    buildAppDeps: () => ({}),
+    snapshot: () => ({
+      tree: { workspaces: [{ id: 'w1', name: 'Main', screens: [{ id: 's1', name: 'Overview', widgets: [] }] }], activeWorkspaceId: 'w1', activeScreenId: 's1' },
+      panels: []
+    })
+  }),
+  drainVoiceActions: () => [],
+  beginLayoutCheckpoint: () => {},
+  endLayoutCheckpoint: () => {},
+  recordVoiceAction: () => {}
+}))
+
 vi.mock('~/composables/copilot/useCopilotToolDeps', () => ({
   useCopilotToolDeps: () => ({
     // The one await sitting between markRunning() and the run's try. See `breakSetup`.
@@ -835,6 +852,37 @@ describe('useCopilot.send — a durable server run (platform mode)', () => {
 // of widgets. The turn must run in the browser loop, whose tools see the local
 // stores, and nothing about it may be sent to the run route.
 // ─────────────────────────────────────────────────────────────────────────────
+
+describe('useCopilot.send — operating the app', () => {
+  beforeEach(() => {
+    h.mode = 'platform'
+  })
+
+  it('stamps the turn with where the user is and offers the app tools to this tab', async () => {
+    await useCopilot().send('open settings')
+    const user = transcript().find((m) => m.role === 'user')
+    expect(user?.context).toMatch(/^Now on Main › Overview/)
+    expect(h.lastRun).toMatchObject({ browserTools: true, originTab: expect.any(String), context: user?.context })
+    expect((h.lastRun as { scope: Record<string, unknown> }).scope).toMatchObject({ app: true })
+    // The model reads it as a block in front of the words.
+    const sent = (h.lastRun as { history: Array<{ content: Array<{ text?: string }> }> }).history.at(-1)!
+    expect(sent.content[0]!.text).toMatch(/^<app_state>/)
+  })
+
+  it('sends into the named conversation, whatever is on screen, and keeps the composer\'s attachments', async () => {
+    const c = useCopilot()
+    await c.send('first')
+    const voiceThread = c.activeId.value!
+    c.newChat()
+    c.addAttachment({ id: 'att', kind: 'file', name: 'notes.txt', mediaType: 'text/plain', text: 'x', url: '' } as never)
+    let bound: { conversationId: string, assistantId: string } | null = null
+    await c.send('second', { conversationId: voiceThread, takePending: false, onBound: (b) => { bound = b } })
+    expect(bound).toMatchObject({ conversationId: voiceThread })
+    expect(c.messagesOf(voiceThread).filter((m) => m.role === 'user').map((m) => (m.parts?.[0] as { text?: string })?.text)).toEqual(['first', 'second'])
+    expect(c.pending.value).toHaveLength(1)
+    expect(c.messages.value).toHaveLength(0)
+  })
+})
 
 describe('useCopilot.send — platform mode in privacy mode', () => {
   beforeEach(() => {

@@ -1,0 +1,356 @@
+// The browser half of the Copilot's `app` tool group. Dashboards, the confirm queue and
+// the deep-link surfaces run for real; the social composables (which would reach
+// Supabase) are faked. The rules worth a failing build:
+//
+//   - lock / hide / maximize are explicit SETS — a repeated call must never flip back;
+//   - ops on a screen of ANOTHER workspace bring that workspace up first (the dashboard
+//     ops only see the active one), instead of silently doing nothing;
+//   - revert restores the layout only if nothing changed since the Copilot turn;
+//   - a confirmation is a voice-answerable `copilotAction`, withdrawn by the signal;
+//   - a DM goes through loadFor(peer) then send — never to whoever was loaded last.
+
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { reactive } from 'vue'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+
+// The real color-mode helper isn't wired in the test env (setMode writes the
+// preference straight through) — same stand-in as useAppearanceThemes.test.ts.
+const colorModeState = reactive({ value: 'light', preference: 'system' })
+mockNuxtImport('useColorMode', () => () => colorModeState)
+
+const social = vi.hoisted(() => ({
+  friends: [] as Array<Record<string, unknown>>,
+  searchResults: [] as Array<Record<string, unknown>>,
+  searchQueries: [] as string[],
+  loadFor: [] as string[],
+  sent: [] as Array<{ peer: string | null, body: string }>,
+  sendError: '' as string,
+  notifications: [] as Array<Record<string, unknown>>,
+  markAllRead: 0
+}))
+
+vi.mock('~/composables/community/useCommunityFriends', async () => {
+  const { ref, computed } = await import('vue')
+  return {
+    canDm: (p: { followsViewer: boolean }) => p.followsViewer,
+    useCommunityFriends: () => ({
+      friends: computed(() => social.friends),
+      followers: ref([]),
+      following: ref([]),
+      totalUnread: ref(2),
+      loadAll: async () => {}
+    })
+  }
+})
+
+vi.mock('~/composables/community/useCommunityPeople', async () => {
+  const { ref } = await import('vue')
+  return {
+    useCommunityPeople: () => {
+      const query = ref('')
+      const results = ref<Array<Record<string, unknown>>>([])
+      return {
+        query,
+        results,
+        search: async () => {
+          social.searchQueries.push(query.value)
+          results.value = social.searchResults
+        }
+      }
+    }
+  }
+})
+
+vi.mock('~/composables/community/useCommunityMessages', async () => {
+  const { ref } = await import('vue')
+  return {
+    useCommunityMessages: () => {
+      const peerId = ref<string | null>(null)
+      return {
+        messages: ref([]),
+        error: ref(null),
+        peerId,
+        loadFor: async (peer: string) => {
+          social.loadFor.push(peer)
+          peerId.value = peer
+        },
+        send: async (body: string) => {
+          social.sent.push({ peer: peerId.value, body })
+          return social.sendError ? { error: social.sendError } : {}
+        }
+      }
+    }
+  }
+})
+
+vi.mock('~/composables/community/useCommunityNotifications', async () => {
+  const { ref, computed } = await import('vue')
+  const items = ref<Array<Record<string, unknown>>>([])
+  return {
+    ANSWERABLE_NOTIFICATION_TYPES: ['comment', 'reply', 'mention'],
+    useCommunityNotifications: () => ({
+      items,
+      unreadCount: computed(() => social.notifications.filter((n) => !n.read).length),
+      load: async () => { items.value = social.notifications },
+      markAllRead: async () => { social.markAllRead++ }
+    })
+  }
+})
+
+vi.mock('~/composables/community/useDmGroups', async () => {
+  const { ref, computed } = await import('vue')
+  return {
+    useDmGroups: () => ({ groups: ref([]), unreadGroupCount: computed(() => 1), load: async () => {} })
+  }
+})
+
+import { useCopilotAppDeps, beginLayoutCheckpoint, endLayoutCheckpoint, recordVoiceAction, takeVoiceActions, drainVoiceActions, __resetCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
+import { useDashboards } from '~/composables/widgets/useDashboards'
+import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import type { CopilotAppDeps } from '~/copilot/copilotAppTools'
+
+type Dashboards = ReturnType<typeof useDashboards>
+
+let dashboards: Dashboards
+let api: ReturnType<typeof useCopilotAppDeps>
+let deps: CopilotAppDeps
+
+beforeEach(() => {
+  social.friends = []
+  social.searchResults = []
+  social.searchQueries = []
+  social.loadFor = []
+  social.sent = []
+  social.sendError = ''
+  social.notifications = []
+  social.markAllRead = 0
+  __resetCopilotAppDeps()
+  dashboards = useDashboards()
+  dashboards.setCanvasSize(1200, 800)
+  api = useCopilotAppDeps()
+  deps = api.buildAppDeps()
+  // Drain any confirm left over by a previous case.
+  const gate = useOrderConfirm()
+  while (gate.current.value) gate.resolveCurrent(false)
+})
+
+describe('tree + state', () => {
+  it('mirrors every workspace, screen and widget, and where the user is', () => {
+    const screen = dashboards.addDashboard()
+    dashboards.renameDashboard(screen.id, 'Tree screen')
+    const wid = dashboards.addWidget(screen.id)!
+    dashboards.updateWidget(screen.id, wid, { title: 'Tree widget' })
+    const tree = deps.tree()
+    expect(tree.activeScreenId).toBe(screen.id)
+    const ws = tree.workspaces.find((w) => w.id === tree.activeWorkspaceId)!
+    const s = ws.screens.find((x) => x.id === screen.id)!
+    expect(s.name).toBe('Tree screen')
+    expect(s.widgets).toEqual([{ id: wid, title: 'Tree widget' }])
+    expect(deps.where()).toContain('Tree screen')
+    expect(deps.stateSummary()).toContain(`Tree widget [${wid}]`)
+  })
+
+  it('reports unread counts and buffered voice actions without draining them', () => {
+    social.notifications = [{ id: 'n1', type: 'like', read: false, created_at: new Date().toISOString(), actor: null }]
+    recordVoiceAction('opened settings')
+    const snap = api.snapshot()
+    expect(snap.unread).toEqual({ notifications: 1, messages: 3, notices: expect.any(Number) })
+    expect(snap.voiceActions).toEqual(['opened settings'])
+    expect(takeVoiceActions()).toEqual(['opened settings'])
+    expect(drainVoiceActions()).toEqual(['opened settings'])
+    expect(takeVoiceActions()).toEqual([])
+  })
+})
+
+describe('workspaces and screens', () => {
+  it('creates, renames and deletes a workspace', () => {
+    const ws = deps.workspace.create('Macro', 'M')
+    const live = dashboards.workspaces.value.find((w) => w.id === ws.id)!
+    expect(live.name).toBe('Macro')
+    expect(live.icon).toBe('M')
+    expect(live.dashboards[0]!.id).toBe(ws.screenId)
+    deps.workspace.rename(ws.id, 'Macro desk')
+    expect(live.name).toBe('Macro desk')
+    expect(live.icon).toBe('M')
+    deps.workspace.remove(ws.id)
+    expect(dashboards.workspaces.value.some((w) => w.id === ws.id)).toBe(false)
+  })
+
+  it('creates a screen in another workspace by bringing that workspace up', () => {
+    const home = dashboards.activeWorkspaceId.value
+    const other = deps.workspace.create('Other')
+    dashboards.setActiveWorkspace(home)
+    const s = deps.screen.create('Far screen', other.id)
+    expect(dashboards.activeWorkspaceId.value).toBe(other.id)
+    expect(dashboards.workspaces.value.find((w) => w.id === other.id)!.dashboards.some((d) => d.id === s.id)).toBe(true)
+  })
+
+  it('locks a screen as an explicit set — locking twice stays locked', () => {
+    const s = dashboards.addDashboard()
+    deps.screen.setLock(s.id, true)
+    deps.screen.setLock(s.id, true)
+    expect(dashboards.dashboards.value.find((d) => d.id === s.id)!.locked).toBe(true)
+    deps.screen.setLock(s.id, false)
+    expect(dashboards.dashboards.value.find((d) => d.id === s.id)!.locked).toBe(false)
+  })
+
+  it('moves a screen to another workspace, refusing the last one', () => {
+    const fromWs = deps.workspace.create('From')
+    const s2 = deps.screen.create('Movable')
+    const toWs = deps.workspace.create('To')
+    deps.screen.moveToWorkspace(s2.id, toWs.id)
+    const to = dashboards.workspaces.value.find((w) => w.id === toWs.id)!
+    const from = dashboards.workspaces.value.find((w) => w.id === fromWs.id)!
+    expect(to.dashboards.some((d) => d.id === s2.id)).toBe(true)
+    expect(from.dashboards.some((d) => d.id === s2.id)).toBe(false)
+    expect(() => deps.screen.moveToWorkspace(from.dashboards[0]!.id, toWs.id)).toThrow(/only screen/)
+  })
+
+  it('clamps the canvas zoom and reports what it applied', () => {
+    const s = dashboards.addDashboard()
+    expect(deps.screen.setZoom(s.id, 9)).toBe(2)
+  })
+})
+
+describe('widgets', () => {
+  it('hides and locks as explicit sets', () => {
+    const s = dashboards.addDashboard()
+    const wid = dashboards.addWidget(s.id)!
+    const w = () => dashboards.dashboards.value.find((d) => d.id === s.id)!.widgets.find((x) => x.id === wid)!
+    deps.widget.setHidden(wid, true)
+    deps.widget.setHidden(wid, true)
+    expect(w().hidden).toBe(true)
+    deps.widget.setLock(wid, true)
+    deps.widget.setLock(wid, true)
+    expect(w().locked).toBe(true)
+    deps.widget.rename(wid, 'Renamed')
+    // A locked widget still renames (only a locked SCREEN refuses).
+    expect(w().title).toBe('Renamed')
+  })
+
+  it('refuses a rename on a locked screen with a reason', () => {
+    const s = dashboards.addDashboard()
+    const wid = dashboards.addWidget(s.id)!
+    dashboards.toggleLock(s.id)
+    expect(() => deps.widget.rename(wid, 'x')).toThrow(/locked/)
+  })
+})
+
+describe('revert', () => {
+  it('restores the layout from before the last Copilot turn that changed it', async () => {
+    expect(await deps.revertLastChange()).toMatch(/no Copilot change/)
+    const before = dashboards.dashboards.value.length
+    beginLayoutCheckpoint()
+    const s = dashboards.addDashboard()
+    endLayoutCheckpoint()
+    // A turn that changed nothing keeps the checkpoint.
+    beginLayoutCheckpoint()
+    endLayoutCheckpoint()
+    expect(dashboards.dashboards.value.some((d) => d.id === s.id)).toBe(true)
+    const res = await deps.revertLastChange()
+    expect(res).toMatch(/Reverted/)
+    expect(dashboards.dashboards.value.length).toBe(before)
+    expect(dashboards.dashboards.value.some((d) => d.id === s.id)).toBe(false)
+  })
+
+  it('only reverts a turn of the SAME conversation', async () => {
+    const before = dashboards.dashboards.value.length
+    beginLayoutCheckpoint('thread-a')
+    dashboards.addDashboard()
+    endLayoutCheckpoint('thread-a')
+    const other = useCopilotAppDeps().buildAppDeps({ conversationId: 'thread-b' })
+    expect(await other.revertLastChange()).toMatch(/no Copilot change/)
+    const mine = useCopilotAppDeps().buildAppDeps({ conversationId: 'thread-a' })
+    expect(await mine.revertLastChange()).toMatch(/Reverted/)
+    expect(dashboards.dashboards.value.length).toBe(before)
+  })
+
+  it('refuses when the layout changed since the turn', async () => {
+    beginLayoutCheckpoint()
+    dashboards.addDashboard()
+    endLayoutCheckpoint()
+    const manual = dashboards.addDashboard()
+    expect(await deps.revertLastChange()).toMatch(/changed since/)
+    expect(dashboards.dashboards.value.some((d) => d.id === manual.id)).toBe(true)
+  })
+})
+
+describe('confirmation', () => {
+  it('queues a voice-answerable copilotAction with the translated sentence', async () => {
+    const pending = deps.confirm({ action: 'sendMessage', args: { person: '@alice' }, detail: 'hi there' })
+    const gate = useOrderConfirm()
+    const head = gate.current.value!
+    expect(head.kind).toBe('copilotAction')
+    expect(head.origin).toBe('copilot')
+    expect(head.voiceConfirmable).toBe(true)
+    expect('title' in head && head.title).toContain('@alice')
+    expect('detail' in head && head.detail).toBe('hi there')
+    gate.resolveCurrent(true)
+    await expect(pending).resolves.toBe(true)
+  })
+
+  it('is withdrawn when the turn\'s signal aborts', async () => {
+    const ac = new AbortController()
+    const withSignal = api.buildAppDeps({ signal: ac.signal })
+    const pending = withSignal.confirm({ action: 'communityPost', args: {}, detail: 'post' })
+    ac.abort()
+    await expect(pending).resolves.toBe(false)
+    expect(useOrderConfirm().current.value).toBeNull()
+  })
+})
+
+describe('settings', () => {
+  it('sets the color mode and refuses an unknown language', async () => {
+    expect(await deps.applySettings({ mode: 'dark' })).toContain('mode dark')
+    expect(colorModeState.preference).toBe('dark')
+    await expect(deps.applySettings({ language: 'klingon' })).rejects.toThrow(/speaks en, es/)
+  })
+
+  it('refuses a theme name that matches nothing', async () => {
+    await expect(deps.applySettings({ theme: 'definitely-not-a-theme-xyz' })).rejects.toThrow(/No single theme/)
+  })
+})
+
+describe('people and messages', () => {
+  it('finds contacts first, then the directory, with who can be messaged', async () => {
+    social.friends = [{ id: 'u1', username: 'alice', display_name: 'Alice', avatar_url: null, followedByViewer: true, followsViewer: true }]
+    social.searchResults = [
+      { id: 'u1', username: 'alice', display_name: 'Alice', avatar_url: null, following: true, relation: 'friend' },
+      { id: 'u2', username: 'alicia', display_name: 'Alicia', avatar_url: null, following: false, relation: null },
+      { id: 'me', username: 'me', display_name: 'Me', avatar_url: null, following: false, relation: 'self' }
+    ]
+    const people = await deps.findPeople('@ali')
+    expect(social.searchQueries).toEqual(['ali'])
+    expect(people.map((p) => [p.username, p.canDm])).toEqual([['alice', true], ['alicia', false]])
+  })
+
+  it('sends to exactly the peer it was given', async () => {
+    await deps.messages.send({ id: 'u9', username: 'zed', canDm: true }, 'hello')
+    expect(social.loadFor).toEqual(['u9'])
+    expect(social.sent).toEqual([{ peer: 'u9', body: 'hello' }])
+  })
+
+  it('reports a failed send', async () => {
+    social.sendError = 'not allowed'
+    await expect(deps.messages.send({ id: 'u9', username: 'zed', canDm: true }, 'x')).rejects.toThrow(/not allowed/)
+  })
+})
+
+describe('notifications', () => {
+  it('lists the bell and the answerable inbox, and marks them read', async () => {
+    const now = new Date().toISOString()
+    social.notifications = [
+      { id: 'n1', type: 'like', read: false, created_at: now, actor: { username: 'alice', display_name: 'Alice' } },
+      { id: 'n2', type: 'reply', read: true, created_at: now, actor: { username: 'bob', display_name: null } }
+    ]
+    const all = await deps.notifications.list('social', false, 10)
+    expect(all).toContain('Alice (@alice) liked your post')
+    expect(all).toContain('unread')
+    const inbox = await deps.notifications.list('inbox', false, 10)
+    expect(inbox).toContain('@bob replied to you')
+    expect(inbox).not.toContain('liked')
+    expect(await deps.notifications.list('social', true, 10)).not.toContain('@bob')
+    expect(await deps.notifications.markRead('social')).toContain('Marked 1')
+    expect(social.markAllRead).toBe(1)
+  })
+})

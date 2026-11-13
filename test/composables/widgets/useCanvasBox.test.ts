@@ -8,6 +8,7 @@
 //   - minimize, which writes fractions on the free canvas but ONLY the phone height
 //     while reflowing (a phone edit may never rewrite the desktop layout), and
 //   - the gesture engine being blocked while locked, maximized, or fullscreen.
+import { nextTick } from 'vue'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { h, reactive } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
@@ -264,6 +265,21 @@ describe('useCanvasBox — fullscreen', () => {
     api().toggleMaximize()
     expect(api().maximized.value).toBe(true)
     expect(api().fullscreen.value).toBe(false)
+  })
+
+  it('publishes which overlay the box is in, for app control', async () => {
+    // The Copilot's "maximize" / "restore" must tell a maximized box from one in its
+    // own fullscreen — raisedIds can't (it covers both, and the restore animation).
+    const { api, layer, cfg } = await mountBox()
+    api().toggleMaximize()
+    await nextTick()
+    expect(layer().modes.value[cfg.id]).toBe('maximized')
+    api().toggleFullscreen()
+    await nextTick()
+    expect(layer().modes.value[cfg.id]).toBe('fullscreen')
+    api().toggleFullscreen()
+    await nextTick()
+    expect(layer().modes.value[cfg.id]).toBeUndefined()
   })
 
   it('fullscreen wins over the reflow rect', async () => {

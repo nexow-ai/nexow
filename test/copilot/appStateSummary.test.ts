@@ -1,0 +1,74 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import { APP_STATE_MAX_CHARS, appStateBlock, formatAppState, formatWhere, type AppStateSnapshot } from '~/copilot/appStateSummary'
+import { buildCopilotHistory } from '~/copilot/copilotHistory'
+import type { CopilotMessage } from '~/copilot/copilotTypes'
+
+const snap: AppStateSnapshot = {
+  tree: {
+    activeWorkspaceId: 'w1',
+    activeScreenId: 's2',
+    workspaces: [
+      { id: 'w1', name: 'Trading', screens: [{ id: 's1', name: 'Overview' }, { id: 's2', name: 'Forex', widgets: [{ id: 'c', title: 'EUR/USD' }] }] },
+      { id: 'w2', name: 'Crypto', screens: [{ id: 's3', name: 'Desk' }] }
+    ]
+  },
+  panels: [{ surface: 'settings', tab: 'themes' }],
+  unread: { notifications: 3, messages: 1 },
+  mode: 'dark',
+  locale: 'es',
+  voiceActions: ['opened settings']
+}
+
+describe('formatWhere', () => {
+  it('names the place, its position and what is open', () => {
+    expect(formatWhere(snap)).toBe('Now on Trading › Forex (screen 2 of 2); open: settings (themes).')
+    expect(formatWhere({ ...snap, panels: [] })).toMatch(/open: nothing\.$/)
+  })
+})
+
+describe('formatAppState', () => {
+  it('lists widgets with ids, the tree, unread, appearance and voice actions', () => {
+    const text = formatAppState(snap)
+    expect(text).toContain('Widgets on this screen: EUR/USD [c]')
+    expect(text).toContain('Trading: Overview, Forex*')
+    expect(text).toContain('Crypto: Desk')
+    expect(text).toContain('3 notification(s), 1 message(s)')
+    expect(text).toContain('language es')
+    expect(text).toContain('by voice: opened settings')
+  })
+
+  it('stays under the cap and keeps where the user is', () => {
+    const many: AppStateSnapshot = {
+      ...snap,
+      tree: {
+        ...snap.tree,
+        workspaces: [{
+          id: 'w1',
+          name: 'Trading',
+          screens: Array.from({ length: 40 }, (_, i) => ({
+            id: i === 1 ? 's2' : `s${i + 10}`,
+            name: `Screen number ${i}`,
+            widgets: Array.from({ length: 30 }, (_, j) => ({ id: `w${i}-${j}`, title: `A widget with a long title ${j}` }))
+          }))
+        }]
+      }
+    }
+    const text = formatAppState(many)
+    expect(text.length).toBeLessThanOrEqual(APP_STATE_MAX_CHARS)
+    expect(text.split('\n')[0]).toMatch(/^Now on Trading › Screen number 1/)
+  })
+})
+
+describe('the <app_state> block on a user turn', () => {
+  it('is replayed verbatim ahead of the user text', () => {
+    const msgs: CopilotMessage[] = [
+      { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'open settings' }], context: 'Now on X', createdAt: 1 }
+    ]
+    const history = buildCopilotHistory(msgs)
+    expect(history[0]!.content).toEqual([
+      { type: 'text', text: appStateBlock('Now on X') },
+      { type: 'text', text: 'open settings' }
+    ])
+  })
+})
