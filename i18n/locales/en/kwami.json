@@ -482,6 +482,32 @@
       },
       "session": "{turns} spoken turns · {seconds} s of speech",
       "recent": "Recent turns"
+    },
+    "settingsTitle": "Settings",
+    "live": {
+      "title": "Live",
+      "open": "Live view",
+      "empty": "Talk to Kwami — every turn, and every action it takes, grows here as a tree.",
+      "failed": "The live view needs WebGL, and this browser could not start it.",
+      "follow": "Follow",
+      "following": "Following",
+      "focus": "Center on this",
+      "close": "Close",
+      "input": "Input",
+      "spoken": "spoken",
+      "kind": {
+        "user": "You",
+        "assistant": "Kwami",
+        "action": "Action",
+        "search": "Search",
+        "error": "Error",
+        "summary": "Summary"
+      },
+      "status": {
+        "running": "Running",
+        "done": "Done",
+        "error": "Failed"
+      }
     }
   }
 }

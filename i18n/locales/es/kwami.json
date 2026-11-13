@@ -482,6 +482,32 @@
       },
       "session": "{turns} turnos hablados · {seconds} s de voz",
       "recent": "Turnos recientes"
+    },
+    "settingsTitle": "Ajustes",
+    "live": {
+      "title": "En vivo",
+      "open": "Vista en vivo",
+      "empty": "Habla con Kwami: cada turno, y cada acción que hace, crece aquí como un árbol.",
+      "failed": "La vista en vivo necesita WebGL y este navegador no pudo iniciarlo.",
+      "follow": "Seguir",
+      "following": "Siguiendo",
+      "focus": "Centrar aquí",
+      "close": "Cerrar",
+      "input": "Entrada",
+      "spoken": "hablado",
+      "kind": {
+        "user": "Tú",
+        "assistant": "Kwami",
+        "action": "Acción",
+        "search": "Búsqueda",
+        "error": "Error",
+        "summary": "Resumen"
+      },
+      "status": {
+        "running": "En curso",
+        "done": "Hecho",
+        "error": "Falló"
+      }
     }
   }
 }

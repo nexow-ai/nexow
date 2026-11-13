@@ -41,6 +41,7 @@ import { avatarStateFor } from '~/kwami/voice/voiceMachine'
 import { bandLevels } from '~/kwami/voice/bandLevels'
 import { jarvisCommandsFor, jarvisHeard, type JarvisCommand } from '~/kwami/voice/jarvisFeed'
 import type { LookPreset } from '~/components/kwami/LookSettings.vue'
+import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
  *  column beside it — instead of a short stage over a long scroller. */
@@ -50,6 +51,13 @@ const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
 const { avatarConfig, renderer, setRenderer, setLook } = useKwamiAvatar()
 const voice = useKwamiVoice()
+/** What the column under (or beside) the stage shows: the settings, or the live tree of the
+ *  conversation. A device-local choice, like the panel's other chrome prefs. */
+const columnView = usePersistedStringState<'settings' | 'live'>(
+  'nexow-kwami-column',
+  'settings',
+  (v): v is 'settings' | 'live' => v === 'settings' || v === 'live'
+)
 
 /** The panel's width transition (see PanelStack's PANEL_CLOSE_MS) plus a frame of slack. */
 const PANEL_OPEN_MS = 280
@@ -1084,9 +1092,33 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
       <KwamiVoiceDock :hint="status === 'ready' ? stageHint : ''" />
     </div>
 
+    <!-- The column beside / under the stage: Kwami's settings, or — Live view — the
+         conversation as a tree you can orbit, every action a node (components/kwami/LiveView). -->
     <div
-      class="flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto"
+      class="flex min-h-0 min-w-0 flex-col"
       :class="expanded ? 'w-96 shrink-0 border-l border-default' : 'flex-1'"
+    >
+    <header class="kwami-column-head flex shrink-0 items-center gap-2 border-b border-default px-3 py-2" data-testid="kwami-column-head">
+      <UIcon :name="columnView === 'live' ? 'i-lucide-git-branch' : 'i-lucide-settings-2'" class="size-4 shrink-0 text-primary" />
+      <h3 class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
+        {{ columnView === 'live' ? t('kwami.live.title') : t('kwami.settingsTitle') }}
+      </h3>
+      <UButton
+        size="xs"
+        :color="columnView === 'live' ? 'neutral' : 'primary'"
+        variant="soft"
+        :icon="columnView === 'live' ? 'i-lucide-settings-2' : 'i-lucide-radio'"
+        :label="columnView === 'live' ? t('kwami.settingsTitle') : t('kwami.live.open')"
+        data-testid="kwami-column-toggle"
+        @click="columnView = columnView === 'live' ? 'settings' : 'live'"
+      />
+    </header>
+
+    <LazyKwamiLiveView v-if="columnView === 'live'" />
+
+    <div
+      v-else
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
     >
       <!-- ============ AVATAR ============ -->
       <KwamiSection id="avatar" icon="i-lucide-orbit" :title="t('kwami.avatar')" :description="t('kwami.avatarDesc')" default-open>
@@ -1581,6 +1613,7 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
       <!-- ============ SCENE · METRICS ============ -->
       <KwamiSceneSettings />
       <KwamiMetrics />
+    </div>
     </div>
   </div>
 </template>
