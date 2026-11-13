@@ -5,7 +5,8 @@
 import { notify } from '~/utils/notify'
 import type { CommunityComment } from '~/types/profileFeed'
 import { appendEmojiPick } from '~/utils/community/emojiPick'
-import { NEXOW_REPLIES_KEY, nexowReplyView, useNexowReplies } from '~/composables/community/useNexowReplies'
+import { NEXOW_REPLIES_KEY, NEXOW_WRITING_STALE_MS, nexowReplyView, useNexowReplies } from '~/composables/community/useNexowReplies'
+import { mentionsNexow } from '~/utils/community/nexowMention'
 
 const props = defineProps<{ postId: string }>()
 
@@ -43,6 +44,40 @@ async function retryNexow(commentId: string | null) {
 }
 provide(NEXOW_REPLIES_KEY, { view: nexowViewFor, retry: retryNexow })
 const postNexowView = computed(() => nexowViewFor(null))
+
+// The jobs are only live while one is in flight, so a fresh "@nexow …" from
+// someone else — it arrives on the comments channel — re-reads them; the job its
+// insert filed opens the live channel until the reply lands. Older mentions can't
+// show "writing…" any more (NEXOW_WRITING_STALE_MS), and the viewer's own sends
+// load through afterSend.
+const nexowChecked = new Set<string>()
+watch(comments, (list) => {
+  let asked = false
+  for (const c of list) {
+    if (nexowChecked.has(c.id)) continue
+    nexowChecked.add(c.id)
+    if (
+      c.profile_id !== auth.userId.value &&
+      Date.now() - Date.parse(c.created_at) < NEXOW_WRITING_STALE_MS &&
+      !nexowReplies.forComment(c.id) &&
+      mentionsNexow(c.body)
+    ) asked = true
+  }
+  if (asked) void nexowReplies.load()
+})
+
+// "writing…" ages out after NEXOW_WRITING_STALE_MS; the clock only has to tick
+// while something is being written.
+function stopNexowClock() {
+  if (!nexowClock) return
+  clearInterval(nexowClock)
+  nexowClock = null
+}
+watch(nexowReplies.writing, (on) => {
+  nexowNow.value = Date.now()
+  if (on && import.meta.client) nexowClock ??= setInterval(() => { nexowNow.value = Date.now() }, 30_000)
+  else stopNexowClock()
+})
 
 const draft = ref('')
 const replyingTo = ref<CommunityComment | null>(null)
@@ -87,12 +122,9 @@ onMounted(() => {
   startRealtime()
   void nexowReplies.load()
   nexowReplies.start()
-  nexowClock = setInterval(() => { nexowNow.value = Date.now() }, 30_000)
 })
 
-onBeforeUnmount(() => {
-  if (nexowClock) clearInterval(nexowClock)
-})
+onBeforeUnmount(stopNexowClock)
 
 function authorName(comment: CommunityComment): string {
   return comment.author?.display_name || comment.author?.username || t('community.post.unnamed')
