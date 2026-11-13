@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.68.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.6...v0.68.1-dev.7) (2026-11-13)
+
+
+### Bug Fixes
+
+* **files:** retry a PDF that fails to open and offer Try again ([61d381a](https://github.com/nexow-ai/nexow/commit/61d381a03b6f061e5bd0fbcc7569dc962c4fc534))
+* **files:** shut down the pdf.js worker when a PDF fails to open ([ed4aae3](https://github.com/nexow-ai/nexow/commit/ed4aae3fbfb1d269187bb6d4b3fcf02e4685474d))
+
 ## [0.68.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.68.1-dev.5...v0.68.1-dev.6) (2026-11-13)
 
 
