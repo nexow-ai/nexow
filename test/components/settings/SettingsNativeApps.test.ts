@@ -40,6 +40,7 @@ afterEach(() => {
   wrapper = undefined
   for (const k of LINK_KEYS) publicConfig()[k] = saved[k] ?? ''
   delete (window as unknown as Record<string, unknown>).flutter_inappwebview
+  delete (window as unknown as Record<string, unknown>).__NEXOW_DESKTOP__
   vi.restoreAllMocks()
 })
 
@@ -77,6 +78,12 @@ describe('SettingsNativeApps', () => {
     const link = w.find('a')
     expect(link.attributes('href')).toBe('https://downloads.example/Nexow.dmg')
     expect(link.text()).toContain('Download for macOS')
+  })
+
+  it('shows nothing inside the desktop app itself', async () => {
+    ;(window as unknown as Record<string, unknown>).__NEXOW_DESKTOP__ = { version: '0.1.0' }
+    const w = await mount(UA.mac, { desktopDownloadUrlMac: 'https://downloads.example/Nexow.dmg' })
+    expect(w.find('section').exists()).toBe(false)
   })
 
   it('shows nothing inside the mobile app itself', async () => {

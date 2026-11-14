@@ -87,6 +87,8 @@ describe('nativeAppOffer', () => {
 
   it('offers nothing inside the mobile app, on other phone OSes, or to a computer we cannot serve', () => {
     expect(nativeAppOffer(device(UA.android, { inMobileApp: true }), ALL)).toBeNull()
+    expect(nativeAppOffer(device(UA.mac, { inDesktopApp: true }), ALL)).toBeNull()
+    expect(nativeAppOffer(device(UA.linux, { inDesktopApp: true }), ALL)).toBeNull()
     expect(nativeAppOffer(device(UA.iphone, { inMobileApp: true }), ALL)).toBeNull()
     expect(nativeAppOffer(device(UA.kaios), ALL)).toBeNull()
     expect(nativeAppOffer(device(UA.chromeos), NONE)).toBeNull()
