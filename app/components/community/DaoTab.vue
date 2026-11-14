@@ -133,6 +133,28 @@ function toJoin() {
   onboard.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+/** The wide layout (the panel maximized, ≥ 56rem like the CSS): the side column gets
+ *  the glance cards. The root appears only once the config loads, so it's followed. */
+const rootWidth = ref(0)
+let sizer: ResizeObserver | null = null
+watch(root, (el) => {
+  sizer?.disconnect()
+  sizer = null
+  if (!el) return
+  rootWidth.value = el.clientWidth
+  if (typeof ResizeObserver === 'undefined') return
+  sizer = new ResizeObserver(() => { rootWidth.value = el.clientWidth })
+  sizer.observe(el)
+}, { flush: 'post' })
+onBeforeUnmount(() => sizer?.disconnect())
+const wide = computed(() => rootWidth.value >= 896)
+
+/** Open a section and bring it into view. */
+function toSection(section: Inner) {
+  inner.value = section
+  void nextTick(() => sections.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+}
+
 /** "N ballots need your vote": the ballots, in view. */
 function toBallots() {
   inner.value = 'proposals'
@@ -157,6 +179,7 @@ function toBallots() {
 
         <div ref="onboard" class="dao-top__side scroll-mt-2">
           <CommunityDaoOnboard @vote="toBallots" />
+          <CommunityDaoGlance v-if="wide" @people="toSection('people')" @nxw="toSection('nxw')" />
         </div>
       </div>
 

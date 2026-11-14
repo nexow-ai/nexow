@@ -270,6 +270,11 @@
       "voter50": "50 votes cast",
       "voter10": "10 votes cast",
       "proposer": "Proposer: put a ballot to a vote"
+    },
+    "glance": {
+      "all": "See all",
+      "nxwSub": "minted so far",
+      "mint": "Mint"
     }
   }
 }

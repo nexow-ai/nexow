@@ -270,6 +270,11 @@
       "voter50": "50 votes exprimés",
       "voter10": "10 votes exprimés",
       "proposer": "Proposant : a soumis une proposition au vote"
+    },
+    "glance": {
+      "all": "Tout voir",
+      "nxwSub": "mintés jusqu’ici",
+      "mint": "Minter"
     }
   }
 }

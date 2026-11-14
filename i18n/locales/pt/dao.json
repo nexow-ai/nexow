@@ -270,6 +270,11 @@
       "voter50": "50 votos dados",
       "voter10": "10 votos dados",
       "proposer": "Proponente: levou uma proposta à votação"
+    },
+    "glance": {
+      "all": "Ver tudo",
+      "nxwSub": "mintados até agora",
+      "mint": "Mint"
     }
   }
 }

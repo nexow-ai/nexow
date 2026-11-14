@@ -270,6 +270,11 @@
       "voter50": "50 votos emitidos",
       "voter10": "10 votos emitidos",
       "proposer": "Proponente: llevó una propuesta a votación"
+    },
+    "glance": {
+      "all": "Ver todo",
+      "nxwSub": "acuñados hasta ahora",
+      "mint": "Acuñar"
     }
   }
 }

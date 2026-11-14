@@ -270,6 +270,11 @@
       "voter50": "50 Stimmen abgegeben",
       "voter10": "10 Stimmen abgegeben",
       "proposer": "Antragsteller: hat einen Vorschlag zur Abstimmung gebracht"
+    },
+    "glance": {
+      "all": "Alle ansehen",
+      "nxwSub": "bisher gemintet",
+      "mint": "Minten"
     }
   }
 }
