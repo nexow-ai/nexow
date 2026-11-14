@@ -49,9 +49,11 @@ export default defineNuxtPlugin(() => {
         .flatMap((w) => w.dashboards)
         .find((d) => d.id === session.dashboardId)
       if (!target) continue
-      await screens.join(session.id, (node) => {
+      await screens.join(session.id, (node, fromRow) => {
         // The projection carries the geometry; the LOCAL id and name stay ours.
-        Object.assign(target, node, {
+        // A session with no row yet has no geometry to give: its placeholder's
+        // `widgets: []` would empty this screen, so only the tags are taken.
+        Object.assign(target, fromRow ? node : {}, {
           id: target.id,
           name: target.name || node.name,
           collabId: session.id,
