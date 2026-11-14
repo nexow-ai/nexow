@@ -7,9 +7,18 @@ mod ffi {
         include!("relay_scheme.h");
 
         fn initialize_web_engine();
+        fn set_desktop_file_name(name: &str);
         fn register_relay_scheme();
         fn install_relay_handler(html: &str);
     }
+}
+
+/// The app's .desktop entry id (packaging/linux/ai.nexow.Nexow.desktop), set before the
+/// `QGuiApplication` exists so the window is matched to the launcher's name and icon.
+pub const DESKTOP_FILE_NAME: &str = "ai.nexow.Nexow";
+
+pub fn set_desktop_file_name(name: &str) {
+    ffi::set_desktop_file_name(name);
 }
 
 /// The relay page's URL: one real, secure origin for every widget view.

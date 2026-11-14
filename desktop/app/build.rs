@@ -15,16 +15,18 @@ fn main() {
     select_qt6_qmake();
     emit_sandbox_document();
 
-    CxxQtBuilder::new_qml_module(QmlModule::new("ai.nexow.desktop").qml_file("qml/Main.qml"))
-        .qt_module("Network")
-        .qt_module("Quick")
-        .qt_module("WebEngineCore")
-        .qt_module("WebEngineQuick")
-        .qt_module("WebChannel")
-        .files(["src/widget_host.rs", "src/webengine.rs"])
-        .include_dir("cpp")
-        .cpp_files(["cpp/webengine_init.cpp", "cpp/relay_scheme.cpp"])
-        .build();
+    CxxQtBuilder::new_qml_module(
+        QmlModule::new("ai.nexow.desktop").qml_files(["qml/Shell.qml", "qml/Widgets.qml"]),
+    )
+    .qt_module("Network")
+    .qt_module("Quick")
+    .qt_module("WebEngineCore")
+    .qt_module("WebEngineQuick")
+    .qt_module("WebChannel")
+    .files(["src/shell.rs", "src/widget_host.rs", "src/webengine.rs"])
+    .include_dir("cpp")
+    .cpp_files(["cpp/webengine_init.cpp", "cpp/relay_scheme.cpp"])
+    .build();
     println!("cargo:rerun-if-changed=cpp");
 }
 
@@ -77,10 +79,13 @@ fn is_qt6_qmake(qmake: &std::ffi::OsStr) -> bool {
 /// Writes SANDBOX_SRCDOC to $OUT_DIR/sandbox.html via desktop/scripts/emit-sandbox.ts.
 fn emit_sandbox_document() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    // Two levels up, without canonicalize(): on Windows that yields a \\?\ verbatim path,
+    // which bun and jiti do not accept.
     let repo = manifest
-        .join("../..")
-        .canonicalize()
-        .expect("the desktop app lives two levels below the repo root");
+        .parent()
+        .and_then(Path::parent)
+        .expect("the desktop app lives two levels below the repo root")
+        .to_path_buf();
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")).join("sandbox.html");
 
     // Everything SANDBOX_SRCDOC is assembled from.
@@ -103,9 +108,13 @@ fn emit_sandbox_document() {
     let status = Command::new("bun")
         .arg(&jiti)
         .arg(repo.join("desktop/scripts/emit-sandbox.ts"))
+        // A JSON object: a Windows path's backslashes would be invalid escapes in it.
         .env(
             "JITI_ALIAS",
-            format!(r#"{{"~":"{}"}}"#, repo.join("app").display()),
+            format!(
+                r#"{{"~":"{}"}}"#,
+                repo.join("app").display().to_string().replace('\\', "/")
+            ),
         )
         .env("NEXOW_SANDBOX_OUT", &out)
         .current_dir(&repo)
