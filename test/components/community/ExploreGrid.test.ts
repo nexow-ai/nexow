@@ -8,6 +8,7 @@ import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreGrid from '~/components/community/ExploreGrid.vue'
+import PostAssetModal from '~/components/community/PostAssetModal.vue'
 import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem } from '~/types/profileFeed'
@@ -116,6 +117,63 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.emitted('update:focused')).toBeUndefined()
     expect(document.body.querySelector('article')).toBeNull()
     expect(useMarketplacePanel().marketItemId.value).toBe('listing-9')
+  })
+
+  it('keeps your own listing-backed post in the post modal, where its pin and delete are', async () => {
+    useMarketplacePanel().closeMarketItem()
+    const items = [item('w', {
+      kind: 'widget',
+      artifact: {
+        kind: 'widget',
+        title: 'Listed widget',
+        versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+        activeVersionId: 'v1',
+        assetId: 'listing-9'
+      }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty', editable: true }
+    })
+    await wrapper.find('a[href="/p/w"]').trigger('click')
+    await nextTick()
+    expect(wrapper.emitted('update:focused')?.[0]).toEqual(['w'])
+    expect(useMarketplacePanel().marketItemId.value).toBeNull()
+  })
+
+  it('hands the open post\'s pin and delete up with the post, closing the modal on delete', async () => {
+    const items = [item('a'), item('b')]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty', editable: true }
+    })
+    await wrapper.find('a[href="/p/b"]').trigger('click')
+    await nextTick()
+    const modal = wrapper.findComponent(PostAssetModal)
+    expect(modal.props('editable')).toBe(true)
+    // Your own post: no Follow button on yourself.
+    expect(modal.props('showFollow')).toBe(false)
+
+    modal.vm.$emit('pin', true)
+    expect(wrapper.emitted('pin')?.[0]).toEqual([items[1], true])
+
+    modal.vm.$emit('delete')
+    await nextTick()
+    expect(wrapper.emitted('delete')?.[0]).toEqual([items[1]])
+    expect(wrapper.emitted('update:focused')?.at(-1)).toEqual([null])
+  })
+
+  it('pins a pin on a pinned post\'s card', async () => {
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: {
+        items: [item('a', { pinned_at: '2026-07-02T00:00:00Z' }), item('b')],
+        loading: false,
+        loadingMore: false,
+        done: true,
+        emptyText: 'empty'
+      }
+    })
+    const cards = wrapper.findAll('[data-testid="mosaic-card"]')
+    expect(cards[0]!.find('[data-testid="mosaic-card-pinned"]').exists()).toBe(true)
+    expect(cards[1]!.find('[data-testid="mosaic-card-pinned"]').exists()).toBe(false)
   })
 
   it('shows the empty state when there is nothing to explore', async () => {
