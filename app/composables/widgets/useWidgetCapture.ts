@@ -98,6 +98,11 @@ function paintCanvasGrid(ctx: CanvasRenderingContext2D, w: number, h: number, bg
   }
 }
 
+/** Two client rects share some area. */
+function intersects(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
 function rectOnCanvas(el: Element, rect0: DOMRect, scale: number) {
   const r = el.getBoundingClientRect()
   return {
@@ -341,8 +346,17 @@ export function useWidgetCapture() {
   /**
    * Composite the active dashboard: DOM chrome (grid, headers, borders) plus each
    * live widget's sandbox PNG at its iframe rect. No getDisplayMedia.
+   *
+   * `opts` is for background callers (the screen pictures): `visibleOnly` skips widgets
+   * scrolled out of the container's viewport (their capture would land off the picture),
+   * and `widgetPixelRatio` caps how big each widget rasterizes — a thumbnail-sized shot
+   * has no use for a full-DPR raster, and a large one is what freezes the tab.
    */
-  async function renderDashboardShot(container: HTMLElement, maxEdge = 1280): Promise<HTMLCanvasElement> {
+  async function renderDashboardShot(
+    container: HTMLElement,
+    maxEdge = 1280,
+    opts?: { widgetPixelRatio?: number; visibleOnly?: boolean }
+  ): Promise<HTMLCanvasElement> {
     const rect0 = container.getBoundingClientRect()
     const longest = Math.max(rect0.width, rect0.height, 1)
     const scale = Math.min(1, maxEdge / longest)
@@ -362,7 +376,8 @@ export function useWidgetCapture() {
       paintDashboardChrome(ctx, container, rect0, scale)
     }
 
-    const pixelRatio = Math.max(0.5, Math.min(1.25, scale * (window.devicePixelRatio || 1)))
+    const pixelRatio = opts?.widgetPixelRatio
+      ?? Math.max(0.5, Math.min(1.25, scale * (window.devicePixelRatio || 1)))
 
     const jobs: { entry: CaptureEntry; r: DOMRect }[] = []
     for (const entry of registry.values()) {
@@ -370,6 +385,7 @@ export function useWidgetCapture() {
       if (!iframe || !container.contains(iframe)) continue
       const r = iframe.getBoundingClientRect()
       if (r.width < 1 || r.height < 1) continue
+      if (opts?.visibleOnly && !intersects(r, rect0)) continue
       jobs.push({ entry, r })
     }
 
