@@ -11,6 +11,7 @@
 // boot, an animation loop that re-arms twice a frame (the sandbox's rAF guard
 // reports itself here), a widget that renders nothing at all. One mount, both
 // answers; see ~/widgets/smokeTest.
+import { RENDER_SCENARIOS, renderIssues } from '~/widgets/renderValidation'
 import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { smokeVerdict, type SmokeVerdict } from '~/widgets/smokeTest'
 import type { WidgetLogEntry } from '~/widgets/db'
@@ -26,6 +27,8 @@ const thumbnails = useWidgetThumbnails()
 // the pre-publish smoke test reported a boot error for a widget that works.
 const pending = ref<{ id: string; code: string; files: WidgetFile[] } | null>(null)
 let logs: WidgetLogEntry[] = []
+const runtime = ref<{ probe: () => Promise<import('~/widgets/stats/types').WidgetPerfProbe>; auditTheme: (dark: boolean) => void; auditPause: () => void; auditResume: () => void } | null>(null)
+const scenario = ref<(typeof RENDER_SCENARIOS)[number]>(RENDER_SCENARIOS[0])
 
 function filesOf(source: StageSource): WidgetFile[] {
   return typeof source === 'string' ? versionFiles({ code: source }) : [...source]
@@ -59,6 +62,7 @@ function stage(source: StageSource): Promise<{ thumbnail: string | null; verdict
 }
 
 async function stageNow(source: StageSource): Promise<{ thumbnail: string | null; verdict: SmokeVerdict }> {
+  scenario.value = RENDER_SCENARIOS[0]
   const id = `thumb-stage:${crypto.randomUUID()}`
   logs = []
   const files = filesOf(source)
@@ -66,7 +70,34 @@ async function stageNow(source: StageSource): Promise<{ thumbnail: string | null
   await nextTick()
   try {
     const thumbnail = await thumbnails.captureThumbnailFor(id, { settleMs: 900, maxWaitMs: 5000 })
-    return { thumbnail, verdict: smokeVerdict(logs, !!thumbnail) }
+    const verdict = smokeVerdict(logs, !!thumbnail)
+    // Three bounded probes, on the SAME sandbox: resizing never repeats render()
+    // or replays an initial action. The bridge bounds each round trip to 3s.
+    for (const entry of RENDER_SCENARIOS) {
+      if (!runtime.value) break
+      scenario.value = entry
+      runtime.value.auditTheme(entry.dark)
+      await nextTick()
+      await new Promise(resolve => setTimeout(resolve, 200))
+      try {
+        verdict.issues.push(...renderIssues(await runtime.value.probe(), entry.name))
+      } catch {
+        verdict.issues.push({ code: 'runtime-error', detail: `${entry.name}: sandbox did not respond` })
+        break
+      }
+    }
+    if (runtime.value) {
+      runtime.value.auditPause()
+      runtime.value.auditResume()
+      try { verdict.issues.push(...renderIssues(await runtime.value.probe(), 'resume')) } catch {
+        verdict.issues.push({ code: 'runtime-error', detail: 'resume: sandbox did not respond' })
+      }
+    }
+    for (const issue of smokeVerdict(logs, !!thumbnail).issues) {
+      if (!verdict.issues.some(existing => existing.code === issue.code && existing.detail === issue.detail)) verdict.issues.push(issue)
+    }
+    verdict.ok = verdict.issues.length === 0
+    return { thumbnail, verdict }
   } finally {
     pending.value = null
     void thumbnails.removeThumbnail(id)
@@ -90,8 +121,9 @@ defineExpose({ captureCode, stage, smokeTest })
   <div
     v-if="pending"
     aria-hidden="true"
-    class="pointer-events-none fixed left-0 top-0 -z-10 h-[360px] w-[480px] opacity-0"
+    class="pointer-events-none fixed left-0 top-0 -z-10 opacity-0"
+    :style="{ width: `${scenario.width}px`, height: `${scenario.height}px` }"
   >
-    <WidgetsRuntime :code="pending.code" :files="pending.files" :widget-id="pending.id" stats="off" @log="onLog" />
+    <WidgetsRuntime ref="runtime" :zoom="scenario.zoom" :code="pending.code" :files="pending.files" :widget-id="pending.id" stats="off" @log="onLog" />
   </div>
 </template>

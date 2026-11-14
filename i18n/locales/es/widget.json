@@ -1847,6 +1847,7 @@
       "menuHint": "También puedes instalarla desde el menú del navegador: busca «Instalar app» o «Añadir a pantalla de inicio».",
       "tryIt": "Probarla primero",
       "backToInstall": "Instalar",
+      "cachedPill": "Copia guardada: los datos pueden estar desactualizados",
       "offlinePill": "Sin conexión: puede que los cambios no se guarden",
       "prepareFailed": "No se ha podido preparar este widget. Revisa el enlace y tu conexión.",
       "confirmBody": "Este enlace instala «{title}» e inicia sesión en este dispositivo con la cuenta de abajo.",

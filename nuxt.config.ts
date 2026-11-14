@@ -187,6 +187,10 @@ export default defineNuxtConfig({
     }
   },
   routeRules: {
+    // These responses contain bearer-authenticated bootstrap state. Cache the
+    // static runtime assets, never a private page or mobile API response.
+    '/embed/**': { headers: { 'cache-control': 'private, no-store' } },
+    '/api/mobile/**': { headers: { 'cache-control': 'private, no-store' } },
     // Baseline security headers on every response the worker serves.
     //
     // FRAMING. Nothing here is meant to be embedded by another site, and almost

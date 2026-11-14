@@ -1847,6 +1847,7 @@
       "menuHint": "You can also install from your browser's menu: look for “Install app” or “Add to Home screen”.",
       "tryIt": "Try it first",
       "backToInstall": "Install",
+      "cachedPill": "Saved copy: data may be out of date",
       "offlinePill": "Offline: changes may not be saved",
       "prepareFailed": "This widget couldn't be prepared. Check the link and your connection.",
       "confirmBody": "This link installs “{title}” and signs this device in to the account below.",

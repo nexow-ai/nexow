@@ -19,6 +19,9 @@ export interface WidgetPerfProbe {
   loopLagMs: number
   /** usedJSHeapSize — Chromium-only and renderer-wide (app-wide), else null. */
   heapBytes: number | null
+  horizontalOverflow?: boolean
+  smallTargets?: number
+  rendered?: boolean
   domNodes: number
   stateBytes: number
   /** Element loads (proxied images/media/tiles, CDN imports): count + duration

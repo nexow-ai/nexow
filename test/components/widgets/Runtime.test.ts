@@ -70,6 +70,28 @@ describe('WidgetRuntime', () => {
     setPremiumTier('sponsor')
   })
 
+  it('native health checks never promote a public viewer to private state endpoints', async () => {
+    const previous = window.location.href
+    window.history.replaceState({}, '', '/embed/p/public-post')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'community:public-post', fillViewport: true },
+    })
+    try {
+      const host = window as unknown as import('~/widgets/mobileRuntime').MobileRuntimeHost
+      expect(host.__nexowMobileHost).toBeDefined()
+      const beforeResume = resumeData.mock.calls.length
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(resumeData.mock.calls.length).toBe(beforeResume)
+      await host.__nexowMobileHost!.check('native-owner-token').catch(() => false)
+      const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+      expect(opts.mobileAuthToken?.()).toBeNull()
+    } finally {
+      wrapper.unmount()
+      window.history.replaceState({}, '', previous)
+    }
+  })
+
   it('renders a sandboxed iframe with a non-empty srcdoc', async () => {
     const wrapper = await mountSuspended(WidgetRuntime, {
       props: { code: 'export function render(){}', widgetId: 'w1' }
