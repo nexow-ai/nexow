@@ -19,6 +19,10 @@ const { t } = useI18n({ useScope: 'global' })
 const dao = useDao()
 const auth = useAuth()
 const wallet = useSolanaWallet()
+const picker = useWalletPicker()
+/** The wallet picked (Solflare, Phantom, MetaMask…), if any. */
+const pickedWallet = computed(() => picker.active.value)
+const joinLabel = computed(() => (pickedWallet.value ? t('dao.onboard.joinWith', { wallet: pickedWallet.value.name }) : t('dao.onboard.join')))
 const { openAuth } = useAuthModal()
 
 const m = computed(() => dao.membership.value)
@@ -133,7 +137,8 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
         <UBadge v-if="m.isCouncil" color="warning" variant="subtle" size="sm">{{ t('community.dao.join.council') }}</UBadge>
       </p>
       <p class="flex items-center gap-1 truncate text-[11px] text-muted">
-        <UiPhantomMark class="size-3 shrink-0" />
+        <img v-if="pickedWallet" :src="pickedWallet.icon" alt="" class="size-3 shrink-0 rounded-sm">
+        <UiPhantomMark v-else class="size-3 shrink-0" />
         <span class="tabular-nums">{{ shortAddress(m.wallet ?? '', 4, 4) }}</span>
         <span class="text-dimmed">· {{ levelName(m.level) }}</span>
       </p>
@@ -218,14 +223,20 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
         <p class="text-center text-[10.5px] text-dimmed">{{ t('dao.onboard.finishSignHint') }}</p>
       </template>
       <template v-else-if="wallet.installed.value">
-        <UButton block size="lg" class="dao-cta" icon="i-lucide-wallet" :loading="joining" :label="joining && stepLabel ? stepLabel : t('dao.onboard.join')" data-testid="dao-join" @click="join" />
+        <UButton block size="lg" class="dao-cta" icon="i-lucide-wallet" :loading="joining" :label="joining && stepLabel ? stepLabel : joinLabel" data-testid="dao-join" @click="join" />
+        <!-- The wallets this browser has, so it's clear which ones work. -->
+        <p v-if="picker.wallets.value.length" class="flex items-center justify-center gap-1.5 text-[10.5px] text-dimmed" data-testid="dao-wallets">
+          <span>{{ t('dao.onboard.worksWith') }}</span>
+          <img v-for="w in picker.wallets.value.slice(0, 5)" :key="w.name" :src="w.icon" :alt="w.name" :title="w.name" class="size-4 rounded">
+        </p>
       </template>
       <template v-else-if="wallet.canLink.value">
         <UButton block size="lg" class="dao-cta" icon="i-lucide-smartphone" :loading="joining" :label="t('dao.onboard.joinApp')" data-testid="dao-join" @click="join" />
         <UButton block variant="ghost" color="neutral" size="xs" icon="i-lucide-external-link" :label="t('dao.onboard.openInPhantom')" @click="wallet.openInPhantom()" />
       </template>
       <template v-else>
-        <UButton block size="lg" class="dao-cta" icon="i-lucide-download" :to="wallet.installUrl" target="_blank" :label="t('dao.onboard.install')" />
+        <!-- The picker lists Solflare, Phantom and MetaMask with their install links. -->
+        <UButton block size="lg" class="dao-cta" icon="i-lucide-wallet" :label="t('dao.onboard.install')" data-testid="dao-get-wallet" @click="picker.pick()" />
         <UButton block variant="ghost" color="neutral" size="xs" icon="i-lucide-rotate-cw" :label="t('dao.onboard.installed')" @click="reloadForWallet" />
       </template>
     </div>

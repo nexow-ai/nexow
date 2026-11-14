@@ -538,19 +538,7 @@ export async function signMemoProofWithPhantom(message: string, wallet: string):
   const provider = phantomProvider()
   if (!provider) throw new PayError('noWallet')
   if (typeof provider.signTransaction !== 'function') throw new PayError('failed', 'signTransaction unsupported')
-  const [{ Connection, PublicKey, Transaction, TransactionInstruction }, { Buffer }, { MEMO_PROGRAM_ID }] = await Promise.all([
-    import('@solana/web3.js'),
-    import('buffer'),
-    import('~/dao/messages')
-  ])
-  const owner = new PublicKey(wallet)
-  const { blockhash } = await new Connection(rpcEndpoint(), 'confirmed').getLatestBlockhash('confirmed')
-  const tx = new Transaction({ feePayer: owner, recentBlockhash: blockhash })
-  tx.add(new TransactionInstruction({
-    programId: new PublicKey(MEMO_PROGRAM_ID),
-    keys: [{ pubkey: owner, isSigner: true, isWritable: false }],
-    data: Buffer.from(message, 'utf8')
-  }))
+  const [tx, { Buffer }] = await Promise.all([buildMemoProofTx(message, wallet), import('buffer')])
   try {
     const signed = await provider.signTransaction(tx) as { serialize(o: object): Uint8Array }
     return Buffer.from(signed.serialize({ requireAllSignatures: true, verifySignatures: false })).toString('base64')
@@ -602,5 +590,112 @@ export async function signAndSendBase64WithPhantom(base64: string): Promise<stri
     if (isUserRejection(err)) throw new PayError('rejected')
     if (/insufficient/i.test(errorText(err))) throw new PayError('insufficient')
     throw new PayError('failed', errorText(err))
+  }
+}
+
+// ─── The picked wallet ───────────────────────────────────────────────────────────
+// The DAO signs through whichever wallet the person picked (Solflare, Phantom,
+// MetaMask… via the Wallet Standard, app/wallet/standard.ts). With none picked —
+// phones, surfaces without the picker — these fall back to Phantom's injected API.
+
+/** The never-sent memo transaction that proves a wallet (see signMemoProofWithPhantom). */
+async function buildMemoProofTx(message: string, wallet: string) {
+  const [{ Connection, PublicKey, Transaction, TransactionInstruction }, { Buffer }, { MEMO_PROGRAM_ID }] = await Promise.all([
+    import('@solana/web3.js'),
+    import('buffer'),
+    import('~/dao/messages')
+  ])
+  const owner = new PublicKey(wallet)
+  const { blockhash } = await new Connection(rpcEndpoint(), 'confirmed').getLatestBlockhash('confirmed')
+  const tx = new Transaction({ feePayer: owner, recentBlockhash: blockhash })
+  tx.add(new TransactionInstruction({
+    programId: new PublicKey(MEMO_PROGRAM_ID),
+    keys: [{ pubkey: owner, isSigner: true, isWritable: false }],
+    data: Buffer.from(message, 'utf8')
+  }))
+  return tx
+}
+
+function walletError(err: unknown): PayError {
+  if (err instanceof PayError) return err
+  if (isUserRejection(err)) return new PayError('rejected', errorText(err))
+  if (/insufficient/i.test(errorText(err))) return new PayError('insufficient')
+  return new PayError('failed', errorText(err))
+}
+
+async function picked() {
+  const { activeWallet, chainId, walletCluster } = await import('~/wallet/standard')
+  const a = activeWallet()
+  return a ? { ...a, chain: chainId(walletCluster()) } : null
+}
+
+/** Sign a plain message with the picked wallet. Returns the signature, base58. */
+export async function signMessageWithWallet(message: string): Promise<string> {
+  const a = await picked()
+  if (!a) return signMessageWithPhantom(message)
+  const { standardSignMessage } = await import('~/wallet/standard')
+  try {
+    return base58(await standardSignMessage(a.wallet, a.account, new TextEncoder().encode(message)))
+  } catch (err) {
+    throw walletError(err)
+  }
+}
+
+/** Sign (not send) server-built transactions with the picked wallet; base64 in and out. */
+export async function signTransactionsWithWallet(base64s: string[]): Promise<string[]> {
+  const a = await picked()
+  if (!a) return signTransactionsWithPhantom(base64s)
+  const [{ standardSignTransaction }, { Buffer }] = await Promise.all([import('~/wallet/standard'), import('buffer')])
+  const out: string[] = []
+  try {
+    for (const b64 of base64s) {
+      const signed = await standardSignTransaction(a.wallet, a.account, new Uint8Array(Buffer.from(b64, 'base64')), a.chain)
+      out.push(Buffer.from(signed).toString('base64'))
+    }
+  } catch (err) {
+    throw walletError(err)
+  }
+  return out
+}
+
+/** Sign AND send a server-built transaction with the picked wallet; the signature, base58. */
+export async function signAndSendBase64WithWallet(base64: string): Promise<string> {
+  const a = await picked()
+  if (!a) return signAndSendBase64WithPhantom(base64)
+  const [{ standardSignAndSend }, { Buffer }] = await Promise.all([import('~/wallet/standard'), import('buffer')])
+  try {
+    return base58(await standardSignAndSend(a.wallet, a.account, new Uint8Array(Buffer.from(base64, 'base64')), a.chain))
+  } catch (err) {
+    throw walletError(err)
+  }
+}
+
+/** Prove the picked wallet with a never-sent memo transaction; signed, base64. */
+export async function signMemoProofWithWallet(message: string, wallet: string): Promise<string> {
+  const a = await picked()
+  if (!a) return signMemoProofWithPhantom(message, wallet)
+  const [{ standardSignTransaction }, { Buffer }, tx] = await Promise.all([
+    import('~/wallet/standard'),
+    import('buffer'),
+    buildMemoProofTx(message, wallet)
+  ])
+  try {
+    const unsigned = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
+    return Buffer.from(await standardSignTransaction(a.wallet, a.account, new Uint8Array(unsigned), a.chain)).toString('base64')
+  } catch (err) {
+    throw walletError(err)
+  }
+}
+
+/** A USDC transfer (the DAO donation), signed and sent by the picked wallet. */
+export async function payWithWallet(input: PayInput): Promise<string> {
+  const a = await picked()
+  if (!a) return payWithPhantom(input)
+  const [{ standardSignAndSend }, tx] = await Promise.all([import('~/wallet/standard'), buildUsdcTransfer(input, a.account.address)])
+  try {
+    const bytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
+    return base58(await standardSignAndSend(a.wallet, a.account, new Uint8Array(bytes), a.chain))
+  } catch (err) {
+    throw walletError(err)
   }
 }

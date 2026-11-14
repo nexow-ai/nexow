@@ -175,6 +175,8 @@ function toBallots() {
 
     <CommunityDaoProposalDetail v-model:proposal-id="openProposalId" :now="now" />
     <CommunityDaoProposalComposer v-model:open="composerOpen" :initial-kind="composerKind" @created="onCreated" />
+    <!-- Solflare, Phantom, MetaMask…: every wallet action in the DAO asks through this. -->
+    <WalletPicker />
   </div>
 </template>
 

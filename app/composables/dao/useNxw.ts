@@ -3,10 +3,10 @@
 // Minting is one transaction the server builds — the buyer's USDC to the DAO treasury
 // and the same amount of NXW to them, pre-signed by the mint authority — that the
 // buyer's wallet SIGNS (not sends) and the server co-signs as fee payer and broadcasts.
-// Signing happens in an injected wallet (the extension, or Phantom's in-app browser).
+// Signing happens in the wallet the person picked (Solflare, Phantom, MetaMask…).
 
 import type { DaoNxw } from '~/dao/types'
-import { signTransactionsWithPhantom } from '~/marketplace/solana'
+import { signTransactionsWithWallet } from '~/marketplace/solana'
 import { daoErrorCode, daoFetch } from './useDao'
 
 const info = ref<DaoNxw | null>(null)
@@ -26,7 +26,8 @@ export function useNxw() {
 
   async function address(): Promise<string | null> {
     step.value = 'connect'
-    return wallet.address.value ?? (await wallet.connect())
+    // connect() hands back the picked wallet at once, or opens the picker.
+    return await wallet.connect()
   }
 
   /** Mint `amount` NXW. Resolves with the signature, or an error code. */
@@ -37,7 +38,7 @@ export function useNxw() {
       step.value = 'build'
       const built = await daoFetch<{ transaction: string }>('/api/dao/nxw/build', { method: 'POST', body: { wallet: owner, amount } })
       step.value = 'sign'
-      const [signed] = await signTransactionsWithPhantom([built.transaction])
+      const [signed] = await signTransactionsWithWallet([built.transaction])
       step.value = 'send'
       const res = await daoFetch<{ signature: string }>('/api/dao/nxw/submit', { method: 'POST', body: { transaction: signed } })
       void load()
@@ -53,7 +54,7 @@ export function useNxw() {
   async function faucet(): Promise<{ signature: string } | { code: string }> {
     faucetBusy.value = true
     try {
-      const owner = wallet.address.value ?? (await wallet.connect())
+      const owner = await wallet.connect()
       if (!owner) return { code: wallet.installed.value ? 'rejected' : 'no_wallet' }
       return await daoFetch<{ signature: string }>('/api/dao/nxw/faucet', { method: 'POST', body: { wallet: owner } })
     } catch (err) {

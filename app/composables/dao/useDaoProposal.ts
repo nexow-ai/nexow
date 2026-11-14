@@ -8,9 +8,18 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { DaoBountyView, DaoBuiltProposal, DaoBuiltVote, DaoProposalView, DaoVoteView } from '~/dao/types'
-import { PayError, signAndSendBase64WithPhantom, signTransactionsWithPhantom } from '~/marketplace/solana'
+import { PayError, signAndSendBase64WithWallet, signTransactionsWithWallet } from '~/marketplace/solana'
 import { phantomLinkAddress } from '~/marketplace/phantomLink'
+import { activeWallet } from '~/wallet/standard'
+import { walletPickerHosted } from '~/composables/wallet/useWalletPicker'
 import { daoErrorCode, daoFetch } from './useDao'
+
+/** Sign with the wallet the person PICKED: after a reload that didn't restore it
+ *  quietly, ask again rather than fall back to whichever wallet answers first. */
+async function ensurePickedWallet(): Promise<void> {
+  if (!walletPickerHosted() || activeWallet()) return
+  if (!(await useSolanaWallet().connect())) throw new PayError('rejected')
+}
 
 /**
  * Cast a vote, from anywhere (a list card or the proposal view). Members'
@@ -39,12 +48,13 @@ export async function castDaoVote(proposalId: string, choice: 'approve' | 'deny'
     await wallet.signTransactionViaLink(built.transactions[0]!, { wallet: linked, proposalId, voteId: built.voteId, choice })
     return 'away'
   }
+  await ensurePickedWallet()
   const built = await daoFetch<DaoBuiltVote>('/api/dao/votes/build', { method: 'POST', body: { proposalId, choice } })
   if (built.sponsored) {
-    const [signed] = await signTransactionsWithPhantom(built.transactions)
+    const [signed] = await signTransactionsWithWallet(built.transactions)
     await daoFetch<DaoVoteView>('/api/dao/votes/submit', { method: 'POST', body: { voteId: built.voteId, transaction: signed } })
   } else {
-    const signature = await signAndSendBase64WithPhantom(built.transactions[0]!)
+    const signature = await signAndSendBase64WithWallet(built.transactions[0]!)
     await daoFetch<DaoVoteView>('/api/dao/votes/confirm', { method: 'POST', body: { voteId: built.voteId, signature } })
   }
   return 'sent'
@@ -159,9 +169,10 @@ export function useDaoProposal(id: Ref<string | null>) {
  * rebuilt (same seed and content, fresh blockhash) and signed once more.
  */
 export async function submitDaoDraft(built: Pick<DaoBuiltProposal, 'proposalId' | 'transactions'>): Promise<DaoProposalView> {
+  await ensurePickedWallet()
   let transactions = built.transactions
   for (let attempt = 0; attempt < 2; attempt++) {
-    const signed = await signTransactionsWithPhantom(transactions)
+    const signed = await signTransactionsWithWallet(transactions)
     try {
       return await daoFetch<DaoProposalView>(`/api/dao/proposals/${built.proposalId}/submit`, {
         method: 'POST',

@@ -9,7 +9,7 @@ import type { DaoBountyView } from '~/dao/types'
 import { daoErrorCode, daoFetch } from '~/composables/dao/useDao'
 import { lamportsToSol, usdcUnitsLabel } from '~/dao/display'
 import { explorerAddressUrl, explorerTxUrl, formatUsdc, parsePrice, shortAddress } from '~/marketplace/usdc'
-import { PayError, payWithPhantom } from '~/marketplace/solana'
+import { PayError, payWithWallet } from '~/marketplace/solana'
 import { notify } from '~/utils/notify'
 
 const emit = defineEmits<{ open: [id: string] }>()
@@ -62,8 +62,9 @@ async function donate() {
   if (!amount || !treasury || !mint) return
   donating.value = true
   try {
-    await wallet.connect()
-    const signature = await payWithPhantom({ sellerWallet: treasury, amount, orderId: 'dao-donation', mint })
+    // Closing the picker is a cancel — never a silent fall back to another wallet.
+    if (!(await wallet.connect())) throw new PayError('rejected')
+    const signature = await payWithWallet({ sellerWallet: treasury, amount, orderId: 'dao-donation', mint })
     donation.value = ''
     notify({
       level: 'success',

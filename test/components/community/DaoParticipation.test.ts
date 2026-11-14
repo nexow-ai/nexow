@@ -91,7 +91,7 @@ async function mount() {
 }
 
 describe('getting a vote', () => {
-  it('walks a signed-in non-member to one button that joins with Phantom', async () => {
+  it('walks a signed-in non-member to one button that connects a wallet and joins', async () => {
     linked = false
     proposals = [ballot({})]
     const wrapper = await mount()
@@ -101,7 +101,7 @@ describe('getting a vote', () => {
     expect(card.text()).toContain('Get your vote')
     // Their reputation's worth, before they touch a wallet (it counts up to it).
     await vi.waitFor(() => expect(wrapper.find('[data-testid="dao-weight"]').text()).toBe('3'))
-    expect(wrapper.find('[data-testid="dao-join"]').text()).toContain('Join with Phantom')
+    expect(wrapper.find('[data-testid="dao-join"]').text()).toContain('Connect a wallet and join')
     // On devnet, the one setting that makes Phantom work at all.
     expect(wrapper.find('[data-testid="dao-devnet-hint"]').text()).toContain('Testnet Mode')
     // The ballot card offers the join instead of buttons that would fail.

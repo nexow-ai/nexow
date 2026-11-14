@@ -66,6 +66,8 @@ import {
 } from '~/marketplace/phantomLink'
 import { absoluteMarketLink } from '~/deeplink/params'
 import { base58Encode } from '~/marketplace/base58'
+import { activeWallet, onWalletsChanged, solanaWallets, startWalletDiscovery } from '~/wallet/standard'
+import { useWalletPicker, walletPickerHosted } from '~/composables/wallet/useWalletPicker'
 import type { PayoutLeg } from '~/marketplace/usdc'
 
 export interface ChainSettings {
@@ -138,6 +140,12 @@ export function useSolanaWallet() {
   if (import.meta.client && !wired.value) {
     wired.value = true
     mobile.value = isMobileBrowser()
+    // Any Wallet Standard wallet (Solflare, MetaMask, Backpack… and Phantom itself)
+    // counts as "a wallet is installed", not only Phantom's legacy injection.
+    startWalletDiscovery()
+    const anyStandard = () => { if (solanaWallets().length) installed.value = true }
+    onWalletsChanged(anyStandard)
+    anyStandard()
     if (hasPhantom()) bindProvider()
     else {
       // A deep link established before this page load is still live: the wallet is
@@ -229,6 +237,25 @@ export function useSolanaWallet() {
    */
   async function connect(): Promise<string | null> {
     if (connectInFlight) return connectInFlight
+    // With a picker on screen (the DAO), the person CHOOSES the wallet — Solflare,
+    // Phantom, MetaMask… — instead of being sent to Phantom. The one picked earlier
+    // is reused without asking again.
+    if (!canLink.value && walletPickerHosted()) {
+      const current = activeWallet()
+      if (current) {
+        address.value = current.account.address
+        return address.value
+      }
+      error.value = null
+      connecting.value = true
+      try {
+        const picked = await useWalletPicker().pick()
+        if (!picked) error.value = 'rejected'
+        return picked
+      } finally {
+        connecting.value = false
+      }
+    }
     // A trip to the Phantom app is already leaving (the flag is left set on the way
     // out): a second tap must not start a second one.
     if (canLink.value && connecting.value) return address.value
@@ -267,6 +294,7 @@ export function useSolanaWallet() {
   }
 
   async function disconnect(): Promise<void> {
+    if (activeWallet()) await useWalletPicker().disconnect()
     await disconnectPhantom()
     // A linked wallet has no provider to tell; forgetting the session IS the
     // disconnect, and it must happen or the next connect silently reuses it.

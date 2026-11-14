@@ -38,26 +38,28 @@
       "next": "{points} pts para {level} (poder de voto {n})",
       "bronze": "Bronze ainda não dá voto. Entre mesmo assim: seus votos chegam sozinhos quando você alcançar Prata.",
       "signIn": "Entre para participar",
-      "join": "Entrar com Phantom",
+      "join": "Conecte uma carteira e entre",
       "joinApp": "Entrar com o app Phantom",
       "openInPhantom": "Ou abra o Nexow dentro do Phantom",
-      "install": "Instalar Phantom (grátis)",
+      "install": "Pegue uma carteira (grátis)",
       "installed": "Já instalei, recarregar",
       "finishSign": "Assine no Phantom para concluir",
       "finishSignHint": "Sua carteira está conectada. Uma assinatura e pronto.",
       "busy": {
         "connect": "Conectando sua carteira…",
-        "sign": "Assine a mensagem no Phantom…",
+        "sign": "Assine a mensagem na sua carteira…",
         "mint": "Emitindo seus votos…"
       },
       "sponsored": "Entrar é uma assinatura, não um pagamento, e o Nexow paga a taxa de cada voto dos membros.",
-      "devnetHint": "Esta DAO roda na Solana Devnet. No Phantom, ative o Modo Testnet (Configurações → Configurações de desenvolvedor) antes de entrar.",
+      "devnetHint": "Esta DAO roda na Solana Devnet. Mude sua carteira para Devnet antes de entrar (Phantom: Configurações → Configurações de desenvolvedor → Modo Testnet).",
       "joined": "Você entrou! Poder de voto: {n}.",
       "linked": "Carteira conectada. Toque mais uma vez para assinar e concluir.",
       "memberTitle": "Você é membro",
       "update": "Atualizar para {n}",
       "waiting": "Vote em {n} proposta aberta | Vote em {n} propostas abertas",
-      "rejected": "O Phantom fechou antes de você terminar. Toque em Entrar para tentar de novo."
+      "rejected": "Sua carteira fechou antes de terminar. Toque em Entrar para tentar de novo.",
+      "joinWith": "Entrar com {wallet}",
+      "worksWith": "Funciona com"
     },
     "card": {
       "yes": "Sim",
@@ -182,7 +184,7 @@
       "busy": {
         "connect": "Conectando sua carteira…",
         "build": "Preparando a emissão…",
-        "sign": "Aprove no Phantom…",
+        "sign": "Aprove na sua carteira…",
         "send": "Emitindo on-chain…"
       },
       "atomic": "Uma única transação: seus USDC vão para a tesouraria da DAO e seus NXW são emitidos juntos, ou nada acontece.",
@@ -208,8 +210,22 @@
       }
     },
     "errors": {
-      "wallet_connect_failed": "O Phantom não conectou.",
-      "unlockHint": "Desbloqueie o Phantom primeiro e toque em Entrar de novo."
+      "wallet_connect_failed": "Sua carteira não conectou.",
+      "unlockHint": "Desbloqueie sua carteira primeiro e toque em Entrar de novo."
+    },
+    "wallet": {
+      "title": "Conecte uma carteira",
+      "description": "Escolha a carteira Solana que você quer usar com a DAO do Nexow.",
+      "recommended": "Recomendada",
+      "noAccount": "{wallet} ainda não tem uma conta Solana. Adicione uma no {wallet} e escolha de novo.",
+      "failed": "{wallet} não conectou. Tente de novo ou escolha outra carteira.",
+      "free": "Conectar é grátis e não move nada. Sua carteira pergunta antes de assinar qualquer coisa.",
+      "phone": "Navegadores de celular não têm extensões de carteira. Abra o Nexow dentro do app da sua carteira:",
+      "openIn": "Abrir no {wallet}",
+      "none": "Nenhuma carteira Solana neste navegador. Pegue uma (é grátis):",
+      "get": "Pegar {wallet}",
+      "installedReload": "Já instalou? Recarregue a página e ela aparece aqui.",
+      "install": "Instalar"
     }
   }
 }

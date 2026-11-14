@@ -20,8 +20,9 @@ import type {
   DaoStats
 } from '~/dao/types'
 import { daoLinkMessage } from '~/dao/messages'
-import { PayError, base58Decode, signMemoProofWithPhantom, signMessageWithPhantom } from '~/marketplace/solana'
+import { PayError, base58Decode, signMemoProofWithWallet, signMessageWithWallet } from '~/marketplace/solana'
 import { phantomLinkAddress } from '~/marketplace/phantomLink'
+import { setWalletCluster } from '~/wallet/standard'
 
 const config = ref<DaoConfig | null>(null)
 const overview = ref<DaoOverview | null>(null)
@@ -82,6 +83,8 @@ export function useDao() {
       configPromise = daoFetch<DaoConfig>('/api/dao/config')
         .then((value) => {
           config.value = value
+          // Wallets sign for the cluster the DAO runs on (devnet or mainnet).
+          if (value?.cluster) setWalletCluster(value.cluster)
           return value
         })
         .catch(() => {
@@ -225,14 +228,14 @@ export function useDao() {
       const message = daoLinkMessage(address, uid)
       let proof: { signature: string } | { transaction: string }
       try {
-        proof = { signature: await signMessageWithPhantom(message) }
+        proof = { signature: await signMessageWithWallet(message) }
       } catch (err) {
         // A cancel stays a cancel. Anything else is the wallet failing to sign a plain
         // message (Phantom's "Unexpected error", a Ledger account): prove the wallet
         // with a never-sent memo transaction instead — every wallet can sign one.
         if (!(err instanceof PayError) || err.code === 'rejected') throw err
         console.warn('[dao] join: signMessage failed, proving the wallet with a memo transaction', err.message)
-        proof = { transaction: await signMemoProofWithPhantom(message, address) }
+        proof = { transaction: await signMemoProofWithWallet(message, address) }
       }
       await linkMember(address, proof)
       return null

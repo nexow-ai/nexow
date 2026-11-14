@@ -38,26 +38,28 @@
       "next": "{level}まであと {points} pt（投票力 {n}）",
       "bronze": "ブロンズにはまだ投票権がありません。今のうちに参加しておけば、シルバーに到達したときに投票権が自動で届きます。",
       "signIn": "サインインして参加",
-      "join": "Phantom で参加",
+      "join": "ウォレットを接続して参加",
       "joinApp": "Phantom アプリで参加",
       "openInPhantom": "または Phantom 内で Nexow を開く",
-      "install": "Phantom を入手（無料）",
+      "install": "ウォレットを入手（無料）",
       "installed": "インストールした、再読み込み",
       "finishSign": "Phantom で署名して完了",
       "finishSignHint": "ウォレットは接続済みです。署名ひとつで完了です。",
       "busy": {
         "connect": "ウォレットに接続中…",
-        "sign": "Phantom でメッセージに署名してください…",
+        "sign": "ウォレットでメッセージに署名…",
         "mint": "投票権を発行中…"
       },
       "sponsored": "参加は署名だけで支払いではありません。メンバーの投票手数料はすべて Nexow が負担します。",
-      "devnetHint": "この DAO は Solana Devnet で動いています。参加する前に Phantom でテストネットモード（設定 → 開発者設定）をオンにしてください。",
+      "devnetHint": "この DAO は Solana Devnet で動いています。参加前にウォレットを Devnet に切り替えてください（Phantom：設定 → 開発者設定 → テストネットモード）。",
       "joined": "参加しました！投票力：{n}。",
       "linked": "ウォレットを接続しました。もう一度タップして署名し、参加を完了してください。",
       "memberTitle": "メンバーです",
       "update": "{n} に更新",
       "waiting": "受付中の {n} 件に投票 | 受付中の {n} 件に投票",
-      "rejected": "完了する前に Phantom が閉じました。もう一度「参加」をタップしてください。"
+      "rejected": "完了前にウォレットが閉じました。もう一度「参加」をタップしてください。",
+      "joinWith": "{wallet} で参加",
+      "worksWith": "対応ウォレット"
     },
     "card": {
       "yes": "賛成",
@@ -182,7 +184,7 @@
       "busy": {
         "connect": "ウォレットに接続中…",
         "build": "発行を準備中…",
-        "sign": "Phantom で承認してください…",
+        "sign": "ウォレットで承認…",
         "send": "オンチェーンで発行中…"
       },
       "atomic": "1 つのトランザクション：USDC が DAO トレジャリーへ送られ、NXW が同時に発行されます。どちらかだけ起こることはありません。",
@@ -208,8 +210,22 @@
       }
     },
     "errors": {
-      "wallet_connect_failed": "Phantom に接続できませんでした。",
-      "unlockHint": "まず Phantom のロックを解除してから、もう一度「参加」をタップしてください。"
+      "wallet_connect_failed": "ウォレットに接続できませんでした。",
+      "unlockHint": "まずウォレットのロックを解除してから、もう一度「参加」をタップしてください。"
+    },
+    "wallet": {
+      "title": "ウォレットを接続",
+      "description": "Nexow DAO で使う Solana ウォレットを選んでください。",
+      "recommended": "おすすめ",
+      "noAccount": "{wallet} にはまだ Solana アカウントがありません。{wallet} で追加してから、もう一度選んでください。",
+      "failed": "{wallet} に接続できませんでした。もう一度試すか、別のウォレットを選んでください。",
+      "free": "接続は無料で、何も移動しません。署名の前に必ずウォレットが確認します。",
+      "phone": "スマホのブラウザにはウォレット拡張機能がありません。ウォレットのアプリ内で Nexow を開いてください：",
+      "openIn": "{wallet} で開く",
+      "none": "このブラウザに Solana ウォレットがありません。入手してください（無料）：",
+      "get": "{wallet} を入手",
+      "installedReload": "インストール済みですか？ページを再読み込みするとここに表示されます。",
+      "install": "インストール"
     }
   }
 }

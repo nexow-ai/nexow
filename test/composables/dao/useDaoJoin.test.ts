@@ -14,8 +14,8 @@ const sign = vi.hoisted(() => ({
 }))
 vi.mock('~/marketplace/solana', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/marketplace/solana')>()),
-  signMessageWithPhantom: sign.message,
-  signMemoProofWithPhantom: sign.memo
+  signMessageWithWallet: sign.message,
+  signMemoProofWithWallet: sign.memo
 }))
 const posted: unknown[] = []
 vi.stubGlobal('$fetch', vi.fn(async (_url: string, opts?: { body?: unknown }) => {

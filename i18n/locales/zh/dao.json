@@ -38,26 +38,28 @@
       "next": "距离{level}还差 {points} 分（投票权 {n}）",
       "bronze": "青铜等级暂无投票权。现在也可以加入：达到白银后投票权会自动到账。",
       "signIn": "登录以加入",
-      "join": "用 Phantom 加入",
+      "join": "连接钱包并加入",
       "joinApp": "用 Phantom App 加入",
       "openInPhantom": "或在 Phantom 内打开 Nexow",
-      "install": "获取 Phantom（免费）",
+      "install": "获取钱包（免费）",
       "installed": "已安装，重新加载",
       "finishSign": "在 Phantom 中签名以完成",
       "finishSignHint": "你的钱包已连接。再签一次名就完成了。",
       "busy": {
         "connect": "正在连接你的钱包…",
-        "sign": "请在 Phantom 中签署消息…",
+        "sign": "在你的钱包中签名消息…",
         "mint": "正在铸造你的投票权…"
       },
       "sponsored": "加入只是一次签名，不是付款，且每位成员投票的手续费都由 Nexow 支付。",
-      "devnetHint": "此 DAO 运行在 Solana Devnet。加入前请在 Phantom 中开启测试网模式（设置 → 开发者设置）。",
+      "devnetHint": "此 DAO 运行在 Solana Devnet 上。加入前请把钱包切换到 Devnet（Phantom：设置 → 开发者设置 → 测试网模式）。",
       "joined": "你已加入！投票权：{n}。",
       "linked": "钱包已连接。再点一次签名即可完成加入。",
       "memberTitle": "你是成员",
       "update": "更新为 {n}",
       "waiting": "为 {n} 个进行中的提案投票 | 为 {n} 个进行中的提案投票",
-      "rejected": "Phantom 在完成前关闭了。点击加入重试。"
+      "rejected": "你的钱包在完成前关闭了。点击加入重试。",
+      "joinWith": "用 {wallet} 加入",
+      "worksWith": "支持"
     },
     "card": {
       "yes": "赞成",
@@ -182,7 +184,7 @@
       "busy": {
         "connect": "正在连接你的钱包…",
         "build": "正在准备铸造…",
-        "sign": "请在 Phantom 中确认…",
+        "sign": "在你的钱包中批准…",
         "send": "正在链上铸造…"
       },
       "atomic": "一笔交易：你的 USDC 进入 DAO 金库，同时铸造你的 NXW，否则什么都不会发生。",
@@ -208,8 +210,22 @@
       }
     },
     "errors": {
-      "wallet_connect_failed": "Phantom 未能连接。",
-      "unlockHint": "请先解锁 Phantom，然后再次点击加入。"
+      "wallet_connect_failed": "你的钱包未能连接。",
+      "unlockHint": "请先解锁你的钱包，然后再点击加入。"
+    },
+    "wallet": {
+      "title": "连接钱包",
+      "description": "选择你要在 Nexow DAO 中使用的 Solana 钱包。",
+      "recommended": "推荐",
+      "noAccount": "{wallet} 还没有 Solana 账户。请先在 {wallet} 中添加，然后再次选择。",
+      "failed": "{wallet} 未能连接。请重试或选择其他钱包。",
+      "free": "连接免费，不会转移任何资产。签名前你的钱包会先询问你。",
+      "phone": "手机浏览器没有钱包扩展。请在你的钱包 App 中打开 Nexow：",
+      "openIn": "在 {wallet} 中打开",
+      "none": "此浏览器中没有 Solana 钱包。获取一个（免费）：",
+      "get": "获取 {wallet}",
+      "installedReload": "已经安装？重新加载此页面即可在这里看到。",
+      "install": "安装"
     }
   }
 }
