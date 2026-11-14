@@ -1887,6 +1887,12 @@
       "missing": "This link is incomplete. Start the connection again from the app that sent you here.",
       "failed": "This request expired or is no longer valid. Start the connection again from the app that sent you here.",
       "switchAccount": "Use another account"
+    },
+    "languagePrompt": {
+      "title": "Choose your language",
+      "body": "Nexow is now available in more languages. Which one should we use for your account?",
+      "confirm": "Continue",
+      "hint": "You can change it any time in Settings → General."
     }
   }
 }

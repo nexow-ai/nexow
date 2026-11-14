@@ -12,7 +12,7 @@ import { normalizeHex } from '~/onboarding/script'
 export function useOnboardingApply() {
   const auth = useAuth()
   const { prefs, touched } = useAppearance()
-  const { setLocale } = useI18n({ useScope: 'global' })
+  const localePref = useLocalePreference()
 
   /** Fire-and-forget profile patch — logs, never throws, never blocks the flow. */
   async function patchProfile(fields: Parameters<typeof auth.updateProfile>[0]) {
@@ -49,10 +49,11 @@ export function useOnboardingApply() {
     await patchProfile({ country_code: code ? code.toUpperCase() : null })
   }
 
-  /** Language → the app locale, immediately (i18n lazy-loads the new messages). */
+  /** Language → the app locale, immediately (non-English messages are downloaded on
+   *  the switch), and the account's language preference when signed in. */
   async function applyLocale(code: string) {
     try {
-      await setLocale(code as Parameters<typeof setLocale>[0])
+      await localePref.choose(code)
     }
     catch (err) {
       console.warn('[nexow] onboarding locale switch failed', err)

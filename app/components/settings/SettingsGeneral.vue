@@ -6,7 +6,7 @@
 
 import { CLAUDE_KEY_VENUE_ID } from '~/connections/connectionCatalog'
 
-const { t, locale, locales, setLocale } = useI18n({ useScope: 'global' })
+const { t, locale, locales } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openVenueConnector } = useVenueConnectorLink()
 const { prefs, setMode: setColorMode } = useAppearance()
@@ -56,12 +56,14 @@ const colorModeItems = computed(() => [
 ])
 
 // --- language ---
+const localePref = useLocalePreference()
 const localeItems = computed(() =>
   (locales.value as { code: string, name?: string }[]).map(l => ({ label: l.name ?? l.code, value: l.code }))
 )
 const selectedLocale = computed({
   get: () => locale.value,
-  set: (code: string) => { setLocale(code as typeof locale.value) }
+  // Through the account preference so the choice follows the account to other devices.
+  set: (code: string) => { void localePref.choose(code) }
 })
 
 </script>

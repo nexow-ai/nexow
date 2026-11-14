@@ -13,6 +13,7 @@
 // cookie, so the two stay consistent afterwards.
 
 import type { Composer } from 'vue-i18n'
+import { APP_LOCALES } from '~~/i18n/locale-manifest'
 
 const KEY = 'nexow-locale'
 
@@ -26,8 +27,10 @@ export default defineNuxtPlugin(async (nuxtApp) => {
   // pre-switch locale and clobber the synced choice.
   try {
     const saved = localStorage.getItem(KEY)
-    const codes = i18n.availableLocales as string[] | undefined
-    if (saved && saved !== i18n.locale.value && (!codes?.length || codes.includes(saved))) {
+    // Not `availableLocales`: that lists only locales whose messages are loaded, and
+    // the non-English ones are downloaded by the switch itself.
+    const codes: readonly string[] = APP_LOCALES.map(l => l.code)
+    if (saved && saved !== i18n.locale.value && codes.includes(saved)) {
       await i18n.setLocale(saved)
     }
   } catch { /* private mode / storage unavailable — fall back to the cookie */ }

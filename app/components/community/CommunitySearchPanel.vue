@@ -172,14 +172,25 @@ function postExcerpt(post: CommunityFeedItem): string {
 // ---- Keyboard ---------------------------------------------------------------------
 const root = ref<HTMLElement | null>(null)
 
+let refocusTimer: ReturnType<typeof setTimeout> | null = null
+
 function focusInput() {
   const focus = () => root.value?.querySelector<HTMLInputElement>('input[type="text"], input:not([type])')?.focus()
   void nextTick(focus)
   // The tab body slides in (out-in Transition); focus again once it has landed.
-  setTimeout(() => {
-    if (document.activeElement === document.body) focus()
+  if (refocusTimer) clearTimeout(refocusTimer)
+  refocusTimer = setTimeout(() => {
+    refocusTimer = null
+    if (root.value && document.activeElement === document.body) focus()
   }, 320)
 }
+
+// A refocus still pending when the panel goes away must not fire against a
+// document that is gone (it did, after a test's DOM was torn down).
+onBeforeUnmount(() => {
+  if (refocusTimer) clearTimeout(refocusTimer)
+  refocusTimer = null
+})
 
 function results(): HTMLElement[] {
   return [...(root.value?.querySelectorAll<HTMLElement>('[data-search-result]') ?? [])]
