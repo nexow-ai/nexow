@@ -40,6 +40,8 @@ export interface PhoneCountriesResponse {
   termsVersion: string
   minuteCents: number
   minuteCredits: number
+  /** Minutes without a viewer before an online phone is saved and stopped. */
+  idleMinutes: number
   /** False on a deployment without the number provider: the form offers the
    *  Android device only, and `countries` is empty. */
   numbersAvailable: boolean
@@ -111,7 +113,8 @@ export async function phoneCountryOffers(config: PhonesConfig, twilio: TwilioCli
   const base = {
     termsVersion: PHONE_TERMS_VERSION,
     minuteCents: config.genymotion.minuteCents,
-    minuteCredits: deviceMinutesCredits(1, config.genymotion.minuteCents)
+    minuteCredits: deviceMinutesCredits(1, config.genymotion.minuteCents),
+    idleMinutes: config.phones.idleMinutes
   }
   if (!twilio || !phoneNumbersEnabled(config)) return { ...base, numbersAvailable: false, countries: [] }
   let types: Map<string, string[]> | null = null

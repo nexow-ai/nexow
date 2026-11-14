@@ -70,6 +70,8 @@ export interface PhoneCountries {
   termsVersion: string
   minuteCents: number
   minuteCredits: number
+  /** Minutes without a viewer before an online phone is saved (server config). */
+  idleMinutes?: number
   /** False when the deployment has no number provider: device-only phones. */
   numbersAvailable: boolean
   countries: PhoneCountry[]
