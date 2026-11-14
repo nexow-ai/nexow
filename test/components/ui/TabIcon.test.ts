@@ -25,4 +25,11 @@ describe('TabIcon', () => {
     expect(img.classes()).toContain('object-cover')
     expect(img.classes()).not.toContain('p-px')
   })
+
+  it('keeps a picture to three quarters of the box — a full-width circle crowded the tab', async () => {
+    const wrapper = await mountSuspended(TabIcon, {
+      props: { value: 'logo:oanda/oanda-icon.png' }
+    })
+    expect(wrapper.find('[data-tab-icon-image]').classes()).toContain('w-3/4')
+  })
 })
