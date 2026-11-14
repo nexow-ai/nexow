@@ -1267,9 +1267,6 @@
       "countrySearchPlaceholder": "Buscar países…",
       "color": "Color",
       "colorOnPosts": "Mostrar color en publicaciones",
-      "theme": "Tema del perfil",
-      "themeHint": "Se aplica en tu página pública de perfil",
-      "themePreview": "Vista previa en vivo",
       "showcase": {
         "title": "Insignias en el perfil",
         "label": "Insignias del perfil",
