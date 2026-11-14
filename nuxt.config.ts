@@ -918,6 +918,10 @@ export default defineNuxtConfig({
             if (
               id.includes('vite/preload-helper')
               || id.includes('commonjsHelpers')
+              // commonjs' `commonjsRequire` stub (tweetnacl probes it in the entry).
+              // Unassigned, it was dragged into the mermaid chunk with mermaid's own
+              // CJS deps, and the entry then imported mermaid statically.
+              || id.includes('commonjs-dynamic-modules')
               // Vite's empty stubs for node builtins (crypto, buffer…): shared by
               // ccxt's bundled CJS deps AND app code (tweetnacl), so rollup hoists
               // them into whichever chunk it likes — force them out of ccxt.
@@ -927,6 +931,11 @@ export default defineNuxtConfig({
             // Docs diagrams: only a doc with a ```mermaid block loads it (enhanceDocs). One
             // named chunk, so the service worker can leave it out of the precache too.
             if (id.includes('node_modules/mermaid/') || id.includes('node_modules/@mermaid-js/')) return 'mermaid'
+            // Shared by mermaid and @nuxt/icon (getIconCSS, in the entry). A manual chunk
+            // absorbs every unassigned dependency of its modules, so without its own chunk
+            // @iconify/utils landed in mermaid and put all ~1.3 MB gzip of it on the first
+            // visit (modulepreloaded by the shell).
+            if (id.includes('node_modules/@iconify/')) return 'iconify'
             // The built-in examples (app/onboarding/starterPackFiles.ts): every file of
             // one example's folder — template, chat, every version — in ONE chunk, so
             // seeding a widget is one request. Only the lazy `?raw` content reads match;
