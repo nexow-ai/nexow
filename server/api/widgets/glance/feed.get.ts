@@ -2,9 +2,9 @@
 // screen widget refreshing with the app closed. Authenticated by the glance
 // token alone (X-Glance-Token), which can read this and nothing else.
 
-import { createError, setResponseHeader } from 'h3'
+import { createError, getQuery, setResponseHeader } from 'h3'
 import { serviceRoleClient } from '~~/server/utils/supabaseService'
-import { readGlanceFeed, requireGlanceFeedToken, resolveGlanceFeedToken, hashGlanceFeedToken } from '~~/server/utils/glanceFeed'
+import { readGlanceFeed, requireGlanceFeedToken, resolveGlanceFeedToken, hashGlanceFeedToken, parseGlanceFeedIds } from '~~/server/utils/glanceFeed'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '~~/server/utils/rateLimit'
 
 /** WidgetKit allows a few dozen refreshes a day and WorkManager one per 30
@@ -26,5 +26,5 @@ export default defineEventHandler(async (event) => {
   if (!userId) throw createError({ statusCode: 401, statusMessage: 'This glance token was revoked' })
 
   setResponseHeader(event, 'cache-control', 'private, no-store')
-  return readGlanceFeed(db, userId, now)
+  return readGlanceFeed(db, userId, now, parseGlanceFeedIds(getQuery(event).ids))
 })
