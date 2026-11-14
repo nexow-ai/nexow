@@ -42,12 +42,12 @@ vi.mock('h3', async (orig) => ({
 }))
 
 type Handler = (event: unknown) => Promise<any>
-const routes = {} as Record<'start' | 'token' | 'heartbeat' | 'end', Handler>
+const routes = {} as Record<'start' | 'token' | 'heartbeat' | 'end' | 'stage', Handler>
 beforeAll(async () => {
   const g = globalThis as Record<string, unknown>
   g.defineEventHandler = defineEventHandler
   g.createError = createError
-  for (const name of ['start', 'token', 'heartbeat', 'end'] as const) {
+  for (const name of ['start', 'token', 'heartbeat', 'end', 'stage'] as const) {
     routes[name] = (await import(`~~/server/api/rooms/[id]/live/${name}.post.ts`)).default as unknown as Handler
   }
 })
@@ -149,6 +149,24 @@ describe('POST token', () => {
     expect(decodeJwt(res.token).video).not.toHaveProperty('hidden')
   })
 
+  it('gives a co-host a visible token that may publish its camera and mic only', async () => {
+    rpc.mockResolvedValueOnce({ data: [liveRow], error: null })
+    rpc.mockResolvedValueOnce({ data: 'cohost', error: null })
+    const res = await routes.token(event())
+    expect(rpc).toHaveBeenLastCalledWith('room_live_stage_role', { p_session: SESSION })
+    expect(res.role).toBe('cohost')
+    const video = decodeJwt(res.token).video as Record<string, unknown>
+    expect(video).toMatchObject({ canPublish: true, canPublishSources: ['camera', 'microphone'] })
+    expect(video).not.toHaveProperty('hidden')
+  })
+
+  it('stays a viewer when the stage can\'t say (0211 not applied)', async () => {
+    rpc.mockResolvedValueOnce({ data: [liveRow], error: null })
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })
+    const res = await routes.token(event())
+    expect(res.role).toBe('viewer')
+  })
+
   it('is 409 and tokenless when the room is not live (or not readable)', async () => {
     rpc.mockResolvedValueOnce({ data: [], error: null })
     const err = await caught(() => routes.token(event()))
@@ -210,5 +228,25 @@ describe('POST end', () => {
     body.raw = JSON.stringify({ sessionId: SESSION, recordingUrl: 'https://evil.io/x.mp4' })
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'invalid_recording' } })
     expect((await caught(() => routes.end(event()))).statusCode).toBe(400)
+  })
+})
+
+describe('POST stage', () => {
+  it('takes someone off the stage as the host, then drops their publishing connection', async () => {
+    const other = '33333333-3333-4333-8333-333333333333'
+    body.raw = JSON.stringify({ sessionId: SESSION, profileId: other })
+    rpc.mockResolvedValueOnce({ data: 'removed', error: null })
+    expect(await routes.stage(event())).toEqual({ state: 'removed' })
+    expect(rpc).toHaveBeenCalledWith('remove_from_live_stage', { p_session: SESSION, p_profile: other })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://nexow.livekit.cloud/twirp/livekit.RoomService/RemoveParticipant')
+    expect(JSON.parse(String(init.body))).toEqual({ room: `nexow-room-${ROOM}-${SESSION}`, identity: other })
+  })
+
+  it('steps the caller down when no one else is named', async () => {
+    body.raw = JSON.stringify({ sessionId: SESSION })
+    rpc.mockResolvedValueOnce({ data: 'left', error: null })
+    await routes.stage(event())
+    expect(rpc).toHaveBeenCalledWith('remove_from_live_stage', { p_session: SESSION, p_profile: 'u1' })
   })
 })

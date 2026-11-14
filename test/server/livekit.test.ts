@@ -18,6 +18,7 @@ vi.mock('~~/server/utils/runtimeEnv', () => ({
 }))
 
 const {
+  removeLiveKitParticipant,
   deleteLiveKitRoom,
   liveKitClaims,
   liveKitConfig,
@@ -44,6 +45,13 @@ describe('liveKitClaims', () => {
     expect(hidden.video.hidden).toBe(true)
     const host = liveKitClaims({ identity: 'u1', room: 'r', canPublish: true, ttlSeconds: 60 }) as { video: Record<string, unknown> }
     expect(host.video).not.toHaveProperty('hidden')
+  })
+
+  it('limits what a co-host may publish', () => {
+    const claims = liveKitClaims({ identity: 'u1', room: 'r', canPublish: true, canPublishSources: ['camera', 'microphone'], ttlSeconds: 60 }) as { video: Record<string, unknown> }
+    expect(claims.video.canPublishSources).toEqual(['camera', 'microphone'])
+    const viewer = liveKitClaims({ identity: 'u1', room: 'r', canPublish: false, canPublishSources: ['camera'], ttlSeconds: 60 }) as { video: Record<string, unknown> }
+    expect(viewer.video).not.toHaveProperty('canPublishSources')
   })
 
   it('keeps the data channel and self-metadata closed for everyone', () => {
@@ -110,5 +118,18 @@ describe('deleteLiveKitRoom', () => {
   it('never throws (the room closes itself once empty anyway)', async () => {
     const fetchImpl = vi.fn(async () => { throw new Error('offline') })
     expect(await deleteLiveKitRoom('r', CFG, fetchImpl as unknown as typeof fetch)).toBe(false)
+  })
+})
+
+describe('removeLiveKitParticipant', () => {
+  it('posts RemoveParticipant with a room-admin token for that room', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }))
+    expect(await removeLiveKitParticipant('nexow-room-a-b', 'u9', CFG, fetchImpl as unknown as typeof fetch)).toBe(true)
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://nexow.livekit.cloud/twirp/livekit.RoomService/RemoveParticipant')
+    expect(JSON.parse(String(init.body))).toEqual({ room: 'nexow-room-a-b', identity: 'u9' })
+    const auth = new Headers(init.headers).get('authorization')!.replace('Bearer ', '')
+    const { payload } = await jwtVerify(auth, new TextEncoder().encode(CFG.apiSecret))
+    expect(payload.video).toEqual({ roomAdmin: true, room: 'nexow-room-a-b' })
   })
 })

@@ -223,6 +223,24 @@ const RPC_LEDGER: Record<string, Exposure> = {
   // Invite links to private rooms (0210): made by the room's moderators, redeemed by whoever
   // holds one — room access, not account credentials.
   chat_room_invite_preview: 'social',
+  // Room live, round two (0211): schedules + RSVPs, the stage (raise a hand, invite, answer,
+  // step down), stream reactions, and the Discover list of live rooms.
+  // A live screen pinned to a room (0212): attach/detach (room moderator + session owner) and
+  // the spectators' read-only snapshot — collab sessions the user owns, watched by a room.
+  attach_room_screen: 'collab',
+  detach_room_screen: 'collab',
+  room_screen_docs: 'collab',
+  room_screen_snapshot: 'collab',
+  cancel_room_live_schedule: 'social',
+  invite_to_live_stage: 'social',
+  live_rooms_now: 'social',
+  raise_live_hand: 'social',
+  remove_from_live_stage: 'social',
+  respond_live_stage: 'social',
+  room_live_stage_role: 'social',
+  schedule_room_live: 'social',
+  send_live_reaction: 'social',
+  set_room_live_rsvp: 'social',
   create_chat_room_invite: 'social',
   redeem_chat_room_invite: 'social',
   revoke_chat_room_invite: 'social',

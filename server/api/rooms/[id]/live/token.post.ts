@@ -1,7 +1,8 @@
 // Join a room's live session. Anyone who can READ the room may watch: room_live_status runs
 // as the caller and answers nothing to someone who can't (and closes a session whose host
 // went quiet). Viewers get a subscribe-only token; the host (a reload, a second tab) gets a
-// publishing one back.
+// publishing one back, and a co-host — a viewer the host brought on stage (0211) — one that
+// may publish its camera and mic only, visible to everyone.
 
 import { requestClient, requestUserId } from '../../../../utils/requestUser'
 import { liveKitConfig, liveKitRoomName, liveKitToken } from '../../../../utils/livekit'
@@ -24,13 +25,20 @@ export default defineEventHandler(async (event) => {
   if (!row) throw createError({ statusCode: 409, statusMessage: 'not_live' })
 
   const isHost = row.host_id === userId
+  let role: 'host' | 'cohost' | 'viewer' = isHost ? 'host' : 'viewer'
+  if (!isHost) {
+    // Before 0211 there's no stage (the function is missing): everyone else is a viewer.
+    const stage = await client.rpc('room_live_stage_role', { p_session: row.session_id })
+    if (stage?.data === 'cohost') role = 'cohost'
+  }
   const token = await liveKitToken({
     identity: userId,
     room: liveKitRoomName(roomId, row.session_id),
-    canPublish: isHost,
+    canPublish: role !== 'viewer',
     // Viewers are invisible to each other (and the count comes from the server).
-    hidden: !isHost,
-    ttlSeconds: isHost ? HOST_TOKEN_TTL_S : VIEWER_TOKEN_TTL_S
+    hidden: role === 'viewer',
+    ...(role === 'cohost' ? { canPublishSources: ['camera', 'microphone'] as ('camera' | 'microphone')[] } : {}),
+    ttlSeconds: role === 'viewer' ? VIEWER_TOKEN_TTL_S : HOST_TOKEN_TTL_S
   }, cfg)
   return {
     sessionId: row.session_id,
@@ -40,6 +48,6 @@ export default defineEventHandler(async (event) => {
     recording: row.recording,
     url: cfg.url,
     token,
-    role: isHost ? 'host' : 'viewer'
+    role
   }
 })

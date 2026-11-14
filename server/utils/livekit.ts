@@ -51,6 +51,8 @@ export interface LiveKitTokenInput {
   /** Invisible to the other participants: viewers don't see (or get updates about) each
    *  other, so an audience of N costs N, not N², and the count comes from the server. */
   hidden?: boolean
+  /** Only these sources may be published (a co-host: camera and mic, never the screen). */
+  canPublishSources?: ('camera' | 'microphone' | 'screen_share' | 'screen_share_audio')[]
   /** Seconds the token is valid for joining. */
   ttlSeconds: number
 }
@@ -68,7 +70,8 @@ export function liveKitClaims(input: LiveKitTokenInput): Record<string, unknown>
       canPublishData: false,
       // A viewer can't rename itself or set metadata the host would trust.
       canUpdateOwnMetadata: false,
-      ...(input.hidden ? { hidden: true } : {})
+      ...(input.hidden ? { hidden: true } : {}),
+      ...(input.canPublish && input.canPublishSources ? { canPublishSources: input.canPublishSources } : {})
     }
   }
 }
@@ -106,6 +109,25 @@ export async function deleteLiveKitRoom(room: string, cfg: LiveKitConfig, fetchI
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify({ room })
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Drop one participant from a LiveKit room (a co-host taken off the stage). Best-effort, like
+ * deleteLiveKitRoom: their token stops mattering once the stage row says so, this just makes
+ * it immediate.
+ */
+export async function removeLiveKitParticipant(room: string, identity: string, cfg: LiveKitConfig, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const token = await sign({ video: { roomAdmin: true, room } }, 'nexow-server', 60, cfg)
+    const res = await fetchImpl(`${liveKitHttpOrigin(cfg.url)}/twirp/livekit.RoomService/RemoveParticipant`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ room, identity })
     })
     return res.ok
   } catch {

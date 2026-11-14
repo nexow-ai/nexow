@@ -298,7 +298,9 @@ export default defineNuxtConfig({
         // vms:meter debits running PCs per minute, auto-suspends on exhausted credits,
         // and reconciles stuck/removing VMs (server/tasks/vm/meter.ts).
         // nexow:replies answers @nexow mentions no client kicked (server/tasks/nexow/replies.ts).
-        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies'],
+        // rooms:tick sends room-live reminders, lapses schedules and closes quiet sessions
+        // (server/tasks/rooms/tick.ts).
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies', 'rooms:tick'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         // dao:sync mirrors DAO proposals from chain, finalizes/executes closed ones,

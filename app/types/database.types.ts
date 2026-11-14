@@ -2652,6 +2652,12 @@ export interface Database {
           slow_mode_seconds: number
           // 0210: one of ROOM_CATEGORIES (app/community/roomCategories.ts).
           category: string | null
+          // 0211: the next announced live, for the card's countdown.
+          next_live_at: string | null
+          next_live_schedule_id: string | null
+          // 0212: a live screen pinned to the room.
+          screen_session_id: string | null
+          screen_attached_at: string | null
         }
         Insert: {
           id?: string
@@ -2672,6 +2678,10 @@ export interface Database {
           live_started_at?: string | null
           slow_mode_seconds?: number
           category?: string | null
+          next_live_at?: string | null
+          next_live_schedule_id?: string | null
+          screen_session_id?: string | null
+          screen_attached_at?: string | null
         }
         Update: {
           id?: string
@@ -2692,6 +2702,10 @@ export interface Database {
           live_started_at?: string | null
           slow_mode_seconds?: number
           category?: string | null
+          next_live_at?: string | null
+          next_live_schedule_id?: string | null
+          screen_session_id?: string | null
+          screen_attached_at?: string | null
         }
         Relationships: []
       }
@@ -2718,6 +2732,35 @@ export interface Database {
           emoji?: string
           created_at?: string
         }
+        Relationships: []
+      }
+      chat_room_live_schedules: {
+        Row: {
+          id: string
+          room_id: string
+          host_id: string
+          title: string
+          starts_at: string
+          created_at: string
+          canceled_at: string | null
+          reminded_at: string | null
+          session_id: string | null
+          rsvp_count: number
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      chat_room_live_rsvps: {
+        Row: { schedule_id: string; profile_id: string; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      chat_room_live_stage: {
+        Row: { session_id: string; profile_id: string; room_id: string; state: string; updated_at: string }
+        Insert: never
+        Update: never
         Relationships: []
       }
       chat_room_restrictions: {
@@ -5631,6 +5674,78 @@ export interface Database {
           live_now: boolean
           is_member: boolean
         }[]
+      }
+      schedule_room_live: {
+        Args: { p_room: string; p_title: string; p_starts_at: string }
+        Returns: string
+      }
+      cancel_room_live_schedule: {
+        Args: { p_schedule: string }
+        Returns: undefined
+      }
+      set_room_live_rsvp: {
+        Args: { p_schedule: string; p_going: boolean }
+        Returns: number
+      }
+      rooms_tick: {
+        Args: Record<string, never>
+        Returns: Json
+      }
+      live_rooms_now: {
+        Args: { p_limit?: number }
+        Returns: {
+          room_id: string
+          title: string
+          cover_url: string | null
+          cover_kind: string | null
+          category: string | null
+          member_count: number
+          live_started_at: string
+          host_id: string
+          host_username: string | null
+          host_name: string | null
+          host_avatar: string | null
+        }[]
+      }
+      raise_live_hand: {
+        Args: { p_session: string; p_raised: boolean }
+        Returns: string
+      }
+      invite_to_live_stage: {
+        Args: { p_session: string; p_profile: string }
+        Returns: undefined
+      }
+      respond_live_stage: {
+        Args: { p_session: string; p_accept: boolean }
+        Returns: string
+      }
+      remove_from_live_stage: {
+        Args: { p_session: string; p_profile: string }
+        Returns: string
+      }
+      room_live_stage_role: {
+        Args: { p_session: string }
+        Returns: string
+      }
+      send_live_reaction: {
+        Args: { p_session: string; p_emoji: string; p_count?: number }
+        Returns: boolean
+      }
+      attach_room_screen: {
+        Args: { p_room: string; p_session: string }
+        Returns: undefined
+      }
+      detach_room_screen: {
+        Args: { p_room: string }
+        Returns: undefined
+      }
+      room_screen_snapshot: {
+        Args: { p_room: string }
+        Returns: Json
+      }
+      room_screen_docs: {
+        Args: { p_room: string; p_keys: Json }
+        Returns: Json
       }
       edit_chat_message: {
         Args: { p_message: string; p_body: string }
