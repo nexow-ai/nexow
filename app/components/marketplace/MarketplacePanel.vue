@@ -125,27 +125,40 @@ function onCatalogueScroll(event: Event) {
            forks, streaming in. Mounted only while the panel is open, like the
            catalogue, so it costs nothing on boot. Browse only — it is about the
            shop, not your ledger. -->
-      <section v-if="marketplaceOpen && view === 'browse'" class="shrink-0 border-b border-default">
-        <button
-          type="button"
-          class="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-[11px] font-semibold text-muted transition-colors hover:text-highlighted"
-          :aria-expanded="liveOpen"
-          @click="liveOpen = !liveOpen"
-        >
-          <UIcon
-            :name="liveOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-            class="size-3.5 shrink-0"
-          />
-          <span class="marketplace-live-dot" aria-hidden="true" />
-          {{ $t('marketplace.activity.live') }}
-        </button>
+      <section v-if="marketplaceOpen && view === 'browse'" class="flex shrink-0 flex-col">
+        <!-- Same disclosure as the Account panel's switcher and the Connectors panel's
+             connected shelf: a subheader row, a small uppercase title with a turning
+             chevron, and the live dot where those put their count. -->
+        <UiPanelSubheader class="marketplace-live-subheader !items-center">
+          <button
+            type="button"
+            class="flex h-4 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 text-left transition-colors hover:bg-elevated/50"
+            :aria-expanded="liveOpen"
+            @click="liveOpen = !liveOpen"
+          >
+            <span class="flex min-w-0 items-center gap-1 px-2">
+              <UIcon
+                name="i-lucide-chevron-down"
+                class="size-3 shrink-0 text-dimmed transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                :class="liveOpen ? 'rotate-0' : '-rotate-90'"
+              />
+              <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+                {{ t('marketplace.activity.live') }}
+              </span>
+            </span>
+            <span class="marketplace-live-dot" aria-hidden="true" />
+          </button>
+        </UiPanelSubheader>
         <div
           class="marketplace-live-slot"
           :class="{ 'marketplace-live-slot--open': liveOpen }"
+          :aria-hidden="!liveOpen"
         >
           <div class="marketplace-live-slot-inner">
-            <div class="max-h-48 overflow-y-auto px-1 pb-1.5">
-              <MarketplaceActivityFeed dense asset-kind="widget" :limit="12" @open="openMarketItem" />
+            <div class="marketplace-live-body border-b border-default px-1 py-1.5">
+              <div class="max-h-48 overflow-y-auto">
+                <MarketplaceActivityFeed dense asset-kind="widget" :limit="12" @open="openMarketItem" />
+              </div>
             </div>
           </div>
         </div>
@@ -180,13 +193,21 @@ function onCatalogueScroll(event: Event) {
   50% { opacity: 1; transform: scale(1); }
 }
 
-/* Jump-free disclosure: 0fr → 1fr animates row height (same recipe as PlansTab /
-   AccountSwitcher / AgentsHarnessDrawer), so auto-collapse on catalogue scroll
-   glides instead of snapping the shelf. */
+/* Disclosure toggle is not a tab strip — keep the chrome rule, drop the primary glow
+   (same override as the Account switcher and the Connectors connected shelf). */
+:deep(.marketplace-live-subheader) {
+  border-bottom-color: var(--ui-border);
+  box-shadow: none;
+}
+
+/* Jump-free disclosure: 0fr → 1fr animates row height (the AccountSwitcher /
+   ConnectedShelf recipe), so auto-collapse on catalogue scroll glides instead of
+   snapping the shelf. */
 .marketplace-live-slot {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
+  pointer-events: none;
   transition:
     grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.22s ease;
@@ -194,10 +215,18 @@ function onCatalogueScroll(event: Event) {
 .marketplace-live-slot--open {
   grid-template-rows: 1fr;
   opacity: 1;
+  pointer-events: auto;
 }
 .marketplace-live-slot-inner {
   min-height: 0;
   overflow: hidden;
+}
+.marketplace-live-body {
+  transform: translateY(-6px);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.marketplace-live-slot--open .marketplace-live-body {
+  transform: translateY(0);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -205,7 +234,8 @@ function onCatalogueScroll(event: Event) {
     animation: none;
     opacity: 0.9;
   }
-  .marketplace-live-slot {
+  .marketplace-live-slot,
+  .marketplace-live-body {
     transition: none;
   }
 }

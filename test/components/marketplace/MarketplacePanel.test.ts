@@ -51,6 +51,25 @@ describe('MarketplacePanel', () => {
     expect(marketplaceOpen.value).toBe(false)
   })
 
+  it('wears the same disclosure as the Account and Connectors panels', async () => {
+    const { marketplaceOpen } = useMarketplacePanel()
+    marketplaceOpen.value = true
+    const wrapper = await mount()
+    // A panel subheader row (its tab-strip glow dropped in CSS), not a bare button.
+    const row = wrapper.find('.marketplace-live-subheader')
+    expect(row.exists()).toBe(true)
+    const toggle = row.find('button[aria-expanded]')
+    // The small uppercase title, and a chevron that turns rather than swapping icons.
+    expect(toggle.find('.uppercase').text()).toBe('Live')
+    const chevron = toggle.find('[name="i-lucide-chevron-down"]')
+    expect(chevron.exists()).toBe(true)
+    expect(chevron.classes()).toContain('rotate-0')
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.find('[name="i-lucide-chevron-down"]').classes()).toContain('-rotate-90')
+  })
+
   it('folds the live strip when the catalogue scrolls', async () => {
     const { marketplaceOpen } = useMarketplacePanel()
     marketplaceOpen.value = true
