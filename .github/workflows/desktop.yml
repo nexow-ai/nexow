@@ -1,8 +1,19 @@
 name: Desktop
 
-# The native desktop app (desktop/): a Rust core and a Qt 6 / QML shell that hosts the
-# same widgets as the web app. Runs on PRs that touch it, the wire contract it shares
-# with the web app, or the sandbox runtime it embeds; releases on `desktop-v*` tags.
+# The native desktop app (desktop/): a Rust core and a Qt 6 / QML shell. By default it
+# opens the Nexow web app in a native window; native widget hosting grows inside it.
+# Runs on PRs that touch it, the wire contract it shares with the web app, or the
+# sandbox runtime it embeds; releases on `desktop-v*` tags.
+#
+# Every run builds and packages all three platforms, so a packaging break shows up on
+# the PR, not at release time:
+#   Linux    Nexow-x86_64.AppImage      self-contained (Qt + WebEngine bundled)
+#   macOS    Nexow-macos-arm64.dmg      UNSIGNED: first launch needs right-click -> Open
+#   Windows  Nexow-windows-x64.zip      UNSIGNED: SmartScreen warns on first run
+#
+# A tag publishes a GitHub prerelease (private repo: internal) and uploads the files to
+# the public R2 bucket, to desktop/v<version>/ and desktop/latest/. Settings' download
+# links (NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_*) point at desktop/latest/.
 #
 # The web workflows skip desktop-only changes: see the `changes` jobs in ci.yml and
 # deploy.yml, and release.yml's paths-ignore. Web semantic-release never sees these tags
@@ -37,17 +48,25 @@ env:
 
 jobs:
   build:
-    name: Build + test (${{ matrix.os }})
+    name: Build + package (${{ matrix.target }})
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest / windows-latest come later: on a private repo they bill 10x / 2x
-        # the Linux minutes, and the skeleton has nothing platform-specific to prove yet.
-        os: [ubuntu-latest]
+        include:
+          - target: linux
+            os: ubuntu-latest
+            package: desktop/target/appimage/Nexow-x86_64.AppImage
+          - target: macos
+            os: macos-latest
+            package: desktop/target/macos/Nexow-macos-arm64.dmg
+          - target: windows
+            os: windows-latest
+            package: desktop/target/windows/Nexow-windows-x64.zip
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: desktop
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -71,26 +90,44 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop
+          key: ${{ matrix.target }}
 
+      # Platform-independent checks run once, on Linux.
       - name: Format
+        if: matrix.target == 'linux'
         run: cargo fmt --all --check
 
       - name: Clippy
+        if: matrix.target == 'linux'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Test
+        if: matrix.target == 'linux'
         run: cargo test --workspace
 
       - name: Build release
         run: cargo build --release -p nexow-desktop
 
-      - name: Upload the binary
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+      - name: Package (AppImage)
+        if: matrix.target == 'linux'
+        run: packaging/linux/build-appimage.sh
+
+      - name: Package (dmg)
+        if: matrix.target == 'macos'
+        run: packaging/macos/build-dmg.sh
+
+      - name: Package (zip)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: ./packaging/windows/build-zip.ps1
+
+      - name: Upload the package
         uses: actions/upload-artifact@v4
         with:
-          name: nexow-desktop-${{ matrix.os }}
-          path: desktop/target/release/nexow-desktop
-          retention-days: 7
+          name: nexow-desktop-${{ matrix.target }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/desktop-v') && 30 || 7 }}
 
   release:
     # Static: a skipped job's name is not evaluated, so an expression here showed raw.
@@ -116,19 +153,45 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: nexow-desktop-ubuntu-latest
+          pattern: nexow-desktop-*
           path: dist
+          merge-multiple: true
 
-      - name: Publish a prerelease
+      - name: Publish a prerelease (internal)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          chmod +x dist/nexow-desktop
-          archive="nexow-desktop-${VERSION}-linux-x86_64.tar.gz"
-          tar -czf "$archive" -C dist nexow-desktop
-          gh release create "$GITHUB_REF_NAME" "$archive" \
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/* \
             --prerelease \
             --title "Nexow desktop ${VERSION}" \
-            --notes "Walking-skeleton build of the native desktop app. Linux x86_64 only. It links Qt 6.10 dynamically, so Qt 6.10 with Qt WebEngine and Qt WebChannel must be installed; a self-contained bundle (AppImage / dmg / msi) comes later."
+            --notes "Nexow desktop ${VERSION}: the Nexow web app in a native window. Linux AppImage (self-contained), macOS dmg (Apple Silicon, unsigned: right-click -> Open on first launch), Windows zip (unsigned: SmartScreen warns on first run). Public downloads: desktop/latest/ in the R2 bucket."
+
+      # Public downloads. R2 speaks S3; the account's endpoint is derived from its id.
+      # Without the R2 secrets the release still succeeds and says the upload was skipped.
+      - name: Upload to the public R2 bucket
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: ${{ vars.DESKTOP_DOWNLOADS_BUCKET || 'nexow-downloads' }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AWS_ACCESS_KEY_ID}" ] || [ -z "${AWS_SECRET_ACCESS_KEY}" ] || [ -z "${ACCOUNT_ID}" ]; then
+            echo "::warning::R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY not set: skipped the public upload. The files are on the GitHub release."
+            exit 0
+          fi
+          endpoint="https://${ACCOUNT_ID}.r2.cloudflarestorage.com"
+          for file in dist/*; do
+            name="$(basename "$file")"
+            # Versioned copies never change; latest/ must not be cached past a release.
+            aws s3 cp "$file" "s3://${BUCKET}/desktop/v${VERSION}/${name}" \
+              --endpoint-url "$endpoint" --cache-control "public, max-age=31536000, immutable"
+            aws s3 cp "$file" "s3://${BUCKET}/desktop/latest/${name}" \
+              --endpoint-url "$endpoint" --cache-control "no-cache"
+          done
+          echo "uploaded to s3://${BUCKET}/desktop/v${VERSION}/ and desktop/latest/"
