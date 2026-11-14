@@ -147,6 +147,11 @@ export function encodeScreenPicture(
 // shot is not shot again on every visit. Device-local on purpose (a cache of "is the
 // picture current", not content): another device reshoots once on its first visit.
 // Best-effort — storage may be missing or full, and then a visit simply reshoots.
+//
+// Kept as a HASH, and read from storage once: the engine asks on every change of the
+// active screen — every frame of a drag — and a signature is kilobytes (titles, previews'
+// fingerprints), so parsing two hundred of them out of localStorage per frame would be
+// the most expensive thing the picture feature does.
 
 const SIGNATURES_KEY = 'nexow-screen-picture-sigs'
 /** Rows kept. More screens than anyone has; the oldest are dropped first. */
@@ -154,45 +159,66 @@ const MAX_SIGNATURES = 200
 
 type SignatureRows = Record<string, { sig: string; at: number }>
 
+let rows: SignatureRows | null = null
+
+/** Two independent 32-bit string hashes: a collision would need both to collide. */
+export function signatureHash(sig: string): string {
+  let a = 5381
+  let b = 52711
+  for (let i = 0; i < sig.length; i++) {
+    const c = sig.charCodeAt(i)
+    a = ((a << 5) + a + c) | 0
+    b = Math.imul(b ^ c, 16777619)
+  }
+  return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`
+}
+
 function readRows(): SignatureRows {
+  if (rows) return rows
   try {
     const raw = globalThis.localStorage?.getItem(SIGNATURES_KEY)
     const parsed = raw ? JSON.parse(raw) : null
-    return parsed && typeof parsed === 'object' ? (parsed as SignatureRows) : {}
+    rows = parsed && typeof parsed === 'object' ? (parsed as SignatureRows) : {}
   } catch {
-    return {}
+    rows = {}
+  }
+  return rows
+}
+
+function writeRows(next: SignatureRows): void {
+  rows = next
+  try {
+    globalThis.localStorage?.setItem(SIGNATURES_KEY, JSON.stringify(next))
+  } catch {
+    // No storage: this session still remembers; the next one reshoots.
   }
 }
 
-/** The signature the stored picture of `key` was taken at, if this device took it. */
-export function shotSignature(key: string): string | null {
-  return readRows()[key]?.sig ?? null
+/** The stored picture of `key` was taken at exactly `sig` (on this device). */
+export function isShotCurrent(key: string, sig: string): boolean {
+  return readRows()[key]?.sig === signatureHash(sig)
 }
 
 /** Remember the signature a picture of `key` was just taken at. */
 export function rememberShotSignature(key: string, sig: string): void {
-  try {
-    const rows = readRows()
-    rows[key] = { sig, at: Date.now() }
-    const keys = Object.keys(rows)
-    if (keys.length > MAX_SIGNATURES) {
-      keys.sort((x, y) => rows[x]!.at - rows[y]!.at)
-      for (const old of keys.slice(0, keys.length - MAX_SIGNATURES)) delete rows[old]
-    }
-    globalThis.localStorage?.setItem(SIGNATURES_KEY, JSON.stringify(rows))
-  } catch {
-    // No storage: the next visit reshoots.
+  const next = { ...readRows(), [key]: { sig: signatureHash(sig), at: Date.now() } }
+  const keys = Object.keys(next)
+  if (keys.length > MAX_SIGNATURES) {
+    keys.sort((x, y) => next[x]!.at - next[y]!.at)
+    for (const old of keys.slice(0, keys.length - MAX_SIGNATURES)) delete next[old]
   }
+  writeRows(next)
 }
 
 /** Forget the signatures of pictures that were removed. */
 export function forgetShotSignatures(keys: readonly string[]): void {
   if (!keys.length) return
-  try {
-    const rows = readRows()
-    for (const key of keys) delete rows[key]
-    globalThis.localStorage?.setItem(SIGNATURES_KEY, JSON.stringify(rows))
-  } catch {
-    // Nothing to forget.
-  }
+  const next = { ...readRows() }
+  for (const key of keys) delete next[key]
+  writeRows(next)
+}
+
+/** Drop the in-memory copy (between test cases; storage is the truth). */
+export function resetShotSignatures(): void {
+  rows = null
 }

@@ -15,12 +15,14 @@ import {
   isScreenPictureKey,
   orphanScreenPictureKeys,
   previewFingerprint,
+  isShotCurrent,
   rememberShotSignature,
+  resetShotSignatures,
   savedScreenPictureKey,
   screenPictureKey,
   screenSignature,
-  shotSignature,
-  shouldPictureScreen
+  shouldPictureScreen,
+  signatureHash
 } from '~/widgets/dashboards/screenPictures'
 
 function screen(over: Partial<Dashboard> = {}): Dashboard {
@@ -188,23 +190,43 @@ describe('encoding a shot', () => {
 })
 
 describe('the shot signatures kept on this device', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    resetShotSignatures()
+  })
 
   it('remembers what each picture was taken at, and forgets on request', () => {
-    expect(shotSignature('screen:d1')).toBeNull()
+    expect(isShotCurrent('screen:d1', 'sig-1')).toBe(false)
     rememberShotSignature('screen:d1', 'sig-1')
     rememberShotSignature('screen:d2', 'sig-2')
-    expect(shotSignature('screen:d1')).toBe('sig-1')
+    expect(isShotCurrent('screen:d1', 'sig-1')).toBe(true)
+    expect(isShotCurrent('screen:d1', 'sig-2')).toBe(false)
 
     forgetShotSignatures(['screen:d1'])
-    expect(shotSignature('screen:d1')).toBeNull()
-    expect(shotSignature('screen:d2')).toBe('sig-2')
+    expect(isShotCurrent('screen:d1', 'sig-1')).toBe(false)
+    expect(isShotCurrent('screen:d2', 'sig-2')).toBe(true)
+  })
+
+  // A signature is kilobytes; the device keeps a short hash of it.
+  it('stores a short hash, not the signature, and survives a reload', () => {
+    const long = 'w'.repeat(5000)
+    rememberShotSignature('screen:d1', long)
+    const stored = localStorage.getItem('nexow-screen-picture-sigs')!
+    expect(stored.length).toBeLessThan(120)
+    expect(stored).not.toContain('wwww')
+
+    resetShotSignatures()
+    expect(isShotCurrent('screen:d1', long)).toBe(true)
+  })
+
+  it('tells near-identical signatures apart', () => {
+    expect(signatureHash('w1,0.5000,1.0000')).not.toBe(signatureHash('w1,0.5001,1.0000'))
   })
 
   it('reads unreadable storage as nothing remembered', () => {
     localStorage.setItem('nexow-screen-picture-sigs', '{not json')
-    expect(shotSignature('screen:d1')).toBeNull()
+    expect(isShotCurrent('screen:d1', 'sig-1')).toBe(false)
     rememberShotSignature('screen:d1', 'sig-1')
-    expect(shotSignature('screen:d1')).toBe('sig-1')
+    expect(isShotCurrent('screen:d1', 'sig-1')).toBe(true)
   })
 })

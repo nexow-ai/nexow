@@ -44,7 +44,8 @@ import {
   savedScreenPictureKey,
   screenPictureKey,
   screenSignature,
-  shotSignature,
+  isShotCurrent,
+  resetShotSignatures,
   shouldPictureScreen,
   SCREEN_PICTURE_MAX_EDGE,
   SCREEN_PICTURE_WIDGET_PIXEL_RATIO
@@ -100,6 +101,7 @@ export function resetScreenPictures(): void {
   engineScope = null
   engine = null
   backfilling.clear()
+  resetShotSignatures()
 }
 
 /** Start the background shooter once, app-wide (client only). */
@@ -150,7 +152,7 @@ function createEngine(): Engine {
   function needsShot(d: Dashboard, sig: string): boolean {
     const failed = failures.get(d.id)
     if (failed?.sig === sig && failed.count >= MAX_FAILURES) return false
-    return !thumbs.thumbnails.value[screenPictureKey(d.id)] || shotSignature(screenPictureKey(d.id)) !== sig
+    return !thumbs.thumbnails.value[screenPictureKey(d.id)] || !isShotCurrent(screenPictureKey(d.id), sig)
   }
 
   // ---- Scheduling ----------------------------------------------------------------------
