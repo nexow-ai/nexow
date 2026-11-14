@@ -30,6 +30,7 @@ import {
 import { isCloudMode } from '~/sync/mode'
 import { useVersionPictures } from '~/composables/widgets/useVersionPictures'
 import { iconChoiceOf, parseIconPending } from '~/widgets/iconChoice'
+import { resetCaptureQueue, serializeCapture } from '~/widgets/captureQueue'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -48,24 +49,8 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const THUMB_MIN_PIXEL_RATIO = 0.2
 const THUMB_MAX_PIXEL_RATIO = 0.5
 
-/**
- * ONE CAPTURE AT A TIME, app-wide.
- *
- * A capture is html-to-image running inside the widget's own sandbox plus a canvas
- * downscale on the host — genuinely expensive, and expensive in the two places that
- * jank hardest (the widget's frame and the main thread). The backfill path fires one
- * per widget that has no stored preview, so a screen of a dozen widgets used to run a
- * dozen rasterizations concurrently a couple of seconds after boot. Serializing them
- * costs nothing anyone can perceive — a preview is not on any critical path — and it
- * is the difference between a stutter and a freeze.
- */
-let _captureChain: Promise<unknown> = Promise.resolve()
-function serializeCapture<T>(job: () => Promise<T>): Promise<T> {
-  const run = _captureChain.then(job, job)
-  // Keep the chain alive past a rejection so one failed capture can't wedge the rest.
-  _captureChain = run.catch(() => {})
-  return run
-}
+// Captures are serialized app-wide (widget previews AND screen pictures): see
+// ~/widgets/captureQueue.
 
 /**
  * "The stored previews are now in memory."
@@ -473,6 +458,6 @@ export function useWidgetThumbnails() {
  */
 export function resetThumbnailLoad(): void {
   _loadedOnce = null
-  _captureChain = Promise.resolve()
+  resetCaptureQueue()
 }
 
