@@ -431,7 +431,7 @@ describe('the Browserbase cloud browser: contexts, proxy retry, block detection'
     navigate?: Array<Response | null>
     create?: Array<Response>
   } = {}) {
-    const calls: { url: string; body: any; method: string }[] = []
+    const calls: Call[] = []
     let sessions = 0
     let creates = 0
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -449,8 +449,8 @@ describe('the Browserbase cloud browser: contexts, proxy retry, block detection'
       if (wd) {
         const n = Number(wd[1])
         if (wd[2] === '') return json({ value: { sessionId: `wd-${n}` } })
-        if (wd[2].endsWith('/url')) return opts.navigate?.[n - 1] ?? json({ value: null })
-        if (wd[2].endsWith('/execute/sync')) {
+        if (wd[2]!.endsWith('/url')) return opts.navigate?.[n - 1] ?? json({ value: null })
+        if (wd[2]!.endsWith('/execute/sync')) {
           const probe = opts.probes?.[n - 1]
           return probe === null || probe === undefined ? json({ value: null }, 500) : json({ value: probe })
         }
@@ -463,8 +463,9 @@ describe('the Browserbase cloud browser: contexts, proxy retry, block detection'
     return calls
   }
 
-  const creates = (calls: { url: string }[]) => calls.filter((c) => c.url === BB_CREATE)
-  const releases = (calls: { url: string; body: any }[]) =>
+  type Call = { url: string; body: any; method: string }
+  const creates = (calls: Call[]) => calls.filter((c) => c.url === BB_CREATE)
+  const releases = (calls: Call[]) =>
     calls.filter((c) => /\/sessions\/bb-\d+$/.test(c.url) && c.body?.status === 'REQUEST_RELEASE')
 
   it('runs in the widget context it is given, persisting it', async () => {
@@ -543,6 +544,25 @@ describe('the Browserbase cloud browser: contexts, proxy retry, block detection'
       .resolves.toMatchObject({ sessionId: 'bb-1' })
     expect(sleeps).toEqual([2000])
     expect(creates(calls)).toHaveLength(2)
+  })
+
+  it('asks for a shorter session when the Browserbase plan refuses an hour', async () => {
+    const calls = fakeBrowserbase({
+      create: [
+        json({ message: 'Session timeout exceeds the maximum allowed for your plan' }, 400),
+        json({ message: 'timeout must be at most 300 seconds' }, 400)
+      ]
+    })
+    await expect(startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb' }))
+      .resolves.toMatchObject({ sessionId: 'bb-1' })
+    expect(creates(calls).map((c) => c.body.timeout)).toEqual([3600, 900, 300])
+  })
+
+  it('gives up on a timeout refusal once the shorter lifetimes are spent', async () => {
+    const refusal = () => json({ message: 'timeout too long' }, 400)
+    fakeBrowserbase({ create: [refusal(), refusal(), refusal()] })
+    await expect(startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb' }))
+      .rejects.toThrow('Browserbase session creation failed with HTTP 400: timeout too long')
   })
 
   it('reports a context Browserbase no longer has, so the caller can make a new one', async () => {

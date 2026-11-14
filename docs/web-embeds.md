@@ -142,8 +142,10 @@ BROWSERBASE_PROJECT_ID       # optional
 BROWSERBASE_SESSION_TIMEOUT  # optional, seconds (60–21600); default 3600
 ```
 
-The Browserbase plan has to include proxies for the residential retry, and allow the
-session timeout; a plan with a shorter cap sets `BROWSERBASE_SESSION_TIMEOUT`.
+The Browserbase plan has to include proxies for the residential retry. The session
+lifetime needs no tuning: when a plan refuses an hour, session creation retries with
+15 minutes, then 5 (the client renews before `expiresAt` either way).
+`BROWSERBASE_SESSION_TIMEOUT` only pins a different starting point.
 
 Read through `readEventEnv` — on Cloudflare Workers secrets arrive as a request-scoped
 binding and bare `process.env` reads empty, which is exactly the shape of bug where the
@@ -213,8 +215,12 @@ A context id is a key to someone's signed-in sessions, so it lives here and nowh
 else: not in the widget's code or `ctx.state`, not in anything a publish, install or
 collaboration session copies. The client only ever sends the widget id.
 
-Not yet done: deleting a widget's context when the widget is deleted
-(`DELETE /v1/contexts/:id` from the orphan sweep).
+**Forgetting deleted widgets.** The daily `docs:purge` task (job 5, run before the tombstone
+purge that would erase its evidence) deletes the Browserbase context and the row of a widget
+whose head has been a tombstone in `user_docs` for 7 days (`forgetDeletedWidgetBrowsers`). It
+needs that positive evidence: an absent head proves nothing, since a privacy-mode account keeps
+its widgets on the device. A context Browserbase won't delete keeps its row for the next
+run. An own-key row is only dropped: the task holds no key for the user's own project.
 
 ## Where things live
 

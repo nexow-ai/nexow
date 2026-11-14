@@ -742,6 +742,7 @@ onBeforeUnmount(() => {
       :phone-id="embeddedMedia.phoneId"
       :widget-id="widgetId"
       :paused="paused"
+      @contextmenu="(p: { x: number; y: number }) => emit('contextmenu', p)"
     />
     <!-- A real widget's web page opens its own cloud browser when the site refuses
          to be framed, keyed by this widget id. Not for a room spectator: their

@@ -86,6 +86,10 @@ const MAX_BROWSERBASE_SESSION_TIMEOUT_S = 21600
  *  refuses to hand it to a new session until that finishes. Two waits cover a
  *  reload or a proxy retry that follows a release straight away. */
 const CONTEXT_BUSY_BACKOFF_MS = [2000, 4000] as const
+/** Shorter lifetimes to fall back to when a Browserbase plan refuses the one asked
+ *  for (the free plan caps sessions well under an hour), so no deployment has to know
+ *  its plan's cap to get a browser at all. The client renews before expiresAt either way. */
+const SESSION_TIMEOUT_FALLBACKS_S = [900, 300] as const
 /** How long a bot-check interstitial ("Just a moment…") is given to clear itself —
  *  Browserbase solves captchas on its own, and many challenges pass on a wait. */
 const CHALLENGE_SETTLE_MS = 5000
@@ -742,6 +746,11 @@ function contextBusy(status: number, message: string): boolean {
   return /context/i.test(message) && /in use|busy|locked|already|being (?:used|synced|saved)|concurren/i.test(message)
 }
 
+/** Browserbase's refusal of the session lifetime asked for — over the plan's cap. */
+function timeoutRefused(status: number, message: string): boolean {
+  return (status === 400 || status === 422) && /timeout|duration/i.test(message)
+}
+
 /** Browserbase's refusal of a context it does not have (any more, or under this key). */
 function contextGone(status: number, message: string): boolean {
   if (status === 404) return true
@@ -771,7 +780,9 @@ async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSession
   if (opts.proxies) body.proxies = true
   if (opts.projectId) body.projectId = opts.projectId
 
-  for (let attempt = 0; ; attempt++) {
+  const shorter: number[] = SESSION_TIMEOUT_FALLBACKS_S.filter((t) => t < opts.timeout)
+  let busyWaits = 0
+  for (;;) {
     const res = await fetch(browserbaseApiUrl('/sessions'), {
       method: 'POST',
       signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
@@ -782,12 +793,18 @@ async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSession
     if (res.ok) return parseBrowserbaseSession(data)
     const message = responseMessage(data) ?? ''
     if (opts.contextId) {
-      const wait = CONTEXT_BUSY_BACKOFF_MS[attempt]
+      const wait = CONTEXT_BUSY_BACKOFF_MS[busyWaits]
       if (wait !== undefined && contextBusy(res.status, message)) {
+        busyWaits++
         await sleep(wait)
         continue
       }
       if (contextGone(res.status, message)) throw new BrowserbaseContextGoneError()
+    }
+    const next = shorter.shift()
+    if (next !== undefined && timeoutRefused(res.status, message)) {
+      body.timeout = next
+      continue
     }
     throw safeError(`Browserbase session creation failed with HTTP ${res.status}${message ? `: ${message}` : ''}`)
   }
@@ -1126,6 +1143,22 @@ export async function startRemoteBrowserEmbed(
     expiresAt: optionalString((data as Record<string, unknown> | null)?.expiresAt) ??
       optionalString((data as Record<string, unknown> | null)?.expires_at)
   }
+}
+
+/**
+ * Delete a widget's Browserbase context — the sign-ins of a widget that is gone.
+ * True when it is gone at Browserbase (deleted now, or already: a 404 is the same
+ * outcome), false when the call failed and should be tried again later. Never throws.
+ */
+export async function deleteRemoteBrowserContext(apiKey: string, rawContextId: unknown): Promise<boolean> {
+  const contextId = typeof rawContextId === 'string' ? rawContextId.trim() : ''
+  if (!apiKey || !BROWSERBASE_SESSION_ID_RE.test(contextId)) return false
+  const res = await fetch(browserbaseApiUrl(`/contexts/${encodeURIComponent(contextId)}`), {
+    method: 'DELETE',
+    signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
+    headers: { accept: 'application/json', 'x-bb-api-key': apiKey }
+  }).catch(() => null)
+  return !!res && (res.ok || res.status === 404)
 }
 
 /** A fresh Browserbase context for a widget, or null when this deployment has no

@@ -21,10 +21,12 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
+import type { Database, Json } from '~/types/database.types'
 import { serviceRoleClient } from './supabaseService'
 import {
   BrowserbaseContextGoneError,
   createRemoteBrowserContext,
+  deleteRemoteBrowserContext,
   normalizeRemoteBrowserSessionId,
   normalizeWebEmbedUrl,
   releaseRemoteBrowser,
@@ -37,69 +39,23 @@ import {
   type WebEmbedRemoteBrowserResult
 } from './webEmbeds'
 
-// ---- the two tables, typed locally ---------------------------------------------------
-//
-// Not in ~/types/database.types.ts yet; until the generator picks them up, this is the
-// shape the routes rely on, and the only place that knows it.
-
 export type SiteVerdict = 'blocked' | 'framable' | 'mixed'
 export type BrowserKeyScope = 'platform' | 'own'
 
-interface SiteRow {
-  host: string
-  verdict: SiteVerdict | null
-  block: WebEmbedBlock | null
-  needs_proxy: boolean
-  checked_at: string | null
-  updated_at: string
-}
-
-interface BrowserSessionRow {
-  user_id: string
-  widget_id: string
-  scope: BrowserKeyScope
-  context_id: string
-  start_url: string | null
-  last_url: string | null
-  created_at: string
-  updated_at: string
-}
-
-interface MemoryDatabase {
-  public: {
-    Tables: {
-      web_embed_sites: {
-        Row: SiteRow
-        Insert: Partial<SiteRow> & { host: string }
-        Update: Partial<SiteRow>
-        Relationships: []
-      }
-      web_browser_sessions: {
-        Row: BrowserSessionRow
-        Insert: Partial<BrowserSessionRow> & Pick<BrowserSessionRow, 'user_id' | 'widget_id' | 'scope' | 'context_id'>
-        Update: Partial<BrowserSessionRow>
-        Relationships: []
-      }
-    }
-    Views: Record<string, never>
-    Functions: Record<string, never>
-    Enums: Record<string, never>
-    CompositeTypes: Record<string, never>
-  }
-}
-
-type MemoryDb = SupabaseClient<MemoryDatabase>
+type MemoryDb = SupabaseClient<Database>
 
 function memoryDb(): MemoryDb | null {
   try {
-    return serviceRoleClient() as unknown as MemoryDb
+    return serviceRoleClient()
   } catch {
     return null
   }
 }
 
 /** Run a read; any failure (missing table, network, a test with no database) is null. */
-async function softRead<T>(run: (db: MemoryDb) => Promise<{ data: T | null, error: unknown }>): Promise<T | null> {
+async function softRead<R extends { data: unknown, error: unknown }>(
+  run: (db: MemoryDb) => PromiseLike<R>
+): Promise<R['data'] | null> {
   const db = memoryDb()
   if (!db) return null
   try {
@@ -119,6 +75,11 @@ async function softWrite(run: (db: MemoryDb) => PromiseLike<{ error: unknown }>)
   } catch {
     // See softRead.
   }
+}
+
+/** A frame-policy block, as the jsonb column holds it. */
+function blockJson(block: WebEmbedBlock | null | undefined): Json | null {
+  return block ? (block as unknown as Json) : null
 }
 
 // ---- the shared site list ------------------------------------------------------------
@@ -147,7 +108,7 @@ export async function readSitePolicy(host: string): Promise<SitePolicy | null> {
   const checkedAt = row.checked_at ? Date.parse(row.checked_at) : Number.NaN
   return {
     verdict: row.verdict ?? null,
-    block: row.block ?? null,
+    block: (row.block as unknown as WebEmbedBlock | null) ?? null,
     needsProxy: row.needs_proxy === true,
     checkedAt: Number.isFinite(checkedAt) ? checkedAt : null
   }
@@ -202,7 +163,7 @@ export async function recordSiteCheck(
       {
         host,
         verdict,
-        block: verdict === 'framable' ? null : result.block ?? previous?.block ?? null,
+        block: verdict === 'framable' ? null : blockJson(result.block ?? previous?.block),
         checked_at: now,
         updated_at: now
       },
@@ -410,3 +371,112 @@ export function afterResponse(event: H3Event, work: () => Promise<unknown>): Pro
   }
   return task
 }
+
+// ---- forgetting the browsers of deleted widgets ---------------------------------------
+//
+// A widget's context outlives the widget unless something deletes it, and it holds that
+// widget's sign-ins — so once the widget is really gone, its context goes too. Run daily
+// from docs:purge.
+//
+// "Really gone" needs POSITIVE evidence: the widget's head in user_docs is a tombstone,
+// and has been for a week (an undo, or a restore from the recycle bin under the same id,
+// happens well inside that). A widget whose head is simply absent proves nothing — a
+// privacy-mode account keeps its widgets on the device, never in user_docs — so it is
+// left alone. Tombstones are purged after 30 days, so a daily run always sees them.
+
+/** A tombstone has to be at least this old before the widget's browser is forgotten. */
+export const FORGET_BROWSER_AFTER_MS = 7 * 24 * 60 * 60 * 1000
+/** Rows looked at per run — the sweep catches up over a few nights if it ever must. */
+const FORGET_BATCH = 200
+
+export interface ForgetSummary {
+  checked: number
+  forgotten: number
+  contextsDeleted: number
+  /** Platform contexts Browserbase would not delete; their rows stay for tomorrow. */
+  retried: number
+  error?: string
+}
+
+interface SweepRow {
+  user_id: string
+  widget_id: string
+  scope: BrowserKeyScope
+  context_id: string
+}
+
+/** The platform Browserbase key, for a task with no request event: runtimeConfig, then
+ *  the raw secret name (Workers populate process.env at this compatibility date). */
+export function platformBrowserbaseKey(): string {
+  let fromConfig = ''
+  try {
+    fromConfig = String((useRuntimeConfig() as unknown as { browserbaseApiKey?: string }).browserbaseApiKey ?? '')
+  } catch {
+    // No Nitro context (a plain node test).
+  }
+  return fromConfig.trim() || (process.env.BROWSERBASE_API_KEY ?? '').trim()
+}
+
+export async function forgetDeletedWidgetBrowsers(opts: {
+  db?: MemoryDb | null
+  apiKey?: string
+  now?: number
+  limit?: number
+} = {}): Promise<ForgetSummary> {
+  const summary: ForgetSummary = { checked: 0, forgotten: 0, contextsDeleted: 0, retried: 0 }
+  const db = opts.db ?? memoryDb()
+  if (!db) return { ...summary, error: 'no database' }
+  const apiKey = opts.apiKey ?? platformBrowserbaseKey()
+  const cutoff = new Date((opts.now ?? Date.now()) - FORGET_BROWSER_AFTER_MS).toISOString()
+  try {
+    const { data: rows, error } = await db.from('web_browser_sessions')
+      .select('user_id, widget_id, scope, context_id')
+      .lt('updated_at', cutoff)
+      .order('updated_at', { ascending: true })
+      .limit(opts.limit ?? FORGET_BATCH)
+    if (error) throw new Error(error.message)
+    const candidates: SweepRow[] = rows ?? []
+    summary.checked = candidates.length
+
+    const byUser = new Map<string, SweepRow[]>()
+    for (const row of candidates) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row])
+
+    for (const [userId, userRows] of byUser) {
+      const ids = [...new Set(userRows.map((r) => r.widget_id))]
+      const { data: tombs, error: tombError } = await db.from('user_docs')
+        .select('doc_id')
+        .eq('user_id', userId)
+        .eq('collection', 'widget')
+        .eq('deleted', true)
+        .lt('updated_at', cutoff)
+        .in('doc_id', ids)
+      if (tombError) throw new Error(tombError.message)
+      const gone = new Set((tombs ?? []).map((t) => t.doc_id))
+
+      for (const row of userRows) {
+        if (!gone.has(row.widget_id)) continue
+        // A platform context is ours to delete. One made with the user's own key lives in
+        // their Browserbase project, which this task holds no key for — the row is
+        // dropped, and the context is theirs to clear.
+        if (row.scope === 'platform') {
+          if (!apiKey || !await deleteRemoteBrowserContext(apiKey, row.context_id)) {
+            summary.retried++
+            continue
+          }
+          summary.contextsDeleted++
+        }
+        const { error: delError } = await db.from('web_browser_sessions')
+          .delete()
+          .eq('user_id', row.user_id)
+          .eq('widget_id', row.widget_id)
+          .eq('scope', row.scope)
+        if (delError) throw new Error(delError.message)
+        summary.forgotten++
+      }
+    }
+  } catch (err) {
+    summary.error = err instanceof Error ? err.message : String(err)
+  }
+  return summary
+}
+
