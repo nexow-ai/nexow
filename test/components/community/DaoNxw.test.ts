@@ -21,6 +21,8 @@ enableAutoUnmount(afterEach)
 afterEach(() => __resetNxwForTests())
 
 let live = true
+let priceSol: number | null = null
+const ME = 'FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE'
 const t0 = Date.parse('2026-11-10T00:00:00Z')
 registerEndpoint('/api/dao/nxw', () => ({
   live, cluster: 'devnet', mint: live ? 'ECtrHxWeimfuuU11uAStWBbTDcbR1TzYZAzUgteQzNA6' : null,
@@ -28,7 +30,14 @@ registerEndpoint('/api/dao/nxw', () => ({
   supply: live ? 870 : 0,
   history: live ? [{ t: t0, value: 0 }, { t: t0 + 1, value: 250 }, { t: t0 + 2, value: 370 }, { t: t0 + 3, value: 870 }] : [],
   recent: live ? [{ signature: 's3', t: t0 + 3, amount: 500, wallet: 'FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE' }] : [],
-  mintCount: live ? 3 : 0
+  mintCount: live ? 3 : 0,
+  holders: live
+    ? [
+        { userId: 'u1', username: 'ada', avatarUrl: null, wallet: 'AdaW1111111111111111111111111111111111111111', amount: 500 },
+        { userId: null, username: null, avatarUrl: null, wallet: ME, amount: 370 }
+      ]
+    : [],
+  priceSol
 }))
 
 async function mount() {
@@ -40,6 +49,49 @@ async function mount() {
 }
 
 describe('the NXW minting panel', () => {
+  afterEach(() => {
+    priceSol = null
+    useSolanaWallet().address.value = null
+  })
+
+  it('shows the biggest holders, by name when they are members, and marks your wallet', async () => {
+    live = true
+    useSolanaWallet().address.value = ME
+    const wrapper = await mount()
+
+    const rows = await vi.waitFor(() => {
+      const r = wrapper.findAll('[data-testid="dao-nxw-holders"] li')
+      expect(r).toHaveLength(2)
+      return r
+    })
+    expect(rows[0]!.text()).toContain('@ada')
+    expect(rows[0]!.text()).toContain('500')
+    expect(rows[1]!.text()).toContain('You')
+  })
+
+  it('offers paying in SOL only when there is a SOL price, and quotes it', async () => {
+    live = true
+    let wrapper = await mount()
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="dao-nxw-mint"]').exists()).toBe(true))
+    expect(wrapper.find('[data-testid="dao-nxw-currency"]').exists()).toBe(false)
+    wrapper.unmount()
+    __resetNxwForTests()
+
+    priceSol = 0.0071
+    wrapper = await mount()
+    const sol = await vi.waitFor(() => {
+      const b = wrapper.findAll('[data-testid="dao-nxw-currency"] button').filter(x => !x.element.closest('[aria-hidden="true"]') && x.text() === 'SOL')
+      expect(b).toHaveLength(1)
+      return b[0]!
+    })
+    await sol.trigger('click')
+
+    // 100 NXW × 0.0071 SOL each.
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="dao-nxw-pay"]').text()).toBe('≈ 0.71 SOL'))
+    // Devnet SOL comes from the Solana faucet, not ours.
+    expect(wrapper.text()).toContain('Get devnet SOL')
+  })
+
   it('leads with what has been minted, charts it over time and offers the mint', async () => {
     live = true
     const wrapper = await mount()

@@ -3,7 +3,8 @@
     "tabs": {
       "vote": "投票",
       "insights": "数据",
-      "nxw": "NXW"
+      "nxw": "NXW",
+      "people": "成员"
     },
     "hero": {
       "tagline": "Nexow 由在其上构建的人共同掌舵。你的声誉就是你的选票。",
@@ -20,7 +21,9 @@
       "nextCloses": "下一个将于此后结束",
       "quiet": "目前没有进行中的投票。在下方发起第一个吧。",
       "votes14": "投票 · 14 天",
-      "weekDelta": "本周 +{n}"
+      "weekDelta": "本周 +{n}",
+      "fullScreen": "全屏",
+      "exitFullScreen": "退出全屏"
     },
     "onboard": {
       "title": "获取你的投票权",
@@ -127,7 +130,13 @@
       "sol": "{sol} SOL 用于手续费",
       "escrow": "{amount} 在悬赏托管中",
       "lockedNote": "没有人持有这个金库的私钥。只有通过的提案才能动用它。任何人都可以捐赠。",
-      "credits": "积分"
+      "credits": "积分",
+      "historyTitle": "金库变化",
+      "historySub": "金库中的 USDC，来自链上",
+      "in30": "流入，最近 30 天",
+      "historyEmpty": "图表从金库的第一笔变动开始。捐赠或铸造 NXW 即可开始。",
+      "flowIn": "流入",
+      "flowOut": "支出"
     },
     "you": {
       "memberSince": "你的成员身份",
@@ -206,8 +215,19 @@
         "nxw_not_live": "此部署未开放 NXW 铸造。",
         "nxw_cap_reached": "这将超过 10M 的公开铸造上限。",
         "insufficient_usdc": "你的钱包没有足够的 USDC 完成此次铸造。",
-        "faucet_unavailable": "测试 USDC 水龙头暂不可用。"
-      }
+        "faucet_unavailable": "测试 USDC 水龙头暂不可用。",
+        "price_unavailable": "暂时无法获取 SOL 价格。请一分钟后再试，或用 USDC 支付。",
+        "insufficient_sol": "此钱包的 SOL 不足以完成铸造（还需保留 Solana 每个账户的少量最低余额）。"
+      },
+      "statMints": "铸造次数",
+      "statHolders": "持有人",
+      "statPrice": "价格",
+      "solQuote": "按今日价格 1 NXW ≈ {sol} SOL，签名时锁定。",
+      "yours": "已到你的钱包。欢迎加入。",
+      "solFaucetBody": "在 devnet 上用 SOL 支付？先领取免费的 devnet SOL。",
+      "solFaucetCta": "领取 devnet SOL",
+      "holdersTitle": "最大持有人",
+      "holdersEmpty": "还没有持有人。铸造第一枚 NXW 吧。"
     },
     "errors": {
       "wallet_connect_failed": "你的钱包未能连接。",
@@ -226,6 +246,30 @@
       "get": "获取 {wallet}",
       "installedReload": "已经安装？重新加载此页面即可在这里看到。",
       "install": "安装"
+    },
+    "people": {
+      "emptyTitle": "还没有成员",
+      "emptyBody": "最先加入的人决定基调。你的声誉就是你的投票权。",
+      "beFirst": "成为第一个加入的人",
+      "activeToday": "今天还没有人投票 | 今天有 1 位成员投票 | 今天有 {n} 位成员投票",
+      "activeSub": "共 {n} 位成员 | 共 {n} 位成员",
+      "topVoices": "最有分量的声音",
+      "votesUnit": "票",
+      "you": "你",
+      "streakTip": "连续 {n} 次投票",
+      "badgesTitle": "可获得的徽章",
+      "notRanked": "参与投票、积累声誉，就能在排行榜上攀升。",
+      "votedToday": "今天投了票 | 今天投了票 | 今天投了票"
+    },
+    "badges": {
+      "founder": "创始成员：最早加入的 10 位之一",
+      "council": "理事会：可否决",
+      "top3": "前三名",
+      "streak10": "连续 10 次投票",
+      "streak3": "连续 3 次投票",
+      "voter50": "已投 50 票",
+      "voter10": "已投 10 票",
+      "proposer": "提案人：发起过一次投票"
     }
   }
 }

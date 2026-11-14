@@ -3,7 +3,8 @@
     "tabs": {
       "vote": "投票",
       "insights": "データ",
-      "nxw": "NXW"
+      "nxw": "NXW",
+      "people": "メンバー"
     },
     "hero": {
       "tagline": "Nexow を動かすのは、その上で作る人たち。あなたの評判があなたの一票です。",
@@ -20,7 +21,9 @@
       "nextCloses": "次の締め切りまで",
       "quiet": "今は受付中の投票がありません。下から最初の提案を始めましょう。",
       "votes14": "投票 · 14日",
-      "weekDelta": "今週 +{n}"
+      "weekDelta": "今週 +{n}",
+      "fullScreen": "全画面",
+      "exitFullScreen": "全画面を終了"
     },
     "onboard": {
       "title": "投票権を手に入れよう",
@@ -127,7 +130,13 @@
       "sol": "手数料用 {sol} SOL",
       "escrow": "バウンティのエスクローに {amount}",
       "lockedNote": "このトレジャリーの鍵は誰も持っていません。動かせるのは可決された提案だけです。寄付は誰でもできます。",
-      "credits": "クレジット"
+      "credits": "クレジット",
+      "historyTitle": "トレジャリーの推移",
+      "historySub": "保有 USDC（オンチェーン）",
+      "in30": "流入（過去 30 日）",
+      "historyEmpty": "グラフはトレジャリーの最初の動きから始まります。寄付するか NXW をミントして始めましょう。",
+      "flowIn": "入金",
+      "flowOut": "出金"
     },
     "you": {
       "memberSince": "あなたのメンバーシップ",
@@ -206,8 +215,19 @@
         "nxw_not_live": "このデプロイでは NXW 発行は利用できません。",
         "nxw_cap_reached": "10M のオープン発行上限を超えてしまいます。",
         "insufficient_usdc": "この発行に必要な USDC がウォレットにありません。",
-        "faucet_unavailable": "テスト USDC のフォーセットは現在利用できません。"
-      }
+        "faucet_unavailable": "テスト USDC のフォーセットは現在利用できません。",
+        "price_unavailable": "現在 SOL の価格を取得できません。1 分後にもう一度試すか、USDC で支払ってください。",
+        "insufficient_sol": "このウォレットの SOL がミントに足りません（Solana が各アカウントに残す少額も必要です）。"
+      },
+      "statMints": "ミント数",
+      "statHolders": "保有者",
+      "statPrice": "価格",
+      "solQuote": "今日の価格で 1 NXW ≈ {sol} SOL。署名時に確定します。",
+      "yours": "があなたのウォレットに届きました。ようこそ。",
+      "solFaucetBody": "devnet で SOL 払い？先に無料の devnet SOL を入手してください。",
+      "solFaucetCta": "devnet SOL を入手",
+      "holdersTitle": "保有量トップ",
+      "holdersEmpty": "まだ保有者がいません。最初の NXW をミントしましょう。"
     },
     "errors": {
       "wallet_connect_failed": "ウォレットに接続できませんでした。",
@@ -226,6 +246,30 @@
       "get": "{wallet} を入手",
       "installedReload": "インストール済みですか？ページを再読み込みするとここに表示されます。",
       "install": "インストール"
+    },
+    "people": {
+      "emptyTitle": "まだメンバーがいません",
+      "emptyBody": "最初に参加する人がこの DAO の空気をつくります。あなたの評判がそのまま投票権になります。",
+      "beFirst": "最初に参加する",
+      "activeToday": "今日はまだ誰も投票していません | 今日 1 人のメンバーが投票しました | 今日 {n} 人のメンバーが投票しました",
+      "activeSub": "{n} 人中 | {n} 人中",
+      "topVoices": "影響力の大きいメンバー",
+      "votesUnit": "票",
+      "you": "あなた",
+      "streakTip": "{n} 回連続で投票",
+      "badgesTitle": "獲得できるバッジ",
+      "notRanked": "投票して評判を積み上げると、ランキングが上がります。",
+      "votedToday": "が今日投票 | が今日投票 | が今日投票"
+    },
+    "badges": {
+      "founder": "創設メンバー：最初の 10 人",
+      "council": "評議会：拒否権あり",
+      "top3": "トップ 3",
+      "streak10": "10 回連続投票",
+      "streak3": "3 回連続投票",
+      "voter50": "50 票投じた",
+      "voter10": "10 票投じた",
+      "proposer": "提案者：投票にかけた提案がある"
     }
   }
 }

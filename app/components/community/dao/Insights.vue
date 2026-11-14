@@ -67,10 +67,10 @@ const poolNow = computed(() => dao.overview.value?.pool.balance ?? 0)
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" data-testid="dao-insights">
-    <div v-if="!s" class="flex flex-col gap-3" aria-busy="true">
-      <div v-for="i in 3" :key="i" class="dao-skel h-36 rounded-2xl" />
-    </div>
+  <div class="grid gap-3 @4xl/dao:grid-cols-2" data-testid="dao-insights">
+    <template v-if="!s">
+      <div v-for="i in 4" :key="i" class="dao-skel h-36 rounded-2xl" aria-busy="true" />
+    </template>
 
     <template v-else>
       <!-- Votes cast per day -->
@@ -146,11 +146,6 @@ const poolNow = computed(() => dao.overview.value?.pool.balance ?? 0)
 .dao-insight {
   background: color-mix(in oklch, var(--ui-bg-elevated) 38%, transparent);
   box-shadow: inset 0 0 0 1px var(--ui-border);
-}
-
-.dao-insight__figure {
-  font-family: var(--nexow-font-display, inherit);
-  letter-spacing: -0.02em;
 }
 
 .dao-skel {

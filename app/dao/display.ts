@@ -1,6 +1,7 @@
 // Small display helpers shared by the DAO components.
 
 import type { DaoProposalState } from './states'
+import type { DaoBadge } from './types'
 import { formatUsdc, fromBaseUnits } from '../marketplace/usdc'
 
 type BadgeColor = 'primary' | 'success' | 'warning' | 'error' | 'neutral' | 'info'
@@ -89,4 +90,28 @@ export function lamportsToSol(lamports: number | null): string {
 export function usdcUnitsLabel(units: string | null | undefined): string {
   if (units === null) return UNKNOWN_BALANCE
   return formatUsdc(fromBaseUnits(units ?? '0'))
+}
+
+/** Each badge's mark: an icon and a tone (the proposal-kind tone families). */
+export const DAO_BADGE_STYLE: Record<DaoBadge, { icon: string; tone: 'violet' | 'emerald' | 'amber' | 'sky' | 'rose' }> = {
+  founder: { icon: 'i-lucide-sprout', tone: 'emerald' },
+  council: { icon: 'i-lucide-shield-check', tone: 'sky' },
+  top3: { icon: 'i-lucide-crown', tone: 'amber' },
+  streak10: { icon: 'i-lucide-flame', tone: 'rose' },
+  streak3: { icon: 'i-lucide-flame', tone: 'amber' },
+  voter50: { icon: 'i-lucide-medal', tone: 'violet' },
+  voter10: { icon: 'i-lucide-vote', tone: 'violet' },
+  proposer: { icon: 'i-lucide-lightbulb', tone: 'sky' }
+}
+
+/** A member's name as shown: display name, then @username, then a short wallet. */
+export function daoPersonName(p: { displayName?: string | null; username: string | null; wallet?: string }): string {
+  if (p.displayName) return p.displayName
+  if (p.username) return `@${p.username}`
+  return p.wallet ? `${p.wallet.slice(0, 4)}…${p.wallet.slice(-4)}` : '—'
+}
+
+/** What an avatar's initials come from: a real name, never "@" or a wallet prefix. */
+export function daoFaceAlt(p: { displayName?: string | null; username: string | null; wallet?: string }): string {
+  return p.displayName || p.username || p.wallet || '?'
 }

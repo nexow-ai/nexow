@@ -397,9 +397,14 @@ async function joinHere() {
           <p class="text-[11px] font-semibold uppercase tracking-[0.1em] text-dimmed">{{ t('dao.detail.voters') }}</p>
           <ul class="flex flex-col">
             <li v-for="v in shownVotes" :key="v.id" class="flex items-center gap-2 rounded-md px-1.5 py-1 text-[12px]">
-              <span class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold uppercase" :class="v.choice === 'approve' ? 'bg-primary/15 text-primary' : v.choice === 'veto' ? 'bg-error/20 text-error' : 'bg-error/10 text-error/80'">
-                {{ (v.username || v.wallet).charAt(0) }}
-              </span>
+              <!-- Their face, ringed in the colour of how they voted. -->
+              <UAvatar
+                :src="v.avatarUrl ?? undefined"
+                :alt="v.username || v.wallet"
+                size="xs"
+                class="shrink-0 ring-2"
+                :class="v.choice === 'approve' ? 'ring-primary/60' : v.choice === 'veto' ? 'ring-error' : 'ring-error/50'"
+              />
               <span class="min-w-0 flex-1 truncate text-highlighted">{{ v.username ? `@${v.username}` : shortAddress(v.wallet, 4, 4) }}</span>
               <span class="shrink-0 text-[11px]" :class="v.choice === 'approve' ? 'text-primary' : 'text-error/80'">{{ t(`dao.detail.choice.${v.choice}`) }}</span>
               <span class="w-12 shrink-0 text-right text-[11px] tabular-nums text-dimmed">{{ t('dao.detail.weight', { n: v.weight }, v.weight) }}</span>

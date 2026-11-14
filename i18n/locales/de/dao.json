@@ -3,7 +3,8 @@
     "tabs": {
       "vote": "Abstimmen",
       "insights": "Zahlen",
-      "nxw": "NXW"
+      "nxw": "NXW",
+      "people": "Mitglieder"
     },
     "hero": {
       "tagline": "Nexow, gesteuert von denen, die darauf bauen. Deine Reputation ist deine Stimme.",
@@ -20,7 +21,9 @@
       "nextCloses": "die nächste endet in",
       "quiet": "Gerade ist keine Abstimmung offen. Starte unten die erste.",
       "votes14": "Stimmen · 14 T",
-      "weekDelta": "+{n} diese Woche"
+      "weekDelta": "+{n} diese Woche",
+      "fullScreen": "Vollbild",
+      "exitFullScreen": "Vollbild beenden"
     },
     "onboard": {
       "title": "Hol dir deine Stimme",
@@ -127,7 +130,13 @@
       "sol": "{sol} SOL für Gebühren",
       "escrow": "{amount} im Bounty-Treuhand",
       "lockedNote": "Niemand hält die Schlüssel zu diesem Treasury. Nur ein angenommener Vorschlag kann es bewegen. Jeder kann spenden.",
-      "credits": "Credits"
+      "credits": "Credits",
+      "historyTitle": "Die Schatzkammer im Zeitverlauf",
+      "historySub": "USDC-Bestand, direkt von der Blockchain",
+      "in30": "eingegangen, letzte 30 Tage",
+      "historyEmpty": "Das Diagramm beginnt mit der ersten Bewegung der Schatzkammer. Spende oder minte NXW, um es zu starten.",
+      "flowIn": "Eingang",
+      "flowOut": "Auszahlung"
     },
     "you": {
       "memberSince": "Deine Mitgliedschaft",
@@ -206,8 +215,19 @@
         "nxw_not_live": "NXW-Prägung ist auf diesem Deployment nicht aktiv.",
         "nxw_cap_reached": "Das würde die 10M-Grenze der offenen Prägung überschreiten.",
         "insufficient_usdc": "Deine Wallet hat nicht genug USDC für diese Prägung.",
-        "faucet_unavailable": "Der Test-USDC-Faucet ist gerade nicht verfügbar."
-      }
+        "faucet_unavailable": "Der Test-USDC-Faucet ist gerade nicht verfügbar.",
+        "price_unavailable": "Gerade ist kein SOL-Preis verfügbar. Versuche es in einer Minute erneut oder zahle in USDC.",
+        "insufficient_sol": "Nicht genug SOL in dieser Wallet für den Mint (plus den kleinen Betrag, den Solana auf jedem Konto hält)."
+      },
+      "statMints": "Mints",
+      "statHolders": "Halter",
+      "statPrice": "Preis",
+      "solQuote": "1 NXW ≈ {sol} SOL zum heutigen Preis, beim Signieren festgelegt.",
+      "yours": "ist in deiner Wallet. Willkommen an Bord.",
+      "solFaucetBody": "Zahlst du auf Devnet in SOL? Hol dir zuerst kostenloses Devnet-SOL.",
+      "solFaucetCta": "Devnet-SOL holen",
+      "holdersTitle": "Größte Halter",
+      "holdersEmpty": "Noch keine Halter. Minte das erste NXW."
     },
     "errors": {
       "wallet_connect_failed": "Deine Wallet hat sich nicht verbunden.",
@@ -226,6 +246,30 @@
       "get": "{wallet} holen",
       "installedReload": "Schon installiert? Lade die Seite neu, dann erscheint sie hier.",
       "install": "Installieren"
+    },
+    "people": {
+      "emptyTitle": "Noch keine Mitglieder",
+      "emptyBody": "Die Ersten, die beitreten, geben den Ton an. Deine Reputation wird zu deiner Stimme.",
+      "beFirst": "Sei als Erster dabei",
+      "activeToday": "Heute hat noch niemand abgestimmt | 1 Mitglied hat heute abgestimmt | {n} Mitglieder haben heute abgestimmt",
+      "activeSub": "von {n} Mitglied | von {n} Mitgliedern",
+      "topVoices": "Stärkste Stimmen",
+      "votesUnit": "Stimmen",
+      "you": "Du",
+      "streakTip": "{n} Abstimmungen in Folge",
+      "badgesTitle": "Abzeichen zum Verdienen",
+      "notRanked": "Stimme ab und baue Reputation auf, um im Ranking aufzusteigen.",
+      "votedToday": "hat heute abgestimmt | hat heute abgestimmt | haben heute abgestimmt"
+    },
+    "badges": {
+      "founder": "Gründer: unter den ersten 10 Mitgliedern",
+      "council": "Rat: kann ein Veto einlegen",
+      "top3": "Top 3",
+      "streak10": "Serie von 10 Abstimmungen",
+      "streak3": "Serie von 3 Abstimmungen",
+      "voter50": "50 Stimmen abgegeben",
+      "voter10": "10 Stimmen abgegeben",
+      "proposer": "Antragsteller: hat einen Vorschlag zur Abstimmung gebracht"
     }
   }
 }

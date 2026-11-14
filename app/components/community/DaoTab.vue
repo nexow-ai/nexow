@@ -26,10 +26,11 @@ const route = useRoute()
 const router = useRouter()
 const { urlSync } = useUrlBehavior()
 
-type Inner = 'proposals' | 'insights' | 'nxw' | 'treasury' | 'you'
+type Inner = 'proposals' | 'people' | 'insights' | 'nxw' | 'treasury' | 'you'
 const inner = ref<Inner>('proposals')
 const innerItems = computed(() => [
   { value: 'proposals', label: t('dao.tabs.vote'), icon: 'i-lucide-vote' },
+  { value: 'people', label: t('dao.tabs.people'), icon: 'i-lucide-users-round' },
   { value: 'insights', label: t('dao.tabs.insights'), icon: 'i-lucide-chart-column' },
   { value: 'nxw', label: t('dao.tabs.nxw'), icon: 'i-lucide-coins' },
   { value: 'treasury', label: t('community.dao.tabs.treasury'), icon: 'i-lucide-vault' },
@@ -148,17 +149,22 @@ function toBallots() {
     :class="{ 'dao-visible': visible }"
   >
     <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto pb-6">
-      <CommunityDaoHero :active="visible" :now="now" @ballots="toBallots" />
+      <!-- Narrow (the side panel): one column. Wide (the panel maximized): the DAO and
+           your vote side by side, sections across, content in grids. -->
+      <div class="dao-shell mx-auto w-full">
+      <div class="dao-top">
+        <CommunityDaoHero class="dao-top__hero" :active="visible" :now="now" @ballots="toBallots" />
 
-      <div ref="onboard" class="scroll-mt-2">
-        <CommunityDaoOnboard @vote="toBallots" />
+        <div ref="onboard" class="dao-top__side scroll-mt-2">
+          <CommunityDaoOnboard @vote="toBallots" />
+        </div>
       </div>
 
-      <div ref="sections" class="sticky top-0 z-10 mt-3 scroll-mt-0 bg-default/85 px-3 py-2 backdrop-blur-md">
+      <div ref="sections" class="dao-sections sticky top-0 z-10 mt-3 scroll-mt-0 bg-default/85 px-3 py-2 backdrop-blur-md">
         <UiSegmentedControl v-model="inner" :items="innerItems" size="xs" fill />
       </div>
 
-      <div class="px-3 pt-1">
+      <div class="dao-content px-3 pt-1">
         <CommunityDaoProposalList
           v-if="inner === 'proposals'"
           :now="now"
@@ -166,10 +172,12 @@ function toBallots() {
           @compose="compose"
           @join="toJoin"
         />
+        <CommunityDaoPeople v-else-if="inner === 'people'" @join="toJoin" />
         <CommunityDaoInsights v-else-if="inner === 'insights'" />
         <CommunityDaoNxw v-else-if="inner === 'nxw'" />
         <CommunityDaoTreasury v-else-if="inner === 'treasury'" @open="openProposalId = $event" />
         <CommunityDaoYou v-else :now="now" @open="openProposalId = $event" @compose="compose()" />
+      </div>
       </div>
     </div>
 
@@ -181,6 +189,39 @@ function toBallots() {
 </template>
 
 <style>
+/* The DAO's own voice: a geometric display face for names and numbers (loaded on
+   demand by @nuxt/fonts), over the app's text face for everything you read. */
+.dao-live {
+  --dao-font-display: "Sora", var(--font-sans, ui-sans-serif), system-ui, sans-serif;
+}
+.dao-display,
+.dao-live .dao-insight__figure {
+  font-family: var(--dao-font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Wide (the panel maximized, or a big screen): hero and your vote side by side, the
+   content capped to a readable width and centred. */
+.dao-shell {
+  max-width: 1360px;
+}
+@container dao (min-width: 56rem) {
+  .dao-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr);
+    align-items: start;
+    gap: 0.25rem;
+    padding-top: 0.5rem;
+  }
+  .dao-top__side {
+    position: sticky;
+    top: 0.75rem;
+  }
+  .dao-sections {
+    padding-inline: 0.75rem;
+  }
+}
+
 /* Chart colours, validated with the dataviz palette checks (OKLab ΔE, CVD, contrast):
    approve/deny ΔE 9.4 (deutan) light, 8.6 (protan) dark; dark mode is its own steps
    from the same ramps, not an inversion. Levels are ordinal: one green ramp, light→dark. */

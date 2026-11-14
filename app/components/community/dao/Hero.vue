@@ -16,6 +16,16 @@ const emit = defineEmits<{ ballots: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const dao = useDao()
+const people = useDaoPeople()
+onMounted(() => void people.load())
+/** Who voted today: faces under the tagline, so the DAO reads as people. */
+const activeToday = computed(() => people.data.value?.activeToday ?? [])
+const activeCount = computed(() => people.data.value?.activeTodayCount ?? 0)
+
+// Full screen = the Community panel maximized (a sheet over the app); the DAO's wide
+// layout takes over from there (container queries in DaoTab).
+const { isPanelExpanded, togglePanelExpanded } = usePanelExpand()
+const fullScreen = computed(() => isPanelExpanded('community'))
 // SVG ids can't carry the punctuation useId may produce.
 const uid = `dao${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
@@ -136,7 +146,7 @@ const PULSE_PATHS = [
 
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-1.5">
-          <h2 class="dao-hero__title text-[19px] font-bold leading-tight tracking-tight text-highlighted">{{ t('community.dao.title') }}</h2>
+          <h2 class="dao-hero__title dao-display text-[19px] font-bold leading-tight tracking-tight text-highlighted">{{ t('community.dao.title') }}</h2>
           <UTooltip :text="isDevnet ? t('dao.hero.devnetTip') : t('dao.hero.mainnetTip')">
             <span
               class="inline-flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] font-semibold"
@@ -149,7 +159,25 @@ const PULSE_PATHS = [
           </UTooltip>
         </div>
         <p class="mt-1 text-[12px] leading-snug text-muted">{{ t('dao.hero.tagline') }}</p>
+        <p v-if="activeToday.length" class="mt-1.5 flex items-center gap-1.5 text-[11px] text-dimmed" data-testid="dao-hero-active">
+          <UAvatarGroup size="3xs" :max="4">
+            <UAvatar v-for="p in activeToday" :key="p.wallet" :src="p.avatarUrl ?? undefined" :alt="p.username ?? p.wallet" />
+          </UAvatarGroup>
+          {{ t('dao.people.votedToday', { n: activeCount }, activeCount) }}
+        </p>
       </div>
+      <UTooltip :text="fullScreen ? t('dao.hero.exitFullScreen') : t('dao.hero.fullScreen')">
+        <UButton
+          class="self-start"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          :icon="fullScreen ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+          :aria-label="fullScreen ? t('dao.hero.exitFullScreen') : t('dao.hero.fullScreen')"
+          data-testid="dao-fullscreen"
+          @click="togglePanelExpanded('community')"
+        />
+      </UTooltip>
     </div>
 
     <!-- The treasury, counting up -->
@@ -160,7 +188,7 @@ const PULSE_PATHS = [
         {{ t('dao.hero.treasury') }}
       </p>
       <p class="relative mt-0.5 flex items-baseline gap-1.5" data-testid="dao-treasury">
-        <span class="dao-hero__amount text-[30px] font-bold tabular-nums leading-none text-highlighted">{{ treasuryLabel }}</span>
+        <span class="dao-hero__amount dao-display text-[30px] font-bold tabular-nums leading-none text-highlighted">{{ treasuryLabel }}</span>
         <span class="text-[12px] font-semibold text-muted">USDC</span>
       </p>
     </div>
@@ -169,7 +197,7 @@ const PULSE_PATHS = [
       <div v-for="tile in tiles" :key="tile.id" class="dao-hero__stat flex min-w-0 flex-col rounded-xl px-2.5 pb-1.5 pt-2" :data-testid="`dao-tile-${tile.id}`">
         <p class="truncate text-[10px] font-medium text-dimmed">{{ tile.label }}</p>
         <p class="flex min-w-0 items-baseline gap-1">
-          <span class="truncate text-[15px] font-bold leading-tight text-highlighted">{{ tile.value }}</span>
+          <span class="dao-display truncate text-[15px] font-bold leading-tight text-highlighted">{{ tile.value }}</span>
           <span v-if="tile.delta" class="truncate text-[9.5px] font-semibold text-primary">{{ tile.delta }}</span>
         </p>
         <CommunityDaoChartSparkline class="mt-1" :values="tile.trend" :label="tile.label" />
@@ -218,7 +246,7 @@ const PULSE_PATHS = [
 }
 
 .dao-hero__title {
-  font-family: var(--nexow-font-display, inherit);
+  font-family: var(--dao-font-display, inherit);
 }
 
 .dao-hero__net--test {
@@ -237,7 +265,7 @@ const PULSE_PATHS = [
 }
 
 .dao-hero__amount {
-  font-family: var(--nexow-font-display, inherit);
+  font-family: var(--dao-font-display, inherit);
   letter-spacing: -0.02em;
 }
 

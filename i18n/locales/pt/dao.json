@@ -3,7 +3,8 @@
     "tabs": {
       "vote": "Votar",
       "insights": "Dados",
-      "nxw": "NXW"
+      "nxw": "NXW",
+      "people": "Pessoas"
     },
     "hero": {
       "tagline": "O Nexow, conduzido por quem constrói nele. Sua reputação é o seu voto.",
@@ -20,7 +21,9 @@
       "nextCloses": "a próxima fecha em",
       "quiet": "Nenhuma votação aberta agora. Comece a primeira abaixo.",
       "votes14": "Votos · 14 d",
-      "weekDelta": "+{n} esta semana"
+      "weekDelta": "+{n} esta semana",
+      "fullScreen": "Tela cheia",
+      "exitFullScreen": "Sair da tela cheia"
     },
     "onboard": {
       "title": "Ganhe seu voto",
@@ -127,7 +130,13 @@
       "sol": "{sol} SOL para taxas",
       "escrow": "{amount} em custódia de recompensas",
       "lockedNote": "Ninguém tem as chaves desta tesouraria. Só uma proposta aprovada pode movê-la. Qualquer um pode doar.",
-      "credits": "créditos"
+      "credits": "créditos",
+      "historyTitle": "O tesouro ao longo do tempo",
+      "historySub": "USDC guardado, direto da blockchain",
+      "in30": "entrou, últimos 30 dias",
+      "historyEmpty": "O gráfico começa com o primeiro movimento do tesouro. Doe ou faça mint de NXW para começá-lo.",
+      "flowIn": "Entrou",
+      "flowOut": "Saiu"
     },
     "you": {
       "memberSince": "Sua participação",
@@ -206,8 +215,19 @@
         "nxw_not_live": "A emissão de NXW não está ativa neste ambiente.",
         "nxw_cap_reached": "Isso ultrapassaria o limite de 10M da emissão aberta.",
         "insufficient_usdc": "Sua carteira não tem USDC suficiente para esta emissão.",
-        "faucet_unavailable": "A torneira de USDC de teste não está disponível agora."
-      }
+        "faucet_unavailable": "A torneira de USDC de teste não está disponível agora.",
+        "price_unavailable": "Não conseguimos o preço do SOL agora. Tente em um minuto ou pague em USDC.",
+        "insufficient_sol": "SOL insuficiente nesta carteira para o mint (mais o pouco que a Solana reserva em cada conta)."
+      },
+      "statMints": "Mints",
+      "statHolders": "Holders",
+      "statPrice": "Preço",
+      "solQuote": "1 NXW ≈ {sol} SOL ao preço de hoje, fixado ao assinar.",
+      "yours": "está na sua carteira. Bem-vindo a bordo.",
+      "solFaucetBody": "Pagando em SOL na devnet? Pegue SOL de devnet grátis primeiro.",
+      "solFaucetCta": "Pegar SOL de devnet",
+      "holdersTitle": "Maiores holders",
+      "holdersEmpty": "Ainda não há holders. Faça o mint do primeiro NXW."
     },
     "errors": {
       "wallet_connect_failed": "Sua carteira não conectou.",
@@ -226,6 +246,30 @@
       "get": "Pegar {wallet}",
       "installedReload": "Já instalou? Recarregue a página e ela aparece aqui.",
       "install": "Instalar"
+    },
+    "people": {
+      "emptyTitle": "Ainda não há membros",
+      "emptyBody": "Os primeiros a entrar definem o tom. Sua reputação vira seu voto.",
+      "beFirst": "Seja o primeiro a entrar",
+      "activeToday": "Ninguém votou hoje ainda | 1 membro votou hoje | {n} membros votaram hoje",
+      "activeSub": "de {n} membro | de {n} membros",
+      "topVoices": "Principais vozes",
+      "votesUnit": "votos",
+      "you": "Você",
+      "streakTip": "{n} votações seguidas",
+      "badgesTitle": "Insígnias para conquistar",
+      "notRanked": "Vote nas votações e ganhe reputação para subir no ranking.",
+      "votedToday": "votou hoje | votou hoje | votaram hoje"
+    },
+    "badges": {
+      "founder": "Fundador: entre os 10 primeiros membros",
+      "council": "Conselho: pode vetar",
+      "top3": "Top 3",
+      "streak10": "Sequência de 10 votações",
+      "streak3": "Sequência de 3 votações",
+      "voter50": "50 votos dados",
+      "voter10": "10 votos dados",
+      "proposer": "Proponente: levou uma proposta à votação"
     }
   }
 }

@@ -3,7 +3,8 @@
     "tabs": {
       "vote": "Vote",
       "insights": "Insights",
-      "nxw": "NXW"
+      "nxw": "NXW",
+      "people": "People"
     },
     "hero": {
       "tagline": "Nexow, steered by the people who build on it. Your reputation is your vote.",
@@ -20,7 +21,9 @@
       "nextCloses": "next closes in",
       "quiet": "No votes open right now. Start the first one below.",
       "votes14": "Votes · 14d",
-      "weekDelta": "+{n} this week"
+      "weekDelta": "+{n} this week",
+      "fullScreen": "Full screen",
+      "exitFullScreen": "Exit full screen"
     },
     "onboard": {
       "title": "Get your vote",
@@ -127,7 +130,13 @@
       "sol": "{sol} SOL for fees",
       "escrow": "{amount} in bounty escrow",
       "lockedNote": "No one holds the keys to this treasury. Only a passed proposal can move it. Anyone can donate.",
-      "credits": "credits"
+      "credits": "credits",
+      "historyTitle": "Treasury over time",
+      "historySub": "USDC held, from the chain",
+      "in30": "in, last 30 days",
+      "historyEmpty": "The chart starts with the treasury’s first movement. Donate, or mint NXW, to start it.",
+      "flowIn": "Came in",
+      "flowOut": "Paid out"
     },
     "you": {
       "memberSince": "Your membership",
@@ -206,8 +215,19 @@
         "nxw_not_live": "NXW minting isn’t live on this deployment.",
         "nxw_cap_reached": "That would go past the 10M open-mint cap.",
         "insufficient_usdc": "Your wallet doesn’t have enough USDC for this mint.",
-        "faucet_unavailable": "The test USDC faucet isn’t available right now."
-      }
+        "faucet_unavailable": "The test USDC faucet isn’t available right now.",
+        "price_unavailable": "We couldn’t get a SOL price just now. Try again in a minute, or pay in USDC.",
+        "insufficient_sol": "Not enough SOL in this wallet for the mint (plus the small amount Solana keeps on every account)."
+      },
+      "statMints": "Mints",
+      "statHolders": "Holders",
+      "statPrice": "Price",
+      "solQuote": "1 NXW ≈ {sol} SOL at today’s price, fixed when you sign.",
+      "yours": "is in your wallet. Welcome aboard.",
+      "solFaucetBody": "Paying in SOL on devnet? Get free devnet SOL first.",
+      "solFaucetCta": "Get devnet SOL",
+      "holdersTitle": "Biggest holders",
+      "holdersEmpty": "No holders yet. Mint the first NXW."
     },
     "errors": {
       "wallet_connect_failed": "Your wallet didn’t connect.",
@@ -226,6 +246,30 @@
       "get": "Get {wallet}",
       "installedReload": "Installed one? Reload this page and it shows up here.",
       "install": "Install"
+    },
+    "people": {
+      "emptyTitle": "No members yet",
+      "emptyBody": "The first people to join set the tone. Your reputation becomes your vote.",
+      "beFirst": "Be the first to join",
+      "activeToday": "Nobody has voted today yet | 1 member voted today | {n} members voted today",
+      "activeSub": "of {n} member | of {n} members",
+      "topVoices": "Top voices",
+      "votesUnit": "votes",
+      "you": "You",
+      "streakTip": "{n} ballots in a row",
+      "badgesTitle": "Badges to earn",
+      "notRanked": "Vote on ballots and build reputation to climb the board.",
+      "votedToday": "voted today | voted today | voted today"
+    },
+    "badges": {
+      "founder": "Founder: among the first 10 members",
+      "council": "Council: can veto",
+      "top3": "Top 3 voice",
+      "streak10": "10-ballot streak",
+      "streak3": "3-ballot streak",
+      "voter50": "50 votes cast",
+      "voter10": "10 votes cast",
+      "proposer": "Proposer: put a ballot to a vote"
     }
   }
 }

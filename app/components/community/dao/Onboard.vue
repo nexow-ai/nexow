@@ -354,7 +354,7 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
 }
 
 .dao-onboard__weight {
-  font-family: var(--nexow-font-display, inherit);
+  font-family: var(--dao-font-display, inherit);
   letter-spacing: -0.02em;
 }
 

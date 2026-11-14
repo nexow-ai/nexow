@@ -64,29 +64,26 @@ function compose(kind?: DaoProposalKind) {
 
     <!-- Empty ballot: start one -->
     <div v-else-if="!dao.live.value.length" class="dao-empty rounded-xl p-3" data-testid="dao-empty">
-      <div class="flex items-center gap-2.5">
-        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <UIcon name="i-lucide-vote" class="size-4.5" />
-        </span>
-        <div class="min-w-0">
-          <p class="text-[12.5px] font-semibold text-highlighted">{{ t('dao.list.emptyTitle') }}</p>
-          <p class="text-[11px] leading-snug text-muted">{{ t('dao.list.emptyBody') }}</p>
-        </div>
+      <div class="flex flex-col items-center gap-1 pb-1 pt-2 text-center">
+        <CommunityDaoArtEmpty variant="ballot" />
+        <p class="dao-display text-[15px] font-semibold text-highlighted">{{ t('dao.list.emptyTitle') }}</p>
+        <p class="max-w-[34ch] text-[11.5px] leading-snug text-muted">{{ t('dao.list.emptyBody') }}</p>
       </div>
-      <div class="mt-3 grid grid-cols-2 gap-1.5">
+      <div class="mt-3 grid grid-cols-2 gap-1.5 @4xl/dao:grid-cols-4">
         <button
           v-for="k in TEMPLATES"
           :key="k"
           type="button"
-          class="dao-template flex flex-col items-start gap-1 rounded-lg p-2 text-left transition-colors"
+          class="dao-template relative flex flex-col items-start gap-1 overflow-hidden rounded-lg p-2 text-left transition-colors"
           :class="`dao-tone--${DAO_KIND_STYLE[k]!.tone}`"
           @click="compose(k)"
         >
-          <span class="dao-template__icon flex size-6 items-center justify-center rounded-md">
+          <CommunityDaoArtKind :kind="k" class="dao-template__art" />
+          <span class="dao-template__icon relative flex size-6 items-center justify-center rounded-md">
             <UIcon :name="DAO_KIND_STYLE[k]!.icon" class="size-3.5" />
           </span>
-          <span class="text-[11.5px] font-semibold text-highlighted">{{ t(`dao.list.templates.${k}.title`) }}</span>
-          <span class="text-[10.5px] leading-snug text-muted">{{ t(`dao.list.templates.${k}.body`) }}</span>
+          <span class="relative text-[11.5px] font-semibold text-highlighted">{{ t(`dao.list.templates.${k}.title`) }}</span>
+          <span class="relative text-[10.5px] leading-snug text-muted">{{ t(`dao.list.templates.${k}.body`) }}</span>
         </button>
       </div>
       <p v-if="blocker" class="mt-2 flex items-start gap-1.5 text-[10.5px] leading-snug text-dimmed">
@@ -95,7 +92,7 @@ function compose(kind?: DaoProposalKind) {
       </p>
     </div>
 
-    <TransitionGroup v-else name="dao-list" tag="div" class="flex flex-col gap-2">
+    <TransitionGroup v-else name="dao-list" tag="div" class="grid gap-2 @4xl/dao:grid-cols-2 @7xl/dao:grid-cols-3">
       <CommunityDaoProposalCard
         v-for="proposal in dao.live.value"
         :key="proposal.id"
@@ -116,7 +113,7 @@ function compose(kind?: DaoProposalKind) {
       <UIcon :name="showClosed ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-3.5" />
       {{ t('community.dao.list.closed', { n: dao.closed.value.length }) }}
     </button>
-    <div v-if="showClosed" class="flex flex-col gap-2">
+    <div v-if="showClosed" class="grid gap-2 @4xl/dao:grid-cols-2 @7xl/dao:grid-cols-3">
       <CommunityDaoProposalCard
         v-for="proposal in dao.closed.value"
         :key="proposal.id"
@@ -142,6 +139,12 @@ function compose(kind?: DaoProposalKind) {
 .dao-template:hover {
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--dao-tone) 50%, var(--ui-border));
   background: color-mix(in oklch, var(--dao-tone) 6%, var(--ui-bg));
+}
+
+.dao-template__art {
+  width: 96px;
+  top: 2px;
+  right: -14px;
 }
 
 .dao-template__icon {

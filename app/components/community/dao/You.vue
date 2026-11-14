@@ -51,7 +51,7 @@ async function sync() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="grid gap-3 @4xl/dao:grid-cols-2 @4xl/dao:items-start">
     <!-- Your membership -->
     <section v-if="m?.linked && m.wallet" class="dao-panel rounded-2xl p-3.5" data-testid="dao-you-member">
       <div class="flex items-center gap-3">

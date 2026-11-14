@@ -1,7 +1,7 @@
 // NXW, client side: the minting panel's data, the mint itself and the devnet faucet.
 //
-// Minting is one transaction the server builds — the buyer's USDC to the DAO treasury
-// and the same amount of NXW to them, pre-signed by the mint authority — that the
+// Minting is one transaction the server builds — the buyer's USDC (or SOL, at a quote)
+// to the DAO treasury and the NXW to them, pre-signed by the mint authority — that the
 // buyer's wallet SIGNS (not sends) and the server co-signs as fee payer and broadcasts.
 // Signing happens in the wallet the person picked (Solflare, Phantom, MetaMask…).
 
@@ -30,13 +30,14 @@ export function useNxw() {
     return await wallet.connect()
   }
 
-  /** Mint `amount` NXW. Resolves with the signature, or an error code. */
-  async function mint(amount: number): Promise<{ signature: string } | { code: string }> {
+  /** Mint `amount` NXW, paying in USDC (1:1) or SOL (at the server's quote). Resolves
+   *  with the signature, or an error code. */
+  async function mint(amount: number, pay: 'usdc' | 'sol' = 'usdc'): Promise<{ signature: string } | { code: string }> {
     try {
       const owner = await address()
       if (!owner) return { code: wallet.installed.value ? 'rejected' : 'no_wallet' }
       step.value = 'build'
-      const built = await daoFetch<{ transaction: string }>('/api/dao/nxw/build', { method: 'POST', body: { wallet: owner, amount } })
+      const built = await daoFetch<{ transaction: string }>('/api/dao/nxw/build', { method: 'POST', body: { wallet: owner, amount, pay } })
       step.value = 'sign'
       const [signed] = await signTransactionsWithWallet([built.transaction])
       step.value = 'send'

@@ -73,10 +73,11 @@ async function vote(choice: 'approve' | 'deny') {
     data-testid="dao-proposal-card"
     @click="emit('open', p.id)"
   >
+    <CommunityDaoArtKind :kind="p.kind" />
     <!-- The time a ballot has used, as a hairline along the top. -->
     <div v-if="live" class="dao-card__elapsed absolute inset-x-0 top-0 h-0.5" :style="{ transform: `scaleX(${elapsed})` }" aria-hidden="true" />
 
-    <div class="flex items-center gap-2">
+    <div class="relative flex items-center gap-2">
       <span class="dao-card__kind flex size-7 shrink-0 items-center justify-center rounded-lg">
         <UIcon :name="kind.icon" class="size-3.5" />
       </span>
@@ -100,7 +101,7 @@ async function vote(choice: 'approve' | 'deny') {
 
     <button
       type="button"
-      class="mt-2 block w-full text-left text-[13px] font-semibold leading-snug text-highlighted outline-none focus-visible:underline"
+      class="relative mt-2 block w-full text-left text-[13px] font-semibold leading-snug text-highlighted outline-none focus-visible:underline"
       @click.stop="emit('open', p.id)"
     >
       <span class="line-clamp-2">{{ p.title }}</span>
@@ -118,7 +119,12 @@ async function vote(choice: 'approve' | 'deny') {
       <div class="mt-1 flex items-center justify-between gap-2 text-[10.5px] tabular-nums">
         <span v-if="total" class="font-semibold text-primary">{{ t('community.dao.preview.for', { n: yesPct }) }}</span>
         <span v-else class="text-dimmed">{{ live ? t('dao.card.noVotesYet') : t('dao.card.noVotes') }}</span>
-        <span class="text-dimmed">{{ t('community.dao.card.votes', { n: p.voterCount }) }}</span>
+        <span class="flex items-center gap-1.5 text-dimmed">
+          <UAvatarGroup v-if="p.voters?.length" size="3xs" :max="5" data-testid="dao-card-voters">
+            <UAvatar v-for="v in p.voters" :key="v.userId ?? v.username ?? ''" :src="v.avatarUrl ?? undefined" :alt="v.username ?? '?'" />
+          </UAvatarGroup>
+          {{ t('community.dao.card.votes', { n: p.voterCount }) }}
+        </span>
       </div>
     </div>
 
