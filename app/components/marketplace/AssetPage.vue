@@ -436,8 +436,9 @@ onBeforeUnmount(() => {
                 </template>
 
                 <!-- Otherwise the live preview — a widget really runs here.
-                     The stage is a sized square BOX; the preview fills it with
-                     h-full. Putting aspect-square on CommunityWidgetPreview itself
+                     The stage is a sized PHONE-SHAPED box (9:16, like every widget
+                     card); the preview fills it with h-full. Putting the aspect
+                     ratio on CommunityWidgetPreview itself
                      fought its own h-full against an unsized parent and collapsed
                      the iframe to zero height (widgets looked like they never
                      loaded). -->
@@ -445,9 +446,9 @@ onBeforeUnmount(() => {
                   <div
                     v-if="widgetPreview"
                     class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
-                    :class="previewExpanded ? 'max-w-[min(100%,72vh)]' : 'max-w-[min(100%,28vh)]'"
+                    :class="previewExpanded ? 'max-w-[min(100%,45vh)]' : 'max-w-[min(100%,25vh)]'"
                   >
-                    <div class="aspect-square w-full">
+                    <div class="aspect-[9/16] w-full overflow-hidden rounded-2xl">
                       <CommunityWidgetPreview
                         v-if="previewMounted"
                         :post-id="`${item.assetId}:page`"

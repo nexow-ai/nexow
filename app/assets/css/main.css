@@ -1308,10 +1308,12 @@ html.dark .shiki span,
 }
 
 /* ── Phone cards ──────────────────────────────────────────────────────────────
-   The 9:16 card every gallery of widgets wears: the Discover mosaic, Rooms, the
-   Store, a profile's Widgets tab, Search, Trending and an empty widget's community
-   gallery. The content fills the card
-   edge to edge, and what it is sits on a frosted-glass panel at the bottom.
+   The 9:16 card every widget wears: the Discover mosaic, Rooms, the Store, a
+   profile's Widgets tab, Search, Trending, the widgets panel (Library, On canvas),
+   an empty widget's Library and community pickers, and the Wires picker. The
+   content fills the card edge to edge, and what it is sits on a frosted-glass
+   panel at the bottom. A widget running live (listing page, focused post,
+   comment) gets the same 9:16 stage.
 
    No hover MOTION (see the no-hover-motion note): a stronger ring and shadow, the
    glass fades in — nothing zooms, lifts or tilts. Cards deal in once on first

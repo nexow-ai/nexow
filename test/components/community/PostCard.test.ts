@@ -226,7 +226,8 @@ describe('CommunityPostCard — focus (asset modal)', () => {
     expect(preview.exists()).toBe(true)
     expect(preview.classes()).toContain('size-full')
     expect(preview.classes().some((c) => c.includes('min-h-['))).toBe(false)
-    expect(preview.element.parentElement?.classList.contains('aspect-square')).toBe(true)
+    // A phone-shaped (9:16) stage, like every widget card.
+    expect(preview.element.parentElement?.classList.contains('aspect-[9/16]')).toBe(true)
     // Boolean stub attrs land as the empty string when true.
     expect(preview.attributes()).toHaveProperty('eager')
     expect(preview.attributes()).toHaveProperty('compact')

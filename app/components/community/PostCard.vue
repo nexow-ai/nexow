@@ -922,8 +922,8 @@ defineExpose({
       :seller="authorName"
     />
 
-    <!-- Focus (marketplace shell): gallery frame + expandable square, same as
-         MarketplaceAssetPage. Feed/profile keep the artifact chrome card. -->
+    <!-- Focus (marketplace shell): gallery frame + expandable phone-shaped (9:16)
+         stage, same as MarketplaceAssetPage. Feed/profile keep the artifact chrome card. -->
     <div
       v-if="widgetArtifact && isFocus"
       class="relative overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40"
@@ -962,9 +962,9 @@ defineExpose({
       <template v-else>
         <div
           class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
-          :class="previewExpanded ? 'max-w-[min(100%,72vh)]' : 'max-w-[min(100%,28vh)]'"
+          :class="previewExpanded ? 'max-w-[min(100%,45vh)]' : 'max-w-[min(100%,25vh)]'"
         >
-          <div class="aspect-square w-full">
+          <div class="aspect-[9/16] w-full overflow-hidden rounded-2xl">
             <CommunityWidgetPreview
               :post-id="post.id"
               :artifact="widgetArtifact"
