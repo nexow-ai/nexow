@@ -88,6 +88,8 @@ export const CONTENT_REPLIES = new Set(['data:response', 'data:tick', 'api:respo
 
 /** What a host hands useWidgetBridge: accessor callbacks over the iframe it owns. */
 export interface WidgetBridgeOptions {
+  /** Watching someone else's screen in a room (0212): market reads only — see spectatorGate. */
+  spectator?: () => boolean
   iframe: () => HTMLIFrameElement | null
   widgetId: () => string
   /** The widget's SOURCE TREE. A legacy single-string widget arrives here as one

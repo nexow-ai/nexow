@@ -49,6 +49,9 @@ const props = defineProps<{
    * non-interactive tile.
    */
   embedsInert?: boolean
+  /** Running someone else's screen for a room spectator (0212): market reads only, none of
+   *  the viewer's connections, AI, wallet or storage (see ~/widgets/bridge/spectatorGate). */
+  spectator?: boolean
   /** Published demo snapshot (market candles only) replayed when a history
    *  request fails — preview surfaces stay alive for readers without the
    *  author's connectors. */
@@ -466,6 +469,7 @@ const bridge = useWidgetBridge({
   mobileAuthToken: () => props.mobileAuthToken ?? null,
   mobileWriteGate: () => props.writeGate ?? null,
   lineageOwned: () => props.lineageOwned === true,
+  spectator: () => props.spectator === true,
   // Synthetic-id hosts run with stats="off"; their calls belong to nobody's Stats tab.
   reportActivity: () => (props.stats ?? 'bg') !== 'off',
   filesWritable: () => !!props.filesWritable && !props.mobileAuthToken && !props.embedsInert,

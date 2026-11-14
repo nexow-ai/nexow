@@ -9,6 +9,7 @@
 // handlers and the post() choke point. The other surfaces are built per bridge by
 // the factories in ~/widgets/bridge/ (data, apps, room + wallet, files + embed, and
 // the host-initiated capture/eval/perf calls) and merged into one dispatch map.
+import { spectatorVerdict } from '~/widgets/bridge/spectatorGate'
 import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetDataItem } from '~/widgets/db'
 import { useSupabaseClient } from '#imports'
@@ -841,6 +842,14 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     if (e.source !== opts.iframe()?.contentWindow) return
     const m = parseBridgeMessage(e.data)
     if (!m) return
+    // A spectator's sandbox runs someone else's code: nothing of the viewer's own.
+    if (opts.spectator?.()) {
+      const verdict = spectatorVerdict(m as unknown as { type: string, reqId?: unknown, method?: unknown })
+      if (!verdict.allow) {
+        if (verdict.reply) post(verdict.reply)
+        return
+      }
+    }
     // Note the ASK here rather than in each handler: the widget has declared it
     // draws from something the host has to fetch, which is what makes "still
     // waiting" distinguishable from "already showing everything it has".
