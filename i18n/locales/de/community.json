@@ -994,6 +994,11 @@
         "unread": "Neue Nachrichten",
         "changeCover": "Titelbild ändern",
         "coverFailed": "Das Titelbild konnte nicht geändert werden."
+      },
+      "previews": {
+        "image": "📷 Foto",
+        "video": "🎬 Video",
+        "gif": "🎞️ GIF"
       }
     },
     "roomPage": {

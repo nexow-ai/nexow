@@ -14,6 +14,7 @@
 import { textTileBackground } from '~/utils/community/postVisual'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { compactCount } from '~/marketplace/cardStats'
+import { roomPreviewKey } from '~/utils/community/roomPreview'
 import type { ChatRoomKind } from '~/composables/community/useChatRooms'
 
 export interface RoomCardData {
@@ -59,7 +60,8 @@ const live = computed(() => !!props.room.liveStartedAt)
 /** What the glass says under the name: the last message, else what the room is about. */
 const subtitle = computed(() => {
   if (live.value) return t('community.chat.live.card')
-  const raw = props.room.lastMessagePreview === '[live]' ? t('community.chat.live.preview') : props.room.lastMessagePreview
+  const tokenKey = roomPreviewKey(props.room.lastMessagePreview)
+  const raw = tokenKey ? t(tokenKey) : props.room.lastMessagePreview
   const body = (raw ?? '').replace(/\s+/g, ' ').trim()
   if (body) return props.room.lastMessageMine ? t('account.messages.youPrefix', { text: body }) : body
   return props.room.description ?? ''

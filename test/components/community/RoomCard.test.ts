@@ -46,6 +46,14 @@ describe('CommunityRoomCard', () => {
     expect(wrapper.find('[data-testid="room-card-art"]').exists()).toBe(true)
   })
 
+  it('names a media message instead of showing its raw token', async () => {
+    const photo = await mountSuspended(RoomCard, { props: { room: room({ lastMessagePreview: '[image]' }) } })
+    expect(photo.text()).toContain('📷 Photo')
+    expect(photo.text()).not.toContain('[image]')
+    const video = await mountSuspended(RoomCard, { props: { room: room({ lastMessagePreview: '[video]', lastMessageMine: true }) } })
+    expect(video.text()).toContain('🎬 Video')
+  })
+
   it('opens from anywhere on the card', async () => {
     const wrapper = await mountSuspended(RoomCard, { props: { room: room() } })
     await wrapper.find('button[aria-label="Open Crypto night"]').trigger('click')
@@ -83,9 +91,10 @@ describe('CommunityChatRoomList — My rooms as a grid', () => {
     setRoomCover.mockClear()
     uploadRoomCover.mockClear()
     holder.rooms.value = [
-      { ...room({ id: 'main', kind: 'main', title: 'Main' }), creatorId: null },
-      { ...room({ id: 'mine', title: 'My room' }), creatorId: 'me' },
-      { ...room({ id: 'theirs', title: 'Their room' }), creatorId: 'someone' }
+      { ...room({ id: 'main', kind: 'main', title: 'Main' }), creatorId: null, viewerRole: null },
+      // Owned by role: the room's creator left and ownership passed to the viewer.
+      { ...room({ id: 'mine', title: 'My room' }), creatorId: 'someone-who-left', viewerRole: 'owner' },
+      { ...room({ id: 'theirs', title: 'Their room' }), creatorId: 'me', viewerRole: 'member' }
     ]
   })
 

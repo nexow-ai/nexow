@@ -994,6 +994,11 @@
         "unread": "新着メッセージ",
         "changeCover": "カバーを変更",
         "coverFailed": "カバーを変更できませんでした。"
+      },
+      "previews": {
+        "image": "📷 写真",
+        "video": "🎬 動画",
+        "gif": "🎞️ GIF"
       }
     },
     "roomPage": {

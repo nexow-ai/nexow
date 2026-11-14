@@ -994,6 +994,11 @@
         "unread": "Mensagens novas",
         "changeCover": "Trocar a capa",
         "coverFailed": "Não foi possível trocar a capa."
+      },
+      "previews": {
+        "image": "📷 Foto",
+        "video": "🎬 Vídeo",
+        "gif": "🎞️ GIF"
       }
     },
     "roomPage": {

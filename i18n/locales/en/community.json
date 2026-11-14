@@ -1016,6 +1016,11 @@
           "recordingUnsupported": "This browser can't record — you're live without a recording.",
           "recordingLimit": "Recording limit reached — the recording stopped, you're still live."
         }
+      },
+      "previews": {
+        "image": "📷 Photo",
+        "video": "🎬 Video",
+        "gif": "🎞️ GIF"
       }
     },
     "roomPage": {

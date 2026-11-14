@@ -994,6 +994,11 @@
         "unread": "Nouveaux messages",
         "changeCover": "Changer la couverture",
         "coverFailed": "Impossible de changer la couverture."
+      },
+      "previews": {
+        "image": "📷 Photo",
+        "video": "🎬 Vidéo",
+        "gif": "🎞️ GIF"
       }
     },
     "roomPage": {

@@ -994,6 +994,11 @@
         "unread": "新消息",
         "changeCover": "更换封面",
         "coverFailed": "无法更换封面。"
+      },
+      "previews": {
+        "image": "📷 图片",
+        "video": "🎬 视频",
+        "gif": "🎞️ GIF"
       }
     },
     "roomPage": {

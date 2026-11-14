@@ -1016,6 +1016,11 @@
           "recordingUnsupported": "Este navegador no puede grabar: estás en directo sin grabación.",
           "recordingLimit": "Límite de grabación alcanzado: la grabación se detuvo, sigues en directo."
         }
+      },
+      "previews": {
+        "image": "📷 Foto",
+        "video": "🎬 Vídeo",
+        "gif": "🎞️ GIF"
       }
     },
     "roomPage": {
