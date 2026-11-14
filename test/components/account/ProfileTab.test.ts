@@ -7,6 +7,7 @@ import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ProfileTab from '~/components/account/ProfileTab.vue'
+import ExploreGrid from '~/components/community/ExploreGrid.vue'
 import { useProfileBoards } from '~/composables/account/useProfileBoards'
 
 enableAutoUnmount(afterEach)
@@ -207,7 +208,7 @@ describe('AccountProfileTab', () => {
     // Editing gets the whole panel: nothing competes with the form.
     expect(wrapper.find('button[aria-label="Posts"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="New board"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Profile theme')
+    expect(wrapper.text()).toContain('Badges on profile')
   })
 
   it('lets the owner delete a post from the Posts tab after confirming', async () => {
@@ -240,9 +241,13 @@ describe('AccountProfileTab', () => {
     const wrapper = await mountProfileTab()
     expect(wrapper.text()).toContain('my own post')
 
-    const remove = wrapper.find('button[aria-label="Delete post"]')
-    expect(remove.exists()).toBe(true)
-    await remove.trigger('click')
+    // Posts are the Discover mosaic now: the open post's menu hands `delete` up
+    // (covered in ExploreGrid.test.ts). This pins what the profile does with it.
+    const grid = wrapper.findComponent(ExploreGrid)
+    expect(grid.props('editable')).toBe(true)
+    const card = (grid.props('items') as Array<{ id: string }>).find((item) => item.id === 'post-1')
+    expect(card).toBeTruthy()
+    grid.vm.$emit('delete', card)
     await nextTick()
 
     // Confirm modal teleports to the body.
