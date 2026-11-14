@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import pkg from './package.json'
-import { localeFiles } from './i18n/locale-manifest'
+import { APP_LOCALES, BUNDLED_LOCALE, localeFiles } from './i18n/locale-manifest'
 import { parseChangelogHighlights } from './app/utils/parseChangelog'
 
 const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
@@ -130,15 +130,15 @@ export default defineNuxtConfig({
     langDir: 'locales',
     strategy: 'no_prefix',
     defaultLocale: 'en',
-    locales: [
-      { code: 'en', name: 'English', files: localeFiles('en') },
-      { code: 'es', name: 'Español', files: localeFiles('es') },
-      { code: 'pt', name: 'Português', files: localeFiles('pt') },
-      { code: 'fr', name: 'Français', files: localeFiles('fr') },
-      { code: 'de', name: 'Deutsch', files: localeFiles('de') },
-      { code: 'zh', name: '中文', files: localeFiles('zh') },
-      { code: 'ja', name: '日本語', files: localeFiles('ja') }
-    ],
+    // Only BUNDLED_LOCALE (en) is compiled in. The others point at an empty
+    // placeholder (the module requires a file per locale) so detection, the cookie and
+    // the pickers know them; their real messages are downloaded on demand
+    // (modules/remote-locales).
+    locales: APP_LOCALES.map(l => ({
+      code: l.code,
+      name: l.name,
+      files: l.code === BUNDLED_LOCALE ? localeFiles(l.code) : ['remote.json']
+    })),
     detectBrowserLanguage: {
       useCookie: true,
       cookieKey: 'nexow-locale',
@@ -831,7 +831,20 @@ export default defineNuxtConfig({
       // whose old service worker keeps serving the previous bundle. Raise the cap so
       // the big chunk is precached and the build completes. (Longer term: code-split
       // Supabase out of the entry chunk to shrink this.)
-      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+      // The non-English UI languages (modules/remote-locales.ts) are content-hashed JSON
+      // fetched on first use. Cache-first keeps a chosen language working offline
+      // without precaching all six for every install.
+      runtimeCaching: [
+        {
+          urlPattern: /\/i18n\/[a-z]{2}(?:-[A-Z]{2})?\.[0-9a-f]+\.json$/,
+          handler: 'CacheFirst',
+          options: {
+            cacheName: 'nexow-locales',
+            expiration: { maxEntries: 20 }
+          }
+        }
+      ]
     },
     client: {
       installPrompt: true,

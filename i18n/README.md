@@ -5,7 +5,7 @@ Nexow uses [@nuxtjs/i18n](https://i18n.nuxtjs.org/) (Vue I18n) for all user-faci
 ## How it works
 
 ```
-i18n/locale-manifest.ts     ← namespace list + localeFiles() for nuxt.config
+i18n/locale-manifest.ts     ← namespace list, APP_LOCALES, BUNDLED_LOCALE, localeFiles()
 i18n/locales/en/*.json      ← source of truth (English, one file per namespace)
 i18n/locales/es/*.json      ← translated copy (must mirror en/ keys exactly)
 i18n/locales/{pt,fr,de,zh,ja}/*.json ← machine translations (may lag en/; never extra keys)
@@ -13,7 +13,9 @@ i18n/i18n.config.ts         ← vue-i18n runtime options (fallbackLocale: 'en')
         ↓
 nuxt.config.ts              ← registers locales + browser detection
         ↓
-@nuxtjs/i18n v10            ← lazy-loads active locale files; merges at runtime
+@nuxtjs/i18n v10            ← compiles en/ into the build
+modules/remote-locales      ← every other locale → /i18n/<code>.<hash>.json, downloaded
+                              on the first switch to it (i18n:beforeLocaleSwitch)
         ↓
 $t() / t() / <i18n-t>       ← components resolve strings at runtime
 ```
@@ -42,16 +44,19 @@ Configured in `nuxt.config.ts`:
 | `detectBrowserLanguage.useCookie` | `true` | Remember the user's choice |
 | `detectBrowserLanguage.cookieKey` | `nexow-locale` | Cookie name |
 
-Each locale entry maps a BCP 47 code to multiple namespace files (merged at load time):
+Only `BUNDLED_LOCALE` (`en`) is compiled into the build. Every other locale is listed with an empty placeholder file (`i18n/locales/remote.json`; the module requires one) so detection, the cookie and the pickers know it:
 
 ```ts
-import { localeFiles } from './i18n/locale-manifest'
-
-{ code: 'en', name: 'English', files: localeFiles('en') },
-{ code: 'es', name: 'Español', files: localeFiles('es') }
+locales: APP_LOCALES.map(l => ({
+  code: l.code,
+  name: l.name,
+  files: l.code === BUNDLED_LOCALE ? localeFiles(l.code) : ['remote.json']
+}))
 ```
 
-**Lazy loading:** @nuxtjs/i18n v10 always dynamically imports locale files — only the active language at startup, others when the user switches. There is no `lazy: true` option (removed in v10). Multiple `files` for one locale are loaded in parallel and shallow-merged.
+**Why not bundle them all:** @nuxtjs/i18n precompiles every bundled locale into the client, SSR and Nitro bundles. With seven bundled locales the Nitro step of `nuxt build` ran out of a 12 GB heap, and the CI deploy went from ~10 to ~85 minutes.
+
+**Downloaded locales:** `modules/remote-locales` merges `i18n/locales/<code>/*.json` into one content-hashed file per locale, served from `/i18n/` (immutable cache; the service worker caches it cache-first for offline use). Its plugin downloads the file in `i18n:beforeLocaleSwitch`, which the module awaits before any switch, the initial one from the cookie included. The messages are compiled at runtime by vue-i18n's message compiler. On the server (SSR'd public pages) a downloaded locale renders through the English fallback.
 
 ### Using strings in code
 
@@ -93,7 +98,7 @@ Some modules expose **i18n key constants** (e.g. connector capability labels) so
 
 ### Language switcher
 
-`SettingsGeneral.vue` binds `USelect` to `setLocale()`. Options come from `locales` in `nuxt.config.ts` (`name` is shown in the dropdown, `code` is stored).
+`SettingsGeneral.vue`, the onboarding setup and `account/LanguagePrompt.vue` switch through `useLocalePreference().choose()`, which also stores the choice on the account (`public.user_preferences.locale`, 0216) so it follows the account to every device. An account with no stored choice is asked once, at its next sign-in, by `LanguagePrompt.vue`. Options come from `APP_LOCALES` (`name` is shown, `code` is stored).
 
 ### CI guard
 
@@ -128,13 +133,9 @@ Do not hard-code user-visible English in components; if copy is not in `en/` yet
 ## Adding a new locale
 
 1. Copy `i18n/locales/en/` → `i18n/locales/{code}/` and translate all values (keep keys identical).
-2. Register in `nuxt.config.ts`:
+2. Add it to `APP_LOCALES` in `i18n/locale-manifest.ts`. It is downloaded on demand, so it costs the build nothing.
 
-   ```ts
-   { code: 'fr', name: 'Français', files: localeFiles('fr') }
-   ```
-
-   For RTL languages (Arabic, Urdu), also set `dir: 'rtl'` on the locale entry.
+   For RTL languages (Arabic, Urdu), also set `dir: 'rtl'` on the locale entry in `nuxt.config.ts`.
 
 3. `locale-parity.test.ts` picks the folder up automatically (as a lagging locale).
 4. Add the language to the boot splash copy in `app/spa-loading-template.html` (`COPY`, `STATUS_TEXT`, `STATUS_LINES`; it runs before i18n exists) and to `app/utils/ui/localeTags.ts` (BCP-47 tag for speech).
