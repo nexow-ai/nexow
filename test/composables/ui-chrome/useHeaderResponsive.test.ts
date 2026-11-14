@@ -430,3 +430,68 @@ describe('measurement plumbing', () => {
     expect(api.sidebarCollapsed.value).toBe(false)
   })
 })
+
+// The header is pinned `absolute inset-x-0`, so it never resizes when the chrome BESIDE
+// the tabs does: the panel buttons animating their width through a stage change, their
+// labels switched on or off, the brand column following the workspace rail. Watching
+// the header alone left the fit on the width from before such a change — screens packed
+// into "+N" next to a run of empty header. The nav is watched too, and a nav-only resize
+// must re-fit the strip.
+describe('the tab nav is observed, not only the header', () => {
+  class FakeResizeObserver {
+    static last: FakeResizeObserver | null = null
+    observed = new Set<Element>()
+    constructor(public callback: () => void) { FakeResizeObserver.last = this }
+    observe(el: Element) { this.observed.add(el) }
+    unobserve(el: Element) { this.observed.delete(el) }
+    disconnect() { this.observed.clear() }
+  }
+
+  let dispose: (() => void) | null = null
+
+  afterEach(() => {
+    dispose?.()
+    dispose = null
+    vi.unstubAllGlobals()
+  })
+
+  it('watches the nav the strip reported before the header registered', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    // The strip's onMounted runs before the header's: the nav is already known here.
+    api.reportChromeEls({ tabsNav: nav })
+    dispose = api.registerHeaderEl(header)
+    const ro = FakeResizeObserver.last!
+    expect(ro.observed.has(header)).toBe(true)
+    expect(ro.observed.has(nav)).toBe(true)
+
+    // A re-mounted strip moves the watch to its new nav.
+    const nextNav = document.createElement('nav')
+    api.reportChromeEls({ tabsNav: nextNav })
+    expect(ro.observed.has(nav)).toBe(false)
+    expect(ro.observed.has(nextNav)).toBe(true)
+    api.reportChromeEls({ tabsNav: nav })
+  })
+
+  it('re-fits the strip when only the nav changes width', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    api.reportChromeEls({ tabsNav: nav })
+    widths(evenWidths())
+    Object.assign(view, { clientW: 1000, navW: 500 })
+    dispose = api.registerHeaderEl(header)
+    await wait(160) // let any staged release from earlier suites finish
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+
+    // The panels widen (labels on): the header keeps its width, the nav loses room.
+    view.navW = 200
+    FakeResizeObserver.last!.callback()
+    await wait(40)
+    expect(api.tabLayout.value.showOverflow).toBe(true)
+
+    // …and get it back when they narrow again: every screen returns, no gap left.
+    view.navW = 500
+    FakeResizeObserver.last!.callback()
+    await wait(40)
+    expect(api.tabLayout.value.showOverflow).toBe(false)
+    expect(api.tabLayout.value.visibleIds).toEqual(ids)
+  })
+})

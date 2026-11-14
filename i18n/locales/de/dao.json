@@ -1,0 +1,282 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "Abstimmen",
+      "insights": "Zahlen",
+      "nxw": "NXW",
+      "people": "Mitglieder"
+    },
+    "hero": {
+      "tagline": "Nexow, gesteuert von denen, die darauf bauen. Deine Reputation ist deine Stimme.",
+      "treasury": "Treasury",
+      "members": "Mitglieder",
+      "live": "Offene Abstimmungen",
+      "pool": "Credit-Pool",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "Testnetz: Tokens und USDC haben hier keinen echten Wert. Alles andere funktioniert genau wie im Mainnet.",
+      "mainnetTip": "Live im Solana-Mainnet: jeder Vorschlag, jede Stimme und jede Auszahlung ist on-chain.",
+      "liveLabel": "Live",
+      "pulse": "{n} offene Abstimmung | {n} offene Abstimmungen",
+      "nextCloses": "die nächste endet in",
+      "quiet": "Gerade ist keine Abstimmung offen. Starte unten die erste.",
+      "votes14": "Stimmen · 14 T",
+      "weekDelta": "+{n} diese Woche",
+      "fullScreen": "Vollbild",
+      "exitFullScreen": "Vollbild beenden"
+    },
+    "onboard": {
+      "title": "Hol dir deine Stimme",
+      "subtitle": "Drei Schritte, etwa eine Minute. Dann entscheidest du, was Nexow baut und wohin das Treasury fließt.",
+      "free": "Kostenlos",
+      "stepsLabel": "Schritte zum Beitritt zur DAO",
+      "steps": {
+        "account": "Konto",
+        "wallet": "Wallet",
+        "votes": "Stimmen"
+      },
+      "votesLabel": "Stimme | Stimmen",
+      "votesShort": "Stimmen",
+      "from": "Aus deiner {level}-Reputation · {points} Pkt.",
+      "next": "{points} Pkt. bis {level} (Stimmkraft {n})",
+      "bronze": "Bronze gibt noch keine Stimme. Tritt trotzdem bei: Deine Stimmen kommen von selbst, sobald du Silber erreichst.",
+      "signIn": "Anmelden zum Beitreten",
+      "join": "Wallet verbinden und beitreten",
+      "joinApp": "Mit der Phantom-App beitreten",
+      "openInPhantom": "Oder Nexow in Phantom öffnen",
+      "install": "Wallet holen (kostenlos)",
+      "installed": "Installiert, neu laden",
+      "finishSign": "In Phantom signieren zum Abschließen",
+      "finishSignHint": "Deine Wallet ist verbunden. Eine Signatur und du bist dabei.",
+      "busy": {
+        "connect": "Wallet wird verbunden…",
+        "sign": "Signiere die Nachricht in deiner Wallet…",
+        "mint": "Deine Stimmen werden erzeugt…"
+      },
+      "sponsored": "Beitreten ist eine Signatur, keine Zahlung, und Nexow zahlt die Gebühr für jede Mitgliederstimme.",
+      "devnetHint": "Diese DAO läuft auf Solana Devnet. Stelle deine Wallet vor dem Beitritt auf Devnet um (Phantom: Einstellungen → Entwicklereinstellungen → Testnet-Modus).",
+      "joined": "Du bist dabei! Stimmkraft: {n}.",
+      "linked": "Wallet verbunden. Tippe noch einmal, um zu signieren und abzuschließen.",
+      "memberTitle": "Du bist Mitglied",
+      "update": "Auf {n} aktualisieren",
+      "waiting": "Stimme über {n} offenen Vorschlag ab | Stimme über {n} offene Vorschläge ab",
+      "rejected": "Deine Wallet wurde geschlossen, bevor du fertig warst. Tippe erneut auf Beitreten.",
+      "joinWith": "Mit {wallet} beitreten",
+      "worksWith": "Funktioniert mit"
+    },
+    "card": {
+      "yes": "Ja",
+      "no": "Nein",
+      "noVotesYet": "Noch keine Stimmen, sei der Erste",
+      "noVotes": "Keine Stimmen",
+      "joinToVote": "Tritt der DAO bei, um abzustimmen",
+      "cooloff": "In der Abstimmung angenommen. Das Veto-Fenster des Rats ist offen.",
+      "youVoted": {
+        "approve": "Du hast mit Ja gestimmt",
+        "deny": "Du hast mit Nein gestimmt",
+        "veto": "Du hast ein Veto eingelegt"
+      },
+      "voteLanded": "Deine Stimme ist on-chain."
+    },
+    "list": {
+      "emptyTitle": "Noch nichts zur Abstimmung",
+      "emptyBody": "Jede Entscheidung beginnt als Vorschlag. Wähle einen Ausgangspunkt:",
+      "templates": {
+        "roadmap": {
+          "title": "Roadmap-Idee",
+          "body": "Frag die Community, was Nexow als Nächstes baut."
+        },
+        "grant": {
+          "title": "Förderung",
+          "body": "Finanziere eine Creatorin oder einen Creator aus dem Treasury."
+        },
+        "bounty": {
+          "title": "Bounty",
+          "body": "Setz eine Belohnung auf eine Aufgabe, die jeder übernehmen kann."
+        },
+        "revenue_share": {
+          "title": "Umsatzbeteiligung",
+          "body": "Lege die Marketplace-Gebühr fest oder belohne Top-Creator."
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "Vorgeschlagen",
+        "voting": "Abstimmung",
+        "cooloff": "Veto-Fenster",
+        "outcome": "Entscheidung"
+      },
+      "votingCloses": "Abstimmung endet in",
+      "vetoCloses": "Das Veto-Fenster des Rats schließt in",
+      "joinTitle": "Willst du mitreden?",
+      "joinBody": "Tritt der DAO bei, kostenlos mit einer Signatur, und stimme gleich hier ab. Deine Reputation gibt dir eine Stimmkraft von {n}.",
+      "voters": "Wer abgestimmt hat",
+      "choice": {
+        "approve": "Ja",
+        "deny": "Nein",
+        "veto": "Veto"
+      },
+      "weight": "{n} Stimme | {n} Stimmen",
+      "moreVoters": "und {n} weitere",
+      "endsAt": "Endet um {time}",
+      "momentum": "Wie sich die Abstimmung entwickelte",
+      "now": "jetzt",
+      "toPass": "{n} zum Annehmen",
+      "turnout": "Beteiligung",
+      "turnoutOf": "von {n} Stimmen"
+    },
+    "treasury": {
+      "sol": "{sol} SOL für Gebühren",
+      "escrow": "{amount} im Bounty-Treuhand",
+      "lockedNote": "Niemand hält die Schlüssel zu diesem Treasury. Nur ein angenommener Vorschlag kann es bewegen. Jeder kann spenden.",
+      "credits": "Credits",
+      "historyTitle": "Die Schatzkammer im Zeitverlauf",
+      "historySub": "USDC-Bestand, direkt von der Blockchain",
+      "in30": "eingegangen, letzte 30 Tage",
+      "historyEmpty": "Das Diagramm beginnt mit der ersten Bewegung der Schatzkammer. Spende oder minte NXW, um es zu starten.",
+      "flowIn": "Eingang",
+      "flowOut": "Auszahlung"
+    },
+    "you": {
+      "memberSince": "Deine Mitgliedschaft",
+      "ladderTitle": "Wie aus Reputation Stimmen werden",
+      "ladderBody": "Dein Nexow-Reputationslevel bestimmt deine Stimmen, und sie wachsen mit, wenn du aufsteigst. Konten müssen {days} Tage alt sein, und Vorschlagen braucht {n} Stimmen.",
+      "here": "Du",
+      "canPropose": "Schlägt vor",
+      "leaveTitle": "Die DAO verlassen?",
+      "leaveBody": "Deine Stimmen werden widerrufen und diese Wallet wird getrennt. Du kannst jederzeit wieder beitreten.",
+      "leaveCancel": "Bleiben",
+      "noProposals": "Du hast noch nichts vorgeschlagen."
+    },
+    "insights": {
+      "votesTitle": "Abgegebene Stimmen",
+      "last14": "Letzte 14 Tage",
+      "votesEmpty": "Keine Stimmen in den letzten 14 Tagen",
+      "votesTip": "{day} · Stimmkraft {weight}",
+      "powerTitle": "Wer die Stimmen hält",
+      "powerSub": "Stimmkraft nach Reputationslevel · {members} Mitglied | Stimmkraft nach Reputationslevel · {members} Mitglieder",
+      "powerEmpty": "Noch keine Stimmkraft erzeugt",
+      "levelTip": "{level} · {n} Mitglied | {level} · {n} Mitglieder",
+      "decisionsTitle": "Entscheidungen",
+      "decisionsSub": "{n} Vorschlag entschieden | {n} Vorschläge entschieden",
+      "passRate": "angenommen",
+      "decisionsEmpty": "Noch wurde kein Vorschlag entschieden.",
+      "outcomes": {
+        "passed": "Angenommen",
+        "defeated": "Abgelehnt",
+        "vetoed": "Mit Veto",
+        "cancelled": "Abgebrochen"
+      },
+      "kindsTitle": "{n} Vorschlag nach Art | {n} Vorschläge nach Art",
+      "poolTitle": "Credit-Pool",
+      "poolSub": "Stand nach jeder Einzahlung und Auszahlung",
+      "poolEmpty": "Noch keine Bewegungen im Pool"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "Der Token der Nexow-DAO. Präge 1 NXW für {price} USDC.",
+      "onChain": "NXW im Explorer",
+      "mintedLabel": "Bisher geprägt",
+      "ofCap": "von {cap} offener Prägung",
+      "capMeter": "Anteil der offenen Prägung, der schon geprägt ist",
+      "historyTitle": "Geprägte NXW im Zeitverlauf",
+      "historySub": "Gesamtmenge nach jeder Prägung, aus der Chain gelesen",
+      "historyEmpty": "Noch keine NXW geprägt. Sei die oder der Erste.",
+      "mints": "{n} Prägung | {n} Prägungen",
+      "mintTitle": "NXW prägen",
+      "amount": "Menge an NXW zum Prägen",
+      "youPay": "Du zahlst",
+      "youGet": "Du erhältst",
+      "tooMuch": "Höchstens {n} NXW pro Prägung.",
+      "mintCta": "{n} NXW prägen",
+      "busy": {
+        "connect": "Wallet wird verbunden…",
+        "build": "Prägung wird vorbereitet…",
+        "sign": "In deiner Wallet bestätigen…",
+        "send": "Wird on-chain geprägt…"
+      },
+      "atomic": "Eine Transaktion: Deine USDC gehen ins DAO-Treasury und deine NXW werden zusammen geprägt, oder nichts passiert.",
+      "sponsored": "Nexow zahlt die Netzwerkgebühr. Du brauchst nur USDC.",
+      "faucetBody": "Testest du auf Devnet? Hol dir kostenlose Test-USDC zum Prägen.",
+      "faucetCta": "{n} USDC holen",
+      "fauceted": "{n} Test-USDC sind unterwegs zu deiner Wallet.",
+      "minted": "{n} NXW geprägt.",
+      "recent": "Letzte Prägungen",
+      "offTitle": "NXW-Prägung ist hier nicht aktiv",
+      "offBody": "Für dieses Deployment ist noch kein NXW-Mint eingerichtet.",
+      "ago": {
+        "s": "vor {n} s",
+        "m": "vor {n} Min.",
+        "h": "vor {n} Std.",
+        "d": "vor {n} T."
+      },
+      "errors": {
+        "nxw_not_live": "NXW-Prägung ist auf diesem Deployment nicht aktiv.",
+        "nxw_cap_reached": "Das würde die 10M-Grenze der offenen Prägung überschreiten.",
+        "insufficient_usdc": "Deine Wallet hat nicht genug USDC für diese Prägung.",
+        "faucet_unavailable": "Der Test-USDC-Faucet ist gerade nicht verfügbar.",
+        "price_unavailable": "Gerade ist kein SOL-Preis verfügbar. Versuche es in einer Minute erneut oder zahle in USDC.",
+        "insufficient_sol": "Nicht genug SOL in dieser Wallet für den Mint (plus den kleinen Betrag, den Solana auf jedem Konto hält)."
+      },
+      "statMints": "Mints",
+      "statHolders": "Halter",
+      "statPrice": "Preis",
+      "solQuote": "1 NXW ≈ {sol} SOL zum heutigen Preis, beim Signieren festgelegt.",
+      "yours": "ist in deiner Wallet. Willkommen an Bord.",
+      "solFaucetBody": "Zahlst du auf Devnet in SOL? Hol dir zuerst kostenloses Devnet-SOL.",
+      "solFaucetCta": "Devnet-SOL holen",
+      "holdersTitle": "Größte Halter",
+      "holdersEmpty": "Noch keine Halter. Minte das erste NXW."
+    },
+    "errors": {
+      "wallet_connect_failed": "Deine Wallet hat sich nicht verbunden.",
+      "unlockHint": "Entsperre zuerst deine Wallet und tippe dann erneut auf Beitreten."
+    },
+    "wallet": {
+      "title": "Wallet verbinden",
+      "description": "Wähle die Solana-Wallet, die du mit der Nexow-DAO nutzen willst.",
+      "recommended": "Empfohlen",
+      "noAccount": "{wallet} hat noch kein Solana-Konto. Lege eins in {wallet} an und wähle es dann erneut.",
+      "failed": "{wallet} hat sich nicht verbunden. Versuche es erneut oder wähle eine andere Wallet.",
+      "free": "Verbinden ist kostenlos und bewegt nichts. Deine Wallet fragt vor jeder Signatur.",
+      "phone": "Handy-Browser haben keine Wallet-Erweiterungen. Öffne Nexow stattdessen in der App deiner Wallet:",
+      "openIn": "In {wallet} öffnen",
+      "none": "Keine Solana-Wallet in diesem Browser. Hol dir eine (kostenlos):",
+      "get": "{wallet} holen",
+      "installedReload": "Schon installiert? Lade die Seite neu, dann erscheint sie hier.",
+      "install": "Installieren",
+      "mainnetOnly": "Nur Mainnet",
+      "mainnetOnlyTip": "Diese Wallet unterstützt Solana Devnet nicht. Beitreten geht, aber zum Abstimmen und Minten hier nutze Phantom, Solflare oder MetaMask."
+    },
+    "people": {
+      "emptyTitle": "Noch keine Mitglieder",
+      "emptyBody": "Die Ersten, die beitreten, geben den Ton an. Deine Reputation wird zu deiner Stimme.",
+      "beFirst": "Sei als Erster dabei",
+      "activeToday": "Heute hat noch niemand abgestimmt | 1 Mitglied hat heute abgestimmt | {n} Mitglieder haben heute abgestimmt",
+      "activeSub": "von {n} Mitglied | von {n} Mitgliedern",
+      "topVoices": "Stärkste Stimmen",
+      "votesUnit": "Stimmen",
+      "you": "Du",
+      "streakTip": "{n} Abstimmungen in Folge",
+      "badgesTitle": "Abzeichen zum Verdienen",
+      "notRanked": "Stimme ab und baue Reputation auf, um im Ranking aufzusteigen.",
+      "votedToday": "hat heute abgestimmt | hat heute abgestimmt | haben heute abgestimmt"
+    },
+    "badges": {
+      "founder": "Gründer: unter den ersten 10 Mitgliedern",
+      "council": "Rat: kann ein Veto einlegen",
+      "top3": "Top 3",
+      "streak10": "Serie von 10 Abstimmungen",
+      "streak3": "Serie von 3 Abstimmungen",
+      "voter50": "50 Stimmen abgegeben",
+      "voter10": "10 Stimmen abgegeben",
+      "proposer": "Antragsteller: hat einen Vorschlag zur Abstimmung gebracht"
+    },
+    "glance": {
+      "all": "Alle ansehen",
+      "nxwSub": "bisher gemintet",
+      "mint": "Minten"
+    }
+  }
+}

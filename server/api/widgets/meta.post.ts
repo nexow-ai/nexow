@@ -8,8 +8,11 @@ import { META_MODEL, META_SYSTEM_PROMPT, sanitizeWidgetMeta } from '../../../app
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { gateActivityFor } from '../../utils/widgetActivity'
 
 interface MetaBody {
+  /** The widget being described, for its Stats tab. */
+  widgetId?: string
   title?: string
   prompt?: string
   code?: string
@@ -49,7 +52,8 @@ export default defineEventHandler(async (event) => {
     inputCap: estimateTokens(user.length + META_SYSTEM_PROMPT.length),
     rounds: 1,
     kind: 'title',
-    route: '/api/widgets/meta'
+    route: '/api/widgets/meta',
+    ...gateActivityFor(body?.widgetId, 'meta', event)
   })
 
   const client = new Anthropic({ apiKey })

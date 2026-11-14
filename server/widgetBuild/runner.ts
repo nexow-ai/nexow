@@ -134,6 +134,8 @@ async function runBuildJob(
     rounds: CHAT_SLICE_ROUNDS + 1 + SUBAGENT_ROUND_BUDGET,
     kind: 'widget',
     route: 'task:widgets:build',
+    // The widget's Stats tab files this slice's spend under it.
+    activity: { widgetId: job.widget_id, kind: 'build-slice' },
     // The same output floor the route enforces. Omitting it here was not a harmless
     // difference — see codegenMinOutputTokens for what a rescued build did without it.
     minOutputTokens: codegenMinOutputTokens(model, thinkingOn),

@@ -31,7 +31,14 @@ export interface CopilotRunScope {
   connectors: boolean
   widgets: boolean
   trading: boolean
+  /** The `app` group. Only ever true for a client that sent `browserTools` — the app
+   *  tools are carried out by that tab, and an older tab could never answer them. */
+  app?: boolean
 }
+
+/** The app as the user saw it when they sent (appStateSummary) — the user turn's
+ *  <app_state> block, capped. */
+export const COPILOT_RUN_CONTEXT_MAX = 2000
 
 /**
  * Everything a worker needs to run the turn with no browser on the other end.
@@ -55,6 +62,12 @@ export interface CopilotRunPayload {
   workspaceId?: string
   /** Set on a turn the user SPOKE to Kwami: answered for the ear (see withSpokenTurn). */
   spoken?: { persona: string }
+  /** The tab that sent the turn (sync/outbox originId) — the ONLY tab that carries out
+   *  the turn's browser calls. Present only when the client can answer them. */
+  originTab?: string
+  /** The user turn's <app_state> text (already inside `history`); kept for the prompt
+   *  choice (no widget list in the cached system prompt when present). */
+  context?: string
 }
 
 /**
@@ -186,12 +199,19 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
   if (!model) return { ok: false, message: 'Unknown model' }
   const reasoningLevel = isCopilotReasoningLevel(body.reasoningLevel) ? body.reasoningLevel : 'balanced'
   const scopeIn = isRecord(body.scope) ? body.scope : {}
+  const str = (v: unknown, max: number) => (typeof v === 'string' && v.length <= max ? v : undefined)
+  // The app group needs a tab that answers browser calls: offered only to a client that
+  // says it can AND names the tab that will.
+  const originTab = body.browserTools === true ? str(body.originTab, 64)?.trim() || undefined : undefined
   const scope: CopilotRunScope = {
     connectors: scopeIn.connectors !== false,
     widgets: scopeIn.widgets !== false,
-    trading: scopeIn.trading === true
+    trading: scopeIn.trading === true,
+    ...(originTab && scopeIn.app === true ? { app: true } : {})
   }
-  const str = (v: unknown, max: number) => (typeof v === 'string' && v.length <= max ? v : undefined)
+  const context = typeof body.context === 'string' && body.context.trim()
+    ? body.context.slice(0, COPILOT_RUN_CONTEXT_MAX)
+    : undefined
 
   return {
     ok: true,
@@ -207,7 +227,9 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
       userMessage: userMessage as unknown as CopilotMessage,
       activeScreenId: str(body.activeScreenId, 128),
       workspaceId: str(body.workspaceId, 128),
-      ...(isRecord(body.spoken) ? { spoken: { persona: (typeof body.spoken.persona === 'string' ? body.spoken.persona : '').slice(0, COPILOT_SPOKEN_PERSONA_MAX) } } : {})
+      ...(isRecord(body.spoken) ? { spoken: { persona: (typeof body.spoken.persona === 'string' ? body.spoken.persona : '').slice(0, COPILOT_SPOKEN_PERSONA_MAX) } } : {}),
+      ...(originTab ? { originTab } : {}),
+      ...(context ? { context } : {})
     }
   }
 }

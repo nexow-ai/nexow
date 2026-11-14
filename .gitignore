@@ -75,6 +75,11 @@ yarn.lock
 .perf
 .wire
 
+# Native desktop app (desktop/): cargo output, and the QML language-server config
+# cxx-qt-build writes on every build.
+desktop/target/
+desktop/app/.qmlls.ini
+
 # Supabase CLI local link/cache (schema lives in supabase/migrations/*.sql only).
 supabase/.temp
 # Created when the CLI is run from the wrong cwd — not part of the repo.

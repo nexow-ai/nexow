@@ -62,7 +62,9 @@ const chatMock = vi.hoisted(() => ({
   title: '',
   titleThrows: false,
   error: { value: null as string | null },
-  messages: { value: [] as { role: string, content: string, error?: boolean, options?: string[] }[] }
+  messages: { value: [] as { role: string, content: string, error?: boolean, options?: string[] }[] },
+  /** When set, send() waits on it — a build still running. */
+  hold: null as Promise<void> | null
 }))
 
 vi.mock('~/composables/widgets/useWidgetChat', () => ({
@@ -72,6 +74,8 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
       send: async (text: string) => {
         chatMock.sends.push(text)
         chatMock.order.push('send')
+        if (chatMock.hold) await chatMock.hold
+        chatMock.order.push('built')
         return chatMock.sendReturnsNull ? null : { builtVersion: chatMock.built }
       },
       generateTitle: async (prompt: string) => {
@@ -181,6 +185,7 @@ beforeEach(() => {
   chatMock.titleThrows = false
   chatMock.error.value = null
   chatMock.messages.value = []
+  chatMock.hold = null
 
   linksMock.links.value = []
   linksMock.loadCalls = 0
@@ -366,7 +371,7 @@ describe('createWidget', () => {
       shells.push(shell)
     })
 
-    expect(chatMock.order).toEqual(['shell', 'send'])
+    expect(chatMock.order).toEqual(['shell', 'send', 'built'])
     expect(shells[0]!.id).toBe(res.id)
     // The shell is a REAL box on the canvas, not a placeholder id.
     expect(screen.widgets.some((w) => w.id === res.id)).toBe(true)
@@ -664,5 +669,68 @@ describe('order confirmation', () => {
 
     gate.resolveCurrent(false)
     await expect(pending).resolves.toBe(false)
+  })
+})
+
+describe('createWidget placement and background builds', () => {
+  it('builds on the screen it was told to, even when another screen is active', async () => {
+    const target = screen
+    const other = dashboards.addDashboard()
+    expect(dashboards.activeId.value).toBe(other.id)
+
+    const res = await deps.createWidget('a chart', 'C', undefined, undefined, { screenId: target.id })
+
+    expect(target.widgets.some((w) => w.id === res.id)).toBe(true)
+    expect(other.widgets.some((w) => w.id === res.id)).toBe(false)
+  })
+
+  it('refuses a screen that no longer exists', async () => {
+    await expect(deps.createWidget('a chart', 'C', undefined, undefined, { screenId: 'gone' })).rejects.toThrow(/no longer exists/)
+  })
+
+  it('returns as soon as the build has STARTED when asked to run in the background', async () => {
+    let release!: () => void
+    chatMock.hold = new Promise<void>((r) => { release = r })
+
+    const res = await deps.createWidget('a slow chart', 'Slow', undefined, undefined, { background: true })
+
+    // Started, not finished.
+    expect(chatMock.sends).toEqual(['a slow chart'])
+    expect(chatMock.order).toEqual(['send'])
+    expect(res.title).toBe('Slow')
+    expect(screen.widgets.some((w) => w.id === res.id)).toBe(true)
+
+    release()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(chatMock.order).toEqual(['send', 'built'])
+    expect(useWidgetView().get(res.id)).toBe('ui')
+  })
+
+  it('never fails the turn when a background build fails', async () => {
+    chatMock.built = false
+    chatMock.error.value = 'boom'
+    const res = await deps.createWidget('bad', 'Bad', undefined, undefined, { background: true })
+    await new Promise((r) => setTimeout(r, 0))
+    // The shell stays: the failure lives in the widget's own chat.
+    expect(screen.widgets.some((w) => w.id === res.id)).toBe(true)
+  })
+})
+
+describe('copilot-only deps', () => {
+  it('adds the app group only when asked', () => {
+    expect(deps.app).toBeUndefined()
+    expect(toolDeps.buildDeps({ app: true }).app).toBeDefined()
+  })
+
+  it('stamps Copilot trades as voice-answerable and withdraws them on abort', async () => {
+    const ac = new AbortController()
+    const withSignal = toolDeps.buildDeps({ signal: ac.signal })
+    const pending = withSignal.requestOrderConfirm({ kind: 'order', venue: 'oanda', symbol: 'EUR_USD', side: 'buy', units: 10 })
+    const gate = useOrderConfirm()
+    expect(gate.current.value?.origin).toBe('copilot')
+    expect(gate.current.value?.voiceConfirmable).toBe(true)
+    ac.abort()
+    await expect(pending).resolves.toBe(false)
+    expect(gate.current.value).toBeNull()
   })
 })

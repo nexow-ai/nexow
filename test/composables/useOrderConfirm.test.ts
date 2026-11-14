@@ -95,4 +95,110 @@ describe('useOrderConfirm', () => {
       await expect(join).resolves.toBe(true)
     })
   })
+
+  describe('withdrawal (abort signal)', () => {
+    // A Stop, or a Copilot run that ended, must take its dialog down: a request
+    // left on screen could still be approved by a later click or a spoken "yes".
+    it('withdraws a queued request when its signal aborts', async () => {
+      const ac = new AbortController()
+      const p = c.requestOrderConfirm({ kind: 'copilotAction', title: 'Send a message to Alice' }, { signal: ac.signal })
+      expect(c.current.value).toMatchObject({ kind: 'copilotAction' })
+      ac.abort()
+      await expect(p).resolves.toBe(false)
+      expect(c.hasPending.value).toBe(false)
+    })
+
+    it('never queues a request whose signal is already aborted', async () => {
+      const ac = new AbortController()
+      ac.abort()
+      const p = c.requestOrderConfirm({ kind: 'copilotAction', title: 'Post' }, { signal: ac.signal })
+      expect(c.hasPending.value).toBe(false)
+      await expect(p).resolves.toBe(false)
+    })
+
+    it('withdrawing one request leaves its neighbours queued', async () => {
+      const ac = new AbortController()
+      const first = c.requestOrderConfirm({ kind: 'walletAddress', widgetTitle: 'Tip Jar' })
+      const second = c.requestOrderConfirm({ kind: 'copilotAction', title: 'Close screen' }, { signal: ac.signal })
+      ac.abort()
+      await expect(second).resolves.toBe(false)
+      expect(c.current.value).toMatchObject({ kind: 'walletAddress' })
+      c.resolveCurrent(true)
+      await expect(first).resolves.toBe(true)
+    })
+
+    it('an abort after the answer changes nothing', async () => {
+      const ac = new AbortController()
+      const p = c.requestOrderConfirm({ kind: 'copilotAction', title: 'Post' }, { signal: ac.signal })
+      c.resolveCurrent(true)
+      await expect(p).resolves.toBe(true)
+      ac.abort()
+      expect(c.hasPending.value).toBe(false)
+    })
+
+    it('withdraws while a host is mounted too', async () => {
+      const release = c.registerConfirmHost()
+      try {
+        const ac = new AbortController()
+        const p = c.requestOrderConfirm({ kind: 'order', venue: 'oanda', symbol: 'EUR_USD' }, { signal: ac.signal })
+        expect(c.hasPending.value).toBe(true)
+        ac.abort()
+        await expect(p).resolves.toBe(false)
+        expect(c.hasPending.value).toBe(false)
+      } finally {
+        release()
+      }
+    })
+  })
+
+  describe('answering by id (the voice layer)', () => {
+    it('settle answers exactly the named request, not the head', async () => {
+      const head = c.requestOrderConfirm({ kind: 'walletAddress', widgetTitle: 'Tip Jar' })
+      const action = c.requestOrderConfirm({ kind: 'copilotAction', title: 'Send', origin: 'copilot', voiceConfirmable: true })
+      const target = c.voicePending.value!
+      expect(target).toMatchObject({ kind: 'copilotAction' })
+      let headSettled = false
+      void head.then(() => { headSettled = true })
+      c.settle(target.id, true)
+      await expect(action).resolves.toBe(true)
+      await Promise.resolve()
+      expect(headSettled).toBe(false)
+      expect(c.current.value).toMatchObject({ kind: 'walletAddress' })
+      c.resolveCurrent(false)
+      await expect(head).resolves.toBe(false)
+    })
+
+    it('settling a request that is gone is a no-op', async () => {
+      const p = c.requestOrderConfirm({ kind: 'copilotAction', title: 'Send', voiceConfirmable: true })
+      const id = c.voicePending.value!.id
+      c.resolveCurrent(false)
+      await expect(p).resolves.toBe(false)
+      const next = c.requestOrderConfirm({ kind: 'order', venue: 'a', symbol: 'X' })
+      c.settle(id, true)
+      expect(c.current.value).toMatchObject({ venue: 'a' })
+      c.resolveCurrent(false)
+      await expect(next).resolves.toBe(false)
+    })
+
+    // Widget code is untrusted: its requests stay click-only even when one sits at
+    // the head of the queue and a voice-confirmable request waits behind it.
+    it('voicePending skips requests that are not voice-confirmable', async () => {
+      const widget = c.requestOrderConfirm({ kind: 'walletTransfer', widgetTitle: 'Tip Jar', to: 'x', amountUsdc: 1 })
+      expect(c.voicePending.value).toBeNull()
+      const trade = c.requestOrderConfirm({ kind: 'order', venue: 'oanda', symbol: 'EUR_USD', origin: 'copilot', voiceConfirmable: true })
+      expect(c.voicePending.value).toMatchObject({ kind: 'order', origin: 'copilot' })
+      c.resolveCurrent(false)
+      c.resolveCurrent(false)
+      await expect(widget).resolves.toBe(false)
+      await expect(trade).resolves.toBe(false)
+      expect(c.voicePending.value).toBeNull()
+    })
+
+    it('exposes one shared voiceListening flag', () => {
+      const other = useOrderConfirm()
+      c.voiceListening.value = true
+      expect(other.voiceListening.value).toBe(true)
+      c.voiceListening.value = false
+    })
+  })
 })

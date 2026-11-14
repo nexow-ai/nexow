@@ -13,7 +13,7 @@
 // This module is the whole contract, and it is PURE — no Vue, no Nuxt, no I/O.
 // Four consumers share it so none of them can disagree with the others:
 //
-//   * the API tab (app/components/widgets/ApiTab.vue)   — renders the spec
+//   * the Public API section (app/components/widgets/PublicApiSection.vue) — renders the spec
 //   * the codegen verifier (app/codegen/…)              — validates what the AI wrote
 //   * the Nitro executor (server/utils/widgetApi/…)     — runs it
 //   * the publish path (app/widgets/apiPublish.ts)      — freezes it into rows
@@ -506,7 +506,9 @@ const NAME_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/
 const BIND_RE = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/
 const FIELD_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 const TAG_RE = /^[a-z][a-z0-9_]{0,23}$/
-const COLLECTION_RE = /^[a-z0-9]([a-z0-9_-]{0,46}[a-z0-9])?$/
+/** Same rule as the widget_api_records.collection CHECK (0148). Exported for the Data
+ *  tab's route, which takes a collection name from a request. */
+export const RECORD_COLLECTION_RE = /^[a-z0-9]([a-z0-9_-]{0,46}[a-z0-9])?$/
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
@@ -894,7 +896,7 @@ function checkStep(
       break
     }
     case 'records.query': {
-      if (typeof raw.collection !== 'string' || !COLLECTION_RE.test(raw.collection)) {
+      if (typeof raw.collection !== 'string' || !RECORD_COLLECTION_RE.test(raw.collection)) {
         issues.push({ at, message: 'records.query needs a collection name' })
       }
       if (raw.where !== undefined) {
@@ -916,7 +918,7 @@ function checkStep(
       break
     }
     case 'records.put': {
-      if (typeof raw.collection !== 'string' || !COLLECTION_RE.test(raw.collection)) {
+      if (typeof raw.collection !== 'string' || !RECORD_COLLECTION_RE.test(raw.collection)) {
         issues.push({ at, message: 'records.put needs a collection name' })
       }
       if (raw.id !== undefined) {
@@ -938,7 +940,7 @@ function checkStep(
       if (endpointAuth !== 'owner') {
         issues.push({ at, message: 'records.delete may only appear on an owner-only endpoint' })
       }
-      if (typeof raw.collection !== 'string' || !COLLECTION_RE.test(raw.collection)) {
+      if (typeof raw.collection !== 'string' || !RECORD_COLLECTION_RE.test(raw.collection)) {
         issues.push({ at, message: 'records.delete needs a collection name' })
       }
       if (raw.id === undefined) {
@@ -1294,13 +1296,16 @@ export function specVenues(spec: WidgetApiSpec): string[] {
 }
 
 /** Collections a spec reads or writes — what the storage quota is charged
- *  against, and what the author is shown before enabling writes. */
-export function specCollections(spec: WidgetApiSpec): string[] {
+ *  against, what the author is shown before enabling writes, and what the Data tab
+ *  lists for a widget without a backend. Takes the record's stored spec as it is
+ *  (absent, or never validated): a step without a usable collection name is skipped. */
+export function specCollections(spec: WidgetApiSpec | null | undefined): string[] {
   const names = new Set<string>()
+  if (!spec) return []
   for (const f of flattenEndpoints(spec)) {
-    for (const step of f.endpoint.steps) {
-      if (step.op === 'records.query' || step.op === 'records.put' || step.op === 'records.delete') {
-        names.add(step.collection)
+    for (const step of f.endpoint?.steps ?? []) {
+      if (step?.op === 'records.query' || step?.op === 'records.put' || step?.op === 'records.delete') {
+        if (typeof step.collection === 'string' && RECORD_COLLECTION_RE.test(step.collection)) names.add(step.collection)
       }
     }
   }

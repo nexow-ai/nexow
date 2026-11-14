@@ -1,6 +1,6 @@
 // useHeaderResponsive — the single source of truth for the header's responsive /
-// overflow behaviour. One hand-rolled ResizeObserver watches the <header> root and
-// drives a STAGED, priority-ordered degradation as the header narrows.
+// overflow behaviour. One hand-rolled ResizeObserver watches the <header> root AND the
+// tab nav, and drives a STAGED, priority-ordered degradation as the header narrows.
 //
 // The TABS degrade themselves first — titles drop to letters, then the leftovers
 // move into a "+N" popover — because that is reversible per screen and costs no
@@ -30,6 +30,14 @@
 //      flex-1 + min-w-0, its width is set by its siblings (the chrome) and is
 //      independent of how many tabs we put inside it, so measuring it and then
 //      changing the tab count never feeds back.
+//      That is also why the observer watches the NAV, not only the header: the
+//      header is pinned `absolute inset-x-0`, so it never resizes when the chrome
+//      beside the tabs does — the panel buttons animating their width through a
+//      collapse stage, their labels being switched on or off, the brand column
+//      following the workspace rail, a locale with longer panel names. Measured off
+//      the header alone, the fit kept the width from before the change (often one
+//      frame into the panels' 200ms transition), and the strip either packed screens
+//      into "+N" beside a run of empty header or ran its tabs under the panels.
 //
 // Measurement is client only; on the server (and before the first measure)
 // everything renders fully expanded, byte-identical to the pre-feature markup, so
@@ -137,6 +145,8 @@ function build(): HeaderResponsiveApi {
   let headerEl: HTMLElement | null = null
   const els: ChromeEls = { brand: null, sidebar: null, tabsNav: null }
   let observer: ResizeObserver | null = null
+  /** The nav the observer is watching, so a re-mounted strip moves the watch over. */
+  let observedNav: HTMLElement | null = null
   let rafId: number | null = null
   let stageReleaseTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -340,6 +350,15 @@ function build(): HeaderResponsiveApi {
     if (first) measured.value = true
   }
 
+  // The nav reports itself from the strip's onMounted, which runs BEFORE the header's
+  // (a child mounts first), so either side may be the one that finds the observer.
+  function observeNav() {
+    if (!observer || els.tabsNav === observedNav) return
+    if (observedNav) observer.unobserve(observedNav)
+    observedNav = els.tabsNav
+    if (observedNav) observer.observe(observedNav)
+  }
+
   // --- Public surface --------------------------------------------------------
   function registerHeaderEl(el: HTMLElement) {
     headerEl = el
@@ -348,9 +367,11 @@ function build(): HeaderResponsiveApi {
       observer = new ResizeObserver(scheduleMeasure)
       observer.observe(el)
     }
+    observeNav()
     return () => {
       observer?.disconnect()
       observer = null
+      observedNav = null
       if (rafId != null) { cancelAnimationFrame(rafId); rafId = null }
       headerEl = null
     }
@@ -358,6 +379,7 @@ function build(): HeaderResponsiveApi {
 
   function reportChromeEls(next: Partial<ChromeEls>) {
     Object.assign(els, next)
+    observeNav()
     scheduleMeasure()
   }
 

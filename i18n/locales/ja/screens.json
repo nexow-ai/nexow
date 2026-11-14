@@ -11,6 +11,8 @@
     "iconLabel": "アイコン文字",
     "clearLogo": "ロゴを削除",
     "pickEmoji": "絵文字を選択",
+    "uploadImage": "画像をアップロード",
+    "uploadImageFailed": "その画像は使用できません",
     "moreScreens": "ほか{count}件のスクリーン",
     "closeTitle": "スクリーンを閉じますか？",
     "closeDescription": "「{name}」とその内容はライブラリに保存されてから閉じられます。",

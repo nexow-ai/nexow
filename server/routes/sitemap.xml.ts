@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
   const origin = getRequestURL(event).origin
   const client = serverSupabaseServiceRole<Database>(event)
 
-  const [profiles, posts, screens] = await Promise.all([
+  const [profiles, posts, screens, listings] = await Promise.all([
     client
       .from('profiles')
       .select('id, username, updated_at')
@@ -88,10 +88,18 @@ export default defineEventHandler(async (event) => {
       .from('shared_screens')
       .select('profile_id, slug, updated_at')
       .order('updated_at', { ascending: false })
+      .limit(MAX_PER_KIND),
+    // Marketplace listings (/m/<id>, server-rendered with their docs). Only LISTED ones:
+    // an unlisted listing is reachable by link and carries noindex.
+    client
+      .from('marketplace_assets')
+      .select('id, root_id, author_id, published_at')
+      .eq('unlisted', false)
+      .order('published_at', { ascending: false })
       .limit(MAX_PER_KIND)
   ])
 
-  for (const [name, res] of Object.entries({ profiles, posts, screens })) {
+  for (const [name, res] of Object.entries({ profiles, posts, screens, listings })) {
     if (res.error) {
       console.error(`[nexow] sitemap ${name} lookup failed`, res.error)
       throw createError({ statusCode: 500, statusMessage: 'Could not build sitemap' })
@@ -109,6 +117,15 @@ export default defineEventHandler(async (event) => {
   }
   for (const post of posts.data ?? []) {
     entries.push({ loc: `${origin}/p/${post.id}`, lastmod: post.updated_at })
+  }
+  // One URL per listing: the newest version of each lineage per author — what the catalogue
+  // shows (browse_marketplace_assets' `latest`). Rows arrive newest first.
+  const seenListings = new Set<string>()
+  for (const l of listings.data ?? []) {
+    const key = `${l.root_id}:${l.author_id}`
+    if (seenListings.has(key)) continue
+    seenListings.add(key)
+    entries.push({ loc: `${origin}/m/${l.id}`, lastmod: l.published_at })
   }
   for (const screen of screens.data ?? []) {
     // A dashboard whose owner has no handle has no public page.

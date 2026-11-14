@@ -1,0 +1,282 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "投票",
+      "insights": "数据",
+      "nxw": "NXW",
+      "people": "成员"
+    },
+    "hero": {
+      "tagline": "Nexow 由在其上构建的人共同掌舵。你的声誉就是你的选票。",
+      "treasury": "金库",
+      "members": "成员",
+      "live": "进行中的投票",
+      "pool": "积分池",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "测试网络：这里的代币和 USDC 没有真实价值。其他一切都与主网完全一致。",
+      "mainnetTip": "已在 Solana 主网上线：每个提案、投票和付款都在链上。",
+      "liveLabel": "进行中",
+      "pulse": "{n} 个进行中的投票 | {n} 个进行中的投票",
+      "nextCloses": "下一个将于此后结束",
+      "quiet": "目前没有进行中的投票。在下方发起第一个吧。",
+      "votes14": "投票 · 14 天",
+      "weekDelta": "本周 +{n}",
+      "fullScreen": "全屏",
+      "exitFullScreen": "退出全屏"
+    },
+    "onboard": {
+      "title": "获取你的投票权",
+      "subtitle": "三步，大约一分钟。然后由你决定 Nexow 构建什么、金库资金流向哪里。",
+      "free": "免费",
+      "stepsLabel": "加入 DAO 的步骤",
+      "steps": {
+        "account": "账户",
+        "wallet": "钱包",
+        "votes": "投票权"
+      },
+      "votesLabel": "票 | 票",
+      "votesShort": "票",
+      "from": "来自你的{level}声誉 · {points} 分",
+      "next": "距离{level}还差 {points} 分（投票权 {n}）",
+      "bronze": "青铜等级暂无投票权。现在也可以加入：达到白银后投票权会自动到账。",
+      "signIn": "登录以加入",
+      "join": "连接钱包并加入",
+      "joinApp": "用 Phantom App 加入",
+      "openInPhantom": "或在 Phantom 内打开 Nexow",
+      "install": "获取钱包（免费）",
+      "installed": "已安装，重新加载",
+      "finishSign": "在 Phantom 中签名以完成",
+      "finishSignHint": "你的钱包已连接。再签一次名就完成了。",
+      "busy": {
+        "connect": "正在连接你的钱包…",
+        "sign": "在你的钱包中签名消息…",
+        "mint": "正在铸造你的投票权…"
+      },
+      "sponsored": "加入只是一次签名，不是付款，且每位成员投票的手续费都由 Nexow 支付。",
+      "devnetHint": "此 DAO 运行在 Solana Devnet 上。加入前请把钱包切换到 Devnet（Phantom：设置 → 开发者设置 → 测试网模式）。",
+      "joined": "你已加入！投票权：{n}。",
+      "linked": "钱包已连接。再点一次签名即可完成加入。",
+      "memberTitle": "你是成员",
+      "update": "更新为 {n}",
+      "waiting": "为 {n} 个进行中的提案投票 | 为 {n} 个进行中的提案投票",
+      "rejected": "你的钱包在完成前关闭了。点击加入重试。",
+      "joinWith": "用 {wallet} 加入",
+      "worksWith": "支持"
+    },
+    "card": {
+      "yes": "赞成",
+      "no": "反对",
+      "noVotesYet": "暂无投票，来投第一票",
+      "noVotes": "无投票",
+      "joinToVote": "加入 DAO 即可投票",
+      "cooloff": "投票已通过，理事会否决窗口开启中。",
+      "youVoted": {
+        "approve": "你投了赞成",
+        "deny": "你投了反对",
+        "veto": "你否决了此提案"
+      },
+      "voteLanded": "你的投票已上链。"
+    },
+    "list": {
+      "emptyTitle": "暂无待投票的提案",
+      "emptyBody": "每个决定都从一个提案开始。选一个起点：",
+      "templates": {
+        "roadmap": {
+          "title": "路线图想法",
+          "body": "询问社区 Nexow 接下来要构建什么。"
+        },
+        "grant": {
+          "title": "资助",
+          "body": "用金库资助一位创作者。"
+        },
+        "bounty": {
+          "title": "悬赏",
+          "body": "为任何人都能认领的任务设置奖励。"
+        },
+        "revenue_share": {
+          "title": "收入分成",
+          "body": "设置市场手续费或奖励顶尖创作者。"
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "已提出",
+        "voting": "投票中",
+        "cooloff": "否决窗口",
+        "outcome": "结果"
+      },
+      "votingCloses": "投票将于此后结束",
+      "vetoCloses": "理事会否决窗口将于此后关闭",
+      "joinTitle": "想参与这项决定吗？",
+      "joinBody": "加入 DAO，只需一次免费签名，即可在此直接投票。你的声誉给予你 {n} 的投票权。",
+      "voters": "投票者",
+      "choice": {
+        "approve": "赞成",
+        "deny": "反对",
+        "veto": "否决"
+      },
+      "weight": "{n} 票 | {n} 票",
+      "moreVoters": "还有 {n} 人",
+      "endsAt": "结束于 {time}",
+      "momentum": "投票走势",
+      "now": "现在",
+      "toPass": "通过需 {n}",
+      "turnout": "参与度",
+      "turnoutOf": "共 {n} 票"
+    },
+    "treasury": {
+      "sol": "{sol} SOL 用于手续费",
+      "escrow": "{amount} 在悬赏托管中",
+      "lockedNote": "没有人持有这个金库的私钥。只有通过的提案才能动用它。任何人都可以捐赠。",
+      "credits": "积分",
+      "historyTitle": "金库变化",
+      "historySub": "金库中的 USDC，来自链上",
+      "in30": "流入，最近 30 天",
+      "historyEmpty": "图表从金库的第一笔变动开始。捐赠或铸造 NXW 即可开始。",
+      "flowIn": "流入",
+      "flowOut": "支出"
+    },
+    "you": {
+      "memberSince": "你的成员身份",
+      "ladderTitle": "声誉如何变成投票权",
+      "ladderBody": "你在 Nexow 的声誉等级决定你的投票权，升级后会随之增加。账户需满 {days} 天，发起提案需要 {n} 票。",
+      "here": "你",
+      "canPropose": "可提案",
+      "leaveTitle": "退出 DAO？",
+      "leaveBody": "你的投票权将被撤销，此钱包将被解绑。你随时可以重新加入。",
+      "leaveCancel": "留下",
+      "noProposals": "你还没有发起任何提案。"
+    },
+    "insights": {
+      "votesTitle": "已投票数",
+      "last14": "最近 14 天",
+      "votesEmpty": "最近 14 天没有投票",
+      "votesTip": "{day} · 投票权 {weight}",
+      "powerTitle": "谁持有投票权",
+      "powerSub": "按声誉等级的投票权 · {members} 名成员 | 按声誉等级的投票权 · {members} 名成员",
+      "powerEmpty": "尚未铸造投票权",
+      "levelTip": "{level} · {n} 名成员 | {level} · {n} 名成员",
+      "decisionsTitle": "决定",
+      "decisionsSub": "已决定 {n} 个提案 | 已决定 {n} 个提案",
+      "passRate": "通过",
+      "decisionsEmpty": "还没有提案被决定。",
+      "outcomes": {
+        "passed": "已通过",
+        "defeated": "未通过",
+        "vetoed": "已否决",
+        "cancelled": "已取消"
+      },
+      "kindsTitle": "按类型的 {n} 个提案 | 按类型的 {n} 个提案",
+      "poolTitle": "积分池",
+      "poolSub": "每次贡献和支付后的余额",
+      "poolEmpty": "积分池暂无变动"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "Nexow DAO 的代币。每 {price} USDC 铸造 1 NXW。",
+      "onChain": "在浏览器中查看 NXW",
+      "mintedLabel": "已铸造",
+      "ofCap": "共 {cap} 的公开铸造额度",
+      "capMeter": "已铸造的公开额度占比",
+      "historyTitle": "NXW 铸造走势",
+      "historySub": "每次铸造后的总供应量，读取自链上",
+      "historyEmpty": "还没有铸造 NXW。成为第一个吧。",
+      "mints": "{n} 次铸造 | {n} 次铸造",
+      "mintTitle": "铸造 NXW",
+      "amount": "要铸造的 NXW 数量",
+      "youPay": "你支付",
+      "youGet": "你获得",
+      "tooMuch": "每次最多铸造 {n} NXW。",
+      "mintCta": "铸造 {n} NXW",
+      "busy": {
+        "connect": "正在连接你的钱包…",
+        "build": "正在准备铸造…",
+        "sign": "在你的钱包中批准…",
+        "send": "正在链上铸造…"
+      },
+      "atomic": "一笔交易：你的 USDC 进入 DAO 金库，同时铸造你的 NXW，否则什么都不会发生。",
+      "sponsored": "网络手续费由 Nexow 支付。你只需要 USDC。",
+      "faucetBody": "在 Devnet 测试？免费领取测试 USDC 来铸造。",
+      "faucetCta": "领取 {n} USDC",
+      "fauceted": "{n} 测试 USDC 正在发送到你的钱包。",
+      "minted": "已铸造 {n} NXW。",
+      "recent": "最新铸造",
+      "offTitle": "此处未开放 NXW 铸造",
+      "offBody": "此部署尚未配置 NXW 铸币地址。",
+      "ago": {
+        "s": "{n} 秒前",
+        "m": "{n} 分钟前",
+        "h": "{n} 小时前",
+        "d": "{n} 天前"
+      },
+      "errors": {
+        "nxw_not_live": "此部署未开放 NXW 铸造。",
+        "nxw_cap_reached": "这将超过 10M 的公开铸造上限。",
+        "insufficient_usdc": "你的钱包没有足够的 USDC 完成此次铸造。",
+        "faucet_unavailable": "测试 USDC 水龙头暂不可用。",
+        "price_unavailable": "暂时无法获取 SOL 价格。请一分钟后再试，或用 USDC 支付。",
+        "insufficient_sol": "此钱包的 SOL 不足以完成铸造（还需保留 Solana 每个账户的少量最低余额）。"
+      },
+      "statMints": "铸造次数",
+      "statHolders": "持有人",
+      "statPrice": "价格",
+      "solQuote": "按今日价格 1 NXW ≈ {sol} SOL，签名时锁定。",
+      "yours": "已到你的钱包。欢迎加入。",
+      "solFaucetBody": "在 devnet 上用 SOL 支付？先领取免费的 devnet SOL。",
+      "solFaucetCta": "领取 devnet SOL",
+      "holdersTitle": "最大持有人",
+      "holdersEmpty": "还没有持有人。铸造第一枚 NXW 吧。"
+    },
+    "errors": {
+      "wallet_connect_failed": "你的钱包未能连接。",
+      "unlockHint": "请先解锁你的钱包，然后再点击加入。"
+    },
+    "wallet": {
+      "title": "连接钱包",
+      "description": "选择你要在 Nexow DAO 中使用的 Solana 钱包。",
+      "recommended": "推荐",
+      "noAccount": "{wallet} 还没有 Solana 账户。请先在 {wallet} 中添加，然后再次选择。",
+      "failed": "{wallet} 未能连接。请重试或选择其他钱包。",
+      "free": "连接免费，不会转移任何资产。签名前你的钱包会先询问你。",
+      "phone": "手机浏览器没有钱包扩展。请在你的钱包 App 中打开 Nexow：",
+      "openIn": "在 {wallet} 中打开",
+      "none": "此浏览器中没有 Solana 钱包。获取一个（免费）：",
+      "get": "获取 {wallet}",
+      "installedReload": "已经安装？重新加载此页面即可在这里看到。",
+      "install": "安装",
+      "mainnetOnly": "仅主网",
+      "mainnetOnlyTip": "此钱包不支持 Solana Devnet。可以加入，但在这里投票和铸造请使用 Phantom、Solflare 或 MetaMask。"
+    },
+    "people": {
+      "emptyTitle": "还没有成员",
+      "emptyBody": "最先加入的人决定基调。你的声誉就是你的投票权。",
+      "beFirst": "成为第一个加入的人",
+      "activeToday": "今天还没有人投票 | 今天有 1 位成员投票 | 今天有 {n} 位成员投票",
+      "activeSub": "共 {n} 位成员 | 共 {n} 位成员",
+      "topVoices": "最有分量的声音",
+      "votesUnit": "票",
+      "you": "你",
+      "streakTip": "连续 {n} 次投票",
+      "badgesTitle": "可获得的徽章",
+      "notRanked": "参与投票、积累声誉，就能在排行榜上攀升。",
+      "votedToday": "今天投了票 | 今天投了票 | 今天投了票"
+    },
+    "badges": {
+      "founder": "创始成员：最早加入的 10 位之一",
+      "council": "理事会：可否决",
+      "top3": "前三名",
+      "streak10": "连续 10 次投票",
+      "streak3": "连续 3 次投票",
+      "voter50": "已投 50 票",
+      "voter10": "已投 10 票",
+      "proposer": "提案人：发起过一次投票"
+    },
+    "glance": {
+      "all": "查看全部",
+      "nxwSub": "已铸造",
+      "mint": "铸造"
+    }
+  }
+}

@@ -323,6 +323,20 @@ function onEnqueue(payload: ComposerSubmit) {
   clearDraft()
 }
 
+/**
+ * Esc anywhere in the chat stops the turn — the status line says so — not only while the
+ * composer has focus. Reading the reply, clicking a row or the status line itself leaves
+ * focus out of the textarea, and Esc then did nothing. The root takes focus on a click
+ * (tabindex -1), so keys pressed after one land here. Anything that already used the key
+ * (the composer's own Esc, its palette, a queue row's edit) has called preventDefault;
+ * popovers teleport out of this tree, so their Esc never arrives.
+ */
+function onRootKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !busy.value) return
+  e.preventDefault()
+  onStop()
+}
+
 /** Stop means STOP — and the prompts queued behind the turn come back to the draft. */
 function onStop() {
   const returned = chat.stop()
@@ -604,7 +618,7 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
 </script>
 
 <template>
-  <div ref="rootEl" class="flex h-full min-h-0 flex-col gap-2">
+  <div ref="rootEl" tabindex="-1" class="flex h-full min-h-0 flex-col gap-2 outline-none" @keydown="onRootKeydown">
     <!-- Named container so the version rail (and the transcript's width rules) can
          answer the conversation's width rather than the viewport's. -->
     <div class="chat-row flex min-h-0 flex-1 gap-1.5">

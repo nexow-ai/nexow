@@ -1267,9 +1267,6 @@
       "countrySearchPlaceholder": "国を検索…",
       "color": "カラー",
       "colorOnPosts": "投稿にカラーを表示",
-      "theme": "プロフィールのテーマ",
-      "themeHint": "公開プロフィールページに適用されます",
-      "themePreview": "ライブプレビュー",
       "showcase": {
         "title": "プロフィールのバッジ",
         "label": "プロフィールのバッジ",

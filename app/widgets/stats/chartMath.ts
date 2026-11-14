@@ -32,6 +32,26 @@ export function bucketSeries(
   return sums.map((s, i) => (counts[i]! > 0 ? s / counts[i]! : null))
 }
 
+/**
+ * Like bucketSeries, but SUMS each bucket (counts, tokens, credits): an empty bucket is 0,
+ * not null, because "nothing happened" is a real reading for an event count.
+ */
+export function sumSeries(
+  points: SeriesPoint[],
+  since: number,
+  bucketMs: number,
+  buckets: number
+): number[] {
+  const sums = new Array<number>(buckets).fill(0)
+  for (const p of points) {
+    if (p.v === null) continue
+    const i = Math.floor((p.t - since) / bucketMs)
+    if (i < 0 || i >= buckets) continue
+    sums[i]! += p.v
+  }
+  return sums
+}
+
 /** Smallest 1/2/5×10^k at or above v — a stable, readable chart ceiling. */
 export function niceMax(v: number): number {
   if (!Number.isFinite(v) || v <= 0) return 1

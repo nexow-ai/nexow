@@ -9,8 +9,17 @@
 // session away, and only teardown uses it.
 //
 // `fetch` is injectable so the step function is tested against a fake. Errors
-// carry the status so the step function can tell "no slot right now" (retry) from
-// "this recipe does not exist" (terminal).
+// carry the status AND Genymotion's string code so the step function can tell "no
+// slot right now" (403 TOO_MANY_RUNNING_VDS — retry) from "this recipe does not
+// exist" (terminal).
+//
+// Facts measured against the live API (2026-11-14 probe, see docs/phones.md):
+//   * duplicate-image and create-recipe answer READY at once — no long wait;
+//   * `timeouts.{global,inactivity}` are MINUTES (the organisation's own
+//     preferences use the same object: {global: 120, inactivity: 30}), 0..28800;
+//   * a start past the account's licence answers 403 TOO_MANY_RUNNING_VDS;
+//   * GET /v1/recipes/{uuid} is 403 for API tokens — recipes are found through
+//     the v3 list (`source=shared` includes the account's own).
 
 const API = 'https://api.geny.io/cloud'
 const TIMEOUT_MS = 20_000
@@ -21,7 +30,17 @@ export interface GenyInstance {
   state: string
   webrtcUrl: string | null
   adbUrl: string | null
+  /** The player's FileUpload plugin endpoint (drag an APK or a file in). */
+  fileUploadUrl: string | null
   recipeUuid: string | null
+  createdAt: string | null
+}
+
+/** The screen a hardware profile renders: the player's aspect comes from here. */
+export interface GenyDisplay {
+  width: number
+  height: number
+  density: number
 }
 
 export interface GenyImage {
@@ -55,35 +74,54 @@ export interface GenymotionClient {
   /** null when the instance does not exist (stopped instances disappear). */
   getInstance(uuid: string): Promise<GenyInstance | null>
   findInstanceByName(name: string): Promise<GenyInstance | null>
-  /** Save the device into its recipe's image; the instance stops afterwards. */
-  saveInstance(uuid: string): Promise<void>
+  /** Save the device into its recipe's image; the instance stops afterwards.
+   *  'gone' when the instance no longer exists (nothing left to save). */
+  saveInstance(uuid: string): Promise<'saving' | 'gone'>
   /** Destroy without saving. Idempotent: a missing instance is a success. */
   stopDisposable(uuid: string): Promise<void>
   /** Short-lived token the browser's web player presents for `webrtcUrl`. */
   accessToken(instanceUuid: string): Promise<string>
+  /** The first display of a hardware profile, or null when it cannot be read. */
+  hardwareDisplay(profileUuid: string): Promise<GenyDisplay | null>
 }
 
 export class GenymotionError extends Error {
   status: number
-  constructor(message: string, status: number) {
+  /** Genymotion's own error code (`TOO_MANY_RUNNING_VDS`, `NOT_FOUND`, …), when sent. */
+  code: string | null
+  constructor(message: string, status: number, code: string | null = null) {
     super(message)
     this.name = 'GenymotionError'
     this.status = status
+    this.code = code
   }
   get retryable(): boolean {
-    return this.status === 0 || this.status === 429 || this.status >= 500
+    return this.status === 0 || this.status === 429 || this.status >= 500 || this.noSlot
+  }
+  /** The account (or the platform) has no free device slot right now. */
+  get noSlot(): boolean {
+    return this.code === 'TOO_MANY_RUNNING_VDS' || (this.status === 404 && /slot/i.test(this.message))
   }
 }
 
-/** Instance states, as the SaaS API reports them. */
+/** Instance states, as the SaaS API reports them (upper-cased by instanceOf). */
 export const GENY_RUNNING_STATES = new Set(['CREATING', 'STARTING', 'BOOTING', 'ONLINE'])
-export const GENY_ENDING_STATES = new Set(['SAVING', 'SAVED', 'STOPPING'])
-/** The instance is gone or as good as: its session is over. */
-export const GENY_DEAD_STATES = new Set(['OFFLINE', 'RECYCLED', 'EXPIRED', 'REVOKED', 'ERROR', 'DELETING'])
+/** On its way out: a save, a stop or a delete is in progress. Still billed. */
+export const GENY_ENDING_STATES = new Set(['SAVING', 'SAVED', 'STOPPING', 'DELETING'])
+/** Over: nothing runs any more. DELETED is what a finished stop reports. */
+export const GENY_GONE_STATES = new Set(['OFFLINE', 'DELETED', 'RECYCLED', 'EXPIRED', 'REVOKED', 'ERROR'])
+/** Not usable for a session: ending or gone. */
+export const GENY_DEAD_STATES = new Set([...GENY_ENDING_STATES, ...GENY_GONE_STATES])
 
-/** An image still being written cannot back a recipe yet. */
+/** The session is over at the provider: a missing instance or a gone state. */
+export function genyInstanceGone(instance: GenyInstance | null): boolean {
+  return !instance || GENY_GONE_STATES.has(instance.state)
+}
+
+/** Only a READY image can back a recipe or boot a device: an unknown status is
+ *  still being written, never "probably fine". */
 export function genyImageReady(image: GenyImage): boolean {
-  return !['CREATING', 'DUPLICATING', 'PENDING', 'SAVING', 'DELETING'].includes(image.status.toUpperCase())
+  return image.status.toUpperCase() === 'READY'
 }
 
 export function genyImageFailed(image: GenyImage): boolean {
@@ -107,7 +145,9 @@ function instanceOf(raw: unknown): GenyInstance | null {
     state: String(d.state ?? '').toUpperCase(),
     webrtcUrl: typeof d.webrtc_url === 'string' && d.webrtc_url ? d.webrtc_url : null,
     adbUrl: typeof d.adb_url === 'string' && d.adb_url ? d.adb_url : null,
-    recipeUuid: typeof d.recipe_uuid === 'string' ? d.recipe_uuid : null
+    fileUploadUrl: typeof d.file_upload_url === 'string' && d.file_upload_url ? d.file_upload_url : null,
+    recipeUuid: typeof d.recipe_uuid === 'string' ? d.recipe_uuid : null,
+    createdAt: typeof d.created_at === 'string' ? d.created_at : null
   }
 }
 
@@ -148,10 +188,14 @@ export function genymotionClient(apiToken: string, fetchImpl: FetchLike = fetch)
     }
     const data: unknown = res.status === 204 ? null : await res.json().catch(() => null)
     if (res.ok || (opts.allow404 && res.status === 404)) return { status: res.status, data }
-    const message = (data as { message?: unknown; detail?: unknown } | null)
-    const text =
-      typeof message?.message === 'string' ? message.message : typeof message?.detail === 'string' ? message.detail : ''
-    throw new GenymotionError(`${label} failed with HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`, res.status)
+    const body = data as { message?: unknown; detail?: unknown; code?: unknown } | null
+    const text = typeof body?.message === 'string' ? body.message : typeof body?.detail === 'string' ? body.detail : ''
+    const code = typeof body?.code === 'string' && body.code ? body.code : null
+    throw new GenymotionError(
+      `${label} failed with HTTP ${res.status}${code ? ` ${code}` : ''}${text ? `: ${text.slice(0, 200)}` : ''}`,
+      res.status,
+      code
+    )
   }
 
   const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
@@ -212,11 +256,21 @@ export function genymotionClient(apiToken: string, fetchImpl: FetchLike = fetch)
       return status === 404 ? null : instanceOf(data)
     },
     async findInstanceByName(name) {
-      const { data } = await call('/v2/instances?page_size=100', {}, 'Genymotion instance list')
-      return resultsOf(data).map(instanceOf).find((i) => i?.name === name) ?? null
+      // Newest first, running ones only: a finished session can stay listed, and
+      // adopting it would wait on a device that will never come ONLINE.
+      // rename_on_conflict may suffix the name, so a prefix match counts.
+      for (let page = 1; page <= 3; page++) {
+        const { data } = await call(`/v2/instances?page_size=100&ordering=-created_at&page=${page}`, {}, 'Genymotion instance list')
+        const rows = resultsOf(data).map(instanceOf).filter((i): i is GenyInstance => !!i)
+        const hit = rows.find((i) => (i.name === name || i.name.startsWith(`${name}-`)) && GENY_RUNNING_STATES.has(i.state))
+        if (hit) return hit
+        if (rows.length < 100) break
+      }
+      return null
     },
     async saveInstance(uuid) {
-      await call(`/v1/instances/${encodeURIComponent(uuid)}/save`, json({ action: 'SAVE' }), 'Genymotion save')
+      const { status } = await call(`/v1/instances/${encodeURIComponent(uuid)}/save`, json({ action: 'SAVE' }), 'Genymotion save', { allow404: true })
+      return status === 404 ? 'gone' : 'saving'
     },
     async stopDisposable(uuid) {
       await call(`/v1/instances/${encodeURIComponent(uuid)}/stop-disposable`, json({}), 'Genymotion stop', { allow404: true })
@@ -226,6 +280,15 @@ export function genymotionClient(apiToken: string, fetchImpl: FetchLike = fetch)
       const token = (data as { access_token?: unknown } | null)?.access_token
       if (typeof token !== 'string' || !token) throw new GenymotionError('Genymotion access token missing', 502)
       return token
+    },
+    async hardwareDisplay(profileUuid) {
+      const { data } = await call(`/v1/hardware-profiles/${encodeURIComponent(profileUuid)}`, {}, 'Genymotion hardware profile', { allow404: true })
+      const displays = (data as { display_settings?: { displays?: unknown[] } } | null)?.display_settings?.displays
+      const d = (Array.isArray(displays) ? displays[0] : null) as { width?: unknown; height?: unknown; density?: unknown } | null
+      const width = Number(d?.width)
+      const height = Number(d?.height)
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
+      return { width, height, density: Number(d?.density) || 0 }
     }
   }
 }

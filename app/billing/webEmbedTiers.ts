@@ -8,13 +8,14 @@
 //   2. `serverPreview` — we fetch the page, strip every script and hand back
 //                        static HTML. Costs one server fetch; the page is dead.
 //   3. `remoteBrowser` — a real Chrome running at Browserbase, streamed into an
-//                        iframe. Billed by the browser-hour, and the plan caps
-//                        how many can run at once.
+//                        iframe. Billed by the browser-hour.
 //
-// So the gate is graded, not binary: Supporter buys the free rung, Sponsor buys
-// the two that spend money. This is the ONE table both sides read — the client
-// to decide what to offer, the routes to decide what to serve — because a
-// client-side gate on something we pay for is a suggestion.
+// Every paid plan gets all three. A page that refuses to be framed opens in the
+// cloud browser on its own for a Lite or Elite account — the browser is what the
+// plan is for, so there is no second paywall in front of it. This is still the ONE
+// table both sides read — the client to decide what to offer, the routes to decide
+// what to serve — because a client-side gate on something we pay for is a
+// suggestion, and Free still buys none of it.
 //
 // Pure + DOM-free, exactly like ~/billing/entitlements, so server/utils can
 // import it.
@@ -24,10 +25,10 @@ import { meetsTier, type AppearanceTier } from './entitlements'
 export const WEB_EMBED_FEATURE_TIER = {
   /** Create a web element at all — and use `ctx.embed.web` from widget code. */
   insert: 'supporter',
-  /** Sanitised static-HTML fallback for sites that refuse to be framed. */
-  serverPreview: 'sponsor',
+  /** Sanitised static-HTML fallback for when the cloud browser can't open a site. */
+  serverPreview: 'supporter',
   /** Browserbase session + live view — the one that browses ANY site. */
-  remoteBrowser: 'sponsor'
+  remoteBrowser: 'supporter'
 } as const satisfies Record<string, AppearanceTier>
 
 export type WebEmbedFeature = keyof typeof WEB_EMBED_FEATURE_TIER
@@ -36,8 +37,8 @@ export function webEmbedTier(feature: WebEmbedFeature): AppearanceTier {
   return WEB_EMBED_FEATURE_TIER[feature]
 }
 
-/** True when an account on `tier` may use `feature`. Ordered, so a Sponsor
- *  clears a Supporter gate — never an equality check. */
+/** True when an account on `tier` may use `feature`. Ordered, so an Elite
+ *  (sponsor) account clears a Lite (supporter) gate — never an equality check. */
 export function webEmbedEntitled(tier: AppearanceTier, feature: WebEmbedFeature): boolean {
   return meetsTier(tier, WEB_EMBED_FEATURE_TIER[feature])
 }

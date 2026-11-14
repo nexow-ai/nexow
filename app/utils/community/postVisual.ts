@@ -6,6 +6,7 @@
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { parsePostLinkArtifact } from '~/utils/community/postLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { listingPicture } from '~/marketplace/assetTypes'
 
 export interface PostCover {
   kind: 'image' | 'video' | 'none'
@@ -24,6 +25,11 @@ export function postCover(post: VisualPost): PostCover {
   }
   if (post.kind === 'link') {
     const thumb = parsePostLinkArtifact(post.artifact)?.thumbnailUrl
+    if (thumb) return { kind: 'image', url: thumb }
+  }
+  // A screen / workspace listing: the picture its publisher shipped (migration 0213).
+  if (post.kind === 'screen' || post.kind === 'workspace') {
+    const thumb = listingPicture((post.artifact as { thumbnail?: unknown } | null)?.thumbnail)
     if (thumb) return { kind: 'image', url: thumb }
   }
   return { kind: 'none', url: null }
@@ -78,4 +84,41 @@ export function textTileBackground(postId: string, accent?: string | null): stri
   const [a, b] = TEXT_TILE_PALETTES[hashString(postId) % TEXT_TILE_PALETTES.length]!
   const from = accent ? `color-mix(in oklch, ${a} 70%, ${accent})` : a
   return `linear-gradient(135deg, ${from}, ${b})`
+}
+
+/**
+ * Shorter copy → larger type, judged by what the tile will actually SHOW per grid
+ * cell (the truncated text over the tile's area) — not by the post's raw length,
+ * which made a long post's 48-character excerpt on a big tile tiny, and a short
+ * post on a 1×1 tile too big to fit. Anything past the budget ends in an ellipsis.
+ */
+export function quoteDisplay(
+  body: string | null | undefined,
+  maxChars: number,
+  cells = 4
+): { text: string; fontClass: string } {
+  const raw = (body ?? '').replace(/\s+/g, ' ').trim()
+  if (!raw) return { text: '', fontClass: 'text-sm leading-5' }
+
+  const truncated = raw.length > maxChars
+    ? `${raw.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`
+    : raw
+
+  const area = Math.max(1, cells)
+  const perCell = truncated.length / area
+  let fontClass: string
+  if (area >= 4) {
+    if (perCell <= 8) fontClass = 'text-2xl leading-8'
+    else if (perCell <= 14) fontClass = 'text-xl leading-7'
+    else if (perCell <= 22) fontClass = 'text-base leading-6'
+    else if (perCell <= 32) fontClass = 'text-sm leading-5'
+    else fontClass = 'text-xs leading-4'
+  } else {
+    if (perCell <= 8) fontClass = 'text-xl leading-7'
+    else if (perCell <= 14) fontClass = 'text-base leading-6'
+    else if (perCell <= 22) fontClass = 'text-sm leading-5'
+    else fontClass = 'text-xs leading-4'
+  }
+
+  return { text: truncated, fontClass }
 }

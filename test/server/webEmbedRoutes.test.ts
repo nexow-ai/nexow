@@ -93,8 +93,66 @@ const tierState = vi.hoisted(() => ({
   calls: 0
 }))
 
+// The two memory tables (migration 0214) behind a tiny in-memory PostgREST: off by
+// default, so every route runs its fail-soft "no memory" path exactly as it does on a
+// deployment whose migration has not landed yet. `missing` answers like that
+// deployment does — PGRST205, the table is not in the schema cache.
+const dbState = vi.hoisted(() => {
+  type Row = Record<string, unknown>
+  const state = {
+    enabled: false,
+    missing: false,
+    tables: {} as Record<string, Row[]>,
+    fake() {
+      return {
+        from(table: string) {
+          const rows = () => (state.tables[table] ??= [])
+          const filters: [string, unknown][] = []
+          const missingError = { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` }
+          const matches = (r: Row) => filters.every(([k, v]) => r[k] === v)
+          const builder = {
+            select: () => builder,
+            eq(k: string, v: unknown) {
+              filters.push([k, v])
+              return builder
+            },
+            async maybeSingle() {
+              if (state.missing) return { data: null, error: missingError }
+              return { data: rows().find(matches) ?? null, error: null }
+            },
+            async upsert(row: Row, opts: { onConflict: string }) {
+              if (state.missing) return { error: missingError }
+              const keys = opts.onConflict.split(',')
+              const at = rows().findIndex((r) => keys.every((k) => r[k] === row[k]))
+              if (at >= 0) rows()[at] = { ...rows()[at], ...row }
+              else rows().push({ ...row })
+              return { error: null }
+            },
+            update(patch: Row) {
+              const chain = {
+                eq(k: string, v: unknown) {
+                  filters.push([k, v])
+                  return chain
+                },
+                then(resolve: (v: { error: unknown }) => void) {
+                  if (state.missing) return resolve({ error: missingError })
+                  for (const r of rows()) if (matches(r)) Object.assign(r, patch)
+                  resolve({ error: null })
+                }
+              }
+              return chain
+            }
+          }
+          return builder
+        }
+      }
+    }
+  }
+  return state
+})
+
 vi.mock('~~/server/utils/supabaseService', () => ({
-  serviceRoleClient: () => ({}) as never
+  serviceRoleClient: () => (dbState.enabled ? dbState.fake() : {}) as never
 }))
 
 vi.mock('~~/server/utils/accountTier', () => ({
@@ -221,6 +279,9 @@ beforeEach(() => {
   authState.fail = null
   tierState.tier = 'sponsor'
   tierState.calls = 0
+  dbState.enabled = false
+  dbState.missing = false
+  dbState.tables = {}
   cfgState.runtimeConfig = {}
   netCalls.length = 0
   fetchMock.mockClear()
@@ -316,7 +377,9 @@ describe('POST /api/embeds/web/check', () => {
     expect(res).toEqual({
       url: 'https://news.example.test/markets',
       finalUrl: 'https://news.example.test/markets',
-      embeddable: true
+      embeddable: true,
+      // What the shared site list now says about the host (see the site-list block).
+      hostVerdict: 'framable'
     })
     // The verdict depends on the caller's origin and on headers the target may change
     // at any moment; a cached "embeddable" is a wrong answer waiting to be served.
@@ -350,8 +413,10 @@ describe('POST /api/embeds/web/check', () => {
     const res = await check(event({ origin: APP_ORIGIN }))
 
     // `check` is the one route here an anonymous caller can reach, so it must stay a
-    // yes/no about headers. Returning bytes would make it a free content proxy.
-    expect(Object.keys(res).sort()).toEqual(['block', 'embeddable', 'finalUrl', 'url'])
+    // yes/no about headers. Returning bytes would make it a free content proxy. The
+    // one addition, `hostVerdict`, is the shared site list's one-word view of the host.
+    expect(Object.keys(res).sort()).toEqual(['block', 'embeddable', 'finalUrl', 'hostVerdict', 'url'])
+    expect(res.hostVerdict).toBe('blocked')
     expect(JSON.stringify(res)).not.toContain('SECRET PAGE BODY')
   })
 
@@ -413,7 +478,8 @@ describe('POST /api/embeds/web/check', () => {
     await expect(check(event({ origin: APP_ORIGIN }))).resolves.toEqual({
       url: 'https://redirector.example.test/go',
       finalUrl: landed,
-      embeddable: true
+      embeddable: true,
+      hostVerdict: 'framable'
     })
   })
 
@@ -579,13 +645,14 @@ describe('POST /api/embeds/web/server', () => {
   it('refuses an unentitled caller with 402 BEFORE reading the body or opening a socket', async () => {
     h3State.body = { url: 'https://news.example.test/markets' }
 
-    for (const tier of ['free', 'supporter'] as const) {
+    // Every paid plan has the rung now; only Free is refused.
+    for (const tier of ['free'] as const) {
       tierState.tier = tier
       const err = await caught(() => serverEmbed(event()))
       expect(err, tier).toMatchObject({
         statusCode: 402,
-        statusMessage: 'Server service needs the Elite plan',
-        data: { error: 'plan_required', feature: 'serverPreview', requiredTier: 'sponsor', tier }
+        statusMessage: 'Server service needs the Lite plan',
+        data: { error: 'plan_required', feature: 'serverPreview', requiredTier: 'supporter', tier }
       })
     }
     // A refusal that has already spent the fetch is not a refusal.
@@ -839,13 +906,14 @@ describe('POST /api/embeds/web/remote-browser', () => {
       browserbase: { apiKey: 'caller-key', projectId: 'caller-project' }
     }
 
-    for (const tier of ['free', 'supporter'] as const) {
+    // Lite (supporter) and up get the cloud browser; only Free is refused.
+    for (const tier of ['free'] as const) {
       tierState.tier = tier
       const err = await caught(() => remoteBrowser(event()))
       expect(err, tier).toMatchObject({
         statusCode: 402,
-        statusMessage: 'Remote browser needs the Elite plan',
-        data: { error: 'plan_required', feature: 'remoteBrowser', requiredTier: 'sponsor', tier }
+        statusMessage: 'Remote browser needs the Lite plan',
+        data: { error: 'plan_required', feature: 'remoteBrowser', requiredTier: 'supporter', tier }
       })
     }
     expect(h3State.readBodyCalls).toBe(0)
@@ -1102,7 +1170,9 @@ describe('POST /api/embeds/web/remote-browser', () => {
         expiresAt: '2026-08-01T00:00:00Z',
         // Handed back so the client can release the session on teardown rather than
         // leaving a metered browser idling until its timeout.
-        sessionId: 'bb-1'
+        sessionId: 'bb-1',
+        // The plain browser got through; the residential proxy was not needed.
+        proxied: false
       })
       expect(netCalls[0]!.init).toMatchObject({
         headers: expect.objectContaining({ 'x-bb-api-key': 'caller-key' })
@@ -1150,7 +1220,12 @@ describe('POST /api/embeds/web/remote-browser', () => {
         h3State.body = { url: 'https://news.example.test/markets' }
 
         await expect(remoteBrowser(event()), leg).rejects.toMatchObject({ statusCode: 400 })
-        expect(netCalls.filter((c) => c.url === BB_SESSION), leg).toHaveLength(1)
+        // A failed NAVIGATION is the site's doing, so it earns one retry through the
+        // residential proxy — two sessions, both handed back. Infrastructure legs fail
+        // at once: retrying them would only spend a second browser on the same fault.
+        const sessions = leg === WD_NAVIGATE ? 2 : 1
+        expect(netCalls.filter((c) => c.url === BB_CREATE), leg).toHaveLength(sessions)
+        expect(netCalls.filter((c) => c.url === BB_SESSION), leg).toHaveLength(sessions)
       }
     })
 
@@ -1303,10 +1378,10 @@ describe('POST /api/embeds/web/release', () => {
     await expect(release(event())).rejects.toMatchObject({ statusCode: 401 })
 
     authState.user = { sub: 'user-1' }
-    tierState.tier = 'supporter'
+    tierState.tier = 'free'
     await expect(release(event())).rejects.toMatchObject({
       statusCode: 402,
-      statusMessage: 'Remote browser needs the Elite plan'
+      statusMessage: 'Remote browser needs the Lite plan'
     })
     expect(netCalls).toHaveLength(0)
   })
@@ -1359,5 +1434,274 @@ describe('the routes that spend money', () => {
       // refusal depends on the route having got as far as its own setup.
       expect(header('cache-control'), name).toBeUndefined()
     }
+  })
+})
+
+// ---- what the routes remember (migration 0214) ------------------------------------------
+//
+// Two memories, pinned separately because they belong to different people:
+//
+//   * the SHARED site list — a host on record as refusing to be framed is answered from
+//     the list, without asking the site, so a widget can start in the cloud browser at
+//     once; a site that only let the cloud browser in through the residential proxy is
+//     remembered as needing it, for everyone;
+//   * the PRIVATE per-widget memory — the Browserbase context holding that widget's
+//     logins, and the page it was last on. Looked up by (account, widget, key scope)
+//     server-side; nothing about it is read from the body but the widget id.
+
+describe('the shared site list', () => {
+  const SITES = 'web_embed_sites'
+  const denyAll = async () => new Response('', { status: 200, headers: { 'x-frame-options': 'DENY' } })
+  const framable = async () => new Response('', {
+    status: 200,
+    headers: { 'content-security-policy': `frame-ancestors ${APP_ORIGIN}` }
+  })
+  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString()
+
+  beforeEach(() => {
+    dbState.enabled = true
+  })
+
+  it('learns a site that refuses every embedder, and answers the next check without asking it', async () => {
+    respond = denyAll
+    h3State.body = { url: 'https://bank.example.test/login' }
+    await expect(check(event({ origin: APP_ORIGIN }))).resolves.toMatchObject({ embeddable: false, hostVerdict: 'blocked' })
+    expect(dbState.tables[SITES]).toEqual([expect.objectContaining({ host: 'bank.example.test', verdict: 'blocked' })])
+
+    // Another page of the same host, from another caller: answered from the list.
+    netCalls.length = 0
+    h3State.body = { url: 'https://bank.example.test/accounts' }
+    const res = await check(event({ origin: APP_ORIGIN }))
+    expect(res).toMatchObject({
+      url: 'https://bank.example.test/accounts',
+      embeddable: false,
+      block: { reason: 'x-frame-options', headerValue: 'DENY' },
+      hostVerdict: 'blocked',
+      known: true
+    })
+    expect(netCalls).toHaveLength(0)
+    // Still nobody asked who is calling — the list changes nothing about that.
+    expect(authState.calls).toBe(0)
+  })
+
+  it('stores hosts and verdicts only — never who asked', async () => {
+    respond = denyAll
+    h3State.body = { url: 'https://bank.example.test/login?user=alice' }
+    await check(event({ origin: APP_ORIGIN }))
+    const row = dbState.tables[SITES]![0]!
+    expect(Object.keys(row).sort()).toEqual(['block', 'checked_at', 'host', 'updated_at', 'verdict'])
+    expect(JSON.stringify(row)).not.toContain('alice')
+  })
+
+  it('turns a host mixed the moment one of its pages frames, and from then on checks it live', async () => {
+    dbState.tables[SITES] = [{ host: 'maps.example.test', verdict: 'blocked', block: { reason: 'x-frame-options', message: 'x', headerValue: 'DENY' }, needs_proxy: false, checked_at: daysAgo(10) }]
+    respond = framable
+    h3State.body = { url: 'https://maps.example.test/embed' }
+    // Ten days old: past the list's word, so the site is asked again.
+    await expect(check(event({ origin: APP_ORIGIN }))).resolves.toMatchObject({ embeddable: true, hostVerdict: 'mixed' })
+    expect(dbState.tables[SITES]![0]).toMatchObject({ verdict: 'mixed' })
+
+    netCalls.length = 0
+    respond = denyAll
+    h3State.body = { url: 'https://maps.example.test/' }
+    await expect(check(event({ origin: APP_ORIGIN }))).resolves.toMatchObject({ embeddable: false, hostVerdict: 'mixed' })
+    expect(netCalls.length).toBeGreaterThan(0)
+  })
+
+  it('does not share a block that names the origins it allows — that one is about the asker', async () => {
+    respond = async () => new Response('', {
+      status: 200,
+      headers: { 'content-security-policy': 'frame-ancestors https://partner.example.test' }
+    })
+    h3State.body = { url: 'https://widgets.example.test/' }
+    await expect(check(event({ origin: APP_ORIGIN }))).resolves.toMatchObject({ embeddable: false, hostVerdict: 'mixed' })
+  })
+
+  it('learns nothing from a site it could not reach', async () => {
+    respond = async () => { throw new Error('ECONNRESET') }
+    h3State.body = { url: 'https://down.example.test/' }
+    const res = await check(event({ origin: APP_ORIGIN }))
+    expect(res).not.toHaveProperty('hostVerdict')
+    expect(dbState.tables[SITES] ?? []).toEqual([])
+  })
+
+  it('re-verifies a day-old verdict in the background while still answering from the list', async () => {
+    dbState.tables[SITES] = [{ host: 'bank.example.test', verdict: 'blocked', block: { reason: 'x-frame-options', message: 'x', headerValue: 'DENY' }, needs_proxy: false, checked_at: daysAgo(2) }]
+    respond = denyAll
+    h3State.body = { url: 'https://bank.example.test/' }
+    await expect(check(event({ origin: APP_ORIGIN }))).resolves.toMatchObject({ known: true })
+    // No waitUntil on a bare test event, so the re-check ran inline.
+    expect(netCalls.length).toBeGreaterThan(0)
+    expect(Date.parse(String(dbState.tables[SITES]![0]!.checked_at))).toBeGreaterThan(Date.now() - 60_000)
+  })
+
+  it('keeps answering live when the list does not exist yet', async () => {
+    dbState.missing = true
+    respond = denyAll
+    h3State.body = { url: 'https://bank.example.test/' }
+    await expect(check(event({ origin: APP_ORIGIN }))).resolves.toMatchObject({ embeddable: false, hostVerdict: 'blocked' })
+  })
+})
+
+describe('a widget\'s remembered cloud browser', () => {
+  const SESSIONS = 'web_browser_sessions'
+  const SITES = 'web_embed_sites'
+  const BB_CREATE = 'https://api.browserbase.com/v1/sessions'
+  const BB_CONTEXTS = 'https://api.browserbase.com/v1/contexts'
+
+  const json = (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
+
+  /** A Browserbase whose sessions are bb-1, bb-2…, with a scriptable page probe and
+   *  a debug view that reports `page` as the page the session is on. */
+  function browserbase(opts: { probe?: (n: number) => unknown, create?: (n: number) => Response | null, page?: string } = {}): Respond {
+    let sessions = 0
+    let creates = 0
+    return async (url) => {
+      if (url === BB_CONTEXTS) return json({ id: `ctx-${netCalls.filter((c) => c.url === BB_CONTEXTS).length}` })
+      if (url === BB_CREATE) {
+        const scripted = opts.create?.(++creates)
+        if (scripted) return scripted
+        sessions++
+        return json({ id: `bb-session-${sessions}`, seleniumRemoteUrl: `https://selenium.browserbase.com/wd${sessions}`, signingKey: 'k', expiresAt: '2026-11-14T13:00:00Z' })
+      }
+      const wd = url.match(/wd(\d+)\/session(.*)$/)
+      if (wd) {
+        if (wd[2] === '') return json({ value: { sessionId: `wd-${wd[1]}` } })
+        if (wd[2]!.endsWith('/url')) return json({ value: null })
+        if (wd[2]!.endsWith('/execute/sync')) return json({ value: opts.probe?.(Number(wd[1])) ?? { status: 200, title: 'ok', text: 'ok', textLength: 2 } })
+      }
+      if (url.endsWith('/debug')) {
+        return json({ debuggerFullscreenUrl: 'https://www.browserbase.com/devtools/live', pages: [{ url: opts.page ?? 'https://news.example.test/' }] })
+      }
+      if (/\/sessions\/bb-session-\d+$/.test(url)) return json({ ok: true })
+      throw new Error(`unexpected fetch to ${url}`)
+    }
+  }
+
+  const bodiesTo = (url: string) => netCalls.filter((c) => c.url === url).map((c) => JSON.parse(String(c.init?.body ?? '{}')))
+  const navigations = () => netCalls.filter((c) => c.url.endsWith('/url')).map((c) => JSON.parse(String(c.init!.body)).url)
+
+  beforeEach(() => {
+    dbState.enabled = true
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+  })
+
+  it('gives a widget its own context on first open, and the same one every time after', async () => {
+    respond = browserbase()
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1' }
+    await remoteBrowser(event())
+    expect(bodiesTo(BB_CONTEXTS)).toHaveLength(1)
+    expect(bodiesTo(BB_CREATE)[0]!.browserSettings.context).toEqual({ id: 'ctx-1', persist: true })
+    expect(dbState.tables[SESSIONS]).toEqual([expect.objectContaining({
+      user_id: 'user-1', widget_id: 'w-1', scope: 'platform', context_id: 'ctx-1', start_url: 'https://news.example.test/'
+    })])
+
+    netCalls.length = 0
+    await remoteBrowser(event())
+    expect(bodiesTo(BB_CONTEXTS)).toHaveLength(0)
+    expect(bodiesTo(BB_CREATE)[0]!.browserSettings.context).toEqual({ id: 'ctx-1', persist: true })
+  })
+
+  it('keeps one account\'s widget memory out of another\'s', async () => {
+    respond = browserbase()
+    dbState.tables[SESSIONS] = [{ user_id: 'someone-else', widget_id: 'w-1', scope: 'platform', context_id: 'their-ctx', start_url: 'https://news.example.test/', last_url: null }]
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1' }
+    await remoteBrowser(event())
+    expect(bodiesTo(BB_CREATE)[0]!.browserSettings.context.id).not.toBe('their-ctx')
+  })
+
+  it('remembers the page a widget was on when it closed, and reopens there', async () => {
+    respond = browserbase({ page: 'https://news.example.test/article/42' })
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1' }
+    await remoteBrowser(event())
+
+    h3State.body = { sessionId: 'bb-session-1', widgetId: 'w-1' }
+    await expect(release(event())).resolves.toEqual({ released: true })
+    expect(dbState.tables[SESSIONS]![0]).toMatchObject({ last_url: 'https://news.example.test/article/42' })
+
+    netCalls.length = 0
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1' }
+    await expect(remoteBrowser(event())).resolves.toMatchObject({ url: 'https://news.example.test/', resumed: true })
+    expect(navigations()).toEqual(['https://news.example.test/article/42'])
+  })
+
+  it('starts fresh — logins kept, last page dropped — when the widget is pointed somewhere new', async () => {
+    respond = browserbase()
+    dbState.tables[SESSIONS] = [{ user_id: 'user-1', widget_id: 'w-1', scope: 'platform', context_id: 'ctx-9', start_url: 'https://news.example.test/', last_url: 'https://news.example.test/article/42' }]
+    h3State.body = { url: 'https://other.example.test/', widgetId: 'w-1' }
+    const res = await remoteBrowser(event())
+    expect(res).not.toHaveProperty('resumed')
+    expect(navigations()).toEqual(['https://other.example.test/'])
+    expect(dbState.tables[SESSIONS]![0]).toMatchObject({ context_id: 'ctx-9', start_url: 'https://other.example.test/', last_url: null })
+  })
+
+  it('never remembers a page the URL gate would refuse', async () => {
+    respond = browserbase({ page: 'https://192.168.1.1/admin' })
+    dbState.tables[SESSIONS] = [{ user_id: 'user-1', widget_id: 'w-1', scope: 'platform', context_id: 'ctx-1', start_url: 'https://news.example.test/', last_url: null }]
+    h3State.body = { sessionId: 'bb-session-1', widgetId: 'w-1' }
+    await release(event())
+    expect(dbState.tables[SESSIONS]![0]!.last_url).toBeNull()
+  })
+
+  it('remembers a site that only let the cloud browser in through the proxy — for every account', async () => {
+    respond = browserbase({ probe: (n) => n === 1 ? { status: 403, title: 'Access Denied', text: '', textLength: 0 } : undefined })
+    h3State.body = { url: 'https://shop.example.test/', widgetId: 'w-1' }
+    await expect(remoteBrowser(event())).resolves.toMatchObject({ proxied: true })
+    expect(dbState.tables[SITES]).toEqual([expect.objectContaining({ host: 'shop.example.test', needs_proxy: true })])
+
+    // Someone else's widget on the same site starts on the proxy, with no wasted try.
+    netCalls.length = 0
+    authState.user = { sub: 'user-2' }
+    h3State.body = { url: 'https://shop.example.test/cart', widgetId: 'w-7' }
+    await remoteBrowser(event())
+    const created = bodiesTo(BB_CREATE)
+    expect(created).toHaveLength(1)
+    expect(created[0]).toMatchObject({ proxies: true })
+  })
+
+  it('makes a new context when Browserbase no longer has the remembered one', async () => {
+    respond = browserbase({ create: (n) => n === 1 ? json({ message: 'Context not found' }, 404) : null })
+    dbState.tables[SESSIONS] = [{ user_id: 'user-1', widget_id: 'w-1', scope: 'platform', context_id: 'ctx-gone', start_url: 'https://news.example.test/', last_url: null }]
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1' }
+    await expect(remoteBrowser(event())).resolves.toMatchObject({ sessionId: 'bb-session-1' })
+    expect(dbState.tables[SESSIONS]![0]).toMatchObject({ context_id: 'ctx-1' })
+  })
+
+  it('keeps contexts made with the caller\'s own key apart from the platform\'s', async () => {
+    respond = browserbase()
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1', browserbase: { apiKey: 'caller-key' } }
+    await remoteBrowser(event())
+    expect(dbState.tables[SESSIONS]![0]).toMatchObject({ scope: 'own' })
+    expect(JSON.stringify(dbState.tables[SESSIONS])).not.toContain('caller-key')
+  })
+
+  it('opens a plain, forgetful session for a request with no widget, or one whose id is not an id', async () => {
+    respond = browserbase()
+    for (const widgetId of [undefined, '', '../../etc', 'x'.repeat(200), 42]) {
+      netCalls.length = 0
+      h3State.body = { url: 'https://news.example.test/', widgetId }
+      await expect(remoteBrowser(event()), String(widgetId)).resolves.toMatchObject({ provider: 'browserbase' })
+      expect(bodiesTo(BB_CONTEXTS), String(widgetId)).toHaveLength(0)
+    }
+    expect(dbState.tables[SESSIONS] ?? []).toEqual([])
+  })
+
+  it('still opens the browser when the memory tables do not exist yet', async () => {
+    dbState.missing = true
+    respond = browserbase()
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1' }
+    await expect(remoteBrowser(event())).resolves.toMatchObject({ sessionId: 'bb-session-1' })
+    h3State.body = { sessionId: 'bb-session-1', widgetId: 'w-1' }
+    await expect(release(event())).resolves.toEqual({ released: true })
+  })
+
+  it('reads no memory and makes no context for a caller the plan gate refuses', async () => {
+    tierState.tier = 'free'
+    respond = browserbase()
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1' }
+    await expect(remoteBrowser(event())).rejects.toMatchObject({ statusCode: 402 })
+    expect(netCalls).toHaveLength(0)
+    expect(dbState.tables[SESSIONS] ?? []).toEqual([])
   })
 })

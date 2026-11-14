@@ -24,6 +24,13 @@ vi.mock('~/composables/widgets/useWidgetCode', async () => {
 // The real Runtime boots a sandbox iframe + bridge; here only the mount contract
 // matters — live-cadence sampling for this widget, log continuity upward.
 const stubs = {
+  // The server half has its own test (StatsActivity.test.ts); here only what StatsTab hands it.
+  WidgetsStatsActivity: {
+    props: ['widgetId', 'lineageId', 'isApp', 'hasApi', 'range', 'since', 'activeIndex', 'pinnedIndex', 'bucketLabel'],
+    emits: ['hover', 'pin'],
+    template: '<div class="activity-stub" :data-lineage="lineageId" :data-range="range" :data-app="String(isApp)" :data-pinned="String(pinnedIndex)">'
+      + '<button class="pin-3" @click="$emit(\'pin\', 3)">pin</button></div>'
+  },
   WidgetsRuntime: {
     props: ['code', 'files', 'widgetId', 'title', 'stats'],
     emits: ['log'],
@@ -52,9 +59,9 @@ function rollup(widgetId: string, ts: number): WidgetStatsRollup {
   }
 }
 
-async function mount(widgetId = 'w1') {
+async function mount(widgetId = 'w1', extra: Record<string, unknown> = {}) {
   const wrapper = await mountSuspended(StatsTab, {
-    props: { widgetId, widgetTitle: 'Widget 1' },
+    props: { widgetId, widgetTitle: 'Widget 1', ...extra },
     global: { stubs }
   })
   // onMounted chains loadCode → retention sweep → history read, several IDB
@@ -123,5 +130,32 @@ describe('WidgetsStatsTab', () => {
 
     await wrapper.find('svg[tabindex="0"]').trigger('keydown', { key: 'ArrowLeft' })
     expect(readout()).toContain('CPU')
+  })
+
+  it('hands the activity section the widget, its lineage and the shared range', async () => {
+    const wrapper = await mount('w1', { lineageId: 'lin-9', isApp: true, hasApi: false })
+    const stub = wrapper.find('.activity-stub')
+    expect(stub.exists()).toBe(true)
+    expect(stub.attributes('data-lineage')).toBe('lin-9')
+    expect(stub.attributes('data-range')).toBe('1h')
+    expect(stub.attributes('data-app')).toBe('true')
+  })
+
+  it('offers 30d and 6mo, where the 7-day runtime history steps aside with a note', async () => {
+    const wrapper = await mount()
+    const text = wrapper.text()
+    expect(text).toContain('30d')
+    expect(text).toContain('6mo')
+    expect(wrapper.find('[data-testid="runtime-range-note"]').exists()).toBe(false)
+    const option = wrapper.findAll('button').find((b) => b.text() === '30d')!
+    await option.trigger('click')
+    expect(wrapper.find('.activity-stub').attributes('data-range')).toBe('30d')
+    expect(wrapper.find('[data-testid="runtime-range-note"]').exists()).toBe(true)
+  })
+
+  it('shares the pinned bucket the activity section picks', async () => {
+    const wrapper = await mount()
+    await wrapper.find('.pin-3').trigger('click')
+    expect(wrapper.find('.activity-stub').attributes('data-pinned')).toBe('3')
   })
 })

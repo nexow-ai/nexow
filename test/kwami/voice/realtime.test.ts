@@ -88,3 +88,29 @@ describe('creditsForVoiceMinutes', () => {
     expect(creditsForVoiceMinutes(2)).toBe(Math.ceil((VOICE_CENTS_PER_MINUTE * 2 * 1_000_000) / PEG_CENTS))
   })
 })
+
+describe('createSilenceTracker (barge-in that cannot be outrun)', () => {
+  it('cancels a chunk created after the user talked over it, and cuts its audio', async () => {
+    const { createSilenceTracker } = await import('~/kwami/voice/realtime')
+    const t = createSilenceTracker()
+    t.sent('k3')
+    // The user starts talking before the server even created k3's response.
+    expect(t.silence()).toEqual([{ type: 'response.cancel' }, { type: 'output_audio_buffer.clear' }])
+    const created = t.onServerEvent({ type: 'response.created', response: { id: 'resp_1', metadata: { kwami: 'k3' } } })
+    expect(created.send).toEqual([{ type: 'response.cancel', response_id: 'resp_1' }])
+    const started = t.onServerEvent({ type: 'output_audio_buffer.started', response_id: 'resp_1' })
+    expect(started).toEqual({ send: [{ type: 'output_audio_buffer.clear' }], suppress: true })
+  })
+
+  it('leaves later chunks alone and cancels the active response by id', async () => {
+    const { createSilenceTracker } = await import('~/kwami/voice/realtime')
+    const t = createSilenceTracker()
+    t.sent('k1')
+    t.onServerEvent({ type: 'response.created', response: { id: 'r1', metadata: { kwami: 'k1' } } })
+    expect(t.silence()[0]).toEqual({ type: 'response.cancel', response_id: 'r1' })
+    t.onServerEvent({ type: 'response.done', response: { id: 'r1', metadata: { kwami: 'k1' } } })
+    t.sent('k2')
+    expect(t.onServerEvent({ type: 'response.created', response: { id: 'r2', metadata: { kwami: 'k2' } } }).send).toEqual([])
+    expect(t.onServerEvent({ type: 'output_audio_buffer.started', response_id: 'r2' }).suppress).toBe(false)
+  })
+})

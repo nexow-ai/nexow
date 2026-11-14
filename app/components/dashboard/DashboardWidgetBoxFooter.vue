@@ -59,18 +59,17 @@ const view = useWidgetView()
 const editorTabs = useWidgetEditorTab()
 const activeTab = computed(() => editorTabs.get(props.widgetId))
 
-// App-only tabs (Backend / Data) exist only when this widget's active tree is an app —
-// the shared map is written wherever the active version is read. (Only code widgets get
-// this bar at all, so every tab here is about a program.) API follows PromptPanel's rule:
-// an app widget's routes live in its manifest (Backend), so the declarative API tab stays
-// only for one that already carries a spec — or while it is the open tab.
+// App-only tabs (Data) exist when this widget's active tree is an app — the shared map is
+// written wherever the active version is read — and Data also when a widget without a
+// backend has a Public API that stores records. (Only code widgets get this bar at all,
+// so every tab here is about a program; Backend is one of them for every widget — a
+// browser-only one keeps its Public API there.)
 const appState = useWidgetAppState()
 const isApp = computed(() => !!appState.value[props.widgetId]?.isApp)
-const hasApi = computed(() => !isApp.value || !!appState.value[props.widgetId]?.hasApi)
+const storesRecords = computed(() => !!appState.value[props.widgetId]?.storesRecords)
 const tabButtons = computed(() =>
   WIDGET_EDITOR_TABS
-    .filter(id => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value)
-    .filter(id => id !== 'api' || hasApi.value || isActive('api'))
+    .filter(id => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value || (id === 'data' && storesRecords.value))
     .map(id => ({
       id,
       icon: WIDGET_EDITOR_TAB_META[id].icon,

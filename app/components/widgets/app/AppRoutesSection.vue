@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The manifest's routes, Swagger-shaped like ApiTab's console: verb · URL · who may call
+// The manifest's routes, Swagger-shaped like PublicApiSection's console: verb · URL · who may call
 // it · Try it. The request fires at the REAL route through /api/widgets/apps/call with
 // the viewer's session, so what the console proves is the deployed handler.
 import type { ApiRouteSpec } from '~/widgets/apps/manifest'

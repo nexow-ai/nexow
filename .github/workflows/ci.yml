@@ -67,14 +67,52 @@ jobs:
           echo "::error::Direct pushes to ${BRANCH} are not allowed. Promote via ${expected_head} → ${BRANCH}."
           exit 1
 
-  checks:
-    name: Checks
+  # Which side of the repo this PR touches. A PR that only changes the native app
+  # (desktop/ and its own workflow, built by desktop.yml) skips the web typecheck,
+  # build, suite and migration check below. Fails safe: an API error, an empty
+  # listing or the API's 3000-file cap all count as a web change.
+  changes:
+    name: Detect web changes
     needs: [promotion]
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
       && github.event_name == 'pull_request'
       && (github.base_ref == 'dev' || github.base_ref == 'stg')
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      - name: List the PR's changed files
+        id: diff
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -uo pipefail
+          web=true
+          if files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files" --jq '.[].filename')"; then
+            count="$(printf '%s\n' "$files" | grep -c . || true)"
+            other="$(printf '%s\n' "$files" | grep -vE '^(desktop/|\.github/workflows/desktop\.yml$)' | grep -c . || true)"
+            echo "changed=${count} outside-desktop=${other}"
+            if [ "$count" -gt 0 ] && [ "$count" -lt 3000 ] && [ "$other" -eq 0 ]; then
+              web=false
+            fi
+          else
+            echo "::warning::Could not list the PR's files; running the full web checks."
+          fi
+          echo "web=${web}"
+          echo "web=${web}" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: [promotion, changes]
+    if: >
+      always()
+      && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
+      && github.event_name == 'pull_request'
+      && (github.base_ref == 'dev' || github.base_ref == 'stg')
+      && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
       # Dummy Supabase client config for `nuxt prepare` / typecheck / tests.
@@ -104,12 +142,13 @@ jobs:
   # (the build guard only needs them non-empty).
   budget:
     name: Build + payload budget
-    needs: [promotion]
+    needs: [promotion, changes]
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
       && github.event_name == 'pull_request'
       && (github.base_ref == 'dev' || github.base_ref == 'stg')
+      && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
       NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
@@ -160,12 +199,13 @@ jobs:
   # exactly as `bun run test:coverage` does.
   tests:
     name: Tests (${{ matrix.shard }}/6)
-    needs: [promotion]
+    needs: [promotion, changes]
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
       && github.event_name == 'pull_request'
       && (github.base_ref == 'dev' || github.base_ref == 'stg')
+      && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     strategy:
       # One red shard must not cancel the others: the merged report is what
@@ -240,12 +280,13 @@ jobs:
   # database is still behind (#197 §2 / #194).
   migrations:
     name: Migration drift
-    needs: [promotion]
+    needs: [promotion, changes]
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
       && github.event_name == 'pull_request'
       && (github.base_ref == 'dev' || github.base_ref == 'stg')
+      && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -272,7 +313,7 @@ jobs:
   # on those pushes so branch status is success after a merge.
   gate:
     name: CI gate
-    needs: [promotion, checks, budget, tests, coverage, migrations]
+    needs: [promotion, changes, checks, budget, tests, coverage, migrations]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -280,15 +321,16 @@ jobs:
         run: |
           set -euo pipefail
           promo='${{ needs.promotion.result }}'
+          changes='${{ needs.changes.result }}'
           checks='${{ needs.checks.result }}'
           budget='${{ needs.budget.result }}'
           tests='${{ needs.tests.result }}'
           coverage='${{ needs.coverage.result }}'
           migrations='${{ needs.migrations.result }}'
-          echo "promotion=${promo} checks=${checks} budget=${budget} tests=${tests} coverage=${coverage} migrations=${migrations}"
-          for r in "$promo" "$checks" "$budget" "$tests" "$coverage" "$migrations"; do
+          echo "promotion=${promo} changes=${changes} checks=${checks} budget=${budget} tests=${tests} coverage=${coverage} migrations=${migrations}"
+          for r in "$promo" "$changes" "$checks" "$budget" "$tests" "$coverage" "$migrations"; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
-              echo "::error::CI failed (promotion=${promo} checks=${checks} budget=${budget} tests=${tests} coverage=${coverage} migrations=${migrations})"
+              echo "::error::CI failed (promotion=${promo} changes=${changes} checks=${checks} budget=${budget} tests=${tests} coverage=${coverage} migrations=${migrations})"
               exit 1
             fi
           done
@@ -299,7 +341,8 @@ jobs:
         if: >
           always()
           && github.event_name == 'pull_request'
-          && (needs.checks.result == 'failure'
+          && (needs.changes.result == 'failure'
+              || needs.checks.result == 'failure'
               || needs.budget.result == 'failure'
               || needs.tests.result == 'failure'
               || needs.coverage.result == 'failure'

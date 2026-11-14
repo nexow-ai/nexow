@@ -33,6 +33,13 @@ vi.mock('#supabase/server', () => ({
 }))
 vi.mock('~~/server/utils/ipBlockCache', () => ({ cachedIpBlocks: vi.fn(async () => state.ipBlocks) }))
 
+// The widget Stats tab's activity log (0206): asserted on, never written.
+const activity = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }))
+vi.mock('~~/server/utils/widgetActivity', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('~~/server/utils/widgetActivity')
+  return { ...actual, logWidgetActivity: vi.fn((row: Record<string, unknown>) => { activity.rows.push(row) }) }
+})
+
 // `setResponseStatus` is also a Nuxt app composable (`#app/composables/ssr`), and under
 // Vitest the real one takes its client branch, so the route's status never lands on
 // the fake response. Point that import back at h3 — the fix contactAndHealth.test.ts
@@ -115,6 +122,7 @@ beforeEach(async () => {
   state.ip = `203.0.113.${(ipSeq++ % 200) + 1}`
   state.rateAllowed = true
   engine.requests = []
+  activity.rows = []
   engine.answer = { ok: true, result: { price: 1 }, logs: [], usage: { waCalls: 1, wallMs: 2 } }
   rowsIn(db, 'widget_app_deployments').push({ id: 'dep-1', lineage_id: 'lin-1', deployer_id: 'alice-id', slug: 'quotes', manifest: MANIFEST, script_name: 'w-dep-1', status: 'active', plan_key: 'free', limits: null })
   db.rpc.resolve_widget_app = (a) => (a.p_username === 'alice' && a.p_slug === 'quotes' ? 'dep-1' : null)
@@ -319,5 +327,37 @@ describe('invocation', () => {
     let last = 0
     for (let i = 0; i < 31; i++) last = (await call(ev({ method: 'POST', body: '{}', params, headers: { cookie: 'sb=1' } }))).status
     expect(last).toBe(429)
+  })
+})
+
+describe('activity log (the widget Stats tab)', () => {
+  it('files every request under the deployer: a run, a cache hit, a failure that keeps its run row', async () => {
+    await call(ev({ query: { s: 'BTC' } }))
+    await call(ev({ query: { s: 'BTC' } }))
+    expect(activity.rows).toHaveLength(2)
+    expect(activity.rows[0]).toMatchObject({
+      userId: 'alice-id', lineageId: 'lin-1', deploymentId: 'dep-1',
+      category: 'api', kind: 'app-route', name: 'latest', status: 'ok', httpStatus: 200, waCalls: 1,
+      details: { method: 'GET', query: { s: 'BTC' }, cache: 'miss' }
+    })
+    expect(typeof activity.rows[0]!.invocationId).toBe('string')
+    expect(activity.rows[1]).toMatchObject({ status: 'ok', httpStatus: 200, details: { cache: 'hit' } })
+    expect(activity.rows[1]!.invocationId).toBeUndefined()
+
+    resetCache()
+    engine.answer = { ok: false, status: 400, error: { message: 'bad symbol' }, logs: [{ level: 'error', message: 'nope', time: 1 }], usage: { waCalls: 0, wallMs: 1 } }
+    await call(ev())
+    const failed = activity.rows[2]!
+    expect(failed).toMatchObject({ status: 'error', httpStatus: 400, summary: 'bad symbol' })
+    // The run row and the activity row share the invocation id, so the detail view finds the logs.
+    expect(rowsIn(db, 'widget_app_runs')[0]!.id).toBe(failed.invocationId)
+  })
+
+  it('files a refusal once the route is known, and nothing for an unknown one', async () => {
+    await call(ev({ params: { username: 'alice', slug: 'quotes', path: 'mine' } }))
+    expect(activity.rows).toHaveLength(1)
+    expect(activity.rows[0]).toMatchObject({ status: 'refused', httpStatus: 401, name: 'mine' })
+    await call(ev({ params: { username: 'alice', slug: 'quotes', path: 'nope' } }))
+    expect(activity.rows).toHaveLength(1)
   })
 })

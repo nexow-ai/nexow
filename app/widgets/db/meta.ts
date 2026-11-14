@@ -5,9 +5,27 @@
 import type { WidgetMeta } from '~/widgets/db'
 
 /** Discovery metadata is regenerated wholesale; the NAME rides on it but is not part of that
- *  answer, so a regenerated meta keeps the name it found. */
+ *  answer, so a regenerated meta keeps the name it found. The same goes for a category the
+ *  AUTHOR picked at publish time (`categoryByAuthor`): a regeneration after the next code
+ *  change must not quietly swap it for the model's guess. A meta that carries its own
+ *  `categoryByAuthor` (the author picking again) replaces it. */
 export function withKeptTitle(next: WidgetMeta, current: WidgetMeta | undefined): WidgetMeta {
-  return next.title === undefined && current?.title ? { ...next, title: current.title } : next
+  let merged = next.title === undefined && current?.title ? { ...next, title: current.title } : next
+  if (next.categoryByAuthor === undefined && current?.categoryByAuthor && current.category) {
+    merged = { ...merged, category: current.category, categoryByAuthor: true }
+  }
+  return merged
+}
+
+/** `meta` with the author's own category on it, keeping everything else it had. */
+export function withAuthorCategory(meta: WidgetMeta | undefined, category: string): WidgetMeta {
+  return {
+    ...meta,
+    description: meta?.description ?? '',
+    tags: meta?.tags ?? [],
+    category,
+    categoryByAuthor: true
+  }
 }
 
 /** `meta` with the name set (or removed), keeping the discovery fields it already had. */

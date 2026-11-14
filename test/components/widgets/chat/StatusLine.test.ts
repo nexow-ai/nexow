@@ -66,6 +66,9 @@ describe('WidgetsChatStatusLine', () => {
   it('offers esc to interrupt and emits stop', async () => {
     const w = await mount({ queued: 2 })
     expect(w.text()).toContain('2 queued')
+    // The key is drawn as a key (UKbd), not spelled out in the sentence.
+    expect(w.find('.wc-status-stop .wc-status-kbd').attributes('value')).toBe('escape')
+    expect(w.find('.wc-status-stop').text().trim()).toBe('to interrupt')
     await w.find('.wc-status-stop').trigger('click')
     expect(w.emitted('stop')).toHaveLength(1)
     expect(w.find('[role="status"]').exists()).toBe(true)

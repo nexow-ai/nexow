@@ -4,8 +4,14 @@
 // viewer gets: every reader sees queued / running / done ("Nexow is writing…"),
 // and only the person who asked sees a failure. The thread itself refreshes on its
 // own comments channel when the reply lands, so this only drives the badges.
+//
+// Live only while something is being written: a thread with nothing in flight opens
+// no Realtime channel and runs no poll. A job appears through load() — after the
+// viewer's own send (afterSend), or when the thread's comments channel brings in
+// someone else's "@nexow …" (CommunityComments calls load()) — and the channel
+// stays open until it settles.
 
-import { onBeforeUnmount, ref, type InjectionKey } from 'vue'
+import { computed, onBeforeUnmount, ref, type InjectionKey } from 'vue'
 import type { Database } from '~/types/database.types'
 import { mentionsNexow } from '~/utils/community/nexowMention'
 
@@ -28,10 +34,15 @@ const RETRYABLE = new Set(['timeout', 'unavailable', 'busy', 'insufficient_credi
  *  hidden from anyone but the requester by RLS, so Realtime never tells them. */
 export const NEXOW_WRITING_STALE_MS = 3 * 60_000
 
+/** A job @nexow is still on (every reader sees this state). */
+export function isWriting(row: Pick<NexowReplyRow, 'status'>): boolean {
+  return row.status === 'queued' || row.status === 'running'
+}
+
 /** Pure: the badge for one job, for this viewer (null = show nothing). */
 export function nexowReplyView(row: NexowReplyRow | undefined, viewerId: string | null, now = Date.now()): NexowReplyView | null {
   if (!row) return null
-  if (row.status === 'queued' || row.status === 'running') {
+  if (isWriting(row)) {
     return now - Date.parse(row.created_at) < NEXOW_WRITING_STALE_MS ? { kind: 'writing' } : null
   }
   if (row.requester_id !== viewerId) return null
@@ -49,16 +60,49 @@ export function useNexowReplies(postId: string) {
   const rows = ref<Map<string, NexowReplyRow>>(new Map())
   let channel: ReturnType<typeof supabase.channel> | null = null
   let poll: ReturnType<typeof setInterval> | null = null
+  /** start() was called and stop() not yet: the thread is on screen. */
+  let active = false
 
-  /** While something is being written, re-read every few seconds: a failure the
+  /** Some job of this post is queued or running. */
+  const writing = computed(() => [...rows.value.values()].some(isWriting))
+
+  /** Open the channel and the poll while something is being written, close both
+   *  when nothing is. The poll re-reads every few seconds because a failure the
    *  viewer may not see never arrives over Realtime (RLS filters it out). */
-  function syncPoll() {
-    const writing = [...rows.value.values()].some((r) => r.status === 'queued' || r.status === 'running')
-    if (writing && !poll && import.meta.client) poll = setInterval(() => { void load() }, 8000)
-    if (!writing && poll) {
+  function syncLive() {
+    if (writing.value && active && import.meta.client) {
+      poll ??= setInterval(() => { void load() }, 8000)
+      if (!channel) openChannel()
+    } else {
+      closeLive()
+    }
+  }
+
+  function closeLive() {
+    if (poll) {
       clearInterval(poll)
       poll = null
     }
+    if (!channel) return
+    void supabase.removeChannel(channel)
+    channel = null
+  }
+
+  function openChannel() {
+    channel = supabase
+      .channel(`nexow-replies-${postId}-${++channelSeq}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'nexow_replies', filter: `post_id=eq.${postId}` },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            void load()
+            return
+          }
+          upsert(payload.new as NexowReplyRow)
+        }
+      )
+      .subscribe()
   }
 
   /** Rows keyed by source comment id; the post-body mention keys on ''. */
@@ -70,7 +114,7 @@ export function useNexowReplies(postId: string) {
     const next = new Map(rows.value)
     next.set(keyOf(row), row)
     rows.value = next
-    syncPoll()
+    syncLive()
   }
 
   async function load(): Promise<void> {
@@ -79,7 +123,7 @@ export function useNexowReplies(postId: string) {
     const next = new Map<string, NexowReplyRow>()
     for (const row of (data ?? []) as NexowReplyRow[]) next.set(keyOf(row), row)
     rows.value = next
-    syncPoll()
+    syncLive()
   }
 
   function forComment(commentId: string | null): NexowReplyRow | undefined {
@@ -112,38 +156,20 @@ export function useNexowReplies(postId: string) {
     return true
   }
 
-  function stop() {
-    if (poll) {
-      clearInterval(poll)
-      poll = null
-    }
-    if (!channel) return
-    void supabase.removeChannel(channel)
-    channel = null
+  /** The thread is on screen: go live whenever a job is in flight. */
+  function start() {
+    active = true
+    syncLive()
   }
 
-  function start() {
-    if (!import.meta.client) return
-    stop()
-    channel = supabase
-      .channel(`nexow-replies-${postId}-${++channelSeq}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'nexow_replies', filter: `post_id=eq.${postId}` },
-        (payload) => {
-          if (payload.eventType === 'DELETE') {
-            void load()
-            return
-          }
-          upsert(payload.new as NexowReplyRow)
-        }
-      )
-      .subscribe()
+  function stop() {
+    active = false
+    closeLive()
   }
 
   onBeforeUnmount(stop)
 
-  return { rows, load, forComment, kick, afterSend, retry, start, stop }
+  return { rows, writing, load, forComment, kick, afterSend, retry, start, stop }
 }
 
 /** What a comment node reads from its thread (provide/inject: the tree is recursive). */

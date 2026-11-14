@@ -61,7 +61,7 @@ const INTENT_KEY = 'nexow-phantom-intent'
 const INTENT_TTL_MS = 20 * 60 * 1000
 
 /** What this app asked the wallet to do. */
-export type PhantomAction = 'connect' | 'pay' | 'terms'
+export type PhantomAction = 'connect' | 'pay' | 'terms' | 'daoJoin' | 'daoVote'
 
 /**
  * Why we left, remembered across the trip.
@@ -77,9 +77,14 @@ export interface PhantomIntent {
   orderId?: string
   assetId?: string
   title?: string
-  /** terms: what was signed, and by which address. */
+  /** terms / daoJoin / daoVote: what was signed, and by which address. */
   wallet?: string
   version?: number
+  /** daoVote: the ballot the signed transaction votes on, and the server's record
+   *  of the built vote it has to be handed back to. */
+  proposalId?: string
+  voteId?: string
+  choice?: 'approve' | 'deny' | 'veto'
   /**
    * connect: what the connection was FOR.
    *
@@ -89,7 +94,7 @@ export interface PhantomIntent {
    * that has forgotten what they were doing, and have to find their way back to the
    * buy button they already pressed.
    */
-  resume?: 'pay' | 'terms'
+  resume?: 'pay' | 'terms' | 'daoJoin'
 }
 
 /** The live link with the wallet, as it survives on disk. */
@@ -303,6 +308,22 @@ export function signMessageUrl(message: string, redirect: string): string {
   return `${PHANTOM_UL}/signMessage?${params.toString()}`
 }
 
+/** Hand over a serialized transaction (base58) for the wallet to SIGN ONLY. What comes
+ *  back is the signed transaction, not a signature: someone else still has to add their
+ *  part and broadcast it — the DAO's sponsored vote, where Nexow pays the fee. */
+export function signTransactionUrl(transaction: string, redirect: string): string {
+  const link = readLink()
+  if (!link?.session) throw new PayError('noWallet', 'phantom link not established')
+  const { nonce, payload } = seal(link, { transaction, session: link.session })
+  const params = new URLSearchParams({
+    dapp_encryption_public_key: link.publicKey,
+    nonce,
+    redirect_link: redirect,
+    payload
+  })
+  return `${PHANTOM_UL}/signTransaction?${params.toString()}`
+}
+
 // ---------------------------------------------------------------------------------
 // Coming back
 // ---------------------------------------------------------------------------------
@@ -315,8 +336,10 @@ export interface PhantomReturn {
   error?: PayErrorCode
   /** connect: the wallet that linked. */
   address?: string
-  /** pay / terms: what the wallet signed. */
+  /** pay / terms / daoJoin: what the wallet signed. */
   signature?: string
+  /** daoVote: the signed transaction itself (base58), for the server to co-sign. */
+  transaction?: string
 }
 
 /**
@@ -348,7 +371,7 @@ export function readPhantomReturn(search: string): PhantomReturn | null {
   const raw = params.get(PHANTOM_RETURN_KEY)
   if (!raw) return null
 
-  const action: PhantomAction = raw === 'pay' || raw === 'terms' ? raw : 'connect'
+  const action: PhantomAction = raw === 'pay' || raw === 'terms' || raw === 'daoJoin' || raw === 'daoVote' ? raw : 'connect'
   const intent = takeIntent()
 
   const errorCode = params.get('errorCode')
@@ -375,6 +398,11 @@ export function readPhantomReturn(search: string): PhantomReturn | null {
   }
 
   const opened = unseal(link, data, nonce)
+  if (action === 'daoVote') {
+    const transaction = typeof opened?.transaction === 'string' ? opened.transaction : ''
+    if (!transaction) return { action, intent, error: 'failed' }
+    return { action, intent, transaction }
+  }
   const signature = typeof opened?.signature === 'string' ? opened.signature : ''
   if (!signature) return { action, intent, error: 'failed' }
   return { action, intent, signature }

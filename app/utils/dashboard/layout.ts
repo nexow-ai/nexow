@@ -306,11 +306,13 @@ const PRESET_FRACS: Record<SizePreset, { w: number; h: number }> = {
 
 /**
  * Presets that are a SHAPE rather than a pair of viewport fractions. A handset is
- * 9:19.5 whatever it is sitting on, so fractions alone can't express one: the
- * same 0.3 × 0.66 is a squat rectangle on a laptop and a sliver on a portrait
- * monitor. The fractions bound the box, this aspect draws the phone inside it.
+ * tall and narrow whatever it is sitting on, so fractions alone can't express
+ * one: the same 0.3 × 0.66 is a squat rectangle on a laptop and a sliver on a
+ * portrait monitor. The fractions bound the box, this aspect draws the phone
+ * inside it — the whole HANDSET body (bezel, status line, nav chin around a
+ * 9:20 screen; see ~/utils/phones/letterbox), not the screen alone.
  */
-const PRESET_ASPECT: Partial<Record<SizePreset, number>> = { phone: 9 / 19.5 }
+const PRESET_ASPECT: Partial<Record<SizePreset, number>> = { phone: 260 / 617 }
 
 /** The aspect (w/h) a shaped preset is drawn at, or null for the fraction-only ones. */
 export function presetAspect(preset: SizePreset): number | null {
@@ -318,11 +320,12 @@ export function presetAspect(preset: SizePreset): number | null {
 }
 
 /**
- * A handset at life size on a desktop screen: ~6.1" body at 96 CSS px per inch,
- * on the `phone` aspect. The size a Phone element's BODY (below the header) is
- * reshaped to when it is created, shrunk only when the canvas cannot take it.
+ * A handset at life size on a desktop screen: a ~6.2" 9:20 screen (the Pixel 8
+ * profile) at 96 CSS px per inch, plus its bezel, status line and nav chin. The
+ * size a Phone element's BODY (below the header) is reshaped to when it is
+ * created, shrunk only when the canvas cannot take it.
  */
-export const PHONE_REAL_PX = { w: 270, h: 585 } as const
+export const PHONE_REAL_PX = { w: 260, h: 617 } as const
 
 /**
  * Fit the preset's aspect-locked rectangle inside `size`, height first, falling

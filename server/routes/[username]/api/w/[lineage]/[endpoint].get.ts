@@ -29,6 +29,7 @@ import { authUserId } from '../../../../../utils/authUserId'
 import { isServableUsername, normalizeUsername, SLUG_RE } from '../../../../../utils/profileNamespace'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../../../../utils/rateLimit'
 import { readBoolEnv } from '../../../../../utils/runtimeEnv'
+import { logWidgetActivity, trimActivityInput } from '../../../../../utils/widgetActivity'
 import {
   FeedError,
   notFound,
@@ -77,6 +78,30 @@ export default defineEventHandler(async (event) => {
     rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>
   }
 
+  // The request in the widget's Stats tab, filed under the feed's owner, once the endpoint is
+  // known (an earlier 404 has no owner to file it under).
+  let ownerId: string | null = null
+  let logged = false
+  let viewer: string | null = null
+  let cacheState: 'hit' | 'stale' | 'miss' = 'miss'
+  const logRequest = (status: 'ok' | 'error' | 'refused', httpStatus: number, summary: string | null = null) => {
+    if (!ownerId || logged) return
+    logged = true
+    logWidgetActivity({
+      userId: ownerId,
+      lineageId: lineage,
+      category: 'api',
+      kind: 'feed',
+      name: slug,
+      status,
+      httpStatus,
+      durationMs: Date.now() - now,
+      caller: viewer ? { id: viewer } : null,
+      summary,
+      details: { method: 'GET', cache: cacheState, query: trimActivityInput(getQuery(event), 1024) }
+    }, { event })
+  }
+
   try {
     // ---- 3. Resolve owner, feed and endpoint. ----------------------------
     const { data: profile } = await db.from('profiles').select('id').eq('username', username).maybeSingle()
@@ -115,6 +140,8 @@ export default defineEventHandler(async (event) => {
       .maybeSingle()
     const endpoint = endpointRow as EndpointRow | null
     if (!endpoint) throw notFound()
+    ownerId = feed.owner_id
+    viewer = viewerId
 
     // ---- 5. Match the request against the frozen enum. -------------------
     // Before any credential is touched. A param the author did not publish, or a
@@ -140,6 +167,7 @@ export default defineEventHandler(async (event) => {
     let servedError: string | null = cached?.error ?? null
     let fetchedAt: string | null = cached?.fetched_at ?? null
     let servedAge = age
+    cacheState = fresh ? (cached?.error ? 'stale' : 'hit') : 'miss'
 
     if (!fresh && (await takeRefreshLease(supabase, endpoint.id, key, effectiveTtl))) {
       try {
@@ -200,18 +228,28 @@ export default defineEventHandler(async (event) => {
     if (fetchedAt) setResponseHeader(event, 'x-nexow-fetched-at', fetchedAt)
     if (servedError) setResponseHeader(event, 'x-nexow-stale', '1')
 
-    // Best-effort: a counter must never cost the caller their response.
-    void Promise.resolve(
+    // Best-effort: a counter must never cost the caller their response. Rides waitUntil so a
+    // Worker does not cancel it the moment the response is sent.
+    const hit = Promise.resolve(
       db.rpc('bump_widget_data_hit', { p_endpoint_id: endpoint.id, p_param_key: key })
     ).catch(() => {})
+    if (typeof event.waitUntil === 'function') event.waitUntil(hit)
+    if (servedError) cacheState = 'stale'
+    logRequest('ok', 200)
 
     return { data: payload, fetchedAt, stale: !!servedError }
   } catch (err: unknown) {
     if (err instanceof FeedError) {
+      logRequest(err.statusCode >= 500 ? 'error' : 'refused', err.statusCode, err.message)
       throw createError({ statusCode: err.statusCode, statusMessage: err.message })
     }
-    if (err && typeof err === 'object' && 'statusCode' in err) throw err
+    if (err && typeof err === 'object' && 'statusCode' in err) {
+      const code = Number((err as { statusCode?: unknown }).statusCode) || 500
+      logRequest(code >= 500 ? 'error' : 'refused', code, (err as { statusMessage?: string }).statusMessage ?? null)
+      throw err
+    }
     console.error('[nexow] widget data feed failed', err)
+    logRequest('error', 500, 'Could not load this data')
     throw createError({ statusCode: 500, statusMessage: 'Could not load this data' })
   }
 })

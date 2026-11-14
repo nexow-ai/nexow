@@ -25,4 +25,19 @@ describe('TabIcon', () => {
     expect(img.classes()).toContain('object-cover')
     expect(img.classes()).not.toContain('p-px')
   })
+
+  it('keeps a picture to three quarters of the box — a full-width circle crowded the tab', async () => {
+    const wrapper = await mountSuspended(TabIcon, {
+      props: { value: 'logo:oanda/oanda-icon.png' }
+    })
+    expect(wrapper.find('[data-tab-icon-image]').classes()).toContain('w-3/4')
+  })
+
+  it('paints an uploaded image the same way, and never prints its data URL', async () => {
+    const upload = 'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='
+    const wrapper = await mountSuspended(TabIcon, { props: { value: upload } })
+    expect(wrapper.find('img').attributes('src')).toBe(upload)
+    expect(wrapper.find('[data-tab-icon-image]').classes()).toContain('rounded-full')
+    expect(wrapper.text()).toBe('')
+  })
 })

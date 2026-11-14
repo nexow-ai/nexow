@@ -34,10 +34,11 @@ import {
   type ThemeAssetPreview,
   type WorkspaceAssetPreview
 } from '~/marketplace/assetTypes'
-import { absoluteMarketLink } from '~/deeplink/params'
+import { absoluteListingPageLink } from '~/deeplink/params'
 import { explorerAddressUrl, formatUsdc, shortAddress } from '~/marketplace/usdc'
 import { PROVIDERS } from '~/connections'
 import type { WidgetArtifact } from '~/types/profileFeed'
+import { publishedDocsTree } from '~/widgets/docsPublic'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -120,6 +121,10 @@ const widgetPreview = computed<WidgetArtifact | null>(() =>
     ? ((preview.value as WidgetArtifact | null) ?? null)
     : null
 )
+// The widget's docs — on a paid listing too: the docs are the pitch, only the code is locked
+// (the server sends a docs-only tree for a locked widget, ~/widgets/docsPublic).
+const docsTree = computed(() => (item.value?.kind === 'widget' ? publishedDocsTree(item.value.preview) : null))
+
 const screenPreview = computed(() =>
   item.value?.kind === 'screen' ? ((preview.value as ScreenAssetPreview | null) ?? null) : null
 )
@@ -298,7 +303,8 @@ const copied = ref(false)
 async function copyLink() {
   const current = item.value
   if (!current || !import.meta.client) return
-  const link = absoluteMarketLink(current.assetId, window.location.origin)
+  // The listing's own page: it previews with its title and docs wherever it is pasted.
+  const link = absoluteListingPageLink(current.assetId, window.location.origin)
   try {
     await navigator.clipboard.writeText(link)
     copied.value = true
@@ -332,8 +338,13 @@ onBeforeUnmount(() => {
       class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
       @click.self="closePage"
     >
-      <!-- Fixed corner radius: a themed radius must never clip the header. -->
-      <div class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl">
+      <!-- Fixed corner radius: a themed radius must never clip the header. With the
+           comments column (every listing's backing post) it widens and, beside the
+           listing (lg+), fits the viewport so each side scrolls on its own. -->
+      <div
+        class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl"
+        :class="item?.postId ? 'lg:max-h-[calc(100dvh-3rem)] lg:max-w-6xl' : ''"
+      >
         <!-- Header: what it is, and the way out. -->
         <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,var(--ui-color-neutral-500)_30%,transparent)] px-3 py-2">
           <UIcon
@@ -376,400 +387,426 @@ onBeforeUnmount(() => {
           <p class="text-[12px] text-muted">{{ t('marketplace.item.missingHint') }}</p>
         </div>
 
-        <div v-else-if="item" class="flex min-h-0 flex-col gap-3 overflow-y-auto p-3 sm:p-4">
-          <!-- Retracted: the link still opens (someone may own it), and says so. -->
-          <div
-            v-if="item.unlisted"
-            class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2.5"
-          >
-            <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0 text-warning" />
-            <p class="min-w-0 text-[11px] leading-4 text-warning">{{ t('marketplace.item.unlisted') }}</p>
-          </div>
+        <div
+          v-else-if="item"
+          class="flex min-h-0 flex-1 flex-col lg:flex-row"
+          :class="item.postId ? 'lg:min-h-[min(28rem,calc(100dvh-6rem))]' : ''"
+        >
+          <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4">
+            <!-- Retracted: the link still opens (someone may own it), and says so. -->
+            <div
+              v-if="item.unlisted"
+              class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2.5"
+            >
+              <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0 text-warning" />
+              <p class="min-w-0 text-[11px] leading-4 text-warning">{{ t('marketplace.item.unlisted') }}</p>
+            </div>
 
-          <!-- ---- Gallery -------------------------------------------------- -->
-          <div v-if="gallery.length || hasLivePreview" class="flex flex-col gap-1.5">
-            <div class="relative overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40">
-              <!-- A media item, when one is selected. -->
-              <template v-if="shown">
-                <img
-                  v-if="shown.type === 'image'"
-                  :src="shown.url"
-                  :alt="shown.caption ?? item.title"
-                  class="max-h-[min(36rem,58vh)] w-full bg-black/5 object-contain"
-                >
-                <iframe
-                  v-else-if="shownEmbed"
-                  :src="shownEmbed"
-                  class="aspect-video w-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
-                  allowfullscreen
-                  :title="shown.caption ?? item.title"
-                />
-                <!-- eslint-disable-next-line vuejs-accessibility/media-has-caption -->
-                <video
-                  v-else
-                  :src="shown.url"
-                  class="max-h-[min(36rem,58vh)] w-full bg-black object-contain"
-                  controls
-                  playsinline
-                />
-                <p
-                  v-if="shown.caption"
-                  class="border-t border-default px-2.5 py-1.5 text-[11px] text-muted"
-                >{{ shown.caption }}</p>
-              </template>
-
-              <!-- Otherwise the live preview — a widget really runs here.
-                   The stage is a sized square BOX; the preview fills it with
-                   h-full. Putting aspect-square on CommunityWidgetPreview itself
-                   fought its own h-full against an unsized parent and collapsed
-                   the iframe to zero height (widgets looked like they never
-                   loaded). -->
-              <template v-else>
-                <div
-                  v-if="widgetPreview"
-                  class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
-                  :class="previewExpanded ? 'max-w-[min(100%,72vh)]' : 'max-w-[min(100%,28vh)]'"
-                >
-                  <div class="aspect-square w-full">
-                    <CommunityWidgetPreview
-                      v-if="previewMounted"
-                      :post-id="`${item.assetId}:page`"
-                      :artifact="widgetPreview"
-                      compact
-                      eager
-                      :paused="!previewExpanded"
-                      class="size-full"
-                    />
-                  </div>
-                  <UTooltip
-                    :text="previewExpanded
-                      ? t('marketplace.item.minimizePreview')
-                      : t('marketplace.item.expandPreview')"
+            <!-- ---- Gallery -------------------------------------------------- -->
+            <div v-if="gallery.length || hasLivePreview" class="flex flex-col gap-1.5">
+              <div class="relative overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40">
+                <!-- A media item, when one is selected. -->
+                <template v-if="shown">
+                  <img
+                    v-if="shown.type === 'image'"
+                    :src="shown.url"
+                    :alt="shown.caption ?? item.title"
+                    class="max-h-[min(36rem,58vh)] w-full bg-black/5 object-contain"
                   >
-                    <UButton
-                      :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-                      color="neutral"
-                      variant="soft"
-                      size="xs"
-                      square
-                      class="absolute right-2 top-2 z-10 shadow-sm"
-                      :aria-label="previewExpanded
+                  <iframe
+                    v-else-if="shownEmbed"
+                    :src="shownEmbed"
+                    class="aspect-video w-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
+                    allowfullscreen
+                    :title="shown.caption ?? item.title"
+                  />
+                  <!-- eslint-disable-next-line vuejs-accessibility/media-has-caption -->
+                  <video
+                    v-else
+                    :src="shown.url"
+                    class="max-h-[min(36rem,58vh)] w-full bg-black object-contain"
+                    controls
+                    playsinline
+                  />
+                  <p
+                    v-if="shown.caption"
+                    class="border-t border-default px-2.5 py-1.5 text-[11px] text-muted"
+                  >{{ shown.caption }}</p>
+                </template>
+
+                <!-- Otherwise the live preview — a widget really runs here.
+                     The stage is a sized PHONE-SHAPED box (9:16, like every widget
+                     card); the preview fills it with h-full. Putting the aspect
+                     ratio on CommunityWidgetPreview itself
+                     fought its own h-full against an unsized parent and collapsed
+                     the iframe to zero height (widgets looked like they never
+                     loaded). -->
+                <template v-else>
+                  <div
+                    v-if="widgetPreview"
+                    class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
+                    :class="previewExpanded ? 'max-w-[min(100%,45vh)]' : 'max-w-[min(100%,25vh)]'"
+                  >
+                    <div class="aspect-[9/16] w-full overflow-hidden rounded-2xl">
+                      <CommunityWidgetPreview
+                        v-if="previewMounted"
+                        :post-id="`${item.assetId}:page`"
+                        :artifact="widgetPreview"
+                        compact
+                        eager
+                        :paused="!previewExpanded"
+                        class="size-full"
+                      />
+                    </div>
+                    <UTooltip
+                      :text="previewExpanded
                         ? t('marketplace.item.minimizePreview')
                         : t('marketplace.item.expandPreview')"
-                      @click="previewExpanded = !previewExpanded"
+                    >
+                      <UButton
+                        :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                        color="neutral"
+                        variant="soft"
+                        size="xs"
+                        square
+                        class="absolute right-2 top-2 z-10 shadow-sm"
+                        :aria-label="previewExpanded
+                          ? t('marketplace.item.minimizePreview')
+                          : t('marketplace.item.expandPreview')"
+                        @click="previewExpanded = !previewExpanded"
+                      />
+                    </UTooltip>
+                  </div>
+                  <div v-else-if="screenPreview" class="p-2">
+                    <MarketplaceListingPicture v-if="screenPreview.thumbnail" :src="screenPreview.thumbnail" :alt="screenPreview.title" />
+                    <MarketplaceLayoutPreview v-else :boxes="screenPreview.boxes" />
+                  </div>
+                  <div v-else-if="workspacePreview?.thumbnail" class="p-2">
+                    <MarketplaceListingPicture :src="workspacePreview.thumbnail" :alt="workspacePreview.title" />
+                  </div>
+                  <div v-else-if="workspacePreview" class="flex flex-wrap gap-1.5 p-2">
+                    <MarketplaceLayoutPreview
+                      v-for="(screen, i) in workspacePreview.screens.slice(0, 6)"
+                      :key="i"
+                      :boxes="screen.boxes"
+                      dense
+                      class="min-w-[7rem] flex-1"
                     />
-                  </UTooltip>
-                </div>
-                <div v-else-if="screenPreview" class="p-2">
-                  <MarketplaceLayoutPreview :boxes="screenPreview.boxes" />
-                </div>
-                <div v-else-if="workspacePreview" class="flex flex-wrap gap-1.5 p-2">
-                  <MarketplaceLayoutPreview
-                    v-for="(screen, i) in workspacePreview.screens.slice(0, 6)"
-                    :key="i"
-                    :boxes="screen.boxes"
-                    dense
-                    class="min-w-[7rem] flex-1"
-                  />
-                </div>
-                <div v-else-if="themePreview" class="flex h-32 w-full" aria-hidden="true">
-                  <span
-                    v-for="(color, i) in themePreview.swatch.slice(0, 4)"
-                    :key="i"
-                    class="flex-1"
-                    :style="{ background: color }"
-                  />
-                </div>
-              </template>
+                  </div>
+                  <div v-else-if="themePreview" class="flex h-32 w-full" aria-hidden="true">
+                    <span
+                      v-for="(color, i) in themePreview.swatch.slice(0, 4)"
+                      :key="i"
+                      class="flex-1"
+                      :style="{ background: color }"
+                    />
+                  </div>
+                </template>
 
-              <!-- The paywall, stated on the artwork rather than hidden. -->
-              <div
-                v-if="locked"
-                class="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
-              >
-                <UIcon name="i-lucide-lock" class="size-3" />
-                {{ t('marketplace.item.lockedBadge') }}
-              </div>
-            </div>
-
-            <!-- Thumb strip: the gallery, plus the live preview as its own tile. -->
-            <div v-if="gallery.length + (hasLivePreview ? 1 : 0) > 1" class="flex gap-1.5 overflow-x-auto pb-0.5">
-              <button
-                v-for="(media, i) in gallery"
-                :key="media.url"
-                type="button"
-                class="h-12 w-20 shrink-0 overflow-hidden rounded-md border transition-colors"
-                :class="shot === i ? 'border-primary' : 'border-default hover:border-accented'"
-                :aria-label="media.caption || t('marketplace.item.shot', { n: i + 1 })"
-                @click="shot = i"
-              >
-                <img
-                  v-if="media.type === 'image'"
-                  :src="media.url"
-                  alt=""
-                  class="size-full object-cover"
-                  loading="lazy"
+                <!-- The paywall, stated on the artwork rather than hidden. -->
+                <div
+                  v-if="locked"
+                  class="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
                 >
-                <span v-else class="flex size-full items-center justify-center bg-elevated/60">
-                  <UIcon name="i-lucide-play" class="size-4 text-muted" />
-                </span>
-              </button>
-              <button
-                v-if="hasLivePreview"
-                type="button"
-                class="flex h-12 w-20 shrink-0 items-center justify-center gap-1 rounded-md border text-[10px] font-medium transition-colors"
-                :class="shot === -1 ? 'border-primary text-primary' : 'border-default text-muted hover:border-accented'"
-                @click="shot = -1"
-              >
-                <UIcon name="i-lucide-play-circle" class="size-3.5" />
-                {{ t('marketplace.item.livePreview') }}
-              </button>
-            </div>
-          </div>
-
-          <!-- ---- Identity + price ----------------------------------------- -->
-          <div class="flex flex-wrap items-start gap-3">
-            <div class="min-w-[14rem] flex-1">
-              <h2 class="text-lg font-semibold leading-tight text-highlighted">{{ item.title }}</h2>
-              <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                <span class="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted">
-                  <UIcon :name="ASSET_ICONS[item.kind]" class="size-3" />
-                  {{ t(`marketplace.kinds.${item.kind}`) }}
-                </span>
-                <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary">
-                  {{ t(`widget.categories.${item.category}`, item.category) }}
-                </span>
-                <span
-                  v-if="item.subcategory"
-                  class="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted"
-                >{{ item.subcategory }}</span>
+                  <UIcon name="i-lucide-lock" class="size-3" />
+                  {{ t('marketplace.item.lockedBadge') }}
+                </div>
               </div>
-            </div>
 
-            <!-- One decision, one button. -->
-            <div class="flex shrink-0 flex-col items-end gap-1.5">
-              <p class="flex items-center gap-1.5 text-xl font-semibold tabular-nums text-highlighted">
-                <!-- The chain a price settles on belongs next to the price, not
-                     three paragraphs down in the payout note. -->
-                <UiSolanaMark v-if="item.priceUsdc > 0" :size="16" />
-                {{ item.priceUsdc > 0 ? formatUsdc(item.priceUsdc) : t('marketplace.free') }}
-              </p>
-              <div class="flex gap-1.5">
-                <UButton
-                  v-if="!isSingleTarget"
-                  :label="t('community.artifact.add')"
-                  icon="i-lucide-bookmark"
-                  color="neutral"
-                  variant="soft"
-                  size="sm"
-                  :loading="busy"
-                  :disabled="busy"
-                  @click="onAction('library')"
-                />
-                <UButton
-                  :label="isSingleTarget ? t('marketplace.item.install') : t('community.artifact.addToCanvas')"
-                  :icon="isSingleTarget ? 'i-lucide-bookmark' : 'i-lucide-git-fork'"
-                  color="primary"
-                  size="sm"
-                  :loading="busy"
-                  :disabled="busy"
-                  @click="onAction(isSingleTarget ? 'library' : 'canvas')"
-                />
-              </div>
-              <p v-if="item.priceUsdc > 0 && item.owned" class="text-[10px] text-dimmed">
-                {{ t('marketplace.owned') }}
-              </p>
-            </div>
-          </div>
-
-          <!-- ---- Description + tags --------------------------------------- -->
-          <p v-if="item.description" class="whitespace-pre-line text-[13px] leading-5 text-muted">
-            {{ item.description }}
-          </p>
-
-          <div v-if="tags.length" class="flex flex-wrap gap-1">
-            <span
-              v-for="tag in tags"
-              :key="tag"
-              class="rounded bg-elevated px-1.5 py-0.5 text-[11px] text-muted"
-            >#{{ tag }}</span>
-          </div>
-
-          <!-- What it plugs into: the venues its code actually calls. -->
-          <div v-if="venues.length" class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[11px] text-dimmed">{{ t('marketplace.item.connects') }}</span>
-            <span
-              v-for="venue in venues"
-              :key="venue.id"
-              class="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted"
-            >
-              <UIcon name="i-lucide-plug" class="size-3" />
-              {{ venue.name }}
-            </span>
-          </div>
-
-          <!-- Bot / agent specs read back — their preview is their whole payload. -->
-          <div
-            v-if="botPreview || agentPreview"
-            class="flex flex-col gap-1 rounded-lg border border-default bg-elevated/30 p-2.5 text-[11px] text-muted"
-          >
-            <template v-if="botPreview">
-              <p><span class="text-dimmed">{{ t('marketplace.item.spec.processor') }}</span> {{ t(`marketplace.legacy.proc.${botPreview.processor}`, botPreview.processor) }}</p>
-              <p><span class="text-dimmed">{{ t('marketplace.item.spec.schedule') }}</span> {{ t('marketplace.legacy.every') }} {{ botPreview.schedule }}</p>
-            </template>
-            <template v-else-if="agentPreview">
-              <p><span class="text-dimmed">{{ t('marketplace.item.spec.model') }}</span> {{ (agentPreview.model || 'claude').replace(/^claude-/, '') }}</p>
-              <p><span class="text-dimmed">{{ t('marketplace.item.spec.cadence') }}</span> {{ agentPreview.cadence }}</p>
-            </template>
-          </div>
-
-          <!-- ---- Who made it ---------------------------------------------- -->
-          <div class="flex items-start gap-2.5 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] p-2.5">
-            <UAvatar :src="item.authorAvatarUrl ?? undefined" :alt="authorName" size="sm" />
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <p class="truncate text-[12px] font-semibold text-highlighted">{{ authorName }}</p>
-                <ULink
-                  v-if="authorLink"
-                  :to="authorLink"
-                  class="truncate text-[11px] text-primary hover:underline"
-                >@{{ authorHandle }}</ULink>
-              </div>
-              <p v-if="item.authorAbout" class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
-                {{ item.authorAbout }}
-              </p>
-              <p v-if="item.isRemake" class="mt-0.5 text-[11px] text-dimmed">
-                {{ t('marketplace.remakeOf', { name: item.originAuthorUsername }) }}
-              </p>
-              <!-- Same contact chrome as the post modal: mark + private tags. -->
-              <div
-                v-if="isAuthorContact && item.authorId"
-                class="mt-1.5 flex flex-wrap items-center gap-1"
-              >
-                <UTooltip :text="t('community.friends.contactBadge')">
-                  <span
-                    class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-elevated text-muted"
-                    :aria-label="t('community.friends.contactBadge')"
+              <!-- Thumb strip: the gallery, plus the live preview as its own tile. -->
+              <div v-if="gallery.length + (hasLivePreview ? 1 : 0) > 1" class="flex gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  v-for="(media, i) in gallery"
+                  :key="media.url"
+                  type="button"
+                  class="h-12 w-20 shrink-0 overflow-hidden rounded-md border transition-colors"
+                  :class="shot === i ? 'border-primary' : 'border-default hover:border-accented'"
+                  :aria-label="media.caption || t('marketplace.item.shot', { n: i + 1 })"
+                  @click="shot = i"
+                >
+                  <img
+                    v-if="media.type === 'image'"
+                    :src="media.url"
+                    alt=""
+                    class="size-full object-cover"
+                    loading="lazy"
                   >
-                    <UIcon name="i-lucide-contact-round" class="size-3.5" />
+                  <span v-else class="flex size-full items-center justify-center bg-elevated/60">
+                    <UIcon name="i-lucide-play" class="size-4 text-muted" />
                   </span>
-                </UTooltip>
-                <CommunityFriendTagChips :friend-id="item.authorId" :max="4" />
+                </button>
+                <button
+                  v-if="hasLivePreview"
+                  type="button"
+                  class="flex h-12 w-20 shrink-0 items-center justify-center gap-1 rounded-md border text-[10px] font-medium transition-colors"
+                  :class="shot === -1 ? 'border-primary text-primary' : 'border-default text-muted hover:border-accented'"
+                  @click="shot = -1"
+                >
+                  <UIcon name="i-lucide-play-circle" class="size-3.5" />
+                  {{ t('marketplace.item.livePreview') }}
+                </button>
               </div>
             </div>
-            <UButton
-              v-if="authorLink"
-              :to="authorLink"
-              :label="t('marketplace.item.viewCreator')"
-              icon="i-lucide-arrow-up-right"
-              trailing
-              color="neutral"
-              variant="soft"
-              size="3xs"
-              class="shrink-0"
-            />
-          </div>
 
-          <!-- Where the money goes. On a paid listing this is the load-bearing
-               claim of the whole product, so it is stated with the address and a
-               link to check it on chain. -->
-          <div
-            v-if="item.priceUsdc > 0 && item.sellerWallet"
-            class="flex items-start gap-2 rounded-lg border border-default bg-elevated/30 p-2.5"
-          >
-            <UiSolanaMark class="mt-1" :size="15" />
-            <div class="min-w-0 flex-1 text-[11px] leading-4 text-muted">
-              <p>{{ t('marketplace.item.paysTo', { name: authorName }) }}</p>
-              <p class="truncate font-mono text-dimmed">{{ shortAddress(item.sellerWallet, 8, 8) }}</p>
+            <!-- ---- Identity + price ----------------------------------------- -->
+            <div class="flex flex-wrap items-start gap-3">
+              <div class="min-w-[14rem] flex-1">
+                <h2 class="text-lg font-semibold leading-tight text-highlighted">{{ item.title }}</h2>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span class="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted">
+                    <UIcon :name="ASSET_ICONS[item.kind]" class="size-3" />
+                    {{ t(`marketplace.kinds.${item.kind}`) }}
+                  </span>
+                  <span class="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium capitalize text-primary">
+                    {{ t(`widget.categories.${item.category}`, item.category) }}
+                  </span>
+                  <span
+                    v-if="item.subcategory"
+                    class="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted"
+                  >{{ item.subcategory }}</span>
+                </div>
+              </div>
+
+              <!-- One decision, one button. -->
+              <div class="flex shrink-0 flex-col items-end gap-1.5">
+                <p class="flex items-center gap-1.5 text-xl font-semibold tabular-nums text-highlighted">
+                  <!-- The chain a price settles on belongs next to the price, not
+                       three paragraphs down in the payout note. -->
+                  <UiSolanaMark v-if="item.priceUsdc > 0" :size="16" />
+                  {{ item.priceUsdc > 0 ? formatUsdc(item.priceUsdc) : t('marketplace.free') }}
+                </p>
+                <div class="flex gap-1.5">
+                  <UButton
+                    v-if="!isSingleTarget"
+                    :label="t('community.artifact.add')"
+                    icon="i-lucide-bookmark"
+                    color="neutral"
+                    variant="soft"
+                    size="sm"
+                    :loading="busy"
+                    :disabled="busy"
+                    @click="onAction('library')"
+                  />
+                  <UButton
+                    :label="isSingleTarget ? t('marketplace.item.install') : t('community.artifact.addToCanvas')"
+                    :icon="isSingleTarget ? 'i-lucide-bookmark' : 'i-lucide-git-fork'"
+                    color="primary"
+                    size="sm"
+                    :loading="busy"
+                    :disabled="busy"
+                    @click="onAction(isSingleTarget ? 'library' : 'canvas')"
+                  />
+                </div>
+                <p v-if="item.priceUsdc > 0 && item.owned" class="text-[10px] text-dimmed">
+                  {{ t('marketplace.owned') }}
+                </p>
+              </div>
             </div>
-            <UButton
-              :to="explorerAddressUrl(item.sellerWallet, wallet.chain.value.cluster)"
-              target="_blank"
-              :label="t('marketplace.item.explorer')"
-              icon="i-lucide-external-link"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              class="shrink-0"
-            />
-          </div>
 
-          <!-- ---- Provenance ----------------------------------------------- -->
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-default pt-2.5 text-[11px] text-dimmed">
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 font-semibold tabular-nums text-muted transition-colors hover:text-highlighted"
-              @click="historyOpen = true"
+            <!-- ---- Description + tags --------------------------------------- -->
+            <p v-if="item.description" class="whitespace-pre-line text-[13px] leading-5 text-muted">
+              {{ item.description }}
+            </p>
+
+            <!-- ---- Docs: what the widget says about itself. Shown on a paid listing
+                 too (the server sends the docs without the code). ------------------ -->
+            <section v-if="docsTree" class="flex flex-col gap-1.5" data-testid="asset-docs">
+              <h3 class="flex items-center gap-1.5 text-xs font-semibold text-highlighted">
+                <UIcon name="i-lucide-book-open" class="size-3.5" />
+                {{ t('marketplace.item.docs') }}
+              </h3>
+              <WidgetsDocsViewer :files="docsTree" />
+            </section>
+
+            <div v-if="tags.length" class="flex flex-wrap gap-1">
+              <span
+                v-for="tag in tags"
+                :key="tag"
+                class="rounded bg-elevated px-1.5 py-0.5 text-[11px] text-muted"
+              >#{{ tag }}</span>
+            </div>
+
+            <!-- What it plugs into: the venues its code actually calls. -->
+            <div v-if="venues.length" class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] text-dimmed">{{ t('marketplace.item.connects') }}</span>
+              <span
+                v-for="venue in venues"
+                :key="venue.id"
+                class="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-muted"
+              >
+                <UIcon name="i-lucide-plug" class="size-3" />
+                {{ venue.name }}
+              </span>
+            </div>
+
+            <!-- Bot / agent specs read back — their preview is their whole payload. -->
+            <div
+              v-if="botPreview || agentPreview"
+              class="flex flex-col gap-1 rounded-lg border border-default bg-elevated/30 p-2.5 text-[11px] text-muted"
             >
-              <UIcon name="i-lucide-git-branch" class="size-3" />
-              v{{ item.version }}
-              <span v-if="item.lineageSize > 1">/{{ item.lineageSize }}</span>
-            </button>
-            <!-- Interest and adoption are different signals, and presence is a third
-                 kind of fact again — see MarketplaceAssetLiveRow. -->
-            <MarketplaceAssetLiveRow :asset-id="item.assetId" />
-            <span v-if="publishedOn">{{ t('marketplace.item.published', { date: publishedOn }) }}</span>
-          </div>
+              <template v-if="botPreview">
+                <p><span class="text-dimmed">{{ t('marketplace.item.spec.processor') }}</span> {{ t(`marketplace.legacy.proc.${botPreview.processor}`, botPreview.processor) }}</p>
+                <p><span class="text-dimmed">{{ t('marketplace.item.spec.schedule') }}</span> {{ t('marketplace.legacy.every') }} {{ botPreview.schedule }}</p>
+              </template>
+              <template v-else-if="agentPreview">
+                <p><span class="text-dimmed">{{ t('marketplace.item.spec.model') }}</span> {{ (agentPreview.model || 'claude').replace(/^claude-/, '') }}</p>
+                <p><span class="text-dimmed">{{ t('marketplace.item.spec.cadence') }}</span> {{ agentPreview.cadence }}</p>
+              </template>
+            </div>
 
-          <!-- ---- Where this widget came from, and who built on it ---------- -->
-          <!-- The strongest thing a listing can say is not how many installed it but
-               that someone took it further. Both facts are lineage-only, so they are
-               absent for kinds that have no lineage rather than shown as zero. -->
-          <div
-            v-if="item.forkedFromLineageId || item.forkCount || (item.kind === 'widget' && item.lineageId)"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px]"
-          >
-            <!-- The widget's whole version tree: every version and fork, back to the
-                 original first version (the public registry, 0193). -->
-            <button
-              v-if="item.kind === 'widget' && item.lineageId"
-              type="button"
-              class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
-              @click="treeOpen = true"
+            <!-- ---- Who made it ---------------------------------------------- -->
+            <div class="flex items-start gap-2.5 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] p-2.5">
+              <UAvatar :src="item.authorAvatarUrl ?? undefined" :alt="authorName" size="sm" />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <p class="truncate text-[12px] font-semibold text-highlighted">{{ authorName }}</p>
+                  <ULink
+                    v-if="authorLink"
+                    :to="authorLink"
+                    class="truncate text-[11px] text-primary hover:underline"
+                  >@{{ authorHandle }}</ULink>
+                </div>
+                <p v-if="item.authorAbout" class="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted">
+                  {{ item.authorAbout }}
+                </p>
+                <p v-if="item.isRemake" class="mt-0.5 text-[11px] text-dimmed">
+                  {{ t('marketplace.remakeOf', { name: item.originAuthorUsername }) }}
+                </p>
+                <!-- Same contact chrome as the post modal: mark + private tags. -->
+                <div
+                  v-if="isAuthorContact && item.authorId"
+                  class="mt-1.5 flex flex-wrap items-center gap-1"
+                >
+                  <UTooltip :text="t('community.friends.contactBadge')">
+                    <span
+                      class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-elevated text-muted"
+                      :aria-label="t('community.friends.contactBadge')"
+                    >
+                      <UIcon name="i-lucide-contact-round" class="size-3.5" />
+                    </span>
+                  </UTooltip>
+                  <CommunityFriendTagChips :friend-id="item.authorId" :max="4" />
+                </div>
+              </div>
+              <UButton
+                v-if="authorLink"
+                :to="authorLink"
+                :label="t('marketplace.item.viewCreator')"
+                icon="i-lucide-arrow-up-right"
+                trailing
+                color="neutral"
+                variant="soft"
+                size="3xs"
+                class="shrink-0"
+              />
+            </div>
+
+            <!-- Where the money goes. On a paid listing this is the load-bearing
+                 claim of the whole product, so it is stated with the address and a
+                 link to check it on chain. -->
+            <div
+              v-if="item.priceUsdc > 0 && item.sellerWallet"
+              class="flex items-start gap-2 rounded-lg border border-default bg-elevated/30 p-2.5"
             >
-              <UIcon name="i-lucide-git-fork" class="size-3" />
-              {{ t('widget.repoTree.open') }}
-            </button>
-            <span v-if="item.forkedFromLineageId" class="inline-flex items-center gap-1 text-dimmed">
-              <UIcon name="i-lucide-git-fork" class="size-3 text-primary/70" />
-              {{ t('marketplace.item.isFork') }}
-            </span>
-            <button
-              v-if="item.forkCount"
-              type="button"
-              class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
-              @click="lineageOpen = true"
+              <UiSolanaMark class="mt-1" :size="15" />
+              <div class="min-w-0 flex-1 text-[11px] leading-4 text-muted">
+                <p>{{ t('marketplace.item.paysTo', { name: authorName }) }}</p>
+                <p class="truncate font-mono text-dimmed">{{ shortAddress(item.sellerWallet, 8, 8) }}</p>
+              </div>
+              <UButton
+                :to="explorerAddressUrl(item.sellerWallet, wallet.chain.value.cluster)"
+                target="_blank"
+                :label="t('marketplace.item.explorer')"
+                icon="i-lucide-external-link"
+                color="neutral"
+                variant="ghost"
+                size="3xs"
+                class="shrink-0"
+              />
+            </div>
+
+            <!-- ---- Provenance ----------------------------------------------- -->
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-default pt-2.5 text-[11px] text-dimmed">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 font-semibold tabular-nums text-muted transition-colors hover:text-highlighted"
+                @click="historyOpen = true"
+              >
+                <UIcon name="i-lucide-git-branch" class="size-3" />
+                v{{ item.version }}
+                <span v-if="item.lineageSize > 1">/{{ item.lineageSize }}</span>
+              </button>
+              <!-- Interest and adoption are different signals, and presence is a third
+                   kind of fact again — see MarketplaceAssetLiveRow. -->
+              <MarketplaceAssetLiveRow :asset-id="item.assetId" />
+              <span v-if="publishedOn">{{ t('marketplace.item.published', { date: publishedOn }) }}</span>
+            </div>
+
+            <!-- ---- Where this widget came from, and who built on it ---------- -->
+            <!-- The strongest thing a listing can say is not how many installed it but
+                 that someone took it further. Both facts are lineage-only, so they are
+                 absent for kinds that have no lineage rather than shown as zero. -->
+            <div
+              v-if="item.forkedFromLineageId || item.forkCount || (item.kind === 'widget' && item.lineageId)"
+              class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px]"
             >
-              <UIcon name="i-lucide-git-branch" class="size-3" />
-              {{ t('marketplace.item.forkCount', { n: item.forkCount }) }}
-            </button>
+              <!-- The widget's whole version tree: every version and fork, back to the
+                   original first version (the public registry, 0193). -->
+              <button
+                v-if="item.kind === 'widget' && item.lineageId"
+                type="button"
+                class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
+                @click="treeOpen = true"
+              >
+                <UIcon name="i-lucide-git-fork" class="size-3" />
+                {{ t('widget.repoTree.open') }}
+              </button>
+              <span v-if="item.forkedFromLineageId" class="inline-flex items-center gap-1 text-dimmed">
+                <UIcon name="i-lucide-git-fork" class="size-3 text-primary/70" />
+                {{ t('marketplace.item.isFork') }}
+              </span>
+              <button
+                v-if="item.forkCount"
+                type="button"
+                class="inline-flex items-center gap-1 font-semibold text-primary transition-opacity hover:opacity-80"
+                @click="lineageOpen = true"
+              >
+                <UIcon name="i-lucide-git-branch" class="size-3" />
+                {{ t('marketplace.item.forkCount', { n: item.forkCount }) }}
+              </button>
+            </div>
+
+            <!-- ---- What people are saying ------------------------------------ -->
+            <!-- Every listing has a backing post (0103), so every listing — free or
+                 paid — has the same likes, comments and emoji reactions the feed has.
+                 Before, a priced listing had no way to react to it at all. The
+                 comments themselves are the column beside (or under) this one. -->
+            <div v-if="item.postId" class="border-t border-default pt-2.5">
+              <CommunityReactionBar
+                :post="interactionPost"
+                :comment-count="null"
+                size="xs"
+                show-chips
+              />
+            </div>
+
+            <!-- ---- The room -------------------------------------------------- -->
+            <!-- Ephemeral: presence, emoji and talk while people are here together.
+                 The durable half of "say something" is the reaction bar above and
+                 the comments column; this is the part that is only worth anything live. -->
+            <MarketplaceAssetLiveRoom :asset-id="item.assetId" class="mt-2.5" />
+
+            <!-- ---- This widget's life ---------------------------------------- -->
+            <div v-if="item.lineageId" class="border-t border-default pt-2.5">
+              <p class="mb-1 text-[11px] font-semibold text-muted">{{ t('marketplace.item.activity') }}</p>
+              <MarketplaceActivityFeed dense :lineage-id="item.lineageId" :limit="12" @open="onOpenAsset" />
+            </div>
           </div>
 
-          <!-- ---- What people are saying ------------------------------------ -->
-          <!-- Every listing has a backing post (0103), so every listing — free or
-               paid — has the same likes, comments and emoji reactions the feed has.
-               Before, a priced listing had no way to react to it at all. -->
-          <div v-if="item.postId" class="border-t border-default pt-2.5">
-            <CommunityReactionBar
-              :post="interactionPost"
-              :comment-count="null"
-              size="xs"
-              show-chips
-            />
-          </div>
-
-          <!-- ---- The room -------------------------------------------------- -->
-          <!-- Ephemeral: presence, emoji and talk while people are here together.
-               The durable half of "say something" is the reaction bar + comments
-               above; this is the part that is only worth anything live. -->
-          <MarketplaceAssetLiveRoom :asset-id="item.assetId" class="mt-2.5" />
-
-          <!-- ---- This widget's life ---------------------------------------- -->
-          <div v-if="item.lineageId" class="border-t border-default pt-2.5">
-            <p class="mb-1 text-[11px] font-semibold text-muted">{{ t('marketplace.item.activity') }}</p>
-            <MarketplaceActivityFeed dense :lineage-id="item.lineageId" :limit="12" @open="onOpenAsset" />
-          </div>
+          <!-- The backing post's thread: right of the listing on a wide screen,
+               under it on a narrow one. -->
+          <CommunityPostCommentsRail v-if="item.postId" :post-id="item.postId" />
         </div>
       </div>
     </div>

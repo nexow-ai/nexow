@@ -52,6 +52,7 @@ export type GatedFeature =
   | 'canvasAurora'
   | 'widgetSurface'
   | 'panelGlass'
+  | 'splashAvatar'
   // Sponsor
   | 'customGradient'
   | 'rgbMode'
@@ -75,6 +76,9 @@ export const FEATURE_TIER: Record<GatedFeature, AppearanceTier> = {
   widgetSurface: 'supporter',
   // Frosted side panels.
   panelGlass: 'supporter',
+  // Your profile picture in place of the Nexow mark on the boot splash — the
+  // same personal touch as the avatar brand logo, so the same tier.
+  splashAvatar: 'supporter',
 
   // ── Sponsor ────────────────────────────────────────────────────────────────
   // Build your own gradient accent (from → mid → to, at your own angle).

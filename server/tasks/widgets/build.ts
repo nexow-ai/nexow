@@ -25,6 +25,7 @@
 // attached run, a BYOK browser build) has its due jobs deferred, not claimed.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { flushWidgetActivity } from '../../utils/widgetActivity'
 import { claimBuildJob, executeBuildJob, failBuildJob, isParkedPhase, parkForRetry } from '../../utils/widgetBuildJobs'
 
 // Builds are heavy (a slice runs up to WIDGET_BUILD_TIMEOUT_MS). BATCH is also the
@@ -245,6 +246,8 @@ export default defineTask({
       .eq('status', 'error')
       .lt('updated_at', new Date(Date.now() - FAILED_RETENTION_MS).toISOString())
 
+    // Activity rows the tick queued (Stats tab): a task has no waitUntil, so write them now.
+    await flushWidgetActivity()
     return { result: summary }
   }
 })

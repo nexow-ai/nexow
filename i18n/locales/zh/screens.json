@@ -11,6 +11,8 @@
     "iconLabel": "图标字母",
     "clearLogo": "移除徽标",
     "pickEmoji": "选择表情",
+    "uploadImage": "上传图片",
+    "uploadImageFailed": "无法使用该图片",
     "moreScreens": "另外 {count} 个屏幕",
     "closeTitle": "关闭屏幕？",
     "closeDescription": "“{name}”及其内容将保存到你的资料库，然后关闭。",

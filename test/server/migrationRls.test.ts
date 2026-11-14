@@ -123,6 +123,31 @@ describe('migration hygiene: row level security', () => {
     }
   })
 
+  it('keeps widget activity owner-read-only, writer service-role-only, and wiped with the account (0206)', () => {
+    const m = sql.find((s) => s.file.startsWith('0206_'))
+    expect(m, '0206_widget_activity.sql is missing').toBeDefined()
+    for (const table of ['widget_activity', 'widget_activity_rollups']) {
+      expect(m!.text).toMatch(new RegExp(`alter\\s+table\\s+public\\.${table}\\s+enable\\s+row\\s+level\\s+security`, 'i'))
+      expect(m!.text).toMatch(new RegExp(`on\\s+public\\.${table}\\s+for\\s+select`, 'i'))
+      expect(m!.text).not.toMatch(new RegExp(`on\\s+public\\.${table}\\s+for\\s+(insert|update|delete|all)\\b`, 'i'))
+      expect(m!.text).toMatch(new RegExp(`revoke\\s+all\\s+on\\s+table\\s+public\\.${table}\\s+from\\s+public,\\s*anon,\\s*authenticated`, 'i'))
+    }
+    // The writer is service-role only: a signed-in token must never forge activity rows.
+    expect(m!.text).toMatch(/revoke\s+all\s+on\s+function\s+public\.log_widget_activity\(jsonb\)\s+from\s+public,\s*anon,\s*authenticated/i)
+    expect(m!.text).not.toMatch(/grant\s+execute\s+on\s+function\s+public\.log_widget_activity[^;]*authenticated/i)
+    // The read RPC runs as the caller, so RLS stays the boundary.
+    expect(m!.text).toMatch(/function public\.widget_activity_series[\s\S]*?security invoker/i)
+    // The wipe is the LATEST definition and carries everything every earlier wipe deleted.
+    const latestWipe = sql.filter((s) => /function\s+public\.user_docs_wipe/.test(s.text)).pop()!
+    expect(latestWipe.file.startsWith('0206_')).toBe(true)
+    const wipe = m!.text.slice(m!.text.indexOf('function public.user_docs_wipe'))
+    expect(wipe).toMatch(/session_is_not_connected_app\(\)/)
+    expect(wipe).toMatch(/raise\s+exception\s+'phones_provisioned'/)
+    for (const table of ['phone_messages', 'phones', 'user_docs', 'user_secrets', 'widget_build_jobs', 'copilot_runs', 'agent_deployments', 'agent_runs', 'agent_signals', 'widget_activity', 'widget_activity_rollups', 'sync_credentials', 'user_sync']) {
+      expect(wipe).toMatch(new RegExp(`delete\\s+from\\s+public\\.${table}\\b`))
+    }
+  })
+
   it('lets a phone be the device alone, but never a number without a country (0182)', () => {
     const m = sql.find((s) => s.file.startsWith('0182_'))
     expect(m, '0182_phones_device_only.sql is missing').toBeDefined()

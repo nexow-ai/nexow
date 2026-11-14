@@ -317,7 +317,8 @@
       "limitNearSize": "Chegando ao tamanho máximo de gravação.",
       "widgetNeedsThisTab": "Escolha esta aba no seletor de compartilhamento para gravar um widget.",
       "widgetGone": "O widget saiu da tela, então a gravação parou.",
-      "widgetUnsupported": "Gravar um único widget exige um navegador Chromium no desktop."
+      "widgetUnsupported": "Gravar um único widget exige um navegador Chromium no desktop.",
+      "liveBusy": "Você está ao vivo numa sala da comunidade — encerre a transmissão antes de gravar."
     }
   }
 }

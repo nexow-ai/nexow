@@ -47,7 +47,8 @@ const TAB_COMMANDS: [string, WidgetEditorTab][] = [
   ['code', 'code'],
   ['logs', 'logs'],
   ['wires', 'links'],
-  ['api', 'api'],
+  // The old API tab is the Public API section of Backend; /api still finds it.
+  ['api', 'backend'],
   ['stats', 'stats'],
   ['backend', 'backend'],
   ['data', 'data']

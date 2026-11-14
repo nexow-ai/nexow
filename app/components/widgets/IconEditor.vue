@@ -4,9 +4,11 @@
 // Same studio as the install sheet (an emoji or a symbol on a colour, or a photo with a crop,
 // or a crop of the widget's own still), same storage (the owner's folder), same head field
 // the phone reads. The first build files an icon on its own (~/widgets/iconChoice); this is
-// where a person replaces it.
+// where a person replaces it. Where nothing can be uploaded (privacy mode, signed out) the
+// choice is kept on the widget as a pending one — shown here, drawn and uploaded by the first
+// browser that can — so the editor opens everywhere, not only in the cloud.
 import { initialIconChoice } from '~/composables/widgets/useWidgetInstall'
-import { useWidgetAutoIcon } from '~/composables/widgets/useWidgetAutoIcon'
+import { PHOTO_NEEDS_UPLOAD, useWidgetAutoIcon } from '~/composables/widgets/useWidgetAutoIcon'
 import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { getWidgetRecord } from '~/widgets/db'
 import { parseIconPending, iconChoiceOf } from '~/widgets/iconChoice'
@@ -24,6 +26,8 @@ const autoIcon = useWidgetAutoIcon()
 const thumbs = useWidgetThumbnails()
 
 const open = ref(false)
+/** Nothing can be uploaded from here: the choice is kept on this widget until it can be. */
+const local = computed(() => open.value && !autoIcon.canUpload())
 const saving = ref(false)
 const choice = ref<WidgetIconChoice>({ kind: 'glyph', glyph: 'sparkles', background: '#0D9488' })
 const preview = ref<string | null>(null)
@@ -55,8 +59,13 @@ async function save(): Promise<void> {
   try {
     await autoIcon.save(props.widgetId, choice.value)
     open.value = false
-  } catch {
-    toast.add({ title: t('widget.iconEditor.failed'), color: 'error', icon: 'i-lucide-triangle-alert' })
+  } catch (err) {
+    const photo = err instanceof Error && err.message === PHOTO_NEEDS_UPLOAD
+    toast.add({
+      title: photo ? t('widget.iconEditor.photoNeedsSignIn') : t('widget.iconEditor.failed'),
+      color: 'error',
+      icon: 'i-lucide-triangle-alert'
+    })
   } finally {
     saving.value = false
   }
@@ -66,7 +75,7 @@ async function save(): Promise<void> {
 <template>
   <UPopover
     v-model:open="open"
-    :disabled="disabled || !autoIcon.canUpload()"
+    :disabled="disabled"
     :content="{ side: 'bottom', align: 'start', sideOffset: 6 }"
     :ui="{ content: 'w-80 p-3' }"
   >
@@ -84,7 +93,7 @@ async function save(): Promise<void> {
           >
           <div class="min-w-0">
             <p class="text-sm font-medium text-highlighted">{{ t('widget.iconEditor.title') }}</p>
-            <p class="text-xs text-muted">{{ t('widget.iconEditor.hint') }}</p>
+            <p class="text-xs text-muted">{{ local ? t('widget.iconEditor.localHint') : t('widget.iconEditor.hint') }}</p>
           </div>
         </div>
         <WidgetsInstallIconStudio v-model="choice" :snapshot="thumbs.thumbnailFor(widgetId) ?? null" />

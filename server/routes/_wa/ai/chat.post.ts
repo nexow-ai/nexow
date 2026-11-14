@@ -34,6 +34,7 @@ import {
   widgetAppAnthropicKey
 } from '../../../utils/widgetApps/ai'
 import { WaRefusal, defineWaRoute } from '../../../utils/widgetApps/waAuth'
+import { logWidgetActivity } from '../../../utils/widgetActivity'
 import { AiProviderChatError, completeWithProvider, toChatTurns, type ChatTurn, type ProviderCompletion } from '../../../utils/aiProviderChat'
 import { RATE_BUCKET, hitSharedRateLimit } from '../../../utils/sharedRateLimit'
 import type { RateLimitState } from '../../../utils/rateLimit'
@@ -78,6 +79,23 @@ export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deploy
     // Counted against the app like any AI call. No Account → Usage row: that ledger
     // prices tokens at Claude rates, which would misstate a bill paid elsewhere.
     await bumpWidgetAppAiUsage(supabase, deployment, payload.t, totalTokens(result.usage))
+    // The widget's Stats tab still sees the call: tokens, no credits (paid to the provider).
+    logWidgetActivity({
+      userId,
+      widgetId: deployment.widget_id,
+      lineageId: deployment.lineage_id,
+      deploymentId: deployment.id,
+      invocationId: payload.j,
+      category: 'ai',
+      kind: 'backend-chat',
+      status: 'ok',
+      model: `${provider}:${model}`,
+      tokens: result.usage,
+      credits: 0,
+      mode: 'provider',
+      summary: `${manifest.name} · ai.chat`,
+      details: { provider, stopReason: result.stopReason ?? null, trigger: payload.t }
+    }, { event })
     return { text: result.text, stopReason: result.stopReason, model, provider, usage: result.usage }
   }
 
@@ -98,7 +116,15 @@ export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deploy
       rounds: 1,
       kind: 'widget-app',
       route: '_wa/ai/chat',
-      minOutputTokens: 16
+      minOutputTokens: 16,
+      activity: {
+        widgetId: deployment.widget_id,
+        lineageId: deployment.lineage_id,
+        deploymentId: deployment.id,
+        invocationId: payload.j,
+        kind: 'backend-chat',
+        event
+      }
     })
   } catch (err) {
     const statusCode = (err as { statusCode?: number })?.statusCode
@@ -131,7 +157,12 @@ export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deploy
     .filter((block): block is Anthropic.TextBlock => block.type === 'text')
     .map((block) => block.text)
     .join('')
-  await gate.finish({ usage, outChars: text.length, label: `${manifest.name} · ai.chat` })
+  await gate.finish({
+    usage,
+    outChars: text.length,
+    label: `${manifest.name} · ai.chat`,
+    details: { stopReason: message.stop_reason ?? null, trigger: payload.t }
+  })
   await bumpWidgetAppAiUsage(supabase, deployment, payload.t, totalTokens(usage))
   await recordWidgetAppUsageDoc(supabase, deployment, { model, usage, op: 'ai.chat' })
 

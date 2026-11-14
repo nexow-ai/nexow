@@ -206,7 +206,8 @@ describe('useWidgetAI.generateTitle', () => {
       expect.objectContaining({ method: 'POST' })
     )
     const body = JSON.parse((fetchMock.mock.calls[0]![1] as any).body)
-    expect(body).toEqual({ prompt: 'a btc candlestick chart' })
+    // The widget id files the title's spend under this widget in its Stats tab.
+    expect(body).toEqual({ prompt: 'a btc candlestick chart', widgetId: 'w-ai' })
   })
 
   it('returns an empty string without fetching when the prompt is blank', async () => {

@@ -25,6 +25,7 @@ import { withMirrorSuppressedAsync } from '~/sync/localMirror'
 import { DEVICE_KEY_STORAGE } from '~/devices/deviceIdentity'
 import { CAMERA_ROLL_DB_NAME } from '~/capture/cameraRoll'
 import { WIDGET_FILES_DB_NAME } from '~/widgets/assets'
+import { VERSION_PICTURES_DB_NAME } from '~/widgets/versionPictures'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -339,7 +340,9 @@ export async function wipeLocalData(): Promise<void> {
     // timeline) so Retry can continue it — the account's content, so it goes too.
     // 'nexow-widget-files' is privacy mode's copy of the images, videos and documents the
     // user put in widgets. Backups carry only the pointers to them, never the bytes.
-    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters', 'nexow-docs-snapshot', 'nexow-build-resume', CAMERA_ROLL_DB_NAME, WIDGET_FILES_DB_NAME]) {
+    // 'nexow-version-pictures' is the per-version picture cache — like the posters, stills
+    // of the account's widgets.
+    for (const db of ['nexow-agents', 'nexow-copilot', 'nexow-themes', 'nexow-posters', 'nexow-docs-snapshot', 'nexow-build-resume', CAMERA_ROLL_DB_NAME, WIDGET_FILES_DB_NAME, VERSION_PICTURES_DB_NAME]) {
       try {
         indexedDB.deleteDatabase(db)
       } catch {

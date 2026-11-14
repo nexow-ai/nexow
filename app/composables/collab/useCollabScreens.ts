@@ -24,6 +24,7 @@ import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { adoptCollabScreen } from '~/sync/collabAdopt'
 import { bindCollabLayoutClient, startCollabLayoutSync, stopCollabLayoutSync } from '~/sync/collabLayoutSync'
 import { bindCollabOutbox, flushAllCollabOutboxes } from '~/sync/collabOutbox'
+import { seedCollabSession } from '~/sync/collabSeed'
 import {
   bindCollabReplicator,
   collabMembership,
@@ -89,14 +90,17 @@ export function useCollabScreens() {
   /**
    * Join a session and make its screen usable.
    *
-   * `bind` supplies the local Dashboard node the screen should occupy: the owner
-   * passes their existing screen, a guest passes a freshly-minted ephemeral one.
+   * `place` puts the session's node where the screen should live: the owner
+   * merges it into their existing screen, a guest mints a fresh ephemeral one.
+   * `fromRow` says whether the node IS the session's stored geometry or only a
+   * placeholder for a row that does not exist yet — an owner must never take
+   * geometry from a placeholder (see the fallback below).
    * Returns false when the session cannot be joined — which is an ANSWER, not an
    * error: the caller renders "this session has ended" rather than a blank canvas.
    */
   async function join(
     sessionId: string,
-    place: (node: Dashboard) => void
+    place: (node: Dashboard, fromRow: boolean) => void
   ): Promise<boolean> {
     if (!isCloudMode() || !auth.userId.value) return false
     bind()
@@ -115,11 +119,14 @@ export function useCollabScreens() {
     const ok = await startCollabLayoutSync(sessionId, (node) => {
       if (!placed) {
         placed = true
-        place({
-          ...(node as Dashboard),
-          collabId: sessionId,
-          ...(membership.owned ? { collabOwned: true } : {})
-        })
+        place(
+          {
+            ...(node as Dashboard),
+            collabId: sessionId,
+            ...(membership.owned ? { collabOwned: true } : {})
+          },
+          true
+        )
         return
       }
       adoptCollabScreen(sessionId, node)
@@ -131,20 +138,39 @@ export function useCollabScreens() {
       return false
     }
 
-    // A session whose row does not exist yet (the owner just created it and has
-    // not pushed geometry) never fires the adopt callback, so the node has to be
-    // placed here instead.
+    // A session whose row does not exist yet never fires the adopt callback, so
+    // the node has to be placed here instead — flagged `fromRow: false`, because
+    // it is a placeholder, not the session's geometry. A guest renders it as an
+    // empty screen. The OWNER must not take geometry from it: their callers
+    // assign the node over their real screen, and `widgets: []` there is what
+    // used to wipe every widget on the screen being shared.
     if (!placed) {
       placed = true
-      place({
-        id: sessionId,
-        name: '',
-        widgets: [],
-        collabId: sessionId,
-        ...(membership.owned ? { collabOwned: true } : {})
-      })
+      place(
+        {
+          id: sessionId,
+          name: '',
+          widgets: [],
+          collabId: sessionId,
+          ...(membership.owned ? { collabOwned: true } : {})
+        },
+        false
+      )
     }
     return true
+  }
+
+  /**
+   * Copy the owner's screen into a session this client has JUST created — its
+   * widgets' docs, then its geometry — so `join` re-binds the screen to a
+   * projection that already holds it. MUST run before `join` on go-live: a new
+   * session's projection is empty, and joining an empty one is what used to wipe
+   * the shared screen. False means the projection may be partial; end the session
+   * rather than join it.
+   */
+  async function seed(sessionId: string, screen: Dashboard): Promise<boolean> {
+    if (!isCloudMode() || !auth.userId.value) return false
+    return seedCollabSession(supabase, sessionId, screen)
   }
 
   /** Leave one session. For a guest this removes every trace: nothing of a shared
@@ -167,6 +193,7 @@ export function useCollabScreens() {
     joined: computed(() => _joined.value),
     membership: (sessionId: string) => _joined.value[sessionId] ?? null,
     canWrite: (sessionId: string) => collabCanWrite(_joined.value[sessionId]),
+    seed,
     join,
     leave,
     leaveAll,

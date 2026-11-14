@@ -17,6 +17,7 @@ import type { Database } from '~/types/database.types'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicPostUrl } from '~/utils/community/postUrl'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { publishedDocsTree, readmeExcerpt } from '~/widgets/docsPublic'
 import { parsePostLinkArtifact } from '~/utils/community/postLink'
 import { parseAssetPreview } from '~/marketplace/assetTypes'
 import { formatUsdc } from '~/marketplace/usdc'
@@ -322,6 +323,13 @@ const title = computed(() => post.value
 const description = computed(() => {
   const body = post.value?.body?.trim()
   if (body) return body.length > 160 ? `${body.slice(0, 157)}…` : body
+  // A widget post with no caption: what the widget says about itself — its description,
+  // then its README — so a search engine has more to read than the author's name.
+  const widget = widgetArtifact.value
+  const about = [widget?.description?.trim(), readmeExcerpt(widget ? publishedDocsTree(widget) : null, 220)]
+    .filter(Boolean)
+    .join(' — ')
+  if (about) return about.length > 300 ? `${about.slice(0, 297)}…` : about
   return t('community.postPage.fallbackDescription', { name: authorName.value })
 })
 const ogImage = computed(() =>

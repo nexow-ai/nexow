@@ -35,6 +35,16 @@ type Client = SupabaseClient<Database>
  *  tags that say which session it belongs to. */
 export type CollabScreenNode = Omit<Dashboard, 'collabId' | 'collabOwned'>
 
+/** The node a live session's row carries: the screen minus the local-only tags
+ *  that say which session it belongs to, and minus the zoom — a live session
+ *  shares the LAYOUT, not how close each person is sitting to it. One helper for
+ *  every writer (the persist watcher, and the seed that fills a new session), so
+ *  the row never holds two shapes of the same screen. */
+export function collabNodeOf(d: Dashboard): CollabScreenNode {
+  const { collabId: _id, collabOwned: _owned, zoom: _zoom, ...node } = d
+  return node
+}
+
 export type CollabPushOutcome = 'noop' | 'pushed' | 'adopted' | 'retry'
 
 interface Entry {

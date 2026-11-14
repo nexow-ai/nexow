@@ -346,20 +346,21 @@ describe('LibrarySavedTab', () => {
     })
   })
 
-  // Slim panel → list of lines. Wide panel → grid of cards. A card without a
-  // capture is a short glyph strip (see LibraryRow), so a wide library of
-  // uncaptured widgets is still a library, not six empty frames.
+  // A widget is the 9:16 phone card of Discover and the Store at every panel width:
+  // two columns in a slim panel, more as it widens. A card without a capture wears
+  // generated art and the widget's glyph rather than an empty frame.
   describe('shape', () => {
-    it('is a dense line in a slim panel and a card grid in a wide one', async () => {
+    it('is a grid of phone cards in a slim panel and a wide one', async () => {
       const wrapper = await mount()
-      expect(wrapper.findAll('.lib-line')).toHaveLength(1)
-      expect(wrapper.find('.lib-tile').exists()).toBe(false)
+      expect(wrapper.findAll('[data-testid="library-phone-card"]')).toHaveLength(1)
+      expect(wrapper.find('.lib-line').exists()).toBe(false)
+      expect(wrapper.find('.grid-cols-2').exists()).toBe(true)
 
       store.panelWidth = 960
       const wide = await mount()
-      expect(wide.findAll('.lib-tile')).toHaveLength(1)
-      expect(wide.find('.lib-line').exists()).toBe(false)
-      expect(wide.find('.grid-cols-4').exists()).toBe(true)
+      expect(wide.findAll('[data-testid="library-phone-card"]')).toHaveLength(1)
+      expect(wide.find('.lib-tile').exists()).toBe(false)
+      expect(wide.find('.grid-cols-6').exists()).toBe(true)
     })
 
     // The filter chips are `button.capitalize` and carry the same words, so match
@@ -383,26 +384,18 @@ describe('LibrarySavedTab', () => {
       expect(wrapper.find('span.capitalize').exists()).toBe(false)
     })
 
-    // The preview opens from the thumbnail on click — reachable by touch, unlike a
-    // hover card — and a widget with no capture offers no button at all.
-    it('puts the preview behind the thumbnail, only where there is one', async () => {
-      expect((await mount()).find('button.lib-line__thumb').exists()).toBe(false)
+    // The capture IS the card: it fills it, fitted over a blur of itself, so there
+    // is no separate preview to open. No capture → generated art, not a blank.
+    it('fills the card with the capture, or with generated art when there is none', async () => {
+      const bare = await mount()
+      expect(bare.find('[data-testid="library-phone-art"]').exists()).toBe(true)
+      expect(bare.find('button.lib-phone__site').exists()).toBe(false)
 
       store.thumbnail = 'data:image/png;base64,x'
       const captured = await mount()
-      expect(captured.find('button.lib-line__thumb').attributes('aria-label'))
-        .toBe('Show a preview of BTC chart')
-    })
-
-    // A click on the line means "tick this" while selecting. Asking to see a widget
-    // must not also pick it for a bulk delete.
-    it('opening a preview does not select the line', async () => {
-      store.thumbnail = 'data:image/png;base64,x'
-      const wrapper = await mount()
-      await wrapper.find('button[aria-label="Select widgets"]').trigger('click')
-
-      await wrapper.find('button.lib-line__thumb').trigger('click')
-      expect(wrapper.text()).toContain('0 selected')
+      expect(captured.find('[data-testid="library-phone-art"]').exists()).toBe(false)
+      expect(captured.find('img.phone-backdrop').attributes('src')).toBe('data:image/png;base64,x')
+      expect(captured.find('img[alt="BTC chart"]').classes()).toContain('object-contain')
     })
   })
 
@@ -430,9 +423,20 @@ describe('LibrarySavedTab', () => {
       store.library = [embedEntry('https://www.bloomberg.com/markets')]
       const wrapper = await mount()
 
-      expect(wrapper.find('button.lib-line__thumb').attributes('aria-label'))
+      expect(wrapper.find('button.lib-phone__site').attributes('aria-label'))
         .toBe('Show a preview of bloomberg.com')
       expect(rows(wrapper)[0]!.vm.$slots.preview).toBeTypeOf('function')
+    })
+
+    // A click on the card means "tick this" while selecting. Asking to see the site
+    // must not also pick it for a bulk delete.
+    it('opening the site preview does not select the card', async () => {
+      store.library = [embedEntry('https://www.bloomberg.com/markets')]
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Select widgets"]').trigger('click')
+
+      await wrapper.find('button.lib-phone__site').trigger('click')
+      expect(wrapper.text()).toContain('0 selected')
     })
 
     // A widget that renders its own DOM must keep its capture — this path must not

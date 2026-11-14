@@ -133,7 +133,7 @@ export function useWidgetLibrary() {
     origin?: AssetOrigin,
     /** The widget's declared API (see LibraryEntry.api). Archiving must carry it for
      *  the same reason it carries `lineage`: closing a widget and putting it back is
-     *  a round trip, and a round trip that silently emptied the API tab would destroy
+     *  a round trip, and a round trip that silently emptied the Public API would destroy
      *  a spec its author had spent a conversation writing. */
     api?: WidgetApiSpec,
     /** The widget's chosen icon (see LibraryEntry.icon): a library round trip must not

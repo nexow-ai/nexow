@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Nexow
+GenericName=Live widgets workspace
+Comment=Build, share and run live widgets
+Exec=nexow-desktop %U
+Icon=ai.nexow.Nexow
+Terminal=false
+Categories=Office;Network;
+StartupWMClass=nexow-desktop

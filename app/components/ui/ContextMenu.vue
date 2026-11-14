@@ -444,6 +444,9 @@ function onViewportChange() {
 }
 
 function bindViewport(open: boolean) {
+  // The watcher below is `immediate`, so this also runs during a SERVER render, where there
+  // is no window — and threw, taking down every server-rendered page (/docs, /p, profiles).
+  if (typeof window === 'undefined') return
   const vv = window.visualViewport
   if (open) {
     window.addEventListener('keydown', onMenuKey)
@@ -459,6 +462,10 @@ function bindViewport(open: boolean) {
 watch(
   () => isOpen.value,
   (open) => {
+    // `immediate` runs this during a SERVER render too, where there is no window to bind
+    // and no focus to move — giveFocusBack's deferred document.activeElement read became
+    // an unhandled rejection on every server-rendered page.
+    if (!import.meta.client) return
     bindViewport(open)
     if (open) void takeFocus()
     else giveFocusBack()

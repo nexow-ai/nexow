@@ -75,6 +75,15 @@ function dropPlaintextConsumers(): void {
   // unlock. Nothing to mirror in rehydrateAfterUnlock.
   abortAllRuns()
   abortAllAgentRuns()
+  // A live voice session (an open mic driving the app) and any app action it was
+  // carrying out end with the lock: a sealed tab must not keep listening or acting.
+  for (const fn of _onLock) {
+    try {
+      fn()
+    } catch (err) {
+      console.warn('[nexow] a lock hook failed', err)
+    }
+  }
   try {
     useApiKey().reloadFromStorage()
     useConnections().stripCredentialsForLock()
@@ -161,6 +170,21 @@ const ACTIVITY_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touc
 let _lastActivity = Date.now()
 let _lastActivityPost = 0
 let _idleTimer: ReturnType<typeof setInterval> | null = null
+
+/** Run on every lock, synchronously, after the agentic loops are aborted. Registered by
+ *  features that would otherwise keep acting in a sealed tab (Kwami's voice session)
+ *  — a registry instead of an import, so this module never pulls their graphs in. */
+const _onLock = new Set<() => void>()
+export function onAppLocked(fn: () => void): () => void {
+  _onLock.add(fn)
+  return () => _onLock.delete(fn)
+}
+
+/** Someone is using the app without pointer or keyboard — talking to Kwami. Keeps the
+ *  auto-lock from locking a person out mid-conversation. */
+export function noteAppActivity(): void {
+  noteActivity()
+}
 
 function noteActivity(broadcast = true): void {
   _lastActivity = Date.now()

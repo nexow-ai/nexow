@@ -8,7 +8,7 @@
 // The reactive map mirrors the persisted store so a preview captured while the
 // panel is open shows up immediately; `loadThumbnails()` hydrates it on open.
 
-import { getAllThumbnails, getAllWidgetIcons, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail, getWidgetRecord, type WidgetVersion } from '~/widgets/db'
+import { getAllPendingIcons, getAllThumbnails, getAllWidgetIcons, saveThumbnail, copyThumbnail, deleteThumbnail, getThumbnail, getWidgetRecord, type WidgetVersion } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetEmbeds } from '~/composables/widgets/useWidgetEmbeds'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
@@ -28,6 +28,9 @@ import {
   versionThumbUploaded
 } from '~/widgets/versionThumbs'
 import { isCloudMode } from '~/sync/mode'
+import { useVersionPictures } from '~/composables/widgets/useVersionPictures'
+import { iconChoiceOf, parseIconPending } from '~/widgets/iconChoice'
+import { resetCaptureQueue, serializeCapture } from '~/widgets/captureQueue'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -46,24 +49,8 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const THUMB_MIN_PIXEL_RATIO = 0.2
 const THUMB_MAX_PIXEL_RATIO = 0.5
 
-/**
- * ONE CAPTURE AT A TIME, app-wide.
- *
- * A capture is html-to-image running inside the widget's own sandbox plus a canvas
- * downscale on the host — genuinely expensive, and expensive in the two places that
- * jank hardest (the widget's frame and the main thread). The backfill path fires one
- * per widget that has no stored preview, so a screen of a dozen widgets used to run a
- * dozen rasterizations concurrently a couple of seconds after boot. Serializing them
- * costs nothing anyone can perceive — a preview is not on any critical path — and it
- * is the difference between a stutter and a freeze.
- */
-let _captureChain: Promise<unknown> = Promise.resolve()
-function serializeCapture<T>(job: () => Promise<T>): Promise<T> {
-  const run = _captureChain.then(job, job)
-  // Keep the chain alive past a rejection so one failed capture can't wedge the rest.
-  _captureChain = run.catch(() => {})
-  return run
-}
+// Captures are serialized app-wide (widget previews AND screen pictures): see
+// ~/widgets/captureQueue.
 
 /**
  * "The stored previews are now in memory."
@@ -120,12 +107,17 @@ export function useWidgetThumbnails() {
   // rewrites after every build, an icon is a choice nothing here may overwrite — and the
   // boot posters (adoptPosters) must keep showing what the widget looks like, not its icon.
   const icons = useState<Record<string, string>>('nexow-widget-icons', () => ({}))
+  // An icon CHOSEN but not uploaded yet (WidgetRecord.iconPending: privacy mode, signed out,
+  // or a server build's pick no browser has drawn) — drawn here in memory, so it shows
+  // wherever the icon shows. Never a stored URL: the uploaded `icon` always wins.
+  const pendingIcons = useState<Record<string, string>>('nexow-widget-icon-previews', () => ({}))
   const widgetLibrary = useWidgetLibrary()
   // Ids whose preview was (re)captured very recently, so the library / on-canvas
   // rows can pulse — making a new version's thumbnail update perceptible. Keyed by
   // the same id space as `thumbnails` (widget id or library-entry id).
   const freshThumbnails = useState<Record<string, number>>('nexow-fresh-thumbnails', () => ({}))
   const capture = useWidgetCapture()
+  const versionPictures = useVersionPictures()
   const { embedUrlFor, embedKindFor } = useWidgetEmbeds()
   const supabase = import.meta.client ? useSupabaseClient() : null
   const supabaseUser = import.meta.client ? useSupabaseUser() : null
@@ -158,6 +150,19 @@ export function useWidgetThumbnails() {
     // same version — remembered either way, so it is not attempted again.
     const duplicate = !!error && /exists|duplicate|409/i.test(String((error as { message?: string }).message ?? error))
     if (!error || duplicate) rememberVersionThumb(before.commitId)
+  }
+
+  /**
+   * Keep this device's own picture of the version that was just photographed
+   * (~/widgets/versionPictures), in every storage mode — the hosted one only exists for a
+   * version its author ran signed in. Same guard as the upload: the shot must be of the
+   * version the capture started on.
+   */
+  async function keepVersionPicture(widgetId: string, dataUrl: string, before: { commitId: string } | null) {
+    if (!before) return
+    const after = await runningCommit(widgetId)
+    if (after?.commitId !== before.commitId) return
+    await versionPictures.remember(before.commitId, dataUrl)
   }
 
   function signedInId(): string | undefined {
@@ -220,9 +225,32 @@ export function useWidgetThumbnails() {
 
   async function loadThumbnails() {
     if (!import.meta.client) return
-    const [all, chosen] = await Promise.all([getAllThumbnails(), getAllWidgetIcons().catch(() => ({}))])
+    const [all, chosen, pending] = await Promise.all([
+      getAllThumbnails(),
+      getAllWidgetIcons().catch(() => ({})),
+      getAllPendingIcons().catch(() => ({}))
+    ])
     thumbnails.value = Object.fromEntries(all.map((t) => [t.id, t.dataUrl]))
     icons.value = chosen
+    void drawPendingIcons(pending)
+  }
+
+  /** Draw the undrawn icon choices (a canvas each — only for the few widgets that have one). */
+  async function drawPendingIcons(raw: Record<string, unknown>): Promise<void> {
+    const entries = Object.entries(raw)
+    if (!entries.length) return
+    const { previewWidgetIcon } = await import('~/widgets/pwa/iconRender')
+    const next: Record<string, string> = {}
+    for (const [id, value] of entries) {
+      const pending = parseIconPending(value)
+      if (!pending) continue
+      try {
+        next[id] = (await previewWidgetIcon(iconChoiceOf(pending))).icon
+      } catch {
+        // No canvas / font: the widget keeps its old mark.
+      }
+    }
+    pendingIcons.value = { ...next, ...pendingIcons.value }
   }
 
   /** Await the stored previews once per session — see `_loadedOnce`. */
@@ -244,9 +272,9 @@ export function useWidgetThumbnails() {
     return thumbnails.value[id]
   }
 
-  /** The icon its owner chose for an id, or undefined. */
+  /** The icon its owner chose for an id — uploaded, else chosen and not uploaded yet. */
   function iconFor(id: string): string | undefined {
-    return icons.value[id]
+    return icons.value[id] ?? pendingIcons.value[id]
   }
 
   /**
@@ -255,7 +283,7 @@ export function useWidgetThumbnails() {
    * ("is there a preview yet?"), which an icon must not answer.
    */
   function pictureFor(id: string): string | undefined {
-    return icons.value[id] ?? thumbnails.value[id]
+    return icons.value[id] ?? pendingIcons.value[id] ?? thumbnails.value[id]
   }
 
   /** Persist a preview and update the reactive map. */
@@ -390,7 +418,9 @@ export function useWidgetThumbnails() {
           await setThumbnail(widgetId, thumb)
           // Same-code library entries without a preview inherit this one.
           void propagateThumbnail(widgetId)
-          // And the version itself gets a hosted picture of its own.
+          // And the version itself gets a picture of its own: on this device always, hosted
+          // when its author is signed in to the cloud.
+          void keepVersionPicture(widgetId, thumb, commitBefore).catch(() => { /* a cache: the next capture refills it */ })
           void uploadVersionThumb(widgetId, thumb, commitBefore).catch(() => { /* retried on the next capture */ })
           return thumb
         }
@@ -428,6 +458,6 @@ export function useWidgetThumbnails() {
  */
 export function resetThumbnailLoad(): void {
   _loadedOnce = null
-  _captureChain = Promise.resolve()
+  resetCaptureQueue()
 }
 

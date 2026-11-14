@@ -14,9 +14,18 @@ name: Release
 #                   Releases are marked Pre-release. See .releaserc.cjs.
 #   - push to main: +0.1.0 stable (e.g. 0.8.11 → 0.9.0), then back-merges
 #                   main into dev so both branches share the same baseline.
+#
+# A push that only touches the native app (desktop/ and its own workflow) does not
+# run this at all: it would otherwise bump the web version (every commit type
+# releases) and, on main, redeploy all three Workers. desktop.yml releases the
+# native app on its own `desktop-v*` tags, which this tagFormat (`v${version}`)
+# never matches.
 on:
   push:
     branches: [main, dev]
+    paths-ignore:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
 permissions:

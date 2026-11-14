@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import { sanitizeDocHtml } from '~/utils/security/sanitizeDocHtml'
 import { renderMarkdownHtml } from '~/components/code/renderMarkdown.client'
 import { guessCodeLanguage, isLikelyCode } from '~/components/code/codeLang'
 import { guardMarkdownLinks } from '~/utils/dashboard/markdownLinks'
 import type { DeepLinkQuery } from '~/deeplink/params'
+import type { WidgetFile } from '~/widgets/files'
 
 // Markdown (or raw code) with Shiki-highlighted fenced blocks. Falls back to
 // CodeBlock when the whole string looks like a code blob. Shared anywhere prose
@@ -13,6 +14,10 @@ import type { DeepLinkQuery } from '~/deeplink/params'
 const props = defineProps<{
   source: string
   active?: boolean
+  /** The widget tree this markdown belongs to (its docs): `assets/…` pictures, videos and
+   *  links resolve against it, and ```mermaid blocks are drawn. Without it the markdown is
+   *  rendered as plain text-and-code (chat replies, copilot answers, bundled docs). */
+  files?: readonly WidgetFile[]
 }>()
 
 const nuxtApp = useNuxtApp()
@@ -53,12 +58,40 @@ watch(
   },
   { immediate: true }
 )
+
+// ---- Docs: assets/ media + mermaid (client only, after the HTML is in the DOM) -------------
+const bodyEl = ref<HTMLElement | null>(null)
+const colorMode = useColorMode()
+const { t } = useI18n({ useScope: 'global' })
+let enhanceRun = 0
+async function enhance(): Promise<void> {
+  if (!import.meta.client || !props.files) return
+  const run = ++enhanceRun
+  await nextTick()
+  const root = bodyEl.value
+  if (!root || run !== enhanceRun) return
+  const { enhanceDocMedia, renderMermaidBlocks } = await import('~/components/code/enhanceDocs.client')
+  if (run !== enhanceRun) return
+  await Promise.all([
+    enhanceDocMedia(root, props.files),
+    renderMermaidBlocks(root, { dark: colorMode.value === 'dark', errorLabel: t('widget.docs.diagramError') })
+  ])
+}
+watch([html, () => props.files], () => { void enhance() }, { flush: 'post' })
+onMounted(() => { void enhance() })
+// A drawn diagram keeps the palette it was drawn in: redraw on a theme flip by re-rendering.
+watch(() => colorMode.value, () => {
+  if (!props.files || !html.value.includes('md-mermaid')) return
+  const current = html.value
+  html.value = ''
+  void nextTick(() => { html.value = current })
+})
 </script>
 
 <template>
   <CodeBlock v-if="likelyCode" :code="source" :language="codeLang" />
   <div v-else class="md-body text-sm leading-relaxed text-default">
-    <div v-if="html" v-html="html" />
+    <div v-if="html" ref="bodyEl" v-html="html" />
     <span v-if="active" class="md-caret" aria-hidden="true">▋</span>
   </div>
 </template>
@@ -118,6 +151,28 @@ watch(
   color: var(--ui-text-muted);
 }
 .md-body :deep(hr) { border: 0; border-top: 1px solid var(--ui-border); margin: 0.9rem 0; }
+
+/* Docs media (enhanceDocs): a picture or video never overflows the column. */
+.md-body :deep(img),
+.md-body :deep(.md-video) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.375rem;
+  margin: 0.5rem 0;
+}
+.md-body :deep(.md-video) { display: block; background: var(--ui-bg-elevated); }
+.md-body :deep(.md-asset-missing) { opacity: 0.55; }
+.md-body :deep(.md-mermaid) {
+  margin: 0.6rem 0;
+  overflow-x: auto;
+}
+.md-body :deep(.md-mermaid svg) { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.md-body :deep(.md-mermaid--error)::after {
+  content: attr(data-error);
+  display: block;
+  font-size: 0.75em;
+  color: var(--ui-error);
+}
 
 .md-caret {
   display: inline-block;

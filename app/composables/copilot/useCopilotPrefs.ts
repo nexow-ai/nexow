@@ -6,6 +6,8 @@
 //   - widgetsEnabled:    list/read/create dashboard widgets.
 //   - webSearch:         Anthropic web_search server tool.
 //   - tradingEnabled:    place_order / close_position (still confirm-gated).
+//   - appEnabled:        operate the app itself — panels, workspaces, screens, people,
+//                        messages, notifications, settings (the `app` tool group).
 //   - reasoningLevel:    fast / balanced / deep → thinking + output effort.
 
 import { watch } from 'vue'
@@ -18,6 +20,7 @@ export interface CopilotPrefs {
   widgetsEnabled: boolean
   webSearch: boolean
   tradingEnabled: boolean
+  appEnabled: boolean
   reasoningLevel: CopilotReasoningLevel
   /** Composer config row (tools, reasoning) visible. */
   controlsOpen: boolean
@@ -29,6 +32,7 @@ const DEFAULTS: CopilotPrefs = {
   widgetsEnabled: true,
   webSearch: true,
   tradingEnabled: true,
+  appEnabled: true,
   reasoningLevel: 'balanced',
   controlsOpen: false
 }
@@ -62,7 +66,7 @@ export function useCopilotPrefs() {
     }, { deep: true })
   }
 
-  function toggle(key: 'connectorsEnabled' | 'widgetsEnabled' | 'webSearch' | 'tradingEnabled'): void {
+  function toggle(key: 'connectorsEnabled' | 'widgetsEnabled' | 'webSearch' | 'tradingEnabled' | 'appEnabled'): void {
     prefs.value = { ...prefs.value, [key]: !prefs.value[key] }
   }
 

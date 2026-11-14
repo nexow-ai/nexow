@@ -18,6 +18,10 @@ const state = vi.hoisted(() => ({
   samples: 0,
   /** Old error reports the "database" holds. */
   errorEvents: 0,
+  /** Old widget activity rows (detail + rollups) the "database" holds. */
+  activity: 0,
+  activityCalls: [] as { p_older_than: string; p_limit: number }[],
+  activityRpcError: null as string | null,
   calls: [] as { p_older_than: string; p_limit: number }[],
   sampleCalls: [] as { p_older_than: string; p_limit: number }[],
   errorCalls: [] as { p_older_than: string; p_limit: number }[],
@@ -39,6 +43,13 @@ vi.mock('~~/server/utils/supabaseService', () => ({
           state.errorEvents -= n
           return { data: n, error: null }
         }
+        if (fn === 'purge_old_widget_activity') {
+          state.activityCalls.push(args)
+          if (state.activityRpcError) return { data: null, error: { message: state.activityRpcError } }
+          const n = Math.min(state.activity, args.p_limit)
+          state.activity -= n
+          return { data: n, error: null }
+        }
         if (fn === 'purge_old_perf_samples') {
           state.sampleCalls.push(args)
           if (state.sampleRpcError) return { data: null, error: { message: state.sampleRpcError } }
@@ -58,7 +69,8 @@ vi.mock('~~/server/utils/supabaseService', () => ({
 }))
 
 interface JobResult { purged: number; batches?: number; more?: boolean; error?: string }
-interface PurgeResult extends JobResult { perfSamples: JobResult; errorEvents: JobResult }
+interface BrowserSweep { checked: number; forgotten: number; contextsDeleted: number; retried: number; error?: string }
+interface PurgeResult extends JobResult { perfSamples: JobResult; errorEvents: JobResult; widgetActivity: JobResult; webBrowsers: BrowserSweep }
 let purge: { run: () => Promise<{ result: PurgeResult }> }
 let retention: string
 
@@ -73,6 +85,9 @@ beforeEach(() => {
   state.tombstones = 0
   state.samples = 0
   state.errorEvents = 0
+  state.activity = 0
+  state.activityCalls = []
+  state.activityRpcError = null
   state.calls = []
   state.sampleCalls = []
   state.errorCalls = []
@@ -128,6 +143,7 @@ describe('docs:purge', () => {
     expect(result).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
     expect(result.perfSamples).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
     expect(result.errorEvents).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
+    expect(result.widgetActivity).toMatchObject({ purged: 0, error: 'NUXT_SUPABASE_SECRET_KEY is not set' })
     expect(state.calls).toHaveLength(0)
     expect(state.sampleCalls).toHaveLength(0)
     expect(state.errorCalls).toHaveLength(0)
@@ -213,3 +229,45 @@ describe('docs:purge — error reports', () => {
     expect(result.errorEvents).toEqual({ purged: 5, batches: 1, more: false })
   })
 })
+
+describe('docs:purge — widget activity (0206)', () => {
+  it('asks for the 30-day detail retention, well above the 7-day SQL floor', async () => {
+    const mod = await import('~~/server/tasks/docs/purge')
+    expect(mod.WIDGET_ACTIVITY_RETENTION).toBe('30 days')
+    await purge.run()
+    expect(state.activityCalls[0]).toEqual({ p_older_than: '30 days', p_limit: 10_000 })
+  })
+
+  it('drains a backlog batch by batch', async () => {
+    state.activity = 12_000
+    const { result } = await purge.run()
+    expect(result.widgetActivity).toEqual({ purged: 12_000, batches: 2, more: false })
+  })
+
+  it('is isolated from the other jobs before 0206 is applied, when the function is missing', async () => {
+    state.tombstones = 10
+    state.errorEvents = 3
+    state.activityRpcError = 'Could not find the function public.purge_old_widget_activity(p_limit, p_older_than) in the schema cache'
+    const { result } = await purge.run()
+    expect(result.purged).toBe(10)
+    expect(result.errorEvents).toEqual({ purged: 3, batches: 1, more: false })
+    expect(result.widgetActivity.error).toMatch(/purge_old_widget_activity/)
+    expect(result.widgetActivity.purged).toBe(0)
+  })
+})
+
+// Job 5 — the cloud browsers of deleted widgets — is pinned in webBrowserMemorySweep.test.ts.
+// What matters here is only that it can never cost the others: this stand-in client has no
+// `.from` at all, the way an un-migrated or broken database looks to it.
+describe('docs:purge — cloud browsers of deleted widgets', () => {
+  it('is isolated from the other jobs when it cannot run', async () => {
+    state.tombstones = 4
+    state.samples = 2
+    const { result } = await purge.run()
+    expect(result.purged).toBe(4)
+    expect(result.perfSamples.purged).toBe(2)
+    expect(result.webBrowsers).toMatchObject({ forgotten: 0 })
+    expect(result.webBrowsers.error).toBeTruthy()
+  })
+})
+

@@ -10,7 +10,8 @@ import { PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions } from '~/com
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import type { CommunityFeedItem } from '~/types/profileFeed'
-import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
+import { NO_FEED_FILTER, feedFilterFromQuery, isFeedFilterActive, type FeedFilter } from '~/utils/community/feedFilter'
+import { categoryLabelKey } from '~/widgets/categoryStyle'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -39,18 +40,27 @@ const searchActive = computed(() => search.active.value)
 // panel); anonymous browsing is Discover-only.
 const scope = ref<FeedScope>('discover')
 
-// Explore / Reels are client-side views over the unfiltered feed. Content-kind
-// chips filter whichever view is active. Reels deep-links via ?view=reels.
+// Mosaic / reels are two views over the same feed; the filter rail (Only widgets,
+// a widget category) narrows it on the server. Reels deep-links via ?view=reels,
+// a category via ?category=<slug>; the retired Feed view lands on the mosaic.
 const route = useRoute()
-const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : route.query.view === 'feed' ? 'feed' : 'explore')
-const contentKinds = ref<ContentKindFilter[]>([])
-const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
+const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : 'explore')
+const feedFilter = ref<FeedFilter>(
+  route.query.view || route.query.category
+    ? feedFilterFromQuery(route.query.view, route.query.category)
+    : { ...NO_FEED_FILTER }
+)
 // Post open in the Explore big modal (null = closed).
 const exploreFocus = ref<string | null>(null)
+/** The New post dialog. */
+const composeOpen = ref(false)
 
 const emptyText = computed(() => {
-  if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (searchActive.value) return t('community.search.empty')
+  const category = feedFilter.value.category
+  if (category) return t('community.filters.emptyCategory', { category: t(categoryLabelKey(category), category) })
+  if (feedFilter.value.widgetsOnly) return t('community.filters.emptyWidgets')
+  if (view.value === 'reels') return t('community.explore.reelsEmpty')
   if (feed.friendTag.value) {
     return t('community.friendTags.emptyFeed', {
       tag: friendTagLabel(feed.friendTag.value, t)
@@ -58,20 +68,16 @@ const emptyText = computed(() => {
   }
   if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
-    return t('community.filters.emptyKinds')
-  }
   return t('community.feed.emptyDiscover')
 })
 
 // Friends / Following run dry for one reason only: you don't follow anyone (back)
 // yet. The scope pill explains the mutual-follow rule but leaves no way to act on
 // it, so the empty state points at the page's own search field. Withheld when the
-// feed only *looks* empty — a friend-tag filter narrowing it, or content kinds
-// hiding posts that did load.
+// feed only *looks* empty — a friend-tag or widget filter narrowing it.
 const emptyActionLabel = computed(() => {
   if (!auth.isAuthenticated.value || searchActive.value) return undefined
-  if (feed.friendTag.value) return undefined
+  if (feed.friendTag.value || isFeedFilterActive(feedFilter.value)) return undefined
   if (feed.items.value.length) return undefined
   if (feed.mode.value !== 'friends' && feed.mode.value !== 'following') return undefined
   return t('community.feed.findPeople')
@@ -82,18 +88,29 @@ function onFriendTagChange(next: string | null) {
   void feed.setFriendTag(next)
 }
 
-function onFilterChange(next: FeedView) {
+function onViewChange(next: FeedView) {
   view.value = next
   exploreFocus.value = null
-  if (feed.filter.value !== 'all') void feed.setFilter('all')
 }
 
-function onContentKindsChange(next: ContentKindFilter[]) {
-  contentKinds.value = next
+function onFeedFilterChange(next: FeedFilter) {
+  feedFilter.value = next
   exploreFocus.value = null
+  void feed.setFilter(next)
 }
 
-const exploreActive = computed(() => view.value === 'explore' && !searchActive.value)
+function onClearTag() {
+  clearTag()
+}
+
+function openCompose() {
+  if (!auth.isAuthenticated.value) {
+    openAuth('email')
+    return
+  }
+  composeOpen.value = true
+}
+
 const reelsActive = computed(() => view.value === 'reels' && !searchActive.value)
 
 // The search field has a responsive twin (page header on >=md, sticky bar under
@@ -107,7 +124,7 @@ async function onEmptyAction() {
   // Reels is a full-screen takeover: neither field is mounted behind it, so step
   // back to the list view first and let it render before reaching for the caret.
   if (reelsActive.value) {
-    onFilterChange('explore')
+    onViewChange('explore')
     await nextTick()
   }
   headerSearch.value?.focus()
@@ -150,7 +167,7 @@ async function onFollowPerson(person: CommunityPerson) {
 
 // Discovery: trending tags/posts, people to follow, and the new-posts pill.
 const showDiscovery = computed(() =>
-  scope.value === 'discover' && !feed.tag.value && !contentKinds.value.length
+  scope.value === 'discover' && !feed.tag.value && !isFeedFilterActive(feedFilter.value)
 )
 
 watch(activeTag, (next) => {
@@ -178,7 +195,7 @@ async function revealPending() {
 }
 
 onMounted(() => {
-  void feed.loadInitial(scope.value)
+  void feed.loadInitial(scope.value, feedFilter.value)
   feed.startRealtime()
   void trending.load()
   // Arriving from Feed Discover's empty state (?focus=search) — put the caret in
@@ -195,7 +212,7 @@ watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => 
     scope.value = 'discover'
     return
   }
-  void feed.loadInitial(currentScope, 'all')
+  void feed.loadInitial(currentScope, feedFilter.value)
 })
 
 // Switching scope reloads the feed — close an open Explore post modal so it
@@ -222,7 +239,8 @@ useHead(() => ({
     <CommunityExploreReelsView
       v-if="reelsActive"
       class="min-h-0 flex-1"
-      :items="filteredItems"
+      show-close
+      :items="feed.items.value"
       :loading="feed.loading.value"
       :loading-more="feed.loadingMore.value"
       :done="feed.done.value"
@@ -231,7 +249,7 @@ useHead(() => ({
       @load-more="feed.loadMore()"
       @follow="onFollow"
       @open-post="onReelsOpenPost"
-      @close="onFilterChange('explore')"
+      @close="onViewChange('explore')"
       @empty-action="onEmptyAction"
     />
     <template v-else>
@@ -293,7 +311,7 @@ useHead(() => ({
     <!-- One full-width scroller (like the profile page) so the wheel works
          from the side margins too, with the column centered inside it. -->
     <div ref="pageScroller" class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto w-full max-w-2xl pb-16">
+      <div class="mx-auto w-full max-w-6xl pb-16">
         <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
           <div class="flex items-center gap-1.5 px-3 py-2 md:hidden">
             <CommunityPublicSearchInput
@@ -309,15 +327,23 @@ useHead(() => ({
             <CommunityDiscoverToolbar
               :view="view"
               :scope="scope"
-              :kinds="contentKinds"
-              :friend-tag="feed.friendTag.value"
               :authed="auth.isAuthenticated.value"
-              @update:view="onFilterChange"
+              @update:view="onViewChange"
               @update:scope="(next: FeedScope) => { scope = next }"
-              @update:kinds="onContentKindsChange"
-              @update:friend-tag="onFriendTagChange"
+              @compose="openCompose"
             />
-            <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
+            <CommunityFriendTagFilter
+              v-if="auth.isAuthenticated.value && scope === 'friends'"
+              class="!pt-0 pb-2"
+              :model-value="feed.friendTag.value"
+              @update:model-value="onFriendTagChange"
+            />
+            <CommunityFeedFilterRail
+              :model-value="feedFilter"
+              :tag="feed.tag.value"
+              @update:model-value="onFeedFilterChange"
+              @clear-tag="onClearTag"
+            />
             <CommunityLiveStrip :posts="feed.items.value" @open="(id: string) => { exploreFocus = id }" />
           </template>
           <div class="relative h-0">
@@ -325,9 +351,9 @@ useHead(() => ({
           </div>
         </div>
         <CommunityExploreGrid
-          v-if="exploreActive"
+          v-if="!searchActive"
           v-model:focused="exploreFocus"
-          :items="filteredItems"
+          :items="feed.items.value"
           :loading="feed.loading.value"
           :loading-more="feed.loadingMore.value"
           :done="feed.done.value"
@@ -339,7 +365,8 @@ useHead(() => ({
           @empty-action="onEmptyAction"
         >
           <template v-if="showDiscovery" #top>
-            <div class="pb-1 pt-2">
+            <div class="flex flex-col gap-1 pb-1 pt-2">
+              <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
               <CommunityTrendingRail size="md" @open="openTrendingPost" />
             </div>
           </template>
@@ -348,7 +375,8 @@ useHead(() => ({
           </template>
         </CommunityExploreGrid>
         <CommunitySearchResults
-          v-else-if="searchActive"
+          v-else
+          class="mx-auto max-w-2xl"
           :people="search.peopleResults.value"
           :posts="search.results.value"
           :loading="search.loading.value"
@@ -356,37 +384,13 @@ useHead(() => ({
           @follow-post="onFollow"
           @follow-person="onFollowPerson"
         />
-        <CommunityFeed
-          v-else
-          :items="filteredItems"
-          :loading="feed.loading.value"
-          :loading-more="feed.loadingMore.value"
-          :done="feed.done.value"
-          :error="feed.error.value"
-          :empty-text="emptyText"
-          :empty-action-label="emptyActionLabel"
-          :fresh-ids="feed.freshIds.value"
-          @load-more="feed.loadMore()"
-          @follow="onFollow"
-          @empty-action="onEmptyAction"
-        >
-          <template #top>
-            <div v-if="showDiscovery" class="pb-2 pt-3">
-              <CommunityTrendingRail size="md" @open="openTrendingPost" />
-            </div>
-          </template>
-          <template #interstitial>
-            <div v-if="showDiscovery" class="-mx-3">
-              <CommunityPeopleRail @open-profile="openPeopleProfile" />
-            </div>
-          </template>
-        </CommunityFeed>
       </div>
     </div>
     </template>
 
     <!-- "Save to board" flow for the post cards' overflow menus. -->
     <CommunityBoardPickerModal />
+    <CommunityComposeModal v-model:open="composeOpen" @posted="feed.refreshNewest()" />
     <AccountAuthModal />
   </main>
 </template>

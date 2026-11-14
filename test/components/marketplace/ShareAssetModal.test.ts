@@ -574,6 +574,50 @@ describe('MarketplaceShareAssetModal · selling an update of a paid widget', () 
   })
 })
 
+describe('MarketplaceShareAssetModal · where a widget is filed', () => {
+  const radios = () => [...document.body.querySelectorAll('[data-testid="publish-category"] [role="radio"]')] as HTMLElement[]
+  const radio = (label: string) => radios().find((r) => (r.textContent ?? '').includes(label))!
+
+  it('asks for the category in plain sight, not folded into the details', async () => {
+    await mount({ kind: 'widget', title: 'Ticker', widgetCount: 1, category: 'markets' })
+
+    expect(radios()).toHaveLength(11)
+    expect(document.body.querySelector('[data-slot="details"] [data-testid="publish-category"]')).toBeNull()
+    expect(radio('Markets').getAttribute('aria-checked')).toBe('true')
+    // The model's pick wears the sparkle.
+    expect(radio('Markets').querySelector('[aria-label="Suggested"]')).not.toBeNull()
+  })
+
+  it('opens a legacy category under its catalogue chip', async () => {
+    await mount({ kind: 'widget', title: 'Dice', widgetCount: 1, category: 'games' })
+    expect(radio('Fun').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('marks no suggestion when the author already chose it', async () => {
+    await mount({ kind: 'widget', title: 'Ticker', widgetCount: 1, category: 'trading', categoryByAuthor: true })
+    expect(radio('Trading').getAttribute('aria-checked')).toBe('true')
+    expect(document.body.querySelector('[data-testid="publish-category"] [aria-label="Suggested"]')).toBeNull()
+  })
+
+  it('takes a suggestion that lands after the dialog opened, unless the author already picked', async () => {
+    const wrapper = await mount({ kind: 'widget', title: 'Ticker', widgetCount: 1, categoryPending: true })
+    expect(radio('Other').getAttribute('aria-checked')).toBe('true')
+
+    await wrapper.setProps({ category: 'news', categoryPending: false })
+    expect(radio('News').getAttribute('aria-checked')).toBe('true')
+
+    radio('Fun').dispatchEvent(new Event('click'))
+    await wrapper.vm.$nextTick()
+    await wrapper.setProps({ category: 'data' })
+    expect(radio('Fun').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('keeps the select for kinds that are not widgets', async () => {
+    await mount()
+    expect(document.body.querySelector('[data-testid="publish-category"]')).toBeNull()
+  })
+})
+
 describe('MarketplaceShareAssetModal · how people find it', () => {
   const detailsSlot = () => document.body.querySelector('[data-slot="details"]')
   const detailsToggle = () =>

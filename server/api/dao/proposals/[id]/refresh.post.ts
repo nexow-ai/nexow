@@ -5,7 +5,8 @@
 // Anyone may call it — every step is permissionless or idempotent — but a
 // proposal synced in the last 10 seconds is returned as-is.
 
-import { daoError, routeUuid } from '../../../../utils/dao/route'
+import { routeUuid } from '../../../../utils/dao/route'
+import { daoError } from '../../../../utils/dao/errors'
 import { requireDao } from '../../../../utils/dao/settings'
 import { failOn } from '../../../../utils/dao/db'
 import { mirrorContext } from '../../../../utils/dao/mirror'

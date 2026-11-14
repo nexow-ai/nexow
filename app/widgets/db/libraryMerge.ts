@@ -76,7 +76,7 @@ export function applyLibraryHistoryPatch(entry: LibraryEntry, patch: LibraryHist
   // The API spec follows `versions`, not `meta`: adopted when the entry has none, or
   // when the incoming one declares strictly MORE endpoints. Fill-if-absent alone was
   // not enough — the entry a close dedupes onto is the one written after the last
-  // build, so a spec the author hand-edited in the API tab afterwards would be
+  // build, so a spec the author hand-edited in the Public API afterwards would be
   // dropped at exactly the moment its record is deleted, which is the chat bug this
   // file exists to fix wearing a different hat. Strictly-more keeps that from
   // becoming a licence to clobber: a copy carrying a smaller spec cannot truncate an

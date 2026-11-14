@@ -4,6 +4,9 @@
 // DM's plain-text body, which a chat-room message never needs — it already
 // carries a structured `kind`/`mediaUrl`. Switches on kind instead. Reuses the
 // exact CRT bubble CSS classes (app/assets/css/main.css) unmodified.
+//
+// Text renders through RichText: links, @mentions (to the profile) and #tags. A reply shows
+// the message it answers as a quote on top (tap to jump to it); an edited message says so.
 import type { ChatRoomMessage } from '~/composables/community/useChatRoomChat'
 
 const props = defineProps<{
@@ -13,30 +16,13 @@ const props = defineProps<{
   mid: boolean
   animate?: boolean
   authorName?: string | null
+  /** The message this one replies to, when it's known. */
+  replyTo?: { author: string, snippet: string, deleted: boolean } | null
 }>()
 
-const emit = defineEmits<{ 'media-load': [] }>()
+const emit = defineEmits<{ 'media-load': [], 'jump-reply': [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
-
-const URL_RE = /(https?:\/\/[^\s]+)/g
-
-interface Segment { type: 'text' | 'link', value: string }
-
-const segments = computed<Segment[]>(() => {
-  const body = props.message.body ?? ''
-  const out: Segment[] = []
-  let last = 0
-  for (const match of body.matchAll(URL_RE)) {
-    const url = match[0]
-    const start = match.index ?? 0
-    if (start > last) out.push({ type: 'text', value: body.slice(last, start) })
-    out.push({ type: 'link', value: url })
-    last = start + url.length
-  }
-  if (last < body.length) out.push({ type: 'text', value: body.slice(last) })
-  return out
-})
 
 const mediaMeta = computed(() => {
   const meta = props.message.mediaMeta
@@ -72,17 +58,19 @@ const bubbleClass = computed(() => [
     </p>
 
     <template v-else>
-      <p v-if="message.kind === 'text' && segments.length" class="whitespace-pre-wrap">
-        <template v-for="(seg, i) in segments" :key="i">
-          <a
-            v-if="seg.type === 'link'"
-            :href="seg.value"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="underline decoration-current/40 underline-offset-2 hover:decoration-current"
-          >{{ seg.value }}</a>
-          <template v-else>{{ seg.value }}</template>
-        </template>
+      <button
+        v-if="replyTo"
+        type="button"
+        class="mb-1 flex w-full min-w-0 flex-col rounded-md border-l-2 border-current/40 bg-current/5 px-2 py-1 text-left text-[11px] leading-4 opacity-80 hover:opacity-100"
+        data-testid="room-reply-quote"
+        @click="emit('jump-reply')"
+      >
+        <span class="font-semibold">{{ replyTo.author }}</span>
+        <span class="truncate" :class="{ italic: replyTo.deleted }">{{ replyTo.deleted ? t('community.chat.thread.deleted') : replyTo.snippet }}</span>
+      </button>
+      <p v-if="message.kind === 'text' && message.body" class="whitespace-pre-wrap break-words">
+        <CommunityRichText :body="message.body" />
+        <span v-if="message.editedAt" class="dm-edited ml-1 text-[10px] opacity-60">{{ t('account.messages.edited') }}</span>
       </p>
 
       <a

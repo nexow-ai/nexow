@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "Indicateur de chargement",
       "splashLoaderHint": "Affiché pendant le chargement de l'app à la première visite. Le style et les couleurs prennent effet au prochain rechargement.",
+      "splashAvatar": {
+        "title": "Photo de profil au chargement",
+        "hint": "Votre avatar remplace le logo Nexow sur l’écran de chargement.",
+        "noAvatar": "Ajoutez d’abord une photo de profil dans Compte → Profil."
+      },
       "splashLoader": {
         "rounded": "Circulaire",
         "horizontal": "Horizontal",
@@ -316,6 +321,19 @@
     "shareUpdate": "Publier la mise à jour",
     "shareSummary": "Publie les couleurs, polices et espacements de ce thème",
     "browseMarketplace": "Parcourir les thèmes sur le Marketplace",
-    "needsTier": "Rendu complet avec {tier}"
+    "needsTier": "Rendu complet avec {tier}",
+    "collections": {
+      "all": "Tous",
+      "minimal": "Minimal",
+      "moody": "Sombres",
+      "soft": "Doux",
+      "vivid": "Vifs",
+      "premium": "Premium"
+    },
+    "showAll": "Voir les {n}",
+    "showLess": "Voir moins",
+    "premiumHint": "Aurore, dégradés, verre et panneaux lumineux. Prévisualisez-les ici — un forfait les débloque.",
+    "upgrade": "Passer au supérieur",
+    "unlockWith": "Débloquer avec {tier}"
   }
 }

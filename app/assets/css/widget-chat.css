@@ -525,10 +525,12 @@
 .wc-status-meta { font-size: 11px; }
 .wc-status-stop {
   color: var(--wc-dim);
-  text-decoration: underline dotted;
   cursor: pointer;
 }
 .wc-status-stop:hover { color: var(--wc-fg); }
+/* The key, drawn as a key: sits on the text's baseline instead of stretching the line. */
+.wc-status-kbd { vertical-align: 1px; }
+.wc-status-stop:hover .wc-status-kbd { color: var(--wc-fg); }
 .wc-queue { display: flex; flex-direction: column; gap: 0.1rem; padding: 0 0.25rem 0.2rem; }
 .wc-queue-item { display: flex; align-items: center; gap: 0.4rem; }
 .wc-queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

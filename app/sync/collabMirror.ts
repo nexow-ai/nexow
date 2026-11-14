@@ -14,6 +14,7 @@
 // session leaves no trace of it in their account.
 
 import type { WidgetRecord } from '~/widgets/db'
+import { cacheGet } from '~/sync/cache'
 import { enqueueDoc } from '~/sync/outbox'
 import { collabEntries } from '~/sync/collabCache'
 import { COLLAB_COLLECTIONS, type CollabCollection } from '~/sync/collabTypes'
@@ -28,6 +29,31 @@ const MIRROR_DEBOUNCE_MS = 2_000
 const _timers = new Map<string, ReturnType<typeof setTimeout>>()
 let _unbind: (() => void) | null = null
 
+/**
+ * The owner's account already holds exactly this doc.
+ *
+ * Without it every mirror pass re-uploaded EVERYTHING the session projects —
+ * every version of every widget on the screen — each time any one doc changed,
+ * and a widget's state ticks every second or two. A session starts as a copy of
+ * the owner's screen (see collabSeed), so almost all of that was a re-send of
+ * what user_docs already had.
+ *
+ * Reference equality first: once a doc has been mirrored the account cache holds
+ * the very object the projection does (enqueueDoc stores what it is given), so
+ * the steady state is O(1) per doc. A doc re-delivered by the feed is a new
+ * object and falls through to a value compare.
+ */
+function accountHolds(collection: CollabCollection, docId: string, data: unknown): boolean {
+  const mine = cacheGet(collection, docId)
+  if (mine === undefined) return false
+  if (mine === data) return true
+  try {
+    return JSON.stringify(mine) === JSON.stringify(data)
+  } catch {
+    return false
+  }
+}
+
 /** Copy everything one session currently projects into the owner's own docs. */
 export function mirrorCollabSession(sessionId: string): void {
   const membership = collabMembership(sessionId)
@@ -35,6 +61,7 @@ export function mirrorCollabSession(sessionId: string): void {
   for (const collection of COLLAB_COLLECTIONS) {
     for (const [docId, data] of collabEntries(sessionId, collection as CollabCollection)) {
       if (data == null) continue
+      if (accountHolds(collection, docId, data)) continue
       enqueueDoc(collection, docId, data)
     }
   }

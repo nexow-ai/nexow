@@ -10,6 +10,8 @@
     "iconLabel": "图标字母",
     "clearLogo": "移除徽标",
     "pickEmoji": "选择表情",
+    "uploadImage": "上传图片",
+    "uploadImageFailed": "无法使用该图片",
     "cancel": "取消",
     "close": "关闭工作区",
     "closeTitle": "关闭工作区？",

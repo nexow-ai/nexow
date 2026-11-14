@@ -1,6 +1,16 @@
 <script setup lang="ts">
-// LibraryRow — one item in the widgets panel, in either of the two shapes every
-// tab switches between (see useLibraryLayout):
+// LibraryRow — one item in the widgets panel, in one of three shapes (see
+// useLibraryLayout):
+//
+//   layout="phone" a WIDGET: the 9:16 phone card every widget gallery wears
+//                  (Discover, the Store, the profile — main.css → "Phone cards").
+//                  The capture fills it, fitted over a blur of itself; no capture
+//                  gets generated art and the widget's glyph. Title, meta and the
+//                  #actions sit on the frosted glass at the bottom. The Library
+//                  and On canvas tabs use it at every panel width.
+//
+// Screens, workspaces and groups are not one widget, so they keep the two shapes
+// their tabs switch between on the panel's width:
 //
 //   layout="row"   a dense line:
 //                  [lead] [28px thumb] [title ........] [meta] [vN | badge] [age] [actions]
@@ -15,6 +25,8 @@
 // is what keeps a wide panel of uncaptured widgets a library rather than six grey
 // boxes. Both shapes carry the same props, slots and events, so a tab only swaps
 // the container class and passes `layout` down.
+import { textTileBackground } from '~/utils/community/postVisual'
+
 const props = withDefaults(
   defineProps<{
     title: string
@@ -42,8 +54,9 @@ const props = withDefaults(
     badge?: string
     /** Colour class for `badge` (defaults to the same primary as the vN chip). */
     badgeClass?: string
-    /** Card cell for a multi-column grid, or list strip. See useLibraryLayout. */
-    layout?: 'row' | 'tile'
+    /** Phone card (a widget), card cell for a multi-column grid, or list strip.
+     *  See useLibraryLayout. */
+    layout?: 'row' | 'tile' | 'phone'
     /** Suspend inline renaming (e.g. while the Library tab is in selection mode). */
     editable?: boolean
     /** Ticked in a bulk-selection mode — it outranks the hover tint. */
@@ -79,12 +92,126 @@ const canDrag = computed(() => props.draggable && !label.value?.editing)
 // belongs to stays readable; floating-ui flips it when the panel is docked
 // against that edge.
 const previewContent = { side: 'right' as const, align: 'center' as const, sideOffset: 10 }
+
+/** A phone card with no capture: generated art keyed on the widget's name. */
+const generatedArt = computed(() => textTileBackground(props.title || 'widget'))
 </script>
 
 <template>
+  <!-- Phone: a widget as the 9:16 card every widget gallery wears. -->
+  <div
+    v-if="layout === 'phone'"
+    :draggable="canDrag"
+    class="lib-phone phone-card group relative aspect-[9/16] w-full min-w-0 select-none overflow-hidden rounded-2xl bg-elevated"
+    :class="[
+      draggable ? 'cursor-grab active:cursor-grabbing' : '',
+      selected ? 'lib-phone--selected' : '',
+      fresh ? 'lib-thumb-fresh' : ''
+    ]"
+    data-testid="library-phone-card"
+    @dragstart="emit('dragstart', $event)"
+    @dragend="emit('dragend')"
+  >
+    <!-- The picture. A capture is not ours to crop: fitted over a blur of itself. -->
+    <template v-if="thumbnail">
+      <img
+        :src="thumbnail"
+        alt=""
+        aria-hidden="true"
+        class="phone-backdrop pointer-events-none absolute inset-0 size-full object-cover"
+        draggable="false"
+      >
+      <img
+        :src="thumbnail"
+        :alt="title"
+        class="pointer-events-none absolute inset-0 size-full object-contain"
+        draggable="false"
+      >
+    </template>
+    <!-- No capture: generated art and the widget's glyph (an embed: the site's mark,
+         which opens the site's preview — its capture would be a blank sandbox). -->
+    <div
+      v-else
+      class="absolute inset-0 flex items-center justify-center pb-10"
+      :style="{ background: generatedArt }"
+      data-testid="library-phone-art"
+    >
+      <span class="lib-phone__light" aria-hidden="true" />
+      <UPopover
+        v-if="$slots.preview"
+        :content="previewContent"
+        :ui="{ content: 'overflow-hidden p-0' }"
+      >
+        <button
+          type="button"
+          class="lib-phone__mark lib-phone__site cursor-zoom-in"
+          :aria-label="$t('library.showPreview', { title })"
+          @click.stop
+        >
+          <slot name="thumb">
+            <UIcon :name="icon" class="size-7 text-white" />
+          </slot>
+        </button>
+        <template #content>
+          <div class="w-72">
+            <slot name="preview" />
+            <p class="truncate border-t border-default px-2 py-1 text-[11px] text-muted">{{ title }}</p>
+          </div>
+        </template>
+      </UPopover>
+      <span v-else class="lib-phone__mark">
+        <slot name="thumb">
+          <UIcon :name="icon" class="size-7 text-white" />
+        </slot>
+      </span>
+    </div>
+
+    <!-- Top corners: the family disclosure, and the vN / DRAFT chip. -->
+    <div v-if="$slots.lead" class="lib-phone__lead absolute left-1.5 top-1.5 z-[2]" @click.stop>
+      <slot name="lead" />
+    </div>
+    <!-- The badge's colour rides an inner span: .phone-badge paints its own text white. -->
+    <span v-if="badge" class="phone-badge pointer-events-none absolute right-1.5 top-1.5 z-[2] uppercase">
+      <span :class="badgeClass">{{ badge }}</span>
+    </span>
+    <span
+      v-else-if="version && version > 1"
+      class="phone-badge phone-badge--primary pointer-events-none absolute right-1.5 top-1.5 z-[2] font-mono"
+    >v{{ version }}</span>
+
+    <!-- The glass: the name (renames in place), what it is, and the actions. -->
+    <div class="phone-glass absolute inset-x-1.5 bottom-1.5 z-[2] flex flex-col gap-0.5 rounded-xl p-2 text-white">
+      <UiEditableLabel
+        ref="label"
+        :model-value="title"
+        :editable="editable"
+        class="min-w-0"
+        label-class="block truncate text-xs font-semibold text-white drop-shadow-sm"
+        input-class="w-full bg-transparent text-xs font-semibold text-white outline-none"
+        @update:model-value="emit('rename', $event)"
+      />
+      <span
+        v-if="subtitle"
+        class="block truncate text-[10px] text-white/65"
+        :title="subtitleHint || subtitle"
+      >{{ subtitleHint || subtitle }}</span>
+      <span
+        v-if="meta"
+        class="block truncate text-[10px] text-white/65"
+        :title="metaHint || meta"
+      >{{ meta }}</span>
+      <div v-if="$slots.meta" class="lib-phone__meta min-w-0">
+        <slot name="meta" />
+      </div>
+      <div v-if="$slots.actions" class="lib-phone__actions mt-0.5 flex flex-wrap items-center justify-end gap-0.5">
+        <slot name="actions" />
+      </div>
+    </div>
+  </div>
+
   <!-- Tile: a card cell for the panel's multi-column grids. -->
   <div
-    v-if="layout === 'tile'"
+    v-else-if="layout === 'tile'"
     :draggable="canDrag"
     class="lib-tile group flex select-none flex-col overflow-hidden rounded-lg border border-default"
     :class="[draggable ? 'cursor-grab active:cursor-grabbing' : '', selected ? 'lib-tile--selected' : '']"
@@ -247,6 +374,82 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
 </template>
 
 <style scoped>
+/* ── Phone ───────────────────────────────────────────────────────────────── */
+/* The card, glass and badges are the shared phone card (main.css → "Phone cards").
+   Its rim is a box-shadow there, so ring utilities can't draw over it: the rim
+   states live here. */
+.lib-phone {
+  box-shadow: 0 0 0 1px var(--ui-border);
+}
+
+.lib-phone:hover {
+  box-shadow:
+    0 0 0 1px var(--ui-border-accented),
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+
+.lib-phone.lib-phone--selected,
+.lib-phone.lib-phone--selected:hover {
+  box-shadow:
+    0 0 0 2px var(--ui-primary),
+    0 10px 24px -12px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+}
+
+.lib-phone__light {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 55% at 22% 12%, rgb(255 255 255 / 0.28), transparent 70%),
+    radial-gradient(60% 50% at 88% 100%, rgb(0 0 0 / 0.22), transparent 70%);
+}
+
+/* The glyph (or a site's mark) in a frosted disc over the generated art. */
+.lib-phone__mark {
+  position: relative;
+  display: flex;
+  width: 3.5rem;
+  height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  color: white;
+  background: rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    0 12px 24px -10px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+button.lib-phone__mark:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+/* The disclosure chevron on the picture: a dark pill, like the badges. */
+.lib-phone__lead :deep(button) {
+  border-radius: 9999px;
+  color: white;
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* The tabs hand their usual meta and buttons (text-dimmed, neutral ghost); on the
+   dark glass they read white. */
+.lib-phone__meta :deep(*) {
+  color: rgb(255 255 255 / 0.65);
+}
+
+.lib-phone__actions :deep(button) {
+  color: rgb(255 255 255 / 0.9);
+}
+
+.lib-phone__actions :deep(button:hover) {
+  background: rgb(255 255 255 / 0.16);
+}
+
 /* ── Tile ────────────────────────────────────────────────────────────────── */
 .lib-tile {
   transition: border-color 0.12s, background-color 0.12s;
@@ -381,27 +584,5 @@ button.lib-line__thumb:focus-visible {
   letter-spacing: 0.02em;
 }
 
-/* A freshly (re)captured preview pulses a primary ring so a new version's
-   thumbnail update is perceptible in the panel. */
-.lib-thumb-fresh {
-  animation: lib-thumb-pulse 1.4s ease-out 2;
-}
-
-@keyframes lib-thumb-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 55%, transparent);
-  }
-  70% {
-    box-shadow: 0 0 0 5px color-mix(in oklch, var(--ui-primary) 0%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lib-thumb-fresh {
-    animation: none;
-  }
-}
+/* The fresh-preview pulse (.lib-thumb-fresh) is shared with the screen cards: main.css. */
 </style>

@@ -13,7 +13,8 @@ import { widgetGlyph } from '~/widgets/widgetGlyph'
 //
 // Reads the shared stores directly; the parent only loads them when the panel
 // opens.
-import { isDraftEntry, stampLibraryEntryOrigin, type LibraryEntry } from '~/widgets/db'
+import { isDraftEntry, setLibraryEntryCategory, stampLibraryEntryOrigin, type LibraryEntry, type WidgetMeta } from '~/widgets/db'
+import { generateMeta, needsDiscoveryMeta } from '~/composables/widgets/useWidgetMeta'
 import { scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { embedUrlFromCode } from '~/utils/dashboard/embedTarget'
 import { readEmbedWidget } from '~/utils/dashboard/embedWidget'
@@ -34,7 +35,8 @@ const { pictureFor, thumbnailFor, isFresh, setThumbnail } = useWidgetThumbnails(
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
-const { showMeta: showCategory, layout, gridClass } = useLibraryLayout()
+// Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
+const { showMeta: showCategory, phoneGridClass } = useLibraryLayout()
 
 // --- Search + sort ----------------------------------------------------------
 type LibrarySort = 'recent' | 'name' | 'versions'
@@ -285,6 +287,29 @@ function captureEntry(entry: LibraryEntry): Promise<string | null> {
 const publishPicture = shallowRef<VersionPicture | null>(null)
 /** The publish is waiting for its picture and smoke test, before the publish call itself. */
 const preparingPublish = ref(false)
+/** Discovery metadata generated for an entry that had none, so the Sell dialog's
+ *  category picker opens on a real suggestion rather than a silent 'other'. */
+const publishMeta = ref<WidgetMeta | null>(null)
+const publishMetaPending = ref(false)
+
+async function suggestPublishMeta(entry: LibraryEntry) {
+  publishMeta.value = null
+  publishMetaPending.value = false
+  if (!needsDiscoveryMeta(entry.meta)) return
+  const active = entry.versions.find((v) => v.id === entry.activeVersionId) ?? entry.versions[entry.versions.length - 1]
+  if (!active) return
+  publishMetaPending.value = true
+  try {
+    const meta = await generateMeta({ title: entry.title, prompt: active.prompt, code: scannableCode(active) })
+    if (publishTarget.value?.id === entry.id) publishMeta.value = meta
+  }
+  finally {
+    if (publishTarget.value?.id === entry.id) publishMetaPending.value = false
+  }
+}
+
+/** What the dialog opens on: the entry's own metadata, else the generated suggestion. */
+const publishTargetMeta = computed(() => publishMeta.value ?? publishTarget.value?.meta)
 
 /** The marketplace icon: the Sell dialog. Starters, compiled copies and phones are
  *  refused out loud (there is nothing of the author's own to sell). */
@@ -299,6 +324,7 @@ function openPublish(entry: LibraryEntry) {
   })
   publishTarget.value = entry
   publishOpen.value = true
+  void suggestPublishMeta(entry)
 }
 
 /** The community icon: post it to the feed, free. */
@@ -420,6 +446,8 @@ async function onPublish(meta: ShareMeta) {
     entry.id,
     originFromPublish('widget', result, username.value, entry.origin)
   ).catch(() => {})
+  // The category the author confirmed is theirs now (see WidgetMeta.categoryByAuthor).
+  await setLibraryEntryCategory(entry.id, meta.category).catch(() => {})
   await loadLibrary()
   publishOpen.value = false
   notify({ level: 'success', title: t('marketplace.publish.published', { version: result.version }) })
@@ -544,17 +572,16 @@ function createWidget() {
     </p>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <!-- One shape per item, chosen by the panel's width: strips in a narrow
-           column, cards once there is room for two. Each family owns a wrapper
-           so its expanded snapshots stay in THIS cell of the grid rather than
-           landing in the next one. -->
-      <div :class="gridClass" class="pb-2">
+      <!-- Phone cards, as many columns as the panel's width fits (two at least).
+           Each family owns a wrapper so its expanded snapshots stay in THIS cell
+           of the grid rather than landing in the next one. -->
+      <div :class="phoneGridClass" class="pb-2">
         <div v-for="{ key, head: entry, rest } in families" :key="key">
           <LibraryRow
             :title="entry.title"
             :subtitle="editedStamp(entry)"
             :subtitle-hint="editedAgo(entry)"
-            :layout="layout"
+            layout="phone"
             :draggable="!selecting"
             :editable="!selecting"
             :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : widgetGlyph(entry.title) ?? 'i-lucide-layout-dashboard'"
@@ -588,10 +615,6 @@ function createWidget() {
                   class="size-3.5"
                 />
               </button>
-              <!-- Keeps the thumbnails of chevron-less lines on the same axis.
-                   A tile has no leading column, so an empty spacer there would
-                   just sit on the banner. -->
-              <span v-else-if="layout === 'row'" class="size-4 shrink-0" />
             </template>
 
             <!-- An embed widget wears the site's own mark and opens the site
@@ -687,9 +710,7 @@ function createWidget() {
                family reads as a branch of the list it belongs to. -->
           <ul
             v-if="rest.length && !selecting && expandedFamilies.has(key)"
-            :class="layout === 'tile'
-              ? 'mt-1 flex flex-col rounded-md border border-default px-2 py-1'
-              : 'mb-1 ml-[1.4rem] flex flex-col border-l border-default pl-2'"
+            class="mt-1 flex flex-col rounded-md border border-default px-2 py-1"
           >
             <li
               v-for="member in [entry, ...rest]"
@@ -753,9 +774,11 @@ function createWidget() {
     :title="publishTarget?.title ?? ''"
     :widget-count="1"
     :summary="t('marketplace.publish.summaryWidget')"
-    :description="publishTarget?.meta?.description"
-    :category="publishTarget?.meta?.category"
-    :tags="publishTarget?.meta?.tags"
+    :description="publishTargetMeta?.description"
+    :category="publishTargetMeta?.category"
+    :category-by-author="publishTarget?.meta?.categoryByAuthor === true"
+    :category-pending="publishMetaPending"
+    :tags="publishTargetMeta?.tags"
     :origin="publishTarget?.origin ?? null"
     :origin-is-mine="originIsMine"
     :saved-wallet="savedWallet"

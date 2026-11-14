@@ -155,7 +155,7 @@ describe('CommunityExploreReelsView', () => {
   it('emits open-post from the comment action and close from the back button', async () => {
     const items = [item('a')]
     const wrapper = await mountSuspended(ExploreReelsView, {
-      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' },
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty', showClose: true },
       global: { provide: { [PROFILE_POST_INTERACTIONS_KEY as symbol]: interactionsStore() } }
     })
     await wrapper.find('button[aria-label="Comment"]').trigger('click')
@@ -163,6 +163,72 @@ describe('CommunityExploreReelsView', () => {
 
     await wrapper.find('button[aria-label="Back to mosaic"]').trigger('click')
     expect(wrapper.emitted('close')).toBeTruthy()
+  })
+
+  // In the panel the toolbar's view switch is the way back; only a full-screen host
+  // (the /community page) asks for its own button.
+  it('has no back button unless the host asks for one', async () => {
+    const wrapper = await mountSuspended(ExploreReelsView, {
+      props: { items: [item('a')], loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    expect(wrapper.find('button[aria-label="Back to mosaic"]').exists()).toBe(false)
+  })
+
+  it('steps between posts with the up/down buttons', async () => {
+    const scrolled: string[] = []
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset.postId ?? '')
+    }
+    try {
+      const items = [item('a'), item('b'), item('c')]
+      const wrapper = await mountSuspended(ExploreReelsView, {
+        props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+      })
+      const prev = wrapper.find('[data-testid="reels-prev"]')
+      const next = wrapper.find('[data-testid="reels-next"]')
+      // On the first post there is nothing above.
+      expect(prev.attributes('disabled')).toBeDefined()
+      expect(next.attributes('disabled')).toBeUndefined()
+      await next.trigger('click')
+      expect(scrolled).toEqual(['b'])
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original
+    }
+  })
+
+  it('leaves the arrow keys alone while the reader is typing in a field', async () => {
+    const scrolled: string[] = []
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset.postId ?? '')
+    }
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    try {
+      await mountSuspended(ExploreReelsView, {
+        props: { items: [item('a'), item('b')], loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+      })
+      const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+      input.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+      expect(scrolled).toEqual([])
+    } finally {
+      input.remove()
+      HTMLElement.prototype.scrollIntoView = original
+    }
+  })
+
+  it('shows the category a widget slide was filed under', async () => {
+    const items = [item('w', {
+      kind: 'widget',
+      media: [],
+      artifact: { kind: 'widget', title: 'Order book', versions: [], activeVersionId: null, category: 'trading' }
+    })]
+    const wrapper = await mountSuspended(ExploreReelsView, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    expect(wrapper.find('[data-testid="reels-category"]').text()).toContain('Trading')
   })
 
   it('emits follow for authors the viewer does not follow yet', async () => {

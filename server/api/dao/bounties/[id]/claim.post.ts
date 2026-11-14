@@ -3,7 +3,8 @@
 //
 // Paid to the claimant's DAO wallet, so claiming requires a linked membership.
 
-import { daoError, daoRoute, routeUuid } from '../../../../utils/dao/route'
+import { daoRoute, routeUuid } from '../../../../utils/dao/route'
+import { daoError } from '../../../../utils/dao/errors'
 import { activeMember, failOn } from '../../../../utils/dao/db'
 import { bountyView, usernames } from '../../../../utils/dao/views'
 import type { DaoBountyView } from '../../../../../app/dao/types'

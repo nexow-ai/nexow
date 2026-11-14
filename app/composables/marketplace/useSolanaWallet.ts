@@ -60,10 +60,14 @@ import {
   returnUrl,
   signAndSendUrl,
   signMessageUrl,
+  signTransactionUrl,
   type PhantomIntent,
   type PhantomReturn
 } from '~/marketplace/phantomLink'
 import { absoluteMarketLink } from '~/deeplink/params'
+import { base58Encode } from '~/marketplace/base58'
+import { activeWallet, onWalletsChanged, solanaWallets, startWalletDiscovery } from '~/wallet/standard'
+import { useWalletPicker, walletPickerHosted } from '~/composables/wallet/useWalletPicker'
 import type { PayoutLeg } from '~/marketplace/usdc'
 
 export interface ChainSettings {
@@ -91,6 +95,12 @@ export interface LinkPayInput {
    *  a second assembly here would be a second place for a leg to go missing. */
   payouts?: PayoutLeg[]
 }
+
+/** One connect at a time, shared by every caller (a double-tap must not open two
+ *  popups) — and bounded: a request Phantom never answers (a popup closed some way it
+ *  doesn't report) must not leave every later Connect returning nothing until reload. */
+let connectInFlight: Promise<string | null> | null = null
+const CONNECT_TIMEOUT_MS = 120_000
 
 export function useSolanaWallet() {
   const address = useState<string | null>('nexow-wallet-address', () => null)
@@ -130,6 +140,12 @@ export function useSolanaWallet() {
   if (import.meta.client && !wired.value) {
     wired.value = true
     mobile.value = isMobileBrowser()
+    // Any Wallet Standard wallet (Solflare, MetaMask, Backpack… and Phantom itself)
+    // counts as "a wallet is installed", not only Phantom's legacy injection.
+    startWalletDiscovery()
+    const anyStandard = () => { if (solanaWallets().length) installed.value = true }
+    onWalletsChanged(anyStandard)
+    anyStandard()
     if (hasPhantom()) bindProvider()
     else {
       // A deep link established before this page load is still live: the wallet is
@@ -220,7 +236,29 @@ export function useSolanaWallet() {
    * the caller has nothing left to do, because the page is leaving.
    */
   async function connect(): Promise<string | null> {
-    if (connecting.value) return address.value
+    if (connectInFlight) return connectInFlight
+    // With a picker on screen (the DAO), the person CHOOSES the wallet — Solflare,
+    // Phantom, MetaMask… — instead of being sent to Phantom. The one picked earlier
+    // is reused without asking again.
+    if (!canLink.value && walletPickerHosted()) {
+      const current = activeWallet()
+      if (current) {
+        address.value = current.account.address
+        return address.value
+      }
+      error.value = null
+      connecting.value = true
+      try {
+        const picked = await useWalletPicker().pick()
+        if (!picked) error.value = 'rejected'
+        return picked
+      } finally {
+        connecting.value = false
+      }
+    }
+    // A trip to the Phantom app is already leaving (the flag is left set on the way
+    // out): a second tap must not start a second one.
+    if (canLink.value && connecting.value) return address.value
     error.value = null
     if (canLink.value) {
       // Left true on the way out: the button stays busy for the moment between the
@@ -235,18 +273,28 @@ export function useSolanaWallet() {
       return null
     }
     connecting.value = true
-    try {
-      address.value = await connectPhantom(false)
-      return address.value
-    } catch (err) {
-      error.value = err instanceof PayError ? err.code : 'failed'
-      return null
-    } finally {
-      connecting.value = false
-    }
+    connectInFlight = (async () => {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new PayError('failed', 'Phantom did not answer the connect request')), CONNECT_TIMEOUT_MS)
+        })
+        address.value = await Promise.race([connectPhantom(false), timeout])
+        return address.value
+      } catch (err) {
+        error.value = err instanceof PayError ? err.code : 'failed'
+        return null
+      } finally {
+        if (timer) clearTimeout(timer)
+        connecting.value = false
+        connectInFlight = null
+      }
+    })()
+    return connectInFlight
   }
 
   async function disconnect(): Promise<void> {
+    if (activeWallet()) await useWalletPicker().disconnect()
     await disconnectPhantom()
     // A linked wallet has no provider to tell; forgetting the session IS the
     // disconnect, and it must happen or the next connect silently reuses it.
@@ -299,15 +347,38 @@ export function useSolanaWallet() {
     )
   }
 
-  /** Sign the seller terms through the Phantom app. Returns to the page it left. */
-  async function signMessageViaLink(message: string, wallet: string, version: number): Promise<void> {
+  /** Sign a message through the Phantom app — the seller terms, or the DAO's
+   *  membership message. Returns to the page it left, marked with `action`. */
+  async function signMessageViaLink(
+    message: string,
+    wallet: string,
+    version: number,
+    action: 'terms' | 'daoJoin' = 'terms'
+  ): Promise<void> {
     if (!import.meta.client) return
     if (!phantomLinkAddress()) {
-      await startLinkConnect(undefined, 'terms')
+      await startLinkConnect(undefined, action)
       return
     }
-    rememberIntent({ action: 'terms', at: Date.now(), wallet, version })
-    window.location.href = signMessageUrl(message, returnUrl('terms'))
+    rememberIntent({ action, at: Date.now(), wallet, version })
+    window.location.href = signMessageUrl(message, returnUrl(action))
+  }
+
+  /**
+   * Have the Phantom app SIGN (not send) a transaction the server built — the DAO's
+   * sponsored vote, which Nexow's fee payer co-signs and broadcasts. `transaction` is
+   * base64 as the API hands it out; Phantom speaks base58. The signed transaction
+   * comes back on the return load as `linkReturn.transaction`.
+   */
+  async function signTransactionViaLink(
+    transaction: string,
+    intent: { wallet: string; proposalId: string; voteId: string; choice: 'approve' | 'deny' | 'veto' }
+  ): Promise<void> {
+    if (!import.meta.client) return
+    if (!phantomLinkAddress()) throw new PayError('noWallet', 'phantom link not established')
+    const bytes = Uint8Array.from(atob(transaction), c => c.charCodeAt(0))
+    rememberIntent({ action: 'daoVote', at: Date.now(), ...intent })
+    window.location.href = signTransactionUrl(base58Encode(bytes), returnUrl('daoVote'))
   }
 
   /** Take the wallet's pending answer, if it was for `action`. Consuming it is the
@@ -369,6 +440,7 @@ export function useSolanaWallet() {
     disconnect,
     payViaLink,
     signMessageViaLink,
+    signTransactionViaLink,
     takeLinkReturn
   }
 }

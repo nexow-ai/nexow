@@ -1,19 +1,25 @@
 <script setup lang="ts">
-// The Phone element's body: the cloud Android device, streamed into the widget
-// box — and every state around it (setting up, off, starting, paused, gone).
+// The Phone element's body: a handset — bezel, status line, the cloud Android
+// device's screen, and the navigation chin — streamed into the widget box, plus
+// every state around it (setting up, off, booting, saving, paused, gone).
 //
 // Mounted by Runtime.vue over the hidden sandbox when the widget's starter code
 // calls ctx.embed.phone (see utils/dashboard/phoneWidget). Reads the phone row
 // from the live store; writes nothing but intents (power) and acks (SMS
 // delivered). The player's lifetime is this component's — the DEVICE keeps
 // running when this unmounts (edit view, tiling, another screen) and the server
-// saves it when nobody has watched it for a while.
+// saves it when nobody has watched it for a while. While mounted, it also DRIVES
+// the row (the sync driver) — on deployments without a cron that is what boots,
+// saves and idle-saves the phone.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePhones, type PhoneMessage } from '~/composables/phones/usePhones'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { usePhonePlayer } from '~/composables/phones/usePhonePlayer'
-import { fitAspect, type LetterboxRect } from '~/utils/phones/letterbox'
+import { buttonMessages, oneTimeCode, pasteMessages, rotateMessage, simCommands, type DeviceButton } from '~/utils/phones/deviceInput'
+import { uploadToPhone } from '~/utils/phones/fileUpload'
+import { displayAspect, fitHandset, type HandsetLayout } from '~/utils/phones/letterbox'
 import { phoneHasNumber } from '~/utils/phones/phoneKind'
+import { phoneView, phoneViewTransitional } from '~/utils/phones/phoneView'
 import { basebandSmsCommand } from '~/utils/phones/sms'
 
 const props = defineProps<{ phoneId: string; widgetId: string; paused?: boolean }>()
@@ -25,13 +31,12 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const phones = usePhones()
 const phoneWidgets = usePhoneWidgets()
-const { openAccountTab } = useAccount()
+const { openPlansSection } = useAccount()
 
 const phone = computed(() => phones.get(props.phoneId))
 const messages = phones.messages(props.phoneId)
 /** A row without a country is the Android device alone — no number to show. */
 const hasNumber = computed(() => !phone.value || phoneHasNumber(phone.value))
-/** What the chip and the off screen call the phone. */
 const phoneTag = computed(() =>
   hasNumber.value ? (phone.value?.phone_number ?? t('phones.embed.noNumberYet')) : t('phones.embed.androidOnly')
 )
@@ -39,6 +44,7 @@ const phoneTag = computed(() =>
 // Plain refs, not useTemplateRef — the latter breaks mountSuspended.
 const rootEl = ref<HTMLElement | null>(null)
 const playerEl = ref<HTMLDivElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 const onScreen = useInViewport(rootEl)
 
 const player = usePhonePlayer(
@@ -47,108 +53,82 @@ const player = usePhonePlayer(
 )
 
 const loading = ref(true)
-const gone = ref(false)
 const busy = ref(false)
 const actionError = ref('')
+const minuteCredits = ref<number | null>(null)
+const idleMinutes = ref(10)
+const now = ref(Date.now())
 
-// ---- letterbox ------------------------------------------------------------------------
+const view = computed(() => phoneView(phone.value, { loading: loading.value }))
+const live = computed(() => view.value.kind === 'online' && player.state.value === 'streaming')
 
-const box = ref<LetterboxRect>({ x: 0, y: 0, w: 0, h: 0 })
+// ---- geometry ---------------------------------------------------------------------------
+
+const layout = ref<HandsetLayout>({ frame: { x: 0, y: 0, w: 0, h: 0 }, screen: { x: 0, y: 0, w: 0, h: 0 } })
+const aspect = computed(() => displayAspect(player.session.value?.display))
 let resizeObserver: ResizeObserver | null = null
 
 function measure(): void {
   const el = rootEl.value
   if (!el) return
   const rect = el.getBoundingClientRect()
-  box.value = fitAspect({ w: rect.width, h: rect.height })
+  layout.value = fitHandset({ w: rect.width, h: rect.height }, aspect.value)
 }
+watch(aspect, measure)
 
-const playerStyle = computed(() => ({
-  left: `${box.value.x}px`,
-  top: `${box.value.y}px`,
-  width: `${box.value.w}px`,
-  height: `${box.value.h}px`
-}))
-
-// ---- the view ---------------------------------------------------------------------------
-
-type View =
-  | 'loading'
-  | 'gone'
-  | 'provisioning'
-  | 'error'
-  | 'suspended'
-  | 'creditsPaused'
-  | 'providerPaused'
-  | 'off'
-  | 'starting'
-  | 'online'
-  | 'saving'
-  | 'deleting'
-
-const view = computed<View>(() => {
-  // The row wins whenever there is one: a phone created on another device a beat
-  // before this mounted arrives over Realtime after the first lookup said "none".
-  const p = phone.value
-  if (!p) return loading.value && !gone.value ? 'loading' : 'gone'
-  switch (p.status) {
-    case 'provisioning':
-      return 'provisioning'
-    case 'error':
-      return 'error'
-    case 'suspended':
-      return 'suspended'
-    case 'starting':
-      return 'starting'
-    case 'online':
-      return p.power === 'on' ? 'online' : 'saving'
-    case 'stopping':
-      return 'saving'
-    case 'deleting':
-      return 'deleting'
-    case 'ready':
-    default:
-      if (p.pause_reason === 'credits') return 'creditsPaused'
-      if (p.pause_reason === 'provider') return 'providerPaused'
-      return 'off'
-  }
+const px = (r: { x: number; y: number; w: number; h: number }) => ({ left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` })
+const framed = computed(() => layout.value.frame.w > layout.value.screen.w)
+const frameStyle = computed(() => px(layout.value.frame))
+const screenStyle = computed(() => px(layout.value.screen))
+const chinStyle = computed(() => {
+  const { frame, screen } = layout.value
+  const top = screen.y + screen.h
+  return { left: `${frame.x}px`, top: `${top}px`, width: `${frame.w}px`, height: `${frame.y + frame.h - top}px` }
+})
+const statusStyle = computed(() => {
+  const { frame, screen } = layout.value
+  return { left: `${frame.x}px`, top: `${frame.y}px`, width: `${frame.w}px`, height: `${screen.y - frame.y}px` }
 })
 
-const provisioningSteps = computed(() =>
-  hasNumber.value ? (['number', 'image', 'recipe'] as const) : (['image', 'recipe'] as const)
+// ---- streaming lifecycle (with grace for a hidden tab or a quick scroll away) -------
+
+const wantStream = computed(() => view.value.kind === 'online' && !props.paused && !!playerEl.value)
+const visibleNow = computed(() => wantStream.value && onScreen.value)
+const shouldStream = ref(false)
+let graceTimer: ReturnType<typeof setTimeout> | null = null
+const HIDDEN_GRACE_MS = 120_000
+
+watch(
+  visibleNow,
+  (vis) => {
+    if (graceTimer) clearTimeout(graceTimer)
+    graceTimer = null
+    if (vis) {
+      shouldStream.value = true
+      return
+    }
+    // Out of view but still wanted (another tab, scrolled off): keep the stream a
+    // while so coming back is instant; the heartbeat stops meanwhile, so the
+    // server's idle clock is running.
+    if (wantStream.value && shouldStream.value) {
+      graceTimer = setTimeout(() => { shouldStream.value = false }, HIDDEN_GRACE_MS)
+    } else {
+      shouldStream.value = false
+    }
+  },
+  { immediate: true }
 )
-const provisioningIndex = computed(() => {
-  const phase = phone.value?.phase ?? (hasNumber.value ? 'rent' : 'image')
-  const step = phase === 'rent' || phase === 'number' ? 'number' : phase === 'image' || phase === 'image_wait' ? 'image' : 'recipe'
-  return Math.max(0, (provisioningSteps.value as readonly string[]).indexOf(step))
-})
-
-const errorText = computed(() => {
-  const code = phone.value?.error ?? ''
-  const known = ['insufficient_credits', 'regulatory', 'no_numbers', 'country_unavailable', 'numbers_not_configured', 'image_timeout', 'image_failed', 'no_slots', 'start_timeout', 'device_lost', 'save_failed']
-  return known.includes(code) ? t(`phones.embed.errors.${code}`) : code || t('phones.embed.errors.generic')
-})
-
-const minuteCredits = ref<number | null>(null)
-
-// ---- streaming lifecycle -------------------------------------------------------------------
-
-const shouldStream = computed(
-  () => view.value === 'online' && !props.paused && onScreen.value && !!playerEl.value
-)
+watch(wantStream, (want) => { if (!want) shouldStream.value = false })
 
 watch(
   [shouldStream, () => player.heldElsewhere.value],
   ([stream, elsewhere]) => {
     if (!stream || elsewhere) {
       if (player.state.value !== 'idle' && player.state.value !== 'yielded') player.disconnect()
-      if (!stream) return
-      if (elsewhere) player.state.value = 'yielded'
+      if (stream && elsewhere) player.state.value = 'yielded'
       return
     }
-    if (player.state.value === 'idle' || player.state.value === 'yielded' || player.state.value === 'error') {
-      if (playerEl.value) void player.connect(playerEl.value)
-    }
+    if (['idle', 'yielded', 'error'].includes(player.state.value) && playerEl.value) void player.connect(playerEl.value)
   },
   { flush: 'post' }
 )
@@ -157,45 +137,123 @@ function streamHere(): void {
   if (playerEl.value) void player.takeOver(playerEl.value)
 }
 
-// ---- SMS injection (holder only) -----------------------------------------------------------
+function reconnect(): void {
+  if (playerEl.value) void player.connect(playerEl.value)
+}
 
-const injected = new Set<string>()
+// ---- the sync driver: an open view keeps the row moving --------------------------------
+
+let stopDriving: (() => void) | null = null
+const driveEvery = computed(() => {
+  if (phoneViewTransitional(view.value.kind)) return 4000
+  if (view.value.kind === 'waitingSlot') return 15_000
+  if (view.value.kind === 'online') return 30_000
+  return 0
+})
+watch(
+  driveEvery,
+  (every) => {
+    stopDriving?.()
+    stopDriving = every ? phones.drive(props.phoneId, every) : null
+  },
+  { immediate: true }
+)
+
+// ---- the device's SIM and its inbound SMS (holder only) ---------------------------------
+
+const delivered = new Set<string>()
+let delivering = false
 
 async function deliverPending(): Promise<void> {
-  if (player.state.value !== 'streaming') return
-  const pending = [...messages.value].filter((m) => !m.delivered_to_device_at && !injected.has(m.id)).reverse()
-  for (const m of pending) {
-    const command = basebandSmsCommand(m.from_number, m.body)
-    if (!command) {
-      injected.add(m.id)
-      continue
+  if (delivering || !live.value) return
+  delivering = true
+  try {
+    for (;;) {
+      const next = [...messages.value].reverse().find((m) => !m.delivered_to_device_at && !delivered.has(m.id))
+      if (!next || !live.value) return
+      const command = basebandSmsCommand(next.from_number, next.body)
+      if (command && !player.inject(command)) return
+      delivered.add(next.id)
+      try {
+        await phones.ackMessage(props.phoneId, next.id)
+      } catch {
+        // best-effort: the session-local set keeps it from re-injecting
+      }
     }
-    if (!player.inject(command)) return
-    injected.add(m.id)
-    try {
-      await phones.ackMessage(props.phoneId, m.id)
-    } catch {
-      // The ack is best-effort; the session-local set keeps it from re-injecting.
-    }
+  } finally {
+    delivering = false
   }
 }
 
-watch([() => player.state.value, () => messages.value], () => { void deliverPending() })
+// A re-send clears delivered_to_device_at: let that message through again.
+watch(
+  () => messages.value.map((m) => `${m.id}:${m.delivered_to_device_at ? 1 : 0}`).join(','),
+  () => {
+    for (const m of messages.value) if (!m.delivered_to_device_at && delivered.has(m.id)) delivered.delete(m.id)
+    void deliverPending()
+  }
+)
 
-// Transient "SMS from …" chip when a message lands while streaming.
-const toast = ref<PhoneMessage | null>(null)
+function stampSim(): void {
+  const p = phone.value
+  if (!p) return
+  player.inject(simCommands({ phoneNumber: p.phone_number, countryCode: p.country_code }))
+}
+
+const offReady = player.onReady(() => {
+  stampSim()
+  void deliverPending()
+})
+
+// Transient "SMS from …" card when a message lands while streaming.
+const toast = ref<(PhoneMessage & { code: string | null }) | null>(null)
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 watch(
   () => messages.value[0]?.id,
   (id, prev) => {
-    if (!id || !prev || id === prev || view.value !== 'online') return
-    toast.value = messages.value[0] ?? null
+    if (!id || !prev || id === prev || view.value.kind !== 'online') return
+    const m = messages.value[0]!
+    toast.value = { ...m, code: oneTimeCode(m.body) }
     if (toastTimer) clearTimeout(toastTimer)
-    toastTimer = setTimeout(() => { toast.value = null }, 6000)
+    toastTimer = setTimeout(() => { toast.value = null }, 8000)
   }
 )
+const unread = computed(() => messages.value.filter((m) => !m.delivered_to_device_at).length)
+const inboxOpen = ref(false)
 
-// ---- actions ----------------------------------------------------------------------------------
+async function copyCode(code: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(code)
+  } catch {
+    // shown on screen anyway
+  }
+}
+
+// ---- "still using this phone?" -----------------------------------------------------------
+
+const IDLE_PROMPT_MS = 30 * 60_000
+let lastInput = Date.now()
+const idlePrompt = ref(false)
+
+function noteInput(): void {
+  lastInput = Date.now()
+  if (idlePrompt.value) keepUsing()
+}
+
+function keepUsing(): void {
+  idlePrompt.value = false
+  lastInput = Date.now()
+  player.setWatching(true)
+}
+
+// ---- actions --------------------------------------------------------------------------------
+
+function messageFor(err: unknown, fallbackKey: string): string {
+  const code = (err as { code?: string } | null)?.code
+  const known = ['insufficient_credits', 'online_limit', 'no_slots', 'plan_required', 'rent_unpaid', 'not_ready', 'not_found']
+  if (code && known.includes(code)) return t(`phones.actionErrors.${code}`)
+  return t(fallbackKey)
+}
 
 async function run(action: () => Promise<unknown>, failKey = 'phones.powerFailed'): Promise<void> {
   if (busy.value) return
@@ -204,7 +262,7 @@ async function run(action: () => Promise<unknown>, failKey = 'phones.powerFailed
   try {
     await action()
   } catch (err) {
-    actionError.value = err instanceof Error && err.message ? err.message : t(failKey)
+    actionError.value = messageFor(err, failKey)
   } finally {
     busy.value = false
   }
@@ -212,30 +270,111 @@ async function run(action: () => Promise<unknown>, failKey = 'phones.powerFailed
 
 const powerOn = () => run(() => phones.power(props.phoneId, true))
 const powerOff = () => run(() => phones.power(props.phoneId, false))
+const restart = () => run(async () => {
+  await phones.power(props.phoneId, false)
+  await phones.power(props.phoneId, true)
+})
 const retry = () => run(async () => {
   if (phone.value?.status === 'error') await phones.retry(props.phoneId)
   else await phones.sync(props.phoneId)
-})
-const topUp = () => openAccountTab('plans')
+}, 'phones.retryFailed')
+const remove = () => run(() => phones.remove(props.phoneId), 'phones.editor.deleteFailed')
+const topUp = () => openPlansSection('packs')
 
-// While the row is in a transition, ask the server to advance it: the only
-// driver on a deployment without the cron, and a faster one everywhere.
-const transitional = computed(() => ['provisioning', 'starting', 'saving', 'deleting'].includes(view.value))
-let syncTimer: ReturnType<typeof setInterval> | null = null
-watch(
-  transitional,
-  (on) => {
-    if (syncTimer) clearInterval(syncTimer)
-    syncTimer = null
-    if (!on) return
-    syncTimer = setInterval(() => {
-      void phones.sync(props.phoneId).then((row) => {
-        if (row === null && !phones.get(props.phoneId)) gone.value = true
-      }).catch(() => {})
-    }, 4000)
-  },
-  { immediate: true }
-)
+// Device tools.
+const press = (button: DeviceButton) => { player.send(buttonMessages(button)) }
+const rotate = () => { player.send([rotateMessage()]) }
+
+async function pasteFromClipboard(): Promise<void> {
+  let text = ''
+  try {
+    text = await navigator.clipboard.readText()
+  } catch {
+    typing.value = true
+    return
+  }
+  const msgs = pasteMessages(text)
+  if (msgs) player.send(msgs)
+}
+
+const typing = ref(false)
+const typed = ref('')
+function sendTyped(): void {
+  const msgs = pasteMessages(typed.value)
+  if (msgs && player.send(msgs)) {
+    typed.value = ''
+    typing.value = false
+  }
+}
+
+function screenshot(): void {
+  const video = player.video()
+  if (!video || !video.videoWidth) return
+  const canvas = document.createElement('canvas')
+  canvas.width = video.videoWidth
+  canvas.height = video.videoHeight
+  canvas.getContext('2d')?.drawImage(video, 0, 0)
+  canvas.toBlob((blob) => {
+    if (!blob) return
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `phone-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  }, 'image/png')
+}
+
+// Files: an APK installs, anything else lands in Download.
+const upload = ref<{ name: string; fraction: number | null; state: 'sending' | 'done' | 'failed' } | null>(null)
+const canUpload = computed(() => !!player.session.value?.fileUploadUrl)
+
+async function sendFile(file: File): Promise<void> {
+  const s = player.session.value
+  if (!s?.fileUploadUrl || !live.value) return
+  upload.value = { name: file.name, fraction: null, state: 'sending' }
+  try {
+    await uploadToPhone({
+      url: s.fileUploadUrl,
+      token: s.accessToken,
+      file,
+      onProgress: (p) => { if (upload.value) upload.value = { ...upload.value, fraction: p.fraction ?? upload.value.fraction } }
+    })
+    upload.value = { name: file.name, fraction: 1, state: 'done' }
+  } catch {
+    upload.value = { name: file.name, fraction: null, state: 'failed' }
+  }
+  setTimeout(() => { if (upload.value?.state !== 'sending') upload.value = null }, 4000)
+}
+
+function pickFile(): void {
+  fileInput.value?.click()
+}
+
+function onFilePicked(e: Event): void {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) void sendFile(file)
+}
+
+const dragging = ref(false)
+function onDrop(e: DragEvent): void {
+  dragging.value = false
+  const file = e.dataTransfer?.files?.[0]
+  if (file) void sendFile(file)
+}
+
+// Fullscreen on the whole handset, chin included.
+const isFullscreen = ref(false)
+function toggleFullscreen(): void {
+  const el = rootEl.value
+  if (!el) return
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+  else void el.requestFullscreen?.().catch(() => {})
+}
+function onFullscreenChange(): void {
+  isFullscreen.value = document.fullscreenElement === rootEl.value
+}
 
 function onContextMenu(e: MouseEvent): void {
   // Capture phase: the player's mouse plugin swallows right-clicks on the video.
@@ -244,6 +383,37 @@ function onContextMenu(e: MouseEvent): void {
   emit('contextmenu', { x: e.clientX, y: e.clientY })
 }
 
+// ---- status line -----------------------------------------------------------------------------
+
+const sessionClock = computed(() => {
+  const since = phone.value?.online_since ? Date.parse(phone.value.online_since) : Number.NaN
+  if (!Number.isFinite(since)) return ''
+  const s = Math.max(0, Math.floor((now.value - since) / 1000))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`
+})
+const statusLabel = computed(() => {
+  switch (view.value.kind) {
+    case 'online':
+      return player.state.value === 'streaming' ? t('phones.status.online') : player.state.value === 'reconnecting' ? t('phones.screen.reconnecting') : t('phones.embed.connecting')
+    case 'starting':
+    case 'pending':
+    case 'waitingSlot':
+      return t('phones.status.starting')
+    case 'saving':
+      return t('phones.status.stopping')
+    case 'provisioning':
+      return t('phones.status.provisioning')
+    default:
+      return ''
+  }
+})
+
+// ---- mount ---------------------------------------------------------------------------------
+
+let ticker: ReturnType<typeof setInterval> | null = null
+
 onMounted(async () => {
   phoneWidgets.set(props.widgetId, props.phoneId)
   measure()
@@ -251,10 +421,20 @@ onMounted(async () => {
     resizeObserver = new ResizeObserver(measure)
     resizeObserver.observe(rootEl.value)
   }
-  void phones.countries().then((c) => { minuteCredits.value = c.minuteCredits }).catch(() => {})
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  ticker = setInterval(() => {
+    now.value = Date.now()
+    if (live.value && !idlePrompt.value && Date.now() - lastInput > IDLE_PROMPT_MS) {
+      idlePrompt.value = true
+      player.setWatching(false)
+    }
+  }, 1000)
+  void phones.countries().then((c) => {
+    minuteCredits.value = c.minuteCredits
+    if (c.idleMinutes) idleMinutes.value = c.idleMinutes
+  }).catch(() => {})
   try {
-    const row = await phones.ensure(props.phoneId)
-    if (!row) gone.value = true
+    await phones.ensure(props.phoneId)
     await phones.loadMessages(props.phoneId)
   } finally {
     loading.value = false
@@ -263,201 +443,296 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   player.disconnect()
+  offReady()
+  stopDriving?.()
   resizeObserver?.disconnect()
   resizeObserver = null
-  if (syncTimer) clearInterval(syncTimer)
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  if (graceTimer) clearTimeout(graceTimer)
   if (toastTimer) clearTimeout(toastTimer)
+  if (ticker) clearInterval(ticker)
 })
+
+defineExpose({ view, player })
 </script>
 
 <template>
   <div
     ref="rootEl"
-    class="phone-embed absolute inset-0 overflow-hidden bg-black text-white"
+    class="phone-embed absolute inset-0 overflow-hidden text-white"
+    :class="isFullscreen ? 'bg-black' : ''"
     data-phone-embed
     @contextmenu.capture="onContextMenu"
+    @pointerdown.capture="noteInput"
+    @keydown.capture="noteInput"
+    @wheel.passive="noteInput"
     @pointerdown="emit('focus')"
     @keydown.stop
   >
-    <!-- The stream. Kept mounted while online so the player's element survives
-         state flips; everything else is painted over it. -->
-    <div
-      v-show="view === 'online'"
-      :key="phoneId"
-      ref="playerEl"
-      class="phone-embed-player absolute"
-      :style="playerStyle"
-    />
-
-    <!-- Online, but the stream is not up yet / not here. -->
-    <div
-      v-if="view === 'online' && player.state.value !== 'streaming'"
-      class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 px-4 text-center"
-    >
-      <template v-if="player.state.value === 'yielded' || player.heldElsewhere.value">
-        <UIcon name="i-lucide-monitor-smartphone" class="size-6 text-white/70" />
-        <p class="text-xs text-white/80">{{ t('phones.embed.streamingElsewhere') }}</p>
-        <button type="button" class="phone-embed-btn" @click="streamHere">{{ t('phones.embed.streamHere') }}</button>
-      </template>
-      <template v-else-if="player.state.value === 'error'">
-        <UIcon name="i-lucide-alert-triangle" class="size-6 text-amber-300" />
-        <p class="text-xs text-white/80">{{ player.error.value ? t(`phones.player.errors.${player.error.value.code === 'load-failed' ? 'loadFailed' : player.error.value.code === 'session-failed' ? 'sessionFailed' : player.error.value.code === 'bad-token' ? 'badToken' : player.error.value.code === 'ice-failed' ? 'iceFailed' : player.error.value.code}`) : '' }}</p>
-        <button type="button" class="phone-embed-btn" @click="playerEl && player.connect(playerEl)">{{ t('phones.embed.retry') }}</button>
-      </template>
-      <template v-else-if="!onScreen || paused">
-        <UIcon name="i-lucide-smartphone" class="size-6 text-white/60" />
-      </template>
-      <template v-else>
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/70" />
-        <p class="text-xs text-white/70">{{ player.state.value === 'loading' ? t('phones.embed.loadingPlayer') : t('phones.embed.connecting') }}</p>
-      </template>
-    </div>
-
-    <!-- Online chip: the number, and the way off. -->
-    <div
-      v-if="view === 'online'"
-      class="phone-embed-chip pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2"
-    >
-      <span class="pointer-events-auto rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white/80 backdrop-blur">
-        {{ phoneTag }}
-      </span>
+    <!-- The handset body, with its side keys: volume on the left, power on the
+         right — power wakes/locks the screen while live, boots the phone while off. -->
+    <div v-if="framed" class="phone-frame absolute" :style="frameStyle">
       <button
         type="button"
-        class="phone-embed-btn pointer-events-auto"
-        :disabled="busy"
-        :aria-label="t('phones.embed.powerOff')"
-        @click="powerOff"
+        class="phone-side-key phone-side-key--right"
+        style="top: 24%; height: 3.2rem"
+        :aria-label="live ? t('phones.controls.lock') : t('phones.embed.powerOn')"
+        :title="live ? t('phones.controls.lock') : t('phones.embed.powerOn')"
+        :disabled="busy || (!live && !['off', 'paused'].includes(view.kind))"
+        data-phone-side-power
+        @click="live ? press('power') : powerOn()"
+      />
+      <button
+        type="button"
+        class="phone-side-key phone-side-key--left"
+        style="top: 20%; height: 2.4rem"
+        :aria-label="t('phones.controls.volumeUp')"
+        :disabled="!live"
+        @click="press('volumeUp')"
+      />
+      <button
+        type="button"
+        class="phone-side-key phone-side-key--left"
+        style="top: calc(20% + 2.8rem); height: 2.4rem"
+        :aria-label="t('phones.controls.volumeDown')"
+        :disabled="!live"
+        @click="press('volumeDown')"
+      />
+    </div>
+
+    <!-- Status line: live dot + session clock, and the number. -->
+    <div v-if="framed" class="pointer-events-none absolute flex items-center justify-between gap-2 px-3 text-[10px]" :style="statusStyle">
+      <span class="flex min-w-0 items-center gap-1 text-white/70">
+        <span v-if="view.kind === 'online'" class="size-1.5 shrink-0 rounded-full" :class="live ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'" />
+        <span class="truncate">{{ statusLabel }}</span>
+        <span v-if="view.kind === 'online' && sessionClock" class="font-mono tabular-nums text-white/50">{{ sessionClock }}</span>
+      </span>
+      <span class="truncate font-medium text-white/60" data-phone-tag>{{ phoneTag }}</span>
+    </div>
+
+    <!-- The screen: the stream (kept mounted while online so the player's element
+         survives state flips) and everything painted over it. -->
+    <div class="phone-screen-slot absolute overflow-hidden" :class="framed ? 'rounded-[14px]' : ''" :style="screenStyle">
+      <div
+        v-show="view.kind === 'online'"
+        :key="phoneId"
+        ref="playerEl"
+        class="phone-embed-player absolute inset-0"
+        @dragover.prevent="dragging = live"
+        @dragleave="dragging = false"
+        @drop.prevent="onDrop"
+      />
+
+      <!-- Online, the stream not up (yet / here / any more). -->
+      <div
+        v-if="view.kind === 'online' && player.state.value !== 'streaming' && player.state.value !== 'reconnecting'"
+        class="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-black/85 px-5 text-center"
       >
-        <UIcon name="i-lucide-power" class="size-3.5" />
-      </button>
-    </div>
-    <Transition name="phone-toast">
-      <div v-if="toast && view === 'online'" class="pointer-events-none absolute inset-x-2 top-2 rounded-lg bg-black/70 px-3 py-2 text-left backdrop-blur">
-        <p class="text-[10px] font-semibold text-white/70">{{ t('phones.embed.smsFrom', { from: toast.from_number }) }}</p>
-        <p class="truncate text-xs text-white">{{ toast.body }}</p>
+        <template v-if="player.state.value === 'yielded' || player.heldElsewhere.value">
+          <UIcon name="i-lucide-monitor-smartphone" class="size-7 text-white/70" />
+          <p class="text-xs text-white/80">{{ t('phones.embed.streamingElsewhere') }}</p>
+          <button type="button" class="phone-pill" @click="streamHere">{{ t('phones.embed.streamHere') }}</button>
+        </template>
+        <template v-else-if="player.state.value === 'error'">
+          <UIcon name="i-lucide-wifi-off" class="size-7 text-amber-300" />
+          <p class="text-xs text-white/80">{{ player.error.value ? t(`phones.player.errors.${({ 'load-failed': 'loadFailed', 'session-failed': 'sessionFailed', 'bad-token': 'badToken', 'ice-failed': 'iceFailed' } as Record<string, string>)[player.error.value.code] ?? player.error.value.code}`) : '' }}</p>
+          <p class="text-[11px] text-white/50">{{ t('phones.screen.streamErrorHint') }}</p>
+          <button type="button" class="phone-pill phone-pill--primary" @click="reconnect">{{ t('phones.embed.retry') }}</button>
+        </template>
+        <template v-else-if="!onScreen || paused">
+          <UIcon name="i-lucide-smartphone" class="size-6 text-white/60" />
+        </template>
+        <template v-else>
+          <UIcon name="i-lucide-loader-circle" class="size-7 animate-spin text-white/70" />
+          <p class="text-xs text-white/75">{{ player.state.value === 'loading' ? t('phones.embed.loadingPlayer') : t('phones.embed.connecting') }}</p>
+        </template>
       </div>
-    </Transition>
 
-    <!-- Everything that is not the stream. -->
-    <div
-      v-if="view !== 'online'"
-      class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center"
-    >
-      <template v-if="view === 'loading'">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/60" />
-      </template>
+      <!-- A dropped socket: a NON-blocking banner — the last frame stays usable. -->
+      <div
+        v-if="view.kind === 'online' && player.state.value === 'reconnecting'"
+        class="pointer-events-none absolute inset-x-2 top-2 flex items-center justify-center gap-1.5 rounded-full bg-black/70 px-3 py-1 text-[11px] text-white/85 backdrop-blur"
+      >
+        <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
+        {{ t('phones.screen.reconnecting') }}
+      </div>
 
-      <template v-else-if="view === 'gone'">
-        <UIcon name="i-lucide-smartphone" class="size-6 text-white/50" />
-        <p class="text-xs font-medium text-white/80">{{ t('phones.embed.gone') }}</p>
-        <p class="text-[11px] text-white/60">{{ t('phones.embed.goneHint') }}</p>
-      </template>
+      <!-- Drop a file to send it. -->
+      <div v-if="dragging" class="pointer-events-none absolute inset-2 flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-white/60 bg-black/60 text-center">
+        <UIcon name="i-lucide-upload" class="size-7" />
+        <p class="text-xs">{{ t('phones.upload.drop') }}</p>
+      </div>
 
-      <template v-else-if="view === 'provisioning'">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/70" />
-        <p class="text-xs font-medium text-white/90">{{ hasNumber ? t('phones.provisioning.title') : t('phones.provisioning.titleDevice') }}</p>
-        <ol class="flex flex-col gap-0.5 text-[11px]">
-          <li
-            v-for="(step, i) in provisioningSteps"
-            :key="step"
-            class="flex items-center gap-1.5"
-            :class="i < provisioningIndex ? 'text-white/50' : i === provisioningIndex ? 'text-white' : 'text-white/30'"
-          >
-            <UIcon :name="i < provisioningIndex ? 'i-lucide-check' : i === provisioningIndex ? 'i-lucide-loader-circle' : 'i-lucide-circle'" class="size-3" :class="i === provisioningIndex ? 'animate-spin' : ''" />
-            {{ t(`phones.provisioning.steps.${step}`) }}
-          </li>
-        </ol>
-      </template>
-
-      <template v-else-if="view === 'off'">
-        <UIcon :name="hasNumber ? 'i-lucide-smartphone' : 'i-simple-icons-android'" class="size-7 text-white/60" />
-        <p class="text-sm font-semibold text-white">{{ phoneTag }}</p>
-        <button type="button" class="phone-embed-btn phone-embed-btn--primary" :disabled="busy" @click="powerOn">
-          <UIcon name="i-lucide-power" class="size-3.5" />
-          {{ t('phones.embed.powerOn') }}
-        </button>
-        <p v-if="minuteCredits !== null" class="text-[10px] text-white/50">{{ t('phones.embed.costPerMinute', { credits: minuteCredits.toLocaleString() }) }}</p>
-        <p v-if="actionError" class="text-[11px] text-amber-300">{{ actionError }}</p>
-      </template>
-
-      <template v-else-if="view === 'starting'">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/70" />
-        <p class="text-xs text-white/80">{{ t('phones.embed.starting') }}</p>
-        <p class="text-[10px] uppercase tracking-wide text-white/40">{{ phone?.instance_state ?? '' }}</p>
-      </template>
-
-      <template v-else-if="view === 'saving'">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/70" />
-        <p class="text-xs text-white/80">{{ t('phones.embed.saving') }}</p>
-      </template>
-
-      <template v-else-if="view === 'deleting'">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/70" />
-        <p class="text-xs text-white/80">{{ t('phones.embed.deleting') }}</p>
-      </template>
-
-      <template v-else-if="view === 'suspended'">
-        <UIcon name="i-lucide-pause-circle" class="size-6 text-amber-300" />
-        <p class="text-xs font-medium text-white">{{ t('phones.embed.suspended.title') }}</p>
-        <p class="text-[11px] text-white/60">{{ t('phones.embed.suspended.body') }}</p>
-        <button type="button" class="phone-embed-btn phone-embed-btn--primary" @click="topUp">{{ t('phones.embed.suspended.topUp') }}</button>
-      </template>
-
-      <template v-else-if="view === 'creditsPaused'">
-        <UIcon name="i-lucide-pause-circle" class="size-6 text-amber-300" />
-        <p class="text-xs font-medium text-white">{{ t('phones.embed.creditsPaused.title') }}</p>
-        <p class="text-[11px] text-white/60">{{ t('phones.embed.creditsPaused.body') }}</p>
-        <div class="flex items-center gap-1.5">
-          <button type="button" class="phone-embed-btn" @click="topUp">{{ t('phones.embed.suspended.topUp') }}</button>
-          <button type="button" class="phone-embed-btn phone-embed-btn--primary" :disabled="busy" @click="powerOn">{{ t('phones.embed.powerOn') }}</button>
+      <!-- Upload progress. -->
+      <div v-if="upload" class="absolute inset-x-2 bottom-2 rounded-lg bg-black/75 px-3 py-2 text-left backdrop-blur" data-phone-upload>
+        <p class="truncate text-[11px] font-medium">{{ upload.state === 'done' ? t('phones.upload.done', { name: upload.name }) : upload.state === 'failed' ? t('phones.upload.failed', { name: upload.name }) : t('phones.upload.sending', { name: upload.name }) }}</p>
+        <div v-if="upload.state === 'sending'" class="mt-1 h-1 overflow-hidden rounded-full bg-white/15">
+          <div class="h-full rounded-full bg-(--ui-primary) transition-[width]" :class="upload.fraction === null ? 'w-1/3 animate-pulse' : ''" :style="upload.fraction !== null ? { width: `${Math.round(upload.fraction * 100)}%` } : {}" />
         </div>
-      </template>
+      </div>
 
-      <template v-else-if="view === 'providerPaused'">
-        <UIcon name="i-lucide-alert-triangle" class="size-6 text-amber-300" />
-        <p class="text-xs font-medium text-white">{{ t('phones.embed.providerPaused.title') }}</p>
-        <p class="text-[11px] text-white/60">{{ t('phones.embed.providerPaused.body') }}</p>
-        <button type="button" class="phone-embed-btn phone-embed-btn--primary" :disabled="busy" @click="powerOn">{{ t('phones.embed.powerOn') }}</button>
-      </template>
+      <!-- New SMS. -->
+      <Transition name="phone-toast">
+        <div v-if="toast && view.kind === 'online'" class="absolute inset-x-2 top-2 rounded-xl bg-black/75 px-3 py-2 text-left backdrop-blur">
+          <p class="text-[10px] font-semibold text-white/65">{{ t('phones.embed.smsFrom', { from: toast.from_number }) }}</p>
+          <p class="line-clamp-2 text-xs text-white">{{ toast.body }}</p>
+          <button v-if="toast.code" type="button" class="mt-1 inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 font-mono text-xs font-semibold tracking-widest hover:bg-white/25" @click="copyCode(toast.code)">
+            {{ toast.code }} <UIcon name="i-lucide-copy" class="size-3" />
+          </button>
+        </div>
+      </Transition>
 
-      <template v-else-if="view === 'error'">
-        <UIcon name="i-lucide-alert-triangle" class="size-6 text-amber-300" />
-        <p class="text-xs font-medium text-white">{{ t('phones.embed.errorTitle') }}</p>
-        <p class="max-w-[16rem] text-[11px] text-white/60">{{ errorText }}</p>
-        <button type="button" class="phone-embed-btn" :disabled="busy" @click="retry">{{ t('phones.embed.retry') }}</button>
-      </template>
+      <!-- Still there? -->
+      <div v-if="idlePrompt && view.kind === 'online'" class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 px-5 text-center">
+        <UIcon name="i-lucide-coffee" class="size-7 text-white/75" />
+        <p class="text-sm font-semibold">{{ t('phones.idle.title') }}</p>
+        <p class="text-xs text-white/60">{{ t('phones.idle.body', { minutes: idleMinutes }) }}</p>
+        <button type="button" class="phone-pill phone-pill--primary" @click="keepUsing">{{ t('phones.idle.keep') }}</button>
+      </div>
+
+      <!-- Type into the device (works where the clipboard cannot be read). -->
+      <form v-if="typing && live" class="absolute inset-x-2 bottom-2 flex flex-col gap-1.5 rounded-xl bg-[#11161d]/95 p-2 backdrop-blur" @submit.prevent="sendTyped">
+        <textarea
+          v-model="typed"
+          rows="2"
+          class="w-full resize-none rounded-md bg-white/10 px-2 py-1 text-xs text-white outline-none placeholder:text-white/40 focus:ring-1 focus:ring-white/30"
+          :placeholder="t('phones.typing.placeholder')"
+          autofocus
+          @keydown.stop
+        />
+        <div class="flex justify-end gap-1.5">
+          <button type="button" class="phone-pill" @click="typing = false">{{ t('phones.screen.cancel') }}</button>
+          <button type="submit" class="phone-pill phone-pill--primary" :disabled="!typed">{{ t('phones.typing.send') }}</button>
+        </div>
+      </form>
+
+      <!-- Inbox. -->
+      <Transition name="phone-sheet">
+        <PhonesPhoneInboxSheet
+          v-if="inboxOpen"
+          :phone-id="phoneId"
+          :phone-number="phone?.phone_number ?? null"
+          @close="inboxOpen = false"
+        />
+      </Transition>
+
+      <!-- Everything that is not the stream. -->
+      <PhonesPhoneScreenStates
+        v-if="view.kind !== 'online'"
+        :view="view"
+        :phone="phone"
+        :has-number="hasNumber"
+        :phone-tag="phoneTag"
+        :minute-credits="minuteCredits"
+        :busy="busy"
+        :action-error="actionError"
+        :now="now"
+        :idle-minutes="idleMinutes"
+        @power-on="powerOn"
+        @power-off="powerOff"
+        @retry="retry"
+        @top-up="topUp"
+        @delete="remove"
+      />
+      <p
+        v-else-if="actionError"
+        class="pointer-events-none absolute inset-x-2 bottom-2 rounded-lg bg-black/75 px-3 py-1.5 text-[11px] text-amber-300"
+        data-phone-action-error
+      >{{ actionError }}</p>
     </div>
+
+    <!-- The chin: Android navigation + tools. -->
+    <div v-if="framed" class="absolute" :style="chinStyle">
+      <PhonesPhoneControls
+        :live="live"
+        :muted="player.muted.value"
+        :has-number="hasNumber"
+        :unread="unread"
+        :can-upload="canUpload"
+        :fullscreen="isFullscreen"
+        @back="press('back')"
+        @home="press('home')"
+        @recents="press('recents')"
+        @rotate="rotate"
+        @volume-up="press('volumeUp')"
+        @volume-down="press('volumeDown')"
+        @mute="player.setMuted"
+        @screenshot="screenshot"
+        @paste="pasteFromClipboard"
+        @type="typing = true"
+        @upload="pickFile"
+        @fullscreen="toggleFullscreen"
+        @inbox="inboxOpen = !inboxOpen"
+        @power-off="powerOff"
+        @restart="restart"
+      />
+    </div>
+
+    <input ref="fileInput" type="file" class="hidden" @change="onFilePicked">
   </div>
 </template>
 
 <style scoped>
-.phone-embed-btn {
+.phone-frame {
+  border-radius: 26px;
+  background: linear-gradient(160deg, #23272e 0%, #101317 45%, #0a0c0f 100%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 12px 30px -12px rgb(0 0 0 / 0.6);
+}
+.phone-screen-slot {
+  background: #000;
+}
+.phone-side-key {
+  position: absolute;
+  width: 4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #3a3f47, #22262c);
+  transition: background-color 120ms, transform 80ms;
+}
+.phone-side-key::after {
+  /* a finger-sized hit area around a 4 px key */
+  content: '';
+  position: absolute;
+  inset: -4px -10px;
+}
+.phone-side-key--right {
+  right: -3px;
+}
+.phone-side-key--left {
+  left: -3px;
+}
+.phone-side-key:hover:not(:disabled) {
+  background: #5b626c;
+}
+.phone-side-key:active:not(:disabled) {
+  transform: scaleX(0.7);
+}
+.phone-side-key:disabled {
+  cursor: default;
+}
+.phone-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.3rem;
   border-radius: 9999px;
   border: 1px solid rgb(255 255 255 / 0.2);
   background: rgb(255 255 255 / 0.1);
-  padding: 0.25rem 0.75rem;
-  font-size: 11px;
+  padding: 0.35rem 0.85rem;
+  font-size: 12px;
   font-weight: 500;
   color: #fff;
-  transition: background-color 120ms;
 }
-.phone-embed-btn:hover:not(:disabled) {
+.phone-pill:hover:not(:disabled) {
   background: rgb(255 255 255 / 0.2);
 }
-.phone-embed-btn:disabled {
+.phone-pill:disabled {
   opacity: 0.5;
-  pointer-events: none;
 }
-.phone-embed-btn--primary {
+.phone-pill--primary {
   background: var(--ui-primary, #3b82f6);
   border-color: transparent;
-}
-.phone-embed-btn--primary:hover:not(:disabled) {
-  background: var(--ui-primary, #3b82f6);
-  opacity: 0.9;
 }
 .phone-toast-enter-active,
 .phone-toast-leave-active {
@@ -467,6 +742,15 @@ onBeforeUnmount(() => {
 .phone-toast-leave-to {
   opacity: 0;
   transform: translateY(-4px);
+}
+.phone-sheet-enter-active,
+.phone-sheet-leave-active {
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+.phone-sheet-enter-from,
+.phone-sheet-leave-to {
+  transform: translateY(100%);
+  opacity: 0;
 }
 /* The player owns the subtree under .phone-embed-player. Its stylesheet is NOT
    imported (378 KB of toolbar icons); these are the few rules the video needs. */
@@ -485,6 +769,7 @@ onBeforeUnmount(() => {
   object-fit: contain;
   background: #000;
   outline: none;
+  touch-action: none;
 }
 .phone-embed-player :deep(.gm-toolbar-wrapper),
 .phone-embed-player :deep(.gm-floating-toolbar-wrapper),

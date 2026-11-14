@@ -42,6 +42,7 @@ import {
   type ActiveScreenPick,
   type ConnectionMetaDoc
 } from './copilotUserData'
+import type { BrowserCallBroker } from './copilotBrowserCalls'
 import {
   addWidgetToScreen,
   adoptInFlightBuild,
@@ -89,6 +90,12 @@ export interface CopilotServerExecutorContext {
   waitForConfirm: (toolUseId: string, request: OrderConfirmRequest) => Promise<boolean>
   /** The executor serves a crew lane: its widget builds run without a planned team. */
   solo?: boolean
+  /** The tab that sent the turn, for tools that need the live app (the app group and
+   *  read_sheet / social_feed / vector_search / link_widgets). Unset for crew lanes,
+   *  clients that can't answer browser calls, and before migration 0203 lands. */
+  browser?: BrowserCallBroker
+  /** The `app` group's server side (layout writes here, views in the tab). */
+  appTools?: (name: string, input: Record<string, unknown>, toolUseId: string) => Promise<ToolResult | null>
 }
 
 /** Build the executor for one run. */
@@ -135,6 +142,10 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
 
   return async function executeTool(name, input, toolUseId): Promise<ToolResult> {
     try {
+      if (ctx.appTools) {
+        const res = await ctx.appTools(name, input, toolUseId)
+        if (res) return res
+      }
       switch (name) {
         case 'list_connections': {
           const conns = await listConnections(db, userId)
@@ -174,6 +185,8 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
         case 'social_feed':
         case 'vector_search':
         case 'link_widgets':
+          // The live connection is in the app: ask the tab that sent the turn.
+          if (ctx.browser?.available()) return await ctx.browser.ask(toolUseId, name, input)
           return { content: BROWSER_ONLY, isError: true }
 
         case 'list_widgets': {

@@ -22,6 +22,7 @@
 import { notify } from '~/utils/notify'
 import { parseBoardLinkMeta } from '~/utils/community/boardLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { parsePostArtifact } from '~/utils/community/postArtifact'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import {
@@ -32,7 +33,7 @@ import type { ProfileTab } from '~/utils/profile/tabs'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { Database } from '~/types/database.types'
 import type { BoardWithItems } from '~/types/boards'
-import type { ProfileFeedPost, PublicProfile, PublicProfileSnapshot } from '~/types/profileFeed'
+import type { CommunityFeedItem, ProfileFeedPost, PublicProfile, PublicProfileSnapshot } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
   /** Handle to show. Empty is tolerated on your own profile before you pick one. */
@@ -378,6 +379,72 @@ const authorProps = computed(() => ({
   authorProfileTheme: profile.value?.profile_theme
 }))
 
+// The Posts and Widgets tabs are the Discover mosaic: the profile's posts as
+// phone-shaped cards. A card reads a feed row (author fields, parsed artifact), so
+// each post is dressed in the profile's own identity. The counters stay on the post
+// itself — getters, not copies — so a like on a card (the interactions store writes
+// `like_count` on what it is handed) moves the number on every card showing it.
+function toCard(post: ProfileFeedPost): CommunityFeedItem {
+  const owner = profile.value
+  const author = authorProps.value
+  return {
+    id: post.id,
+    profile_id: post.profile_id,
+    body: post.body,
+    kind: post.kind,
+    artifact: parsePostArtifact(post.kind, post.artifact),
+    visibility: post.visibility ?? 'public',
+    created_at: post.created_at,
+    updated_at: post.updated_at,
+    pinned_at: post.pinned_at ?? null,
+    get like_count() { return post.like_count },
+    set like_count(value: number) { post.like_count = value },
+    get comment_count() { return post.comment_count },
+    set comment_count(value: number) { post.comment_count = value },
+    get install_count() { return post.install_count },
+    get view_count() { return post.view_count },
+    author_username: owner?.username ?? null,
+    author_display_name: owner?.display_name ?? null,
+    author_avatar_url: owner?.avatar_url ?? null,
+    author_country_code: author.authorCountryCode,
+    author_accent_color: author.authorAccentColor,
+    author_profile_theme: owner?.profile_theme ?? null,
+    liked_by_viewer: false,
+    following_author: false,
+    media: post.media,
+    reaction_counts: post.reaction_counts
+  }
+}
+
+/** Pinned first, then newest — or, while searching, the hits. */
+const postCards = computed<CommunityFeedItem[]>(() =>
+  postSearch.active.value
+    ? postSearch.results.value.map(toCard)
+    : [...pinnedPosts.value, ...regularPosts.value].map(toCard)
+)
+const widgetCards = computed<CommunityFeedItem[]>(() => widgetPosts.value.map(toCard))
+
+const postsEmptyText = computed(() => {
+  if (postSearch.active.value) return t('community.search.empty')
+  return props.own ? t('account.profile.feed.emptyOwner') : t('account.profile.hero.emptyPosts')
+})
+
+/** A card hands back its feed row; pin / delete act on the post it came from. */
+function sourcePost(card: CommunityFeedItem): ProfileFeedPost | null {
+  return feed.posts.value.find((post) => post.id === card.id)
+    ?? postSearch.results.value.find((post) => post.id === card.id)
+    ?? null
+}
+
+function onPinCard(card: CommunityFeedItem, pinned: boolean) {
+  const post = sourcePost(card)
+  if (post) void onPinPost(post, pinned)
+}
+
+function onDeleteCard(card: CommunityFeedItem) {
+  pendingDeletePost.value = sourcePost(card)
+}
+
 // --- activity (comments + likes; marketplace feed is separate below) --------
 const activity = useProfileActivity()
 
@@ -630,70 +697,52 @@ onBeforeUnmount(() => observer?.disconnect())
         </UPopover>
       </div>
 
-      <!-- Posts -->
-      <div v-if="innerTab === 'posts'" class="flex flex-col gap-3" :class="contentClass">
-        <CommunityComposer v-if="own" class="-mx-2 -mt-2" @posted="onPosted" />
-        <CommunityPublicSearchInput
-          v-model="postSearch.query.value"
-          input-class="flex-1"
-          :placeholder="t('community.search.postsPlaceholder')"
-          :clear-label="t('community.search.clear')"
-          @clear="postSearch.clear()"
-        />
-        <template v-if="postSearch.active.value">
-          <template v-if="postSearch.results.value.length">
-            <CommunityPostCard
-              v-for="post in postSearch.results.value"
-              :key="post.id"
-              :post="post"
-              v-bind="authorProps"
-              interactive
-              :editable="isSelf"
-              @pin="onPinPost(post, $event)"
-              @delete="pendingDeletePost = post"
-            />
-          </template>
-          <div v-else-if="postSearch.loading.value" class="flex justify-center py-10">
-            <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-          </div>
-          <p v-else class="py-12 text-center text-sm text-muted">
-            {{ t('community.search.empty') }}
-          </p>
-        </template>
-        <template v-else-if="feed.posts.value.length">
-          <CommunityPostCard
-            v-for="post in [...pinnedPosts, ...regularPosts]"
-            :key="post.id"
-            :post="post"
-            v-bind="authorProps"
-            interactive
-            :editable="isSelf"
-            @pin="onPinPost(post, $event)"
-            @delete="pendingDeletePost = post"
+      <!-- Posts: the Discover mosaic, every kind of post as a phone-shaped card.
+           Opening one shows the full post; on your own profile its menu pins and
+           deletes. -->
+      <div v-if="innerTab === 'posts'" data-testid="profile-posts-mosaic">
+        <div class="flex flex-col gap-3" :class="panel ? 'px-2 pt-2' : 'px-4 pt-4 sm:px-6'">
+          <CommunityComposer v-if="own" class="-mx-2 -mt-2" @posted="onPosted" />
+          <CommunityPublicSearchInput
+            v-model="postSearch.query.value"
+            input-class="flex-1"
+            :placeholder="t('community.search.postsPlaceholder')"
+            :clear-label="t('community.search.clear')"
+            @clear="postSearch.clear()"
           />
-        </template>
-        <p v-else class="py-12 text-center text-sm text-muted">
-          {{ own ? t('account.profile.feed.emptyOwner') : t('account.profile.hero.emptyPosts') }}
-        </p>
+        </div>
+        <div :class="panel ? 'py-2' : 'px-2 py-3 sm:px-4'">
+          <CommunityExploreGrid
+            :items="postCards"
+            :loading="postSearch.active.value ? postSearch.loading.value : feed.loading.value"
+            :loading-more="false"
+            done
+            :from="null"
+            :editable="isSelf"
+            :empty-text="postsEmptyText"
+            @pin="onPinCard"
+            @delete="onDeleteCard"
+          />
+        </div>
       </div>
 
-      <!-- Widgets portfolio -->
-      <div v-else-if="innerTab === 'widgets'" class="flex flex-col gap-3" :class="contentClass">
-        <template v-if="widgetPosts.length">
-          <CommunityPostCard
-            v-for="post in widgetPosts"
-            :key="post.id"
-            :post="post"
-            v-bind="authorProps"
-            interactive
-            :editable="isSelf"
-            @pin="onPinPost(post, $event)"
-            @delete="pendingDeletePost = post"
-          />
-        </template>
-        <p v-else class="py-12 text-center text-sm text-muted">
-          {{ t('account.profile.hero.emptyWidgets') }}
-        </p>
+      <!-- Widgets portfolio: the same mosaic, widget posts only. -->
+      <div
+        v-else-if="innerTab === 'widgets'"
+        :class="panel ? 'py-2' : 'px-2 py-4 sm:px-4'"
+        data-testid="profile-widgets-mosaic"
+      >
+        <CommunityExploreGrid
+          :items="widgetCards"
+          :loading="feed.loading.value"
+          :loading-more="false"
+          done
+          :from="null"
+          :editable="isSelf"
+          :empty-text="t('account.profile.hero.emptyWidgets')"
+          @pin="onPinCard"
+          @delete="onDeleteCard"
+        />
       </div>
 
       <!-- Activity: marketplace events + comments / likes -->

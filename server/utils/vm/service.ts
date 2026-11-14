@@ -17,6 +17,8 @@ import { creditsForVmMinutes, creditsForVmStorageMinutes } from '~/codegen/credi
 import { zeroUsage } from '~/codegen/usage'
 import { sizeInfo } from '~/widgets/vm/catalog'
 import { pickProvider } from './provider'
+import { flushWidgetActivity, logWidgetActivity } from '../widgetActivity'
+import { vmActivityScope } from '~/widgets/stats/activityKinds'
 import { readVmConfig } from './config'
 
 export type VmRow = Database['public']['Tables']['virtual_machines']['Row']
@@ -174,6 +176,7 @@ export async function suspendVm(
 
   // Bill the final running slice before stopping compute.
   await meterRunningVm(deps, row)
+  await flushWidgetActivity()
   row = (await table(deps).select('*').eq('id', id).single()).data as VmRow
 
   const prov = providerFor(deps, row.os as VmOs)
@@ -273,6 +276,7 @@ export async function removeVm(deps: VmServiceDeps, userId: string | null, id: s
   if (row.status === 'running') {
     try {
       await meterRunningVm(deps, row)
+      await flushWidgetActivity()
     } catch {
       // never block teardown on a billing hiccup
     }
@@ -320,6 +324,28 @@ function minutesBetween(fromIso: string | null, to: number): number {
 
 function epochMinute(now: number): number {
   return Math.floor(now / 60_000)
+}
+
+/** Keep a detail row for one meter tick in this many (the charts count every tick). */
+const VM_DETAIL_EVERY_MINUTES = 15
+
+/** A PC's charge in its widget's Stats tab. The widget's code carries the vm key, so the
+ *  machine's spend is filed under `vm:<key>` and the tab asks for that scope. Best-effort. */
+function logVmActivity(row: VmRow, kind: 'vm-run' | 'vm-storage', credits: number, minutes: number, now: number, extra: Record<string, unknown>): void {
+  // A routine tick is counted, not listed; a catch-up (a stop, a missed sweep) is always listed.
+  const listed = minutes > 1.5 || epochMinute(now) % VM_DETAIL_EVERY_MINUTES === 0
+  logWidgetActivity({
+    userId: row.user_id,
+    scopeKey: vmActivityScope(row.vm_key),
+    category: 'compute',
+    kind,
+    name: `${row.os} · ${row.size}`,
+    status: 'ok',
+    credits,
+    durationMs: Math.round(minutes * 60_000),
+    detail: listed,
+    details: { vmId: row.id, provider: row.provider, os: row.os, size: row.size, region: row.region, ...extra }
+  })
 }
 
 /** Mirror a VM charge into the user's own spend history (Account → Usage). `debit_credits`
@@ -398,10 +424,17 @@ export async function meterRunningVm(deps: VmServiceDeps, row: VmRow): Promise<{
     return { balance: await currentBalance(deps, row.user_id), affordNext: true }
   }
   const balance = Number(data ?? 0)
+  // Read before the patch below moves last_metered_at: how much time this charge covers.
+  const sinceLastMeter = minutesBetween(row.last_metered_at ?? row.running_since, now)
+  const sessionMinutes = Math.round(minutesBetween(row.running_since, now))
   // Treat the full delta as billed (any uncollectable remainder when the balance hit 0 is
   // forgiven — never over-charge the user), so we don't re-attempt the unpayable part.
   await patch(deps, row.id, { session_charged: owed, last_metered_at: new Date(now).toISOString() })
   await recordVmSpend(deps, row, delta, now)
+  logVmActivity(row, 'vm-run', delta, sinceLastMeter, now, {
+    sessionMinutes,
+    pricePerHourCents: row.price_cents_per_hour
+  })
   return { balance, affordNext: balance >= perMinute }
 }
 
@@ -427,6 +460,7 @@ export async function meterHibernatedVm(deps: VmServiceDeps, row: VmRow): Promis
   if (!error) {
     await patch(deps, row.id, { last_metered_at: new Date(now).toISOString() })
     await recordVmSpend(deps, row, owed, now)
+    logVmActivity(row, 'vm-storage', owed, minutes, now, { storageGb: Number(row.snapshot_size_gb) })
   }
 }
 

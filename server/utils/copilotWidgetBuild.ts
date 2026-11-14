@@ -23,7 +23,7 @@ import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle } from '~/codegen/
 import { usageFromMessage, zeroUsage } from '~/codegen/usage'
 import { versionFiles } from '~/widgets/files'
 import { nextSlotGeometry, presetSlotGeometry, type SizePreset } from '~/utils/dashboard/layout'
-import { autoLayout, type LayoutBox } from '~/utils/dashboard/autoLayout'
+import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
 import { listServerDocs } from './connectionDocs'
 import { BUILD_LEASE_MS, executeBuildJob, readWidgetDoc, type WidgetBuildPayload } from './widgetBuildJobs'
@@ -140,7 +140,7 @@ function occupancy(d: Dashboard) {
  * Mutates `d`; returns how many boxes moved. Refuses a hand-arranged screen unless
  * forced — the same rule the browser's tidyLayout follows.
  */
-export function tidyScreen(d: Dashboard, opts: { force?: boolean } = {}): { moved: number, skipped: boolean } {
+export function tidyScreen(d: Dashboard, opts: { force?: boolean, style?: LayoutStyle } = {}): { moved: number, skipped: boolean } {
   if (d.locked) return { moved: 0, skipped: false }
   if (d.handArranged && !opts.force) return { moved: 0, skipped: true }
   const free = d.widgets.filter((w) => !w.groupId)
@@ -152,7 +152,7 @@ export function tidyScreen(d: Dashboard, opts: { force?: boolean } = {}): { move
     ...board.map((e) => ({ id: e.id, fx: e.fx, fy: e.fy, fw: e.fw, fh: e.fh, locked: e.locked }))
   ]
   if (!boxes.length) return { moved: 0, skipped: false }
-  const placed = autoLayout(boxes, SERVER_BOUNDS, 'auto')
+  const placed = autoLayout(boxes, SERVER_BOUNDS, opts.style ?? 'auto')
   const byId = new Map<string, { fx: number, fy: number, fw: number, fh: number }>()
   for (const w of free) byId.set(w.id, w)
   for (const g of groups) byId.set(g.id, g)

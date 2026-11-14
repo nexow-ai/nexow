@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Square-card widget picker for the Links tab — replaces the old <USelect> dropdown.
-// Cards adapt EmptyHero.vue's library-gallery tile (thumbnail + bottom gradient
-// title, aspect-square button) rather than AssetCard's heavier marketplace chrome,
+// Phone-card widget picker for the Links tab — replaces the old <USelect> dropdown.
+// Cards are the 9:16 phone card every widget gallery wears (main.css → "Phone
+// cards"), in their lightest form — the capture fitted over a blur of itself, the
+// name on a sliver of glass — rather than AssetCard's heavier marketplace chrome,
 // since none of that (price/author/stats) applies to picking a widget to link with.
 //
 // Entries arrive already filtered and in screen-first / workspace / other order
@@ -17,6 +18,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 import type { LinkableScope, LinkableWidgetEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
+import { textTileBackground } from '~/utils/community/postVisual'
 
 const props = defineProps<{
   entries: LinkableWidgetEntry[]
@@ -50,7 +52,7 @@ const gridEl = ref<HTMLElement | null>(null)
 // These tiles never span, so they don't inherit the span grid's 3-column cap: at 72px
 // a narrow inspector still fits four or five per row, and the whole point of the
 // unified list is that widgets and sources are scannable together without a long scroll.
-const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6, max: 8 })
+const { columns } = useGridColumns(gridEl, { minCardPx: 88, gapPx: 6, max: 8 })
 </script>
 
 <template>
@@ -77,29 +79,43 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6, max: 8 })
         >
           <button
             type="button"
-            class="picker-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-            :class="linked.has(entry.id) ? 'picker-tile-linked' : 'border-default'"
+            class="picker-tile phone-card group relative aspect-[9/16] w-full min-w-0 overflow-hidden rounded-xl bg-elevated focus:outline-none"
+            :class="{ 'picker-tile-linked': linked.has(entry.id) }"
             @click="emit('pick', entry.id)"
           >
+            <template v-if="pictureFor(entry.id)">
+              <img
+                :src="pictureFor(entry.id)"
+                alt=""
+                aria-hidden="true"
+                class="phone-backdrop absolute inset-0 h-full w-full object-cover"
+                loading="lazy"
+              >
+              <img
+                :src="pictureFor(entry.id)"
+                :alt="entry.title"
+                class="absolute inset-0 h-full w-full object-contain"
+                loading="lazy"
+              >
+            </template>
+            <span
+              v-else
+              class="absolute inset-0 flex items-center justify-center pb-5"
+              :style="{ background: textTileBackground(entry.id) }"
+            >
+              <span class="flex size-8 items-center justify-center rounded-full bg-white/18 ring-1 ring-white/35">
+                <UIcon name="i-lucide-layout-dashboard" class="size-4 text-white" />
+              </span>
+            </span>
             <span
               v-if="linked.has(entry.id)"
-              class="absolute left-1 top-1 z-10 flex size-4 items-center justify-center rounded-full bg-default/85 text-primary"
+              class="phone-badge absolute left-1 top-1 z-10"
               :aria-label="t('links.alreadyLinked')"
             >
               <UIcon name="i-lucide-link" class="size-2.5" />
             </span>
-            <img
-              v-if="pictureFor(entry.id)"
-              :src="pictureFor(entry.id)"
-              :alt="entry.title"
-              class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
-              loading="lazy"
-            >
-            <div v-else class="flex h-full w-full items-center justify-center">
-              <UIcon name="i-lucide-layout-dashboard" class="size-4 text-dimmed" />
-            </div>
             <span
-              class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white"
+              class="phone-glass pointer-events-none absolute inset-x-1 bottom-1 truncate rounded-lg px-1.5 py-1 text-left text-[9.5px] font-semibold leading-tight text-white"
             >
               {{ entry.title }}
             </span>
@@ -111,7 +127,23 @@ const { columns } = useGridColumns(gridEl, { minCardPx: 72, gapPx: 6, max: 8 })
 </template>
 
 <style scoped>
-.picker-tile-linked {
-  border-color: color-mix(in oklch, var(--ui-primary) 50%, var(--ui-border));
+/* The rim is a box-shadow on the shared phone card, so ring utilities can't draw it. */
+.picker-tile {
+  box-shadow: 0 0 0 1px var(--ui-border);
+}
+
+.picker-tile:hover {
+  box-shadow:
+    0 0 0 1px var(--ui-border-accented),
+    0 8px 18px -10px rgb(0 0 0 / 0.45);
+}
+
+.picker-tile-linked,
+.picker-tile-linked:hover {
+  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--ui-primary) 65%, transparent);
+}
+
+.picker-tile:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-primary);
 }
 </style>

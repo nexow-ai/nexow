@@ -15,7 +15,7 @@
 // A tool armed in three of the four fails in the worst possible way: the user's
 // connection drops mid-build, the sweep rescues the job, the model asks for
 // `write_api_spec`, gets "Unknown tool", reroutes into prose — and the user is
-// handed a successful-looking build with code and an empty API tab, with no
+// handed a successful-looking build with code and an empty Public API, with no
 // error anywhere. So this tool is handled inside runWidgetToolLoop's own
 // dispatch, which all four share, and none of them needs to know it exists.
 //
@@ -34,7 +34,7 @@ export const WRITE_API_SPEC_TOOL = {
     + 'publish, share or receive data over an API, or to let a widget accept submissions. '
     + 'Endpoints are DECLARATIVE step pipelines, never code. Replaces the whole spec, so '
     + 'always send every controller you want to keep. Declaring an API does not publish it '
-    + '— the user does that from the API tab.',
+    + '— the user does that from the Public API section of the Backend tab.',
   input_schema: {
     type: 'object' as const,
     properties: {
@@ -105,7 +105,7 @@ export function applyApiSpecTool(input: Record<string, unknown>): ApiSpecToolOut
     spec,
     message:
       `API spec accepted: ${count} endpoint${count === 1 ? '' : 's'} of ${MAX_ENDPOINTS} — ${names}. `
-      + 'It is saved as a draft; tell the user it appears in the API tab and that publishing '
+      + 'It is saved as a draft; tell the user it appears under Public API in the Backend tab and that publishing '
       + 'it there is what makes the URLs live.'
   }
 }

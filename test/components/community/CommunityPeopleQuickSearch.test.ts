@@ -5,7 +5,7 @@
 // actually run, and typing one character must not fire a search at all.
 //
 // The people store is mocked (it has its own suite); the popover content teleports
-// to document.body, so assertions go through the document like SearchPopover's.
+// to document.body, so assertions go through the document.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick, reactive, ref } from 'vue'

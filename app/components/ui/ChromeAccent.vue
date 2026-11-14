@@ -14,7 +14,7 @@
 // CSS zoom (Ctrl+/−) is stripped back out via localFrame so those rects land in
 // the overlay SVG's layout-pixel space rather than drifting as the page scales.
 
-import { chromeAccentPath, chromeAccentLegs, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
+import { chromeAccentPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
 import { localFrame } from '~/utils/localRect'
 import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 
@@ -27,25 +27,16 @@ const railDocked = computed(() => railOpen.value && !railAutoHide.value)
 const rootEl = ref<HTMLElement | null>(null)
 const svgEl = ref<SVGSVGElement | null>(null)
 const ruleEl = ref<SVGPathElement | null>(null)
-const junctionEl = ref<SVGPathElement | null>(null)
 const radiusEl = ref<HTMLElement | null>(null)
 
 const geo = ref<ChromeGeo | null>(null)
 const length = ref(0)
-const junction = ref(0)
 
 const d = computed(() => (geo.value ? chromeAccentPath(geo.value) : ''))
-// The same rule, cut off where it meets the panel stack. Only needed while the rule
-// runs ON across the panels (push mode) — otherwise the junction IS its end. It is
-// never painted; its length is the beat the legs branch off on, and measuring it is
-// the only exact way to get that, since the arcs make the run un-sum-able by hand.
-const junctionD = computed(() =>
-  geo.value?.panel?.docked ? chromeAccentPath({ ...geo.value, panel: null }) : ''
-)
-// The open panel stack's borders — extra runs for the beam only, phased so the
-// light splits into them the moment it reaches the junction.
-const legs = computed(() => (geo.value ? chromeAccentLegs(geo.value) : []))
-const { enabled: beamOn, vars: beamVars, legVars } = useChromeAccentBeam(length, legs, junction)
+// The comet rides the rule alone — the rail, the header, and (docked) the header's line
+// carried on across the panels' title bars. It no longer splits down the panels' own
+// borders: next to the rail's and the header's light, that one was too much.
+const { enabled: beamOn, vars: beamVars } = useChromeAccentBeam(length)
 
 // ---- Measurement ----------------------------------------------------------
 // The chrome animates (200ms bar slides, tab-width transitions), and observers only
@@ -92,8 +83,8 @@ function read(): boolean {
 
   // The open panel stack, as one box plus its title-bar rule. Docked, that rule is
   // the header's own line carried on and the static rule runs across it, dipping
-  // around the tabs hung under it; overlaid, the panels stroke their own borders
-  // and only the beam continues, so this feeds chromeAccentLegs alone.
+  // around the tabs hung under it; overlaid, the panels stroke their own borders and
+  // the rule stops at the app column, so the stack changes nothing on the line.
   const stackEl = host.querySelector('.chrome-panel-stack')
   const stackRect = stackEl?.getBoundingClientRect()
 
@@ -162,7 +153,6 @@ function read(): boolean {
 /** getTotalLength() needs the new `d` flushed to the DOM, so this trails a tick. */
 function measureLength() {
   length.value = ruleEl.value?.getTotalLength?.() ?? 0
-  junction.value = junctionD.value ? (junctionEl.value?.getTotalLength?.() ?? 0) : length.value
 }
 
 let rafId: number | null = null
@@ -360,19 +350,9 @@ watch([railDocked, openPanelsWidth, overlayActive, uiZoom, headerShown, railShow
     <svg ref="svgEl" class="chrome-accent__svg" focusable="false">
       <path ref="ruleEl" class="chrome-accent__rule" :d="d" />
 
-      <!-- The rule cut off at the panel stack; measured, never painted. -->
-      <path v-if="junctionD" ref="junctionEl" class="chrome-accent__probe" :d="junctionD" />
-
-      <!-- Keyed on the leg count: the junction handoff relies on every dash
-           sharing one animation start frame, so legs appearing or vanishing
-           mid-cycle remount the whole group rather than joining out of phase. -->
-      <g v-if="beamOn" :key="legs.length">
+      <g v-if="beamOn">
         <path class="chrome-accent__beam chrome-accent__beam--tail" :d="d" :style="beamVars" />
         <path class="chrome-accent__beam chrome-accent__beam--core" :d="d" :style="beamVars" />
-        <template v-for="(leg, i) in legs" :key="i">
-          <path class="chrome-accent__beam chrome-accent__beam--tail" :d="leg.d" :style="legVars" />
-          <path class="chrome-accent__beam chrome-accent__beam--core" :d="leg.d" :style="legVars" />
-        </template>
       </g>
     </svg>
   </div>

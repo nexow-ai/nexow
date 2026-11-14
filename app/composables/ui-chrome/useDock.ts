@@ -54,17 +54,18 @@ export const DOCK_PANEL_ITEMS = [
   'connectors', 'settings'
 ] as const
 
-/** Everything the dock can show, in pill order: Copilot, the optional panel
- *  shortcuts, then the two popup bubbles. */
+/** Everything the dock can show, in pill order: Copilot, Kwami's mic (the one tap
+ *  that starts a hands-free voice session), the optional panel shortcuts, then the
+ *  two popup bubbles. */
 export const DOCK_ITEMS = [
-  'copilot', ...DOCK_PANEL_ITEMS, 'notifications', 'messages'
+  'copilot', 'kwami', ...DOCK_PANEL_ITEMS, 'notifications', 'messages'
 ] as const
 export type DockItemId = (typeof DOCK_ITEMS)[number]
 
 // Out of the box the pill shows the original bottom-right cluster plus the
 // Community shortcut; the other panel shortcuts are opt-in via the right-click
 // menu.
-const DEFAULT_VISIBLE: ReadonlySet<DockItemId> = new Set(['copilot', 'community', 'notifications', 'messages'])
+const DEFAULT_VISIBLE: ReadonlySet<DockItemId> = new Set(['copilot', 'kwami', 'community', 'notifications', 'messages'])
 
 /** Button sizes the pill can render at (picked in the right-click menu). */
 export const DOCK_SIZES = ['xs', 'sm', 'md', 'lg', 'xl'] as const
@@ -107,6 +108,20 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 
 let _posInitialized = false
 let _idleTimer: ReturnType<typeof setTimeout> | null = null
+
+/**
+ * Does a toolbar on the window floor run UNDER the dock? `toolbar` is the tray's horizontal
+ * extent (null while unmeasured — treated as underneath, so the first frame never stacks
+ * one on the other); `dock` is the unfolded pill's. Closer than `gap` counts as under.
+ */
+export function toolbarUnderDock(
+  toolbar: { start: number; end: number } | null,
+  dock: { left: number; right: number },
+  gap = 8
+): boolean {
+  if (!toolbar) return true
+  return toolbar.start < dock.right + gap && toolbar.end > dock.left - gap
+}
 
 export function useDock() {
   const route = useRoute()
@@ -250,6 +265,23 @@ export function useDock() {
   })
   const dockRight = computed(() => dockLeft.value + renderedWidth.value)
 
+  /**
+   * Where the UNFOLDED pill runs, whether or not it is folded right now. The folded puck
+   * always sits inside it (both ride the same fraction of their own travel), so a layout
+   * decision keyed on this — the lift over a floor toolbar — holds still while the pill
+   * folds and unfolds, instead of dropping the puck and jumping back up under the pointer.
+   */
+  const expandedSpan = computed(() => {
+    const w = dockWidth.value
+    if (isSmallScreen.value) {
+      const left = Math.max(EDGE_GAP, Math.round((viewportW.value - w) / 2))
+      return { left, right: left + w }
+    }
+    const room = Math.max(0, viewportW.value - reservedRight.value - w - EDGE_GAP * 2)
+    const left = Math.round(EDGE_GAP + clamp01(pos.value) * room)
+    return { left, right: left + w }
+  })
+
   function setPos(next: number) {
     pos.value = clamp01(next)
   }
@@ -335,7 +367,7 @@ export function useDock() {
   return {
     pos, size, dragging, dockWidth,
     isSmallScreen, viewportW,
-    travel, dockLeft, dockRight, renderedWidth,
+    travel, dockLeft, dockRight, renderedWidth, expandedSpan,
     setPos, nudge, resetPosition,
     onPointerDown, onPointerMove, onPointerUp,
     visibleItems, isItemVisible, toggleItem,

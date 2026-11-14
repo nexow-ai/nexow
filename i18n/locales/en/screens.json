@@ -11,6 +11,8 @@
     "iconLabel": "Icon letter",
     "clearLogo": "Remove the logo",
     "pickEmoji": "Pick emoji",
+    "uploadImage": "Upload image",
+    "uploadImageFailed": "Couldn't use that image",
     "moreScreens": "{count} more screens",
     "closeTitle": "Close screen?",
     "closeDescription": "“{name}” and its content will be saved in your Library, then closed.",

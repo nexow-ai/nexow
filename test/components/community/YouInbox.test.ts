@@ -12,8 +12,10 @@ import { useCommunityNotifications } from '~/composables/community/useCommunityN
 import type { CommunityNotification } from '~/types/profileFeed'
 
 enableAutoUnmount(afterEach)
+afterEach(() => vi.unstubAllGlobals())
 
-const { authMock, state } = vi.hoisted(() => ({
+const { authMock, state, fetchMock } = vi.hoisted(() => ({
+  fetchMock: vi.fn(async () => ({})),
   authMock: {
     isAuthenticated: { value: true },
     userId: { value: 'uid-1' as string | null },
@@ -43,7 +45,8 @@ const client = {
     select: () => chain(table),
     insert: (payload: unknown) => {
       state.writes.push({ table, op: 'insert', payload })
-      return Promise.resolve({ error: null })
+      const done = { data: { id: 'c-new' }, error: null }
+      return { select: () => ({ single: () => Promise.resolve(done) }) }
     },
     update: (payload: unknown) => {
       state.writes.push({ table, op: 'update', payload })
@@ -78,6 +81,7 @@ describe('CommunityYouInbox', () => {
     state.selectByTable = {}
     state.writes = []
     vi.clearAllMocks()
+    vi.stubGlobal('$fetch', fetchMock)
     const store = useCommunityNotifications()
     store.items.value = []
     store.hasMore.value = false
@@ -134,6 +138,30 @@ describe('CommunityYouInbox', () => {
     // The editor collapses and the row shows the answered state.
     expect(wrapper.find('input').exists()).toBe(false)
     expect(wrapper.text()).toContain('Answered')
+    // No @nexow in the text: nothing to start.
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('starts the @nexow reply right away when the inline reply calls it', async () => {
+    const store = useCommunityNotifications()
+    // A reply from @nexow itself: the draft opens pre-addressed to it.
+    store.items.value = [notification({ id: 'n-1', type: 'comment', comment_id: 'c1', actor: { username: 'nexow', display_name: 'Nexow', avatar_url: null } as CommunityNotification['actor'] })]
+    state.selectByTable.profile_post_comments = [{ id: 'c1', body: 'Here is how it works.' }]
+
+    const wrapper = await mountSuspended(YouInbox)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    const reply = wrapper.findAll('button').find((button) => button.text().includes('Reply'))
+    await reply!.trigger('click')
+    await nextTick()
+    const input = wrapper.find('input')
+    expect((input.element as HTMLInputElement).value).toBe('@nexow ')
+    await input.setValue('@nexow and on mobile?')
+    await input.trigger('keydown', { key: 'Enter' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/nexow/replies/kick', { method: 'POST', body: { commentId: 'c-new' } })
   })
 
   it('degrades to a top-level comment when the notifying comment was deleted', async () => {

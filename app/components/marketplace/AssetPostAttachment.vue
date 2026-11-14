@@ -194,7 +194,17 @@ const historyOpen = ref(false)
       class="p-2"
       :class="fill ? 'flex min-h-0 flex-1 items-center justify-center' : ''"
     >
-      <MarketplaceLayoutPreview :boxes="screen.boxes" :class="fill ? 'w-full max-w-3xl' : ''" />
+      <MarketplaceListingPicture v-if="screen.thumbnail" :src="screen.thumbnail" :alt="screen.title" :class="fill ? 'w-full max-w-3xl' : ''" />
+      <MarketplaceLayoutPreview v-else :boxes="screen.boxes" :class="fill ? 'w-full max-w-3xl' : ''" />
+    </div>
+    <!-- A workspace with its publisher's picture shows that; without one, its screens'
+         wireframes side by side. -->
+    <div
+      v-else-if="workspace?.thumbnail"
+      class="p-2"
+      :class="fill ? 'flex min-h-0 flex-1 items-center justify-center' : ''"
+    >
+      <MarketplaceListingPicture :src="workspace.thumbnail" :alt="workspace.title" :class="fill ? 'w-full max-w-3xl' : ''" />
     </div>
     <div
       v-else-if="workspace"

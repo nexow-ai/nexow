@@ -2,6 +2,11 @@
   "connections": {
     "title": "Verbindungen",
     "close": "Verbindungen schließen",
+    "connectedShelf": {
+      "title": "Verbunden",
+      "expand": "Verbundene Dienste anzeigen",
+      "collapse": "Verbundene Dienste ausblenden"
+    },
     "tabMarkets": "Märkte",
     "tabAi": "KI",
     "tabWallets": "Wallets",

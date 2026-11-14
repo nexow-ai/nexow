@@ -140,6 +140,9 @@ export interface ScreenPayload {
 
 export interface ScreenArtifact extends ScreenPayload {
   kind: 'screen'
+  /** What it looks like: a JPEG data URL of the screen (migration 0213). Shown on its
+   *  listing and post; never installed — parseScreenPayload drops it. */
+  thumbnail?: string
 }
 
 export interface WorkspaceArtifact {
@@ -147,6 +150,8 @@ export interface WorkspaceArtifact {
   title: string
   icon?: string
   screens: ScreenPayload[]
+  /** What it looks like: its screens' pictures as one mosaic (migration 0213). */
+  thumbnail?: string
 }
 
 /** The public slice of a bot's data source. The private fields a live bot may
@@ -283,6 +288,8 @@ export interface AssetListingStamps {
 
 export interface ScreenAssetPreview extends ScreenPreview, AssetListingStamps {
   kind: 'screen'
+  /** The screen's picture, when its publisher shipped one (else the boxes are drawn). */
+  thumbnail?: string
 }
 
 export interface WorkspaceAssetPreview extends AssetListingStamps {
@@ -291,6 +298,8 @@ export interface WorkspaceAssetPreview extends AssetListingStamps {
   icon?: string
   screenCount: number
   screens: ScreenPreview[]
+  /** The workspace's picture, when its publisher shipped one. */
+  thumbnail?: string
 }
 
 /** A bot card's preview is its full payload — tiny and code-free by construction.
@@ -819,8 +828,24 @@ function listingStamps(value: unknown): AssetListingStamps {
   }
 }
 
+/** The longest listing picture any surface accepts: the publish boundary's own cap. */
+const MAX_LISTING_PICTURE_CHARS = 200_000
+
+/**
+ * A screen or workspace listing's picture, if it is one: an image data URL within the cap.
+ * Anything else — a URL, a script, an oversized string — is no picture at all.
+ */
+export function listingPicture(value: unknown): string | undefined {
+  return typeof value === 'string'
+    && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)
+    && value.length <= MAX_LISTING_PICTURE_CHARS
+    ? value
+    : undefined
+}
+
 /** Narrow a browse/feed preview payload. Widget previews stay full artifacts (their
- *  card runs a live sandbox); screens and workspaces are wireframes + counts. */
+ *  card runs a live sandbox); screens and workspaces are wireframes + counts, plus the
+ *  picture their publisher shipped (listingPicture). */
 export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview | null {
   if (kind === 'widget') {
     return isObject(value) && value.kind === 'widget' ? (value as unknown as WidgetArtifact) : null
@@ -844,9 +869,10 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
     }
   }
   if (!isObject(value)) return null
+  const thumbnail = listingPicture(value.thumbnail)
   if (kind === 'screen') {
     const preview = parseScreenPreview(value)
-    return preview ? { kind: 'screen', ...preview, ...listingStamps(value) } : null
+    return preview ? { kind: 'screen', ...preview, ...(thumbnail ? { thumbnail } : {}), ...listingStamps(value) } : null
   }
   const screens = Array.isArray(value.screens)
     ? value.screens.map(parseScreenPreview).filter((s): s is ScreenPreview => !!s)
@@ -857,6 +883,7 @@ export function parseAssetPreview(kind: AssetKind, value: unknown): AssetPreview
     ...(typeof value.icon === 'string' && value.icon ? { icon: value.icon } : {}),
     screenCount: num(value.screenCount, screens.length),
     screens,
+    ...(thumbnail ? { thumbnail } : {}),
     ...listingStamps(value)
   }
 }

@@ -406,3 +406,33 @@ describe('useWidgetAppFleet — resume', () => {
     expect(await fleet.resume('nope')).toBe(false)
   })
 })
+
+describe('useWidgetAppFleet — undeploy', () => {
+  it('posts the deployment’s lineage to the undeploy route and refetches', async () => {
+    db.tables.widget_app_deployments = [deployment('gone')]
+    const fleet = useWidgetAppFleet()
+    await fleet.refresh()
+    const loads = queriesOf('widget_app_deployments').length
+
+    expect(await fleet.undeploy('gone')).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith('/api/widgets/apps/undeploy', {
+      method: 'POST',
+      body: { lineageId: 'lin-gone' }
+    })
+    expect(queriesOf('widget_app_deployments')).toHaveLength(loads + 1)
+    expect(fleet.busy.value).toBeNull()
+  })
+
+  it('treats "already undeployed" as done, and reports any other refusal', async () => {
+    db.tables.widget_app_deployments = [deployment('gone')]
+    const fleet = useWidgetAppFleet()
+    await fleet.refresh()
+    fetchMock.mockImplementation(async () => ({ ok: false, reason: 'notDeployed' }))
+    expect(await fleet.undeploy('gone')).toBe(true)
+    expect(fleet.error.value).toBeNull()
+    fetchMock.mockImplementation(async () => ({ ok: false, reason: 'nope' }))
+    expect(await fleet.undeploy('gone')).toBe(false)
+    expect(fleet.error.value).toBe('nope')
+    expect(await fleet.undeploy('unknown')).toBe(false)
+  })
+})

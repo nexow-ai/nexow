@@ -28,6 +28,7 @@ import {
   resolveAppDeployment
 } from '../../../utils/widgetApps/appRoutes'
 import { invokeDeployment, recordRun, runStatusOf } from '../../../utils/widgetApps/deployments'
+import { activityInvocationDetails, logWidgetActivity, type WidgetActivityInput } from '../../../utils/widgetActivity'
 import { bumpAppUsage } from '../../../utils/widgetApps/usage'
 
 export default defineEventHandler(async (event) => {
@@ -42,14 +43,35 @@ export default defineEventHandler(async (event) => {
   const deployment = await resolveAppDeployment(supabase, lineageId, target, userId)
   if (!deployment || deployment.status !== 'active') return { ok: true, result: null, reason: 'notDeployed' }
 
+  // One row per call in the widget's Stats tab, filed under the DEPLOYER: an installer's
+  // calls to the author's backend are the author's traffic.
+  const logCall = (status: 'ok' | 'error' | 'timeout' | 'refused', extra: Partial<WidgetActivityInput> = {}) =>
+    logWidgetActivity({
+      userId: deployment.deployer_id,
+      widgetId: deployment.widget_id,
+      lineageId: deployment.lineage_id,
+      deploymentId: deployment.id,
+      category: 'backend',
+      kind: 'call',
+      name,
+      status,
+      ...extra
+    }, { event })
+
   const route = deployment.manifest.api?.[name]
   // A program error, answered in the contract shape: the sandbox bridge reads
   // `{ ok: false, error }` and rejects ctx.backend.call with that message, while an
   // HTTP error page reads as "backend unreachable" and hides the typo from the author.
-  if (!route) return { ok: false, error: `unknown route '${name}' — declare it in app.json api` }
+  if (!route) {
+    logCall('error', { summary: `unknown route '${name}'`, caller: { id: userId } })
+    return { ok: false, error: `unknown route '${name}' — declare it in app.json api` }
+  }
 
   const role = await appRoleOf(supabase, deployment.id, userId)
-  if (!appAuthSatisfied(route.auth, role)) return { ok: true, result: null, reason: 'forbidden' }
+  if (!appAuthSatisfied(route.auth, role)) {
+    logCall('refused', { summary: 'forbidden', caller: { id: userId, role }, details: { auth: route.auth } })
+    return { ok: true, result: null, reason: 'forbidden' }
+  }
 
   const username = await appUsernameOf(supabase, userId)
   const caller = { id: userId, username, role }
@@ -57,7 +79,7 @@ export default defineEventHandler(async (event) => {
   // plain HTTP request. `body` stays for handlers already reading the input there.
   const query = route.method === 'GET' && input && typeof input === 'object' && !Array.isArray(input) ? input : {}
   const startedAt = new Date().toISOString()
-  const { envelope, durationMs } = await invokeDeployment({
+  const { envelope, durationMs, token } = await invokeDeployment({
     supabase,
     env: appCloudflareEnv(event),
     deployment,
@@ -69,9 +91,18 @@ export default defineEventHandler(async (event) => {
     input
   })
   void bumpAppUsage(supabase, deployment.id, 'api', envelope)
+  logCall(runStatusOf(envelope), {
+    invocationId: token.j,
+    durationMs,
+    waCalls: envelope.usage.waCalls,
+    caller,
+    summary: envelope.ok ? null : envelope.error?.message ?? 'error',
+    details: activityInvocationDetails({ method: route.method, input }, envelope)
+  })
   if (envelope.ok) return { ok: true, result: envelope.result ?? null }
 
   await recordRun(supabase, {
+    id: token.j,
     deployment_id: deployment.id,
     deployer_id: deployment.deployer_id,
     trigger: 'api',

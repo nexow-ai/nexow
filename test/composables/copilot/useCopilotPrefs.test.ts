@@ -22,6 +22,7 @@ const DEFAULTS: CopilotPrefs = {
   widgetsEnabled: true,
   webSearch: true,
   tradingEnabled: true,
+  appEnabled: true,
   reasoningLevel: 'balanced',
   controlsOpen: false
 }

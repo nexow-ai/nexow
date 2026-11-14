@@ -23,6 +23,7 @@ import MediaEmbed from '~/components/widgets/MediaEmbed.vue'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import { resolveMediaEmbed } from '~/widgets/embedMedia'
 import { setPremiumTier } from '~/billing/entitlements'
+import { resetKnownBlockedSitesForTests } from '~/widgets/knownBlockedSites'
 
 const authMock = vi.hoisted(() => ({
   isAuthenticated: { value: true },
@@ -320,14 +321,16 @@ describe('WidgetsMediaEmbed — YouTube playability', () => {
   })
 })
 
-// A site that refuses to be framed is the whole reason the paid rungs exist. The
-// question this suite pins down is who has to press what: an account that owns the
-// server rung gets the page, everyone else gets the panel that sells it, and the
-// remote browser starts on its own only after that cheaper rung has already failed.
+// A site that refuses to be framed is the whole reason the cloud browser exists.
+// What this suite pins down is who has to press what: a paying account (Lite or
+// Elite) gets the page in its widget's own cloud browser without pressing anything,
+// with the server copy as the fallback; everyone else gets a small panel that shows
+// the way in — and nobody sees a tier badge.
 describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
   const BLOCKED_URL = 'https://news.example.com/story'
+  const VIEWER = 'https://viewer.example.com/s/1'
 
-  function blockedWeb(): EmbeddedMedia {
+  function webPage(blocked = true): EmbeddedMedia {
     return {
       kind: 'iframe',
       provider: 'web',
@@ -336,107 +339,243 @@ describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
       allow: '',
       sandbox: 'allow-scripts',
       referrerPolicy: 'strict-origin-when-cross-origin',
-      blocked: { reason: 'x-frame-options', message: 'This site blocks browser embeds.' }
+      ...(blocked ? { blocked: { reason: 'x-frame-options' as const, message: 'This site blocks browser embeds.' } } : {})
     }
   }
 
   // Unmounted between cases, unlike the suites above: these components WATCH the
-  // account's tier, so one left mounted on the free tier would wake up and fetch a
-  // server preview the moment the next case upgrades the plan.
+  // account's tier, so one left mounted on the free tier would wake up and open a
+  // browser the moment the next case upgrades the plan.
   const mounted: Array<{ unmount: () => void }> = []
+  beforeEach(() => {
+    localStorage.removeItem('nexow-known-blocked-sites')
+    resetKnownBlockedSitesForTests()
+  })
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 
-  async function mountBlocked() {
-    const wrapper = await mountSuspended(MediaEmbed, { props: { media: blockedWeb() } })
+  async function mountWeb(opts: { blocked?: boolean, autoBrowser?: boolean, widgetId?: string | null } = {}) {
+    const wrapper = await mountSuspended(MediaEmbed, {
+      props: {
+        media: webPage(opts.blocked ?? true),
+        autoBrowser: opts.autoBrowser ?? true,
+        widgetId: opts.widgetId === undefined ? 'w-1' : opts.widgetId
+      }
+    })
     mounted.push(wrapper)
     return wrapper
   }
 
-  /** Records every embed route the component calls, answering the server rung with
-   *  a page. `check` is never expected here — media.blocked is already set. */
-  function stubEmbedRoutes(): string[] {
-    const calls: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      calls.push(url)
+  type Answer = { ok: boolean, status?: number, body?: unknown }
+  /** Answers each embed route from `routes` (default: a working browser and copy),
+   *  recording every call with its JSON body. */
+  function stubEmbedRoutes(routes: Partial<Record<'check' | 'server' | 'remote-browser' | 'release', Answer | (() => Answer)>> = {}) {
+    const calls: Array<{ url: string, body: Record<string, any> }> = []
+    const defaults: Record<string, Answer> = {
+      check: { ok: true, body: { embeddable: false, block: { reason: 'x-frame-options', message: 'x' }, hostVerdict: 'blocked' } },
+      server: { ok: true, body: { html: '<p>the page, rendered on our side</p>' } },
+      'remote-browser': { ok: true, body: { viewerUrl: VIEWER, sessionId: 'sess-1' } },
+      release: { ok: true, body: { released: true } }
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {} })
+      const route = url.replace('/api/embeds/web/', '')
+      const scripted = routes[route as keyof typeof routes]
+      const answer = (typeof scripted === 'function' ? scripted() : scripted) ?? defaults[route] ?? { ok: true, body: {} }
       return {
-        ok: true,
-        json: async () => (url === '/api/embeds/web/server'
-          ? { html: '<p>the page, rendered on our side</p>' }
-          : {})
+        ok: answer.ok,
+        status: answer.status ?? (answer.ok ? 200 : 400),
+        statusText: answer.ok ? 'OK' : 'Bad Request',
+        json: async () => answer.body ?? {}
       }
     }) as unknown as typeof fetch)
     return calls
   }
 
-  it('shows the page through the server service, without waiting for a press', async () => {
-    setPremiumTier('sponsor')
-    const calls = stubEmbedRoutes()
-    const wrapper = await mountBlocked()
-    await flush()
+  const urls = (calls: Array<{ url: string }>) => calls.map((c) => c.url)
 
-    expect(calls).toContain('/api/embeds/web/server')
-    const frame = wrapper.find('iframe[srcdoc]')
-    expect(frame.exists()).toBe(true)
-    expect(frame.attributes('srcdoc')).toContain('rendered on our side')
-    // The metered rung stays idle while the cheaper one is enough.
-    expect(calls).not.toContain('/api/embeds/web/remote-browser')
+  for (const tier of ['supporter', 'sponsor'] as const) {
+    it(`opens the widget's own cloud browser at once for a ${tier === 'supporter' ? 'Lite' : 'Elite'} account`, async () => {
+      setPremiumTier(tier)
+      const calls = stubEmbedRoutes()
+      const wrapper = await mountWeb()
+      await flush()
+
+      // Straight to the browser — the static server copy is not tried first.
+      expect(urls(calls)).toEqual(['/api/embeds/web/remote-browser'])
+      // Keyed by the widget, so its sign-ins and last page come back next time.
+      expect(calls[0]!.body).toMatchObject({ url: BLOCKED_URL, widgetId: 'w-1' })
+      expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true)
+      expect(wrapper.text()).not.toContain('Included with')
+      expect(wrapper.text()).not.toContain('This site blocks browser embeds.')
+    })
+  }
+
+  it('shows "opening" while the browser starts — no badge, no buttons to press', async () => {
+    setPremiumTier('supporter')
+    let answer: (a: Answer) => void = () => {}
+    const pending = new Promise<Answer>((resolve) => { answer = resolve })
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url)
+      const a = url.endsWith('remote-browser') ? await pending : { ok: true, body: {} }
+      return { ok: a.ok, status: 200, json: async () => a.body }
+    }) as unknown as typeof fetch)
+
+    const wrapper = await mountWeb()
+    await flush()
+    const panel = wrapper.find('[data-state="opening"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.text()).toContain('news.example.com')
+    expect(panel.findAll('button')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('Included with')
+
+    answer({ ok: true, body: { viewerUrl: VIEWER, sessionId: 'sess-1' } })
+    await flush()
+    expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true)
   })
 
-  it('leaves an account without the rung on the panel that sells it', async () => {
+  it('falls back to the server copy when even the proxied cloud browser cannot get in', async () => {
+    setPremiumTier('supporter')
+    const calls = stubEmbedRoutes({ 'remote-browser': { ok: false, status: 400, body: { statusMessage: 'This site blocked the cloud browser' } } })
+    const wrapper = await mountWeb()
+    await flush()
+
+    expect(urls(calls)).toEqual(['/api/embeds/web/remote-browser', '/api/embeds/web/server'])
+    expect(wrapper.find('iframe[srcdoc]').attributes('srcdoc')).toContain('rendered on our side')
+    // …with the real thing one press away.
+    expect(wrapper.findAll('button').some((b) => b.text() === 'Cloud browser')).toBe(true)
+  })
+
+  it('says so, with Try again, when both fail — and asks once rather than looping', async () => {
+    setPremiumTier('supporter')
+    const calls = stubEmbedRoutes({
+      'remote-browser': { ok: false, status: 400, body: { statusMessage: 'This site blocked the cloud browser' } },
+      server: { ok: false, status: 502, body: {} }
+    })
+    const wrapper = await mountWeb()
+    await flush()
+    await flush()
+
+    expect(urls(calls)).toEqual(['/api/embeds/web/remote-browser', '/api/embeds/web/server'])
+    const panel = wrapper.find('[data-state="failed"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.text()).toContain('This site blocked the cloud browser')
+    expect(panel.find('a[target="_blank"]').attributes('href')).toBe(BLOCKED_URL)
+
+    const retry = panel.findAll('button').find((b) => b.text() === 'Try again')!
+    await retry.trigger('click')
+    await flush()
+    expect(urls(calls).filter((u) => u.endsWith('remote-browser'))).toHaveLength(2)
+  })
+
+  it('leaves a Free account on a plain panel that shows the way in', async () => {
     setPremiumTier('free')
     const calls = stubEmbedRoutes()
-    const wrapper = await mountBlocked()
+    const wrapper = await mountWeb()
     await flush()
 
-    expect(calls).not.toContain('/api/embeds/web/server')
-    expect(wrapper.find('iframe[srcdoc]').exists()).toBe(false)
-    // …and the way out is still there: the panel's button, and the real site.
-    expect(wrapper.find('a[target="_blank"]').attributes('href')).toBe(BLOCKED_URL)
+    expect(calls).toEqual([])
+    const panel = wrapper.find('[data-state="locked"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.text()).toContain('Lite')
+    expect(panel.findAll('button').map((b) => b.text())).toEqual(['See plans'])
+    expect(panel.find('a[target="_blank"]').attributes('href')).toBe(BLOCKED_URL)
+    expect(wrapper.text()).not.toContain('Included with')
   })
 
-  it('opens the remote browser when the server preview fails, without waiting for a press', async () => {
+  it('asks a signed-out reader to sign in, and opens nothing', async () => {
+    authMock.isAuthenticated.value = false
     setPremiumTier('sponsor')
-    const calls: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      calls.push(url)
-      if (url === '/api/embeds/web/server') {
-        return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({}) }
-      }
-      if (url === '/api/embeds/web/remote-browser') {
-        return {
-          ok: true,
-          json: async () => ({ viewerUrl: 'https://viewer.example.com/s/1', sessionId: 'sess-1' })
-        }
-      }
-      return { ok: true, json: async () => ({}) }
-    }) as unknown as typeof fetch)
-
-    const wrapper = await mountBlocked()
+    const calls = stubEmbedRoutes()
+    const wrapper = await mountWeb()
     await flush()
 
-    expect(calls.filter((u) => u === '/api/embeds/web/server')).toHaveLength(1)
-    expect(calls.filter((u) => u === '/api/embeds/web/remote-browser')).toHaveLength(1)
-    const frame = wrapper.find('iframe[src="https://viewer.example.com/s/1"]')
-    expect(frame.exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('This site blocks browser embeds.')
+    expect(calls).toEqual([])
+    await wrapper.find('[data-state="locked"] button').trigger('click')
+    expect(authModalMock.openAuth).toHaveBeenCalledWith('email')
   })
 
-  it('asks once — a failed climb is not retried in a loop', async () => {
+  it('never starts a browser unasked on a surface that did not ask for it', async () => {
     setPremiumTier('sponsor')
-    const calls: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      calls.push(url)
-      return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({}) }
-    }) as unknown as typeof fetch)
-
-    const wrapper = await mountBlocked()
-    await flush()
+    const calls = stubEmbedRoutes()
+    const wrapper = await mountWeb({ autoBrowser: false })
     await flush()
 
-    expect(calls.filter((u) => u === '/api/embeds/web/server')).toHaveLength(1)
-    expect(calls.filter((u) => u === '/api/embeds/web/remote-browser')).toHaveLength(1)
-    expect(wrapper.text()).toContain('browser')
+    expect(calls).toEqual([])
+    const open = wrapper.find('[data-state="idle"] button')
+    expect(open.text()).toBe('Open in cloud browser')
+    await open.trigger('click')
+    await flush()
+    expect(urls(calls)).toEqual(['/api/embeds/web/remote-browser'])
+    expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true)
+  })
+
+  it('never mounts the iframe for a host this device already knows refuses framing', async () => {
+    localStorage.setItem('nexow-known-blocked-sites', JSON.stringify(['news.example.com']))
+    resetKnownBlockedSitesForTests()
+    setPremiumTier('supporter')
+    const calls = stubEmbedRoutes()
+    const wrapper = await mountWeb({ blocked: false })
+
+    // Before any answer has come back: no iframe pointed at the site, ever.
+    expect(wrapper.find(`iframe[src="${BLOCKED_URL}"]`).exists()).toBe(false)
+    await flush()
+    expect(wrapper.find(`iframe[src="${BLOCKED_URL}"]`).exists()).toBe(false)
+    expect(urls(calls)).toContain('/api/embeds/web/remote-browser')
+    expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true)
+  })
+
+  it('learns a blocked host from the shared list, for the next widget on this device', async () => {
+    setPremiumTier('supporter')
+    stubEmbedRoutes()
+    await mountWeb({ blocked: false })
+    await flush()
+    expect(JSON.parse(localStorage.getItem('nexow-known-blocked-sites') ?? '[]')).toEqual(['news.example.com'])
+  })
+
+  it('gives a page its iframe back when this device\'s copy of the list was wrong', async () => {
+    localStorage.setItem('nexow-known-blocked-sites', JSON.stringify(['news.example.com']))
+    resetKnownBlockedSitesForTests()
+    setPremiumTier('supporter')
+    stubEmbedRoutes({ check: { ok: true, body: { embeddable: true, hostVerdict: 'mixed' } } })
+    const wrapper = await mountWeb({ blocked: false, autoBrowser: false })
+    await flush()
+
+    expect(wrapper.find(`iframe[src="${BLOCKED_URL}"]`).exists()).toBe(true)
+    expect(JSON.parse(localStorage.getItem('nexow-known-blocked-sites') ?? '[]')).toEqual([])
+  })
+
+  it('hands the browser back, naming the widget, when the widget goes away', async () => {
+    setPremiumTier('supporter')
+    const calls = stubEmbedRoutes()
+    const wrapper = await mountWeb()
+    await flush()
+    wrapper.unmount()
+    mounted.splice(mounted.indexOf(wrapper), 1)
+    await flush()
+
+    const release = calls.find((c) => c.url === '/api/embeds/web/release')
+    expect(release?.body).toEqual({ sessionId: 'sess-1', widgetId: 'w-1' })
+  })
+
+  it('offers the cloud browser on a page that frames fine, and closes back to the iframe', async () => {
+    setPremiumTier('supporter')
+    const calls = stubEmbedRoutes({ check: { ok: true, body: { embeddable: true, hostVerdict: 'framable' } } })
+    const wrapper = await mountWeb({ blocked: false })
+    await flush()
+    expect(urls(calls)).toEqual(['/api/embeds/web/check'])
+
+    const open = wrapper.findAll('button').find((b) => b.text() === 'Cloud browser')!
+    await open.trigger('click')
+    await flush()
+    expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true)
+
+    await wrapper.find('button[aria-label="Close cloud browser"]').trigger('click')
+    await flush()
+    expect(wrapper.find(`iframe[src="${BLOCKED_URL}"]`).exists()).toBe(true)
+    expect(urls(calls)).toContain('/api/embeds/web/release')
   })
 })

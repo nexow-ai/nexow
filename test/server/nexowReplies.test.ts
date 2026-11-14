@@ -183,7 +183,7 @@ function message(content: unknown[], over: Partial<Anthropic.Message> = {}): Ant
 const text = (t: string) => ({ type: 'text', text: t, citations: null })
 
 function gate() {
-  return { userId: 'bob', holdId: 'h', granted: 500, cappedMaxTokens: 2000, finish: vi.fn(async () => {}) }
+  return { userId: 'bob', holdId: 'h', granted: 500, cappedMaxTokens: 2000, finish: vi.fn(async () => null) }
 }
 
 function asJob(store: Store) {

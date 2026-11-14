@@ -18,6 +18,7 @@ import { AssetStoreError, putAsset } from '~/widgets/assetStore'
 import { assetErrorMessage, fileWidgetTree } from '~/files/fileWidgetTree'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 import { notify } from '~/utils/notify'
+import { textTileBackground } from '~/utils/community/postVisual'
 import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 
@@ -518,8 +519,8 @@ const ctaGradient = {
         {{ $t('widget.emptyHeroLibraryBack') }}
       </button>
 
-      <div v-if="libraryLoading" class="grid grid-cols-3 gap-1">
-        <USkeleton v-for="n in 6" :key="n" class="aspect-square w-full rounded-lg" />
+      <div v-if="libraryLoading" class="grid grid-cols-3 gap-1.5">
+        <USkeleton v-for="n in 6" :key="n" class="aspect-[9/16] w-full rounded-xl" />
       </div>
 
       <div v-else-if="!libraryWidgets.length" class="flex flex-col items-center gap-2 px-4 py-6 text-center">
@@ -528,31 +529,48 @@ const ctaGradient = {
       </div>
 
       <div v-else class="empty-hero-library-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
-        <div class="empty-hero-library-grid grid grid-cols-3 content-start gap-1">
+        <!-- Phone cards (main.css → "Phone cards"): the capture fitted over a blur
+             of itself, or generated art; the name on a sliver of frosted glass. -->
+        <div class="empty-hero-library-grid grid grid-cols-3 content-start gap-1.5">
           <UTooltip
-            v-for="entry in libraryWidgets"
+            v-for="(entry, index) in libraryWidgets"
             :key="entry.id"
             :text="entry.title"
           >
             <button
               type="button"
-              class="empty-hero-library-tile group relative aspect-square w-full min-w-0 overflow-hidden rounded-lg border border-default bg-elevated/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+              class="empty-hero-library-tile phone-card group relative aspect-[9/16] w-full min-w-0 overflow-hidden rounded-xl bg-elevated focus:outline-none disabled:pointer-events-none disabled:opacity-40"
+              :style="{ '--d': `${Math.min(index, 11) * 30}ms` }"
               :disabled="interactionsDisabled"
               @click="onPickLibraryWidget(entry)"
             >
-            <img
-              v-if="pictureFor(entry.id)"
-              :src="pictureFor(entry.id)"
-              :alt="entry.title"
-              class="absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
-              loading="lazy"
-            >
-            <div v-else class="flex h-full w-full items-center justify-center">
-              <UIcon name="i-lucide-box" class="size-4 text-dimmed" />
-            </div>
-            <span class="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium leading-tight text-white">
-              {{ entry.title }}
-            </span>
+              <template v-if="pictureFor(entry.id)">
+                <img
+                  :src="pictureFor(entry.id)"
+                  alt=""
+                  aria-hidden="true"
+                  class="phone-backdrop absolute inset-0 h-full w-full object-cover"
+                  loading="lazy"
+                >
+                <img
+                  :src="pictureFor(entry.id)"
+                  :alt="entry.title"
+                  class="absolute inset-0 h-full w-full object-contain"
+                  loading="lazy"
+                >
+              </template>
+              <span
+                v-else
+                class="absolute inset-0 flex items-center justify-center pb-6"
+                :style="{ background: textTileBackground(entry.id) }"
+              >
+                <span class="flex size-9 items-center justify-center rounded-full bg-white/18 ring-1 ring-white/35">
+                  <UIcon name="i-lucide-box" class="size-4 text-white" />
+                </span>
+              </span>
+              <span class="phone-glass pointer-events-none absolute inset-x-1 bottom-1 truncate rounded-lg px-1.5 py-1 text-left text-[10px] font-semibold leading-tight text-white">
+                {{ entry.title }}
+              </span>
             </button>
           </UTooltip>
         </div>
@@ -774,10 +792,22 @@ const ctaGradient = {
   animation: copy-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
 }
 
-/* Keep square tiles from collapsing when the scrollport is height-constrained —
-   aspect-ratio alone can lose to grid row compression under max-height. */
+/* Keep the phone cards from collapsing when the scrollport is height-constrained —
+   aspect-ratio alone can lose to grid row compression under max-height. Their rim
+   is a box-shadow on the shared phone card, so ring utilities can't draw it. */
 .empty-hero-library-tile {
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 9 / 16;
+  box-shadow: 0 0 0 1px var(--ui-border);
+}
+
+.empty-hero-library-tile:hover {
+  box-shadow:
+    0 0 0 1px var(--ui-border-accented),
+    0 8px 18px -10px rgb(0 0 0 / 0.45);
+}
+
+.empty-hero-library-tile:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-primary);
 }
 
 @keyframes copy-in {

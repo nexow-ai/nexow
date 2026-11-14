@@ -15,6 +15,7 @@
 // can't abort the batch, and the run is time-bounded.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { flushWidgetActivity } from '../../utils/widgetActivity'
 import {
   meterRunningVm,
   meterHibernatedVm,
@@ -84,6 +85,8 @@ export default defineTask({
         summary.errors.push(`${row.id}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
+    // Activity rows the meter queued (Stats tab): a task has no waitUntil, so write them now.
+    await flushWidgetActivity()
     return { result: summary }
   }
 })

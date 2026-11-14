@@ -1,3 +1,4 @@
+import { normalizeWidgetCategory } from '~/codegen/metaContract'
 import { stripApiConnections } from '~/widgets/apiPublish'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import type {
@@ -94,8 +95,11 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
 } {
   const description = artifact.description?.trim() ?? ''
   const tags = (artifact.tags ?? []).filter((t) => typeof t === 'string' && t.trim())
-  const meta: WidgetMeta | undefined = description || tags.length
-    ? { description, category: artifact.category?.trim() || 'other', tags }
+  // A category on its own is still worth keeping: it is what the publisher filed the
+  // widget under, and the copy's next publish starts from it.
+  const category = artifact.category?.trim()
+  const meta: WidgetMeta | undefined = description || tags.length || category
+    ? { description, category: normalizeWidgetCategory(category), tags }
     : undefined
   // The published history minus the commits arriving as real versions, so the one
   // runnable commit isn't listed twice — once as an ancestor, once as itself.
@@ -110,7 +114,7 @@ export function libraryInputFromArtifact(artifact: WidgetArtifact): {
     ...(ancestry.length ? { ancestry } : {}),
     ...(chat.length ? { chat } : {}),
     // The author's declared API arrives as the new holder's DRAFT: visible in the
-    // API tab, publishable under their own username, live for nobody until they
+    // Public API (Backend tab), publishable under their own username, live for nobody until they
     // say so. Stripped again on the way IN — not because the payload is trusted
     // (planApiPublish refuses a connection that is not the caller's own), but
     // because a draft pre-bound to a stranger's vault rows would greet its new
@@ -219,7 +223,7 @@ export function feedWidgetArtifact(artifact: WidgetArtifact): WidgetArtifact | n
     ...(artifact.api ? { api: stripApiConnections(artifact.api) } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
-    ...(artifact.category ? { category: artifact.category } : {}),
+    ...(artifact.category ? { category: normalizeWidgetCategory(artifact.category) } : {}),
     ...(tags.length ? { tags } : {})
   }
 }
@@ -390,7 +394,7 @@ export function publishWidgetArtifact(
     ...(artifact.api && !effective.compiled ? { api: stripApiConnections(artifact.api) } : {}),
     ...(history.length ? { history } : {}),
     ...(description ? { description } : {}),
-    ...(artifact.category ? { category: artifact.category } : {}),
+    ...(artifact.category ? { category: normalizeWidgetCategory(artifact.category) } : {}),
     ...(tags.length ? { tags } : {})
   }
 }

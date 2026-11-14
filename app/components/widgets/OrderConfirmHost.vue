@@ -7,10 +7,16 @@
 // neither fake nor bypass it. It is deliberately non-dismissible with no close
 // button: the only exits are Cancel or the confirm button, and both resolve the
 // pending promise, so a request can't be left hanging.
+//
+// It also confirms app actions the Copilot was asked to take (`copilotAction`:
+// send a message, post, close a screen). Those — and the Copilot's own trades —
+// may be answered out loud while a Kwami voice session is live; the chip below
+// says so. Requests raised by widget code are never voice-confirmable.
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 
-const { current, hasPending, resolveCurrent, registerConfirmHost } = useOrderConfirm()
+const { t } = useI18n({ useScope: 'global' })
+const { current, hasPending, resolveCurrent, registerConfirmHost, voiceListening } = useOrderConfirm()
 
 // Announce that there IS somewhere to render a confirmation. Requests raised
 // while no host is mounted are declined instead of queued (see useOrderConfirm),
@@ -22,8 +28,17 @@ onBeforeUnmount(() => { unregister?.(); unregister = null })
 const kind = computed(() => current.value?.kind ?? 'order')
 const isClose = computed(() => kind.value === 'closePosition')
 const isBroker = computed(() => kind.value === 'order' || kind.value === 'closePosition')
+const isAction = computed(() => kind.value === 'copilotAction')
+const actionDetail = computed(() => {
+  const r = current.value
+  return r?.kind === 'copilotAction' ? r.detail ?? '' : ''
+})
+/** A spoken yes/no can answer what is on screen right now. */
+const showListening = computed(() => voiceListening.value && current.value?.voiceConfirmable === true)
 
 const title = computed(() => {
+  const r = current.value
+  if (r?.kind === 'copilotAction') return r.title
   switch (kind.value) {
     case 'closePosition': return 'Confirm close position'
     case 'roomJoin': return 'Join live session?'
@@ -41,11 +56,14 @@ const confirmLabel = computed(() => {
     case 'appJoin': return 'Join app'
     case 'walletAddress': return 'Share address'
     case 'walletTransfer': return 'Approve transfer'
+    case 'copilotAction': return t('common.actionConfirm.confirm')
     default: return 'Place order'
   }
 })
 
 const confirmColor = computed(() => {
+  const r = current.value
+  if (r?.kind === 'copilotAction') return r.danger ? 'error' as const : 'primary' as const
   switch (kind.value) {
     case 'closePosition': return 'warning' as const
     case 'walletTransfer': return 'warning' as const
@@ -67,7 +85,9 @@ const rows = computed(() => {
   const r = current.value
   if (!r) return [] as { label: string; value: string }[]
   const out: { label: string; value: string }[] = []
-  if (r.kind === 'roomJoin') {
+  if (r.kind === 'copilotAction') {
+    // Title and detail say it all — a label/value table would only repeat them.
+  } else if (r.kind === 'roomJoin') {
     out.push({ label: 'Widget', value: r.widgetTitle })
     out.push({ label: 'Shared with', value: audienceLabel(r.audience) })
     if (r.ownerName) out.push({ label: 'Host', value: r.ownerName })
@@ -113,7 +133,23 @@ function onOpenChange(open: boolean) {
     @update:open="onOpenChange"
   >
     <template #body>
-      <p v-if="isBroker" class="mb-3 text-sm text-muted">
+      <p
+        v-if="showListening"
+        class="mb-3 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+        data-testid="confirm-voice-chip"
+      >
+        <UIcon name="i-lucide-mic" class="size-3.5" />
+        {{ t('common.actionConfirm.listening') }}
+      </p>
+      <p v-if="isAction" class="mb-3 text-sm text-muted">
+        {{ t('common.actionConfirm.intro') }}
+      </p>
+      <p
+        v-if="isAction && actionDetail"
+        class="rounded-md bg-elevated px-3 py-2 text-sm font-medium whitespace-pre-wrap break-words text-highlighted"
+        data-testid="confirm-action-detail"
+      >{{ actionDetail }}</p>
+      <p v-else-if="isBroker" class="mb-3 text-sm text-muted">
         A widget is requesting to
         {{ isClose ? 'close a position' : 'place a live order' }} on your connected account. This runs
         with <span class="font-medium text-highlighted">real funds</span> — confirm only if you
@@ -153,7 +189,7 @@ function onOpenChange(open: boolean) {
 
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton label="Cancel" color="neutral" variant="soft" @click="resolveCurrent(false)" />
+        <UButton :label="t('common.cancel')" color="neutral" variant="soft" @click="resolveCurrent(false)" />
         <UButton
           :label="confirmLabel"
           :color="confirmColor"

@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "Carregador",
       "splashLoaderHint": "Exibido enquanto o app carrega na primeira visita. Estilo e cores entram em vigor no próximo recarregamento.",
+      "splashAvatar": {
+        "title": "Foto de perfil no carregamento",
+        "hint": "Seu avatar substitui a marca Nexow na tela de carregamento.",
+        "noAvatar": "Primeiro adicione uma foto de perfil em Conta → Perfil."
+      },
       "splashLoader": {
         "rounded": "Circular",
         "horizontal": "Horizontal",
@@ -316,6 +321,19 @@
     "shareUpdate": "Publicar atualização",
     "shareSummary": "Publica as cores, fontes e espaçamento deste tema",
     "browseMarketplace": "Explorar temas no Marketplace",
-    "needsTier": "Renderiza por completo no {tier}"
+    "needsTier": "Renderiza por completo no {tier}",
+    "collections": {
+      "all": "Todos",
+      "minimal": "Minimal",
+      "moody": "Sombrios",
+      "soft": "Suaves",
+      "vivid": "Vívidos",
+      "premium": "Premium"
+    },
+    "showAll": "Ver todos os {n}",
+    "showLess": "Ver menos",
+    "premiumHint": "Aurora, gradientes, vidro e painéis iluminados. Veja-os aqui — um plano os desbloqueia.",
+    "upgrade": "Fazer upgrade",
+    "unlockWith": "Desbloquear com {tier}"
   }
 }
