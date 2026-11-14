@@ -20,6 +20,7 @@ import type {
 
 export interface LoopRun {
   opts: WidgetToolLoopOptions
+  designRecorded: boolean
   isChat: boolean
   depth: number
   teamMode: TeamMode | undefined

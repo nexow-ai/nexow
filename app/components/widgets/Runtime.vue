@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { mainAppOrigin } from '~/widgets/pwa/origin'
+import { installMobileRuntime } from '~/widgets/mobileRuntime'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { ENTRY_PATH, versionFiles, type WidgetFile } from '~/widgets/files'
@@ -112,11 +114,14 @@ const { ensureLoaded, useSource } = useConnections()
 // worker, scoped to this widget (~/connections/mobileConnections). Set before
 // the first load: the boot plugins may already have listed an empty local
 // store, and useSource retires that.
-if (props.mobileAuthToken) useSource(mobileConnectionsSource(props.widgetId, () => props.mobileAuthToken ?? ''))
+const mobileToken = ref(props.mobileAuthToken ?? null)
+watch(() => props.mobileAuthToken, (token) => { mobileToken.value = token ?? null })
+if (props.mobileAuthToken) useSource(mobileConnectionsSource(props.widgetId, () => mobileToken.value ?? ''))
 onMounted(ensureLoaded)
 
 const colorMode = useColorMode()
-const dark = computed(() => colorMode.value === 'dark')
+const diagnosticDark = ref<boolean | null>(null)
+const dark = computed(() => diagnosticDark.value ?? colorMode.value === 'dark')
 
 // Tint the widget palette from the active appearance theme. The precedence rules
 // live in widgetColorsFor (~/widgets/theme) so the running widget and the theme
@@ -466,7 +471,7 @@ const bridge = useWidgetBridge({
   demoData: () => props.demoData ?? null,
   initialState: () => props.initialState ?? null,
   initialStoreItems: () => props.initialStoreItems ?? null,
-  mobileAuthToken: () => props.mobileAuthToken ?? null,
+  mobileAuthToken: () => mobileToken.value,
   mobileWriteGate: () => props.writeGate ?? null,
   lineageOwned: () => props.lineageOwned === true,
   spectator: () => props.spectator === true,
@@ -494,6 +499,22 @@ async function commitOpenFile(next: AssetPointer): Promise<string | null> {
   if (!a) return null
   return (await commitAssetChange(props.widgetId, { put: [{ path: a.path, pointer: next }] })).error
 }
+// Only a top-level embed exposes the native lifecycle API. The generated
+// sandbox cannot read its parent: it retains its opaque origin.
+let removeMobileRuntime: (() => void) | null = null
+onMounted(() => {
+  if (!props.fillViewport || window.parent !== window || !location.pathname.startsWith('/embed/')) return
+  removeMobileRuntime = installMobileRuntime(window, {
+    probe: () => bridge.perfProbe({ audit: true }),
+    pause: () => bridge.pauseData(),
+    resume: () => { if (!props.paused) bridge.resumeData() },
+    session: (token) => {
+      // Public/shared viewers use synthetic ids and local state. Supplying an
+      // owner's token must never switch them onto private widget endpoints.
+      if (props.mobileAuthToken != null) mobileToken.value = token
+    },
+  })
+})
 
 // Route this iframe's messages through the shared host dispatcher (one window
 // listener for all widgets/links) instead of adding a per-instance listener.
@@ -580,6 +601,8 @@ watch(() => theme.value.colors, () => {
 let choicePending = false
 watch(() => colorMode.preference, () => { choicePending = true }, { flush: 'sync' })
 watch(dark, (now) => {
+  // The validation stage recolours the existing document; never boot code twice.
+  if (diagnosticDark.value !== null) return
   const chosen = colorMode.preference !== 'system' || choicePending
   choicePending = false
   // Before the first grant there is no document to destroy, so just follow.
@@ -635,6 +658,42 @@ watch(
   { immediate: true }
 )
 
+// Browser/PWA lifecycle. Native embeds wait for Flutter to supply fresh auth.
+const browserRecoveryError = ref(false)
+const nexowHome = ref('https://x.nexow.ai/widgets')
+onMounted(() => { nexowHome.value = `${mainAppOrigin(location.origin)}/widgets` })
+let browserRecovery: Promise<void> | null = null
+let runtimeDisposed = false
+function isNativeEmbed(): boolean {
+  return !!props.fillViewport && location.pathname.startsWith('/embed/')
+}
+async function recoverBrowser(): Promise<void> {
+  if (runtimeDisposed || props.paused || document.hidden || isNativeEmbed()) return
+  bridge.resumeData()
+  const check = async () => {
+    try { const p = await bridge.perfProbe({ audit: true }); return p.rendered ?? p.domNodes > 5 } catch { return false }
+  }
+  if (await check()) { browserRecoveryError.value = false; return }
+  if (runtimeDisposed || document.hidden) return
+  // At most one reconstruction per visibility event, never a retry loop.
+  rerender.rerender(props.widgetId)
+  await new Promise(resolve => setTimeout(resolve, 1000))
+  const healthy = await check()
+  if (!runtimeDisposed) browserRecoveryError.value = !healthy
+}
+function retryBrowser(): void {
+  browserRecovery ??= recoverBrowser().catch(() => {
+    if (!runtimeDisposed) browserRecoveryError.value = true
+  }).finally(() => { browserRecovery = null })
+}
+function onRuntimeVisibility(): void {
+  if (document.hidden) { bridge.pauseData(); return }
+  if (isNativeEmbed()) return // Flutter supplies fresh auth before resuming data.
+  if (!props.paused) bridge.resumeData()
+  if (props.fillViewport) retryBrowser()
+}
+onMounted(() => document.addEventListener('visibilitychange', onRuntimeVisibility))
+
 // Metrics sampler (Stats tab). Pull-mode: the sandbox only accumulates counters;
 // each tick asks for a snapshot-and-reset delta. Skipped while paused — a parked
 // widget would sample flat zeros a row a minute for as long as its screen stays
@@ -675,10 +734,20 @@ function startStatsSampler() {
     statsTimer = setInterval(tick, everyMs)
   }, phaseOffset(props.widgetId, everyMs))
 }
+// Used only by the existing off-screen validation stage; no extra widget boot.
+defineExpose({
+  probe: () => bridge.perfProbe({ audit: true }),
+  auditTheme: (value: boolean) => { diagnosticDark.value = value },
+  auditPause: () => bridge.pauseData(),
+  auditResume: () => bridge.resumeData(),
+})
 onMounted(startStatsSampler)
 watch(() => props.stats, startStatsSampler)
 
 onBeforeUnmount(() => {
+  runtimeDisposed = true
+  document.removeEventListener('visibilitychange', onRuntimeVisibility)
+  removeMobileRuntime?.()
   if (statsTimer) clearInterval(statsTimer)
   if (statsPhase) clearTimeout(statsPhase)
   if (themeTimer) clearTimeout(themeTimer)
@@ -714,6 +783,11 @@ onBeforeUnmount(() => {
       :title="$t('widget.iframeTitle')"
     />
 
+    <div v-if="browserRecoveryError" class="absolute inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-default p-6 text-center" role="alert">
+      <p>This widget stopped responding.</p>
+      <button class="min-h-11 rounded-lg border border-default px-4" @click="retryBrowser">Retry</button>
+      <a class="min-h-11 underline" :href="nexowHome" target="_blank" rel="noopener">Return to Nexow</a>
+    </div>
     <!-- Booting — or still queued behind the widgets ahead of it: either way the box
          is blank until render() settles, so the widget's own last rendered still (when
          there is one) stands in for it, with the theme's loader on top, rather than an

@@ -69,7 +69,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   evaluate(source: string): Promise<WidgetEvalResult>
-  perfProbe(): Promise<WidgetPerfProbe>
+  perfProbe(options?: { audit?: boolean }): Promise<WidgetPerfProbe>
   /** Has this document asked the host for content it hasn't been given yet? */
   awaitingContent(): boolean
   /** Tell the frame its files changed (ctx.files.onChange). */
@@ -207,7 +207,8 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   const rpc = createBridgeRpc(ctx)
   const data = createBridgeData(ctx, { connections: connectionStore, widgetConn, orderConfirm, rpc, room, apps })
   const files = createBridgeFilesEmbed(ctx, { webAccess, siteQuota })
-  const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, pauseData, resumeData } = data
+  const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, resumeData } = data
+  function pauseData(): void { flushPendingState(); data.pauseData() }
   const { netStats, netPending, capture, evaluate, perfProbe } = rpc
   const { postFilesChanged, dropFiles } = files
 

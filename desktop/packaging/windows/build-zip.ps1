@@ -13,7 +13,7 @@ $ErrorActionPreference = "Stop"
 $Desktop = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 if (-not $Out) { $Out = Join-Path $Desktop "target\windows" }
 $Bin = Join-Path $Desktop "target\release\nexow-desktop.exe"
-if (-not (Test-Path $Bin)) { throw "no release build at $Bin: run cargo build --release -p nexow-desktop" }
+if (-not (Test-Path $Bin)) { throw "no release build at ${Bin}: run cargo build --release -p nexow-desktop" }
 
 $QMake = if ($env:QMAKE) { $env:QMAKE } elseif ($env:QT_ROOT_DIR) { Join-Path $env:QT_ROOT_DIR "bin\qmake.exe" } else { (Get-Command qmake).Source }
 $QtBin = Split-Path $QMake

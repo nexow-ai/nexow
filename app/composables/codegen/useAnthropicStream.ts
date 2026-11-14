@@ -224,6 +224,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       let codeBuf = ''
       let codePath: string | undefined
       return runWidgetToolLoop({
+        requireDesign: true,
         client: client as never,
         model: opts.model,
         maxTokens: opts.maxTokens,

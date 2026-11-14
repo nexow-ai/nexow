@@ -203,13 +203,32 @@ try {
     for (var i = 0; i < entries.length; i++){ resStats.count++; resStats.ms += entries[i].duration || 0; }
   }).observe({ entryTypes: ['resource'] });
 } catch(e){}
-function perfReply(reqId){
+function perfReply(reqId, audit){
   var s = perfSnapshot() || {};
   s.loopLagMs = loopLag.n ? loopLag.total / loopLag.n : 0; loopLag.total = 0; loopLag.n = 0;
   // usedJSHeapSize is Chromium-only and RENDERER-WIDE (every widget shares the host
   // page's renderer) — the host charts it as app-wide memory, never per-widget.
   s.heapBytes = (performance.memory && performance.memory.usedJSHeapSize) || null;
   s.domNodes = document.getElementsByTagName('*').length;
+  if (audit) {
+  var healthRoot = document.getElementById('root');
+  var healthCandidates = healthRoot ? Array.from(healthRoot.querySelectorAll('*')).slice(0, 500) : [];
+  s.rendered = !!(healthRoot && healthCandidates.some(function(el){
+    var r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    var c = getComputedStyle(el);
+    if (c.visibility === 'hidden' || c.opacity === '0') return false;
+    return el.innerText && el.innerText.trim() || /^(CANVAS|SVG|IMG|VIDEO|IFRAME|INPUT|BUTTON)$/.test(el.tagName) ||
+      c.backgroundImage !== 'none' || c.backgroundColor !== 'rgba(0, 0, 0, 0)';
+  }));
+  s.horizontalOverflow = !!(healthRoot && healthRoot.scrollWidth > healthRoot.clientWidth + 2);
+  s.smallTargets = healthCandidates.filter(function(el){
+    if (!el.matches('button,input,select,a[href],[role="button"]')) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && (r.width < 24 || r.height < 24);
+  }).length;
+
+  }
   try { s.stateBytes = JSON.stringify(widgetState).length; } catch(err){ s.stateBytes = 0; }
   s.resCount = resStats.count; s.resMs = resStats.ms; resStats.count = 0; resStats.ms = 0;
   parent.postMessage({ __nexow:true, type:'perf:result', reqId: reqId, sample: s }, '*');

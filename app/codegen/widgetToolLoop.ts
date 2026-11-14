@@ -20,6 +20,7 @@
 //   subagents.ts    run_agent / run_agents / the planned team
 //   verifier.ts     lint + probe + backend preflight of what a round wrote
 
+import { hasRecordedWidgetDesign } from './widgetDesign'
 import { buildAgentLifetime, buildAgentRoundBudget, buildAgentWidth, researchAgentCap, teamModeNote } from './teamMode'
 import { runTurnPlanner, teamHandoff, type TurnPlan } from './turnPlanner'
 import { buildVerifierRepairPrompt } from './probe'
@@ -64,6 +65,7 @@ export {
   WRITE_WIDGET_TOOL
 } from './toolLoop/tools/files'
 export { RUN_AGENTS_TOOL, RUN_AGENT_TOOL, SET_TODOS_TOOL } from './toolLoop/tools/agents'
+export { SET_DESIGN_TOOL } from './toolLoop/tools/design'
 export { WIDGET_CHAT_TOOLS } from './toolLoop/tools/chat'
 export {
   BUILD_AGENT_ROUND_BUDGET,
@@ -156,6 +158,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // after this point the bindings above that change are read and written only as `loop.x`.
   const loop: LoopRun = {
     opts,
+    designRecorded: hasRecordedWidgetDesign(resume?.tail ?? []),
     isChat,
     depth,
     teamMode,

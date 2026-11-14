@@ -81,8 +81,10 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          version: '6.10.*'
-          modules: 'qtwebengine qtwebchannel qtpositioning'
+          # Qt 6.11.1 fixes QTBUG-145239 (__yield with Xcode 26.4+).
+          version: ${{ matrix.target == 'macos' && '6.11.1' || '6.10.3' }}
+          # Qt Positioning's NMEA plugin needs SerialPort when packaging.
+          modules: 'qtwebengine qtwebchannel qtpositioning qtserialport'
           cache: true
 
       - name: Install the pinned Rust toolchain (rust-toolchain.toml)

@@ -272,6 +272,6 @@ export function venueFromDocPath(path: string): string {
  * here renders as a blank chip rather than failing loudly.
  */
 export function toolInputLabel(input: unknown): string {
-  const i = (input ?? {}) as { path?: unknown; url?: unknown; query?: unknown }
-  return String(i.path ?? i.url ?? i.query ?? '')
+  const i = (input ?? {}) as { path?: unknown; url?: unknown; query?: unknown; purpose?: unknown }
+  return String(i.path ?? i.url ?? i.query ?? (typeof i.purpose === 'string' ? i.purpose.slice(0, 400) : ''))
 }
