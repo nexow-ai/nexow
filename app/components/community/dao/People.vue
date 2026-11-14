@@ -182,7 +182,7 @@ const level = (l: string) => t(`account.reputation.level.${l}`, l)
   animation-play-state: paused;
 }
 
-:global(.dao-visible) .dao-people-pulse {
+.dao-visible .dao-people-pulse {
   animation-play-state: running;
 }
 

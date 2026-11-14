@@ -55,7 +55,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 }
 
 /* Only while the DAO tab is on screen (DaoTab sets .dao-visible). */
-:global(.dao-visible) .dao-coin3d__body {
+.dao-visible .dao-coin3d__body {
   animation-play-state: running;
 }
 
@@ -102,7 +102,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
   animation-play-state: paused;
 }
 
-:global(.dao-visible) .dao-coin3d__shine {
+.dao-visible .dao-coin3d__shine {
   animation-play-state: running;
 }
 

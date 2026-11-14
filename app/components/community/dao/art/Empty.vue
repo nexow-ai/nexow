@@ -97,7 +97,7 @@ defineProps<{ variant: 'ballot' | 'people' | 'holders' | 'history' | 'votes' }>(
 }
 
 /* Only while the DAO tab is on screen (DaoTab sets .dao-visible). */
-:global(.dao-visible) .dao-empty-art__float {
+.dao-visible .dao-empty-art__float {
   animation-play-state: running;
 }
 

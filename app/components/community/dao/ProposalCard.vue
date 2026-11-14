@@ -241,7 +241,7 @@ async function vote(choice: 'approve' | 'deny') {
 }
 
 /* Only while the DAO tab is on screen (DaoTab sets .dao-visible). */
-:global(.dao-visible) .dao-card__live-dot {
+.dao-visible .dao-card__live-dot {
   animation-play-state: running;
 }
 

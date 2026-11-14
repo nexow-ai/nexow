@@ -55,18 +55,22 @@ defineProps<{ kind: string }>()
 <style scoped>
 .dao-kind-art {
   position: absolute;
-  top: 6px;
+  top: -2px;
   right: -6px;
-  width: 132px;
+  width: 124px;
   height: auto;
   color: var(--dao-tone);
   opacity: 0.22;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(105deg, transparent 8%, #000 62%);
-  mask-image: linear-gradient(105deg, transparent 8%, #000 62%);
+  /* Fades toward the text on the left AND below the header row, so it never sits
+     behind a title. */
+  -webkit-mask-image: linear-gradient(105deg, transparent 8%, #000 62%), linear-gradient(180deg, #000 30%, transparent 72%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(105deg, transparent 8%, #000 62%), linear-gradient(180deg, #000 30%, transparent 72%);
+  mask-composite: intersect;
 }
 
-:global(.dark) .dao-kind-art {
+.dark .dao-kind-art {
   opacity: 0.3;
 }
 </style>

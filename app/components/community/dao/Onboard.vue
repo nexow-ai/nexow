@@ -362,8 +362,8 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
   box-shadow: 0 10px 24px -12px color-mix(in oklch, var(--ui-primary) 75%, transparent);
 }
 
-:global(.dao-visible) .dao-onboard__comet-light,
-:global(.dao-visible) .dao-step--current {
+.dao-visible .dao-onboard__comet-light,
+.dao-visible .dao-step--current {
   animation-play-state: running;
 }
 

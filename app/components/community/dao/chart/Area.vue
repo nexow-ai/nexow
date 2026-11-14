@@ -34,6 +34,17 @@ const area = computed(() => {
   return `${line.value} L${x(p[p.length - 1]!.t).toFixed(1)},${base} L${x(p[0]!.t).toFixed(1)},${base} Z`
 })
 const lastPoint = computed(() => props.points[props.points.length - 1] ?? null)
+// The latest value sits right of its dot when it fits the gutter ("330"), otherwise
+// above it, right-aligned ("1,000" would be clipped at the edge).
+const lastLabel = computed(() => {
+  const p = lastPoint.value
+  if (!p) return null
+  const text = compact(p.value)
+  const fits = text.length * 6.4 + 9 <= PAD.right
+  return fits
+    ? { text, x: x(p.t) + 7, y: y(p.value), anchor: 'start' as const }
+    : { text, x: x(p.t) + 3, y: Math.max(9, y(p.value) - 10), anchor: 'end' as const }
+})
 
 const svg = ref<SVGSVGElement | null>(null)
 const hover = ref<number | null>(null)
@@ -77,7 +88,7 @@ const fmtDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month:
       <path v-if="points.length > 1" :d="line" class="dao-area__line" />
       <template v-if="lastPoint">
         <circle :cx="x(lastPoint.t)" :cy="y(lastPoint.value)" r="4" class="dao-area__dot" />
-        <text :x="x(lastPoint.t) + 7" :y="y(lastPoint.value)" class="dao-area__value" dominant-baseline="middle">{{ compact(lastPoint.value) }}</text>
+        <text v-if="lastLabel" :x="lastLabel.x" :y="lastLabel.y" :text-anchor="lastLabel.anchor" class="dao-area__value" dominant-baseline="middle">{{ lastLabel.text }}</text>
       </template>
       <template v-if="points.length > 1">
         <text :x="PAD.left" :y="height - 4" class="dao-area__tick">{{ fmtDay(t0) }}</text>

@@ -330,11 +330,11 @@ const PULSE_PATHS = [
   animation-play-state: paused;
 }
 
-:global(.dao-visible) .dao-hero__sheen,
-:global(.dao-visible) .dao-hero__live-dot::after,
-:global(.dao-visible) .dao-hero__pulse,
-:global(.dao-visible) .dao-hero--live .dao-emblem__ring,
-:global(.dao-visible) .dao-hero--live .dao-emblem__halo {
+.dao-visible .dao-hero__sheen,
+.dao-visible .dao-hero__live-dot::after,
+.dao-visible .dao-hero__pulse,
+.dao-visible .dao-hero--live .dao-emblem__ring,
+.dao-visible .dao-hero--live .dao-emblem__halo {
   animation-play-state: running;
 }
 
