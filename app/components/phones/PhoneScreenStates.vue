@@ -151,7 +151,7 @@ const providerBody = computed(() => {
     <template v-else-if="view.kind === 'pending' || view.kind === 'waitingSlot'">
       <div class="phone-boot-ring"><UIcon :name="view.kind === 'waitingSlot' ? 'i-lucide-hourglass' : 'i-lucide-power'" class="size-6 text-white/80" /></div>
       <p class="text-sm font-semibold text-white">{{ view.kind === 'waitingSlot' ? t('phones.screen.waitingSlot.title') : t('phones.screen.pending') }}</p>
-      <p v-if="view.kind === 'waitingSlot'" class="text-xs text-white/60">{{ t('phones.screen.waitingSlot.body') }}</p>
+      <p v-if="view.kind === 'waitingSlot'" class="text-xs text-white/60">{{ view.error === 'provider_capacity' ? t('phones.screen.waitingSlot.provider') : t('phones.screen.waitingSlot.body') }}</p>
       <p v-else-if="view.error" class="text-[11px] text-amber-200/90">{{ t('phones.screen.retrying') }}</p>
       <p class="font-mono text-[11px] tabular-nums text-white/45">{{ elapsed }}</p>
       <button type="button" class="phone-screen-btn" :disabled="busy" @click="emit('powerOff')">{{ t('phones.screen.cancel') }}</button>

@@ -56,6 +56,7 @@ export const PHONE_KNOWN_ERRORS = [
   'recipe_missing',
   'instance_missing',
   'no_slots',
+  'provider_capacity',
   'start_timeout',
   'device_lost',
   'device_lost_before_online',
@@ -89,7 +90,10 @@ export function phoneView(row: PhoneViewRow | null | undefined, opts: { loading:
       return { ...base, kind: 'deleting' }
     case 'ready':
     default: {
-      if (on) return { ...base, kind: error === 'no_slots' ? 'waitingSlot' : 'pending', error: error === 'no_slots' ? null : error }
+      if (on) {
+        const waiting = error === 'no_slots' || error === 'provider_capacity'
+        return { ...base, kind: waiting ? 'waitingSlot' : 'pending', error: waiting && error === 'no_slots' ? null : error }
+      }
       const reason = row.pause_reason ?? null
       if (reason === 'credits' || reason === 'provider') return { ...base, kind: 'paused', reason, error }
       return { ...base, kind: 'off', reason, error }

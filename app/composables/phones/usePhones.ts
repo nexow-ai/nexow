@@ -72,6 +72,8 @@ export interface PhoneCountries {
   minuteCredits: number
   /** Minutes without a viewer before an online phone is saved (server config). */
   idleMinutes?: number
+  /** The device comes with Google Play. */
+  googlePlay?: boolean
   /** False when the deployment has no number provider: device-only phones. */
   numbersAvailable: boolean
   countries: PhoneCountry[]

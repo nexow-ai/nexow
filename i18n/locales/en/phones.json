@@ -47,6 +47,19 @@
         "insufficientCredits": "Not enough credits for the first month and a few minutes of use.",
         "insufficientCreditsDevice": "Not enough credits for a few minutes of use.",
         "generic": "Couldn't create the phone. Try again."
+      },
+      "instant": "Instant",
+      "virtualNote": "Some apps refuse verification codes sent to virtual numbers.",
+      "countriesErrorDevice": "Numbers can't be loaded right now — the Android device works without one.",
+      "reason": {
+        "sold_out": "Sold out",
+        "bundle_pending": "Awaiting approval",
+        "bundle_required": "Coming soon",
+        "no_price": "Unavailable"
+      },
+      "tags": {
+        "persistent": "Keeps your apps",
+        "googlePlay": "Google Play"
       }
     },
     "locked": {
@@ -126,11 +139,17 @@
         "numbers_not_configured": "Phone numbers aren't available on this deployment right now.",
         "image_timeout": "The device image took too long to prepare.",
         "image_failed": "The device image could not be prepared.",
-        "no_slots": "No cloud phone slot is free right now.",
+        "no_slots": "No cloud device was free. Try again in a minute.",
         "start_timeout": "The device took too long to start.",
-        "device_lost": "The device was lost by the provider.",
+        "device_lost": "The device stopped by itself. Changes since the last save were lost.",
         "save_failed": "The device could not be saved.",
-        "generic": "The phone hit a problem."
+        "generic": "The phone hit a problem.",
+        "image_missing": "The device image is gone. Retry to rebuild it.",
+        "recipe_missing": "The device definition is gone. Retry to rebuild it.",
+        "instance_missing": "The running device went missing.",
+        "device_lost_before_online": "The device didn't finish starting. Nothing was lost.",
+        "save_timeout": "Saving took too long, so the device was stopped.",
+        "provider_capacity": "The device provider isn't accepting new devices right now (its account has no free capacity). The team has been alerted — try again later."
       }
     },
     "player": {
@@ -176,14 +195,17 @@
       "deleteBody": "Releases the number and destroys the device. This cannot be undone.",
       "deleteBodyDevice": "Destroys the device and everything on it. This cannot be undone.",
       "deleteConfirm": "Delete phone",
-      "deleteFailed": "Couldn't delete the phone."
+      "deleteFailed": "Couldn't delete the phone.",
+      "lastSaved": "Last saved {date}"
     },
     "menu": {
       "powerOn": "Power on",
       "powerOff": "Power off",
       "copyNumber": "Copy number",
       "fit": "Fit to phone size",
-      "delete": "Delete phone"
+      "delete": "Delete phone",
+      "restart": "Restart",
+      "retry": "Retry"
     },
     "close": {
       "title": "Close this phone widget?",
@@ -191,7 +213,9 @@
       "bodyDevice": "The device keeps its apps and data until you delete it. You can bring it back from the Library.",
       "keep": "Close widget, keep phone",
       "delete": "Delete phone",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "removeWidget": "Remove widget",
+      "deleteForever": "Delete forever"
     },
     "privacy": {
       "blocked": "Delete your phones before turning on privacy mode."
@@ -199,6 +223,97 @@
     "share": {
       "refused": "Phones can't be shared or published."
     },
-    "powerFailed": "Couldn't change the power state."
+    "powerFailed": "Couldn't change the power state.",
+    "controls": {
+      "back": "Back",
+      "home": "Home",
+      "recents": "Recent apps",
+      "more": "More",
+      "inbox": "Messages",
+      "rotate": "Rotate",
+      "volumeUp": "Volume up",
+      "volumeDown": "Volume down",
+      "mute": "Mute sound",
+      "unmute": "Turn sound on",
+      "screenshot": "Screenshot",
+      "paste": "Paste from clipboard",
+      "type": "Type text…",
+      "upload": "Send a file or APK…",
+      "fullscreen": "Full screen",
+      "exitFullscreen": "Exit full screen",
+      "restart": "Restart (save and boot)",
+      "powerOff": "Power off (saves)",
+      "lock": "Lock / wake the screen"
+    },
+    "screen": {
+      "retrying": "Hit a snag — retrying on its own…",
+      "startsWhenReady": "It will start as soon as it's ready.",
+      "setupHint": "This usually takes a few seconds.",
+      "startWhenReady": "Start when ready",
+      "pending": "Starting…",
+      "waitingSlot": {
+        "title": "Waiting for a free device",
+        "body": "All cloud phones are busy. Nexow keeps trying every minute.",
+        "provider": "The device provider isn't accepting new devices right now — not a busy minute, it needs a fix on our side. Nexow keeps trying."
+      },
+      "cancel": "Cancel",
+      "booting": "Booting Android…",
+      "bootingHint": "Usually about a minute.",
+      "saving": {
+        "title": "Saving your phone…",
+        "body": "Apps, accounts and files are kept for next time.",
+        "idle": "No one used it for {minutes} minutes, so it's being saved and turned off. Nothing is lost.",
+        "restartQueued": "It will start again as soon as it's saved.",
+        "cancelRestart": "Don't restart",
+        "restart": "Turn back on after saving"
+      },
+      "off": {
+        "phone": "Phone",
+        "device": "Android device",
+        "lastSaved": "Saved {when}",
+        "persists": "Apps and data are kept while it's off.",
+        "idle": "Turned off after {minutes} idle minutes — everything was saved.",
+        "sessionCap": "Turned off at the session limit — everything was saved."
+      },
+      "provider": {
+        "title": "The device stopped unexpectedly",
+        "bootFailed": "It didn't finish starting. Nothing was lost — power it on to try again.",
+        "saveFailed": "It couldn't be saved. Changes since the last save may be lost."
+      },
+      "suspendedUntil": "The number is released on {date} unless the rent is paid.",
+      "delete": "Delete",
+      "details": "Details",
+      "close": "Close",
+      "reconnecting": "Reconnecting…",
+      "streamErrorHint": "The phone is still running. Reconnecting doesn't restart it."
+    },
+    "actionErrors": {
+      "insufficient_credits": "Not enough credits to run the phone — top up first.",
+      "online_limit": "Your plan runs one phone at a time. Turn the other one off first.",
+      "no_slots": "No cloud device is free right now. Try again in a minute.",
+      "plan_required": "Phones need a higher plan.",
+      "rent_unpaid": "The number's rent is unpaid — top up to bring it back.",
+      "not_ready": "The phone is busy right now. Try again in a moment.",
+      "not_found": "This phone no longer exists."
+    },
+    "retryFailed": "Couldn't retry the phone.",
+    "upload": {
+      "drop": "Drop to send to the phone",
+      "sending": "Sending {name}…",
+      "done": "{name} is on the phone (APKs install, other files go to Downloads).",
+      "failed": "Couldn't send {name}."
+    },
+    "idle": {
+      "title": "Still using this phone?",
+      "body": "If not, it saves and turns off in about {minutes} minutes so you aren't charged for nothing.",
+      "keep": "Keep using"
+    },
+    "typing": {
+      "placeholder": "Text to type into the phone…",
+      "send": "Send"
+    },
+    "inbox": {
+      "copyCode": "Copy code {code}"
+    }
   }
 }

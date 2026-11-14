@@ -1,7 +1,9 @@
 // @vitest-environment nuxt
 //
 // The Phone element's body (PhoneEmbed): one view per phone state, the player
-// mounted only when the phone is online and this mount holds the stream, and
+// mounted only when the phone is online and this mount holds the stream, the
+// stream's readiness read from the player's own DOM (through reconnects), the
+// handset's keys spoken to the device, the SIM stamped with the number, and
 // inbound SMS injected into the device exactly once.
 //
 // The store is faked at its module seam (a reactive row map + inbox); the player
@@ -15,7 +17,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import PhoneEmbed from '~/components/phones/PhoneEmbed.vue'
 import { __resetPhonePlayerRegistry, __setPlayerFactory } from '~/composables/phones/usePhonePlayer'
 
-const account = vi.hoisted(() => ({ openAccountTab: vi.fn() }))
+const account = vi.hoisted(() => ({ openAccountTab: vi.fn(), openPlansSection: vi.fn() }))
 vi.mock('~/composables/ui-chrome/useAccount', () => ({ useAccount: () => account }))
 
 vi.mock('~/composables/phones/usePhones', async (importOriginal) => {
@@ -36,6 +38,7 @@ vi.mock('~/composables/phones/usePhones', async (importOriginal) => {
       return box
     },
     loadMessages: async () => {},
+    drive: () => () => {},
     countries: async () => ({ minuteCredits: 4000, minuteCents: 6, termsVersion: '2026-10', countries: [] }),
     session: async () => ({ webrtcUrl: 'wss://stream.test/inst1', accessToken: 'tok', expiresAt: null }),
     heartbeat: async () => { calls.heartbeat++ },
@@ -60,16 +63,25 @@ let fake: Fake
 
 const player = vi.hoisted(() => ({
   setups: [] as { url: string; options: Record<string, unknown> }[],
-  sent: [] as { channel: string; messages: string[] }[],
-  disconnects: 0
+  sent: [] as Record<string, any>[],
+  disconnects: 0,
+  els: [] as HTMLElement[]
 }))
 
+/** The player's data channel opens (or drops): its wrapper loses (or regains)
+ *  `waitingForStream`, exactly as the real bundle does. */
+function streamUp(up = true): void {
+  for (const el of player.els) el.querySelector('.gm-wrapper')?.classList.toggle('waitingForStream', !up)
+}
+
 class FakeFactory {
-  setupRenderer(_el: HTMLDivElement, url: string, options: Record<string, unknown>) {
+  setupRenderer(el: HTMLDivElement, url: string, options: Record<string, unknown>) {
     player.setups.push({ url, options })
+    el.innerHTML = '<div class="gm-wrapper waitingForStream"><video class="gm-video"></video></div>'
+    player.els.push(el)
     return {
       VM_communication: {
-        sendData: (d: { channel: string; messages: string[] }) => { player.sent.push(d) },
+        sendData: (d: Record<string, any>) => { player.sent.push(d) },
         addEventListener: () => {},
         disconnect: () => { player.disconnects++ }
       },
@@ -106,6 +118,7 @@ function row(overrides: Record<string, unknown> = {}) {
 }
 
 let wrapper: VueWrapper | null = null
+let rect: ReturnType<typeof vi.spyOn>
 
 async function mount(overrides: Record<string, unknown> = {}) {
   fake.rows[PHONE] = row(overrides)
@@ -132,15 +145,22 @@ describe('PhoneEmbed', () => {
     player.setups = []
     player.sent = []
     player.disconnects = 0
+    player.els = []
     __resetPhonePlayerRegistry()
     __setPlayerFactory(FakeFactory as never)
     account.openAccountTab.mockClear()
+    account.openPlansSection.mockClear()
+    // A life-size handset body, so the frame, side keys and chin render.
+    rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, top: 0, left: 0, right: 260, bottom: 617, width: 260, height: 617, toJSON: () => ({})
+    } as DOMRect)
   })
 
   afterEach(() => {
     wrapper?.unmount()
     wrapper = null
     __setPlayerFactory(null)
+    rect.mockRestore()
   })
 
   it('shows the number and a Power on button while off, and powers on', async () => {
@@ -185,18 +205,84 @@ describe('PhoneEmbed', () => {
     const w = await mount({ pause_reason: 'credits' })
     await vi.waitFor(() => expect(w.text()).toContain('out of credits'))
     await button(w, 'Top up').trigger('click')
-    expect(account.openAccountTab).toHaveBeenCalledWith('plans')
+    expect(account.openPlansSection).toHaveBeenCalledWith('packs')
   })
 
-  it('mounts the player once the phone is online, with every toolbar plugin off, and powers off from the chip', async () => {
+  it('shows a pending start as a wait with Cancel, never as a dead Power on', async () => {
+    const w = await mount({ power: 'on', error: 'no_slots' })
+    await vi.waitFor(() => expect(w.text()).toContain('Waiting for a free device'))
+    await button(w, 'Cancel').trigger('click')
+    await vi.waitFor(() => expect(fake.calls.power).toEqual([[PHONE, false]]))
+  })
+
+  it('says plainly when the provider account has no capacity at all', async () => {
+    const w = await mount({ power: 'on', error: 'provider_capacity' })
+    await vi.waitFor(() => expect(w.text()).toContain("isn't accepting new devices"))
+  })
+
+  it('queues a restart while saving, and says so', async () => {
+    const w = await mount({ status: 'stopping', power: 'on', last_seen_at: '2026-10-19T00:00:00.000Z' })
+    await vi.waitFor(() => expect(w.text()).toContain('Saving your phone'))
+    expect(w.text()).toContain('start again as soon as')
+  })
+
+  it('shows when an off phone was last saved', async () => {
+    const w = await mount({ last_saved_at: new Date(Date.now() - 3 * 60_000).toISOString() })
+    await vi.waitFor(() => expect(w.text()).toContain('Saved'))
+    expect(w.find('[data-phone-power-on]').exists()).toBe(true)
+  })
+
+  it('cancels a boot from the booting screen', async () => {
+    const w = await mount({ status: 'starting', power: 'on', online_since: new Date().toISOString() })
+    await vi.waitFor(() => expect(w.text()).toContain('Booting Android'))
+    expect(w.text()).not.toMatch(/BOOTING|CREATING/)
+    await button(w, 'Cancel').trigger('click')
+    await vi.waitFor(() => expect(fake.calls.power).toEqual([[PHONE, false]]))
+  })
+
+  it('mounts the player once the phone is online, with every toolbar plugin off, and streams once the data channel opens', async () => {
     const w = await mount({ status: 'online', power: 'on', online_since: '2026-10-19T00:00:00.000Z' })
     await vi.waitFor(() => expect(player.setups).toHaveLength(1))
     expect(player.setups[0]!.url).toBe('wss://stream.test/inst1')
-    expect(player.setups[0]!.options).toMatchObject({ token: 'tok', displayToolbar: false, phone: false, baseband: false, touch: true, keyboard: true })
+    expect(player.setups[0]!.options).toMatchObject({ token: 'tok', displayToolbar: false, floatingToolbar: false, phone: false, baseband: false, touch: true, keyboard: true })
+    await vi.waitFor(() => expect(w.text()).toContain('Connecting'))
+    // No heartbeat before the stream is really up: nobody is watching yet.
+    expect(fake.calls.heartbeat).toBe(0)
+    streamUp()
+    await vi.waitFor(() => expect(w.text()).not.toContain('Connecting'))
     await vi.waitFor(() => expect(fake.calls.heartbeat).toBeGreaterThan(0))
-    window.dispatchEvent(new CustomEvent('successConnection'))
-    await button(w, 'Power off').trigger('click')
-    await vi.waitFor(() => expect(fake.calls.power).toEqual([[PHONE, false]]))
+  })
+
+  it('rides out a dropped socket with a non-blocking banner, back to streaming after', async () => {
+    const w = await mount({ status: 'online', power: 'on', online_since: '2026-10-19T00:00:00.000Z' })
+    await vi.waitFor(() => expect(player.setups).toHaveLength(1))
+    streamUp()
+    await vi.waitFor(() => expect(w.text()).not.toContain('Connecting'))
+    streamUp(false)
+    await vi.waitFor(() => expect(w.text()).toContain('Reconnecting'))
+    streamUp()
+    await vi.waitFor(() => expect(w.text()).not.toContain('Reconnecting'))
+    expect(player.setups).toHaveLength(1)
+  })
+
+  it('speaks the handset keys to the device: Back, Home, and the side power key locks', async () => {
+    const w = await mount({ status: 'online', power: 'on', online_since: '2026-10-19T00:00:00.000Z' })
+    await vi.waitFor(() => expect(player.setups).toHaveLength(1))
+    streamUp()
+    await vi.waitFor(() => expect(w.text()).not.toContain('Connecting'))
+    player.sent = []
+    await button(w, 'Back').trigger('click')
+    expect(player.sent).toEqual([
+      { type: 'KEYBOARD_PRESS', keychar: '', keycode: 0x01000061 },
+      { type: 'KEYBOARD_RELEASE', keychar: '', keycode: 0x01000061 }
+    ])
+    player.sent = []
+    await button(w, 'Home').trigger('click')
+    expect(player.sent.map((m) => m.keycode)).toEqual([0x01000022, 0x01000005, 0x01000005, 0x01000022])
+    player.sent = []
+    await w.find('[data-phone-side-power]').trigger('click')
+    expect(player.sent.map((m) => m.keycode)).toEqual([0x0100010b, 0x0100010b])
+    expect(fake.calls.power).toEqual([])
   })
 
   it('injects an undelivered SMS into the device exactly once and acks it', async () => {
@@ -207,14 +293,40 @@ describe('PhoneEmbed', () => {
     // Nothing until the stream is up.
     await new Promise((r) => setTimeout(r, 10))
     expect(player.sent).toEqual([])
-    window.dispatchEvent(new CustomEvent('successConnection'))
-    await vi.waitFor(() => expect(player.sent).toHaveLength(1))
-    expect(player.sent[0]).toEqual({ channel: 'baseband', messages: ['sms send +15550009999 code 123456 thanks'] })
+    streamUp()
+    const sms = () => player.sent.filter((m) => m.channel === 'baseband' && String(m.messages?.[0]).startsWith('sms send'))
+    await vi.waitFor(() => expect(sms()).toHaveLength(1))
+    expect(sms()[0]).toEqual({ channel: 'baseband', messages: ['sms send +15550009999 code 123456 thanks'] })
     await vi.waitFor(() => expect(fake.calls.ack).toEqual(['m1']))
     // A re-render with the same (now delivered) row must not inject again.
     box.value = [...box.value]
     await new Promise((r) => setTimeout(r, 10))
-    expect(player.sent).toHaveLength(1)
+    expect(sms()).toHaveLength(1)
+  })
+
+  it('stamps the SIM with the phone\'s real number and its country\'s operator when the stream comes up', async () => {
+    await mount({ status: 'online', power: 'on', online_since: '2026-10-19T00:00:00.000Z' })
+    await vi.waitFor(() => expect(player.setups).toHaveLength(1))
+    streamUp()
+    await vi.waitFor(() => expect(player.sent.length).toBeGreaterThan(0))
+    expect(player.sent[0]).toEqual({
+      channel: 'baseband',
+      messages: ['network operator 310260', 'sim operator 310260', 'network operator_name Nexow', 'sim operator_name Nexow', 'sim phone_number +15550001111']
+    })
+  })
+
+  it('injects several pending SMS once each, in order', async () => {
+    await mount({ status: 'online', power: 'on', online_since: '2026-10-19T00:00:00.000Z' })
+    await vi.waitFor(() => expect(player.setups).toHaveLength(1))
+    const box = fake.boxes.get(PHONE)!
+    box.value = [
+      { id: 'm2', phone_id: PHONE, from_number: '+15550002222', body: 'second', delivered_to_device_at: null, created_at: '2026-10-19T00:00:02.000Z' },
+      { id: 'm1', phone_id: PHONE, from_number: '+15550001111', body: 'first', delivered_to_device_at: null, created_at: '2026-10-19T00:00:01.000Z' }
+    ]
+    streamUp()
+    const sms = () => player.sent.filter((m) => String(m.messages?.[0]).startsWith('sms send')).map((m) => m.messages[0])
+    await vi.waitFor(() => expect(fake.calls.ack).toEqual(['m1', 'm2']))
+    expect(sms()).toEqual(['sms send +15550001111 first', 'sms send +15550002222 second'])
   })
 
   it('yields to another mount that already holds the stream, and can take it over', async () => {

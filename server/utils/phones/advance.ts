@@ -606,12 +606,15 @@ async function stepProvisioning(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lea
 
 /** Waiting for a device slot: keep the user's power-on, retry every minute, and
  *  give up (power off, error kept) only after a long while. */
-async function waitForSlot(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: string): Promise<PhoneRow> {
+// `code` is `no_slots` (the platform is busy) or `provider_capacity` (the provider
+// refuses even with none of ours running: the provider ACCOUNT has no device
+// slots — an ops fix, not a busy minute).
+async function waitForSlot(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: string, code = 'no_slots'): Promise<PhoneRow> {
   const attempts = (row.attempts ?? 0) + 1
   if (attempts > NO_SLOT_MAX_ATTEMPTS) {
-    return patch(db, row, lease, { power: 'off', error: 'no_slots', attempts: 0, next_run_at: offNextRun(deps, row) })
+    return patch(db, row, lease, { power: 'off', error: code, attempts: 0, next_run_at: offNextRun(deps, row) })
   }
-  return patch(db, row, lease, { attempts, error: 'no_slots', next_run_at: iso(deps.now() + STEP_NO_SLOT_MS) })
+  return patch(db, row, lease, { attempts, error: code, next_run_at: iso(deps.now() + STEP_NO_SLOT_MS) })
 }
 
 async function stepReady(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: string, route: string): Promise<PhoneRow> {
@@ -646,7 +649,11 @@ async function stepReady(db: PhoneDb, deps: PhoneDeps, row: PhoneRow, lease: str
         next_run_at: iso(now + STEP_SOON_MS)
       })
     } catch (err) {
-      if (err instanceof GenymotionError && err.noSlot) return waitForSlot(db, deps, row, lease)
+      if (err instanceof GenymotionError && err.noSlot) {
+        const ours = deps.onlineCount ? await deps.onlineCount().catch(() => null) : null
+        if (ours === 0) console.error('[phones] the device provider refuses every start with none of ours running — check the Genymotion account licence/billing', err.message)
+        return waitForSlot(db, deps, row, lease, ours === 0 ? 'provider_capacity' : 'no_slots')
+      }
       if (err instanceof GenymotionError && err.status === 404) {
         // 404 on start: the recipe is gone. Rebuild it rather than call it busy.
         const recipe = await deps.geny.findRecipeByName(imageName(row)).catch(() => null)

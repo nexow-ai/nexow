@@ -1148,6 +1148,72 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Web embeds (0214): the SHARED list of hosts that refuse to be framed, and of
+       *  hosts that only let a cloud browser in through the residential proxy. Hosts and
+       *  verdicts only, never who asked. Service role only (server/utils/webBrowserMemory). */
+      web_embed_sites: {
+        Row: {
+          host: string
+          verdict: 'blocked' | 'framable' | 'mixed' | null
+          block: Json | null
+          needs_proxy: boolean
+          checked_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          host: string
+          verdict?: 'blocked' | 'framable' | 'mixed' | null
+          block?: Json | null
+          needs_proxy?: boolean
+          checked_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          host?: string
+          verdict?: 'blocked' | 'framable' | 'mixed' | null
+          block?: Json | null
+          needs_proxy?: boolean
+          checked_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Web embeds (0214): each widget's cloud browser — the Browserbase context holding
+       *  its sign-ins, per (account, widget, key scope), and the page it was last on.
+       *  Service role only; a context id never leaves the server. */
+      web_browser_sessions: {
+        Row: {
+          user_id: string
+          widget_id: string
+          scope: 'platform' | 'own'
+          context_id: string
+          start_url: string | null
+          last_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          widget_id: string
+          scope: 'platform' | 'own'
+          context_id: string
+          start_url?: string | null
+          last_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          widget_id?: string
+          scope?: 'platform' | 'own'
+          context_id?: string
+          start_url?: string | null
+          last_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       /** Phones: a Genymotion cloud Android device, with or without a Twilio number
        *  (0170; number optional since 0182 — `country_code` null means no number). */
       phones: {

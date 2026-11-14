@@ -396,6 +396,17 @@ describe('power on', () => {
     expect(row.error).toBe('no_slots')
   })
 
+  it('calls it provider capacity (an ops problem) when the provider refuses with none of ours running', async () => {
+    startError = new GenymotionError('Genymotion start failed with HTTP 403 TOO_MANY_RUNNING_VDS', 403, 'TOO_MANY_RUNNING_VDS')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const deps = { ...makeDeps(), onlineCount: async () => 0 }
+    const { row: next } = await step(readyRow({ power: 'on' }), deps)
+    expect(next?.error).toBe('provider_capacity')
+    expect(next?.power).toBe('on')
+    expect(error).toHaveBeenCalled()
+    error.mockRestore()
+  })
+
   it('waits without calling the provider while the platform cap is full', async () => {
     const deps = { ...makeDeps(), onlineCount: async () => 2 }
     const { row: next } = await step(readyRow({ power: 'on' }), deps)

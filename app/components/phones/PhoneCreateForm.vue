@@ -8,6 +8,7 @@
 // and the balance on POST /api/phones, so a stale tier here costs nothing but a
 // clearer refusal.
 import { computed, onMounted, ref } from 'vue'
+import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 import { usePhoneAccess } from '~/composables/phones/usePhoneAccess'
 import { PhoneApiError, usePhones, type PhoneCountry } from '~/composables/phones/usePhones'
 
@@ -34,6 +35,7 @@ const phones = usePhones()
 const access = usePhoneAccess()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
+const { openPlansSection } = useAccount()
 
 const step = ref<'kind' | 'country' | 'terms'>('kind')
 const kind = ref<PhoneKind>('number')
@@ -41,9 +43,13 @@ const countries = ref<PhoneCountry[]>([])
 const numbersAvailable = ref(false)
 const termsVersion = ref('')
 const minuteCredits = ref(0)
+const googlePlay = ref(false)
 const loadingCountries = ref(false)
 const countriesError = ref(false)
+/** `cc:type` — a country can be offered as both a local and a mobile number. */
 const selected = ref('')
+/** What the last error invites the user to do about it. */
+const errorAction = ref<'topUp' | 'plans' | null>(null)
 const accepted = ref(false)
 const submitting = ref(false)
 const error = ref('')
@@ -78,15 +84,26 @@ function priceOf(cents: number): string {
   }
 }
 
+const keyOf = (c: PhoneCountry) => `${c.cc}:${c.type}`
+
+/** Open countries first, then the ones waiting on paperwork; A→Z inside each. */
 const options = computed(() =>
-  countries.value.map((c) => ({
-    cc: c.cc,
-    label: `${flagOf(c.cc)} ${countryName(c.cc)} · ${c.available ? t('phones.create.monthly', { price: priceOf(c.monthlyCents) }) : t('phones.create.unavailable')}`,
-    disabled: !c.available
-  }))
+  [...countries.value]
+    .sort((a, b) => Number(b.available) - Number(a.available) || countryName(a.cc).localeCompare(countryName(b.cc), locale.value))
+    .map((c) => ({
+      key: keyOf(c),
+      cc: c.cc,
+      flag: flagOf(c.cc),
+      name: countryName(c.cc),
+      type: t(`phones.create.numberType.${c.type}`),
+      price: c.monthlyCents > 0 ? t('phones.create.monthly', { price: priceOf(c.monthlyCents) }) : '',
+      available: c.available,
+      instant: c.instant !== false,
+      note: c.available ? '' : t(`phones.create.reason.${c.reason ?? 'sold_out'}`)
+    }))
 )
 
-const selectedCountry = computed(() => countries.value.find((c) => c.cc === selected.value) ?? null)
+const selectedCountry = computed(() => countries.value.find((c) => keyOf(c) === selected.value) ?? null)
 
 /** Numbers can be offered: the deployment sells them and some country is open. */
 const numberOffered = computed(() => numbersAvailable.value && countries.value.some((c) => c.available))
@@ -98,8 +115,10 @@ const cheapestMonthly = computed(() => {
   return priceOf(Math.min(...open.map((c) => c.monthlyCents)))
 })
 
+// The device alone needs nothing from the countries call: when it fails, the
+// terms version this build knows is the one the server checks.
 const kindReady = computed(() =>
-  !loadingCountries.value && !!termsVersion.value && (kind.value === 'device' || numberOffered.value)
+  !loadingCountries.value && (kind.value === 'device' || (numberOffered.value && !!termsVersion.value))
 )
 
 async function loadCountries(force = false): Promise<void> {
@@ -111,11 +130,17 @@ async function loadCountries(force = false): Promise<void> {
     numbersAvailable.value = res.numbersAvailable
     termsVersion.value = res.termsVersion
     minuteCredits.value = res.minuteCredits
-    if (!selected.value) selected.value = res.countries.find((c) => c.available)?.cc ?? ''
+    googlePlay.value = !!res.googlePlay
+    if (!selected.value) {
+      const first = res.countries.find((c) => c.available)
+      selected.value = first ? keyOf(first) : ''
+    }
     // Nothing to buy a number with: preselect the device rather than a dead card.
     if (!numberOffered.value) kind.value = 'device'
   } catch (err) {
     countriesError.value = true
+    kind.value = 'device'
+    if (!termsVersion.value) termsVersion.value = PHONE_TERMS_VERSION
     if (err instanceof PhoneApiError && err.code === 'not_configured') error.value = t('phones.create.errors.notConfigured')
   } finally {
     loadingCountries.value = false
@@ -139,18 +164,23 @@ function backFromTerms(): void {
 }
 
 function errorFor(err: unknown): string {
+  errorAction.value = null
   if (err instanceof PhoneApiError) {
     switch (err.code) {
       case 'plan_required':
+        errorAction.value = 'plans'
         return t('phones.create.errors.planRequired', { tier: requiredPlan.value })
       case 'not_configured':
         return t('phones.create.errors.notConfigured')
       case 'phone_limit':
         return t('phones.create.errors.capReached')
       case 'insufficient_credits':
+        errorAction.value = 'topUp'
         return kind.value === 'device' ? t('phones.create.errors.insufficientCreditsDevice') : t('phones.create.errors.insufficientCredits')
       case 'numbers_not_configured':
         return t('phones.create.errors.numbersNotConfigured')
+      case 'country_unavailable':
+        return t('phones.embed.errors.country_unavailable')
       default:
         return t('phones.create.errors.generic')
     }
@@ -170,8 +200,8 @@ async function submit(): Promise<void> {
   error.value = ''
   try {
     const row = withNumber && selectedCountry.value
-      ? await phones.create({ withNumber: true, countryCode: selectedCountry.value.cc, termsVersion: termsVersion.value })
-      : await phones.create({ withNumber: false, termsVersion: termsVersion.value })
+      ? await phones.create({ withNumber: true, countryCode: selectedCountry.value.cc, numberType: selectedCountry.value.type, termsVersion: termsVersion.value })
+      : await phones.create({ withNumber: false, termsVersion: termsVersion.value || PHONE_TERMS_VERSION })
     const cc = row.country_code ?? null
     emit('created', { id: row.id, withNumber: !!cc, countryCode: cc, countryName: cc ? countryName(cc) : null })
   } catch (err) {
@@ -250,12 +280,16 @@ onMounted(() => {
           <span class="flex min-w-0 flex-col">
             <span class="text-xs font-semibold text-highlighted">{{ t('phones.create.kind.device.title') }}</span>
             <span class="text-[10px] leading-snug text-muted">{{ t('phones.create.kind.device.body') }}</span>
+            <span class="mt-0.5 flex flex-wrap gap-1">
+              <span class="phone-create-tag"><UIcon name="i-lucide-hard-drive" class="size-2.5" />{{ t('phones.create.tags.persistent') }}</span>
+              <span v-if="googlePlay" class="phone-create-tag"><UIcon name="i-simple-icons-googleplay" class="size-2.5" />{{ t('phones.create.tags.googlePlay') }}</span>
+            </span>
           </span>
         </button>
       </div>
       <p v-if="minuteCredits" class="text-[10px] text-muted">{{ t('phones.create.perMinute', { credits: minuteCredits.toLocaleString() }) }}</p>
-      <p v-if="countriesError" class="text-[11px] text-error">
-        {{ error || t('phones.create.countriesError') }}
+      <p v-if="countriesError" class="text-[11px] text-muted">
+        {{ error || t('phones.create.countriesErrorDevice') }}
         <button type="button" class="ml-1 underline" @click="loadCountries(true)">{{ t('phones.create.retry') }}</button>
       </p>
       <div class="flex items-center gap-1.5">
@@ -271,18 +305,30 @@ onMounted(() => {
         <h4 class="text-xs font-semibold text-highlighted">{{ t('phones.create.countryTitle') }}</h4>
         <p class="text-[11px] leading-relaxed text-muted">{{ t('phones.create.subtitle') }}</p>
       </div>
-      <label class="flex w-full flex-col gap-1 text-left">
-        <span class="text-[10px] font-medium uppercase tracking-wide text-muted">{{ t('phones.create.countryLabel') }}</span>
-        <select
-          v-model="selected"
-          class="w-full rounded-lg border border-default bg-elevated/40 px-2.5 py-1.5 text-xs text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :disabled="loadingCountries || disabled"
-          :aria-label="t('phones.create.countryLabel')"
+      <div class="flex max-h-44 w-full flex-col gap-1 overflow-y-auto overscroll-contain text-left" role="radiogroup" :aria-label="t('phones.create.countryLabel')">
+        <p v-if="!options.length" class="text-[11px] text-muted">{{ loadingCountries ? t('phones.create.countriesLoading') : t('phones.create.countryPlaceholder') }}</p>
+        <button
+          v-for="o in options"
+          :key="o.key"
+          type="button"
+          role="radio"
+          class="phone-create-kind"
+          :class="{ 'phone-create-kind--on': selected === o.key }"
+          :aria-checked="selected === o.key"
+          :disabled="!o.available || disabled"
+          :data-phone-country="o.key"
+          @click="selected = o.key"
         >
-          <option v-if="!options.length" value="" disabled>{{ loadingCountries ? t('phones.create.countriesLoading') : t('phones.create.countryPlaceholder') }}</option>
-          <option v-for="o in options" :key="o.cc" :value="o.cc" :disabled="o.disabled">{{ o.label }}</option>
-        </select>
-      </label>
+          <span class="text-base leading-none">{{ o.flag }}</span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate text-xs font-semibold text-highlighted">{{ o.name }}</span>
+            <span class="text-[10px] text-muted">{{ o.type }}<template v-if="o.price"> · {{ o.price }}</template></span>
+          </span>
+          <span v-if="o.available && o.instant" class="phone-create-tag phone-create-tag--ok">{{ t('phones.create.instant') }}</span>
+          <span v-else-if="!o.available" class="shrink-0 text-[10px] text-dimmed">{{ o.note }}</span>
+        </button>
+      </div>
+      <p class="text-[10px] leading-snug text-dimmed">{{ t('phones.create.virtualNote') }}</p>
       <p v-if="minuteCredits" class="text-[10px] text-muted">{{ t('phones.create.perMinute', { credits: minuteCredits.toLocaleString() }) }}</p>
       <div class="flex items-center gap-1.5">
         <button type="button" class="phone-create-btn" :disabled="submitting" @click="step = 'kind'">{{ t('phones.create.back') }}</button>
@@ -312,13 +358,11 @@ onMounted(() => {
           {{ submitting ? t('phones.create.creating') : kind === 'device' ? t('phones.create.confirmDevice') : t('phones.create.confirm') }}
         </button>
       </div>
-      <button
-        v-if="error && error === t('phones.create.errors.planRequired', { tier: requiredPlan })"
-        type="button"
-        class="phone-create-btn"
-        @click="access.promptUpgrade()"
-      >
+      <button v-if="error && errorAction === 'plans'" type="button" class="phone-create-btn" @click="access.promptUpgrade()">
         {{ t('phones.locked.seePlans') }}
+      </button>
+      <button v-else-if="error && errorAction === 'topUp'" type="button" class="phone-create-btn" @click="openPlansSection('packs')">
+        {{ t('phones.embed.suspended.topUp') }}
       </button>
     </template>
   </div>
@@ -371,6 +415,21 @@ onMounted(() => {
 .phone-create-kind:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.phone-create-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--ui-bg-elevated) 80%, transparent);
+  padding: 0.05rem 0.4rem;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--ui-text-muted);
+}
+.phone-create-tag--ok {
+  background: color-mix(in oklab, var(--ui-success) 15%, transparent);
+  color: var(--ui-success);
 }
 .phone-create-btn--primary:hover:not(:disabled) {
   background: var(--ui-primary);
