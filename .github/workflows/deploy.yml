@@ -71,10 +71,7 @@ jobs:
       (github.event_name == 'workflow_dispatch'
        || !contains(github.event.head_commit.message, '[release-commit]'))
       && needs.changes.outputs.web == 'true'
-    # 4 vCPU / 16 GB GitHub-hosted runner (org runner `ubuntu-4core-16gb`, Team plan).
-    # `nuxt build` peaks around 12.5 GB RSS; on the standard 8 GB runner it swapped and
-    # took 35-85 min. Only the jobs that build use it: tests stay on ubuntu-latest.
-    runs-on: ubuntu-4core-16gb
+    runs-on: ubuntu-latest
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
