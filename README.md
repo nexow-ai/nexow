@@ -60,6 +60,7 @@ This file is the product tour. Depth lives next to the subject — start in
 | [Widget apps](./docs/widget-apps.md) | Widget app backends and Workers for Platforms dispatch |
 | [Web embeds](./docs/web-embeds.md) | iframe → server → remote-browser ladder |
 | [Virtual machines](./docs/virtual-machines.md) | Insert PC: cloud VMs streamed as noVNC widgets, metered by time |
+| [Phones](./docs/phones.md) | Cloud Android handsets (Genymotion) with optional real numbers (Twilio): lifecycle, persistence, numbers, ops |
 | [Deep links](./docs/deep-links.md) | URL contract for panels, workspaces, screens, marketplace listings |
 | [Starter widgets](./docs/starter-widgets.md) | How the Examples pack is built, smoked, and seeded |
 
