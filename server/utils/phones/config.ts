@@ -54,6 +54,9 @@ export interface PhonesConfig {
     maxOnline: number
     /** Device-time price per running minute, in cents. */
     minuteCents: number
+    /** The golden image ships Google Play (ops sets it once the image is baked).
+     *  Only what the create form PROMISES — nothing gates on it. */
+    googlePlay: boolean
   }
   phones: {
     countries: PhoneCountryConfig[]
@@ -82,7 +85,8 @@ export const PHONES_DEFAULTS = {
 interface RawPhonesRuntime {
   twilio?: Partial<Record<'accountSid' | 'apiKeySid' | 'apiKeySecret' | 'authToken' | 'webhookBaseUrl', string>>
   genymotion?: Partial<Record<'apiToken' | 'goldenImageUuid' | 'hardwareProfileUuid', string>> &
-    Partial<Record<'timeoutGlobal' | 'timeoutInactivity' | 'maxOnline' | 'minuteCents', number | string>>
+    Partial<Record<'timeoutGlobal' | 'timeoutInactivity' | 'maxOnline' | 'minuteCents', number | string>> &
+    Partial<Record<'googlePlay', boolean | string>>
   phones?: Partial<Record<'countries', string>> &
     Partial<Record<'idleMinutes' | 'maxSessionMinutes' | 'rentGraceDays', number | string>>
 }
@@ -169,7 +173,8 @@ export function phonesConfig(event?: H3Event): PhonesConfig | null {
       timeoutGlobal: num(gm.timeoutGlobal, PHONES_DEFAULTS.timeoutGlobal),
       timeoutInactivity: num(gm.timeoutInactivity, PHONES_DEFAULTS.timeoutInactivity),
       maxOnline: num(gm.maxOnline, PHONES_DEFAULTS.maxOnline),
-      minuteCents: num(gm.minuteCents, PHONES_DEFAULTS.minuteCents)
+      minuteCents: num(gm.minuteCents, PHONES_DEFAULTS.minuteCents),
+      googlePlay: gm.googlePlay === true || ['1', 'true', 'yes'].includes(String(gm.googlePlay ?? env('GENYMOTION_GOOGLE_PLAY')).trim().toLowerCase())
     },
     phones: {
       countries: parsePhoneCountries(str(ph.countries) || env('NUXT_PHONES_COUNTRIES')),

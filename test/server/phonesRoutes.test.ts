@@ -118,7 +118,7 @@ const cfgState = vi.hoisted(() => ({
 }))
 const FULL_CONFIG = {
   twilio: { accountSid: 'AC1', apiKeySid: 'SK1', apiKeySecret: 'sec', authToken: AUTH_TOKEN, webhookBaseUrl: 'https://x.test' },
-  genymotion: { apiToken: 'GENY-SECRET', goldenImageUuid: 'golden', hardwareProfileUuid: 'hw', maxOnline: 2, minuteCents: 6 },
+  genymotion: { apiToken: 'GENY-SECRET', goldenImageUuid: 'golden', hardwareProfileUuid: 'hw', maxOnline: 2, minuteCents: 6, googlePlay: false },
   phones: { countries: JSON.stringify([{ cc: 'US', type: 'local', monthlyCents: 115 }]) }
 }
 const DEVICE_ONLY_CONFIG = { genymotion: FULL_CONFIG.genymotion }

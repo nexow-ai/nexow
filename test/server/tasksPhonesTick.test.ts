@@ -188,7 +188,8 @@ vi.mock('~~/server/utils/phones/config', async (importOriginal) => {
               timeoutGlobal: 270,
               timeoutInactivity: 30,
               maxOnline: 2,
-              minuteCents: 6
+              minuteCents: 6,
+              googlePlay: false
             },
             phones: { countries: [{ cc: 'US', type: 'local' }], idleMinutes: 10, maxSessionMinutes: 240, rentGraceDays: 7 }
           }

@@ -100,7 +100,8 @@ const config: PhonesConfig = {
     timeoutGlobal: 28800,
     timeoutInactivity: 1800,
     maxOnline: 2,
-    minuteCents: 6
+    minuteCents: 6,
+    googlePlay: false
   },
   phones: {
     countries: [

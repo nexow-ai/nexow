@@ -531,7 +531,10 @@ export default defineNuxtConfig({
       // Platform-wide running-device cap (PAYG concurrency, raised via sales).
       maxOnline: 2,
       // Device-time price per running minute, in cents.
-      minuteCents: 6
+      minuteCents: 6,
+      // The golden image has Google Play (NUXT_GENYMOTION_GOOGLE_PLAY=true once ops
+      // baked it): the create form says so. Promises only; nothing gates on it.
+      googlePlay: false
     },
     phones: {
       // JSON: [{"cc":"US","type":"local"},{"cc":"GB","type":"mobile","bundleSid":"BU…","addressSid":"AD…"}]
