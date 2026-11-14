@@ -2,6 +2,11 @@
   "connections": {
     "title": "Connectors",
     "close": "Close connectors",
+    "connectedShelf": {
+      "title": "Connected",
+      "expand": "Show connected connectors",
+      "collapse": "Hide connected connectors"
+    },
     "tabMarkets": "Markets",
     "tabAi": "AI",
     "tabWallets": "Wallets",

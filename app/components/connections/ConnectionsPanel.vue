@@ -70,6 +70,10 @@ watch(connectionsSearch, (q) => {
         </div>
       </header>
 
+      <!-- Connected venues across every tab, as logo squares — the same disclosure
+           the Account panel keeps its on-device accounts under. Hidden while empty. -->
+      <ConnectionsConnectedShelf />
+
       <div class="px-2 pb-1 pt-2">
         <UInput
           v-model="connectionsSearch"
