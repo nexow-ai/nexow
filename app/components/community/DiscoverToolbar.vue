@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // Discover's control row:
 //
-//   [ ▦ ▶ ]  [ 🌐 Everyone ▾ ]                 [ ✎ New post ]
-//    view     scope (signed-in)                compose (signed-in)
+//   [ ▦ ▶ ]  [ 🌐 Everyone ▾ ]  #filters          [ ✎ New post ]
+//    view     scope (signed-in)  host slot          compose (signed-in)
 //
 // Two views — the Mosaic of phone-shaped cards and the TikTok-style reels. What the feed
 // is narrowed TO (Only widgets, a hashtag, a category picked in Search) is the filter rail
-// under this row.
+// under this row. A host can move controls into the row through the `filters` slot,
+// which sits right after the scope. The community panel puts the Only widgets switch
+// there. The slot gets `compact` when the row is narrower than COMPACT_BELOW, so its
+// controls can drop their labels.
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
 
 const props = withDefaults(defineProps<{
@@ -54,10 +57,27 @@ const scopeItems = computed(() => [SCOPES.map((s) => ({
 }))])
 
 const viewIndex = computed(() => Math.max(0, VIEWS.findIndex((v) => v.value === props.view)))
+
+// Below this width (px) the row can't hold the slot's labels next to everything else.
+const COMPACT_BELOW = 448
+const root = ref<HTMLElement | null>(null)
+const width = ref(0)
+let resizeObserver: ResizeObserver | null = null
+onMounted(() => {
+  if (!root.value || typeof ResizeObserver === 'undefined') return
+  width.value = root.value.clientWidth
+  resizeObserver = new ResizeObserver(() => {
+    width.value = root.value?.clientWidth ?? 0
+  })
+  resizeObserver.observe(root.value)
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
+// 0 = not measured yet (or a hidden panel): keep the full labels rather than guess.
+const compact = computed(() => width.value > 0 && width.value < COMPACT_BELOW)
 </script>
 
 <template>
-  <div class="discover-toolbar @container/discover flex shrink-0 items-center gap-1.5 px-3 py-2">
+  <div ref="root" class="discover-toolbar @container/discover flex shrink-0 items-center gap-1.5 px-3 py-2">
     <div
       v-if="!hideViews"
       class="view-switch relative inline-flex shrink-0 items-center rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
@@ -96,6 +116,8 @@ const viewIndex = computed(() => Math.max(0, VIEWS.findIndex((v) => v.value === 
         <UIcon name="i-lucide-chevron-down" class="size-3 shrink-0 text-dimmed" />
       </button>
     </UDropdownMenu>
+
+    <slot name="filters" :compact="compact" />
 
     <div class="flex-1" />
 

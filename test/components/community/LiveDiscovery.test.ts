@@ -6,6 +6,8 @@
 //    (both signed-in only);
 //  - FeedFilterRail: Only widgets + the widget categories, a category implying
 //    widgets, and the active #hashtag with its own ✕;
+//  - FeedWidgetsSwitch: the switch the community panel moves into the toolbar row,
+//    just the track (label in a tooltip) when compact;
 //  - TrendingTags: the active tag stays first and clears on tap;
 //  - NewPostsPill: hidden until posts wait, then says how many and reveals them.
 
@@ -16,6 +18,7 @@ import ReactionBurst from '~/components/community/ReactionBurst.vue'
 import ReactionTray from '~/components/community/ReactionTray.vue'
 import DiscoverToolbar from '~/components/community/DiscoverToolbar.vue'
 import FeedFilterRail from '~/components/community/FeedFilterRail.vue'
+import FeedWidgetsSwitch from '~/components/community/FeedWidgetsSwitch.vue'
 import TrendingTags from '~/components/community/TrendingTags.vue'
 import NewPostsPill from '~/components/community/NewPostsPill.vue'
 import {
@@ -169,6 +172,39 @@ describe('CommunityFeedFilterRail', () => {
     expect(tag.text()).toContain('#btc')
     await tag.trigger('click')
     expect(wrapper.emitted('clear-tag')).toHaveLength(1)
+  })
+
+  // The community panel: the switch sits in the toolbar row, so the rail is only drawn
+  // while a hashtag or a category is in force.
+  it('without the switch, draws nothing until a hashtag or category is in force', async () => {
+    const empty = await mountSuspended(FeedFilterRail, { props: { modelValue: none, categories: false, widgets: false } })
+    expect(empty.find('.feed-filter-rail').exists()).toBe(false)
+
+    const tagged = await mountSuspended(FeedFilterRail, {
+      props: { modelValue: none, categories: false, widgets: false, tag: 'btc' }
+    })
+    expect(tagged.find('[data-testid="feed-filter-tag"]').exists()).toBe(true)
+    expect(tagged.find('[data-testid="feed-filter-widgets"]').exists()).toBe(false)
+  })
+})
+
+describe('CommunityFeedWidgetsSwitch', () => {
+  const none = { widgetsOnly: false, category: null }
+
+  it('compact is just the track, named by its label', async () => {
+    const wrapper = await mountSuspended(FeedWidgetsSwitch, { props: { modelValue: none, compact: true } })
+    const button = wrapper.find('[data-testid="feed-filter-widgets"]')
+    expect(button.text()).toBe('')
+    expect(button.attributes('aria-label')).toBe('Only widgets')
+    await button.trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([{ widgetsOnly: true, category: null }])
+  })
+
+  it('full shows the label', async () => {
+    const wrapper = await mountSuspended(FeedWidgetsSwitch, { props: { modelValue: none } })
+    const button = wrapper.find('[data-testid="feed-filter-widgets"]')
+    expect(button.text()).toContain('Only widgets')
+    expect(button.attributes('aria-label')).toBeUndefined()
   })
 })
 

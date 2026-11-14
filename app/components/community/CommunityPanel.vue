@@ -556,7 +556,8 @@ watch(
         >
           <!-- A soft glow of the theme colour behind the toolbar: depth, not motion. -->
           <span class="community-aurora" aria-hidden="true" />
-          <!-- One row: view · scope · New post. -->
+          <!-- One row: view · scope · Only widgets · New post. A narrow panel shows
+               the switch alone, with its label in a tooltip. -->
           <CommunityDiscoverToolbar
             :view="view"
             :scope="scope"
@@ -564,7 +565,16 @@ watch(
             @update:view="onViewChange"
             @update:scope="(next: FeedScope) => { scope = next }"
             @compose="openCompose"
-          />
+          >
+            <template #filters="{ compact }">
+              <CommunityFeedWidgetsSwitch
+                class="h-8"
+                :model-value="feedFilter"
+                :compact="compact"
+                @update:model-value="onFeedFilterChange"
+              />
+            </template>
+          </CommunityDiscoverToolbar>
           <!-- Friends only: narrow to one of the viewer's own friend tags. -->
           <CommunityFriendTagFilter
             v-if="auth.isAuthenticated.value && scope === 'friends'"
@@ -572,12 +582,14 @@ watch(
             :model-value="feed.friendTag.value"
             @update:model-value="onFriendTagChange"
           />
-          <!-- One filter: Only widgets. Categories are picked in Search (it hands Discover
-               a narrowed feed); here only the one in force shows, to lift it. -->
+          <!-- Only widgets lives in the toolbar row. Categories are picked in Search (it
+               hands Discover a narrowed feed). This rail shows only the hashtag or category
+               in force, so it can be lifted, and is not drawn otherwise. -->
           <CommunityFeedFilterRail
             :model-value="feedFilter"
             :tag="feed.tag.value"
             :categories="false"
+            :widgets="false"
             @update:model-value="onFeedFilterChange"
             @clear-tag="onClearTag"
           />
