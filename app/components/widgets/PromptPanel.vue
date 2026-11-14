@@ -179,20 +179,20 @@ const tabItems = computed((): PromptTabItem[] => {
     { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-message-square' }
   ]
-  // Wires sits between Chat and Code: it is another way to SHAPE the widget,
-  // so it belongs beside the builder rather than after the source. Keep the
-  // tab visible when the header (or a link gesture) already opened it, even
-  // before the first build — otherwise the strip and the body disagree.
-  if (hasCode.value || tab.value === 'links') {
-    items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
-  }
   // Docs before Code, and unconditional like Code: the README is what the widget says
   // about itself, and for an installed or forked widget it is the cheapest way to find out
   // what it does. Shown even when empty — the empty state says the next build writes it,
   // which is truer than hiding the tab and leaving the user to wonder where docs live.
   items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
   items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
-  // Backend sits right after Code: it is what this widget IS to the outside world —
+  // Wires right before Backend (the footer's order, WIDGET_EDITOR_TABS): both are how
+  // this widget meets the world around it — other widgets, then the outside. Kept
+  // visible when the header (or a link gesture) already opened it, even before the first
+  // build — otherwise the strip and the body disagree.
+  if (hasCode.value || tab.value === 'links') {
+    items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
+  }
+  // Backend sits right after Wires: it is what this widget IS to the outside world —
   // an app's deployment (jobs, routes, secrets), or a browser-only widget's Public API —
   // so it exists once there is a build. Data exists for an APP widget, and for one whose
   // Public API stores records. Both are kept while already selected, so the strip and the

@@ -551,7 +551,7 @@ describe('WidgetPromptPanel app tabs', () => {
     record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1' }
     const wrapper = await mount()
     const values = tabValues(wrapper)
-    expect(values.indexOf('backend')).toBe(values.indexOf('code') + 1)
+    expect(values.indexOf('backend')).toBe(values.indexOf('links') + 1)
     expect(values).not.toContain('data')
     expect(values).not.toContain('api')
   })
@@ -561,7 +561,9 @@ describe('WidgetPromptPanel app tabs', () => {
     record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1', lineage: { id: 'lin-1', createdAt: 1 } }
     const wrapper = await mount()
     const values = tabValues(wrapper)
-    expect(values.indexOf('backend')).toBe(values.indexOf('code') + 1)
+    // Wires between Code and Backend (the footer's order), Data right after Backend.
+    expect(values.indexOf('links')).toBe(values.indexOf('code') + 1)
+    expect(values.indexOf('backend')).toBe(values.indexOf('links') + 1)
     expect(values.indexOf('data')).toBe(values.indexOf('backend') + 1)
     expect(values).not.toContain('api')
   })
