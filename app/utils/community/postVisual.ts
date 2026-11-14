@@ -6,6 +6,7 @@
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { parsePostLinkArtifact } from '~/utils/community/postLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { listingPicture } from '~/marketplace/assetTypes'
 
 export interface PostCover {
   kind: 'image' | 'video' | 'none'
@@ -24,6 +25,11 @@ export function postCover(post: VisualPost): PostCover {
   }
   if (post.kind === 'link') {
     const thumb = parsePostLinkArtifact(post.artifact)?.thumbnailUrl
+    if (thumb) return { kind: 'image', url: thumb }
+  }
+  // A screen / workspace listing: the picture its publisher shipped (migration 0213).
+  if (post.kind === 'screen' || post.kind === 'workspace') {
+    const thumb = listingPicture((post.artifact as { thumbnail?: unknown } | null)?.thumbnail)
     if (thumb) return { kind: 'image', url: thumb }
   }
   return { kind: 'none', url: null }

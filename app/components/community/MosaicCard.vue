@@ -18,6 +18,7 @@ import { quoteDisplay, textTileBackground } from '~/utils/community/postVisual'
 import { postCategory } from '~/utils/community/feedFilter'
 import { categoryLabelKey, categoryStyle } from '~/widgets/categoryStyle'
 import { compactCount } from '~/marketplace/cardStats'
+import { parseAssetPreview, type ScreenAssetPreview, type WorkspaceAssetPreview } from '~/marketplace/assetTypes'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import type { CommunityFeedItem } from '~/types/profileFeed'
@@ -51,8 +52,19 @@ const live = useCommunityLive()
 const cover = computed(() => props.item.media[0] ?? null)
 const widget = computed(() => (props.item.kind === 'widget' && props.item.artifact ? props.item.artifact : null))
 const link = computed(() => (props.item.kind === 'link' ? parsePostLinkArtifact(props.item.artifact) : null))
-/** A picture that is not ours to crop (widget capture, link preview): fitted, on a blur of itself. */
-const fittedPicture = computed(() => widget.value?.thumbnail || link.value?.thumbnailUrl || null)
+/** A screen / workspace listing post: its name, and the picture its publisher shipped
+ *  (migration 0213; older listings have none and stay a quote tile). */
+const listing = computed(() => {
+  const kind = props.item.kind
+  if (kind !== 'screen' && kind !== 'workspace') return null
+  const preview = parseAssetPreview(kind, props.item.artifact) as ScreenAssetPreview | WorkspaceAssetPreview | null
+  return preview?.thumbnail ? { title: preview.title, picture: preview.thumbnail } : null
+})
+/** A picture that is not ours to crop (widget capture, link preview, screen shot): fitted,
+ *  on a blur of itself. */
+const fittedPicture = computed(() =>
+  widget.value?.thumbnail || link.value?.thumbnailUrl || listing.value?.picture || null
+)
 
 const category = computed(() => postCategory(props.item))
 // 'other' says nothing about the widget — and most older posts were filed there — so
@@ -76,13 +88,14 @@ function excerpt(body: string | null): string {
 const headline = computed(() => {
   if (widget.value) return widget.value.title
   if (link.value) return link.value.title || linkArtifactDomain(link.value)
+  if (listing.value) return listing.value.title
   if (cover.value) return excerpt(props.item.body)
   return ''
 })
 
 /** A widget / link post's caption, under its title on the glass. */
 const caption = computed(() => {
-  if (!widget.value && !link.value) return ''
+  if (!widget.value && !link.value && !listing.value) return ''
   return excerpt(props.item.body) || (widget.value?.description ?? '')
 })
 

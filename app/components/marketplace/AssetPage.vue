@@ -479,7 +479,11 @@ onBeforeUnmount(() => {
                     </UTooltip>
                   </div>
                   <div v-else-if="screenPreview" class="p-2">
-                    <MarketplaceLayoutPreview :boxes="screenPreview.boxes" />
+                    <MarketplaceListingPicture v-if="screenPreview.thumbnail" :src="screenPreview.thumbnail" :alt="screenPreview.title" />
+                    <MarketplaceLayoutPreview v-else :boxes="screenPreview.boxes" />
+                  </div>
+                  <div v-else-if="workspacePreview?.thumbnail" class="p-2">
+                    <MarketplaceListingPicture :src="workspacePreview.thumbnail" :alt="workspacePreview.title" />
                   </div>
                   <div v-else-if="workspacePreview" class="flex flex-wrap gap-1.5 p-2">
                     <MarketplaceLayoutPreview

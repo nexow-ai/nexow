@@ -76,6 +76,18 @@ describe('MarketplaceAssetPostAttachment', () => {
     expect(wrapper.text()).toContain('4 widgets')
   })
 
+  // The listing carries its publisher's picture (0213): shown instead of the wireframe.
+  it('shows the picture a screen listing carries, else its wireframe', async () => {
+    const PIC = 'data:image/jpeg;base64,c2hvdA=='
+    const pictured = await mount(screen({ thumbnail: PIC }))
+    expect(pictured.find('[data-testid="listing-picture"] img:last-child').attributes('src')).toBe(PIC)
+    expect(pictured.find('marketplace-layout-preview-stub').exists()).toBe(false)
+
+    const workspace = await mount({ kind: 'workspace', title: 'Desk', screens: [{ title: 'A', boxes }], thumbnail: PIC }, 'workspace')
+    expect(workspace.find('[data-testid="listing-picture"]').exists()).toBe(true)
+    expect(workspace.find('marketplace-layout-preview-stub').exists()).toBe(false)
+  })
+
   it('gives a buyer who owns it the ordinary actions, and still names the price paid', async () => {
     const wrapper = await mount(screen({ priceUsdc: 25 }))
 

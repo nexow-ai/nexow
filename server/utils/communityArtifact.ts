@@ -37,7 +37,24 @@ function activeTree(files: unknown): WidgetFile[] | null {
   return tree
 }
 
+/** A screen / workspace listing's picture (0213): an image data URL within the cap, else none. */
+function listingThumbnail(value: unknown): string | null {
+  return typeof value === 'string'
+    && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)
+    && value.length <= MAX_THUMBNAIL_CHARS
+    ? value
+    : null
+}
+
 export function sanitizePostArtifact(kind: string | null, artifact: unknown): unknown | null {
+  // A screen / workspace post carries its marketplace preview as-is (boxes and counts,
+  // re-parsed by the reader), plus the picture its publisher shipped — which must be an
+  // image and nothing else, or it is dropped whole.
+  if ((kind === 'screen' || kind === 'workspace') && isPlainObject(artifact) && 'thumbnail' in artifact) {
+    const { thumbnail, ...rest } = artifact
+    const picture = listingThumbnail(thumbnail)
+    return picture ? { ...rest, thumbnail: picture } : rest
+  }
   if (kind !== 'widget') return artifact ?? null
   if (!isPlainObject(artifact)) return null
   const a = artifact

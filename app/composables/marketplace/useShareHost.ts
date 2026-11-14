@@ -39,7 +39,9 @@ import { activeCommitNumber } from '~/widgets/commit'
 import { commitIdOf } from '~/widgets/commitId'
 import type { PublicCommit } from '~/widgets/history'
 import { loadHostedPicture, versionPicture, type VersionPicture, type VersionPictureOptions } from '~/marketplace/versionPicture'
-import { screensPicture } from '~/marketplace/layoutPicture'
+import { fitListingPicture, mosaicPicture, screensPicture } from '~/marketplace/layoutPicture'
+import { useScreenPictures } from '~/composables/library/useScreenPictures'
+import { shouldPictureScreen } from '~/widgets/dashboards/screenPictures'
 import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
 import { isCloudMode } from '~/sync/mode'
 
@@ -160,6 +162,7 @@ export function useShareHost() {
   const { saveWidgetToLibrary } = useWidgetLibrary()
   const { saveScreen, stampScreenOrigin } = useScreenLibrary()
   const { saveWorkspace, stampWorkspaceOrigin } = useWorkspaceLibrary()
+  const screenPictures = import.meta.client ? useScreenPictures() : null
   const { captureThumbnailFor, thumbnailFor, replaceVersionThumb } = useWidgetThumbnails()
   const { userId } = useAuth()
   const versionThumbUrl = useVersionThumbUrl()
@@ -499,16 +502,23 @@ export function useShareHost() {
       notify({ level: 'info', title: t('library.screens.nothingToSave') })
       return
     }
+    // The screen's own picture (its background shot) when it has one, else the drawing.
+    const shot = screenPictures?.pictureForScreen(dashboard.id)
+    const picture = shot ? versionPicture({ stored: shot }) : screensPicture([entry.screen])
     share({
       kind: 'screen',
       title: dashboard.name,
       widgetCount: entry.screen.widgets.length,
       origin: entry.origin ?? null,
-      picture: screensPicture([entry.screen]),
-      build: () => ({
-        payload: { kind: 'screen', ...entry.screen, title: dashboard.name } as AssetPayload,
-        connectors: detectPayloadConnectors([entry.screen])
-      }),
+      picture,
+      // What the dialog shows ships with the listing (within the listing's picture budget).
+      build: async () => {
+        const thumbnail = await fitListingPicture(await picture.settled())
+        return {
+          payload: { kind: 'screen', ...entry.screen, title: dashboard.name, ...(thumbnail ? { thumbnail } : {}) } as AssetPayload,
+          connectors: detectPayloadConnectors([entry.screen])
+        }
+      },
       stamp: async (origin, meta) => {
         await stampScreenOrigin(entry.id, origin, {
           description: meta.description,
@@ -529,22 +539,32 @@ export function useShareHost() {
       notify({ level: 'info', title: t('library.workspaces.nothingToSave') })
       return
     }
+    // Its screens' own pictures as one mosaic; the drawing when none was ever shot.
+    const cells = workspace.dashboards
+      .filter(shouldPictureScreen)
+      .slice(0, 4)
+      .map((d) => ({ picture: screenPictures?.pictureForScreen(d.id) ?? null, title: d.name }))
+    const picture = mosaicPicture(cells, entry.screens)
     share({
       kind: 'workspace',
       title: workspace.name,
       widgetCount: countWidgets(entry.screens),
       screenCount: entry.screens.length,
       origin: entry.origin ?? null,
-      picture: screensPicture(entry.screens),
-      build: () => ({
-        payload: {
-          kind: 'workspace',
-          title: workspace.name,
-          ...(workspace.icon ? { icon: workspace.icon } : {}),
-          screens: entry.screens
-        } as AssetPayload,
-        connectors: detectPayloadConnectors(entry.screens)
-      }),
+      picture,
+      build: async () => {
+        const thumbnail = await fitListingPicture(await picture.settled())
+        return {
+          payload: {
+            kind: 'workspace',
+            title: workspace.name,
+            ...(workspace.icon ? { icon: workspace.icon } : {}),
+            screens: entry.screens,
+            ...(thumbnail ? { thumbnail } : {})
+          } as AssetPayload,
+          connectors: detectPayloadConnectors(entry.screens)
+        }
+      },
       stamp: async (origin, meta) => {
         await stampWorkspaceOrigin(entry.id, origin, {
           description: meta.description,
