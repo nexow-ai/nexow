@@ -520,11 +520,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       :aria-label="t('dock.expand')"
       @click="dock.wake()"
     >
-      <!-- Optical, not geometric: the mark's bbox is centered in the PNG, but
-           the needle's top-right tip outweighs the thin bottom-left, so a
-           mathematically centered glyph reads a pixel or two right (and high)
-           inside this tight ring. -->
-      <UiNexowMarkIcon :size-class="markSize" class="-translate-x-[1.5px] translate-y-px" />
+      <!-- Optical, not geometric: tuned by eye inside this tight ring. Half a
+           pixel right — the earlier 1.5px-left nudge overshot and sat it
+           off-center — and vertically as the PNG centers it (the old 1px drop
+           sat it low). -->
+      <UiNexowMarkIcon :size-class="markSize" class="translate-x-[0.5px]" />
     </button>
 
     <!-- The row keeps its natural width (shrink-0) and hangs off the pill's
