@@ -216,6 +216,28 @@ const RPC_LEDGER: Record<string, Exposure> = {
   widget_usage_list: 'widgets',
 
   add_private_room_member: 'social',
+  // Room moderation (0208): owner / moderator actions inside a community room, each
+  // re-checked against the caller's rank — nothing touches credentials or account control.
+  ban_chat_room_member: 'social',
+  chat_room_open_reports: 'social',
+  // Invite links to private rooms (0210): made by the room's moderators, redeemed by whoever
+  // holds one — room access, not account credentials.
+  chat_room_invite_preview: 'social',
+  create_chat_room_invite: 'social',
+  redeem_chat_room_invite: 'social',
+  revoke_chat_room_invite: 'social',
+  dismiss_chat_room_reports: 'social',
+  // Editing your own room message within 15 minutes (0209).
+  edit_chat_message: 'social',
+  kick_chat_room_member: 'social',
+  mute_chat_room_member: 'social',
+  report_chat_room_content: 'social',
+  set_chat_message_pinned: 'social',
+  set_chat_room_member_role: 'social',
+  set_chat_room_slow_mode: 'social',
+  transfer_chat_room_ownership: 'social',
+  unban_chat_room_member: 'social',
+  unmute_chat_room_member: 'social',
   cancel_connection_request: 'social',
   community_live_config: 'social',
   create_chat_room: 'social',
