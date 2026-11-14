@@ -291,8 +291,11 @@ const removeLabel = computed(() => {
       :aria-hidden="!expanded"
     >
       <div class="accounts-slot-inner">
+        <!-- A grid that only splits once there is room: one column at the panel's
+             normal width (and in the header popover), several when the panel is
+             maximized — see .accounts-body. -->
         <div
-          class="accounts-body flex flex-col gap-1"
+          class="accounts-body gap-x-2 gap-y-1"
           :class="embedded ? 'border-b border-default px-2 py-1.5' : ''"
         >
           <!-- Rows: avatar · identity + social counts · plan · reputation.
@@ -314,7 +317,7 @@ const removeLabel = computed(() => {
             />
             <button
               type="button"
-              class="relative z-[1] flex w-full items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-60"
+              class="relative z-[1] flex h-full w-full items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-60"
               :disabled="busy || !expanded"
               :tabindex="expanded ? undefined : -1"
               :aria-current="isActive(a.userId) ? 'true' : undefined"
@@ -479,6 +482,11 @@ const removeLabel = computed(() => {
   overflow: hidden;
 }
 .accounts-body {
+  /* 20rem cards: a 384px panel holds one, a maximized panel lays them out in rows.
+     min(100%, …) keeps a single column from overflowing a narrower host. */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  align-items: stretch;
   transform: translateY(-6px);
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
