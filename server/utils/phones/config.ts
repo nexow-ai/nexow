@@ -47,7 +47,7 @@ export interface PhonesConfig {
     apiToken: string
     goldenImageUuid: string
     hardwareProfileUuid: string
-    /** Genymotion-side backstops, passed verbatim to start-disposable. */
+    /** Genymotion-side backstops, in MINUTES (see genyTimeouts for the clamp). */
     timeoutGlobal: number
     timeoutInactivity: number
     /** Platform-wide cap on simultaneously running devices (PAYG concurrency). */
@@ -67,8 +67,11 @@ export interface PhonesConfig {
 }
 
 export const PHONES_DEFAULTS = {
-  timeoutGlobal: 28800,
-  timeoutInactivity: 1800,
+  // Minutes. Genymotion's own kill does NOT save, so both sit past ours: the
+  // session cap (+30) and the idle save (+20). genyTimeouts clamps whatever a
+  // deployment sets into that band.
+  timeoutGlobal: 270,
+  timeoutInactivity: 30,
   maxOnline: 2,
   minuteCents: 6,
   idleMinutes: 10,
@@ -115,8 +118,10 @@ export function parsePhoneCountries(raw: unknown): PhoneCountryConfig[] {
     const e = entry as Record<string, unknown>
     const cc = str(e.cc).toUpperCase()
     const type = e.type === 'mobile' ? 'mobile' : e.type === 'local' ? 'local' : null
-    if (!/^[A-Z]{2}$/.test(cc) || !type || seen.has(cc)) continue
-    seen.add(cc)
+    // A country may be offered as more than one type (GB mobile + GB local), each
+    // with its own bundle — unique per country AND type.
+    if (!/^[A-Z]{2}$/.test(cc) || !type || seen.has(`${cc}:${type}`)) continue
+    seen.add(`${cc}:${type}`)
     const country: PhoneCountryConfig = { cc, type }
     if (str(e.bundleSid)) country.bundleSid = str(e.bundleSid)
     if (str(e.addressSid)) country.addressSid = str(e.addressSid)
@@ -194,10 +199,33 @@ export function requirePhonesConfig(event?: H3Event): PhonesConfig {
   return config
 }
 
-/** The configured entry for a country code, or null when ops has not cleared it. */
-export function phoneCountry(config: PhonesConfig, cc: string | null): PhoneCountryConfig | null {
+/** Countries whose local numbers Twilio sells without a Regulatory Bundle. Every
+ *  other country is offered only with an approved bundle configured. */
+export const NO_BUNDLE_COUNTRIES = new Set(['US', 'CA'])
+
+/** Does this configured country carry the paperwork a purchase needs? */
+export function phoneCountryCleared(country: PhoneCountryConfig): boolean {
+  return (NO_BUNDLE_COUNTRIES.has(country.cc) && country.type === 'local') || !!country.bundleSid
+}
+
+/** The configured entry for a country code (and number type, when given), or
+ *  null when ops has not cleared it. Without a type, the first entry wins. */
+export function phoneCountry(config: PhonesConfig, cc: string | null, type?: string | null): PhoneCountryConfig | null {
   const code = String(cc ?? '').toUpperCase()
-  return config.phones.countries.find((c) => c.cc === code) ?? null
+  return config.phones.countries.find((c) => c.cc === code && (!type || c.type === type)) ?? null
+}
+
+/** The timeouts handed to start-disposable, in minutes. Clamped so Genymotion's
+ *  unsaved kill can never come first (inactivity ≥ idle save + 10) and a device
+ *  our driver lost can never run away (global ≤ session cap + 60). */
+export function genyTimeouts(config: PhonesConfig): { global: number; inactivity: number } {
+  const clamp = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)))
+  const idle = config.phones.idleMinutes
+  const cap = config.phones.maxSessionMinutes
+  return {
+    global: clamp(config.genymotion.timeoutGlobal, cap + 15, Math.min(cap + 60, 28800)),
+    inactivity: clamp(config.genymotion.timeoutInactivity, idle + 10, idle + 60)
+  }
 }
 
 /** The webhook URLs a purchased number is pointed at — fixed, never derived from a

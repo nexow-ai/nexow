@@ -8,7 +8,8 @@
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 import { deviceMinutesCredits, numberRentCredits } from '~/billing/phonePricing'
 import { requirePhoneSlot, requirePhoneTier } from '../../utils/phones/access'
-import { phoneCountry, phoneNumbersEnabled, requirePhonesConfig } from '../../utils/phones/config'
+import { clientPhone } from '~/utils/phones/phoneKind'
+import { phoneCountry, phoneCountryCleared, phoneNumbersEnabled, requirePhonesConfig } from '../../utils/phones/config'
 import { availableCredits, requirePhoneUser } from '../../utils/phones/routes'
 import { phoneDeps, runPhoneSteps } from '../../utils/phones/runner'
 import { twilioClient } from '../../utils/phones/twilio'
@@ -19,6 +20,8 @@ interface Body {
   /** False for the Android device alone. Absent means a number (the original API). */
   withNumber?: unknown
   countryCode?: unknown
+  /** 'local' | 'mobile' — absent: the first type configured for the country. */
+  numberType?: unknown
   termsVersion?: unknown
   label?: unknown
 }
@@ -27,7 +30,7 @@ interface Body {
 const MIN_MINUTES_AT_CREATE = 10
 const INLINE_BUDGET_MS = 25_000
 
-export default defineEventHandler(async (event): Promise<{ phone: PhoneRow }> => {
+export default defineEventHandler(async (event) => {
   await requirePhoneUser(event)
   const config = requirePhonesConfig(event)
   const { userId, tier } = await requirePhoneTier(event, 'create')
@@ -42,8 +45,11 @@ export default defineEventHandler(async (event): Promise<{ phone: PhoneRow }> =>
     })
   }
   const cc = withNumber && typeof body.countryCode === 'string' ? body.countryCode.trim().toUpperCase() : ''
-  const country = withNumber ? phoneCountry(config, cc) : null
-  if (withNumber && !country) throw createError({ statusCode: 400, statusMessage: 'That country is not available', data: { error: 'country_unavailable' } })
+  const type = body.numberType === 'mobile' || body.numberType === 'local' ? body.numberType : null
+  const country = withNumber ? phoneCountry(config, cc, type) : null
+  if (withNumber && (!country || !phoneCountryCleared(country))) {
+    throw createError({ statusCode: 400, statusMessage: 'That country is not available', data: { error: 'country_unavailable' } })
+  }
   if (body.termsVersion !== PHONE_TERMS_VERSION) {
     throw createError({ statusCode: 400, statusMessage: 'Accept the current phone terms', data: { error: 'terms_required', termsVersion: PHONE_TERMS_VERSION } })
   }
@@ -93,5 +99,5 @@ export default defineEventHandler(async (event): Promise<{ phone: PhoneRow }> =>
     steps: 2,
     budgetMs: INLINE_BUDGET_MS
   })
-  return { phone: row ?? (inserted as PhoneRow) }
+  return { phone: clientPhone(row ?? (inserted as PhoneRow)) }
 })

@@ -46,7 +46,7 @@ const db = vi.hoisted(() => ({
 }))
 
 vi.mock('~~/server/utils/supabaseService', () => {
-  type Filter = { kind: 'eq' | 'neq' | 'lt' | 'lte' | 'is' | 'or'; col: string; value: unknown }
+  type Filter = { kind: 'eq' | 'neq' | 'lt' | 'lte' | 'is' | 'or' | 'notnull'; col: string; value: unknown }
 
   // Every timestamp in play is an ISO string, so lexicographic order IS time order.
   const isBefore = (a: unknown, b: unknown) => typeof a === 'string' && a < String(b)
@@ -81,6 +81,11 @@ vi.mock('~~/server/utils/supabaseService', () => {
     lt(col: string, value: unknown) { this.filters.push({ kind: 'lt', col, value }); return this }
     lte(col: string, value: unknown) { this.filters.push({ kind: 'lte', col, value }); return this }
     is(col: string, value: unknown) { this.filters.push({ kind: 'is', col, value }); return this }
+    not(col: string, op: string, value: unknown) {
+      if (op !== 'is' || value !== null) throw new Error(`unsupported not(): ${col} ${op}`)
+      this.filters.push({ kind: 'notnull', col, value: null })
+      return this
+    }
     or(expr: string) {
       // Verified live: PostgREST answers a logic-tree filter on a write with 42703.
       if (this.op !== 'select') this.writeOrRejected = true
@@ -101,6 +106,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
         if (f.kind === 'eq') return row[f.col] === f.value
         if (f.kind === 'neq') return row[f.col] !== f.value
         if (f.kind === 'is') return (row[f.col] ?? null) === f.value
+        if (f.kind === 'notnull') return (row[f.col] ?? null) !== null
         if (f.kind === 'lt') return isBefore(row[f.col], f.value)
         if (f.kind === 'lte') return row[f.col] === f.value || isBefore(row[f.col], f.value)
         return orMatches(row, String(f.value))
@@ -291,6 +297,15 @@ describe('phones:tick', () => {
     expect(summary).toMatchObject({ due: 2, ok: 2, failed: 0, raced: 0, deferred: 0 })
     expect(step.calls.map((c) => c.id)).toEqual([older.id, expired.id])
     expect(step.calls.every((c) => c.route === 'task:phones:tick')).toBe(true)
+  })
+
+  it('also steps a FAILED phone that still holds a number (its rent), never one without', async () => {
+    const held = phone({ status: 'error', country_code: 'US', twilio_number_sid: 'PN1', next_run_at: iso(-MINUTE) })
+    phone({ status: 'error', country_code: null, twilio_number_sid: null, next_run_at: iso(-MINUTE) })
+    phone({ status: 'error', country_code: 'US', twilio_number_sid: 'PN2', next_run_at: iso(5 * DAY) }) // rent not due
+    const summary = await sweep()
+    expect(summary.due).toBe(1)
+    expect(step.calls.map((c) => c.id)).toEqual([held.id])
   })
 
   it('claims with plain filters, conditioned on the slot being due, and hands the lease back', async () => {

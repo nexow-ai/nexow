@@ -2,13 +2,22 @@
 // address and a short-lived access token. Only for an ONLINE phone the caller
 // owns, and only with the plan — this is the moment the device becomes usable.
 // The platform API token never leaves the server; the player gets just this token.
+//
+// Also what the handset needs to look right and work fully: the device's real
+// screen size (from the hardware profile — the frame takes its aspect from it),
+// the file-upload endpoint (drag an APK or a file in), and the phone's number so
+// the device's SIM can carry it.
 
+import { clientPhone } from '~/utils/phones/phoneKind'
 import { requirePhoneTier } from '../../../utils/phones/access'
 import { requirePhonesConfig } from '../../../utils/phones/config'
-import { genymotionClient } from '../../../utils/phones/genymotion'
+import { genymotionClient, type GenyDisplay } from '../../../utils/phones/genymotion'
 import { loadOwnedPhone } from '../../../utils/phones/runner'
 import { requirePhoneUser, uuidParam } from '../../../utils/phones/routes'
 import { serviceRoleClient } from '../../../utils/supabaseService'
+
+// A hardware profile never changes its screen; one read per isolate is plenty.
+const displayCache = new Map<string, GenyDisplay | null>()
 
 export default defineEventHandler(async (event) => {
   const userId = await requirePhoneUser(event)
@@ -44,6 +53,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 503, statusMessage: 'Could not open a streaming session' })
   }
 
-  await db.from('phones').update({ last_seen_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId)
-  return { webrtcUrl: instance.webrtcUrl, accessToken, expiresAt: null as string | null }
+  const profile = config.genymotion.hardwareProfileUuid
+  if (!displayCache.has(profile)) displayCache.set(profile, await geny.hardwareDisplay(profile).catch(() => null))
+
+  await db.from('phones').update({ last_seen_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId).eq('status', 'online')
+  return {
+    webrtcUrl: instance.webrtcUrl,
+    accessToken,
+    expiresAt: null as string | null,
+    fileUploadUrl: instance.fileUploadUrl,
+    display: displayCache.get(profile) ?? null,
+    phone: clientPhone(row)
+  }
 })

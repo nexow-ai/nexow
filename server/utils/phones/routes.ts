@@ -5,7 +5,7 @@ import type { H3Event } from 'h3'
 import { deviceMinutesCredits, numberRentCredits } from '~/billing/phonePricing'
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 import { requestUserId } from '../requestUser'
-import { phoneNumbersEnabled, type PhonesConfig } from './config'
+import { phoneCountryCleared, phoneNumbersEnabled, type PhonesConfig } from './config'
 import type { TwilioClient } from './twilio'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -30,6 +30,10 @@ export interface PhoneCountryOffer {
   monthlyCents: number
   monthlyCredits: number
   available: boolean
+  /** No paperwork stands between the user and the number (US/CA local). */
+  instant: boolean
+  /** Why an unavailable entry is unavailable, for the form's copy. */
+  reason: 'sold_out' | 'bundle_pending' | 'bundle_required' | 'no_price' | null
 }
 
 export interface PhoneCountriesResponse {
@@ -46,14 +50,32 @@ export interface PhoneCountriesResponse {
 // open. Module-level caches (per Worker isolate) are plenty.
 const COUNTRIES_TTL_MS = 5 * 60 * 1000
 const PRICE_TTL_MS = 24 * 60 * 60 * 1000
+const BUNDLE_TTL_MS = 10 * 60 * 1000
 const countriesCache: { at: number; value: Map<string, string[]> | null } = { at: 0, value: null }
 const priceCache = new Map<string, { at: number; cents: number | null }>()
+const bundleCache = new Map<string, { at: number; status: string | null }>()
 
 /** Test hook. */
 export function __resetPhoneCountryCaches(): void {
   countriesCache.at = 0
   countriesCache.value = null
   priceCache.clear()
+  bundleCache.clear()
+}
+
+/** A bundle's status, cached; an unreadable one keeps its last known status. */
+async function bundleStatus(twilio: TwilioClient, sid: string): Promise<string | null> {
+  const hit = bundleCache.get(sid)
+  const now = Date.now()
+  if (hit && now - hit.at < BUNDLE_TTL_MS) return hit.status
+  let status: string | null = hit?.status ?? null
+  try {
+    status = await twilio.bundleStatus(sid)
+  } catch {
+    // keep the last known status
+  }
+  bundleCache.set(sid, { at: now, status })
+  return status
 }
 
 async function twilioCountryTypes(twilio: TwilioClient): Promise<Map<string, string[]>> {
@@ -104,12 +126,21 @@ export async function phoneCountryOffers(config: PhonesConfig, twilio: TwilioCli
   for (const c of config.phones.countries) {
     const sold = types ? (types.get(c.cc) ?? []).includes(c.type === 'mobile' ? 'mobile' : 'local') : true
     const cents = (await monthlyCents(twilio, c.cc, c.type, c.monthlyCents)) ?? 0
+    // The paperwork: a country that needs a bundle is offered only once Twilio
+    // has approved the one configured for it.
+    let reason: PhoneCountryOffer['reason'] = null
+    if (!phoneCountryCleared(c)) reason = 'bundle_required'
+    else if (c.bundleSid && (await bundleStatus(twilio, c.bundleSid)) !== 'twilio-approved') reason = 'bundle_pending'
+    else if (!sold) reason = 'sold_out'
+    else if (cents <= 0) reason = 'no_price'
     countries.push({
       cc: c.cc,
       type: c.type,
       monthlyCents: cents,
       monthlyCredits: numberRentCredits(cents),
-      available: sold && cents > 0
+      available: reason === null,
+      instant: !c.bundleSid,
+      reason
     })
   }
   return { ...base, numbersAvailable: true, countries }

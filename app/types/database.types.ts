@@ -1157,6 +1157,7 @@ export interface Database {
           status: string
           phase: string | null
           power: string
+          rent_epoch: number
           label: string | null
           country_code: string | null
           number_type: string | null
@@ -1167,6 +1168,7 @@ export interface Database {
           geny_instance_uuid: string | null
           instance_state: string | null
           online_since: string | null
+          last_saved_at: string | null
           last_seen_at: string | null
           billed_until: string | null
           rent_paid_until: string | null
@@ -1187,6 +1189,7 @@ export interface Database {
           status?: string
           phase?: string | null
           power?: string
+          rent_epoch?: number
           label?: string | null
           country_code?: string | null
           number_type?: string | null
@@ -1197,6 +1200,7 @@ export interface Database {
           geny_instance_uuid?: string | null
           instance_state?: string | null
           online_since?: string | null
+          last_saved_at?: string | null
           last_seen_at?: string | null
           billed_until?: string | null
           rent_paid_until?: string | null
@@ -1217,6 +1221,7 @@ export interface Database {
           status?: string
           phase?: string | null
           power?: string
+          rent_epoch?: number
           label?: string | null
           country_code?: string | null
           number_type?: string | null
@@ -1227,6 +1232,7 @@ export interface Database {
           geny_instance_uuid?: string | null
           instance_state?: string | null
           online_since?: string | null
+          last_saved_at?: string | null
           last_seen_at?: string | null
           billed_until?: string | null
           rent_paid_until?: string | null

@@ -1,8 +1,11 @@
-// Advance the phone one step, now. The browser calls this every few seconds while
-// it watches a transition (provisioning, starting, stopping) — the only driver on
-// deployments with no cron. Same claim as the sweep, so the two never run the same
-// row at once: a lost claim answers `busy` and the row as it was.
+// Advance the phone one step, now. The browser calls this while a phone widget is
+// on screen — every few seconds during a transition (provisioning, starting,
+// saving), every ~20 s otherwise — the only driver on deployments with no cron,
+// and what idle-saves a phone nobody is streaming. Same claim as the sweep, so the
+// two never run the same row at once: a lost claim answers `busy` and the row as
+// it was.
 
+import { clientPhone } from '~/utils/phones/phoneKind'
 import { requirePhonesConfig } from '../../../utils/phones/config'
 import { loadOwnedPhone, phoneDeps, runPhoneStep } from '../../../utils/phones/runner'
 import { requirePhoneUser, uuidParam } from '../../../utils/phones/routes'
@@ -19,11 +22,11 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'cache-control', 'no-store')
   try {
     const result = await runPhoneStep(db, row, phoneDeps(db, config), '/api/phones/sync')
-    if (result.kind === 'busy') return { phone: result.row, busy: true }
-    return { phone: result.row }
+    if (result.kind === 'busy') return { phone: clientPhone(result.row), busy: true }
+    return { phone: clientPhone(result.row) }
   } catch (err) {
     console.warn('[phones] sync step failed', id, err instanceof Error ? err.message : err)
     const after = await loadOwnedPhone(db, userId, id)
-    return { phone: after, failed: true }
+    return { phone: clientPhone(after), failed: true }
   }
 })

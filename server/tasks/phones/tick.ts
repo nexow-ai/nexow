@@ -62,6 +62,19 @@ export default defineTask({
       return { result: summary }
     }
     const rows = (data ?? []) as PhoneRow[]
+    // A FAILED phone that still holds a number keeps paying its rent or lets the
+    // number go (stepError) — never a billed number nobody can use. Few rows; a
+    // second small scan keeps the main one's index-friendly filter.
+    const { data: held } = await db
+      .from('phones')
+      .select('*')
+      .eq('status', 'error')
+      .not('twilio_number_sid', 'is', null)
+      .lte('next_run_at', nowIso)
+      .or(leaseFree)
+      .order('next_run_at', { ascending: true })
+      .limit(5)
+    for (const row of (held ?? []) as PhoneRow[]) if (!rows.some((r) => r.id === row.id)) rows.push(row)
     summary.due = rows.length
 
     const deps = phoneDeps(db, config)

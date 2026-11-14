@@ -139,7 +139,9 @@ const geny = vi.hoisted(() => ({ instance: null as Row | null }))
 vi.mock('~~/server/utils/phones/genymotion', () => ({
   genymotionClient: () => ({
     getInstance: vi.fn(async () => geny.instance),
-    accessToken: vi.fn(async () => 'player-token')
+    accessToken: vi.fn(async () => 'player-token'),
+    hardwareDisplay: vi.fn(async () => ({ width: 1080, height: 2400, density: 428 })),
+    deleteImage: vi.fn(async () => {})
   })
 }))
 
@@ -299,8 +301,12 @@ describe('gates', () => {
   it('creates a provisioning row and runs the first steps inline', async () => {
     h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
     const res = await create(event())
-    expect(res.phone).toMatchObject({ user_id: 'u1', status: 'provisioning', phase: 'rent', power: 'off', country_code: 'US', number_type: 'local', terms_version: PHONE_TERMS_VERSION })
+    expect(res.phone).toMatchObject({ status: 'provisioning', phase: 'rent', power: 'off', country_code: 'US', number_type: 'local' })
+    // The browser sees the client projection: no owner id, terms, lease or provider ids.
+    expect(res.phone).not.toHaveProperty('user_id')
+    expect(res.phone).not.toHaveProperty('lease_until')
     expect(db.tables.phones).toHaveLength(1)
+    expect(db.tables.phones![0]).toMatchObject({ user_id: 'u1', terms_version: PHONE_TERMS_VERSION })
     expect(steps.calls).toBe(1)
   })
 })
@@ -310,7 +316,8 @@ describe('Android device only', () => {
     // A country sent alongside is ignored: the choice is the device alone.
     h3State.body = { withNumber: false, countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
     const res = await create(event())
-    expect(res.phone).toMatchObject({ user_id: 'u1', status: 'provisioning', phase: 'image', country_code: null, number_type: null })
+    expect(res.phone).toMatchObject({ status: 'provisioning', phase: 'image', country_code: null, number_type: null })
+    expect(db.tables.phones![0]).toMatchObject({ user_id: 'u1' })
     expect(db.tables.phones).toHaveLength(1)
     expect(steps.calls).toBe(1)
   })
@@ -436,7 +443,13 @@ describe('session', () => {
     seedPhone({ status: 'online', power: 'on', geny_instance_uuid: 'inst1' })
     geny.instance = { uuid: 'inst1', state: 'ONLINE', webrtcUrl: 'wss://stream.test/inst1' }
     const res = await session(event({ params: { id: PHONE_ID } }))
-    expect(res).toEqual({ webrtcUrl: 'wss://stream.test/inst1', accessToken: 'player-token', expiresAt: null })
+    expect(res).toMatchObject({
+      webrtcUrl: 'wss://stream.test/inst1',
+      accessToken: 'player-token',
+      expiresAt: null,
+      display: { width: 1080, height: 2400, density: 428 }
+    })
+    expect(res.phone).not.toHaveProperty('geny_instance_uuid')
     expect(JSON.stringify(res)).not.toContain('GENY-SECRET')
     expect(db.tables.phones![0]!.last_seen_at).toBeTruthy()
   })

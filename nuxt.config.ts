@@ -522,10 +522,12 @@ export default defineNuxtConfig({
       // the handset-shaped hardware profile. Both created once in the SaaS portal.
       goldenImageUuid: '',
       hardwareProfileUuid: '',
-      // Provider-side backstops passed to start-disposable (units per Genymotion;
-      // our own idle save fires well before either).
-      timeoutGlobal: 28800,
-      timeoutInactivity: 1800,
+      // Provider-side backstops passed to start-disposable, in MINUTES (measured:
+      // the org's own preferences use {global: 120, inactivity: 30}). Genymotion's
+      // kill does not save, so genyTimeouts() clamps these past our idle save and
+      // session cap whatever a deployment sets.
+      timeoutGlobal: 270,
+      timeoutInactivity: 30,
       // Platform-wide running-device cap (PAYG concurrency, raised via sales).
       maxOnline: 2,
       // Device-time price per running minute, in cents.
