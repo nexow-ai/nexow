@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.69.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.69.1-dev.1...v0.69.1-dev.2) (2026-11-14)
+
+
+### Bug Fixes
+
+* **ci:** use compatible Qt and include positioning dependencies ([9c5d4b7](https://github.com/nexow-ai/nexow/commit/9c5d4b7c9603c26d696727a64aa09885db5a58c7))
+* **desktop:** correct Windows package path interpolation ([a271ef8](https://github.com/nexow-ai/nexow/commit/a271ef8c05bff655580d27b8298e98b53bdf2a5d))
+* **widgets:** recover paused runtimes and validate responsive renders ([6445a24](https://github.com/nexow-ai/nexow/commit/6445a247246a31b44fa2ea041280c13815e44eb5))
+
+
+### Features
+
+* **codegen:** require a widget design contract before file changes ([1474e43](https://github.com/nexow-ai/nexow/commit/1474e43101e371f2da6c98b4f543e7509be78f7c))
+* **messages:** add group management and direct calendars ([b8b30ca](https://github.com/nexow-ai/nexow/commit/b8b30ca0e214c29dc97e30ff6278891f40dfaae6))
+* **widgets:** scope native glance feeds and expose live versions ([e7150bf](https://github.com/nexow-ai/nexow/commit/e7150bf7f773d2f66a9ae2a82ac66608966577cb))
+
+
+### Performance Improvements
+
+* **replies:** bound context to the triggering conversation ([99a209c](https://github.com/nexow-ai/nexow/commit/99a209c41ccdb7142b3536415edc74f6edb926ec))
+
 ## [0.69.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.69.0...v0.69.1-dev.1) (2026-11-14)
 
 
