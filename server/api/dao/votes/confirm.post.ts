@@ -11,7 +11,7 @@ import { confirmSignature, getAccount } from '../../../utils/dao/chain'
 import { getVoteRecordAddress } from '../../../utils/dao/sdk'
 import { fetchAndMirror, mirrorContext } from '../../../utils/dao/mirror'
 import { syncProposal } from '../../../utils/dao/sync'
-import { voteView, usernames } from '../../../utils/dao/views'
+import { profiles, voteView } from '../../../utils/dao/views'
 import type { DaoVoteView } from '../../../../app/dao/types'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -50,5 +50,5 @@ export default defineEventHandler(async (event): Promise<DaoVoteView> => {
   } catch (err) {
     console.warn('[dao] mirror after confirm failed', err)
   }
-  return voteView(updated ?? vote, await usernames(db, [userId]))
+  return voteView(updated ?? vote, await profiles(db, [userId]))
 })

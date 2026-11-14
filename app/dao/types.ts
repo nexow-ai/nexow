@@ -87,12 +87,23 @@ export interface DaoProposalView {
   /** The CALLER's confirmed vote on it, on list responses (undefined when not asked,
    *  null when signed out or not voted) — what lets a card vote in one tap. */
   myChoice?: 'approve' | 'deny' | 'veto' | null
+  /** The latest few confirmed voters (newest first, up to 5) — the avatar stack on a
+   *  card. Present on list and detail responses; [] when nobody has voted. */
+  voters?: DaoFace[]
+}
+
+/** A Nexow member as a face: what avatars, stacks and leaderboards draw. */
+export interface DaoFace {
+  userId: string | null
+  username: string | null
+  avatarUrl: string | null
 }
 
 export interface DaoVoteView {
   id: string
   voterId: string | null
   username: string | null
+  avatarUrl: string | null
   wallet: string
   choice: 'approve' | 'deny' | 'veto'
   weight: number
@@ -144,6 +155,8 @@ export type DaoErrorCode =
   | 'nxw_not_live'
   | 'nxw_cap_reached'
   | 'insufficient_usdc'
+  | 'insufficient_sol'
+  | 'price_unavailable'
   | 'faucet_unavailable'
   | 'dao_not_configured'
   | 'dao_not_migrated'
@@ -205,4 +218,49 @@ export interface DaoNxw {
   recent: { signature: string; t: number; amount: number; wallet: string | null }[]
   /** How many mints the history covers (the chain's latest, up to a cap). */
   mintCount: number
+  /** The biggest holders (the chain's largest token accounts, by owner, up to 10),
+   *  with the Nexow member behind each wallet when one is linked. */
+  holders: (DaoFace & { wallet: string; amount: number })[]
+  /** SOL per whole NXW right now (USD price ÷ SOL/USD), or null when SOL minting is
+   *  unavailable (no price feed answer, or not offered on this deployment). */
+  priceSol: number | null
+}
+
+/** Badges a DAO member earns (server-computed, GET /api/dao/people). */
+export type DaoBadge = 'founder' | 'council' | 'streak3' | 'streak10' | 'voter10' | 'voter50' | 'proposer' | 'top3'
+
+export interface DaoPerson extends DaoFace {
+  displayName: string | null
+  wallet: string
+  level: string
+  /** Voting power held now (minted NXREP). */
+  weight: number
+  isCouncil: boolean
+  /** Confirmed votes cast, all time. */
+  votes: number
+  /** Ballots voted on in a row, newest first, counting only ballots that opened after
+   *  they joined; a ballot still open that they haven't voted on yet doesn't break it. */
+  streak: number
+  lastVotedAt: string | null
+  linkedAt: string
+  badges: DaoBadge[]
+}
+
+/** GET /api/dao/people — the people behind the votes. Public, read-only. */
+export interface DaoPeople {
+  /** Active (linked) members by voting power, then votes cast — top 50. */
+  leaderboard: DaoPerson[]
+  /** Members who cast a confirmed vote in the last 24 h, most recent first (up to 12). */
+  activeToday: DaoPerson[]
+  activeTodayCount: number
+  /** Active members in all. */
+  members: number
+}
+
+/** GET /api/dao/treasury/history — the treasury's USDC over time, from the chain. */
+export interface DaoTreasuryHistory {
+  /** Balance after each movement, oldest first (ms, whole USDC), ending at now. */
+  series: { t: number; usdc: number }[]
+  /** The latest movements, newest first (up to 12). */
+  flows: { t: number; signature: string; usdc: number; direction: 'in' | 'out' }[]
 }

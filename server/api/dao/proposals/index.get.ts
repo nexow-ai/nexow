@@ -5,7 +5,7 @@
 import { requestUserId } from '../../../utils/requestUser'
 import { requireDao } from '../../../utils/dao/settings'
 import { failOn } from '../../../utils/dao/db'
-import { proposalView, usernames } from '../../../utils/dao/views'
+import { faceOf, latestVoters, namesOf, profiles, proposalView, recentVotes } from '../../../utils/dao/views'
 import { serviceRoleClient } from '../../../utils/supabaseService'
 import type { DaoProposalView } from '../../../../app/dao/types'
 
@@ -26,11 +26,23 @@ export default defineEventHandler(async (event): Promise<DaoProposalView[]> => {
   const { data, error } = await query
   failOn(error, 'list proposals')
   const rows = data ?? []
-  const [names, mine] = await Promise.all([
-    usernames(db, rows.map(r => r.author_id)),
-    myChoices(db, userId, rows.map(r => r.id))
+  const ids = rows.map(r => r.id)
+  // One dao_votes read for every card's voter stack, then ONE profiles read for the
+  // authors and the stacked voters together — no per-proposal round trips.
+  const [mine, recent] = await Promise.all([myChoices(db, userId, ids), recentVotes(db, ids)])
+  const stacks = recent ? latestVoters(recent) : null
+  const people = await profiles(db, [
+    ...rows.map(r => r.author_id),
+    ...[...(stacks?.values() ?? [])].flat().map(v => v.voter_id)
   ])
-  return rows.map(r => ({ ...proposalView(r, names), myChoice: userId ? mine.get(r.id) ?? null : null }))
+  const names = namesOf(people)
+  return rows.map(r => ({
+    ...proposalView(r, names),
+    myChoice: userId ? mine.get(r.id) ?? null : null,
+    // Left out (not []) when the votes couldn't be read, so a card never claims
+    // "nobody voted" on a ballot that has voters.
+    ...(stacks ? { voters: (stacks.get(r.id) ?? []).map(v => faceOf(v.voter_id, people)) } : {})
+  }))
 })
 
 /** The caller's confirmed votes on these proposals — so a card knows whether to offer
