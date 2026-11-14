@@ -76,3 +76,63 @@ export function sparkPath(points: number[], w: number, h: number): string {
 export function listRows(size: HomeWidgetSize): number {
   return size === 'small' ? 4 : 5
 }
+
+// ── The home screen it sits on ──────────────────────────────────────────────
+// Presentation only: the preview sheet shows the widget on a phone's home screen,
+// the 9:16 phone the rest of the app's widget cards wear, 390 points wide (the
+// same 6.1" phone as above). The widget keeps its real size; it snaps into the
+// four-column icon grid the way iOS places it (small 2×2 cells, medium 4×2, large
+// 4×4). Only the widget is real — the app icons and the dock are placeholders.
+
+export const HOME_SCREEN_POINTS = { w: 390, h: (390 * 16) / 9 }
+/** An app icon's side, in points. */
+export const HOME_SCREEN_ICON = 60
+
+const GRID_LEFT = 26 // (390 − 338) / 2: medium and large widgets sit centred
+const GRID_TOP = 70 // under the status bar
+const COLUMNS = 4
+const COLUMN_PITCH = 90 // a small widget = one pitch + a 68-point cell = 158
+const ROW_PITCH = 98 // a large widget = three pitches + a 60-point cell = 354
+const CELL_W = 68
+const DOCK_H = 92
+const DOCK_INSET = 12
+
+const WIDGET_CELLS: Record<HomeWidgetSize, { cols: number, rows: number }> = {
+  small: { cols: 2, rows: 2 },
+  medium: { cols: 4, rows: 2 },
+  large: { cols: 4, rows: 4 }
+}
+
+export interface HomeScreenPoint { x: number, y: number }
+
+export interface HomeScreenLayout {
+  /** The widget's top-left corner; its size is HOME_WIDGET_POINTS[size]. */
+  widget: HomeScreenPoint
+  /** Placeholder app icons: the cells beside the widget and one row under it. */
+  icons: HomeScreenPoint[]
+  dock: { y: number, h: number, icons: HomeScreenPoint[] }
+}
+
+const iconX = (col: number) => GRID_LEFT + col * COLUMN_PITCH + (CELL_W - HOME_SCREEN_ICON) / 2
+
+/** Where the widget and the placeholder icons sit on the home screen, in points. */
+export function homeScreenLayout(size: HomeWidgetSize): HomeScreenLayout {
+  const span = WIDGET_CELLS[size]
+  const icons: HomeScreenPoint[] = []
+  for (let row = 0; row <= span.rows; row++) {
+    for (let col = 0; col < COLUMNS; col++) {
+      if (row < span.rows && col < span.cols) continue
+      icons.push({ x: iconX(col), y: GRID_TOP + row * ROW_PITCH })
+    }
+  }
+  const dockY = HOME_SCREEN_POINTS.h - DOCK_INSET - DOCK_H
+  return {
+    widget: { x: GRID_LEFT, y: GRID_TOP },
+    icons,
+    dock: {
+      y: dockY,
+      h: DOCK_H,
+      icons: Array.from({ length: COLUMNS }, (_, col) => ({ x: iconX(col), y: dockY + (DOCK_H - HOME_SCREEN_ICON) / 2 }))
+    }
+  }
+}
