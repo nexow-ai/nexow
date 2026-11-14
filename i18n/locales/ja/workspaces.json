@@ -10,6 +10,8 @@
     "iconLabel": "アイコン文字",
     "clearLogo": "ロゴを削除",
     "pickEmoji": "絵文字を選択",
+    "uploadImage": "画像をアップロード",
+    "uploadImageFailed": "その画像は使用できません",
     "cancel": "キャンセル",
     "close": "ワークスペースを閉じる",
     "closeTitle": "ワークスペースを閉じますか？",

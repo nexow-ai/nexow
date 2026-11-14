@@ -10,7 +10,7 @@ import {
   useScreenTabLabels,
   useTabLabelsMenuItem
 } from '~/composables/ui-chrome/useTabLabels'
-import { resolveConnectionIcon } from '~/connections/logoAssets'
+import { tabIconImage } from '~/utils/ui/tabIconImage'
 import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 
 const {
@@ -140,9 +140,10 @@ function onPickIcon(value: string) {
   emojiPickerOpen.value = false
 }
 
-/** A picked connection logo takes the letter box over — the icon is a `logo:`
- *  token, and the typed field would happily let you edit it into nonsense. */
-const editLogo = computed(() => resolveConnectionIcon(editIcon.value))
+/** A picture — a picked connection logo or an uploaded image — takes the letter box
+ *  over: the icon is a `logo:` token or a data URL, and the typed field would happily
+ *  let you edit it into nonsense. */
+const editLogo = computed(() => tabIconImage(editIcon.value))
 
 /** Hands the box back to the letter, and to following the name again. */
 function clearLogo() {
@@ -552,7 +553,7 @@ onBeforeUnmount(() => {
                  Same control as the workspace rail — the pick lands on the
                  one-letter title, not inside the name. -->
             <div
-              class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
+              class="flex h-8 w-14 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
               <button
                 v-if="editLogo"
@@ -587,6 +588,11 @@ onBeforeUnmount(() => {
                   <UIcon name="i-lucide-smile-plus" class="size-3" />
                 </button>
               </AccountMessagesEmojiPicker>
+              <UiTabIconUpload
+                :label="t('screens.uploadImage')"
+                :failed-label="t('screens.uploadImageFailed')"
+                @pick="onPickIcon"
+              />
             </div>
             <UInput
               v-model="editName"

@@ -105,7 +105,8 @@ describe('WorkspaceRail letter box', () => {
     // The token is not something you can sensibly type over, so the logo takes
     // the letter field's place.
     const box = pick.parentElement!.parentElement!
-    expect(box.querySelector('input')).toBeNull()
+    // (The upload key's hidden file input stays; only the letter field gives way.)
+    expect(box.querySelector('input:not([type="file"])')).toBeNull()
     expect(box.querySelector('button[aria-label="Remove the logo"] img')).toBeTruthy()
 
     box.parentElement!.querySelector<HTMLButtonElement>('button[aria-label="Save"]')!.click()

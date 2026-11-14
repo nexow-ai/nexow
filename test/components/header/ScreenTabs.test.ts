@@ -4,6 +4,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { trimTabName, useScreenTabLabels } from '~/composables/ui-chrome/useTabLabels'
+import * as tabIconImageModule from '~/utils/ui/tabIconImage'
 
 const { shareLiveScreen, phone } = vi.hoisted(() => ({
   shareLiveScreen: vi.fn(),
@@ -251,7 +252,8 @@ describe('ScreenTabs', () => {
     const box = pick.parentElement!.parentElement!
     // A token is not something you can sensibly type over, so the letter field
     // gives way to the logo itself (clicking it puts the letter back).
-    expect(box.querySelector('input')).toBeNull()
+    // (The upload key's hidden file input stays; only the letter field gives way.)
+    expect(box.querySelector('input:not([type="file"])')).toBeNull()
     expect(box.querySelector('button[aria-label="Remove the logo"] img')).toBeTruthy()
 
     const save = box.parentElement!.querySelector('button[aria-label="Save"]') as HTMLButtonElement
@@ -266,6 +268,47 @@ describe('ScreenTabs', () => {
     })
     expect(wrapper.text()).not.toContain('logo:')
 
+    updateDashboard(firstId, { icon: undefined })
+  })
+
+  it('wears an uploaded image as the tab icon, kept small in the icon itself', async () => {
+    const upload = 'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='
+    const shrink = vi.spyOn(tabIconImageModule, 'imageFileToTabIcon').mockResolvedValue(upload)
+    const { dashboards, updateDashboard } = useDashboards()
+    const firstId = dashboards.value[0]!.id
+    const wrapper = await mountSuspended(ScreenTabs)
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    // Popovers from earlier tests are still in <body>; take the newest.
+    const button = await vi.waitFor(() => {
+      const all = document.body.querySelectorAll<HTMLButtonElement>('button[aria-label="Upload image"]')
+      const el = all[all.length - 1]
+      if (!el) throw new Error('upload button missing from screen rename')
+      return el
+    })
+    const input = button.nextElementSibling as HTMLInputElement
+    expect(input.type).toBe('file')
+    expect(input.accept).toBe('image/*')
+    const file = new File(['x'], 'me.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(shrink).toHaveBeenCalledWith(file))
+    await nextTick()
+
+    // The picture takes the letter box over, like a picked logo.
+    const box = button.parentElement!
+    await vi.waitFor(() => expect(box.querySelector('button[aria-label="Remove the logo"] img')?.getAttribute('src')).toBe(upload))
+
+    const save = box.parentElement!.querySelector('button[aria-label="Save"]') as HTMLButtonElement
+    save.click()
+    await nextTick()
+
+    expect(dashboards.value.find((d) => d.id === firstId)?.icon).toBe(upload)
+    await vi.waitFor(() => expect(wrapper.find(`img[src="${upload}"]`).exists()).toBe(true))
+    expect(wrapper.text()).not.toContain('data:image')
+
+    shrink.mockRestore()
     updateDashboard(firstId, { icon: undefined })
   })
 
