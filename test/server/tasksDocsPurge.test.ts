@@ -69,7 +69,8 @@ vi.mock('~~/server/utils/supabaseService', () => ({
 }))
 
 interface JobResult { purged: number; batches?: number; more?: boolean; error?: string }
-interface PurgeResult extends JobResult { perfSamples: JobResult; errorEvents: JobResult; widgetActivity: JobResult }
+interface BrowserSweep { checked: number; forgotten: number; contextsDeleted: number; retried: number; error?: string }
+interface PurgeResult extends JobResult { perfSamples: JobResult; errorEvents: JobResult; widgetActivity: JobResult; webBrowsers: BrowserSweep }
 let purge: { run: () => Promise<{ result: PurgeResult }> }
 let retention: string
 
@@ -254,3 +255,19 @@ describe('docs:purge — widget activity (0206)', () => {
     expect(result.widgetActivity.purged).toBe(0)
   })
 })
+
+// Job 5 — the cloud browsers of deleted widgets — is pinned in webBrowserMemorySweep.test.ts.
+// What matters here is only that it can never cost the others: this stand-in client has no
+// `.from` at all, the way an un-migrated or broken database looks to it.
+describe('docs:purge — cloud browsers of deleted widgets', () => {
+  it('is isolated from the other jobs when it cannot run', async () => {
+    state.tombstones = 4
+    state.samples = 2
+    const { result } = await purge.run()
+    expect(result.purged).toBe(4)
+    expect(result.perfSamples.purged).toBe(2)
+    expect(result.webBrowsers).toMatchObject({ forgotten: 0 })
+    expect(result.webBrowsers.error).toBeTruthy()
+  })
+})
+
