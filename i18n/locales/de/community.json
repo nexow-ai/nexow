@@ -827,7 +827,13 @@
         "empty": "Noch keine öffentlichen Räume. Starte einen!",
         "memberCount": "{n} Mitglieder",
         "join": "Beitreten",
-        "open": "Öffnen"
+        "open": "Öffnen",
+        "sortLabel": "Reihenfolge",
+        "sort": {
+          "active": "Aktiv",
+          "live": "Live",
+          "new": "Neu"
+        }
       },
       "create": {
         "title": "Neuer Raum",
@@ -872,7 +878,9 @@
         "owner": "Eigentümer",
         "add": "Freund hinzufügen",
         "remove": "Mitglied entfernen",
-        "leave": "Raum verlassen"
+        "leave": "Raum verlassen",
+        "moderator": "Moderator",
+        "search": "Mitglieder suchen"
       },
       "gif": {
         "open": "GIF hinzufügen",
@@ -900,7 +908,12 @@
         "emptyBody": "Schreibe etwas, das du senden möchtest.",
         "missingMedia": "Dieser Anhang wurde nicht korrekt hochgeladen.",
         "rateLimited": "Du machst das zu oft – versuche es gleich noch einmal.",
-        "failed": "Etwas ist schiefgelaufen."
+        "failed": "Etwas ist schiefgelaufen.",
+        "muted": "Du bist in diesem Raum stummgeschaltet.",
+        "slowMode": "Der langsame Modus ist aktiv — warte kurz, bevor du wieder sendest.",
+        "liveOpen": "Die Karte eines Livestreams kann nicht gelöscht werden, solange er läuft.",
+        "banned": "Du bist aus diesem Raum gesperrt.",
+        "replyUnavailable": "Auf diese Nachricht kann man nicht mehr antworten."
       },
       "live": {
         "badge": "LIVE",
@@ -999,6 +1012,178 @@
         "image": "📷 Foto",
         "video": "🎬 Video",
         "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "Nachrichtenaktionen",
+        "memberActions": "Aktionen für {name}",
+        "pin": "Anheften",
+        "unpin": "Lösen",
+        "pinned": "Angeheftet",
+        "previousPin": "Vorherige",
+        "nextPin": "Nächste",
+        "pinnedFurtherBack": "Diese angeheftete Nachricht liegt weiter zurück im Chat.",
+        "report": "Melden",
+        "reportRoom": "Raum melden",
+        "muteAuthor": "Verfasser stummschalten",
+        "banAuthor": "Verfasser sperren",
+        "mute": "Stummschalten",
+        "unmute": "Stummschaltung aufheben",
+        "kick": "Aus dem Raum entfernen",
+        "ban": "Sperren",
+        "unban": "Sperre aufheben",
+        "muteUntilLifted": "Bis zur Aufhebung",
+        "forMinutes": "{n} Min.",
+        "forHours": "{n} Std.",
+        "forDays": "{n} Tage",
+        "seconds": "{n} s",
+        "minutes": "{n} Min.",
+        "makeModerator": "Zum Moderator machen",
+        "removeModerator": "Moderator entfernen",
+        "transfer": "Zum Besitzer machen",
+        "banConfirmTitle": "{name} sperren?",
+        "banConfirm": "Die Person wird aus dem Raum entfernt und kann erst wieder beitreten, wenn die Sperre aufgehoben ist.",
+        "transferConfirmTitle": "{name} zum Besitzer machen?",
+        "transferConfirm": "Du bleibst Moderator. Nur der neue Besitzer kann das rückgängig machen.",
+        "mutedBadge": "Stumm",
+        "bannedBadge": "Gesperrt",
+        "youAreMuted": "Du bist in diesem Raum stummgeschaltet",
+        "youAreMutedUntil": "Du bist in diesem Raum bis {time} stummgeschaltet",
+        "slowMode": "Langsamer Modus",
+        "slowModeHint": "Mitglieder können eine Nachricht pro Intervall senden. Moderatoren sind nicht begrenzt.",
+        "slowModeWait": "Langsamer Modus — du kannst in {s} s wieder senden",
+        "slowOff": "Aus",
+        "settings": "Raumeinstellungen",
+        "reports": "Meldungen",
+        "noReports": "Keine offenen Meldungen.",
+        "reportedRoom": "Der Raum selbst",
+        "reportCount": "Meldungen: {n}",
+        "deleteReported": "Löschen",
+        "dismiss": "Verwerfen",
+        "restricted": "Stumm und gesperrt",
+        "noRestrictions": "Niemand ist stumm oder gesperrt.",
+        "log": "Letzte Aktivität",
+        "noLog": "Noch nichts.",
+        "logActions": {
+          "delete_message": "hat eine Nachricht von {target} gelöscht",
+          "pin": "hat eine Nachricht von {target} angeheftet",
+          "unpin": "hat eine Nachricht von {target} gelöst",
+          "mute": "hat {target} stummgeschaltet",
+          "unmute": "hat die Stummschaltung von {target} aufgehoben",
+          "ban": "hat {target} gesperrt",
+          "unban": "hat die Sperre von {target} aufgehoben",
+          "kick": "hat {target} entfernt",
+          "role": "hat die Rolle von {target} geändert",
+          "transfer": "hat {target} zum Besitzer gemacht",
+          "slow_mode": "hat den langsamen Modus geändert",
+          "dismiss_reports": "hat Meldungen verworfen"
+        },
+        "done": {
+          "role": "Rolle von {name} geändert",
+          "transfer": "{name} ist jetzt Besitzer",
+          "mute": "{name} ist stummgeschaltet",
+          "unmute": "{name} kann wieder schreiben",
+          "kick": "{name} wurde entfernt",
+          "ban": "{name} wurde gesperrt"
+        },
+        "errors": {
+          "unavailable": "Moderation ist hier noch nicht verfügbar.",
+          "notSignedIn": "Melde dich dafür an.",
+          "notAllowed": "Das kannst du hier nicht tun.",
+          "notOwner": "Nur der Besitzer kann das.",
+          "notAMember": "Die Person ist nicht in diesem Raum.",
+          "pinLimit": "Ein Raum kann bis zu 5 Nachrichten anheften — löse zuerst eine.",
+          "tooManyModerators": "Ein Raum kann bis zu 10 Moderatoren haben.",
+          "invalidDuration": "Diese Dauer ist nicht erlaubt.",
+          "mainRoom": "Das geht in Main nicht.",
+          "duplicate": "Du hast das bereits gemeldet.",
+          "notFound": "Diese Nachricht gibt es nicht mehr.",
+          "liveOpen": "Die Karte eines Livestreams kann nicht gelöscht werden, solange er läuft.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
+      },
+      "react": {
+        "react": "Reagieren",
+        "reply": "Antworten",
+        "edit": "Bearbeiten",
+        "editing": "Nachricht bearbeiten — Enter speichert, Esc bricht ab",
+        "replyingTo": "Antwort an {name}",
+        "cancel": "Abbrechen",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "Du kannst einer Nachricht bis zu 3 Reaktionen geben.",
+          "rateLimited": "Etwas langsamer — versuche es gleich noch einmal.",
+          "notSignedIn": "Melde dich an, um zu reagieren.",
+          "failed": "Etwas ist schiefgelaufen.",
+          "editWindow": "Nachrichten lassen sich nur 15 Minuten lang bearbeiten.",
+          "notEditable": "Nur Textnachrichten lassen sich bearbeiten.",
+          "muted": "Du bist in diesem Raum stummgeschaltet.",
+          "emptyBody": "Eine Nachricht darf nicht leer sein."
+        }
+      },
+      "notify": {
+        "title": "Benachrichtigungen",
+        "all": "Alles",
+        "mentions": "Erwähnungen und Antworten",
+        "none": "Nichts"
+      },
+      "categories": {
+        "trading": "Trading",
+        "markets": "Märkte",
+        "crypto": "Krypto",
+        "news": "News",
+        "tech": "Tech",
+        "ai": "KI",
+        "builders": "Builder",
+        "gaming": "Gaming",
+        "creators": "Creator",
+        "learning": "Lernen",
+        "social": "Social",
+        "other": "Sonstiges",
+        "title": "Kategorie",
+        "pick": "Kategorie wählen",
+        "none": "Keine Kategorie"
+      },
+      "invites": {
+        "title": "Einladungslinks",
+        "create": "Link erstellen",
+        "copy": "Kopieren",
+        "copied": "Link kopiert",
+        "onceHint": "Kopiere ihn jetzt — der Link wird nur einmal angezeigt.",
+        "unlimited": "Unbegrenzt",
+        "uses": "{n} Nutzungen",
+        "usedCount": "{n}-mal genutzt",
+        "usedOf": "{n} von {max} genutzt",
+        "expires": "läuft ab am {when}",
+        "revoked": "widerrufen",
+        "ended": "abgelaufen",
+        "revoke": "Widerrufen",
+        "landingTitle": "Raumeinladung",
+        "invitedBy": "Eingeladen von {name}",
+        "signInToJoin": "Melde dich an, um beizutreten.",
+        "expiry": {
+          "24": "1 Tag",
+          "168": "7 Tage",
+          "720": "30 Tage"
+        },
+        "status": {
+          "ok": "Du kannst diesem Raum beitreten.",
+          "member": "Du bist bereits in diesem Raum.",
+          "full": "Dieser Raum ist voll.",
+          "banned": "Du bist aus diesem Raum gesperrt.",
+          "expired": "Diese Einladung ist abgelaufen.",
+          "revoked": "Diese Einladung wurde widerrufen.",
+          "used_up": "Diese Einladung ist aufgebraucht.",
+          "invalid": "Dieser Einladungslink funktioniert nicht.",
+          "rateLimited": "Zu viele Versuche — warte kurz.",
+          "notSignedIn": "Melde dich an, um beizutreten.",
+          "failed": "Etwas ist schiefgelaufen."
+        },
+        "errors": {
+          "tooManyInvites": "Ein Raum kann bis zu 20 aktive Einladungslinks haben.",
+          "rateLimited": "Zu viele Links hintereinander — versuche es später erneut.",
+          "notAllowed": "Du kannst hier keine Einladungslinks erstellen.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
       }
     },
     "roomPage": {
@@ -1097,14 +1282,20 @@
         "dao_result": "– dein DAO-Vorschlag hat ein Ergebnis",
         "dao_bounty": "hat eine DAO-Bounty aktualisiert",
         "dao_alert": "– ein DAO-Vorschlag wurde für das Council markiert",
-        "room_live": "ist in einem deiner Räume live gegangen"
+        "room_live": "ist in einem deiner Räume live gegangen",
+        "room_mention": "hat dich in einem Raum erwähnt",
+        "room_reply": "hat dir in einem Raum geantwortet",
+        "room_live_soon": "geht bald in einem Raum live"
       },
       "clearAll": "Alle löschen",
       "clearAllConfirm": "Sicher?",
       "delete": "Benachrichtigung löschen",
       "close": "Benachrichtigungen schließen",
       "newInstallTitle": "Neue Installation 📦",
-      "roomLiveTitle": "Jetzt live"
+      "roomLiveTitle": "Jetzt live",
+      "roomMentionTitle": "Neue Erwähnung",
+      "roomReplyTitle": "Neue Antwort",
+      "roomLiveSoonTitle": "Bald live"
     },
     "publicPage": {
       "dashboard": "Dashboard",

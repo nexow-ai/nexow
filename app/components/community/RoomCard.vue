@@ -15,6 +15,7 @@ import { textTileBackground } from '~/utils/community/postVisual'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { compactCount } from '~/marketplace/cardStats'
 import { roomPreviewKey } from '~/utils/community/roomPreview'
+import { isRoomCategory, ROOM_CATEGORY_ICONS } from '~/community/roomCategories'
 import type { ChatRoomKind } from '~/composables/community/useChatRooms'
 
 export interface RoomCardData {
@@ -34,6 +35,8 @@ export interface RoomCardData {
   unread?: boolean
   /** A live session is open in the room (chat_rooms.live_started_at). */
   liveStartedAt?: string | null
+  /** What the room is about (0210). */
+  category?: string | null
 }
 
 const props = withDefaults(defineProps<{
@@ -56,6 +59,7 @@ const kindIcon = computed(() => (kind.value === 'main' ? 'i-lucide-flame' : kind
 const generated = computed(() => textTileBackground(props.room.id))
 
 const live = computed(() => !!props.room.liveStartedAt)
+const category = computed(() => (isRoomCategory(props.room.category) ? props.room.category : null))
 
 /** What the glass says under the name: the last message, else what the room is about. */
 const subtitle = computed(() => {
@@ -180,6 +184,9 @@ function onFile(e: Event) {
       <p class="line-clamp-2 text-[13px] font-semibold leading-4 drop-shadow-sm" :class="{ 'text-white': room.unread }">{{ room.title }}</p>
       <p v-if="subtitle" class="line-clamp-2 text-[11px] leading-4 text-white/80">{{ subtitle }}</p>
       <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium text-white/75">
+        <span v-if="category" class="flex items-center gap-0.5" data-testid="room-card-category">
+          <UIcon :name="ROOM_CATEGORY_ICONS[category]" class="size-3" />{{ t(`community.chat.categories.${category}`) }}
+        </span>
         <span v-if="kind !== 'main'" class="flex items-center gap-0.5">
           <UIcon name="i-lucide-users" class="size-3" />{{ compactCount(room.memberCount) }}
         </span>

@@ -13,12 +13,12 @@ import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedSt
 
 // /?community=chat&room=<id>, set by CommunityPanel (itself reached from the
 // public /r/<id> page's Open/Join buttons, or a hand-typed deep link).
-const props = defineProps<{ initialRoomId?: string | null }>()
+const props = defineProps<{ initialRoomId?: string | null, initialInvite?: string | null }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
 const router = useRouter()
-const { rooms, joinRoom } = useChatRooms()
+const { rooms, joinRoom, load: loadRooms } = useChatRooms()
 const crt = usePersistedBooleanState('nexow-dm-crt', true)
 
 type ChatView = 'thread' | 'rooms' | 'directory'
@@ -96,10 +96,30 @@ function onCreated(roomId: string) {
   activeRoomId.value = roomId
   view.value = 'thread'
 }
+
+// ---- An invite link (?invite=<token>, 0210): its card, then the room ---------------------
+const inviteToken = ref<string | null>(props.initialInvite ?? null)
+watch(() => props.initialInvite, (token) => { if (token) inviteToken.value = token })
+
+function clearInvite() {
+  inviteToken.value = null
+  if (!route.query.invite) return
+  const next = { ...route.query }
+  delete next.invite
+  void router.replace({ query: next })
+}
+
+async function onInviteJoined(roomId: string) {
+  clearInvite()
+  await loadRooms()
+  activeRoomId.value = roomId
+  view.value = 'thread'
+}
 </script>
 
 <template>
   <div class="dm-surface flex h-full flex-col" :class="{ 'dm-crt': crt }">
+    <CommunityRoomInviteCard v-if="inviteToken" :token="inviteToken" @joined="onInviteJoined" @close="clearInvite" />
     <CommunityChatRoomThread
       v-if="view === 'thread' && activeRoom"
       :room="activeRoom"

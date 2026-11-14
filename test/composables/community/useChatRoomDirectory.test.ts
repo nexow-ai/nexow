@@ -86,6 +86,8 @@ function presenceChain() {
 }
 
 const client = {
+  // chat_room_directory (0210) isn't on this database: the composable falls back to the select.
+  rpc: vi.fn(async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })),
   from: vi.fn((table: string) => ({
     select: () => {
       if (table === 'chat_room_members') return membershipChain()

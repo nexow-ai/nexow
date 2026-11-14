@@ -205,7 +205,10 @@ const NOTIFICATION_VERB: Record<string, string> = {
   dao_result: 'DAO proposal result',
   dao_bounty: 'DAO bounty update',
   dao_alert: 'DAO alert',
-  room_live: 'went live in a room you are in'
+  room_live: 'went live in a room you are in',
+  room_live_soon: 'is going live soon in a room you follow',
+  room_mention: 'mentioned you in a room',
+  room_reply: 'replied to you in a room'
 }
 
 /** Downscale a capture (data URL) to a JPEG the model can read, under the size cap. */

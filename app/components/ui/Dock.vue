@@ -178,7 +178,10 @@ const ENGAGEMENT_TOAST_TITLES: Partial<Record<CommunityNotification['type'], str
   reply: 'community.notifications.newCommentTitle',
   install: 'community.notifications.newInstallTitle',
   // A room going live is only worth anything while it lasts.
-  room_live: 'community.notifications.roomLiveTitle'
+  room_live: 'community.notifications.roomLiveTitle',
+  room_live_soon: 'community.notifications.roomLiveSoonTitle',
+  room_mention: 'community.notifications.roomMentionTitle',
+  room_reply: 'community.notifications.roomReplyTitle'
 }
 watch(messagesUnread, (next, prev) => {
   if (typeof prev !== 'number' || next <= prev) return

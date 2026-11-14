@@ -22,6 +22,7 @@ export type ChatRoomKind = 'main' | 'public' | 'private'
 /** The viewer's role in a room (chat_room_members.role); null in Main, where nobody has one. */
 export type ChatRoomRole = 'owner' | 'moderator' | 'member'
 type RoomRow = Database['public']['Tables']['chat_rooms']['Row']
+export type ChatRoomNotifyLevel = 'all' | 'mentions' | 'none'
 
 export interface ChatRoomSummary {
   id: string
@@ -49,6 +50,12 @@ export interface ChatRoomSummary {
   /** The viewer's role — the source of truth for owner-only actions (creatorId isn't:
    *  ownership moves to another member when the owner leaves). */
   viewerRole: ChatRoomRole | null
+  /** One message per this many seconds for members (0 = off; 0208). */
+  slowModeSeconds: number
+  /** What this room may notify the viewer about (0209; Main has no membership row). */
+  notifyLevel: ChatRoomNotifyLevel
+  /** What the room is about (0210; one of ROOM_CATEGORIES, or null). */
+  category: string | null
 }
 
 const rooms = ref<ChatRoomSummary[]>([])
@@ -61,6 +68,11 @@ let realtimeWanted = false
 /** The viewer's membership per listed room, kept for in-place patches. */
 const readAtById = new Map<string, string | null>()
 const roleById = new Map<string, ChatRoomRole>()
+const notifyById = new Map<string, ChatRoomNotifyLevel>()
+
+function notifyLevelOf(value: unknown): ChatRoomNotifyLevel {
+  return value === 'mentions' || value === 'none' ? value : 'all'
+}
 
 const unreadRoomCount = computed(() => rooms.value.filter((r) => r.unread).length)
 
@@ -76,6 +88,12 @@ export function liveSessionIdOf(row: object): string | null {
   return typeof value === 'string' ? value : null
 }
 
+/** A row's slow_mode_seconds, tolerating a database without 0208 yet. */
+export function slowModeOf(row: object): number {
+  const value = (row as { slow_mode_seconds?: unknown }).slow_mode_seconds
+  return typeof value === 'number' && value > 0 ? value : 0
+}
+
 function roleOf(value: unknown): ChatRoomRole | null {
   return value === 'owner' || value === 'moderator' || value === 'member' ? value : null
 }
@@ -83,7 +101,7 @@ function roleOf(value: unknown): ChatRoomRole | null {
 /** A chat_rooms row as the list shows it, for viewer `uid`. Pure. */
 export function roomSummaryOf(
   row: RoomRow,
-  ctx: { uid: string, readAt: string | null | undefined, role: ChatRoomRole | null, onlineCount: number }
+  ctx: { uid: string, readAt: string | null | undefined, role: ChatRoomRole | null, onlineCount: number, notifyLevel?: ChatRoomNotifyLevel }
 ): ChatRoomSummary {
   const kind = row.kind as ChatRoomKind
   const mine = row.last_message_sender_id === ctx.uid
@@ -110,7 +128,10 @@ export function roomSummaryOf(
       && (!cursor || Date.parse(row.last_message_at) > Date.parse(cursor)),
     liveStartedAt: liveStartedAtOf(row),
     liveSessionId: liveSessionIdOf(row),
-    viewerRole: kind === 'main' ? null : ctx.role
+    viewerRole: kind === 'main' ? null : ctx.role,
+    slowModeSeconds: slowModeOf(row),
+    notifyLevel: ctx.notifyLevel ?? 'all',
+    category: typeof (row as { category?: unknown }).category === 'string' ? (row as { category: string }).category : null
   }
 }
 
@@ -136,12 +157,15 @@ export function useChatRooms() {
     try {
       const { data: memberships } = await supabase
         .from('chat_room_members')
-        .select('room_id, last_read_at, role')
+        // `*`: notify_level (0209) may not exist yet.
+        .select('*')
         .eq('profile_id', uid)
       readAtById.clear()
       roleById.clear()
+      notifyById.clear()
       for (const m of memberships ?? []) {
         readAtById.set(m.room_id, m.last_read_at)
+        notifyById.set(m.room_id, notifyLevelOf((m as { notify_level?: unknown }).notify_level))
         const role = roleOf(m.role)
         if (role) roleById.set(m.room_id, role)
       }
@@ -170,7 +194,8 @@ export function useChatRooms() {
           uid,
           readAt: readAtById.get(row.id),
           role: roleById.get(row.id) ?? null,
-          onlineCount: onlineCounts.get(row.id) ?? 0
+          onlineCount: onlineCounts.get(row.id) ?? 0,
+          notifyLevel: notifyById.get(row.id)
         }))
         .sort(compareRooms)
     } finally {
@@ -194,23 +219,25 @@ export function useChatRooms() {
       uid,
       readAt: readAtById.get(row.id),
       role: roleById.get(row.id) ?? null,
-      onlineCount: current.onlineCount
+      onlineCount: current.onlineCount,
+      notifyLevel: notifyById.get(row.id)
     })
     rooms.value = rooms.value.map((r) => (r.id === next.id ? next : r)).sort(compareRooms)
   }
 
   /** The viewer's own membership row changed (read cursor, role): re-derive that room. */
-  function patchMembership(row: { room_id?: string, last_read_at?: string | null, role?: string } | null | undefined): void {
+  function patchMembership(row: { room_id?: string, last_read_at?: string | null, role?: string, notify_level?: string } | null | undefined): void {
     const uid = auth.userId.value
     if (!uid || !row?.room_id) return
     readAtById.set(row.room_id, row.last_read_at ?? null)
     const role = roleOf(row.role)
     if (role) roleById.set(row.room_id, role)
+    if (row.notify_level) notifyById.set(row.room_id, notifyLevelOf(row.notify_level))
     rooms.value = rooms.value.map((r) => {
       if (r.id !== row.room_id) return r
       const unread = r.kind !== 'main' && !r.lastMessageMine && !!r.lastMessagePreview
         && (!row.last_read_at || Date.parse(r.lastMessageAt) > Date.parse(row.last_read_at))
-      return { ...r, unread, viewerRole: role ?? r.viewerRole }
+      return { ...r, unread, viewerRole: role ?? r.viewerRole, notifyLevel: notifyById.get(r.id) ?? r.notifyLevel }
     })
   }
 
@@ -224,7 +251,8 @@ export function useChatRooms() {
     title: string,
     description: string,
     memberIds: string[] = [],
-    cover: { url: string, kind: 'image' | 'video' } | null = null
+    cover: { url: string, kind: 'image' | 'video' } | null = null,
+    category: string | null = null
   ): Promise<{ roomId?: string, error?: string }> {
     if (!auth.userId.value) return { error: 'notSignedIn' }
     const { data, error } = await supabase.rpc('create_chat_room', {
@@ -233,7 +261,9 @@ export function useChatRooms() {
       p_description: description.trim() || null,
       p_member_ids: memberIds,
       p_cover_url: cover?.url ?? null,
-      p_cover_kind: cover?.kind ?? null
+      p_cover_kind: cover?.kind ?? null,
+      // Only when picked: before 0210 the function has no such parameter.
+      ...(category ? { p_category: category } : {})
     })
     if (error || !data) {
       const message = error?.message ?? ''
@@ -255,6 +285,7 @@ export function useChatRooms() {
     if (error) {
       const message = error.message ?? ''
       if (message.includes('not_a_public_room')) return { error: 'notAPublicRoom' }
+      if (message.includes('banned')) return { error: 'banned' }
       if (message.includes('room_not_found')) return { error: 'roomNotFound' }
       if (message.includes('rate_limited')) return { error: 'rateLimited' }
       return { error: 'failed' }
@@ -307,6 +338,29 @@ export function useChatRooms() {
       .eq('profile_id', uid)
   }
 
+  /** The owner sets what the room is about (0210; null clears it). */
+  async function setRoomCategory(roomId: string, category: string | null): Promise<{ error?: string }> {
+    const { error } = await supabase.from('chat_rooms').update({ category } as never).eq('id', roomId)
+    if (error) return { error: 'failed' }
+    rooms.value = rooms.value.map((r) => (r.id === roomId ? { ...r, category } : r))
+    return {}
+  }
+
+  /** What a room may notify the viewer about. Returns an i18n error code on failure. */
+  async function setNotifyLevel(roomId: string, level: ChatRoomNotifyLevel): Promise<{ error?: string }> {
+    const uid = auth.userId.value
+    if (!uid) return { error: 'notSignedIn' }
+    const { error } = await supabase
+      .from('chat_room_members')
+      .update({ notify_level: level } as never)
+      .eq('room_id', roomId)
+      .eq('profile_id', uid)
+    if (error) return { error: 'failed' }
+    notifyById.set(roomId, level)
+    rooms.value = rooms.value.map((r) => (r.id === roomId ? { ...r, notifyLevel: level } : r))
+    return {}
+  }
+
   function closeChannel(): void {
     if (!channel) return
     void supabase.removeChannel(channel)
@@ -345,7 +399,7 @@ export function useChatRooms() {
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_room_members', filter: `profile_id=eq.${uid}` }, () => { void load() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_room_members', filter: `profile_id=eq.${uid}` }, (payload) => {
-        patchMembership(payload.new as { room_id?: string, last_read_at?: string | null, role?: string })
+        patchMembership(payload.new as { room_id?: string, last_read_at?: string | null, role?: string, notify_level?: string })
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_room_members' }, (payload) => {
         if ((payload.old as { profile_id?: string } | null)?.profile_id === uid) void load()
@@ -371,6 +425,8 @@ export function useChatRooms() {
     deleteRoom,
     setRoomCover,
     markRead,
+    setNotifyLevel,
+    setRoomCategory,
     startRealtime,
     stopRealtime
   }

@@ -6,6 +6,7 @@
 import { notify } from '~/utils/notify'
 import { useAuth } from '~/composables/account/useAuth'
 import { useChatRooms } from '~/composables/community/useChatRooms'
+import { ROOM_CATEGORIES, ROOM_CATEGORY_ICONS, type RoomCategory } from '~/community/roomCategories'
 import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 
 const emit = defineEmits<{ created: [roomId: string] }>()
@@ -64,8 +65,16 @@ function friendName(person: { display_name: string | null, username: string | nu
   return person.display_name || person.username || t('community.post.unnamed')
 }
 
+// What the room is about (0210). Optional; sent only when picked.
+const category = ref<RoomCategory | null>(null)
+const categoryItems = computed(() => [
+  { label: t('community.chat.categories.none'), value: null },
+  ...ROOM_CATEGORIES.map((c) => ({ label: t(`community.chat.categories.${c}`), value: c, icon: ROOM_CATEGORY_ICONS[c] }))
+])
+
 function reset() {
   kind.value = 'public'
+  category.value = null
   title.value = ''
   description.value = ''
   selected.value = new Set()
@@ -93,7 +102,8 @@ async function onCreate() {
       title.value,
       description.value,
       kind.value === 'private' ? [...selected.value] : [],
-      cover
+      cover,
+      category.value
     )
     if (error || !roomId) {
       notify({ level: 'error', title: t(`community.chat.errors.${error ?? 'failed'}`) })
@@ -196,6 +206,13 @@ watch(open, (isOpen) => {
           :rows="2"
           size="sm"
           :maxlength="280"
+        />
+        <USelect
+          v-model="category"
+          :items="categoryItems"
+          size="sm"
+          :placeholder="t('community.chat.categories.pick')"
+          data-testid="room-create-category"
         />
 
         <div v-if="kind === 'private'">

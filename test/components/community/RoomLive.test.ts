@@ -70,6 +70,9 @@ const room = (over: Partial<ChatRoomSummary> = {}): ChatRoomSummary => ({
   liveStartedAt: null,
   liveSessionId: null,
   viewerRole: null,
+  slowModeSeconds: 0,
+  notifyLevel: 'all',
+  category: null,
   ...over
 })
 

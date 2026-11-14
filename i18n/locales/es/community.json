@@ -849,7 +849,13 @@
         "empty": "Aún no hay salas públicas. ¡Crea una!",
         "memberCount": "{n} miembros",
         "join": "Unirse",
-        "open": "Abrir"
+        "open": "Abrir",
+        "sortLabel": "Orden",
+        "sort": {
+          "active": "Activas",
+          "live": "En directo",
+          "new": "Nuevas"
+        }
       },
       "create": {
         "title": "Nueva sala",
@@ -894,7 +900,9 @@
         "owner": "Propietario",
         "add": "Añadir un amigo",
         "remove": "Quitar miembro",
-        "leave": "Salir de la sala"
+        "leave": "Salir de la sala",
+        "moderator": "Moderador",
+        "search": "Buscar miembros"
       },
       "gif": {
         "open": "Añadir un GIF",
@@ -922,7 +930,12 @@
         "emptyBody": "Escribe algo para enviar.",
         "missingMedia": "Ese archivo adjunto no se subió correctamente.",
         "rateLimited": "Estás haciendo eso demasiado — inténtalo de nuevo en un momento.",
-        "failed": "Algo salió mal."
+        "failed": "Algo salió mal.",
+        "muted": "Estás silenciado en esta sala.",
+        "slowMode": "El modo lento está activo: espera un momento antes de volver a enviar.",
+        "liveOpen": "No se puede borrar la tarjeta de un directo mientras está en emisión.",
+        "banned": "Estás expulsado de esta sala.",
+        "replyUnavailable": "Ya no se puede responder a ese mensaje."
       },
       "card": {
         "open": "Abrir {room}",
@@ -1021,6 +1034,178 @@
         "image": "📷 Foto",
         "video": "🎬 Vídeo",
         "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "Acciones del mensaje",
+        "memberActions": "Acciones para {name}",
+        "pin": "Fijar",
+        "unpin": "Desfijar",
+        "pinned": "Fijado",
+        "previousPin": "Fijado anterior",
+        "nextPin": "Fijado siguiente",
+        "pinnedFurtherBack": "Ese mensaje fijado está más atrás en el chat.",
+        "report": "Denunciar",
+        "reportRoom": "Denunciar sala",
+        "muteAuthor": "Silenciar al autor",
+        "banAuthor": "Expulsar al autor",
+        "mute": "Silenciar",
+        "unmute": "Quitar silencio",
+        "kick": "Sacar de la sala",
+        "ban": "Expulsar",
+        "unban": "Levantar expulsión",
+        "muteUntilLifted": "Hasta que se levante",
+        "forMinutes": "{n} min",
+        "forHours": "{n} h",
+        "forDays": "{n} días",
+        "seconds": "{n} s",
+        "minutes": "{n} min",
+        "makeModerator": "Hacer moderador",
+        "removeModerator": "Quitar moderador",
+        "transfer": "Hacer propietario",
+        "banConfirmTitle": "¿Expulsar a {name}?",
+        "banConfirm": "Saldrá de la sala y no podrá volver a entrar hasta que se levante la expulsión.",
+        "transferConfirmTitle": "¿Hacer a {name} propietario?",
+        "transferConfirm": "Seguirás como moderador. Solo el nuevo propietario puede deshacerlo.",
+        "mutedBadge": "Silenciado",
+        "bannedBadge": "Expulsado",
+        "youAreMuted": "Estás silenciado en esta sala",
+        "youAreMutedUntil": "Estás silenciado en esta sala hasta las {time}",
+        "slowMode": "Modo lento",
+        "slowModeHint": "Los miembros pueden enviar un mensaje por intervalo. Los moderadores no tienen límite.",
+        "slowModeWait": "Modo lento: podrás enviar de nuevo en {s} s",
+        "slowOff": "Desactivado",
+        "settings": "Ajustes de la sala",
+        "reports": "Denuncias",
+        "noReports": "No hay denuncias abiertas.",
+        "reportedRoom": "La propia sala",
+        "reportCount": "Denuncias: {n}",
+        "deleteReported": "Eliminar",
+        "dismiss": "Descartar",
+        "restricted": "Silenciados y expulsados",
+        "noRestrictions": "No hay nadie silenciado ni expulsado.",
+        "log": "Actividad reciente",
+        "noLog": "Nada todavía.",
+        "logActions": {
+          "delete_message": "eliminó un mensaje de {target}",
+          "pin": "fijó un mensaje de {target}",
+          "unpin": "desfijó un mensaje de {target}",
+          "mute": "silenció a {target}",
+          "unmute": "quitó el silencio a {target}",
+          "ban": "expulsó a {target}",
+          "unban": "levantó la expulsión de {target}",
+          "kick": "sacó a {target}",
+          "role": "cambió el rol de {target}",
+          "transfer": "hizo propietario a {target}",
+          "slow_mode": "cambió el modo lento",
+          "dismiss_reports": "descartó denuncias"
+        },
+        "done": {
+          "role": "Rol de {name} cambiado",
+          "transfer": "{name} ahora es el propietario",
+          "mute": "{name} está silenciado",
+          "unmute": "{name} puede volver a hablar",
+          "kick": "{name} salió de la sala",
+          "ban": "{name} fue expulsado"
+        },
+        "errors": {
+          "unavailable": "La moderación aún no está disponible aquí.",
+          "notSignedIn": "Inicia sesión para hacerlo.",
+          "notAllowed": "No puedes hacer eso aquí.",
+          "notOwner": "Solo el propietario puede hacerlo.",
+          "notAMember": "No está en esta sala.",
+          "pinLimit": "Una sala puede fijar hasta 5 mensajes: desfija uno primero.",
+          "tooManyModerators": "Una sala puede tener hasta 10 moderadores.",
+          "invalidDuration": "Esa duración no está permitida.",
+          "mainRoom": "Eso no se puede hacer en Main.",
+          "duplicate": "Ya lo denunciaste.",
+          "notFound": "Ese mensaje ya no existe.",
+          "liveOpen": "No se puede borrar la tarjeta de un directo mientras está en emisión.",
+          "failed": "Algo salió mal."
+        }
+      },
+      "react": {
+        "react": "Reaccionar",
+        "reply": "Responder",
+        "edit": "Editar",
+        "editing": "Editando mensaje: Intro para guardar, Esc para cancelar",
+        "replyingTo": "Respondiendo a {name}",
+        "cancel": "Cancelar",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "Puedes añadir hasta 3 reacciones a un mensaje.",
+          "rateLimited": "Ve más despacio: inténtalo de nuevo en un momento.",
+          "notSignedIn": "Inicia sesión para reaccionar.",
+          "failed": "Algo salió mal.",
+          "editWindow": "Los mensajes solo se pueden editar durante 15 minutos.",
+          "notEditable": "Solo se pueden editar los mensajes de texto.",
+          "muted": "Estás silenciado en esta sala.",
+          "emptyBody": "Un mensaje no puede estar vacío."
+        }
+      },
+      "notify": {
+        "title": "Notificaciones",
+        "all": "Todo",
+        "mentions": "Menciones y respuestas",
+        "none": "Nada"
+      },
+      "categories": {
+        "trading": "Trading",
+        "markets": "Mercados",
+        "crypto": "Cripto",
+        "news": "Noticias",
+        "tech": "Tecnología",
+        "ai": "IA",
+        "builders": "Creadores de apps",
+        "gaming": "Juegos",
+        "creators": "Creadores",
+        "learning": "Aprendizaje",
+        "social": "Social",
+        "other": "Otros",
+        "title": "Categoría",
+        "pick": "Elige una categoría",
+        "none": "Sin categoría"
+      },
+      "invites": {
+        "title": "Enlaces de invitación",
+        "create": "Crear enlace",
+        "copy": "Copiar",
+        "copied": "Enlace copiado",
+        "onceHint": "Cópialo ahora: el enlace solo se muestra una vez.",
+        "unlimited": "Ilimitado",
+        "uses": "{n} usos",
+        "usedCount": "Usado {n} veces",
+        "usedOf": "Usado {n} de {max}",
+        "expires": "caduca el {when}",
+        "revoked": "revocado",
+        "ended": "terminado",
+        "revoke": "Revocar",
+        "landingTitle": "Invitación a una sala",
+        "invitedBy": "Te invita {name}",
+        "signInToJoin": "Inicia sesión para entrar.",
+        "expiry": {
+          "24": "1 día",
+          "168": "7 días",
+          "720": "30 días"
+        },
+        "status": {
+          "ok": "Puedes entrar en esta sala.",
+          "member": "Ya estás en esta sala.",
+          "full": "Esta sala está llena.",
+          "banned": "Estás expulsado de esta sala.",
+          "expired": "Esta invitación ha caducado.",
+          "revoked": "Esta invitación fue revocada.",
+          "used_up": "Esta invitación ya se ha usado del todo.",
+          "invalid": "Este enlace de invitación no funciona.",
+          "rateLimited": "Demasiados intentos: espera un momento.",
+          "notSignedIn": "Inicia sesión para entrar.",
+          "failed": "Algo salió mal."
+        },
+        "errors": {
+          "tooManyInvites": "Una sala puede tener hasta 20 enlaces de invitación activos.",
+          "rateLimited": "Demasiados enlaces seguidos: inténtalo más tarde.",
+          "notAllowed": "No puedes crear enlaces de invitación aquí.",
+          "failed": "Algo salió mal."
+        }
       }
     },
     "roomPage": {
@@ -1119,14 +1304,20 @@
         "dao_result": "— tu propuesta del DAO tiene resultado",
         "dao_bounty": "actualizó una recompensa del DAO",
         "dao_alert": "— una propuesta del DAO fue marcada para el consejo",
-        "room_live": "empezó un directo en una de tus salas"
+        "room_live": "empezó un directo en una de tus salas",
+        "room_mention": "te mencionó en una sala",
+        "room_reply": "te respondió en una sala",
+        "room_live_soon": "empezará un directo pronto en una sala"
       },
       "clearAll": "Borrar todo",
       "clearAllConfirm": "¿Seguro?",
       "delete": "Eliminar notificación",
       "close": "Cerrar notificaciones",
       "newInstallTitle": "Nueva instalación 📦",
-      "roomLiveTitle": "En directo ahora"
+      "roomLiveTitle": "En directo ahora",
+      "roomMentionTitle": "Nueva mención",
+      "roomReplyTitle": "Nueva respuesta",
+      "roomLiveSoonTitle": "Directo pronto"
     },
     "publicPage": {
       "dashboard": "Dashboard",

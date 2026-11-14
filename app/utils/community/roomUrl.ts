@@ -11,3 +11,9 @@ export function publicRoomUrl(roomId: string): string {
   const origin = publicShareOrigin() || (import.meta.client ? window.location.origin : '')
   return `${origin}${publicRoomPath(roomId)}`
 }
+
+/** An invite link to a private room (0210): opens Community → Rooms on the invite's card. */
+export function roomInviteUrl(token: string): string {
+  const origin = publicShareOrigin() || (import.meta.client ? window.location.origin : '')
+  return `${origin}/?community=chat&invite=${encodeURIComponent(token)}`
+}

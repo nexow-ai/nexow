@@ -143,6 +143,8 @@ const { urlSync } = useUrlBehavior()
 // "Open"/"Join" buttons) opens straight into that room instead of Main.
 // Read-only here — ChatTab owns clearing/consuming the request.
 const requestedRoomId = computed(() => (tab.value === 'chat' && route.query.room) ? String(route.query.room) : null)
+// An invite link to a private room (0210): ChatTab shows what it opens, then joins.
+const requestedInvite = computed(() => (tab.value === 'chat' && route.query.invite) ? String(route.query.invite) : null)
 // /?community=dao&proposal=<id> (the link committed into every on-chain proposal's
 // descriptionLink) opens that proposal's detail. DaoTab owns clearing it.
 const requestedProposalId = computed(() => (tab.value === 'dao' && route.query.proposal) ? String(route.query.proposal) : null)
@@ -647,7 +649,7 @@ watch(
           @open-post="openPost"
           @browse-category="onBrowseCategory"
         />
-        <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" />
+        <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" :initial-invite="requestedInvite" />
         <CommunityDaoTab v-else :initial-proposal-id="requestedProposalId" />
         </div>
         </Transition>

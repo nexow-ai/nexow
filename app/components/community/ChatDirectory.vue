@@ -4,14 +4,24 @@
 // at all, since it's closed at creation. Rooms show as the same phone-shaped cards
 // as "My rooms" (CommunityRoomCard), with Join / Open on the card.
 import { notify } from '~/utils/notify'
-import { useChatRoomDirectory, type ChatRoomDirectoryEntry } from '~/composables/community/useChatRoomDirectory'
+import { useChatRoomDirectory, type ChatRoomDirectoryEntry, type DirectorySort } from '~/composables/community/useChatRoomDirectory'
+import { ROOM_CATEGORIES, ROOM_CATEGORY_ICONS, type RoomCategory } from '~/community/roomCategories'
 import { useChatRooms } from '~/composables/community/useChatRooms'
 import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 
 const emit = defineEmits<{ open: [roomId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { rooms, loading, loadingMore, search, loadMore, startLive, stopLive } = useChatRoomDirectory()
+const { rooms, loading, loadingMore, sort, category, sortable, search, loadMore, startLive, stopLive } = useChatRoomDirectory()
+
+// Order and category (0210's chat_room_directory; hidden until it exists).
+const SORTS: DirectorySort[] = ['active', 'live', 'new']
+function onSort(next: DirectorySort) {
+  if (next !== sort.value) void search(q.value, { sort: next })
+}
+function onCategory(next: RoomCategory | null) {
+  void search(q.value, { category: next === category.value ? null : next })
+}
 const { joinRoom } = useChatRooms()
 const joiningId = ref<string | null>(null)
 const q = ref('')
@@ -60,7 +70,7 @@ function onScroll(event: Event) {
 
 <template>
   <div class="flex h-full flex-col">
-    <div class="shrink-0 border-b border-default p-2">
+    <div class="flex shrink-0 flex-col gap-2 border-b border-default p-2">
       <UInput
         :model-value="q"
         icon="i-lucide-search"
@@ -68,6 +78,37 @@ function onScroll(event: Event) {
         :placeholder="t('community.chat.directory.searchPlaceholder')"
         @update:model-value="onInput(String($event ?? ''))"
       />
+      <template v-if="sortable">
+        <div class="flex gap-1" role="tablist" :aria-label="t('community.chat.directory.sortLabel')">
+          <UButton
+            v-for="s in SORTS"
+            :key="s"
+            size="xs"
+            :color="sort === s ? 'primary' : 'neutral'"
+            :variant="sort === s ? 'soft' : 'ghost'"
+            :icon="s === 'live' ? 'i-lucide-radio' : s === 'new' ? 'i-lucide-sparkle' : 'i-lucide-flame'"
+            role="tab"
+            :aria-selected="sort === s"
+            :data-testid="`directory-sort-${s}`"
+            @click="onSort(s)"
+          >
+            {{ t(`community.chat.directory.sort.${s}`) }}
+          </UButton>
+        </div>
+        <div class="-mx-2 flex gap-1 overflow-x-auto px-2 pb-0.5" data-testid="directory-categories">
+          <button
+            v-for="c in ROOM_CATEGORIES"
+            :key="c"
+            type="button"
+            class="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ring-1 transition"
+            :class="category === c ? 'bg-primary/15 text-highlighted ring-primary/50' : 'text-muted ring-default hover:text-highlighted'"
+            :aria-pressed="category === c"
+            @click="onCategory(c)"
+          >
+            <UIcon :name="ROOM_CATEGORY_ICONS[c]" class="size-3" />{{ t(`community.chat.categories.${c}`) }}
+          </button>
+        </div>
+      </template>
     </div>
 
     <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto p-2" @scroll.passive="onScroll">

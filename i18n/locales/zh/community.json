@@ -827,7 +827,13 @@
         "empty": "还没有公开房间。创建一个吧！",
         "memberCount": "{n} 位成员",
         "join": "加入",
-        "open": "打开"
+        "open": "打开",
+        "sortLabel": "排序",
+        "sort": {
+          "active": "活跃",
+          "live": "直播中",
+          "new": "最新"
+        }
       },
       "create": {
         "title": "新建房间",
@@ -872,7 +878,9 @@
         "owner": "所有者",
         "add": "添加好友",
         "remove": "移除成员",
-        "leave": "退出房间"
+        "leave": "退出房间",
+        "moderator": "管理员",
+        "search": "搜索成员"
       },
       "gif": {
         "open": "添加 GIF",
@@ -900,7 +908,12 @@
         "emptyBody": "请写点内容再发送。",
         "missingMedia": "该附件未能正确上传。",
         "rateLimited": "操作太频繁——请稍后再试。",
-        "failed": "出了点问题。"
+        "failed": "出了点问题。",
+        "muted": "你在这个房间被禁言了。",
+        "slowMode": "慢速模式已开启——请稍等再发送。",
+        "liveOpen": "直播进行中，无法删除它的卡片。",
+        "banned": "你已被这个房间封禁。",
+        "replyUnavailable": "这条消息已无法回复。"
       },
       "live": {
         "badge": "直播",
@@ -999,6 +1012,178 @@
         "image": "📷 图片",
         "video": "🎬 视频",
         "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "消息操作",
+        "memberActions": "{name} 的操作",
+        "pin": "置顶",
+        "unpin": "取消置顶",
+        "pinned": "已置顶",
+        "previousPin": "上一条置顶",
+        "nextPin": "下一条置顶",
+        "pinnedFurtherBack": "这条置顶消息在更早的聊天记录里。",
+        "report": "举报",
+        "reportRoom": "举报房间",
+        "muteAuthor": "禁言作者",
+        "banAuthor": "封禁作者",
+        "mute": "禁言",
+        "unmute": "解除禁言",
+        "kick": "移出房间",
+        "ban": "封禁",
+        "unban": "解除封禁",
+        "muteUntilLifted": "直到解除",
+        "forMinutes": "{n} 分钟",
+        "forHours": "{n} 小时",
+        "forDays": "{n} 天",
+        "seconds": "{n} 秒",
+        "minutes": "{n} 分钟",
+        "makeModerator": "设为管理员",
+        "removeModerator": "取消管理员",
+        "transfer": "设为房主",
+        "banConfirmTitle": "封禁 {name}？",
+        "banConfirm": "对方将被移出房间，在解除封禁前无法再加入。",
+        "transferConfirmTitle": "让 {name} 成为房主？",
+        "transferConfirm": "你会继续担任管理员。只有新房主可以撤销。",
+        "mutedBadge": "已禁言",
+        "bannedBadge": "已封禁",
+        "youAreMuted": "你在这个房间被禁言了",
+        "youAreMutedUntil": "你在这个房间被禁言至 {time}",
+        "slowMode": "慢速模式",
+        "slowModeHint": "成员每个时间段只能发送一条消息。管理员不受限制。",
+        "slowModeWait": "慢速模式——{s} 秒后可再次发送",
+        "slowOff": "关闭",
+        "settings": "房间设置",
+        "reports": "举报",
+        "noReports": "没有待处理的举报。",
+        "reportedRoom": "房间本身",
+        "reportCount": "举报：{n}",
+        "deleteReported": "删除",
+        "dismiss": "忽略",
+        "restricted": "禁言与封禁",
+        "noRestrictions": "没有人被禁言或封禁。",
+        "log": "最近动态",
+        "noLog": "暂无内容。",
+        "logActions": {
+          "delete_message": "删除了 {target} 的一条消息",
+          "pin": "置顶了 {target} 的一条消息",
+          "unpin": "取消置顶了 {target} 的一条消息",
+          "mute": "禁言了 {target}",
+          "unmute": "解除了 {target} 的禁言",
+          "ban": "封禁了 {target}",
+          "unban": "解除了 {target} 的封禁",
+          "kick": "移出了 {target}",
+          "role": "更改了 {target} 的角色",
+          "transfer": "让 {target} 成为房主",
+          "slow_mode": "更改了慢速模式",
+          "dismiss_reports": "忽略了举报"
+        },
+        "done": {
+          "role": "已更改 {name} 的角色",
+          "transfer": "{name} 现在是房主",
+          "mute": "{name} 已被禁言",
+          "unmute": "{name} 可以重新发言",
+          "kick": "{name} 已被移出",
+          "ban": "{name} 已被封禁"
+        },
+        "errors": {
+          "unavailable": "这里暂不支持管理功能。",
+          "notSignedIn": "请先登录。",
+          "notAllowed": "你不能在这里这样做。",
+          "notOwner": "只有房主可以这样做。",
+          "notAMember": "对方不在这个房间。",
+          "pinLimit": "一个房间最多置顶 5 条消息——请先取消一条。",
+          "tooManyModerators": "一个房间最多有 10 位管理员。",
+          "invalidDuration": "不允许这个时长。",
+          "mainRoom": "Main 中无法这样做。",
+          "duplicate": "你已经举报过了。",
+          "notFound": "这条消息已不存在。",
+          "liveOpen": "直播进行中，无法删除它的卡片。",
+          "failed": "出了点问题。"
+        }
+      },
+      "react": {
+        "react": "回应",
+        "reply": "回复",
+        "edit": "编辑",
+        "editing": "正在编辑消息——按 Enter 保存，Esc 取消",
+        "replyingTo": "回复 {name}",
+        "cancel": "取消",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "每条消息最多可添加 3 个回应。",
+          "rateLimited": "慢一点——稍后再试。",
+          "notSignedIn": "登录后即可回应。",
+          "failed": "出了点问题。",
+          "editWindow": "消息只能在 15 分钟内编辑。",
+          "notEditable": "只有文字消息可以编辑。",
+          "muted": "你在这个房间被禁言了。",
+          "emptyBody": "消息不能为空。"
+        }
+      },
+      "notify": {
+        "title": "通知",
+        "all": "全部",
+        "mentions": "提及和回复",
+        "none": "不通知"
+      },
+      "categories": {
+        "trading": "交易",
+        "markets": "市场",
+        "crypto": "加密货币",
+        "news": "新闻",
+        "tech": "科技",
+        "ai": "AI",
+        "builders": "开发者",
+        "gaming": "游戏",
+        "creators": "创作者",
+        "learning": "学习",
+        "social": "社交",
+        "other": "其他",
+        "title": "分类",
+        "pick": "选择分类",
+        "none": "无分类"
+      },
+      "invites": {
+        "title": "邀请链接",
+        "create": "创建链接",
+        "copy": "复制",
+        "copied": "链接已复制",
+        "onceHint": "请现在复制——链接只显示一次。",
+        "unlimited": "不限次数",
+        "uses": "{n} 次",
+        "usedCount": "已使用 {n} 次",
+        "usedOf": "已使用 {n}/{max} 次",
+        "expires": "{when} 过期",
+        "revoked": "已撤销",
+        "ended": "已结束",
+        "revoke": "撤销",
+        "landingTitle": "房间邀请",
+        "invitedBy": "{name} 邀请你",
+        "signInToJoin": "登录后即可加入。",
+        "expiry": {
+          "24": "1 天",
+          "168": "7 天",
+          "720": "30 天"
+        },
+        "status": {
+          "ok": "你可以加入这个房间。",
+          "member": "你已经在这个房间里了。",
+          "full": "这个房间已满。",
+          "banned": "你已被这个房间封禁。",
+          "expired": "这个邀请已过期。",
+          "revoked": "这个邀请已被撤销。",
+          "used_up": "这个邀请的次数已用完。",
+          "invalid": "这个邀请链接无效。",
+          "rateLimited": "尝试次数过多——请稍候。",
+          "notSignedIn": "登录后即可加入。",
+          "failed": "出了点问题。"
+        },
+        "errors": {
+          "tooManyInvites": "一个房间最多可有 20 个有效邀请链接。",
+          "rateLimited": "连续创建的链接过多——请稍后再试。",
+          "notAllowed": "你不能在这里创建邀请链接。",
+          "failed": "出了点问题。"
+        }
       }
     },
     "roomPage": {
@@ -1097,14 +1282,20 @@
         "dao_result": "——你的 DAO 提案有结果了",
         "dao_bounty": "更新了一项 DAO 悬赏",
         "dao_alert": "——一项 DAO 提案已标记给理事会",
-        "room_live": "在你所在的房间开始了直播"
+        "room_live": "在你所在的房间开始了直播",
+        "room_mention": "在房间里提到了你",
+        "room_reply": "在房间里回复了你",
+        "room_live_soon": "即将在房间里开始直播"
       },
       "clearAll": "全部清除",
       "clearAllConfirm": "确定？",
       "delete": "删除通知",
       "close": "关闭通知",
       "newInstallTitle": "新安装 📦",
-      "roomLiveTitle": "正在直播"
+      "roomLiveTitle": "正在直播",
+      "roomMentionTitle": "新的提及",
+      "roomReplyTitle": "新的回复",
+      "roomLiveSoonTitle": "即将直播"
     },
     "publicPage": {
       "dashboard": "仪表盘",

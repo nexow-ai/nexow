@@ -849,7 +849,13 @@
         "empty": "No public rooms yet. Start one!",
         "memberCount": "{n} members",
         "join": "Join",
-        "open": "Open"
+        "open": "Open",
+        "sortLabel": "Order",
+        "sort": {
+          "active": "Active",
+          "live": "Live",
+          "new": "New"
+        }
       },
       "create": {
         "title": "New room",
@@ -894,7 +900,9 @@
         "owner": "Owner",
         "add": "Add a friend",
         "remove": "Remove member",
-        "leave": "Leave room"
+        "leave": "Leave room",
+        "moderator": "Moderator",
+        "search": "Search members"
       },
       "gif": {
         "open": "Add a GIF",
@@ -922,7 +930,12 @@
         "emptyBody": "Write something to send.",
         "missingMedia": "That attachment didn't upload correctly.",
         "rateLimited": "You're doing that too much — try again in a bit.",
-        "failed": "Something went wrong."
+        "failed": "Something went wrong.",
+        "muted": "You're muted in this room.",
+        "slowMode": "Slow mode is on — wait a moment before sending again.",
+        "liveOpen": "A live session's card can't be deleted while it's on air.",
+        "banned": "You're banned from this room.",
+        "replyUnavailable": "That message can't be replied to anymore."
       },
       "card": {
         "open": "Open {room}",
@@ -1021,6 +1034,178 @@
         "image": "📷 Photo",
         "video": "🎬 Video",
         "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "Message actions",
+        "memberActions": "Actions for {name}",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "pinned": "Pinned",
+        "previousPin": "Previous pin",
+        "nextPin": "Next pin",
+        "pinnedFurtherBack": "That pinned message is further back in the chat.",
+        "report": "Report",
+        "reportRoom": "Report room",
+        "muteAuthor": "Mute author",
+        "banAuthor": "Ban author",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "kick": "Remove from room",
+        "ban": "Ban",
+        "unban": "Lift ban",
+        "muteUntilLifted": "Until lifted",
+        "forMinutes": "{n} min",
+        "forHours": "{n} h",
+        "forDays": "{n} days",
+        "seconds": "{n} s",
+        "minutes": "{n} min",
+        "makeModerator": "Make moderator",
+        "removeModerator": "Remove moderator",
+        "transfer": "Make owner",
+        "banConfirmTitle": "Ban {name}?",
+        "banConfirm": "They'll be removed from the room and can't join again until the ban is lifted.",
+        "transferConfirmTitle": "Make {name} the owner?",
+        "transferConfirm": "You'll stay on as a moderator. Only the new owner can undo this.",
+        "mutedBadge": "Muted",
+        "bannedBadge": "Banned",
+        "youAreMuted": "You're muted in this room",
+        "youAreMutedUntil": "You're muted in this room until {time}",
+        "slowMode": "Slow mode",
+        "slowModeHint": "Members can send one message per window. Moderators aren't limited.",
+        "slowModeWait": "Slow mode — you can send again in {s} s",
+        "slowOff": "Off",
+        "settings": "Room settings",
+        "reports": "Reports",
+        "noReports": "No open reports.",
+        "reportedRoom": "The room itself",
+        "reportCount": "Reports: {n}",
+        "deleteReported": "Delete",
+        "dismiss": "Dismiss",
+        "restricted": "Muted and banned",
+        "noRestrictions": "Nobody is muted or banned.",
+        "log": "Recent activity",
+        "noLog": "Nothing yet.",
+        "logActions": {
+          "delete_message": "deleted a message from {target}",
+          "pin": "pinned a message from {target}",
+          "unpin": "unpinned a message from {target}",
+          "mute": "muted {target}",
+          "unmute": "unmuted {target}",
+          "ban": "banned {target}",
+          "unban": "lifted the ban on {target}",
+          "kick": "removed {target}",
+          "role": "changed {target}'s role",
+          "transfer": "made {target} the owner",
+          "slow_mode": "changed slow mode",
+          "dismiss_reports": "dismissed reports"
+        },
+        "done": {
+          "role": "{name}'s role changed",
+          "transfer": "{name} is now the owner",
+          "mute": "{name} is muted",
+          "unmute": "{name} can talk again",
+          "kick": "{name} was removed",
+          "ban": "{name} was banned"
+        },
+        "errors": {
+          "unavailable": "Moderation isn't available here yet.",
+          "notSignedIn": "Sign in to do that.",
+          "notAllowed": "You can't do that here.",
+          "notOwner": "Only the owner can do that.",
+          "notAMember": "They're not in this room.",
+          "pinLimit": "A room can pin up to 5 messages — unpin one first.",
+          "tooManyModerators": "A room can have up to 10 moderators.",
+          "invalidDuration": "That length isn't allowed.",
+          "mainRoom": "That can't be done in Main.",
+          "duplicate": "You already reported this.",
+          "notFound": "That message is gone.",
+          "liveOpen": "A live session's card can't be deleted while it's on air.",
+          "failed": "Something went wrong."
+        }
+      },
+      "react": {
+        "react": "React",
+        "reply": "Reply",
+        "edit": "Edit",
+        "editing": "Editing message — Enter to save, Esc to cancel",
+        "replyingTo": "Replying to {name}",
+        "cancel": "Cancel",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "You can add up to 3 reactions to a message.",
+          "rateLimited": "Slow down a little — try again in a moment.",
+          "notSignedIn": "Sign in to react.",
+          "failed": "Something went wrong.",
+          "editWindow": "Messages can only be edited for 15 minutes.",
+          "notEditable": "Only text messages can be edited.",
+          "muted": "You're muted in this room.",
+          "emptyBody": "A message can't be empty."
+        }
+      },
+      "notify": {
+        "title": "Notifications",
+        "all": "Everything",
+        "mentions": "Mentions and replies",
+        "none": "Nothing"
+      },
+      "categories": {
+        "trading": "Trading",
+        "markets": "Markets",
+        "crypto": "Crypto",
+        "news": "News",
+        "tech": "Tech",
+        "ai": "AI",
+        "builders": "Builders",
+        "gaming": "Gaming",
+        "creators": "Creators",
+        "learning": "Learning",
+        "social": "Social",
+        "other": "Other",
+        "title": "Category",
+        "pick": "Pick a category",
+        "none": "No category"
+      },
+      "invites": {
+        "title": "Invite links",
+        "create": "Create link",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "onceHint": "Copy it now — the link is shown only once.",
+        "unlimited": "Unlimited",
+        "uses": "{n} uses",
+        "usedCount": "Used {n} times",
+        "usedOf": "Used {n} of {max}",
+        "expires": "expires {when}",
+        "revoked": "revoked",
+        "ended": "ended",
+        "revoke": "Revoke",
+        "landingTitle": "Room invite",
+        "invitedBy": "Invited by {name}",
+        "signInToJoin": "Sign in to join.",
+        "expiry": {
+          "24": "1 day",
+          "168": "7 days",
+          "720": "30 days"
+        },
+        "status": {
+          "ok": "You can join this room.",
+          "member": "You're already in this room.",
+          "full": "This room is full.",
+          "banned": "You're banned from this room.",
+          "expired": "This invite has expired.",
+          "revoked": "This invite was revoked.",
+          "used_up": "This invite has been used up.",
+          "invalid": "This invite link doesn't work.",
+          "rateLimited": "Too many tries — wait a moment.",
+          "notSignedIn": "Sign in to join.",
+          "failed": "Something went wrong."
+        },
+        "errors": {
+          "tooManyInvites": "A room can have up to 20 active invite links.",
+          "rateLimited": "Too many links in a row — try again later.",
+          "notAllowed": "You can't make invite links here.",
+          "failed": "Something went wrong."
+        }
       }
     },
     "roomPage": {
@@ -1119,14 +1304,20 @@
         "dao_result": "— your DAO proposal has a result",
         "dao_bounty": "updated a DAO bounty",
         "dao_alert": "— a DAO proposal was flagged for the council",
-        "room_live": "went live in a room you’re in"
+        "room_live": "went live in a room you’re in",
+        "room_mention": "mentioned you in a room",
+        "room_reply": "replied to you in a room",
+        "room_live_soon": "is going live soon in a room"
       },
       "clearAll": "Clear all",
       "clearAllConfirm": "Sure?",
       "delete": "Delete notification",
       "close": "Close notifications",
       "newInstallTitle": "New install 📦",
-      "roomLiveTitle": "Live now"
+      "roomLiveTitle": "Live now",
+      "roomMentionTitle": "New mention",
+      "roomReplyTitle": "New reply",
+      "roomLiveSoonTitle": "Live soon"
     },
     "publicPage": {
       "dashboard": "Dashboard",

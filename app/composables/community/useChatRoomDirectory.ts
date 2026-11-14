@@ -27,7 +27,13 @@ export interface ChatRoomDirectoryEntry {
   lastMessageAt: string
   isMember: boolean
   liveStartedAt: string | null
+  /** 0210; null before it, or when the owner didn't pick one. */
+  category: string | null
 }
+
+/** How the directory is ordered (0210's chat_room_directory): live first then activity,
+ *  only the rooms live right now, or the newest rooms. */
+export type DirectorySort = 'active' | 'live' | 'new'
 
 const PAGE_SIZE = 20
 
@@ -43,8 +49,46 @@ export function useChatRoomDirectory() {
   const hasMore = ref(false)
   const error = ref<string | null>(null)
   const query = ref('')
+  const sort = ref<DirectorySort>('active')
+  const category = ref<string | null>(null)
+  /** chat_room_directory exists (0210); until then the plain select below, active order only. */
+  const sortable = ref(true)
 
   async function fetchPage(offset: number): Promise<ChatRoomDirectoryEntry[]> {
+    if (sortable.value) {
+      const { data, error: err } = await supabase.rpc('chat_room_directory', {
+        p_sort: sort.value,
+        p_category: category.value,
+        p_query: query.value.trim() || null,
+        p_limit: PAGE_SIZE + 1,
+        p_offset: offset
+      })
+      if (!err) {
+        const rows = data ?? []
+        hasMore.value = rows.length > PAGE_SIZE
+        const page = rows.slice(0, PAGE_SIZE)
+        const onlineCounts = await fetchOnlineCounts(supabase, page.map((r) => r.id))
+        return page.map((r) => ({
+          id: r.id,
+          title: r.title,
+          description: r.description,
+          memberCount: r.member_count,
+          coverUrl: r.cover_url,
+          coverKind: r.cover_kind as 'image' | 'video' | null,
+          messageCount: r.message_count,
+          assetCount: r.asset_count,
+          onlineCount: onlineCounts.get(r.id) ?? 0,
+          createdAt: r.created_at,
+          lastMessageAt: r.last_message_at,
+          isMember: r.is_member,
+          liveStartedAt: r.live_now ? r.live_started_at : null,
+          category: r.category
+        }))
+      }
+      // Not there yet (0210 unapplied): fall back to the plain list from here on.
+      if (err.code !== 'PGRST202') { error.value = err.message || 'failed'; return [] }
+      sortable.value = false
+    }
     const uid = auth.userId.value
     let request = supabase
       .from('chat_rooms')
@@ -87,13 +131,17 @@ export function useChatRoomDirectory() {
       createdAt: r.created_at,
       lastMessageAt: r.last_message_at,
       isMember: memberIds.has(r.id),
-      liveStartedAt: liveStartedAtOf(r)
+      liveStartedAt: liveStartedAtOf(r),
+      category: typeof (r as { category?: unknown }).category === 'string' ? (r as { category: string }).category : null
     }))
   }
 
-  /** Fresh search (replaces the list). Pass '' to browse the whole directory. */
-  async function search(q: string): Promise<void> {
+  /** Fresh search (replaces the list). Pass '' to browse the whole directory. `options`
+   *  changes the order or the category filter along with it. */
+  async function search(q: string, options: { sort?: DirectorySort, category?: string | null } = {}): Promise<void> {
     query.value = q
+    if (options.sort) sort.value = options.sort
+    if (options.category !== undefined) category.value = options.category
     loading.value = true
     error.value = null
     try {
@@ -141,5 +189,5 @@ export function useChatRoomDirectory() {
     channel = null
   }
 
-  return { rooms, loading, loadingMore, hasMore, error, query, search, loadMore, startLive, stopLive }
+  return { rooms, loading, loadingMore, hasMore, error, query, sort, category, sortable, search, loadMore, startLive, stopLive }
 }

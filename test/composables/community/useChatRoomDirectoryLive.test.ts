@@ -24,6 +24,8 @@ function chain(rows: unknown[]) {
 }
 
 const client = {
+  // chat_room_directory (0210) isn't on this database: the composable falls back to the select.
+  rpc: vi.fn(async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } })),
   from: vi.fn((table: string) => chain(table === 'chat_rooms' ? roomRows : [])),
   channel: vi.fn(() => {
     const ch = {
@@ -63,5 +65,19 @@ describe('useChatRoomDirectory — live', () => {
 
     dir.stopLive()
     expect(rt.removed).toBe(1)
+  })
+})
+
+describe('useChatRoomDirectory — sorted (0210)', () => {
+  it('asks chat_room_directory for the order and category, and reads live state and category back', async () => {
+    client.rpc.mockResolvedValueOnce({
+      data: [{ id: 'r9', title: 'Desk', description: null, category: 'crypto', member_count: 3, cover_url: null, cover_kind: null, message_count: 1, asset_count: 0, created_at: '2026-11-01T00:00:00Z', last_message_at: '2026-11-14T00:00:00Z', live_started_at: '2026-11-14T09:00:00Z', live_now: true, is_member: false }],
+      error: null
+    } as never)
+    const dir = useChatRoomDirectory()
+    await dir.search('desk', { sort: 'live', category: 'crypto' })
+    expect(client.rpc).toHaveBeenLastCalledWith('chat_room_directory', { p_sort: 'live', p_category: 'crypto', p_query: 'desk', p_limit: 21, p_offset: 0 })
+    expect(dir.rooms.value[0]).toMatchObject({ id: 'r9', category: 'crypto', liveStartedAt: '2026-11-14T09:00:00Z', isMember: false })
+    expect(dir.sortable.value).toBe(true)
   })
 })
