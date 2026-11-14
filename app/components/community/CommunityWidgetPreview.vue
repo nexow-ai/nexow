@@ -48,12 +48,19 @@ const props = withDefaults(defineProps<{
   backfillPostId?: string | null
   /** Offer the small Widget ⇄ Docs switch when the widget has docs. */
   docsToggle?: boolean
+  /**
+   * While not live, fit the captured picture over a blurred copy of itself (the
+   * phone card's rule for a picture that is not ours to crop) instead of cropping
+   * it to the frame. A moodboard's 9:16 tiles ask for it.
+   */
+  fitPicture?: boolean
 }>(), {
   compact: false,
   eager: false,
   paused: false,
   backfillPostId: null,
-  docsToggle: true
+  docsToggle: true,
+  fitPicture: false
 })
 
 const { t } = useI18n({ useScope: 'global' })
@@ -198,13 +205,23 @@ onBeforeUnmount(() => {
     <!-- No slot free (or not yet on screen): the captured thumbnail is the next
          best truthful picture; failing that, a quiet static placeholder. Both
          cost nothing, unlike a stalled white sandbox. -->
-    <img
-      v-else-if="artifact.thumbnail"
-      :src="artifact.thumbnail"
-      :alt="artifact.title"
-      class="h-full w-full object-cover"
-      loading="lazy"
-    >
+    <template v-else-if="artifact.thumbnail">
+      <img
+        v-if="fitPicture"
+        :src="artifact.thumbnail"
+        alt=""
+        aria-hidden="true"
+        class="phone-backdrop absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+      >
+      <img
+        :src="artifact.thumbnail"
+        :alt="artifact.title"
+        class="h-full w-full"
+        :class="fitPicture ? 'relative object-contain' : 'object-cover'"
+        loading="lazy"
+      >
+    </template>
     <div
       v-else
       class="widget-cover relative flex h-full flex-col items-center justify-center gap-2.5 overflow-hidden px-4 text-center text-white"

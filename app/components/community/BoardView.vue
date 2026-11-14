@@ -4,6 +4,13 @@
 // they never go stale. Owner mode adds the add/upload/manage chrome; viewer
 // mode is otherwise read-only and powers the public profile page.
 //
+// Every tile wears the PHONE CARD (main.css → "Phone cards"): the grid's base
+// cell is 9:16, so a 1×1 tile is a phone and bigger spans are multiples of that
+// cell. The content fills the tile edge to edge — a picture that is not ours to
+// crop (a widget capture, a link preview) is fitted over a blurred copy of itself
+// — and a tile that names what it is (a pinned post, a link) does so on the
+// frosted glass. Live widgets keep running in their tile, unobstructed.
+//
 // Tiles resize on BOTH sides, but only the owner's layout is real: an owner's
 // resize persists to the item rows and is what every visitor lands on, while a
 // visitor's resize is a local rearrangement held in memory for this visit only.
@@ -12,8 +19,15 @@
 import { notify } from '~/utils/notify'
 import { buildBoardScreen, MAX_BOARD_SCREEN_WIDGETS } from '~/community/boardWidgets'
 import { publicPostPath } from '~/utils/community/postUrl'
+import { parsePostLinkArtifact } from '~/utils/community/postLink'
+import { quoteDisplay, textTileBackground } from '~/utils/community/postVisual'
+import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { clampAxis, type TileSpan } from '~/utils/community/tileSpan'
 import type { HydratedPinnedPost, ProfileBoard, ProfileBoardItem } from '~/types/boards'
+
+/** The grid's gap and padding (`gap-2 p-2`), which the resize snap and the
+ *  phone-cell row height (`.board-grid` below) both have to agree on. */
+const BOARD_GAP_PX = 8
 
 const props = withDefaults(defineProps<{
   board: ProfileBoard
@@ -41,16 +55,57 @@ watch(
   { immediate: true }
 )
 
-function pinnedPost(item: ProfileBoardItem): HydratedPinnedPost | null {
-  return item.post_id ? hydrated.value.get(item.post_id) ?? null : null
+/** A pinned post as a phone card: what fills it, and what its glass says. */
+interface PinnedTile {
+  post: HydratedPinnedPost
+  author: string
+  /** The post's own photo / video — ours to crop, so it fills the tile. */
+  cover: { url: string, video: boolean } | null
+  /** A widget capture or link preview — fitted over a blur of itself, never cropped. */
+  picture: string | null
+  /** A widget's / link's own title, for the glass (empty when the art already says it). */
+  title: string
+  /** What the generated art says when there is no picture at all. */
+  text: string
 }
 
-function pinnedAuthor(post: HydratedPinnedPost): string {
-  return post.author_display_name || post.author_username || t('community.post.unnamed')
+function excerpt(body: string | null | undefined): string {
+  return (body ?? '').replace(/\s+/g, ' ').trim()
 }
 
-function pinnedCover(post: HydratedPinnedPost) {
-  return post.media[0] ?? null
+function toPinnedTile(post: HydratedPinnedPost): PinnedTile {
+  const media = post.media[0] ?? null
+  const widget = post.kind === 'widget' ? parseWidgetArtifact(post.artifact) : null
+  const link = post.kind === 'link' ? parsePostLinkArtifact(post.artifact) : null
+  const cover = media ? { url: media.url, video: media.media_type === 'video' } : null
+  const picture = cover ? null : (widget?.thumbnail || link?.thumbnailUrl || null)
+  const ownTitle = widget?.title || link?.title || ''
+  const text = cover || picture ? '' : (excerpt(post.body) || ownTitle)
+  return {
+    post,
+    author: post.author_display_name || post.author_username || t('community.post.unnamed'),
+    cover,
+    picture,
+    title: ownTitle === text ? '' : ownTitle,
+    text
+  }
+}
+
+const pinnedTiles = computed(() => {
+  const tiles = new Map<string, PinnedTile>()
+  for (const [id, post] of hydrated.value) tiles.set(id, toPinnedTile(post))
+  return tiles
+})
+
+function pinnedTile(item: ProfileBoardItem): PinnedTile | null {
+  return item.post_id ? pinnedTiles.value.get(item.post_id) ?? null : null
+}
+
+/** A picture-less pin's words, sized for the cells its tile spans right now. */
+function pinnedQuote(item: ProfileBoardItem, tile: PinnedTile) {
+  const span = resize.spanFor(item.id)
+  const cells = span.x * span.y
+  return quoteDisplay(tile.text, 70 * cells, cells)
 }
 
 function openPinnedPost(post: HydratedPinnedPost) {
@@ -91,7 +146,11 @@ const resize = useTileResize({
       }
     })
   },
-  tileSelector: '[data-board-tile]'
+  tileSelector: '[data-board-tile]',
+  gapPx: BOARD_GAP_PX,
+  // Phone cells are tall, so a grip often sits on the scroller's visible bottom
+  // edge — measured against the board's own scroller, it grows inward there.
+  scrollerSelector: '[data-board-scroller]'
 })
 const { resizing, justResized } = resize
 
@@ -116,6 +175,11 @@ function tileClass(item: ProfileBoardItem): string[] {
     resizing.value?.id === item.id ? 'tile-resizing' : '',
     justResized.value === item.id ? 'tile-settle' : ''
   ]
+}
+
+/** The phone card's one-shot entrance, staggered across the first dozen tiles. */
+function tileStyle(index: number): Record<string, string> {
+  return { '--d': `${Math.min(index, 11) * 35}ms` }
 }
 
 // --- owner chrome ------------------------------------------------------------
@@ -366,7 +430,11 @@ const boardMenu = computed(() => [[
       />
     </div>
 
-    <div class="board-scroller min-h-0 flex-1 overflow-y-auto" @scroll="emit('scroll', $event)">
+    <div
+      class="board-scroller min-h-0 flex-1 overflow-y-auto"
+      data-board-scroller
+      @scroll="emit('scroll', $event)"
+    >
       <div
         v-if="!items.length"
         class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center"
@@ -375,83 +443,125 @@ const boardMenu = computed(() => [[
         <p class="text-sm text-muted">{{ owner ? t('community.boards.emptyOwner') : t('community.boards.emptyViewer') }}</p>
       </div>
 
-      <div v-else class="board-grid grid grid-cols-3 gap-0.5 p-0.5 [grid-auto-flow:dense]">
+      <div v-else class="board-grid grid grid-cols-3 gap-2 p-2 [grid-auto-flow:dense]">
         <div
-          v-for="item in items"
+          v-for="(item, index) in items"
           :key="item.id"
           data-board-tile
-          class="group relative overflow-hidden rounded-sm bg-elevated/40"
+          class="board-tile phone-card group relative overflow-hidden rounded-2xl bg-elevated"
           :class="tileClass(item)"
+          :style="tileStyle(index)"
         >
-          <!-- Media -->
-          <template v-if="item.kind === 'image'">
-            <img
-              :src="item.url ?? undefined"
-              :alt="board.title"
-              class="h-full w-full object-cover"
-              loading="lazy"
-            >
-          </template>
-          <template v-else-if="item.kind === 'video'">
-            <video
-              :src="item.url ?? undefined"
-              class="h-full w-full bg-black object-cover"
-              controls
-              muted
-              playsinline
-              preload="metadata"
-            />
-          </template>
+          <!-- Media: the owner's own upload, edge to edge. -->
+          <img
+            v-if="item.kind === 'image'"
+            :src="item.url ?? undefined"
+            :alt="board.title"
+            class="absolute inset-0 size-full object-cover"
+            loading="lazy"
+          >
+          <video
+            v-else-if="item.kind === 'video'"
+            :src="item.url ?? undefined"
+            class="absolute inset-0 size-full bg-black object-cover"
+            controls
+            muted
+            playsinline
+            preload="metadata"
+          />
 
-          <!-- Live widget -->
+          <!-- Live widget: keeps running in its tile. While it has no live slot
+               it shows its capture, fitted over a blur of itself. -->
           <CommunityWidgetPreview
             v-else-if="item.kind === 'widget' && item.artifact"
             :post-id="`board:${item.id}`"
             :artifact="item.artifact"
             compact
+            fit-picture
             class="h-full w-full"
           />
 
           <!-- Saved link (shared in from TikTok/Instagram/YouTube/anywhere).
                Plays in place where the provider offers an embed; always able to
                open the original. Never a copy of the media. -->
-          <CommunityLinkTile v-else-if="item.kind === 'link'" :item="item" />
+          <CommunityLinkTile v-else-if="item.kind === 'link'" :item="item" phone />
 
           <!-- Pinned post -->
           <template v-else-if="item.kind === 'post'">
             <button
-              v-if="pinnedPost(item)"
+              v-if="pinnedTile(item)"
               type="button"
-              class="flex h-full w-full flex-col text-left"
-              @click="openPinnedPost(pinnedPost(item)!)"
+              class="board-post absolute inset-0 block rounded-2xl text-left text-white"
+              data-testid="board-pinned-post"
+              @click="openPinnedPost(pinnedTile(item)!.post)"
             >
-              <template v-if="pinnedCover(pinnedPost(item)!)">
-                <img
-                  v-if="pinnedCover(pinnedPost(item)!)!.media_type === 'image'"
-                  :src="pinnedCover(pinnedPost(item)!)!.url"
-                  :alt="pinnedAuthor(pinnedPost(item)!)"
-                  class="min-h-0 w-full flex-1 object-cover"
-                  loading="lazy"
-                >
+              <template v-if="pinnedTile(item)!.cover">
                 <video
-                  v-else
-                  :src="pinnedCover(pinnedPost(item)!)!.url"
-                  class="min-h-0 w-full flex-1 bg-black object-cover"
+                  v-if="pinnedTile(item)!.cover!.video"
+                  :src="pinnedTile(item)!.cover!.url"
+                  class="absolute inset-0 size-full bg-black object-cover"
                   muted
                   playsinline
                   preload="metadata"
                 />
+                <img
+                  v-else
+                  :src="pinnedTile(item)!.cover!.url"
+                  :alt="pinnedTile(item)!.author"
+                  class="absolute inset-0 size-full object-cover"
+                  loading="lazy"
+                >
               </template>
-              <p
+              <template v-else-if="pinnedTile(item)!.picture">
+                <img
+                  :src="pinnedTile(item)!.picture!"
+                  alt=""
+                  aria-hidden="true"
+                  class="phone-backdrop absolute inset-0 size-full object-cover"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                >
+                <img
+                  :src="pinnedTile(item)!.picture!"
+                  :alt="pinnedTile(item)!.title || pinnedTile(item)!.author"
+                  class="absolute inset-0 size-full object-contain"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                >
+              </template>
+              <!-- No picture: the words are the picture, on a colour of their own. -->
+              <span
                 v-else
-                class="min-h-0 flex-1 overflow-hidden bg-gradient-to-br from-primary/12 via-elevated/50 to-elevated/80 p-3 text-[13px] font-medium leading-5 text-highlighted"
-              >{{ pinnedPost(item)!.body }}</p>
-              <span class="flex shrink-0 items-center gap-1.5 bg-default/85 px-2 py-1.5">
-                <UAvatar :src="pinnedPost(item)!.author_avatar_url ?? undefined" :alt="pinnedAuthor(pinnedPost(item)!)" size="3xs" />
-                <span class="min-w-0 flex-1 truncate text-[10px] font-medium text-muted">{{ pinnedAuthor(pinnedPost(item)!) }}</span>
-                <span class="flex shrink-0 items-center gap-0.5 text-[10px] tabular-nums text-dimmed">
-                  <UIcon name="i-lucide-heart" class="size-3" />
-                  {{ pinnedPost(item)!.like_count }}
+                class="absolute inset-0 flex flex-col justify-center px-3 pb-14 pt-3"
+                :style="{ background: textTileBackground(pinnedTile(item)!.post.id) }"
+                data-testid="board-pinned-art"
+              >
+                <UIcon name="i-lucide-quote" class="mb-1.5 size-5 shrink-0 text-white/60" />
+                <span
+                  class="overflow-hidden break-words font-semibold drop-shadow-sm"
+                  :class="pinnedQuote(item, pinnedTile(item)!).fontClass"
+                >{{ pinnedQuote(item, pinnedTile(item)!).text }}</span>
+              </span>
+
+              <!-- The glass: what it is, who posted it, the likes. Its bottom row
+                   leaves the corner clear for the resize grip. -->
+              <span class="phone-glass absolute inset-x-2 bottom-2 flex flex-col gap-1 rounded-xl p-2" data-testid="board-pinned-glass">
+                <span
+                  v-if="pinnedTile(item)!.title"
+                  class="line-clamp-2 text-[11px] font-semibold leading-4 drop-shadow-sm"
+                >{{ pinnedTile(item)!.title }}</span>
+                <span class="flex min-w-0 items-center gap-1.5 pr-6">
+                  <UAvatar
+                    :src="pinnedTile(item)!.post.author_avatar_url ?? undefined"
+                    :alt="pinnedTile(item)!.author"
+                    size="3xs"
+                    class="ring-1 ring-white/40"
+                  />
+                  <span class="min-w-0 flex-1 truncate text-[10px] font-medium text-white/90">{{ pinnedTile(item)!.author }}</span>
+                  <span class="flex shrink-0 items-center gap-0.5 text-[10px] font-semibold tabular-nums">
+                    <UIcon name="i-lucide-heart" class="size-3" />
+                    {{ pinnedTile(item)!.post.like_count }}
+                  </span>
                 </span>
               </span>
             </button>
@@ -461,7 +571,7 @@ const boardMenu = computed(() => [[
             </div>
           </template>
 
-          <!-- Owner tile chrome -->
+          <!-- Owner tile chrome (inset clear of the card's rounded corners) -->
           <UButton
             v-if="owner"
             icon="i-lucide-x"
@@ -469,15 +579,16 @@ const boardMenu = computed(() => [[
             color="neutral"
             variant="solid"
             square
-            class="absolute right-1 top-1 z-10 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+            class="absolute right-2 top-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
             :aria-label="t('community.boards.removeItem')"
             @click="removeItem(item)"
           />
           <!-- Sizing grip: drag between 1×1 and 3×3, tap to cycle small →
                medium → large, arrow keys to nudge one axis. Visitors get it
-               too — their layout just never leaves this tab. -->
+               too — their layout just never leaves this tab. It sits in the
+               glass's bottom-right corner, which the glass keeps clear. -->
           <CommunityTileResizeGrip
-            class="absolute bottom-1 right-1 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            class="absolute bottom-2.5 right-2.5 z-10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
             @resize-start="resize.start(item.id, $event)"
             @resize="resize.move($event)"
             @resize-end="resize.end(item.id, $event)"
@@ -506,14 +617,38 @@ const boardMenu = computed(() => [[
   container-type: inline-size;
 }
 
-/* Same track math as the Explore mosaic: one row = one column inside 2px
-   padding + 2 × 2px gaps, so spans stay aligned and 1×1 tiles stay square. */
+/* The base cell is a PHONE. One column is the scroller's width less the grid's
+   padding (2 × 0.5rem) and its two gaps (2 × 0.5rem), over three; a row is 16/9 of
+   that. A 1×1 tile is exactly 9:16, and an n-track span (n cells plus the gaps
+   between them) lands on the same grid lines as its neighbours. The 0.5rem is
+   `gap-2 p-2` on the grid and BOARD_GAP_PX in the script. */
 .board-grid {
-  grid-auto-rows: calc((100cqw - 0.5rem) / 3);
+  grid-auto-rows: calc((100cqw - 2rem) / 3 * 16 / 9);
 }
 
-.tile-resizing {
+/* The card, its glass and the blurred backdrop are the shared phone card (main.css →
+   "Phone cards"). Its rim is a box-shadow there, so ring utilities can't draw over
+   it: the rim states live here. No hover motion — the rim and shadow deepen. */
+.board-tile {
+  box-shadow: 0 0 0 1px var(--ui-border);
+}
+
+.board-tile:hover {
+  box-shadow:
+    0 0 0 1px var(--ui-border-accented),
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+
+.board-tile.tile-resizing,
+.board-tile.tile-resizing:hover {
   z-index: 10;
+  box-shadow:
+    0 0 0 2px var(--ui-primary),
+    0 10px 24px -12px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+}
+
+/* Keyboard focus on a pinned post: drawn inside the card, over its picture. */
+.board-post:focus-visible {
   outline: 2px solid var(--ui-primary);
   outline-offset: -2px;
 }

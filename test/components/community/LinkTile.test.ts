@@ -38,7 +38,7 @@ function meta(over: Partial<BoardLinkMeta> = {}): BoardLinkMeta {
 }
 
 const stubs = { WidgetsMediaEmbed: { template: '<div class="media-embed" />' } }
-const mount = (props: { item: ProfileBoardItem }) =>
+const mount = (props: { item: ProfileBoardItem, phone?: boolean }) =>
   mountSuspended(LinkTile, { props, global: { stubs } })
 
 // While playing, the "Open original" control is ALSO an <a>; the card link is
@@ -187,5 +187,52 @@ describe('CommunityLinkTile — a playable link', () => {
     await wrapper.setProps({ item: item({ id: 'i2', url: YOUTUBE }) })
     expect(wrapper.find('.media-embed').exists()).toBe(false)
     expect(wrapper.find(CARD).exists()).toBe(true)
+  })
+})
+
+describe('CommunityLinkTile — as a phone card (moodboard tiles)', () => {
+  it('fits the preview over a blurred copy of itself and puts title + source on the glass', async () => {
+    const wrapper = await mount({
+      item: item({ meta: meta({ provider: 'tiktok', title: 'A reel', authorName: '@dancer', thumbnailUrl: 'https://cdn.test/t.jpg' }) }),
+      phone: true
+    })
+    const [backdrop, fitted] = wrapper.findAll('img[src="https://cdn.test/t.jpg"]')
+    expect(backdrop!.classes()).toContain('phone-backdrop')
+    expect(backdrop!.attributes('aria-hidden')).toBe('true')
+    expect(fitted!.classes()).toContain('object-contain')
+    expect(fitted!.attributes('alt')).toBe('A reel')
+    expect(fitted!.attributes('referrerpolicy')).toBe('no-referrer')
+
+    const glass = wrapper.find('[data-testid="link-tile-glass"]')
+    expect(glass.classes()).toContain('phone-glass')
+    expect(glass.text()).toContain('A reel')
+    expect(glass.text()).toContain('@dancer')
+    expect(wrapper.find('[data-testid="link-tile-art"]').exists()).toBe(false)
+  })
+
+  it('gives a link with no picture generated art, titled once', async () => {
+    const wrapper = await mount({ item: item({ meta: meta({ title: 'A post' }) }), phone: true })
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="link-tile-art"]').text()).toContain('A post')
+    // The art already says it; the glass carries only the source.
+    expect(wrapper.find('[data-testid="link-tile-glass"]').text()).not.toContain('A post')
+  })
+
+  it('still opens the original, or plays in place where it can', async () => {
+    const plain = await mount({ item: item(), phone: true })
+    expect(plain.find(CARD).attributes('href')).toBe('https://example.com/blog/a-post')
+    expect(plain.find(CARD).attributes('target')).toBe('_blank')
+    expect(plain.find('span[name="i-lucide-external-link"]').exists()).toBe(true)
+
+    const playable = await mount({ item: item({ url: YOUTUBE }), phone: true })
+    await playable.find(CARD).trigger('click')
+    expect(playable.find('.media-embed').exists()).toBe(true)
+    expect(playable.find('button[aria-label="Close player"]').exists()).toBe(true)
+  })
+
+  it('leaves the default tile alone', async () => {
+    const wrapper = await mount({ item: item() })
+    expect(wrapper.find('[data-testid="link-tile-phone"]').exists()).toBe(false)
+    expect(wrapper.find('.phone-glass').exists()).toBe(false)
   })
 })

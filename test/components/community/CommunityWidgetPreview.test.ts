@@ -116,6 +116,7 @@ const mount = async (props: {
   artifact: WidgetArtifact
   compact?: boolean
   eager?: boolean
+  fitPicture?: boolean
 }): Promise<VueWrapper> => {
   const wrapper = await (mountSuspended(CommunityWidgetPreview, { props }) as unknown as Promise<VueWrapper>)
   mountedWrappers.push(wrapper)
@@ -214,6 +215,24 @@ describe('CommunityWidgetPreview', () => {
     const img = wrapper.find('img')
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('data:image/png;base64,abc')
+  })
+
+  it('fits the capture over a blurred copy of itself when the host asks (moodboard phone tiles)', async () => {
+    // Off-screen, so no slot: the capture is what shows.
+    const thumbnail = 'data:image/png;base64,abc'
+    const fitted = await mount({ postId: 'fit', artifact: artifact({ thumbnail }), fitPicture: true })
+    const [backdrop, picture] = fitted.findAll(`img[src="${thumbnail}"]`)
+    expect(backdrop!.classes()).toContain('phone-backdrop')
+    expect(backdrop!.attributes('aria-hidden')).toBe('true')
+    expect(picture!.classes()).toContain('object-contain')
+    expect(picture!.attributes('alt')).toBe('Price ticker')
+
+    // Every other host keeps the cropped capture.
+    const cropped = await mount({ postId: 'crop', artifact: artifact({ thumbnail }) })
+    const pictures = cropped.findAll(`img[src="${thumbnail}"]`)
+    expect(pictures).toHaveLength(1)
+    expect(pictures[0]!.classes()).toContain('object-cover')
+    expect(cropped.find('img.phone-backdrop').exists()).toBe(false)
   })
 
   it('renders immediately where there is no IntersectionObserver', async () => {
