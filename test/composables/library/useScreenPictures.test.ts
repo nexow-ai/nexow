@@ -13,10 +13,10 @@ import type { Dashboard } from '~/widgets/dashboards/types'
 const h = vi.hoisted(() => ({
   thumbnails: null as unknown as { value: Record<string, string> },
   setThumbnail: vi.fn(),
-  removeThumbnail: vi.fn(async () => {}),
+  removeThumbnail: vi.fn(async (_key: string) => {}),
   copyThumbnailTo: vi.fn(),
   loaded: Promise.resolve() as Promise<void>,
-  capturable: (_id: string) => true,
+  capturable: ((_id: string) => true) as (id: string) => boolean,
   shot: vi.fn(),
   gesturing: false,
   busy: null as unknown as { value: boolean },
