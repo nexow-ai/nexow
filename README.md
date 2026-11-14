@@ -70,6 +70,7 @@ This file is the product tour. Depth lives next to the subject — start in
 | [Devices](./docs/devices.md) | Session ledger, revocation, IP geolocation / deny list, privacy-mode recording |
 | [App Lock](./docs/app-lock.md) | PIN that seals the device vault |
 | [Native capabilities](./docs/native-capabilities.md) | PWA device APIs and the capability registry |
+| [Desktop app](./docs/desktop-app.md) | The Qt desktop app: downloads, building on macOS / Windows / Linux, publishing |
 | [Sharing and selling](./docs/marketplace-payments.md) | Share dialog, what travels per kind, USDC-on-Solana rail |
 | [Marketplace social](./docs/marketplace-social.md) | Feed cards, installs, and social surface for listings |
 | [Deployment secrets](./docs/deployment-secrets.md) | Worker secrets, env surface, how to list and push keys |
