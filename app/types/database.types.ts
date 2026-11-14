@@ -3645,6 +3645,24 @@ export interface Database {
         Relationships: []
       }
       // Confirmed PWA installs (0128). Append-only — the count is `count(*)`.
+      user_preferences: {
+        Row: {
+          user_id: string
+          locale: string | null
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          locale?: string | null
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          locale?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       user_pwa_installs: {
         Row: {
           id: string

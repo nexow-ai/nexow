@@ -157,6 +157,9 @@ watch(
     <!-- A tip toast's "Try": the same robot walks through that one tip. -->
     <TipsDemo />
 
+    <!-- Asks an account that never chose a UI language to pick one, once. -->
+    <AccountLanguagePrompt />
+
     <!-- Signup credit celebration — opens after the tour ends for a new account. -->
     <AccountSignupBonusModal />
 

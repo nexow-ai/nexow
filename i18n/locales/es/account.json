@@ -1887,6 +1887,12 @@
       "missing": "Este enlace está incompleto. Vuelve a iniciar la conexión desde la app que te envió aquí.",
       "failed": "Esta solicitud caducó o ya no es válida. Vuelve a iniciar la conexión desde la app que te envió aquí.",
       "switchAccount": "Usar otra cuenta"
+    },
+    "languagePrompt": {
+      "title": "Elige tu idioma",
+      "body": "Nexow ya está disponible en más idiomas. ¿Cuál quieres usar en tu cuenta?",
+      "confirm": "Continuar",
+      "hint": "Puedes cambiarlo cuando quieras en Ajustes → General."
     }
   }
 }
