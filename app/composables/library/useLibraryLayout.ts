@@ -63,13 +63,6 @@ export function useLibraryLayout() {
       : 'flex flex-col'
   )
 
-  /** Same, one column narrower: for lists sitting inside the On canvas tree indent. */
-  const nestedGridClass = computed<string>(() =>
-    cols.value > 1
-      ? `grid items-stretch gap-2 ${COLS_CLASS[Math.max(2, cols.value - 1)]}`
-      : 'flex flex-col'
-  )
-
   /** Room for the line's middle metadata column — same threshold as the card grid,
    *  so a wide panel's cards carry the category / provenance a slim list drops. */
   const showMeta = computed(() => panelWidth.value >= TILE_MIN_WIDTH)
@@ -83,5 +76,5 @@ export function useLibraryLayout() {
   /** Container for a list of widgets: a grid of phone cards at every panel width. */
   const phoneGridClass = computed<string>(() => `grid items-start gap-2 ${PHONE_COLS_CLASS[phoneCols.value]}`)
 
-  return { panelWidth, cols, layout, gridClass, nestedGridClass, showMeta, phoneCols, phoneGridClass }
+  return { panelWidth, cols, layout, gridClass, showMeta, phoneCols, phoneGridClass }
 }

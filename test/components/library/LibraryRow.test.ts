@@ -3,9 +3,10 @@ import { h } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import LibraryRow from '~/components/library/LibraryRow.vue'
 
-// LibraryRow is two shapes of the same item: a dense line for a slim panel, a
-// card for a wide one. Both carry the same props, slots and events. A card
-// without a capture is a short glyph strip, not an 80px empty frame.
+// LibraryRow is three shapes of the same item: a widget's 9:16 phone card, and,
+// for screens / workspaces / groups, a dense line for a slim panel or a card for a
+// wide one. All carry the same props, slots and events. A tile without a capture
+// is a short glyph strip, not an 80px empty frame.
 describe('LibraryRow', () => {
   const row = (props: Record<string, unknown> = {}, slots = {}) =>
     mountSuspended(LibraryRow, { props: { title: 'Fed Rate Probability', ...props }, slots })
@@ -201,6 +202,77 @@ describe('LibraryRow', () => {
       await input.setValue('Renamed on a card')
       await input.trigger('keydown.enter')
       expect(wrapper.emitted('rename')).toEqual([['Renamed on a card']])
+
+      await wrapper.find('div[draggable]').trigger('dragstart')
+      expect(wrapper.emitted('dragstart')).toBeTruthy()
+    })
+  })
+
+  // A widget is the 9:16 phone card every widget gallery wears: its capture fills
+  // it, fitted over a blur of itself, and the title, stamp and actions sit on the
+  // frosted glass.
+  describe('as a phone card', () => {
+    const phone = (props: Record<string, unknown> = {}, slots = {}) => row({ layout: 'phone', ...props }, slots)
+
+    it('is a 9:16 card with the details on its glass', async () => {
+      const wrapper = await phone({ subtitle: '6m', subtitleHint: 'edited 6m ago' }, {
+        actions: () => h('button', { 'data-test': 'add' }, 'add')
+      })
+
+      const card = wrapper.find('[data-testid="library-phone-card"]')
+      expect(card.classes()).toEqual(expect.arrayContaining(['phone-card', 'aspect-[9/16]']))
+      expect(wrapper.find('.lib-line').exists()).toBe(false)
+      expect(wrapper.find('.lib-tile').exists()).toBe(false)
+      const glass = wrapper.find('.phone-glass')
+      expect(glass.text()).toContain('Fed Rate Probability')
+      expect(glass.text()).toContain('edited 6m ago')
+      expect(glass.find('[data-test="add"]').exists()).toBe(true)
+    })
+
+    it('fits a capture over a blur of itself, and draws art without one', async () => {
+      const bare = await phone({ icon: 'i-lucide-gauge' })
+      expect(bare.find('[data-testid="library-phone-art"]').exists()).toBe(true)
+      expect(bare.html()).toContain('i-lucide-gauge')
+
+      const captured = await phone({ thumbnail: 'data:image/png;base64,x' })
+      expect(captured.find('[data-testid="library-phone-art"]').exists()).toBe(false)
+      expect(captured.find('img.phone-backdrop').attributes('src')).toBe('data:image/png;base64,x')
+      expect(captured.find('img[alt="Fed Rate Probability"]').classes()).toContain('object-contain')
+    })
+
+    it('opens a #preview from the mark when there is no capture', async () => {
+      const wrapper = await phone({}, {
+        thumb: () => h('span', { 'data-test': 'site' }),
+        preview: () => h('span', 'the site')
+      })
+
+      const mark = wrapper.find('button.lib-phone__site')
+      expect(mark.attributes('aria-label')).toBe('Show a preview of Fed Rate Probability')
+      expect(mark.find('[data-test="site"]').exists()).toBe(true)
+    })
+
+    it('wears the version, or the badge in its place', async () => {
+      expect((await phone({ version: 1 })).find('.phone-badge').exists()).toBe(false)
+      expect((await phone({ version: 3 })).find('.phone-badge').text()).toBe('v3')
+      const draft = await phone({ version: 3, badge: 'Draft', badgeClass: 'text-warning' })
+      expect(draft.find('.phone-badge').text()).toBe('Draft')
+      expect(draft.find('.phone-badge .text-warning').exists()).toBe(true)
+    })
+
+    it('marks a selected card', async () => {
+      const wrapper = await phone({ selected: true })
+      expect(wrapper.find('[data-testid="library-phone-card"]').classes()).toContain('lib-phone--selected')
+    })
+
+    it('keeps rename and drag on the card', async () => {
+      const wrapper = await phone()
+
+      await wrapper.find('.phone-glass span.text-white').trigger('dblclick')
+      await wrapper.vm.$nextTick()
+      const input = wrapper.find('input')
+      await input.setValue('Renamed on the card')
+      await input.trigger('keydown.enter')
+      expect(wrapper.emitted('rename')).toEqual([['Renamed on the card']])
 
       await wrapper.find('div[draggable]').trigger('dragstart')
       expect(wrapper.emitted('dragstart')).toBeTruthy()
