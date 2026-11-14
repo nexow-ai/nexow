@@ -409,8 +409,8 @@ function onOpenChange(open: boolean) {
                 v-for="(row, index) in rows"
                 :key="row.assetId"
                 type="button"
-                class="phone-card relative aspect-[9/16] w-full min-w-0 overflow-hidden rounded-2xl bg-elevated text-left ring-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-60"
-                :class="locked(row) ? 'ring-primary/45' : 'ring-default'"
+                class="community-card phone-card relative aspect-[9/16] w-full min-w-0 overflow-hidden rounded-2xl bg-elevated text-left focus:outline-none disabled:pointer-events-none disabled:opacity-60"
+                :class="{ 'community-card--locked': locked(row) }"
                 :style="{ '--d': `${Math.min(index, 11) * 40}ms` }"
                 :disabled="!!busyId"
                 :aria-label="row.title"
@@ -579,5 +579,30 @@ function onOpenChange(open: boolean) {
    card, its glass and badges are the shared phone card (main.css → "Phone cards"). */
 .community-grid {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+/* The rim is a box-shadow on the phone card, so ring utilities can't draw it. */
+.community-card {
+  box-shadow: 0 0 0 1px var(--ui-border);
+}
+
+.community-card:hover {
+  box-shadow:
+    0 0 0 1px var(--ui-border-accented),
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+
+.community-card--locked {
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+}
+
+.community-card--locked:hover {
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--ui-primary) 70%, transparent),
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+
+.community-card:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-primary);
 }
 </style>

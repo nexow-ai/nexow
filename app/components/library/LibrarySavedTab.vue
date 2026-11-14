@@ -35,7 +35,8 @@ const { pictureFor, thumbnailFor, isFresh, setThumbnail } = useWidgetThumbnails(
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
-const { showMeta: showCategory, layout, gridClass } = useLibraryLayout()
+// Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
+const { showMeta: showCategory, phoneGridClass } = useLibraryLayout()
 
 // --- Search + sort ----------------------------------------------------------
 type LibrarySort = 'recent' | 'name' | 'versions'
@@ -571,17 +572,16 @@ function createWidget() {
     </p>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <!-- One shape per item, chosen by the panel's width: strips in a narrow
-           column, cards once there is room for two. Each family owns a wrapper
-           so its expanded snapshots stay in THIS cell of the grid rather than
-           landing in the next one. -->
-      <div :class="gridClass" class="pb-2">
+      <!-- Phone cards, as many columns as the panel's width fits (two at least).
+           Each family owns a wrapper so its expanded snapshots stay in THIS cell
+           of the grid rather than landing in the next one. -->
+      <div :class="phoneGridClass" class="pb-2">
         <div v-for="{ key, head: entry, rest } in families" :key="key">
           <LibraryRow
             :title="entry.title"
             :subtitle="editedStamp(entry)"
             :subtitle-hint="editedAgo(entry)"
-            :layout="layout"
+            layout="phone"
             :draggable="!selecting"
             :editable="!selecting"
             :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : widgetGlyph(entry.title) ?? 'i-lucide-layout-dashboard'"
@@ -615,10 +615,6 @@ function createWidget() {
                   class="size-3.5"
                 />
               </button>
-              <!-- Keeps the thumbnails of chevron-less lines on the same axis.
-                   A tile has no leading column, so an empty spacer there would
-                   just sit on the banner. -->
-              <span v-else-if="layout === 'row'" class="size-4 shrink-0" />
             </template>
 
             <!-- An embed widget wears the site's own mark and opens the site
@@ -714,9 +710,7 @@ function createWidget() {
                family reads as a branch of the list it belongs to. -->
           <ul
             v-if="rest.length && !selecting && expandedFamilies.has(key)"
-            :class="layout === 'tile'
-              ? 'mt-1 flex flex-col rounded-md border border-default px-2 py-1'
-              : 'mb-1 ml-[1.4rem] flex flex-col border-l border-default pl-2'"
+            class="mt-1 flex flex-col rounded-md border border-default px-2 py-1"
           >
             <li
               v-for="member in [entry, ...rest]"
