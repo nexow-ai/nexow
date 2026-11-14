@@ -30,6 +30,8 @@ export interface DeviceInfo {
   maxTouchPoints: number
   /** Running inside the mobile app's WebView (window.flutter_inappwebview). */
   inMobileApp: boolean
+  /** Running inside the desktop app's window (window.__NEXOW_DESKTOP__, set by desktop/). */
+  inDesktopApp?: boolean
 }
 
 export type NativeAppOffer =
@@ -62,7 +64,7 @@ export function desktopOs(userAgent: string): DesktopOs | null {
 
 /** The native app to offer this device, or null for none. */
 export function nativeAppOffer(device: DeviceInfo, links: NativeAppLinks): NativeAppOffer | null {
-  if (device.inMobileApp) return null
+  if (device.inMobileApp || device.inDesktopApp) return null
   if (isAppleMobile(device)) return { kind: 'mobile', store: 'appStore', url: link(links.appStoreUrl) }
   if (/Android/.test(device.userAgent)) return { kind: 'mobile', store: 'playStore', url: link(links.playStoreUrl) }
   // Another phone OS (KaiOS, a feature phone browser...): neither store, nor a desktop.

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The native-app card, right under the PWA install card in Settings → This device.
 // A phone is offered the mobile app in its own store (App Store / Google Play); a
-// computer is offered the desktop app for its OS. Inside the mobile app (its WebView
-// exposes flutter_inappwebview) nothing is offered: that IS the app.
+// computer is offered the desktop app for its OS. Inside either native app (the mobile
+// WebView exposes flutter_inappwebview, the desktop window window.__NEXOW_DESKTOP__)
+// nothing is offered: that IS the app.
 //
 // Which offer, and its link, is the pure nativeAppOffer() (app/native/nativeApps.ts);
 // the links are deploy config (runtimeConfig.public, NUXT_PUBLIC_*). Same invariant as
@@ -21,7 +22,8 @@ onMounted(() => {
       userAgent: navigator.userAgent,
       platform: navigator.platform || '',
       maxTouchPoints: navigator.maxTouchPoints || 0,
-      inMobileApp: !!(window as unknown as { flutter_inappwebview?: unknown }).flutter_inappwebview
+      inMobileApp: !!(window as unknown as { flutter_inappwebview?: unknown }).flutter_inappwebview,
+      inDesktopApp: !!(window as unknown as { __NEXOW_DESKTOP__?: unknown }).__NEXOW_DESKTOP__
     },
     {
       appStoreUrl: links.appStoreUrl,
