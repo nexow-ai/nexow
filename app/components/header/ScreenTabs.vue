@@ -12,6 +12,7 @@ import {
 } from '~/composables/ui-chrome/useTabLabels'
 import { tabIconImage } from '~/utils/ui/tabIconImage'
 import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
+import { useScreenPictures } from '~/composables/library/useScreenPictures'
 
 const {
   dashboards,
@@ -427,6 +428,26 @@ function onTabPointerDown(e: PointerEvent, d: Dashboard) {
 const overflowOpen = ref(false)
 watch(overflowOpen, open => (open ? lock() : unlock()))
 
+// ---- Hover preview --------------------------------------------------------------------
+// Resting on another screen's tab shows that screen's picture (its background shot, see
+// useScreenPictures), so you know where a click takes you. Never on the screen you are on,
+// never for a screen with no picture yet, and never while the strip is busy with something
+// else — a drag (tab reorder or a widget teleport), a menu, a rename, the overflow list.
+// Touch never opens it (a hover card ignores touch pointers).
+const { pictureForScreen, isScreenOutdated } = useScreenPictures()
+const previewId = ref<string | null>(null)
+const previewSuppressed = computed(() =>
+  !!draggingId.value || teleportArmed.value || tabMenuOpen.value || !!editingId.value || overflowOpen.value
+)
+function previewable(d: Dashboard): boolean {
+  return d.id !== activeId.value && !previewSuppressed.value && !!pictureForScreen(d.id)
+}
+function onPreview(id: string, open: boolean) {
+  if (open) previewId.value = id
+  else if (previewId.value === id) previewId.value = null
+}
+watch(previewSuppressed, (suppressed) => { if (suppressed) previewId.value = null })
+
 function activateOverflow(d: Dashboard) {
   setActive(d.id)
   overflowOpen.value = false
@@ -638,48 +659,84 @@ onBeforeUnmount(() => {
         @dragover.prevent
         @dragend="onDragEnd"
       >
-        <div
-          class="flex min-w-0 cursor-pointer items-center gap-1"
-          :aria-label="hideTitle || isTrimmed(d) ? fullLabel(d) : undefined"
-          @click="setActive(d.id)"
-          @dblclick.stop="!d.locked && openEditor(d)"
+        <!-- The hover preview anchors on the click area, not the tab itself: the tab
+             carries the teleport zone and the native drag, and a hover card's trigger
+             handlers belong on neither. `as-child`, so it adds no DOM (the mirror
+             below stays width-identical). -->
+        <UPopover
+          mode="hover"
+          :open="previewId === d.id && previewable(d)"
+          :open-delay="450"
+          :close-delay="80"
+          :content="{ side: 'bottom', align: 'start', sideOffset: 6 }"
+          :ui="{ content: 'w-64 p-0 overflow-hidden' }"
+          @update:open="(open: boolean) => onPreview(d.id, open)"
         >
-          <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
-            <UIcon
-              name="i-lucide-globe"
-              class="size-3 shrink-0 text-primary"
-            />
-          </UTooltip>
-          <UTooltip v-if="!hideIcon" :text="fullLabel(d)" :disabled="!hideTitle">
-            <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
-              <UiTabIcon :value="displayLetter(d)" />
-            </span>
-          </UTooltip>
-          <!-- Layout-neutral (the tooltip renders as its child), so the mirror
-               below stays width-identical without one. -->
-          <UTooltip v-if="!hideTitle" :text="fullLabel(d)" :disabled="!isTrimmed(d)">
-            <span
-              class="block min-w-0 truncate text-xs font-medium text-highlighted"
-            >{{ tabLabel(d) }}</span>
-          </UTooltip>
-          <button
-            v-if="canFastClose(d)"
-            type="button"
-            class="screen-tab-fast-close"
-            :aria-label="t('screens.close', { name: d.name })"
-            @pointerdown.stop
-            @click.stop="requestRemove(d)"
+          <div
+            class="flex min-w-0 cursor-pointer items-center gap-1"
+            :aria-label="hideTitle || isTrimmed(d) ? fullLabel(d) : undefined"
+            @click="setActive(d.id)"
+            @dblclick.stop="!d.locked && openEditor(d)"
           >
-            <UIcon name="i-lucide-x" class="size-2.5" />
-          </button>
-          <!-- Trailing, so a joiner never shifts the screen name sideways. -->
-          <CollabTabRoster
-            v-if="collabSession(d.id)"
-            :session-id="collabSession(d.id)!.id"
-            :max="stackMax"
-            :mode="stackMode"
-          />
-        </div>
+            <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+              <UIcon
+                name="i-lucide-globe"
+                class="size-3 shrink-0 text-primary"
+              />
+            </UTooltip>
+            <UTooltip v-if="!hideIcon" :text="fullLabel(d)" :disabled="!hideTitle || previewable(d)">
+              <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+                <UiTabIcon :value="displayLetter(d)" />
+              </span>
+            </UTooltip>
+            <!-- Layout-neutral (the tooltip renders as its child), so the mirror
+                 below stays width-identical without one. -->
+            <UTooltip v-if="!hideTitle" :text="fullLabel(d)" :disabled="!isTrimmed(d) || previewable(d)">
+              <span
+                class="block min-w-0 truncate text-xs font-medium text-highlighted"
+              >{{ tabLabel(d) }}</span>
+            </UTooltip>
+            <button
+              v-if="canFastClose(d)"
+              type="button"
+              class="screen-tab-fast-close"
+              :aria-label="t('screens.close', { name: d.name })"
+              @pointerdown.stop
+              @click.stop="requestRemove(d)"
+            >
+              <UIcon name="i-lucide-x" class="size-2.5" />
+            </button>
+            <!-- Trailing, so a joiner never shifts the screen name sideways. -->
+            <CollabTabRoster
+              v-if="collabSession(d.id)"
+              :session-id="collabSession(d.id)!.id"
+              :max="stackMax"
+              :mode="stackMode"
+            />
+          </div>
+          <template #content>
+            <div data-testid="screen-tab-preview">
+              <div class="relative aspect-[16/10] overflow-hidden bg-elevated">
+                <img :src="pictureForScreen(d.id)" alt="" aria-hidden="true" class="phone-backdrop absolute inset-0 size-full object-cover" draggable="false">
+                <img :src="pictureForScreen(d.id)" :alt="d.name" class="absolute inset-0 size-full object-contain object-top" draggable="false">
+              </div>
+              <div class="flex items-center gap-2 border-t border-default px-2 py-1.5">
+                <span class="min-w-0 truncate text-xs font-medium text-highlighted">{{ d.name }}</span>
+                <span class="ml-auto shrink-0 text-[10px] text-dimmed">
+                  {{ t('library.screens.widgetCount', { n: d.widgets.length }, d.widgets.length) }}
+                </span>
+              </div>
+              <p
+                v-if="isScreenOutdated(d)"
+                class="flex items-center gap-1.5 px-2 pb-1.5 text-[10px] text-warning"
+                data-testid="screen-tab-preview-outdated"
+              >
+                <span class="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+                {{ t('library.screens.outdated') }}
+              </p>
+            </div>
+          </template>
+        </UPopover>
       </div>
     </template>
 
