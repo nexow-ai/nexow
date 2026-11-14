@@ -11,7 +11,6 @@ import { useChatRoomChat, type ChatRoomMessage } from '~/composables/community/u
 import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { roomLiveConfigured, useRoomLive } from '~/composables/community/useRoomLive'
-import type { Database } from '~/types/database.types'
 import { useCommunityCompose } from '~/composables/community/useCommunityCompose'
 import type { ShareMenuItem } from '~/composables/community/useShareMenu'
 import { buildChatRoomRows, dayKey } from '~/utils/community/chatRoomRows'
@@ -38,33 +37,19 @@ const confirmDeleteOpen = ref(false)
 
 const rows = computed(() => buildChatRoomRows(chat.messages.value, { viewerId: auth.userId.value, openedAt }))
 
-// Ownership approximation for the client-side menu only: the true check is
-// server-enforced (RLS' is_chat_room_owner), which also covers a room whose
-// ownership moved via chat_room_promote_owner after the original creator left.
-const viewerIsOwner = computed(() => !!auth.userId.value && props.room.creatorId === auth.userId.value)
+// Ownership is the viewer's members role (useChatRooms reads it with the room list), not
+// creator_id: chat_room_promote_owner hands a room to another member when its owner leaves.
+// The server re-checks every owner action (RLS' is_chat_room_owner).
+const viewerIsOwner = computed(() => props.room.viewerRole === 'owner')
 
 // ---- Live sessions (useRoomLive, 0205) ------------------------------------------------------
-// Going live is the OWNER's (members role, not creator_id — ownership moves when an owner
-// leaves); start_room_live re-checks it. Main has no owner.
-const supabase = useSupabaseClient<Database>()
+// Going live is the OWNER's; start_room_live re-checks it. Main has no owner.
 const live = useRoomLive()
 const liveConfigured = roomLiveConfigured()
-const ownerByRole = ref(false)
 const liveSetupOpen = ref(false)
-async function loadOwnRole(): Promise<void> {
-  const uid = auth.userId.value
-  if (!uid || props.room.kind === 'main' || !liveConfigured) return
-  const { data } = await supabase
-    .from('chat_room_members')
-    .select('role')
-    .eq('room_id', props.room.id)
-    .eq('profile_id', uid)
-    .maybeSingle()
-  ownerByRole.value = data?.role === 'owner'
-}
 const hostingHere = computed(() => live.roomId.value === props.room.id && live.role.value === 'host'
   && ['starting', 'live', 'ending'].includes(live.phase.value))
-const canGoLive = computed(() => liveConfigured && ownerByRole.value && props.room.kind !== 'main'
+const canGoLive = computed(() => liveConfigured && viewerIsOwner.value && props.room.kind !== 'main'
   && !props.room.liveStartedAt && !hostingHere.value)
 /** Who is live: the newest `live` message's sender. */
 const liveHostName = computed(() => {
@@ -254,7 +239,6 @@ function onLoadOlder() {
 }
 
 onMounted(async () => {
-  void loadOwnRole()
   chat.startRealtime()
   chat.startHeartbeat()
   await chat.load()

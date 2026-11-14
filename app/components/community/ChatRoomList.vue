@@ -20,8 +20,9 @@ const scroller = ref<HTMLElement | null>(null)
 const { columns: fitted } = useGridColumns(scroller, { minCardPx: 150, gapPx: 8, max: 6 })
 const gridStyle = computed(() => ({ gridTemplateColumns: `repeat(${Math.max(2, fitted.value)}, minmax(0, 1fr))` }))
 
+/** By members role — ownership moves when an owner leaves (creator_id doesn't). */
 function isOwner(room: ChatRoomSummary): boolean {
-  return room.kind !== 'main' && !!auth.userId.value && room.creatorId === auth.userId.value
+  return room.kind !== 'main' && room.viewerRole === 'owner'
 }
 
 const uploadingId = ref<string | null>(null)

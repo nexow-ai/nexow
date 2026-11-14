@@ -7,6 +7,11 @@
 //
 // Singleton (module-level refs) like useDmGroups; CommunityPanel drives
 // load/start/stop off panel-open + auth.
+//
+// Realtime PATCHES the list instead of reloading it. Main is in everyone's list, so a
+// reload per chat_rooms change meant every open list ran three queries for every message
+// anyone sent in Main (and, unfiltered, in any public room). Now: a chat_rooms UPDATE for a
+// listed room is applied from the event's row; only joining or leaving a room reloads.
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { computed, ref } from 'vue'
@@ -14,6 +19,9 @@ import type { Database } from '~/types/database.types'
 import { fetchOnlineCounts } from '~/utils/community/roomPresence'
 
 export type ChatRoomKind = 'main' | 'public' | 'private'
+/** The viewer's role in a room (chat_room_members.role); null in Main, where nobody has one. */
+export type ChatRoomRole = 'owner' | 'moderator' | 'member'
+type RoomRow = Database['public']['Tables']['chat_rooms']['Row']
 
 export interface ChatRoomSummary {
   id: string
@@ -38,6 +46,9 @@ export interface ChatRoomSummary {
   liveStartedAt: string | null
   /** The open session's id (matches its `live` message's media_meta.sessionId). */
   liveSessionId: string | null
+  /** The viewer's role — the source of truth for owner-only actions (creatorId isn't:
+   *  ownership moves to another member when the owner leaves). */
+  viewerRole: ChatRoomRole | null
 }
 
 const rooms = ref<ChatRoomSummary[]>([])
@@ -45,6 +56,11 @@ const loading = ref(false)
 
 let channel: RealtimeChannel | null = null
 let channelSeq = 0
+let subscribedIds = ''
+let realtimeWanted = false
+/** The viewer's membership per listed room, kept for in-place patches. */
+const readAtById = new Map<string, string | null>()
+const roleById = new Map<string, ChatRoomRole>()
 
 const unreadRoomCount = computed(() => rooms.value.filter((r) => r.unread).length)
 
@@ -58,6 +74,44 @@ export function liveStartedAtOf(row: object): string | null {
 export function liveSessionIdOf(row: object): string | null {
   const value = (row as { live_session_id?: unknown }).live_session_id
   return typeof value === 'string' ? value : null
+}
+
+function roleOf(value: unknown): ChatRoomRole | null {
+  return value === 'owner' || value === 'moderator' || value === 'member' ? value : null
+}
+
+/** A chat_rooms row as the list shows it, for viewer `uid`. Pure. */
+export function roomSummaryOf(
+  row: RoomRow,
+  ctx: { uid: string, readAt: string | null | undefined, role: ChatRoomRole | null, onlineCount: number }
+): ChatRoomSummary {
+  const kind = row.kind as ChatRoomKind
+  const mine = row.last_message_sender_id === ctx.uid
+  const cursor = kind === 'main' ? null : ctx.readAt
+  return {
+    id: row.id,
+    kind,
+    title: row.title,
+    description: row.description,
+    creatorId: row.creator_id,
+    memberCount: row.member_count,
+    coverUrl: row.cover_url,
+    coverKind: row.cover_kind as 'image' | 'video' | null,
+    messageCount: row.message_count,
+    assetCount: row.asset_count,
+    onlineCount: ctx.onlineCount,
+    createdAt: row.created_at,
+    lastMessageAt: row.last_message_at,
+    lastMessagePreview: row.last_message_preview,
+    lastMessageMine: mine,
+    unread: kind !== 'main'
+      && !mine
+      && !!row.last_message_preview
+      && (!cursor || Date.parse(row.last_message_at) > Date.parse(cursor)),
+    liveStartedAt: liveStartedAtOf(row),
+    liveSessionId: liveSessionIdOf(row),
+    viewerRole: kind === 'main' ? null : ctx.role
+  }
 }
 
 /** Main first, then rooms that are live right now, then the most recent activity. */
@@ -82,10 +136,16 @@ export function useChatRooms() {
     try {
       const { data: memberships } = await supabase
         .from('chat_room_members')
-        .select('room_id, last_read_at')
+        .select('room_id, last_read_at, role')
         .eq('profile_id', uid)
-      const readAt = new Map((memberships ?? []).map((m) => [m.room_id, m.last_read_at]))
-      const memberRoomIds = [...readAt.keys()]
+      readAtById.clear()
+      roleById.clear()
+      for (const m of memberships ?? []) {
+        readAtById.set(m.room_id, m.last_read_at)
+        const role = roleOf(m.role)
+        if (role) roleById.set(m.room_id, role)
+      }
+      const memberRoomIds = [...readAtById.keys()]
 
       // RLS already scopes this to rooms the viewer may see (Main + public +
       // their own private rooms) — the id.in() filter narrows it further to
@@ -106,38 +166,52 @@ export function useChatRooms() {
       const onlineCounts = await fetchOnlineCounts(supabase, (rowsData ?? []).map((r) => r.id))
 
       rooms.value = (rowsData ?? [])
-        .map((row) => {
-          const kind = row.kind as ChatRoomKind
-          const mine = row.last_message_sender_id === uid
-          const cursor = kind === 'main' ? null : readAt.get(row.id)
-          return {
-            id: row.id,
-            kind,
-            title: row.title,
-            description: row.description,
-            creatorId: row.creator_id,
-            memberCount: row.member_count,
-            coverUrl: row.cover_url,
-            coverKind: row.cover_kind as 'image' | 'video' | null,
-            messageCount: row.message_count,
-            assetCount: row.asset_count,
-            onlineCount: onlineCounts.get(row.id) ?? 0,
-            createdAt: row.created_at,
-            lastMessageAt: row.last_message_at,
-            lastMessagePreview: row.last_message_preview,
-            lastMessageMine: mine,
-            unread: kind !== 'main'
-              && !mine
-              && !!row.last_message_preview
-              && (!cursor || Date.parse(row.last_message_at) > Date.parse(cursor)),
-            liveStartedAt: liveStartedAtOf(row),
-            liveSessionId: liveSessionIdOf(row)
-          }
-        })
+        .map((row) => roomSummaryOf(row, {
+          uid,
+          readAt: readAtById.get(row.id),
+          role: roleById.get(row.id) ?? null,
+          onlineCount: onlineCounts.get(row.id) ?? 0
+        }))
         .sort(compareRooms)
     } finally {
       loading.value = false
     }
+    // The realtime filter names the listed rooms; follow the list when it changes.
+    if (realtimeWanted && listedIds() !== subscribedIds) subscribe()
+  }
+
+  function listedIds(): string {
+    return rooms.value.map((r) => r.id).join(',')
+  }
+
+  /** A listed room changed (a message, a cover, going live): apply the new row in place. */
+  function patchRoom(row: Partial<RoomRow> | null | undefined): void {
+    const uid = auth.userId.value
+    if (!uid || !row?.id) return
+    const current = rooms.value.find((r) => r.id === row.id)
+    if (!current || typeof row.kind !== 'string') return
+    const next = roomSummaryOf(row as RoomRow, {
+      uid,
+      readAt: readAtById.get(row.id),
+      role: roleById.get(row.id) ?? null,
+      onlineCount: current.onlineCount
+    })
+    rooms.value = rooms.value.map((r) => (r.id === next.id ? next : r)).sort(compareRooms)
+  }
+
+  /** The viewer's own membership row changed (read cursor, role): re-derive that room. */
+  function patchMembership(row: { room_id?: string, last_read_at?: string | null, role?: string } | null | undefined): void {
+    const uid = auth.userId.value
+    if (!uid || !row?.room_id) return
+    readAtById.set(row.room_id, row.last_read_at ?? null)
+    const role = roleOf(row.role)
+    if (role) roleById.set(row.room_id, role)
+    rooms.value = rooms.value.map((r) => {
+      if (r.id !== row.room_id) return r
+      const unread = r.kind !== 'main' && !r.lastMessageMine && !!r.lastMessagePreview
+        && (!row.last_read_at || Date.parse(r.lastMessageAt) > Date.parse(row.last_read_at))
+      return { ...r, unread, viewerRole: role ?? r.viewerRole }
+    })
   }
 
   /** Create a public or private room, with an optional cover image/video
@@ -233,24 +307,57 @@ export function useChatRooms() {
       .eq('profile_id', uid)
   }
 
-  function stopRealtime(): void {
+  function closeChannel(): void {
     if (!channel) return
     void supabase.removeChannel(channel)
     channel = null
+    subscribedIds = ''
+  }
+
+  function stopRealtime(): void {
+    realtimeWanted = false
+    closeChannel()
+  }
+
+  function subscribe(): void {
+    const uid = auth.userId.value
+    if (!uid) return
+    closeChannel()
+    subscribedIds = listedIds()
+    // Two tables drive this list:
+    //   - chat_rooms, filtered to the LISTED rooms (activity/preview bumps, covers, live),
+    //     patched in place; a delete only carries the id, so it can't be filtered;
+    //   - the viewer's OWN chat_room_members rows: a join or leave reloads the list, a read
+    //     cursor or role change patches it. (Deletes can't be filtered either; their old
+    //     row is the primary key, which names the profile.)
+    let next = supabase.channel(`chat-rooms-${++channelSeq}`)
+    if (subscribedIds) {
+      next = next.on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'chat_rooms', filter: `id=in.(${subscribedIds})` },
+        (payload) => patchRoom(payload.new as Partial<RoomRow>)
+      )
+    }
+    channel = next
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_rooms' }, (payload) => {
+        const id = (payload.old as { id?: string } | null)?.id
+        if (id && rooms.value.some((r) => r.id === id)) rooms.value = rooms.value.filter((r) => r.id !== id)
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_room_members', filter: `profile_id=eq.${uid}` }, () => { void load() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_room_members', filter: `profile_id=eq.${uid}` }, (payload) => {
+        patchMembership(payload.new as { room_id?: string, last_read_at?: string | null, role?: string })
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_room_members' }, (payload) => {
+        if ((payload.old as { profile_id?: string } | null)?.profile_id === uid) void load()
+      })
+      .subscribe()
   }
 
   function startRealtime(): void {
     if (!import.meta.client) return
     if (!auth.userId.value) return
-    stopRealtime()
-    // Two tables drive this list: chat_rooms (activity/preview bumps) and
-    // chat_room_members (someone adds/removes the viewer, or they join a
-    // public room from another tab). RLS scopes both per-subscriber.
-    channel = supabase
-      .channel(`chat-rooms-${++channelSeq}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_rooms' }, () => { void load() })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_room_members' }, () => { void load() })
-      .subscribe()
+    realtimeWanted = true
+    subscribe()
   }
 
   return {

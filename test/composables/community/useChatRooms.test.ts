@@ -33,10 +33,10 @@ interface RoomRow {
   last_message_sender_id: string | null
 }
 
-interface MemberRow { room_id: string, last_read_at: string | null }
+interface MemberRow { room_id: string, last_read_at: string | null, role?: string }
 interface PresenceRow { room_id: string, last_active_at: string }
 
-type Handler = (payload: { new?: unknown }) => void
+type Handler = (payload: { new?: unknown, old?: unknown }) => void
 
 const { authMock } = vi.hoisted(() => ({
   authMock: { userId: { value: 'viewer-1' as string | null } }
@@ -381,19 +381,92 @@ describe('useChatRooms', () => {
     expect(Date.parse(write.values.last_read_at as string)).toBeGreaterThanOrEqual(before)
   })
 
-  it('subscribes to both chat_rooms and chat_room_members under one topic', async () => {
+  it('listens to the LISTED rooms and the viewer\'s own memberships, not every room in the app', async () => {
+    state.memberRows = [{ room_id: 'r1', last_read_at: null, role: 'member' }]
+    state.roomRows = [room({ id: 'r1' }), room({ id: 'main-1', kind: 'main', title: 'Main', creator_id: null })]
     const store = useChatRooms()
+    await store.load()
+    state.bindings = []
     store.startRealtime()
 
-    expect(state.topics[0]).toMatch(/^chat-rooms-\d+$/)
-    expect(state.bindings).toEqual([
-      { event: '*', schema: 'public', table: 'chat_rooms' },
-      { event: '*', schema: 'public', table: 'chat_room_members' }
-    ])
+    expect(state.topics.at(-1)).toMatch(/^chat-rooms-\d+$/)
+    const roomsUpdate = state.bindings.find((b) => b.table === 'chat_rooms' && b.event === 'UPDATE')
+    expect(roomsUpdate?.filter).toBe('id=in.(main-1,r1)')
+    for (const event of ['INSERT', 'UPDATE']) {
+      expect(state.bindings.find((b) => b.table === 'chat_room_members' && b.event === event)?.filter).toBe('profile_id=eq.viewer-1')
+    }
+    // Nothing listens to every chat_rooms change any more.
+    expect(state.bindings.some((b) => b.table === 'chat_rooms' && b.event === '*')).toBe(false)
+  })
 
-    state.roomRows = [room({ id: 'r-live' })]
-    await emitChange()
-    expect(store.rooms.value.map((r) => r.id)).toEqual(['r-live'])
+  it('patches a listed room from its update, without a query', async () => {
+    state.memberRows = [{ room_id: 'r1', last_read_at: '2026-07-30T12:00:00.000Z', role: 'member' }]
+    state.roomRows = [room({ id: 'r1', last_message_at: '2026-07-30T12:00:00.000Z' })]
+    const store = useChatRooms()
+    await store.load()
+    state.bindings = []
+    state.handlers = []
+    store.startRealtime()
+    state.selects = []
+
+    const i = state.bindings.findIndex((b) => b.table === 'chat_rooms' && b.event === 'UPDATE')
+    state.handlers[i]!({ new: room({ id: 'r1', last_message_at: '2026-07-30T13:00:00.000Z', last_message_preview: 'new one', live_started_at: '2026-07-30T13:00:00.000Z' } as Partial<RoomRow>) })
+
+    const r1 = store.rooms.value[0]!
+    expect(r1.lastMessagePreview).toBe('new one')
+    expect(r1.unread).toBe(true)
+    expect(r1.liveStartedAt).toBe('2026-07-30T13:00:00.000Z')
+    expect(state.selects).toEqual([])
+  })
+
+  it('clears unread when the viewer\'s own read cursor moves, without a query', async () => {
+    state.memberRows = [{ room_id: 'r1', last_read_at: null, role: 'member' }]
+    state.roomRows = [room({ id: 'r1' })]
+    const store = useChatRooms()
+    await store.load()
+    expect(store.rooms.value[0]!.unread).toBe(true)
+    state.bindings = []
+    state.handlers = []
+    store.startRealtime()
+    state.selects = []
+
+    const i = state.bindings.findIndex((b) => b.table === 'chat_room_members' && b.event === 'UPDATE')
+    state.handlers[i]!({ new: { room_id: 'r1', profile_id: 'viewer-1', last_read_at: '2026-07-30T12:00:01.000Z', role: 'member' } })
+    expect(store.rooms.value[0]!.unread).toBe(false)
+    expect(state.selects).toEqual([])
+  })
+
+  it('reloads when the viewer joins or leaves a room', async () => {
+    const store = useChatRooms()
+    store.startRealtime()
+    state.roomRows = [room({ id: 'r-new' })]
+    const join = state.bindings.findIndex((b) => b.table === 'chat_room_members' && b.event === 'INSERT')
+    state.handlers[join]!({ new: { room_id: 'r-new', profile_id: 'viewer-1' } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(store.rooms.value.map((r) => r.id)).toEqual(['r-new'])
+
+    // Someone else leaving one of the viewer's rooms doesn't reload the list.
+    const leave = state.bindings.findIndex((b) => b.table === 'chat_room_members' && b.event === 'DELETE')
+    state.selects = []
+    state.handlers[leave]!({ old: { room_id: 'r-new', profile_id: 'someone-else' } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(state.selects).toEqual([])
+  })
+
+  it('reads the viewer\'s role with the list: owner by role, not by who created the room', async () => {
+    state.memberRows = [
+      { room_id: 'r-inherited', last_read_at: null, role: 'owner' },
+      { room_id: 'r-created', last_read_at: null, role: 'member' }
+    ]
+    state.roomRows = [
+      room({ id: 'r-inherited', creator_id: 'someone-who-left' }),
+      room({ id: 'r-created', creator_id: 'viewer-1' }),
+      room({ id: 'main-1', kind: 'main', title: 'Main', creator_id: null })
+    ]
+    const store = useChatRooms()
+    await store.load()
+    const role = Object.fromEntries(store.rooms.value.map((r) => [r.id, r.viewerRole]))
+    expect(role).toEqual({ 'main-1': null, 'r-inherited': 'owner', 'r-created': 'member' })
   })
 
   it('re-subscribing drops the old channel and takes a fresh topic', () => {
