@@ -445,7 +445,7 @@ async function useServerService(): Promise<boolean> {
  * to the server's copy of a blocked page on its own. Only when both fail does the
  * widget say so, with a way to try again.
  */
-async function openCloudBrowser(): Promise<void> {
+async function openCloudBrowser(opts: { auto?: boolean } = {}): Promise<void> {
   if (!isWebPage.value) return
   if (!requireAdvancedAccess('remoteBrowser')) return
   webPhase.value = 'opening'
@@ -464,7 +464,9 @@ async function openCloudBrowser(): Promise<void> {
     webPhase.value = 'idle'
     return
   }
-  if (outcome === 'unconfigured' && !hasBrowserbaseConnection.value) openBrowserbaseConnector()
+  // No cloud browser on this deployment: only a press opens Connections for a key of
+  // their own — an automatic open must not throw a panel at someone just reading.
+  if (outcome === 'unconfigured' && !hasBrowserbaseConnection.value && !opts.auto) openBrowserbaseConnector()
   if (!blockedWeb.value) {
     // A page that frames fine is still on screen in its iframe; say why the press
     // did nothing rather than leave it unexplained.
@@ -588,7 +590,7 @@ watch(
     if (remoteUrl.value || remoteLoading.value || serverHtml.value || serverLoading.value) return
     if (autoOpenedUrl === props.media.url) return
     autoOpenedUrl = props.media.url
-    void openCloudBrowser()
+    void openCloudBrowser({ auto: true })
   },
   { immediate: true }
 )
@@ -769,7 +771,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="web-embed-action-btn web-embed-action-btn--primary"
-          @click="openCloudBrowser"
+          @click="openCloudBrowser()"
         >
           <UIcon name="i-lucide-cloud" class="size-3.5 shrink-0" />
           <span>{{ t('widget.web.openCloudBrowser') }}</span>
@@ -897,7 +899,7 @@ onBeforeUnmount(() => {
           class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
           :aria-label="t('widget.web.reloadRemote')"
           :disabled="remoteLoading"
-          @click="openCloudBrowser"
+          @click="openCloudBrowser()"
         >
           <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
         </button>
@@ -925,7 +927,7 @@ onBeforeUnmount(() => {
           type="button"
           class="web-embed-toolbar-btn web-embed-toolbar-btn--cloud"
           :disabled="remoteLoading"
-          @click="openCloudBrowser"
+          @click="openCloudBrowser()"
         >
           <UIcon
             :name="remoteLoading ? 'i-lucide-loader-2' : 'i-lucide-cloud'"
