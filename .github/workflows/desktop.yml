@@ -11,9 +11,10 @@ name: Desktop
 #   macOS    Nexow-macos-arm64.dmg      UNSIGNED: first launch needs right-click -> Open
 #   Windows  Nexow-windows-x64.zip      UNSIGNED: SmartScreen warns on first run
 #
-# A tag publishes a GitHub prerelease (private repo: internal) and uploads the files to
-# the public R2 bucket, to desktop/v<version>/ and desktop/latest/. Settings' download
-# links (NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_*) point at desktop/latest/.
+# A tag publishes an internal GitHub prerelease here (private repo). Visitors download
+# from the PUBLIC repo nexow-ai/nexow-desktop: desktop/scripts/publish-public-release.sh
+# copies the release there (CI's GITHUB_TOKEN cannot write to another repo), and Settings'
+# download links (NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_*) point at its releases/latest/download/.
 #
 # The web workflows skip desktop-only changes: see the `changes` jobs in ci.yml and
 # deploy.yml, and release.yml's paths-ignore. Web semantic-release never sees these tags
@@ -167,31 +168,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --prerelease \
             --title "Nexow desktop ${VERSION}" \
-            --notes "Nexow desktop ${VERSION}: the Nexow web app in a native window. Linux AppImage (self-contained), macOS dmg (Apple Silicon, unsigned: right-click -> Open on first launch), Windows zip (unsigned: SmartScreen warns on first run). Public downloads: desktop/latest/ in the R2 bucket."
+            --notes "Nexow desktop ${VERSION} (internal). Visitors get it from nexow-ai/nexow-desktop: run desktop/scripts/publish-public-release.sh ${GITHUB_REF_NAME}."
 
-      # Public downloads. R2 speaks S3; the account's endpoint is derived from its id.
-      # Without the R2 secrets the release still succeeds and says the upload was skipped.
-      - name: Upload to the public R2 bucket
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BUCKET: ${{ vars.DESKTOP_DOWNLOADS_BUCKET || 'nexow-downloads' }}
-          VERSION: ${{ steps.version.outputs.version }}
+      - name: Next step
         run: |
-          set -euo pipefail
-          if [ -z "${AWS_ACCESS_KEY_ID}" ] || [ -z "${AWS_SECRET_ACCESS_KEY}" ] || [ -z "${ACCOUNT_ID}" ]; then
-            echo "::warning::R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY not set: skipped the public upload. The files are on the GitHub release."
-            exit 0
-          fi
-          endpoint="https://${ACCOUNT_ID}.r2.cloudflarestorage.com"
-          for file in dist/*; do
-            name="$(basename "$file")"
-            # Versioned copies never change; latest/ must not be cached past a release.
-            aws s3 cp "$file" "s3://${BUCKET}/desktop/v${VERSION}/${name}" \
-              --endpoint-url "$endpoint" --cache-control "public, max-age=31536000, immutable"
-            aws s3 cp "$file" "s3://${BUCKET}/desktop/latest/${name}" \
-              --endpoint-url "$endpoint" --cache-control "no-cache"
-          done
-          echo "uploaded to s3://${BUCKET}/desktop/v${VERSION}/ and desktop/latest/"
+          echo "::notice::Internal release ${GITHUB_REF_NAME} is ready. Publish it for visitors: desktop/scripts/publish-public-release.sh ${GITHUB_REF_NAME}"
