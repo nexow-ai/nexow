@@ -2,7 +2,8 @@
 // proposal is drafted. Body: { windowDays, totalCredits, topN }. The draft route
 // recomputes this server-side; the preview is only so the author sees the list.
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { rewardRecipients } from '../../../utils/dao/proposals'
 import { DAO_MAX_CREDITS, DAO_MAX_REWARD_RECIPIENTS, DAO_REWARD_WINDOWS } from '../../../../app/dao/payload'
 import type { DaoRewardPreview } from '../../../../app/dao/types'

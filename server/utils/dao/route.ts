@@ -7,8 +7,6 @@ import { requireDao, type DaoSettings } from './settings'
 import type { Db } from './db'
 import { daoError } from './errors'
 
-export { daoError, txBytes } from './errors'
-
 export interface DaoRoute {
   settings: DaoSettings
   db: Db

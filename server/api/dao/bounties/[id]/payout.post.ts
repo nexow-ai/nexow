@@ -4,7 +4,8 @@
 // reserved credits). Returns the transactions for the council wallet to sign; then
 // the usual /api/dao/proposals/[id]/submit, and council approvals via /votes.
 
-import { daoError, daoRoute, routeUuid } from '../../../../utils/dao/route'
+import { daoRoute, routeUuid } from '../../../../utils/dao/route'
+import { daoError } from '../../../../utils/dao/errors'
 import { activeMember, failOn } from '../../../../utils/dao/db'
 import { buildProposalDraft } from '../../../../utils/dao/proposals'
 import type { DaoBountyPayoutPayload } from '../../../../../app/dao/payload'

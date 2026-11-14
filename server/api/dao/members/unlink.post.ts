@@ -5,7 +5,8 @@
 // NEW wallet linked afterwards waits out the voting + cool-off window before it is
 // given any weight (server/utils/dao/membership.ts).
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { activeMember, failOn } from '../../../utils/dao/db'
 import { membershipView, syncOne } from '../../../utils/dao/membership'
 import type { DaoMembership } from '../../../../app/dao/types'

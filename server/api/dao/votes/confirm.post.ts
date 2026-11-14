@@ -3,7 +3,8 @@
 // VoteRecord exists; the claim in the request is not trusted.
 
 import { PublicKey } from '@solana/web3.js'
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { failOn } from '../../../utils/dao/db'
 import { daoKeys, memberTokenOwnerRecord } from '../../../utils/dao/build'
 import { confirmSignature, getAccount } from '../../../utils/dao/chain'

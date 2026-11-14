@@ -6,7 +6,8 @@
 // spends no more than one vote costs.
 
 import { PublicKey, Transaction } from '@solana/web3.js'
-import { daoError, daoRoute, txBytes } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError, txBytes } from '../../../utils/dao/errors'
 import { failOn } from '../../../utils/dao/db'
 import { daoKeys } from '../../../utils/dao/build'
 import { confirmSignature, getBalance, sendTransaction, simulateTransaction } from '../../../utils/dao/chain'

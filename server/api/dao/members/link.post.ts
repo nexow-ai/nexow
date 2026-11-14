@@ -10,7 +10,8 @@
 // On success the member's voting power is minted straight away when their
 // reputation earns any (the cron would otherwise do it within minutes).
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { isWallet, linkWallet, membershipView, syncOne, verifyLinkSignature, verifyLinkTransaction } from '../../../utils/dao/membership'
 import type { DaoMembership } from '../../../../app/dao/types'
 

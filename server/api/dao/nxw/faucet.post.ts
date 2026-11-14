@@ -1,7 +1,8 @@
 // POST /api/dao/nxw/faucet — devnet only: { wallet } → 100 test USDC, so a tester
 // can try minting NXW. Refused on mainnet.
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { nxwFaucet } from '../../../utils/dao/nxw'
 
 export default defineEventHandler(async (event) => {

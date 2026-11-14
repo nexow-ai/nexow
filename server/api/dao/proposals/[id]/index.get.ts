@@ -3,7 +3,8 @@
 
 import { requestUserId } from '../../../../utils/requestUser'
 import { requireDao } from '../../../../utils/dao/settings'
-import { daoError, routeUuid } from '../../../../utils/dao/route'
+import { routeUuid } from '../../../../utils/dao/route'
+import { daoError } from '../../../../utils/dao/errors'
 import { failOn } from '../../../../utils/dao/db'
 import { bountyView, proposalView, usernames, voteView } from '../../../../utils/dao/views'
 import { serviceRoleClient } from '../../../../utils/supabaseService'

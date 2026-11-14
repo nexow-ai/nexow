@@ -2,7 +2,8 @@
 // wallet to sign: their USDC to the DAO treasury and the same amount of NXW to them,
 // pre-signed by the mint authority. The DAO pays the fee (POST /api/dao/nxw/submit).
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { buildNxwMint } from '../../../utils/dao/nxw'
 
 export default defineEventHandler(async (event) => {

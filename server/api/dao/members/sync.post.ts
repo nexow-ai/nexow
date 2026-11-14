@@ -2,7 +2,8 @@
 // current reputation and bring the chain in line (e.g. right after a level-up).
 // At most once a minute per member; otherwise it just reports the current state.
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { activeMember } from '../../../utils/dao/db'
 import { membershipView, syncOne } from '../../../utils/dao/membership'
 import type { DaoMembership } from '../../../../app/dao/types'

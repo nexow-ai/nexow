@@ -2,7 +2,8 @@
 // link and/or one of their published marketplace assets, plus a note. The council
 // then reviews it and pays out through a payout proposal.
 
-import { daoError, daoRoute, routeUuid } from '../../../../utils/dao/route'
+import { daoRoute, routeUuid } from '../../../../utils/dao/route'
+import { daoError } from '../../../../utils/dao/errors'
 import { failOn } from '../../../../utils/dao/db'
 import { bountyView, usernames } from '../../../../utils/dao/views'
 import type { DaoBountyView } from '../../../../../app/dao/types'
