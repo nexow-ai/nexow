@@ -253,10 +253,15 @@ function onClick(event: MouseEvent) {
 
     <!-- ── Always-on corner badges ────────────────────────────────────────── -->
     <div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-      <span v-if="trending" class="phone-badge" :aria-label="t('community.trending.title')">
-        <span aria-hidden="true">🔥</span>
+      <span class="flex items-center gap-1">
+        <!-- Only a profile's own mosaic knows a post is pinned (the feed RPC does not). -->
+        <span v-if="item.pinned_at" class="phone-badge" :aria-label="t('account.profile.feed.pinned')" data-testid="mosaic-card-pinned">
+          <UIcon name="i-lucide-pin" class="size-2.5" />
+        </span>
+        <span v-if="trending" class="phone-badge" :aria-label="t('community.trending.title')">
+          <span aria-hidden="true">🔥</span>
+        </span>
       </span>
-      <span v-else />
       <span v-if="cover?.media_type === 'video'" class="phone-badge">
         <UIcon name="i-lucide-play" class="size-2.5" />
         <span v-if="duration" class="tabular-nums">{{ formatDuration(duration) }}</span>

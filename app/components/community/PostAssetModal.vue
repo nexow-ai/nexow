@@ -33,6 +33,9 @@ const props = withDefaults(defineProps<{
   dismissible?: boolean
   /** Optional loading placeholder (PostModal fetch). */
   loading?: boolean
+  /** The viewer owns this post and its parent owns the feed store: the card's menu
+   *  offers pin, and delete is handed up instead of the card confirming it itself. */
+  editable?: boolean
 }>(), {
   authorUsername: null,
   authorAvatar: null,
@@ -42,12 +45,14 @@ const props = withDefaults(defineProps<{
   showFollow: false,
   following: false,
   dismissible: true,
-  loading: false
+  loading: false,
+  editable: false
 })
 
 const emit = defineEmits<{
   follow: []
   delete: []
+  pin: [pinned: boolean]
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -200,9 +205,11 @@ onBeforeUnmount(() => {
               :external-comments="showThread"
               :show-follow="showFollow"
               :following="following"
+              :editable="editable"
               class="rounded-none border-0 shadow-none"
               @follow="emit('follow')"
               @delete="emit('delete')"
+              @pin="emit('pin', $event)"
               @comments="rail?.focusComposer()"
             />
           </div>

@@ -36,11 +36,15 @@ const props = withDefaults(defineProps<{
   /** Where a phone's permalink sends Back (`?from=`); null = plain history back.
    *  A profile's Widgets tab reuses this grid and is not Discover. */
   from?: 'discover' | null
+  /** Every post here is the viewer's own and the parent owns the feed store (a
+   *  profile's own Posts tab): the open post offers pin, and delete is handed up. */
+  editable?: boolean
 }>(), {
   emptyActionLabel: undefined,
   freshIds: null,
   bandAfter: 12,
-  from: 'discover'
+  from: 'discover',
+  editable: false
 })
 
 const slots = useSlots()
@@ -51,6 +55,8 @@ const emit = defineEmits<{
   (e: 'load-more'): void
   (e: 'follow', post: CommunityFeedItem): void
   (e: 'empty-action'): void
+  (e: 'pin', post: CommunityFeedItem, pinned: boolean): void
+  (e: 'delete', post: CommunityFeedItem): void
 }>()
 
 /** Id of the post open in the big modal; null = closed. Exposed as a model so
@@ -107,9 +113,11 @@ function openPost(item: CommunityFeedItem) {
     return
   }
   // Same modal the Marketplace catalogue opens — taller live preview, install/
-  // buy, room, activity. Legacy shares without a listing stay on the post modal.
+  // buy, room, activity. Legacy shares without a listing stay on the post modal,
+  // and so does every post on your own profile: the post modal is where its pin
+  // and delete are.
   const listingId = postListingAssetId(item)
-  if (listingId) {
+  if (listingId && !props.editable) {
     openMarketItem(listingId)
     return
   }
@@ -135,7 +143,7 @@ const focusedItem = computed(() =>
 // Deep links (`?post=<id>`) set `focused` before we know whether the post is a
 // marketplace listing. Once the feed row lands, hand listings to AssetPage.
 watch(focusedItem, (item) => {
-  if (!item || isPhone.value) return
+  if (!item || isPhone.value || props.editable) return
   const listingId = postListingAssetId(item)
   if (!listingId) return
   focused.value = null
@@ -150,6 +158,13 @@ const { userId } = useAuth()
 function backfillIdFor(item: CommunityFeedItem): string | null {
   if (item.artifact?.thumbnail || !userId.value) return null
   return item.profile_id === userId.value ? item.id : null
+}
+
+/** The parent confirms and deletes; the modal closes first so it is not left
+ *  showing a post that is about to disappear. */
+function onDelete(item: CommunityFeedItem) {
+  focused.value = null
+  emit('delete', item)
 }
 
 function authorName(item: CommunityFeedItem): string {
@@ -243,10 +258,13 @@ const ghostCount = computed(() => columns.value * 2)
     :author-country-code="focusedItem?.author_country_code"
     :author-accent-color="focusedItem?.author_accent_color"
     :author-profile-theme="focusedItem?.author_profile_theme"
-    show-follow
+    :show-follow="!editable"
     :following="focusedItem?.following_author ?? false"
+    :editable="editable"
     @update:open="(value: boolean) => { if (!value) focused = null }"
     @follow="focusedItem && emit('follow', focusedItem)"
+    @pin="(pinned: boolean) => focusedItem && emit('pin', focusedItem, pinned)"
+    @delete="focusedItem && onDelete(focusedItem)"
   />
 </template>
 

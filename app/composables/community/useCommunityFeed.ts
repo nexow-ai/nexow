@@ -16,8 +16,8 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { Database } from '~/types/database.types'
-import type { CommunityFeedItem, CommunityFeedRow, PostArtifact, ProfileFeedMedia } from '~/types/profileFeed'
-import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import type { CommunityFeedItem, CommunityFeedRow, ProfileFeedMedia } from '~/types/profileFeed'
+import { parsePostArtifact } from '~/utils/community/postArtifact'
 import {
   NO_FEED_FILTER,
   matchesFeedFilter,
@@ -79,25 +79,9 @@ function parseMedia(value: CommunityFeedRow['media']): ProfileFeedMedia[] {
   return Array.isArray(value) ? (value as unknown as ProfileFeedMedia[]) : []
 }
 
-/**
- * Widget artifacts are narrowed here (the preview sandbox and ExploreGrid consume
- * them as WidgetArtifact). Screen/workspace posts carry a marketplace PREVIEW and
- * link posts a link-preview snapshot — different shapes, parsed by the card that
- * renders them (MarketplaceAssetPostAttachment / parsePostLinkArtifact) — so they
- * travel through untouched. The cast is the seam: consumers that read `.artifact`
- * as a widget all guard on `kind` first.
- */
-function parseArtifact(row: CommunityFeedRow): PostArtifact | null {
-  if (row.kind === 'widget') return parseWidgetArtifact(row.artifact)
-  if (row.kind === 'screen' || row.kind === 'workspace' || row.kind === 'link') {
-    return row.artifact as unknown as PostArtifact
-  }
-  return null
-}
-
 function toItem(row: CommunityFeedRow): CommunityFeedItem {
   const { media, artifact: _artifact, ...rest } = row
-  return { ...rest, media: parseMedia(media), artifact: parseArtifact(row) }
+  return { ...rest, media: parseMedia(media), artifact: parsePostArtifact(row.kind, row.artifact) }
 }
 
 /** A community_feed-shaped RPC row (feed, trending, search) → a feed item. */
