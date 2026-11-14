@@ -121,6 +121,7 @@
       "widgetCount": "{n} widget | {n} widgets",
       "linkCount": "{n} wire | {n} wires",
       "goToScreen": "Go to screen",
+      "current": "Current",
       "save": "Save screen to library",
       "publishedVersion": "Published as v{version}",
       "delete": "Delete saved screen",

@@ -1,0 +1,198 @@
+// A PICTURE OF EACH SCREEN — the pure half (keys, what counts as a change, encoding).
+//
+// The Screens tab of the widgets panel shows every screen as a picture card. The picture
+// is a live shot of the screen (~/composables/widgets/useWidgetCapture renderDashboardShot:
+// the canvas DOM plus every widget's own sandbox capture over its rect), retaken in the
+// background after the screen changes (~/composables/library/useScreenPictures).
+//
+// Pictures ride the widget-preview store (~/widgets/db thumbnails) under their own key
+// prefixes, so they get the same IndexedDB / cloud / privacy-mode routing and reach the
+// account's other devices. Neither prefix can collide with a widget or library-entry id
+// (those are bare uuids).
+//
+// WHAT COUNTS AS A CHANGE is the signature below: everything the shot would show — box
+// geometry and chrome, groups, whiteboard elements, zoom, each widget's own preview (a
+// rebuilt widget is re-photographed by the preview pipeline, and that is how "the widget
+// changed" reaches the screen), the theme and the canvas size. NOT the screen's name:
+// that is printed on the card, it is not in the picture.
+
+import type { Dashboard } from './types'
+
+export const SCREEN_PICTURE_PREFIX = 'screen:'
+export const SAVED_SCREEN_PICTURE_PREFIX = 'screen-lib:'
+
+/** Store key of a live screen's picture. */
+export function screenPictureKey(dashboardId: string): string {
+  return `${SCREEN_PICTURE_PREFIX}${dashboardId}`
+}
+
+/** Store key of a saved screen's (library entry's) picture. */
+export function savedScreenPictureKey(entryId: string): string {
+  return `${SAVED_SCREEN_PICTURE_PREFIX}${entryId}`
+}
+
+/** A key of either kind of screen picture (never a widget's or a library entry's). */
+export function isScreenPictureKey(key: string): boolean {
+  return key.startsWith(SCREEN_PICTURE_PREFIX) || key.startsWith(SAVED_SCREEN_PICTURE_PREFIX)
+}
+
+/** Longer edge of a stored screen picture, in pixels: a card is at most ~360 CSS px wide. */
+export const SCREEN_PICTURE_MAX_EDGE = 720
+
+/** Each widget's raster inside the shot. Same ceiling as a widget preview's. */
+export const SCREEN_PICTURE_WIDGET_PIXEL_RATIO = 0.5
+
+/** Same cap as the publish boundary: a saved screen's picture can open its publish dialog. */
+export const SCREEN_PICTURE_MAX_CHARS = 200_000
+
+/** Nothing to photograph: no widget and no whiteboard element. */
+export function isScreenEmpty(dashboard: Pick<Dashboard, 'widgets' | 'boardElements'>): boolean {
+  return !dashboard.widgets.some((w) => !w.hidden) && !(dashboard.boardElements?.length)
+}
+
+/** A screen someone else shares with this account: theirs to picture, and never persisted here. */
+export function isGuestScreen(dashboard: Pick<Dashboard, 'collabId' | 'collabOwned'>): boolean {
+  return !!dashboard.collabId && !dashboard.collabOwned
+}
+
+/** Should this screen be photographed at all? */
+export function shouldPictureScreen(dashboard: Dashboard): boolean {
+  return !isGuestScreen(dashboard) && !isScreenEmpty(dashboard)
+}
+
+/** A cheap identity for a stored preview: a re-capture changes its length or its tail. */
+export function previewFingerprint(dataUrl: string | null | undefined): string {
+  if (!dataUrl) return '-'
+  return `${dataUrl.length}.${dataUrl.slice(-12)}`
+}
+
+/** Fractions to 4 places: enough to see a 1px move on any screen, stable against float noise. */
+function n(value: number | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '-'
+}
+
+function b(value: boolean | undefined): string {
+  return value ? '1' : '0'
+}
+
+export interface ScreenSignatureContext {
+  /** The widget's stored preview (what the preview pipeline last captured). */
+  previewOf: (widgetId: string) => string | null | undefined
+  /** Anything that identifies the active look (theme prefs + colour mode). */
+  appearance: string
+  /** The canvas viewport, in CSS px. */
+  canvas: { w: number; h: number }
+}
+
+/** Everything a shot of `dashboard` would show, as one comparable string. */
+export function screenSignature(dashboard: Dashboard, ctx: ScreenSignatureContext): string {
+  const widgets = dashboard.widgets.map((w) => [
+    w.id, n(w.fx), n(w.fy), n(w.fw), n(w.fh), b(w.hidden), b(w.headerHidden), w.title,
+    w.groupId ?? '', b(w.tiled), b(w.floating), w.floatZ ?? '', n(w.contentZoom),
+    previewFingerprint(ctx.previewOf(w.id))
+  ].join(','))
+  const groups = (dashboard.groups ?? []).map((g) => [
+    g.id, n(g.fx), n(g.fy), n(g.fw), n(g.fh), g.layout, g.memberIds.join('+'),
+    g.activeWidgetId ?? '', g.title, b(g.headerHidden)
+  ].join(','))
+  const board = (dashboard.boardElements ?? []).map((e) => [
+    e.id, e.kind, n(e.fx), n(e.fy), n(e.fw), n(e.fh), b(e.above), e.content ?? '', e.src ?? '',
+    e.color ?? '', e.fontSize ?? '', e.thickness ?? '', b(e.filled), e.dir ?? ''
+  ].join(','))
+  return [
+    `z${n(dashboard.zoom ?? 1)}`,
+    `c${Math.round(ctx.canvas.w)}x${Math.round(ctx.canvas.h)}`,
+    `a${ctx.appearance}`,
+    `w${widgets.join(';')}`,
+    `g${groups.join(';')}`,
+    `b${board.join(';')}`
+  ].join('|')
+}
+
+/**
+ * The stored screen pictures nothing points at any more: a screen in no workspace, a
+ * saved screen no longer in the library.
+ */
+export function orphanScreenPictureKeys(
+  keys: Iterable<string>,
+  liveScreenIds: ReadonlySet<string>,
+  savedEntryIds: ReadonlySet<string>
+): string[] {
+  const orphans: string[] = []
+  for (const key of keys) {
+    if (key.startsWith(SAVED_SCREEN_PICTURE_PREFIX)) {
+      if (!savedEntryIds.has(key.slice(SAVED_SCREEN_PICTURE_PREFIX.length))) orphans.push(key)
+    } else if (key.startsWith(SCREEN_PICTURE_PREFIX)) {
+      if (!liveScreenIds.has(key.slice(SCREEN_PICTURE_PREFIX.length))) orphans.push(key)
+    }
+  }
+  return orphans
+}
+
+/** The shot as a JPEG data URL that fits the cap, or null when no quality does. */
+export function encodeScreenPicture(
+  canvas: Pick<HTMLCanvasElement, 'toDataURL'>,
+  maxChars = SCREEN_PICTURE_MAX_CHARS
+): string | null {
+  for (const quality of [0.8, 0.7, 0.6]) {
+    const url = canvas.toDataURL('image/jpeg', quality)
+    if (url.startsWith('data:image/') && url.length <= maxChars) return url
+  }
+  return null
+}
+
+// ---- What was photographed, on this device ------------------------------------------
+//
+// The signature of each stored picture, so a screen that has not changed since its last
+// shot is not shot again on every visit. Device-local on purpose (a cache of "is the
+// picture current", not content): another device reshoots once on its first visit.
+// Best-effort — storage may be missing or full, and then a visit simply reshoots.
+
+const SIGNATURES_KEY = 'nexow-screen-picture-sigs'
+/** Rows kept. More screens than anyone has; the oldest are dropped first. */
+const MAX_SIGNATURES = 200
+
+type SignatureRows = Record<string, { sig: string; at: number }>
+
+function readRows(): SignatureRows {
+  try {
+    const raw = globalThis.localStorage?.getItem(SIGNATURES_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    return parsed && typeof parsed === 'object' ? (parsed as SignatureRows) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** The signature the stored picture of `key` was taken at, if this device took it. */
+export function shotSignature(key: string): string | null {
+  return readRows()[key]?.sig ?? null
+}
+
+/** Remember the signature a picture of `key` was just taken at. */
+export function rememberShotSignature(key: string, sig: string): void {
+  try {
+    const rows = readRows()
+    rows[key] = { sig, at: Date.now() }
+    const keys = Object.keys(rows)
+    if (keys.length > MAX_SIGNATURES) {
+      keys.sort((x, y) => rows[x]!.at - rows[y]!.at)
+      for (const old of keys.slice(0, keys.length - MAX_SIGNATURES)) delete rows[old]
+    }
+    globalThis.localStorage?.setItem(SIGNATURES_KEY, JSON.stringify(rows))
+  } catch {
+    // No storage: the next visit reshoots.
+  }
+}
+
+/** Forget the signatures of pictures that were removed. */
+export function forgetShotSignatures(keys: readonly string[]): void {
+  if (!keys.length) return
+  try {
+    const rows = readRows()
+    for (const key of keys) delete rows[key]
+    globalThis.localStorage?.setItem(SIGNATURES_KEY, JSON.stringify(rows))
+  } catch {
+    // Nothing to forget.
+  }
+}

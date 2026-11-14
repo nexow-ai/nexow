@@ -17,6 +17,7 @@
 
 /** Column count → its Tailwind class. Static strings: the JIT can't see computed ones. */
 const COLS_CLASS: Record<number, string> = {
+  1: 'grid-cols-1',
   2: 'grid-cols-2',
   3: 'grid-cols-3',
   4: 'grid-cols-4'
@@ -63,6 +64,10 @@ export function useLibraryLayout() {
       : 'flex flex-col'
   )
 
+  /** Container for a list of SCREENS: landscape picture cards at every width (see
+   *  LibraryScreenCard) — one column in a slim panel, the same steps as `cols` after. */
+  const screenGridClass = computed<string>(() => `grid items-start gap-2 ${COLS_CLASS[cols.value]}`)
+
   /** Room for the line's middle metadata column — same threshold as the card grid,
    *  so a wide panel's cards carry the category / provenance a slim list drops. */
   const showMeta = computed(() => panelWidth.value >= TILE_MIN_WIDTH)
@@ -76,5 +81,5 @@ export function useLibraryLayout() {
   /** Container for a list of widgets: a grid of phone cards at every panel width. */
   const phoneGridClass = computed<string>(() => `grid items-start gap-2 ${PHONE_COLS_CLASS[phoneCols.value]}`)
 
-  return { panelWidth, cols, layout, gridClass, showMeta, phoneCols, phoneGridClass }
+  return { panelWidth, cols, layout, gridClass, screenGridClass, showMeta, phoneCols, phoneGridClass }
 }

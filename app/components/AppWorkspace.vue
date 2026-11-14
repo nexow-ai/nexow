@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useWorkspaceSession } from '~/composables/account/rehydrateWorkspace'
 import { kwamiVoiceLive } from '~/kwami/voice/voiceLive'
+import { startScreenPictures } from '~/composables/library/useScreenPictures'
 
 const { workspaces, activeWorkspaceIndex } = useDashboards()
 const { revision: workspaceSession } = useWorkspaceSession()
@@ -30,6 +31,11 @@ function workspaceDormant(index: number): boolean {
 }
 
 useAppShortcuts()
+
+// Each screen's picture for the Screens tab, retaken in the background after it changes.
+// Started here (only the workspace has screens) but owned by a detached scope, so it
+// outlives this page's unmounts.
+startScreenPictures()
 
 // "Send privately" (0156): one dialog for every widget box, mounted below.
 const { target: sendPrivatelyTarget } = sendPrivatelyState()

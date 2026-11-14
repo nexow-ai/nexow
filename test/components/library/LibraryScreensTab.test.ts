@@ -28,6 +28,10 @@ const { store, notify } = vi.hoisted(() => ({
     removeScreenEntry: vi.fn(async () => {}),
     stampScreenOrigin: vi.fn(async () => {}),
     installScreen: vi.fn(async () => 'd-new'),
+    renameDashboard: vi.fn(),
+    pictures: {} as Record<string, string>,
+    requestShot: vi.fn(),
+    backfillEntry: vi.fn(async () => {}),
     publish: vi.fn(async () => ({ result: store.publishResult, error: store.publishError })),
     originFromPublish: vi.fn(() => ({ kind: 'screen', assetId: 'a1', version: 2 })),
     openAuth: vi.fn()
@@ -52,12 +56,26 @@ vi.mock('~/marketplace/layoutPicture', async () => {
   }
 })
 
+// The pictures: keyed `screen:<id>` / `screen-lib:<id>` like the real store.
+vi.mock('~/composables/library/useScreenPictures', () => ({
+  useScreenPictures: () => ({
+    pictureForScreen: (id: string) => store.pictures[`screen:${id}`],
+    pictureForEntry: (id: string) => store.pictures[`screen-lib:${id}`],
+    isShooting: () => false,
+    isFreshScreen: () => false,
+    isFreshEntry: () => false,
+    requestShot: store.requestShot,
+    backfillEntry: store.backfillEntry
+  })
+}))
+
 mockNuxtImport('useDashboards', () => () => ({
   dashboards: ref(store.dashboards),
   activeWorkspace: ref({ id: 'ws1', name: 'Desk' }),
   activeDashboard: ref({ id: 'd1' }),
   setActive: store.setActive,
-  addWidget: store.addWidget
+  addWidget: store.addWidget,
+  renameDashboard: store.renameDashboard
 }))
 mockNuxtImport('useScreenLibrary', () => () => ({
   screenLibrary: ref(store.screenLibrary),
@@ -111,11 +129,13 @@ beforeEach(() => {
   store.mine = false
   store.publishResult = { assetId: 'a1', version: 2 }
   store.publishError = null
+  store.pictures = {}
+  drawing.screens = null
   vi.clearAllMocks()
 })
 
 const mount = () => mountSuspended(LibraryScreensTab)
-const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'LibraryRow' })
+const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'LibraryScreenCard' })
 const share = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'MarketplaceShareAssetModal' })
 
 describe('LibraryScreensTab', () => {
@@ -210,11 +230,38 @@ describe('LibraryScreensTab', () => {
       expect(buttons[1]!.props('disabled')).toBe(true)
     })
 
-    // Live screens are acted on in place; they are not draggable palette items.
-    it('does not offer live screens for dragging', async () => {
+    it('marks the screen on the canvas as the current one', async () => {
       const wrapper = await mount()
 
-      expect(rows(wrapper)[0]!.props('draggable')).toBe(false)
+      expect(rows(wrapper).map(r => r.props('current'))).toEqual([true, false])
+    })
+
+    it('shows each screen\'s picture', async () => {
+      store.pictures = { 'screen:d1': 'data:image/jpeg;base64,ZDE=' }
+      const wrapper = await mount()
+
+      expect(rows(wrapper).map(r => r.props('picture'))).toEqual(['data:image/jpeg;base64,ZDE=', undefined])
+    })
+
+    // The active screen has no picture yet: ask for one now rather than after the next edit.
+    it('asks for the active screen\'s picture when it has none', async () => {
+      await mount()
+
+      expect(store.requestShot).toHaveBeenCalled()
+    })
+
+    it('does not ask again when the active screen already has a picture', async () => {
+      store.pictures = { 'screen:d1': 'data:image/jpeg;base64,ZDE=' }
+      await mount()
+
+      expect(store.requestShot).not.toHaveBeenCalled()
+    })
+
+    it('renames a screen in place', async () => {
+      const wrapper = await mount()
+
+      rows(wrapper)[0]!.vm.$emit('rename', 'Desk 2')
+      expect(store.renameDashboard).toHaveBeenCalledWith('d1', 'Desk 2')
     })
   })
 
@@ -250,12 +297,22 @@ describe('LibraryScreensTab', () => {
       expect(rows(wrapper).at(-1)!.props('meta')).toBe('1 widget')
     })
 
-    // The catalogue never downloads widget code, so a saved screen's preview is a
-    // wireframe of its boxes rather than a live render.
-    it('previews the layout as a wireframe', async () => {
+    it('shows a saved screen\'s picture, enlarged on click', async () => {
+      store.pictures = { 'screen-lib:e1': 'data:image/jpeg;base64,ZTE=' }
       const wrapper = await mount()
 
-      expect(wrapper.findComponent({ name: 'MarketplaceLayoutPreview' }).exists()).toBe(true)
+      const card = rows(wrapper).at(-1)!
+      expect(card.props('picture')).toBe('data:image/jpeg;base64,ZTE=')
+      expect(card.props('zoom')).toBe(true)
+      expect(store.backfillEntry).not.toHaveBeenCalled()
+    })
+
+    // Saved before pictures existed, or installed from the marketplace: draw one.
+    it('draws a picture for a saved screen that has none', async () => {
+      const wrapper = await mount()
+
+      expect(rows(wrapper).at(-1)!.props('picture')).toBeUndefined()
+      expect(store.backfillEntry).toHaveBeenCalledWith(store.screenLibrary[0])
     })
 
     it('renames an entry', async () => {
@@ -329,6 +386,17 @@ describe('LibraryScreensTab', () => {
 
       drawing.land('data:image/jpeg;base64,ZHJhd24=')
       await vi.waitFor(() => expect(share(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,ZHJhd24='))
+      expect(share(wrapper).props('thumbnailPending')).toBe(false)
+    })
+
+    // The card's picture is what the listing should look like.
+    it('uses the saved screen\'s own picture when it has one', async () => {
+      store.pictures = { 'screen-lib:e1': 'data:image/jpeg;base64,ZTE=' }
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(drawing.screens).toBeNull()
+      expect(share(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,ZTE=')
       expect(share(wrapper).props('thumbnailPending')).toBe(false)
     })
 

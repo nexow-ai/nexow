@@ -121,6 +121,7 @@
       "widgetCount": "{n}ウィジェット | {n}ウィジェット",
       "linkCount": "{n}Wire | {n}Wire",
       "goToScreen": "スクリーンへ移動",
+      "current": "現在",
       "save": "スクリーンをライブラリに保存",
       "publishedVersion": "v{version}として公開しました",
       "delete": "保存したスクリーンを削除",

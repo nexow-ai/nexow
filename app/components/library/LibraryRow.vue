@@ -584,27 +584,5 @@ button.lib-line__thumb:focus-visible {
   letter-spacing: 0.02em;
 }
 
-/* A freshly (re)captured preview pulses a primary ring so a new version's
-   thumbnail update is perceptible in the panel. */
-.lib-thumb-fresh {
-  animation: lib-thumb-pulse 1.4s ease-out 2;
-}
-
-@keyframes lib-thumb-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 55%, transparent);
-  }
-  70% {
-    box-shadow: 0 0 0 5px color-mix(in oklch, var(--ui-primary) 0%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lib-thumb-fresh {
-    animation: none;
-  }
-}
+/* The fresh-preview pulse (.lib-thumb-fresh) is shared with the screen cards: main.css. */
 </style>

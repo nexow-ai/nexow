@@ -1419,3 +1419,28 @@ button.phone-badge:hover {
     transition: none;
   }
 }
+
+/* A freshly (re)captured preview pulses a primary ring so the update is perceptible
+   in the widgets panel: a widget's new version (LibraryRow), a screen's new picture
+   (LibraryScreenCard). */
+.lib-thumb-fresh {
+  animation: lib-thumb-pulse 1.4s ease-out 2;
+}
+
+@keyframes lib-thumb-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 5px color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-thumb-fresh {
+    animation: none;
+  }
+}
