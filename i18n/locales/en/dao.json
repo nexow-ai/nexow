@@ -245,7 +245,9 @@
       "none": "No Solana wallet found in this browser. Get one (it’s free):",
       "get": "Get {wallet}",
       "installedReload": "Installed one? Reload this page and it shows up here.",
-      "install": "Install"
+      "install": "Install",
+      "mainnetOnly": "Mainnet only",
+      "mainnetOnlyTip": "This wallet doesn’t support Solana Devnet. It can join, but voting and minting here work best with Phantom, Solflare or MetaMask."
     },
     "people": {
       "emptyTitle": "No members yet",

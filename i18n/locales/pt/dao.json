@@ -245,7 +245,9 @@
       "none": "Nenhuma carteira Solana neste navegador. Pegue uma (é grátis):",
       "get": "Pegar {wallet}",
       "installedReload": "Já instalou? Recarregue a página e ela aparece aqui.",
-      "install": "Instalar"
+      "install": "Instalar",
+      "mainnetOnly": "Só mainnet",
+      "mainnetOnlyTip": "Esta carteira não suporta a Solana Devnet. Ela pode entrar, mas para votar e fazer mint aqui use Phantom, Solflare ou MetaMask."
     },
     "people": {
       "emptyTitle": "Ainda não há membros",

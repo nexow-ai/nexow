@@ -15,6 +15,9 @@ import {
   setActiveWallet,
   solanaWallets,
   startWalletDiscovery,
+  walletCluster,
+  walletSupports,
+  chainId,
   type StandardWallet
 } from '~/wallet/standard'
 
@@ -30,8 +33,15 @@ let wired = false
 let pending: ((address: string | null) => void) | null = null
 let attempts = 0
 
+/** The wallets that declare the DAO's cluster first (on devnet, mainnet-only wallets
+ *  can join but can't send there), each group keeping its recommended-first order. */
+function byCluster(list: StandardWallet[]): StandardWallet[] {
+  const chain = chainId(walletCluster())
+  return [...list.filter(w => walletSupports(w, chain)), ...list.filter(w => !walletSupports(w, chain))]
+}
+
 function refresh(): void {
-  wallets.value = solanaWallets()
+  wallets.value = byCluster(solanaWallets())
   void restore()
 }
 
@@ -150,6 +160,8 @@ export function useWalletPicker() {
 
   return {
     wallets: computed(() => wallets.value),
+    /** On devnet, the wallets that declare mainnet only (shown with a badge). */
+    mainnetOnly: (w: StandardWallet) => walletCluster() === 'devnet' && !walletSupports(w, chainId('devnet')),
     open,
     connecting: readonly(connecting),
     error: readonly(error),

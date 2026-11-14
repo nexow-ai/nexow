@@ -52,6 +52,7 @@ const apps = computed(() => {
           <img :src="w.icon" alt="" class="size-8 shrink-0 rounded-lg">
           <span class="min-w-0 flex-1 truncate text-[14px] font-semibold text-highlighted">{{ w.name }}</span>
           <UIcon v-if="picker.connecting.value === w.name" name="i-lucide-loader-circle" class="size-4 shrink-0 animate-spin text-primary" />
+          <UBadge v-else-if="picker.mainnetOnly(w)" color="neutral" variant="outline" size="sm" class="shrink-0" :title="t('dao.wallet.mainnetOnlyTip')">{{ t('dao.wallet.mainnetOnly') }}</UBadge>
           <UBadge v-else-if="w.name === RECOMMENDED_WALLET" color="primary" variant="subtle" size="sm" class="shrink-0">{{ t('dao.wallet.recommended') }}</UBadge>
         </button>
 

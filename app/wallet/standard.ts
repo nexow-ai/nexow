@@ -179,10 +179,18 @@ export async function standardSignMessage(wallet: StandardWallet, account: Stand
   return out.signature
 }
 
+/** Does this wallet declare the chain? Trust, Crypto.com and Enkrypt declare mainnet
+ *  only — they can't be told "devnet", so they're asked without a chain instead. */
+export function walletSupports(wallet: StandardWallet, chain: string): boolean {
+  return wallet.chains.includes(chain)
+}
+
+/** Sign (not send). `chain` is passed only when the wallet declares it: signing is the
+ *  same bytes on any cluster, and a mainnet-only wallet rejects a chain it doesn't know. */
 export async function standardSignTransaction(wallet: StandardWallet, account: StandardAccount, transaction: Uint8Array, chain: string): Promise<Uint8Array> {
   const feature = wallet.features['solana:signTransaction']
   if (!feature) throw new Error(`${wallet.name} can't sign transactions`)
-  const [out] = await feature.signTransaction({ account, transaction, chain })
+  const [out] = await feature.signTransaction(walletSupports(wallet, chain) ? { account, transaction, chain } : { account, transaction })
   if (!out?.signedTransaction) throw new Error(`${wallet.name} returned no transaction`)
   return out.signedTransaction
 }

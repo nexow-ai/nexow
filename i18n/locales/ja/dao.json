@@ -245,7 +245,9 @@
       "none": "このブラウザに Solana ウォレットがありません。入手してください（無料）：",
       "get": "{wallet} を入手",
       "installedReload": "インストール済みですか？ページを再読み込みするとここに表示されます。",
-      "install": "インストール"
+      "install": "インストール",
+      "mainnetOnly": "メインネットのみ",
+      "mainnetOnlyTip": "このウォレットは Solana Devnet に対応していません。参加はできますが、ここでの投票やミントには Phantom、Solflare、MetaMask を使ってください。"
     },
     "people": {
       "emptyTitle": "まだメンバーがいません",

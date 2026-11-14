@@ -245,7 +245,9 @@
       "none": "此浏览器中没有 Solana 钱包。获取一个（免费）：",
       "get": "获取 {wallet}",
       "installedReload": "已经安装？重新加载此页面即可在这里看到。",
-      "install": "安装"
+      "install": "安装",
+      "mainnetOnly": "仅主网",
+      "mainnetOnlyTip": "此钱包不支持 Solana Devnet。可以加入，但在这里投票和铸造请使用 Phantom、Solflare 或 MetaMask。"
     },
     "people": {
       "emptyTitle": "还没有成员",

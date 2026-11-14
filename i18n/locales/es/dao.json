@@ -245,7 +245,9 @@
       "none": "No hay ninguna wallet de Solana en este navegador. Consigue una (es gratis):",
       "get": "Conseguir {wallet}",
       "installedReload": "¿Ya la instalaste? Recarga la página y aparecerá aquí.",
-      "install": "Instalar"
+      "install": "Instalar",
+      "mainnetOnly": "Solo mainnet",
+      "mainnetOnlyTip": "Esta wallet no admite Solana Devnet. Puede unirse, pero para votar y acuñar aquí usa Phantom, Solflare o MetaMask."
     },
     "people": {
       "emptyTitle": "Aún no hay miembros",

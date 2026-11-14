@@ -176,6 +176,25 @@ describe('the wallet picker', () => {
     expect(signed).toBe(btoa(String.fromCharCode(1, 2, 3, 9)))
   })
 
+  it('on devnet, lists mainnet-only wallets last, badges them, and signs without a chain', async () => {
+    setWalletCluster('devnet')
+    const picker = useWalletPicker()
+    const trust = fakeWallet('Trust', { chains: ['solana:mainnet'] })
+    install(trust, fakeWallet('Phantom', { address: METAMASK }))
+
+    expect(picker.wallets.value.map(w => w.name)).toEqual(['Phantom', 'Trust'])
+    expect(picker.mainnetOnly(picker.wallets.value[1]!)).toBe(true)
+    expect(picker.mainnetOnly(picker.wallets.value[0]!)).toBe(false)
+
+    void picker.pick()
+    await picker.choose(picker.wallets.value[1]!)
+    await signTransactionsWithWallet([btoa(String.fromCharCode(4, 5))])
+
+    // Telling Trust "devnet" would be refused; the bytes are the same on any cluster.
+    const call = trust.features['solana:signTransaction'].signTransaction.mock.calls[0]![0] as Record<string, unknown>
+    expect(call).not.toHaveProperty('chain')
+  })
+
   it('reconnects the wallet picked last time without a prompt', async () => {
     const solflare = fakeWallet('Solflare')
     // The extension still exposes the account the page was given last visit.
