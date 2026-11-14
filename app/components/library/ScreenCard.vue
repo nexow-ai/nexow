@@ -55,14 +55,19 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
     <!-- The picture, or the art that stands in for it. Never interactive itself: the
          button layer over it is. -->
     <div class="pointer-events-none absolute inset-0" aria-hidden="true">
-      <img
-        v-if="picture"
-        :src="picture"
-        alt=""
-        class="size-full object-cover object-top"
-        draggable="false"
-        data-testid="library-screen-picture"
-      >
+      <!-- Fitted, never cropped, over a blur of itself: the shot has the canvas's own
+           shape (squarer with a panel docked beside it), and a screen cut off at the
+           bottom is not that screen. -->
+      <template v-if="picture">
+        <img :src="picture" alt="" class="phone-backdrop absolute inset-0 size-full object-cover" draggable="false">
+        <img
+          :src="picture"
+          alt=""
+          class="absolute inset-0 size-full object-contain object-top"
+          draggable="false"
+          data-testid="library-screen-picture"
+        >
+      </template>
       <div
         v-else
         class="flex size-full items-center justify-center pb-8"
