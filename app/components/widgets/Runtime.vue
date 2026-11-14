@@ -743,7 +743,15 @@ onBeforeUnmount(() => {
       :widget-id="widgetId"
       :paused="paused"
     />
-    <WidgetsMediaEmbed v-else-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
+    <!-- A real widget's web page opens its own cloud browser when the site refuses
+         to be framed, keyed by this widget id. Not for a room spectator: their
+         session would run on someone else's screen. -->
+    <WidgetsMediaEmbed
+      v-else-if="embeddedMedia && !embedsInert"
+      :media="embeddedMedia"
+      :widget-id="widgetId"
+      :auto-browser="!spectator"
+    />
     <!-- Inert previews: a static card in place of the real embed — nothing
          third-party loads for a non-interactive feed tile. -->
     <div

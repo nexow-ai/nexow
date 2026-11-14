@@ -36,6 +36,12 @@ export interface WebEmbedRemoteBrowserResult {
    * browser-agent provider, which owns its own lifecycle.
    */
   sessionId?: string
+  /**
+   * True when the site turned the plain cloud browser away and the session that
+   * opened went out through Browserbase's residential proxy. Browserbase sessions
+   * only; the route uses it to remember the site needs the proxy from the start.
+   */
+  proxied?: boolean
 }
 
 export interface RemoteBrowserViewport {
@@ -50,6 +56,20 @@ export interface RemoteBrowserConfig {
   browserbaseApiKey?: string
   browserbaseProjectId?: string
   viewport?: Partial<RemoteBrowserViewport>
+  /**
+   * The Browserbase context to run in: a persistent user-data directory (cookies,
+   * logins, storage) that belongs to one widget. Saved back when the session ends.
+   * Browserbase only, and set by the server from its own records, never the body.
+   */
+  contextId?: string
+  /** Start on the residential proxy: this site is known to turn plain cloud
+   *  browsers away, so trying without it first would only burn a session. */
+  preferProxy?: boolean
+  /** Open here instead of the requested URL: the page the widget was last on. The
+   *  result still names the requested URL. Ignored unless it passes the URL guard. */
+  resumeUrl?: string
+  /** Session lifetime in seconds, clamped to what Browserbase accepts. */
+  sessionTimeout?: number
 }
 
 const CHECK_TIMEOUT_MS = 8000
@@ -57,6 +77,18 @@ const SERVER_FETCH_TIMEOUT_MS = 10000
 const REMOTE_BROWSER_TIMEOUT_MS = 15000
 const BROWSERBASE_TIMEOUT_MS = 30000
 const BROWSERBASE_API_BASE = 'https://api.browserbase.com/v1'
+/** An hour: long enough that a widget left open is not cut off mid-read, and the
+ *  client renews a visible one before it lapses (see useCloudBrowser). */
+const DEFAULT_BROWSERBASE_SESSION_TIMEOUT_S = 3600
+const MIN_BROWSERBASE_SESSION_TIMEOUT_S = 60
+const MAX_BROWSERBASE_SESSION_TIMEOUT_S = 21600
+/** A context is synced when its `persist: true` session closes, and Browserbase
+ *  refuses to hand it to a new session until that finishes. Two waits cover a
+ *  reload or a proxy retry that follows a release straight away. */
+const CONTEXT_BUSY_BACKOFF_MS = [2000, 4000] as const
+/** How long a bot-check interstitial ("Just a moment…") is given to clear itself —
+ *  Browserbase solves captchas on its own, and many challenges pass on a wait. */
+const CHALLENGE_SETTLE_MS = 5000
 const DEFAULT_REMOTE_BROWSER_VIEWPORT: RemoteBrowserViewport = { width: 960, height: 640 }
 const MIN_REMOTE_BROWSER_VIEWPORT: RemoteBrowserViewport = { width: 480, height: 320 }
 const MAX_REMOTE_BROWSER_VIEWPORT: RemoteBrowserViewport = { width: 1600, height: 1200 }
@@ -639,6 +671,26 @@ interface BrowserbaseSession {
   expiresAt?: string
 }
 
+/**
+ * The widget's remembered context can't be used: deleted, expired, or made under a
+ * different Browserbase key than the one this request spends. The caller makes a
+ * fresh context and tries once more — the logins are gone either way, and the
+ * page still opens.
+ */
+export class BrowserbaseContextGoneError extends Error {
+  constructor() {
+    super('The cloud browser could not reuse its saved session')
+    this.name = 'WebEmbedError'
+  }
+}
+
+let sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Test seam: the context backoff and the challenge wait are real seconds. */
+export function setWebEmbedSleepForTests(fn: ((ms: number) => Promise<void>) | null): void {
+  sleep = fn ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)))
+}
+
 function parseBrowserbaseSession(data: unknown): BrowserbaseSession {
   const id = optionalString((data as Record<string, unknown> | null)?.id)
   const seleniumRemoteUrl = optionalString((data as Record<string, unknown> | null)?.seleniumRemoteUrl)
@@ -662,6 +714,14 @@ function parseWebDriverSessionId(data: unknown): string {
   return sessionId
 }
 
+function browserbaseHeaders(apiKey: string): Record<string, string> {
+  return {
+    'content-type': 'application/json',
+    accept: 'application/json',
+    'x-bb-api-key': apiKey
+  }
+}
+
 /** Ask Browserbase to end a session. Never throws — every caller is already on a
  *  path where nothing better can be done (an error unwind, or a widget being torn
  *  down), and the session's own `timeout` is the backstop. Returns whether the
@@ -670,44 +730,90 @@ async function releaseBrowserbaseSession(sessionId: string, apiKey: string): Pro
   const res = await fetch(browserbaseApiUrl(`/sessions/${encodeURIComponent(sessionId)}`), {
     method: 'POST',
     signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json',
-      'x-bb-api-key': apiKey
-    },
+    headers: browserbaseHeaders(apiKey),
     body: JSON.stringify({ status: 'REQUEST_RELEASE' })
   }).catch(() => null)
   return !!res?.ok
 }
 
-async function createBrowserbaseSession(
-  targetUrl: URL,
-  apiKey: string,
-  projectId: string | undefined,
-  viewport: RemoteBrowserViewport
-): Promise<BrowserbaseSession> {
-  const body: Record<string, unknown> = {
-    timeout: 600,
-    browserSettings: {
-      viewport
-    }
-  }
-  if (projectId) body.projectId = projectId
-
-  const res = await fetch(browserbaseApiUrl('/sessions'), {
-    method: 'POST',
-    signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json',
-      'x-bb-api-key': apiKey
-    },
-    body: JSON.stringify(body)
-  })
-  return parseBrowserbaseSession(await assertOkJson(res, 'Browserbase session creation'))
+/** Browserbase's refusal of a context still being synced from the session before. */
+function contextBusy(status: number, message: string): boolean {
+  if (status === 409) return true
+  return /context/i.test(message) && /in use|busy|locked|already|being (?:used|synced|saved)|concurren/i.test(message)
 }
 
-async function navigateBrowserbaseSession(session: BrowserbaseSession, targetUrl: URL): Promise<void> {
+/** Browserbase's refusal of a context it does not have (any more, or under this key). */
+function contextGone(status: number, message: string): boolean {
+  if (status === 404) return true
+  return /context/i.test(message) && /not found|does not exist|doesn't exist|invalid|unknown|deleted/i.test(message)
+}
+
+export function sessionTimeoutSeconds(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_BROWSERBASE_SESSION_TIMEOUT_S
+  return Math.min(MAX_BROWSERBASE_SESSION_TIMEOUT_S, Math.max(MIN_BROWSERBASE_SESSION_TIMEOUT_S, Math.round(n)))
+}
+
+interface BrowserbaseSessionOptions {
+  projectId?: string
+  viewport: RemoteBrowserViewport
+  contextId?: string
+  proxies: boolean
+  timeout: number
+}
+
+async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSessionOptions): Promise<BrowserbaseSession> {
+  const browserSettings: Record<string, unknown> = { viewport: opts.viewport }
+  if (opts.contextId) browserSettings.context = { id: opts.contextId, persist: true }
+  const body: Record<string, unknown> = { timeout: opts.timeout, browserSettings }
+  // `true` is Browserbase's managed residential pool. Only on the retry (or for a
+  // site already known to need it): proxied bandwidth is billed by the gigabyte.
+  if (opts.proxies) body.proxies = true
+  if (opts.projectId) body.projectId = opts.projectId
+
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(browserbaseApiUrl('/sessions'), {
+      method: 'POST',
+      signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
+      headers: browserbaseHeaders(apiKey),
+      body: JSON.stringify(body)
+    })
+    const data = await readJson(res)
+    if (res.ok) return parseBrowserbaseSession(data)
+    const message = responseMessage(data) ?? ''
+    if (opts.contextId) {
+      const wait = CONTEXT_BUSY_BACKOFF_MS[attempt]
+      if (wait !== undefined && contextBusy(res.status, message)) {
+        await sleep(wait)
+        continue
+      }
+      if (contextGone(res.status, message)) throw new BrowserbaseContextGoneError()
+    }
+    throw safeError(`Browserbase session creation failed with HTTP ${res.status}${message ? `: ${message}` : ''}`)
+  }
+}
+
+/** Make a context: the persistent user-data directory one widget's sessions share. */
+async function createBrowserbaseContext(apiKey: string, projectId: string | undefined): Promise<string> {
+  const res = await fetch(browserbaseApiUrl('/contexts'), {
+    method: 'POST',
+    signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
+    headers: browserbaseHeaders(apiKey),
+    body: JSON.stringify(projectId ? { projectId } : {})
+  })
+  const data = await assertOkJson(res, 'Browserbase context creation')
+  const id = optionalString((data as Record<string, unknown> | null)?.id)
+  if (!id) throw safeError('Browserbase did not return a context id')
+  return id
+}
+
+interface WebDriverHandle {
+  base: string
+  id: string
+  headers: Record<string, string>
+}
+
+async function openWebDriver(session: BrowserbaseSession): Promise<WebDriverHandle> {
   const headers = {
     'content-type': 'application/json',
     accept: 'application/json',
@@ -725,18 +831,128 @@ async function navigateBrowserbaseSession(session: BrowserbaseSession, targetUrl
       }
     })
   })
-  const webDriverSessionId = parseWebDriverSessionId(await assertOkJson(sessionRes, 'Browserbase WebDriver session'))
+  const id = parseWebDriverSessionId(await assertOkJson(sessionRes, 'Browserbase WebDriver session'))
+  return { base: session.seleniumRemoteUrl, id, headers }
+}
 
-  const navigationRes = await fetch(appendUrlPath(
-    session.seleniumRemoteUrl,
-    `/session/${encodeURIComponent(webDriverSessionId)}/url`
-  ), {
+async function navigateWebDriver(wd: WebDriverHandle, targetUrl: URL): Promise<void> {
+  const navigationRes = await fetch(appendUrlPath(wd.base, `/session/${encodeURIComponent(wd.id)}/url`), {
     method: 'POST',
     signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
-    headers,
+    headers: wd.headers,
     body: JSON.stringify({ url: targetUrl.toString() })
   })
   await assertOkJson(navigationRes, 'Browserbase navigation')
+}
+
+/** What the cloud browser actually landed on, read from inside the page. */
+export interface RemotePageProbe {
+  /** The document's HTTP status (Navigation Timing `responseStatus`); 0 when unknown. */
+  status?: number
+  title?: string
+  /** The start of the page's visible text. */
+  text?: string
+  /** The full length of the page's visible text — block pages are short. */
+  textLength?: number
+  url?: string
+}
+
+export type RemotePageVerdict = 'ok' | 'challenge' | 'blocked'
+
+const PROBE_SCRIPT = [
+  "var nav = performance.getEntriesByType('navigation')[0];",
+  "var text = String((document.body && document.body.innerText) || '');",
+  'return {',
+  "  status: nav && typeof nav.responseStatus === 'number' ? nav.responseStatus : 0,",
+  "  title: String(document.title || ''),",
+  '  text: text.slice(0, 1500),',
+  '  textLength: text.length,',
+  '  url: String(location.href)',
+  '};'
+].join('\n')
+
+/** Read the page the session is showing. Null when the probe itself fails — our
+ *  own probe going wrong is never held against the site. */
+async function probeRemotePage(wd: WebDriverHandle): Promise<RemotePageProbe | null> {
+  try {
+    const res = await fetch(appendUrlPath(wd.base, `/session/${encodeURIComponent(wd.id)}/execute/sync`), {
+      method: 'POST',
+      signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
+      headers: wd.headers,
+      body: JSON.stringify({ script: PROBE_SCRIPT, args: [] })
+    })
+    if (!res.ok) return null
+    const value = ((await readJson(res)) as { value?: unknown } | null)?.value
+    return value && typeof value === 'object' ? value as RemotePageProbe : null
+  } catch {
+    return null
+  }
+}
+
+/** Interstitials that clear themselves (or that Browserbase's solver clears) given a
+ *  few seconds: Cloudflare's "Just a moment…" and its relatives. */
+const CHALLENGE_MARKERS = [
+  /just a moment/i,
+  /checking (?:if the site connection is secure|your browser)/i,
+  /verifying you are human/i,
+  /ddos protection by/i,
+  /enable javascript and cookies to continue/i
+]
+
+/** A page that is the refusal itself rather than the site. */
+const BLOCK_TITLE_MARKERS = [
+  /access denied/i,
+  /attention required/i,
+  /^\s*(?:403\s*)?forbidden\s*$/i,
+  /request (?:was )?blocked/i,
+  /you have been blocked/i,
+  /pardon our interruption/i,
+  /are you a (?:robot|human)/i,
+  /bot (?:detected|check)/i
+]
+
+const BLOCK_TEXT_MARKERS = [
+  ...BLOCK_TITLE_MARKERS,
+  /unusual traffic/i,
+  /verify (?:that )?you(?:'re| are) (?:a )?human/i,
+  /automated (?:access|queries|requests)/i,
+  /your (?:ip|request) (?:address )?has been (?:blocked|flagged)/i
+]
+
+/** Statuses a site answers a browser it has decided not to serve. */
+const BLOCK_STATUSES = new Set([403, 429, 451, 503])
+
+/** Visible text past this is a real page that merely mentions one of the phrases. */
+const BLOCK_PAGE_MAX_TEXT = 3000
+
+/**
+ * Did the cloud browser get the site, or the site's refusal?
+ *
+ * Deliberately conservative: a wrong "blocked" costs a second, proxied session, but
+ * the last attempt is shown whatever it says, so a false positive never hides a page
+ * that did load.
+ */
+export function classifyRemotePage(probe: RemotePageProbe | null | undefined): RemotePageVerdict {
+  if (!probe) return 'ok'
+  const title = typeof probe.title === 'string' ? probe.title : ''
+  const text = typeof probe.text === 'string' ? probe.text : ''
+  const textLength = typeof probe.textLength === 'number' ? probe.textLength : text.length
+  const status = typeof probe.status === 'number' ? probe.status : 0
+  const short = textLength <= BLOCK_PAGE_MAX_TEXT
+  if (CHALLENGE_MARKERS.some((re) => re.test(title) || (short && re.test(text)))) return 'challenge'
+  if (BLOCK_STATUSES.has(status)) return 'blocked'
+  if (BLOCK_TITLE_MARKERS.some((re) => re.test(title))) return 'blocked'
+  if (short && BLOCK_TEXT_MARKERS.some((re) => re.test(text))) return 'blocked'
+  return 'ok'
+}
+
+/** The verdict once a challenge has had its chance to clear. */
+async function settledVerdict(wd: WebDriverHandle): Promise<RemotePageVerdict> {
+  const first = classifyRemotePage(await probeRemotePage(wd))
+  if (first !== 'challenge') return first
+  await sleep(CHALLENGE_SETTLE_MS)
+  const second = classifyRemotePage(await probeRemotePage(wd))
+  return second === 'ok' ? 'ok' : 'blocked'
 }
 
 async function getBrowserbaseViewerUrl(sessionId: string, apiKey: string): Promise<string> {
@@ -758,27 +974,92 @@ async function getBrowserbaseViewerUrl(sessionId: string, apiKey: string): Promi
   return viewerUrl
 }
 
+interface BrowserbaseEmbedOptions {
+  projectId?: string
+  viewport: RemoteBrowserViewport
+  contextId?: string
+  preferProxy: boolean
+  timeout: number
+}
+
+/**
+ * Open `navigateTo` in a Browserbase session, escalating to the residential proxy
+ * when the site turns the plain browser away.
+ *
+ * Attempts are [direct, proxy] — or just [proxy] for a site already known to need
+ * it. An attempt fails over when navigation errors or the page is the site's own
+ * refusal (classifyRemotePage); its session is released before the next one opens,
+ * so a widget never holds two. The LAST attempt is shown whatever the probe thinks
+ * of it: the user can see a refusal for themselves, and a misread page still loads.
+ * Infrastructure failures (session or WebDriver creation, the live view) are not a
+ * site's doing, so they fail at once rather than retrying on someone's bill.
+ */
 async function startBrowserbaseEmbed(
   url: URL,
+  navigateTo: URL,
   apiKey: string,
-  projectId: string | undefined,
-  viewport: RemoteBrowserViewport
+  opts: BrowserbaseEmbedOptions
 ): Promise<WebEmbedRemoteBrowserResult> {
-  let session: BrowserbaseSession | null = null
-  try {
-    session = await createBrowserbaseSession(url, apiKey, projectId, viewport)
-    await navigateBrowserbaseSession(session, url)
-    const viewerUrl = await getBrowserbaseViewerUrl(session.id, apiKey)
-    return {
-      url: url.toString(),
-      viewerUrl: browserbaseViewerUrl(viewerUrl),
-      provider: 'browserbase',
-      expiresAt: session.expiresAt,
-      sessionId: session.id
+  const plan = opts.preferProxy ? [true] : [false, true]
+  let lastError: unknown = null
+  for (let i = 0; i < plan.length; i++) {
+    const proxies = plan[i]!
+    const last = i === plan.length - 1
+    let session: BrowserbaseSession | null = null
+    try {
+      session = await createBrowserbaseSession(apiKey, {
+        projectId: opts.projectId,
+        viewport: opts.viewport,
+        contextId: opts.contextId,
+        proxies,
+        timeout: opts.timeout
+      })
+      const wd = await openWebDriver(session)
+      let reached = true
+      try {
+        await navigateWebDriver(wd, navigateTo)
+      } catch (err) {
+        if (last) throw err
+        reached = false
+        lastError = err
+      }
+      if (reached && (last || await settledVerdict(wd) === 'ok')) {
+        const viewerUrl = await getBrowserbaseViewerUrl(session.id, apiKey)
+        return {
+          url: url.toString(),
+          viewerUrl: browserbaseViewerUrl(viewerUrl),
+          provider: 'browserbase',
+          expiresAt: session.expiresAt,
+          sessionId: session.id,
+          proxied: proxies
+        }
+      }
+      if (reached) lastError = safeError('This site blocked the cloud browser')
+      const released = session.id
+      session = null
+      await releaseBrowserbaseSession(released, apiKey)
+    } catch (err) {
+      if (session?.id) await releaseBrowserbaseSession(session.id, apiKey)
+      throw err
     }
-  } catch (err) {
-    if (session?.id) await releaseBrowserbaseSession(session.id, apiKey)
-    throw err
+  }
+  throw lastError instanceof Error ? lastError : safeError('This site blocked the cloud browser, even through a residential proxy')
+}
+
+/** True when this config drives Browserbase rather than a self-hosted agent — the
+ *  agent, when fully configured, shadows Browserbase (see startRemoteBrowserEmbed). */
+export function usesBrowserbase(config: RemoteBrowserConfig): boolean {
+  const endpoint = optionalString(config.endpoint)
+  const apiKey = optionalString(config.apiKey)
+  return (!endpoint || !apiKey) && !!optionalString(config.browserbaseApiKey)
+}
+
+function optionalResumeUrl(raw: unknown): URL | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  try {
+    return normalizeWebEmbedUrl(raw)
+  } catch {
+    return null
   }
 }
 
@@ -794,7 +1075,13 @@ export async function startRemoteBrowserEmbed(
   const provider = optionalString(config.provider)
   const viewport = normalizeRemoteBrowserViewport(config.viewport)
   if ((!endpoint || !apiKey) && browserbaseApiKey) {
-    return startBrowserbaseEmbed(url, browserbaseApiKey, browserbaseProjectId, viewport)
+    return startBrowserbaseEmbed(url, optionalResumeUrl(config.resumeUrl) ?? url, browserbaseApiKey, {
+      projectId: browserbaseProjectId,
+      viewport,
+      contextId: optionalString(config.contextId),
+      preferProxy: config.preferProxy === true,
+      timeout: sessionTimeoutSeconds(config.sessionTimeout)
+    })
   }
   if (!endpoint || !apiKey) throw safeError('Remote browser is not configured')
 
@@ -841,6 +1128,21 @@ export async function startRemoteBrowserEmbed(
   }
 }
 
+/** A fresh Browserbase context for a widget, or null when this deployment has no
+ *  Browserbase (or it refused). Best-effort: without one the session still opens,
+ *  it just forgets its logins when it closes. */
+export async function createRemoteBrowserContext(config: RemoteBrowserConfig): Promise<string | null> {
+  if (!usesBrowserbase(config)) return null
+  try {
+    return await createBrowserbaseContext(
+      optionalString(config.browserbaseApiKey)!,
+      optionalString(config.browserbaseProjectId)
+    )
+  } catch {
+    return null
+  }
+}
+
 /** Browserbase session ids are opaque, but they are ids — not paths. Anything
  *  else is refused before it can be interpolated into a provider URL. */
 const BROWSERBASE_SESSION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/
@@ -864,4 +1166,32 @@ export async function releaseRemoteBrowser(rawSessionId: unknown, config: Remote
   const apiKey = optionalString(config.browserbaseApiKey)
   if (!apiKey) return false
   return await releaseBrowserbaseSession(sessionId, apiKey)
+}
+
+/** The page a live session is on (`pages[0].url` of its debug view), or null. */
+export function browserbasePageUrl(debug: unknown): string | null {
+  return nestedString(debug, ['pages', '0', 'url']) ?? null
+}
+
+/**
+ * Where a session is right now — read just before it is released, so the widget
+ * reopens on that page next time. Best-effort and guarded: a page the URL gate would
+ * refuse (a private host, a non-HTTPS one) is not remembered.
+ */
+export async function remoteBrowserPageUrl(rawSessionId: unknown, config: RemoteBrowserConfig): Promise<string | null> {
+  const apiKey = optionalString(config.browserbaseApiKey)
+  if (!apiKey) return null
+  try {
+    const sessionId = normalizeRemoteBrowserSessionId(rawSessionId)
+    const res = await fetch(browserbaseApiUrl(`/sessions/${encodeURIComponent(sessionId)}/debug`), {
+      method: 'GET',
+      signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
+      headers: { accept: 'application/json', 'x-bb-api-key': apiKey }
+    })
+    if (!res.ok) return null
+    const page = browserbasePageUrl(await readJson(res))
+    return optionalResumeUrl(page)?.toString() ?? null
+  } catch {
+    return null
+  }
 }

@@ -1,13 +1,19 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  BrowserbaseContextGoneError,
+  browserbasePageUrl,
   buildServerEmbedHtml,
   checkWebEmbed,
+  classifyRemotePage,
+  createRemoteBrowserContext,
   detectFrameBlock,
   fetchServerEmbed,
   normalizeWebEmbedUrl,
   remoteBrowserViewerUrl,
   SERVER_EMBED_MAX_BYTES,
+  sessionTimeoutSeconds,
+  setWebEmbedSleepForTests,
   startRemoteBrowserEmbed
 } from '~~/server/utils/webEmbeds'
 
@@ -347,7 +353,8 @@ describe('remote browser embeds', () => {
       viewerUrl: 'https://www.browserbase.com/sessions/bb-session-1/live?navbar=false',
       provider: 'browserbase',
       expiresAt: '2026-07-08T22:00:00Z',
-      sessionId: 'bb-session-1'
+      sessionId: 'bb-session-1',
+      proxied: false
     })
 
     expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://api.browserbase.com/v1/sessions', expect.objectContaining({
@@ -359,7 +366,12 @@ describe('remote browser embeds', () => {
     }))
     const createBody = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string)
     expect(createBody).not.toHaveProperty('userMetadata')
+    // No context asked for, none sent; no proxy until a site has turned the plain
+    // browser away; and an hour's lifetime unless the deployment says otherwise.
+    expect(createBody).not.toHaveProperty('proxies')
+    expect(createBody.browserSettings).not.toHaveProperty('context')
     expect(createBody).toMatchObject({
+      timeout: 3600,
       browserSettings: {
         viewport: { width: 512, height: 380 }
       }
@@ -390,5 +402,217 @@ describe('remote browser embeds', () => {
       endpoint: 'https://agent.example.com/sessions',
       apiKey: 'key-123'
     })).rejects.toThrow('WebSocket URL but no embeddable viewer URL')
+  })
+})
+
+describe('the Browserbase cloud browser: contexts, proxy retry, block detection', () => {
+  const originalFetch = globalThis.fetch
+  const BB_CREATE = 'https://api.browserbase.com/v1/sessions'
+  const BB_CONTEXTS = 'https://api.browserbase.com/v1/contexts'
+  const WD = 'https://selenium.browserbase.com/wd'
+  const sleeps: number[] = []
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    setWebEmbedSleepForTests(null)
+    sleeps.length = 0
+  })
+
+  const json = (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
+
+  /**
+   * A Browserbase that hands out sessions bb-1, bb-2… and answers each session's
+   * in-page probe with `probes[n]` (n = the session's index). Every request lands in
+   * `calls` so a test can read the order of the dance.
+   */
+  function fakeBrowserbase(opts: {
+    probes?: Array<Record<string, unknown> | null>
+    navigate?: Array<Response | null>
+    create?: Array<Response>
+  } = {}) {
+    const calls: { url: string; body: any; method: string }[] = []
+    let sessions = 0
+    let creates = 0
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input.toString()
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push({ url, body, method: init?.method ?? 'GET' })
+      if (url === BB_CREATE) {
+        const scripted = opts.create?.[creates++]
+        if (scripted) return scripted
+        sessions++
+        return json({ id: `bb-${sessions}`, seleniumRemoteUrl: `${WD}${sessions}`, signingKey: 'k', expiresAt: 'x' })
+      }
+      if (url === BB_CONTEXTS) return json({ id: 'ctx-new' })
+      const wd = url.match(/^https:\/\/selenium\.browserbase\.com\/wd(\d+)\/session(.*)$/)
+      if (wd) {
+        const n = Number(wd[1])
+        if (wd[2] === '') return json({ value: { sessionId: `wd-${n}` } })
+        if (wd[2].endsWith('/url')) return opts.navigate?.[n - 1] ?? json({ value: null })
+        if (wd[2].endsWith('/execute/sync')) {
+          const probe = opts.probes?.[n - 1]
+          return probe === null || probe === undefined ? json({ value: null }, 500) : json({ value: probe })
+        }
+      }
+      const debug = url.match(/\/sessions\/(bb-\d+)\/debug$/)
+      if (debug) return json({ debuggerFullscreenUrl: `https://www.browserbase.com/sessions/${debug[1]}/live` })
+      if (/\/sessions\/bb-\d+$/.test(url)) return json({ ok: true })
+      throw new Error(`unexpected fetch to ${url}`)
+    }) as unknown as typeof fetch
+    return calls
+  }
+
+  const creates = (calls: { url: string }[]) => calls.filter((c) => c.url === BB_CREATE)
+  const releases = (calls: { url: string; body: any }[]) =>
+    calls.filter((c) => /\/sessions\/bb-\d+$/.test(c.url) && c.body?.status === 'REQUEST_RELEASE')
+
+  it('runs in the widget context it is given, persisting it', async () => {
+    const calls = fakeBrowserbase()
+    await startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb', contextId: 'ctx-1' })
+    expect(creates(calls)[0]!.body.browserSettings.context).toEqual({ id: 'ctx-1', persist: true })
+  })
+
+  it('retries through the residential proxy when the site turns the plain browser away', async () => {
+    const calls = fakeBrowserbase({
+      probes: [{ status: 403, title: 'Access Denied', text: 'You don\'t have permission', textLength: 40 }]
+    })
+    const result = await startRemoteBrowserEmbed('https://shop.example.com/', { browserbaseApiKey: 'bb', contextId: 'ctx-1' })
+
+    expect(result).toMatchObject({ sessionId: 'bb-2', proxied: true })
+    const [direct, proxied] = creates(calls)
+    expect(direct!.body).not.toHaveProperty('proxies')
+    expect(proxied!.body).toMatchObject({ proxies: true, browserSettings: { context: { id: 'ctx-1', persist: true } } })
+    // One widget, one browser: the refused session is handed back before the next opens.
+    expect(releases(calls).map((c) => c.url)).toEqual(['https://api.browserbase.com/v1/sessions/bb-1'])
+    const releaseAt = calls.findIndex((c) => releases([c]).length === 1)
+    expect(releaseAt).toBeLessThan(calls.indexOf(proxied!))
+  })
+
+  it('retries through the proxy when navigation itself fails', async () => {
+    const calls = fakeBrowserbase({ navigate: [json({ value: { message: 'net::ERR_CONNECTION_RESET' } }, 500)] })
+    await expect(startRemoteBrowserEmbed('https://shop.example.com/', { browserbaseApiKey: 'bb' }))
+      .resolves.toMatchObject({ proxied: true })
+    expect(creates(calls)).toHaveLength(2)
+    expect(releases(calls)).toHaveLength(1)
+  })
+
+  it('starts on the proxy for a site already known to need it, without a wasted direct try', async () => {
+    const calls = fakeBrowserbase()
+    await expect(startRemoteBrowserEmbed('https://shop.example.com/', { browserbaseApiKey: 'bb', preferProxy: true }))
+      .resolves.toMatchObject({ proxied: true })
+    expect(creates(calls)).toHaveLength(1)
+    expect(creates(calls)[0]!.body).toMatchObject({ proxies: true })
+  })
+
+  it('shows the last attempt whatever the probe says, so a misread page still loads', async () => {
+    const blocked = { status: 403, title: 'Access Denied', text: '', textLength: 0 }
+    const calls = fakeBrowserbase({ probes: [blocked, blocked] })
+    await expect(startRemoteBrowserEmbed('https://shop.example.com/', { browserbaseApiKey: 'bb' }))
+      .resolves.toMatchObject({ sessionId: 'bb-2', proxied: true })
+    expect(releases(calls)).toHaveLength(1)
+  })
+
+  it('gives a bot-check interstitial a few seconds to clear before calling it a block', async () => {
+    setWebEmbedSleepForTests(async (ms) => { sleeps.push(ms) })
+    let probes = 0
+    const calls = fakeBrowserbase()
+    const inner = globalThis.fetch
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (input.toString().endsWith('/execute/sync')) {
+        probes++
+        return probes === 1
+          ? json({ value: { status: 503, title: 'Just a moment...', text: 'Checking your browser', textLength: 21 } })
+          : json({ value: { status: 200, title: 'Shop', text: 'Welcome', textLength: 7 } })
+      }
+      return inner(input, init)
+    }) as unknown as typeof fetch
+
+    await expect(startRemoteBrowserEmbed('https://shop.example.com/', { browserbaseApiKey: 'bb' }))
+      .resolves.toMatchObject({ sessionId: 'bb-1', proxied: false })
+    expect(sleeps).toEqual([5000])
+    expect(creates(calls)).toHaveLength(1)
+  })
+
+  it('waits for a context that is still being saved by the session before it', async () => {
+    setWebEmbedSleepForTests(async (ms) => { sleeps.push(ms) })
+    const calls = fakeBrowserbase({
+      create: [json({ message: 'Context is in use by another session' }, 409)]
+    })
+    await expect(startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb', contextId: 'ctx-1' }))
+      .resolves.toMatchObject({ sessionId: 'bb-1' })
+    expect(sleeps).toEqual([2000])
+    expect(creates(calls)).toHaveLength(2)
+  })
+
+  it('reports a context Browserbase no longer has, so the caller can make a new one', async () => {
+    fakeBrowserbase({ create: [json({ message: 'Context not found' }, 404)] })
+    await expect(startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb', contextId: 'ctx-gone' }))
+      .rejects.toBeInstanceOf(BrowserbaseContextGoneError)
+  })
+
+  it('treats a 404 with no context in play as an ordinary failure', async () => {
+    fakeBrowserbase({ create: [json({ message: 'Not found' }, 404)] })
+    await expect(startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb' }))
+      .rejects.toThrow('Browserbase session creation failed with HTTP 404')
+  })
+
+  it('opens on the resume page when it passes the URL guard, and on the URL when it does not', async () => {
+    let calls = fakeBrowserbase()
+    const resumed = await startRemoteBrowserEmbed('https://news.example.com/', {
+      browserbaseApiKey: 'bb',
+      resumeUrl: 'https://news.example.com/article/42'
+    })
+    expect(resumed.url).toBe('https://news.example.com/')
+    expect(calls.find((c) => c.url.endsWith('/url'))!.body).toEqual({ url: 'https://news.example.com/article/42' })
+
+    calls = fakeBrowserbase()
+    await startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb', resumeUrl: 'https://127.0.0.1/' })
+    expect(calls.find((c) => c.url.endsWith('/url'))!.body).toEqual({ url: 'https://news.example.com/' })
+  })
+
+  it('makes a context only for Browserbase, and answers null rather than failing', async () => {
+    fakeBrowserbase()
+    await expect(createRemoteBrowserContext({ browserbaseApiKey: 'bb' })).resolves.toBe('ctx-new')
+    await expect(createRemoteBrowserContext({ endpoint: 'https://agent.example.com', apiKey: 'k', browserbaseApiKey: 'bb' }))
+      .resolves.toBeNull()
+    globalThis.fetch = vi.fn(async () => json({}, 500)) as unknown as typeof fetch
+    await expect(createRemoteBrowserContext({ browserbaseApiKey: 'bb' })).resolves.toBeNull()
+  })
+
+  it('clamps the session lifetime to what Browserbase accepts', () => {
+    expect(sessionTimeoutSeconds(undefined)).toBe(3600)
+    expect(sessionTimeoutSeconds('nope')).toBe(3600)
+    expect(sessionTimeoutSeconds(5)).toBe(60)
+    expect(sessionTimeoutSeconds(900)).toBe(900)
+    expect(sessionTimeoutSeconds(99999)).toBe(21600)
+  })
+
+  it('reads the page a session is on from its debug view', () => {
+    expect(browserbasePageUrl({ pages: [{ url: 'https://news.example.com/a' }] })).toBe('https://news.example.com/a')
+    expect(browserbasePageUrl({ pages: [] })).toBeNull()
+    expect(browserbasePageUrl(null)).toBeNull()
+  })
+})
+
+describe('classifyRemotePage', () => {
+  it.each([
+    ['a normal page', { status: 200, title: 'Markets', text: 'Prices today', textLength: 12 }, 'ok'],
+    ['no probe at all', null, 'ok'],
+    ['a 403', { status: 403, title: 'Shop', text: '', textLength: 0 }, 'blocked'],
+    ['a 429', { status: 429, title: '', text: '', textLength: 0 }, 'blocked'],
+    ['an Akamai refusal', { status: 200, title: 'Access Denied', text: 'Reference #18', textLength: 13 }, 'blocked'],
+    ['a Cloudflare block', { status: 200, title: 'Attention Required! | Cloudflare', text: '', textLength: 0 }, 'blocked'],
+    ['a PerimeterX wall', { status: 200, title: 'Pardon Our Interruption', text: '', textLength: 0 }, 'blocked'],
+    ['an unusual-traffic page', { status: 200, title: 'Sorry', text: 'Our systems have detected unusual traffic', textLength: 41 }, 'blocked'],
+    ['a Cloudflare challenge', { status: 503, title: 'Just a moment...', text: '', textLength: 0 }, 'challenge'],
+    ['a long article that mentions "access denied"', {
+      status: 200,
+      title: 'Why you see access errors',
+      text: 'Sometimes a site says access denied when…',
+      textLength: 9000
+    }, 'ok']
+  ] as const)('%s → %s', (_name, probe, verdict) => {
+    expect(classifyRemotePage(probe as never)).toBe(verdict)
   })
 })

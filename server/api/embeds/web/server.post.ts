@@ -2,9 +2,10 @@
 // that executes, and hand back static HTML for an srcdoc iframe. Enough to read a
 // site that refuses to be framed; not enough to use one.
 //
-// Sponsor-gated (server/utils/webEmbedAccess.ts) — it spends a server fetch on an
-// arbitrary third-party URL, so it is not something an unpaid account gets to
-// point wherever it likes.
+// Paid-plan gated, Lite and up (server/utils/webEmbedAccess.ts) — it spends a
+// server fetch on an arbitrary third-party URL, so it is not something an unpaid
+// account gets to point wherever it likes. The client only reaches for it once the
+// cloud browser has failed: it is the last thing a blocked page can show.
 
 import { createError, defineEventHandler, readBody, setResponseHeader } from 'h3'
 import { fetchServerEmbed } from '../../../utils/webEmbeds'

@@ -15,7 +15,9 @@
 //      Browserbase key (Connections → Services), in which case they pay their own
 //      bill and we just broker the session. Otherwise the platform key covers it.
 //      `endpoint`/`provider` are deployment-only and are never read from the body:
-//      a caller who could name the endpoint could point the server anywhere.
+//      a caller who could name the endpoint could point the server anywhere. The
+//      same goes for the session's context, proxy and resume page — the routes set
+//      those from their own records (server/utils/webBrowserMemory.ts).
 
 import type { H3Event } from 'h3'
 import { serverSupabaseUser } from '#supabase/server'
@@ -75,6 +77,12 @@ interface RemoteBrowserBody {
   browserbase?: { apiKey?: string; projectId?: string }
 }
 
+/** True when the request spends the caller's own Browserbase key. Their contexts
+ *  live in their own Browserbase project, so they are remembered apart from ours. */
+export function callerBrowserbaseKey(body?: RemoteBrowserBody | null): boolean {
+  return !!body?.browserbase?.apiKey?.trim()
+}
+
 /**
  * The remote-browser provider config for this request: caller key first, then the
  * deployment's.
@@ -95,6 +103,9 @@ export function remoteBrowserConfig(event: H3Event, body?: RemoteBrowserBody | n
     browserbaseApiKey: callerKey || runtime.browserbaseApiKey || readEventEnv(event, 'BROWSERBASE_API_KEY') || '',
     browserbaseProjectId:
       callerProjectId || runtime.browserbaseProjectId || readEventEnv(event, 'BROWSERBASE_PROJECT_ID') || '',
+    // Seconds. Optional: the driver defaults to an hour, and a Browserbase plan with a
+    // shorter cap sets this rather than failing every session.
+    sessionTimeout: Number(readEventEnv(event, 'BROWSERBASE_SESSION_TIMEOUT')) || undefined,
     ...(body?.viewport ? { viewport: body.viewport } : {})
   }
 }
