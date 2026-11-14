@@ -18,6 +18,7 @@ vi.mock('~/widgets/db', () => ({
 
 import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, loadWindowView, type PersistedState } from '~/composables/widgets/useDashboards'
 import { createWidgetRecord } from '~/widgets/db'
+import { presetAspect } from '~/utils/dashboard/layout'
 import { useLayoutChoreography } from '~/composables/widgets/useLayoutChoreography'
 
 // useState is module-global within this file, so tests assert deltas / target a
@@ -1734,7 +1735,7 @@ describe('addSiteWidget', () => {
     const child = d.widgets.find((w) => w.id === id)!
     // The store's choice of preset is the product decision here: a site opens as
     // a handset, so the page renders the mobile layout that fits the box.
-    expect((child.fw * 1000) / (child.fh * 800)).toBeCloseTo(9 / 19.5, 2)
+    expect((child.fw * 1000) / (child.fh * 800)).toBeCloseTo(presetAspect('phone')!, 2)
   })
 
   it('anchors to the GROUP rect when the source is a group member', async () => {

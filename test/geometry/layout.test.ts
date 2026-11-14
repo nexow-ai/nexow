@@ -15,6 +15,7 @@ import {
   freeSlotGeometry,
   grownSlotGeometry,
   orderFlowItems,
+  presetAspect,
   presetSlotGeometry,
   shouldReflow,
   fillGaps,
@@ -1063,7 +1064,9 @@ describe('the phone preset', () => {
   // A handset is a SHAPE. Every other preset is a pair of viewport fractions, and
   // those give a different rectangle on every screen — which is exactly what a
   // website widget must not do.
-  const PHONE = 9 / 19.5
+  // The whole handset body (screen + bezel + status line + chin), not the bare
+  // screen; read from the preset so a refined handset doesn't strand the test.
+  const PHONE = presetAspect('phone')!
   const ratio = (g: { fw: number; fh: number }, b: { w: number; h: number }) =>
     (g.fw * b.w) / (g.fh * b.h)
 
