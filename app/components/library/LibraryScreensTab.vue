@@ -13,7 +13,7 @@
 import { notify } from '~/utils/notify'
 import type { ScreenLibraryEntry } from '~/widgets/db'
 import { detectPayloadConnectors } from '~/composables/marketplace/useAssetPublish'
-import { screensPicture } from '~/marketplace/layoutPicture'
+import { fitListingPicture, screensPicture } from '~/marketplace/layoutPicture'
 import { versionPicture, type VersionPicture } from '~/marketplace/versionPicture'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
 import { useScreenPictures } from '~/composables/library/useScreenPictures'
@@ -27,6 +27,7 @@ const {
   isShooting,
   isFreshScreen,
   isFreshEntry,
+  isScreenOutdated,
   requestShot,
   backfillEntry
 } = useScreenPictures()
@@ -34,17 +35,18 @@ const { installScreen } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
-const { screenGridClass } = useLibraryLayout()
+const { screenGridClass, screenShape } = useLibraryLayout()
 
 const busy = ref<string | null>(null)
 
-/** Live screens of the active workspace, with what each one would save. */
+/** Live screens of the active workspace, with what each one would save. A screen changed
+ *  since its picture says so — except the one on the canvas, which is being retaken. */
 const liveScreens = computed(() =>
   dashboards.value.map((d) => ({
     id: d.id,
     name: d.name,
-    widgets: d.widgets.filter((w) => !w.groupId).length + (d.groups?.length ?? 0),
-    total: d.widgets.length
+    total: d.widgets.length,
+    outdated: d.id !== activeDashboard.value?.id && isScreenOutdated(d)
   }))
 )
 
@@ -120,9 +122,11 @@ const originIsMine = computed(() => isMine(publishTarget.value?.origin))
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
+  // What the dialog showed ships with the listing, within the listing's picture budget.
+  const thumbnail = await fitListingPicture(await publishPicture.value?.settled())
   const { result, error } = await publish({
     kind: 'screen',
-    payload: { kind: 'screen', ...entry.screen, title: entry.title },
+    payload: { kind: 'screen', ...entry.screen, title: entry.title, ...(thumbnail ? { thumbnail } : {}) },
     description: meta.description,
     category: meta.category,
     subcategory: meta.subcategory,
@@ -195,6 +199,8 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
         :current="screen.id === activeDashboard?.id"
         :fresh="isFreshScreen(screen.id)"
         :shooting="isShooting(screen.id)"
+        :outdated="screen.outdated"
+        :shape="screenShape"
         :open-label="t('library.screens.goToScreen')"
         @open="setActive(screen.id)"
         @rename="renameDashboard(screen.id, $event)"
@@ -236,6 +242,7 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
         :picture="pictureForEntry(entry.id)"
         :meta="subtitleOf(entry)"
         :fresh="isFreshEntry(entry.id)"
+        :shape="screenShape"
         zoom
         @rename="renameScreenEntry(entry.id, $event)"
       >

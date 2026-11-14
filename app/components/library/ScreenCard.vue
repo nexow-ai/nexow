@@ -13,6 +13,15 @@
 //
 // Clicking the picture either emits `open` (a live screen: go to it) or, with `zoom`,
 // opens the picture enlarged (a saved screen).
+//
+// `shape` follows the device: landscape (16:10) on a desktop, portrait (9:16, the widget
+// phone card's shape) on a phone, where the pictures are the phone's own stacked layout.
+// The picture is always fitted whole over a blur of itself, so the other device's shot
+// still reads in either shape. A workspace card hands its own picture layer (a mosaic of
+// its screens) through the #picture slot.
+//
+// `outdated`: the screen changed since this picture was taken (it is retaken the next
+// time the screen is visited) — a small amber dot says so.
 import { textTileBackground } from '~/utils/community/postVisual'
 
 const props = withDefaults(
@@ -32,10 +41,14 @@ const props = withDefaults(
     zoom?: boolean
     /** Label for the picture's click (what `open` does). */
     openLabel?: string
+    /** The screen changed since its picture was taken. */
+    outdated?: boolean
+    /** 16:10 (desktop) or 9:16 (phone). */
+    shape?: 'landscape' | 'portrait'
     editable?: boolean
     icon?: string
   }>(),
-  { editable: true, icon: 'i-lucide-layout-dashboard' }
+  { editable: true, icon: 'i-lucide-layout-dashboard', shape: 'landscape' }
 )
 
 const emit = defineEmits<{ rename: [value: string]; open: [] }>()
@@ -48,17 +61,23 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
 
 <template>
   <div
-    class="screen-card phone-card group relative aspect-[16/10] w-full min-w-0 select-none overflow-hidden rounded-2xl bg-elevated"
-    :class="[current ? 'screen-card--current' : '', fresh ? 'lib-thumb-fresh' : '']"
+    class="screen-card phone-card group relative w-full min-w-0 select-none overflow-hidden rounded-2xl bg-elevated"
+    :class="[
+      shape === 'portrait' ? 'aspect-[9/16]' : 'aspect-[16/10]',
+      current ? 'screen-card--current' : '',
+      fresh ? 'lib-thumb-fresh' : ''
+    ]"
+    :data-shape="shape"
     data-testid="library-screen-card"
   >
     <!-- The picture, or the art that stands in for it. Never interactive itself: the
          button layer over it is. -->
     <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+      <slot v-if="$slots.picture" name="picture" />
       <!-- Fitted, never cropped, over a blur of itself: the shot has the canvas's own
            shape (squarer with a panel docked beside it), and a screen cut off at the
            bottom is not that screen. -->
-      <template v-if="picture">
+      <template v-else-if="picture">
         <img :src="picture" alt="" class="phone-backdrop absolute inset-0 size-full object-cover" draggable="false">
         <img
           :src="picture"
@@ -109,6 +128,14 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
       class="phone-badge phone-badge--primary pointer-events-none absolute left-1.5 top-1.5 z-[2]"
       data-testid="library-screen-current"
     >{{ t('library.screens.current') }}</span>
+    <UTooltip v-if="outdated" :text="t('library.screens.outdated')">
+      <span
+        class="screen-card__outdated absolute right-2 top-2 z-[2]"
+        role="img"
+        :aria-label="t('library.screens.outdated')"
+        data-testid="library-screen-outdated"
+      />
+    </UTooltip>
 
     <!-- The glass: name, what it holds, the actions. -->
     <div class="phone-glass absolute inset-x-1.5 bottom-1.5 z-[2] flex items-center gap-2 rounded-xl px-2 py-1.5 text-white">
@@ -168,6 +195,17 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
     0 12px 24px -10px rgb(0 0 0 / 0.45);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+}
+
+/* Changed since its picture: a small amber dot with a dark rim, readable over any shot. */
+.screen-card__outdated {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 9999px;
+  background: var(--ui-warning);
+  box-shadow:
+    0 0 0 2px rgb(0 0 0 / 0.45),
+    0 0 8px color-mix(in oklch, var(--ui-warning) 60%, transparent);
 }
 
 /* One sweep of light while a shot is being taken: only ever mounted for those few

@@ -20,10 +20,13 @@ const h = vi.hoisted(() => ({
   shot: vi.fn(),
   gesturing: false,
   busy: null as unknown as { value: boolean },
+  idle: null as unknown as { value: boolean },
   phone: null as unknown as { value: boolean },
   state: null as unknown as { screens: Dashboard[]; activeId: string },
   library: [] as { id: string }[],
-  compose: vi.fn(async () => 'data:image/jpeg;base64,ZHJhd24=' as string | null)
+  workspaceLibrary: [] as { id: string }[],
+  compose: vi.fn(async () => 'data:image/jpeg;base64,ZHJhd24=' as string | null),
+  mosaic: vi.fn(async (_cells: unknown) => 'data:image/jpeg;base64,bW9zYWlj' as string | null)
 }))
 
 vi.mock('~/composables/widgets/useWidgetThumbnails', () => ({
@@ -54,15 +57,18 @@ vi.mock('~/composables/widgets/useDashboards', async () => {
     })
   }
 })
-vi.mock('~/composables/ui-chrome/useChromeBusy', () => ({ useChromeBusy: () => h.busy }))
+vi.mock('~/composables/ui-chrome/useChromeBusy', () => ({ useChromeBusy: () => h.busy, useChromeIdle: () => h.idle }))
 vi.mock('~/composables/ui-chrome/usePhoneLayout', () => ({ usePhoneLayout: () => ({ isPhone: h.phone }) }))
 vi.mock('~/composables/settings/useAppearance', async () => {
   const { ref: r } = await import('vue')
   return { useAppearancePrefs: () => r({ theme: 'midnight' }) }
 })
 vi.mock('~/utils/idle', () => ({ whenIdleAsync: async () => {} }))
-vi.mock('~/marketplace/layoutPicture', () => ({ composeLayoutPicture: h.compose }))
-vi.mock('~/widgets/db', () => ({ getScreenLibrary: async () => h.library }))
+vi.mock('~/marketplace/layoutPicture', () => ({ composeLayoutPicture: h.compose, composeMosaicPicture: h.mosaic }))
+vi.mock('~/widgets/db', () => ({
+  getScreenLibrary: async () => h.library,
+  getWorkspaceLibrary: async () => h.workspaceLibrary
+}))
 mockNuxtImport('useColorMode', () => () => ({ value: 'dark' }))
 
 import {
@@ -70,6 +76,8 @@ import {
   startScreenPictures,
   useScreenPictures,
   SCREEN_SHOT_DEBOUNCE_MS,
+  SCREEN_SHOT_REFRESH_MS,
+  SCREEN_SHOT_REFRESH_WINDOW_MS,
   SCREEN_SHOT_SETTLE_MS,
   SCREEN_SHOT_THROTTLE_MS
 } from '~/composables/library/useScreenPictures'
@@ -86,9 +94,14 @@ function dashboard(id: string, over: Partial<Dashboard> = {}): Dashboard {
 
 const RECT = { left: 0, top: 0, right: 1600, bottom: 900, width: 1600, height: 900, x: 0, y: 0, toJSON: () => ({}) }
 
+const canvases: Record<string, HTMLElement & { scrollTop: number }> = {}
+
 /** The canvas the shooter finds on the page, with its widget boxes on screen. */
 function mountCanvas(d: Dashboard) {
-  const el = document.createElement('div')
+  const el = document.createElement('div') as HTMLElement & { scrollTop: number }
+  let scrollTop = 0
+  Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v } })
+  canvases[d.id] = el
   el.setAttribute('data-nexow-dashboard-canvas', '')
   el.setAttribute('data-dashboard-id', d.id)
   el.getBoundingClientRect = () => RECT as DOMRect
@@ -124,11 +137,14 @@ beforeEach(() => {
   resetScreenPictures()
   h.thumbnails = ref({})
   h.busy = ref(false)
+  h.idle = ref(true)
   h.phone = ref(false)
   h.gesturing = false
   h.capturable = () => true
   h.loaded = Promise.resolve()
   h.library = []
+  h.workspaceLibrary = []
+  h.mosaic.mockClear()
   h.state = reactive({ screens: [dashboard('d1'), dashboard('d2')], activeId: 'd1' })
   h.setThumbnail.mockReset().mockImplementation(async (key: string, url: string) => {
     h.thumbnails.value = { ...h.thumbnails.value, [key]: url }
@@ -248,12 +264,38 @@ describe('the background shooter', () => {
     expect(h.shot).toHaveBeenCalledTimes(1)
   })
 
-  // The flow layout is portrait; the desktop shot syncs to the phone.
-  it('never shoots on the phone layout', async () => {
+  // A phone shoots what it shows (its stacked layout), into its own key: the desktop's
+  // landscape shot and the phone's portrait one never overwrite each other.
+  it('shoots the phone layout into its own key', async () => {
     h.phone.value = true
+    h.thumbnails.value = { 'screen:d1': 'data:image/jpeg;base64,ZGVzaw==' }
     await start()
-    await vi.advanceTimersByTimeAsync(SHOT_MS * 2)
+    await vi.advanceTimersByTimeAsync(SHOT_MS)
+    expect(storedKeys()).toEqual(['screen-m:d1'])
+    expect(h.thumbnails.value['screen:d1']).toBe('data:image/jpeg;base64,ZGVzaw==')
+  })
+
+  // The picture is the top of the stack; scrolled down, it waits until the stack is back up.
+  it('waits for a phone stack scrolled away from its top', async () => {
+    h.phone.value = true
+    canvases.d1!.scrollTop = 400
+    await start()
+    await vi.advanceTimersByTimeAsync(SHOT_MS * 3)
     expect(h.shot).not.toHaveBeenCalled()
+
+    canvases.d1!.scrollTop = 0
+    canvases.d1!.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(SHOT_MS)
+    expect(storedKeys()).toEqual(['screen-m:d1'])
+  })
+
+  // Rearranging on a phone touches only the phone-only fields: the desktop picture stays.
+  it('does not reshoot the desktop picture for a phone rearrange', async () => {
+    await start()
+    await vi.advanceTimersByTimeAsync(SHOT_MS)
+    h.state.screens[0]!.mobileOrder = ['d1-w2', 'd1-w1']
+    await vi.advanceTimersByTimeAsync(SCREEN_SHOT_THROTTLE_MS + SHOT_MS)
+    expect(h.shot).toHaveBeenCalledTimes(1)
   })
 
   it('skips an empty screen and a screen shared with this account', async () => {
@@ -420,3 +462,111 @@ describe('saved screens', () => {
     expect(h.removeThumbnail).toHaveBeenCalledWith('screen-lib:e1')
   })
 })
+
+describe('refreshing for live data', () => {
+  const REFRESH_MS = SCREEN_SHOT_REFRESH_MS + SCREEN_SHOT_SETTLE_MS + 100
+
+  it('re-shoots the screen being looked at every quarter hour, storing only a changed picture', async () => {
+    await start()
+    await vi.advanceTimersByTimeAsync(SHOT_MS)
+    expect(h.shot).toHaveBeenCalledTimes(1)
+
+    // The data did not move: same picture, nothing stored (nothing uploaded).
+    await vi.advanceTimersByTimeAsync(REFRESH_MS)
+    expect(h.shot).toHaveBeenCalledTimes(2)
+    expect(h.setThumbnail).toHaveBeenCalledTimes(1)
+
+    // It moved: the new picture is stored.
+    h.shot.mockImplementation(async () => canvasOf('data:image/jpeg;base64,bW92ZWQ='))
+    await vi.advanceTimersByTimeAsync(REFRESH_MS)
+    expect(h.shot).toHaveBeenCalledTimes(3)
+    expect(h.thumbnails.value['screen:d1']).toBe('data:image/jpeg;base64,bW92ZWQ=')
+  })
+
+  it('waits for the user to pause before refreshing', async () => {
+    await start()
+    await vi.advanceTimersByTimeAsync(SHOT_MS)
+    h.idle.value = false
+    await vi.advanceTimersByTimeAsync(REFRESH_MS + 60_000)
+    expect(h.shot).toHaveBeenCalledTimes(1)
+
+    h.idle.value = true
+    await vi.advanceTimersByTimeAsync(30_000 + SCREEN_SHOT_SETTLE_MS + 100)
+    expect(h.shot).toHaveBeenCalledTimes(2)
+  })
+
+  // A dashboard left open overnight stops shooting; the next input resumes it.
+  it('stops an hour after the last input, and resumes on the next one', async () => {
+    await start()
+    await vi.advanceTimersByTimeAsync(SCREEN_SHOT_REFRESH_WINDOW_MS + 2 * SCREEN_SHOT_REFRESH_MS)
+    const shotsInTheHour = h.shot.mock.calls.length
+    await vi.advanceTimersByTimeAsync(4 * SCREEN_SHOT_REFRESH_MS)
+    expect(h.shot).toHaveBeenCalledTimes(shotsInTheHour)
+
+    h.idle.value = false
+    await vi.advanceTimersByTimeAsync(0)
+    h.idle.value = true
+    await vi.advanceTimersByTimeAsync(REFRESH_MS)
+    expect(h.shot).toHaveBeenCalledTimes(shotsInTheHour + 1)
+  })
+})
+
+describe('what the cards show', () => {
+  it('prefers this device\'s own kind of picture, then the other\'s', () => {
+    h.thumbnails.value = { 'screen:d1': 'desk', 'screen-m:d1': 'phone', 'screen-m:d2': 'phone-only' }
+    const pictures = useScreenPictures()
+    expect(pictures.pictureForScreen('d1')).toBe('desk')
+    expect(pictures.pictureForScreen('d2')).toBe('phone-only')
+    h.phone.value = true
+    expect(pictures.pictureForScreen('d1')).toBe('phone')
+  })
+
+  // Only a device that took the picture knows what it showed.
+  it('marks a screen changed since this device shot it, and nothing else', async () => {
+    await start()
+    await vi.advanceTimersByTimeAsync(SHOT_MS)
+    const { isScreenOutdated } = useScreenPictures()
+    expect(isScreenOutdated(h.state.screens[0]!)).toBe(false)
+
+    h.state.activeId = 'd2'
+    await vi.advanceTimersByTimeAsync(0)
+    h.state.screens[0]!.widgets[0]!.fw = 0.25
+    expect(isScreenOutdated(h.state.screens[0]!)).toBe(true)
+
+    // Synced from another device, never shot here: no claim either way.
+    h.thumbnails.value = { ...h.thumbnails.value, 'screen:d3': PICTURE }
+    expect(isScreenOutdated(dashboard('d3'))).toBe(false)
+  })
+})
+
+describe('saved workspaces', () => {
+  it('saves a workspace\'s screens\' pictures as one mosaic', async () => {
+    h.thumbnails.value = { 'screen:d1': PICTURE }
+    const workspace = { id: 'ws1', name: 'Desk', activeDashboardId: 'd1', dashboards: [...h.state.screens, dashboard('empty', { widgets: [] })] }
+    await useScreenPictures().saveWorkspacePicture(workspace as never, 'w1')
+    expect(h.mosaic).toHaveBeenCalledWith([
+      { picture: PICTURE, title: 'd1' },
+      { picture: null, title: 'd2' }
+    ])
+    expect(h.setThumbnail).toHaveBeenCalledWith('workspace-lib:w1', 'data:image/jpeg;base64,bW9zYWlj')
+  })
+
+  it('draws an older saved workspace once, and deletes a deleted one\'s picture', async () => {
+    const entry = { id: 'w1', title: 'Old', screens: [{ title: 'S', widgets: [], groups: [], links: [] }] }
+    const pictures = useScreenPictures()
+    await Promise.all([pictures.backfillWorkspaceEntry(entry as never), pictures.backfillWorkspaceEntry(entry as never)])
+    expect(h.compose).toHaveBeenCalledTimes(1)
+    expect(h.setThumbnail).toHaveBeenCalledWith('workspace-lib:w1', 'data:image/jpeg;base64,ZHJhd24=')
+
+    await pictures.removeWorkspaceEntryPicture('w1')
+    expect(h.removeThumbnail).toHaveBeenCalledWith('workspace-lib:w1')
+  })
+
+  it('sweeps a saved workspace\'s picture once the workspace is gone', async () => {
+    h.thumbnails.value = { 'workspace-lib:w1': PICTURE, 'workspace-lib:gone': PICTURE, 'screen-m:gone': PICTURE }
+    h.workspaceLibrary = [{ id: 'w1' }]
+    await start()
+    expect(h.removeThumbnail.mock.calls.map((c) => c[0]).sort()).toEqual(['screen-m:gone', 'workspace-lib:gone'])
+  })
+})
+

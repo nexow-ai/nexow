@@ -6,14 +6,17 @@
 // too wide and every visit reshoots (one sandbox capture per widget, each time).
 
 import { beforeEach, describe, expect, it } from 'vitest'
+import { computed } from 'vue'
 import type { Dashboard } from '~/widgets/dashboards/types'
 import {
   encodeScreenPicture,
   forgetShotSignatures,
+  hasShotSignature,
   isGuestScreen,
   isScreenEmpty,
   isScreenPictureKey,
   orphanScreenPictureKeys,
+  phoneScreenPictureKey,
   previewFingerprint,
   isShotCurrent,
   rememberShotSignature,
@@ -22,7 +25,8 @@ import {
   screenPictureKey,
   screenSignature,
   shouldPictureScreen,
-  signatureHash
+  signatureHash,
+  workspacePictureKey
 } from '~/widgets/dashboards/screenPictures'
 
 function screen(over: Partial<Dashboard> = {}): Dashboard {
@@ -59,8 +63,15 @@ describe('screen picture keys', () => {
     expect(savedScreenPictureKey('e1')).toBe('screen-lib:e1')
   })
 
+  it('keys a phone shot and a saved workspace apart from the rest', () => {
+    expect(phoneScreenPictureKey('d1')).toBe('screen-m:d1')
+    expect(workspacePictureKey('w1')).toBe('workspace-lib:w1')
+  })
+
   it('tells a screen picture from a widget preview', () => {
     expect(isScreenPictureKey('screen:d1')).toBe(true)
+    expect(isScreenPictureKey('screen-m:d1')).toBe(true)
+    expect(isScreenPictureKey('workspace-lib:w1')).toBe(true)
     expect(isScreenPictureKey('screen-lib:e1')).toBe(true)
     expect(isScreenPictureKey('3f2a9c1e-0000-4000-8000-000000000000')).toBe(false)
   })
@@ -147,6 +158,14 @@ describe('the screen signature', () => {
     expect(sig(screen({ name: 'Renamed', icon: '📈' }))).toBe(sig(screen()))
   })
 
+  // A phone shoots its stacked flow layout: its order and heights are what it shows.
+  it('follows the phone-only fields on a phone, and ignores them on a desktop', () => {
+    const arranged = screen({ mobileOrder: ['w2', 'w1'] })
+    arranged.widgets[0]!.mobileFh = 0.4
+    expect(sig(arranged)).toBe(sig(screen()))
+    expect(sig(arranged, { flow: true })).not.toBe(sig(screen(), { flow: true }))
+  })
+
   it('ignores float noise below what a pixel can show', () => {
     const noisy = screen()
     noisy.widgets[0]!.fw = 0.5 + 1e-9
@@ -165,6 +184,12 @@ describe('orphaned pictures', () => {
   it('finds pictures whose screen or saved entry is gone, and leaves the rest', () => {
     const keys = ['screen:d1', 'screen:gone', 'screen-lib:e1', 'screen-lib:deleted', 'w1']
     expect(orphanScreenPictureKeys(keys, new Set(['d1']), new Set(['e1']))).toEqual(['screen:gone', 'screen-lib:deleted'])
+  })
+
+  it('treats a phone shot like its screen, and a saved workspace by its own library', () => {
+    const keys = ['screen-m:d1', 'screen-m:gone', 'workspace-lib:w1', 'workspace-lib:deleted']
+    expect(orphanScreenPictureKeys(keys, new Set(['d1']), new Set(), new Set(['w1'])))
+      .toEqual(['screen-m:gone', 'workspace-lib:deleted'])
   })
 })
 
@@ -217,6 +242,19 @@ describe('the shot signatures kept on this device', () => {
 
     resetShotSignatures()
     expect(isShotCurrent('screen:d1', long)).toBe(true)
+  })
+
+  // A card asking "is my picture current?" must ask again when the answer changes.
+  it('answers reactively', () => {
+    const current = computed(() => isShotCurrent('screen:d1', 'sig-1'))
+    const known = computed(() => hasShotSignature('screen:d1'))
+    expect(current.value).toBe(false)
+    expect(known.value).toBe(false)
+    rememberShotSignature('screen:d1', 'sig-1')
+    expect(current.value).toBe(true)
+    expect(known.value).toBe(true)
+    forgetShotSignatures(['screen:d1'])
+    expect(current.value).toBe(false)
   })
 
   it('tells near-identical signatures apart', () => {

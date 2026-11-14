@@ -64,9 +64,11 @@ export function useLibraryLayout() {
       : 'flex flex-col'
   )
 
-  /** Container for a list of SCREENS: landscape picture cards at every width (see
-   *  LibraryScreenCard) — one column in a slim panel, the same steps as `cols` after. */
-  const screenGridClass = computed<string>(() => `grid items-start gap-2 ${COLS_CLASS[cols.value]}`)
+  /** Screens and workspaces are picture cards (LibraryScreenCard) in the device's shape:
+   *  landscape on a desktop, portrait on a phone, where the pictures are the phone's own
+   *  stacked layout. */
+  const { isPhone } = usePhoneLayout()
+  const screenShape = computed<'landscape' | 'portrait'>(() => (isPhone.value ? 'portrait' : 'landscape'))
 
   /** Room for the line's middle metadata column — same threshold as the card grid,
    *  so a wide panel's cards carry the category / provenance a slim list drops. */
@@ -81,5 +83,11 @@ export function useLibraryLayout() {
   /** Container for a list of widgets: a grid of phone cards at every panel width. */
   const phoneGridClass = computed<string>(() => `grid items-start gap-2 ${PHONE_COLS_CLASS[phoneCols.value]}`)
 
-  return { panelWidth, cols, layout, gridClass, screenGridClass, showMeta, phoneCols, phoneGridClass }
+  /** Container for a list of screen / workspace cards: landscape cards one column in a slim
+   *  panel and the same steps as `cols` after; portrait cards in the phone-card grid. */
+  const screenGridClass = computed<string>(() =>
+    isPhone.value ? phoneGridClass.value : `grid items-start gap-2 ${COLS_CLASS[cols.value]}`
+  )
+
+  return { panelWidth, cols, layout, gridClass, screenGridClass, screenShape, showMeta, phoneCols, phoneGridClass }
 }

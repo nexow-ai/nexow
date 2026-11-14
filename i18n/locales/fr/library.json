@@ -122,6 +122,7 @@
       "linkCount": "{n} Wire | {n} Wires",
       "goToScreen": "Aller à l'écran",
       "current": "Actuel",
+      "outdated": "Modifié depuis cette image",
       "save": "Enregistrer l'écran dans la bibliothèque",
       "publishedVersion": "Publié en v{version}",
       "delete": "Supprimer l'écran enregistré",

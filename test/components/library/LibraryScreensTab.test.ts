@@ -30,6 +30,7 @@ const { store, notify } = vi.hoisted(() => ({
     installScreen: vi.fn(async () => 'd-new'),
     renameDashboard: vi.fn(),
     pictures: {} as Record<string, string>,
+    outdated: [] as string[],
     requestShot: vi.fn(),
     backfillEntry: vi.fn(async () => {}),
     publish: vi.fn(async () => ({ result: store.publishResult, error: store.publishError })),
@@ -52,7 +53,9 @@ vi.mock('~/marketplace/layoutPicture', async () => {
       const pending = ref(true)
       drawing.land = (value: string) => { src.value = value; pending.value = false }
       return markRaw({ src, pending, version: null, canRetake: false, retake: () => {}, settled: async () => src.value })
-    })
+    }),
+    // The listing budget is layoutPicture's to test; here a picture fits as it is.
+    fitListingPicture: vi.fn(async (value: string | null | undefined) => value ?? null)
   }
 })
 
@@ -64,6 +67,7 @@ vi.mock('~/composables/library/useScreenPictures', () => ({
     isShooting: () => false,
     isFreshScreen: () => false,
     isFreshEntry: () => false,
+    isScreenOutdated: (d: { id: string }) => store.outdated.includes(d.id),
     requestShot: store.requestShot,
     backfillEntry: store.backfillEntry
   })
@@ -130,6 +134,7 @@ beforeEach(() => {
   store.publishResult = { assetId: 'a1', version: 2 }
   store.publishError = null
   store.pictures = {}
+  store.outdated = []
   drawing.screens = null
   vi.clearAllMocks()
 })
@@ -255,6 +260,14 @@ describe('LibraryScreensTab', () => {
       await mount()
 
       expect(store.requestShot).not.toHaveBeenCalled()
+    })
+
+    // The screen on the canvas is being retaken; only the others can be behind.
+    it('flags a screen changed since its picture, never the current one', async () => {
+      store.outdated = ['d1', 'd2']
+      const wrapper = await mount()
+
+      expect(rows(wrapper).map(r => r.props('outdated'))).toEqual([false, true])
     })
 
     it('renames a screen in place', async () => {
@@ -398,6 +411,29 @@ describe('LibraryScreensTab', () => {
       expect(drawing.screens).toBeNull()
       expect(share(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,ZTE=')
       expect(share(wrapper).props('thumbnailPending')).toBe(false)
+    })
+
+    // What the dialog showed ships with the listing.
+    it('ships the picture with the listing', async () => {
+      store.pictures = { 'screen-lib:e1': 'data:image/jpeg;base64,ZTE=' }
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(store.publish).toHaveBeenCalled())
+
+      expect(store.publish).toHaveBeenCalledWith(expect.objectContaining({
+        payload: expect.objectContaining({ kind: 'screen', thumbnail: 'data:image/jpeg;base64,ZTE=' })
+      }))
+    })
+
+    it('ships no thumbnail key when there is no picture', async () => {
+      const wrapper = await mount()
+      await openPublish(wrapper)
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(store.publish).toHaveBeenCalled())
+
+      const payload = (store.publish.mock.calls[0] as unknown as [{ payload: Record<string, unknown> }])[0].payload
+      expect('thumbnail' in payload).toBe(false)
     })
 
     it('will not open the dialog without an account', async () => {

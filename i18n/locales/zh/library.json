@@ -122,6 +122,7 @@
       "linkCount": "{n} 个 Wire | {n} 个 Wire",
       "goToScreen": "前往屏幕",
       "current": "当前",
+      "outdated": "此图片拍摄后已有更改",
       "save": "将屏幕保存到库",
       "publishedVersion": "已发布为 v{version}",
       "delete": "删除已保存的屏幕",

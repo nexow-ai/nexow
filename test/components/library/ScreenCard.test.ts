@@ -66,4 +66,27 @@ describe('LibraryScreenCard', () => {
     await input.trigger('keydown.enter')
     expect(wrapper.emitted('rename')).toEqual([['Desk']])
   })
+
+  it('flags a screen changed since its picture', async () => {
+    expect((await card()).find('[data-testid="library-screen-outdated"]').exists()).toBe(false)
+    const outdated = await card({ picture: PICTURE, outdated: true })
+    expect(outdated.find('[data-testid="library-screen-outdated"]').attributes('aria-label'))
+      .toBe('Changed since this picture was taken')
+  })
+
+  // A phone shows its own portrait shots on portrait cards.
+  it('takes the device\'s shape', async () => {
+    expect((await card()).classes()).toContain('aspect-[16/10]')
+    const portrait = await card({ shape: 'portrait' })
+    expect(portrait.classes()).toContain('aspect-[9/16]')
+    expect(portrait.attributes('data-shape')).toBe('portrait')
+  })
+
+  // A workspace hands its own picture layer (a mosaic) in.
+  it('lets the #picture slot replace the picture and the art', async () => {
+    const wrapper = await card({ picture: PICTURE }, { picture: () => h('div', { 'data-test': 'mosaic' }) })
+    expect(wrapper.find('[data-test="mosaic"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="library-screen-picture"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="library-screen-art"]').exists()).toBe(false)
+  })
 })

@@ -1,10 +1,11 @@
 // The Workspaces tab of the Library panel — the same archive/publish shape as
 // Screens, one level up. What differs and matters:
 //
-//   * A workspace is SEVERAL screens, so its line wears the first one as its
-//     wireframe and opens the whole set behind it (LibraryWorkspacePreview).
+//   * A workspace is SEVERAL screens, so a live one wears its screens' own pictures as a
+//     mosaic, and a saved one the mosaic stored when it was saved (drawn once if none).
 //   * Installing one OPENS A NEW WORKSPACE — it never merges into the current one.
-//   * The active workspace has nowhere to switch to, so it gets no jump button.
+//   * The active workspace has nowhere to switch to, so its picture is not a jump.
+//   * Publishing ships the picture the dialog showed.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
@@ -24,6 +25,9 @@ const { store, notify } = vi.hoisted(() => ({
     addWidget: vi.fn(),
     saveWorkspace: vi.fn(async () => ({ id: 'e-new' })),
     renameWorkspaceEntry: vi.fn(),
+    renameWorkspace: vi.fn(),
+    pictures: {} as Record<string, string>,
+    backfillWorkspaceEntry: vi.fn(async () => {}),
     removeWorkspaceEntry: vi.fn(async () => {}),
     stampWorkspaceOrigin: vi.fn(async () => {}),
     installWorkspace: vi.fn(async () => 'ws-new'),
@@ -48,15 +52,27 @@ vi.mock('~/marketplace/layoutPicture', async () => {
       const pending = ref(true)
       drawing.land = (value: string) => { src.value = value; pending.value = false }
       return markRaw({ src, pending, version: null, canRetake: false, retake: () => {}, settled: async () => src.value })
-    })
+    }),
+    fitListingPicture: vi.fn(async (value: string | null | undefined) => value ?? null)
   }
 })
+
+// The pictures, keyed like the real store (`screen:<id>`, `workspace-lib:<id>`).
+vi.mock('~/composables/library/useScreenPictures', () => ({
+  useScreenPictures: () => ({
+    pictureForScreen: (id: string) => store.pictures[`screen:${id}`],
+    pictureForWorkspaceEntry: (id: string) => store.pictures[`workspace-lib:${id}`],
+    isFreshWorkspaceEntry: () => false,
+    backfillWorkspaceEntry: store.backfillWorkspaceEntry
+  })
+}))
 
 mockNuxtImport('useDashboards', () => () => ({
   workspaces: ref(store.workspaces),
   activeWorkspaceId: ref('ws1'),
   activeDashboard: ref({ id: 'd1' }),
   setActiveWorkspace: store.setActiveWorkspace,
+  renameWorkspace: store.renameWorkspace,
   addWidget: store.addWidget
 }))
 mockNuxtImport('useWorkspaceLibrary', () => () => ({
@@ -107,8 +123,10 @@ const ORIGIN = {
 const META = { description: 'd', category: 'trading', subcategory: '', tags: ['x'], body: '', listInMarketplace: true, shareToFeed: false, feedVisibility: 'public' as const, priceUsdc: 0, sellerWallet: null, media: [], royaltyBps: 0 }
 
 beforeEach(() => {
-  store.workspaces = [{ id: 'ws1', name: 'Desk', dashboards: [{ id: 'd1', widgets: [widget('w1')] }] }]
+  store.workspaces = [{ id: 'ws1', name: 'Desk', dashboards: [{ id: 'd1', name: 'Main', widgets: [widget('w1')] }] }]
   store.workspaceLibrary = []
+  store.pictures = {}
+  drawing.screens = null
   store.account = true
   store.mine = false
   store.publishResult = { assetId: 'a1', version: 2 }
@@ -117,7 +135,7 @@ beforeEach(() => {
 })
 
 const mount = () => mountSuspended(LibraryWorkspacesTab)
-const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'LibraryRow' })
+const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ name: 'LibraryScreenCard' })
 const share = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'MarketplaceShareAssetModal' })
 
 describe('LibraryWorkspacesTab', () => {
@@ -148,9 +166,28 @@ describe('LibraryWorkspacesTab', () => {
   describe('the live workspaces', () => {
     beforeEach(() => {
       store.workspaces = [
-        { id: 'ws1', name: 'Desk', dashboards: [{ id: 'd1', widgets: [widget('w1'), widget('w2')] }, { id: 'd2', widgets: [] }] },
-        { id: 'ws2', name: 'Research', dashboards: [{ id: 'd3', widgets: [] }] }
+        { id: 'ws1', name: 'Desk', dashboards: [{ id: 'd1', name: 'Main', widgets: [widget('w1'), widget('w2')] }, { id: 'd2', name: 'Blank', widgets: [] }] },
+        { id: 'ws2', name: 'Research', dashboards: [{ id: 'd3', name: 'Notes', widgets: [] }] }
       ]
+    })
+
+    // The screens with something on them, each with its own picture (or art for one never shot).
+    it('wears its screens\' pictures as a mosaic', async () => {
+      store.pictures = { 'screen:d1': 'data:image/jpeg;base64,ZDE=' }
+      const wrapper = await mount()
+
+      const mosaic = rows(wrapper)[0]!.findComponent({ name: 'LibraryScreenMosaic' })
+      expect(mosaic.props('cells')).toEqual([{ picture: 'data:image/jpeg;base64,ZDE=', title: 'Main' }])
+      // Nothing on any of Research's screens: the card's own art, no mosaic.
+      expect(rows(wrapper)[1]!.findComponent({ name: 'LibraryScreenMosaic' }).exists()).toBe(false)
+    })
+
+    it('marks the workspace you are in, and renames one in place', async () => {
+      const wrapper = await mount()
+
+      expect(rows(wrapper).map(r => r.props('current'))).toEqual([true, false])
+      rows(wrapper)[1]!.vm.$emit('rename', 'Lab')
+      expect(store.renameWorkspace).toHaveBeenCalledWith('ws2', 'Lab')
     })
 
     it('counts the workspaces and describes each by its screens', async () => {
@@ -218,24 +255,29 @@ describe('LibraryWorkspacesTab', () => {
       expect(rows(wrapper).at(-1)!.props('meta')).toBe('2 screens · 3 widgets')
     })
 
-    // The line's 28px box has room for exactly one wireframe: the first screen.
-    // The whole set lives behind it (LibraryWorkspacePreview, tested on its own —
-    // the popover it sits in only mounts its content once opened).
-    it('wears the first screen as its wireframe, and opens the rest', async () => {
+    it('wears the picture stored when it was saved, enlarged on click', async () => {
+      store.pictures = { 'workspace-lib:e1': 'data:image/jpeg;base64,ZTE=' }
       const wrapper = await mount()
 
-      expect(wrapper.findAllComponents({ name: 'MarketplaceLayoutPreview' })).toHaveLength(1)
-      expect(rows(wrapper).at(-1)!.vm.$slots.preview).toBeTypeOf('function')
+      const card = rows(wrapper).at(-1)!
+      expect(card.props('picture')).toBe('data:image/jpeg;base64,ZTE=')
+      expect(card.props('zoom')).toBe(true)
+      expect(store.backfillWorkspaceEntry).not.toHaveBeenCalled()
     })
 
-    // An entry saved with no screens at all still has to render a line rather
-    // than throwing on `screens[0]`.
+    // Saved before pictures existed, or installed from the marketplace: draw one.
+    it('draws a picture for a saved workspace that has none', async () => {
+      await mount()
+
+      expect(store.backfillWorkspaceEntry).toHaveBeenCalledWith(store.workspaceLibrary[0])
+    })
+
     it('survives an entry with no screens', async () => {
       store.workspaceLibrary = [entry({ screens: [] })]
       const wrapper = await mount()
 
       expect(rows(wrapper).at(-1)!.props('title')).toBe('Saved desk')
-      expect(wrapper.findComponent({ name: 'MarketplaceLayoutPreview' }).props('boxes')).toEqual([])
+      expect(rows(wrapper).at(-1)!.props('meta')).toBe('0 screens · 0 widgets')
     })
 
     it('renames an entry', async () => {
@@ -313,6 +355,18 @@ describe('LibraryWorkspacesTab', () => {
       expect(share(wrapper).props('thumbnailPending')).toBe(false)
     })
 
+    it('opens on the stored picture when there is one, and ships it', async () => {
+      store.pictures = { 'workspace-lib:e1': 'data:image/jpeg;base64,ZTE=' }
+      const wrapper = await mount()
+      await openPublish(wrapper)
+
+      expect(drawing.screens).toBeNull()
+      expect(share(wrapper).props('thumbnail')).toBe('data:image/jpeg;base64,ZTE=')
+      share(wrapper).vm.$emit('publish', META)
+      await vi.waitFor(() => expect(store.publish).toHaveBeenCalled())
+      expect(store.publish.mock.calls[0]![0].payload.thumbnail).toBe('data:image/jpeg;base64,ZTE=')
+    })
+
     it('will not open the dialog without an account', async () => {
       store.account = false
       const wrapper = await mount()
@@ -357,6 +411,8 @@ describe('LibraryWorkspacesTab', () => {
 
       const payload = store.publish.mock.calls[0]![0].payload
       expect('icon' in payload).toBe(false)
+      // Nor `thumbnail: undefined` when nothing was drawn.
+      expect('thumbnail' in payload).toBe(false)
     })
 
     it('continues the lineage of an entry that has an origin', async () => {

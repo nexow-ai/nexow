@@ -14,11 +14,14 @@ import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { Workspace } from '~/composables/widgets/useDashboards'
 import { captureWorkspacePayload } from '~/marketplace/capture'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+import { useScreenPictures } from '~/composables/library/useScreenPictures'
 
 let _workspacesCrossTabBound = false
 
 export function useWorkspaceLibrary() {
   const workspaceLibrary = useState<WorkspaceLibraryEntry[]>('nexow-workspace-library', () => [])
+  // Resolved here, not inside the async actions: past an `await` there is no Nuxt context.
+  const pictures = import.meta.client ? useScreenPictures() : null
 
   async function loadWorkspaceLibrary() {
     if (import.meta.client) workspaceLibrary.value = await getWorkspaceLibrary()
@@ -40,6 +43,9 @@ export function useWorkspaceLibrary() {
     const entry = await saveWorkspaceToLibrary(payload)
     workspaceLibrary.value = await getWorkspaceLibrary()
     broadcastStoreChange('workspace-lib')
+    // The saved card wears the workspace's screens' pictures, as one mosaic. Detached: the
+    // save itself is already done.
+    void pictures?.saveWorkspacePicture(workspace, entry.id).catch(() => {})
     return entry
   }
 
@@ -78,6 +84,7 @@ export function useWorkspaceLibrary() {
 
   async function removeWorkspaceEntry(id: string) {
     await deleteWorkspaceLibraryEntry(id)
+    void pictures?.removeWorkspaceEntryPicture(id)
     const idx = workspaceLibrary.value.findIndex((e) => e.id === id)
     if (idx !== -1) workspaceLibrary.value.splice(idx, 1)
     broadcastStoreChange('workspace-lib')
