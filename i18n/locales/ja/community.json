@@ -965,7 +965,22 @@
           "download": "ダウンロード",
           "dismiss": "閉じる",
           "hostElsewhere": "あなたのライブ配信は別のタブでまだ続いています。",
-          "endElsewhere": "終了する"
+          "endElsewhere": "終了する",
+          "react": "{emoji} でリアクション",
+          "raiseHand": "手を挙げる",
+          "lowerHand": "手を下げる",
+          "stepDown": "ステージから降りる",
+          "invitedOnStage": "ホストがステージに招待しました。カメラとマイクで参加しますか？",
+          "decline": "今はしない",
+          "joinStage": "ステージに上がる",
+          "inviteOnStage": "{name} をステージに招待",
+          "removeFromStage": "{name} をステージから降ろす",
+          "errors": {
+            "stageFull": "ステージには最大3人まで上がれます。",
+            "rateLimited": "少しペースを落としてください。",
+            "notAllowed": "その操作はできません。",
+            "failed": "問題が発生しました。"
+          }
         },
         "message": {
           "wentLive": "がライブ配信を開始しました",
@@ -995,7 +1010,8 @@
           "cameraUnavailable": "カメラが使えません。",
           "recordingUnsupported": "このブラウザーは録画できません。録画なしで配信中です。",
           "recordingLimit": "録画の上限に達したため録画を停止しました。配信は続いています。"
-        }
+        },
+        "discover": "ライブ配信中"
       },
       "card": {
         "open": "{room} を開く",
@@ -1182,6 +1198,47 @@
           "tooManyInvites": "1つのルームで有効な招待リンクは20件までです。",
           "rateLimited": "続けて作成したリンクが多すぎます。後でもう一度お試しください。",
           "notAllowed": "ここでは招待リンクを作成できません。",
+          "failed": "問題が発生しました。"
+        }
+      },
+      "schedule": {
+        "title": "ライブを予約",
+        "description": "読者は参加登録でき、開始10分前にリマインドが届きます。",
+        "titlePlaceholder": "どんな内容ですか？",
+        "save": "予約する",
+        "scheduled": "ライブを予約しました",
+        "cancel": "中止",
+        "going": "{n} 人が参加予定",
+        "remindMe": "リマインドする",
+        "imGoing": "参加予定",
+        "startingNow": "まもなく開始",
+        "inMinutes": "{n} 分後にライブ",
+        "inHours": "{n} 時間後にライブ",
+        "onDay": "{when} にライブ",
+        "errors": {
+          "invalidTime": "今から5分後〜30日後の時間を選んでください。",
+          "tooMany": "1つのルームで予約できるライブは3件までです。",
+          "rateLimited": "続けて操作しすぎです。後でもう一度お試しください。",
+          "notOwner": "ライブを予約できるのはオーナーだけです。",
+          "failed": "問題が発生しました。"
+        }
+      },
+      "screen": {
+        "title": "ライブスクリーン",
+        "watching": "閲覧のみで視聴中",
+        "detach": "スクリーンの固定を外す",
+        "show": "スクリーンを表示",
+        "hide": "スクリーンを隠す",
+        "empty": "このスクリーンにはまだ何もありません。",
+        "attachTitle": "ライブスクリーンを固定",
+        "attachWarning": "ルームを読めるすべての人が閲覧のみで視聴できます。ウィジェットの状態とデータは見えるようになりますが、あなたの接続やスクリーンのAIチャットは見えません。",
+        "noSessions": "共有中のライブスクリーンがありません。スクリーンタブのメニュー（共同作業）から開始して、ここに固定してください。",
+        "attached": "スクリーンをルームに固定しました",
+        "errors": {
+          "notYours": "そのスクリーンはあなたのものではありません。",
+          "notLive": "そのスクリーンはライブではありません。",
+          "notAllowed": "ここではスクリーンを固定できません。",
+          "mainRoom": "Main にはスクリーンを置けません。",
           "failed": "問題が発生しました。"
         }
       }

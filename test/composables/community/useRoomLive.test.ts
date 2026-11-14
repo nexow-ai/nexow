@@ -87,9 +87,41 @@ const storage = vi.hoisted(() => ({
 }))
 const upload = vi.hoisted(() => ({ resumable: vi.fn() }))
 vi.mock('~/capture/resumableUpload', () => ({ uploadResumable: upload.resumable }))
+// The stage (0211): rows over postgres_changes; reactions: a private broadcast topic.
+const rt = vi.hoisted(() => ({
+  stageRows: [] as { profile_id: string, state: string }[],
+  stageHandler: null as null | ((p: { new: Record<string, unknown> }) => void),
+  reactionHandler: null as null | ((p: { payload: Record<string, unknown> }) => void),
+  topics: [] as { name: string, opts?: unknown }[],
+  rpc: vi.fn(async () => ({ data: null, error: null }))
+}))
+function rtChannel(name: string, opts?: unknown) {
+  rt.topics.push({ name, opts })
+  const ch = {
+    on: (type: string, _filter: unknown, fn: (p: never) => void) => {
+      if (type === 'postgres_changes') rt.stageHandler = fn as never
+      if (type === 'broadcast') rt.reactionHandler = fn as never
+      return ch
+    },
+    subscribe: () => ch,
+    unsubscribe: async () => 'ok'
+  }
+  return ch
+}
+function rtFrom(table: string) {
+  const c: Record<string, unknown> = {}
+  c.select = () => c
+  c.eq = () => c
+  c.in = () => Promise.resolve({ data: table === 'profiles' ? [{ id: 'fan', username: 'fan', display_name: 'Fan', avatar_url: null }] : [], error: null })
+  c.then = (resolve: (v: unknown) => void) => resolve({ data: table === 'chat_room_live_stage' ? rt.stageRows : [], error: null })
+  return c
+}
 mockNuxtImport('useSupabaseClient', () => () => ({
   storage: { from: () => storage },
-  auth: { getSession: async () => ({ data: { session: { access_token: 'user-jwt' } } }) }
+  auth: { getSession: async () => ({ data: { session: { access_token: 'user-jwt' } } }) },
+  from: rtFrom,
+  channel: rtChannel,
+  rpc: rt.rpc
 }))
 mockNuxtImport('useAuth', () => () => ({ userId: ref('me') }))
 mockNuxtImport('useWakeLock', () => () => wake)
@@ -423,5 +455,80 @@ describe('watching (viewer)', () => {
     await live.endElsewhere()
     expect(api.endLive).toHaveBeenCalledWith('room-2', 'sess-9')
     expect(live.hostElsewhere.value).toBeNull()
+  })
+})
+
+describe('the stage and reactions (0211)', () => {
+  const VIEW = { sessionId: 'sess-9', url: 'wss://lk.test', token: 'tok', hostId: 'host', startedAt: '2026-11-13T20:00:00Z', sources: { camera: true }, recording: false, role: 'viewer' as const }
+
+  beforeEach(() => {
+    rt.stageRows = []
+    rt.stageHandler = null
+    rt.reactionHandler = null
+    rt.topics = []
+    rt.rpc.mockReset().mockResolvedValue({ data: null, error: null })
+  })
+
+  it('subscribes to the session\'s stage and the room\'s private reaction topic', async () => {
+    api.joinLive.mockResolvedValueOnce(VIEW)
+    const live = useRoomLive()
+    await live.watch('room-2')
+    expect(rt.topics.map((t) => t.name)).toEqual(['room-live-stage-sess-9', 'room-live:room-2'])
+    expect(rt.topics[1]!.opts).toEqual({ config: { private: true } })
+  })
+
+  it('puts the host\'s picture first and a co-host\'s camera in a tile', async () => {
+    api.joinLive.mockResolvedValueOnce(VIEW)
+    const live = useRoomLive()
+    await live.watch('room-2')
+    const room = lk.rooms[0]
+    room.emit('trackSubscribed', { sid: 'c2', detach: vi.fn() }, { trackSid: 'c2', source: 'camera', isMuted: false }, { identity: 'guest' })
+    room.emit('trackSubscribed', { sid: 'c1', detach: vi.fn() }, { trackSid: 'c1', source: 'camera', isMuted: false }, { identity: 'host' })
+    expect(live.cameraTrack.value?.id).toBe('c1')
+    expect(live.cohostCameras.value.map((m) => m.id)).toEqual(['c2'])
+  })
+
+  it('raises a hand and follows the stage as it changes', async () => {
+    api.joinLive.mockResolvedValueOnce(VIEW)
+    const live = useRoomLive()
+    await live.watch('room-2')
+    await live.raiseHand(true)
+    expect(rt.rpc).toHaveBeenCalledWith('raise_live_hand', { p_session: 'sess-9', p_raised: true })
+    rt.stageHandler!({ new: { profile_id: 'fan', state: 'raised' } })
+    await vi.waitFor(() => expect(live.raisedHands.value.map((e) => e.name)).toEqual(['Fan']))
+  })
+
+  it('joins the stage with a publishing token when the host\'s invite is accepted', async () => {
+    api.joinLive.mockResolvedValueOnce(VIEW)
+    const live = useRoomLive()
+    await live.watch('room-2')
+    api.joinLive.mockResolvedValueOnce({ ...VIEW, role: 'cohost' })
+    await live.answerStage(true)
+    expect(rt.rpc).toHaveBeenCalledWith('respond_live_stage', { p_session: 'sess-9', p_accept: true })
+    await vi.waitFor(() => expect(live.isCohost.value).toBe(true))
+    const room = lk.rooms.at(-1)
+    await vi.waitFor(() => expect(room.published.map((p: { source: string }) => p.source)).toEqual(['camera', 'microphone']))
+  })
+
+  it('batches quick taps into one reaction, and floats the ones that arrive', async () => {
+    vi.useFakeTimers()
+    try {
+      api.joinLive.mockResolvedValueOnce(VIEW)
+      const live = useRoomLive()
+      await live.watch('room-2')
+      live.sendReaction('🔥')
+      live.sendReaction('🔥')
+      live.sendReaction('🔥')
+      await vi.advanceTimersByTimeAsync(450)
+      expect(rt.rpc).toHaveBeenCalledTimes(1)
+      expect(rt.rpc).toHaveBeenCalledWith('send_live_reaction', { p_session: 'sess-9', p_emoji: '🔥', p_count: 3 })
+
+      rt.reactionHandler!({ payload: { emoji: '🎉', count: 2 } })
+      expect(live.bursts.value.map((b) => [b.emoji, b.count])).toEqual([['🎉', 2]])
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(live.bursts.value).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

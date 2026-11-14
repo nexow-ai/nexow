@@ -998,7 +998,22 @@
           "download": "Download",
           "dismiss": "Close",
           "hostElsewhere": "Your live session is still open from another tab.",
-          "endElsewhere": "End it"
+          "endElsewhere": "End it",
+          "react": "React {emoji}",
+          "raiseHand": "Raise your hand",
+          "lowerHand": "Lower your hand",
+          "stepDown": "Step down",
+          "invitedOnStage": "The host invited you on stage — join with your camera and mic?",
+          "decline": "Not now",
+          "joinStage": "Join the stage",
+          "inviteOnStage": "Bring {name} on stage",
+          "removeFromStage": "Take {name} off stage",
+          "errors": {
+            "stageFull": "Up to 3 people can be on stage.",
+            "rateLimited": "Slow down — try again in a moment.",
+            "notAllowed": "You can't do that.",
+            "failed": "Something went wrong."
+          }
         },
         "message": {
           "wentLive": "went live",
@@ -1028,7 +1043,8 @@
           "cameraUnavailable": "The camera is unavailable.",
           "recordingUnsupported": "This browser can't record — you're live without a recording.",
           "recordingLimit": "Recording limit reached — the recording stopped, you're still live."
-        }
+        },
+        "discover": "Live now"
       },
       "previews": {
         "image": "📷 Photo",
@@ -1204,6 +1220,47 @@
           "tooManyInvites": "A room can have up to 20 active invite links.",
           "rateLimited": "Too many links in a row — try again later.",
           "notAllowed": "You can't make invite links here.",
+          "failed": "Something went wrong."
+        }
+      },
+      "schedule": {
+        "title": "Schedule a live",
+        "description": "Readers can RSVP and get a reminder 10 minutes before.",
+        "titlePlaceholder": "What's it about?",
+        "save": "Schedule",
+        "scheduled": "Live scheduled",
+        "cancel": "Call off",
+        "going": "{n} going",
+        "remindMe": "Remind me",
+        "imGoing": "Going",
+        "startingNow": "Starting now",
+        "inMinutes": "Live in {n} min",
+        "inHours": "Live in {n} h",
+        "onDay": "Live {when}",
+        "errors": {
+          "invalidTime": "Pick a time between 5 minutes and 30 days from now.",
+          "tooMany": "A room can have up to 3 upcoming lives.",
+          "rateLimited": "Too many in a row — try again later.",
+          "notOwner": "Only the owner can schedule a live.",
+          "failed": "Something went wrong."
+        }
+      },
+      "screen": {
+        "title": "Live screen",
+        "watching": "watching read-only",
+        "detach": "Unpin the screen",
+        "show": "Show the screen",
+        "hide": "Hide the screen",
+        "empty": "Nothing on this screen yet.",
+        "attachTitle": "Pin a live screen",
+        "attachWarning": "Everyone who can read the room will watch it, read-only. Its widgets' state and data become visible to them — never your connections, and never the screen's AI chat.",
+        "noSessions": "You have no live shared screen. Start one from a screen tab's menu (Collaborate), then pin it here.",
+        "attached": "Screen pinned to the room",
+        "errors": {
+          "notYours": "That screen is not yours.",
+          "notLive": "That screen is not live.",
+          "notAllowed": "You can't pin screens here.",
+          "mainRoom": "Main can't have a screen.",
           "failed": "Something went wrong."
         }
       }

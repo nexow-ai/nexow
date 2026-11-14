@@ -10,6 +10,8 @@
 //
 // State is the useRoomLive singleton (one session per tab); this only renders it for ONE
 // room. Leaving the thread stops watching; a host's broadcast goes on.
+import type { RemoteTrack } from 'livekit-client'
+import { notify } from '~/utils/notify'
 import type { ChatRoomSummary } from '~/composables/community/useChatRooms'
 import { formatElapsed } from '~/capture/recorderLimits'
 import { useRoomLive } from '~/composables/community/useRoomLive'
@@ -52,6 +54,43 @@ const elapsed = computed(() => formatElapsed(live.startedAt.value ? now.value - 
 
 // ── Actions ─────────────────────────────────────────────────────────────────────────────
 const confirmingEnd = ref(false)
+
+// ---- The stage (0211): hands, invitations, co-hosts, reactions ----------------------------
+const REACTIONS = ['👍', '❤️', '😂', '🔥', '🎉', '👏'] as const
+const myState = computed(() => live.myStage.value?.state ?? null)
+const handsCount = computed(() => live.raisedHands.value.length)
+const cohostTiles = computed(() => {
+  const tiles: { key: string, remote: RemoteTrack | null, local: MediaStreamTrack | null }[] =
+    live.cohostCameras.value.map((m) => ({ key: m.id, remote: m.track, local: null }))
+  if (live.isCohost.value && live.local.value.camera) tiles.push({ key: 'me', remote: null, local: live.local.value.camera })
+  return tiles
+})
+const stageItems = computed(() => {
+  const who = (name: string | null) => name || t('community.post.unnamed')
+  const groups = [
+    live.raisedHands.value.map((e) => ({
+      label: t('community.chat.live.stage.inviteOnStage', { name: who(e.name) }),
+      icon: 'i-lucide-user-plus',
+      onSelect: () => { void onInvite(e.profileId) }
+    })),
+    live.onStage.value.map((e) => ({
+      label: t('community.chat.live.stage.removeFromStage', { name: who(e.name) }),
+      icon: 'i-lucide-user-minus',
+      onSelect: () => { void live.leaveStage(e.profileId) }
+    }))
+  ]
+  return groups.filter((g) => g.length)
+})
+
+async function onInvite(profileId: string): Promise<void> {
+  const { error } = await live.inviteToStage(profileId)
+  if (error) notify({ level: 'error', title: t(`community.chat.live.stage.errors.${error}`) })
+}
+
+async function onHand(): Promise<void> {
+  const { error } = await live.raiseHand(myState.value !== 'raised')
+  if (error) notify({ level: 'error', title: t(`community.chat.live.stage.errors.${error}`) })
+}
 const stageEl = ref<HTMLElement | null>(null)
 
 function onWatch(): void {
@@ -144,10 +183,27 @@ onBeforeUnmount(() => {
               : live.phase.value === 'ending' ? t('community.chat.live.stage.ending') : t('community.chat.live.stage.waiting') }}
           </p>
         </div>
-        <!-- Viewers hear the host through these. -->
-        <template v-if="watching">
+        <!-- Viewers hear the host (and co-hosts) through these. -->
+        <template v-if="watching || hosting">
           <CommunityRoomLiveMedia v-for="a in live.audioTracks.value" :key="a.id" kind="audio" :remote="a.track" />
         </template>
+
+        <!-- Co-hosts on stage (0211): their cameras as tiles; a co-host sees their own. -->
+        <div v-if="cohostTiles.length" class="absolute bottom-3 left-3 flex gap-1.5" data-testid="room-live-cohosts">
+          <div v-for="tile in cohostTiles" :key="tile.key" class="aspect-square w-14 overflow-hidden rounded-full ring-2 ring-sky-300/70 shadow-lg">
+            <CommunityRoomLiveMedia :remote="tile.remote" :local="tile.local" :mirror="!!tile.local" fit="cover" />
+          </div>
+        </div>
+
+        <!-- Reactions float up the right edge. -->
+        <div class="pointer-events-none absolute inset-y-0 right-1 w-14 overflow-hidden" aria-hidden="true">
+          <span
+            v-for="b in live.bursts.value"
+            :key="b.id"
+            class="live-burst"
+            :style="{ '--x': `${(b.id * 37) % 60}%` }"
+          >{{ b.emoji }}<sub v-if="b.count > 1" class="text-[10px]">×{{ b.count }}</sub></span>
+        </div>
 
         <!-- Top: LIVE, clock, REC, viewers. -->
         <div class="pointer-events-none absolute inset-x-2 top-2 flex items-center gap-1.5">
@@ -205,6 +261,11 @@ onBeforeUnmount(() => {
             :disabled="live.phase.value !== 'live'"
             @click="live.toggleScreen()"
           />
+          <UDropdownMenu v-if="stageItems.length" :items="stageItems" :content="{ align: 'start' }">
+            <UButton size="xs" color="neutral" variant="ghost" class="text-white" icon="i-lucide-hand" data-testid="room-live-hands">
+              {{ handsCount }}
+            </UButton>
+          </UDropdownMenu>
           <span class="flex-1" />
           <UButton
             v-if="confirmingEnd"
@@ -237,6 +298,38 @@ onBeforeUnmount(() => {
             :aria-label="t('community.chat.live.stage.fullscreen')"
             @click="onFullscreen"
           />
+          <template v-if="live.phase.value === 'live'">
+            <button
+              v-for="emoji in REACTIONS"
+              :key="emoji"
+              type="button"
+              class="rounded-full px-1 text-base leading-6 transition hover:scale-110 active:scale-95"
+              :aria-label="t('community.chat.live.stage.react', { emoji })"
+              @click="live.sendReaction(emoji)"
+            >{{ emoji }}</button>
+            <UButton
+              v-if="live.isCohost.value"
+              size="xs"
+              color="neutral"
+              variant="soft"
+              icon="i-lucide-user-minus"
+              @click="live.leaveStage()"
+            >
+              {{ t('community.chat.live.stage.stepDown') }}
+            </UButton>
+            <UButton
+              v-else-if="myState !== 'invited' && myState !== 'removed'"
+              size="xs"
+              color="neutral"
+              :variant="myState === 'raised' ? 'solid' : 'ghost'"
+              class="text-white"
+              icon="i-lucide-hand"
+              :aria-pressed="myState === 'raised'"
+              :aria-label="myState === 'raised' ? t('community.chat.live.stage.lowerHand') : t('community.chat.live.stage.raiseHand')"
+              data-testid="room-live-raise-hand"
+              @click="onHand"
+            />
+          </template>
           <span class="flex-1" />
           <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-log-out" data-testid="room-live-leave" @click="live.leave()">
             {{ t('community.chat.live.stage.leave') }}
@@ -244,6 +337,13 @@ onBeforeUnmount(() => {
         </template>
       </div>
       <p v-if="confirmingEnd" class="bg-black/85 px-3 pb-2 text-[11px] text-white/80">{{ t('community.chat.live.stage.endConfirm') }}</p>
+      <!-- Invited on stage: join (camera and mic) or not. -->
+      <div v-if="watching && myState === 'invited'" class="flex items-center gap-2 bg-sky-500/20 px-3 py-1.5 text-xs text-white" data-testid="room-live-invited">
+        <UIcon name="i-lucide-mic" class="size-3.5" />
+        <span class="min-w-0 flex-1">{{ t('community.chat.live.stage.invitedOnStage') }}</span>
+        <UButton size="xs" color="neutral" variant="ghost" class="text-white/80" @click="live.answerStage(false)">{{ t('community.chat.live.stage.decline') }}</UButton>
+        <UButton size="xs" color="primary" data-testid="room-live-join-stage" @click="live.answerStage(true)">{{ t('community.chat.live.stage.joinStage') }}</UButton>
+      </div>
       <p v-if="hosting && live.notice.value" class="bg-black/85 px-3 pb-2 text-[11px] text-amber-300">
         {{ t(`community.chat.live.notices.${live.notice.value}`) }}
       </p>
@@ -335,12 +435,25 @@ onBeforeUnmount(() => {
   height: calc(100% - 2.5rem);
   aspect-ratio: auto;
 }
+.live-burst {
+  position: absolute;
+  bottom: 0;
+  left: var(--x);
+  font-size: 1.4rem;
+  animation: live-float 2.5s ease-out forwards;
+}
+@keyframes live-float {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  12% { opacity: 1; transform: translateY(-12%) scale(1); }
+  100% { transform: translateY(-420%) scale(1.15); opacity: 0; }
+}
 @keyframes live-blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.25; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .live-dot {
+  .live-dot,
+  .live-burst {
     animation: none;
   }
 }

@@ -998,7 +998,22 @@
           "download": "Descargar",
           "dismiss": "Cerrar",
           "hostElsewhere": "Tu directo sigue abierto desde otra pestaña.",
-          "endElsewhere": "Terminarlo"
+          "endElsewhere": "Terminarlo",
+          "react": "Reaccionar con {emoji}",
+          "raiseHand": "Levantar la mano",
+          "lowerHand": "Bajar la mano",
+          "stepDown": "Salir del escenario",
+          "invitedOnStage": "El anfitrión te invitó al escenario: ¿entras con tu cámara y micrófono?",
+          "decline": "Ahora no",
+          "joinStage": "Subir al escenario",
+          "inviteOnStage": "Subir a {name} al escenario",
+          "removeFromStage": "Bajar a {name} del escenario",
+          "errors": {
+            "stageFull": "Puede haber hasta 3 personas en el escenario.",
+            "rateLimited": "Ve más despacio: inténtalo de nuevo en un momento.",
+            "notAllowed": "No puedes hacer eso.",
+            "failed": "Algo salió mal."
+          }
         },
         "message": {
           "wentLive": "empezó un directo",
@@ -1028,7 +1043,8 @@
           "cameraUnavailable": "La cámara no está disponible.",
           "recordingUnsupported": "Este navegador no puede grabar: estás en directo sin grabación.",
           "recordingLimit": "Límite de grabación alcanzado: la grabación se detuvo, sigues en directo."
-        }
+        },
+        "discover": "En directo ahora"
       },
       "previews": {
         "image": "📷 Foto",
@@ -1204,6 +1220,47 @@
           "tooManyInvites": "Una sala puede tener hasta 20 enlaces de invitación activos.",
           "rateLimited": "Demasiados enlaces seguidos: inténtalo más tarde.",
           "notAllowed": "No puedes crear enlaces de invitación aquí.",
+          "failed": "Algo salió mal."
+        }
+      },
+      "schedule": {
+        "title": "Programar un directo",
+        "description": "Los lectores pueden apuntarse y reciben un aviso 10 minutos antes.",
+        "titlePlaceholder": "¿De qué va?",
+        "save": "Programar",
+        "scheduled": "Directo programado",
+        "cancel": "Cancelar",
+        "going": "{n} apuntados",
+        "remindMe": "Avisarme",
+        "imGoing": "Apuntado",
+        "startingNow": "Empieza ya",
+        "inMinutes": "En directo en {n} min",
+        "inHours": "En directo en {n} h",
+        "onDay": "En directo {when}",
+        "errors": {
+          "invalidTime": "Elige una hora entre 5 minutos y 30 días desde ahora.",
+          "tooMany": "Una sala puede tener hasta 3 directos programados.",
+          "rateLimited": "Demasiados seguidos: inténtalo más tarde.",
+          "notOwner": "Solo el propietario puede programar un directo.",
+          "failed": "Algo salió mal."
+        }
+      },
+      "screen": {
+        "title": "Pantalla en directo",
+        "watching": "viendo en solo lectura",
+        "detach": "Quitar la pantalla",
+        "show": "Mostrar la pantalla",
+        "hide": "Ocultar la pantalla",
+        "empty": "Aún no hay nada en esta pantalla.",
+        "attachTitle": "Fijar una pantalla en directo",
+        "attachWarning": "Todos los que puedan leer la sala la verán en solo lectura. El estado y los datos de sus widgets serán visibles para ellos; nunca tus conexiones ni el chat de IA de la pantalla.",
+        "noSessions": "No tienes ninguna pantalla compartida en directo. Inicia una desde el menú de una pestaña de pantalla (Colaborar) y fíjala aquí.",
+        "attached": "Pantalla fijada en la sala",
+        "errors": {
+          "notYours": "Esa pantalla no es tuya.",
+          "notLive": "Esa pantalla no está en directo.",
+          "notAllowed": "No puedes fijar pantallas aquí.",
+          "mainRoom": "Main no puede tener una pantalla.",
           "failed": "Algo salió mal."
         }
       }

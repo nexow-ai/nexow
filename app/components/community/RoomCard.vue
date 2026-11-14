@@ -37,6 +37,8 @@ export interface RoomCardData {
   liveStartedAt?: string | null
   /** What the room is about (0210). */
   category?: string | null
+  /** The next announced live (0211). */
+  nextLiveAt?: string | null
 }
 
 const props = withDefaults(defineProps<{
@@ -60,6 +62,16 @@ const generated = computed(() => textTileBackground(props.room.id))
 
 const live = computed(() => !!props.room.liveStartedAt)
 const category = computed(() => (isRoomCategory(props.room.category) ? props.room.category : null))
+/** "Live in 3 h" / "Live Fri 20:00" — when the room's next announced live is (0211). */
+const nextLive = computed(() => {
+  const at = props.room.nextLiveAt ? Date.parse(props.room.nextLiveAt) : NaN
+  if (live.value || !Number.isFinite(at) || at < Date.now() - 30 * 60_000) return null
+  const minutes = Math.round((at - Date.now()) / 60_000)
+  if (minutes <= 0) return t('community.chat.schedule.startingNow')
+  if (minutes < 60) return t('community.chat.schedule.inMinutes', { n: minutes })
+  if (minutes < 24 * 60) return t('community.chat.schedule.inHours', { n: Math.round(minutes / 60) })
+  return t('community.chat.schedule.onDay', { when: new Intl.DateTimeFormat(locale.value, { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(at)) })
+})
 
 /** What the glass says under the name: the last message, else what the room is about. */
 const subtitle = computed(() => {
@@ -148,6 +160,10 @@ function onFile(e: Event) {
       <span v-if="live" class="room-live-badge" data-testid="room-card-live">
         <span class="room-live-badge-dot" />
         {{ t('community.chat.live.badge') }}
+      </span>
+      <span v-else-if="nextLive" class="phone-badge text-sky-200" data-testid="room-card-next-live">
+        <UIcon name="i-lucide-calendar-clock" class="size-3" />
+        {{ nextLive }}
       </span>
       <span v-else class="phone-badge">
         <UIcon :name="kindIcon" class="size-3" />

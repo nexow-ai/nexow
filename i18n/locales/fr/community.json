@@ -965,7 +965,22 @@
           "download": "Télécharger",
           "dismiss": "Fermer",
           "hostElsewhere": "Votre direct est encore ouvert dans un autre onglet.",
-          "endElsewhere": "Le terminer"
+          "endElsewhere": "Le terminer",
+          "react": "Réagir avec {emoji}",
+          "raiseHand": "Lever la main",
+          "lowerHand": "Baisser la main",
+          "stepDown": "Quitter la scène",
+          "invitedOnStage": "L’hôte vous invite sur scène — rejoindre avec votre caméra et votre micro ?",
+          "decline": "Pas maintenant",
+          "joinStage": "Monter sur scène",
+          "inviteOnStage": "Inviter {name} sur scène",
+          "removeFromStage": "Faire descendre {name} de la scène",
+          "errors": {
+            "stageFull": "Jusqu’à 3 personnes peuvent être sur scène.",
+            "rateLimited": "Doucement — réessayez dans un instant.",
+            "notAllowed": "Vous ne pouvez pas faire cela.",
+            "failed": "Un problème est survenu."
+          }
         },
         "message": {
           "wentLive": "a lancé un direct",
@@ -995,7 +1010,8 @@
           "cameraUnavailable": "La caméra n’est pas disponible.",
           "recordingUnsupported": "Ce navigateur ne peut pas enregistrer — vous êtes en direct sans enregistrement.",
           "recordingLimit": "Limite d’enregistrement atteinte — l’enregistrement s’est arrêté, vous êtes toujours en direct."
-        }
+        },
+        "discover": "En direct maintenant"
       },
       "card": {
         "open": "Ouvrir {room}",
@@ -1182,6 +1198,47 @@
           "tooManyInvites": "Un salon peut avoir jusqu’à 20 liens d’invitation actifs.",
           "rateLimited": "Trop de liens d’affilée — réessayez plus tard.",
           "notAllowed": "Vous ne pouvez pas créer de liens d’invitation ici.",
+          "failed": "Un problème est survenu."
+        }
+      },
+      "schedule": {
+        "title": "Programmer un direct",
+        "description": "Les lecteurs peuvent s’inscrire et reçoivent un rappel 10 minutes avant.",
+        "titlePlaceholder": "De quoi s’agit-il ?",
+        "save": "Programmer",
+        "scheduled": "Direct programmé",
+        "cancel": "Annuler",
+        "going": "{n} inscrits",
+        "remindMe": "Me le rappeler",
+        "imGoing": "Inscrit",
+        "startingNow": "Ça commence",
+        "inMinutes": "En direct dans {n} min",
+        "inHours": "En direct dans {n} h",
+        "onDay": "En direct {when}",
+        "errors": {
+          "invalidTime": "Choisissez une heure entre 5 minutes et 30 jours à partir de maintenant.",
+          "tooMany": "Un salon peut avoir jusqu’à 3 directs programmés.",
+          "rateLimited": "Trop d’affilée — réessayez plus tard.",
+          "notOwner": "Seul le propriétaire peut programmer un direct.",
+          "failed": "Un problème est survenu."
+        }
+      },
+      "screen": {
+        "title": "Écran en direct",
+        "watching": "en lecture seule",
+        "detach": "Désépingler l’écran",
+        "show": "Afficher l’écran",
+        "hide": "Masquer l’écran",
+        "empty": "Rien sur cet écran pour l’instant.",
+        "attachTitle": "Épingler un écran en direct",
+        "attachWarning": "Toutes les personnes qui peuvent lire le salon le verront en lecture seule. L’état et les données de ses widgets leur seront visibles — jamais vos connexions, ni le chat IA de l’écran.",
+        "noSessions": "Vous n’avez aucun écran partagé en direct. Lancez-en un depuis le menu d’un onglet d’écran (Collaborer), puis épinglez-le ici.",
+        "attached": "Écran épinglé au salon",
+        "errors": {
+          "notYours": "Cet écran n’est pas à vous.",
+          "notLive": "Cet écran n’est pas en direct.",
+          "notAllowed": "Vous ne pouvez pas épingler d’écran ici.",
+          "mainRoom": "Main ne peut pas avoir d’écran.",
           "failed": "Un problème est survenu."
         }
       }

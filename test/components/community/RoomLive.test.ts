@@ -36,6 +36,18 @@ function makeState() {
     endedInfo: ref<{ durationMs: number } | null>(null),
     recording: shallowRef<Record<string, unknown>>({ state: 'off' }),
     hostElsewhere: ref<{ roomId: string, sessionId: string } | null>(null),
+    hostId: ref<string | null>('host'),
+    isCohost: ref(false),
+    myStage: ref<{ state: string } | null>(null),
+    raisedHands: ref<{ profileId: string, state: string, name: string | null }[]>([]),
+    onStage: ref<{ profileId: string, state: string, name: string | null }[]>([]),
+    cohostCameras: computed(() => remote.value.filter((m) => m.source === 'camera' && (m as { participantId?: string }).participantId === 'guest')),
+    bursts: ref<{ id: number, emoji: string, count: number }[]>([]),
+    raiseHand: vi.fn(async () => ({})),
+    inviteToStage: vi.fn(async () => ({})),
+    answerStage: vi.fn(async () => ({})),
+    leaveStage: vi.fn(async () => ({})),
+    sendReaction: vi.fn(),
     prepare: vi.fn(async () => ({})),
     goLive: vi.fn(async () => true),
     toggleMic: vi.fn(),
@@ -73,6 +85,9 @@ const room = (over: Partial<ChatRoomSummary> = {}): ChatRoomSummary => ({
   slowModeSeconds: 0,
   notifyLevel: 'all',
   category: null,
+  nextLiveAt: null,
+  nextLiveScheduleId: null,
+  screenSessionId: null,
   ...over
 })
 
@@ -243,5 +258,66 @@ describe('CommunityRoomLiveSetupModal', () => {
     } finally {
       wrapper.unmount()
     }
+  })
+})
+
+describe('CommunityRoomLiveStage — the stage (0211)', () => {
+  beforeEach(() => {
+    fake.state = makeState()
+    fake.state.phase.value = 'live'
+    fake.state.roomId.value = 'r1'
+  })
+
+  it('lets a viewer react and raise a hand', async () => {
+    fake.state.role.value = 'viewer'
+    const wrapper = await mountSuspended(RoomLiveStage, { props: { room: room({ liveStartedAt: '2026-11-13T20:00:00Z' }) } })
+    await wrapper.find('button[aria-label="React 🔥"]').trigger('click')
+    expect(fake.state.sendReaction).toHaveBeenCalledWith('🔥')
+    await wrapper.find('[data-testid="room-live-raise-hand"]').trigger('click')
+    expect(fake.state.raiseHand).toHaveBeenCalledWith(true)
+  })
+
+  it('asks an invited viewer to join the stage', async () => {
+    fake.state.role.value = 'viewer'
+    fake.state.myStage.value = { state: 'invited' }
+    const wrapper = await mountSuspended(RoomLiveStage, { props: { room: room({ liveStartedAt: '2026-11-13T20:00:00Z' }) } })
+    expect(wrapper.find('[data-testid="room-live-invited"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="room-live-raise-hand"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="room-live-join-stage"]').trigger('click')
+    expect(fake.state.answerStage).toHaveBeenCalledWith(true)
+  })
+
+  it('shows the host the raised hands', async () => {
+    fake.state.role.value = 'host'
+    fake.state.raisedHands.value = [{ profileId: 'fan', state: 'raised', name: 'Fan' }]
+    const wrapper = await mountSuspended(RoomLiveStage, { props: { room: room({ liveStartedAt: '2026-11-13T20:00:00Z' }) } })
+    expect(wrapper.find('[data-testid="room-live-hands"]').text()).toContain('1')
+    const vm = wrapper.vm as unknown as { stageItems: { label: string }[][] }
+    expect(vm.stageItems.flat().map((i) => i.label)).toEqual(['Bring Fan on stage'])
+  })
+
+  it('floats reactions over the stream', async () => {
+    fake.state.role.value = 'viewer'
+    fake.state.bursts.value = [{ id: 1, emoji: '🎉', count: 3 }]
+    const wrapper = await mountSuspended(RoomLiveStage, { props: { room: room({ liveStartedAt: '2026-11-13T20:00:00Z' }) } })
+    expect(wrapper.find('.live-burst').text()).toContain('🎉')
+    expect(wrapper.find('.live-burst').text()).toContain('×3')
+  })
+})
+
+describe('CommunityRoomCard — next live', () => {
+  it('counts down to an announced live', async () => {
+    const wrapper = await mountSuspended(RoomCard, {
+      props: { room: { ...room(), nextLiveAt: new Date(Date.now() + 3 * 3600_000).toISOString() } }
+    })
+    expect(wrapper.find('[data-testid="room-card-next-live"]').text()).toContain('Live in 3 h')
+  })
+
+  it('says LIVE instead once it\'s on', async () => {
+    const wrapper = await mountSuspended(RoomCard, {
+      props: { room: { ...room(), liveStartedAt: new Date().toISOString(), nextLiveAt: new Date(Date.now() + 3600_000).toISOString() } }
+    })
+    expect(wrapper.find('[data-testid="room-card-next-live"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="room-card-live"]').exists()).toBe(true)
   })
 })

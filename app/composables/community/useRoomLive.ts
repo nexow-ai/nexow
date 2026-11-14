@@ -57,6 +57,23 @@ export interface RemoteMedia {
   source: 'screen' | 'camera' | 'audio'
   track: RemoteTrack
   muted: boolean
+  /** Whose it is: the host's picture leads the stage, co-hosts' cameras get tiles (0211). */
+  participantId: string
+}
+
+/** One person's place on the stage of a session (0211's chat_room_live_stage). */
+export interface StageEntry {
+  profileId: string
+  state: 'raised' | 'invited' | 'on_stage' | 'left' | 'removed' | 'declined'
+  name: string | null
+  avatarUrl: string | null
+}
+
+/** A reaction floating over the stream. */
+export interface LiveBurst {
+  id: number
+  emoji: string
+  count: number
 }
 
 interface LocalMedia {
@@ -93,6 +110,16 @@ const endedInfo = ref<{ durationMs: number } | null>(null)
 const recording = shallowRef<RecordingState>({ state: 'off' })
 /** The signed-in user's OWN session in this room, opened by another tab (or before a reload). */
 const hostElsewhere = ref<{ roomId: string; sessionId: string } | null>(null)
+/** The session's host (a viewer learns it from /live/token). */
+const hostId = ref<string | null>(null)
+/** This viewer was brought on stage and publishes camera + mic (0211). */
+const isCohost = ref(false)
+const stage = shallowRef<StageEntry[]>([])
+const bursts = shallowRef<LiveBurst[]>([])
+let stageChannel: { unsubscribe: () => unknown } | null = null
+let reactionChannel: { unsubscribe: () => unknown } | null = null
+let burstSeq = 0
+let pendingReaction: { emoji: string, count: number, timer: ReturnType<typeof setTimeout> } | null = null
 
 let lk: LiveKitModule | null = null
 let lkLoading: Promise<LiveKitModule> | null = null
@@ -188,12 +215,12 @@ function setRemoteMuted(publication: { trackSid: string }, isMuted: boolean): vo
 
 function wireRoom(r: LiveKitRoom, mine: number): void {
   const E = lk!.RoomEvent
-  r.on(E.TrackSubscribed, (track: RemoteTrack, publication: RemoteTrackPublication) => {
+  r.on(E.TrackSubscribed, (track: RemoteTrack, publication: RemoteTrackPublication, participant: RemoteParticipant) => {
     const source = sourceOf(publication)
     if (!source) return
     remote.value = [
       ...remote.value.filter((m) => m.id !== publication.trackSid),
-      { id: publication.trackSid, source, track, muted: publication.isMuted }
+      { id: publication.trackSid, source, track, muted: publication.isMuted, participantId: participant?.identity ?? '' }
     ]
   })
   r.on(E.TrackUnsubscribed, (track: RemoteTrack, publication: RemoteTrackPublication) => {
@@ -216,7 +243,13 @@ function wireRoom(r: LiveKitRoom, mine: number): void {
     // under us (the host ended, the room was closed, the network gave up).
     if (mine !== epoch) return
     if (role.value === 'host') void finishHost('connectionLost')
-    else finishViewer()
+    else if (isCohost.value && roomId.value) {
+      // Taken off the stage (the server dropped the publishing connection): watch again, as
+      // a viewer, if the session's still on.
+      const rid = roomId.value
+      finishViewer()
+      void watch(rid)
+    } else finishViewer()
   })
 }
 
@@ -239,6 +272,9 @@ function armPagehide(on: boolean): void {
 
 function reset(): void {
   stopCounting()
+  stopStageAndReactions()
+  hostId.value = null
+  isCohost.value = false
   role.value = null
   roomId.value = null
   sessionId.value = null
@@ -601,6 +637,7 @@ async function watch(rid: string): Promise<void> {
   }
   if (mine !== epoch) return
   sessionId.value = join.sessionId
+  hostId.value = join.hostId
   startedAt.value = Date.parse(join.startedAt) || Date.now()
   const r = new mod.Room({ adaptiveStream: true, dynacast: true })
   room = r
@@ -622,6 +659,167 @@ async function watch(rid: string): Promise<void> {
   phase.value = 'live'
   audioBlocked.value = !r.canPlaybackAudio
   startCounting()
+  startStageAndReactions(rid, join.sessionId)
+  // On stage: the token publishes camera and mic only (0211).
+  if (join.role === 'cohost') {
+    isCohost.value = true
+    const camera = await openTrack('camera')
+    const mic = await openTrack('mic')
+    if (mine !== epoch || !room) {
+      camera?.stop()
+      mic?.stop()
+      return
+    }
+    local.value = { ...NO_LOCAL, camera, mic }
+    try {
+      if (camera) await r.localParticipant.publishTrack(camera, { source: mod.Track.Source.Camera, simulcast: true, name: 'camera' })
+      if (mic) await r.localParticipant.publishTrack(mic, { source: mod.Track.Source.Microphone, name: 'mic' })
+    } catch {
+      notice.value = 'cameraUnavailable'
+    }
+  }
+}
+
+// ── The stage and reactions (0211) ─────────────────────────────────────────────────────
+
+function stopStageAndReactions(): void {
+  void stageChannel?.unsubscribe()
+  void reactionChannel?.unsubscribe()
+  stageChannel = null
+  reactionChannel = null
+  stage.value = []
+  bursts.value = []
+  if (pendingReaction) clearTimeout(pendingReaction.timer)
+  pendingReaction = null
+}
+
+type StageRow = { profile_id: string, state: StageEntry['state'] }
+
+async function stageNames(rows: StageRow[]): Promise<StageEntry[]> {
+  const ids = rows.map((r) => r.profile_id)
+  const people = new Map<string, { name: string | null, avatar: string | null }>()
+  if (ids.length && supabase) {
+    const { data } = await supabase.from('profiles').select('id, username, display_name, avatar_url').in('id', ids)
+    for (const p of data ?? []) people.set(p.id, { name: p.display_name || p.username, avatar: p.avatar_url })
+  }
+  return rows.map((r) => ({ profileId: r.profile_id, state: r.state, name: people.get(r.profile_id)?.name ?? null, avatarUrl: people.get(r.profile_id)?.avatar ?? null }))
+}
+
+function startStageAndReactions(rid: string, sid: string): void {
+  if (!supabase || !import.meta.client) return
+  stopStageAndReactions()
+  // Extras on top of watching: whatever goes wrong here (0211 not applied yet, realtime
+  // down) must never cost the viewer the stream.
+  try {
+    subscribeStageAndReactions(rid, sid)
+  } catch (err) {
+    console.warn('[room-live] stage/reactions unavailable', err)
+  }
+}
+
+function subscribeStageAndReactions(rid: string, sid: string): void {
+  if (!supabase) return
+  const db = supabase
+  const mine = epoch
+  void db.from('chat_room_live_stage').select('profile_id, state').eq('session_id', sid).then(async ({ data, error: err }) => {
+    if (err || mine !== epoch) return
+    stage.value = await stageNames((data ?? []) as StageRow[])
+  })
+  stageChannel = db
+    .channel(`room-live-stage-${sid}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_room_live_stage', filter: `session_id=eq.${sid}` }, (payload) => {
+      const row = payload.new as StageRow | null
+      if (!row?.profile_id || mine !== epoch) return
+      void stageNames([row]).then(([entry]) => {
+        if (!entry || mine !== epoch) return
+        stage.value = [...stage.value.filter((e) => e.profileId !== entry.profileId), entry]
+        // Accepted on another device, or invited and accepted here: join with the new token.
+        if (entry.profileId === currentUserId() && entry.state === 'on_stage' && role.value === 'viewer' && !isCohost.value) void rejoin()
+      })
+    })
+    .subscribe()
+  reactionChannel = db
+    .channel(`room-live:${rid}`, { config: { private: true } })
+    .on('broadcast', { event: 'reaction' }, (payload) => {
+      const p = payload.payload as { emoji?: unknown, count?: unknown } | undefined
+      if (typeof p?.emoji !== 'string' || mine !== epoch) return
+      const burst: LiveBurst = { id: ++burstSeq, emoji: p.emoji, count: Math.min(10, Math.max(1, Number(p.count) || 1)) }
+      bursts.value = [...bursts.value.slice(-39), burst]
+      setTimeout(() => { bursts.value = bursts.value.filter((b) => b.id !== burst.id) }, 2600)
+    })
+    .subscribe()
+}
+
+/** Watch the same session again (a new token: on stage, or back to the audience). */
+async function rejoin(): Promise<void> {
+  const rid = roomId.value
+  if (!rid) return
+  leave()
+  await watch(rid)
+}
+
+async function stageRpc(fn: string, args: Record<string, unknown>): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'failed' }
+  const { error: err } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ error: { message?: string } | null }>)(fn, args)
+  if (!err) return {}
+  const message = err.message ?? ''
+  if (message.includes('stage_full')) return { error: 'stageFull' }
+  if (message.includes('rate_limited')) return { error: 'rateLimited' }
+  if (message.includes('not_allowed')) return { error: 'notAllowed' }
+  return { error: 'failed' }
+}
+
+/** A viewer raises (or lowers) a hand to speak. */
+function raiseHand(raised: boolean): Promise<{ error?: string }> {
+  return stageRpc('raise_live_hand', { p_session: sessionId.value, p_raised: raised })
+}
+
+/** The host brings someone on stage (they're asked first). */
+function inviteToStage(profileId: string): Promise<{ error?: string }> {
+  return stageRpc('invite_to_live_stage', { p_session: sessionId.value, p_profile: profileId })
+}
+
+/** The invitee's answer; yes reconnects with a publishing token. */
+async function answerStage(accept: boolean): Promise<{ error?: string }> {
+  const res = await stageRpc('respond_live_stage', { p_session: sessionId.value, p_accept: accept })
+  if (!res.error && accept) await rejoin()
+  return res
+}
+
+/** Off the stage: the host takes someone off, or a co-host steps down (then rejoins as a viewer). */
+async function leaveStage(profileId?: string): Promise<{ error?: string }> {
+  const rid = roomId.value
+  const sid = sessionId.value
+  if (!rid || !sid) return { error: 'failed' }
+  try {
+    await $fetch<unknown>(`/api/rooms/${encodeURIComponent(rid)}/live/stage`, { method: 'POST', body: { sessionId: sid, ...(profileId ? { profileId } : {}) } })
+  } catch {
+    return { error: 'failed' }
+  }
+  if (!profileId && isCohost.value) await rejoin()
+  return {}
+}
+
+/** Send an emoji over the stream. Taps within 400 ms go out as one (count up to 10). */
+function sendReaction(emoji: string): void {
+  const sid = sessionId.value
+  if (!sid || !supabase) return
+  if (pendingReaction && pendingReaction.emoji === emoji && pendingReaction.count < 10) {
+    pendingReaction.count++
+    return
+  }
+  if (pendingReaction) {
+    clearTimeout(pendingReaction.timer)
+    flushReaction(sid)
+  }
+  pendingReaction = { emoji, count: 1, timer: setTimeout(() => flushReaction(sid), 400) }
+}
+
+function flushReaction(sid: string): void {
+  const p = pendingReaction
+  pendingReaction = null
+  if (!p || !supabase) return
+  void supabase.rpc('send_live_reaction', { p_session: sid, p_emoji: p.emoji, p_count: p.count })
 }
 
 function finishViewer(): void {
@@ -722,8 +920,14 @@ export function useRoomLive() {
     wake = useWakeLock()
     publicConfig = useRuntimeConfig().public as typeof publicConfig
   }
-  const screenTrack = computed(() => remote.value.find((m) => m.source === 'screen' && !m.muted) ?? null)
-  const cameraTrack = computed(() => remote.value.find((m) => m.source === 'camera' && !m.muted) ?? null)
+  // The host's picture leads; co-hosts' cameras are tiles beside it.
+  const fromHost = (m: RemoteMedia) => !hostId.value || !m.participantId || m.participantId === hostId.value
+  const screenTrack = computed(() => remote.value.find((m) => m.source === 'screen' && !m.muted && fromHost(m)) ?? null)
+  const cameraTrack = computed(() => remote.value.find((m) => m.source === 'camera' && !m.muted && fromHost(m)) ?? null)
+  const cohostCameras = computed(() => remote.value.filter((m) => m.source === 'camera' && !m.muted && !fromHost(m)))
+  const myStage = computed(() => stage.value.find((e) => e.profileId === currentUserId()) ?? null)
+  const raisedHands = computed(() => stage.value.filter((e) => e.state === 'raised'))
+  const onStage = computed(() => stage.value.filter((e) => e.state === 'on_stage' || e.state === 'invited'))
   const audioTracks = computed(() => remote.value.filter((m) => m.source === 'audio'))
   return {
     phase,
@@ -744,6 +948,19 @@ export function useRoomLive() {
     endedInfo,
     recording,
     hostElsewhere,
+    hostId,
+    isCohost,
+    stage,
+    myStage,
+    raisedHands,
+    onStage,
+    cohostCameras,
+    bursts,
+    raiseHand,
+    inviteToStage,
+    answerStage,
+    leaveStage,
+    sendReaction,
     prepare: prepareRoomLive,
     goLive,
     toggleMic,

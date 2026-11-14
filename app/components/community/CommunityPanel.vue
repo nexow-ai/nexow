@@ -384,6 +384,11 @@ function openTrendingPost(post: CommunityFeedItem) {
   openedPostId.value = post.id
 }
 
+/** A live room from Discover's "Live now" row opens in Rooms (?community=chat&room=). */
+function openLiveRoom(roomId: string) {
+  void router.replace({ path: '/', query: { ...route.query, community: 'chat', room: roomId } })
+}
+
 function openPeopleProfile(username: string) {
   void openCommunityProfile(username)
 }
@@ -603,6 +608,7 @@ watch(
               >
                 <template v-if="showDiscovery" #top>
                   <div class="flex flex-col gap-1 pb-1 pt-1">
+                    <CommunityLiveRoomsRail @open="openLiveRoom" />
                     <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
                     <CommunityTrendingRail @open="openTrendingPost" />
                     <CommunityFollowCards @open-profile="openPeopleProfile" />

@@ -965,7 +965,22 @@
           "download": "下载",
           "dismiss": "关闭",
           "hostElsewhere": "你的直播仍在另一个标签页中进行。",
-          "endElsewhere": "结束它"
+          "endElsewhere": "结束它",
+          "react": "用 {emoji} 回应",
+          "raiseHand": "举手",
+          "lowerHand": "放下手",
+          "stepDown": "离开台上",
+          "invitedOnStage": "主播邀请你上台——用摄像头和麦克风加入？",
+          "decline": "暂不",
+          "joinStage": "上台",
+          "inviteOnStage": "邀请 {name} 上台",
+          "removeFromStage": "让 {name} 下台",
+          "errors": {
+            "stageFull": "台上最多 3 人。",
+            "rateLimited": "慢一点——稍后再试。",
+            "notAllowed": "你不能这样做。",
+            "failed": "出了点问题。"
+          }
         },
         "message": {
           "wentLive": "开始了直播",
@@ -995,7 +1010,8 @@
           "cameraUnavailable": "摄像头不可用。",
           "recordingUnsupported": "此浏览器无法录制，你正在无录像直播。",
           "recordingLimit": "已达到录制上限，录制已停止，直播仍在继续。"
-        }
+        },
+        "discover": "正在直播"
       },
       "card": {
         "open": "打开 {room}",
@@ -1182,6 +1198,47 @@
           "tooManyInvites": "一个房间最多可有 20 个有效邀请链接。",
           "rateLimited": "连续创建的链接过多——请稍后再试。",
           "notAllowed": "你不能在这里创建邀请链接。",
+          "failed": "出了点问题。"
+        }
+      },
+      "schedule": {
+        "title": "预约直播",
+        "description": "读者可以预约，并在开始前 10 分钟收到提醒。",
+        "titlePlaceholder": "直播主题是什么？",
+        "save": "预约",
+        "scheduled": "直播已预约",
+        "cancel": "取消",
+        "going": "{n} 人参加",
+        "remindMe": "提醒我",
+        "imGoing": "已预约",
+        "startingNow": "即将开始",
+        "inMinutes": "{n} 分钟后直播",
+        "inHours": "{n} 小时后直播",
+        "onDay": "{when} 直播",
+        "errors": {
+          "invalidTime": "请选择 5 分钟到 30 天之后的时间。",
+          "tooMany": "一个房间最多可预约 3 场直播。",
+          "rateLimited": "连续操作过多——请稍后再试。",
+          "notOwner": "只有房主可以预约直播。",
+          "failed": "出了点问题。"
+        }
+      },
+      "screen": {
+        "title": "实时屏幕",
+        "watching": "只读观看",
+        "detach": "取消固定屏幕",
+        "show": "显示屏幕",
+        "hide": "隐藏屏幕",
+        "empty": "这块屏幕上还没有内容。",
+        "attachTitle": "固定一块实时屏幕",
+        "attachWarning": "所有能阅读这个房间的人都能以只读方式观看。其中小组件的状态和数据会对他们可见——绝不包括你的连接，也不包括屏幕的 AI 对话。",
+        "noSessions": "你没有正在共享的实时屏幕。先在屏幕标签页的菜单里（协作）开启一个，再固定到这里。",
+        "attached": "屏幕已固定到房间",
+        "errors": {
+          "notYours": "这块屏幕不是你的。",
+          "notLive": "这块屏幕不在直播中。",
+          "notAllowed": "你不能在这里固定屏幕。",
+          "mainRoom": "Main 不能有屏幕。",
           "failed": "出了点问题。"
         }
       }

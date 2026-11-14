@@ -965,7 +965,22 @@
           "download": "Baixar",
           "dismiss": "Fechar",
           "hostElsewhere": "Sua transmissão ainda está aberta em outra aba.",
-          "endElsewhere": "Encerrá-la"
+          "endElsewhere": "Encerrá-la",
+          "react": "Reagir com {emoji}",
+          "raiseHand": "Levantar a mão",
+          "lowerHand": "Baixar a mão",
+          "stepDown": "Sair do palco",
+          "invitedOnStage": "O anfitrião convidou você para o palco — entrar com sua câmera e microfone?",
+          "decline": "Agora não",
+          "joinStage": "Entrar no palco",
+          "inviteOnStage": "Chamar {name} para o palco",
+          "removeFromStage": "Tirar {name} do palco",
+          "errors": {
+            "stageFull": "Até 3 pessoas podem estar no palco.",
+            "rateLimited": "Vá com calma — tente de novo daqui a pouco.",
+            "notAllowed": "Você não pode fazer isso.",
+            "failed": "Algo deu errado."
+          }
         },
         "message": {
           "wentLive": "entrou ao vivo",
@@ -995,7 +1010,8 @@
           "cameraUnavailable": "A câmera não está disponível.",
           "recordingUnsupported": "Este navegador não consegue gravar — você está ao vivo sem gravação.",
           "recordingLimit": "Limite de gravação atingido — a gravação parou, você continua ao vivo."
-        }
+        },
+        "discover": "Ao vivo agora"
       },
       "card": {
         "open": "Abrir {room}",
@@ -1182,6 +1198,47 @@
           "tooManyInvites": "Uma sala pode ter até 20 links de convite ativos.",
           "rateLimited": "Links demais seguidos — tente mais tarde.",
           "notAllowed": "Você não pode criar links de convite aqui.",
+          "failed": "Algo deu errado."
+        }
+      },
+      "schedule": {
+        "title": "Agendar uma transmissão",
+        "description": "Leitores podem confirmar presença e recebem um lembrete 10 minutos antes.",
+        "titlePlaceholder": "Sobre o que é?",
+        "save": "Agendar",
+        "scheduled": "Transmissão agendada",
+        "cancel": "Cancelar",
+        "going": "{n} vão",
+        "remindMe": "Me lembre",
+        "imGoing": "Vou",
+        "startingNow": "Começando agora",
+        "inMinutes": "Ao vivo em {n} min",
+        "inHours": "Ao vivo em {n} h",
+        "onDay": "Ao vivo {when}",
+        "errors": {
+          "invalidTime": "Escolha um horário entre 5 minutos e 30 dias a partir de agora.",
+          "tooMany": "Uma sala pode ter até 3 transmissões agendadas.",
+          "rateLimited": "Muitas seguidas — tente mais tarde.",
+          "notOwner": "Só o dono pode agendar uma transmissão.",
+          "failed": "Algo deu errado."
+        }
+      },
+      "screen": {
+        "title": "Tela ao vivo",
+        "watching": "assistindo somente leitura",
+        "detach": "Desafixar a tela",
+        "show": "Mostrar a tela",
+        "hide": "Esconder a tela",
+        "empty": "Ainda não há nada nesta tela.",
+        "attachTitle": "Fixar uma tela ao vivo",
+        "attachWarning": "Todos que podem ler a sala vão assisti-la, somente leitura. O estado e os dados dos widgets ficam visíveis para eles — nunca suas conexões, nem o chat de IA da tela.",
+        "noSessions": "Você não tem nenhuma tela compartilhada ao vivo. Inicie uma pelo menu de uma aba de tela (Colaborar) e fixe aqui.",
+        "attached": "Tela fixada na sala",
+        "errors": {
+          "notYours": "Essa tela não é sua.",
+          "notLive": "Essa tela não está ao vivo.",
+          "notAllowed": "Você não pode fixar telas aqui.",
+          "mainRoom": "A Main não pode ter uma tela.",
           "failed": "Algo deu errado."
         }
       }

@@ -18,7 +18,8 @@ export interface LiveViewerJoin extends LiveJoin {
   startedAt: string
   sources: Partial<LiveSources> | null
   recording: boolean
-  role: 'host' | 'viewer'
+  // cohost: a viewer the host brought on stage (0211) — the token publishes camera + mic.
+  role: 'host' | 'cohost' | 'viewer'
 }
 
 export type LiveErrorCode =

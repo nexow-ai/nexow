@@ -56,6 +56,11 @@ export interface ChatRoomSummary {
   notifyLevel: ChatRoomNotifyLevel
   /** What the room is about (0210; one of ROOM_CATEGORIES, or null). */
   category: string | null
+  /** The next announced live, for the countdown (0211). */
+  nextLiveAt: string | null
+  nextLiveScheduleId: string | null
+  /** A live screen pinned to the room (0212). */
+  screenSessionId: string | null
 }
 
 const rooms = ref<ChatRoomSummary[]>([])
@@ -131,7 +136,14 @@ export function roomSummaryOf(
     viewerRole: kind === 'main' ? null : ctx.role,
     slowModeSeconds: slowModeOf(row),
     notifyLevel: ctx.notifyLevel ?? 'all',
-    category: typeof (row as { category?: unknown }).category === 'string' ? (row as { category: string }).category : null
+    category: typeof (row as { category?: unknown }).category === 'string' ? (row as { category: string }).category : null,
+    nextLiveAt: typeof (row as { next_live_at?: unknown }).next_live_at === 'string' ? (row as { next_live_at: string }).next_live_at : null,
+    nextLiveScheduleId: typeof (row as { next_live_schedule_id?: unknown }).next_live_schedule_id === 'string'
+      ? (row as { next_live_schedule_id: string }).next_live_schedule_id
+      : null,
+    screenSessionId: typeof (row as { screen_session_id?: unknown }).screen_session_id === 'string'
+      ? (row as { screen_session_id: string }).screen_session_id
+      : null
   }
 }
 

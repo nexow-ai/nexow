@@ -965,7 +965,22 @@
           "download": "Herunterladen",
           "dismiss": "Schließen",
           "hostElsewhere": "Dein Livestream ist noch in einem anderen Tab offen.",
-          "endElsewhere": "Beenden"
+          "endElsewhere": "Beenden",
+          "react": "Mit {emoji} reagieren",
+          "raiseHand": "Hand heben",
+          "lowerHand": "Hand senken",
+          "stepDown": "Bühne verlassen",
+          "invitedOnStage": "Der Host hat dich auf die Bühne eingeladen — mit Kamera und Mikrofon beitreten?",
+          "decline": "Nicht jetzt",
+          "joinStage": "Auf die Bühne",
+          "inviteOnStage": "{name} auf die Bühne holen",
+          "removeFromStage": "{name} von der Bühne nehmen",
+          "errors": {
+            "stageFull": "Bis zu 3 Personen können auf der Bühne sein.",
+            "rateLimited": "Etwas langsamer — versuche es gleich noch einmal.",
+            "notAllowed": "Das kannst du nicht tun.",
+            "failed": "Etwas ist schiefgelaufen."
+          }
         },
         "message": {
           "wentLive": "ist live gegangen",
@@ -995,7 +1010,8 @@
           "cameraUnavailable": "Die Kamera ist nicht verfügbar.",
           "recordingUnsupported": "Dieser Browser kann nicht aufnehmen — du bist ohne Aufnahme live.",
           "recordingLimit": "Aufnahmelimit erreicht — die Aufnahme wurde gestoppt, du bist weiterhin live."
-        }
+        },
+        "discover": "Jetzt live"
       },
       "card": {
         "open": "{room} öffnen",
@@ -1182,6 +1198,47 @@
           "tooManyInvites": "Ein Raum kann bis zu 20 aktive Einladungslinks haben.",
           "rateLimited": "Zu viele Links hintereinander — versuche es später erneut.",
           "notAllowed": "Du kannst hier keine Einladungslinks erstellen.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
+      },
+      "schedule": {
+        "title": "Livestream planen",
+        "description": "Leser können zusagen und werden 10 Minuten vorher erinnert.",
+        "titlePlaceholder": "Worum geht es?",
+        "save": "Planen",
+        "scheduled": "Livestream geplant",
+        "cancel": "Absagen",
+        "going": "{n} sagen zu",
+        "remindMe": "Erinnere mich",
+        "imGoing": "Dabei",
+        "startingNow": "Startet jetzt",
+        "inMinutes": "Live in {n} Min.",
+        "inHours": "Live in {n} Std.",
+        "onDay": "Live {when}",
+        "errors": {
+          "invalidTime": "Wähle eine Zeit zwischen 5 Minuten und 30 Tagen ab jetzt.",
+          "tooMany": "Ein Raum kann bis zu 3 geplante Livestreams haben.",
+          "rateLimited": "Zu viele hintereinander — versuche es später erneut.",
+          "notOwner": "Nur der Besitzer kann einen Livestream planen.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
+      },
+      "screen": {
+        "title": "Live-Bildschirm",
+        "watching": "nur ansehen",
+        "detach": "Bildschirm lösen",
+        "show": "Bildschirm zeigen",
+        "hide": "Bildschirm ausblenden",
+        "empty": "Auf diesem Bildschirm ist noch nichts.",
+        "attachTitle": "Live-Bildschirm anheften",
+        "attachWarning": "Alle, die den Raum lesen können, sehen ihn – nur zum Ansehen. Zustand und Daten seiner Widgets werden für sie sichtbar – nie deine Verbindungen und nie der KI-Chat des Bildschirms.",
+        "noSessions": "Du hast keinen live geteilten Bildschirm. Starte einen über das Menü eines Bildschirm-Tabs (Zusammenarbeiten) und hefte ihn dann hier an.",
+        "attached": "Bildschirm im Raum angeheftet",
+        "errors": {
+          "notYours": "Dieser Bildschirm gehört dir nicht.",
+          "notLive": "Dieser Bildschirm ist nicht live.",
+          "notAllowed": "Du kannst hier keine Bildschirme anheften.",
+          "mainRoom": "Main kann keinen Bildschirm haben.",
           "failed": "Etwas ist schiefgelaufen."
         }
       }

@@ -12,6 +12,7 @@ import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { ROOM_REPORT_REASONS, useChatRoomModeration, type RoomReportReason } from '~/composables/community/useChatRoomModeration'
 import { roomPreviewKey } from '~/utils/community/roomPreview'
+import type { Database } from '~/types/database.types'
 import { roomLiveConfigured, useRoomLive } from '~/composables/community/useRoomLive'
 import { useCommunityCompose } from '~/composables/community/useCommunityCompose'
 import type { ShareMenuItem } from '~/composables/community/useShareMenu'
@@ -37,6 +38,14 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const uploadingMedia = ref(false)
 const membersOpen = ref(false)
 const settingsOpen = ref(false)
+const scheduleOpen = ref(false)
+const attachScreenOpen = ref(false)
+
+// ---- A pinned live screen (0212) -------------------------------------------------------------
+async function onDetachScreen(): Promise<void> {
+  const { error } = await supabase.rpc('detach_room_screen', { p_room: props.room.id })
+  if (error) notify({ level: 'error', title: t('community.chat.screen.errors.failed') })
+}
 const confirmDeleteOpen = ref(false)
 
 const rows = computed(() => buildChatRoomRows(chat.messages.value, { viewerId: auth.userId.value, openedAt }))
@@ -50,6 +59,7 @@ const viewerIsOwner = computed(() => props.room.viewerRole === 'owner')
 // Moderators: the room's owner and moderators, or — in Main, which has neither — official
 // accounts. The server re-checks every action; this decides what to offer.
 const moderation = useChatRoomModeration(props.room.id)
+const supabase = useSupabaseClient<Database>()
 const canModerate = computed(() => props.room.kind === 'main'
   ? moderation.isStaff.value
   : props.room.viewerRole === 'owner' || props.room.viewerRole === 'moderator')
@@ -237,6 +247,8 @@ const menuItems = computed(() => {
   if (props.room.kind !== 'main') {
     items.push({ label: t('community.chat.members.title'), icon: 'i-lucide-users', onSelect: () => { membersOpen.value = true } })
     if (chat.conversation.value) items.push({ label: t('community.chat.notify.title'), icon: 'i-lucide-bell', children: notifyItems.value })
+    if (viewerIsOwner.value && liveConfigured) items.push({ label: t('community.chat.schedule.title'), icon: 'i-lucide-calendar-plus', onSelect: () => { scheduleOpen.value = true } })
+    if (canModerate.value && moderation.available.value && !props.room.screenSessionId) items.push({ label: t('community.chat.screen.attachTitle'), icon: 'i-lucide-monitor-up', onSelect: () => { attachScreenOpen.value = true } })
   }
   if (canModerate.value && moderation.available.value) {
     items.push({ label: t('community.chat.mod.settings'), icon: 'i-lucide-shield-check', onSelect: () => { settingsOpen.value = true } })
@@ -534,6 +546,8 @@ watch(() => chat.messages.value.length, () => {
       @unpin="(id: string) => { const m = chat.pinned.value.find((x) => x.id === id); if (m) void onPin(m, false) }"
     />
 
+    <CommunityRoomScreenView v-if="room.screenSessionId" :room="room" :can-moderate="canModerate" @detach="onDetachScreen" />
+    <CommunityRoomScheduleBar v-if="liveConfigured && room.nextLiveScheduleId" :room="room" />
     <CommunityRoomLiveStage v-if="liveConfigured" :room="room" :host-name="liveHostName" />
 
     <!-- Messages -->
@@ -772,6 +786,9 @@ watch(() => chat.messages.value.length, () => {
       :viewer-role="room.viewerRole"
       @left="emit('back')"
     />
+
+    <CommunityRoomScheduleLiveModal v-if="scheduleOpen" v-model:open="scheduleOpen" :room-id="room.id" />
+    <CommunityRoomAttachScreenModal v-if="attachScreenOpen" v-model:open="attachScreenOpen" :room-id="room.id" />
 
     <CommunityChatRoomSettingsModal
       v-if="canModerate && (settingsOpen || moderation.available.value)"
