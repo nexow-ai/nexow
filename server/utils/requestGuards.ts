@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao' | 'copilotRuns' | 'roomLive' | 'widgetActivity'
 
 export interface RateRule {
   limit: number
@@ -101,7 +101,20 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // proposal from chain. Each refresh or submit costs Solana RPC calls (and a
   // sponsored vote costs Nexow SOL), so a moderate per-IP budget; the routes add
   // their own per-account caps on top.
-  dao: { limit: 60, windowMs: 60_000 }
+  dao: { limit: 60, windowMs: 60_000 },
+  // A Copilot server run's housekeeping routes: Stop, the trade confirmation, a crew
+  // lane's Stop, and the browser calls of the app tools (one claim + one answer per
+  // call — a spoken "open settings, go to the forex screen, dark mode" is six of
+  // them in a few seconds). None spends tokens, so they are carved out of codegen's
+  // tight 20/min bucket and its platform kill-switch.
+  copilotRuns: { limit: 240, windowMs: 60_000 },
+  // Room live sessions: start / end (rare), the host's 30 s heartbeat, a viewer's join
+  // token. No media passes through here — LiveKit carries it — so a modest budget.
+  roomLive: { limit: 120, windowMs: 60_000 },
+  // The Stats tab's network report: each open widget's host batches its data calls and
+  // posts them every ~15 s. No tokens; carved out of codegen's 20/min so a busy screen
+  // cannot spend the builder's budget.
+  widgetActivity: { limit: 120, windowMs: 60_000 }
 }
 
 /** Hard cap on the declared request-body size, per scope. Codegen bodies carry
@@ -158,7 +171,13 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   phone: 8 * 1024,
   // A proposal (title + ≤8000-char body + payload) or a couple of signed
   // transactions in base64 — comfortably under this.
-  dao: 48 * 1024
+  dao: 48 * 1024,
+  // A browser call's answer can carry up to four widget captures (≤520 KB JPEG each,
+  // see copilotBrowserCalls.ts); everything else here is a few ids.
+  copilotRuns: 3 * 1024 * 1024,
+  roomLive: 8 * 1024,
+  // ≤200 network events of a few hundred bytes each.
+  widgetActivity: 128 * 1024
 }
 
 /** Overall wall-clock budget for a streaming codegen request. Past this the route
@@ -339,6 +358,8 @@ export function guardScope(path: string): GuardScope | null {
   // prefix so the platform-codegen kill-switch (NEXOW_PLATFORM_CODEGEN=off) cannot
   // take deploys and backend calls down with it.
   if (p.startsWith('/api/widgets/apps/')) return 'widgetApp'
+  // The Stats tab's network report spends no tokens either.
+  if (p.startsWith('/api/widgets/activity/')) return 'widgetActivity'
   if (p.startsWith('/api/widget-app/')) return 'widgetAppTicket'
   if (p.startsWith('/api/widgets/') || p.startsWith('/api/links/')) return 'codegen'
   // Bot codegen spends the operator key, so it shares the codegen scope (and its
@@ -351,6 +372,10 @@ export function guardScope(path: string): GuardScope | null {
   // off-switch) before that catch-all below, same as widgets report/like.
   if (p.startsWith('/api/copilot/report')) return 'buildReport'
   if (p.startsWith('/api/copilot/like')) return 'buildLike'
+  // /api/copilot/runs/:id/{cancel,confirm,lanes,calls} spend no tokens (see RATE_RULES).
+  if (p.startsWith('/api/copilot/runs/')) return 'copilotRuns'
+  // Live sessions in community rooms (server/api/rooms/[id]/live/*).
+  if (p.startsWith('/api/rooms/')) return 'roomLive'
   // The Copilot stream spends the operator key (platform mode), so it shares the
   // codegen scope — inheriting the platform-mode off-switch, per-IP budget and body
   // cap. Its loop runs client-side; each round is one operator-keyed Anthropic turn.

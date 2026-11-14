@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "Loader",
       "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
+      "splashAvatar": {
+        "title": "Profile picture on the loader",
+        "hint": "Your avatar replaces the Nexow mark on the loading screen.",
+        "noAvatar": "Add a profile picture in Account → Profile first."
+      },
       "splashLoader": {
         "rounded": "Circular",
         "horizontal": "Horizontal",
@@ -316,6 +321,19 @@
     "shareUpdate": "Publish update",
     "shareSummary": "Publishes this theme’s colours, fonts and spacing",
     "browseMarketplace": "Browse themes in the Marketplace",
-    "needsTier": "Renders fully on {tier}"
+    "needsTier": "Renders fully on {tier}",
+    "collections": {
+      "all": "All",
+      "minimal": "Minimal",
+      "moody": "Moody",
+      "soft": "Soft",
+      "vivid": "Vivid",
+      "premium": "Premium"
+    },
+    "showAll": "Show all {n}",
+    "showLess": "Show less",
+    "premiumHint": "Aurora, gradients, glass and lit panels. Preview them here — a plan unlocks them.",
+    "upgrade": "Upgrade",
+    "unlockWith": "Unlock with {tier}"
   }
 }

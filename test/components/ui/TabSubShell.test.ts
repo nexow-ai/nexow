@@ -137,14 +137,17 @@ describe('TabSubShell', () => {
       expect(rect.attributes('width')).toBe('112')
     })
 
-    // Two pixels straddling the 1px rule, so it is covered at any device ratio.
-    it('straddles the rule it hides', async () => {
+    // The rule's layout row (29–30) plus a pixel each side. The browser snaps the
+    // border to a whole device pixel — up to half a pixel ABOVE its layout box at a
+    // fractional zoom / DPR — so a strip starting on the row left a faint line
+    // showing inside both fillets.
+    it('straddles the rule it hides, reaching a pixel above it', async () => {
       restore = stubBoxes({ width: 100, height: 30 }, 6)
       const wrapper = await mount({ active: true })
       const rect = wrapper.find('.chrome-tab-sub-stroke-cover')
 
-      expect(rect.attributes('y')).toBe('29')
-      expect(rect.attributes('height')).toBe('2')
+      expect(rect.attributes('y')).toBe('28')
+      expect(rect.attributes('height')).toBe('3')
     })
   })
 

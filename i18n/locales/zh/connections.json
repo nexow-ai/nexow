@@ -2,6 +2,11 @@
   "connections": {
     "title": "连接器",
     "close": "关闭连接器",
+    "connectedShelf": {
+      "title": "已连接",
+      "expand": "显示已连接的连接器",
+      "collapse": "隐藏已连接的连接器"
+    },
     "tabMarkets": "市场",
     "tabAi": "AI",
     "tabWallets": "钱包",

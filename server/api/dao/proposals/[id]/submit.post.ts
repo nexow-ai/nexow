@@ -6,7 +6,8 @@
 // author's wallet. Also accepts { rebuild: true } to get fresh unsigned transactions
 // for an existing draft (same seed and content) when the first blockhash expired.
 
-import { daoError, daoRoute, routeUuid, txBytes } from '../../../../utils/dao/route'
+import { daoRoute, routeUuid } from '../../../../utils/dao/route'
+import { daoError, txBytes } from '../../../../utils/dao/errors'
 import { failOn } from '../../../../utils/dao/db'
 import { rebuildDraftTransactions, submitProposal } from '../../../../utils/dao/proposals'
 import { proposalView, usernames } from '../../../../utils/dao/views'

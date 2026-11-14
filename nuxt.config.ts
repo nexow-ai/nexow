@@ -12,7 +12,10 @@ const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
 // Local scheduled sweeps cannot run without NUXT_SUPABASE_SECRET_KEY and they still
 // import the copilot/agent/widget runners every minute. Skip the cron map unless
 // someone explicitly opts back in with NUXT_DEV_TASKS=1.
-const isNuxtDev = process.argv.includes('dev')
+// `nuxt dev` evaluates this file in a forked child (@nuxt/cli's dev/index.mjs) whose argv has
+// no 'dev', so argv alone missed it and every local dev server ran the cron map against the
+// shared (hosted) database. The child does carry NODE_ENV=development.
+const isNuxtDev = process.argv.includes('dev') || process.env.NODE_ENV === 'development'
 const enableScheduledTasks = !isNuxtDev || process.env.NUXT_DEV_TASKS === '1'
 
 // Fallback precache revision for the '/' SPA shell (see pwa.workbox.additionalManifestEntries).
@@ -295,7 +298,9 @@ export default defineNuxtConfig({
         // vms:meter debits running PCs per minute, auto-suspends on exhausted credits,
         // and reconciles stuck/removing VMs (server/tasks/vm/meter.ts).
         // nexow:replies answers @nexow mentions no client kicked (server/tasks/nexow/replies.ts).
-        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies'],
+        // rooms:tick sends room-live reminders, lapses schedules and closes quiet sessions
+        // (server/tasks/rooms/tick.ts).
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies', 'rooms:tick'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         // dao:sync mirrors DAO proposals from chain, finalizes/executes closed ones,
@@ -517,14 +522,19 @@ export default defineNuxtConfig({
       // the handset-shaped hardware profile. Both created once in the SaaS portal.
       goldenImageUuid: '',
       hardwareProfileUuid: '',
-      // Provider-side backstops passed to start-disposable (units per Genymotion;
-      // our own idle save fires well before either).
-      timeoutGlobal: 28800,
-      timeoutInactivity: 1800,
+      // Provider-side backstops passed to start-disposable, in MINUTES (measured:
+      // the org's own preferences use {global: 120, inactivity: 30}). Genymotion's
+      // kill does not save, so genyTimeouts() clamps these past our idle save and
+      // session cap whatever a deployment sets.
+      timeoutGlobal: 270,
+      timeoutInactivity: 30,
       // Platform-wide running-device cap (PAYG concurrency, raised via sales).
       maxOnline: 2,
       // Device-time price per running minute, in cents.
-      minuteCents: 6
+      minuteCents: 6,
+      // The golden image has Google Play (NUXT_GENYMOTION_GOOGLE_PLAY=true once ops
+      // baked it): the create form says so. Promises only; nothing gates on it.
+      googlePlay: false
     },
     phones: {
       // JSON: [{"cc":"US","type":"local"},{"cc":"GB","type":"mobile","bundleSid":"BU…","addressSid":"AD…"}]
@@ -543,6 +553,10 @@ export default defineNuxtConfig({
       androidCertSha256: ''
     },
     public: {
+      // Room live sessions (LiveKit Cloud): the project's wss:// URL. Empty = the feature
+      // is off on this deploy (no "Go live"). The API key/secret are server-only and read
+      // from the request env (server/utils/livekit.ts).
+      livekitUrl: '',
       // Profit margin (%) on AI credits over real provider cost. Override with
       // NUXT_PUBLIC_CREDIT_MARGIN_PCT. Read by app/billing/pricing.ts (resolveMarginPct)
       // on both the client (Plans/Buy-credits UI) and the server (grant routes), so the
@@ -564,7 +578,19 @@ export default defineNuxtConfig({
       // https://x.nexow.ai once that custom domain is bound to the production
       // worker in Cloudflare. Override with NUXT_PUBLIC_PUBLIC_PROFILE_ORIGIN;
       // empty = current origin. Inlined at build (ssr:false) → redeploy to change.
-      publicProfileOrigin: ''
+      publicProfileOrigin: '',
+      // The native apps offered in Settings → This device (app/native/nativeApps.ts): a
+      // phone gets its store, a computer the desktop download for its OS. Each is an
+      // https URL from NUXT_PUBLIC_<NAME> (e.g. NUXT_PUBLIC_APP_STORE_URL). Empty = that
+      // card says "not available yet" instead of a button that goes nowhere. Inlined at
+      // build (ssr:false), so CI passes them in deploy.yml → redeploy to change.
+      appStoreUrl: '',
+      playStoreUrl: '',
+      // A downloads page, for any OS without its own build link below.
+      desktopDownloadUrl: '',
+      desktopDownloadUrlMac: '',
+      desktopDownloadUrlWindows: '',
+      desktopDownloadUrlLinux: ''
     }
   },
   compatibilityDate: '2025-07-15',
@@ -797,7 +823,8 @@ export default defineNuxtConfig({
       // ~120 per-example chunks, of which a new account installs only the categories
       // it picked during onboarding. Precaching would download all of them on every
       // install. (chunkFileNames above puts them under _nuxt/starter/.)
-      globIgnores: ['**/ccxt*.js', '**/_nuxt/starter/**'],
+      // Mermaid (docs diagrams, ~2 MB) is the same: fetched the first time a doc draws one.
+      globIgnores: ['**/ccxt*.js', '**/mermaid*.js', '**/_nuxt/starter/**'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy
@@ -884,6 +911,9 @@ export default defineNuxtConfig({
               || id.includes('__vite-browser-external')
             ) return 'chunk-helpers'
             if (id.includes('node_modules/ccxt/')) return 'ccxt'
+            // Docs diagrams: only a doc with a ```mermaid block loads it (enhanceDocs). One
+            // named chunk, so the service worker can leave it out of the precache too.
+            if (id.includes('node_modules/mermaid/') || id.includes('node_modules/@mermaid-js/')) return 'mermaid'
             // The built-in examples (app/onboarding/starterPackFiles.ts): every file of
             // one example's folder — template, chat, every version — in ONE chunk, so
             // seeding a widget is one request. Only the lazy `?raw` content reads match;
@@ -894,6 +924,7 @@ export default defineNuxtConfig({
           },
           chunkFileNames: (chunk: { name?: string }) => {
             if (chunk.name === 'ccxt') return '_nuxt/ccxt.[hash].js'
+            if (chunk.name === 'mermaid') return '_nuxt/mermaid.[hash].js'
             // Named so the service worker can leave them out of the precache below.
             if (chunk.name?.startsWith('starter-')) return '_nuxt/starter/[name].[hash].js'
             return '_nuxt/[hash].js'
@@ -909,6 +940,11 @@ export default defineNuxtConfig({
         'buffer',
         'idb',
         'marked',
+        // Docs diagrams (```mermaid, ~/components/code/enhanceDocs.client). Lazy — only a doc
+        // with a diagram loads it — so without this the first one reloads the dev page.
+        'mermaid',
+        // Room live sessions (~/composables/community/useRoomLive): lazy, same reason.
+        'livekit-client',
         'tweetnacl',
         'hls.js',
         // The Genymotion web player (UMD + lodash). Loaded lazily by PhoneEmbed; listed

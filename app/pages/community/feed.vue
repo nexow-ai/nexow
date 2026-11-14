@@ -9,9 +9,10 @@ import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
 } from '~/composables/account/useProfilePostInteractions'
-import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
+import type { FeedScope } from '~/composables/community/useCommunityFeed'
 import type { CommunityFeedItem } from '~/types/profileFeed'
-import { filterByContentKinds, type ContentKindFilter } from '~/utils/community/contentKindFilter'
+import { NO_FEED_FILTER, feedFilterFromQuery, isFeedFilterActive, type FeedFilter } from '~/utils/community/feedFilter'
+import { categoryLabelKey } from '~/widgets/categoryStyle'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -25,16 +26,21 @@ const feed = useCommunityFeed()
 const trending = useCommunityTrending()
 const { activeTag, openTag, clearTag } = useCommunityHashtag()
 const scope = ref<FeedScope>('discover')
-/** List page: neither mosaic nor Reels is active until the user navigates. */
-const view = ref<FeedView | null>(null)
-const contentKinds = ref<ContentKindFilter[]>([])
-const filteredItems = computed(() => filterByContentKinds(feed.items.value, contentKinds.value))
+/** Only widgets / one widget category — applied by the server (useCommunityFeed). */
+const feedFilter = ref<FeedFilter>(
+  route.query.view || route.query.category
+    ? feedFilterFromQuery(route.query.view, route.query.category)
+    : { ...NO_FEED_FILTER }
+)
 const focusedPost = ref<string | null>(null)
 
 const pagePostIds = computed(() => feed.items.value.map((item) => item.id))
 provide(PROFILE_POST_INTERACTIONS_KEY, useProfilePostInteractions(pagePostIds))
 
 const emptyText = computed(() => {
+  const category = feedFilter.value.category
+  if (category) return t('community.filters.emptyCategory', { category: t(categoryLabelKey(category), category) })
+  if (feedFilter.value.widgetsOnly) return t('community.filters.emptyWidgets')
   if (feed.friendTag.value) {
     return t('community.friendTags.emptyFeed', {
       tag: friendTagLabel(feed.friendTag.value, t)
@@ -42,17 +48,14 @@ const emptyText = computed(() => {
   }
   if (feed.mode.value === 'friends') return t('community.feed.emptyFriends')
   if (feed.mode.value === 'following') return t('community.feed.emptyFollowing')
-  if (contentKinds.value.length && !filteredItems.value.length && feed.items.value.length) {
-    return t('community.filters.emptyKinds')
-  }
   return t('community.feed.emptyDiscover')
 })
 
 // Friends / Following run dry for one reason only: you don't follow anyone (back)
-// yet. Withheld when the feed merely *looks* empty — a friend-tag filter narrowing
-// it, or content kinds hiding posts that did load.
+// yet. Withheld when the feed merely *looks* empty — a friend-tag or widget filter
+// narrowing it.
 const emptyActionLabel = computed(() => {
-  if (!auth.isAuthenticated.value || feed.friendTag.value) return undefined
+  if (!auth.isAuthenticated.value || feed.friendTag.value || isFeedFilterActive(feedFilter.value)) return undefined
   if (feed.items.value.length) return undefined
   if (feed.mode.value !== 'friends' && feed.mode.value !== 'following') return undefined
   return t('community.feed.findPeople')
@@ -105,19 +108,10 @@ watch(isPhone, (phone) => {
   }
 })
 
-function onFilterChange(next: FeedView) {
+function onFeedFilterChange(next: FeedFilter) {
+  feedFilter.value = next
   focusedPost.value = null
-  if (next === 'feed') return
-  if (next === 'explore') {
-    void navigateTo('/community')
-    return
-  }
-  void navigateTo({ path: '/community', query: { view: 'reels' } })
-}
-
-function onContentKindsChange(next: ContentKindFilter[]) {
-  contentKinds.value = next
-  focusedPost.value = null
+  void feed.setFilter(next)
 }
 
 function onFriendTagChange(next: string | null) {
@@ -144,7 +138,7 @@ async function onFollow(post: CommunityFeedItem) {
 }
 
 onMounted(() => {
-  void feed.loadInitial(scope.value, 'all')
+  void feed.loadInitial(scope.value, feedFilter.value)
   feed.startRealtime()
   void trending.load()
 })
@@ -161,7 +155,7 @@ function onTagSelect(next: string | null) {
 }
 
 const showDiscovery = computed(() =>
-  scope.value === 'discover' && !feed.tag.value && !contentKinds.value.length
+  scope.value === 'discover' && !feed.tag.value && !isFeedFilterActive(feedFilter.value)
 )
 
 const feedList = ref<{ scrollToTop: () => void } | null>(null)
@@ -185,7 +179,7 @@ watch(() => [auth.userId.value, scope.value] as const, ([uid, currentScope]) => 
     return
   }
   focusedPost.value = null
-  void feed.loadInitial(currentScope, 'all')
+  void feed.loadInitial(currentScope, feedFilter.value)
 })
 
 watch(scope, () => {
@@ -242,25 +236,35 @@ useHead(() => ({
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 backdrop-blur">
           <div class="mx-auto w-full max-w-2xl">
+            <!-- A timeline only: the mosaic and reels live on /community. -->
             <CommunityDiscoverToolbar
-              view="feed"
+              view="explore"
+              hide-views
+              hide-compose
               :scope="scope"
-              :kinds="contentKinds"
-              :friend-tag="feed.friendTag.value"
               :authed="auth.isAuthenticated.value"
-              @update:view="onFilterChange"
               @update:scope="(next: FeedScope) => { scope = next }"
-              @update:kinds="onContentKindsChange"
-              @update:friend-tag="onFriendTagChange"
             />
-            <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
+            <CommunityFriendTagFilter
+              v-if="auth.isAuthenticated.value && scope === 'friends'"
+              class="!pt-0 pb-2"
+              :model-value="feed.friendTag.value"
+              @update:model-value="onFriendTagChange"
+            />
+            <CommunityFeedFilterRail
+              :model-value="feedFilter"
+              :tag="feed.tag.value"
+              @update:model-value="onFeedFilterChange"
+              @clear-tag="clearTag"
+            />
+            <CommunityTrendingTags v-if="!feed.tag.value" :active-tag="feed.tag.value" @select="onTagSelect" />
           </div>
         </div>
         <div class="relative min-h-0 flex-1">
           <CommunityNewPostsPill :pending="feed.pending.value" @reveal="revealPending" />
           <CommunityFeed
             ref="feedList"
-            :items="filteredItems"
+            :items="feed.items.value"
             :loading="feed.loading.value"
             :loading-more="feed.loadingMore.value"
             :done="feed.done.value"

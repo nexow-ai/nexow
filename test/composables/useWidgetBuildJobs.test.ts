@@ -412,6 +412,23 @@ describe('useWidgetBuildJobs — resume (Retry continues the saved work)', () =>
     expect(posts[1]!.url).toBe('/api/widgets/jobs/job-r/continue')
   })
 
+  // Stop settles its turn so the row cannot lock the widget again. Retry continuing that
+  // same turn has to undo it, or the next refresh drops the resumed build from the mirror.
+  it('un-settles a stopped turn it continues, so refreshes keep mirroring it', async () => {
+    markWidgetTurnSettled('turn-s')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/widgets/jobs/resume'
+      ? { ok: true, status: 200, json: async () => ({ status: 'resumed', jobId: 'job-s' }) }
+      : { ok: false, status: 409, body: null })))
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    const { resume, start, builds } = useWidgetBuildJobs()
+    expect(await resume('w-s', 'turn-s')).toBe(true)
+
+    state.rows = [{ id: 'job-s', widget_id: 'w-s', status: 'running', phase: 'retrying', turn_id: 'turn-s', updated_at: fresh() }]
+    start('user-1')
+    for (let i = 0; i < 5; i++) await flush()
+    expect(builds.value['w-s']).toMatchObject({ jobId: 'job-s' })
+  })
+
   it('says so when there is nothing to continue, mirroring nothing', async () => {
     for (const reply of [
       { ok: true, status: 200, json: async () => ({ status: 'missing' }) },

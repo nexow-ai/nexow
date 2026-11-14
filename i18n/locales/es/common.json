@@ -25,6 +25,11 @@
       "privacy": "Política de privacidad",
       "accept": "Aceptar"
     },
-    "skipToCanvas": "Saltar a los widgets"
+    "skipToCanvas": "Saltar a los widgets",
+    "actionConfirm": {
+      "confirm": "Confirmar",
+      "listening": "Escuchando sí / no",
+      "intro": "El Copilot está a punto de hacer esto por ti. Confirma solo si es lo que pediste."
+    }
   }
 }

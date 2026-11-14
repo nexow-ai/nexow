@@ -25,6 +25,8 @@ const ENDPOINT = '/api/copilot/run'
 export interface CopilotRunRequest extends CopilotRunPayload {
   conversationId: string
   turnId: string
+  /** This tab can carry out browser calls (the app tool group). */
+  browserTools?: boolean
 }
 
 export type CopilotRunEnd =
@@ -133,6 +135,42 @@ export async function stopCopilotRunLane(runId: string, laneId: string, fetchImp
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}'
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/** Phase one of a consequential browser call: true only when the server is still
+ *  waiting on it and nobody claimed it yet — the tab acts ONLY then. */
+export async function claimBrowserCall(runId: string, callId: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const res = await fetchImpl(`/api/copilot/runs/${encodeURIComponent(runId)}/calls/${encodeURIComponent(callId)}/claim`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}'
+    })
+    if (!res.ok) return false
+    const out = (await res.json().catch(() => null)) as { ok?: boolean } | null
+    return out?.ok === true
+  } catch {
+    return false
+  }
+}
+
+/** The tab's answer to a browser call (first answer wins server-side). */
+export async function answerBrowserCall(
+  runId: string,
+  callId: string,
+  result: { content: string, isError?: boolean, images?: Array<{ mediaType: string, data: string }> },
+  fetchImpl: typeof fetch = fetch
+): Promise<boolean> {
+  try {
+    const res = await fetchImpl(`/api/copilot/runs/${encodeURIComponent(runId)}/calls/${encodeURIComponent(callId)}/answer`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(result)
     })
     return res.ok
   } catch {

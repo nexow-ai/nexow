@@ -1,0 +1,16 @@
+{"dir":"in","level":"envelope","why":"no __nexow marker","msg":{"type":"ready"}}
+{"dir":"in","level":"envelope","why":"__nexow is not literally true","msg":{"__nexow":"true","type":"ready"}}
+{"dir":"in","level":"envelope","why":"type is not a string","msg":{"__nexow":true,"type":7}}
+{"dir":"in","level":"envelope","why":"unknown type","msg":{"__nexow":true,"type":"admin:eval"}}
+{"dir":"in","level":"envelope","why":"an outbound type sent inbound","msg":{"__nexow":true,"type":"init","mode":"widget","theme":null}}
+{"dir":"in","level":"envelope","why":"not an object","msg":"ready"}
+{"dir":"in","level":"envelope","why":"null","msg":null}
+{"dir":"in","level":"payload","why":"reqId is a string","msg":{"__nexow":true,"type":"data:request","reqId":"1","method":"history"}}
+{"dir":"in","level":"payload","why":"unknown data method","msg":{"__nexow":true,"type":"data:request","reqId":1,"method":"dropTables"}}
+{"dir":"in","level":"payload","why":"missing required reqId","msg":{"__nexow":true,"type":"store:request","method":"get","key":"k"}}
+{"dir":"in","level":"payload","why":"channel is not a string","msg":{"__nexow":true,"type":"realtime:subscribe","channel":{"topic":"x"}}}
+{"dir":"in","level":"payload","why":"subId missing","msg":{"__nexow":true,"type":"data:subscribe","params":{}}}
+{"dir":"out","level":"payload","why":"init without a theme field","msg":{"__nexow":true,"type":"init","mode":"widget"}}
+{"dir":"out","level":"payload","why":"unknown frame mode","msg":{"__nexow":true,"type":"init","mode":"admin","theme":null}}
+{"dir":"out","level":"payload","why":"ok-envelope reply without ok","msg":{"__nexow":true,"type":"backend:response","reqId":1,"result":null}}
+{"dir":"link-in","level":"payload","why":"link:out to an end that does not exist","msg":{"__nexow":true,"type":"link:out","to":"C","topic":"x"}}

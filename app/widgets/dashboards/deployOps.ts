@@ -258,7 +258,7 @@ export function createDeployOps(ctx: DeployOpsCtx) {
       /** The build conversation, when the author published one with it. */
       chat?: WidgetChatMessage[]
       /** The author's declared API, arriving as this copy's DRAFT (see
-       *  LibraryEntry.api): visible in its API tab, live for nobody until the new
+       *  LibraryEntry.api): visible in its Public API, live for nobody until the new
        *  holder publishes it under their own username. */
       api?: WidgetApiSpec
       /** The widget's icon, so the copy still looks like the widget it came from. */

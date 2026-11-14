@@ -109,9 +109,16 @@ editor strip (`WIDGET_EDITOR_TABS`). It renders the README and `docs/*.md` of th
 version **the rail is pointing at**, like Code and Wires — the docs shown belong
 to the build being read, not to the build that happens to be running.
 
-Read-only on purpose. Docs are written by a build or dropped in through the Code
-tab; an editor here would be a third way to write the same files, with its own
-draft state and its own save semantics, for content nobody hand-edits often.
+Since 2026-11-13 the docs are also edited by hand (`widgets/docs/Editor.vue`): a rich
+markdown editor (UEditor) with pages to add, rename and delete, pictures and videos
+added as `assets/…` files of the widget (`![alt](assets/board.png)`, a video with the
+same syntax), and ```` ```mermaid ```` diagrams. One Save is ONE version
+(`useWidgetVersions.saveDocs` → `app/widgets/docsEdit.ts`), built on the version the
+rail is pointing at; a compiled copy has no Edit. The top of the tab
+(`widgets/docs/Hero.vue`) shows the selected version's picture and the widget's title
+and icon, both editable. The same docs render on the marketplace listing, behind the
+Widget ⇄ Docs switch on any shared widget, and on the server-rendered `/m/<id>` page;
+paid listings show them before purchase (0204), and search reads them.
 
 ## Upload
 

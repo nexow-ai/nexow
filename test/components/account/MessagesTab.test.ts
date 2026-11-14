@@ -21,6 +21,9 @@ interface DmState {
   followers: Ref<RelationPerson[]>
   following: Ref<RelationPerson[]>
   chatRequest: Ref<{ peer: { id: string, username: string } } | null>
+  groupRequest: Ref<{ groupId: string, nonce: number } | null>
+  groups: Ref<Array<{ id: string, title: string }>>
+  loadGroups: ReturnType<typeof vi.fn>
   loadAll: ReturnType<typeof vi.fn>
   loadUnread: ReturnType<typeof vi.fn>
   markPeerRead: ReturnType<typeof vi.fn>
@@ -32,13 +35,16 @@ const { state } = vi.hoisted(() => ({
     loadAll: vi.fn(async () => {}),
     loadUnread: vi.fn(async () => {}),
     markPeerRead: vi.fn(),
-    loadConversations: vi.fn(async () => {})
+    loadConversations: vi.fn(async () => {}),
+    loadGroups: vi.fn(async () => {})
   } as unknown as DmState
 }))
 state.friends = ref<RelationPerson[]>([])
 state.followers = ref<RelationPerson[]>([])
 state.following = ref<RelationPerson[]>([])
 state.chatRequest = ref<{ peer: { id: string, username: string } } | null>(null)
+state.groupRequest = ref<{ groupId: string, nonce: number } | null>(null)
+state.groups = ref<Array<{ id: string, title: string }>>([])
 
 mockNuxtImport('useCommunityFriends', () => () => ({
   friends: state.friends,
@@ -51,7 +57,10 @@ mockNuxtImport('useCommunityFriends', () => () => ({
 vi.mock('~/composables/community/useDirectConversations', () => ({
   useDirectConversations: () => ({ load: state.loadConversations })
 }))
-mockNuxtImport('useMessagesPopup', () => () => ({ chatRequest: state.chatRequest }))
+mockNuxtImport('useMessagesPopup', () => () => ({ chatRequest: state.chatRequest, groupRequest: state.groupRequest }))
+vi.mock('~/composables/community/useDmGroups', () => ({
+  useDmGroups: () => ({ groups: state.groups, load: state.loadGroups })
+}))
 
 const person = (over: Partial<RelationPerson> = {}): RelationPerson => ({
   id: 'p1',
@@ -76,6 +85,8 @@ beforeEach(() => {
   state.followers.value = []
   state.following.value = []
   state.chatRequest.value = null
+  state.groupRequest.value = null
+  state.groups.value = []
   localStorage.clear()
   vi.clearAllMocks()
 })
@@ -256,6 +267,27 @@ describe('MessagesTab', () => {
 
       expect(state.loadAll).not.toHaveBeenCalled()
       expect(chat(wrapper).exists()).toBe(false)
+    })
+  })
+
+  // The Copilot opening a group chat by name (messages op:"open" group:"…").
+  describe('a group requested from elsewhere', () => {
+    it('loads the groups when the requested one is not known yet, then opens it', async () => {
+      state.loadGroups.mockImplementation(async () => { state.groups.value = [{ id: 'g7', title: 'Desk' }] })
+      const wrapper = await mount()
+
+      state.groupRequest.value = { groupId: 'g7', nonce: 1 }
+      await vi.waitFor(() => expect(state.loadGroups).toHaveBeenCalled())
+      await vi.waitFor(() => expect(wrapper.findComponent({ name: 'AccountMessagesGroupChat' }).exists()).toBe(true))
+      expect(wrapper.findComponent({ name: 'AccountMessagesGroupChat' }).props('group')).toMatchObject({ id: 'g7' })
+      expect(chat(wrapper).exists()).toBe(false)
+    })
+
+    it('does nothing for a group the viewer is not in', async () => {
+      const wrapper = await mount()
+      state.groupRequest.value = { groupId: 'nope', nonce: 2 }
+      await vi.waitFor(() => expect(state.loadGroups).toHaveBeenCalled())
+      expect(wrapper.findComponent({ name: 'AccountMessagesGroupChat' }).exists()).toBe(false)
     })
   })
 

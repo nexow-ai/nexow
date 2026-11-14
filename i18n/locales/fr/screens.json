@@ -11,6 +11,8 @@
     "iconLabel": "Lettre de l'icône",
     "clearLogo": "Supprimer le logo",
     "pickEmoji": "Choisir un emoji",
+    "uploadImage": "Importer une image",
+    "uploadImageFailed": "Impossible d'utiliser cette image",
     "moreScreens": "{count} autres écrans",
     "closeTitle": "Fermer l'écran ?",
     "closeDescription": "« {name} » et son contenu seront enregistrés dans votre Bibliothèque, puis fermés.",

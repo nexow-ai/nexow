@@ -317,7 +317,8 @@
       "limitNearSize": "Die maximale Aufnahmegröße rückt näher.",
       "widgetNeedsThisTab": "Wähle in der Freigabeauswahl diesen Tab, um ein Widget aufzunehmen.",
       "widgetGone": "Das Widget hat den Bildschirm verlassen, daher wurde die Aufnahme gestoppt.",
-      "widgetUnsupported": "Für die Aufnahme eines einzelnen Widgets ist auf dem Desktop ein Chromium-Browser nötig."
+      "widgetUnsupported": "Für die Aufnahme eines einzelnen Widgets ist auf dem Desktop ein Chromium-Browser nötig.",
+      "liveBusy": "Du bist in einem Community-Raum live — beende den Livestream, bevor du aufnimmst."
     }
   }
 }

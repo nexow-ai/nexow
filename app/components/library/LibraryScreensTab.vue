@@ -6,36 +6,67 @@
 // between them and the layout — so adding one back builds a complete new screen
 // rather than a pile of widgets. Published entries carry their provenance, and
 // publishing one that came from the marketplace threads the lineage automatically.
+//
+// Every screen is a picture card (LibraryScreenCard): a live shot of the screen,
+// retaken in the background after it changes (~/composables/library/useScreenPictures).
+// A saved screen wears the picture of the screen it was saved from.
 import { notify } from '~/utils/notify'
 import type { ScreenLibraryEntry } from '~/widgets/db'
-import { screenBoxes } from '~/marketplace/assetTypes'
 import { detectPayloadConnectors } from '~/composables/marketplace/useAssetPublish'
-import { screensPicture } from '~/marketplace/layoutPicture'
-import type { VersionPicture } from '~/marketplace/versionPicture'
+import { fitListingPicture, screensPicture } from '~/marketplace/layoutPicture'
+import { versionPicture, type VersionPicture } from '~/marketplace/versionPicture'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import { useScreenPictures } from '~/composables/library/useScreenPictures'
 
 const { t } = useI18n({ useScope: 'global' })
-const { dashboards, activeWorkspace, setActive, addWidget, activeDashboard } = useDashboards()
+const { dashboards, activeWorkspace, setActive, addWidget, activeDashboard, renameDashboard } = useDashboards()
 const { screenLibrary, saveScreen, renameScreenEntry, removeScreenEntry, stampScreenOrigin } = useScreenLibrary()
+const {
+  pictureForScreen,
+  pictureForEntry,
+  isShooting,
+  isFreshScreen,
+  isFreshEntry,
+  isScreenOutdated,
+  requestShot,
+  backfillEntry
+} = useScreenPictures()
 const { installScreen } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
-const { layout, gridClass } = useLibraryLayout()
+const { screenGridClass, screenShape } = useLibraryLayout()
 
 const busy = ref<string | null>(null)
 
-/** Live screens of the active workspace, with what each one would save. */
+/** Live screens of the active workspace, with what each one would save. A screen changed
+ *  since its picture says so — except the one on the canvas, which is being retaken. */
 const liveScreens = computed(() =>
   dashboards.value.map((d) => ({
     id: d.id,
     name: d.name,
-    widgets: d.widgets.filter((w) => !w.groupId).length + (d.groups?.length ?? 0),
-    total: d.widgets.length
+    total: d.widgets.length,
+    outdated: d.id !== activeDashboard.value?.id && isScreenOutdated(d)
   }))
 )
 
 const isEmpty = computed(() => !screenLibrary.value.length && !liveScreens.value.some((s) => s.total > 0))
+
+// Opening the tab on a screen that has no picture yet asks for one now rather than
+// after the next edit; saved screens with none get theirs drawn once.
+onMounted(() => {
+  const active = activeDashboard.value
+  if (active && !pictureForScreen(active.id)) requestShot()
+})
+watch(
+  () => screenLibrary.value.map((e) => e.id).join(','),
+  () => {
+    for (const entry of screenLibrary.value) {
+      if (!pictureForEntry(entry.id)) void backfillEntry(entry)
+    }
+  },
+  { immediate: true }
+)
 
 async function saveCurrent(dashboardId: string) {
   const dashboard = dashboards.value.find((d) => d.id === dashboardId)
@@ -79,7 +110,9 @@ const publishPicture = shallowRef<VersionPicture | null>(null)
 function openPublish(entry: ScreenLibraryEntry) {
   if (!requireAccount()) return
   publishTarget.value = entry
-  publishPicture.value = screensPicture([entry.screen])
+  // The card's own picture when it has one, so the listing looks like the card.
+  const stored = pictureForEntry(entry.id)
+  publishPicture.value = stored ? versionPicture({ stored }) : screensPicture([entry.screen])
   publishOpen.value = true
 }
 
@@ -89,9 +122,11 @@ const originIsMine = computed(() => isMine(publishTarget.value?.origin))
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
+  // What the dialog showed ships with the listing, within the listing's picture budget.
+  const thumbnail = await fitListingPicture(await publishPicture.value?.settled())
   const { result, error } = await publish({
     kind: 'screen',
-    payload: { kind: 'screen', ...entry.screen, title: entry.title },
+    payload: { kind: 'screen', ...entry.screen, title: entry.title, ...(thumbnail ? { thumbnail } : {}) },
     description: meta.description,
     category: meta.category,
     subcategory: meta.subcategory,
@@ -154,32 +189,28 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
     <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
       {{ t('library.screens.onWorkspace', { name: activeWorkspace.name, count: liveScreens.length }) }}
     </div>
-    <div :class="gridClass">
-      <LibraryRow
+    <div :class="screenGridClass">
+      <LibraryScreenCard
         v-for="screen in liveScreens"
         :key="screen.id"
-        :draggable="false"
-        :layout="layout"
-        icon="i-lucide-layout-dashboard"
         :title="screen.name"
+        :picture="pictureForScreen(screen.id)"
         :meta="t('library.screens.widgetCount', { n: screen.total }, screen.total)"
+        :current="screen.id === activeDashboard?.id"
+        :fresh="isFreshScreen(screen.id)"
+        :shooting="isShooting(screen.id)"
+        :outdated="screen.outdated"
+        :shape="screenShape"
+        :open-label="t('library.screens.goToScreen')"
+        @open="setActive(screen.id)"
+        @rename="renameDashboard(screen.id, $event)"
       >
         <template #actions>
-          <UButton
-            icon="i-lucide-crosshair"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            square
-            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-            :aria-label="t('library.screens.goToScreen')"
-            @click="setActive(screen.id)"
-          />
           <UTooltip :text="t('library.screens.save')">
             <UButton
               icon="i-lucide-bookmark-plus"
               color="neutral"
-              variant="soft"
+              variant="ghost"
               size="3xs"
               square
               :loading="busy === `save:${screen.id}`"
@@ -189,7 +220,7 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
             />
           </UTooltip>
         </template>
-      </LibraryRow>
+      </LibraryScreenCard>
     </div>
 
     <!-- Saved configurations. -->
@@ -203,35 +234,27 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
       body-key="library.welcome.savedScreens.body"
       hint-key="library.welcome.savedScreens.hint"
     />
-    <div v-else :class="gridClass">
-      <LibraryRow
+    <div v-else :class="screenGridClass">
+      <LibraryScreenCard
         v-for="entry in screenLibrary"
         :key="entry.id"
-        :draggable="false"
-        :layout="layout"
         :title="entry.title"
+        :picture="pictureForEntry(entry.id)"
         :meta="subtitleOf(entry)"
+        :fresh="isFreshEntry(entry.id)"
+        :shape="screenShape"
+        zoom
         @rename="renameScreenEntry(entry.id, $event)"
       >
-        <!-- A screen's preview IS its wireframe: the catalogue never downloads the
-             code a live render would need (see MarketplaceLayoutPreview). Dense in
-             the 28px box — at that size widget titles are noise — and full-size in
-             the card banner / the popover the box opens. -->
-        <template #thumb>
-          <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" :dense="layout === 'row'" class="rounded-none border-0 bg-transparent" />
-        </template>
-        <template #preview>
-          <MarketplaceLayoutPreview :boxes="screenBoxes(entry.screen)" class="rounded-none border-0" />
-        </template>
         <!-- Where this screen came from, and which published version it is. A
              published entry is the one thing here that is not purely local, so it
-             keeps its provenance on the line rather than behind the preview. -->
+             keeps its provenance on the card. -->
         <template v-if="entry.origin" #meta>
-          <span class="min-w-0 shrink truncate text-[11px] text-dimmed">
+          <span class="min-w-0 shrink truncate text-[10px]">
             {{ t('library.screens.origin', { name: entry.origin.originAuthorUsername || entry.origin.authorUsername }) }}
           </span>
           <UTooltip :text="t('library.screens.publishedVersion', { version: entry.origin.version })">
-            <span class="shrink-0 rounded bg-elevated px-1 text-[10px] font-semibold tabular-nums text-muted">
+            <span class="shrink-0 rounded bg-white/15 px-1 text-[10px] font-semibold tabular-nums">
               v{{ entry.origin.version }}
             </span>
           </UTooltip>
@@ -274,7 +297,7 @@ function subtitleOf(entry: ScreenLibraryEntry): string {
             />
           </UTooltip>
         </template>
-      </LibraryRow>
+      </LibraryScreenCard>
     </div>
   </template>
 

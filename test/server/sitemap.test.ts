@@ -90,6 +90,13 @@ beforeEach(() => {
       { profile_id: 'p1', slug: 'desk & co', updated_at: '2026-09-04T10:00:00Z' },
       { profile_id: 'p2', slug: 'no-handle' }
     ],
+    marketplace_assets: [
+      // newest first, as the route asks for them
+      { id: 'asset-v2', root_id: 'root-a', author_id: 'p1', unlisted: false, published_at: '2026-09-06T10:00:00Z' },
+      { id: 'asset-v1', root_id: 'root-a', author_id: 'p1', unlisted: false, published_at: '2026-09-01T10:00:00Z' },
+      { id: 'asset-remix', root_id: 'root-a', author_id: 'p2', unlisted: false, published_at: '2026-09-02T10:00:00Z' },
+      { id: 'asset-unlisted', root_id: 'root-b', author_id: 'p1', unlisted: true, published_at: '2026-09-03T10:00:00Z' }
+    ],
     chat_rooms: [
       { id: 'room-main', kind: 'main', created_at: '2026-01-01T00:00:00Z', last_message_at: '2026-09-05T10:00:00Z' },
       { id: 'room-public', kind: 'public', created_at: '2026-02-01T00:00:00Z', last_message_at: null },
@@ -125,6 +132,15 @@ describe('GET /sitemap.xml', () => {
     const xml = await sitemap({})
     expect(xml).toContain('<loc>https://x.nexow.ai/ada/d/desk%20%26%20co</loc>')
     expect(xml).not.toContain('no-handle')
+  })
+
+  // Listings are server-rendered at /m/<id> with their docs — the point of indexing them.
+  it('lists each listed marketplace listing once: the newest version per lineage and author', async () => {
+    const xml = await sitemap({})
+    expect(xml).toContain('<loc>https://x.nexow.ai/m/asset-v2</loc><lastmod>2026-09-06T10:00:00.000Z</lastmod>')
+    expect(xml).toContain('<loc>https://x.nexow.ai/m/asset-remix</loc>')
+    expect(xml).not.toContain('asset-v1')
+    expect(xml).not.toContain('asset-unlisted')
   })
 
   it('fails loudly rather than serving a partial list', async () => {

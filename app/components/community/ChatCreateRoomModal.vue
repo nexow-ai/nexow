@@ -6,6 +6,7 @@
 import { notify } from '~/utils/notify'
 import { useAuth } from '~/composables/account/useAuth'
 import { useChatRooms } from '~/composables/community/useChatRooms'
+import { ROOM_CATEGORIES, ROOM_CATEGORY_ICONS, type RoomCategory } from '~/community/roomCategories'
 import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 
 const emit = defineEmits<{ created: [roomId: string] }>()
@@ -29,7 +30,8 @@ const coverFile = ref<File | null>(null)
 const coverPreviewUrl = ref<string | null>(null)
 const coverFileInput = ref<HTMLInputElement | null>(null)
 
-const canCreate = computed(() => title.value.trim().length > 0 && !creating.value)
+// Every room has a picture or a video: it IS the room's card in the Rooms grid.
+const canCreate = computed(() => title.value.trim().length > 0 && !!coverFile.value && !creating.value)
 
 function onCoverClick() {
   coverFileInput.value?.click()
@@ -63,8 +65,16 @@ function friendName(person: { display_name: string | null, username: string | nu
   return person.display_name || person.username || t('community.post.unnamed')
 }
 
+// What the room is about (0210). Optional; sent only when picked.
+const category = ref<RoomCategory | null>(null)
+const categoryItems = computed(() => [
+  { label: t('community.chat.categories.none'), value: null },
+  ...ROOM_CATEGORIES.map((c) => ({ label: t(`community.chat.categories.${c}`), value: c, icon: ROOM_CATEGORY_ICONS[c] }))
+])
+
 function reset() {
   kind.value = 'public'
+  category.value = null
   title.value = ''
   description.value = ''
   selected.value = new Set()
@@ -92,7 +102,8 @@ async function onCreate() {
       title.value,
       description.value,
       kind.value === 'private' ? [...selected.value] : [],
-      cover
+      cover,
+      category.value
     )
     if (error || !roomId) {
       notify({ level: 'error', title: t(`community.chat.errors.${error ?? 'failed'}`) })
@@ -143,8 +154,11 @@ watch(open, (isOpen) => {
         </div>
 
         <input ref="coverFileInput" type="file" accept="image/*,video/*" class="hidden" @change="onCoverChange">
+        <!-- The cover, previewed in the card's own phone shape. Required. -->
+        <div class="flex items-center gap-3">
         <div
-          class="relative flex h-24 items-center justify-center overflow-hidden rounded-lg border border-dashed border-default bg-elevated/40 transition hover:bg-elevated/70"
+          class="relative flex aspect-[9/16] w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-default bg-elevated/40 transition hover:bg-elevated/70"
+          data-testid="room-cover-picker"
         >
           <template v-if="coverPreviewUrl">
             <video
@@ -174,8 +188,10 @@ watch(open, (isOpen) => {
             @click="onCoverClick"
           >
             <UIcon name="i-lucide-image-plus" class="size-5" />
-            <span class="text-[11px] font-medium">{{ t('community.chat.create.addCover') }}</span>
+            <span class="px-1 text-center text-[11px] font-medium">{{ t('community.chat.create.addCover') }}</span>
           </button>
+        </div>
+        <p class="text-xs leading-4 text-muted">{{ t('community.chat.create.coverHint') }}</p>
         </div>
 
         <UInput
@@ -190,6 +206,13 @@ watch(open, (isOpen) => {
           :rows="2"
           size="sm"
           :maxlength="280"
+        />
+        <USelect
+          v-model="category"
+          :items="categoryItems"
+          size="sm"
+          :placeholder="t('community.chat.categories.pick')"
+          data-testid="room-create-category"
         />
 
         <div v-if="kind === 'private'">

@@ -24,6 +24,7 @@ import {
   readPhantomReturn,
   rememberIntent,
   returnUrl,
+  signTransactionUrl,
   strippedUrl,
   takeIntent
 } from '~/marketplace/phantomLink'
@@ -168,5 +169,65 @@ describe('reading the wallet’s reply', () => {
     )
     expect(returned?.error).toBe('failed')
     expect(returned?.address).toBeUndefined()
+  })
+})
+
+// The DAO's two trips. Joining signs a message (like the seller terms); a member's
+// vote is SPONSORED, so the wallet signs a transaction it must NOT send — Nexow's fee
+// payer co-signs and broadcasts — and what comes back is the signed transaction itself.
+describe('the DAO round trips', () => {
+  /** Play Phantom: answer the connect, then seal `payload` for the dapp's key. */
+  async function linkedReply(action: string, payload: Record<string, unknown>): Promise<string> {
+    const nacl = (await import('tweetnacl')).default
+    const { base58, base58Decode } = await import('~/marketplace/solana')
+    const dappPub = base58Decode(new URL(connectUrl('devnet', APP, APP)).searchParams.get('dapp_encryption_public_key')!)
+    const wallet = nacl.box.keyPair()
+    const shared = nacl.box.before(dappPub, wallet.secretKey)
+    const seal = (body: Record<string, unknown>) => {
+      const nonce = nacl.randomBytes(24)
+      return { data: base58(nacl.box.after(new TextEncoder().encode(JSON.stringify(body)), nonce, shared)), nonce: base58(nonce) }
+    }
+    const connected = seal({ public_key: 'FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE', session: 'session-1' })
+    const back = readPhantomReturn(`?${PHANTOM_RETURN_KEY}=connect&phantom_encryption_public_key=${base58(wallet.publicKey)}&data=${connected.data}&nonce=${connected.nonce}`)
+    expect(back?.address).toBe('FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE')
+    const reply = seal(payload)
+    return `?${PHANTOM_RETURN_KEY}=${action}&data=${reply.data}&nonce=${reply.nonce}`
+  }
+
+  it('marks a vote trip so the return knows what it is answering', () => {
+    expect(new URL(returnUrl('daoVote', `${APP}/?community=dao&proposal=p1`)).searchParams.get(PHANTOM_RETURN_KEY)).toBe('daoVote')
+  })
+
+  it('will not ask for a signature before a session exists', () => {
+    expect(() => signTransactionUrl('abc', APP)).toThrow()
+  })
+
+  it('asks the wallet to SIGN, not send, a vote — with the session it holds', async () => {
+    await linkedReply('daoVote', {})
+    const url = new URL(signTransactionUrl('3x7Tx', `${APP}/?${PHANTOM_RETURN_KEY}=daoVote`))
+    expect(url.origin + url.pathname).toBe('https://phantom.app/ul/v1/signTransaction')
+    expect(url.searchParams.get('payload')).toBeTruthy()
+    expect(url.searchParams.get('redirect_link')).toContain(`${PHANTOM_RETURN_KEY}=daoVote`)
+  })
+
+  it('brings back the signed transaction and the vote it belongs to', async () => {
+    const query = await linkedReply('daoVote', { transaction: 'SignedTx58' })
+    rememberIntent({ action: 'daoVote', at: Date.now(), wallet: 'w', proposalId: 'p1', voteId: 'v1', choice: 'approve' })
+    const returned = readPhantomReturn(query)
+
+    expect(returned?.action).toBe('daoVote')
+    expect(returned?.transaction).toBe('SignedTx58')
+    expect(returned?.intent?.voteId).toBe('v1')
+    expect(returned?.intent?.proposalId).toBe('p1')
+  })
+
+  it('brings back the membership signature for a join', async () => {
+    const query = await linkedReply('daoJoin', { signature: 'Sig58' })
+    rememberIntent({ action: 'daoJoin', at: Date.now(), wallet: 'FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE', version: 1 })
+    const returned = readPhantomReturn(query)
+
+    expect(returned?.action).toBe('daoJoin')
+    expect(returned?.signature).toBe('Sig58')
+    expect(returned?.intent?.wallet).toBe('FzU1FkP7phbZstnhWM1ZiErzpGAysB24QRT9vxom37RE')
   })
 })

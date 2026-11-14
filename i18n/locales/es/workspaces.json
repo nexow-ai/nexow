@@ -10,6 +10,8 @@
     "iconLabel": "Letra del icono",
     "clearLogo": "Quitar el logo",
     "pickEmoji": "Elegir emoji",
+    "uploadImage": "Subir imagen",
+    "uploadImageFailed": "No se pudo usar esa imagen",
     "cancel": "Cancelar",
     "close": "Cerrar espacio de trabajo",
     "closeTitle": "¿Cerrar espacio de trabajo?",

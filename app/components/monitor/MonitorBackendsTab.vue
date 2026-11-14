@@ -8,7 +8,9 @@
 //     job, judged through its deployment); clicking it filters the list and the runs.
 //   Deployments — one card per backend: status dot, the widget's canvas title (or the
 //     manifest name), last run, an AppJobHealthLine per job, and Open, which reveals
-//     the widget the way `?widget=<id>` does and lands it on its Backend tab.
+//     the widget the way `?widget=<id>` does and lands it on its Backend tab. A backend
+//     whose widget is on no screen (removed, kept only in the library) also gets
+//     Undeploy: there is no Backend tab to reach it from.
 //   Recent runs — the last 50 across the fleet, reusing the Backend tab's AppRunsList
 //     with each run's backend named.
 //
@@ -206,6 +208,21 @@ async function openDeployment(d: FleetDeployment): Promise<void> {
   }
 }
 
+// ---- Undeploy (backends whose widget is on no screen) --------------------------------
+
+/** No screen shows this backend's widget, so its Backend tab (and its Undeploy) is out of reach. */
+function offScreen(d: FleetDeployment): boolean {
+  return !d.widget_id || !locations.value.has(d.widget_id)
+}
+
+const undeploying = ref<FleetDeployment | null>(null)
+
+async function confirmUndeploy(): Promise<void> {
+  const d = undeploying.value
+  undeploying.value = null
+  if (d) await fleet.undeploy(d.id)
+}
+
 const showEmpty = computed(() => fleet.loaded.value && !fleet.error.value && !fleet.deployments.value.length)
 const showLoading = computed(() => !fleet.loaded.value && !fleet.error.value)
 </script>
@@ -313,6 +330,19 @@ const showLoading = computed(() => !fleet.loaded.value && !fleet.error.value)
               :loading="opening === d.id"
               @click="openDeployment(d)"
             />
+            <UButton
+              v-if="offScreen(d)"
+              size="xs"
+              color="error"
+              variant="ghost"
+              icon="i-lucide-power-off"
+              class="backend-undeploy shrink-0"
+              :aria-label="t('monitor.backends.undeployAria', { name: titleById.get(d.id) ?? d.slug })"
+              :title="t('widget.app.undeploy')"
+              :loading="fleet.busy.value === d.id"
+              :disabled="!!fleet.busy.value"
+              @click="undeploying = d"
+            />
           </div>
           <p
             v-if="d.status === 'failed' && d.status_error"
@@ -339,5 +369,17 @@ const showLoading = computed(() => !fleet.loaded.value && !fleet.error.value)
       <!-- Recent runs across the fleet -->
       <WidgetsAppRunsList :runs="visibleRuns" :title="t('monitor.backends.runs')" :source="runSource" />
     </template>
+
+    <UiConfirmModal
+      :open="!!undeploying"
+      :title="t('monitor.backends.undeployConfirm', { name: undeploying ? (titleById.get(undeploying.id) ?? undeploying.slug) : '' })"
+      :description="t('monitor.backends.undeployDescription')"
+      :confirm-label="t('widget.app.undeploy')"
+      confirm-color="error"
+      confirm-icon="i-lucide-power-off"
+      :cancel-label="t('widget.cancel')"
+      @update:open="(open: boolean) => { if (!open) undeploying = null }"
+      @confirm="confirmUndeploy"
+    />
   </div>
 </template>

@@ -1,0 +1,282 @@
+{
+  "dao": {
+    "tabs": {
+      "vote": "Votar",
+      "insights": "Dados",
+      "nxw": "NXW",
+      "people": "Pessoas"
+    },
+    "hero": {
+      "tagline": "O Nexow, conduzido por quem constrói nele. Sua reputação é o seu voto.",
+      "treasury": "Tesouraria",
+      "members": "Membros",
+      "live": "Votações abertas",
+      "pool": "Fundo de créditos",
+      "devnet": "Devnet",
+      "mainnet": "Solana",
+      "devnetTip": "Rede de testes: tokens e USDC aqui não têm valor real. Todo o resto funciona exatamente como funcionará na mainnet.",
+      "mainnetTip": "Ao vivo na Solana mainnet: cada proposta, voto e pagamento fica on-chain.",
+      "liveLabel": "Ao vivo",
+      "pulse": "{n} votação aberta | {n} votações abertas",
+      "nextCloses": "a próxima fecha em",
+      "quiet": "Nenhuma votação aberta agora. Comece a primeira abaixo.",
+      "votes14": "Votos · 14 d",
+      "weekDelta": "+{n} esta semana",
+      "fullScreen": "Tela cheia",
+      "exitFullScreen": "Sair da tela cheia"
+    },
+    "onboard": {
+      "title": "Ganhe seu voto",
+      "subtitle": "Três passos, cerca de um minuto. Depois você decide o que o Nexow constrói e para onde vai a tesouraria.",
+      "free": "Grátis",
+      "stepsLabel": "Passos para entrar na DAO",
+      "steps": {
+        "account": "Conta",
+        "wallet": "Carteira",
+        "votes": "Votos"
+      },
+      "votesLabel": "voto | votos",
+      "votesShort": "votos",
+      "from": "Da sua reputação {level} · {points} pts",
+      "next": "{points} pts para {level} (poder de voto {n})",
+      "bronze": "Bronze ainda não dá voto. Entre mesmo assim: seus votos chegam sozinhos quando você alcançar Prata.",
+      "signIn": "Entre para participar",
+      "join": "Conecte uma carteira e entre",
+      "joinApp": "Entrar com o app Phantom",
+      "openInPhantom": "Ou abra o Nexow dentro do Phantom",
+      "install": "Pegue uma carteira (grátis)",
+      "installed": "Já instalei, recarregar",
+      "finishSign": "Assine no Phantom para concluir",
+      "finishSignHint": "Sua carteira está conectada. Uma assinatura e pronto.",
+      "busy": {
+        "connect": "Conectando sua carteira…",
+        "sign": "Assine a mensagem na sua carteira…",
+        "mint": "Emitindo seus votos…"
+      },
+      "sponsored": "Entrar é uma assinatura, não um pagamento, e o Nexow paga a taxa de cada voto dos membros.",
+      "devnetHint": "Esta DAO roda na Solana Devnet. Mude sua carteira para Devnet antes de entrar (Phantom: Configurações → Configurações de desenvolvedor → Modo Testnet).",
+      "joined": "Você entrou! Poder de voto: {n}.",
+      "linked": "Carteira conectada. Toque mais uma vez para assinar e concluir.",
+      "memberTitle": "Você é membro",
+      "update": "Atualizar para {n}",
+      "waiting": "Vote em {n} proposta aberta | Vote em {n} propostas abertas",
+      "rejected": "Sua carteira fechou antes de terminar. Toque em Entrar para tentar de novo.",
+      "joinWith": "Entrar com {wallet}",
+      "worksWith": "Funciona com"
+    },
+    "card": {
+      "yes": "Sim",
+      "no": "Não",
+      "noVotesYet": "Sem votos ainda, seja o primeiro",
+      "noVotes": "Sem votos",
+      "joinToVote": "Entre na DAO para votar nisto",
+      "cooloff": "Aprovada na votação. A janela de veto do conselho está aberta.",
+      "youVoted": {
+        "approve": "Você votou sim",
+        "deny": "Você votou não",
+        "veto": "Você vetou"
+      },
+      "voteLanded": "Seu voto está on-chain."
+    },
+    "list": {
+      "emptyTitle": "Nada em votação ainda",
+      "emptyBody": "Toda decisão começa como uma proposta. Escolha por onde começar:",
+      "templates": {
+        "roadmap": {
+          "title": "Ideia para o roadmap",
+          "body": "Pergunte à comunidade o que o Nexow constrói a seguir."
+        },
+        "grant": {
+          "title": "Bolsa",
+          "body": "Financie um criador com a tesouraria."
+        },
+        "bounty": {
+          "title": "Recompensa",
+          "body": "Ofereça um prêmio por uma tarefa que qualquer um pode assumir."
+        },
+        "revenue_share": {
+          "title": "Divisão de receita",
+          "body": "Defina a taxa do marketplace ou recompense os melhores criadores."
+        }
+      }
+    },
+    "detail": {
+      "phases": {
+        "proposed": "Proposta",
+        "voting": "Votação",
+        "cooloff": "Janela de veto",
+        "outcome": "Decisão"
+      },
+      "votingCloses": "A votação fecha em",
+      "vetoCloses": "A janela de veto do conselho fecha em",
+      "joinTitle": "Quer opinar nisto?",
+      "joinBody": "Entre na DAO, grátis com uma assinatura, e vote aqui mesmo. Sua reputação lhe dá poder de voto {n}.",
+      "voters": "Quem votou",
+      "choice": {
+        "approve": "Sim",
+        "deny": "Não",
+        "veto": "Veto"
+      },
+      "weight": "{n} voto | {n} votos",
+      "moreVoters": "e mais {n}",
+      "endsAt": "Termina às {time}",
+      "momentum": "Como a votação andou",
+      "now": "agora",
+      "toPass": "{n} para aprovar",
+      "turnout": "Participação",
+      "turnoutOf": "de {n} votos"
+    },
+    "treasury": {
+      "sol": "{sol} SOL para taxas",
+      "escrow": "{amount} em custódia de recompensas",
+      "lockedNote": "Ninguém tem as chaves desta tesouraria. Só uma proposta aprovada pode movê-la. Qualquer um pode doar.",
+      "credits": "créditos",
+      "historyTitle": "O tesouro ao longo do tempo",
+      "historySub": "USDC guardado, direto da blockchain",
+      "in30": "entrou, últimos 30 dias",
+      "historyEmpty": "O gráfico começa com o primeiro movimento do tesouro. Doe ou faça mint de NXW para começá-lo.",
+      "flowIn": "Entrou",
+      "flowOut": "Saiu"
+    },
+    "you": {
+      "memberSince": "Sua participação",
+      "ladderTitle": "Como a reputação vira votos",
+      "ladderBody": "Seu nível de reputação no Nexow define seus votos, e eles acompanham você ao subir de nível. Contas precisam ter {days} dias, e propor exige {n} votos.",
+      "here": "Você",
+      "canPropose": "Propõe",
+      "leaveTitle": "Sair da DAO?",
+      "leaveBody": "Seus votos são revogados e esta carteira é desvinculada. Você pode voltar quando quiser.",
+      "leaveCancel": "Ficar",
+      "noProposals": "Você ainda não propôs nada."
+    },
+    "insights": {
+      "votesTitle": "Votos dados",
+      "last14": "Últimos 14 dias",
+      "votesEmpty": "Nenhum voto nos últimos 14 dias",
+      "votesTip": "{day} · poder de voto {weight}",
+      "powerTitle": "Quem tem os votos",
+      "powerSub": "Poder de voto por nível de reputação · {members} membro | Poder de voto por nível de reputação · {members} membros",
+      "powerEmpty": "Nenhum poder de voto emitido ainda",
+      "levelTip": "{level} · {n} membro | {level} · {n} membros",
+      "decisionsTitle": "Decisões",
+      "decisionsSub": "{n} proposta decidida | {n} propostas decididas",
+      "passRate": "aprovadas",
+      "decisionsEmpty": "Nenhuma proposta foi decidida ainda.",
+      "outcomes": {
+        "passed": "Aprovadas",
+        "defeated": "Rejeitadas",
+        "vetoed": "Vetadas",
+        "cancelled": "Canceladas"
+      },
+      "kindsTitle": "{n} proposta por tipo | {n} propostas por tipo",
+      "poolTitle": "Fundo de créditos",
+      "poolSub": "Saldo após cada contribuição e pagamento",
+      "poolEmpty": "Sem movimentos no fundo ainda"
+    },
+    "nxw": {
+      "title": "NXW",
+      "subtitle": "O token da DAO do Nexow. Emita 1 NXW por {price} USDC.",
+      "onChain": "NXW no explorador",
+      "mintedLabel": "Emitidos até agora",
+      "ofCap": "da emissão aberta de {cap}",
+      "capMeter": "Parte da emissão aberta já emitida",
+      "historyTitle": "NXW emitidos ao longo do tempo",
+      "historySub": "Oferta total após cada emissão, lida da blockchain",
+      "historyEmpty": "Nenhum NXW emitido ainda. Seja o primeiro.",
+      "mints": "{n} emissão | {n} emissões",
+      "mintTitle": "Emitir NXW",
+      "amount": "Quantidade de NXW a emitir",
+      "youPay": "Você paga",
+      "youGet": "Você recebe",
+      "tooMuch": "No máximo {n} NXW por emissão.",
+      "mintCta": "Emitir {n} NXW",
+      "busy": {
+        "connect": "Conectando sua carteira…",
+        "build": "Preparando a emissão…",
+        "sign": "Aprove na sua carteira…",
+        "send": "Emitindo on-chain…"
+      },
+      "atomic": "Uma única transação: seus USDC vão para a tesouraria da DAO e seus NXW são emitidos juntos, ou nada acontece.",
+      "sponsored": "O Nexow paga a taxa de rede. Você só precisa de USDC.",
+      "faucetBody": "Testando na Devnet? Pegue USDC de teste grátis para emitir.",
+      "faucetCta": "Pegar {n} USDC",
+      "fauceted": "{n} USDC de teste estão a caminho da sua carteira.",
+      "minted": "Você emitiu {n} NXW.",
+      "recent": "Últimas emissões",
+      "offTitle": "A emissão de NXW não está ativa aqui",
+      "offBody": "Este ambiente ainda não tem um mint de NXW configurado.",
+      "ago": {
+        "s": "há {n} s",
+        "m": "há {n} min",
+        "h": "há {n} h",
+        "d": "há {n} d"
+      },
+      "errors": {
+        "nxw_not_live": "A emissão de NXW não está ativa neste ambiente.",
+        "nxw_cap_reached": "Isso ultrapassaria o limite de 10M da emissão aberta.",
+        "insufficient_usdc": "Sua carteira não tem USDC suficiente para esta emissão.",
+        "faucet_unavailable": "A torneira de USDC de teste não está disponível agora.",
+        "price_unavailable": "Não conseguimos o preço do SOL agora. Tente em um minuto ou pague em USDC.",
+        "insufficient_sol": "SOL insuficiente nesta carteira para o mint (mais o pouco que a Solana reserva em cada conta)."
+      },
+      "statMints": "Mints",
+      "statHolders": "Holders",
+      "statPrice": "Preço",
+      "solQuote": "1 NXW ≈ {sol} SOL ao preço de hoje, fixado ao assinar.",
+      "yours": "está na sua carteira. Bem-vindo a bordo.",
+      "solFaucetBody": "Pagando em SOL na devnet? Pegue SOL de devnet grátis primeiro.",
+      "solFaucetCta": "Pegar SOL de devnet",
+      "holdersTitle": "Maiores holders",
+      "holdersEmpty": "Ainda não há holders. Faça o mint do primeiro NXW."
+    },
+    "errors": {
+      "wallet_connect_failed": "Sua carteira não conectou.",
+      "unlockHint": "Desbloqueie sua carteira primeiro e toque em Entrar de novo."
+    },
+    "wallet": {
+      "title": "Conecte uma carteira",
+      "description": "Escolha a carteira Solana que você quer usar com a DAO do Nexow.",
+      "recommended": "Recomendada",
+      "noAccount": "{wallet} ainda não tem uma conta Solana. Adicione uma no {wallet} e escolha de novo.",
+      "failed": "{wallet} não conectou. Tente de novo ou escolha outra carteira.",
+      "free": "Conectar é grátis e não move nada. Sua carteira pergunta antes de assinar qualquer coisa.",
+      "phone": "Navegadores de celular não têm extensões de carteira. Abra o Nexow dentro do app da sua carteira:",
+      "openIn": "Abrir no {wallet}",
+      "none": "Nenhuma carteira Solana neste navegador. Pegue uma (é grátis):",
+      "get": "Pegar {wallet}",
+      "installedReload": "Já instalou? Recarregue a página e ela aparece aqui.",
+      "install": "Instalar",
+      "mainnetOnly": "Só mainnet",
+      "mainnetOnlyTip": "Esta carteira não suporta a Solana Devnet. Ela pode entrar, mas para votar e fazer mint aqui use Phantom, Solflare ou MetaMask."
+    },
+    "people": {
+      "emptyTitle": "Ainda não há membros",
+      "emptyBody": "Os primeiros a entrar definem o tom. Sua reputação vira seu voto.",
+      "beFirst": "Seja o primeiro a entrar",
+      "activeToday": "Ninguém votou hoje ainda | 1 membro votou hoje | {n} membros votaram hoje",
+      "activeSub": "de {n} membro | de {n} membros",
+      "topVoices": "Principais vozes",
+      "votesUnit": "votos",
+      "you": "Você",
+      "streakTip": "{n} votações seguidas",
+      "badgesTitle": "Insígnias para conquistar",
+      "notRanked": "Vote nas votações e ganhe reputação para subir no ranking.",
+      "votedToday": "votou hoje | votou hoje | votaram hoje"
+    },
+    "badges": {
+      "founder": "Fundador: entre os 10 primeiros membros",
+      "council": "Conselho: pode vetar",
+      "top3": "Top 3",
+      "streak10": "Sequência de 10 votações",
+      "streak3": "Sequência de 3 votações",
+      "voter50": "50 votos dados",
+      "voter10": "10 votos dados",
+      "proposer": "Proponente: levou uma proposta à votação"
+    },
+    "glance": {
+      "all": "Ver tudo",
+      "nxwSub": "mintados até agora",
+      "mint": "Mint"
+    }
+  }
+}

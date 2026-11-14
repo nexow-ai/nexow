@@ -56,6 +56,13 @@ vi.mock('~~/server/utils/ipBlockCache', () => ({
   cachedIpBlocks: vi.fn(async () => state.ipBlocks)
 }))
 
+// The widget Stats tab's activity log (0206): asserted on, never written.
+const activity = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }))
+vi.mock('~~/server/utils/widgetActivity', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('~~/server/utils/widgetActivity')
+  return { ...actual, logWidgetActivity: vi.fn((row: Record<string, unknown>) => { activity.rows.push(row) }) }
+})
+
 function makeDb() {
   const table = (name: string) => ({
     select: () => table(name),
@@ -131,6 +138,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  activity.rows = []
   state.user = null
   state.gateAllows = true
   state.token = null
@@ -441,5 +449,49 @@ describe('the account deny list is re-checked here', () => {
     state.ipBlocks = [{ ip: '203.0.113.9' }]
     const out = await call(ev())
     expect(out.status).toBe(200)
+  })
+})
+
+describe('activity log (the widget Stats tab)', () => {
+  it('files a served request under the endpoint owner, with latency and the cache state', async () => {
+    state.endpoint = { ...state.endpoint!, params: [{ name: 'symbol', in: 'query', type: 'string', required: false, enum: ['BTC'] }] }
+    const r = await call(ev({ query: { symbol: 'BTC' } }))
+    expect(r.status).toBe(200)
+    expect(activity.rows).toHaveLength(1)
+    expect(activity.rows[0]).toMatchObject({
+      userId: 'alice-id',
+      lineageId: 'lin-1',
+      category: 'api',
+      kind: 'endpoint',
+      name: 'quotes/latest',
+      status: 'ok',
+      httpStatus: 200,
+      details: { method: 'GET', cache: 'bypass', tier: 'public', query: { symbol: 'BTC' } }
+    })
+    expect(typeof activity.rows[0]!.durationMs).toBe('number')
+  })
+
+  it('files a refusal once the endpoint is known', async () => {
+    state.endpoint = { ...state.endpoint!, auth: 'user' }
+    const r = await call(ev())
+    expect(r.status).toBe(401)
+    expect(activity.rows).toHaveLength(1)
+    expect(activity.rows[0]).toMatchObject({ status: 'refused', httpStatus: 401, userId: 'alice-id' })
+  })
+
+  it('files nothing for an endpoint that does not exist: there is no owner to file it under', async () => {
+    state.endpoint = null
+    const r = await call(ev())
+    expect(r.status).toBe(404)
+    expect(activity.rows).toHaveLength(0)
+  })
+
+  it('never puts an IP address or the bearer token in the row', async () => {
+    state.token = { ownerId: 'bob-id', username: 'bob' }
+    await call(ev({ headers: { authorization: 'Bearer nxw_abcdefghijklmnopqrstuvwx' } }))
+    const text = JSON.stringify(activity.rows)
+    expect(text).not.toContain('203.0.113.9')
+    expect(text).not.toContain('nxw_abcdefghijklmnopqrstuvwx')
+    expect(activity.rows[0]).toMatchObject({ caller: { id: 'bob-id', username: 'bob', role: 'token' } })
   })
 })

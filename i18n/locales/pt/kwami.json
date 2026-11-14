@@ -272,7 +272,7 @@
       "interrupt": "Parar de falar",
       "queued": "Ouvi você, enviando quando esta resposta terminar",
       "openKwami": "Abrir o Kwami",
-      "endedIdle": "O Kwami desligou após 3 minutos de silêncio",
+      "endedIdle": "O Kwami desligou após {minutes} minutos de silêncio",
       "restInChat": "O resto está no chat.",
       "confirmOnScreen": "Isso precisa da sua confirmação na tela.",
       "price": "Cerca de {credits} créditos por minuto enquanto conectado.",

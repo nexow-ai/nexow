@@ -23,8 +23,10 @@ const AUTOHIDE_KEY = 'nexow-workspace-rail-autohide'
 const WIDTH_KEY = 'nexow-workspace-rail-width'
 let _initialized = false
 
-/** The rail with letter-only squares: `--nexow-chrome-bar-size` (1.5rem), the
- *  same token as the header's height, so the chrome corner reads square. */
+/** The rail with letter-only squares at the default density: `--nexow-chrome-bar-size`
+ *  (1.5rem), the same token as the header's height, so the chrome corner reads square.
+ *  Only a stand-in until the rail has measured itself — the token is in rem, so the
+ *  Compact density (14px root) makes it 21px and Spacious 27px. */
 export const RAIL_BASE_W = 24
 
 export function useWorkspaceRail() {
@@ -72,9 +74,14 @@ export function useWorkspaceRail() {
   /** Reported by the rail as it mounts and on every resize; back to the bare
    *  chrome width when it unmounts (a viewport crossing into phone layout drops
    *  the rail entirely, and a stale wide value would leave the header's brand
-   *  column holding a column no rail stands in). */
+   *  column holding a column no rail stands in).
+   *
+   *  A measured width is taken as-is, never floored at RAIL_BASE_W: under the
+   *  Compact density the rail is 21px, and a 24px floor made the spacer, the brand
+   *  column and the panel math hold 3px the rail never covers — so the accent rule,
+   *  drawn on the rail's real edge, ran that far left of where the canvas began. */
   function reportRailWidth(px: number | null) {
-    railWidth.value = Math.max(RAIL_BASE_W, Math.round(px ?? RAIL_BASE_W))
+    railWidth.value = px != null && px > 0 ? Math.round(px) : RAIL_BASE_W
   }
 
   /** WorkspaceRail reports this as the aside slides in and out. */

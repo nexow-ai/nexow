@@ -87,6 +87,108 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_WIDGET_APPS_ORIGIN --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_WIDGET_APPS_ORIGIN --env stg`  (stg — `nexow-stg`)
 
+## Insert PC: cloud virtual machines (server-only)
+
+### `NEXOW_HETZNER_TOKEN` (optional)
+
+- `wrangler secret put NEXOW_HETZNER_TOKEN`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_HETZNER_TOKEN --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_HETZNER_TOKEN --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_TOKEN` (optional)
+
+- `wrangler secret put NEXOW_VULTR_TOKEN`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_TOKEN --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_TOKEN --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VM_ENGINE` (optional)
+
+- `wrangler secret put NEXOW_VM_ENGINE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VM_ENGINE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VM_ENGINE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_HETZNER_LOCATION` (optional)
+
+- `wrangler secret put NEXOW_HETZNER_LOCATION`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_HETZNER_LOCATION --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_HETZNER_LOCATION --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_HETZNER_TYPE_SMALL` (optional)
+
+- `wrangler secret put NEXOW_HETZNER_TYPE_SMALL`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_HETZNER_TYPE_SMALL --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_HETZNER_TYPE_SMALL --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_HETZNER_TYPE_MEDIUM` (optional)
+
+- `wrangler secret put NEXOW_HETZNER_TYPE_MEDIUM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_HETZNER_TYPE_MEDIUM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_HETZNER_TYPE_MEDIUM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_HETZNER_TYPE_LARGE` (optional)
+
+- `wrangler secret put NEXOW_HETZNER_TYPE_LARGE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_HETZNER_TYPE_LARGE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_HETZNER_TYPE_LARGE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_HETZNER_UBUNTU_IMAGE` (optional)
+
+- `wrangler secret put NEXOW_HETZNER_UBUNTU_IMAGE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_HETZNER_UBUNTU_IMAGE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_HETZNER_UBUNTU_IMAGE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_HETZNER_KALI_IMAGE` (optional)
+
+- `wrangler secret put NEXOW_HETZNER_KALI_IMAGE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_HETZNER_KALI_IMAGE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_HETZNER_KALI_IMAGE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_REGION` (optional)
+
+- `wrangler secret put NEXOW_VULTR_REGION`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_REGION --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_REGION --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_PLAN_SMALL` (optional)
+
+- `wrangler secret put NEXOW_VULTR_PLAN_SMALL`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_PLAN_SMALL --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_PLAN_SMALL --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_PLAN_MEDIUM` (optional)
+
+- `wrangler secret put NEXOW_VULTR_PLAN_MEDIUM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_PLAN_MEDIUM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_PLAN_MEDIUM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_PLAN_LARGE` (optional)
+
+- `wrangler secret put NEXOW_VULTR_PLAN_LARGE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_PLAN_LARGE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_PLAN_LARGE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_WINDOWS_OS_ID` (optional)
+
+- `wrangler secret put NEXOW_VULTR_WINDOWS_OS_ID`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_WINDOWS_OS_ID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_WINDOWS_OS_ID --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_UBUNTU_OS_ID` (optional)
+
+- `wrangler secret put NEXOW_VULTR_UBUNTU_OS_ID`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_UBUNTU_OS_ID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_UBUNTU_OS_ID --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_VULTR_KALI_ISO_ID` (optional)
+
+- `wrangler secret put NEXOW_VULTR_KALI_ISO_ID`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VULTR_KALI_ISO_ID --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VULTR_KALI_ISO_ID --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_PUBLIC_VM_MARKUP_PCT` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
 ## Server request guard (all optional; sensible defaults)
 
 ### `NEXOW_PLATFORM_CODEGEN` (required)
@@ -215,11 +317,29 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_WIDGET_APP_RPM --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_WIDGET_APP_RPM --env stg`  (stg — `nexow-stg`)
 
+### `NEXOW_VM_RPM` (optional)
+
+- `wrangler secret put NEXOW_VM_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_VM_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_VM_RPM --env stg`  (stg — `nexow-stg`)
+
 ### `NEXOW_PHONE_RPM` (optional)
 
 - `wrangler secret put NEXOW_PHONE_RPM`  (production (top-level) — `nexow`)
 - `wrangler secret put NEXOW_PHONE_RPM --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_PHONE_RPM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_COPILOT_RUNS_RPM` (optional)
+
+- `wrangler secret put NEXOW_COPILOT_RUNS_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_COPILOT_RUNS_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_COPILOT_RUNS_RPM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_ROOM_LIVE_RPM` (optional)
+
+- `wrangler secret put NEXOW_ROOM_LIVE_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_ROOM_LIVE_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_ROOM_LIVE_RPM --env stg`  (stg — `nexow-stg`)
 
 ### `NEXOW_RUM` (optional)
 
@@ -389,6 +509,90 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NEXOW_USDC_MINT --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NEXOW_USDC_MINT --env stg`  (stg — `nexow-stg`)
 
+### `NEXOW_DAO_REALM` (optional)
+
+- `wrangler secret put NEXOW_DAO_REALM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_REALM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_REALM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_COMMUNITY_MINT` (optional)
+
+- `wrangler secret put NEXOW_DAO_COMMUNITY_MINT`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_COMMUNITY_MINT --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_COMMUNITY_MINT --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_COUNCIL_MINT` (optional)
+
+- `wrangler secret put NEXOW_DAO_COUNCIL_MINT`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_COUNCIL_MINT --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_COUNCIL_MINT --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_TREASURY_GOVERNANCE` (optional)
+
+- `wrangler secret put NEXOW_DAO_TREASURY_GOVERNANCE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_TREASURY_GOVERNANCE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_TREASURY_GOVERNANCE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_BOUNTY_GOVERNANCE` (optional)
+
+- `wrangler secret put NEXOW_DAO_BOUNTY_GOVERNANCE`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_BOUNTY_GOVERNANCE --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_BOUNTY_GOVERNANCE --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_COUNCIL_WALLETS` (optional)
+
+- `wrangler secret put NEXOW_DAO_COUNCIL_WALLETS`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_COUNCIL_WALLETS --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_COUNCIL_WALLETS --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_FEE_PAYER_SECRET` (optional)
+
+- `wrangler secret put NEXOW_DAO_FEE_PAYER_SECRET`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_FEE_PAYER_SECRET --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_FEE_PAYER_SECRET --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_MINT_AUTHORITY_SECRET` (optional)
+
+- `wrangler secret put NEXOW_DAO_MINT_AUTHORITY_SECRET`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_MINT_AUTHORITY_SECRET --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_MINT_AUTHORITY_SECRET --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_PUBLIC_ORIGIN` (optional)
+
+- `wrangler secret put NEXOW_DAO_PUBLIC_ORIGIN`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_PUBLIC_ORIGIN --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_PUBLIC_ORIGIN --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_SPONSOR_DAILY_LAMPORTS` (optional)
+
+- `wrangler secret put NEXOW_DAO_SPONSOR_DAILY_LAMPORTS`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_SPONSOR_DAILY_LAMPORTS --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_SPONSOR_DAILY_LAMPORTS --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_PRIORITY_MICROLAMPORTS` (optional)
+
+- `wrangler secret put NEXOW_DAO_PRIORITY_MICROLAMPORTS`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_PRIORITY_MICROLAMPORTS --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_PRIORITY_MICROLAMPORTS --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_RPM` (optional)
+
+- `wrangler secret put NEXOW_DAO_RPM`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_RPM --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_RPM --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_ENABLED` (optional)
+
+- `wrangler secret put NEXOW_DAO_ENABLED`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_ENABLED --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_ENABLED --env stg`  (stg — `nexow-stg`)
+
+### `NEXOW_DAO_DEVNET_WEIGHTS` (optional)
+
+- `wrangler secret put NEXOW_DAO_DEVNET_WEIGHTS`  (production (top-level) — `nexow`)
+- `wrangler secret put NEXOW_DAO_DEVNET_WEIGHTS --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NEXOW_DAO_DEVNET_WEIGHTS --env stg`  (stg — `nexow-stg`)
+
 ### `NEXOW_CREDIT_GATE` (optional)
 
 - `wrangler secret put NEXOW_CREDIT_GATE`  (production (top-level) — `nexow`)
@@ -427,6 +631,46 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NUXT_TWILIO_WEBHOOK_BASE_URL --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NUXT_TWILIO_WEBHOOK_BASE_URL --env stg`  (stg — `nexow-stg`)
 
+### `NUXT_PUBLIC_APP_STORE_URL` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
+### `NUXT_PUBLIC_PLAY_STORE_URL` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
+### `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_MAC` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
+### `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_WINDOWS` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
+### `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_LINUX` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
+### `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
+### `NUXT_PUBLIC_LIVEKIT_URL` (optional)
+
+- **Build-time, not a secret command.** Inlined into the client bundle by `nuxt build` — set it as a Cloudflare "build variable" (or in CI, if the build runs there), not `wrangler secret put`, which only affects the RUNTIME the build step never sees.
+
+### `NUXT_LIVEKIT_API_KEY` (optional)
+
+- `wrangler secret put NUXT_LIVEKIT_API_KEY`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_LIVEKIT_API_KEY --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_LIVEKIT_API_KEY --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_LIVEKIT_API_SECRET` (optional)
+
+- `wrangler secret put NUXT_LIVEKIT_API_SECRET`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_LIVEKIT_API_SECRET --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_LIVEKIT_API_SECRET --env stg`  (stg — `nexow-stg`)
+
 ### `NUXT_GENYMOTION_API_TOKEN` (optional)
 
 - `wrangler secret put NUXT_GENYMOTION_API_TOKEN`  (production (top-level) — `nexow`)
@@ -456,6 +700,12 @@ Workers targeted by this checkout's `wrangler.jsonc`:
 - `wrangler secret put NUXT_GENYMOTION_TIMEOUT_INACTIVITY`  (production (top-level) — `nexow`)
 - `wrangler secret put NUXT_GENYMOTION_TIMEOUT_INACTIVITY --env dev`  (dev — `nexow-dev`)
 - `wrangler secret put NUXT_GENYMOTION_TIMEOUT_INACTIVITY --env stg`  (stg — `nexow-stg`)
+
+### `NUXT_GENYMOTION_GOOGLE_PLAY` (optional)
+
+- `wrangler secret put NUXT_GENYMOTION_GOOGLE_PLAY`  (production (top-level) — `nexow`)
+- `wrangler secret put NUXT_GENYMOTION_GOOGLE_PLAY --env dev`  (dev — `nexow-dev`)
+- `wrangler secret put NUXT_GENYMOTION_GOOGLE_PLAY --env stg`  (stg — `nexow-stg`)
 
 ### `NUXT_GENYMOTION_MAX_ONLINE` (optional)
 

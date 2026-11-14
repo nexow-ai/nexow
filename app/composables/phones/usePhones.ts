@@ -13,6 +13,7 @@
 import { computed, ref, type Ref } from 'vue'
 import type { Database } from '~/types/database.types'
 import { startLiveChannel, type LiveChannel } from '~/sync/liveChannel'
+import { PHONE_CLIENT_FIELDS, PHONE_OPTIONAL_FIELDS } from '~/utils/phones/phoneKind'
 
 export type PhoneStatus = 'provisioning' | 'ready' | 'starting' | 'online' | 'stopping' | 'suspended' | 'error' | 'deleting'
 export type PhonePauseReason = 'idle' | 'credits' | 'rent' | 'provider' | 'session_cap'
@@ -33,6 +34,9 @@ export interface PhoneRow {
   last_seen_at: string | null
   billed_until: string | null
   rent_paid_until: string | null
+  rent_grace_until?: string | null
+  /** When the device was last saved (migration 0215; absent before it). */
+  last_saved_at?: string | null
   pause_reason: PhonePauseReason | null
   error: string | null
   created_at: string
@@ -57,12 +61,19 @@ export interface PhoneCountry {
   monthlyCents: number
   monthlyCredits: number
   available: boolean
+  /** No paperwork between the user and the number (US/CA local). */
+  instant?: boolean
+  reason?: 'sold_out' | 'bundle_pending' | 'bundle_required' | 'no_price' | null
 }
 
 export interface PhoneCountries {
   termsVersion: string
   minuteCents: number
   minuteCredits: number
+  /** Minutes without a viewer before an online phone is saved (server config). */
+  idleMinutes?: number
+  /** The device comes with Google Play. */
+  googlePlay?: boolean
   /** False when the deployment has no number provider: device-only phones. */
   numbersAvailable: boolean
   countries: PhoneCountry[]
@@ -72,6 +83,10 @@ export interface PhoneSession {
   webrtcUrl: string
   accessToken: string
   expiresAt: string | null
+  /** The player's file-upload endpoint (APKs install, other files go to Downloads). */
+  fileUploadUrl?: string | null
+  /** The device's real screen, from its hardware profile. */
+  display?: { width: number; height: number; density: number } | null
 }
 
 export type PhoneApiCode =
@@ -103,8 +118,20 @@ export class PhoneApiError extends Error {
   }
 }
 
-const PHONE_COLUMNS =
-  'id, status, phase, power, label, country_code, number_type, phone_number, instance_state, online_since, last_seen_at, billed_until, rent_paid_until, pause_reason, error, created_at, updated_at'
+const PHONE_BASE_COLUMNS = PHONE_CLIENT_FIELDS.join(', ')
+const PHONE_FULL_COLUMNS = [...PHONE_CLIENT_FIELDS, ...PHONE_OPTIONAL_FIELDS].join(', ')
+/** Flips to false the first time the database answers "no such column" (the
+ *  optional migration is not applied yet): the base list is used from then on. */
+let optionalColumns = true
+
+function phoneColumns(): string {
+  return optionalColumns ? PHONE_FULL_COLUMNS : PHONE_BASE_COLUMNS
+}
+
+function missingColumn(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code
+  return code === '42703' || code === 'PGRST204'
+}
 const MESSAGE_COLUMNS = 'id, phone_id, direction, from_number, to_number, body, provider_sid, delivered_to_device_at, created_at'
 const INBOX_LIMIT = 200
 const REFRESH_DEBOUNCE_MS = 150
@@ -116,6 +143,7 @@ let refreshTimer: ReturnType<typeof setTimeout> | null = null
 const inboxTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const inboxes = new Map<string, Ref<PhoneMessage[]>>()
 let countriesPromise: Promise<PhoneCountries> | null = null
+const drivers = new Map<string, { wants: Map<symbol, number>; timer: ReturnType<typeof setInterval> | null; every: number }>()
 
 function apiErrorFrom(err: unknown): PhoneApiError {
   const e = err as { statusCode?: number; status?: number; data?: { data?: Record<string, unknown>; statusMessage?: string; message?: string }; message?: string } | null
@@ -168,7 +196,12 @@ export function usePhones() {
     if (!userId) return
     let result: { data: unknown; error: unknown }
     try {
-      result = await supabase.from('phones').select(PHONE_COLUMNS).eq('user_id', userId).order('created_at', { ascending: true })
+      const query = () => supabase.from('phones').select(phoneColumns()).eq('user_id', userId).order('created_at', { ascending: true })
+      result = await query()
+      if (result.error && optionalColumns && missingColumn(result.error)) {
+        optionalColumns = false
+        result = await query()
+      }
     } catch (err) {
       console.warn('[nexow] phones load failed', err)
       return
@@ -185,7 +218,11 @@ export function usePhones() {
   async function ensure(id: string): Promise<PhoneRow | null> {
     const hit = phones.value[id]
     if (hit) return hit
-    const { data } = await supabase.from('phones').select(PHONE_COLUMNS).eq('id', id).maybeSingle()
+    let { data, error } = await supabase.from('phones').select(phoneColumns()).eq('id', id).maybeSingle()
+    if (error && optionalColumns && missingColumn(error)) {
+      optionalColumns = false
+      ;({ data, error } = await supabase.from('phones').select(phoneColumns()).eq('id', id).maybeSingle())
+    }
     if (data) upsertRow(data as unknown as PhoneRow)
     return (data as unknown as PhoneRow | null) ?? null
   }
@@ -210,7 +247,9 @@ export function usePhones() {
   /** A phone with a number from `countryCode`, or (`withNumber: false`) the
    *  Android device alone. */
   async function create(
-    input: { withNumber: true; countryCode: string; termsVersion: string; label?: string } | { withNumber: false; termsVersion: string; label?: string }
+    input:
+      | { withNumber: true; countryCode: string; numberType?: 'local' | 'mobile'; termsVersion: string; label?: string }
+      | { withNumber: false; termsVersion: string; label?: string }
   ): Promise<PhoneRow> {
     const res = await call<{ phone: PhoneRow }>('/api/phones', { method: 'POST', body: input })
     upsertRow(res.phone)
@@ -295,8 +334,56 @@ export function usePhones() {
 
   async function requeueMessage(id: string, mid: string): Promise<void> {
     const box = messages(id)
+    const before = box.value.find((m) => m.id === mid)?.delivered_to_device_at ?? null
     box.value = box.value.map((m) => (m.id === mid ? { ...m, delivered_to_device_at: null } : m))
-    await call(`/api/phones/${id}/messages/${mid}/requeue`, { method: 'POST', body: {} })
+    try {
+      await call(`/api/phones/${id}/messages/${mid}/requeue`, { method: 'POST', body: {} })
+    } catch (err) {
+      box.value = box.value.map((m) => (m.id === mid ? { ...m, delivered_to_device_at: before } : m))
+      throw err
+    }
+  }
+
+  // ---- the sync driver -------------------------------------------------------------
+  //
+  // An open phone view keeps its row moving — on deployments with no cron it is
+  // the only thing that does (provisioning, starting, saving, and the idle save of
+  // a phone nobody streams). One timer per phone per tab, however many views.
+
+  /** Ask for steps every `everyMs` while the returned stop() is not called. The
+   *  fastest cadence among a phone's drivers wins. */
+  function drive(id: string, everyMs: number): () => void {
+    let entry = drivers.get(id)
+    if (!entry) {
+      entry = { wants: new Map(), timer: null, every: 0 }
+      drivers.set(id, entry)
+    }
+    const key = Symbol('phone-driver')
+    entry.wants.set(key, everyMs)
+    reschedule(id)
+    return () => {
+      const e = drivers.get(id)
+      if (!e) return
+      e.wants.delete(key)
+      reschedule(id)
+    }
+  }
+
+  function reschedule(id: string): void {
+    const e = drivers.get(id)
+    if (!e) return
+    const every = e.wants.size ? Math.min(...e.wants.values()) : 0
+    if (every === e.every && (every === 0 || e.timer)) return
+    if (e.timer) clearInterval(e.timer)
+    e.timer = null
+    e.every = every
+    if (!every) {
+      drivers.delete(id)
+      return
+    }
+    e.timer = setInterval(() => {
+      void sync(id).catch(() => {})
+    }, every)
   }
 
   // ---- realtime ------------------------------------------------------------------
@@ -346,6 +433,8 @@ export function usePhones() {
     }
     for (const timer of inboxTimers.values()) clearTimeout(timer)
     inboxTimers.clear()
+    for (const d of drivers.values()) if (d.timer) clearInterval(d.timer)
+    drivers.clear()
     for (const box of inboxes.values()) box.value = []
     phones.value = {}
     loaded.value = false
@@ -371,6 +460,7 @@ export function usePhones() {
     loadMessages,
     ackMessage,
     requeueMessage,
+    drive,
     start,
     stop
   }

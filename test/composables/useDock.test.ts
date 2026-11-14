@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h, nextTick } from 'vue'
+import { toolbarUnderDock } from '~/composables/ui-chrome/useDock'
 
 // COMPOSABLE tests: assertions read the reactive refs useDock derives, never
 // the DOM (this Nuxt/happy-dom environment doesn't re-render a component after
@@ -115,11 +116,12 @@ describe('useDock items and popup anchoring', () => {
 
   it('toggles items but refuses to hide the last visible one', async () => {
     const dock = await mountDock(1200)
-    // Default cluster: the original three plus Community; the other panel
-    // shortcuts are opt-in.
-    expect(dock.visibleItems.value).toEqual(['copilot', 'community', 'notifications', 'messages'])
+    // Default cluster: the original three, Kwami's mic and Community; the other
+    // panel shortcuts are opt-in.
+    expect(dock.visibleItems.value).toEqual(['copilot', 'kwami', 'community', 'notifications', 'messages'])
 
     dock.toggleItem('copilot')
+    dock.toggleItem('kwami')
     dock.toggleItem('community')
     dock.toggleItem('notifications')
     expect(dock.visibleItems.value).toEqual(['messages'])
@@ -235,5 +237,38 @@ describe('useDock auto-hide', () => {
     vi.advanceTimersByTime(2500)
     expect(dock.collapsed.value).toBe(true)
     dock.cancelIdle()
+  })
+})
+
+// The dock lifts over a toolbar on the window floor ONLY when the toolbar runs under it;
+// side by side, both keep the bottom. Judged against the UNFOLDED pill, so folding into the
+// puck never drops it and unfolding never lifts it back under the pointer.
+describe('useDock and a floor toolbar', () => {
+  afterEach(() => {
+    useState('nexow-panels-viewport-w').value = 0
+  })
+
+  it('lifts only when the toolbar overlaps the pill (or comes within the gap)', () => {
+    const dock = { left: 900, right: 1100 }
+    expect(toolbarUnderDock({ start: 950, end: 1200 }, dock)).toBe(true) // under it
+    expect(toolbarUnderDock({ start: 100, end: 400 }, dock)).toBe(false) // far left
+    expect(toolbarUnderDock({ start: 1105, end: 1300 }, dock)).toBe(true) // within the gap
+    expect(toolbarUnderDock({ start: 1120, end: 1300 }, dock)).toBe(false) // clear of it
+    // Not measured yet: assume underneath rather than stack one on the other.
+    expect(toolbarUnderDock(null, dock)).toBe(true)
+  })
+
+  it('keeps the unfolded footprint while the pill is folded', async () => {
+    const dock = await mountDock(1200)
+    dock.setPos(0.5)
+    const open = { ...dock.expandedSpan.value }
+    expect(open.right - open.left).toBe(200)
+    dock.collapsed.value = true
+    await nextTick()
+    expect(dock.expandedSpan.value).toEqual(open)
+    // The puck sits inside it.
+    expect(dock.dockLeft.value).toBeGreaterThanOrEqual(open.left)
+    expect(dock.dockRight.value).toBeLessThanOrEqual(open.right)
+    dock.collapsed.value = false
   })
 })

@@ -58,6 +58,7 @@ export class PayError extends Error {
 /** The slice of Phantom's injected provider this app uses. */
 interface PhantomProvider {
   isPhantom?: boolean
+  isConnected?: boolean
   publicKey?: { toBase58(): string } | null
   connect(options?: { onlyIfTrusted?: boolean }): Promise<{ publicKey: { toBase58(): string } }>
   disconnect(): Promise<void>
@@ -222,7 +223,24 @@ export async function connectPhantom(silent = false): Promise<string | null> {
     return publicKey.toBase58()
   } catch (err) {
     if (silent) return null
+    // Phantom DROPS a connect request that arrives while it is locked: the person
+    // unlocks, approves, and the original promise still rejects — often as 4001 "User
+    // rejected the request", which reads as a cancel and used to fail the join in
+    // silence. If the site is trusted now, a silent connect succeeds with no second
+    // popup, and that (not the stale rejection) is the truth.
+    const recovered = await recoverConnection(provider)
+    if (recovered) return recovered
     throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+  }
+}
+
+async function recoverConnection(provider: PhantomProvider): Promise<string | null> {
+  try {
+    if (provider.isConnected && provider.publicKey) return provider.publicKey.toBase58()
+    const { publicKey } = await provider.connect({ onlyIfTrusted: true })
+    return publicKey ? publicKey.toBase58() : null
+  } catch {
+    return null
   }
 }
 
@@ -254,11 +272,23 @@ export async function signMessageWithPhantom(message: string): Promise<string> {
   const address = await connectPhantom()
   if (!address) throw new PayError('rejected')
 
+  const bytes = new TextEncoder().encode(message)
   try {
-    const { signature } = await provider.signMessage(new TextEncoder().encode(message), 'utf8')
+    const { signature } = await provider.signMessage(bytes, 'utf8')
     return base58(signature)
   } catch (err) {
-    throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+    if (isUserRejection(err)) throw new PayError('rejected', errorText(err))
+    // Phantom answers "Unexpected error" when a request lands while its previous popup
+    // (the connect, a moment ago) is still closing. One more try, a beat later, opens a
+    // clean popup; a second failure is reported, and the caller can prove the wallet
+    // another way (signMemoProofWithPhantom).
+    await new Promise(r => setTimeout(r, 700))
+    try {
+      const { signature } = await provider.signMessage(bytes, 'utf8')
+      return base58(signature)
+    } catch (again) {
+      throw new PayError(isUserRejection(again) ? 'rejected' : 'failed', errorText(again))
+    }
   }
 }
 
@@ -498,6 +528,25 @@ export async function buildTransferForLink(input: PayInput, payer: string): Prom
  * wallet changes (it may not, because the fee payer is not the user) would fail
  * that check rather than move value.
  */
+/**
+ * Prove a wallet by SIGNING (never sending) a transaction whose only instruction is a
+ * memo carrying `message` — for wallets that can't sign a plain message (Phantom's
+ * "Unexpected error" on signMessage, Ledger-backed accounts). Returns the signed
+ * transaction, base64. No fee is paid: nothing is ever broadcast.
+ */
+export async function signMemoProofWithPhantom(message: string, wallet: string): Promise<string> {
+  const provider = phantomProvider()
+  if (!provider) throw new PayError('noWallet')
+  if (typeof provider.signTransaction !== 'function') throw new PayError('failed', 'signTransaction unsupported')
+  const [tx, { Buffer }] = await Promise.all([buildMemoProofTx(message, wallet), import('buffer')])
+  try {
+    const signed = await provider.signTransaction(tx) as { serialize(o: object): Uint8Array }
+    return Buffer.from(signed.serialize({ requireAllSignatures: true, verifySignatures: false })).toString('base64')
+  } catch (err) {
+    throw new PayError(isUserRejection(err) ? 'rejected' : 'failed', errorText(err))
+  }
+}
+
 export async function signTransactionsWithPhantom(base64s: string[]): Promise<string[]> {
   const provider = phantomProvider()
   if (!provider) throw new PayError('noWallet')
@@ -541,5 +590,112 @@ export async function signAndSendBase64WithPhantom(base64: string): Promise<stri
     if (isUserRejection(err)) throw new PayError('rejected')
     if (/insufficient/i.test(errorText(err))) throw new PayError('insufficient')
     throw new PayError('failed', errorText(err))
+  }
+}
+
+// ─── The picked wallet ───────────────────────────────────────────────────────────
+// The DAO signs through whichever wallet the person picked (Solflare, Phantom,
+// MetaMask… via the Wallet Standard, app/wallet/standard.ts). With none picked —
+// phones, surfaces without the picker — these fall back to Phantom's injected API.
+
+/** The never-sent memo transaction that proves a wallet (see signMemoProofWithPhantom). */
+async function buildMemoProofTx(message: string, wallet: string) {
+  const [{ Connection, PublicKey, Transaction, TransactionInstruction }, { Buffer }, { MEMO_PROGRAM_ID }] = await Promise.all([
+    import('@solana/web3.js'),
+    import('buffer'),
+    import('~/dao/messages')
+  ])
+  const owner = new PublicKey(wallet)
+  const { blockhash } = await new Connection(rpcEndpoint(), 'confirmed').getLatestBlockhash('confirmed')
+  const tx = new Transaction({ feePayer: owner, recentBlockhash: blockhash })
+  tx.add(new TransactionInstruction({
+    programId: new PublicKey(MEMO_PROGRAM_ID),
+    keys: [{ pubkey: owner, isSigner: true, isWritable: false }],
+    data: Buffer.from(message, 'utf8')
+  }))
+  return tx
+}
+
+function walletError(err: unknown): PayError {
+  if (err instanceof PayError) return err
+  if (isUserRejection(err)) return new PayError('rejected', errorText(err))
+  if (/insufficient/i.test(errorText(err))) return new PayError('insufficient')
+  return new PayError('failed', errorText(err))
+}
+
+async function picked() {
+  const { activeWallet, chainId, walletCluster } = await import('~/wallet/standard')
+  const a = activeWallet()
+  return a ? { ...a, chain: chainId(walletCluster()) } : null
+}
+
+/** Sign a plain message with the picked wallet. Returns the signature, base58. */
+export async function signMessageWithWallet(message: string): Promise<string> {
+  const a = await picked()
+  if (!a) return signMessageWithPhantom(message)
+  const { standardSignMessage } = await import('~/wallet/standard')
+  try {
+    return base58(await standardSignMessage(a.wallet, a.account, new TextEncoder().encode(message)))
+  } catch (err) {
+    throw walletError(err)
+  }
+}
+
+/** Sign (not send) server-built transactions with the picked wallet; base64 in and out. */
+export async function signTransactionsWithWallet(base64s: string[]): Promise<string[]> {
+  const a = await picked()
+  if (!a) return signTransactionsWithPhantom(base64s)
+  const [{ standardSignTransaction }, { Buffer }] = await Promise.all([import('~/wallet/standard'), import('buffer')])
+  const out: string[] = []
+  try {
+    for (const b64 of base64s) {
+      const signed = await standardSignTransaction(a.wallet, a.account, new Uint8Array(Buffer.from(b64, 'base64')), a.chain)
+      out.push(Buffer.from(signed).toString('base64'))
+    }
+  } catch (err) {
+    throw walletError(err)
+  }
+  return out
+}
+
+/** Sign AND send a server-built transaction with the picked wallet; the signature, base58. */
+export async function signAndSendBase64WithWallet(base64: string): Promise<string> {
+  const a = await picked()
+  if (!a) return signAndSendBase64WithPhantom(base64)
+  const [{ standardSignAndSend }, { Buffer }] = await Promise.all([import('~/wallet/standard'), import('buffer')])
+  try {
+    return base58(await standardSignAndSend(a.wallet, a.account, new Uint8Array(Buffer.from(base64, 'base64')), a.chain))
+  } catch (err) {
+    throw walletError(err)
+  }
+}
+
+/** Prove the picked wallet with a never-sent memo transaction; signed, base64. */
+export async function signMemoProofWithWallet(message: string, wallet: string): Promise<string> {
+  const a = await picked()
+  if (!a) return signMemoProofWithPhantom(message, wallet)
+  const [{ standardSignTransaction }, { Buffer }, tx] = await Promise.all([
+    import('~/wallet/standard'),
+    import('buffer'),
+    buildMemoProofTx(message, wallet)
+  ])
+  try {
+    const unsigned = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
+    return Buffer.from(await standardSignTransaction(a.wallet, a.account, new Uint8Array(unsigned), a.chain)).toString('base64')
+  } catch (err) {
+    throw walletError(err)
+  }
+}
+
+/** A USDC transfer (the DAO donation), signed and sent by the picked wallet. */
+export async function payWithWallet(input: PayInput): Promise<string> {
+  const a = await picked()
+  if (!a) return payWithPhantom(input)
+  const [{ standardSignAndSend }, tx] = await Promise.all([import('~/wallet/standard'), buildUsdcTransfer(input, a.account.address)])
+  try {
+    const bytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
+    return base58(await standardSignAndSend(a.wallet, a.account, new Uint8Array(bytes), a.chain))
+  } catch (err) {
+    throw walletError(err)
   }
 }

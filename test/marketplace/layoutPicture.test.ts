@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetGroup, AssetWidget, ScreenPayload } from '~/marketplace/assetTypes'
 import {
   composeLayoutPicture,
+  composeMosaicPicture,
+  fitListingPicture,
+  mosaicPicture,
   PICTURE_H,
   PICTURE_W,
   screenCells,
@@ -179,3 +182,78 @@ describe('screensPicture', () => {
     expect(picture.pending.value).toBe(false)
   })
 })
+
+// ---- A workspace's screens as one picture -------------------------------------
+
+const SHOT_1 = 'data:image/jpeg;base64,c2hvdDE='
+const SHOT_2 = 'data:image/jpeg;base64,c2hvdDI='
+
+describe('composeMosaicPicture', () => {
+  // Fitted over a blur of itself: each picture is drawn twice (the blurred fill, the picture).
+  it('draws each screen\'s picture in its cell, and names a screen with none', async () => {
+    const drawn = await composeMosaicPicture([
+      { picture: SHOT_1, title: 'Prices' },
+      { picture: null, title: 'News' },
+      { picture: SHOT_2, title: 'Chart' }
+    ])
+    expect(drawn).toBe(DRAWN)
+    expect(recorded.images.sort()).toEqual([SHOT_1, SHOT_1, SHOT_2, SHOT_2].sort())
+    expect(recorded.texts).toEqual(['News'])
+  })
+
+  it('draws the first four screens only', async () => {
+    const cells = Array.from({ length: 6 }, (_, i) => ({ picture: `data:image/jpeg;base64,${i}`, title: `S${i}` }))
+    await composeMosaicPicture(cells)
+    expect(new Set(recorded.images).size).toBe(4)
+  })
+
+  // A mosaic of name tiles says less than the drawn layout does: leave that to the fallback.
+  it('draws nothing when no screen has a picture, or with no canvas', async () => {
+    expect(await composeMosaicPicture([{ picture: null, title: 'A' }])).toBeNull()
+    expect(await composeMosaicPicture([])).toBeNull()
+    hasContext = false
+    expect(await composeMosaicPicture([{ picture: SHOT_1, title: 'A' }])).toBeNull()
+  })
+})
+
+describe('mosaicPicture', () => {
+  it('is the mosaic when a screen was photographed, else the drawn layout', async () => {
+    const shot = mosaicPicture([{ picture: SHOT_1, title: 'A' }], [DESK])
+    expect(shot.canRetake).toBe(false)
+    expect(await shot.settled()).toBe(DRAWN)
+    expect(recorded.images).toContain(SHOT_1)
+
+    recorded.images = []
+    const drawn = mosaicPicture([{ picture: null, title: 'A' }], [screen([widget('a', 'Prices', [0, 0, 1, 1])])])
+    expect(await drawn.settled()).toBe(DRAWN)
+    expect(recorded.texts).toContain('Prices')
+  })
+})
+
+// ---- The picture a listing carries --------------------------------------------
+
+describe('fitListingPicture', () => {
+  const big = (n: number) => `data:image/jpeg;base64,${'x'.repeat(n)}`
+
+  it('keeps a picture that already fits, untouched', async () => {
+    const small = big(100)
+    expect(await fitListingPicture(small, 1000)).toBe(small)
+    expect(recorded.images).toEqual([])
+  })
+
+  it('re-encodes a picture over the budget until it fits', async () => {
+    proto.toDataURL = function (this: HTMLCanvasElement, _type?: string, quality?: number) {
+      return big(quality === 0.72 ? 5000 : 500)
+    }
+    const fitted = await fitListingPicture(big(5000), 1000)
+    expect(fitted!.length).toBeLessThanOrEqual(1000)
+  })
+
+  it('gives up on a picture that cannot be made to fit, and on anything that is not one', async () => {
+    proto.toDataURL = () => big(5000)
+    expect(await fitListingPicture(big(5000), 1000)).toBeNull()
+    expect(await fitListingPicture('https://example.com/a.jpg', 1000)).toBeNull()
+    expect(await fitListingPicture(null)).toBeNull()
+  })
+})
+

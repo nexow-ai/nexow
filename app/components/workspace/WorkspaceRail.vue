@@ -8,7 +8,8 @@ import {
   useTabLabelsMenuItem,
   useWorkspaceTabLabels
 } from '~/composables/ui-chrome/useTabLabels'
-import { resolveConnectionIcon } from '~/connections/logoAssets'
+import { tabIconImage } from '~/utils/ui/tabIconImage'
+import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 
 // Compact icon rail under the header. Each workspace is a square showing its letter
 // (full name on hover); the active one is highlighted. The + sits right after the
@@ -115,9 +116,10 @@ function onPickIcon(value: string) {
   emojiPickerOpen.value = false
 }
 
-/** A picked connection logo takes the letter box over — the icon is a `logo:`
- *  token, and the typed field would happily let you edit it into nonsense. */
-const editLogo = computed(() => resolveConnectionIcon(editIcon.value))
+/** A picture — a picked connection logo or an uploaded image — takes the letter box
+ *  over: the icon is a `logo:` token or a data URL, and the typed field would happily
+ *  let you edit it into nonsense. */
+const editLogo = computed(() => tabIconImage(editIcon.value))
 
 /** Hands the box back to the letter, and to following the name again. */
 function clearLogo() {
@@ -558,7 +560,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
         :open="editingId === ws.id"
-        :content="{ side: 'right', align: 'center' }"
+        :content="{ side: 'right', align: 'center', onOpenAutoFocus: selectRenameField }"
         @update:open="onEditorOpenChange"
       >
         <template #anchor>
@@ -607,7 +609,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
           <div class="flex items-center gap-1.5 p-1.5">
             <!-- Letter box: typed 1–2 char icon, plus the chat emoji catalogue. -->
             <div
-              class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
+              class="flex h-8 w-14 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
               <button
                 v-if="editLogo"
@@ -642,10 +644,15 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
                   <UIcon name="i-lucide-smile-plus" class="size-3" />
                 </button>
               </AccountMessagesEmojiPicker>
+              <UiTabIconUpload
+                :label="t('workspaces.uploadImage')"
+                :failed-label="t('workspaces.uploadImageFailed')"
+                @pick="onPickIcon"
+              />
             </div>
             <UInput
               v-model="editName"
-              autofocus
+              data-rename-field
               size="sm"
               :placeholder="$t('workspaces.namePlaceholder')"
               @keydown.enter="commitEdit"

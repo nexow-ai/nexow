@@ -557,6 +557,18 @@ export function absoluteMarketLink(assetId: string, origin: string): string {
   return `${(origin ?? '').replace(/\/+$/, '')}${marketLink(assetId)}`
 }
 
+/** `/m/<id>` — a listing's own server-rendered page (title, description, docs; indexed and
+ *  link-previewed), with an "Open in Nexow" button into the overlay. What a person SHARES;
+ *  marketLink stays the in-app address (wallet return URLs, the overlay itself). */
+export function listingPageLink(assetId: string): string {
+  return `/m/${encodeURIComponent(assetId)}`
+}
+
+/** The absolute form of listingPageLink, for a copy button or a share sheet. */
+export function absoluteListingPageLink(assetId: string, origin: string): string {
+  return `${(origin ?? '').replace(/\/+$/, '')}${listingPageLink(assetId)}`
+}
+
 /** `?collab=<id>` — the link an owner hands to someone they've already invited.
  *  Relative, like every other link builder here, so it survives being served
  *  from a preview deploy or localhost. */

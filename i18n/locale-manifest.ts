@@ -21,7 +21,8 @@ export const LOCALE_NAMESPACES = [
   'tips',
   'native',
   'phones',
-  'files'
+  'files',
+  'dao'
 ] as const
 
 export type LocaleNamespace = (typeof LOCALE_NAMESPACES)[number]

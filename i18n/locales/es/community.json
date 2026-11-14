@@ -474,29 +474,33 @@
       "more": "y {n} más"
     },
     "search": {
-      "placeholder": "Buscar publicaciones o personas…",
+      "placeholder": "Busca personas, widgets y publicaciones…",
       "postsPlaceholder": "Buscar publicaciones de este perfil…",
       "clear": "Borrar búsqueda",
-      "button": "Buscar personas y publicaciones",
       "empty": "Ninguna persona ni publicación coincide con tu búsqueda.",
       "emptyPosts": "Ninguna publicación coincide con tu búsqueda.",
       "people": "Personas",
-      "posts": "Publicaciones"
+      "posts": "Publicaciones",
+      "all": "Todo",
+      "widgets": "Widgets",
+      "recent": "Recientes",
+      "clearRecent": "Borrar",
+      "removeRecent": "Quitar «{q}» de las búsquedas recientes",
+      "trending": "Tendencias",
+      "browseWidgets": "Explorar widgets",
+      "seeAll": "Ver todo",
+      "noMatch": "Nada coincide con «{q}»",
+      "noMatchHint": "Prueba otra palabra, un nombre o un #tag."
     },
     "filters": {
-      "discover": "Descubrir",
       "mosaic": "Mosaico",
-      "all": "Todo",
-      "explore": "Explorar",
-      "images": "Imágenes",
-      "videos": "Vídeos",
-      "widgets": "Widgets",
-      "bots": "Bots",
-      "agents": "Agentes",
       "reels": "Reels",
       "views": "Vistas de descubrir",
-      "contentKinds": "Filtros de contenido",
-      "emptyKinds": "Nada coincide con estos filtros."
+      "label": "Filtrar el feed",
+      "onlyWidgets": "Solo widgets",
+      "clearTag": "Dejar de filtrar por #{tag}",
+      "emptyCategory": "Todavía no hay widgets en {category}.",
+      "emptyWidgets": "Todavía no hay widgets aquí."
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
@@ -504,7 +508,9 @@
       "backToGrid": "Volver al mosaico",
       "mute": "Silenciar",
       "unmute": "Activar sonido",
-      "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets."
+      "reelsEmpty": "Nada que reproducir todavía: aquí aparecerán imágenes, vídeos y widgets.",
+      "previous": "Publicación anterior",
+      "next": "Publicación siguiente"
     },
     "time": {
       "now": "ahora"
@@ -579,8 +585,9 @@
       },
       "metaGenerating": "Completando los detalles del widget…",
       "metaDescription": "¿Qué hace este widget? (visible en la búsqueda y el mercado)",
-      "metaCategory": "Categoría",
-      "metaTags": "etiquetas, separadas, por comas"
+      "metaTags": "etiquetas, separadas, por comas",
+      "removeMedia": "Quitar {name}",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "Compartir en la comunidad",
@@ -619,7 +626,9 @@
       "viewProfile": "Ver el perfil de {'@'}{name}",
       "messageAuthor": "Enviar un mensaje a {'@'}{name}",
       "connectAuthor": "Pedir conexión con {'@'}{name}",
-      "connectPending": "Solicitud de conexión pendiente con {'@'}{name}"
+      "connectPending": "Solicitud de conexión pendiente con {'@'}{name}",
+      "showDocs": "Ver los docs",
+      "showWidget": "Ver el widget"
     },
     "actions": {
       "like": "Me gusta",
@@ -644,6 +653,7 @@
       "edited": "editado",
       "empty": "Aún no hay comentarios.",
       "showEarlier": "Ver comentarios anteriores",
+      "title": "Comentarios",
       "widget": {
         "run": "Ejecutar",
         "stop": "Detener"
@@ -839,7 +849,13 @@
         "empty": "Aún no hay salas públicas. ¡Crea una!",
         "memberCount": "{n} miembros",
         "join": "Unirse",
-        "open": "Abrir"
+        "open": "Abrir",
+        "sortLabel": "Orden",
+        "sort": {
+          "active": "Activas",
+          "live": "En directo",
+          "new": "Nuevas"
+        }
       },
       "create": {
         "title": "Nueva sala",
@@ -854,7 +870,8 @@
         "addCover": "Añadir portada",
         "removeCover": "Quitar portada",
         "cancel": "Cancelar",
-        "confirm": "Crear sala"
+        "confirm": "Crear sala",
+        "coverHint": "Cada sala necesita una imagen o un vídeo corto: es la tarjeta de la sala en Salas."
       },
       "stats": {
         "online": "{n} en línea",
@@ -883,7 +900,9 @@
         "owner": "Propietario",
         "add": "Añadir un amigo",
         "remove": "Quitar miembro",
-        "leave": "Salir de la sala"
+        "leave": "Salir de la sala",
+        "moderator": "Moderador",
+        "search": "Buscar miembros"
       },
       "gif": {
         "open": "Añadir un GIF",
@@ -911,7 +930,339 @@
         "emptyBody": "Escribe algo para enviar.",
         "missingMedia": "Ese archivo adjunto no se subió correctamente.",
         "rateLimited": "Estás haciendo eso demasiado — inténtalo de nuevo en un momento.",
-        "failed": "Algo salió mal."
+        "failed": "Algo salió mal.",
+        "muted": "Estás silenciado en esta sala.",
+        "slowMode": "El modo lento está activo: espera un momento antes de volver a enviar.",
+        "liveOpen": "No se puede borrar la tarjeta de un directo mientras está en emisión.",
+        "banned": "Estás expulsado de esta sala.",
+        "replyUnavailable": "Ya no se puede responder a ese mensaje."
+      },
+      "card": {
+        "open": "Abrir {room}",
+        "kind": {
+          "main": "Principal",
+          "public": "Pública",
+          "private": "Privada"
+        },
+        "unread": "Mensajes nuevos",
+        "changeCover": "Cambiar la portada",
+        "coverFailed": "No se pudo cambiar la portada."
+      },
+      "live": {
+        "badge": "EN DIRECTO",
+        "card": "En directo — toca para verlo",
+        "preview": "Directo",
+        "goLive": "Emitir en directo",
+        "setup": {
+          "title": "En directo en {room}",
+          "description": "Puede verlo cualquiera que pueda leer esta sala. El chat sigue bajo la emisión y los miembros reciben una notificación.",
+          "screen": "Pantalla",
+          "screenHint": "Una pantalla, una ventana o una pestaña",
+          "camera": "Cámara",
+          "cameraHint": "Tú, en un círculo sobre la pantalla",
+          "mic": "Micrófono",
+          "micHint": "Tu voz",
+          "record": "Grabar la sesión",
+          "recordHint": "Tu navegador la graba y la publica en la sala al terminar (hasta 30 minutos).",
+          "needSource": "Activa la pantalla o la cámara.",
+          "start": "Emitir en directo",
+          "cancel": "Cancelar"
+        },
+        "stage": {
+          "isLive": "{name} está en directo",
+          "someone": "El propietario",
+          "watch": "Ver",
+          "viewers": "{n} viendo",
+          "unmute": "Toca para oír",
+          "leave": "Salir",
+          "fullscreen": "Pantalla completa",
+          "end": "Terminar",
+          "endConfirm": "¿Terminar el directo para todos?",
+          "endYes": "Terminar directo",
+          "micOn": "Silenciar micrófono",
+          "micOff": "Activar micrófono",
+          "cameraOn": "Apagar cámara",
+          "cameraOff": "Encender cámara",
+          "screenOn": "Dejar de compartir la pantalla",
+          "screenOff": "Compartir una pantalla",
+          "starting": "Empezando el directo…",
+          "joining": "Entrando…",
+          "ending": "Terminando…",
+          "rec": "REC",
+          "waiting": "Esperando la imagen…",
+          "ended": "Directo terminado · {duration}",
+          "endedViewer": "El directo ha terminado",
+          "recordingUploading": "Publicando la grabación…",
+          "recordingPosted": "La grabación está en la sala",
+          "recordingFailed": "No se pudo publicar la grabación: descárgala.",
+          "download": "Descargar",
+          "dismiss": "Cerrar",
+          "hostElsewhere": "Tu directo sigue abierto desde otra pestaña.",
+          "endElsewhere": "Terminarlo",
+          "react": "Reaccionar con {emoji}",
+          "raiseHand": "Levantar la mano",
+          "lowerHand": "Bajar la mano",
+          "stepDown": "Salir del escenario",
+          "invitedOnStage": "El anfitrión te invitó al escenario: ¿entras con tu cámara y micrófono?",
+          "decline": "Ahora no",
+          "joinStage": "Subir al escenario",
+          "inviteOnStage": "Subir a {name} al escenario",
+          "removeFromStage": "Bajar a {name} del escenario",
+          "errors": {
+            "stageFull": "Puede haber hasta 3 personas en el escenario.",
+            "rateLimited": "Ve más despacio: inténtalo de nuevo en un momento.",
+            "notAllowed": "No puedes hacer eso.",
+            "failed": "Algo salió mal."
+          }
+        },
+        "message": {
+          "wentLive": "empezó un directo",
+          "liveNow": "En directo",
+          "watch": "Ver",
+          "ended": "Directo · {duration}",
+          "recording": "Grabación"
+        },
+        "errors": {
+          "unavailable": "Los directos aún no están configurados en este servidor.",
+          "notSignedIn": "Inicia sesión para unirte a los directos.",
+          "notOwner": "Solo el propietario de la sala puede emitir en directo.",
+          "mainRoom": "Main no puede emitir en directo.",
+          "noSources": "Comparte la pantalla o enciende la cámara para emitir.",
+          "rateLimited": "Demasiados directos seguidos: inténtalo más tarde.",
+          "notLive": "Esta sala no está en directo ahora.",
+          "roomNotFound": "Esta sala ya no existe.",
+          "failed": "Algo salió mal con el directo.",
+          "unsupported": "Este navegador no admite directos.",
+          "recorderBusy": "Hay una grabación de pantalla en curso: termínala antes de emitir.",
+          "screenFailed": "No se pudo compartir la pantalla.",
+          "connectFailed": "No se pudo conectar al directo.",
+          "connectionLost": "Se cortó la conexión y el directo terminó."
+        },
+        "notices": {
+          "micUnavailable": "El micrófono no está disponible: estás en directo sin sonido.",
+          "cameraUnavailable": "La cámara no está disponible.",
+          "recordingUnsupported": "Este navegador no puede grabar: estás en directo sin grabación.",
+          "recordingLimit": "Límite de grabación alcanzado: la grabación se detuvo, sigues en directo."
+        },
+        "discover": "En directo ahora"
+      },
+      "previews": {
+        "image": "📷 Foto",
+        "video": "🎬 Vídeo",
+        "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "Acciones del mensaje",
+        "memberActions": "Acciones para {name}",
+        "pin": "Fijar",
+        "unpin": "Desfijar",
+        "pinned": "Fijado",
+        "previousPin": "Fijado anterior",
+        "nextPin": "Fijado siguiente",
+        "pinnedFurtherBack": "Ese mensaje fijado está más atrás en el chat.",
+        "report": "Denunciar",
+        "reportRoom": "Denunciar sala",
+        "muteAuthor": "Silenciar al autor",
+        "banAuthor": "Expulsar al autor",
+        "mute": "Silenciar",
+        "unmute": "Quitar silencio",
+        "kick": "Sacar de la sala",
+        "ban": "Expulsar",
+        "unban": "Levantar expulsión",
+        "muteUntilLifted": "Hasta que se levante",
+        "forMinutes": "{n} min",
+        "forHours": "{n} h",
+        "forDays": "{n} días",
+        "seconds": "{n} s",
+        "minutes": "{n} min",
+        "makeModerator": "Hacer moderador",
+        "removeModerator": "Quitar moderador",
+        "transfer": "Hacer propietario",
+        "banConfirmTitle": "¿Expulsar a {name}?",
+        "banConfirm": "Saldrá de la sala y no podrá volver a entrar hasta que se levante la expulsión.",
+        "transferConfirmTitle": "¿Hacer a {name} propietario?",
+        "transferConfirm": "Seguirás como moderador. Solo el nuevo propietario puede deshacerlo.",
+        "mutedBadge": "Silenciado",
+        "bannedBadge": "Expulsado",
+        "youAreMuted": "Estás silenciado en esta sala",
+        "youAreMutedUntil": "Estás silenciado en esta sala hasta las {time}",
+        "slowMode": "Modo lento",
+        "slowModeHint": "Los miembros pueden enviar un mensaje por intervalo. Los moderadores no tienen límite.",
+        "slowModeWait": "Modo lento: podrás enviar de nuevo en {s} s",
+        "slowOff": "Desactivado",
+        "settings": "Ajustes de la sala",
+        "reports": "Denuncias",
+        "noReports": "No hay denuncias abiertas.",
+        "reportedRoom": "La propia sala",
+        "reportCount": "Denuncias: {n}",
+        "deleteReported": "Eliminar",
+        "dismiss": "Descartar",
+        "restricted": "Silenciados y expulsados",
+        "noRestrictions": "No hay nadie silenciado ni expulsado.",
+        "log": "Actividad reciente",
+        "noLog": "Nada todavía.",
+        "logActions": {
+          "delete_message": "eliminó un mensaje de {target}",
+          "pin": "fijó un mensaje de {target}",
+          "unpin": "desfijó un mensaje de {target}",
+          "mute": "silenció a {target}",
+          "unmute": "quitó el silencio a {target}",
+          "ban": "expulsó a {target}",
+          "unban": "levantó la expulsión de {target}",
+          "kick": "sacó a {target}",
+          "role": "cambió el rol de {target}",
+          "transfer": "hizo propietario a {target}",
+          "slow_mode": "cambió el modo lento",
+          "dismiss_reports": "descartó denuncias"
+        },
+        "done": {
+          "role": "Rol de {name} cambiado",
+          "transfer": "{name} ahora es el propietario",
+          "mute": "{name} está silenciado",
+          "unmute": "{name} puede volver a hablar",
+          "kick": "{name} salió de la sala",
+          "ban": "{name} fue expulsado"
+        },
+        "errors": {
+          "unavailable": "La moderación aún no está disponible aquí.",
+          "notSignedIn": "Inicia sesión para hacerlo.",
+          "notAllowed": "No puedes hacer eso aquí.",
+          "notOwner": "Solo el propietario puede hacerlo.",
+          "notAMember": "No está en esta sala.",
+          "pinLimit": "Una sala puede fijar hasta 5 mensajes: desfija uno primero.",
+          "tooManyModerators": "Una sala puede tener hasta 10 moderadores.",
+          "invalidDuration": "Esa duración no está permitida.",
+          "mainRoom": "Eso no se puede hacer en Main.",
+          "duplicate": "Ya lo denunciaste.",
+          "notFound": "Ese mensaje ya no existe.",
+          "liveOpen": "No se puede borrar la tarjeta de un directo mientras está en emisión.",
+          "failed": "Algo salió mal."
+        }
+      },
+      "react": {
+        "react": "Reaccionar",
+        "reply": "Responder",
+        "edit": "Editar",
+        "editing": "Editando mensaje: Intro para guardar, Esc para cancelar",
+        "replyingTo": "Respondiendo a {name}",
+        "cancel": "Cancelar",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "Puedes añadir hasta 3 reacciones a un mensaje.",
+          "rateLimited": "Ve más despacio: inténtalo de nuevo en un momento.",
+          "notSignedIn": "Inicia sesión para reaccionar.",
+          "failed": "Algo salió mal.",
+          "editWindow": "Los mensajes solo se pueden editar durante 15 minutos.",
+          "notEditable": "Solo se pueden editar los mensajes de texto.",
+          "muted": "Estás silenciado en esta sala.",
+          "emptyBody": "Un mensaje no puede estar vacío."
+        }
+      },
+      "notify": {
+        "title": "Notificaciones",
+        "all": "Todo",
+        "mentions": "Menciones y respuestas",
+        "none": "Nada"
+      },
+      "categories": {
+        "trading": "Trading",
+        "markets": "Mercados",
+        "crypto": "Cripto",
+        "news": "Noticias",
+        "tech": "Tecnología",
+        "ai": "IA",
+        "builders": "Creadores de apps",
+        "gaming": "Juegos",
+        "creators": "Creadores",
+        "learning": "Aprendizaje",
+        "social": "Social",
+        "other": "Otros",
+        "title": "Categoría",
+        "pick": "Elige una categoría",
+        "none": "Sin categoría"
+      },
+      "invites": {
+        "title": "Enlaces de invitación",
+        "create": "Crear enlace",
+        "copy": "Copiar",
+        "copied": "Enlace copiado",
+        "onceHint": "Cópialo ahora: el enlace solo se muestra una vez.",
+        "unlimited": "Ilimitado",
+        "uses": "{n} usos",
+        "usedCount": "Usado {n} veces",
+        "usedOf": "Usado {n} de {max}",
+        "expires": "caduca el {when}",
+        "revoked": "revocado",
+        "ended": "terminado",
+        "revoke": "Revocar",
+        "landingTitle": "Invitación a una sala",
+        "invitedBy": "Te invita {name}",
+        "signInToJoin": "Inicia sesión para entrar.",
+        "expiry": {
+          "24": "1 día",
+          "168": "7 días",
+          "720": "30 días"
+        },
+        "status": {
+          "ok": "Puedes entrar en esta sala.",
+          "member": "Ya estás en esta sala.",
+          "full": "Esta sala está llena.",
+          "banned": "Estás expulsado de esta sala.",
+          "expired": "Esta invitación ha caducado.",
+          "revoked": "Esta invitación fue revocada.",
+          "used_up": "Esta invitación ya se ha usado del todo.",
+          "invalid": "Este enlace de invitación no funciona.",
+          "rateLimited": "Demasiados intentos: espera un momento.",
+          "notSignedIn": "Inicia sesión para entrar.",
+          "failed": "Algo salió mal."
+        },
+        "errors": {
+          "tooManyInvites": "Una sala puede tener hasta 20 enlaces de invitación activos.",
+          "rateLimited": "Demasiados enlaces seguidos: inténtalo más tarde.",
+          "notAllowed": "No puedes crear enlaces de invitación aquí.",
+          "failed": "Algo salió mal."
+        }
+      },
+      "schedule": {
+        "title": "Programar un directo",
+        "description": "Los lectores pueden apuntarse y reciben un aviso 10 minutos antes.",
+        "titlePlaceholder": "¿De qué va?",
+        "save": "Programar",
+        "scheduled": "Directo programado",
+        "cancel": "Cancelar",
+        "going": "{n} apuntados",
+        "remindMe": "Avisarme",
+        "imGoing": "Apuntado",
+        "startingNow": "Empieza ya",
+        "inMinutes": "En directo en {n} min",
+        "inHours": "En directo en {n} h",
+        "onDay": "En directo {when}",
+        "errors": {
+          "invalidTime": "Elige una hora entre 5 minutos y 30 días desde ahora.",
+          "tooMany": "Una sala puede tener hasta 3 directos programados.",
+          "rateLimited": "Demasiados seguidos: inténtalo más tarde.",
+          "notOwner": "Solo el propietario puede programar un directo.",
+          "failed": "Algo salió mal."
+        }
+      },
+      "screen": {
+        "title": "Pantalla en directo",
+        "watching": "viendo en solo lectura",
+        "detach": "Quitar la pantalla",
+        "show": "Mostrar la pantalla",
+        "hide": "Ocultar la pantalla",
+        "empty": "Aún no hay nada en esta pantalla.",
+        "attachTitle": "Fijar una pantalla en directo",
+        "attachWarning": "Todos los que puedan leer la sala la verán en solo lectura. El estado y los datos de sus widgets serán visibles para ellos; nunca tus conexiones ni el chat de IA de la pantalla.",
+        "noSessions": "No tienes ninguna pantalla compartida en directo. Inicia una desde el menú de una pestaña de pantalla (Colaborar) y fíjala aquí.",
+        "attached": "Pantalla fijada en la sala",
+        "errors": {
+          "notYours": "Esa pantalla no es tuya.",
+          "notLive": "Esa pantalla no está en directo.",
+          "notAllowed": "No puedes fijar pantallas aquí.",
+          "mainRoom": "Main no puede tener una pantalla.",
+          "failed": "Algo salió mal."
+        }
       }
     },
     "roomPage": {
@@ -1009,13 +1360,21 @@
         "collab_invite": "te ha invitado a una pantalla en vivo",
         "dao_result": "— tu propuesta del DAO tiene resultado",
         "dao_bounty": "actualizó una recompensa del DAO",
-        "dao_alert": "— una propuesta del DAO fue marcada para el consejo"
+        "dao_alert": "— una propuesta del DAO fue marcada para el consejo",
+        "room_live": "empezó un directo en una de tus salas",
+        "room_mention": "te mencionó en una sala",
+        "room_reply": "te respondió en una sala",
+        "room_live_soon": "empezará un directo pronto en una sala"
       },
       "clearAll": "Borrar todo",
       "clearAllConfirm": "¿Seguro?",
       "delete": "Eliminar notificación",
       "close": "Cerrar notificaciones",
-      "newInstallTitle": "Nueva instalación 📦"
+      "newInstallTitle": "Nueva instalación 📦",
+      "roomLiveTitle": "En directo ahora",
+      "roomMentionTitle": "Nueva mención",
+      "roomReplyTitle": "Nueva respuesta",
+      "roomLiveSoonTitle": "Directo pronto"
     },
     "publicPage": {
       "dashboard": "Dashboard",
@@ -1061,12 +1420,7 @@
       "summary": "Sin reacciones | {n} reacción | {n} reacciones"
     },
     "toolbar": {
-      "feed": "Feed",
-      "filters": "Filtros",
-      "clear": "Borrar",
-      "show": "Mostrar",
-      "friendTags": "Etiquetas de amigos",
-      "compose": "Escribir una publicación"
+      "newPost": "Nueva publicación"
     },
     "pulse": {
       "label": "En vivo",
@@ -1084,6 +1438,14 @@
       "window": "últimos 3 días",
       "tagsLabel": "Hashtags en tendencia",
       "people": "Personas a seguir"
+    },
+    "followCards": {
+      "title": "Perfiles para seguir",
+      "open": "Abrir el perfil de {name}",
+      "official": "Cuenta oficial",
+      "builder": "Crea y comparte widgets en Nexow.",
+      "followers": "seguidor | seguidores",
+      "recentWidgets": "Widgets recientes"
     }
   }
 }

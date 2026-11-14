@@ -27,6 +27,8 @@ import type { CopilotToolProgress } from './copilotTypes'
 import { formatWidgetReadout, type WidgetReadoutVersion } from './widgetReadout'
 import { CREW_LANE_TOOL_NAMES } from './copilotContract'
 import { MAX_CREW } from '~/crew/crewTypes'
+import { copilotAppToolDefs, makeAppToolExecutor, type CopilotAppDeps } from './copilotAppTools'
+import { isAppTool, resolveScreen, screenPath } from './appActions'
 
 // ───────────────────────────── server tools ──────────────────────────────
 
@@ -113,6 +115,18 @@ export interface OrderConfirmRequest {
   price?: number
 }
 
+/** How create_widget places and runs a build. */
+export interface CreateWidgetOptions {
+  /** Build on this screen instead of the active one — parallel builds must not land
+   *  on a screen the user switched to mid-call. */
+  screenId?: string
+  /** Return once the shell exists and the build has STARTED; the build finishes on
+   *  its own (durable widget_build_jobs in platform mode) and the user is told when it
+   *  lands. Spoken turns and build_dashboard use this so a turn never blocks for
+   *  minutes on a build. */
+  background?: boolean
+}
+
 /** Everything the executor needs from the app, injected so this module imports no
  *  composables and stays testable. */
 export interface CopilotToolDeps {
@@ -143,7 +157,8 @@ export interface CopilotToolDeps {
     prompt: string,
     title?: string,
     size?: CopilotSizePreset,
-    onShell?: (shell: { id: string, title: string }) => void
+    onShell?: (shell: { id: string, title: string }) => void,
+    opts?: CreateWidgetOptions
   ) => Promise<{ id: string, title: string, question?: string, options?: string[] }>
   /** Regenerate an existing widget from a refine prompt (previous code is kept as context). */
   refineWidget: (widgetId: string, prompt: string) => Promise<{ id: string, title: string }>
@@ -173,6 +188,9 @@ export interface CopilotToolDeps {
   switchScreen: (idOrName: string) => { id: string, name: string }
   /** Host-side trade confirmation dialog — returns true only if the user approves. */
   requestOrderConfirm: (req: OrderConfirmRequest) => Promise<boolean>
+  /** The `app` group (operate the app itself). Absent where the live app isn't
+   *  reachable — the Agents test tab, crew lanes. */
+  app?: CopilotAppDeps
 }
 
 /** Whether client tool groups are wired for this session (each defaults on). */
@@ -183,6 +201,10 @@ export interface CopilotToolScope {
   widgets?: boolean
   /** place_order / close_position — requires connectors. */
   trading?: boolean
+  /** The `app` group (panels, workspaces, screens, people, messages, settings…).
+   *  OPT-IN (=== true): a server run only offers it to a client that can answer the
+   *  browser calls these tools need, and an old client never says so. */
+  app?: boolean
 }
 
 /** The client tool defs offered to the model. Groups can be toggled off in prefs. */
@@ -190,6 +212,7 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
   const connectors = scope.connectors !== false
   const widgets = scope.widgets !== false
   const trading = scope.trading === true && connectors
+  const app = scope.app === true
 
   const tools: ToolDef[] = []
 
@@ -315,6 +338,7 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
           properties: {
             prompt: { type: 'string', description: 'What the widget should show/do — be specific about data, venue, and layout.' },
             title: { type: 'string', description: 'Optional widget title.' },
+            background: { type: 'boolean', description: 'Return as soon as the build has started instead of waiting for it (the widget fills in when ready and the user is told). Use on spoken turns.' },
             size: {
               type: 'string',
               enum: [...WIDGET_SIZE_PRESETS],
@@ -396,15 +420,20 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
       },
       {
         name: 'switch_screen',
-        description: 'Make another screen active (by id or name). Widgets created afterwards land on it.',
+        description: 'Go to another screen — and, with `workspace`, another workspace. The screen can be named, given by position ("2", "second", "last"), or "next"/"previous". Widgets created afterwards land on it.',
         input_schema: {
           type: 'object',
-          properties: { screen: { type: 'string', description: 'Screen id or name (case-insensitive).' } },
+          properties: {
+            screen: { type: 'string', description: 'Screen name, position, next/previous or id. Empty with `workspace` = that workspace\'s first screen.' },
+            workspace: { type: 'string', description: 'The workspace to go to / search in (name, position or id).' }
+          },
           required: ['screen']
         }
       }
     )
   }
+
+  if (app) tools.push(...copilotAppToolDefs())
 
   if (trading) {
     tools.push(
@@ -561,8 +590,17 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
     throw new Error(`No connected venue for this. Ask the user to connect ${hint} in the Connections panel.`)
   }
 
+  const executeAppTool = deps.app
+    ? makeAppToolExecutor(deps.app, { createWidget: deps.createWidget })
+    : null
+
   return async function executeTool(name, input, toolUseId): Promise<ToolResult> {
     try {
+      if (isAppTool(name)) {
+        if (!executeAppTool) return { content: `${name} is not available here — it needs the live app.`, isError: true }
+        const res = await executeAppTool(name, input)
+        if (res) return res
+      }
       switch (name) {
         case 'list_connections': {
           const cards = deps.providerInfo()
@@ -686,11 +724,21 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
           if (!prompt) throw new Error('create_widget requires a prompt')
           const title = typeof input.title === 'string' ? input.title.trim() || undefined : undefined
           const size = WIDGET_SIZE_PRESETS.includes(input.size as CopilotSizePreset) ? (input.size as CopilotSizePreset) : undefined
+          const background = input.background === true
           // Bind the timeline step to the widget as soon as its box exists — the code
           // then streams into the step's window while this call is still awaiting.
-          const created = await deps.createWidget(prompt, title, size, (shell) => {
+          const onShell = (shell: { id: string, title: string }) => {
             hooks.onProgress?.(toolUseId, { build: { widgetId: shell.id, mode: 'create', title: shell.title } })
-          })
+          }
+          const created = background
+            ? await deps.createWidget(prompt, title, size, onShell, { background })
+            : await deps.createWidget(prompt, title, size, onShell)
+          if (background && !created.question) {
+            return {
+              content: `Started building the widget "${created.title}" (id ${created.id}) on the active screen. It fills in on its own when the build finishes and the user is told — don't wait for it.`,
+              meta: { ...created, background: true }
+            }
+          }
           // The widget agent asked a clarifying question rather than building. The
           // widget shell and its thread are live on the canvas — say so, so the model
           // relays the question instead of reporting a finished widget.
@@ -809,6 +857,18 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
 
         case 'switch_screen': {
           const target = String(input.screen ?? '').trim()
+          const workspace = typeof input.workspace === 'string' ? input.workspace.trim() : ''
+          if (deps.app) {
+            // Resolve across every workspace (names, positions, next/previous) — the
+            // same resolver the server and Kwami's fast path use.
+            const r = resolveScreen({ screen: target, workspace }, deps.app.tree())
+            if (!r.ok) throw new Error(r.error)
+            await deps.app.goToScreen(r.value.workspace.id, r.value.screen.id)
+            return {
+              content: `Now on "${screenPath(r.value)}" (screen id ${r.value.screen.id}). New widgets land here. ${deps.app.where()}`,
+              meta: { id: r.value.screen.id, name: r.value.screen.name, workspaceId: r.value.workspace.id }
+            }
+          }
           if (!target) throw new Error('switch_screen requires a screen id or name')
           const screen = deps.switchScreen(target)
           return { content: `Switched to screen "${screen.name}" (id ${screen.id}). New widgets land here.`, meta: screen }
@@ -874,6 +934,23 @@ export function copilotToolTitle(name: string): string {
     case 'place_order': return 'broker.order'
     case 'close_position': return 'broker.close'
     case 'run_agents': return 'crew.run'
+    case 'app_state': return 'app.state'
+    case 'open_surface': return 'app.open'
+    case 'close_surface': return 'app.close'
+    case 'manage_workspace': return 'workspace.manage'
+    case 'manage_screen': return 'screen.manage'
+    case 'widget_action': return 'widget.action'
+    case 'build_dashboard': return 'dashboard.build'
+    case 'look': return 'screen.look'
+    case 'read_widget_data': return 'widget.data'
+    case 'app_settings': return 'app.settings'
+    case 'revert_last_change': return 'layout.revert'
+    case 'find_people': return 'people.find'
+    case 'messages': return 'messages'
+    case 'notifications': return 'notifications'
+    case 'community_post': return 'community.post'
+    case 'marketplace': return 'marketplace'
+    case 'library': return 'library'
     default: return name
   }
 }
@@ -902,6 +979,23 @@ export function copilotToolKind(name: string): string {
     case 'close_position': return 'trade'
     case 'list_connections': return 'plug'
     case 'run_agents': return 'crew'
+    case 'build_dashboard': return 'build'
+    case 'look': return 'look'
+    case 'find_people':
+    case 'messages':
+    case 'community_post': return 'social'
+    case 'notifications': return 'bell'
+    case 'app_state':
+    case 'open_surface':
+    case 'close_surface':
+    case 'manage_workspace':
+    case 'manage_screen':
+    case 'widget_action':
+    case 'app_settings':
+    case 'revert_last_change':
+    case 'marketplace':
+    case 'library':
+    case 'read_widget_data': return 'app'
     default: return 'tool'
   }
 }

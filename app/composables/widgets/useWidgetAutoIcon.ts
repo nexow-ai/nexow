@@ -118,6 +118,30 @@ export async function saveChosenIcon(
   return icon
 }
 
+/**
+ * File the icon a PERSON chose where nothing can be uploaded (privacy mode, signed out): kept
+ * as the pending choice — what this device shows, and what the first browser that can upload
+ * draws (consumePendingIcon). It replaces an uploaded icon too: the person's latest choice is
+ * the icon. A photo cannot wait like that (its pixels live nowhere the record can point to).
+ */
+export async function saveChosenIconLocally(
+  widgetId: string,
+  choice: WidgetIconChoice,
+  now = Date.now()
+): Promise<WidgetIconPending> {
+  if (choice.kind === 'image') throw new Error(PHOTO_NEEDS_UPLOAD)
+  const pending: WidgetIconPending = choice.kind === 'emoji'
+    ? { kind: 'emoji', emoji: choice.emoji, background: choice.background, at: now }
+    : { kind: 'glyph', glyph: choice.glyph, background: choice.background, at: now }
+  await setWidgetIconPending(widgetId, pending)
+  const record = await getWidgetRecord(widgetId)
+  if (record?.icon) await setWidgetIcon(widgetId, null)
+  return pending
+}
+
+/** saveChosenIconLocally's refusal of a photo, so the editor can say why. */
+export const PHOTO_NEEDS_UPLOAD = 'photo-icon-needs-upload'
+
 /** Draw a choice a server build (or a device that could not upload) left pending. */
 export async function consumePendingIcon(widgetId: string, deps: AutoIconDeps): Promise<WidgetIconSpec | null> {
   if (!deps.canUpload) return null
@@ -150,9 +174,30 @@ export function useWidgetAutoIcon() {
   // The rows, header and tile read icons from this map (useWidgetThumbnails), loaded once a
   // session — so whatever is filed here is mirrored into it straight away.
   const icons = useState<Record<string, string>>('nexow-widget-icons', () => ({}))
+  const previews = useState<Record<string, string>>('nexow-widget-icon-previews', () => ({}))
   const remember = (widgetId: string, filed: WidgetIconSpec | WidgetIconPending | null) => {
-    if (filed && 'url' in filed) icons.value = { ...icons.value, [widgetId]: filed.url }
+    if (filed && 'url' in filed) {
+      icons.value = { ...icons.value, [widgetId]: filed.url }
+      if (previews.value[widgetId]) {
+        const next = { ...previews.value }
+        delete next[widgetId]
+        previews.value = next
+      }
+    }
     return filed
+  }
+  /** A choice kept pending on purpose: shown from memory, over any uploaded icon. */
+  const rememberPending = async (widgetId: string, pending: WidgetIconPending) => {
+    const nextIcons = { ...icons.value }
+    delete nextIcons[widgetId]
+    icons.value = nextIcons
+    try {
+      const { previewWidgetIcon } = await import('~/widgets/pwa/iconRender')
+      previews.value = { ...previews.value, [widgetId]: (await previewWidgetIcon(iconChoiceOf(pending))).icon }
+    } catch {
+      // No canvas: the choice is still filed, and shows after the next load.
+    }
+    return pending
   }
   return {
     canUpload: () => deps().canUpload,
@@ -160,7 +205,11 @@ export function useWidgetAutoIcon() {
       remember(widgetId, await applyAutoIcon(widgetId, choice, deps())),
     consumePending: async (widgetId: string) =>
       remember(widgetId, await consumePendingIcon(widgetId, deps())),
-    save: async (widgetId: string, choice: WidgetIconChoice) =>
-      remember(widgetId, await saveChosenIcon(widgetId, choice, deps())) as WidgetIconSpec
+    /** A person's choice: uploaded where this device can, otherwise kept pending (and shown). */
+    save: async (widgetId: string, choice: WidgetIconChoice): Promise<WidgetIconSpec | WidgetIconPending> => {
+      const d = deps()
+      if (d.canUpload) return remember(widgetId, await saveChosenIcon(widgetId, choice, d)) as WidgetIconSpec
+      return rememberPending(widgetId, await saveChosenIconLocally(widgetId, choice))
+    }
   }
 }

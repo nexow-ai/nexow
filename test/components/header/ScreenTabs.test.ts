@@ -4,6 +4,9 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import ScreenTabs from '~/components/header/ScreenTabs.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { trimTabName, useScreenTabLabels } from '~/composables/ui-chrome/useTabLabels'
+import * as tabIconImageModule from '~/utils/ui/tabIconImage'
+import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
+import { useOverlayContextMenu } from '~/composables/ui-chrome/useOverlayContextMenu'
 
 const { shareLiveScreen, phone } = vi.hoisted(() => ({
   shareLiveScreen: vi.fn(),
@@ -145,6 +148,74 @@ describe('ScreenTabs', () => {
     })
   })
 
+  // Resting on another screen's tab shows that screen's picture (useScreenPictures).
+  describe('hover preview', () => {
+    const PICTURE = 'data:image/jpeg;base64,c2hvdA=='
+    const previews = (w: Awaited<ReturnType<typeof mountSuspended>>) =>
+      w.findAllComponents({ name: 'UPopover' }).filter((p: { props: (key: string) => unknown }) => p.props('mode') === 'hover')
+    const shown = () => document.body.querySelectorAll('[data-testid="screen-tab-preview"]').length
+
+    function pictureAll() {
+      const { dashboards } = useDashboards()
+      useWidgetThumbnails().thumbnails.value = Object.fromEntries(
+        dashboards.value.map((d) => [`screen:${d.id}`, PICTURE])
+      )
+    }
+
+    beforeEach(() => {
+      useWidgetThumbnails().thumbnails.value = {}
+      // An earlier case may leave a tab menu open on the shared key, and a menu suppresses
+      // the preview.
+      useOverlayContextMenu().openKey.value = null
+    })
+
+    it('opens on another screen\'s tab, showing its picture and name', async () => {
+      pictureAll()
+      const wrapper = await mountSuspended(ScreenTabs)
+      const { dashboards, activeId } = useDashboards()
+      const other = dashboards.value.findIndex((d) => d.id !== activeId.value)
+      const before = shown()
+
+      previews(wrapper)[other]!.vm.$emit('update:open', true)
+      await nextTick()
+      expect(previews(wrapper)[other]!.props('open')).toBe(true)
+      await vi.waitFor(() => expect(shown()).toBe(before + 1))
+      const card = [...document.body.querySelectorAll('[data-testid="screen-tab-preview"]')].at(-1)!
+      expect(card.querySelector('img')!.getAttribute('src')).toBe(PICTURE)
+      expect(card.textContent).toContain(dashboards.value[other]!.name)
+    })
+
+    it('never opens on the screen you are on, or for a screen with no picture yet', async () => {
+      const wrapper = await mountSuspended(ScreenTabs)
+      const { dashboards, activeId } = useDashboards()
+      const active = dashboards.value.findIndex((d) => d.id === activeId.value)
+      const other = dashboards.value.findIndex((d) => d.id !== activeId.value)
+
+      previews(wrapper)[other]!.vm.$emit('update:open', true)
+      await nextTick()
+      expect(previews(wrapper)[other]!.props('open')).toBe(false)
+
+      pictureAll()
+      previews(wrapper)[active]!.vm.$emit('update:open', true)
+      await nextTick()
+      expect(previews(wrapper)[active]!.props('open')).toBe(false)
+    })
+
+    // A drag owns the strip: no card may open over the tabs being reordered.
+    it('stays shut while a tab is being dragged', async () => {
+      pictureAll()
+      const wrapper = await mountSuspended(ScreenTabs)
+      const { dashboards, activeId } = useDashboards()
+      const other = dashboards.value.findIndex((d) => d.id !== activeId.value)
+
+      await wrapper.findAll('div[draggable="true"]')[other]!.trigger('dragstart', { dataTransfer: { setData: () => {}, effectAllowed: '' } })
+      previews(wrapper)[other]!.vm.$emit('update:open', true)
+      await nextTick()
+      expect(previews(wrapper)[other]!.props('open')).toBe(false)
+      await wrapper.findAll('div[draggable="true"]')[other]!.trigger('dragend')
+    })
+  })
+
   it('renders a tab per dashboard and shows its name', async () => {
     const wrapper = await mountSuspended(ScreenTabs)
     // Each tab shows its screen name; the default store has three screens.
@@ -251,7 +322,8 @@ describe('ScreenTabs', () => {
     const box = pick.parentElement!.parentElement!
     // A token is not something you can sensibly type over, so the letter field
     // gives way to the logo itself (clicking it puts the letter back).
-    expect(box.querySelector('input')).toBeNull()
+    // (The upload key's hidden file input stays; only the letter field gives way.)
+    expect(box.querySelector('input:not([type="file"])')).toBeNull()
     expect(box.querySelector('button[aria-label="Remove the logo"] img')).toBeTruthy()
 
     const save = box.parentElement!.querySelector('button[aria-label="Save"]') as HTMLButtonElement
@@ -266,6 +338,47 @@ describe('ScreenTabs', () => {
     })
     expect(wrapper.text()).not.toContain('logo:')
 
+    updateDashboard(firstId, { icon: undefined })
+  })
+
+  it('wears an uploaded image as the tab icon, kept small in the icon itself', async () => {
+    const upload = 'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='
+    const shrink = vi.spyOn(tabIconImageModule, 'imageFileToTabIcon').mockResolvedValue(upload)
+    const { dashboards, updateDashboard } = useDashboards()
+    const firstId = dashboards.value[0]!.id
+    const wrapper = await mountSuspended(ScreenTabs)
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    // Popovers from earlier tests are still in <body>; take the newest.
+    const button = await vi.waitFor(() => {
+      const all = document.body.querySelectorAll<HTMLButtonElement>('button[aria-label="Upload image"]')
+      const el = all[all.length - 1]
+      if (!el) throw new Error('upload button missing from screen rename')
+      return el
+    })
+    const input = button.nextElementSibling as HTMLInputElement
+    expect(input.type).toBe('file')
+    expect(input.accept).toBe('image/*')
+    const file = new File(['x'], 'me.png', { type: 'image/png' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(shrink).toHaveBeenCalledWith(file))
+    await nextTick()
+
+    // The picture takes the letter box over, like a picked logo.
+    const box = button.parentElement!
+    await vi.waitFor(() => expect(box.querySelector('button[aria-label="Remove the logo"] img')?.getAttribute('src')).toBe(upload))
+
+    const save = box.parentElement!.querySelector('button[aria-label="Save"]') as HTMLButtonElement
+    save.click()
+    await nextTick()
+
+    expect(dashboards.value.find((d) => d.id === firstId)?.icon).toBe(upload)
+    await vi.waitFor(() => expect(wrapper.find(`img[src="${upload}"]`).exists()).toBe(true))
+    expect(wrapper.text()).not.toContain('data:image')
+
+    shrink.mockRestore()
     updateDashboard(firstId, { icon: undefined })
   })
 
@@ -293,6 +406,29 @@ describe('ScreenTabs', () => {
 
     const renamed = dashboards.value.find((d) => d.id === firstId)
     expect(renamed?.name).toBe('Renamed')
+  })
+
+  // Double-click to rename lands on the name with all of it selected, so typing
+  // replaces it — not on the letter box, and not as a bare caret after the text.
+  it('opens the rename popover with the whole name selected', async () => {
+    const { dashboards } = useDashboards()
+    const wrapper = await mountSuspended(ScreenTabs)
+
+    const name = dashboards.value[0]!.name
+    await wrapper.find('span.block.truncate').trigger('dblclick')
+    await nextTick()
+
+    await vi.waitFor(() => {
+      // The newest match: popovers earlier tests left open stay in <body>.
+      const all = document.body.querySelectorAll<HTMLInputElement>('input[placeholder="Screen name"]')
+      const input = all[all.length - 1]
+      if (!input) throw new Error('rename input not open')
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe(name)
+      expect(input.selectionStart).toBe(0)
+      expect(input.selectionEnd).toBe(name.length)
+    })
+    wrapper.unmount()
   })
 
   it('opens rename from the tab context menu', async () => {

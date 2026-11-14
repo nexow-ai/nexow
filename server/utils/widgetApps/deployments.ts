@@ -297,6 +297,9 @@ export async function invokeDeployment(i: InvokeDeploymentInput): Promise<Invoke
 // ── runs ─────────────────────────────────────────────────────────────────────
 
 export interface RunInsert {
+  /** The invocation id (`token.j`), so a widget activity row finds this run's logs.
+   *  Omitted → the column default mints one. */
+  id?: string
   deployment_id: string
   deployer_id: string
   trigger: RunTrigger

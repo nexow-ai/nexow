@@ -18,9 +18,10 @@ vi.mock('~/widgets/db', () => ({
 
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { deleteWidgetRecord } from '~/widgets/db'
-import { MIN_PX, PHONE_REAL_PX } from '~/utils/dashboard/layout'
+import { MIN_PX, PHONE_REAL_PX, presetAspect } from '~/utils/dashboard/layout'
 
-const ASPECT = 9 / 19.5
+// The handset BODY's aspect (bezel, status line and chin around a 9:20 screen).
+const ASPECT = presetAspect('phone')!
 const CHROME = 30
 const CANVAS = { w: 1200, h: 800 }
 

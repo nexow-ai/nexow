@@ -6,7 +6,8 @@
 // spends no more than one vote costs.
 
 import { PublicKey, Transaction } from '@solana/web3.js'
-import { daoError, daoRoute, txBytes } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError, txBytes } from '../../../utils/dao/errors'
 import { failOn } from '../../../utils/dao/db'
 import { daoKeys } from '../../../utils/dao/build'
 import { confirmSignature, getBalance, sendTransaction, simulateTransaction } from '../../../utils/dao/chain'
@@ -14,7 +15,7 @@ import { cosignCheck } from '../../../utils/dao/cosign'
 import { feePayerKey } from '../../../utils/dao/keys'
 import { fetchAndMirror, mirrorContext } from '../../../utils/dao/mirror'
 import { MAX_SPONSORED_VOTE_LAMPORTS } from '../../../utils/dao/votes'
-import { voteView, usernames } from '../../../utils/dao/views'
+import { profiles, voteView } from '../../../utils/dao/views'
 import type { DaoVoteView } from '../../../../app/dao/types'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -72,5 +73,5 @@ export default defineEventHandler(async (event): Promise<DaoVoteView> => {
       console.warn('[dao] mirror after vote failed', err)
     }
   }
-  return voteView(updated ?? vote, await usernames(db, [userId]))
+  return voteView(updated ?? vote, await profiles(db, [userId]))
 })

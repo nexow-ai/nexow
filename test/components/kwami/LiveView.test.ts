@@ -1,0 +1,65 @@
+// The Kwami tab's live view: Kwami's conversation as a 3D tree. The scene itself needs WebGL,
+// which this DOM doesn't really have; what is tested is that it reads
+// KWAMI's thread (falling back to the one on screen), labels every turn and action, and says
+// what to do when there is nothing yet.
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { computed, ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import LiveView from '~/components/kwami/LiveView.vue'
+import type { CopilotMessage } from '~/copilot/copilotTypes'
+
+const state = vi.hoisted(() => ({
+  kwamiThread: null as string | null,
+  activeId: null as string | null,
+  threads: {} as Record<string, unknown[]>
+}))
+
+mockNuxtImport('useKwamiVoice', () => () => ({ conversationId: computed(() => state.kwamiThread) }))
+mockNuxtImport('useCopilot', () => () => ({
+  activeId: ref(state.activeId),
+  messagesOf: (id: string) => state.threads[id] ?? []
+}))
+
+const thread: CopilotMessage[] = [
+  { id: 'u1', role: 'user', via: 'voice', parts: [{ type: 'text', text: 'Open my BTC screen' }] },
+  {
+    id: 'a1',
+    role: 'assistant',
+    status: 'done',
+    events: [
+      { id: 't1', type: 'tool', useId: 'x', name: 'open_screen', kind: 'app', title: 'app.open', status: 'done', startedAt: 1 },
+      { id: 'txt', type: 'text', text: 'Done — BTC is open.' }
+    ]
+  }
+]
+
+beforeEach(() => {
+  state.kwamiThread = null
+  state.activeId = null
+  state.threads = {}
+})
+
+describe('KwamiLiveView', () => {
+  it('labels every turn and every action of Kwami\'s thread', async () => {
+    state.kwamiThread = 'k1'
+    state.threads = { k1: thread, other: [] }
+    const wrapper = await mountSuspended(LiveView)
+    await flushPromises()
+    const labels = wrapper.findAll('.kwami-live-label').map((l) => l.text())
+    expect(labels).toEqual(['Open my BTC screen', 'Done — BTC is open.', 'app.open'])
+  })
+
+  it('falls back to the thread on screen before Kwami has one', async () => {
+    state.activeId = 'screen'
+    state.threads = { screen: thread }
+    const wrapper = await mountSuspended(LiveView)
+    expect(wrapper.findAll('.kwami-live-label')).toHaveLength(3)
+  })
+
+  it('says what will appear when there is nothing yet', async () => {
+    const wrapper = await mountSuspended(LiveView)
+    expect(wrapper.find('.kwami-live-label').exists()).toBe(false)
+    expect(wrapper.text()).toMatch(/Talk to Kwami|WebGL/)
+  })
+})

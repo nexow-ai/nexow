@@ -131,6 +131,11 @@ export function markWidgetTurnSettled(turnId: string): void {
   }
 }
 
+/** Undo markWidgetTurnSettled: the turn is live again (Retry continuing a stopped build). */
+export function unmarkWidgetTurnSettled(turnId: string): void {
+  _settledTurns.delete(turnId)
+}
+
 /** The active-builds map alone (widget id → job), for consumers that only read —
  *  e.g. useWidgetChat deciding between "building in background" and "interrupted". */
 export function useWidgetBuildState() {
@@ -273,6 +278,9 @@ export function useWidgetBuildJobs() {
       return false
     }
     if ((out.status !== 'resumed' && out.status !== 'active') || !out.jobId) return false
+    // A Stop marked this turn settled so its row could not lock the widget again; it is
+    // being continued now, and every refresh has to see it.
+    unmarkWidgetTurnSettled(turnId)
     const events = Array.isArray(out.events) ? out.events : []
     builds.value = {
       ...builds.value,

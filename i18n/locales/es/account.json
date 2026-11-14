@@ -1267,9 +1267,6 @@
       "countrySearchPlaceholder": "Buscar países…",
       "color": "Color",
       "colorOnPosts": "Mostrar color en publicaciones",
-      "theme": "Tema del perfil",
-      "themeHint": "Se aplica en tu página pública de perfil",
-      "themePreview": "Vista previa en vivo",
       "showcase": {
         "title": "Insignias en el perfil",
         "label": "Insignias del perfil",
@@ -1845,6 +1842,28 @@
       "disconnected": "{name} se desconectó",
       "loadFailed": "No se pudieron cargar tus apps conectadas.",
       "disconnectFailed": "No se pudo desconectar esta app. Inténtalo de nuevo."
+    },
+    "connectAgent": {
+      "title": "Conecta un agente de IA",
+      "intro": "Deja que Claude Code, Codex, Cursor y otros agentes de IA trabajen con tus widgets y dashboards. Cada uno inicia sesión con tu cuenta y luego aparece en Apps conectadas.",
+      "open": "Abrir",
+      "copyCommand": "Copiar",
+      "add": "Añadir",
+      "copyUrl": "Copiar URL",
+      "opening": "Abriendo {name}…",
+      "openingHint": "¿No se abrió nada? Instala la app primero o copia la URL MCP de abajo.",
+      "commandCopied": "Comando copiado",
+      "urlCopied": "URL MCP copiada",
+      "copyFailed": "No se pudo copiar. Selecciona la URL y cópiala a mano.",
+      "hints": {
+        "claude-code": "Pégalo en un terminal: añade Nexow y abre el inicio de sesión.",
+        "codex": "Pégalo en un terminal: lo comparten Codex CLI, el IDE y la app; luego inicias sesión.",
+        "cursor": "Abre Cursor con un aviso de instalación. Inicia sesión cuando te lo pida.",
+        "vscode": "Abre VS Code para añadir Nexow a Copilot. Inicia sesión cuando te lo pida.",
+        "claude": "En Conectores: Añadir conector personalizado, pega la URL y luego Conectar. Claude Code también lo recibe.",
+        "chatgpt": "En ChatGPT: Plugins, luego +, luego Añadir servidor MCP personalizado. Pega la URL y elige OAuth.",
+        "gemini": "Pégalo en un terminal y luego ejecuta /mcp auth {name} en Gemini CLI."
+      }
     },
     "oauthConsent": {
       "pageTitle": "Permitir acceso · Nexow",

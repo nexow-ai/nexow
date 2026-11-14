@@ -278,6 +278,19 @@
   .nexow-splash__mark--dark { display: none; }
   html.dark .nexow-splash__mark--light { display: none; }
   html.dark .nexow-splash__mark--dark { display: block; }
+  /* Profile picture in place of the mark (Themes → Loader, Supporter). Swapped in
+     only once the image has LOADED, so a slow or dead URL never leaves a hole. */
+  .nexow-splash__avatar {
+    display: none;
+    position: relative;
+    z-index: 1;
+    width: 64px;
+    height: 64px;
+    border-radius: 999px;
+    object-fit: cover;
+  }
+  #nexow-splash.nexow-splash--avatar .nexow-splash__mark { display: none; }
+  #nexow-splash.nexow-splash--avatar .nexow-splash__avatar { display: block; }
   .nexow-splash__bar {
     display: none;
     position: relative;
@@ -602,6 +615,35 @@
     splash.classList.add(`nexow-splash--${loaderStyle}`)
     splash.style.setProperty('--nexow-splash-fill', colors.fill)
     splash.style.setProperty('--nexow-splash-bg', colors.bg)
+
+    // Your profile picture in place of the Nexow mark (Supporter). The URL is a
+    // device-local cache kept by plugins/splash-avatar.client.ts — this runs before
+    // auth exists. The same URL check as isSafeAvatarUrl in
+    // app/utils/appearance/splashAvatar.ts, and the same tier as
+    // FEATURE_TIER.splashAvatar in app/themes/tiers.ts — keep all three in step.
+    if (prefs?.splashAvatar === true && affords(RANK.supporter)) {
+      let avatarUrl = null
+      try { avatarUrl = localStorage.getItem('nexow-splash-avatar') } catch {}
+      const safe = typeof avatarUrl === 'string' && avatarUrl.length <= 2048
+        && (/^https:\/\/[^\s"'<>]+$/i.test(avatarUrl) || /^\/(?!\/)[^\s"'<>]*$/.test(avatarUrl))
+      const wrap = splash.querySelector('.nexow-splash__mark-wrap')
+      if (safe && wrap) {
+        const avatar = document.createElement('img')
+        avatar.className = 'nexow-splash__avatar'
+        avatar.alt = ''
+        avatar.width = 64
+        avatar.height = 64
+        avatar.decoding = 'async'
+        avatar.referrerPolicy = 'no-referrer'
+        avatar.onload = () => splash.classList.add('nexow-splash--avatar')
+        avatar.onerror = () => {
+          splash.classList.remove('nexow-splash--avatar')
+          avatar.remove()
+        }
+        avatar.src = avatarUrl
+        wrap.appendChild(avatar)
+      }
+    }
 
     // Mirror the canvas pattern so the boot screen reads as the same surface the
     // app paints onto (main.css `.canvas-pattern--*`). Only the element-background

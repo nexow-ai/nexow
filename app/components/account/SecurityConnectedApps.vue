@@ -88,5 +88,11 @@ defineExpose({ load })
         </UButton>
       </li>
     </ul>
+    <!-- Add one: Cursor / VS Code open on their install prompt, terminal agents get their
+         command copied. Each lands in the list above once it signs in. -->
+    <div class="flex flex-col gap-1.5 border-t border-default pt-2.5">
+      <p class="text-xs font-medium text-highlighted">{{ t('account.connectAgent.title') }}</p>
+      <McpConnectList />
+    </div>
   </div>
 </template>

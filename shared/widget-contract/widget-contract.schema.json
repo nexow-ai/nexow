@@ -1,0 +1,641 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "The host <-> widget sandbox wire protocol (window.postMessage), shared by every host: the web app (app/composables/widgets/useWidgetBridge.ts, LinksRuntime.vue) and the native desktop app (desktop/). Field types describe what the sandbox runtime (app/widgets/sandbox/*) and the web host actually send. Objects stay open (extra fields are allowed, as on the web). A host must REJECT a message that does not match (never crash on it) and must answer a malformed request with its matching error response so the widget's promise settles. Fields marked x-nexow-binary may carry structured-clone-only values (ArrayBuffer, File, Blob) that JSON cannot express; each host decides how to transport them. Every message's `type` is a single-value `enum`, not `const`: the two mean the same in JSON Schema, but typify (the Rust generator) does not enforce `const`, and an unenforced discriminator would let one message parse as another. The TS types in generated.ts and the Rust types in desktop/crates/contract are generated from this file: edit it, then run `bun run gen:contract`.",
+  "title": "Envelope",
+  "description": "Every message in either direction carries this envelope. `__nexow` is stripped before a message is matched against the unions below.",
+  "type": "object",
+  "required": ["__nexow", "type"],
+  "properties": {
+    "__nexow": { "const": true },
+    "type": { "type": "string" }
+  },
+  "definitions": {
+    "InboundMessage": {
+      "description": "Widget frame -> host (a 'widget' or 'repl' frame).",
+      "oneOf": [
+        { "$ref": "#/definitions/ContextMenu" },
+        { "$ref": "#/definitions/SiteOpen" },
+        { "$ref": "#/definitions/Focus" },
+        { "$ref": "#/definitions/KeyDown" },
+        { "$ref": "#/definitions/Log" },
+        { "$ref": "#/definitions/ErrorReport" },
+        { "$ref": "#/definitions/Ready" },
+        { "$ref": "#/definitions/BootDone" },
+        { "$ref": "#/definitions/BusEmit" },
+        { "$ref": "#/definitions/StateSet" },
+        { "$ref": "#/definitions/EmbedRequest" },
+        { "$ref": "#/definitions/DataRequest" },
+        { "$ref": "#/definitions/StoreRequest" },
+        { "$ref": "#/definitions/FilesRequest" },
+        { "$ref": "#/definitions/GlanceRequest" },
+        { "$ref": "#/definitions/UsageRequest" },
+        { "$ref": "#/definitions/ScoresRequest" },
+        { "$ref": "#/definitions/ApiRequest" },
+        { "$ref": "#/definitions/RoomRequest" },
+        { "$ref": "#/definitions/RoomSubscribe" },
+        { "$ref": "#/definitions/RoomUnsubscribe" },
+        { "$ref": "#/definitions/WalletRequest" },
+        { "$ref": "#/definitions/BackendCall" },
+        { "$ref": "#/definitions/AppRequest" },
+        { "$ref": "#/definitions/DbQuery" },
+        { "$ref": "#/definitions/RealtimeSubscribe" },
+        { "$ref": "#/definitions/RealtimeUnsubscribe" },
+        { "$ref": "#/definitions/RealtimePublish" },
+        { "$ref": "#/definitions/RealtimePresence" },
+        { "$ref": "#/definitions/RealtimeUnpresence" },
+        { "$ref": "#/definitions/DataSubscribe" },
+        { "$ref": "#/definitions/DataUnsubscribe" },
+        { "$ref": "#/definitions/CaptureResult" },
+        { "$ref": "#/definitions/EvalResult" },
+        { "$ref": "#/definitions/PerfResult" }
+      ]
+    },
+    "OutboundMessage": {
+      "description": "Host -> widget frame (a 'widget' or 'repl' frame).",
+      "oneOf": [
+        { "$ref": "#/definitions/Init" },
+        { "$ref": "#/definitions/EvalRequest" },
+        { "$ref": "#/definitions/CaptureRequest" },
+        { "$ref": "#/definitions/PerfRequest" },
+        { "$ref": "#/definitions/ThemeUpdate" },
+        { "$ref": "#/definitions/DataPause" },
+        { "$ref": "#/definitions/DataResume" },
+        { "$ref": "#/definitions/FilesChanged" },
+        { "$ref": "#/definitions/FilesDropped" },
+        { "$ref": "#/definitions/FilesResponse" },
+        { "$ref": "#/definitions/DataResponse" },
+        { "$ref": "#/definitions/EmbedResponse" },
+        { "$ref": "#/definitions/StoreResponse" },
+        { "$ref": "#/definitions/GlanceResponse" },
+        { "$ref": "#/definitions/UsageResponse" },
+        { "$ref": "#/definitions/ScoresResponse" },
+        { "$ref": "#/definitions/ApiResponse" },
+        { "$ref": "#/definitions/RoomResponse" },
+        { "$ref": "#/definitions/WalletResponse" },
+        { "$ref": "#/definitions/BackendResponse" },
+        { "$ref": "#/definitions/AppResponse" },
+        { "$ref": "#/definitions/DbResponse" },
+        { "$ref": "#/definitions/RealtimeResponse" },
+        { "$ref": "#/definitions/RealtimeEvent" },
+        { "$ref": "#/definitions/RealtimeRoster" },
+        { "$ref": "#/definitions/DataTick" },
+        { "$ref": "#/definitions/BusDeliver" },
+        { "$ref": "#/definitions/RoomDeliver" }
+      ]
+    },
+    "LinkInboundMessage": {
+      "description": "Wire ('link' mode) frame -> host. Handled by LinksRuntime.vue, not useWidgetBridge.",
+      "oneOf": [
+        { "$ref": "#/definitions/Ready" },
+        { "$ref": "#/definitions/Log" },
+        { "$ref": "#/definitions/ErrorReport" },
+        { "$ref": "#/definitions/LinkOut" }
+      ]
+    },
+    "LinkOutboundMessage": {
+      "description": "Host -> Wire ('link' mode) frame.",
+      "oneOf": [
+        { "$ref": "#/definitions/Init" },
+        { "$ref": "#/definitions/LinkIn" }
+      ]
+    },
+
+    "WidgetTheme": {
+      "type": "object",
+      "required": ["dark", "colors"],
+      "properties": {
+        "dark": { "type": "boolean" },
+        "colors": {
+          "type": "object",
+          "required": ["background", "text", "grid", "up", "down", "accent"],
+          "properties": {
+            "background": { "type": "string" },
+            "text": { "type": "string" },
+            "grid": { "type": "string" },
+            "up": { "type": "string" },
+            "down": { "type": "string" },
+            "accent": { "type": "string" }
+          }
+        }
+      }
+    },
+    "WidgetUser": {
+      "type": "object",
+      "required": ["id", "username", "name", "avatarUrl"],
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": ["string", "null"] },
+        "name": { "type": ["string", "null"] },
+        "avatarUrl": { "type": ["string", "null"] }
+      }
+    },
+    "FrameMode": { "type": "string", "enum": ["widget", "repl", "link"] },
+
+    "EmbedMethod": { "type": "string", "enum": ["camera", "clear", "file", "media", "pc", "phone", "web"] },
+    "DataMethod": {
+      "type": "string",
+      "enum": [
+        "account", "closePosition", "collection", "collections", "count", "customApi", "delete", "economy",
+        "feed", "history", "http", "mapGeocode", "mapStreetViewAt", "optionsChain", "order", "positions",
+        "query", "retrieve", "scrape", "scroll", "search", "sheet", "sheetTabs", "upsert", "venueGet"
+      ]
+    },
+    "StoreMethod": { "type": "string", "enum": ["delete", "get", "list", "put"] },
+    "FilesMethod": { "type": "string", "enum": ["add", "dropTarget", "list", "open", "read", "remove", "save", "url"] },
+    "GlanceMethod": { "type": "string", "enum": ["clear", "set"] },
+    "UsageMethod": { "type": "string", "enum": ["list", "record"] },
+    "ScoresMethod": { "type": "string", "enum": ["board", "submit"] },
+    "ApiMethod": { "type": "string", "enum": ["get", "info", "post", "self", "selfPost"] },
+    "RoomMethod": { "type": "string", "enum": ["delete", "get", "info", "list", "members", "put", "send"] },
+    "WalletMethod": { "type": "string", "enum": ["address", "proposeTransfer"] },
+    "AppMethod": { "type": "string", "enum": ["join", "me", "members", "target"] },
+
+    "ContextMenu": {
+      "type": "object",
+      "required": ["type", "x", "y"],
+      "properties": { "type": { "enum": ["contextmenu"] }, "x": { "type": "number" }, "y": { "type": "number" } }
+    },
+    "SiteOpen": {
+      "description": "A link was clicked inside the widget: the RAW href, the link's frame-local rect, and the modifier-click escape hatch.",
+      "type": "object",
+      "required": ["type", "href", "x", "y", "w", "h"],
+      "properties": {
+        "type": { "enum": ["site:open"] },
+        "href": { "type": "string" },
+        "text": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number" },
+        "h": { "type": "number" },
+        "alt": { "type": "boolean" }
+      }
+    },
+    "Focus": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["focus"] } }
+    },
+    "KeyDown": {
+      "type": "object",
+      "required": ["type", "key"],
+      "properties": {
+        "type": { "enum": ["keydown"] },
+        "key": { "type": "string" },
+        "code": { "type": "string" },
+        "altKey": { "type": "boolean" },
+        "shiftKey": { "type": "boolean" },
+        "metaKey": { "type": "boolean" },
+        "ctrlKey": { "type": "boolean" }
+      }
+    },
+    "Log": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["log"] }, "level": { "type": "string" }, "message": { "type": "string" } }
+    },
+    "ErrorReport": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["error"] }, "message": { "type": "string" } }
+    },
+    "Ready": {
+      "description": "The sandbox document loaded and is waiting for 'init'.",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["ready"] } }
+    },
+    "BootDone": {
+      "description": "The widget module's render() settled (successfully or into showError()). Once per document.",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["boot:done"] } }
+    },
+    "BusEmit": {
+      "type": "object",
+      "required": ["type", "topic"],
+      "properties": {
+        "type": { "enum": ["bus:emit"] },
+        "topic": { "type": "string" },
+        "payload": {},
+        "trace": { "type": "string", "description": "The delivery this emit happened inside; '' when the widget emitted on its own." }
+      }
+    },
+    "StateSet": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["state:set"] }, "state": { "type": "object" } }
+    },
+    "EmbedRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["embed:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/EmbedMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "DataRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["data:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/DataMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "StoreRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["store:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/StoreMethod" },
+        "key": { "type": "string" },
+        "value": {}
+      }
+    },
+    "FilesRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["files:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/FilesMethod" },
+        "params": { "x-nexow-binary": true, "description": "May carry File/Blob values." }
+      }
+    },
+    "GlanceRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["glance:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/GlanceMethod" },
+        "payload": {}
+      }
+    },
+    "UsageRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["usage:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/UsageMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "ScoresRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["scores:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/ScoresMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "ApiRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["api:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/ApiMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "RoomRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["room:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/RoomMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "RoomSubscribe": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["room:subscribe"] } }
+    },
+    "RoomUnsubscribe": {
+      "description": "Accepted by the web host; the current sandbox runtime never sends it.",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["room:unsubscribe"] } }
+    },
+    "WalletRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["wallet:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/WalletMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "BackendCall": {
+      "description": "Invoke one named route of the widget's own deployed backend. Answered by 'backend:response' ({ok} envelope).",
+      "type": "object",
+      "required": ["type", "reqId", "name"],
+      "properties": {
+        "type": { "enum": ["backend:call"] },
+        "reqId": { "type": "integer" },
+        "name": { "type": "string" },
+        "input": {}
+      }
+    },
+    "AppRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["app:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/AppMethod" },
+        "params": { "type": "object" }
+      }
+    },
+    "DbQuery": {
+      "type": "object",
+      "required": ["type", "reqId", "collection"],
+      "properties": {
+        "type": { "enum": ["db:query"] },
+        "reqId": { "type": "integer" },
+        "collection": { "type": "string" },
+        "q": { "type": "object" }
+      }
+    },
+    "RealtimeSubscribe": {
+      "type": "object",
+      "required": ["type", "channel"],
+      "properties": { "type": { "enum": ["realtime:subscribe"] }, "channel": { "type": "string" } }
+    },
+    "RealtimeUnsubscribe": {
+      "type": "object",
+      "required": ["type", "channel"],
+      "properties": { "type": { "enum": ["realtime:unsubscribe"] }, "channel": { "type": "string" } }
+    },
+    "RealtimePublish": {
+      "type": "object",
+      "required": ["type", "reqId", "channel", "event"],
+      "properties": {
+        "type": { "enum": ["realtime:publish"] },
+        "reqId": { "type": "integer" },
+        "channel": { "type": "string" },
+        "event": { "type": "string" },
+        "payload": {}
+      }
+    },
+    "RealtimePresence": {
+      "type": "object",
+      "required": ["type", "channel"],
+      "properties": { "type": { "enum": ["realtime:presence"] }, "channel": { "type": "string" } }
+    },
+    "RealtimeUnpresence": {
+      "type": "object",
+      "required": ["type", "channel"],
+      "properties": { "type": { "enum": ["realtime:unpresence"] }, "channel": { "type": "string" } }
+    },
+    "DataSubscribe": {
+      "type": "object",
+      "required": ["type", "subId", "params"],
+      "properties": { "type": { "enum": ["data:subscribe"] }, "subId": { "type": "integer" }, "params": { "type": "object" } }
+    },
+    "DataUnsubscribe": {
+      "type": "object",
+      "required": ["type", "subId"],
+      "properties": { "type": { "enum": ["data:unsubscribe"] }, "subId": { "type": "integer" } }
+    },
+    "CaptureResult": {
+      "description": "Reply to 'capture:request': the widget's #root as a PNG data URL, or an error.",
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": {
+        "type": { "enum": ["capture:result"] },
+        "reqId": { "type": "integer" },
+        "dataUrl": { "type": "string" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "error": { "type": "string" }
+      }
+    },
+    "EvalResult": {
+      "description": "Reply to 'eval:request' from a 'repl' frame. `value` is always a pre-rendered string; ok:false means it threw.",
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": {
+        "type": { "enum": ["eval:result"] },
+        "reqId": { "type": "integer" },
+        "ok": { "type": "boolean" },
+        "kind": { "type": "string" },
+        "value": { "type": "string" }
+      }
+    },
+    "PerfResult": {
+      "description": "Reply to 'perf:request': a snapshot-and-reset delta of the sandbox's own runtime metrics.",
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["perf:result"] }, "reqId": { "type": "integer" }, "sample": { "type": "object" } }
+    },
+    "LinkOut": {
+      "description": "A Wire forwards a message out of one of its ends.",
+      "type": "object",
+      "required": ["type", "topic"],
+      "properties": {
+        "type": { "enum": ["link:out"] },
+        "to": { "type": "string", "enum": ["A", "B"] },
+        "topic": { "type": "string" },
+        "payload": {},
+        "trace": { "type": "string" }
+      }
+    },
+
+    "Init": {
+      "description": "Boot the frame. Widget code arrives LINKED (a data: entry URL plus, for a multi-file widget, an import map), never as source; a link failure arrives as linkError instead. Link-mode frames get only mode/theme/entryUrl|linkError.",
+      "type": "object",
+      "required": ["type", "mode", "theme"],
+      "properties": {
+        "type": { "enum": ["init"] },
+        "mode": { "$ref": "#/definitions/FrameMode" },
+        "entryUrl": { "type": "string" },
+        "imports": { "type": "object", "additionalProperties": { "type": "string" } },
+        "linkError": { "type": "string" },
+        "theme": { "oneOf": [{ "$ref": "#/definitions/WidgetTheme" }, { "type": "null" }] },
+        "state": { "type": "object" },
+        "user": { "oneOf": [{ "$ref": "#/definitions/WidgetUser" }, { "type": "null" }] },
+        "appOrigin": { "type": "string", "description": "Absolute origin for same-origin proxy URLs (ctx.image/ctx.video/ctx.map tiles); '' when there is none." }
+      }
+    },
+    "EvalRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "source"],
+      "properties": { "type": { "enum": ["eval:request"] }, "reqId": { "type": "integer" }, "source": { "type": "string" } }
+    },
+    "CaptureRequest": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["capture:request"] }, "reqId": { "type": "integer" }, "opts": { "type": "object" } }
+    },
+    "PerfRequest": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["perf:request"] }, "reqId": { "type": "integer" } }
+    },
+    "ThemeUpdate": {
+      "type": "object",
+      "required": ["type", "theme"],
+      "properties": { "type": { "enum": ["theme:update"] }, "theme": { "$ref": "#/definitions/WidgetTheme" } }
+    },
+    "DataPause": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["data:pause"] } }
+    },
+    "DataResume": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["data:resume"] } }
+    },
+    "FilesChanged": {
+      "type": "object",
+      "required": ["type", "files"],
+      "properties": { "type": { "enum": ["files:changed"] }, "files": { "type": "array" } }
+    },
+    "FilesDropped": {
+      "type": "object",
+      "required": ["type", "files"],
+      "properties": { "type": { "enum": ["files:dropped"] }, "files": { "type": "array" } }
+    },
+    "FilesResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": {
+        "type": { "enum": ["files:response"] },
+        "reqId": { "type": "integer" },
+        "result": { "x-nexow-binary": true, "description": "May carry an ArrayBuffer (transferred)." },
+        "error": { "type": "string" }
+      }
+    },
+    "DataResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["data:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "EmbedResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["embed:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "StoreResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["store:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "GlanceResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["glance:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "UsageResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["usage:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "ScoresResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["scores:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "ApiResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["api:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "RoomResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["room:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "WalletResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["wallet:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "BackendResponse": {
+      "description": "{ok} envelope: ONLY ok:false rejects, so a null/false/[] result resolves as a value.",
+      "type": "object",
+      "required": ["type", "reqId", "ok"],
+      "properties": { "type": { "enum": ["backend:response"] }, "reqId": { "type": "integer" }, "ok": { "type": "boolean" }, "result": {}, "error": { "type": "string" } }
+    },
+    "AppResponse": {
+      "type": "object",
+      "required": ["type", "reqId", "ok"],
+      "properties": { "type": { "enum": ["app:response"] }, "reqId": { "type": "integer" }, "ok": { "type": "boolean" }, "result": {}, "error": { "type": "string" } }
+    },
+    "DbResponse": {
+      "type": "object",
+      "required": ["type", "reqId", "ok"],
+      "properties": { "type": { "enum": ["db:response"] }, "reqId": { "type": "integer" }, "ok": { "type": "boolean" }, "result": {}, "error": { "type": "string" } }
+    },
+    "RealtimeResponse": {
+      "type": "object",
+      "required": ["type", "reqId", "ok"],
+      "properties": { "type": { "enum": ["realtime:response"] }, "reqId": { "type": "integer" }, "ok": { "type": "boolean" }, "result": {}, "error": { "type": "string" } }
+    },
+    "RealtimeEvent": {
+      "type": "object",
+      "required": ["type", "channel", "event"],
+      "properties": {
+        "type": { "enum": ["realtime:event"] },
+        "channel": { "type": "string" },
+        "event": { "type": "string" },
+        "payload": {},
+        "from": {},
+        "at": { "type": "number" }
+      }
+    },
+    "RealtimeRoster": {
+      "type": "object",
+      "required": ["type", "channel", "members"],
+      "properties": { "type": { "enum": ["realtime:roster"] }, "channel": { "type": "string" }, "members": { "type": "array" } }
+    },
+    "DataTick": {
+      "description": "One live-subscription update, or its terminal error.",
+      "type": "object",
+      "required": ["type", "subId"],
+      "properties": { "type": { "enum": ["data:tick"] }, "subId": { "type": "integer" }, "candle": {}, "error": { "type": "string" } }
+    },
+    "BusDeliver": {
+      "type": "object",
+      "required": ["type", "topic"],
+      "properties": { "type": { "enum": ["bus:deliver"] }, "topic": { "type": "string" }, "payload": {}, "trace": { "type": "string" } }
+    },
+    "RoomDeliver": {
+      "type": "object",
+      "required": ["type", "kind"],
+      "properties": {
+        "type": { "enum": ["room:deliver"] },
+        "kind": { "type": "string", "enum": ["change", "event", "members"] },
+        "event": { "type": "string" },
+        "payload": {},
+        "from": {},
+        "item": {},
+        "members": { "type": "array" }
+      }
+    },
+    "LinkIn": {
+      "type": "object",
+      "required": ["type", "topic"],
+      "properties": {
+        "type": { "enum": ["link:in"] },
+        "from": { "type": "string", "enum": ["A", "B"] },
+        "topic": { "type": "string" },
+        "payload": {},
+        "trace": { "type": "string" }
+      }
+    }
+  }
+}

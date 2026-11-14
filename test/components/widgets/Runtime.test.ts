@@ -147,246 +147,185 @@ describe('WidgetRuntime', () => {
     const fallback = wrapper.find('a[href="https://tvgd.roundshot.com/bretaye/#/"]')
     expect(fallback.exists()).toBe(true)
     expect(fallback.text()).toBe('Open original')
-    expect(wrapper.findAll('button').some((button) => button.text() === 'Server service')).toBe(true)
+    // A page that frames fine stays in its iframe; the cloud browser is one press away
+    // for when it misbehaves (a bot check, a sign-in that won't stick).
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Cloud browser')).toBe(true)
   })
 
-  /** Answer the embed routes: a `check` that says blocked, and a server rung that
-   *  returns a page. Restores whatever fetch was there when the case ends. */
-  function stubEmbedRoutes(html = '<p>served for you</p>') {
-    const g = globalThis as Record<string, unknown>
-    const previousFetch = g.fetch
-    g.fetch = vi.fn(async (url: string) => ({
-      ok: true,
-      json: async () => (url === '/api/embeds/web/server'
-        ? { html }
-        : {
-            finalUrl: 'https://blocked.example/',
-            embeddable: false,
-            block: {
-              reason: 'x-frame-options',
-              message: 'This site blocks browser embeds with X-Frame-Options.',
-              header: 'x-frame-options',
-              headerValue: 'DENY'
-            }
-          })
-    }))
-    return () => {
-      if (previousFetch === undefined) delete g.fetch
-      else g.fetch = previousFetch
+  const VIEWER = 'https://viewer.example.com/s/1'
+  const FOREX: EmbeddedMedia = {
+    kind: 'iframe',
+    provider: 'web',
+    url: 'https://www.forexfactory.com/',
+    title: 'Forex Factory Calendar',
+    allow: 'fullscreen',
+    sandbox: 'allow-scripts allow-same-origin',
+    blocked: {
+      reason: 'frame-ancestors',
+      message: 'This site blocks browser embeds with its Content Security Policy.',
+      header: 'content-security-policy',
+      headerValue: "frame-ancestors 'self'"
     }
   }
 
-  // A Sponsor owns the server rung, so a page that refuses to be framed is SHOWN
-  // through it rather than parked behind a button whose only purpose was to be
-  // pressed. The remote browser stays idle while that cheaper rung is enough.
-  it('serves a blocked web embed through the server service, unprompted', async () => {
-    const restoreFetch = stubEmbedRoutes()
-    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
-    try {
-      const wrapper = await mountSuspended(WidgetRuntime, {
-        props: { code: 'export function render(){}', widgetId: 'w1' }
-      })
-      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
-      opts.onEmbed({
-        kind: 'iframe',
-        provider: 'web',
-        url: 'https://www.forexfactory.com/',
-        title: 'Forex Factory Calendar',
-        allow: 'fullscreen',
-        sandbox: 'allow-scripts allow-same-origin',
-        blocked: {
-          reason: 'frame-ancestors',
-          message: 'This site blocks browser embeds with its Content Security Policy.',
-          header: 'content-security-policy',
-          headerValue: "frame-ancestors 'self'"
-        }
-      } satisfies EmbeddedMedia)
+  /** Answer the embed routes: a `check` that says blocked, a cloud browser that opens
+   *  (or fails, with `remoteFails`), and a server copy. Records each call with its
+   *  JSON body; restores whatever fetch was there when the case ends. */
+  function stubEmbedRoutes(opts: { remoteFails?: boolean, html?: string } = {}) {
+    const g = globalThis as Record<string, unknown>
+    const previousFetch = g.fetch
+    const calls: Array<{ url: string, body: Record<string, any> }> = []
+    g.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {} })
+      if (url === '/api/embeds/web/remote-browser') {
+        return opts.remoteFails
+          ? { ok: false, status: 400, statusText: 'Bad Request', json: async () => ({ statusMessage: 'This site blocked the cloud browser' }) }
+          : { ok: true, json: async () => ({ viewerUrl: VIEWER, sessionId: 'sess-1' }) }
+      }
+      if (url === '/api/embeds/web/server') return { ok: true, json: async () => ({ html: opts.html ?? '<p>served for you</p>' }) }
+      if (url === '/api/embeds/web/release') return { ok: true, json: async () => ({ released: true }) }
+      return {
+        ok: true,
+        json: async () => ({
+          finalUrl: 'https://blocked.example/',
+          embeddable: false,
+          block: {
+            reason: 'x-frame-options',
+            message: 'This site blocks browser embeds with X-Frame-Options.',
+            header: 'x-frame-options',
+            headerValue: 'DENY'
+          }
+        })
+      }
+    })
+    const restore = () => {
+      if (previousFetch === undefined) delete g.fetch
+      else g.fetch = previousFetch
+    }
+    return { calls, restore }
+  }
 
-      await vi.waitFor(() => expect(wrapper.find('iframe[srcdoc*="served for you"]').exists()).toBe(true))
-      // The refusal panel is gone, and the way out to the real site is still there.
+  async function mountWithEmbed(media: EmbeddedMedia, props: Record<string, unknown> = {}) {
+    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w1', ...props }
+    })
+    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
+    opts.onEmbed(media)
+    return wrapper
+  }
+
+  // A paying account owns the cloud browser, so a page that refuses to be framed is
+  // SHOWN in the widget's own browser rather than parked behind a panel whose only
+  // purpose was to be pressed — and the session is keyed by this widget, so its
+  // sign-ins come back next time.
+  it('opens a blocked web embed in the widget\'s cloud browser, unprompted', async () => {
+    const { calls, restore } = stubEmbedRoutes()
+    try {
+      const wrapper = await mountWithEmbed(FOREX)
+      await vi.waitFor(() => expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true))
+      expect(calls.map((c) => c.url)).toEqual(['/api/embeds/web/remote-browser'])
+      expect(calls[0]!.body).toMatchObject({ url: 'https://www.forexfactory.com/', widgetId: 'w1' })
       expect(wrapper.text()).not.toContain('This site blocks browser embeds.')
+      expect(wrapper.text()).not.toContain('Included with')
       expect(wrapper.find('a[href="https://www.forexfactory.com/"]').text()).toBe('Open original')
     } finally {
-      restoreFetch()
+      restore()
     }
   })
 
-  it('serves it the same way when the generic preflight is what finds the block', async () => {
-    const restoreFetch = stubEmbedRoutes()
-    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+  it('opens it the same way when the generic preflight is what finds the block', async () => {
+    const { calls, restore } = stubEmbedRoutes()
     try {
-      const wrapper = await mountSuspended(WidgetRuntime, {
-        props: { code: 'export function render(){}', widgetId: 'w1' }
-      })
-      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
-      opts.onEmbed({
+      const wrapper = await mountWithEmbed({
         kind: 'iframe',
         provider: 'web',
         url: 'https://blocked.example/',
         title: 'Blocked site',
         allow: 'fullscreen',
         sandbox: 'allow-scripts allow-same-origin'
-      } satisfies EmbeddedMedia)
+      })
+      await vi.waitFor(() => expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true))
+      expect(calls.map((c) => c.url)).toEqual(['/api/embeds/web/check', '/api/embeds/web/remote-browser'])
+    } finally {
+      restore()
+    }
+  })
 
+  it('falls back to the server copy when the cloud browser cannot get in', async () => {
+    const { calls, restore } = stubEmbedRoutes({ remoteFails: true })
+    try {
+      const wrapper = await mountWithEmbed(FOREX)
       await vi.waitFor(() => expect(wrapper.find('iframe[srcdoc*="served for you"]').exists()).toBe(true))
+      expect(calls.map((c) => c.url)).toEqual(['/api/embeds/web/remote-browser', '/api/embeds/web/server'])
     } finally {
-      restoreFetch()
+      restore()
     }
   })
 
-  it('opens the remote browser when the server preview fails, unprompted', async () => {
-    const g = globalThis as Record<string, unknown>
-    const previousFetch = g.fetch
-    g.fetch = vi.fn(async (url: string) => {
-      if (url === '/api/embeds/web/server') {
-        return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({}) }
-      }
-      if (url === '/api/embeds/web/remote-browser') {
-        return {
-          ok: true,
-          json: async () => ({ viewerUrl: 'https://viewer.example.com/s/1', sessionId: 'sess-1' })
-        }
-      }
-      return {
-        ok: true,
-        json: async () => ({
-          finalUrl: 'https://www.forexfactory.com/',
-          embeddable: false,
-          block: {
-            reason: 'frame-ancestors',
-            message: 'This site blocks browser embeds with its Content Security Policy.',
-            header: 'content-security-policy',
-            headerValue: "frame-ancestors 'self'"
-          }
-        })
-      }
-    })
-    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
-    try {
-      const wrapper = await mountSuspended(WidgetRuntime, {
-        props: { code: 'export function render(){}', widgetId: 'w1' }
-      })
-      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
-      opts.onEmbed({
-        kind: 'iframe',
-        provider: 'web',
-        url: 'https://www.forexfactory.com/',
-        title: 'Forex Factory Calendar',
-        allow: 'fullscreen',
-        sandbox: 'allow-scripts allow-same-origin',
-        blocked: {
-          reason: 'frame-ancestors',
-          message: 'This site blocks browser embeds with its Content Security Policy.',
-          header: 'content-security-policy',
-          headerValue: "frame-ancestors 'self'"
-        }
-      } satisfies EmbeddedMedia)
-
-      await vi.waitFor(() => expect(wrapper.find('iframe[src="https://viewer.example.com/s/1"]').exists()).toBe(true))
-      expect(wrapper.text()).not.toContain('This site blocks browser embeds.')
-    } finally {
-      if (previousFetch === undefined) delete g.fetch
-      else g.fetch = previousFetch
-    }
-  })
-
-  it('leaves an account without the server rung on the panel that sells it', async () => {
-    // Supporter buys the plain iframe, not the two rungs behind it — so nothing is
-    // fetched on their behalf and the refusal panel keeps its upgrade path.
+  it('gives a Lite account the cloud browser too', async () => {
     setPremiumTier('supporter')
-    const restoreFetch = stubEmbedRoutes()
-    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+    const { restore } = stubEmbedRoutes()
     try {
-      const wrapper = await mountSuspended(WidgetRuntime, {
-        props: { code: 'export function render(){}', widgetId: 'w1' }
-      })
-      const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
-      opts.onEmbed({
-        kind: 'iframe',
-        provider: 'web',
-        url: 'https://www.forexfactory.com/',
-        title: 'Forex Factory Calendar',
-        allow: 'fullscreen',
-        sandbox: 'allow-scripts allow-same-origin',
-        blocked: {
-          reason: 'frame-ancestors',
-          message: 'This site blocks browser embeds with its Content Security Policy.',
-          header: 'content-security-policy',
-          headerValue: "frame-ancestors 'self'"
-        }
-      } satisfies EmbeddedMedia)
-      await nextTick()
-
-      expect(wrapper.text()).toContain('This site blocks browser embeds.')
-      expect(wrapper.findAll('button').some((button) => button.text() === 'Unlock server service')).toBe(true)
-      expect(wrapper.find('iframe[srcdoc*="served for you"]').exists()).toBe(false)
-      expect(wrapper.find('a[href="https://www.forexfactory.com/"]').text()).toBe('Open original')
+      const wrapper = await mountWithEmbed(FOREX)
+      await vi.waitFor(() => expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true))
     } finally {
-      restoreFetch()
+      restore()
+    }
+  })
+
+  it('does not start a browser on its own for a room spectator', async () => {
+    // Their session would run on someone else's screen; one press opens it instead.
+    const { calls, restore } = stubEmbedRoutes()
+    try {
+      const wrapper = await mountWithEmbed(FOREX, { spectator: true })
+      await nextTick()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(calls).toEqual([])
+      expect(wrapper.findAll('button').some((button) => button.text() === 'Open in cloud browser')).toBe(true)
+    } finally {
+      restore()
     }
   })
 
   it('blocks advanced web embeds for signed-out users and opens auth', async () => {
     authMock.isAuthenticated.value = false
-    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
-    const wrapper = await mountSuspended(WidgetRuntime, {
-      props: { code: 'export function render(){}', widgetId: 'w1' }
-    })
-    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
-    opts.onEmbed({
-      kind: 'iframe',
-      provider: 'web',
-      url: 'https://www.forexfactory.com/',
-      title: 'Forex Factory Calendar',
-      allow: 'fullscreen',
-      sandbox: 'allow-scripts allow-same-origin',
-      blocked: {
-        reason: 'frame-ancestors',
-        message: 'This site blocks browser embeds with its Content Security Policy.',
-        header: 'content-security-policy',
-        headerValue: "frame-ancestors 'self'"
-      }
-    } satisfies EmbeddedMedia)
-    await nextTick()
+    const { calls, restore } = stubEmbedRoutes()
+    try {
+      const wrapper = await mountWithEmbed(FOREX)
+      await nextTick()
 
-    expect(wrapper.text()).toContain('Sign in to load this site through the server or a remote browser.')
-    expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
-    const signInButton = wrapper.findAll('button').find((button) => button.text() === 'Sign in to continue')
-    expect(signInButton).toBeTruthy()
-    await signInButton!.trigger('click')
-    expect(authMock.openAuth).toHaveBeenCalledWith('email')
+      expect(wrapper.text()).toContain('Sign in to open this site in a cloud browser.')
+      expect(calls).toEqual([])
+      const signInButton = wrapper.findAll('button').find((button) => button.text() === 'Sign in to continue')
+      expect(signInButton).toBeTruthy()
+      await signInButton!.trigger('click')
+      expect(authMock.openAuth).toHaveBeenCalledWith('email')
+    } finally {
+      restore()
+    }
   })
 
-  it('offers the plan, not the tool, to an account whose tier does not reach it', async () => {
-    // Signed in and on a paid plan, but a Supporter: the direct iframe is theirs, the
-    // two rungs that spend money are not. The panel must say what it costs rather
-    // than showing a button that would come back 402 from the route.
-    setPremiumTier('supporter')
-    const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
-    const wrapper = await mountSuspended(WidgetRuntime, {
-      props: { code: 'export function render(){}', widgetId: 'w1' }
-    })
-    const opts = vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]
-    opts.onEmbed({
-      kind: 'iframe',
-      provider: 'web',
-      url: 'https://www.forexfactory.com/',
-      title: 'Forex Factory Calendar',
-      allow: 'fullscreen',
-      sandbox: 'allow-scripts allow-same-origin',
-      blocked: {
-        reason: 'frame-ancestors',
-        message: 'This site blocks browser embeds with its Content Security Policy.',
-        header: 'content-security-policy',
-        headerValue: "frame-ancestors 'self'"
-      }
-    } satisfies EmbeddedMedia)
-    await nextTick()
+  it('offers the plan, not the tool, to a Free account — with no tier badge', async () => {
+    // Nothing is fetched on their behalf, and the panel says what opens the page
+    // rather than showing a button that would come back 402 from the route.
+    setPremiumTier('free')
+    const { calls, restore } = stubEmbedRoutes()
+    try {
+      const wrapper = await mountWithEmbed(FOREX)
+      await nextTick()
 
-    expect(wrapper.text()).toContain('Unlock this with the Elite plan.')
-    // The button is still there — a lock that leads somewhere, not a dead end.
-    expect(wrapper.findAll('button').some((button) => button.text() === 'Unlock server service')).toBe(true)
-    expect(wrapper.findAll('button').some((button) => button.text() === 'Use server service')).toBe(false)
+      expect(calls).toEqual([])
+      expect(wrapper.text()).toContain('This site blocks browser embeds.')
+      expect(wrapper.text()).toContain('It opens in a cloud browser on the Lite plan.')
+      expect(wrapper.text()).not.toContain('Included with')
+      // A lock that leads somewhere, not a dead end.
+      expect(wrapper.findAll('button').some((button) => button.text() === 'See plans')).toBe(true)
+      expect(wrapper.find('iframe[srcdoc*="served for you"]').exists()).toBe(false)
+      expect(wrapper.find('a[href="https://www.forexfactory.com/"]').text()).toBe('Open original')
+    } finally {
+      restore()
+    }
   })
 
   it('renders host-provided camera embeds without using an iframe source', async () => {

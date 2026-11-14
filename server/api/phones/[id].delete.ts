@@ -3,6 +3,7 @@
 // step inline; the rest follows by sync/sweep. Idempotent, and deliberately not
 // plan-gated — a lapsed Sponsor must still be able to stop paying rent.
 
+import { clientPhone } from '~/utils/phones/phoneKind'
 import { requirePhonesConfig } from '../../utils/phones/config'
 import { loadOwnedPhone, phoneDeps, runPhoneSteps } from '../../utils/phones/runner'
 import { requirePhoneUser, uuidParam } from '../../utils/phones/routes'
@@ -26,9 +27,9 @@ export default defineEventHandler(async (event) => {
       .select('*')
       .single()
     if (error || !data) throw createError({ statusCode: 503, statusMessage: 'Could not delete the phone' })
-    const after = await runPhoneSteps(db, data, phoneDeps(db, config), '/api/phones/delete', { steps: 2, budgetMs: 20_000 })
-    return { phone: after }
+    const after = await runPhoneSteps(db, data, phoneDeps(db, config), '/api/phones/delete', { steps: 3, budgetMs: 20_000 })
+    return { phone: clientPhone(after) }
   }
-  const after = await runPhoneSteps(db, row, phoneDeps(db, config), '/api/phones/delete', { steps: 2, budgetMs: 20_000 })
-  return { phone: after }
+  const after = await runPhoneSteps(db, row, phoneDeps(db, config), '/api/phones/delete', { steps: 3, budgetMs: 20_000 })
+  return { phone: clientPhone(after) }
 })

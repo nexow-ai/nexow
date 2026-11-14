@@ -11,6 +11,7 @@ import type { Database } from '~/types/database.types'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { appendEmojiPick } from '~/utils/community/emojiPick'
+import { mentionsNexow } from '~/utils/community/nexowMention'
 
 const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
@@ -116,15 +117,21 @@ async function send() {
   sending.value = true
   try {
     const parentGone = n.comment_id ? commentCtx.value.get(n.comment_id)?.deleted : false
-    const { error } = await supabase.from('profile_post_comments').insert({
+    const { data: added, error } = await supabase.from('profile_post_comments').insert({
       post_id: n.post_id,
       profile_id: uid,
       parent_id: parentGone ? null : n.comment_id,
       body
-    })
+    }).select('id').single()
     if (error) {
       notify({ level: 'error', title: t('community.comments.errors.failed') })
       return
+    }
+    // "@nexow …" — also what a reply to @nexow's own answer starts with, since the
+    // draft is pre-addressed to the actor: start the reply now (best effort — the
+    // per-minute sweep runs it otherwise).
+    if (added?.id && mentionsNexow(body)) {
+      void $fetch('/api/nexow/replies/kick', { method: 'POST', body: { commentId: added.id } }).catch(() => {})
     }
     void store.markOneRead(n)
     repliedIds.value.add(n.id)

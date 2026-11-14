@@ -272,7 +272,7 @@
       "interrupt": "Sprechen stoppen",
       "queued": "Verstanden, wird gesendet, sobald diese Antwort fertig ist",
       "openKwami": "Kwami öffnen",
-      "endedIdle": "Kwami hat nach 3 ruhigen Minuten aufgelegt",
+      "endedIdle": "Kwami hat nach {minutes} ruhigen Minuten aufgelegt",
       "restInChat": "Den Rest findest du im Chat.",
       "confirmOnScreen": "Das braucht deine Bestätigung auf dem Bildschirm.",
       "price": "Etwa {credits} Credits pro Minute, solange du verbunden bist.",

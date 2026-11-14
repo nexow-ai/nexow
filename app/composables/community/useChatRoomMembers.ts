@@ -10,7 +10,7 @@ import type { CommentAuthor } from '~/types/profileFeed'
 
 export interface ChatRoomMember {
   profileId: string
-  role: 'owner' | 'member'
+  role: 'owner' | 'moderator' | 'member'
   joinedAt: string
   profile: CommentAuthor | null
 }
@@ -30,6 +30,8 @@ export function useChatRoomMembers(roomId: string) {
         .select('profile_id, role, joined_at')
         .eq('room_id', roomId)
         .order('joined_at', { ascending: true })
+        // Public rooms can be big; the panel shows (and searches) the first 500.
+        .limit(500)
       const rows = data ?? []
       const ids = rows.map((r) => r.profile_id)
       const profiles = new Map<string, CommentAuthor>()
@@ -44,7 +46,7 @@ export function useChatRoomMembers(roomId: string) {
       }
       members.value = rows.map((row) => ({
         profileId: row.profile_id,
-        role: row.role as 'owner' | 'member',
+        role: row.role as ChatRoomMember['role'],
         joinedAt: row.joined_at,
         profile: profiles.get(row.profile_id) ?? null
       }))

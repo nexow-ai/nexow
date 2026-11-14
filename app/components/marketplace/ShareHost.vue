@@ -38,7 +38,12 @@ async function onPublish(meta: ShareMeta) {
     notify({ level: 'error', title: t('marketplace.publish.failed') })
     return
   }
-  const { payload, connectors } = built
+  const { connectors } = built
+  // A widget is filed under the category the author confirmed in the dialog — the
+  // listing column AND the artifact its feed card / installs read, never one of each.
+  const payload = current.kind === 'widget'
+    ? ({ ...(built.payload as object), category: meta.category } as typeof built.payload)
+    : built.payload
 
   const { result, error } = await publish({
     kind: current.kind,
@@ -113,6 +118,8 @@ async function onPublish(meta: ShareMeta) {
     :summary="request.summary"
     :description="request.description"
     :category="request.category"
+    :category-by-author="request.categoryByAuthor === true"
+    :category-pending="request.categoryPending === true"
     :tags="request.tags"
     :origin="request.origin ?? null"
     :origin-is-mine="host.originIsMine(request.origin)"

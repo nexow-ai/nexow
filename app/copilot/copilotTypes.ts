@@ -69,10 +69,33 @@ export interface CopilotAsk {
   selected?: string
 }
 
+/**
+ * A server run asking the app window to carry something out (an app tool, a tool that
+ * needs the live app, or the user's yes). Rides on the tool step as a progress patch, so
+ * it reaches the attached tab as a frame AND every device through the run's checkpoint
+ * mirror — but only the tab named by `originTab` acts on it. Cleared (null) when the
+ * server stops waiting.
+ */
+export interface CopilotBrowserCall {
+  /** Unique per ask within the run (a tool may ask more than once: confirm, then act). */
+  callId: string
+  runId: string
+  /** The tool to run through the tab's own executor, or '__confirm'. */
+  name: string
+  input: Record<string, unknown>
+  originTab: string
+  /** The server wrote the layout at this revision first: wait until the tab has it. */
+  afterRev?: number
+  /** Epoch ms after which the server no longer waits. */
+  deadline: number
+}
+
 /** A live patch the executor pushes onto a running tool step (see makeCopilotExecutor). */
 export interface CopilotToolProgress {
   build?: CopilotBuildRef
   ask?: CopilotAsk
+  /** null clears it. */
+  browserCall?: CopilotBrowserCall | null
 }
 
 /** One sub-agent session of a Copilot crew: the board's lane data plus the lane's own
@@ -132,6 +155,9 @@ export type CopilotEvent =
       ask?: CopilotAsk
       /** Set on a `run_agents` step: the crew it directs, every lane's session in it. */
       crew?: CopilotCrew
+      /** A server run is waiting on this tab to carry something out (see
+       *  CopilotBrowserCall). Transient: cleared as soon as the server stops waiting. */
+      browserCall?: CopilotBrowserCall
     }
   | {
       id: string
@@ -181,6 +207,10 @@ export interface CopilotMessage {
   parts?: CopilotPart[]
   /** User turns the user SPOKE to Kwami (the text is the transcript). */
   via?: 'voice'
+  /** User turns: the app as it stood when this turn was sent (appStateSummary) —
+   *  hidden in the UI, replayed to the model as an <app_state> block so the history
+   *  re-sends byte-identically and the prompt cache holds. */
+  context?: string
   /** Set on the synthetic turn that replaced compacted history (see CopilotSummary). */
   summary?: CopilotSummary
   /** Assistant turns: the ordered timeline of steps. */
@@ -232,6 +262,9 @@ export function copilotKindIcon(kind: string): string {
     case 'trade': return 'i-lucide-arrow-left-right'
     case 'crew': return 'i-lucide-users'
     case 'plug': return 'i-lucide-plug'
+    case 'app': return 'i-lucide-app-window'
+    case 'look': return 'i-lucide-scan-eye'
+    case 'bell': return 'i-lucide-bell'
     default: return 'i-lucide-wrench'
   }
 }

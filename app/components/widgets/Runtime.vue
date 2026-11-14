@@ -49,6 +49,9 @@ const props = defineProps<{
    * non-interactive tile.
    */
   embedsInert?: boolean
+  /** Running someone else's screen for a room spectator (0212): market reads only, none of
+   *  the viewer's connections, AI, wallet or storage (see ~/widgets/bridge/spectatorGate). */
+  spectator?: boolean
   /** Published demo snapshot (market candles only) replayed when a history
    *  request fails — preview surfaces stay alive for readers without the
    *  author's connectors. */
@@ -466,6 +469,9 @@ const bridge = useWidgetBridge({
   mobileAuthToken: () => props.mobileAuthToken ?? null,
   mobileWriteGate: () => props.writeGate ?? null,
   lineageOwned: () => props.lineageOwned === true,
+  spectator: () => props.spectator === true,
+  // Synthetic-id hosts run with stats="off"; their calls belong to nobody's Stats tab.
+  reportActivity: () => (props.stats ?? 'bg') !== 'off',
   filesWritable: () => !!props.filesWritable && !props.mobileAuthToken && !props.embedsInert,
   onOpenFile: (path, edit) => { openFile.value = { path, edit } },
   onFilesDropTarget: (on) => setFileDropTarget(props.widgetId, on ? (list) => bridge.dropFiles(list) : null)
@@ -736,8 +742,17 @@ onBeforeUnmount(() => {
       :phone-id="embeddedMedia.phoneId"
       :widget-id="widgetId"
       :paused="paused"
+      @contextmenu="(p: { x: number; y: number }) => emit('contextmenu', p)"
     />
-    <WidgetsMediaEmbed v-else-if="embeddedMedia && !embedsInert" :media="embeddedMedia" />
+    <!-- A real widget's web page opens its own cloud browser when the site refuses
+         to be framed, keyed by this widget id. Not for a room spectator: their
+         session would run on someone else's screen. -->
+    <WidgetsMediaEmbed
+      v-else-if="embeddedMedia && !embedsInert"
+      :media="embeddedMedia"
+      :widget-id="widgetId"
+      :auto-browser="!spectator"
+    />
     <!-- Inert previews: a static card in place of the real embed — nothing
          third-party loads for a non-interactive feed tile. -->
     <div

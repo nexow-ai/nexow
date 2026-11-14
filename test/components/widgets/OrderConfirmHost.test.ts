@@ -38,17 +38,25 @@ interface OrderRequest {
   to?: string
   amountUsdc?: number
   reason?: string
+  // A Copilot app action (copilotAction).
+  title?: string
+  detail?: string
+  danger?: boolean
+  origin?: 'copilot'
+  voiceConfirmable?: boolean
 }
 
 const { state } = vi.hoisted(() => ({
   state: {} as {
     current: Ref<OrderRequest | null>
+    voiceListening: Ref<boolean>
     resolveCurrent: ReturnType<typeof vi.fn>
     registerConfirmHost: ReturnType<typeof vi.fn>
     unregister: ReturnType<typeof vi.fn>
   }
 }))
 state.current = ref<OrderRequest | null>(null)
+state.voiceListening = ref(false)
 state.resolveCurrent = vi.fn()
 // The host announces itself on mount so requests raised on a route without one
 // are declined rather than left hanging — see useOrderConfirm.
@@ -59,6 +67,7 @@ vi.mock('~/composables/widgets/useOrderConfirm', () => ({
   useOrderConfirm: () => ({
     current: state.current,
     hasPending: computed(() => !!state.current.value),
+    voiceListening: state.voiceListening,
     resolveCurrent: state.resolveCurrent,
     registerConfirmHost: state.registerConfirmHost
   })
@@ -77,6 +86,7 @@ const mounted: { unmount: () => void }[] = []
 
 beforeEach(() => {
   state.current.value = null
+  state.voiceListening.value = false
   vi.clearAllMocks()
 })
 
@@ -356,6 +366,91 @@ describe('OrderConfirmHost', () => {
 
       clickButton('Cancel')
       expect(state.resolveCurrent).toHaveBeenCalledWith(false)
+    })
+  })
+
+  describe('a Copilot app action (copilotAction)', () => {
+    const action = (over: Partial<OrderRequest> = {}): OrderRequest => ({
+      kind: 'copilotAction',
+      title: 'Send a message to Alice (@alice)?',
+      detail: 'see you at 5\nbring the charts',
+      ...over
+    })
+
+    // The title IS the action; the detail is the exact content that will go out,
+    // shown verbatim (line breaks kept) so the user reads what they approve.
+    it('shows the action as its title and the exact content as the detail', async () => {
+      const wrapper = await mount()
+      state.current.value = action()
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Send a message to Alice (@alice)?')
+      const detail = body().querySelector('[data-testid="confirm-action-detail"]')
+      expect(detail?.textContent).toBe('see you at 5\nbring the charts')
+      expect(detail?.className).toContain('whitespace-pre-wrap')
+      expect(body().textContent).not.toContain('real funds')
+      expect(fields()).toEqual({})
+    })
+
+    it('confirms through a generic Confirm button and declines on Cancel', async () => {
+      const wrapper = await mount()
+      state.current.value = action()
+      await wrapper.vm.$nextTick()
+
+      clickButton('Confirm')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+      clickButton('Cancel')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(false)
+    })
+
+    it('turns the confirm button red for a destructive action', async () => {
+      const wrapper = await mount()
+      state.current.value = action({ title: 'Close the screen "Crypto"?', danger: true })
+      await wrapper.vm.$nextTick()
+
+      const confirm = wrapper.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === 'Confirm')
+      expect(confirm?.props('color')).toBe('error')
+    })
+
+    it('keeps the confirm button primary when not destructive', async () => {
+      const wrapper = await mount()
+      state.current.value = action()
+      await wrapper.vm.$nextTick()
+
+      const confirm = wrapper.findAllComponents({ name: 'UButton' }).find((b) => b.props('label') === 'Confirm')
+      expect(confirm?.props('color')).toBe('primary')
+    })
+  })
+
+  describe('the voice chip', () => {
+    const chip = () => body().querySelector('[data-testid="confirm-voice-chip"]')
+
+    it('says it is listening while voice can answer this request', async () => {
+      const wrapper = await mount()
+      state.voiceListening.value = true
+      state.current.value = { kind: 'copilotAction', title: 'Post this?', origin: 'copilot', voiceConfirmable: true }
+      await wrapper.vm.$nextTick()
+
+      expect(chip()?.textContent).toContain('Listening for yes / no')
+    })
+
+    it('stays hidden while no voice session is listening', async () => {
+      const wrapper = await mount()
+      state.current.value = { kind: 'copilotAction', title: 'Post this?', voiceConfirmable: true }
+      await wrapper.vm.$nextTick()
+
+      expect(chip()).toBeNull()
+    })
+
+    // A widget's request is click-only: the chip must never suggest a spoken
+    // "yes" could approve it.
+    it('never shows on a request voice cannot answer', async () => {
+      const wrapper = await mount()
+      state.voiceListening.value = true
+      state.current.value = { kind: 'walletAddress', widgetTitle: 'Tip Jar' }
+      await wrapper.vm.$nextTick()
+
+      expect(chip()).toBeNull()
     })
   })
 

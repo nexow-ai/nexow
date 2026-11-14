@@ -151,6 +151,23 @@ describe('CommunityPostCard — paid listings', () => {
     expect(free.find('community-widget-preview-stub').exists()).toBe(true)
   })
 
+  // Every widget wears the phone shape: in the feed it runs on a 9:16 stage centred
+  // on a wash of its own picture (generated art without one), locked or not.
+  it('runs the widget on a phone-shaped stage', async () => {
+    const free = await mount({ ...freeArtifact, thumbnail: 'https://img.test/btc.png' })
+    const stage = free.find('[data-testid="post-widget-stage"]')
+    expect(stage.find('img.phone-backdrop').attributes('src')).toBe('https://img.test/btc.png')
+    const phone = stage.find('.post-widget-phone')
+    expect(phone.classes()).toContain('aspect-[9/16]')
+    expect(phone.find('community-widget-preview-stub').classes()).toContain('size-full')
+
+    const locked = await mount(lockedArtifact)
+    const lockedStage = locked.find('[data-testid="post-widget-stage"]')
+    expect(lockedStage.find('img.phone-backdrop').exists()).toBe(false)
+    expect(lockedStage.attributes('style')).toContain('background')
+    expect(lockedStage.find('.post-widget-phone').text()).toContain('USDC')
+  })
+
   it('says what it costs and why, instead of failing silently', async () => {
     const wrapper = await mount(lockedArtifact)
 
@@ -226,7 +243,8 @@ describe('CommunityPostCard — focus (asset modal)', () => {
     expect(preview.exists()).toBe(true)
     expect(preview.classes()).toContain('size-full')
     expect(preview.classes().some((c) => c.includes('min-h-['))).toBe(false)
-    expect(preview.element.parentElement?.classList.contains('aspect-square')).toBe(true)
+    // A phone-shaped (9:16) stage, like every widget card.
+    expect(preview.element.parentElement?.classList.contains('aspect-[9/16]')).toBe(true)
     // Boolean stub attrs land as the empty string when true.
     expect(preview.attributes()).toHaveProperty('eager')
     expect(preview.attributes()).toHaveProperty('compact')
@@ -299,5 +317,42 @@ describe('CommunityPostCard — panel (permalink details)', () => {
     expect(typeof api.forkWidget).toBe('function')
     expect(api.locked).toBe(true)
     expect(api.priceUsdc).toBe(7)
+  })
+})
+
+// The asset modals show the thread in a column beside the post (CommunityPostCommentsRail),
+// so the card must not open a second copy inline — its comment button hands off instead.
+describe('CommunityPostCard — thread shown by the host', () => {
+  const stubs = {
+    CommunityWidgetPreview: true,
+    CommunityReactionBar: true,
+    CommunityComments: true
+  }
+
+  const mountFocus = (props: Record<string, unknown> = {}) =>
+    mountSuspended(PostCard, {
+      props: { post: post(), authorName: 'Alex', variant: 'focus', interactive: true, ...props },
+      global: { stubs, provide: { [PROFILE_POST_INTERACTIONS_KEY as symbol]: {} as never } }
+    })
+
+  it('renders no inline thread and hands the comment button to the host', async () => {
+    const wrapper = await mountFocus({ externalComments: true })
+    const bar = wrapper.findComponent({ name: 'CommunityReactionBar' })
+    expect(bar.props('commentsActive')).toBe(true)
+
+    bar.vm.$emit('comments')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('comments')).toHaveLength(1)
+    expect(wrapper.find('community-comments-stub').exists()).toBe(false)
+  })
+
+  it('still toggles its own thread when the host shows none', async () => {
+    const wrapper = await mountFocus()
+    wrapper.findComponent({ name: 'CommunityReactionBar' }).vm.$emit('comments')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('comments')).toBeUndefined()
+    expect(wrapper.find('community-comments-stub').exists()).toBe(true)
   })
 })

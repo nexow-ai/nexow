@@ -45,3 +45,24 @@ export function useInlineRename(onCommit: (value: string) => void) {
 
   return { editing, draft, inputRef, start, commit, cancel }
 }
+
+/** Marks the name field of a rename that opens in a popover or dialog, for `selectRenameField`. */
+export const RENAME_FIELD_ATTR = 'data-rename-field'
+
+// The popover/dialog flavour of the same contract (screen tabs, workspace rail, the
+// theme name dialog): wire it to the content's `onOpenAutoFocus`. Left alone, the
+// overlay focuses its FIRST focusable — the letter box, the dialog's Esc button — and
+// the name's own autofocus then drops a bare caret at the end of the name, so a
+// double-click to rename still took another click before the old name could be typed
+// over. This takes the open-focus over and lands on the name with all of it selected.
+// No marked field → the overlay keeps its default.
+export function selectRenameField(e: Event) {
+  const scope = e.target
+  const field = scope instanceof Element
+    ? scope.querySelector<HTMLInputElement>(`input[${RENAME_FIELD_ATTR}]`)
+    : null
+  if (!field) return
+  e.preventDefault()
+  field.focus({ preventScroll: true })
+  field.select()
+}

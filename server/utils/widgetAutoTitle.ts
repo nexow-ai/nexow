@@ -113,7 +113,9 @@ export async function askTitleModel(
 export async function askNameAndIcon(
   payerId: string,
   prompt: string,
-  call?: TitleModelCall
+  call?: TitleModelCall,
+  /** The widget being named: files the spend under it in its Stats tab. */
+  widgetId?: string | null
 ): Promise<{ title: string; icon: Omit<WidgetIconPending, 'at'> | null }> {
   const none = { title: '', icon: null }
   const text = prompt.trim().slice(0, PROMPT_CAP)
@@ -130,7 +132,8 @@ export async function askNameAndIcon(
     inputCap: estimateTokens(text.length + NAME_AND_ICON_SYSTEM_PROMPT.length),
     rounds: 1,
     kind: 'title',
-    route: 'task:widgets:title'
+    route: 'task:widgets:title',
+    ...(widgetId ? { activity: { widgetId, kind: 'auto-title' } } : {})
   })
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), SERVER_TITLE_TIMEOUT_MS)
@@ -177,7 +180,7 @@ export async function nameUnnamedWidget(
     const first = await readHead()
     if (!first || headHasTitle(first.head)) return null
 
-    const { title, icon } = await askNameAndIcon(args.payerId ?? args.userId, args.prompt, args.call)
+    const { title, icon } = await askNameAndIcon(args.payerId ?? args.userId, args.prompt, args.call, args.widgetId)
     if (!title) return null
 
     // Two tries: a concurrent write that is NOT a name (a device acking the turn,

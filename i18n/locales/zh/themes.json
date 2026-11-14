@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "加载动画",
       "splashLoaderHint": "首次访问、应用加载时显示。样式和颜色在下次重新加载时生效。",
+      "splashAvatar": {
+        "title": "加载画面显示头像",
+        "hint": "你的头像将替换加载画面上的 Nexow 标志。",
+        "noAvatar": "请先在 账户 → 个人资料 中添加头像。"
+      },
       "splashLoader": {
         "rounded": "圆形",
         "horizontal": "横向",
@@ -316,6 +321,19 @@
     "shareUpdate": "发布更新",
     "shareSummary": "发布此主题的颜色、字体和间距",
     "browseMarketplace": "在市场中浏览主题",
-    "needsTier": "在 {tier} 上完整呈现"
+    "needsTier": "在 {tier} 上完整呈现",
+    "collections": {
+      "all": "全部",
+      "minimal": "极简",
+      "moody": "暗调",
+      "soft": "柔和",
+      "vivid": "鲜艳",
+      "premium": "高级"
+    },
+    "showAll": "显示全部 {n} 个",
+    "showLess": "收起",
+    "premiumHint": "极光、渐变、玻璃和发光面板。可在此预览 — 订阅方案即可解锁。",
+    "upgrade": "升级",
+    "unlockWith": "使用 {tier} 解锁"
   }
 }

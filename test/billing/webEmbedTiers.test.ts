@@ -7,10 +7,10 @@
 //   * ORDERING. Entitlement is a rank, not an equality test. A Sponsor must clear a
 //     Supporter gate — get that wrong and the highest-paying accounts are the ones
 //     that lose access, which is exactly the bug nobody writes a test for.
-//   * THE SHAPE OF THE PRODUCT. Free buys nothing here, and the two rungs that cost
-//     money to serve are priced above the one that doesn't. If someone later moves
-//     `remoteBrowser` down to Supporter, that should be a deliberate edit to a test,
-//     not a quiet change of who spends our Browserbase quota.
+//   * THE SHAPE OF THE PRODUCT. Free buys nothing here, and every paid plan (Lite and
+//     up) buys the whole ladder — a blocked page opens in the cloud browser on its own
+//     for any paying account. Moving a rung back up to Elite, or down to Free, changes
+//     who spends our Browserbase quota, so it should be a deliberate edit to a test.
 
 import { describe, expect, it } from 'vitest'
 import { APPEARANCE_TIERS, type AppearanceTier } from '~/billing/entitlements'
@@ -24,11 +24,11 @@ import {
 const FEATURES = Object.keys(WEB_EMBED_FEATURE_TIER) as WebEmbedFeature[]
 
 describe('webEmbedTiers', () => {
-  it('prices the free rung below the two that cost money to serve', () => {
+  it('puts the whole ladder on the first paid plan', () => {
     expect(WEB_EMBED_FEATURE_TIER).toEqual({
       insert: 'supporter',
-      serverPreview: 'sponsor',
-      remoteBrowser: 'sponsor'
+      serverPreview: 'supporter',
+      remoteBrowser: 'supporter'
     })
   })
 
@@ -44,10 +44,10 @@ describe('webEmbedTiers', () => {
     }
   })
 
-  it('gives a Supporter the iframe and nothing that spends money', () => {
+  it('gives a Lite (supporter) account every rung, the cloud browser included', () => {
     expect(webEmbedEntitled('supporter', 'insert')).toBe(true)
-    expect(webEmbedEntitled('supporter', 'serverPreview')).toBe(false)
-    expect(webEmbedEntitled('supporter', 'remoteBrowser')).toBe(false)
+    expect(webEmbedEntitled('supporter', 'serverPreview')).toBe(true)
+    expect(webEmbedEntitled('supporter', 'remoteBrowser')).toBe(true)
   })
 
   it('is ordered: entitlement never regresses as the tier goes up', () => {

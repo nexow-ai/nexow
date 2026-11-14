@@ -62,6 +62,9 @@ export default defineEventHandler(async (event) => {
 
   const response = await solanaRpc(solanaSettings(event), method, params)
   // web3.js's Connection expects a full JSON-RPC envelope back, including the id it
-  // sent, so echo the request's rather than inventing one.
-  return { jsonrpc: '2.0', id: body?.id ?? 1, ...response }
+  // sent, so echo the request's rather than inventing one. The caller's id goes LAST:
+  // the upstream reply carries the id WE sent it (a number), and spreading it over the
+  // caller's string broke every read with "Expected the value to satisfy a union of
+  // `type | type`" (the DAO join's memo proof, and checkout's balance checks).
+  return { ...response, jsonrpc: '2.0', id: body?.id ?? 1 }
 })

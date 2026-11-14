@@ -272,7 +272,7 @@
       "interrupt": "Stop talking",
       "queued": "Heard you, sending when this answer is done",
       "openKwami": "Open Kwami",
-      "endedIdle": "Kwami hung up after 3 quiet minutes",
+      "endedIdle": "Kwami hung up after {minutes} quiet minutes",
       "restInChat": "The rest is in the chat.",
       "confirmOnScreen": "This needs your confirmation on screen.",
       "price": "About {credits} credits per minute while connected.",
@@ -353,7 +353,59 @@
         "transcribeFailed": "Couldn't understand that",
         "speakFailed": "Kwami couldn't speak",
         "unknown": "The voice connection dropped"
-      }
+      },
+      "widgetConfirmOnScreen": "A widget is asking for your approval on screen.",
+      "confirmed": "Done.",
+      "cancelled": "Cancelled.",
+      "sayYesOrNo": "Please say yes or no.",
+      "buildReady": "Your {title} widget is ready.",
+      "buildFailed": "{title} could not be built — it is in the chat.",
+      "yourWidget": "new",
+      "listeningChip": "Listening for yes / no",
+      "surfaces": {
+        "kwami": "Kwami",
+        "notifications": "Notifications",
+        "messages": "Messages"
+      },
+      "fast": {
+        "listening": "I'm listening.",
+        "bye": "Bye for now.",
+        "closedAll": "All closed.",
+        "closed": "{name} closed.",
+        "undone": "Undone.",
+        "dark": "Dark mode.",
+        "light": "Light mode."
+      },
+      "orb": {
+        "label": "Kwami",
+        "open": "Open Kwami",
+        "end": "End the conversation",
+        "working": "Working: {step}",
+        "drag": "Drag to move"
+      },
+      "dock": {
+        "start": "Talk to Kwami",
+        "end": "End the conversation with Kwami"
+      },
+      "idle": {
+        "label": "Hang up after",
+        "never": "Never (while open)",
+        "minutes": "{n} min"
+      },
+      "fastPathLabel": "Instant commands",
+      "fastPathDesc": "Simple commands like \"next screen\", \"open settings\" or \"stop\" run at once on this device instead of going through the Copilot.",
+      "signInNeeded": "You need to sign in on screen for that.",
+      "turnFailed": "That didn't work — the details are in the chat.",
+      "wake": {
+        "label": "Wake word: \"Hey Kwami\"",
+        "desc": "Say \"Hey Kwami\" to start talking, without a tap. Only on this device, and only in Chrome or Edge: while it waits for the name, your browser sends what the microphone hears to its speech service.",
+        "armed": "Listening for \"Hey Kwami\".",
+        "unsupported": "This browser has no speech recognition for a wake word. Use Chrome or Edge, or tap the mic in the dock.",
+        "denied": "The microphone is blocked for this site, so Kwami can't listen for its name.",
+        "failed": "Speech recognition kept failing, so the wake word stopped. Toggle it to try again."
+      },
+      "sayAgain": "I didn't catch that. Please say yes or no again.",
+      "answerFirst": "I'll do that next. First, please say yes or no to this one."
     },
     "soul": {
       "title": "Soul",
@@ -430,6 +482,32 @@
       },
       "session": "{turns} spoken turns · {seconds} s of speech",
       "recent": "Recent turns"
+    },
+    "settingsTitle": "Settings",
+    "live": {
+      "title": "Live",
+      "open": "Live view",
+      "empty": "Talk to Kwami — every turn, and every action it takes, grows here as a tree.",
+      "failed": "The live view needs WebGL, and this browser could not start it.",
+      "follow": "Follow",
+      "following": "Following",
+      "focus": "Center on this",
+      "close": "Close",
+      "input": "Input",
+      "spoken": "spoken",
+      "kind": {
+        "user": "You",
+        "assistant": "Kwami",
+        "action": "Action",
+        "search": "Search",
+        "error": "Error",
+        "summary": "Summary"
+      },
+      "status": {
+        "running": "Running",
+        "done": "Done",
+        "error": "Failed"
+      }
     }
   }
 }

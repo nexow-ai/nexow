@@ -16,8 +16,9 @@
 // a panel's open down into the panel — so one light serves the whole width instead
 // of every tab strip lighting a rule of its own.
 // OVERLAY floats the stack under the header instead, where there is no such line to
-// continue: the rule stops at the app column and only the comet carries on, split
-// into the stack's own borders by chromeAccentLegs.
+// continue: the rule — and its comet — stop at the app column. The panels' own
+// borders stay plain. (The comet used to split into them; it was one light too many
+// next to the rail's and the header's, so the light lives on the chrome alone.)
 //
 // One path, one coordinate space, one overlay above the whole chrome — not a piece
 // inside each bar. Two reasons. The bars stack (the header paints over the rail), so
@@ -256,42 +257,6 @@ export function chromeAccentPath(geo: ChromeGeo): string {
   return runs.filter(Boolean).join(' ')
 }
 
-/**
- * The legs that carry the light through an open panel stack's borders. The panels
- * stroke those borders themselves (plain --ui-border, not the accent), so the
- * static rule does not travel them — only the beam does. They fan out from the
- * junction where the header's rule meets the stack: up the title bar's left edge
- * to the top, down the body's left edge to the bottom, and — overlaid, where the
- * rule stopped at the app column — out along the title bar's rule to the trailing
- * edge. Docked, that third run is part of the rule itself, so the comet travels it
- * rather than splitting into it. Each leg is its own path rather than a subpath of
- * the rule — a dash walks subpaths one after another, which would run the borders
- * in sequence; separate paths phased to the junction (see useChromeAccentBeam)
- * light up together.
- *
- * `len` rides along because the legs are straight lines — no arcs, so no DOM
- * getTotalLength round-trip needed.
- */
-export interface AccentLeg { d: string, len: number }
-
-export function chromeAccentLegs(geo: ChromeGeo): AccentLeg[] {
-  const { panel } = geo
-  if (!panel) return []
-
-  const px = panel.left + 0.5 // the stack's left border: the panels' first pixel column
-  const py = panel.headerBottom - 0.5 // the title-bar rule, seated like the header's
-
-  const runs: [Pt, Pt][] = [
-    [{ x: px, y: py }, { x: px, y: panel.top }],
-    [{ x: px, y: py }, { x: px, y: panel.bottom }]
-  ]
-  if (!panel.docked) runs.push([{ x: px, y: py }, { x: panel.right, y: py }])
-  return runs.map(([a, b]) => ({
-    d: roundedPolyline([a, b], geo.radius),
-    len: Math.hypot(b.x - a.x, b.y - a.y)
-  }))
-}
-
 // ---- The comet ------------------------------------------------------------
 // A light sweeps the line bottom-left to top-right, then it rests dark.
 //
@@ -301,49 +266,25 @@ export function chromeAccentLegs(geo: ChromeGeo): AccentLeg[] {
 // between passes. The gap outruns a whole cycle, so only ever one comet is on the
 // line.
 //
-// The panel legs run the same animation, just phased by the distance to the
-// junction (`--beam-from: junction` instead of 0): a leg's dash head reaches its
-// position 0 at the exact moment the main head passes the junction, so the light
-// splits into the stack's borders as it arrives — same speed, same clock, no
-// per-leg timers to keep in step. Overlaid the junction IS the end of the rule;
-// docked the rule carries on across the panels past it, which is why the phase is
-// a number of its own rather than the rule's length. The one thing that must line
-// up is the animations' start times, which is why ChromeAccent keys the beam group
-// on the leg count: legs appearing mid-cycle remount the whole group, restarting
-// every dash on the same frame.
 
 const HEAD_PX = 14 // the bright leading dash
 const TAIL_PX = 78 // the glow trailing behind it
 const SPEED_PX_S = 320
 const REST_MS = 2600
 
-export function useChromeAccentBeam(
-  length: Ref<number>,
-  legs: Ref<AccentLeg[]>,
-  /** Distance along the rule to the panel stack — where the legs branch off.
-   *  Defaults to the rule's end, which is where it is whenever the rule stops at
-   *  the app column. */
-  junction: Ref<number> = length
-) {
-  // The legs run concurrently, so the cycle only has to outlast the longest one —
-  // measured from the junction it leaves the rule at, not from the rule's end.
-  const maxLeg = computed(() => legs.value.reduce((m, l) => Math.max(m, l.len), 0))
-  const span = computed(() => Math.max(length.value, junction.value + maxLeg.value))
-  const sweep = computed(() => span.value + (SPEED_PX_S * REST_MS) / 1000)
+export function useChromeAccentBeam(length: Ref<number>) {
+  const sweep = computed(() => length.value + (SPEED_PX_S * REST_MS) / 1000)
   const cycleMs = computed(() => (sweep.value / SPEED_PX_S) * 1000)
   const enabled = computed(() => length.value > 0)
 
-  const varsFrom = (from: number) => ({
-    '--beam-from': `${from}px`,
-    '--beam-to': `${from - sweep.value}px`,
+  const vars = computed(() => ({
+    '--beam-from': '0px',
+    '--beam-to': `${-sweep.value}px`,
     '--beam-head': `${HEAD_PX}px`,
     '--beam-tail': `${TAIL_PX}px`,
     '--beam-gap': `${sweep.value + HEAD_PX + TAIL_PX}px`,
     '--beam-cycle': `${cycleMs.value}ms`
-  })
+  }))
 
-  const vars = computed(() => varsFrom(0))
-  const legVars = computed(() => varsFrom(junction.value))
-
-  return { enabled, vars, legVars }
+  return { enabled, vars }
 }

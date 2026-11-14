@@ -8,6 +8,7 @@
 // [user, user], which the provider rejects; the platform path remapped some of
 // those failures to "AI unavailable".
 
+import { appStateBlock } from './appStateSummary'
 import { assistantText, type CopilotMessage, type CopilotPart } from './copilotTypes'
 
 /** Cap on inlined data-attachment text, matching the composer's previous limit. */
@@ -88,7 +89,10 @@ export function buildCopilotHistory(upto: CopilotMessage[]): CopilotHistoryMessa
       continue
     }
     if (m.role === 'user') {
-      push('user', userBlocks(m.parts))
+      const blocks = userBlocks(m.parts)
+      push('user', m.context && Array.isArray(blocks)
+        ? [{ type: 'text', text: appStateBlock(m.context) }, ...blocks]
+        : blocks)
       continue
     }
     const text = assistantText(m)

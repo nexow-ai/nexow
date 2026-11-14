@@ -3,6 +3,16 @@
 
 import { marked, type Token, type Tokens } from 'marked'
 import { highlightCodeHtml } from '~/components/code/highlight.client'
+import { isMermaidLang } from '~/widgets/docsMedia'
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** A ```mermaid block: its source, readable as-is, until enhanceDocs draws it. */
+function mermaidPlaceholder(code: string): string {
+  return `<div class="md-mermaid"><pre class="my-2 overflow-x-auto"><code class="language-mermaid">${escapeHtml(code)}</code></pre></div>`
+}
 
 async function renderCodeBlock(code: string, lang?: string): Promise<string> {
   const html = await highlightCodeHtml(code, lang || 'javascript')
@@ -19,6 +29,7 @@ export async function renderMarkdownHtml(source: string): Promise<string> {
     tokens.map(async (token) => {
       if (token.type === 'code') {
         const t = token as Tokens.Code
+        if (isMermaidLang(t.lang)) return mermaidPlaceholder(t.text)
         return renderCodeBlock(t.text, t.lang)
       }
       return marked.parser([token] as Token[])

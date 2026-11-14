@@ -10,6 +10,7 @@ import type { Database } from '~/types/database.types'
 import { appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appTable, forgetDeployment, type DeploymentRow, type JobRow } from '../../../utils/widgetApps/deployments'
 import { JOB_APPROVAL_PAUSE } from '../../../utils/widgetApps/holds'
+import { logDeploymentLifecycle } from '../../../utils/widgetActivity'
 
 export default defineEventHandler(async (event) => {
   const userId = await requireAppUser(event, 'pause an app')
@@ -48,5 +49,6 @@ export default defineEventHandler(async (event) => {
     }
   }
   forgetDeployment(deployment.id)
+  logDeploymentLifecycle(deployment, paused ? 'pause' : 'resume', 'ok', null, event, paused ? { reason: 'user' } : undefined)
   return { ok: true, status: paused ? 'paused' : 'active' }
 })

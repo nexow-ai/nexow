@@ -15,6 +15,7 @@
 // The deck is presentation only. The catalogue owns the values (v-model) and the
 // fetching; this component never talks to the server.
 import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
+import { CATEGORY_STYLE } from '~/widgets/categoryStyle'
 import { loadConnectionLogos } from '~/connections/logoAssets'
 
 export interface ConnectorFacet {
@@ -61,32 +62,12 @@ const sortItems = computed(() => [
 
 // ---- Quick filters ---------------------------------------------------------------
 
-/**
- * Every category wears its own hue, so the rail reads at a glance and a selected
- * chip lights up in ITS colour rather than all of them in the theme's primary.
- * OKLCH hues at one lightness/chroma keep them equally loud; the chip mixes them
- * with the theme's own text and background so they hold in light and dark.
- */
-const CATEGORY_STYLE: Record<string, { icon: string; hue: number }> = {
-  trading: { icon: 'i-lucide-candlestick-chart', hue: 155 },
-  markets: { icon: 'i-lucide-chart-line', hue: 230 },
-  news: { icon: 'i-lucide-newspaper', hue: 55 },
-  analytics: { icon: 'i-lucide-chart-column', hue: 285 },
-  monitoring: { icon: 'i-lucide-activity', hue: 20 },
-  productivity: { icon: 'i-lucide-list-todo', hue: 195 },
-  data: { icon: 'i-lucide-database', hue: 260 },
-  social: { icon: 'i-lucide-users', hue: 330 },
-  utilities: { icon: 'i-lucide-wrench', hue: 95 },
-  fun: { icon: 'i-lucide-sparkles', hue: 350 },
-  other: { icon: 'i-lucide-circle-ellipsis', hue: 250 }
-}
-
 const categories = computed(() =>
   WIDGET_CATEGORIES.map((slug) => ({
     slug,
     label: t(`widget.categories.${slug}`, slug),
-    icon: CATEGORY_STYLE[slug]?.icon ?? 'i-lucide-tag',
-    hue: CATEGORY_STYLE[slug]?.hue ?? 250
+    icon: CATEGORY_STYLE[slug].icon,
+    hue: CATEGORY_STYLE[slug].hue
   }))
 )
 

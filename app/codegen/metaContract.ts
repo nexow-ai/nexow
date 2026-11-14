@@ -26,6 +26,49 @@ export const WIDGET_CATEGORIES = [
   'other'
 ] as const
 
+export type WidgetCategory = (typeof WIDGET_CATEGORIES)[number]
+
+/**
+ * Category slugs that reached real data before the vocabulary was enforced —
+ * starter templates and seeded listings carry their own (`games`, `weather`, …).
+ * Each maps onto the nearest catalogue slug so it shows up under a real chip.
+ *
+ * MIRRORED in SQL: `public.widget_category()` (migration 0202) folds the same
+ * aliases when the feed filters on a category, and normalizes marketplace rows.
+ * test/server/widgetCategoryMigration.test.ts fails if the two drift.
+ */
+export const WIDGET_CATEGORY_ALIASES: Readonly<Record<string, WidgetCategory>> = {
+  games: 'fun',
+  game: 'fun',
+  sport: 'fun',
+  sports: 'fun',
+  weather: 'data',
+  'weather-world': 'data',
+  science: 'data',
+  reference: 'data',
+  money: 'markets',
+  economy: 'markets',
+  finance: 'markets',
+  crypto: 'markets',
+  'habits-health': 'productivity',
+  journal: 'productivity',
+  learning: 'productivity',
+  tools: 'utilities',
+  utility: 'utilities'
+}
+
+export function isWidgetCategory(value: unknown): value is WidgetCategory {
+  return typeof value === 'string' && (WIDGET_CATEGORIES as readonly string[]).includes(value)
+}
+
+/** Any stored/legacy/AI category → one catalogue slug. Unknown or empty → 'other'. */
+export function normalizeWidgetCategory(raw: unknown): WidgetCategory {
+  if (typeof raw !== 'string') return 'other'
+  const slug = raw.trim().toLowerCase()
+  if (isWidgetCategory(slug)) return slug
+  return WIDGET_CATEGORY_ALIASES[slug] ?? 'other'
+}
+
 export const META_SYSTEM_PROMPT = [
   'You catalogue dashboard widgets. Given a widget\'s title, creation prompt and',
   'source code, reply with ONLY a JSON object (no prose, no code fence):',
@@ -50,8 +93,7 @@ export function sanitizeWidgetMeta(raw: string): WidgetMetaShape | null {
   try {
     const parsed = JSON.parse(match[0]) as Record<string, unknown>
     const description = typeof parsed.description === 'string' ? parsed.description.trim().slice(0, 280) : ''
-    const rawCategory = typeof parsed.category === 'string' ? parsed.category.trim().toLowerCase() : ''
-    const category = (WIDGET_CATEGORIES as readonly string[]).includes(rawCategory) ? rawCategory : 'other'
+    const category = normalizeWidgetCategory(parsed.category)
     const tags = Array.isArray(parsed.tags)
       ? [...new Set(
           (parsed.tags as unknown[])

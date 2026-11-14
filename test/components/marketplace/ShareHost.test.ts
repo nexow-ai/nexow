@@ -306,13 +306,41 @@ describe('MarketplaceShareHost', () => {
       expect(state.build).toHaveBeenCalledWith(META.scope)
       expect(state.publish).toHaveBeenCalledWith(expect.objectContaining({
         kind: 'widget',
-        payload: { kind: 'widget' },
+        // Filed under the category the author confirmed in the dialog — on the
+        // artifact as well as the listing column.
+        payload: { kind: 'widget', category: 'trading' },
+        category: 'trading',
         connectors: ['binance'],
         description: 'A BTC chart',
         tags: ['btc'],
         listInMarketplace: true,
         shareToFeed: true,
         feedVisibility: 'public'
+      }))
+    })
+
+    // The canvas build snapshots the widget's stored (model-written) category; the
+    // dialog's answer must win, or the listing column and the feed card would file
+    // the same widget in two places.
+    it('overrides the built widget payload\'s category with the author\'s pick', async () => {
+      state.build.mockReturnValue({ payload: { kind: 'widget', category: 'other' }, connectors: [] })
+      const wrapper = await mount()
+      await publish(wrapper, { ...META, category: 'news' })
+
+      expect(state.publish).toHaveBeenCalledWith(expect.objectContaining({
+        category: 'news',
+        payload: { kind: 'widget', category: 'news' }
+      }))
+    })
+
+    it('leaves a screen\'s payload as built', async () => {
+      state.request.value = request({ kind: 'screen' })
+      state.build.mockReturnValue({ payload: { kind: 'screen', widgets: [] }, connectors: [] })
+      const wrapper = await mount()
+      await publish(wrapper)
+
+      expect(state.publish).toHaveBeenCalledWith(expect.objectContaining({
+        payload: { kind: 'screen', widgets: [] }
       }))
     })
 

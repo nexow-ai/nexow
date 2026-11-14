@@ -18,7 +18,12 @@
 //   * teardown runs in order, tolerates "already gone", and deletes the row last;
 //   * a write that finds the lease gone throws rather than clobbering the new holder;
 //   * a phone WITHOUT a number (no country — the Android device alone) never charges
-//     rent, never calls the number provider, and is never suspended.
+//     rent, never calls the number provider, and is never suspended;
+//   * PERSISTENCE: liveness is checked before any save (a dead device never wedges
+//     the row), DELETED/404 end a save, the session ends only once the saved image
+//     reads READY, and a power-on pressed while saving restarts from that image;
+//   * the user's newer intent (power, delete) is never clobbered by a step that
+//     planned on an older read.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { advancePhone, PhoneLeaseLost, type PhoneDeps } from '~~/server/utils/phones/advance'
@@ -95,7 +100,8 @@ const config: PhonesConfig = {
     timeoutGlobal: 28800,
     timeoutInactivity: 1800,
     maxOnline: 2,
-    minuteCents: 6
+    minuteCents: 6,
+    googlePlay: false
   },
   phones: {
     countries: [
@@ -128,13 +134,21 @@ let genyCalls: string[]
 let existingNumber: { sid: string; phoneNumber: string } | null
 let buyError: Error | null
 let startError: Error | null
+let numberUrls: { smsUrl: string; voiceUrl: string } | null
+let candidates: string[]
+let adoptable: GenyInstance | null
+
+/** A Genymotion instance as the fake provider holds it. */
+function inst(state: string, extra: Partial<GenyInstance> = {}): GenyInstance {
+  return { uuid: 'inst1', name: 'phone-p1', state, webrtcUrl: null, adbUrl: null, fileUploadUrl: null, recipeUuid: 'rec1', createdAt: null, ...extra }
+}
 
 function makeDeps(): PhoneDeps & { twilio: TwilioClient } {
   const twilio: TwilioClient = {
     listCountries: vi.fn(async () => []),
     searchNumbers: vi.fn(async () => {
       twilioCalls.push('search')
-      return [{ phoneNumber: '+15550001111', isoCountry: 'US', addressRequirements: 'none', capabilities: { sms: true, voice: true, mms: false } }]
+      return candidates.map((phoneNumber) => ({ phoneNumber, isoCountry: 'US', addressRequirements: 'none', capabilities: { sms: true, voice: true, mms: false } }))
     }),
     findByFriendlyName: vi.fn(async (name: string) => {
       twilioCalls.push(`find:${name}`)
@@ -146,7 +160,10 @@ function makeDeps(): PhoneDeps & { twilio: TwilioClient } {
       return { sid: 'PN1', phoneNumber: input.phoneNumber, friendlyName: input.friendlyName }
     }),
     releaseNumber: vi.fn(async (sid: string) => { twilioCalls.push(`release:${sid}`) }),
-    monthlyPriceCents: vi.fn(async () => MONTHLY_CENTS)
+    monthlyPriceCents: vi.fn(async () => MONTHLY_CENTS),
+    numberUrls: vi.fn(async () => numberUrls),
+    updateNumberUrls: vi.fn(async (sid: string) => { twilioCalls.push(`repoint:${sid}`) }),
+    bundleStatus: vi.fn(async () => 'twilio-approved')
   }
   const geny: GenymotionClient = {
     duplicateImage: vi.fn(async (_src, name) => { genyCalls.push(`dup:${name}`); return { uuid: 'img1', name, status: 'CREATING' } }),
@@ -156,18 +173,24 @@ function makeDeps(): PhoneDeps & { twilio: TwilioClient } {
     createRecipe: vi.fn(async (input) => { genyCalls.push(`recipe:${input.name}`); return { uuid: 'rec1', name: input.name } }),
     findRecipeByName: vi.fn(async () => null),
     deleteRecipe: vi.fn(async (uuid) => { genyCalls.push(`delRecipe:${uuid}`) }),
-    startDisposable: vi.fn(async (_recipe, input) => {
+    startDisposable: vi.fn(async (recipe: string, input: { instanceName: string; timeouts: { global: number; inactivity: number } }) => {
       genyCalls.push(`start:${input.instanceName}`)
       if (startError) throw startError
-      const inst = { uuid: 'inst1', name: input.instanceName, state: 'CREATING', webrtcUrl: null, adbUrl: null, recipeUuid: _recipe }
-      instances.inst1 = inst
-      return inst
+      const started = inst('CREATING', { name: input.instanceName, recipeUuid: recipe })
+      instances.inst1 = started
+      return started
     }),
-    getInstance: vi.fn(async (uuid) => { genyCalls.push(`get:${uuid}`); return instances[uuid] ?? null }),
-    findInstanceByName: vi.fn(async () => null),
-    saveInstance: vi.fn(async (uuid) => { genyCalls.push(`save:${uuid}`); if (instances[uuid]) instances[uuid]!.state = 'SAVING' }),
-    stopDisposable: vi.fn(async (uuid) => { genyCalls.push(`stop:${uuid}`); delete instances[uuid] }),
-    accessToken: vi.fn(async () => 'tok')
+    getInstance: vi.fn(async (uuid: string) => { genyCalls.push(`get:${uuid}`); return instances[uuid] ?? null }),
+    findInstanceByName: vi.fn(async () => adoptable),
+    saveInstance: vi.fn(async (uuid: string) => {
+      genyCalls.push(`save:${uuid}`)
+      if (!instances[uuid]) return 'gone' as const
+      instances[uuid]!.state = 'SAVING'
+      return 'saving' as const
+    }),
+    stopDisposable: vi.fn(async (uuid: string) => { genyCalls.push(`stop:${uuid}`); delete instances[uuid] }),
+    accessToken: vi.fn(async () => 'tok'),
+    hardwareDisplay: vi.fn(async () => ({ width: 1080, height: 2400, density: 428 }))
   }
   return {
     twilio,
@@ -205,9 +228,11 @@ function phoneRow(overrides: Partial<PhoneRow> = {}): PhoneRow {
     instance_state: null,
     online_since: null,
     last_seen_at: null,
+    last_saved_at: null,
     billed_until: null,
     rent_paid_until: null,
     rent_grace_until: null,
+    rent_epoch: 0,
     pause_reason: null,
     error: null,
     attempts: 0,
@@ -219,7 +244,9 @@ function phoneRow(overrides: Partial<PhoneRow> = {}): PhoneRow {
     updated_at: iso(now),
     ...overrides
   }
-  tables.phones = [row]
+  // A COPY: the stored row is the database, `row` is the step's snapshot — a
+  // write racing the step (the user's intent) changes one, not both.
+  tables.phones = [{ ...row }]
   return row
 }
 
@@ -240,6 +267,9 @@ beforeEach(() => {
   existingNumber = null
   buyError = null
   startError = null
+  numberUrls = { smsUrl: 'https://x.test/api/phones/twilio/sms', voiceUrl: 'https://x.test/api/phones/twilio/voice' }
+  candidates = ['+15550001111']
+  adoptable = null
   now = Date.parse('2026-10-19T10:00:00.000Z')
 })
 
@@ -344,22 +374,65 @@ describe('power on', () => {
     expect(next?.online_since).toBe(iso(now))
   })
 
-  it('retries a full provider a few times, then gives up with session_cap', async () => {
-    startError = new GenymotionError('no slots', 404)
+  it('starts with Genymotion timeouts in minutes, clamped past our idle save and session cap', async () => {
+    const deps = makeDeps()
+    await step(readyRow({ power: 'on' }), deps)
+    // config says 28800/1800 (the old "seconds" values); clamped to cap+60 / idle+60.
+    expect(deps.geny.startDisposable).toHaveBeenCalledWith('rec1', { instanceName: 'phone-p1', timeouts: { global: 300, inactivity: 70 } })
+  })
+
+  it('waits for a free slot (403 TOO_MANY_RUNNING_VDS), keeping the power-on, and gives up only after a long while', async () => {
+    startError = new GenymotionError('Genymotion start failed with HTTP 403 TOO_MANY_RUNNING_VDS', 403, 'TOO_MANY_RUNNING_VDS')
     let row = readyRow({ power: 'on' })
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 30; i++) {
       row = (await step(row)).row!
       expect(row.status).toBe('ready')
       expect(row.power).toBe('on')
       expect(row.error).toBe('no_slots')
+      expect(Date.parse(row.next_run_at)).toBe(now + 60_000)
     }
     row = (await step(row)).row!
     expect(row.power).toBe('off')
-    expect(row.pause_reason).toBe('session_cap')
+    expect(row.error).toBe('no_slots')
+  })
+
+  it('calls it provider capacity (an ops problem) when the provider refuses with none of ours running', async () => {
+    startError = new GenymotionError('Genymotion start failed with HTTP 403 TOO_MANY_RUNNING_VDS', 403, 'TOO_MANY_RUNNING_VDS')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const deps = { ...makeDeps(), onlineCount: async () => 0 }
+    const { row: next } = await step(readyRow({ power: 'on' }), deps)
+    expect(next?.error).toBe('provider_capacity')
+    expect(next?.power).toBe('on')
+    expect(error).toHaveBeenCalled()
+    error.mockRestore()
+  })
+
+  it('waits without calling the provider while the platform cap is full', async () => {
+    const deps = { ...makeDeps(), onlineCount: async () => 2 }
+    const { row: next } = await step(readyRow({ power: 'on' }), deps)
+    expect(genyCalls).toEqual([])
+    expect(next?.error).toBe('no_slots')
+    expect(next?.power).toBe('on')
+  })
+
+  it('rebuilds a recipe the provider no longer has instead of calling it busy', async () => {
+    startError = new GenymotionError('Genymotion start failed with HTTP 404 NOT_FOUND', 404, 'NOT_FOUND')
+    const { row: next } = await step(readyRow({ power: 'on' }))
+    expect(next?.status).toBe('provisioning')
+    expect(next?.phase).toBe('image_wait')
+    expect(next?.geny_recipe_uuid).toBeNull()
+  })
+
+  it('adopts a running instance of its own instead of starting a second one', async () => {
+    adoptable = inst('BOOTING')
+    const { row: next } = await step(readyRow({ power: 'on' }))
+    expect(genyCalls).toEqual([])
+    expect(next?.status).toBe('starting')
+    expect(next?.geny_instance_uuid).toBe('inst1')
   })
 
   it('moves to online once the device reports ONLINE', async () => {
-    instances.inst1 = { uuid: 'inst1', name: 'phone-p1', state: 'ONLINE', webrtcUrl: 'wss://x', adbUrl: null, recipeUuid: 'rec1' }
+    instances.inst1 = inst('ONLINE', { webrtcUrl: 'wss://x' })
     const { row: next } = await step(readyRow({ status: 'starting', power: 'on', geny_instance_uuid: 'inst1', online_since: iso(now), billed_until: iso(now), last_seen_at: iso(now) }))
     expect(next?.status).toBe('online')
   })
@@ -378,7 +451,7 @@ describe('power on', () => {
 
 describe('online', () => {
   const onlineRow = (extra: Partial<PhoneRow> = {}) => {
-    instances.inst1 = { uuid: 'inst1', name: 'phone-p1', state: 'ONLINE', webrtcUrl: 'wss://x', adbUrl: null, recipeUuid: 'rec1' }
+    instances.inst1 = inst('ONLINE', { webrtcUrl: 'wss://x' })
     return phoneRow({
       status: 'online',
       power: 'on',
@@ -453,6 +526,39 @@ describe('online', () => {
     expect(next?.pause_reason).toBeNull()
   })
 
+  it('checks liveness BEFORE saving: a dead device is never asked to save (no wedged row)', async () => {
+    const row = onlineRow({ last_seen_at: minutesAgo(11) })
+    instances.inst1 = inst('EXPIRED')
+    const { row: next } = await step(row)
+    expect(genyCalls).not.toContain('save:inst1')
+    expect(next?.status).toBe('ready')
+    expect(next?.error).toBe('device_lost')
+  })
+
+  it('follows a stop it did not ask for, and never calls it saved', async () => {
+    const row = onlineRow()
+    instances.inst1 = inst('STOPPING')
+    let { row: next } = await step(row)
+    expect(next?.status).toBe('stopping')
+    expect(next?.error).toBe('device_lost')
+    delete instances.inst1
+    next = (await step(next!)).row
+    expect(next?.status).toBe('ready')
+    expect(next?.last_saved_at).toBeNull()
+  })
+
+  it('moves the cursor before it charges: a crash mid-charge never double-bills on replay', async () => {
+    const deps = makeDeps()
+    const charge = deps.charge
+    deps.charge = async (userId, input) => {
+      if (input.idempotencyKey.includes(':on:')) throw new Error('Billing temporarily unavailable')
+      return charge(userId, input)
+    }
+    const row = onlineRow()
+    await expect(step(row, deps)).rejects.toThrow('Billing temporarily unavailable')
+    expect(stored()?.billed_until).toBe(iso(now))
+  })
+
   it('treats a vanished device as lost and settles the time it observed', async () => {
     const row = onlineRow()
     delete instances.inst1
@@ -483,11 +589,58 @@ describe('stopping', () => {
       ...extra
     })
 
-  it('waits while the device is saving', async () => {
-    instances.inst1 = { uuid: 'inst1', name: 'phone-p1', state: 'SAVING', webrtcUrl: null, adbUrl: null, recipeUuid: 'rec1' }
-    const { row: next } = await step(stoppingRow())
+  it('waits while the device is saving, metering as it goes', async () => {
+    instances.inst1 = inst('SAVING')
+    const { row: next } = await step(stoppingRow({ last_seen_at: minutesAgo(1) }))
     expect(next?.status).toBe('stopping')
-    expect(next?.attempts).toBe(1)
+    expect(next?.instance_state).toBe('SAVING')
+    expect(genyCalls).not.toContain('stop:inst1')
+  })
+
+  it('ends a save the provider reports DELETED (not only 404/OFFLINE)', async () => {
+    instances.inst1 = inst('DELETED')
+    const { row: next } = await step(stoppingRow({ last_seen_at: minutesAgo(2) }))
+    expect(next?.status).toBe('ready')
+    expect(next?.last_saved_at).toBe(iso(now))
+    expect(genyCalls).not.toContain('stop:inst1')
+  })
+
+  it('waits for the saved image to read READY before the phone can boot again', async () => {
+    imageStatus = 'SAVING'
+    let { row } = await step(stoppingRow({ last_seen_at: minutesAgo(2) }))
+    expect(row?.status).toBe('stopping')
+    expect(row?.geny_instance_uuid).toBeNull()
+    expect(row?.billed_until).toBeNull()
+    expect(charges).toHaveLength(1)
+    imageStatus = 'READY'
+    row = (await step(row!)).row
+    expect(row?.status).toBe('ready')
+    expect(row?.last_saved_at).toBe(iso(now))
+    expect(charges).toHaveLength(1)
+  })
+
+  it('restarts from the saved image when Power on was pressed while saving', async () => {
+    const { row: next } = await step(stoppingRow({ power: 'on', last_seen_at: minutesAgo(2) }))
+    expect(next?.status).toBe('ready')
+    expect(next?.power).toBe('on')
+    expect(next?.next_run_at).toBe(iso(now))
+  })
+
+  it('gives a save that never finishes up on the wall clock, not on step counts', async () => {
+    instances.inst1 = inst('SAVING')
+    const { row: fresh } = await step(stoppingRow({ last_seen_at: minutesAgo(20) }))
+    expect(fresh?.status).toBe('stopping')
+    const { row: stale } = await step(stoppingRow({ last_seen_at: minutesAgo(26) }))
+    expect(genyCalls).toContain('stop:inst1')
+    expect(stale?.status).toBe('ready')
+    expect(stale?.error).toBe('save_timeout')
+  })
+
+  it('reports a failed save when the device ends in ERROR', async () => {
+    instances.inst1 = inst('ERROR')
+    const { row: next } = await step(stoppingRow({ last_seen_at: minutesAgo(2) }))
+    expect(next?.error).toBe('save_failed')
+    expect(next?.last_saved_at).toBeNull()
   })
 
   it('settles the remainder (rounded up) and lands on ready once the device is gone', async () => {
@@ -542,7 +695,7 @@ describe('rent', () => {
 
 describe('deleting', () => {
   it('tears down in order — instance, recipe (+image), number — then deletes the row', async () => {
-    instances.inst1 = { uuid: 'inst1', name: 'phone-p1', state: 'ONLINE', webrtcUrl: null, adbUrl: null, recipeUuid: 'rec1' }
+    instances.inst1 = inst('ONLINE')
     let row: PhoneRow | null = phoneRow({ status: 'deleting', twilio_number_sid: 'PN1', geny_image_uuid: 'img1', geny_recipe_uuid: 'rec1', geny_instance_uuid: 'inst1' })
     row = (await step(row)).row
     expect(genyCalls).toEqual(['stop:inst1'])
@@ -602,7 +755,7 @@ describe('device only', () => {
   })
 
   it('meters device minutes while online, and only those', async () => {
-    instances.inst1 = { uuid: 'inst1', name: 'phone-p1', state: 'ONLINE', webrtcUrl: 'wss://x', adbUrl: null, recipeUuid: 'rec1' }
+    instances.inst1 = inst('ONLINE', { webrtcUrl: 'wss://x' })
     const { row: next } = await step(deviceRow({
       status: 'online',
       power: 'on',
@@ -660,6 +813,85 @@ describe('device only', () => {
     expect(next?.attempts).toBe(1)
     expect(refunds).toEqual([])
     expect(genyCalls).toEqual([])
+  })
+})
+
+// ---- the user's intent wins ----------------------------------------------------------------------
+
+describe('intent races', () => {
+  it('keeps a power-on pressed while the save was settling (the step read power off)', async () => {
+    const row = phoneRow({
+      status: 'stopping', power: 'off', country_code: null, number_type: null, phase: null,
+      geny_image_uuid: 'img1', geny_recipe_uuid: 'rec1', geny_instance_uuid: 'inst1',
+      online_since: minutesAgo(10), billed_until: iso(now - 90_000), last_seen_at: minutesAgo(1)
+    })
+    const deps = makeDeps()
+    const charge = deps.charge
+    deps.charge = async (userId, input) => {
+      tables.phones[0]!.power = 'on' // the user presses Power on mid-step
+      return charge(userId, input)
+    }
+    const { row: next } = await step(row, deps)
+    expect(next?.status).toBe('ready')
+    expect(next?.power).toBe('on')
+    expect(next?.next_run_at).toBe(iso(now))
+  })
+
+  it('never resurrects a phone deleted mid-step, but keeps the instance id for the teardown', async () => {
+    const row = phoneRow({ status: 'ready', power: 'on', phase: null, rent_paid_until: iso(now + 86_400_000), twilio_number_sid: 'PN1', phone_number: '+1', geny_image_uuid: 'img1', geny_recipe_uuid: 'rec1' })
+    const deps = makeDeps()
+    ;(deps.geny.startDisposable as any).mockImplementationOnce(async () => {
+      tables.phones[0]!.status = 'deleting'
+      instances.inst1 = inst('CREATING')
+      return instances.inst1
+    })
+    await expect(step(row, deps)).rejects.toBeInstanceOf(PhoneLeaseLost)
+    expect(stored()?.status).toBe('deleting')
+    expect(stored()?.geny_instance_uuid).toBe('inst1')
+  })
+})
+
+// ---- numbers: candidates, webhooks, rent epochs ---------------------------------------------------
+
+describe('numbers', () => {
+  it('tries the next candidate when a number is sold between search and buy', async () => {
+    candidates = ['+15550001111', '+15550002222']
+    const deps = makeDeps()
+    ;(deps.twilio.buyNumber as any).mockRejectedValueOnce(new TwilioError('not available', 400, 21422))
+    const { row: next } = await step(phoneRow({ rent_paid_until: iso(now + 86_400_000), phase: 'number' }), deps)
+    expect(deps.twilio.buyNumber).toHaveBeenCalledTimes(2)
+    expect(next?.phone_number).toBe('+15550002222')
+    expect(next?.phase).toBe('image')
+  })
+
+  it('re-points an adopted number whose webhooks belong to another deployment', async () => {
+    existingNumber = { sid: 'PN-old', phoneNumber: '+15550009999' }
+    numberUrls = { smsUrl: 'https://old.test/api/phones/twilio/sms', voiceUrl: 'https://old.test/api/phones/twilio/voice' }
+    await step(phoneRow({ rent_paid_until: iso(now + 86_400_000), phase: 'number' }))
+    expect(twilioCalls).toContain('repoint:PN-old')
+  })
+
+  it('charges a retried (refunded) first rent under a NEW key', async () => {
+    await step(phoneRow({ rent_epoch: 2 }))
+    expect(charges[0]?.key).toBe('phone:p1:rent:first:2')
+  })
+
+  it('maps a local-address refusal (21615) to regulatory and refunds', async () => {
+    buyError = new TwilioError('address required', 400, 21615)
+    const { row: next } = await step(phoneRow({ rent_paid_until: iso(now + 86_400_000), phase: 'number' }))
+    expect(next?.error).toBe('regulatory')
+    expect(refunds).toHaveLength(1)
+  })
+
+  it('keeps a failed phone that holds a number paying its rent — or suspends it', async () => {
+    const failed = { status: 'error' as const, error: 'image_failed', phase: 'image_wait', rent_paid_until: minutesAgo(1), twilio_number_sid: 'PN1', phone_number: '+1' }
+    const { row: paid } = await step(phoneRow(failed))
+    expect(charges).toHaveLength(1)
+    expect(paid?.status).toBe('error')
+    expect(Date.parse(paid!.rent_paid_until!)).toBeGreaterThan(now)
+    insufficientFor = () => true
+    const { row: unpaid } = await step(phoneRow(failed))
+    expect(unpaid?.status).toBe('suspended')
   })
 })
 

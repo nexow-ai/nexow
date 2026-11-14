@@ -7,9 +7,10 @@
 // prompt view here, the way it routes a website widget to EmbedEditor. There is
 // deliberately no way through to the builder: the module is bound to a billed
 // resource, and "Delete phone" is the way out.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { usePhones } from '~/composables/phones/usePhones'
 import { phoneHasNumber } from '~/utils/phones/phoneKind'
+import { knownPhoneError } from '~/utils/phones/phoneView'
 import { notify } from '~/utils/notify'
 
 const props = defineProps<{ widgetId: string; phoneId: string; widgetTitle: string }>()
@@ -53,16 +54,47 @@ function dateOf(iso: string | null | undefined): string {
   }
 }
 
+// A ticking clock: a computed over Date.now() alone never re-runs.
+const now = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | null = null
+
 const sessionMinutes = computed(() => {
   const since = phone.value?.online_since
   if (!since || (phone.value?.status !== 'online' && phone.value?.status !== 'starting')) return null
-  return Math.max(0, Math.round((Date.now() - Date.parse(since)) / 60_000))
+  return Math.max(0, Math.floor((now.value - Date.parse(since)) / 60_000))
 })
+
+/** The phone's problem in words (the raw code only when it is not a known one). */
+const errorText = computed(() => {
+  const code = phone.value?.error
+  if (!code) return ''
+  const known = knownPhoneError(code)
+  return known ? t(`phones.embed.errors.${known}`) : code
+})
+
+const lastSaved = computed(() => dateTimeOf(phone.value?.last_saved_at))
+
+function dateTimeOf(iso: string | null | undefined): string {
+  if (!iso) return ''
+  try {
+    return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  } catch {
+    return iso
+  }
+}
 
 const deleteBody = computed(() => (hasNumber.value ? t('phones.editor.deleteBody') : t('phones.editor.deleteBodyDevice')))
 
-const canPowerOn = computed(() => phone.value?.status === 'ready' && !busy.value)
-const canPowerOff = computed(() => (phone.value?.status === 'online' || phone.value?.status === 'starting') && phone.value?.power === 'on' && !busy.value)
+// Power is an intent: on while setting up or saving boots when it can; off also
+// cancels a start that is still pending.
+const canPowerOn = computed(() => !!phone.value && ['ready', 'provisioning', 'stopping'].includes(phone.value.status) && phone.value.power !== 'on' && !busy.value)
+const canPowerOff = computed(() => !!phone.value && phone.value.power === 'on' && phone.value.status !== 'error' && phone.value.status !== 'deleting' && !busy.value)
+
+function failure(err: unknown, fallbackKey: string): string {
+  const code = (err as { code?: string } | null)?.code
+  const known = ['insufficient_credits', 'online_limit', 'no_slots', 'plan_required', 'rent_unpaid', 'not_ready', 'not_found']
+  return code && known.includes(code) ? t(`phones.actionErrors.${code}`) : t(fallbackKey)
+}
 
 async function setPower(on: boolean): Promise<void> {
   if (busy.value) return
@@ -70,7 +102,19 @@ async function setPower(on: boolean): Promise<void> {
   try {
     await phones.power(props.phoneId, on)
   } catch (err) {
-    notify({ level: 'error', title: err instanceof Error && err.message ? err.message : t('phones.powerFailed'), force: true })
+    notify({ level: 'error', title: failure(err, 'phones.powerFailed'), force: true })
+  } finally {
+    busy.value = false
+  }
+}
+
+async function retry(): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await phones.retry(props.phoneId)
+  } catch (err) {
+    notify({ level: 'error', title: failure(err, 'phones.retryFailed'), force: true })
   } finally {
     busy.value = false
   }
@@ -96,7 +140,7 @@ async function confirmDelete(): Promise<void> {
     await phones.remove(props.phoneId)
     emit('deleted')
   } catch (err) {
-    deleteError.value = err instanceof Error && err.message ? err.message : t('phones.editor.deleteFailed')
+    deleteError.value = failure(err, 'phones.editor.deleteFailed')
   } finally {
     busy.value = false
   }
@@ -108,10 +152,15 @@ function commitTitle(): void {
 }
 
 onMounted(() => {
+  ticker = setInterval(() => { now.value = Date.now() }, 15_000)
   void phones.ensure(props.phoneId).then((row) => {
     if (!row || phoneHasNumber(row)) void phones.loadMessages(props.phoneId)
   })
   void credits.load()
+})
+
+onBeforeUnmount(() => {
+  if (ticker) clearInterval(ticker)
 })
 </script>
 
@@ -164,7 +213,14 @@ onMounted(() => {
           @click="copyNumber"
         />
       </div>
-      <p v-if="phone?.error" class="mt-1 text-[11px] text-error">{{ phone.error }}</p>
+      <div v-if="errorText" class="mt-1.5 flex items-start justify-between gap-2">
+        <p class="text-[11px] text-error" data-phone-editor-error>{{ errorText }}</p>
+        <UButton v-if="phone?.status === 'error'" size="xs" color="neutral" variant="soft" icon="i-lucide-rotate-ccw" :disabled="busy" @click="retry">{{ t('phones.embed.retry') }}</UButton>
+      </div>
+      <p v-if="lastSaved" class="mt-1 flex items-center gap-1 text-[11px] text-muted">
+        <UIcon name="i-lucide-shield-check" class="size-3 text-success" />
+        {{ t('phones.editor.lastSaved', { date: lastSaved }) }}
+      </p>
     </section>
 
     <!-- Power -->

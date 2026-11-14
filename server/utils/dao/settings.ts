@@ -45,6 +45,9 @@ export interface DaoSettings {
   /** Devnet-only weight overrides (userId → weight) for E2E runs. Always null on
    *  mainnet: the override is refused there no matter what the env says. */
   devnetWeights: Record<string, number> | null
+  /** The NXW token's mint (minted 1:1 for USDC by the DAO's mint authority); '' when
+   *  this deployment has none — the minting panel then says it isn't live here. */
+  nxwMint: string
 }
 
 function bagOf(event?: H3Event): Bag {
@@ -137,7 +140,8 @@ export function daoSettings(event?: H3Event): DaoSettings {
     feePayerSecret,
     mintAuthoritySecret,
     origin,
-    devnetWeights: solana.cluster === 'devnet' ? parseDevnetWeights(read('NEXOW_DAO_DEVNET_WEIGHTS')) : null
+    devnetWeights: solana.cluster === 'devnet' ? parseDevnetWeights(read('NEXOW_DAO_DEVNET_WEIGHTS')) : null,
+    nxwMint: isSolanaAddress(addr('NEXOW_NXW_MINT')) ? addr('NEXOW_NXW_MINT') : ''
   }
 }
 

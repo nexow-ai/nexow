@@ -23,6 +23,8 @@
       "webHint": "Buscar en la web información actual",
       "trading": "Trading",
       "tradingHint": "Permite herramientas de trading (siempre confirma antes de ejecutar)",
+      "app": "Control de la app",
+      "appHint": "Permite al Copiloto manejar la app: abrir paneles, cambiar de pantalla y espacio de trabajo, enviar mensajes, leer notificaciones y cambiar ajustes (siempre pregunta antes de enviar o borrar)",
       "reasoning": "Razonamiento",
       "reasoningFast": "Rápido",
       "reasoningFastHint": "Omite el razonamiento extendido para respuestas más rápidas",
@@ -201,6 +203,15 @@
       "failed": "No se han podido cablear estos widgets",
       "listed": "Aún no hay Wires | 1 Wire | {count} Wires",
       "idle": "{count} sin transmitir nada"
+    },
+    "confirm": {
+      "deleteWorkspace": "¿Eliminar el espacio de trabajo \"{workspace}\" y todas sus pantallas?",
+      "closeScreen": "¿Cerrar la pantalla \"{screen}\"? Antes se guarda en tu biblioteca.",
+      "clearScreen": "¿Quitar todos los widgets de \"{screen}\"?",
+      "sendMessage": "¿Enviar este mensaje a {person}?",
+      "sendGroupMessage": "¿Enviar este mensaje al grupo \"{group}\"?",
+      "communityPost": "¿Publicar esta entrada en la comunidad?",
+      "installAsset": "¿Instalar este anuncio del marketplace ({target})?"
     }
   }
 }

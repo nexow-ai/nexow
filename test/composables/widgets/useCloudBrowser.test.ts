@@ -1,0 +1,218 @@
+// One widget's cloud browser, on its own: what it sends, when it hands the session
+// back, and how it keeps a visible widget's browser alive without ever keeping one
+// running for a tab nobody is looking at.
+//
+// The renewal is the part a component test can't reach — it runs off the session's
+// expiresAt, an hour out — so it is pinned here with fake timers.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, nextTick } from 'vue'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { CLOUD_BROWSER_RENEW_LEAD_MS, useCloudBrowser } from '~/composables/widgets/useCloudBrowser'
+
+type Calls = Array<{ url: string, body: Record<string, any>, keepalive?: boolean }>
+
+let calls: Calls
+let sessions = 0
+let expiresInMs = 60 * 60 * 1000
+let openAnswer: () => { ok: boolean, status?: number, body?: unknown } = () => {
+  sessions++
+  return { ok: true, body: { viewerUrl: `https://viewer.example.com/${sessions}`, sessionId: `sess-${sessions}`, expiresAt: new Date(Date.now() + expiresInMs).toISOString() } }
+}
+
+function stubFetch() {
+  calls = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {}, keepalive: init?.keepalive })
+    const answer = url.endsWith('/remote-browser') ? openAnswer() : { ok: true, body: { released: true } }
+    return {
+      ok: answer.ok,
+      status: answer.status ?? (answer.ok ? 200 : 400),
+      statusText: '',
+      json: async () => answer.body ?? {}
+    }
+  }))
+}
+
+let visibility: DocumentVisibilityState = 'visible'
+function setVisibility(state: DocumentVisibilityState) {
+  visibility = state
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+function harness(opts: { widgetId?: string | null, ownKey?: { apiKey: string, projectId?: string } | null } = {}) {
+  let api!: ReturnType<typeof useCloudBrowser>
+  const wrapper = mount(defineComponent({
+    setup() {
+      api = useCloudBrowser({
+        url: () => 'https://news.example.com/',
+        widgetId: () => (opts.widgetId === undefined ? 'w-1' : opts.widgetId),
+        viewport: () => ({ width: 1280, height: 900 }),
+        ownKey: () => opts.ownKey ?? null
+      })
+      return () => null
+    }
+  }))
+  return { api, wrapper }
+}
+
+async function settle() {
+  for (let i = 0; i < 5; i++) {
+    await Promise.resolve()
+    await nextTick()
+  }
+}
+
+const opens = () => calls.filter((c) => c.url === '/api/embeds/web/remote-browser')
+const releases = () => calls.filter((c) => c.url === '/api/embeds/web/release')
+
+let wrappers: VueWrapper[] = []
+
+beforeEach(() => {
+  sessions = 0
+  expiresInMs = 60 * 60 * 1000
+  visibility = 'visible'
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+  stubFetch()
+})
+
+afterEach(() => {
+  for (const w of wrappers.splice(0)) w.unmount()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  openAnswer = () => {
+    sessions++
+    return { ok: true, body: { viewerUrl: `https://viewer.example.com/${sessions}`, sessionId: `sess-${sessions}`, expiresAt: new Date(Date.now() + expiresInMs).toISOString() } }
+  }
+})
+
+function track<T extends { wrapper: VueWrapper }>(h: T): T {
+  wrappers.push(h.wrapper)
+  return h
+}
+
+describe('useCloudBrowser', () => {
+  it('opens for the widget, and names it on the way back', async () => {
+    const { api } = track(harness())
+    await expect(api.open()).resolves.toBe('ok')
+    expect(api.viewerUrl.value).toBe('https://viewer.example.com/1')
+    expect(opens()[0]!.body).toEqual({ url: 'https://news.example.com/', widgetId: 'w-1', viewport: { width: 1280, height: 900 } })
+
+    await api.close()
+    expect(releases()).toEqual([{ url: '/api/embeds/web/release', body: { sessionId: 'sess-1', widgetId: 'w-1' }, keepalive: true }])
+    expect(api.viewerUrl.value).toBe('')
+  })
+
+  it('opens a forgetful session when there is no widget', async () => {
+    const { api } = track(harness({ widgetId: null }))
+    await api.open()
+    expect(opens()[0]!.body).not.toHaveProperty('widgetId')
+  })
+
+  it('spends the user\'s own key when they have one, on the way in and out', async () => {
+    const { api } = track(harness({ ownKey: { apiKey: 'mine', projectId: 'p' } }))
+    await api.open()
+    await api.close()
+    expect(opens()[0]!.body.browserbase).toEqual({ apiKey: 'mine', projectId: 'p' })
+    expect(releases()[0]!.body.browserbase).toEqual({ apiKey: 'mine', projectId: 'p' })
+  })
+
+  it('holds one browser at a time: reopening hands the old one back first', async () => {
+    const { api } = track(harness())
+    await api.open()
+    await api.open()
+    expect(calls.map((c) => c.url)).toEqual([
+      '/api/embeds/web/remote-browser',
+      '/api/embeds/web/release',
+      '/api/embeds/web/remote-browser'
+    ])
+    expect(releases()[0]!.body.sessionId).toBe('sess-1')
+    expect(api.viewerUrl.value).toBe('https://viewer.example.com/2')
+  })
+
+  it('releases a session that arrives after the widget already closed', async () => {
+    let answer!: () => void
+    const late = new Promise<void>((resolve) => { answer = resolve })
+    const inner = openAnswer
+    openAnswer = () => inner()
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {} })
+      if (url.endsWith('/remote-browser')) await late
+      const a = url.endsWith('/remote-browser') ? openAnswer() : { ok: true, body: { released: true } }
+      return { ok: a.ok, status: 200, json: async () => a.body }
+    }))
+    const { api } = track(harness())
+    const opening = api.open()
+    await settle()
+    await api.close()
+    answer()
+    await expect(opening).resolves.toBe('superseded')
+    expect(api.viewerUrl.value).toBe('')
+    expect(releases().map((c) => c.body.sessionId)).toEqual(['sess-1'])
+  })
+
+  it('tells a plan refusal and an unconfigured deployment apart from a failure', async () => {
+    const { api } = track(harness())
+    openAnswer = () => ({ ok: false, status: 402, body: { statusMessage: 'Remote browser needs the Lite plan' } })
+    await expect(api.open()).resolves.toBe('plan')
+    openAnswer = () => ({ ok: false, status: 503, body: { statusMessage: 'Remote browser is not configured' } })
+    await expect(api.open()).resolves.toBe('unconfigured')
+    expect(api.needsOwnKey.value).toBe(true)
+    openAnswer = () => ({ ok: false, status: 400, body: { statusMessage: 'This site blocked the cloud browser' } })
+    await expect(api.open()).resolves.toBe('failed')
+    expect(api.error.value).toBe('This site blocked the cloud browser')
+  })
+
+  it('renews a visible widget\'s browser shortly before it times out', async () => {
+    vi.useFakeTimers()
+    const { api } = track(harness())
+    await api.open()
+    expect(opens()).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(expiresInMs - CLOUD_BROWSER_RENEW_LEAD_MS - 1000)
+    expect(opens()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(2000)
+    await settle()
+    expect(opens()).toHaveLength(2)
+    expect(releases()[0]!.body.sessionId).toBe('sess-1')
+    expect(api.viewerUrl.value).toBe('https://viewer.example.com/2')
+  })
+
+  it('lets a hidden tab\'s browser go, and reopens it the moment the tab is looked at', async () => {
+    vi.useFakeTimers()
+    const { api } = track(harness())
+    await api.open()
+    setVisibility('hidden')
+
+    await vi.advanceTimersByTimeAsync(expiresInMs)
+    await settle()
+    // Handed back rather than renewed: nobody is looking.
+    expect(opens()).toHaveLength(1)
+    expect(releases().map((c) => c.body.sessionId)).toEqual(['sess-1'])
+    expect(api.viewerUrl.value).toBe('')
+
+    setVisibility('visible')
+    await settle()
+    expect(opens()).toHaveLength(2)
+    await settle()
+    expect(api.viewerUrl.value).toBe('https://viewer.example.com/2')
+  })
+
+  it('does not reopen on visibility after an ordinary close', async () => {
+    const { api } = track(harness())
+    await api.open()
+    await api.close()
+    setVisibility('hidden')
+    setVisibility('visible')
+    await settle()
+    expect(opens()).toHaveLength(1)
+  })
+
+  it('hands the browser back when the widget unmounts', async () => {
+    const { api, wrapper } = harness()
+    await api.open()
+    wrapper.unmount()
+    await settle()
+    expect(releases().map((c) => c.body.sessionId)).toEqual(['sess-1'])
+  })
+})

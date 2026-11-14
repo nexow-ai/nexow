@@ -15,10 +15,13 @@ import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateWidgetSummarizeBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { gateActivityFor } from '../../utils/widgetActivity'
 
 interface SummarizeBody {
   transcript?: string
   model?: string
+  /** The widget the spend belongs to (its Stats tab). */
+  widgetId?: string
 }
 
 export default defineEventHandler(async (event) => {
@@ -54,7 +57,8 @@ export default defineEventHandler(async (event) => {
     inputCap: estimateTokens(transcript.length + WIDGET_SUMMARY_SYSTEM.length),
     rounds: 1,
     kind: 'widget',
-    route: '/api/widgets/summarize'
+    route: '/api/widgets/summarize',
+    ...gateActivityFor(body?.widgetId, 'summarize', event)
   })
 
   const client = new Anthropic({ apiKey })

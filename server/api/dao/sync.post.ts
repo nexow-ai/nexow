@@ -2,7 +2,8 @@
 // stand-in for the cron on dev/stg (no cron triggers there), and it spends the fee
 // payer's SOL on finalize/execute.
 
-import { daoError, daoRoute } from '../../utils/dao/route'
+import { daoRoute } from '../../utils/dao/route'
+import { daoError } from '../../utils/dao/errors'
 import { activeMember } from '../../utils/dao/db'
 import { runDaoSync, type DaoSyncReport } from '../../utils/dao/sync'
 

@@ -406,10 +406,13 @@ export interface Database {
           id: string
           // Nulled when the reporter deletes their account (0157).
           reporter_id: string | null
-          target_kind: 'post' | 'comment' | 'profile'
+          target_kind: 'post' | 'comment' | 'profile' | 'room' | 'room_message'
           post_id: string | null
           comment_id: string | null
           profile_id: string | null
+          // Room reports (0208), filed through report_chat_room_content.
+          chat_room_id: string | null
+          chat_room_message_id: string | null
           reason: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
           detail: string | null
           status: 'open' | 'reviewed' | 'dismissed' | 'actioned'
@@ -418,10 +421,12 @@ export interface Database {
         Insert: {
           id?: string
           reporter_id: string
-          target_kind: 'post' | 'comment' | 'profile'
+          target_kind: 'post' | 'comment' | 'profile' | 'room' | 'room_message'
           post_id?: string | null
           comment_id?: string | null
           profile_id?: string | null
+          chat_room_id?: string | null
+          chat_room_message_id?: string | null
           reason: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
           detail?: string | null
           status?: 'open' | 'reviewed' | 'dismissed' | 'actioned'
@@ -430,10 +435,12 @@ export interface Database {
         Update: {
           id?: string
           reporter_id?: string
-          target_kind?: 'post' | 'comment' | 'profile'
+          target_kind?: 'post' | 'comment' | 'profile' | 'room' | 'room_message'
           post_id?: string | null
           comment_id?: string | null
           profile_id?: string | null
+          chat_room_id?: string | null
+          chat_room_message_id?: string | null
           reason?: 'spam' | 'harassment' | 'illegal' | 'sexual' | 'other'
           detail?: string | null
           status?: 'open' | 'reviewed' | 'dismissed' | 'actioned'
@@ -470,12 +477,14 @@ export interface Database {
           id: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert' | 'room_live' | 'room_mention' | 'room_reply' | 'room_live_soon'
           post_id: string | null
           comment_id: string | null
           request_id: string | null
           collab_session_id: string | null
           dao_proposal_id: string | null
+          chat_room_id: string | null
+          chat_room_message_id: string | null
           read: boolean
           created_at: string
         }
@@ -483,12 +492,14 @@ export interface Database {
           id?: string
           recipient_id: string
           actor_id: string
-          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
+          type: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert' | 'room_live' | 'room_mention' | 'room_reply' | 'room_live_soon'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
           collab_session_id?: string | null
           dao_proposal_id?: string | null
+          chat_room_id?: string | null
+          chat_room_message_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -496,12 +507,14 @@ export interface Database {
           id?: string
           recipient_id?: string
           actor_id?: string
-          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert'
+          type?: 'like' | 'comment' | 'follow' | 'mention' | 'reply' | 'install' | 'connection_request' | 'connection_accepted' | 'comment_like' | 'collab_invite' | 'dao_result' | 'dao_bounty' | 'dao_alert' | 'room_live' | 'room_mention' | 'room_reply' | 'room_live_soon'
           post_id?: string | null
           comment_id?: string | null
           request_id?: string | null
           collab_session_id?: string | null
           dao_proposal_id?: string | null
+          chat_room_id?: string | null
+          chat_room_message_id?: string | null
           read?: boolean
           created_at?: string
         }
@@ -1031,6 +1044,8 @@ export interface Database {
           cancelled_at: string | null
           created_at: string
           updated_at: string
+          layout_before: Json | null
+          layout_after_rev: number | null
         }
         Insert: {
           id?: string
@@ -1047,6 +1062,8 @@ export interface Database {
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
+          layout_before?: Json | null
+          layout_after_rev?: number | null
         }
         Update: {
           id?: string
@@ -1063,6 +1080,46 @@ export interface Database {
           cancelled_at?: string | null
           created_at?: string
           updated_at?: string
+          layout_before?: Json | null
+          layout_after_rev?: number | null
+        }
+        Relationships: []
+      }
+      /** Browser calls of a Copilot server run + the resume ledger (0203): service role
+       *  only — see server/utils/copilotBrowserCalls.ts. */
+      copilot_run_calls: {
+        Row: {
+          run_id: string
+          call_id: string
+          user_id: string
+          name: string
+          input_hash: string
+          asked_at: string
+          claimed_at: string | null
+          result: Json | null
+          answered_at: string | null
+        }
+        Insert: {
+          run_id: string
+          call_id: string
+          user_id: string
+          name: string
+          input_hash: string
+          asked_at?: string
+          claimed_at?: string | null
+          result?: Json | null
+          answered_at?: string | null
+        }
+        Update: {
+          run_id?: string
+          call_id?: string
+          user_id?: string
+          name?: string
+          input_hash?: string
+          asked_at?: string
+          claimed_at?: string | null
+          result?: Json | null
+          answered_at?: string | null
         }
         Relationships: []
       }
@@ -1091,6 +1148,72 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Web embeds (0214): the SHARED list of hosts that refuse to be framed, and of
+       *  hosts that only let a cloud browser in through the residential proxy. Hosts and
+       *  verdicts only, never who asked. Service role only (server/utils/webBrowserMemory). */
+      web_embed_sites: {
+        Row: {
+          host: string
+          verdict: 'blocked' | 'framable' | 'mixed' | null
+          block: Json | null
+          needs_proxy: boolean
+          checked_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          host: string
+          verdict?: 'blocked' | 'framable' | 'mixed' | null
+          block?: Json | null
+          needs_proxy?: boolean
+          checked_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          host?: string
+          verdict?: 'blocked' | 'framable' | 'mixed' | null
+          block?: Json | null
+          needs_proxy?: boolean
+          checked_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      /** Web embeds (0214): each widget's cloud browser — the Browserbase context holding
+       *  its sign-ins, per (account, widget, key scope), and the page it was last on.
+       *  Service role only; a context id never leaves the server. */
+      web_browser_sessions: {
+        Row: {
+          user_id: string
+          widget_id: string
+          scope: 'platform' | 'own'
+          context_id: string
+          start_url: string | null
+          last_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          widget_id: string
+          scope: 'platform' | 'own'
+          context_id: string
+          start_url?: string | null
+          last_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          widget_id?: string
+          scope?: 'platform' | 'own'
+          context_id?: string
+          start_url?: string | null
+          last_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       /** Phones: a Genymotion cloud Android device, with or without a Twilio number
        *  (0170; number optional since 0182 — `country_code` null means no number). */
       phones: {
@@ -1100,6 +1223,7 @@ export interface Database {
           status: string
           phase: string | null
           power: string
+          rent_epoch: number
           label: string | null
           country_code: string | null
           number_type: string | null
@@ -1110,6 +1234,7 @@ export interface Database {
           geny_instance_uuid: string | null
           instance_state: string | null
           online_since: string | null
+          last_saved_at: string | null
           last_seen_at: string | null
           billed_until: string | null
           rent_paid_until: string | null
@@ -1130,6 +1255,7 @@ export interface Database {
           status?: string
           phase?: string | null
           power?: string
+          rent_epoch?: number
           label?: string | null
           country_code?: string | null
           number_type?: string | null
@@ -1140,6 +1266,7 @@ export interface Database {
           geny_instance_uuid?: string | null
           instance_state?: string | null
           online_since?: string | null
+          last_saved_at?: string | null
           last_seen_at?: string | null
           billed_until?: string | null
           rent_paid_until?: string | null
@@ -1160,6 +1287,7 @@ export interface Database {
           status?: string
           phase?: string | null
           power?: string
+          rent_epoch?: number
           label?: string | null
           country_code?: string | null
           number_type?: string | null
@@ -1170,6 +1298,7 @@ export interface Database {
           geny_instance_uuid?: string | null
           instance_state?: string | null
           online_since?: string | null
+          last_saved_at?: string | null
           last_seen_at?: string | null
           billed_until?: string | null
           rent_paid_until?: string | null
@@ -2590,6 +2719,17 @@ export interface Database {
           last_message_at: string
           last_message_preview: string | null
           last_message_sender_id: string | null
+          live_session_id: string | null
+          live_started_at: string | null
+          slow_mode_seconds: number
+          // 0210: one of ROOM_CATEGORIES (app/community/roomCategories.ts).
+          category: string | null
+          // 0211: the next announced live, for the card's countdown.
+          next_live_at: string | null
+          next_live_schedule_id: string | null
+          // 0212: a live screen pinned to the room.
+          screen_session_id: string | null
+          screen_attached_at: string | null
         }
         Insert: {
           id?: string
@@ -2606,6 +2746,14 @@ export interface Database {
           last_message_at?: string
           last_message_preview?: string | null
           last_message_sender_id?: string | null
+          live_session_id?: string | null
+          live_started_at?: string | null
+          slow_mode_seconds?: number
+          category?: string | null
+          next_live_at?: string | null
+          next_live_schedule_id?: string | null
+          screen_session_id?: string | null
+          screen_attached_at?: string | null
         }
         Update: {
           id?: string
@@ -2622,6 +2770,190 @@ export interface Database {
           last_message_at?: string
           last_message_preview?: string | null
           last_message_sender_id?: string | null
+          live_session_id?: string | null
+          live_started_at?: string | null
+          slow_mode_seconds?: number
+          category?: string | null
+          next_live_at?: string | null
+          next_live_schedule_id?: string | null
+          screen_session_id?: string | null
+          screen_attached_at?: string | null
+        }
+        Relationships: []
+      }
+      chat_room_message_reactions: {
+        Row: {
+          message_id: string
+          room_id: string
+          user_id: string
+          emoji: string
+          created_at: string
+        }
+        Insert: {
+          message_id: string
+          // Set by a trigger from the message; any value is overwritten.
+          room_id?: string
+          user_id: string
+          emoji: string
+          created_at?: string
+        }
+        Update: {
+          message_id?: string
+          room_id?: string
+          user_id?: string
+          emoji?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      chat_room_live_schedules: {
+        Row: {
+          id: string
+          room_id: string
+          host_id: string
+          title: string
+          starts_at: string
+          created_at: string
+          canceled_at: string | null
+          reminded_at: string | null
+          session_id: string | null
+          rsvp_count: number
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      chat_room_live_rsvps: {
+        Row: { schedule_id: string; profile_id: string; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      chat_room_live_stage: {
+        Row: { session_id: string; profile_id: string; room_id: string; state: string; updated_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      chat_room_restrictions: {
+        Row: {
+          room_id: string
+          profile_id: string
+          kind: string
+          reason: string | null
+          expires_at: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          room_id: string
+          profile_id: string
+          kind: string
+          reason?: string | null
+          expires_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          room_id?: string
+          profile_id?: string
+          kind?: string
+          reason?: string | null
+          expires_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      chat_room_invites: {
+        // token_hash is never readable by clients (column grant); it is left out on purpose.
+        Row: {
+          id: string
+          room_id: string
+          created_by: string | null
+          label: string | null
+          created_at: string
+          expires_at: string
+          max_uses: number | null
+          uses: number
+          revoked_at: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      chat_room_mod_log: {
+        Row: {
+          id: string
+          room_id: string
+          actor_id: string | null
+          action: string
+          target_profile_id: string | null
+          target_message_id: string | null
+          detail: unknown
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          room_id: string
+          actor_id?: string | null
+          action: string
+          target_profile_id?: string | null
+          target_message_id?: string | null
+          detail?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          room_id?: string
+          actor_id?: string | null
+          action?: string
+          target_profile_id?: string | null
+          target_message_id?: string | null
+          detail?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
+      chat_room_live_sessions: {
+        Row: {
+          id: string
+          room_id: string
+          host_id: string
+          started_at: string
+          heartbeat_at: string
+          ended_at: string | null
+          sources: unknown
+          recording: boolean
+          recording_url: string | null
+          message_id: string | null
+          peak_viewers: number
+        }
+        Insert: {
+          id?: string
+          room_id: string
+          host_id: string
+          started_at?: string
+          heartbeat_at?: string
+          ended_at?: string | null
+          sources?: Json
+          recording?: boolean
+          recording_url?: string | null
+          message_id?: string | null
+          peak_viewers?: number
+        }
+        Update: {
+          id?: string
+          room_id?: string
+          host_id?: string
+          started_at?: string
+          heartbeat_at?: string
+          ended_at?: string | null
+          sources?: Json
+          recording?: boolean
+          recording_url?: string | null
+          message_id?: string | null
+          peak_viewers?: number
         }
         Relationships: []
       }
@@ -2651,6 +2983,7 @@ export interface Database {
           added_by: string | null
           joined_at: string
           last_read_at: string | null
+          notify_level: string
         }
         Insert: {
           room_id: string
@@ -2659,6 +2992,7 @@ export interface Database {
           added_by?: string | null
           joined_at?: string
           last_read_at?: string | null
+          notify_level?: string
         }
         Update: {
           room_id?: string
@@ -2667,6 +3001,7 @@ export interface Database {
           added_by?: string | null
           joined_at?: string
           last_read_at?: string | null
+          notify_level?: string
         }
         Relationships: []
       }
@@ -2685,6 +3020,14 @@ export interface Database {
           media_meta: unknown
           created_at: string
           deleted_at: string | null
+          // 0208: who deleted it (the sender, or a moderator), and pins.
+          deleted_by: string | null
+          pinned_at: string | null
+          pinned_by: string | null
+          // 0209: replies, edits, reactions ({emoji: count}).
+          reply_to_id: string | null
+          edited_at: string | null
+          reaction_counts: unknown
         }
         Insert: {
           id?: string
@@ -2696,6 +3039,12 @@ export interface Database {
           media_meta?: Json | null
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
+          pinned_at?: string | null
+          pinned_by?: string | null
+          reply_to_id?: string | null
+          edited_at?: string | null
+          reaction_counts?: Json
         }
         Update: {
           id?: string
@@ -2707,6 +3056,12 @@ export interface Database {
           media_meta?: Json | null
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
+          pinned_at?: string | null
+          pinned_by?: string | null
+          reply_to_id?: string | null
+          edited_at?: string | null
+          reaction_counts?: Json
         }
         Relationships: []
       }
@@ -3110,6 +3465,62 @@ export interface Database {
           frames?: string
           count?: number
         }
+        Update: never
+        Relationships: []
+      }
+      // Per-widget activity (0206): sampled per-event detail for the Stats tab. Owner-read via RLS;
+      // written only by the log_widget_activity RPC (service role).
+      widget_activity: {
+        Row: {
+          id: string
+          user_id: string
+          scope: string
+          widget_id: string | null
+          lineage_id: string | null
+          deployment_id: string | null
+          invocation_id: string | null
+          parent_invocation_id: string | null
+          category: string
+          kind: string
+          name: string | null
+          status: string
+          http_status: number | null
+          duration_ms: number | null
+          wa_calls: number | null
+          model: string | null
+          tokens: Json | null
+          credits: number
+          mode: string | null
+          caller_id: string | null
+          caller_username: string | null
+          caller_role: string | null
+          summary: string | null
+          details: Json | null
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      // Exact per-minute / per-hour activity totals behind the Stats tab charts (0206).
+      widget_activity_rollups: {
+        Row: {
+          user_id: string
+          scope: string
+          grain: string
+          bucket: string
+          category: string
+          kind: string
+          n: number
+          errors: number
+          kept: number
+          kept_err: number
+          tokens: number
+          credits: number
+          ms_sum: number
+          ms_max: number
+        }
+        Insert: never
         Update: never
         Relationships: []
       }
@@ -4224,6 +4635,32 @@ export interface Database {
         Args: { p_older_than?: string; p_limit?: number }
         Returns: number
       }
+      /** Write a batch (≤500) of widget activity rows: exact rollups + capped detail (0206,
+       *  service role only). Returns how many detail rows were kept. */
+      log_widget_activity: {
+        Args: { p_rows: Json }
+        Returns: number
+      }
+      /** The caller's own activity totals for the Stats tab charts, re-bucketed (0206). */
+      widget_activity_series: {
+        Args: { p_scopes: string[]; p_since: string; p_until: string; p_bucket_secs: number }
+        Returns: {
+          bucket: string
+          category: string
+          kind: string
+          n: number
+          errors: number
+          tokens: number
+          credits: number
+          ms_sum: number
+          ms_max: number
+        }[]
+      }
+      /** Widget activity retention (0206, service role only; 7-day floor on detail rows). */
+      purge_old_widget_activity: {
+        Args: { p_older_than?: string; p_limit?: number }
+        Returns: number
+      }
       /** Account deletion (0157, service role only): drop the leaving account's
        *  unpaid orders and blank its handle on payout rows the FKs keep. */
       prepare_account_deletion: {
@@ -4369,6 +4806,7 @@ export interface Database {
           p_media_type?: string | null
           p_tag?: string | null
           p_friend_tag?: string | null
+          p_category?: string | null
         }
         Returns: {
           id: string
@@ -5173,6 +5611,7 @@ export interface Database {
           p_member_ids?: string[]
           p_cover_url?: string | null
           p_cover_kind?: string | null
+          p_category?: string | null
         }
         Returns: string
       }
@@ -5188,6 +5627,202 @@ export interface Database {
         Args: { p_room: string }
         Returns: undefined
       }
+      set_chat_message_pinned: {
+        Args: { p_message: string; p_pinned: boolean }
+        Returns: boolean
+      }
+      set_chat_room_member_role: {
+        Args: { p_room: string; p_profile: string; p_role: string }
+        Returns: undefined
+      }
+      transfer_chat_room_ownership: {
+        Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      mute_chat_room_member: {
+        Args: { p_room: string; p_profile: string; p_minutes?: number | null; p_reason?: string | null }
+        Returns: undefined
+      }
+      unmute_chat_room_member: {
+        Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      ban_chat_room_member: {
+        Args: { p_room: string; p_profile: string; p_reason?: string | null; p_days?: number | null }
+        Returns: undefined
+      }
+      unban_chat_room_member: {
+        Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      kick_chat_room_member: {
+        Args: { p_room: string; p_profile: string }
+        Returns: undefined
+      }
+      set_chat_room_slow_mode: {
+        Args: { p_room: string; p_seconds: number }
+        Returns: undefined
+      }
+      report_chat_room_content: {
+        Args: { p_room: string; p_message?: string | null; p_reason?: string; p_detail?: string | null }
+        Returns: undefined
+      }
+      chat_room_open_reports: {
+        Args: { p_room: string }
+        Returns: {
+          message_id: string | null
+          report_count: number
+          reasons: string[]
+          last_reported_at: string
+        }[]
+      }
+      dismiss_chat_room_reports: {
+        Args: { p_room: string; p_message?: string | null }
+        Returns: number
+      }
+      start_room_live: {
+        Args: { p_room_id: string; p_sources: Json; p_recording?: boolean }
+        Returns: string
+      }
+      heartbeat_room_live: {
+        Args: { p_session_id: string }
+        Returns: boolean
+      }
+      end_room_live: {
+        Args: { p_session_id: string; p_recording_url?: string | null; p_peak_viewers?: number | null }
+        Returns: boolean
+      }
+      room_live_status: {
+        Args: { p_room_id: string }
+        Returns: {
+          session_id: string
+          host_id: string
+          started_at: string
+          sources: unknown
+          recording: boolean
+        }[]
+      }
+      create_chat_room_invite: {
+        Args: { p_room: string; p_expires_hours?: number; p_max_uses?: number | null; p_label?: string | null }
+        Returns: { invite_id: string; token: string; expires_at: string }[]
+      }
+      revoke_chat_room_invite: {
+        Args: { p_invite: string }
+        Returns: undefined
+      }
+      chat_room_invite_preview: {
+        Args: { p_token: string }
+        Returns: {
+          status: string
+          room_id: string | null
+          title: string | null
+          description: string | null
+          cover_url: string | null
+          cover_kind: string | null
+          member_count: number | null
+          inviter_name: string | null
+          inviter_avatar: string | null
+        }[]
+      }
+      redeem_chat_room_invite: {
+        Args: { p_token: string }
+        Returns: string
+      }
+      chat_room_directory: {
+        Args: { p_sort?: string; p_category?: string | null; p_query?: string | null; p_limit?: number; p_offset?: number }
+        Returns: {
+          id: string
+          title: string
+          description: string | null
+          category: string | null
+          member_count: number
+          cover_url: string | null
+          cover_kind: string | null
+          message_count: number
+          asset_count: number
+          created_at: string
+          last_message_at: string
+          live_started_at: string | null
+          live_now: boolean
+          is_member: boolean
+        }[]
+      }
+      schedule_room_live: {
+        Args: { p_room: string; p_title: string; p_starts_at: string }
+        Returns: string
+      }
+      cancel_room_live_schedule: {
+        Args: { p_schedule: string }
+        Returns: undefined
+      }
+      set_room_live_rsvp: {
+        Args: { p_schedule: string; p_going: boolean }
+        Returns: number
+      }
+      rooms_tick: {
+        Args: Record<string, never>
+        Returns: Json
+      }
+      live_rooms_now: {
+        Args: { p_limit?: number }
+        Returns: {
+          room_id: string
+          title: string
+          cover_url: string | null
+          cover_kind: string | null
+          category: string | null
+          member_count: number
+          live_started_at: string
+          host_id: string
+          host_username: string | null
+          host_name: string | null
+          host_avatar: string | null
+        }[]
+      }
+      raise_live_hand: {
+        Args: { p_session: string; p_raised: boolean }
+        Returns: string
+      }
+      invite_to_live_stage: {
+        Args: { p_session: string; p_profile: string }
+        Returns: undefined
+      }
+      respond_live_stage: {
+        Args: { p_session: string; p_accept: boolean }
+        Returns: string
+      }
+      remove_from_live_stage: {
+        Args: { p_session: string; p_profile: string }
+        Returns: string
+      }
+      room_live_stage_role: {
+        Args: { p_session: string }
+        Returns: string
+      }
+      send_live_reaction: {
+        Args: { p_session: string; p_emoji: string; p_count?: number }
+        Returns: boolean
+      }
+      attach_room_screen: {
+        Args: { p_room: string; p_session: string }
+        Returns: undefined
+      }
+      detach_room_screen: {
+        Args: { p_room: string }
+        Returns: undefined
+      }
+      room_screen_snapshot: {
+        Args: { p_room: string }
+        Returns: Json
+      }
+      room_screen_docs: {
+        Args: { p_room: string; p_keys: Json }
+        Returns: Json
+      }
+      edit_chat_message: {
+        Args: { p_message: string; p_body: string }
+        Returns: Database['public']['Tables']['chat_room_messages']['Row']
+      }
       send_chat_message: {
         Args: {
           p_room: string
@@ -5195,6 +5830,7 @@ export interface Database {
           p_body?: string | null
           p_media_url?: string | null
           p_media_meta?: Json | null
+          p_reply_to?: string | null
         }
         Returns: {
           id: string

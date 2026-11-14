@@ -1,13 +1,14 @@
-// Smoke tests for the Explore mosaic: tile kinds render from feed items, each
-// tile links to its post permalink, and tiles carry the resizable span-grid
-// wiring (stored spans → col/row-span classes, grip present, click-safe).
+// Smoke tests for the Discover mosaic: phone-shaped cards (9:16) in an even grid, each
+// filled by its post and linking to its permalink; the post's details sit on a glass
+// panel (category, title, author, likes / comments / views) whose buttons never
+// trigger the card link; no resize grips.
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount } from '@vue/test-utils'
 import ExploreGrid from '~/components/community/ExploreGrid.vue'
-import { useExploreTileSpans } from '~/composables/community/useExploreTileSpans'
+import PostAssetModal from '~/components/community/PostAssetModal.vue'
 import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { CommunityFeedItem } from '~/types/profileFeed'
@@ -57,9 +58,7 @@ const media = (postId: string) => [{
 
 describe('CommunityExploreGrid', () => {
   beforeEach(() => {
-    // Spans persist in a shared useState + localStorage — reset between tests.
-    const { spans } = useExploreTileSpans()
-    spans.value = {}
+    useMarketplacePanel().closeMarketItem()
   })
 
   it('renders one permalink tile per item, typed by content', async () => {
@@ -120,6 +119,63 @@ describe('CommunityExploreGrid', () => {
     expect(useMarketplacePanel().marketItemId.value).toBe('listing-9')
   })
 
+  it('keeps your own listing-backed post in the post modal, where its pin and delete are', async () => {
+    useMarketplacePanel().closeMarketItem()
+    const items = [item('w', {
+      kind: 'widget',
+      artifact: {
+        kind: 'widget',
+        title: 'Listed widget',
+        versions: [{ id: 'v1', prompt: '', code: 'export function render(){}', createdAt: 1 }],
+        activeVersionId: 'v1',
+        assetId: 'listing-9'
+      }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty', editable: true }
+    })
+    await wrapper.find('a[href="/p/w"]').trigger('click')
+    await nextTick()
+    expect(wrapper.emitted('update:focused')?.[0]).toEqual(['w'])
+    expect(useMarketplacePanel().marketItemId.value).toBeNull()
+  })
+
+  it('hands the open post\'s pin and delete up with the post, closing the modal on delete', async () => {
+    const items = [item('a'), item('b')]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty', editable: true }
+    })
+    await wrapper.find('a[href="/p/b"]').trigger('click')
+    await nextTick()
+    const modal = wrapper.findComponent(PostAssetModal)
+    expect(modal.props('editable')).toBe(true)
+    // Your own post: no Follow button on yourself.
+    expect(modal.props('showFollow')).toBe(false)
+
+    modal.vm.$emit('pin', true)
+    expect(wrapper.emitted('pin')?.[0]).toEqual([items[1], true])
+
+    modal.vm.$emit('delete')
+    await nextTick()
+    expect(wrapper.emitted('delete')?.[0]).toEqual([items[1]])
+    expect(wrapper.emitted('update:focused')?.at(-1)).toEqual([null])
+  })
+
+  it('pins a pin on a pinned post\'s card', async () => {
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: {
+        items: [item('a', { pinned_at: '2026-07-02T00:00:00Z' }), item('b')],
+        loading: false,
+        loadingMore: false,
+        done: true,
+        emptyText: 'empty'
+      }
+    })
+    const cards = wrapper.findAll('[data-testid="mosaic-card"]')
+    expect(cards[0]!.find('[data-testid="mosaic-card-pinned"]').exists()).toBe(true)
+    expect(cards[1]!.find('[data-testid="mosaic-card-pinned"]').exists()).toBe(false)
+  })
+
   it('shows the empty state when there is nothing to explore', async () => {
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items: [], loading: false, loadingMore: false, done: true, emptyText: 'nothing here' }
@@ -144,27 +200,77 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.emitted('empty-action')).toHaveLength(1)
   })
 
-  it('applies stored spans and the woven-in mixed rhythm', async () => {
-    useExploreTileSpans().setSpan('a', { x: 2, y: 1 })
-    const items = Array.from({ length: 16 }, (_, i) => item(i === 0 ? 'a' : `p${i}`))
+  it('lays phone-shaped cards out in an even grid, in feed order, with no resize grip', async () => {
+    const items = Array.from({ length: 9 }, (_, i) => item(`p${i}`))
     const wrapper = await mountSuspended(ExploreGrid, {
       props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
     })
-    const tiles = wrapper.findAll('a[href^="/p/"]')
-    // Stored span wins for post 'a'.
-    expect(tiles[0]!.classes()).toContain('col-span-2')
-    expect(tiles[0]!.classes()).not.toContain('row-span-2')
-    // Default rhythm mixes rectangles: index 2 is 2×1, index 3 is 1×2…
-    expect(tiles[2]!.classes()).toContain('col-span-2')
-    expect(tiles[2]!.classes()).not.toContain('row-span-2')
-    expect(tiles[3]!.classes()).toContain('row-span-2')
-    expect(tiles[3]!.classes()).not.toContain('col-span-2')
-    // …and an occasional big (3×3) feature tile (index 15).
-    expect(tiles[15]!.classes()).toContain('col-span-3')
-    expect(tiles[15]!.classes()).toContain('row-span-3')
-    // Most tiles stay small (1×1).
-    expect(tiles[1]!.classes()).not.toContain('col-span-2')
-    expect(tiles[1]!.classes()).not.toContain('col-span-3')
+    const grid = wrapper.find('[data-testid="mosaic-grid"]')
+    // A narrow (unmeasured) mosaic still gets two columns.
+    expect(grid.attributes('style')).toContain('repeat(2, minmax(0, 1fr))')
+    const cards = grid.findAll('[data-testid="mosaic-card"]')
+    expect(cards.map((c) => c.attributes('data-post-id'))).toEqual(items.map((i) => i.id))
+    expect(cards[0]!.classes()).toContain('aspect-[9/16]')
+    expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(false)
+  })
+
+  it('puts the post\'s details on the glass panel: title, author and counts', async () => {
+    const items = [item('w', {
+      kind: 'widget',
+      body: 'A dice roller for game night',
+      like_count: 5,
+      comment_count: 2,
+      view_count: 40,
+      artifact: { kind: 'widget', title: 'Dice', versions: [], activeVersionId: null, category: 'fun' }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const glass = wrapper.find('[data-testid="mosaic-card-glass"]')
+    expect(glass.text()).toContain('Dice')
+    expect(glass.text()).toContain('A dice roller for game night')
+    expect(glass.text()).toContain('user_w')
+    expect(glass.text()).toContain('40')
+    expect(glass.find('[data-testid="mosaic-card-category"]').text()).toContain('Fun')
+  })
+
+  it('fits a widget\'s captured picture over a blur of itself instead of cropping it', async () => {
+    const items = [item('w', {
+      kind: 'widget',
+      artifact: { kind: 'widget', title: 'Ticker', versions: [], activeVersionId: null, thumbnail: 'data:image/png;base64,AAAA' }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const pictures = wrapper.findAll('img[src="data:image/png;base64,AAAA"]')
+    expect(pictures).toHaveLength(2)
+    expect(pictures[0]!.classes()).toContain('mosaic-backdrop')
+    expect(pictures[1]!.classes()).toContain('object-contain')
+  })
+
+  it('labels a widget card with the category it was filed under', async () => {
+    const items = [item('w', {
+      kind: 'widget',
+      artifact: { kind: 'widget', title: 'Dice', versions: [], activeVersionId: null, category: 'games' }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    const chip = wrapper.find('[data-testid="mosaic-card-category"]')
+    expect(chip.exists()).toBe(true)
+    // A legacy slug shows under its catalogue category.
+    expect(chip.text()).toContain('Fun')
+  })
+
+  it('leaves the chip off a widget filed under other — it would say nothing', async () => {
+    const items = [item('o', {
+      kind: 'widget',
+      artifact: { kind: 'widget', title: 'Misc', versions: [], activeVersionId: null, category: 'other' }
+    })]
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
+    })
+    expect(wrapper.find('[data-testid="mosaic-card-category"]').exists()).toBe(false)
   })
 
   it('sizes quote text by length and truncates with an ellipsis', async () => {
@@ -187,18 +293,7 @@ describe('CommunityExploreGrid', () => {
     expect(longP.classes().some((c) => c.startsWith('text-xs') || c.startsWith('text-sm'))).toBe(true)
   })
 
-  it('renders a resize grip per tile that never triggers the tile link', async () => {
-    const items = [item('a')]
-    const wrapper = await mountSuspended(ExploreGrid, {
-      props: { items, loading: false, loadingMore: false, done: true, emptyText: 'empty' }
-    })
-    const grip = wrapper.find('button[aria-label="Resize tile"]')
-    expect(grip.exists()).toBe(true)
-    await grip.trigger('click')
-    expect(wrapper.emitted('update:focused')).toBeUndefined()
-  })
-
-  it('overlay like button hits the interactions store, not the tile link', async () => {
+  it('the card\'s heart hits the interactions store, not the card link', async () => {
     const toggleLike = vi.fn(async () => ({}))
     const store = {
       isLiked: () => false,

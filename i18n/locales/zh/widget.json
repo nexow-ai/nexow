@@ -386,17 +386,7 @@
       "signInRequired": "请登录后，通过服务器或远程浏览器加载此网站。",
       "signIn": "登录以继续",
       "blocked": "此网站阻止浏览器嵌入。",
-      "blockedPaidHint": "请改为通过服务器或远程浏览器加载。",
-      "loading": "正在加载…",
       "opening": "正在打开…",
-      "serverService": "服务器服务",
-      "useServerService": "使用服务器服务",
-      "serverServiceHint": "通过服务器加载此页面的无脚本副本。",
-      "unlockServerService": "解锁服务器服务",
-      "serverPreviewFailed": "服务器无法加载此网站。请尝试远程浏览器。",
-      "remoteBrowser": "远程浏览器",
-      "remoteBrowserHint": "在云端运行的真实浏览器中打开此网站。",
-      "unlockRemoteBrowser": "解锁远程浏览器",
       "addBrowserbaseKey": "添加 Browserbase 密钥",
       "needsBrowserbase": "请在“连接 → 服务”中添加 Browserbase 密钥以使用远程浏览器。",
       "desktopViewport": "使用桌面视口",
@@ -952,7 +942,7 @@
           "code": "打开“代码”标签页",
           "logs": "打开“日志”标签页",
           "wires": "打开“Wires”标签页",
-          "api": "打开“API”标签页",
+          "api": "打开公共 API（“后端”标签页）",
           "stats": "打开“统计”标签页",
           "backend": "打开“后端”标签页",
           "data": "打开“数据”标签页"
@@ -1062,7 +1052,6 @@
       "prompt": "聊天",
       "docs": "文档",
       "code": "代码",
-      "api": "API",
       "links": "Wires",
       "logs": "终端",
       "stats": "统计",
@@ -1094,12 +1083,165 @@
       "range": {
         "1h": "1小时",
         "24h": "24小时",
-        "7d": "7天"
+        "7d": "7天",
+        "30d": "30天",
+        "6mo": "6个月"
       },
       "chartAria": {
         "cpu": "CPU 使用率随时间变化",
         "memory": "内存随时间变化",
         "network": "网络吞吐量随时间变化"
+      },
+      "activity": {
+        "runtime": "运行时",
+        "runtimeOnlyWeek": "运行时历史在此设备上保留 7 天：选择 1h、24h 或 7d 查看。",
+        "unavailable": "此服务器尚未提供服务器活动。在此设备上用你自己的密钥消耗的 AI 仍会显示。",
+        "signedOut": "登录后可查看此小组件在服务器上的花费和活动。在此设备上用你自己的密钥消耗的 AI 仍会显示。",
+        "loadError": "无法加载活动：{message}",
+        "creditsShort": "{n} 积分",
+        "tokensShort": "{n} 令牌",
+        "tiles": {
+          "credits": "积分",
+          "tokens": "令牌",
+          "backend": "后端调用",
+          "api": "API 请求",
+          "aiCalls": "{n} 次 AI 调用",
+          "failed": "{n} 次失败",
+          "avgLatency": "平均 {ms}",
+          "network": "数据调用",
+          "pcCredits": "PC 消耗 {n}"
+        },
+        "charts": {
+          "spend": "积分与令牌",
+          "backend": "后端",
+          "api": "公开 API",
+          "network": "数据与网络"
+        },
+        "chartAria": {
+          "spend": "每个时段消耗的积分，按来源",
+          "backend": "每个时段的后端调用，按触发方式",
+          "api": "每个时段的公开 API 请求和错误",
+          "network": "每个时段小组件自身的数据调用，按类型"
+        },
+        "series": {
+          "build": "构建",
+          "backendAi": "后端 AI",
+          "agents": "智能体",
+          "jobs": "任务",
+          "calls": "调用",
+          "events": "事件",
+          "tools": "工具",
+          "requests": "请求",
+          "apiErrors": "错误",
+          "pc": "PC",
+          "dataCalls": "数据调用",
+          "httpCalls": "HTTP",
+          "streamTicks": "实时数据点"
+        },
+        "tip": {
+          "tokens": "令牌",
+          "calls": "次 AI 调用",
+          "failed": "失败",
+          "avgMs": "平均延迟",
+          "maxMs": "最慢"
+        },
+        "feed": {
+          "all": "全部",
+          "allRange": "此范围内的事件",
+          "bucket": "{when} 的事件",
+          "clear": "整个范围",
+          "filter": "筛选事件",
+          "empty": "此时段内没有任何活动。",
+          "loadMore": "加载更多",
+          "sampled": "显示 {n} 条中的 {shown} 条：繁忙的分钟只保留部分事件样本，图表会统计全部事件。"
+        },
+        "categories": {
+          "ai": "AI",
+          "backend": "后端",
+          "api": "API",
+          "lifecycle": "部署",
+          "network": "网络",
+          "compute": "PC"
+        },
+        "kinds": {
+          "build": "构建轮次",
+          "build-slice": "后台构建",
+          "summarize": "聊天压缩",
+          "prewarm": "缓存预热",
+          "title": "标题",
+          "auto-title": "自动标题",
+          "backend-chat": "后端 AI 调用",
+          "backend-agent": "智能体运行",
+          "call": "调用",
+          "job": "任务",
+          "event": "事件",
+          "tool": "工具调用",
+          "endpoint": "API 端点",
+          "feed": "数据源",
+          "app-route": "应用路由",
+          "deploy": "部署",
+          "undeploy": "取消部署",
+          "pause": "暂停",
+          "resume": "恢复",
+          "meta": "发布元数据",
+          "data": "数据调用",
+          "http": "HTTP 调用",
+          "stream": "实时数据流",
+          "vm-run": "PC 运行",
+          "vm-storage": "PC 存储"
+        },
+        "status": {
+          "ok": "成功",
+          "error": "错误",
+          "timeout": "超时",
+          "refused": "已拒绝"
+        },
+        "detail": {
+          "time": "时间",
+          "name": "名称",
+          "method": "方法",
+          "http": "HTTP 状态",
+          "duration": "耗时",
+          "cache": "缓存",
+          "tier": "级别",
+          "waCalls": "平台调用",
+          "model": "模型",
+          "tokens": "令牌",
+          "tokenSplit": "明细",
+          "input": "输入",
+          "output": "输出",
+          "cacheRead": "缓存读取",
+          "cacheWrite": "缓存写入",
+          "credits": "积分",
+          "mode": "支付方式",
+          "modes": {
+            "platform": "积分",
+            "provider": "部署者的服务商密钥",
+            "private": "你自己的密钥"
+          },
+          "caller": "调用者",
+          "anonymous": "匿名",
+          "rounds": "轮数",
+          "tools": "使用的工具",
+          "trigger": "触发方式",
+          "errorCode": "错误代码",
+          "version": "版本",
+          "invocation": "调用 ID",
+          "request": "请求（已隐藏密钥）",
+          "logTail": "控制台，{n} 行中的最后 {shown} 行",
+          "runLog": "查看完整运行日志",
+          "noRunLog": "此调用没有保存的运行记录：上面的内容就是它的输出。",
+          "related": "同一次调用",
+          "bytes": "数据",
+          "received": "接收",
+          "sent": "发送",
+          "ticks": "数据点",
+          "failedTicks": "{n} 个失败",
+          "machine": "机器",
+          "session": "本次会话",
+          "storage": "磁盘快照"
+        },
+        "ticksShort": "{n} 个数据点"
       }
     },
     "logs": {
@@ -1319,6 +1461,8 @@
       "latestShort": "最新"
     },
     "api": {
+      "title": "公共 API",
+      "legacyNote": "此小组件拥有后端之前声明的端点。它们会继续提供服务；新端点请作为路由写入 app.json。",
       "live": "已上线",
       "notPublished": "未发布",
       "unpublishedChanges": "有未发布的更改",
@@ -1341,7 +1485,6 @@
       "toCommunity": "社区",
       "toCommunityHint": "分享到信息流，让大家发现它。",
       "publishWidget": "发布小组件",
-      "needEndpointOrPlace": "请添加一个端点，或选择“市场”或“社区”。",
       "invalidTitle": "此 API 暂时无法发布",
       "usesYourKey": "在你的连接上运行。调用方只能看到数据，永远看不到你的密钥。",
       "confirmTitle": "发布此 API？",
@@ -1372,7 +1515,7 @@
       "redeploy": "重新部署",
       "undeploy": "取消部署",
       "undeployConfirm": "取消部署此后端？",
-      "undeployDescription": "其任务将停止，路由将失效。在你再次部署之前，其数据会保留。",
+      "undeployDescription": "其任务将停止，路由将失效。在一天内重新部署即可保留其数据。",
       "pause": "暂停",
       "resume": "恢复",
       "deployed": "v{n} 已部署",
@@ -1527,6 +1670,26 @@
         "open": "打开自动化"
       }
     },
+    "backend": {
+      "browserOnly": {
+        "title": "在浏览器中运行",
+        "body": "尚无服务器后端。添加后端即可运行定时任务、将数据存入数据库并保管密钥——即使没人打开此小组件。",
+        "add": "添加后端",
+        "prompt": "为这个小组件添加后端，让它可以"
+      }
+    },
+    "apiData": {
+      "loadFailed": "无法读取此小组件的数据",
+      "forbiddenTitle": "只有作者能看到这些数据",
+      "forbidden": "此副本使用其作者的公共 API，因此它存储的记录属于作者。",
+      "unpublishedTitle": "尚未存储任何内容",
+      "unpublished": "公共 API 发布后，一旦有端点保存了内容，记录就会显示在这里。",
+      "noCollections": "此小组件的公共 API 不存储记录。",
+      "onlyYou": "只有你能看到",
+      "emptyHint": "你的公共 API 保存的行会显示在这里。",
+      "deleteDescription": "此操作无法撤销。",
+      "full": "此小组件存储的记录已达上限（10,000 条）。"
+    },
     "status": {
       "verbs": [
         "思考中",
@@ -1550,7 +1713,7 @@
         "编排中",
         "揉捏中"
       ],
-      "escToInterrupt": "按 esc 中断",
+      "escToInterrupt": "按 {key} 中断",
       "tokens": "↓ 约 {count} 个 token",
       "reading": "正在阅读 {file}",
       "writing": "正在编写 {file}",

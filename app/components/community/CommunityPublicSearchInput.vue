@@ -22,7 +22,7 @@ const emit = defineEmits<{
 
 // Callers that send the viewer here from elsewhere on the page (the feed's empty
 // state) need to put the caret in the field. Reaching through the root element
-// rather than UInput's internals is the same trick SearchPopover uses. A hidden
+// rather than reaching into UInput's internals. A hidden
 // instance (the responsive twin that's display:none) simply ignores the focus,
 // so callers holding both may ask each without checking which one is on screen.
 const root = ref<HTMLElement | null>(null)

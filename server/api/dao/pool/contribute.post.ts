@@ -2,7 +2,8 @@
 // Body: { amount, key } — `key` is a client-generated idempotency key, so a retried
 // request (double tap, flaky network) contributes once.
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { isMissingTable } from '../../../utils/dao/db'
 
 export default defineEventHandler(async (event): Promise<{ poolBalance: number }> => {

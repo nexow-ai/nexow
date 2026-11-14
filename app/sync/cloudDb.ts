@@ -58,7 +58,7 @@ import { cloneVersionsForCopy } from '~/widgets/commit'
 import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
 import type { WidgetRepoLink } from '~/widgets/repo/types'
-import { titledMeta, withKeptTitle } from '~/widgets/db/meta'
+import { titledMeta, withAuthorCategory, withKeptTitle } from '~/widgets/db/meta'
 import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
@@ -124,6 +124,15 @@ export async function getAllWidgetIcons(): Promise<Record<string, string>> {
   const heads = cacheEntries<WidgetRecord | null>('widget').map(([id, h]) => ({ id, icon: h?.icon }))
   const entries = cacheEntries<LibraryEntry | null>('library').map(([id, e]) => ({ id, icon: e?.icon }))
   return { ...collectWidgetIcons(heads), ...collectWidgetIcons(entries) }
+}
+
+/** Undrawn icon choices of widgets with no uploaded icon — see db.getAllPendingIcons. */
+export async function getAllPendingIcons(): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {}
+  for (const [id, head] of cacheEntries<WidgetRecord | null>('widget')) {
+    if (head?.iconPending && !head.icon) out[id] = head.iconPending
+  }
+  return out
 }
 
 export async function getActiveVersion(widgetId: string): Promise<WidgetVersion | null> {
@@ -547,6 +556,16 @@ export async function stampLibraryEntryOrigin(id: string, origin: AssetOrigin): 
   const entry = cacheGet<LibraryEntry>('library', id)
   if (!entry) return
   enqueueDoc('library', id, { ...clone(entry), origin: clone(origin), updatedAt: Date.now() })
+}
+
+export async function setLibraryEntryCategory(id: string, category: string): Promise<void> {
+  const entry = cacheGet<LibraryEntry>('library', id)
+  if (!entry) return
+  enqueueDoc('library', id, {
+    ...clone(entry),
+    meta: withAuthorCategory(clone(entry.meta), category),
+    updatedAt: Date.now()
+  })
 }
 
 /** Fold a widget's history into an existing entry — see the IndexedDB twin for why a

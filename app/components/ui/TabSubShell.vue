@@ -46,14 +46,21 @@ const pathD = computed(() => {
   ].join(' ')
 })
 
-/** Cover strip hides the sub-header rule under the tab + fillet span. */
+/** Cover strip hides the sub-header rule under the tab + fillet span.
+ *
+ *  It reaches a pixel ABOVE the rule's layout box. The browser snaps that 1px border
+ *  to a whole device pixel — at a fractional zoom or devicePixelRatio, up to half a
+ *  pixel higher than where layout puts it — while this strip is drawn where layout
+ *  says, antialiased. Starting it exactly on the rule left the snapped row's top
+ *  sliver showing: a faint line inside each fillet, both ends of the selected tab.
+ *  The extra pixel lies under the fillets' arcs, which stroke over it. */
 const cover = computed(() => {
   const w = width.value
   const h = height.value
   let r = radius.value
   if (w <= 0 || h <= 0 || r <= 0) return null
   r = Math.min(r, h / 2, w / 2)
-  return { x: -r, y: h - 1, width: w + 2 * r, height: 2 }
+  return { x: -r, y: h - 2, width: w + 2 * r, height: 3 }
 })
 
 let ro: ResizeObserver | null = null

@@ -134,6 +134,7 @@ function useShortcutActions(): Record<string, () => void> {
     'copilot-toggle-connectors': () => { if (copilotOpen.value) toggleCopilotPref('connectorsEnabled') },
     'copilot-toggle-widgets': () => { if (copilotOpen.value) toggleCopilotPref('widgetsEnabled') },
     'copilot-toggle-web': () => { if (copilotOpen.value) toggleCopilotPref('webSearch') },
+    'copilot-toggle-app': () => { if (copilotOpen.value) toggleCopilotPref('appEnabled') },
     'copilot-toggle-trading': () => {
       if (copilotOpen.value && copilotPrefs.value.connectorsEnabled) toggleCopilotPref('tradingEnabled')
     },

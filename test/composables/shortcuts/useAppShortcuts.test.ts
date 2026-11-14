@@ -188,6 +188,7 @@ async function assertShortcutFired(
     case 'copilot-toggle-widgets': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('widgetsEnabled'); break
     case 'copilot-toggle-web': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('webSearch'); break
     case 'copilot-toggle-trading': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('tradingEnabled'); break
+    case 'copilot-toggle-app': expect(copilotPrefs.toggle, id).toHaveBeenCalledWith('appEnabled'); break
     case 'copilot-toggle-crt': {
       expect(useCopilotPanel().copilotCrt.value, id).toBe(!before!.crt)
       useCopilotPanel().copilotCrt.value = before!.crt

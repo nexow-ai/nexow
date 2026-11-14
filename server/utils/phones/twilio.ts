@@ -13,6 +13,7 @@ import type { PhoneNumberType } from './config'
 
 const API = 'https://api.twilio.com/2010-04-01'
 const PRICING = 'https://pricing.twilio.com/v1'
+const REGULATORY = 'https://numbers.twilio.com/v2/RegulatoryCompliance'
 const TIMEOUT_MS = 15_000
 
 export interface TwilioCredentials {
@@ -51,9 +52,15 @@ export interface TwilioBuyInput {
   bundleSid?: string
 }
 
+export interface TwilioNumberUrls {
+  smsUrl: string
+  voiceUrl: string
+}
+
 export interface TwilioClient {
   listCountries(): Promise<TwilioCountry[]>
-  searchNumbers(cc: string, type: PhoneNumberType, limit?: number): Promise<TwilioAvailableNumber[]>
+  /** `excludeAddressRequired` drops numbers needing an address we cannot attach. */
+  searchNumbers(cc: string, type: PhoneNumberType, limit?: number, opts?: { excludeAddressRequired?: boolean }): Promise<TwilioAvailableNumber[]>
   /** The number this account already bought under `friendlyName`, if any. */
   findByFriendlyName(friendlyName: string): Promise<TwilioNumber | null>
   buyNumber(input: TwilioBuyInput): Promise<TwilioNumber>
@@ -61,6 +68,13 @@ export interface TwilioClient {
   releaseNumber(sid: string): Promise<void>
   /** Monthly price in cents for a country + type, or null when Twilio lists none. */
   monthlyPriceCents(cc: string, type: PhoneNumberType): Promise<number | null>
+  /** The webhook URLs a bought number currently points at (null: it is gone). */
+  numberUrls(sid: string): Promise<TwilioNumberUrls | null>
+  /** Re-point a bought number's webhooks (the deployment's base URL changed). */
+  updateNumberUrls(sid: string, urls: TwilioNumberUrls): Promise<void>
+  /** A Regulatory Compliance bundle's status (`twilio-approved`, `pending-review`,
+   *  …), or null when it does not exist on this account. */
+  bundleStatus(bundleSid: string): Promise<string | null>
 }
 
 export class TwilioError extends Error {
@@ -78,8 +92,14 @@ export class TwilioError extends Error {
   }
 }
 
-/** Twilio error codes that mean "regulatory paperwork missing", not "try again". */
-export const TWILIO_REGULATORY_CODES = new Set([21631, 21649, 21650, 21651])
+/** Twilio error codes that mean "regulatory paperwork missing", not "try again":
+ *  21615 local address required, 21631 address required, 21649 bundle required,
+ *  21650/21651 bundle or address not valid for this number. */
+export const TWILIO_REGULATORY_CODES = new Set([21615, 21631, 21649, 21650, 21651])
+
+/** The number was sold to someone else between our search and our purchase:
+ *  the next candidate is worth a try. */
+export const TWILIO_NUMBER_TAKEN_CODES = new Set([21422, 21452])
 
 type FetchLike = typeof fetch
 
@@ -148,10 +168,13 @@ export function twilioClient(creds: TwilioCredentials, fetchImpl: FetchLike = fe
         }))
     },
 
-    async searchNumbers(cc, type, limit = 5) {
+    async searchNumbers(cc, type, limit = 5, opts = {}) {
+      const exclude = opts.excludeAddressRequired
+        ? '&ExcludeAllAddressRequired=true&ExcludeLocalAddressRequired=true&ExcludeForeignAddressRequired=true'
+        : ''
       const url =
         `${account}/AvailablePhoneNumbers/${encodeURIComponent(cc.toUpperCase())}/${subresourceType(type)}.json` +
-        `?SmsEnabled=true&PageSize=${Math.max(1, Math.min(30, limit))}`
+        `?SmsEnabled=true&PageSize=${Math.max(1, Math.min(30, limit))}${exclude}`
       const data = (await call(url, {}, 'Twilio number search')) as {
         available_phone_numbers?: {
           phone_number?: string
@@ -227,6 +250,46 @@ export function twilioClient(creds: TwilioCredentials, fetchImpl: FetchLike = fe
       const price = row ? Number(row.current_price) : Number.NaN
       if (!Number.isFinite(price) || price <= 0) return null
       return Math.ceil(price * 100)
+    },
+
+    async numberUrls(sid) {
+      let res: Response
+      try {
+        res = await fetchImpl(`${account}/IncomingPhoneNumbers/${encodeURIComponent(sid)}.json`, {
+          headers: { authorization: basicAuth(creds), accept: 'application/json' },
+          signal: timeoutSignal(TIMEOUT_MS)
+        })
+      } catch (err) {
+        throw new TwilioError(`Twilio number read failed: ${err instanceof Error ? err.message : 'network error'}`, 0)
+      }
+      const data = (await readBody(res)) as { sms_url?: unknown; voice_url?: unknown } | null
+      if (res.status === 404) return null
+      if (!res.ok) throw errorOf(res, data, 'Twilio number read')
+      return { smsUrl: String(data?.sms_url ?? ''), voiceUrl: String(data?.voice_url ?? '') }
+    },
+
+    async updateNumberUrls(sid, urls) {
+      await call(
+        `${account}/IncomingPhoneNumbers/${encodeURIComponent(sid)}.json`,
+        form({ SmsUrl: urls.smsUrl, SmsMethod: 'POST', VoiceUrl: urls.voiceUrl, VoiceMethod: 'POST' }),
+        'Twilio number update'
+      )
+    },
+
+    async bundleStatus(bundleSid) {
+      let res: Response
+      try {
+        res = await fetchImpl(`${REGULATORY}/Bundles/${encodeURIComponent(bundleSid)}`, {
+          headers: { authorization: basicAuth(creds), accept: 'application/json' },
+          signal: timeoutSignal(TIMEOUT_MS)
+        })
+      } catch (err) {
+        throw new TwilioError(`Twilio bundle read failed: ${err instanceof Error ? err.message : 'network error'}`, 0)
+      }
+      const data = (await readBody(res)) as { status?: unknown } | null
+      if (res.status === 404) return null
+      if (!res.ok) throw errorOf(res, data, 'Twilio bundle read')
+      return typeof data?.status === 'string' ? data.status : null
     }
   }
 }

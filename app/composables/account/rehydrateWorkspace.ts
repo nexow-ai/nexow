@@ -71,6 +71,9 @@ async function clearTransientUiState() {
   // down (camera/mic included) rather than letting it run on under the new one.
   const { abortScreenRecording } = await import('~/composables/ui-chrome/useScreenRecorder')
   abortScreenRecording()
+  // Same for a room live session: the broadcast (or the watching) ends with the account.
+  const { abortRoomLive } = await import('~/composables/community/useRoomLive')
+  abortRoomLive()
   useState<string | null>('nexow-highlight-widget', () => null).value = null
   useState<string | null>('nexow-focused-widget', () => null).value = null
   useState<string[]>('nexow-widget-selection', () => []).value = []

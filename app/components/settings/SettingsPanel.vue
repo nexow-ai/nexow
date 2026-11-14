@@ -102,6 +102,7 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'copilot-toggle-widgets': 'i-lucide-layout-dashboard',
   'copilot-toggle-web': 'i-lucide-globe',
   'copilot-toggle-trading': 'i-lucide-trending-up',
+  'copilot-toggle-app': 'i-lucide-app-window',
   'copilot-toggle-crt': 'i-lucide-scan-line',
   'copilot-reasoning-fast': 'i-lucide-zap',
   'copilot-reasoning-balanced': 'i-lucide-scale',

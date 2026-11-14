@@ -146,6 +146,17 @@ describe('AccountProfileSurface — a visitor', () => {
     expect(wrapper.text()).toContain('a public note')
   })
 
+  it('lays the posts out as the Discover mosaic — phone-shaped cards, not timeline cards', async () => {
+    const wrapper = await mountPeek()
+
+    const mosaic = wrapper.find('[data-testid="profile-posts-mosaic"]')
+    expect(mosaic.exists()).toBe(true)
+    const cards = mosaic.findAll('[data-testid="mosaic-card"]')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.attributes('data-post-id')).toBe('post-1')
+    expect(cards[0]!.text()).toContain('a public note')
+  })
+
   it('offers the public tab set — and none of the owner surfaces', async () => {
     const wrapper = await mountPeek()
 

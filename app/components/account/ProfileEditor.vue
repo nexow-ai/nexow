@@ -1,6 +1,10 @@
 <script setup lang="ts">
 // The owner's profile editor: banner, avatar, username, name, bio, country,
-// accent, profile theme and which earned badges to pin on the public profile.
+// accent and which earned badges to pin on the public profile.
+//
+// It does not touch the profile theme. The theme picker that used to sit here was
+// confusing next to the app's own Themes and is gone; a theme saved before still
+// rides on the row and is left exactly as it is on save.
 //
 // It is a form, not a profile view — the profile itself is rendered by
 // AccountProfileSurface everywhere it appears (the public page, Account →
@@ -12,8 +16,6 @@ import { countrySelectOptions } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
 import { profileBannerPlaceholderStyle } from '~/utils/profile/bannerPlaceholder'
 import { parseShowcaseBadges, type ShowcaseBadge } from '~/utils/profile/showcaseBadges'
-import { hasProfileThemeSnapshot, type ProfileThemeSelection } from '~/utils/profile/theme'
-import { canonicalLook, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import type { Json } from '~/types/database.types'
 
 const emit = defineEmits<{ close: [] }>()
@@ -36,28 +38,10 @@ const countryCode = ref<string | null>(null)
 const accentColor = ref<string | null>(null)
 const showCountryOnPosts = ref(true)
 const showAccentOnPosts = ref(true)
-const profileThemePreset = ref<string | null>(null)
-// Full theme snapshot (canonical) — preferred over the preset id everywhere.
-const profileTheme = ref<AppearancePrefs | null>(null)
 const showcaseBadges = ref<ShowcaseBadge[]>([])
 const usernameStatus = ref<UsernameStatus>({ state: 'idle' })
 
 const profile = computed(() => auth.profile.value)
-
-// Bridges the two theme refs to the picker's selection object.
-const themeSelection = computed<ProfileThemeSelection>({
-  get: () => ({ preset: profileThemePreset.value, snapshot: profileTheme.value }),
-  set: (v) => {
-    profileThemePreset.value = v.preset
-    profileTheme.value = v.snapshot
-  }
-})
-
-// `profile_theme` stays `unknown` here on purpose: the auth row types it as the
-// recursive Json, which blows TS's instantiation depth the moment it is narrowed.
-function profileThemeFromRow(theme: unknown): AppearancePrefs | null {
-  return hasProfileThemeSnapshot(theme) ? (theme as unknown as AppearancePrefs) : null
-}
 
 interface ProfileFormSnapshot {
   displayName: string
@@ -67,8 +51,6 @@ interface ProfileFormSnapshot {
   accentColor: string | null
   showCountryOnPosts: boolean
   showAccentOnPosts: boolean
-  profileThemePreset: string | null
-  profileTheme: string | null
   showcaseBadges: string
   pendingAvatar: boolean
   pendingBanner: boolean
@@ -83,8 +65,6 @@ function snapshotFromForm(): ProfileFormSnapshot {
     accentColor: accentColor.value,
     showCountryOnPosts: showCountryOnPosts.value,
     showAccentOnPosts: showAccentOnPosts.value,
-    profileThemePreset: profileThemePreset.value,
-    profileTheme: profileTheme.value ? JSON.stringify(profileTheme.value) : null,
     showcaseBadges: JSON.stringify(showcaseBadges.value),
     pendingAvatar: !!pendingAvatarFile.value,
     pendingBanner: !!pendingBannerFile.value
@@ -96,11 +76,6 @@ const dirty = computed(() => {
   if (!baseline.value) return false
   return JSON.stringify(snapshotFromForm()) !== JSON.stringify(baseline.value)
 })
-
-// Live theme preview while the form is open.
-useProfilePageTheme(
-  () => ({ profile_theme: profileTheme.value, profile_theme_preset: profileThemePreset.value })
-)
 
 const countryItems = computed(() => countrySelectOptions(t('account.profile.countryWorld')))
 const accentStyle = computed(() => profileAccentRingStyle(accentColor.value))
@@ -121,8 +96,6 @@ function fillFromProfile() {
   accentColor.value = p?.accent_color ?? null
   showCountryOnPosts.value = p?.show_country_on_posts ?? true
   showAccentOnPosts.value = p?.show_accent_on_posts ?? true
-  profileThemePreset.value = p?.profile_theme_preset ?? null
-  profileTheme.value = profileThemeFromRow((p as { profile_theme?: unknown } | null)?.profile_theme)
   // Cast through unknown: Profile.showcase_badges is already unknown, but
   // optional chaining on the auth row still risks deep Json instantiation.
   showcaseBadges.value = parseShowcaseBadges((p as { showcase_badges?: unknown } | null)?.showcase_badges)
@@ -206,8 +179,6 @@ async function save() {
     accent_color: accentColor.value,
     show_country_on_posts: showCountryOnPosts.value,
     show_accent_on_posts: showAccentOnPosts.value,
-    profile_theme_preset: profileThemePreset.value,
-    profile_theme: profileTheme.value ? (canonicalLook(profileTheme.value) as unknown as Json) : null,
     showcase_badges: showcaseBadges.value as unknown as Json
   })
   saving.value = false
@@ -342,9 +313,6 @@ function pickProfileImage(e: Event, bucket: 'avatars' | 'banners') {
             />
           </template>
           <AccountProfileAccentPicker v-model="accentColor" />
-        </UFormField>
-        <UFormField :label="t('account.profile.theme')" :hint="t('account.profile.themePreview')">
-          <AccountProfileThemePicker v-model="themeSelection" />
         </UFormField>
         <UFormField :label="t('account.profile.showcase.title')">
           <AccountShowcaseBadgePicker v-model="showcaseBadges" />

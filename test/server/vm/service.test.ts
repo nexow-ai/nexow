@@ -6,7 +6,14 @@
 // = snapshot + delete, resume = rebuild from snapshot + drop it, remove = destroy both,
 // ownership is enforced, and an exhausted balance can't afford the next minute.
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The widget Stats tab's activity log (0206): asserted on, never written.
+const activity = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }))
+vi.mock('../../../server/utils/widgetActivity', () => ({
+  logWidgetActivity: (row: Record<string, unknown>) => { activity.rows.push(row) },
+  flushWidgetActivity: async () => {}
+}))
 
 // service.ts uses the Nitro auto-imports createError + useRuntimeConfig at runtime.
 ;(globalThis as unknown as { createError: unknown }).createError = (e: { statusCode?: number; statusMessage?: string }) =>
@@ -150,6 +157,21 @@ describe('VM service state machine', () => {
     expect(affordNext).toBe(true)
     const after = await getOwnedVm(deps as never, 'u1', vm.id)
     expect(Number(after.session_charged)).toBeGreaterThan(0)
+  })
+
+  it('files each metered charge under the PC\'s vm key for its widget\'s Stats tab', async () => {
+    activity.rows = []
+    const vm = await launchVm(deps as never, { userId: 'u1', vmKey: 'k1', os: 'ubuntu', size: 'small', suspendMode: 'hibernate' })
+    const row = await getOwnedVm(deps as never, 'u1', vm.id)
+    row.running_since = new Date(Date.now() - 30 * 60_000).toISOString()
+    row.last_metered_at = row.running_since
+    await meterRunningVm(deps as never, row)
+    const after = await getOwnedVm(deps as never, 'u1', vm.id)
+    const charge = activity.rows.find((r) => r.kind === 'vm-run')!
+    expect(charge).toMatchObject({ userId: 'u1', scopeKey: 'vm:k1', category: 'compute', status: 'ok', credits: Number(after.session_charged) })
+    // A 30-minute catch-up is always listed, not just counted.
+    expect(charge.detail).toBe(true)
+    expect(charge.details).toMatchObject({ vmId: vm.id, os: 'ubuntu', size: 'small', sessionMinutes: 30 })
   })
 
   it('clamps the charge and reports it cannot afford the next minute when drained', async () => {

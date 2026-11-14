@@ -213,6 +213,18 @@ describe('parseAssetPreview', () => {
     expect(preview).toMatchObject({ kind: 'workspace', screenCount: 1 })
   })
 
+  // The picture its publisher shipped (0213): an image data URL, never anything else.
+  it('keeps a screen or workspace listing\'s picture, and nothing that is not one', () => {
+    const PIC = 'data:image/jpeg;base64,c2hvdA=='
+    expect(parseAssetPreview('screen', { kind: 'screen', title: 'D', boxes: [], thumbnail: PIC }))
+      .toMatchObject({ thumbnail: PIC })
+    expect(parseAssetPreview('workspace', { kind: 'workspace', title: 'W', screens: [], thumbnail: PIC }))
+      .toMatchObject({ thumbnail: PIC })
+    for (const bad of ['https://evil.example/a.jpg', 'data:text/html;base64,PGI+', 'data:image/svg+xml;base64,PHN2Zz4=', 42]) {
+      expect(parseAssetPreview('screen', { kind: 'screen', title: 'D', boxes: [], thumbnail: bad })).not.toHaveProperty('thumbnail')
+    }
+  })
+
   it('parses a bot preview (its full payload) and carries the asset id', () => {
     const preview = parseAssetPreview('bot', { ...bot(), assetId: 'asset-9' })
     expect(preview).toMatchObject({ kind: 'bot', processor: 'threshold', assetId: 'asset-9' })

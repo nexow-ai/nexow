@@ -39,7 +39,8 @@ import { feedVenues, type FeedEndpointDraft } from '~/widgets/dataFeedPublish'
 //
 // Identity, timestamp and version number are NOT collected here — the server stamps
 // them from the session (see publish_marketplace_asset).
-import { WIDGET_CATEGORIES } from '~/codegen/metaContract'
+import { WIDGET_CATEGORIES, normalizeWidgetCategory } from '~/codegen/metaContract'
+import { categoryLabelKey } from '~/widgets/categoryStyle'
 import type { AssetKind, AssetMedia, AssetOrigin } from '~/marketplace/assetTypes'
 import {
   MAX_ROYALTY_BPS,
@@ -66,6 +67,10 @@ const props = defineProps<{
   summary?: string
   description?: string
   category?: string
+  /** True when `category` is one the author already picked (not the model's guess). */
+  categoryByAuthor?: boolean
+  /** The category suggestion is still being generated. */
+  categoryPending?: boolean
   subcategory?: string
   tags?: string[]
   /** Provenance of the copy being published, when it descends from a published one. */
@@ -126,6 +131,8 @@ const { profile } = useAuth()
 
 const description = ref('')
 const category = ref('other')
+/** The author tapped a category — a suggestion landing late must not undo that. */
+const categoryTouched = ref(false)
 const subcategory = ref('')
 const tagsText = ref('')
 const body = ref('')
@@ -181,7 +188,10 @@ watch(
   (open) => {
     if (!open) return
     description.value = props.description ?? ''
-    category.value = props.category || 'other'
+    category.value = props.kind === 'widget'
+      ? normalizeWidgetCategory(props.category)
+      : props.category || 'other'
+    categoryTouched.value = false
     subcategory.value = props.subcategory ?? ''
     tagsText.value = (props.tags ?? []).join(', ')
     body.value = ''
@@ -268,10 +278,30 @@ function tagList(): string[] {
   ].slice(0, 8)
 }
 
+// A widget's metadata may still be generating when the dialog opens (one that never
+// had any): the suggestion fills in when it lands, unless the author already chose.
+watch(
+  () => [props.category, props.description, props.tags] as const,
+  ([nextCategory, nextDescription, nextTags]) => {
+    if (!props.open) return
+    if (!categoryTouched.value && nextCategory) {
+      category.value = props.kind === 'widget' ? normalizeWidgetCategory(nextCategory) : nextCategory
+    }
+    if (!description.value.trim() && nextDescription) description.value = nextDescription
+    if (!tagsText.value.trim() && nextTags?.length) tagsText.value = nextTags.join(', ')
+  }
+)
+
+function onCategoryPick(next: string) {
+  categoryTouched.value = true
+  category.value = next
+}
+
 const detailsChip = computed(() => {
   const parts: string[] = []
-  if (category.value && category.value !== 'other') {
-    parts.push(t(`widget.categories.${category.value}`, category.value))
+  // A widget's category has its own picker above the fold; the chip reads back the rest.
+  if (props.kind !== 'widget' && category.value && category.value !== 'other') {
+    parts.push(t(categoryLabelKey(category.value), category.value))
   }
   const sub = subcategory.value.trim()
   if (sub) parts.push(sub)
@@ -999,6 +1029,19 @@ function onPublish() {
           {{ t('marketplace.publish.sell.website') }}
         </p>
 
+        <!-- Where it is filed. A widget's category is a decision the author makes in
+             plain sight (the model's pick is preselected and marked), not a field
+             folded away with the rest of the catalogue metadata. -->
+        <WidgetsCategoryPicker
+          v-if="props.kind === 'widget'"
+          :model-value="category"
+          :suggested="props.categoryByAuthor ? null : props.category ?? null"
+          :pending="props.categoryPending"
+          :disabled="props.publishing"
+          data-testid="publish-category"
+          @update:model-value="onCategoryPick"
+        />
+
         <!-- 4 · How it is found -----------------------------------------------
              Folded by default: catalogue metadata, not the thing being shared.
              The header chip reads back whatever is already filled. -->
@@ -1040,6 +1083,7 @@ function onPublish() {
           />
           <div class="flex items-center gap-2">
             <USelect
+              v-if="props.kind !== 'widget'"
               v-model="category"
               :items="categoryItems"
               value-key="value"

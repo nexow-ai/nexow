@@ -16,6 +16,7 @@ import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { captureScreen } from '~/marketplace/capture'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+import { useScreenPictures } from '~/composables/library/useScreenPictures'
 
 // Registers the cross-tab subscriber only once, however many components use the
 // composable (mirrors useWidgetLibrary).
@@ -23,6 +24,8 @@ let _screensCrossTabBound = false
 
 export function useScreenLibrary() {
   const screenLibrary = useState<ScreenLibraryEntry[]>('nexow-screen-library', () => [])
+  // Resolved here, not inside the async actions: past an `await` there is no Nuxt context.
+  const pictures = import.meta.client ? useScreenPictures() : null
 
   async function loadScreenLibrary() {
     if (import.meta.client) screenLibrary.value = await getScreenLibrary()
@@ -47,6 +50,9 @@ export function useScreenLibrary() {
     const entry = await saveScreenToLibrary({ title: dashboard.name, screen })
     screenLibrary.value = await getScreenLibrary()
     broadcastStoreChange('screen-lib')
+    // The saved card wears the live screen's picture. Detached: a screen never shot yet
+    // is shot now, which waits for its widgets — the save itself is already done.
+    void pictures?.copyToEntry(dashboard.id, entry.id).catch(() => {})
     return entry
   }
 
@@ -85,6 +91,7 @@ export function useScreenLibrary() {
 
   async function removeScreenEntry(id: string) {
     await deleteScreenLibraryEntry(id)
+    void pictures?.removeEntryPicture(id)
     const idx = screenLibrary.value.findIndex((e) => e.id === id)
     if (idx !== -1) screenLibrary.value.splice(idx, 1)
     broadcastStoreChange('screen-lib')

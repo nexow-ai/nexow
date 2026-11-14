@@ -497,8 +497,8 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
  */
 export const TITLE_TIMEOUT_MS = 15_000
 
-export async function generateTitle(prompt: string): Promise<string> {
-  return (await generateNameAndIcon(prompt)).title
+export async function generateTitle(prompt: string, opts: { widgetId?: string } = {}): Promise<string> {
+  return (await generateNameAndIcon(prompt, opts)).title
 }
 
 /** A widget's name and an icon choice for it, from ONE call (~/widgets/iconChoice). `icon` is
@@ -508,7 +508,7 @@ export interface GeneratedName {
   icon: Omit<WidgetIconPending, 'at'> | null
 }
 
-export async function generateNameAndIcon(prompt: string): Promise<GeneratedName> {
+export async function generateNameAndIcon(prompt: string, opts: { widgetId?: string } = {}): Promise<GeneratedName> {
   const text = prompt.trim()
   if (!text) return { title: '', icon: null }
   const fallback = (): GeneratedName => ({ title: titleFromPrompt(text), icon: null })
@@ -516,7 +516,7 @@ export async function generateNameAndIcon(prompt: string): Promise<GeneratedName
   const { mode, apiKey } = useApiKey()
   const logUsage = (usage: TokenUsage | null) => {
     if (!usage || totalTokens(usage) === 0) return
-    void recordUsage({ kind: 'title', mode: mode.value, model: TITLE_MODEL, label: text, usage })
+    void recordUsage({ kind: 'title', mode: mode.value, model: TITLE_MODEL, label: text, usage, ...(opts.widgetId ? { widgetId: opts.widgetId } : {}) })
   }
   const deadline = deadlineSignal(undefined, TITLE_TIMEOUT_MS)
   try {
@@ -543,7 +543,8 @@ export async function generateNameAndIcon(prompt: string): Promise<GeneratedName
     const res = await fetch('/api/widgets/title', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt: text }),
+      // widgetId files the spend under the widget in its Stats tab (server-side activity).
+      body: JSON.stringify({ prompt: text, ...(opts.widgetId ? { widgetId: opts.widgetId } : {}) }),
       signal: deadline.signal
     })
     if (!res.ok) return fallback()
@@ -585,6 +586,8 @@ export async function summarizeWidgetChat(opts: {
   transcript: string
   model: string
   signal?: AbortSignal
+  /** The widget whose chat is compacted, for its Stats tab. */
+  widgetId?: string
 }): Promise<{ summary: string, usage: TokenUsage | null }> {
   const transcript = opts.transcript.trim()
   if (!transcript) return { summary: '', usage: null }
@@ -615,7 +618,7 @@ export async function summarizeWidgetChat(opts: {
     const res = await fetch('/api/widgets/summarize', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ transcript, model: opts.model }),
+      body: JSON.stringify({ transcript, model: opts.model, ...(opts.widgetId ? { widgetId: opts.widgetId } : {}) }),
       signal: deadline.signal
     })
     if (!res.ok) {

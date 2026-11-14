@@ -9,7 +9,8 @@
 // Gates: a linked member holding at least DAO_PROPOSE_MIN_WEIGHT on chain (the
 // governance enforces the same minimum), and one live proposal per member.
 
-import { daoError, daoRoute } from '../../../utils/dao/route'
+import { daoRoute } from '../../../utils/dao/route'
+import { daoError } from '../../../utils/dao/errors'
 import { activeMember, failOn } from '../../../utils/dao/db'
 import { buildProposalDraft, rewardRecipients } from '../../../utils/dao/proposals'
 import { daoKeys, treasuryAddresses } from '../../../utils/dao/build'

@@ -10,6 +10,8 @@
     "iconLabel": "Lettre de l'icône",
     "clearLogo": "Supprimer le logo",
     "pickEmoji": "Choisir un emoji",
+    "uploadImage": "Importer une image",
+    "uploadImageFailed": "Impossible d'utiliser cette image",
     "cancel": "Annuler",
     "close": "Fermer l'espace de travail",
     "closeTitle": "Fermer l'espace de travail ?",

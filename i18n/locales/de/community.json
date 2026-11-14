@@ -477,26 +477,15 @@
       "placeholder": "Beiträge oder Personen suchen…",
       "postsPlaceholder": "Beiträge dieses Profils durchsuchen…",
       "clear": "Suche löschen",
-      "button": "Personen und Beiträge suchen",
       "empty": "Keine Personen oder Beiträge passen zu deiner Suche.",
       "emptyPosts": "Keine Beiträge passen zu deiner Suche.",
       "people": "Personen",
       "posts": "Beiträge"
     },
     "filters": {
-      "discover": "Entdecken",
       "mosaic": "Mosaik",
-      "all": "Alle",
-      "explore": "Erkunden",
-      "images": "Bilder",
-      "videos": "Videos",
-      "widgets": "Widgets",
-      "bots": "Bots",
-      "agents": "Agents",
       "reels": "Reels",
-      "views": "Entdecken-Ansichten",
-      "contentKinds": "Inhaltsfilter",
-      "emptyKinds": "Nichts passt zu diesen Filtern."
+      "views": "Entdecken-Ansichten"
     },
     "explore": {
       "resizeTile": "Kachelgröße ändern",
@@ -579,7 +568,6 @@
       },
       "metaGenerating": "Widget-Details werden vervollständigt…",
       "metaDescription": "Was macht dieses Widget? (wird in der Suche und im Marktplatz angezeigt)",
-      "metaCategory": "Kategorie",
       "metaTags": "Tags, durch, Kommas, getrennt"
     },
     "sharePost": {
@@ -839,7 +827,13 @@
         "empty": "Noch keine öffentlichen Räume. Starte einen!",
         "memberCount": "{n} Mitglieder",
         "join": "Beitreten",
-        "open": "Öffnen"
+        "open": "Öffnen",
+        "sortLabel": "Reihenfolge",
+        "sort": {
+          "active": "Aktiv",
+          "live": "Live",
+          "new": "Neu"
+        }
       },
       "create": {
         "title": "Neuer Raum",
@@ -854,7 +848,8 @@
         "addCover": "Cover hinzufügen",
         "removeCover": "Cover entfernen",
         "cancel": "Abbrechen",
-        "confirm": "Raum erstellen"
+        "confirm": "Raum erstellen",
+        "coverHint": "Jeder Raum braucht ein Bild oder ein kurzes Video — es ist die Karte des Raums unter Räume."
       },
       "stats": {
         "online": "{n} online",
@@ -883,7 +878,9 @@
         "owner": "Eigentümer",
         "add": "Freund hinzufügen",
         "remove": "Mitglied entfernen",
-        "leave": "Raum verlassen"
+        "leave": "Raum verlassen",
+        "moderator": "Moderator",
+        "search": "Mitglieder suchen"
       },
       "gif": {
         "open": "GIF hinzufügen",
@@ -911,7 +908,339 @@
         "emptyBody": "Schreibe etwas, das du senden möchtest.",
         "missingMedia": "Dieser Anhang wurde nicht korrekt hochgeladen.",
         "rateLimited": "Du machst das zu oft – versuche es gleich noch einmal.",
-        "failed": "Etwas ist schiefgelaufen."
+        "failed": "Etwas ist schiefgelaufen.",
+        "muted": "Du bist in diesem Raum stummgeschaltet.",
+        "slowMode": "Der langsame Modus ist aktiv — warte kurz, bevor du wieder sendest.",
+        "liveOpen": "Die Karte eines Livestreams kann nicht gelöscht werden, solange er läuft.",
+        "banned": "Du bist aus diesem Raum gesperrt.",
+        "replyUnavailable": "Auf diese Nachricht kann man nicht mehr antworten."
+      },
+      "live": {
+        "badge": "LIVE",
+        "card": "Jetzt live — zum Ansehen tippen",
+        "preview": "Livestream",
+        "goLive": "Live gehen",
+        "setup": {
+          "title": "Live in {room}",
+          "description": "Alle, die diesen Raum lesen können, können zuschauen. Der Chat läuft unter dem Stream weiter, und Mitglieder werden benachrichtigt.",
+          "screen": "Bildschirm",
+          "screenHint": "Ein Bildschirm, ein Fenster oder ein Tab",
+          "camera": "Kamera",
+          "cameraHint": "Du, in einem Kreis über dem Bildschirm",
+          "mic": "Mikrofon",
+          "micHint": "Deine Stimme",
+          "record": "Sitzung aufnehmen",
+          "recordHint": "Dein Browser nimmt sie auf und postet sie beim Beenden in den Raum (bis zu 30 Minuten).",
+          "needSource": "Schalte den Bildschirm oder die Kamera ein.",
+          "start": "Live gehen",
+          "cancel": "Abbrechen"
+        },
+        "stage": {
+          "isLive": "{name} ist live",
+          "someone": "Der Besitzer",
+          "watch": "Ansehen",
+          "viewers": "{n} schauen zu",
+          "unmute": "Zum Hören tippen",
+          "leave": "Verlassen",
+          "fullscreen": "Vollbild",
+          "end": "Beenden",
+          "endConfirm": "Livestream für alle beenden?",
+          "endYes": "Livestream beenden",
+          "micOn": "Mikrofon stummschalten",
+          "micOff": "Mikrofon einschalten",
+          "cameraOn": "Kamera ausschalten",
+          "cameraOff": "Kamera einschalten",
+          "screenOn": "Bildschirmfreigabe beenden",
+          "screenOff": "Einen Bildschirm teilen",
+          "starting": "Gehe live…",
+          "joining": "Verbinde…",
+          "ending": "Wird beendet…",
+          "rec": "REC",
+          "waiting": "Warte auf das Bild…",
+          "ended": "Livestream beendet · {duration}",
+          "endedViewer": "Der Livestream ist beendet",
+          "recordingUploading": "Aufnahme wird gepostet…",
+          "recordingPosted": "Die Aufnahme ist im Raum",
+          "recordingFailed": "Die Aufnahme konnte nicht gepostet werden — lade sie stattdessen herunter.",
+          "download": "Herunterladen",
+          "dismiss": "Schließen",
+          "hostElsewhere": "Dein Livestream ist noch in einem anderen Tab offen.",
+          "endElsewhere": "Beenden",
+          "react": "Mit {emoji} reagieren",
+          "raiseHand": "Hand heben",
+          "lowerHand": "Hand senken",
+          "stepDown": "Bühne verlassen",
+          "invitedOnStage": "Der Host hat dich auf die Bühne eingeladen — mit Kamera und Mikrofon beitreten?",
+          "decline": "Nicht jetzt",
+          "joinStage": "Auf die Bühne",
+          "inviteOnStage": "{name} auf die Bühne holen",
+          "removeFromStage": "{name} von der Bühne nehmen",
+          "errors": {
+            "stageFull": "Bis zu 3 Personen können auf der Bühne sein.",
+            "rateLimited": "Etwas langsamer — versuche es gleich noch einmal.",
+            "notAllowed": "Das kannst du nicht tun.",
+            "failed": "Etwas ist schiefgelaufen."
+          }
+        },
+        "message": {
+          "wentLive": "ist live gegangen",
+          "liveNow": "Jetzt live",
+          "watch": "Ansehen",
+          "ended": "Livestream · {duration}",
+          "recording": "Aufnahme"
+        },
+        "errors": {
+          "unavailable": "Livestreams sind auf diesem Server noch nicht eingerichtet.",
+          "notSignedIn": "Melde dich an, um Livestreams zu sehen.",
+          "notOwner": "Nur der Besitzer des Raums kann live gehen.",
+          "mainRoom": "Main kann nicht live gehen.",
+          "noSources": "Teile deinen Bildschirm oder schalte die Kamera ein, um live zu gehen.",
+          "rateLimited": "Zu viele Livestreams hintereinander — versuche es später erneut.",
+          "notLive": "Dieser Raum ist gerade nicht live.",
+          "roomNotFound": "Diesen Raum gibt es nicht mehr.",
+          "failed": "Beim Livestream ist etwas schiefgelaufen.",
+          "unsupported": "Dieser Browser unterstützt keine Livestreams.",
+          "recorderBusy": "Eine Bildschirmaufnahme läuft — beende sie, bevor du live gehst.",
+          "screenFailed": "Der Bildschirm konnte nicht geteilt werden.",
+          "connectFailed": "Verbindung zum Livestream fehlgeschlagen.",
+          "connectionLost": "Die Verbindung ist abgebrochen, der Livestream wurde beendet."
+        },
+        "notices": {
+          "micUnavailable": "Das Mikrofon ist nicht verfügbar — du bist ohne Ton live.",
+          "cameraUnavailable": "Die Kamera ist nicht verfügbar.",
+          "recordingUnsupported": "Dieser Browser kann nicht aufnehmen — du bist ohne Aufnahme live.",
+          "recordingLimit": "Aufnahmelimit erreicht — die Aufnahme wurde gestoppt, du bist weiterhin live."
+        },
+        "discover": "Jetzt live"
+      },
+      "card": {
+        "open": "{room} öffnen",
+        "kind": {
+          "main": "Main",
+          "public": "Öffentlich",
+          "private": "Privat"
+        },
+        "unread": "Neue Nachrichten",
+        "changeCover": "Titelbild ändern",
+        "coverFailed": "Das Titelbild konnte nicht geändert werden."
+      },
+      "previews": {
+        "image": "📷 Foto",
+        "video": "🎬 Video",
+        "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "Nachrichtenaktionen",
+        "memberActions": "Aktionen für {name}",
+        "pin": "Anheften",
+        "unpin": "Lösen",
+        "pinned": "Angeheftet",
+        "previousPin": "Vorherige",
+        "nextPin": "Nächste",
+        "pinnedFurtherBack": "Diese angeheftete Nachricht liegt weiter zurück im Chat.",
+        "report": "Melden",
+        "reportRoom": "Raum melden",
+        "muteAuthor": "Verfasser stummschalten",
+        "banAuthor": "Verfasser sperren",
+        "mute": "Stummschalten",
+        "unmute": "Stummschaltung aufheben",
+        "kick": "Aus dem Raum entfernen",
+        "ban": "Sperren",
+        "unban": "Sperre aufheben",
+        "muteUntilLifted": "Bis zur Aufhebung",
+        "forMinutes": "{n} Min.",
+        "forHours": "{n} Std.",
+        "forDays": "{n} Tage",
+        "seconds": "{n} s",
+        "minutes": "{n} Min.",
+        "makeModerator": "Zum Moderator machen",
+        "removeModerator": "Moderator entfernen",
+        "transfer": "Zum Besitzer machen",
+        "banConfirmTitle": "{name} sperren?",
+        "banConfirm": "Die Person wird aus dem Raum entfernt und kann erst wieder beitreten, wenn die Sperre aufgehoben ist.",
+        "transferConfirmTitle": "{name} zum Besitzer machen?",
+        "transferConfirm": "Du bleibst Moderator. Nur der neue Besitzer kann das rückgängig machen.",
+        "mutedBadge": "Stumm",
+        "bannedBadge": "Gesperrt",
+        "youAreMuted": "Du bist in diesem Raum stummgeschaltet",
+        "youAreMutedUntil": "Du bist in diesem Raum bis {time} stummgeschaltet",
+        "slowMode": "Langsamer Modus",
+        "slowModeHint": "Mitglieder können eine Nachricht pro Intervall senden. Moderatoren sind nicht begrenzt.",
+        "slowModeWait": "Langsamer Modus — du kannst in {s} s wieder senden",
+        "slowOff": "Aus",
+        "settings": "Raumeinstellungen",
+        "reports": "Meldungen",
+        "noReports": "Keine offenen Meldungen.",
+        "reportedRoom": "Der Raum selbst",
+        "reportCount": "Meldungen: {n}",
+        "deleteReported": "Löschen",
+        "dismiss": "Verwerfen",
+        "restricted": "Stumm und gesperrt",
+        "noRestrictions": "Niemand ist stumm oder gesperrt.",
+        "log": "Letzte Aktivität",
+        "noLog": "Noch nichts.",
+        "logActions": {
+          "delete_message": "hat eine Nachricht von {target} gelöscht",
+          "pin": "hat eine Nachricht von {target} angeheftet",
+          "unpin": "hat eine Nachricht von {target} gelöst",
+          "mute": "hat {target} stummgeschaltet",
+          "unmute": "hat die Stummschaltung von {target} aufgehoben",
+          "ban": "hat {target} gesperrt",
+          "unban": "hat die Sperre von {target} aufgehoben",
+          "kick": "hat {target} entfernt",
+          "role": "hat die Rolle von {target} geändert",
+          "transfer": "hat {target} zum Besitzer gemacht",
+          "slow_mode": "hat den langsamen Modus geändert",
+          "dismiss_reports": "hat Meldungen verworfen"
+        },
+        "done": {
+          "role": "Rolle von {name} geändert",
+          "transfer": "{name} ist jetzt Besitzer",
+          "mute": "{name} ist stummgeschaltet",
+          "unmute": "{name} kann wieder schreiben",
+          "kick": "{name} wurde entfernt",
+          "ban": "{name} wurde gesperrt"
+        },
+        "errors": {
+          "unavailable": "Moderation ist hier noch nicht verfügbar.",
+          "notSignedIn": "Melde dich dafür an.",
+          "notAllowed": "Das kannst du hier nicht tun.",
+          "notOwner": "Nur der Besitzer kann das.",
+          "notAMember": "Die Person ist nicht in diesem Raum.",
+          "pinLimit": "Ein Raum kann bis zu 5 Nachrichten anheften — löse zuerst eine.",
+          "tooManyModerators": "Ein Raum kann bis zu 10 Moderatoren haben.",
+          "invalidDuration": "Diese Dauer ist nicht erlaubt.",
+          "mainRoom": "Das geht in Main nicht.",
+          "duplicate": "Du hast das bereits gemeldet.",
+          "notFound": "Diese Nachricht gibt es nicht mehr.",
+          "liveOpen": "Die Karte eines Livestreams kann nicht gelöscht werden, solange er läuft.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
+      },
+      "react": {
+        "react": "Reagieren",
+        "reply": "Antworten",
+        "edit": "Bearbeiten",
+        "editing": "Nachricht bearbeiten — Enter speichert, Esc bricht ab",
+        "replyingTo": "Antwort an {name}",
+        "cancel": "Abbrechen",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "Du kannst einer Nachricht bis zu 3 Reaktionen geben.",
+          "rateLimited": "Etwas langsamer — versuche es gleich noch einmal.",
+          "notSignedIn": "Melde dich an, um zu reagieren.",
+          "failed": "Etwas ist schiefgelaufen.",
+          "editWindow": "Nachrichten lassen sich nur 15 Minuten lang bearbeiten.",
+          "notEditable": "Nur Textnachrichten lassen sich bearbeiten.",
+          "muted": "Du bist in diesem Raum stummgeschaltet.",
+          "emptyBody": "Eine Nachricht darf nicht leer sein."
+        }
+      },
+      "notify": {
+        "title": "Benachrichtigungen",
+        "all": "Alles",
+        "mentions": "Erwähnungen und Antworten",
+        "none": "Nichts"
+      },
+      "categories": {
+        "trading": "Trading",
+        "markets": "Märkte",
+        "crypto": "Krypto",
+        "news": "News",
+        "tech": "Tech",
+        "ai": "KI",
+        "builders": "Builder",
+        "gaming": "Gaming",
+        "creators": "Creator",
+        "learning": "Lernen",
+        "social": "Social",
+        "other": "Sonstiges",
+        "title": "Kategorie",
+        "pick": "Kategorie wählen",
+        "none": "Keine Kategorie"
+      },
+      "invites": {
+        "title": "Einladungslinks",
+        "create": "Link erstellen",
+        "copy": "Kopieren",
+        "copied": "Link kopiert",
+        "onceHint": "Kopiere ihn jetzt — der Link wird nur einmal angezeigt.",
+        "unlimited": "Unbegrenzt",
+        "uses": "{n} Nutzungen",
+        "usedCount": "{n}-mal genutzt",
+        "usedOf": "{n} von {max} genutzt",
+        "expires": "läuft ab am {when}",
+        "revoked": "widerrufen",
+        "ended": "abgelaufen",
+        "revoke": "Widerrufen",
+        "landingTitle": "Raumeinladung",
+        "invitedBy": "Eingeladen von {name}",
+        "signInToJoin": "Melde dich an, um beizutreten.",
+        "expiry": {
+          "24": "1 Tag",
+          "168": "7 Tage",
+          "720": "30 Tage"
+        },
+        "status": {
+          "ok": "Du kannst diesem Raum beitreten.",
+          "member": "Du bist bereits in diesem Raum.",
+          "full": "Dieser Raum ist voll.",
+          "banned": "Du bist aus diesem Raum gesperrt.",
+          "expired": "Diese Einladung ist abgelaufen.",
+          "revoked": "Diese Einladung wurde widerrufen.",
+          "used_up": "Diese Einladung ist aufgebraucht.",
+          "invalid": "Dieser Einladungslink funktioniert nicht.",
+          "rateLimited": "Zu viele Versuche — warte kurz.",
+          "notSignedIn": "Melde dich an, um beizutreten.",
+          "failed": "Etwas ist schiefgelaufen."
+        },
+        "errors": {
+          "tooManyInvites": "Ein Raum kann bis zu 20 aktive Einladungslinks haben.",
+          "rateLimited": "Zu viele Links hintereinander — versuche es später erneut.",
+          "notAllowed": "Du kannst hier keine Einladungslinks erstellen.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
+      },
+      "schedule": {
+        "title": "Livestream planen",
+        "description": "Leser können zusagen und werden 10 Minuten vorher erinnert.",
+        "titlePlaceholder": "Worum geht es?",
+        "save": "Planen",
+        "scheduled": "Livestream geplant",
+        "cancel": "Absagen",
+        "going": "{n} sagen zu",
+        "remindMe": "Erinnere mich",
+        "imGoing": "Dabei",
+        "startingNow": "Startet jetzt",
+        "inMinutes": "Live in {n} Min.",
+        "inHours": "Live in {n} Std.",
+        "onDay": "Live {when}",
+        "errors": {
+          "invalidTime": "Wähle eine Zeit zwischen 5 Minuten und 30 Tagen ab jetzt.",
+          "tooMany": "Ein Raum kann bis zu 3 geplante Livestreams haben.",
+          "rateLimited": "Zu viele hintereinander — versuche es später erneut.",
+          "notOwner": "Nur der Besitzer kann einen Livestream planen.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
+      },
+      "screen": {
+        "title": "Live-Bildschirm",
+        "watching": "nur ansehen",
+        "detach": "Bildschirm lösen",
+        "show": "Bildschirm zeigen",
+        "hide": "Bildschirm ausblenden",
+        "empty": "Auf diesem Bildschirm ist noch nichts.",
+        "attachTitle": "Live-Bildschirm anheften",
+        "attachWarning": "Alle, die den Raum lesen können, sehen ihn – nur zum Ansehen. Zustand und Daten seiner Widgets werden für sie sichtbar – nie deine Verbindungen und nie der KI-Chat des Bildschirms.",
+        "noSessions": "Du hast keinen live geteilten Bildschirm. Starte einen über das Menü eines Bildschirm-Tabs (Zusammenarbeiten) und hefte ihn dann hier an.",
+        "attached": "Bildschirm im Raum angeheftet",
+        "errors": {
+          "notYours": "Dieser Bildschirm gehört dir nicht.",
+          "notLive": "Dieser Bildschirm ist nicht live.",
+          "notAllowed": "Du kannst hier keine Bildschirme anheften.",
+          "mainRoom": "Main kann keinen Bildschirm haben.",
+          "failed": "Etwas ist schiefgelaufen."
+        }
       }
     },
     "roomPage": {
@@ -1009,13 +1338,21 @@
         "collab_invite": "hat dich zu einem Live-Bildschirm eingeladen",
         "dao_result": "– dein DAO-Vorschlag hat ein Ergebnis",
         "dao_bounty": "hat eine DAO-Bounty aktualisiert",
-        "dao_alert": "– ein DAO-Vorschlag wurde für das Council markiert"
+        "dao_alert": "– ein DAO-Vorschlag wurde für das Council markiert",
+        "room_live": "ist in einem deiner Räume live gegangen",
+        "room_mention": "hat dich in einem Raum erwähnt",
+        "room_reply": "hat dir in einem Raum geantwortet",
+        "room_live_soon": "geht bald in einem Raum live"
       },
       "clearAll": "Alle löschen",
       "clearAllConfirm": "Sicher?",
       "delete": "Benachrichtigung löschen",
       "close": "Benachrichtigungen schließen",
-      "newInstallTitle": "Neue Installation 📦"
+      "newInstallTitle": "Neue Installation 📦",
+      "roomLiveTitle": "Jetzt live",
+      "roomMentionTitle": "Neue Erwähnung",
+      "roomReplyTitle": "Neue Antwort",
+      "roomLiveSoonTitle": "Bald live"
     },
     "publicPage": {
       "dashboard": "Dashboard",
@@ -1060,14 +1397,7 @@
       "trayLabel": "Schnellreaktionen",
       "summary": "Keine Reaktionen | {n} Reaktion | {n} Reaktionen"
     },
-    "toolbar": {
-      "feed": "Feed",
-      "filters": "Filter",
-      "clear": "Zurücksetzen",
-      "show": "Anzeigen",
-      "friendTags": "Freunde-Tags",
-      "compose": "Beitrag schreiben"
-    },
+    "toolbar": {},
     "pulse": {
       "label": "Live",
       "newPosts": "Neue Beiträge | {n} neuer Beitrag | {n} neue Beiträge",

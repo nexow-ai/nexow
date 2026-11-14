@@ -8,15 +8,18 @@
 // Enter sends, and Shift+Enter always means newline.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityComments from '~/components/community/CommunityComments.vue'
 import type { CommunityComment } from '~/types/profileFeed'
 
-const { store, notify } = vi.hoisted(() => ({
+const { store, notify, nexowDb } = vi.hoisted(() => ({
   notify: vi.fn(),
+  // The @nexow jobs table, as useNexowReplies reads it.
+  nexowDb: { rows: [] as Record<string, unknown>[], loads: 0 },
   store: {
     comments: [] as CommunityComment[],
+    commentsRef: null as Ref<CommunityComment[]> | null,
     loading: false,
     loadingEarlier: false,
     hasEarlier: false,
@@ -47,7 +50,7 @@ mockNuxtImport('useAuth', () => () => ({
 }))
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: store.openAuth }))
 mockNuxtImport('useCommunityComments', () => () => ({
-  comments: ref(store.comments),
+  comments: (store.commentsRef = ref(store.comments)),
   loading: ref(store.loading),
   loadingEarlier: ref(store.loadingEarlier),
   hasEarlier: ref(store.hasEarlier),
@@ -58,6 +61,21 @@ mockNuxtImport('useCommunityComments', () => () => ({
   edit: store.edit,
   remove: store.remove,
   startRealtime: store.startRealtime
+}))
+mockNuxtImport('useSupabaseClient', () => () => ({
+  from: () => ({
+    select: () => ({
+      eq: () => {
+        nexowDb.loads++
+        return Promise.resolve({ data: nexowDb.rows, error: null })
+      }
+    })
+  }),
+  channel: () => {
+    const ch: Record<string, unknown> = { on: () => ch, subscribe: () => ch }
+    return ch
+  },
+  removeChannel: async () => 'ok'
 }))
 mockNuxtImport('useMentionSuggestions', () => () => ({
   suggestions: ref([]),
@@ -85,6 +103,9 @@ function comment(over: Partial<CommunityComment> = {}): CommunityComment {
 
 beforeEach(() => {
   store.comments = []
+  store.commentsRef = null
+  nexowDb.rows = []
+  nexowDb.loads = 0
   store.loading = false
   store.loadingEarlier = false
   store.hasEarlier = false
@@ -484,5 +505,80 @@ describe('CommunityComments', () => {
       wrapper.findComponent({ name: 'CommunityMentionSuggestions' }).vm.$emit('pick', { username: 'bob' })
       expect(store.applyMention).toHaveBeenCalledWith({ username: 'bob' })
     })
+  })
+
+  describe('@nexow asked by someone else', () => {
+    // The jobs are only live while one is in flight, so a fresh "@nexow …" arriving
+    // on the comments channel is what re-reads them.
+    it('re-reads the jobs when a fresh mention arrives live, and shows "writing"', async () => {
+      const wrapper = await mount()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const before = nexowDb.loads
+
+      nexowDb.rows = [{
+        id: 'j1', post_id: 'p1', source_comment_id: 'c9', requester_id: 'other', status: 'queued',
+        error_code: null, manual_retries: 0, reply_comment_id: null, created_at: new Date().toISOString()
+      }]
+      store.commentsRef!.value = [comment({ id: 'c9', body: '@nexow what is this?', created_at: new Date().toISOString() })]
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTick()
+
+      expect(nexowDb.loads).toBe(before + 1)
+      expect(wrapper.text()).toContain('Nexow is writing')
+    })
+
+    it('leaves old mentions and comments that do not call it alone', async () => {
+      await mount()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const before = nexowDb.loads
+
+      store.commentsRef!.value = [
+        comment({ id: 'c1', body: '@nexow hi', created_at: '2026-08-01T10:00:00.000Z' }),
+        comment({ id: 'c2', body: 'no mention here', created_at: new Date().toISOString() }),
+        comment({ id: 'c3', body: '@nexowfan hello', created_at: new Date().toISOString() })
+      ]
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(nexowDb.loads).toBe(before)
+    })
+  })
+})
+
+// The post / asset modals give the thread a column of its own (CommunityPostCommentsRail):
+// the thread scrolls inside it and the composer stays pinned under it.
+describe('CommunityComments — rail layout', () => {
+  const mountRail = () => mountSuspended(CommunityComments, { props: { postId: 'p1', layout: 'rail' } })
+
+  it('scrolls the thread inside its column and pins the composer under it', async () => {
+    store.comments = [comment()]
+    const wrapper = await mountRail()
+
+    expect(wrapper.attributes('data-layout')).toBe('rail')
+    const thread = wrapper.find('[data-testid="comments-thread"]')
+    const composer = wrapper.find('[data-testid="comments-composer"]')
+    expect(thread.classes()).toEqual(expect.arrayContaining(['flex-1', 'min-h-0', 'overflow-y-auto']))
+    expect(composer.classes()).toContain('shrink-0')
+    expect(composer.find('textarea').exists()).toBe(true)
+    expect(thread.find('textarea').exists()).toBe(false)
+    expect(nodes(wrapper)).toHaveLength(1)
+  })
+
+  it('stays a plain block under a post by default', async () => {
+    const wrapper = await mount()
+    expect(wrapper.attributes('data-layout')).toBe('inline')
+    expect(wrapper.find('[data-testid="comments-thread"]').classes()).not.toContain('overflow-y-auto')
+  })
+
+  it('lets the host land in the composer', async () => {
+    const wrapper = await mountRail()
+    const textarea = wrapper.find('textarea').element as HTMLTextAreaElement
+    const focus = vi.spyOn(textarea, 'focus')
+
+    ;(wrapper.vm as unknown as { focusComposer: () => void }).focusComposer()
+    await nextTick()
+
+    expect(focus).toHaveBeenCalled()
   })
 })
