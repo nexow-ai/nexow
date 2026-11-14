@@ -525,15 +525,28 @@ function labelFor(node: RailNode): string {
 
         <template #content>
           <div class="version-card">
-            <img
-              v-if="thumbFor(node)"
-              :src="thumbFor(node)!"
-              alt=""
-              class="version-card-thumb"
-              loading="lazy"
-              draggable="false"
-              @error="onThumbError(node, $event)"
-            >
+            <!-- The version's picture as a phone (9:16, like every widget card),
+                 fitted over a blurred copy of itself. -->
+            <div v-if="thumbFor(node)" class="version-card-stage" data-testid="version-card-stage">
+              <img
+                :src="thumbFor(node)!"
+                alt=""
+                aria-hidden="true"
+                class="phone-backdrop version-card-wash"
+                loading="lazy"
+                draggable="false"
+              >
+              <span class="version-card-phone">
+                <img
+                  :src="thumbFor(node)!"
+                  alt=""
+                  class="version-card-thumb"
+                  loading="lazy"
+                  draggable="false"
+                  @error="onThumbError(node, $event)"
+                >
+              </span>
+            </div>
             <div class="version-card-head">
               <span class="version-card-n">v{{ node.n }}</span>
               <span class="version-card-id">{{ shortId(node) }}</span>
@@ -980,15 +993,43 @@ function labelFor(node: RailNode): string {
 }
 
 /* The commit's own picture: what this version looked like when its author ran it. */
-.version-card-thumb {
-  display: block;
-  width: calc(100% + 1.3rem);
-  max-height: 9rem;
+.version-card-stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 10rem;
   margin: -0.55rem -0.65rem 0.2rem;
-  object-fit: cover;
-  object-position: top;
+  padding: 0.5rem;
+  overflow: hidden;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-bg-muted);
+}
+
+.version-card-wash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.version-card-phone {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background: var(--ui-bg-elevated);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 8px 18px -10px rgb(0 0 0 / 0.5);
+}
+
+.version-card-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .version-card-n {

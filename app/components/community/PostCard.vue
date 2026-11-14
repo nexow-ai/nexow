@@ -17,6 +17,7 @@
 // comments come from the injected interactions store, and widget artifacts
 // carry library/canvas imports with a jump back to the dashboard.
 import { notify } from '~/utils/notify'
+import { textTileBackground } from '~/utils/community/postVisual'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
 import { saveToLibrary } from '~/widgets/db'
@@ -1100,41 +1101,59 @@ defineExpose({
       v-else-if="widgetArtifact"
       class="post-widget mt-3 overflow-hidden rounded-xl border border-default bg-elevated/30"
     >
-      <!-- Locked: the pitch, and nothing that could be reassembled into the widget.
-           There is no sandbox here because there is no code here — the preview the
-           server sent for an unpaid viewer carries none. -->
+      <!-- The widget on a PHONE-SHAPED (9:16) stage, like every widget card, centred
+           on a blurred wash of its own picture (generated art without one), so the
+           post keeps its width. -->
       <div
-        v-if="locked"
-        class="flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-primary/10 to-transparent px-6 py-8 text-center"
+        class="post-widget-stage relative flex justify-center overflow-hidden p-3"
+        :style="widgetArtifact.thumbnail ? undefined : { background: textTileBackground(post.id, authorAccentColor) }"
+        data-testid="post-widget-stage"
       >
-        <span class="flex size-11 items-center justify-center rounded-2xl bg-primary/15 shadow-inner">
-          <UIcon name="i-lucide-lock" class="size-5 text-primary" />
-        </span>
-        <p class="flex items-center gap-1.5 text-base font-semibold text-highlighted">
-          <UiSolanaMark :size="14" />
-          {{ formatUsdc(listingStamps.priceUsdc) }}
-        </p>
-        <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
-      </div>
-      <!-- The live widget. Expand fades in on hover so it doesn't sit on top of
-           the widget's own UI; always reachable by keyboard. -->
-      <div v-else class="group/widget relative">
-        <CommunityWidgetPreview
-          :post-id="post.id"
-          :artifact="widgetArtifact"
-          class="h-[min(340px,50vh)]"
-        />
-        <UTooltip v-if="canExpand" :text="t('community.artifact.openBigger')">
-          <UButton
-            icon="i-lucide-expand"
-            color="neutral"
-            variant="solid"
-            size="xs"
-            :aria-label="t('community.artifact.openBigger')"
-            class="absolute right-2 top-2 z-10 rounded-full opacity-0 shadow-lg backdrop-blur transition-opacity group-hover/widget:opacity-100 focus-visible:opacity-100"
-            @click.stop.prevent="openExpanded"
-          />
-        </UTooltip>
+        <img
+          v-if="widgetArtifact.thumbnail"
+          :src="widgetArtifact.thumbnail"
+          alt=""
+          aria-hidden="true"
+          class="phone-backdrop pointer-events-none absolute inset-0 size-full object-cover"
+        >
+        <div class="post-widget-phone relative aspect-[9/16] h-[min(440px,62vh)] max-w-full overflow-hidden rounded-2xl bg-default">
+          <!-- Locked: the pitch, and nothing that could be reassembled into the widget.
+               There is no sandbox here because there is no code here — the preview the
+               server sent for an unpaid viewer carries none. -->
+          <div
+            v-if="locked"
+            class="flex size-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-primary/10 to-transparent px-4 text-center"
+          >
+            <span class="flex size-11 items-center justify-center rounded-2xl bg-primary/15 shadow-inner">
+              <UIcon name="i-lucide-lock" class="size-5 text-primary" />
+            </span>
+            <p class="flex items-center gap-1.5 text-base font-semibold text-highlighted">
+              <UiSolanaMark :size="14" />
+              {{ formatUsdc(listingStamps.priceUsdc) }}
+            </p>
+            <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
+          </div>
+          <!-- The live widget. Expand fades in on hover so it doesn't sit on top of
+               the widget's own UI; always reachable by keyboard. -->
+          <div v-else class="group/widget relative size-full">
+            <CommunityWidgetPreview
+              :post-id="post.id"
+              :artifact="widgetArtifact"
+              class="size-full"
+            />
+            <UTooltip v-if="canExpand" :text="t('community.artifact.openBigger')">
+              <UButton
+                icon="i-lucide-expand"
+                color="neutral"
+                variant="solid"
+                size="xs"
+                :aria-label="t('community.artifact.openBigger')"
+                class="absolute right-2 top-2 z-10 rounded-full opacity-0 shadow-lg backdrop-blur transition-opacity group-hover/widget:opacity-100 focus-visible:opacity-100"
+                @click.stop.prevent="openExpanded"
+              />
+            </UTooltip>
+          </div>
+        </div>
       </div>
       <!-- One footer band: what it is, what it talks to, and Save / Fork. -->
       <div class="flex items-center gap-2 border-t border-default px-3 py-2">
@@ -1333,6 +1352,13 @@ defineExpose({
 </template>
 
 <style scoped>
+/* The feed's widget stage: a phone (9:16) lifted off the blurred wash behind it. */
+.post-widget-phone {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 18px 40px -18px rgb(0 0 0 / 0.55);
+}
+
 .comments-panel {
   overflow: hidden;
 }

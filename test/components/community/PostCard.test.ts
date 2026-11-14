@@ -151,6 +151,23 @@ describe('CommunityPostCard — paid listings', () => {
     expect(free.find('community-widget-preview-stub').exists()).toBe(true)
   })
 
+  // Every widget wears the phone shape: in the feed it runs on a 9:16 stage centred
+  // on a wash of its own picture (generated art without one), locked or not.
+  it('runs the widget on a phone-shaped stage', async () => {
+    const free = await mount({ ...freeArtifact, thumbnail: 'https://img.test/btc.png' })
+    const stage = free.find('[data-testid="post-widget-stage"]')
+    expect(stage.find('img.phone-backdrop').attributes('src')).toBe('https://img.test/btc.png')
+    const phone = stage.find('.post-widget-phone')
+    expect(phone.classes()).toContain('aspect-[9/16]')
+    expect(phone.find('community-widget-preview-stub').classes()).toContain('size-full')
+
+    const locked = await mount(lockedArtifact)
+    const lockedStage = locked.find('[data-testid="post-widget-stage"]')
+    expect(lockedStage.find('img.phone-backdrop').exists()).toBe(false)
+    expect(lockedStage.attributes('style')).toContain('background')
+    expect(lockedStage.find('.post-widget-phone').text()).toContain('USDC')
+  })
+
   it('says what it costs and why, instead of failing silently', async () => {
     const wrapper = await mount(lockedArtifact)
 
