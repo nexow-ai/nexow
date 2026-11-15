@@ -3,6 +3,7 @@
 // meter the probes report. One per bridge (per running iframe); useWidgetBridge
 // merges `handlers` (the frame's replies) into its dispatch map, meters replies
 // in its post() choke point, and fails anything still pending on dispose.
+import { boundedWidgetJson } from '~/widgets/widgetActions'
 import { roughByteSize } from '~/widgets/stats/size'
 import { venueIdFromDataParams } from '~/monitor/connectorStats'
 import type { WidgetPerfProbe } from '~/widgets/stats/types'
@@ -10,6 +11,27 @@ import { EVAL_KINDS, type BridgeContext, type BridgeHandlers, type WidgetEvalRes
 
 export function createBridgeRpc(ctx: BridgeContext) {
   const { opts, post, isRepl } = ctx
+
+  const actionCalls = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; clear: () => void }>()
+  let actionSeq = 0
+  function actionRequest(action?: string, input?: unknown, signal?: AbortSignal): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) { reject(new DOMException('Action cancelled', 'AbortError')); return }
+      if (!opts.iframe()?.contentWindow || isRepl()) { reject(new Error('Widget is not running')); return }
+      const reqId = ++actionSeq
+      const cancel = () => {
+        post({ type: 'actions:cancel', reqId })
+        actionCalls.get(reqId)?.clear()
+        reject(new DOMException('Widget action cancelled or timed out', 'AbortError'))
+      }
+      const timer = setTimeout(cancel, 15000)
+      const clear = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); actionCalls.delete(reqId) }
+      actionCalls.set(reqId, {resolve, reject, clear})
+      signal?.addEventListener('abort', cancel, {once:true})
+      try { post({type:'actions:request', reqId, action, input:boundedWidgetJson(input,8000)}) }
+      catch (error) { clear(); reject(error) }
+    })
+  }
 
   // In-flight "Download image" captures, keyed by a host-side reqId the iframe
   // echoes back on 'capture:result'. Each carries a timeout so a wedged capture
@@ -157,6 +179,7 @@ export function createBridgeRpc(ctx: BridgeContext) {
 
   /** dispose(): no caller may be left awaiting a frame that is gone. */
   function failPending(): void {
+    for (const pending of [...actionCalls.values()]) { pending.clear(); pending.reject(new Error('Widget closed')) }
     // Fail any capture still in flight so its caller's promise never dangles.
     for (const reqId of [...pendingCaptures.keys()]) {
       settleCapture(reqId, (p) => p.reject(new Error('Widget closed')))
@@ -171,7 +194,7 @@ export function createBridgeRpc(ctx: BridgeContext) {
     }
   }
 
-  const handlers: Pick<BridgeHandlers, 'capture:result' | 'eval:result' | 'perf:result'> = {
+  const handlers: Pick<BridgeHandlers, 'capture:result' | 'eval:result' | 'perf:result' | 'actions:result'> = {
     'capture:result'(m) {
       const reqId = Number(m.reqId)
       settleCapture(reqId, (p) => {
@@ -192,6 +215,13 @@ export function createBridgeRpc(ctx: BridgeContext) {
           ? (String(m.kind) as WidgetEvalResult['kind'])
           : 'object'
       }))
+    },
+    'actions:result'(m) {
+      const call = actionCalls.get(Number(m.reqId))
+      if (!call) return
+      call.clear()
+      if (m.error) call.reject(new Error(String(m.error).slice(0,600)))
+      else { try { call.resolve(boundedWidgetJson(m.result,16000)) } catch (error) { call.reject(error as Error) } }
     },
     'perf:result'(m) {
       settlePerf(Number(m.reqId), (p) => {
@@ -225,5 +255,5 @@ export function createBridgeRpc(ctx: BridgeContext) {
     }
   }
 
-  return { handlers, capture, evaluate, perfProbe, netStats, netPending, noteNetRequest, failPending }
+  return { handlers, actionRequest, capture, evaluate, perfProbe, netStats, netPending, noteNetRequest, failPending }
 }

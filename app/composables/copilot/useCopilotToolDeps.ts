@@ -84,6 +84,16 @@ export function useCopilotToolDeps() {
    * tools leave open when the turn is stopped or abandoned.
    */
   function buildDeps(opts: { app?: boolean, signal?: AbortSignal, conversationId?: string } = {}): CopilotToolDeps {
+    async function sendWidgetTurn(chat:Awaited<ReturnType<typeof widgetChatFor>>,text:string){
+      opts.signal?.throwIfAborted()
+      const stop=()=>{chat.stop()}
+      opts.signal?.addEventListener('abort',stop,{once:true})
+      try {
+        const result=await chat.send(text)
+        opts.signal?.throwIfAborted()
+        return result
+      } finally {opts.signal?.removeEventListener('abort',stop)}
+    }
     return {
       ...(opts.app ? { app: appDeps.buildAppDeps({ signal: opts.signal, conversationId: opts.conversationId }) } : {}),
       providerInfo: toCopilotProviderCards,
@@ -189,6 +199,7 @@ export function useCopilotToolDeps() {
       // reload. Each build is id-isolated (its own useWidgetChat/useWidgetGeneration
       // state), so parallel conversations build without racing — no shared lock needed.
       createWidget: async (prompt, title, size, onShell, createOpts) => {
+        opts.signal?.throwIfAborted()
         const text = prompt.trim()
         if (!text) throw new Error('A widget prompt is required')
         // An explicit screen (parallel builds of one dashboard) wins over whatever is
@@ -218,6 +229,7 @@ export function useCopilotToolDeps() {
         // instead of the whole screen jumping once the build lands.
         dashboards.tidyLayout(d.id)
         const chat = await widgetChatFor(created.id)
+        opts.signal?.throwIfAborted()
         // Name the box up front so it doesn't read "Untitled" while it builds.
         // generateTitle is its own AI round trip (its own credit gate + Anthropic
         // call) — started here ALONGSIDE chat.send below, not awaited in front of
@@ -230,14 +242,14 @@ export function useCopilotToolDeps() {
         const namePromise = title
           ? Promise.resolve()
           : chat.generateTitle(text)
-              .then((auto) => { if (auto) dashboards.updateWidget(d.id, created.id, { title: auto }) })
+              .then((auto) => { if (auto && !opts.signal?.aborted) dashboards.updateWidget(d.id, created.id, { title: auto }) })
               .catch(() => {})
         if (createOpts?.background) {
           // Started, not awaited: the build is the widget's own durable turn (a
           // widget_build_jobs row in platform mode), so it finishes — and lands on every
           // device — whether or not this Copilot turn is still around. A failed build
           // stays visible in the widget's own chat; it must not fail the Copilot turn.
-          void chat.send(text)
+          void sendWidgetTurn(chat,text)
             .then((built) => {
               if (built?.builtVersion) widgetView.set(created.id, 'ui')
               else if (chat.messages.value.some((m) => m.role === 'assistant' && !m.error && m.content.trim())) widgetView.set(created.id, 'prompt')
@@ -245,7 +257,7 @@ export function useCopilotToolDeps() {
             .catch((err) => console.warn('[copilot] background widget build failed', err))
           return { id: created.id, title: title ?? created.title }
         }
-        const [built] = await Promise.all([chat.send(text), namePromise])
+        const [built] = await Promise.all([sendWidgetTurn(chat,text), namePromise])
         if (!built?.builtVersion) {
           // Two very different outcomes reach here. The widget agent legitimately
           // replies with a CLARIFYING QUESTION instead of building (send() returns
@@ -276,13 +288,14 @@ export function useCopilotToolDeps() {
         return { id: created.id, title: d.widgets.find((w) => w.id === created.id)?.title ?? created.title }
       },
       refineWidget: async (widgetId, prompt) => {
+        opts.signal?.throwIfAborted()
         const text = prompt.trim()
         if (!text) throw new Error('A refine prompt is required')
         const all = dashboards.dashboards.value.flatMap((d) => d.widgets)
         const target = all.find((w) => w.id === widgetId)
         if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
         const chat = await widgetChatFor(widgetId)
-        const built = await chat.send(text)
+        const built = await sendWidgetTurn(chat,text)
         if (!built?.builtVersion) {
           const reason = chat.error.value?.trim()
           throw new Error(reason ? `Widget refine failed: ${reason}` : 'Widget refine did not produce code')

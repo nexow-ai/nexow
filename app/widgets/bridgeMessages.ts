@@ -103,6 +103,7 @@ export type BridgeMessage =
   // the Stats tab's raw material. Host-side network counters are merged in by the
   // bridge; the sandbox never sees those.
   | { type: 'perf:result'; reqId: unknown; sample?: unknown }
+  | { type: 'actions:result'; reqId: unknown; result?: unknown; error?: unknown }
 
 export type BridgeMessageType = BridgeMessage['type']
 
@@ -141,7 +142,8 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'data:unsubscribe',
   'capture:result',
   'eval:result',
-  'perf:result'
+  'perf:result',
+  'actions:result'
 ])
 
 /**

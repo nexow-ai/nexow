@@ -170,6 +170,38 @@ describe('useKwamiVoice — what it does with words', () => {
 })
 
 describe('useKwamiVoice — spoken confirmations', () => {
+  it('declines the old draft and dispatches an idle spoken revision for a new confirmation',async()=>{
+    await startLive()
+    const confirm=useOrderConfirm()
+    const answer=confirm.requestOrderConfirm({kind:'copilotAction',title:'Send to Alice',detail:'old text',origin:'copilot',voiceConfirmable:true})
+    await flush()
+    say('oui mais change le message pour demain')
+    await flush()
+    await expect(answer).resolves.toBe(false)
+    expect(h.sends).toHaveLength(1)
+    expect(h.sends[0]!.text).toContain('Ask for confirmation of the revised message before sending')
+    expect(h.sends[0]!.text).toContain('change le message pour demain')
+  })
+  it('a French no interrupts the read-back and declines the request immediately', async () => {
+    await startLive()
+    const confirm=useOrderConfirm()
+    const answer=confirm.requestOrderConfirm({kind:'copilotAction',title:'Send to Alice',origin:'copilot',voiceConfirmable:true})
+    await flush()
+    say('non')
+    await flush()
+    await expect(answer).resolves.toBe(false)
+    expect(h.sends).toEqual([])
+  })
+
+  it('stops long speech without stopping the current operation', async () => {
+    const voice=await startLive()
+    h.handlers!.onAudioStart()
+    expect(voice.state.value.speaking).toBe(true)
+    vi.advanceTimersByTime(60_001)
+    expect(voice.state.value.speaking).toBe(false)
+    expect(h.stops).toEqual([])
+  })
+
   it('reads a Copilot confirmation back and takes a spoken yes after it', async () => {
     await startLive()
     const confirm = useOrderConfirm()

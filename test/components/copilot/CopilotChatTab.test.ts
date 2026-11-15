@@ -469,3 +469,29 @@ describe('CopilotChatTab context compaction', () => {
     expect(wrapper.find('.bg-primary\\/10.px-3').exists()).toBe(false)
   })
 })
+
+describe('CopilotChatTab reading history', () => {
+  it('offers new messages below without pulling the reader away, and resets on thread change', async () => {
+    messages.value=[assistant()]
+    const wrapper=await mount()
+    const scroll=wrapper.find('.copilot-scroll')
+    Object.defineProperties(scroll.element,{scrollHeight:{configurable:true,value:1000},clientHeight:{configurable:true,value:200}})
+    scroll.element.scrollTop=0
+    await scroll.trigger('scroll')
+    expect(wrapper.find('[data-testid="copilot-jump-latest"]').text()).toContain('Go to latest messages')
+    messages.value=[...messages.value,assistant({id:'a2'})]
+    await wrapper.vm.$nextTick()
+    const jump=wrapper.find('[data-testid="copilot-jump-latest"]')
+    expect(jump.text()).toContain('New messages below')
+    expect(scroll.element.scrollTop).toBe(0)
+    await jump.trigger('click')
+    expect(scroll.element.scrollTop).toBe(1000)
+    scroll.element.scrollTop=0
+    await scroll.trigger('scroll')
+    activeId.value='conv-2'
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(scroll.element.scrollTop).toBe(1000)
+    wrapper.unmount()
+  })
+})

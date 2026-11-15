@@ -81,7 +81,8 @@ export function packWiringRings(nodes: { id: string, kind: LinksRadialKind }[]):
 
 export function layoutWiringGraph(
   nodes: { id: string, kind: LinksRadialKind }[],
-  edges: WiringGraphEdge[]
+  edges: WiringGraphEdge[],
+  positions: Readonly<Record<string, { x: number; y: number }>> = {}
 ): { nodes: LaidOutNode[], edges: LaidOutEdge[] } {
   const rings = packWiringRings(nodes)
   const radii = ringRadii(rings.length)
@@ -110,6 +111,13 @@ export function layoutWiringGraph(
       })
     })
   })
+
+  for (const [id, point] of Object.entries(positions)) {
+    const node = placed.get(id)
+    if (node && id !== WIRING_CENTER_ID && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+      node.x = point.x; node.y = point.y
+    }
+  }
 
   const laidEdges: LaidOutEdge[] = []
   const seen = new Set<string>()

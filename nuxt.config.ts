@@ -187,6 +187,8 @@ export default defineNuxtConfig({
     }
   },
   routeRules: {
+    '/embed/mobile-plans': { headers: { 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "frame-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer' } },
+
     // These responses contain bearer-authenticated bootstrap state. Cache the
     // static runtime assets, never a private page or mobile API response.
     '/embed/**': { headers: { 'cache-control': 'private, no-store' } },
@@ -304,7 +306,7 @@ export default defineNuxtConfig({
         // nexow:replies answers @nexow mentions no client kicked (server/tasks/nexow/replies.ts).
         // rooms:tick sends room-live reminders, lapses schedules and closes quiet sessions
         // (server/tasks/rooms/tick.ts).
-        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies', 'rooms:tick'],
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies', 'rooms:tick', 'notifications:push'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         // dao:sync mirrors DAO proposals from chain, finalizes/executes closed ones,

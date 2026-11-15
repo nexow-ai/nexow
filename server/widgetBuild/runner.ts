@@ -33,7 +33,8 @@ import { pollLaneStops } from '../utils/crewLaneStops'
 import type { BuildCheckpoint, BuildRunOutcome, Db, ExecuteBuildOptions, JobRow, WidgetBuildPayload } from './types'
 import { CheckpointWriteError, createCheckpointWriter, freshLoopCheckpoint, isBuildCheckpoint, makeBuildCheckpoint } from './checkpoint'
 import { BUILD_MAX_REPAIR_ROUNDS, ESCALATE_AFTER_IDLE_SLICES, buildHoldTtlSeconds, createSliceBudget, createStallWatch, reportTurnTimings, resumeNoteFor, withBackendsOffNote } from './slicePolicy'
-import { jobWasCancelled, markJobError, pushPhase, pushProgress, requeueContinuation, startLeaseHeartbeat } from './jobs'
+import { jobWasCancelled, markJobCancelled, markJobError, pushPhase, pushProgress, requeueContinuation, startLeaseHeartbeat } from './jobs'
+import { copilotBuildParentCancelled } from '../utils/copilotBuildCancellation'
 import { finishGenerationResult, readWidgetDoc } from './persist'
 
 const MAX_DOC_CHARS = 16000
@@ -45,6 +46,7 @@ const MAX_DOC_CHARS = 16000
  * sweep decides between requeue and terminal error by attempt count.
  */
 export async function executeBuildJob(db: Db, job: JobRow, opts: ExecuteBuildOptions = {}): Promise<BuildRunOutcome> {
+  opts.signal?.throwIfAborted()
   const payload = (job.payload ?? {}) as unknown as WidgetBuildPayload
   const messages = Array.isArray(payload.messages) ? payload.messages : []
   if (!messages.length) throw new Error('job payload has no messages')
@@ -85,6 +87,11 @@ async function runBuildJob(
   messages: ChatTurn[],
   opts: ExecuteBuildOptions
 ): Promise<BuildRunOutcome> {
+
+  if(await copilotBuildParentCancelled(db,job.user_id,payload.copilotRunId)) {
+    await markJobCancelled(db,job.id)
+    return {status:'stopped',reason:'cancelled'}
+  }
 
   // A deleted widget must not be resurrected by a straggler build.
   const doc = await readWidgetDoc(db, job.user_id, job.widget_id)
@@ -248,6 +255,7 @@ async function runBuildJob(
   const alive = () => stall.touch()
   const onCallerAbort = () => ac.abort()
   opts.signal?.addEventListener('abort', onCallerAbort)
+  if(opts.signal?.aborted) ac.abort()
   let usage = zeroUsage()
   let capturedApiSpec: WidgetApiSpec | null = resume?.apiSpec ?? null
   const priorUsage = resume?.usage ?? zeroUsage()
@@ -262,14 +270,25 @@ async function runBuildJob(
   // boundary: a long build must stop within a round, not run to the end of its slice and
   // then persist a turn the user retracted.
   let cancelledByUser = false
+  let checkingCancellation=false
+  const isCancelled=async()=>{
+    if(await copilotBuildParentCancelled(db,job.user_id,payload.copilotRunId)) {
+      await markJobCancelled(db,job.id)
+      return true
+    }
+    return jobWasCancelled(db,job.id)
+  }
   const pollCancelled = () => {
-    void jobWasCancelled(db, job.id).then((c) => {
+    if(checkingCancellation)return
+    checkingCancellation=true
+    void isCancelled().then((c) => {
       if (c && !cancelledByUser) {
         cancelledByUser = true
         ac.abort()
       }
-    })
+    }).catch(()=>{ac.abort()}).finally(()=>{checkingCancellation=false})
   }
+  const parentCancellationPoll=payload.copilotRunId ? setInterval(pollCancelled,1000) : null
 
   const checkpointWith = (loop: LoopCheckpoint | null, extra: Partial<BuildCheckpoint> = {}): BuildCheckpoint =>
     makeBuildCheckpoint({
@@ -460,7 +479,7 @@ async function runBuildJob(
     await pump.flush()
     pump.stop()
     // Stopped on purpose meanwhile: settle the spend, persist nothing.
-    if (cancelledByUser || (await jobWasCancelled(db, job.id))) {
+    if (cancelledByUser || (await isCancelled())) {
       await gate.finish({ usage, outChars, label })
       return { status: 'stopped', reason: 'cancelled' }
     }
@@ -530,6 +549,7 @@ async function runBuildJob(
     await saveFailure(err)
     throw err
   } finally {
+    if(parentCancellationPoll)clearInterval(parentCancellationPoll)
     stopPolling()
     clearTimeout(timeout)
     stall.stop()

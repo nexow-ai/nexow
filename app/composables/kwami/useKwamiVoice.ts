@@ -41,7 +41,7 @@ import { pushTiming, summarizeTimings, turnTiming, type VoiceTurnMarks, type Voi
 import { sanitizeVoiceSettings, ttsInstructions, voiceBcp47, VOICE_QUICK_MODEL, type KwamiVoiceSettings } from '~/kwami/voice/voiceSettings'
 import { overallLevel } from '~/kwami/voice/bandLevels'
 import { matchIntent } from '~/kwami/voice/voiceIntents'
-import { acceptsAnswer, matchAnswer, readBack, voiceConfirmLocale, type ReadBackRequest } from '~/kwami/voice/voiceConfirm'
+import { acceptsAnswer, matchAnswer, isConfirmationRevision, readBack, voiceConfirmLocale, type ReadBackRequest } from '~/kwami/voice/voiceConfirm'
 import { runFastPath } from '~/composables/kwami/kwamiFastPath'
 import { recordVoiceAction, useCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
@@ -83,6 +83,8 @@ let sessionId = ''
 let tickTimer: ReturnType<typeof setInterval> | null = null
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 let readyTimer: ReturnType<typeof setTimeout> | null = null
+let speechLimitTimer: ReturnType<typeof setTimeout> | null = null
+export const MAX_SPEECH_MS = 60_000
 let meterRaf = 0
 let meterCtx: AudioContext | null = null
 let micAnalyser: AnalyserNode | null = null
@@ -234,6 +236,8 @@ export function useKwamiVoice() {
   }
 
   function hush() {
+    if (speechLimitTimer) clearTimeout(speechLimitTimer)
+    speechLimitTimer = null
     conn?.silence()
     queue = []
     inFlight = null
@@ -550,6 +554,21 @@ export function useKwamiVoice() {
     const req = confirmQueue.voicePending.value
     if (!confirmAsk || !req || req.id !== confirmAsk.id) return false
     const answer = matchAnswer(text, locale.value)
+    if (req.kind === 'copilotAction' && isConfirmationRevision(text)) {
+      hush()
+      const correction = `Revise the cancelled draft (${req.title}; text: ${req.detail ?? ''}). User correction: ${text}. Ask for confirmation of the revised message before sending.`
+      held = held ? `${held} ${correction}` : correction
+      confirmQueue.settle(req.id, false)
+      endConfirm()
+      return true
+    }
+    // Declining is always safe, including a person interrupting the read-back.
+    if (answer === 'no') {
+      confirmQueue.settle(req.id, false)
+      endConfirm()
+      cutIn([t('kwami.voice.cancelled')])
+      return true
+    }
     // Said over (or right after) the read-back: never an answer — Kwami's own voice
     // must not be able to confirm what it is reading out. But a real person who
     // answered a beat early must not be ignored in silence either: ask again, and
@@ -566,12 +585,6 @@ export function useKwamiVoice() {
       endConfirm()
       cutIn([t('kwami.voice.confirmed')])
       recordVoiceAction('confirmed by voice')
-      return true
-    }
-    if (answer === 'no') {
-      confirmQueue.settle(req.id, false)
-      endConfirm()
-      cutIn([t('kwami.voice.cancelled')])
       return true
     }
     // Not a yes or a no. A new request ("buy a thousand euro dollar…") is not thrown
@@ -638,6 +651,8 @@ export function useKwamiVoice() {
   // ── connection handlers ──
   const handlers: VoiceConnectionHandlers = {
     onReady() {
+      if (speechLimitTimer) clearTimeout(speechLimitTimer)
+      speechLimitTimer = null
       if (readyTimer) clearTimeout(readyTimer)
       readyTimer = null
       dispatch({ type: 'ready' })
@@ -676,6 +691,7 @@ export function useKwamiVoice() {
       }
     },
     onAudioStart() {
+      if (!speechLimitTimer) speechLimitTimer = setTimeout(() => { hush() }, MAX_SPEECH_MS)
       armIdle()
       if (follow) {
         follow.marks.firstAudio ??= Date.now()
@@ -691,6 +707,8 @@ export function useKwamiVoice() {
         end()
         return
       }
+      if (speechLimitTimer) clearTimeout(speechLimitTimer)
+      speechLimitTimer = null
       closeAudioSpan()
       const f = follow
       if (f?.settled && f.timingId) {
@@ -913,6 +931,7 @@ export function useKwamiVoice() {
     end,
     toggle,
     interrupt,
+    stopSpeaking: hush,
     setMuted,
     pressStart,
     pressEnd,
@@ -944,6 +963,8 @@ function errorCode(err: unknown): VoiceErrorCode {
 }
 
 function cleanup() {
+  if (speechLimitTimer) clearTimeout(speechLimitTimer)
+  speechLimitTimer = null
   if (readyTimer) clearTimeout(readyTimer)
   if (tickTimer) clearInterval(tickTimer)
   if (idleTimer) clearTimeout(idleTimer)

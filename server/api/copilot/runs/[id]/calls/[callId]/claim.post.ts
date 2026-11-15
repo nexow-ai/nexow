@@ -8,6 +8,7 @@
 import { requestUserId } from '../../../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../../../utils/supabaseService'
 import { browserCallsTableMissing } from '../../../../../../utils/copilotBrowserCalls'
+import { appRpc } from '../../../../../../utils/widgetApps/deployments'
 
 export default defineEventHandler(async (event) => {
   const userId = await requestUserId(event)
@@ -23,17 +24,9 @@ export default defineEventHandler(async (event) => {
   if (!run) throw createError({ statusCode: 404, statusMessage: 'No such run' })
   if (run.status !== 'running' || run.cancelled_at) return { ok: false, reason: 'not-running' }
 
-  const { data, error: claimError } = await db
-    .from('copilot_run_calls')
-    .update({ claimed_at: new Date().toISOString() })
-    .eq('run_id', id)
-    .eq('call_id', callId)
-    .eq('user_id', userId)
-    .is('claimed_at', null)
-    .is('answered_at', null)
-    .select('call_id')
+  const {data,error:claimError}=await appRpc(db,'claim_copilot_browser_call',{p_user:userId,p_run:id,p_call:callId})
   if (claimError) {
     throw createError({ statusCode: 503, statusMessage: browserCallsTableMissing(claimError) ? 'Not available yet' : 'Could not claim the call' })
   }
-  return data?.length ? { ok: true } : { ok: false, reason: 'not-waiting' }
+  return data===true ? { ok: true } : { ok: false, reason: 'not-waiting' }
 })

@@ -18,6 +18,21 @@ describe('useOrderConfirm', () => {
     while (c.hasPending.value) c.resolveCurrent(false)
   })
 
+  it('invalidates spoken approval while editing and gives a revision its own fresh consent', async () => {
+    const signal = new AbortController()
+    const original = c.requestOrderDecision({kind:'copilotAction',title:'Send to Alice',origin:'copilot',voiceConfirmable:true,editable:{text:'Today',recipient:'@alice'}},{signal:signal.signal})
+    const oldId = c.current.value!.id
+    c.editCurrent()
+    expect(c.voicePending.value).toBeNull()
+    c.reviseCurrent({text:'Tomorrow',recipient:'@alina'})
+    await expect(original).resolves.toEqual({text:'Tomorrow',recipient:'@alina'})
+    const revised=c.requestOrderDecision({kind:'copilotAction',title:'Send to Alina',origin:'copilot',voiceConfirmable:true,editable:{text:'Tomorrow',recipient:'@alina'}},{signal:signal.signal})
+    c.settle(oldId,true)
+    expect(c.hasPending.value).toBe(true)
+    signal.abort()
+    await expect(revised).resolves.toBe(false)
+  })
+
   it('resolves true when the current request is confirmed', async () => {
     const p = c.requestOrderConfirm({ kind: 'order', venue: 'oanda', symbol: 'EUR_USD', units: 100 })
     expect(c.hasPending.value).toBe(true)

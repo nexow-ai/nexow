@@ -3,6 +3,15 @@ import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/widgets/theme'
 import { setPremiumTier } from '~/billing/entitlements'
 
+const { sharedRuntime } = vi.hoisted(() => ({ sharedRuntime: { bound: false, writeState: vi.fn(async (_state: Record<string, unknown>) => {}) } }))
+vi.mock('~/composables/collab/useWidgetDataRuntime', () => ({
+  useWidgetDataRuntime: () => ({
+    beginFrame() {}, isBound: () => sharedRuntime.bound, usesSharedFrame: () => sharedRuntime.bound, isGuest: () => false,
+    state: async () => ({}), writeState: sharedRuntime.writeState, store: vi.fn(),
+    drain: async () => {}, dispose: () => {}
+  })
+}))
+
 // The bridge resolves data requests through useConnections; stub it so the tests
 // stay focused on the message dispatch + host handshake (no real providers).
 // runtimeConnFor returns a dummy connection so resolve() doesn't reject a keyed
@@ -104,6 +113,8 @@ function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: bo
 describe('useWidgetBridge', () => {
   let h: ReturnType<typeof makeBridge>
   beforeEach(() => {
+    sharedRuntime.bound = false
+    sharedRuntime.writeState.mockClear()
     widgetStates.clear()
     // Web embeds are a paid rung; most cases here are about message dispatch, not
     // the paywall, so start entitled. The gate has its own test below.
@@ -172,6 +183,25 @@ describe('useWidgetBridge', () => {
     // Debounced — flush it immediately by disposing the bridge.
     h.bridge.dispose()
     await vi.waitFor(async () => expect(await getWidgetState('w1')).toEqual({ symbol: 'ETHUSDT' }))
+  })
+
+  it('keeps a mobile/unattached-tab personal edit when the owner writes shared state', async () => {
+    widgetStates.set('w1', { todos: ['Personal edit from mobile'] })
+    sharedRuntime.bound = true
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'state:set', state: { todos: ['Shared guest edit'] } }))
+    h.bridge.dispose()
+    await vi.waitFor(() => expect(sharedRuntime.writeState).toHaveBeenCalledWith({ todos: ['Shared guest edit'] }))
+    expect(widgetStates.get('w1')).toEqual({ todos: ['Personal edit from mobile'] })
+  })
+
+  it('keeps the shared destination of a pending debounce when the session binding disappears', async () => {
+    widgetStates.set('w1', { todos: ['Personal concurrent edit'] })
+    sharedRuntime.bound = true
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'state:set', state: { todos: ['Old shared frame edit'] } }))
+    sharedRuntime.bound = false
+    h.bridge.dispose()
+    await vi.waitFor(() => expect(sharedRuntime.writeState).toHaveBeenCalledWith({ todos: ['Old shared frame edit'] }))
+    expect(widgetStates.get('w1')).toEqual({ todos: ['Personal concurrent edit'] })
   })
 
   it('offsets forwarded contextmenu coords by the iframe rect', () => {

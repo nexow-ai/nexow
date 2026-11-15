@@ -59,6 +59,8 @@ export interface CopilotSession {
   /** Set when the conversation is being deleted so its in-flight run's final persist
    *  doesn't resurrect the just-deleted row. */
   discarded?: boolean
+  /** Invalidates pre-flight work when Stop is pressed before a controller exists. */
+  stopEpoch?: number
 }
 
 // The registry itself is a plain Map — its VALUES hold AbortControllers, which break

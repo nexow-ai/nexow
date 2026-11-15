@@ -488,6 +488,21 @@ describe('useCopilot.send — totality', () => {
 })
 
 describe('useCopilot.send — a pre-flight that never answers', () => {
+  it('Stop during pending pre-flight prevents the delayed send from starting a turn', async () => {
+    h.hangPreflight=true
+    vi.useFakeTimers()
+    try {
+      const c=useCopilot()
+      const pending=c.send('do not execute after stop')
+      await nextTick()
+      c.stop()
+      await vi.advanceTimersByTimeAsync(30_000)
+      await expect(pending).resolves.toBe(false)
+      expect(transcript()).toEqual([])
+      expect(c.isStreaming.value).toBe(false)
+    } finally { vi.useRealTimers() }
+  })
+
   it('goes out on the settings already in memory rather than waiting forever', async () => {
     // Window 1 again, but a HANG rather than a rejection — which the catch there cannot
     // see. In cloud mode the key lives in the account vault, so whenHydrated() resolves

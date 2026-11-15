@@ -3,14 +3,14 @@
 // first checkout). Returns { url } to redirect to. Fuller portal configuration is a
 // phase-2 concern — this is the minimum needed to let a subscriber self-serve.
 
-import { serverSupabaseUser } from '#supabase/server'
+import { requestUserClaims } from '../../utils/requestUser'
 import { authUserId } from '../../utils/authUserId'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { getStripe } from '../../utils/billing/stripe'
 import { resolveCustomer } from '../../utils/billing/customer'
 
 export default defineEventHandler(async (event) => {
-  const user = await serverSupabaseUser(event)
+  const user = await requestUserClaims(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Sign in to manage billing' })
   const userId = authUserId(user)
 

@@ -38,6 +38,8 @@ export interface WidgetBuildPayload {
   /** The turn's idempotency key, carried so a detached re-run stamps the same value and
    *  a second rescue recognizes the turn as already persisted. */
   turnId?: string | null
+  /** A deliberate Stop of this durable parent also cancels this build. */
+  copilotRunId?: string
   /** Plan mode: the re-run refuses the write tools too. */
   plan?: boolean
   /** The turn came from the mobile app (it sent `turn`): it thinks at APP_BUILD_EFFORT.

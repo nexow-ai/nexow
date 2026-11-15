@@ -872,6 +872,19 @@ describe('POST /api/billing/checkout-credits', () => {
 })
 
 describe('POST /api/billing/portal', () => {
+  it('accepts a mobile Bearer session without a browser cookie', async () => {
+    authState.user = null
+    authState.tokens = { 'mobile-token': { sub: USER } }
+    stripe.customers.set('cus_mine', { id: 'cus_mine' })
+    account(USER).stripe_customer_id = 'cus_mine'
+    await expect(openPortal(undefined, { bearer: 'mobile-token' })).resolves.toMatchObject({ url: 'https://portal.stripe.test/cus_mine' })
+    expect(stripe.portals[0]?.customer).toBe('cus_mine')
+  })
+  it('does not fall through to a cookie when a mobile Bearer is invalid', async () => {
+    await expect(openPortal(undefined, { bearer: 'forged' })).rejects.toMatchObject({ statusCode: 401 })
+    expect(stripe.portals).toHaveLength(0)
+  })
+
   it('opens the portal only for the caller\'s own stored customer', async () => {
     stripe.customers.set('cus_mine', { id: 'cus_mine' })
     account(USER).stripe_customer_id = 'cus_mine'

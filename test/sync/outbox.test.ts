@@ -12,6 +12,7 @@ import {
   enqueueDoc,
   enqueueDocs,
   flushOutbox,
+  flushWidgetOutbox,
   freezeOutbox,
   unfreezeOutbox,
   pendingWrites,
@@ -79,6 +80,38 @@ afterEach(() => {
 })
 
 describe('outbox', () => {
+  it('flushes only the target widget before a collaboration baseline, preserving other queues and literal legacy IDs', async () => {
+    enqueueDoc('widget', 'w_1', { activeVersionId: 'v' })
+    enqueueDoc('state', 'w_1', { widgetId: 'w_1', state: { todos: ['Mine'] } })
+    enqueueDoc('widget-data', 'w_1:task', { value: 'Target' })
+    enqueueDoc('widget-version', 'w_1:v', { code: 'CODE' })
+    enqueueDoc('state', 'wX1', { state: { unrelated: true } })
+    enqueueDoc('widget-data', 'w_1_extra:task', { value: 'Unrelated' })
+    await expect(flushWidgetOutbox('w_1')).resolves.toBe(true)
+    expect(calls.flatMap(call => call.rows.map(row => row.doc_id))).toEqual(['w_1', 'w_1', 'w_1:task', 'w_1:v'])
+    expect(hasPendingWrite('state', 'wX1')).toBe(true)
+    expect(hasPendingWrite('widget-data', 'w_1_extra:task')).toBe(true)
+    await flushOutbox()
+    expect(pendingWrites()).toBe(0)
+  })
+
+  it('refuses to start sharing when a target widget document was rejected without flushing another widget', async () => {
+    enqueueDoc('state', 'target', { invalid: true })
+    enqueueDoc('state', 'other', { keep: true })
+    upsertImpl = async () => ({ error: { message: 'invalid target state', code: '23514' }, status: 400 })
+    await expect(flushWidgetOutbox('target')).resolves.toBe(false)
+    expect(calls.flatMap(call => call.rows.map(row => row.doc_id))).toEqual(['target'])
+    expect(hasPendingWrite('state', 'other')).toBe(true)
+  })
+
+  it('never flushes a widget under a different live persistence owner', async () => {
+    enqueueDoc('state', 'target', { keep: 'user-a' })
+    sessionUid = 'user-b'
+    await expect(flushWidgetOutbox('target', 'user-a')).resolves.toBe(false)
+    expect(calls).toHaveLength(0)
+    expect(hasPendingWrite('state', 'target')).toBe(true)
+  })
+
   it('coalesces writes to the same doc — latest data wins, one row flushes', async () => {
     enqueueDoc('widget', 'w1', { rev: 1 })
     enqueueDoc('widget', 'w1', { rev: 2 })

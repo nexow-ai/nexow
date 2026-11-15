@@ -253,7 +253,7 @@ describe('makeAppToolExecutor', () => {
     expect(deps.confirm).not.toHaveBeenCalled()
 
     const res = await exec('messages', { op: 'send', peer: '@alice', text: 'see you at 5' })
-    expect(deps.confirm).toHaveBeenCalledWith({ action: 'sendMessage', args: { person: 'Alice (@alice)' }, detail: 'see you at 5' })
+    expect(deps.confirm).toHaveBeenCalledWith({ action: 'sendMessage', args: { person: 'Alice (@alice)' }, detail: 'see you at 5', editable:{recipient:'@alice',text:'see you at 5'} })
     expect(deps.messages.send).toHaveBeenCalledWith(alice, 'see you at 5')
     expect(res?.content).toContain('see you at 5')
   })
@@ -271,7 +271,7 @@ describe('makeAppToolExecutor', () => {
     const deps = makeDeps()
     const exec = makeAppToolExecutor(deps)
     await exec('messages', { op: 'send', group: 'desk', text: 'gm' })
-    expect(deps.confirm).toHaveBeenCalledWith({ action: 'sendGroupMessage', args: { group: 'Desk team' }, detail: 'gm' })
+    expect(deps.confirm).toHaveBeenCalledWith({ action: 'sendGroupMessage', args: { group: 'Desk team' }, detail: 'gm', editable:{recipient:'Desk team',text:'gm'} })
     expect(deps.messages.sendGroup).toHaveBeenCalledWith('g1', 'gm')
     await exec('messages', { op: 'open', group: 'family' })
     expect(deps.messages.openGroup).toHaveBeenCalledWith('g2')
@@ -302,5 +302,38 @@ describe('makeAppToolExecutor', () => {
     expect(deps.notifications.open).toHaveBeenCalledWith('inbox')
     await makeAppToolExecutor(deps)('notifications', { op: 'mark_read' })
     expect(deps.notifications.markRead).toHaveBeenCalledWith('social')
+  })
+})
+
+describe('live data actions and message revisions', () => {
+  it('updates a persisted alarm through its action without changing its code', async () => {
+    let alarmTime = '06:00'
+    const source = 'const defaultAlarm = "06:00"'
+    const runtime = vi.fn(async (_id: string, action?: string, input?: unknown) => {
+      if (!action) return {observedAt:Date.now(),data:{alarmTime},actions:[{name:'set_alarm',title:'Set alarm',description:'Input time HH:mm'}]}
+      alarmTime = (input as {time:string}).time
+      return {alarmTime}
+    })
+    const deps = makeDeps({widgetRuntime:runtime})
+    const run = makeAppToolExecutor(deps)
+    await run('widget_invoke',{widget:'BTC Chart',action:'set_alarm',input:{time:'07:30'}})
+    expect(alarmTime).toBe('07:30')
+    expect(source).toBe('const defaultAlarm = "06:00"')
+    expect(deps.confirm).toHaveBeenCalledOnce()
+    expect(runtime).toHaveBeenLastCalledWith('a','set_alarm',{time:'07:30'})
+  })
+  it('refused data actions never invoke the mutation', async () => {
+    const runtime = vi.fn(async () => ({actions:[{name:'set_alarm',title:'Set alarm'}]}))
+    const run = makeAppToolExecutor(makeDeps({widgetRuntime:runtime,confirm:async()=>false}))
+    await run('widget_invoke',{widget:'BTC Chart',action:'set_alarm',input:{time:'07:30'}})
+    expect(runtime).toHaveBeenCalledTimes(1)
+  })
+  it('reconfirms a changed recipient and text, and sends only the final draft', async () => {
+    const confirm = vi.fn<CopilotAppDeps['confirm']>().mockResolvedValueOnce({recipient:'@alina',text:'Tomorrow at 9'}).mockResolvedValueOnce(true)
+    const deps = makeDeps({confirm})
+    await makeAppToolExecutor(deps)('messages',{op:'send',peer:'@alice',text:'Today at 8'})
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(confirm.mock.calls[1]![0]).toMatchObject({detail:'Tomorrow at 9',editable:{recipient:'@alina'}})
+    expect(deps.messages.send).toHaveBeenCalledExactlyOnceWith(alina,'Tomorrow at 9')
   })
 })

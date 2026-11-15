@@ -10,17 +10,18 @@ import {
   humaniseInstrument,
   humaniseVenue,
   matchAnswer,
+  isConfirmationRevision,
   readBack,
   voiceConfirmLocale
 } from '~/kwami/voice/voiceConfirm'
 
 describe('voiceConfirmLocale', () => {
-  it('reads back in English and Spanish only', () => {
+  it('reads back in English, Spanish and French', () => {
     expect(voiceConfirmLocale('en')).toBe('en')
     expect(voiceConfirmLocale('en-GB')).toBe('en')
     expect(voiceConfirmLocale('es')).toBe('es')
     expect(voiceConfirmLocale('es-MX')).toBe('es')
-    expect(voiceConfirmLocale('fr')).toBeNull()
+    expect(voiceConfirmLocale('fr')).toBe('fr')
     expect(voiceConfirmLocale('ja')).toBeNull()
     expect(voiceConfirmLocale('')).toBeNull()
   })
@@ -85,8 +86,8 @@ describe('readBack: app actions', () => {
       .toBe('Enviar un mensaje a Alice. ¿Confirmas? Di sí o no.')
   })
 
-  it('is screen-only (null) outside English and Spanish', () => {
-    expect(readBack({ kind: 'copilotAction', title: 'x' }, 'fr')).toBeNull()
+  it('is screen-only (null) outside supported read-back languages', () => {
+    expect(readBack({ kind: 'copilotAction', title: 'x' }, 'fr')).toContain('Dis oui')
     // A screen path and quotes are written for the screen, not the ear.
     expect(readBack({ kind: 'copilotAction', title: 'Remove every widget from "Workspace 1 › Overview"?' }, 'en'))
       .toBe('Remove every widget from Workspace 1, Overview. Say yes or no.')
@@ -122,7 +123,7 @@ describe('matchAnswer', () => {
   it('uses both tables whatever the locale', () => {
     expect(matchAnswer('sí', 'en')).toBe('yes')
     expect(matchAnswer('yes', 'es')).toBe('yes')
-    expect(matchAnswer('oui', 'fr')).toBe('unclear')
+    expect(matchAnswer('oui', 'fr')).toBe('yes')
     expect(matchAnswer('no', 'ja')).toBe('no')
   })
 
@@ -146,5 +147,16 @@ describe('acceptsAnswer', () => {
 
   it('rejects non-finite timestamps', () => {
     expect(acceptsAnswer({ speechStartedAt: Number.NaN, readBackEndedAt: 1 })).toBe(false)
+  })
+})
+
+ describe('French decisions and draft revisions', () => {
+  it('accepts plain French refusal and never approves qualified agreement', () => {
+    expect(matchAnswer('non', 'fr')).toBe('no')
+    expect(matchAnswer('oui', 'fr')).toBe('yes')
+    expect(matchAnswer('oui mais change le message', 'fr')).toBe('unclear')
+    expect(isConfirmationRevision('non, change le texte pour demain')).toBe(true)
+    expect(isConfirmationRevision('yes but modify the message')).toBe(true)
+    expect(readBack({kind:'copilotAction',title:'Envoyer à Alice',detail:'À demain'},'fr')).toContain('À demain')
   })
 })

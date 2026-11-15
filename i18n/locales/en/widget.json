@@ -178,8 +178,11 @@
       "missing": "This panel's widget could not be loaded.",
       "close": "Close panel",
       "deleteTitle": "Remove this panel?",
-      "deleteBody": "“{title}” and its forked history will be deleted. The widget it was made from stays on its screen.",
-      "deleteConfirm": "Remove panel"
+      "deleteBody": "“{title}” will be removed from the panel bar. Its widget and history stay available so you can restore it later.",
+      "deleteConfirm": "Remove panel",
+      "hideSuggestion": "Hide panel suggestion",
+      "showSuggestion": "Show panel suggestion",
+      "restorePanel": "Restore panel: {title}"
     },
     "resizeTop": "Resize from the top edge",
     "resizeRight": "Resize from the right edge",
@@ -1357,7 +1360,8 @@
       "removeFileConfirm": "Remove {name} from this widget? Earlier versions keep it.",
       "uploadUnreadable": "Those files could not be read as text",
       "downloadZip": "Download {name}.zip",
-      "downloadFailed": "The download could not be prepared"
+      "downloadFailed": "The download could not be prepared",
+      "wrapLines": "Wrap lines"
     },
     "docs": {
       "emptyTitle": "No docs yet",
@@ -1931,6 +1935,57 @@
       "moved": "{title} moved to {x}, {y}",
       "resized": "{title} resized to {w} by {h}",
       "pickHint": "Press Enter to link to {title}"
+    },
+    "wires": {
+      "navigation": "Wiring map: drag to pan, drag a node to arrange, +/− to zoom, 0 to fit",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit",
+      "reset": "Reset layout"
+    },
+    "collapseTitle": "Collapse to title",
+    "expandTitle": "Expand widget",
+    "dataCollab": {
+      "sharedWidgets": "Shared widgets",
+      "refresh": "Refresh",
+      "loading": "Loading…",
+      "failed": "Could not update this collaboration. Check your connection and try again.",
+      "noInvites": "Shared widgets and invitations appear here.",
+      "accept": "Accept",
+      "open": "Open",
+      "decline": "Decline",
+      "leave": "Leave",
+      "inviteTitle": "Invite friends to edit data",
+      "permission": "Invited friends can edit this widget’s shared data. They cannot edit its code or delete the widget. Your private connections are not shared.",
+      "snapshot": "Only saved data is shared. The widget reloads when you start sharing. Its shared code version is fixed; changing your private code does not change your friends’ version.",
+      "noFriends": "Follow each other to become friends, then invite them here.",
+      "end": "End data sharing",
+      "endBody": "Friends will lose access. The latest shared data stays in this widget. If its personal data changed elsewhere, both versions are kept and you will see a separate backup.",
+      "close": "Close",
+      "invite": "Send invitations",
+      "revoke": "Revoke access",
+      "apply": "Apply latest shared data (reloads this widget)",
+      "notices": {
+        "updates": "Shared data is available. Apply it when ready; unsaved inputs may be cleared by reloading.",
+        "conflict": "Someone changed the same data. Your edit was not saved over theirs. Review your draft before applying the latest data.",
+        "revoked": "Access to this shared widget has ended.",
+        "code_changed": "Your private widget code has changed. Sharing is paused in this view; the shared version stays unchanged. End sharing and invite again to share the new version.",
+        "error": "Shared data could not be loaded or saved. Keep your draft and retry when connected."
+      },
+      "status": {
+        "pending": "Invited",
+        "active": "Active",
+        "revoked": "Revoked",
+        "left": "Left"
+      },
+      "unsupportedSource": "This widget depends on private, backend or missing files and cannot be shared safely. Make its frontend independent before inviting friends.",
+      "initialConflict": "This widget changed on another device. Refresh its personal data before inviting friends. No invitation was created.",
+      "backupName": "{title} — shared backup",
+      "backupTitle": "Both versions have been kept",
+      "backupBody": "Your personal widget changed elsewhere during sharing. It has been preserved, and the final shared data is saved in a separate backup.",
+      "openBackup": "Open shared backup",
+      "requiresCloud": "Hosting private data collaboration requires cloud storage. Your device is using local storage; no preference or data has been changed.",
+      "storageSettings": "Review storage settings"
     }
   }
 }

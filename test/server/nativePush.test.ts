@@ -64,6 +64,7 @@ function supabase() {
         select: () => b,
         eq: () => b,
         contains: () => b,
+        maybeSingle: async () => ({ data: null, error: null }),
         limit: async () => ({ data: db.rows, error: null }),
         delete: () => ({
           in: async (_col: string, ids: string[]) => {

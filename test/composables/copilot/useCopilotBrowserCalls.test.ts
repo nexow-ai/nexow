@@ -10,13 +10,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { CopilotBrowserCall } from '~/copilot/copilotTypes'
 
-const h = vi.hoisted(() => ({ rev: 10, claims: [] as string[], answers: [] as Array<{ callId: string, result: Record<string, unknown> }>, claimOk: true }))
+const h = vi.hoisted(() => ({ rev: 10, claims: [] as string[], answers: [] as Array<{ callId: string, result: Record<string, unknown> }>, claimOk: true, claimDelay:null as Promise<void>|null }))
 
 vi.mock('~/sync/outbox', () => ({ originId: () => 'dev:tab' }))
 vi.mock('~/sync/layoutSync', () => ({ currentLayoutRev: () => h.rev }))
 vi.mock('~/copilot/copilotRunClient', () => ({
   claimBrowserCall: vi.fn(async (_run: string, callId: string) => {
     h.claims.push(callId)
+    if (h.claimDelay) await h.claimDelay
     return h.claimOk
   }),
   answerBrowserCall: vi.fn(async (_run: string, callId: string, result: Record<string, unknown>) => {
@@ -53,6 +54,7 @@ beforeEach(() => {
   h.claims = []
   h.answers = []
   h.claimOk = true
+  h.claimDelay = null
 })
 
 describe('useCopilotBrowserCalls', () => {
@@ -119,6 +121,20 @@ describe('useCopilotBrowserCalls', () => {
     await settle()
     abortRunBrowserCalls('run1')
     await settle()
+    expect(h.answers).toEqual([])
+  })
+
+  it('does not send or answer when Stop arrives while its successful claim is in flight', async () => {
+    let release!:()=>void
+    h.claimDelay=new Promise<void>(resolve=>{release=resolve})
+    const {app,toolDeps}=deps()
+    useCopilotBrowserCalls(toolDeps as never).handle(call({name:'messages',input:{op:'send',peer:'@ana',text:'hi'}}),'tu1')
+    await settle()
+    expect(h.claims).toEqual(['tu1:1'])
+    abortRunBrowserCalls('run1')
+    release()
+    await settle()
+    expect(app.messages.send).not.toHaveBeenCalled()
     expect(h.answers).toEqual([])
   })
 })

@@ -84,6 +84,7 @@ const files = computed(() => {
   return stored.map((f) => (f.path === ENTRY_PATH ? { ...f, code: props.modelValue } : f))
 })
 
+const wrapReadOnly = ref(true)
 const activePath = ref(ENTRY_PATH)
 // A file can vanish under the selection when the active version changes (restore, or an
 // agent deleting one). Fall back to the entry rather than leaving the editor on a path
@@ -318,11 +319,12 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
 </script>
 
 <template>
-  <div class="code-tab flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+  <div :class="{ 'code-tab--wrap': wrapReadOnly }" class="code-tab flex h-full min-h-0 flex-1 flex-col gap-2 overflow-hidden">
     <!-- One thin row that earns its height twice: it names the file being edited (the
          explorer can be collapsed, and then nothing else did) and it holds the two doors
          in and out of the repo. -->
-    <div class="code-tab-toolbar flex shrink-0 items-center gap-1">
+    <button v-if="generating || editorReadOnly" type="button" class="self-end rounded px-2 py-1 text-xs text-muted hover:bg-elevated" :aria-pressed="wrapReadOnly" @click="wrapReadOnly = !wrapReadOnly">{{ t('widget.code.wrapLines') }}</button>
+    <div class="code-tab-toolbar flex min-w-0 shrink-0 flex-wrap items-center gap-1">
       <UIcon name="i-lucide-file-code-2" class="size-3 shrink-0 text-dimmed" />
       <span class="min-w-0 flex-1 truncate font-mono text-[10px] text-dimmed">{{ assetDisplayPath(activePath) }}</span>
       <UTooltip
@@ -498,4 +500,8 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
     transition: none;
   }
 }
+</style>
+
+<style scoped>
+.code-tab--wrap :deep(pre) { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

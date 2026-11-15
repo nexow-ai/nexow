@@ -1031,6 +1031,7 @@ export function useCopilot() {
     // thread (consecutive user bubbles, two Anthropic calls, the follow-up
     // looking like "AI unavailable"). Released before auto-compact, which
     // takes the same lock for itself.
+    const stopEpoch = session.stopEpoch ?? 0
     markRunning(session.id)
 
     // Pre-flight, tolerated rather than required. Both read storage — the second also
@@ -1058,6 +1059,7 @@ export function useCopilot() {
       console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
     }
     markStopped(session.id)
+    if ((session.stopEpoch ?? 0) !== stopEpoch) return false
 
     // Nearly full: fold the old turns away BEFORE this question is appended, so the
     // summary card lands above it in the timeline rather than between the user and the
@@ -1071,6 +1073,7 @@ export function useCopilot() {
       // their text back to the composer (see send()).
       if (outcome === 'aborted') return false
     }
+    if ((session.stopEpoch ?? 0) !== stopEpoch) return false
     markRunning(session.id)
 
     const parts: CopilotPart[] = [
@@ -1327,6 +1330,7 @@ export function useCopilot() {
           const end = await startCopilotRun(request, {
             onRun: (runId) => {
               ranOnServer = true
+              if (controller.signal.aborted) { void cancelCopilotRun(runId); return }
               streamRunId = runId
               session.remoteRunId = runId
               const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
@@ -1397,8 +1401,15 @@ export function useCopilot() {
       }
     } catch (err) {
       if (controller.signal.aborted) {
-        setAssistantStatus(session, assistantMsg.id, 'done')
-        session.status.value = 'ready'
+        pushEvent({ id: copilotUid(), type: 'interrupted' })
+        if (session.remoteRunId) {
+          // Keep the durable run locked and mirrored until the server acknowledges a
+          // terminal state. An in-flight external mutation may still finish.
+          detached = true
+        } else {
+          setAssistantStatus(session, assistantMsg.id, 'done')
+          session.status.value = 'ready'
+        }
       } else if (err instanceof InsufficientCreditsError) {
         // Platform mode, out of credits: point to the top-up / upgrade path.
         failTurn(t('copilot.needCreditsInline'))
@@ -1522,16 +1533,21 @@ export function useCopilot() {
     const id = typeof target === 'string' ? target : activeId.value
     const s = id ? getSession(id) : undefined
     if (!s) return
+    s.stopEpoch = (s.stopEpoch ?? 0) + 1
     const runId = s.remoteRunId
+    // Speech, consent gates and local tools stop immediately, independently of network.
+    s.controller?.abort()
+    if (!s.controller && !runId) markStopped(s.id)
     if (runId) {
       abortRunBrowserCalls(runId)
-      void cancelCopilotRun(runId).then(() => {
-        s.controller?.abort()
+      void cancelCopilotRun(runId, fetch, true).then(() => {
+        useCopilotRuns().refreshNow()
+      }).catch((err) => {
+        // The remote job may still be alive: never claim cancellation succeeded.
+        notify({ level: 'error', title: t('copilot.stopUnconfirmed'), description: err instanceof Error ? err.message : String(err) })
         useCopilotRuns().refreshNow()
       })
-      return
     }
-    s.controller?.abort()
   }
 
   /** Re-run the last user turn (drops a trailing assistant turn first). */
@@ -1540,6 +1556,11 @@ export function useCopilot() {
     const session = activeSession()
     const msgs = session.messages.value
     const last = msgs[msgs.length - 1]
+    // Retrying a partial turn must not repeat irreversible actions already completed.
+    if (last?.events?.some(e => e.type === 'tool' && e.status === 'done' && ['messages', 'community_post', 'place_order', 'close_position', 'transfer', 'wallet_transfer', 'widget_invoke'].includes(e.name))) {
+      notify({ level: 'info', title: t('copilot.retryHasEffects') })
+      return
+    }
     let prompt = ''
     if (last?.role === 'assistant') {
       const prevUser = msgs[msgs.length - 2]
@@ -1758,6 +1779,7 @@ export function useCopilot() {
     pending,
     isEmpty,
     isStreaming,
+    refreshRun: () => useCopilotRuns().refreshNow(),
     anyStreaming,
     isRunning,
     isRemoteRun,

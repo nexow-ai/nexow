@@ -4,6 +4,8 @@
 // The template literal below is emitted VERBATIM into the iframe: keep it byte-for-byte,
 // and escape any backtick or `${` the emitted code itself needs.
 
+import { WIDGET_ACTIONS_SRC } from './widgetActions'
+
 export const BRIDGE_BOOT_SRC = `// Inter-widget event bus (widget mode). emit() forwards to the host, which routes
 // it through any Links; deliveries from the host fan out to local on() handlers.
 const busHandlers = new Map();
@@ -300,7 +302,7 @@ function buildWidgetCtx(user){
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
   const onPause = (cb) => { if (typeof cb === 'function') pauseCbs.push(cb); return () => { const i = pauseCbs.indexOf(cb); if (i >= 0) pauseCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, files, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db, glance };
+  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, files, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db, glance, actions };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document
@@ -328,8 +330,10 @@ function replayPause(){
   setRafPaused(true);
   pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } });
 }
+${WIDGET_ACTIONS_SRC}
 async function boot(m){
   const mode = m.mode, theme = m.theme, state = m.state, user = m.user;
+  widgetActionCalls.forEach(controller => controller.abort()); widgetActionCalls.clear();
   cleanups.forEach(fn => { try{ fn(); }catch(e){} }); cleanups = [];
   busHandlers.clear(); linkHandlers.A.clear(); linkHandlers.B.clear();
   currentTrace = ''; linkReady = false; linkQueue = [];

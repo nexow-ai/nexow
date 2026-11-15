@@ -44,10 +44,11 @@ export const CONFIRM_ECHO_GAP_MS = 600
 
 /** The read-back language for a UI locale, or null when voice confirmation is
  *  screen-only there. */
-export function voiceConfirmLocale(locale: string): 'en' | 'es' | null {
+export function voiceConfirmLocale(locale: string): 'en' | 'es' | 'fr' | null {
   const l = (locale || '').toLowerCase()
   if (l.startsWith('en')) return 'en'
   if (l.startsWith('es')) return 'es'
+  if (l.startsWith('fr')) return 'fr'
   return null
 }
 
@@ -140,7 +141,15 @@ export function readBack(req: ReadBackRequest, locale: string): string | null {
     const title = clause(speakable(req.title))
     const detail = req.detail ? clause(req.detail) : ''
     const body = detail ? `${title}: ${detail}` : title
-    return lang === 'es' ? `${body}. ¿Confirmas? Di sí o no.` : `${body}. Say yes or no.`
+    return lang === 'fr' ? `${body}. Dis oui pour confirmer ou non pour annuler.` : lang === 'es' ? `${body}. ¿Confirmas? Di sí o no.` : `${body}. Say yes or no.`
+  }
+  if (lang === 'fr') {
+    const instrument = humaniseInstrument(req.symbol)
+    const where = `sur ${humaniseVenue(req.venue)}${req.account ? `, compte ${req.account}` : ''}`
+    const size = req.units != null && req.units > 0 ? `${numberFormat(locale, req.units)} unités de ` : ''
+    if (req.kind === 'closePosition') return `Fermer ${size}la position ${req.side ?? ''} ${instrument} ${where}. Dis oui pour confirmer ou non pour annuler.`
+    const how = req.type === 'limit' ? `avec limite à ${req.price != null ? numberFormat(locale, req.price) : 'préciser'}` : 'au marché'
+    return `${req.side === 'sell' ? 'Vendre' : 'Acheter'} ${size}${instrument} ${how} ${where}. Dis oui pour confirmer ou non pour annuler.`
   }
   return lang === 'es' ? brokerEs(req, locale) : brokerEn(req, locale)
 }
@@ -153,6 +162,7 @@ const YES = new Set([
   'do it', 'go ahead', 'go for it', 'send it', 'place it', 'close it', 'post it', 'delete it',
   'yes please', 'yes confirm', 'yes confirmed', 'yes do it', 'yes go ahead', 'yes send it',
   'yes place it', 'yes close it', 'correct', 'affirmative', 'absolutely', 'of course', 'please do',
+  'oui', 'ouais', 'confirme', 'je confirme', 'oui confirme', 'oui envoie', 'envoie', 'envoie le', 'oui vas y', 'vas y', 'd accord',
   // Spanish (accent-free keys)
   'si', 'vale', 'claro', 'confirmo', 'confirmar', 'confirma', 'confirmado', 'adelante', 'hazlo',
   'envialo', 'enviala', 'cierrala', 'publicalo', 'borralo', 'si confirma', 'si confirmo',
@@ -165,6 +175,7 @@ const NO = new Set([
   'no', 'nope', 'nah', 'cancel', 'cancel it', 'cancel that', 'stop', 'dont', 'do not', 'dont do it',
   'wait', 'hold on', 'never mind', 'nevermind', 'no thanks', 'no thank you', 'no cancel',
   'no dont', 'no stop', 'no wait', 'abort', 'negative',
+  'non', 'annule', 'annuler', 'non annule', 'non merci', 'ne fais pas ca', 'attends', 'arrete', 'stoppe',
   // Spanish
   'cancela', 'cancelalo', 'cancelala', 'cancelar', 'espera', 'para', 'dejalo', 'no gracias',
   'no lo hagas', 'ni hablar', 'no cancela', 'mejor no', 'alto', 'no espera', 'no para'
@@ -200,4 +211,10 @@ export function acceptsAnswer(t: { speechStartedAt: number, readBackEndedAt: num
   if (t.readBackEndedAt == null) return false
   if (!Number.isFinite(t.speechStartedAt) || !Number.isFinite(t.readBackEndedAt)) return false
   return t.speechStartedAt - t.readBackEndedAt >= CONFIRM_ECHO_GAP_MS
+}
+
+/** A correction declines the old draft. It is never permission to send it. */
+export function isConfirmationRevision(text: string): boolean {
+  const key = normaliseUtterance(text).key
+  return /\b(change|modify|edit|instead|replace|modifie|modifie le|remplace|plutot|corrige|cambia|modifica|edita|mejor)\b/.test(key)
 }
