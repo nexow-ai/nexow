@@ -1944,6 +1944,48 @@
       "reset": "Reset layout"
     },
     "collapseTitle": "Collapse to title",
-    "expandTitle": "Expand widget"
+    "expandTitle": "Expand widget",
+    "dataCollab": {
+      "sharedWidgets": "Shared widgets",
+      "refresh": "Refresh",
+      "loading": "Loading…",
+      "failed": "Could not update this collaboration. Check your connection and try again.",
+      "noInvites": "Shared widgets and invitations appear here.",
+      "accept": "Accept",
+      "open": "Open",
+      "decline": "Decline",
+      "leave": "Leave",
+      "inviteTitle": "Invite friends to edit data",
+      "permission": "Invited friends can edit this widget’s shared data. They cannot edit its code or delete the widget. Your private connections are not shared.",
+      "snapshot": "Only saved data is shared. The widget reloads when you start sharing. Its shared code version is fixed; changing your private code does not change your friends’ version.",
+      "noFriends": "Follow each other to become friends, then invite them here.",
+      "end": "End data sharing",
+      "endBody": "Friends will lose access. The latest shared data stays in this widget. If its personal data changed elsewhere, both versions are kept and you will see a separate backup.",
+      "close": "Close",
+      "invite": "Send invitations",
+      "revoke": "Revoke access",
+      "apply": "Apply latest shared data (reloads this widget)",
+      "notices": {
+        "updates": "Shared data is available. Apply it when ready; unsaved inputs may be cleared by reloading.",
+        "conflict": "Someone changed the same data. Your edit was not saved over theirs. Review your draft before applying the latest data.",
+        "revoked": "Access to this shared widget has ended.",
+        "code_changed": "Your private widget code has changed. Sharing is paused in this view; the shared version stays unchanged. End sharing and invite again to share the new version.",
+        "error": "Shared data could not be loaded or saved. Keep your draft and retry when connected."
+      },
+      "status": {
+        "pending": "Invited",
+        "active": "Active",
+        "revoked": "Revoked",
+        "left": "Left"
+      },
+      "unsupportedSource": "This widget depends on private, backend or missing files and cannot be shared safely. Make its frontend independent before inviting friends.",
+      "initialConflict": "This widget changed on another device. Refresh its personal data before inviting friends. No invitation was created.",
+      "backupName": "{title} — shared backup",
+      "backupTitle": "Both versions have been kept",
+      "backupBody": "Your personal widget changed elsewhere during sharing. It has been preserved, and the final shared data is saved in a separate backup.",
+      "openBackup": "Open shared backup",
+      "requiresCloud": "Hosting private data collaboration requires cloud storage. Your device is using local storage; no preference or data has been changed.",
+      "storageSettings": "Review storage settings"
+    }
   }
 }

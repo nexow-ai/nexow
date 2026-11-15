@@ -1116,6 +1116,7 @@ const viewSection = computed<ContextMenuItem>(() => {
 // custom side panel. The panel count is plan-gated (~/billing/panelTiers); the
 // blocked path follows the web-embed idiom: promo toast + "See plans".
 const customPanels = useCustomPanels()
+const dataCollaboration = useWidgetDataCollaboration()
 
 async function turnIntoPanel() {
   const res = await customPanels.createFromWidget({ id: props.widget.id, title: props.widget.title })
@@ -1216,6 +1217,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   }
 
   main.push({ label: t(props.widget.collapsed ? 'widget.expandTitle' : 'widget.collapseTitle'), icon: 'i-lucide-panel-top', disabled: isLocked.value, onSelect: toggleCollapse })
+  main.push({ label: t('widget.dataCollab.inviteTitle'), icon: 'i-lucide-user-round-plus', onSelect: () => { dataCollaboration.invite.value = { widgetId: props.widget.id, title: props.widget.title } } })
   main.push(viewSection.value)
   if (phoneSection.value) main.push(phoneSection.value)
   // Interior zoom only scales the hidden sandbox under a phone's stream.

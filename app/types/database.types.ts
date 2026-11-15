@@ -4634,6 +4634,11 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      create_limited_collab_session: {
+        Args: { p_owner: string; p_dashboard: string; p_workspace: string; p_title: string; p_allow_edit: boolean; p_session_limit: number }
+        Returns: string
+      }
+
       profile_follow_counts: {
         Args: { p_profiles: string[] }
         Returns: { profile_id: string; followers_count: number }[]

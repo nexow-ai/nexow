@@ -9,6 +9,8 @@
 // handlers and the post() choke point. The other surfaces are built per bridge by
 // the factories in ~/widgets/bridge/ (data, apps, room + wallet, files + embed, and
 // the host-initiated capture/eval/perf calls) and merged into one dispatch map.
+import { useWidgetDataRuntime } from '~/composables/collab/useWidgetDataRuntime'
+import { registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
 import { spectatorVerdict } from '~/widgets/bridge/spectatorGate'
 import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetDataItem } from '~/widgets/db'
@@ -69,6 +71,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   evaluate(source: string): Promise<WidgetEvalResult>
+  actionRequest(action?: string, input?: unknown, signal?: AbortSignal): Promise<unknown>
   perfProbe(options?: { audit?: boolean }): Promise<WidgetPerfProbe>
   /** Has this document asked the host for content it hasn't been given yet? */
   awaitingContent(): boolean
@@ -139,7 +142,14 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     })
   }
 
+  const sharedData = useWidgetDataRuntime(opts.widgetId, opts.files)
+
   async function readInitialWidgetState(): Promise<Record<string, unknown>> {
+    // Finish the previous document's debounce using its original shared/private
+    // destination before a new frame observes different revisions.
+    await flushPendingState()?.catch(() => {})
+    sharedData.beginFrame()
+    if (sharedData.isBound()) { const state = await sharedData.state(); if (state) return state }
     const seeded = opts.initialState?.()
     if (seeded && typeof seeded === 'object') return cloneJson(seeded)
     return await getWidgetState(opts.widgetId())
@@ -209,7 +219,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   const files = createBridgeFilesEmbed(ctx, { webAccess, siteQuota })
   const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, resumeData } = data
   function pauseData(): void { flushPendingState(); data.pauseData() }
-  const { netStats, netPending, capture, evaluate, perfProbe } = rpc
+  const { netStats, netPending, capture, evaluate, perfProbe, actionRequest } = rpc
   const { postFilesChanged, dropFiles } = files
 
   // FIRST CONTENT (see the `onContent` option). Two booleans per document: the widget
@@ -243,6 +253,8 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     if (opts.inertEmbeds?.()) return false
     return !!(await getWidgetRecord(opts.widgetId()).catch(() => null))
   }
+  let lastStateSave: Promise<unknown> | undefined
+  let pendingStateShared = false
   function flushState() {
     if (stateTimer) {
       clearTimeout(stateTimer)
@@ -251,17 +263,23 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     if (pendingState) {
       // Surface a failed persist (e.g. quota exceeded) instead of dropping the
       // widget's runtime state silently into an unhandled rejection.
-      setWidgetState(opts.widgetId(), pendingState).catch((err) => {
+      const stateToSave = pendingState
+      const id = opts.widgetId()
+      const save = pendingStateShared
+        ? sharedData.writeState(stateToSave)
+        : setWidgetState(id, stateToSave)
+      lastStateSave = save
+      save.catch((err) => {
         console.warn('[nexow] failed to persist widget state', err)
       })
       pendingState = null
     }
+    return lastStateSave
   }
 
   function flushPendingState() {
     if (!mobileToken()) {
-      flushState()
-      return
+      return flushState()
     }
     if (stateTimer) {
       clearTimeout(stateTimer)
@@ -270,11 +288,12 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     const state = pendingState
     pendingState = null
     if (state) {
-      persistMobileState(state).catch((err) => {
+      return persistMobileState(state).catch((err) => {
         console.warn('[nexow] failed to persist mobile widget state', err)
       })
     }
   }
+  const unregisterDataFlush = registerWidgetDataFlush(opts.widgetId(), async () => { await flushPendingState(); await sharedData.drain() })
 
   function post(msg: Record<string, unknown>, transfer?: Transferable[]) {
     // FIRST CONTENT. The same choke point answers a second question: has this widget
@@ -531,6 +550,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
       // The widget called ctx.setState — debounce the persist (~300ms) so rapid
       // updates collapse into a single IndexedDB write.
       pendingState = (m.state && typeof m.state === 'object' ? m.state : {}) as Record<string, unknown>
+      pendingStateShared = sharedData.usesSharedFrame()
       if (stateTimer) clearTimeout(stateTimer)
       stateTimer = setTimeout(() => {
         stateTimer = null
@@ -546,6 +566,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
       Promise.resolve()
         .then(async (): Promise<unknown> => {
           const widgetId = opts.widgetId()
+          if (sharedData.usesSharedFrame()) return await sharedData.store(method, key, method === 'put' ? storeValueCopy(m.value) : undefined)
           if (mobileToken()) {
             seedMobileStore()
             if (method === 'list') {
@@ -861,6 +882,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   // Full teardown on widget unmount: drop subscriptions and deregister from the
   // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
   function dispose() {
+    unregisterDataFlush()
     clearSubs()
     // Latch BEFORE releasing: an in-flight consent or lineage lookup that
     // resumes after this must not acquire a channel nobody will release.
@@ -869,7 +891,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     apps.dropAppChannels()
     // Persist any state still in the debounce window so a fast close/unmount
     // never drops the widget's last setState.
-    flushPendingState()
+    sharedData.dispose(flushPendingState())
     // Fail any capture, Terminal command or metrics probe still awaiting the frame.
     rpc.failPending()
     // Mirror of the 'ready' gate: a Terminal never registered, so it has no token and
@@ -889,6 +911,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     capture,
     evaluate,
     perfProbe,
+    actionRequest,
     postFilesChanged,
     dropFiles,
     dispose,

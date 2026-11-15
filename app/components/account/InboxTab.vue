@@ -52,6 +52,7 @@ const subtabItems = computed(() => [
 <template>
   <!-- The panel body (AccountPanel) owns scrolling; this tab is plain flow content. -->
   <div class="flex flex-col gap-2">
+    <CollabWidgetDataInbox />
     <UiSegmentedControl
       fill
       :model-value="subtab"
