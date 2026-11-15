@@ -13,7 +13,7 @@
 // because none of them can increase what a session costs.
 
 import type { H3Event } from 'h3'
-import { serverSupabaseUser } from '#supabase/server'
+import { requestUserId } from './requestUser'
 import type { AppearanceTier } from '~/billing/entitlements'
 import {
   collabEntitled,
@@ -22,7 +22,6 @@ import {
   collabTier,
   type CollabFeature
 } from '~/billing/collabTiers'
-import { authUserId } from './authUserId'
 import { readAccountTier } from './accountTier'
 import { serviceRoleClient } from './supabaseService'
 import { appTable } from './widgetApps/deployments'
@@ -51,11 +50,10 @@ export async function requireCollabTier(
   event: H3Event,
   feature: CollabFeature = 'host'
 ): Promise<{ userId: string; tier: AppearanceTier }> {
-  const user = await serverSupabaseUser(event)
-  if (!user) {
+  const userId = await requestUserId(event)
+  if (!userId) {
     throw createError({ statusCode: 401, statusMessage: `Sign in to use ${FEATURE_NAME[feature]}` })
   }
-  const userId = authUserId(user)
   const tier = await readAccountTier(serviceRoleClient(), userId)
   if (!collabEntitled(tier, feature)) {
     const required = collabTier(feature)

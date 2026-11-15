@@ -347,7 +347,6 @@ watch(() => snapshot.value?.posts, (posts) => {
 
 const pinnedPosts = computed(() => feed.posts.value.filter((post) => post.pinned_at))
 const regularPosts = computed(() => feed.posts.value.filter((post) => !post.pinned_at))
-const widgetPosts = computed(() => feed.posts.value.filter((post) => post.kind === 'widget'))
 
 const pendingDeletePost = ref<ProfileFeedPost | null>(null)
 
@@ -424,7 +423,6 @@ const postCards = computed<CommunityFeedItem[]>(() =>
     ? postSearch.results.value.map(toCard)
     : [...pinnedPosts.value, ...regularPosts.value].map(toCard)
 )
-const widgetCards = computed<CommunityFeedItem[]>(() => widgetPosts.value.map(toCard))
 
 const postsEmptyText = computed(() => {
   if (postSearch.active.value) return t('community.search.empty')
@@ -559,6 +557,59 @@ const sharedScreens = computed(() => snapshot.value?.sharedScreens ?? [])
 
 // --- tabs -------------------------------------------------------------------
 const innerTab = ref<ProfileTab>('posts')
+const surfaceEl = ref<HTMLElement | null>(null)
+const tabRail = ref<HTMLElement | null>(null)
+function revealActiveTab() {
+  const rail = tabRail.value
+  const label = tabItems.value.find(item => item.value === innerTab.value)?.label
+  const selected = [...(rail?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(button => button.getAttribute('aria-label') === label)
+  if (!rail || !selected) return
+  const bounds = rail.getBoundingClientRect(), item = selected.getBoundingClientRect()
+  if (item.left < bounds.left) rail.scrollLeft += item.left - bounds.left - 2
+  else if (item.right > bounds.right) rail.scrollLeft += item.right - bounds.right + 2
+}
+let tabRailObserver: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') {
+    tabRailObserver = new ResizeObserver(revealActiveTab)
+    watch(tabRail, (rail, previous) => {
+      if (previous) tabRailObserver?.unobserve(previous)
+      if (rail) { tabRailObserver?.observe(rail); void nextTick(revealActiveTab) }
+    }, { immediate: true })
+  }
+})
+onBeforeUnmount(() => tabRailObserver?.disconnect())
+const navigation = useState<Record<string, { tab: ProfileTab; scroll: Partial<Record<ProfileTab, number>> }>>('profile-surface-navigation', () => ({}))
+const navigationKey = computed(() => `${auth.userId.value ?? 'anonymous'}:${profileId.value ?? ''}`)
+function scrollHost(): HTMLElement | null {
+  let el = surfaceEl.value?.parentElement
+  while (el && el !== document.body) {
+    if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el
+    el = el.parentElement
+  }
+  return document.scrollingElement as HTMLElement | null
+}
+function savePosition(tab = innerTab.value, key = navigationKey.value) {
+  if (!import.meta.client || !profileId.value) return
+  const state = navigation.value[key] ?? { tab, scroll: {} }
+  navigation.value[key] = { tab, scroll: { ...state.scroll, [tab]: scrollHost()?.scrollTop ?? 0 } }
+}
+function restorePosition() {
+  if (!import.meta.client) return
+  void nextTick(() => { const host = scrollHost(); if (host) host.scrollTop = navigation.value[navigationKey.value]?.scroll[innerTab.value] ?? 0; revealActiveTab() })
+}
+watch(navigationKey, () => {
+  innerTab.value = props.tab ?? navigation.value[navigationKey.value]?.tab ?? 'posts'
+  restorePosition()
+}, { immediate: true })
+watch(innerTab, (next, previous) => {
+  savePosition(previous)
+  const state = navigation.value[navigationKey.value] ?? { tab: next, scroll: {} }
+  navigation.value[navigationKey.value] = { ...state, tab: next }
+  restorePosition()
+})
+onMounted(restorePosition)
+onBeforeUnmount(() => savePosition())
 
 watch(() => props.tab, (next) => {
   if (next && next !== innerTab.value) innerTab.value = next
@@ -571,6 +622,8 @@ function selectTab(next: ProfileTab) {
 
 const tabItems = computed(() => [
   { value: 'posts' as const, label: t('account.profile.hero.tabs.posts'), icon: 'i-lucide-square-pen' },
+  { value: 'photos' as const, label: t('community.profileContent.photos'), icon: 'i-lucide-image' },
+  { value: 'videos' as const, label: t('community.profileContent.videos'), icon: 'i-lucide-video' },
   { value: 'widgets' as const, label: t('account.profile.hero.tabs.widgets'), icon: 'i-lucide-box' },
   // Marketplace publications / installs / forks, plus comments and likes.
   { value: 'activity' as const, label: t('account.profile.hero.tabs.activity'), icon: 'i-lucide-activity' },
@@ -610,7 +663,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <div class="flex flex-col" :style="themeVars">
+  <div ref="surfaceEl" class="flex flex-col" :style="themeVars">
     <div v-if="loading" class="flex flex-col items-center gap-3 py-24 text-center">
       <div class="flex size-11 items-center justify-center rounded-full border border-default bg-muted/40">
         <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
@@ -657,9 +710,9 @@ onBeforeUnmount(() => observer?.disconnect())
         class="sticky top-0 z-10 flex items-center gap-1 border-b border-default bg-default/85 backdrop-blur"
         :class="panel ? 'px-2 py-1.5' : 'mt-4 px-4 py-1.5 sm:px-6'"
       >
-        <div class="min-w-0 flex-1">
+        <div ref="tabRail" data-profile-tab-rail class="min-w-0 flex-1 overflow-x-auto">
           <UiSegmentedControl
-            fill
+            class="min-w-max"
             :size="panel ? 'xs' : 'sm'"
             :model-value="innerTab"
             :items="tabItems"
@@ -729,24 +782,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </div>
       </div>
 
-      <!-- Widgets portfolio: the same mosaic, widget posts only. -->
-      <div
-        v-else-if="innerTab === 'widgets'"
-        :class="panel ? 'py-2' : 'px-2 py-4 sm:px-4'"
-        data-testid="profile-widgets-mosaic"
-      >
-        <CommunityExploreGrid
-          :items="widgetCards"
-          :loading="feed.loading.value"
-          :loading-more="false"
-          done
-          :from="null"
-          :editable="isSelf"
-          :empty-text="t('account.profile.hero.emptyWidgets')"
-          @pin="onPinCard"
-          @delete="onDeleteCard"
-        />
-      </div>
+      <AccountProfileContentGrid v-else-if="profileId && (innerTab === 'photos' || innerTab === 'videos' || innerTab === 'widgets')" :key="innerTab" :profile-id="profileId" :kind="innerTab" :data-testid="'profile-' + innerTab + '-mosaic'" />
 
       <!-- Activity: marketplace events + comments / likes -->
       <div v-else-if="innerTab === 'activity'" class="flex flex-col gap-3" :class="contentClass">

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { ref } from 'vue'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/widgets/theme'
 import { setPremiumTier } from '~/billing/entitlements'
@@ -8,7 +9,7 @@ vi.mock('~/composables/collab/useWidgetDataRuntime', () => ({
   useWidgetDataRuntime: () => ({
     beginFrame() {}, isBound: () => sharedRuntime.bound, usesSharedFrame: () => sharedRuntime.bound, isGuest: () => false,
     state: async () => ({}), writeState: sharedRuntime.writeState, store: vi.fn(),
-    drain: async () => {}, dispose: () => {}
+    drain: async () => {}, dispose: () => {}, setPaused: () => {}
   })
 }))
 
@@ -83,7 +84,7 @@ vi.mock('~/composables/links/useWidgetBus', () => ({
   })
 }))
 
-function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: boolean; mode?: 'widget' | 'repl' } = {}) {
+function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: boolean; mode?: 'widget' | 'repl'; mobileToken?: () => string | null; mobileWriteGate?: () => Promise<void> | null } = {}) {
   const win = { postMessage: vi.fn() }
   const iframe = {
     contentWindow: win,
@@ -102,6 +103,8 @@ function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: bo
     files: () => [{ path: 'index.js', code: 'CODE' }],
     theme: () => widgetTheme(false),
     ...cb,
+    ...(extra.mobileToken ? { mobileAuthToken: extra.mobileToken } : {}),
+    ...(extra.mobileWriteGate ? { mobileWriteGate: extra.mobileWriteGate } : {}),
     ...(extra.onOpenSite ? { onOpenSite: extra.onOpenSite as never } : {}),
     ...(extra.inertEmbeds ? { inertEmbeds: () => true } : {}),
     ...(extra.mode ? { mode: () => extra.mode as 'widget' | 'repl' } : {})
@@ -111,6 +114,67 @@ function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: bo
 }
 
 describe('useWidgetBridge', () => {
+  it('includes store writes waiting behind the native resume gate in its sharing barrier', async () => {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const fetcher = vi.fn(async () => ({ result: true }))
+    vi.stubGlobal('$fetch', fetcher)
+    const current = makeBridge({ mobileToken: () => 'mobile-token', mobileWriteGate: () => gate })
+    try {
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'store:request', reqId: 1, method: 'put', key: 'todo', value: {done: false} }))
+      let complete = false
+      const barrier = current.bridge.flushPending().then(() => { complete = true })
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+      expect(fetcher).not.toHaveBeenCalled(); expect(complete).toBe(false)
+      release(); await barrier
+      expect(fetcher).toHaveBeenCalledTimes(1); expect(complete).toBe(true)
+    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
+  })
+
+  it('retains a failed key across an unrelated successful save, until that key is retried', async () => {
+    const fetcher = vi.fn().mockRejectedValueOnce(new Error('save a failed')).mockResolvedValue({ result: true })
+    vi.stubGlobal('$fetch', fetcher)
+    const current = makeBridge({ mobileToken: () => 'mobile-token' })
+    const put = (key: string, reqId: number) => current.bridge.onMessage(current.evt({ __nexow: true, type: 'store:request', reqId, method:'put',key,value:{text:key} }))
+    try {
+      put('a',1)
+      await expect(current.bridge.flushPending()).rejects.toThrow('save a failed')
+      put('b',2)
+      await expect(current.bridge.flushPending()).rejects.toThrow('save a failed')
+      put('a',3)
+      await expect(current.bridge.flushPending()).resolves.toBeUndefined()
+      expect(fetcher).toHaveBeenCalledTimes(3)
+    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
+  })
+
+  it('does not send a gated private write under the account that replaced its caller', async () => {
+    let token: string | null = 'owner-a', release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const fetcher = vi.fn(async () => ({ result: true })); vi.stubGlobal('$fetch', fetcher)
+    const current = makeBridge({mobileToken:()=>token,mobileWriteGate:()=>gate})
+    try {
+      current.bridge.onMessage(current.evt({__nexow:true,type:'store:request',reqId:1,method:'put',key:'a',value:'private'}))
+      const barrier = current.bridge.flushPending()
+      await Promise.resolve(); await Promise.resolve()
+      token='owner-b'; release()
+      await expect(barrier).rejects.toThrow('Mobile widget session expired')
+      expect(fetcher).not.toHaveBeenCalled()
+    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
+  })
+  it('invalidates gated writes across A to B to A without treating a token refresh as an account switch', async () => {
+    const token = ref('owner-a'); let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const fetcher = vi.fn(async () => ({ result: true })); vi.stubGlobal('$fetch', fetcher)
+    const current = makeBridge({mobileToken:()=>token.value,mobileWriteGate:()=>gate})
+    try {
+      current.bridge.onMessage(current.evt({__nexow:true,type:'store:request',reqId:1,method:'put',key:'a',value:'private'}))
+      const barrier = current.bridge.flushPending()
+      await Promise.resolve(); await Promise.resolve()
+      token.value='owner-b'; token.value='owner-a'; release()
+      await expect(barrier).rejects.toThrow('Mobile widget session expired')
+      expect(fetcher).not.toHaveBeenCalled()
+    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
+  })
   let h: ReturnType<typeof makeBridge>
   beforeEach(() => {
     sharedRuntime.bound = false

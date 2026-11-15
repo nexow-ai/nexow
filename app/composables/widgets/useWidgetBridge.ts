@@ -11,6 +11,7 @@
 // the host-initiated capture/eval/perf calls) and merged into one dispatch map.
 import { useWidgetDataRuntime } from '~/composables/collab/useWidgetDataRuntime'
 import { registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
+import { mobileTokenOwner } from '~/widgets/dataCollab/mobile'
 import { spectatorVerdict } from '~/widgets/bridge/spectatorGate'
 import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetDataItem } from '~/widgets/db'
@@ -67,6 +68,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   onMessage(e: MessageEvent): void
   clearSubs(): void
   pauseData(): void
+  flushPending(): Promise<void>
   resumeData(): void
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
@@ -100,10 +102,29 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   const supabase = useSupabaseClient()
   const mobileStore = new Map<string, WidgetDataItem>()
   let mobileStoreSeeded = false
+  const mobileWrites = new Set<Promise<unknown>>()
+  const mobileWriteFailures = new Map<string, unknown>()
+  const mobileWriteVersions = new Map<string, number>()
+  function trackMobileWrite<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const version = (mobileWriteVersions.get(key) ?? 0) + 1
+    mobileWriteVersions.set(key, version)
+    // Register before awaiting a resume gate: a sharing barrier must include
+    // writes which have not yet reached the network.
+    const promise = Promise.resolve().then(work)
+    mobileWrites.add(promise)
+    void promise.then(() => {
+      if (mobileWriteVersions.get(key) === version) mobileWriteFailures.delete(key)
+    }, error => {
+      if (mobileWriteVersions.get(key) === version) mobileWriteFailures.set(key, error)
+    }).finally(() => { mobileWrites.delete(promise) })
+    return promise
+  }
 
   function mobileToken(): string | null {
     return opts.mobileAuthToken?.() || null
   }
+  let nativeAccountEpoch = 0
+  const stopNativeAccountWatch = watch(() => mobileTokenOwner(mobileToken()) ?? mobileToken(), () => { ++nativeAccountEpoch }, { flush: 'sync' })
 
   function mobileHeaders(): Record<string, string> {
     const token = mobileToken()
@@ -119,30 +140,44 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     }
   }
 
-  async function mobileStoreRequest(method: 'list' | 'get' | 'put' | 'delete', key?: string, value?: unknown): Promise<unknown> {
-    if (method === 'put' || method === 'delete') await opts.mobileWriteGate?.()
-    const token = mobileToken()
-    if (!token) throw new Error('Mobile widget session expired')
-    const res = await $fetch<{ result: unknown }>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/store`, {
-      method: 'POST',
-      headers: mobileHeaders(),
-      body: { method, key, value }
-    })
-    return res.result
+  function nativeWriteScope() {
+    const original = mobileToken(), widget = opts.widgetId(), epoch = nativeAccountEpoch
+    const owner = mobileTokenOwner(original) ?? original
+    return () => {
+      const token = mobileToken()
+      if (!token || epoch !== nativeAccountEpoch || (mobileTokenOwner(token) ?? token) !== owner || opts.widgetId() !== widget || shared.roomDisposed) throw new Error('Mobile widget session expired')
+      return { authorization: `Bearer ${token}` }
+    }
   }
 
-  async function persistMobileState(state: Record<string, unknown>): Promise<void> {
-    await opts.mobileWriteGate?.()
-    const token = mobileToken()
-    if (!token) throw new Error('Mobile widget session expired')
-    await $fetch<unknown>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
-      method: 'PUT',
-      headers: mobileHeaders(),
-      body: { state }
+  function mobileStoreRequest(method: 'list' | 'get' | 'put' | 'delete', key?: string, value?: unknown): Promise<unknown> {
+    const write = method === 'put' || method === 'delete'
+    const headers = nativeWriteScope()
+    const request = async () => {
+      if (write) await opts.mobileWriteGate?.()
+      const res = await $fetch<{ result: unknown }>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/store`, {
+        method: 'POST', headers: headers(), body: { method, key, value }
+      })
+      headers()
+      return res.result
+    }
+    return write ? trackMobileWrite('store:' + key, request) : request()
+  }
+
+  function persistMobileState(state: Record<string, unknown>): Promise<void> {
+    const headers = nativeWriteScope()
+    return trackMobileWrite('state', async () => {
+      await opts.mobileWriteGate?.()
+      await $fetch<unknown>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
+        method: 'PUT', headers: headers(), body: { state }
+      })
+      headers()
     })
   }
 
-  const sharedData = useWidgetDataRuntime(opts.widgetId, opts.files)
+  const sharedData = useWidgetDataRuntime(opts.widgetId, opts.files, {
+    session: () => opts.mobileDataSession?.() ?? null, token: mobileToken
+  })
 
   async function readInitialWidgetState(): Promise<Record<string, unknown>> {
     // Finish the previous document's debounce using its original shared/private
@@ -218,7 +253,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   const data = createBridgeData(ctx, { connections: connectionStore, widgetConn, orderConfirm, rpc, room, apps })
   const files = createBridgeFilesEmbed(ctx, { webAccess, siteQuota })
   const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, resumeData } = data
-  function pauseData(): void { flushPendingState(); data.pauseData() }
+  function pauseData(): void { flushPendingState(); sharedData.setPaused(true); data.pauseData() }
   const { netStats, netPending, capture, evaluate, perfProbe, actionRequest } = rpc
   const { postFilesChanged, dropFiles } = files
 
@@ -278,7 +313,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   }
 
   function flushPendingState() {
-    if (!mobileToken()) {
+    if (pendingStateShared || !mobileToken()) {
       return flushState()
     }
     if (stateTimer) {
@@ -288,10 +323,12 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     const state = pendingState
     pendingState = null
     if (state) {
-      return persistMobileState(state).catch((err) => {
+      lastStateSave = persistMobileState(state)
+      lastStateSave.catch((err) => {
         console.warn('[nexow] failed to persist mobile widget state', err)
       })
     }
+    return lastStateSave
   }
   const unregisterDataFlush = registerWidgetDataFlush(opts.widgetId(), async () => { await flushPendingState(); await sharedData.drain() })
 
@@ -882,6 +919,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   // Full teardown on widget unmount: drop subscriptions and deregister from the
   // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
   function dispose() {
+    stopNativeAccountWatch()
     unregisterDataFlush()
     clearSubs()
     // Latch BEFORE releasing: an in-flight consent or lineage lookup that
@@ -906,7 +944,15 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     onMessage,
     clearSubs,
     pauseData,
-    resumeData,
+    resumeData: () => { sharedData.setPaused(false); resumeData() },
+    async flushPending() {
+      await flushPendingState()
+      while (mobileWrites.size) await Promise.allSettled([...mobileWrites])
+      await sharedData.drain()
+      if (mobileWriteFailures.size) throw mobileWriteFailures.values().next().value
+      const issue = sharedData.notices?.value[opts.widgetId()]
+      if (issue && issue !== 'updates') throw new Error('Resolve the shared widget data notice before continuing')
+    },
     postTheme,
     capture,
     evaluate,

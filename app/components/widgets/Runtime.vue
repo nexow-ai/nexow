@@ -65,6 +65,7 @@ const props = defineProps<{
   initialStoreItems?: WidgetDataItem[] | null
   /** Short-lived access token used only by the mobile embed store/state endpoints. */
   mobileAuthToken?: string | null
+  mobileDataSession?: import('~/widgets/dataCollab/mobile').MobileDataSession | null
   /** See mobileWriteGate in useWidgetBridge. */
   writeGate?: Promise<void> | null
   /** See lineageOwned in useWidgetBridge. */
@@ -476,6 +477,7 @@ const bridge = useWidgetBridge({
   initialState: () => props.initialState ?? null,
   initialStoreItems: () => props.initialStoreItems ?? null,
   mobileAuthToken: () => mobileToken.value,
+  mobileDataSession: () => props.mobileDataSession ?? null,
   mobileWriteGate: () => props.writeGate ?? null,
   lineageOwned: () => props.lineageOwned === true,
   spectator: () => props.spectator === true,
@@ -510,6 +512,7 @@ onMounted(() => {
   if (!props.fillViewport || window.parent !== window || !location.pathname.startsWith('/embed/')) return
   removeMobileRuntime = installMobileRuntime(window, {
     probe: () => bridge.perfProbe({ audit: true }),
+    flush: () => bridge.flushPending(),
     pause: () => bridge.pauseData(),
     resume: () => { if (!props.paused) bridge.resumeData() },
     session: (token) => {

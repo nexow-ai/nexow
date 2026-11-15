@@ -13,6 +13,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ select: [provider: OAuthProviderId] }>()
 
 const { lastUsed } = useLastOAuthProvider()
+const { t } = useI18n({ useScope: 'global' })
+const badgeId = useId()
 
 interface ProviderDef {
   id: OAuthProviderId
@@ -40,41 +42,86 @@ const providers = computed(() => {
 </script>
 
 <template>
-  <div class="flex gap-2">
+  <div class="oauth-providers">
     <button
       v-for="p in providers"
       :key="p.id"
       type="button"
-      class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg border border-default bg-default px-2 py-2.5 text-sm text-highlighted transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-60"
+      class="oauth-provider border border-default bg-default text-highlighted transition hover:bg-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
       :disabled="loading"
-      :aria-label="$t(`account.auth.providers.${p.id}`)"
+      :aria-label="t(`account.auth.providers.${p.id}`)"
+      :aria-describedby="lastUsed === p.id ? `${badgeId}-${p.id}` : undefined"
+      :aria-busy="loading && loadingProvider === p.id ? true : undefined"
       @click="emit('select', p.id)"
     >
-      <span
-        v-if="lastUsed === p.id"
-        class="pointer-events-none absolute -top-2.5 left-2 z-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium leading-none text-primary"
-      >
-        {{ $t('account.auth.lastUsed') }}
-      </span>
-
-      <span class="inline-flex h-4 min-w-0 items-center justify-center gap-1.5">
-        <span class="inline-flex size-4 shrink-0 items-center justify-center [&_svg]:block [&_svg]:size-4">
-          <AccountGoogleIcon v-if="p.icon === 'google'" />
-          <UIcon v-else :name="p.icon" class="size-4" />
+      <span class="oauth-provider-label">
+        <span class="inline-flex size-5 shrink-0 items-center justify-center [&_svg]:block [&_svg]:size-5">
+          <UIcon v-if="loading && loadingProvider === p.id" name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+          <AccountGoogleIcon v-else-if="p.icon === 'google'" />
+          <UIcon v-else :name="p.icon" class="size-5" />
         </span>
-        <span class="inline-flex h-4 items-center truncate text-sm leading-none">{{ $t(`account.auth.providers.${p.id}`) }}</span>
+        <span>{{ t(`account.auth.providers.${p.id}`) }}</span>
       </span>
 
-      <span class="flex items-center gap-0.5">
+      <span v-if="lastUsed === p.id" :id="`${badgeId}-${p.id}`" class="oauth-last-used bg-primary/10 text-primary">
+        {{ t('account.auth.lastUsed') }}
+      </span>
+
+      <span class="auth-keyboard-hint" aria-hidden="true">
         <UKbd value="meta" size="sm" />
         <UKbd :value="p.shortcutKey" size="sm" />
       </span>
-
-      <UIcon
-        v-if="loading && loadingProvider === p.id"
-        name="i-lucide-loader-circle"
-        class="absolute size-4 animate-spin text-dimmed"
-      />
     </button>
   </div>
 </template>
+
+<style scoped>
+.oauth-providers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.oauth-provider {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.oauth-provider-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.oauth-last-used {
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.auth-keyboard-hint {
+  display: none;
+  align-items: center;
+  gap: 2px;
+}
+@media (min-width: 640px) {
+  .oauth-providers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .oauth-provider { flex-direction: column; justify-content: center; gap: 6px; padding: 12px 8px; font-size: 0.875rem; }
+  .oauth-provider-label { gap: 6px; }
+  .oauth-last-used { margin-left: 0; }
+}
+@media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+  .auth-keyboard-hint { display: flex; }
+}
+</style>

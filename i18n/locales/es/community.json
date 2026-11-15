@@ -1455,6 +1455,21 @@
       "builder": "Crea y comparte widgets en Nexow.",
       "followers": "seguidor | seguidores",
       "recentWidgets": "Widgets recientes"
+    },
+    "profileContent": {
+      "photos": "Fotos",
+      "videos": "Vídeos",
+      "widgets": "Widgets",
+      "posts": "Publicaciones",
+      "publishedHint": "Publicaciones de widgets visibles para ti. Las colaboraciones privadas están en Widgets compartidos de tu bandeja de entrada.",
+      "empty": "Todavía no hay contenido en esta colección.",
+      "failed": "No se pudo cargar esta colección.",
+      "retry": "Reintentar",
+      "loadMore": "Cargar más",
+      "showPost": "Ver publicación e interacciones",
+      "openMedia": "Abrir contenido",
+      "opening": "Abriendo…",
+      "unavailable": "Este contenido ya no está disponible para ti."
     }
   }
 }
