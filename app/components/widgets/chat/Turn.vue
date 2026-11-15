@@ -50,6 +50,7 @@ const emit = defineEmits<{
   report: []
   copy: [text: string]
   editLast: []
+  rewind: [messageId: string]
   contextmenu: [e: MouseEvent, messageId: string]
   stop: []
 }>()
@@ -226,6 +227,18 @@ const liveStatusThinkingId = computed(() => {
       >
         <UIcon name="i-lucide-pencil" class="size-3" />
         <span class="user-msg-action-label">{{ t('widget.chat.contextMenu.edit') }}</span>
+      </button>
+      <button
+        v-if="!message.auto"
+        type="button"
+        class="user-msg-action"
+        :disabled="busy || disabled"
+        :aria-label="t('widget.chat.rewind.action')"
+        data-testid="rewind-from-message"
+        @click="emit('rewind', message.id)"
+      >
+        <UIcon name="i-lucide-undo-2" class="size-3" />
+        <span class="user-msg-action-label">{{ t('widget.chat.rewind.action') }}</span>
       </button>
     </div>
   </div>

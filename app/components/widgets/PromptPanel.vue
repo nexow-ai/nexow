@@ -12,6 +12,7 @@ import { isAppWidget } from '~/widgets/apps/tree'
 import { specCollections } from '~/widgets/apiSpec'
 import { describeUpload, type UploadedFile } from '~/widgets/upload'
 import type { AssetChange } from '~/widgets/assets'
+import type { FileOpsChange } from '~/widgets/fileOps'
 import type { DocsChange } from '~/widgets/docsEdit'
 import { notify } from '~/utils/notify'
 import { type WidgetLogEntry } from '~/widgets/db'
@@ -232,6 +233,10 @@ const logErrorCount = computed(() => props.logs.filter((l) => l.level === 'error
 
 // The editor has unsaved changes vs. the active version's stored code.
 const isModified = computed(() => versions.isModified(codeDraft.value))
+// Unsaved edits to files other than the entry live in the Code tab; the version-switch
+// guard has to count them too.
+const fileEditsDirty = ref(false)
+const hasUnsaved = computed(() => isModified.value || fileEditsDirty.value)
 
 // ---- The commit rail, beside Chat / Wires / Code ---------------------------
 // One instance, outside the tab transition, so switching those three tabs never
@@ -283,7 +288,7 @@ async function onRailFetch(commit: { lineageId: string; commitId: string }) {
 
 function onRailSelect(versionId: string) {
   if (versionId === selectedVersion.value?.id) return
-  if (tab.value === 'code' && isModified.value) {
+  if (tab.value === 'code' && hasUnsaved.value) {
     pendingVersionId.value = versionId
     return
   }
@@ -335,16 +340,24 @@ onMounted(() => {
   ensureLoaded()
 })
 
-async function onSaveCode() {
-  const result = await versions.saveCode(codeDraft.value)
+async function onSaveCode(edits: Record<string, string> = {}) {
+  const result = await versions.saveCode(codeDraft.value, { edits })
   if (!result) return
+  if (!result.savedVersion) {
+    notify({ level: 'error', title: t('widget.code.saveFailed'), description: result.error, force: true })
+    return
+  }
   codeDraft.value = activeVersion.value?.code ?? ''
   emit('generated', { savedVersion: result.savedVersion })
 }
 
-async function onUpdateCurrent() {
-  const result = await versions.updateCurrent(codeDraft.value)
+async function onUpdateCurrent(edits: Record<string, string> = {}) {
+  const result = await versions.updateCurrent(codeDraft.value, edits)
   if (!result) return
+  if (!result.savedVersion) {
+    notify({ level: 'error', title: t('widget.code.saveFailed'), description: result.error, force: true })
+    return
+  }
   codeDraft.value = activeVersion.value?.code ?? ''
   emit('generated', { savedVersion: result.savedVersion })
 }
@@ -377,6 +390,14 @@ async function onSaveDocs(change: DocsChange): Promise<string | null> {
   codeDraft.value = await versions.refresh()
   emit('generated', { savedVersion: true })
   return null
+}
+
+async function onEditFiles(change: FileOpsChange): Promise<{ error?: string; landed?: Record<string, string> }> {
+  const result = await versions.editFiles(codeDraft.value, change)
+  if (!result.savedVersion) return { error: result.error ?? t('widget.code.saveFailed') }
+  codeDraft.value = await versions.refresh()
+  emit('generated', { savedVersion: true })
+  return { landed: result.landed }
 }
 
 async function onUploadFiles(uploads: UploadedFile[]) {
@@ -503,6 +524,8 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                   :widget-title="widgetTitle"
                   :uploading="uploading"
                   :commit-assets="onCommitAssets"
+                  :edit-files="onEditFiles"
+                  @dirty="fileEditsDirty = $event"
                   @save="onSaveCode"
                   @update-current="onUpdateCurrent"
                   @cancel="onCancelCode"

@@ -10,9 +10,10 @@
 // burst of messages reads as one column instead of four identical slabs.
 import type { BubbleContent } from '~/utils/community/chatRows'
 import { widgetSharePath } from '~/utils/community/widgetShareUrl'
+import { extractFirstLink } from '~/utils/community/textTokens'
 import { parseDay } from '~/utils/community/groupEvents'
 
-defineProps<{
+const props = defineProps<{
   content: BubbleContent
   mine: boolean
   tail: boolean
@@ -27,6 +28,13 @@ defineProps<{
 const emit = defineEmits<{ 'media-load': [], 'open-event': [eventId: string, day: string] }>()
 
 const { t, locale } = useI18n({ useScope: 'global' })
+
+// The first https link in the text gets a preview card under it (the raw link
+// stays in the text, like WhatsApp). One card per message keeps a link dump quiet.
+const cardUrl = computed(() => {
+  const seg = props.content.segments.find(s => s.type === 'link' && /^https:\/\//i.test(s.value))
+  return seg ? extractFirstLink(seg.value) : null
+})
 
 function eventDates(from: string, to: string): string {
   const a = parseDay(from)
@@ -126,6 +134,7 @@ function eventDates(from: string, to: string): string {
         <template v-else>{{ seg.value }}</template>
       </template>
     </p>
+    <CommunityChatLinkCard v-if="cardUrl" :url="cardUrl" @media-load="emit('media-load')" />
     <div
       v-if="content.attachments?.length"
       class="grid gap-1"

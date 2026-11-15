@@ -467,7 +467,12 @@
       "emptyTag": "Aucune publication avec ce hashtag pour le moment.",
       "findPeople": "Trouver des personnes à suivre",
       "clearTag": "Effacer le filtre de hashtag",
-      "end": "Vous êtes à jour."
+      "end": "Vous êtes à jour.",
+      "shape": {
+        "label": "Format des publications",
+        "phone": "Téléphone",
+        "desktop": "Ordinateur"
+      }
     },
     "likers": {
       "title": "Aimé par",

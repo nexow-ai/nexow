@@ -37,6 +37,7 @@ const emit = defineEmits<{
   report: [message: WidgetChatMessage]
   copy: [text: string]
   editLast: []
+  rewind: [messageId: string]
   contextmenu: [e: MouseEvent, messageId: string]
   stop: []
 }>()
@@ -182,6 +183,7 @@ defineExpose({ scrollToBottom, scrollToMessage, follow })
           @report="emit('report', m)"
           @copy="(v) => emit('copy', v)"
           @edit-last="emit('editLast')"
+          @rewind="(id) => emit('rewind', id)"
           @contextmenu="(e, id) => emit('contextmenu', e, id)"
         />
 

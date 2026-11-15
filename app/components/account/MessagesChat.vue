@@ -10,6 +10,7 @@
 // Sending is gated by the server's asymmetric rule (you can only message people
 // who follow you); when disallowed the composer is replaced by an inline hint.
 import { notify } from '~/utils/notify'
+import { pastedImages } from '~/utils/community/pasteImages'
 import { canDm, type RelationPerson } from '~/composables/community/useCommunityFriends'
 import type { DirectMessage } from '~/composables/community/useCommunityMessages'
 import { useDmPresence } from '~/composables/community/useDmPresence'
@@ -28,7 +29,7 @@ const auth = useAuth()
 const { isOnline } = useDmPresence()
 const {
   messages, reactions, loading, loadingMore, hasMore, sending, peerTyping,
-  loadFor, loadOlder, send, edit, remove, toggleReaction, notifyTyping, startRealtime, stopRealtime
+  loadFor, loadOlder, send, sendImages, edit, remove, toggleReaction, notifyTyping, startRealtime, stopRealtime
 } = useCommunityMessages()
 const { el: listEl, atBottom, onScroll, scrollToBottom, follow, prepend } = useChatScroll()
 const { relativeTime } = useRelativeTime(() => t('account.messages.now'), { locale })
@@ -165,6 +166,19 @@ function onPickCompose(value: string, kind: EmojiPickKind, meta?: EmojiPickMeta)
 
 function onInput() {
   notifyTyping()
+}
+
+/** A pasted picture is sent as a message of its own, like picking one would be. */
+async function onPaste(e: ClipboardEvent) {
+  const files = pastedImages(e)
+  if (!files.length || editing.value) return
+  e.preventDefault()
+  const { error } = await sendImages(files)
+  if (error) {
+    notify({ level: 'error', title: ['unsupportedType', 'tooLarge'].includes(error) ? t(`community.chat.media.${error}`) : t('account.messages.sendFailed') })
+    return
+  }
+  scrollToBottom()
 }
 
 function onLoadOlder() {
@@ -479,6 +493,7 @@ onBeforeUnmount(stopRealtime)
           autofocus
           :placeholder="t('account.messages.placeholder')"
           @update:model-value="onInput"
+          @paste="onPaste"
           @keydown.enter.exact.prevent="onSend"
           @keydown.esc="cancelEdit"
         />

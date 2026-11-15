@@ -19,6 +19,8 @@ import {
 import { assetBytes, putAsset } from '~/widgets/assetStore'
 import { assetErrorMessage } from '~/files/fileWidgetTree'
 import { ownsAsset } from '~/files/ownership'
+import { README_PATH } from '~/widgets/docs'
+import type { FileOpsChange } from '~/widgets/fileOps'
 
 // Code tab body: file explorer, native editor and save actions. The editor is always shown
 // (no separate read-only view) so scroll, selection, and editing stay predictable.
@@ -57,19 +59,25 @@ const props = withDefaults(
      *  see ~/widgets/assets) on the version shown. Resolves null or a user-facing error.
      *  Absent: those files are view-only here. */
     commitAssets?: (change: AssetChange) => Promise<string | null>
+    /** Create / rename / delete a text file: ONE commit that also carries `edits`.
+     *  Resolves `error` or the paths the files landed at. Absent: no file actions. */
+    editFiles?: (change: FileOpsChange) => Promise<{ error?: string; landed?: Record<string, string> }>
   }>(),
-  { generating: false, streamedCode: '', readOnly: false, widgetTitle: '', uploading: false, commitAssets: undefined }
+  { generating: false, streamedCode: '', readOnly: false, widgetTitle: '', uploading: false, commitAssets: undefined, editFiles: undefined }
 )
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  save: []
-  updateCurrent: []
+  /** `edits` = unsaved changes to files OTHER than the entry (path → full text). */
+  save: [edits: Record<string, string>]
+  updateCurrent: [edits: Record<string, string>]
   /** Discard unsaved edits and restore the active version's code. */
   cancel: []
   /** Files the user picked off disk, already read as text. The host merges them into the
    *  tree and commits a version — this component never writes. */
   upload: [files: UploadedFile[]]
+  /** True while a non-entry file has unsaved edits (the host's version-switch guard). */
+  dirty: [value: boolean]
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -79,10 +87,22 @@ const { t } = useI18n({ useScope: 'global' })
 //
 // The ENTRY's source comes from `modelValue` rather than the stored version, so the row the
 // reader is editing reflects their unsaved draft (its size, and the dirty dot).
-const files = computed(() => {
-  const stored = versionFiles(props.activeVersion)
-  return stored.map((f) => (f.path === ENTRY_PATH ? { ...f, code: props.modelValue } : f))
-})
+const storedFiles = computed(() => versionFiles(props.activeVersion))
+
+// Unsaved edits to every file that is NOT the entry (README, docs, JSON, CSS, helper
+// modules…). The entry's draft lives in the host (`modelValue`); these live here and travel
+// up with the save, so the host's commit carries one tree. An edit that returns to the
+// stored text is dropped, so "modified" means actually different.
+const edits = ref<Record<string, string>>({})
+watch(() => props.activeVersion?.id, () => { edits.value = {} })
+
+const files = computed(() =>
+  storedFiles.value.map((f) => {
+    if (f.path === ENTRY_PATH) return { ...f, code: props.modelValue }
+    const draft = edits.value[f.path]
+    return draft === undefined ? f : { ...f, code: draft }
+  })
+)
 
 const wrapReadOnly = ref(true)
 const activePath = ref(ENTRY_PATH)
@@ -114,14 +134,72 @@ const activeFileCode = computed(
   () => files.value.find((f) => f.path === activePath.value)?.code ?? ''
 )
 
-// Only the entry file is writable today: the storage layer still commits ONE string per
-// version (see ~/widgets/files — `files` has no writer yet). Rather than accept keystrokes
-// into a buffer that `save` would silently drop, a non-entry file is shown read-only and
-// says so. No widget can currently reach this state; it exists so that one arriving from a
-// future artifact degrades honestly instead of eating edits.
-const editorReadOnly = computed(() => props.readOnly || !isEntryActive.value)
+// Every text file is editable. A compiled copy (`readOnly`) shows non-entry files as
+// plain highlighted code, since the store refuses those writes anyway.
+const editorReadOnly = computed(() => props.readOnly && !isEntryActive.value)
 
-const dirtyPaths = computed(() => (props.isModified ? [ENTRY_PATH] : []))
+function onFileInput(value: string) {
+  const path = activePath.value
+  const stored = storedFiles.value.find((f) => f.path === path)?.code ?? ''
+  const next = { ...edits.value }
+  if (value === stored) delete next[path]
+  else next[path] = value
+  edits.value = next
+}
+
+const editedPaths = computed(() => Object.keys(edits.value))
+const hasChanges = computed(() => props.isModified || editedPaths.value.length > 0)
+const dirtyPaths = computed(() => (props.isModified ? [ENTRY_PATH, ...editedPaths.value] : editedPaths.value))
+
+watch(editedPaths, (paths) => emit('dirty', paths.length > 0))
+onBeforeUnmount(() => emit('dirty', false))
+
+// --- File actions: new / rename / delete a text file ------------------------------------
+// Each is ONE commit (the pending edits ride along), so none of them can lose what is on
+// screen. A plain prompt/confirm keeps the surface small; the plan refuses anything unsafe.
+const renamable = computed(() =>
+  !props.readOnly && !!props.editFiles && !isEntryActive.value && !activeAsset.value
+  && activePath.value !== README_PATH
+)
+const fileBusy = ref(false)
+
+async function runFileOp(change: FileOpsChange, pick?: string) {
+  if (!props.editFiles || fileBusy.value) return
+  fileBusy.value = true
+  try {
+    const res = await props.editFiles({ ...change, edits: { ...edits.value } })
+    if (res.error) {
+      notify({ level: 'error', title: t('widget.code.fileOpFailed'), description: res.error, force: true })
+      return
+    }
+    edits.value = {}
+    if (pick) activePath.value = res.landed?.[pick] ?? pick
+  } finally {
+    fileBusy.value = false
+  }
+}
+function onNewFile() {
+  const name = window.prompt(t('widget.code.newFilePrompt'), 'docs/notes.md')
+  if (name?.trim()) runFileOp({ create: [name] }, name)
+}
+function onRenameFile() {
+  const from = activePath.value
+  const to = window.prompt(t('widget.code.renameFilePrompt'), from)
+  if (to?.trim() && to.trim() !== from) runFileOp({ rename: [{ from, to }] }, to)
+}
+function onDeleteFile() {
+  const path = activePath.value
+  if (!window.confirm(t('widget.code.deleteFileConfirm', { name: path }))) return
+  activePath.value = ENTRY_PATH
+  runFileOp({ remove: [path] })
+}
+
+function onSave() { emit('save', { ...edits.value }) }
+function onUpdateCurrent() { emit('updateCurrent', { ...edits.value }) }
+function onCancel() {
+  edits.value = {}
+  emit('cancel')
+}
 
 // Brand-new widget: show the starter skeleton in the editor without pushing it into
 // the parent draft until the user actually edits (keeps isModified false).
@@ -342,6 +420,32 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
           @click="onUpload"
         />
       </UTooltip>
+      <UTooltip v-if="!readOnly && editFiles" :text="t('widget.code.newFile')">
+        <UButton
+          size="3xs" color="neutral" variant="ghost" icon="i-lucide-file-plus"
+          :loading="fileBusy" :disabled="generating"
+          :aria-label="t('widget.code.newFile')"
+          @click="onNewFile"
+        />
+      </UTooltip>
+      <template v-if="renamable">
+        <UTooltip :text="t('widget.code.renameFile')">
+          <UButton
+            size="3xs" color="neutral" variant="ghost" icon="i-lucide-pencil"
+            :disabled="generating || fileBusy"
+            :aria-label="t('widget.code.renameFile')"
+            @click="onRenameFile"
+          />
+        </UTooltip>
+        <UTooltip :text="t('widget.code.deleteFile')">
+          <UButton
+            size="3xs" color="neutral" variant="ghost" icon="i-lucide-trash-2"
+            :disabled="generating || fileBusy"
+            :aria-label="t('widget.code.deleteFile')"
+            @click="onDeleteFile"
+          />
+        </UTooltip>
+      </template>
       <UTooltip v-if="assetEditable" :text="t('widget.code.removeFile')">
         <UButton
           size="3xs"
@@ -427,38 +531,39 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
             :commit="commitActiveAsset"
           />
         </div>
-        <div v-else-if="editorReadOnly && !isEntryActive" class="min-h-0 flex-1 overflow-auto">
+        <div v-else-if="editorReadOnly" class="min-h-0 flex-1 overflow-auto">
           <CodeBlock :code="activeFileCode" :language="languageForPath(activePath)" />
         </div>
         <LazyCodeEditor
+          v-else-if="!isEntryActive"
+          :key="activePath"
+          :model-value="activeFileCode"
+          :language="languageForPath(activePath)"
+          @update:model-value="onFileInput"
+        />
+        <LazyCodeEditor
           v-else
+          key="entry"
           :model-value="modelValue"
           :initial-doc="starterDoc"
           @update:model-value="emit('update:modelValue', $event)"
         />
 
         <p
-          v-if="!generating && !isEntryActive && !activeAsset"
-          class="flex shrink-0 items-start gap-1.5 rounded-lg border border-default p-2 text-[11px] leading-4 text-muted"
-        >
-          <UIcon name="i-lucide-eye" class="mt-px size-3.5 shrink-0" />
-          {{ t('widget.code.onlyEntryEditable', { entry: ENTRY_PATH }) }}
-        </p>
-        <p
-          v-else-if="readOnly"
+          v-if="readOnly"
           class="flex shrink-0 items-start gap-1.5 rounded-lg border border-default p-2 text-[11px] leading-4 text-muted"
         >
           <UIcon name="i-lucide-package" class="mt-px size-3.5 shrink-0" />
           {{ t('widget.code.compiledReadOnly') }}
         </p>
-        <div v-else-if="!generating && isModified" class="flex shrink-0 items-center gap-2">
+        <div v-else-if="!generating && hasChanges" class="flex shrink-0 items-center gap-2">
           <UButton
             size="xs"
             color="neutral"
             variant="ghost"
             icon="i-lucide-x"
             :label="t('widget.code.cancel')"
-            @click="emit('cancel')"
+            @click="onCancel"
           />
           <UButton
             size="xs"
@@ -467,7 +572,7 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
             icon="i-lucide-pencil-line"
             :label="t('widget.code.updateCurrentVersion')"
             :disabled="!activeVersion || !modelValue.trim()"
-            @click="emit('updateCurrent')"
+            @click="onUpdateCurrent"
           />
           <UButton
             size="xs"
@@ -475,7 +580,7 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
             icon="i-lucide-save"
             :label="t('widget.code.saveAsNewVersion')"
             :disabled="!modelValue.trim()"
-            @click="emit('save')"
+            @click="onSave"
           />
         </div>
       </div>

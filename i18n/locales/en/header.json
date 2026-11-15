@@ -20,6 +20,8 @@
     "panelButtons": {
       "empty": "Panels — right-click to show buttons",
       "showLabels": "Show button labels",
+      "moveToSidebar": "Move buttons to the sidebar",
+      "moveToHeader": "Move buttons to the header",
       "resetOrder": "Reset button order"
     },
     "descriptions": {

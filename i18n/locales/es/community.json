@@ -467,7 +467,12 @@
       "emptyTag": "Aún no hay publicaciones con este hashtag.",
       "findPeople": "Buscar personas a las que seguir",
       "clearTag": "Quitar filtro de hashtag",
-      "end": "Estás al día."
+      "end": "Estás al día.",
+      "shape": {
+        "label": "Formato de las publicaciones",
+        "phone": "Móvil",
+        "desktop": "Escritorio"
+      }
     },
     "likers": {
       "title": "Les gusta a",

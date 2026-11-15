@@ -60,6 +60,7 @@ watch(brandEl, el => reportChromeEls({ brand: el }))
 // toggling the mode grows/shrinks the dashboard smoothly.
 const { autoHide, toggleAutoHide, reportShown } = useHeaderChrome()
 const { railOpen, railAutoHide, toggleAutoHide: toggleRailAutoHide, railWidth } = useWorkspaceRail()
+const { inRail: panelButtonsInRail } = usePanelButtonsPlacement()
 // The brand column is as wide as the rail below it (see the template). That width
 // is the rail's own measurement now — its squares grow to fit a workspace name —
 // so the column follows it while the rail is docked, and falls back to the bare
@@ -332,7 +333,7 @@ function confirmClear() {
 
       <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
            strip off the rail's edge), so the trailing group spaces itself. -->
-      <HeaderPanels data-tour="panel-strip" :class="compact ? 'ml-1.5' : 'ml-3'" />
+      <HeaderPanels v-if="!panelButtonsInRail" data-tour="panel-strip" :class="compact ? 'ml-1.5' : 'ml-3'" />
     </div>
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->

@@ -41,7 +41,6 @@ const emit = defineEmits<{
   pointerdown: [e: PointerEvent]
   rename: [title: string]
   minimize: []
-  collapseToTile: []
   collapseTitle: []
   toggleMaximize: []
   toggleFullscreen: []
@@ -117,7 +116,6 @@ const trailingEmpty = computed(() => {
     !recordingHere.value && shows('capture'),
     shows('publish'),
     shows('rerender'),
-    editable && shows('tile'),
     editable && shows('minimize'),
     shows('maximize'),
     shows('fullscreen'),
@@ -241,15 +239,6 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
   if (actions.length) groups.push({ id: 'actions', items: actions })
 
   const windowItems = [
-    ...(editable && shows('tile')
-      ? [{
-          id: 'tile',
-          icon: 'i-lucide-minimize',
-          label: t('widget.collapseToTile'),
-          kbds: kbdsFor('toggle-tile'),
-          onSelect: () => emit('collapseToTile')
-        }]
-      : []),
     ...(editable && shows('minimize')
       ? [{
           id: 'minimize',
@@ -517,20 +506,6 @@ function onDblClick(e: MouseEvent) {
             :aria-label="$t('widget.rerenderWidget')"
             @pointerdown.stop
             @click="onRerender"
-          />
-        </UTooltip>
-        <!-- Park it as an app-icon tile. Distinct from minimize, which just makes
-             the box smaller — this unmounts the widget until you click it open. -->
-        <UTooltip v-if="!isLocked && shows('tile')" :text="$t('widget.collapseToTile')" :kbds="kbdsFor('toggle-tile')">
-          <UButton
-            icon="i-lucide-minimize"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="$t('widget.collapseToTile')"
-            @pointerdown.stop
-            @click="emit('collapseToTile')"
           />
         </UTooltip>
         <UTooltip v-if="!isLocked && shows('minimize')" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">

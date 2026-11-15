@@ -1419,14 +1419,21 @@ export function useWidgetChat(widgetId: () => string) {
         // gathered so far. An empty placeholder still goes, prompt and all: there is
         // nothing to keep and a blank bubble is worse than no bubble.
         const partial = partialText || livePartialText() || (chatMessages.value.find((m) => m.id === asstId)?.content ?? '')
-        if (partial.trim()) {
+        // A BUILD's work is its timeline (tool rows, files written, reasoning), and a
+        // build often has no prose at all until it finishes: judging "is there anything
+        // to keep" by the reply text alone wiped a stopped build — every step it had
+        // shown, and the prompt — as if it were an empty bubble. Anything the user
+        // could see on screen stays.
+        const keptEvents = liveEvents?.value?.length ? liveEvents.value.slice() : undefined
+        const keptThinking = thinking.value.trim() || undefined
+        if (partial.trim() || keptEvents || keptThinking) {
           patch(asstId, {
             content: partial,
             pending: false,
             stopped: true,
             retryable: true,
-            thinking: thinking.value.trim() || undefined,
-            events: liveEvents?.value?.length ? liveEvents.value.slice() : undefined,
+            thinking: keptThinking,
+            events: keptEvents,
             durationMs: Date.now() - startedAt
           })
           persist()
@@ -1653,6 +1660,39 @@ export function useWidgetChat(widgetId: () => string) {
   }
 
   /**
+   * UNDO FROM A MESSAGE: remove the user's message at `messageId` and everything after it
+   * from the thread, and put the widget back on the version it had BEFORE that turn (the
+   * newest version an earlier answer built). Versions the undone turns made stay in the
+   * history rail — nothing is destroyed, the running copy just goes back. Returns the
+   * message's text so the caller can offer it for editing or send it again, or null when
+   * it can't be done now (a turn is running, or the message isn't there).
+   */
+  async function rewindTo(messageId: string): Promise<{ text: string, restored: boolean } | null> {
+    if (sending.value || generating.value) return null
+    const idx = chatMessages.value.findIndex((m) => m.id === messageId && m.role === 'user')
+    if (idx < 0) return null
+    const text = chatMessages.value[idx]!.content
+    let previous: string | undefined
+    for (let i = idx - 1; i >= 0; i--) {
+      const v = chatMessages.value[i]!.versionId
+      if (v) { previous = v; break }
+    }
+    // A stopped/failed turn leaves a job row behind: make sure none can come back.
+    for (let i = idx; i < chatMessages.value.length; i++) {
+      const turnId = chatMessages.value[i]!.turnId
+      if (turnId) markWidgetTurnSettled(turnId)
+    }
+    clearBuildMirror()
+    chatMessages.value = chatMessages.value.slice(0, idx)
+    persist({ replace: true })
+    let restored = false
+    if (previous && previous !== versions.record.value?.activeVersionId) {
+      restored = await versions.restore(previous).catch(() => false)
+    }
+    return { text, restored }
+  }
+
+  /**
    * One automatic repair turn for a runtime crash in a just-built version. The
    * caller (the runtime host, via claimAutoRepair) has already established the
    * entitlement; this just phrases the turn and sends it flagged `auto`, and
@@ -1693,6 +1733,7 @@ export function useWidgetChat(widgetId: () => string) {
     autoRepair,
     retry,
     editLastPrompt,
+    rewindTo,
     hydrate,
     sending,
     backgroundBuilding,

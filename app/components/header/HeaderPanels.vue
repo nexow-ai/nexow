@@ -15,6 +15,12 @@ import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 
+// `vertical` = the column at the bottom of the workspace sidebar (see
+// usePanelButtonsPlacement) instead of the strip at the header's right end. Same buttons,
+// same visibility/order prefs and menu; it never merges into a popover, never prints
+// labels (the rail is one icon wide), and reorders along Y.
+const props = defineProps<{ vertical?: boolean }>()
+
 const { connectionsOpen } = useConnectionsPanel()
 const { libraryOpen } = useWidgetLibrary()
 // Pulses the Library toggle when a widget's thumbnail lands in it (ghost fly / a
@@ -42,7 +48,12 @@ const accountAvatarAlt = computed(() =>
 const { defFor: customPanelDef, openRefFor: customPanelOpenRef } = useCustomPanels()
 const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
-const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
+const labelsPref = usePersistedBooleanState('nexow-panel-button-labels', false)
+const showPanelLabels = computed({
+  get: () => !props.vertical && labelsPref.value,
+  set: (v: boolean) => { labelsPref.value = v }
+})
+const { inSidebar, canUseSidebar, moveToSidebar, moveToHeader } = usePanelButtonsPlacement()
 
 interface PanelDesc {
   id: string
@@ -161,7 +172,7 @@ const anyOpen = computed(() => panels.value.some(p => p.isOpen()))
 
 // Merge into a single popover only when collapsed AND ≥2 buttons (a 1-item popover
 // would save no width). 0/1 buttons keep their inline look.
-const merged = computed(() => sidebarCollapsed.value && panels.value.length >= 2)
+const merged = computed(() => !props.vertical && sidebarCollapsed.value && panels.value.length >= 2)
 
 // Right-click menu: a checkbox per button that hides or shows it.
 const {
@@ -181,13 +192,30 @@ function hiddenPanelTitle(id: string) {
 }
 const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
   [
-    {
-      label: t('header.panelButtons.showLabels'),
-      icon: 'i-lucide-text',
-      type: 'checkbox' as const,
-      checked: showPanelLabels.value,
-      onSelect: () => { showPanelLabels.value = !showPanelLabels.value }
-    },
+    // Offered only when the move would show: with the rail closed or auto-hiding the
+    // buttons stay in the header whatever the pref says.
+    ...(props.vertical
+      ? [{
+          label: t('header.panelButtons.moveToHeader'),
+          icon: 'i-lucide-panel-top',
+          onSelect: () => moveToHeader()
+        }]
+      : canUseSidebar.value
+        ? [{
+            label: t('header.panelButtons.moveToSidebar'),
+            icon: 'i-lucide-panel-left',
+            onSelect: () => moveToSidebar()
+          }]
+        : []),
+    ...(props.vertical
+      ? []
+      : [{
+          label: t('header.panelButtons.showLabels'),
+          icon: 'i-lucide-text',
+          type: 'checkbox' as const,
+          checked: showPanelLabels.value,
+          onSelect: () => { showPanelLabels.value = !showPanelLabels.value }
+        }]),
     // Only worth offering once a drag has moved something.
     ...(customOrder.value
       ? [{
@@ -234,7 +262,10 @@ function selectPanel(p: PanelDesc) {
 // Report the group root so the composable can measure its natural (expanded) width
 // for the staged collapse decision.
 const rootEl = ref<HTMLElement | null>(null)
-onMounted(() => reportChromeEls({ sidebar: rootEl.value }))
+onMounted(() => { if (!props.vertical) reportChromeEls({ sidebar: rootEl.value }) })
+// The header strip leaving (its buttons moved to the sidebar) must not leave a detached
+// element behind for the collapse math to measure.
+onBeforeUnmount(() => { if (!props.vertical) reportChromeEls({ sidebar: null }) })
 
 // ---- Drag-to-reorder ------------------------------------------------------
 // Pointer events rather than HTML5 drag-and-drop: every toggle is a <button>,
@@ -266,14 +297,15 @@ function onPanelPointerDown(e: PointerEvent, id: string) {
 
 /** The toggle under `x` with its box. Re-queried every move: a live reorder
  *  moves the buttons, so cached rects would be a frame stale. */
-function toggleAt(x: number): { id: string, rect: DOMRect } | null {
+function toggleAt(pos: number): { id: string, rect: DOMRect } | null {
   const root = rootEl.value
   if (!root) return null
   for (const el of root.querySelectorAll<HTMLElement>('[data-panel-toggle]')) {
     const id = el.dataset.panelToggle
     if (!id) continue
     const rect = el.getBoundingClientRect()
-    if (x >= rect.left && x <= rect.right) return { id, rect }
+    const [lo, hi] = props.vertical ? [rect.top, rect.bottom] : [rect.left, rect.right]
+    if (pos >= lo && pos <= hi) return { id, rect }
   }
   return null
 }
@@ -289,7 +321,9 @@ function onPanelPointerMove(e: PointerEvent) {
     lock()
   }
 
-  const over = toggleAt(e.clientX)
+  // The strip runs along X, the sidebar column along Y.
+  const pos = props.vertical ? e.clientY : e.clientX
+  const over = toggleAt(pos)
   if (!over || over.id === draggingId.value) return
 
   const ids = panels.value.map(p => p.id)
@@ -299,8 +333,8 @@ function onPanelPointerMove(e: PointerEvent) {
 
   // Past the neighbour's midpoint only, or the two swap back and forth while the
   // pointer sits still between them.
-  const mid = over.rect.left + over.rect.width / 2
-  if (to > from ? e.clientX > mid : e.clientX < mid) movePanel(draggingId.value, over.id)
+  const mid = props.vertical ? over.rect.top + over.rect.height / 2 : over.rect.left + over.rect.width / 2
+  if (to > from ? pos > mid : pos < mid) movePanel(draggingId.value, over.id)
 }
 
 function endPanelDrag() {
@@ -335,8 +369,14 @@ onBeforeUnmount(() => {
   <!-- `items-center` keeps panel toggles vertically centred in the header, like the toolbar. -->
   <div
     ref="rootEl"
-    class="flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out"
-    :class="[panelsEmpty ? '' : 'px-1.5', draggingId ? 'panels-dragging select-none' : '']"
+    :class="[
+      // `w-0 min-w-full` in the sidebar: the column must take the rail's width, never set
+      // it (the rail shrink-wraps its squares, and a 24px button would widen it).
+      vertical
+        ? 'flex w-0 min-w-full shrink-0 flex-col items-stretch gap-1 pb-1.5 pl-[var(--nexow-chrome-inset)]'
+        : ['flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out', panelsEmpty ? '' : 'px-1.5'],
+      draggingId ? 'panels-dragging select-none' : ''
+    ]"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
     <!-- Merged: one trigger (hamburger ↔ X with the popover) + panel list. -->
@@ -386,7 +426,7 @@ onBeforeUnmount(() => {
     <template v-else-if="panels.length">
       <template v-for="p in panels" :key="p.id">
         <!-- Tooltips stay shut mid-drag: the pointer sweeps every neighbour. -->
-        <UTooltip :text="p.label" :kbds="p.kbds" :disabled="draggingId !== null">
+        <UTooltip :text="p.label" :kbds="p.kbds" :disabled="draggingId !== null" :content="vertical ? { side: 'right' } : undefined">
           <div
             class="chrome-tab-panel"
             :data-panel-toggle="p.id"
@@ -407,6 +447,7 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="xs"
               square
+              :class="vertical ? 'w-full !px-0' : ''"
               :aria-label="p.label"
               @click="onPanelClick(p)"
             >
@@ -432,7 +473,7 @@ onBeforeUnmount(() => {
 
     <!-- Every button hidden: popover lists all panels (click), right-click toggles
          visibility via the root handler above. -->
-    <UPopover v-else v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
+    <UPopover v-else v-model:open="popoverOpen" :content="{ side: vertical ? 'right' : 'bottom', align: vertical ? 'end' : 'end' }">
       <UButton
         icon="i-lucide-panel-right"
         color="neutral"

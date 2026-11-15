@@ -19,6 +19,10 @@ export interface SiteSnapshot {
   thumbnailUrl?: string
   iconUrl?: string
   siteName?: string
+  /** The unfurl returns these too; chat link cards rebuild a full link card from them. */
+  provider?: string
+  canonicalUrl?: string
+  authorName?: string
 }
 
 // In-flight requests, so two rows opened in the same tick share one round trip.
