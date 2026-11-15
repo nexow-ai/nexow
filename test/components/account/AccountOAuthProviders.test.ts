@@ -50,6 +50,11 @@ describe('AccountOAuthProviders', () => {
     // The badge belongs to that button alone.
     const first = wrapper.findAll('button')[0]!
     expect(first.text()).toContain('Last used')
+    // Its badge participates in layout instead of overlapping a neighboring
+    // field, and assistive technology can associate it with the chosen provider.
+    const badge = first.find('.oauth-last-used')
+    expect(first.attributes('aria-describedby')).toBe(badge.attributes('id'))
+    expect(badge.classes()).not.toContain('absolute')
     expect(wrapper.findAll('button')[1]!.text()).not.toContain('Last used')
   })
 
@@ -77,12 +82,14 @@ describe('AccountOAuthProviders', () => {
     expect(wrapper.emitted('select')).toEqual([['apple']])
   })
 
-  it('advertises the meta shortcut for each provider', async () => {
+  it('keeps desktop shortcuts grouped separately from the provider label', async () => {
     const wrapper = await mount()
     // UKbd is globally stubbed to a passthrough, so its `value` lands as an attr.
     expect(wrapper.find('[value="G"]').exists()).toBe(true)
     expect(wrapper.find('[value="A"]').exists()).toBe(true)
     expect(wrapper.find('[value="H"]').exists()).toBe(true)
+    expect(wrapper.findAll('.auth-keyboard-hint')).toHaveLength(3)
+    expect(wrapper.findAll('.auth-keyboard-hint').every(hint => hint.attributes('aria-hidden') === 'true')).toBe(true)
   })
 
   it('locks the whole row while a sign-in is in flight, spinning only on its own button', async () => {
@@ -94,6 +101,8 @@ describe('AccountOAuthProviders', () => {
     const google = all.find((b) => b.attributes('aria-label') === 'Google')!
     expect(apple.find('[name="i-lucide-loader-circle"]').exists()).toBe(true)
     expect(google.find('[name="i-lucide-loader-circle"]').exists()).toBe(false)
+    expect(apple.attributes('aria-busy')).toBe('true')
+    expect(apple.find('.oauth-provider-label').text()).toBe('Apple')
   })
 
   it('shows no spinner at all when nothing is loading', async () => {
