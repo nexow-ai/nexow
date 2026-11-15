@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { css } from '@codemirror/lang-css'
 import { javascript } from '@codemirror/lang-javascript'
+import { json } from '@codemirror/lang-json'
+import { markdown } from '@codemirror/lang-markdown'
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
@@ -13,6 +16,9 @@ const props = defineProps<{
   modelValue: string
   /** Shown when `modelValue` is empty — display-only until the user focuses/edits. */
   initialDoc?: string
+  /** `javascript` (default), `markdown`, `json` or `css` get their own mode; anything else
+   *  is plain text. Fixed for the life of the editor, so callers `:key` it by file. */
+  language?: string
 }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
@@ -84,10 +90,20 @@ function seedIfNeeded() {
   }
 }
 
+const languageSupport = (() => {
+  switch (props.language) {
+    case 'markdown': return markdown()
+    case 'json': return json()
+    case 'css': return css()
+    case undefined:
+    case 'javascript': return javascript({ jsx: true, typescript: true })
+    default: return null
+  }
+})()
 const extensions = [
   history(),
   bracketMatching(),
-  javascript({ jsx: true, typescript: true }),
+  ...(languageSupport ? [languageSupport] : []),
   syntaxHighlighting(codeHighlightStyle),
   EditorState.tabSize.of(2),
   EditorView.domEventHandlers({

@@ -29,7 +29,8 @@ import {
   type WidgetVersion
 } from '~/widgets/db'
 import { broadcastStoreChange } from '~/utils/persistence/crossTab'
-import { ENTRY_PATH, isSingleFile, versionFiles, type WidgetFile } from '~/widgets/files'
+import { planFileOps, fileOpsLabel, type FileOpsChange } from '~/widgets/fileOps'
+import { ENTRY_PATH, isSingleFile, validateFiles, versionFiles, type WidgetFile } from '~/widgets/files'
 import { planUpload, type UploadPlan, type UploadedFile } from '~/widgets/upload'
 import { withHeadAssets, type AssetChange } from '~/widgets/assets'
 import { commitAssetChange, type AssetCommitResult } from '~/widgets/assetCommit'
@@ -98,11 +99,11 @@ export interface UseWidgetVersions {
   restore(versionId: string): Promise<boolean>
   /** Append the draft as a new version (if changed). Returns whether it saved.
    *  `prompt` labels the version for callers that know what the edit was. */
-  saveCode(codeDraft: string, opts?: { prompt?: string }): Promise<{ savedVersion: boolean } | null>
+  saveCode(codeDraft: string, opts?: { prompt?: string; edits?: Record<string, string> }): Promise<{ savedVersion: boolean; error?: string } | null>
   /** Save an edit of the active version. APPENDS a superseding version (origin 'amend')
    *  rather than rewriting the committed one in place — an immutable history cannot have
    *  one version id standing for two different code bodies. */
-  updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null>
+  updateCurrent(codeDraft: string, edits?: Record<string, string>): Promise<{ savedVersion: boolean; error?: string } | null>
   /** Add files the user picked off disk to the SELECTED version's tree and commit the
    *  result as a new version. The returned plan says what landed and why, so the caller
    *  can report it; `savedVersion` is false for every refusal (`plan.error` explains). */
@@ -110,6 +111,9 @@ export interface UseWidgetVersions {
   /** Add, replace or remove uploaded FILES (images, video, PDF, Word, Excel — pointers
    *  under assets/, see ~/widgets/assets) on the SELECTED version, like addFiles. */
   commitAssets(change: AssetChange): Promise<AssetCommitResult>
+  /** Create / rename / delete text files (plus any pending edits) as ONE commit on the
+   *  SELECTED version. `codeDraft` is the entry's live text. */
+  editFiles(codeDraft: string, change: FileOpsChange): Promise<{ savedVersion: boolean; error?: string; landed?: Record<string, string> }>
   /** Commit a hand edit of the docs — pages and the pictures/videos they embed — as ONE
    *  version on the SELECTED version (~/widgets/docsEdit). */
   saveDocs(change: DocsChange): Promise<DocsSavePlan & { savedVersion: boolean }>
@@ -226,7 +230,8 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // the Code tab is actually showing. Comparing against the ACTIVE version instead
   // would mark the whole of v4 as "modified" the moment you opened it from the rail,
   // and then offer to save the code you had only been reading.
-  function isModified(codeDraft: string): boolean {
+  function isModified(codeDraft: string, edits?: Record<string, string>): boolean {
+    if (edits && Object.keys(edits).length) return true
     const stored = selectedVersion.value?.code ?? ''
     if (codeDraft === stored) return false
     // Pristine starter skeleton before the first version exists — nothing to save yet.
@@ -462,18 +467,24 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
    * the lib/*.js that had just been dropped — the widget broke on the first save after the
    * agent split it. Undefined for a single-file widget, so the common case is untouched.
    */
-  function treeWithEntry(codeDraft: string): WidgetFile[] | undefined {
+  function treeWithEntry(codeDraft: string, edits: Record<string, string> = {}): WidgetFile[] | undefined {
     // The SELECTED version's tree: the editor edits what it is showing, so a save made
-    // while reading v4 carries v4's other files — not the running version's.
+    // while reading v4 carries v4's other files — not the running version's. `edits` are
+    // the hand-edited non-entry files (README, docs, JSON…), by path.
     const tree = versionFiles(selectedVersion.value)
     if (isSingleFile(tree)) return undefined
-    return tree.map((f) => (f.path === ENTRY_PATH ? { ...f, code: codeDraft } : f))
+    return tree.map((f) => {
+      if (f.path === ENTRY_PATH) return { ...f, code: codeDraft }
+      return f.path in edits ? { ...f, code: edits[f.path]! } : f
+    })
   }
 
-  async function saveCode(codeDraft: string, opts: { prompt?: string } = {}): Promise<{ savedVersion: boolean } | null> {
-    if (!codeDraft.trim() || !isModified(codeDraft)) return null
+  async function saveCode(codeDraft: string, opts: { prompt?: string; edits?: Record<string, string> } = {}): Promise<{ savedVersion: boolean; error?: string } | null> {
+    if (!codeDraft.trim() || !isModified(codeDraft, opts.edits)) return null
     if (readOnly.value) return null
-    const files = treeWithEntry(codeDraft)
+    const files = treeWithEntry(codeDraft, opts.edits)
+    const invalid = files ? validateFiles(files) : null
+    if (invalid) return { savedVersion: false, error: invalid }
     await addVersion(widgetId(), {
       // A hand-written version is labelled as one. It used to inherit the PREVIOUS
       // version's prompt "for display continuity", which put an AI prompt above code the
@@ -513,11 +524,13 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
    * supersedes. The user-visible outcome is the same ("my edit is saved and running"); what
    * changes is that the record it replaces still exists and still says what it always said.
    */
-  async function updateCurrent(codeDraft: string): Promise<{ savedVersion: boolean } | null> {
+  async function updateCurrent(codeDraft: string, edits?: Record<string, string>): Promise<{ savedVersion: boolean; error?: string } | null> {
     const versionId = selectedVersion.value?.id
-    if (!versionId || !codeDraft.trim() || !isModified(codeDraft)) return null
+    if (!versionId || !codeDraft.trim() || !isModified(codeDraft, edits)) return null
     if (readOnly.value) return null
-    const files = treeWithEntry(codeDraft)
+    const files = treeWithEntry(codeDraft, edits)
+    const invalid = files ? validateFiles(files) : null
+    if (invalid) return { savedVersion: false, error: invalid }
     await addVersion(widgetId(), {
       prompt: selectedVersion.value?.prompt ?? '(manual edit)',
       code: codeDraft,
@@ -596,6 +609,26 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     return { ...plan, savedVersion: true }
   }
 
+  async function editFiles(codeDraft: string, change: FileOpsChange): Promise<{ savedVersion: boolean; error?: string; landed?: Record<string, string> }> {
+    if (readOnly.value) return { savedVersion: false, error: 'This widget was published compiled — its files cannot be changed.' }
+    // The entry's draft rides along, so a rename never reverts what is on screen.
+    const base = versionFiles(selectedVersion.value).map((f) => (f.path === ENTRY_PATH ? { ...f, code: codeDraft } : f))
+    const plan = planFileOps(base, change)
+    if (!plan.files) return { savedVersion: false, error: plan.error ?? undefined }
+    await addVersion(widgetId(), {
+      prompt: fileOpsLabel(change, plan.landed),
+      code: plan.files.find((f) => f.path === ENTRY_PATH)?.code ?? '',
+      files: plan.files,
+      parentId: selectedVersion.value?.id ?? undefined,
+      provenance: { origin: 'manual', ...authorStamp() }
+    })
+    picks.clear(widgetId())
+    await refresh()
+    broadcastStoreChange('widgets', widgetId())
+    deployCommitted(false)
+    return { savedVersion: true, landed: plan.landed }
+  }
+
   /**
    * The builder's door into ~/widgets/assetCommit: same commit as a running widget's, but
    * based on the SELECTED version (the one the Code tab is showing), like addFiles and
@@ -641,6 +674,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
     updateCurrent,
     addFiles,
     commitAssets,
+    editFiles,
     saveDocs,
     cancel: abort
   }
