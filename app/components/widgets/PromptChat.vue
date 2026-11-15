@@ -487,6 +487,28 @@ async function onEditLastPrompt() {
   await nextTick()
   composer.value?.focus()
 }
+// ── undo from a message ──
+// Removes that message and everything after it, and puts the widget back on the version it
+// had before. The user picks what happens to the prompt: gone, back in the composer to edit,
+// or sent again right away.
+const rewindId = ref<string | null>(null)
+async function onRewind(mode: 'remove' | 'edit' | 'redo') {
+  const id = rewindId.value
+  rewindId.value = null
+  if (!id) return
+  const result = await chat.rewindTo(id)
+  if (!result) return
+  if (result.restored) notify({ level: 'info', source: 'widgets', title: t('widget.chat.rewind.restored') })
+  if (mode === 'edit') {
+    setDraft(result.text)
+    await nextTick()
+    composer.value?.focus()
+  } else if (mode === 'redo') {
+    await chat.send(result.text)
+    transcript.value?.scrollToBottom()
+  }
+}
+
 const messageMenuItems = computed<ContextMenuItem[][]>(() => {
   const m = menuMessage.value
   if (!m) return []
@@ -645,6 +667,7 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
           @report="feedback.openReportModal"
           @copy="copyMessageContent"
           @edit-last="onEditLastPrompt"
+          @rewind="(id: string) => { rewindId = id }"
           @contextmenu="onMessageContextMenu"
           @stop="onStop"
         />
@@ -755,6 +778,22 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
       @update:open="(open: boolean) => { if (!open) consentFor = null }"
       @confirm="onTurboConsent"
     />
+
+    <UiModal
+      :open="rewindId !== null"
+      :title="t('widget.chat.rewind.title')"
+      :description="t('widget.chat.rewind.body')"
+      @update:open="(open: boolean) => { if (!open) rewindId = null }"
+    >
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <UButton :label="t('widget.chat.rewind.cancel')" color="neutral" variant="soft" @click="rewindId = null" />
+          <UButton :label="t('widget.chat.rewind.edit')" color="neutral" variant="outline" icon="i-lucide-pencil" @click="onRewind('edit')" />
+          <UButton :label="t('widget.chat.rewind.redo')" color="neutral" variant="outline" icon="i-lucide-rotate-cw" @click="onRewind('redo')" />
+          <UButton :label="t('widget.chat.rewind.confirm')" color="warning" icon="i-lucide-undo-2" data-testid="rewind-confirm" @click="onRewind('remove')" />
+        </div>
+      </template>
+    </UiModal>
 
     <UiConfirmModal
       :open="clearConfirmOpen"

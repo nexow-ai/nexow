@@ -467,7 +467,12 @@
       "emptyTag": "还没有带此话题标签的帖子。",
       "findPeople": "查找要关注的人",
       "clearTag": "清除话题标签筛选",
-      "end": "你已看完全部内容。"
+      "end": "你已看完全部内容。",
+      "shape": {
+        "label": "帖子形状",
+        "phone": "手机",
+        "desktop": "桌面"
+      }
     },
     "likers": {
       "title": "点赞者",

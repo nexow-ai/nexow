@@ -467,7 +467,12 @@
       "emptyTag": "Ainda não há publicações com esta hashtag.",
       "findPeople": "Encontrar pessoas para seguir",
       "clearTag": "Limpar filtro de hashtag",
-      "end": "Você está em dia."
+      "end": "Você está em dia.",
+      "shape": {
+        "label": "Formato das publicações",
+        "phone": "Celular",
+        "desktop": "Desktop"
+      }
     },
     "likers": {
       "title": "Curtido por",

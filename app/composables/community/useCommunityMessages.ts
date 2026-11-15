@@ -177,6 +177,29 @@ export function useCommunityMessages() {
     }
   }
 
+  /** Send pictures (pasted or picked), with an optional caption, as one message. */
+  async function sendImages(files: File[], caption = ''): Promise<{ error?: string }> {
+    const uid = auth.userId.value
+    const peer = peerId.value
+    if (!uid) return { error: 'notSignedIn' }
+    if (!peer || !files.length) return { error: 'empty' }
+    sending.value = true
+    try {
+      const up = await useDmMediaUpload().uploadImages(files, dmPairFolder(uid, peer), uid)
+      if (up.error || !up.attachments) return { error: up.error ?? 'failed' }
+      const { data, error: err } = await supabase.rpc('send_direct_message_media', {
+        p_recipient: peer,
+        p_body: caption.trim(),
+        p_attachments: up.attachments as unknown as import('~/types/database.types').Json
+      })
+      if (err) return { error: err.message?.trim() || 'failed' }
+      if (data) upsert(data as DirectMessage)
+      return {}
+    } finally {
+      sending.value = false
+    }
+  }
+
   /** Change the text of one of the viewer's messages (15-minute window). */
   async function edit(id: string, body: string): Promise<{ error?: string }> {
     const clean = body.trim()
@@ -396,6 +419,7 @@ export function useCommunityMessages() {
     loadFor,
     loadOlder,
     send,
+    sendImages,
     edit,
     remove,
     markRead,

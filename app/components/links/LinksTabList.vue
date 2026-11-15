@@ -61,6 +61,19 @@ const { t, locale } = useI18n({ useScope: 'global' })
 // The "?" it leaves behind opens it again. Device-local, like the other
 // panel preferences; anyone who already dismissed/opened it keeps that.
 const introOpen = usePersistedBooleanState('nexow-wires-intro', false)
+
+// The tab is split in three panes so it stops being one long scroll: what is wired, the
+// picker to wire more, and the sentence box. Which one opens is not remembered — it follows
+// the widget: wired things first, the picker when there is nothing yet. A pick the user made
+// wins until something is created, which sends them back to the wiring they just made.
+type WiresPane = 'wiring' | 'browse' | 'describe'
+const picked = ref<WiresPane | null>(null)
+const pane = computed<WiresPane>(() => picked.value ?? (hasWiring.value ? 'wiring' : 'browse'))
+const PANES: { key: WiresPane, labelKey: string, icon: string }[] = [
+  { key: 'wiring', labelKey: 'links.paneWiring', icon: 'i-lucide-cable' },
+  { key: 'browse', labelKey: 'links.paneBrowse', icon: 'i-lucide-search' },
+  { key: 'describe', labelKey: 'links.paneDescribe', icon: 'i-lucide-sparkles' }
+]
 const links = useLinks()
 const attachmentsStore = useWidgetAttachments()
 const widgetConn = useWidgetConnections()
@@ -113,6 +126,7 @@ onBeforeUnmount(() => sizeObserver?.disconnect())
 
 watch(() => props.highlightId, async (id) => {
   if (!id) return
+  picked.value = 'wiring'
   await nextTick()
   scrollerEl.value?.querySelector<HTMLElement>(`[data-link-id="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
 }, { immediate: true })
@@ -385,6 +399,7 @@ function onRemoveStaged(index: number) {
   staged.value = staged.value.filter((_, i) => i !== index)
 }
 function onRebuilt() {
+  picked.value = 'wiring'
   staged.value = []
   rebuildInstruction.value = ''
 }
@@ -401,6 +416,7 @@ async function onPlannedLink(plan: LinkPlanLink) {
     bidirectional: plan.bidirectional,
     title: plan.title || t('links.nl.newWire')
   })
+  picked.value = 'wiring'
   emit('autoGenerate', link.id, plan.instruction)
 }
 
@@ -415,6 +431,8 @@ function onPlannedAttach(plan: LinkPlanAttach) {
   // Reveal what was picked: an "all" list scrolled elsewhere would hide the change.
   filter.value = resolved[0]!.kind
   query.value = ''
+  // The picked sources and the rebuild bar they feed live with the picker.
+  picked.value = 'browse'
 }
 
 // --- The live map: enabled links + attachments + venues in use, as graph nodes.
@@ -531,6 +549,37 @@ function needsSetup(link: Link): boolean {
        refused to shrink below — the tab rendered ~45px wider than the panel and the
        right edge of everything in it was simply clipped. -->
   <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+    <!-- Outside the scroller on purpose: the panes scroll under it, and the picker's own
+         sticky search row then has nothing to collide with. -->
+    <div class="mb-1.5 flex shrink-0 items-center gap-1">
+      <div class="filter-rail min-w-0 flex-1" role="tablist" :aria-label="t('links.panes')">
+        <button
+          v-for="p in PANES"
+          :key="p.key"
+          type="button"
+          role="tab"
+          class="filter-chip flex-1 justify-center"
+          :class="{ 'filter-chip-on': pane === p.key }"
+          :aria-selected="pane === p.key"
+          :data-testid="`wires-pane-${p.key}`"
+          @click="picked = p.key"
+        >
+          <UIcon :name="p.icon" class="size-3 shrink-0" />
+          {{ t(p.labelKey) }}
+          <span v-if="p.key === 'wiring' && wiringCount" class="filter-chip-count">{{ wiringCount }}</span>
+        </button>
+      </div>
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        square
+        :icon="introOpen ? 'i-lucide-x' : 'i-lucide-circle-help'"
+        :aria-label="introOpen ? t('links.hideIntro') : t('links.showIntro')"
+        @click="introOpen = !introOpen"
+      />
+    </div>
+
     <div ref="scrollerEl" class="min-h-0 flex-1 overflow-y-auto pr-0.5">
       <!-- What Wires are, at the top where an explanation is actually read. It is
            dismissible because it is onboarding, not chrome: once you know, it is
@@ -541,16 +590,6 @@ function needsSetup(link: Link): boolean {
         class="links-empty relative mb-2 flex flex-col items-center gap-2 px-1 text-center"
         role="status"
       >
-        <UButton
-          class="absolute right-0 top-0"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          square
-          icon="i-lucide-x"
-          :aria-label="t('links.hideIntro')"
-          @click="introOpen = false"
-        />
         <LinksEmptyArt v-if="roomy" />
         <div class="flex max-w-[15rem] flex-col items-center gap-1">
           <p class="text-[13px] font-semibold tracking-tight text-highlighted">
@@ -561,22 +600,14 @@ function needsSetup(link: Link): boolean {
           </p>
         </div>
       </div>
-      <div v-else class="mb-0.5 flex justify-end">
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          square
-          icon="i-lucide-circle-help"
-          :aria-label="t('links.showIntro')"
-          @click="introOpen = true"
-        />
-      </div>
-
       <!-- My wiring — first after the intro, because managing what exists beats
            browsing what doesn't (and beats the radial/composer greeting). With
            nothing wired there is no heading at all: it would label an empty list,
            and the count line below already says "nothing wired yet". -->
+      <div v-show="pane === 'wiring'">
+      <p v-if="!hasWiring" class="px-1 py-6 text-center text-[11px] leading-snug text-dimmed">
+        {{ t('links.nothingWiredYet') }}
+      </p>
       <section v-if="hasWiring" class="mt-1">
         <p class="mb-1.5 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
           {{ t('links.myWiring') }}
@@ -747,19 +778,23 @@ function needsSetup(link: Link): boolean {
         <span v-if="pausedCount" class="text-dimmed">· {{ t('links.pausedCount', { count: pausedCount }) }}</span>
       </p>
 
+      </div>
+
+      <div v-show="pane === 'describe'">
       <LinksNlComposer
-        class="mt-2.5"
+        class="mt-1"
         :widget-id="widgetId"
         :widget-title="widgetTitle"
         @link="onPlannedLink"
         @attach="onPlannedAttach"
       />
+      </div>
 
       <!-- The picker — the full inventory, one search box, one kind filter.
            Sticky chrome owns the section's top border and padding so the list
            can't slide through above it on scroll. -->
-      <section class="mt-3">
-        <div class="sticky top-0 z-10 border-t border-default bg-elevated/70 pb-2 pt-2.5 backdrop-blur-sm">
+      <section v-show="pane === 'browse'">
+        <div class="sticky top-0 z-10 bg-elevated/70 pb-2 backdrop-blur-sm">
           <p class="mb-2 flex items-center gap-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('links.addWiring') }}
             <span class="rounded-full bg-elevated px-1.5 py-px text-[9.5px] font-medium normal-case tracking-normal text-muted">

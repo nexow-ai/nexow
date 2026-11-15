@@ -467,7 +467,12 @@
       "emptyTag": "Noch keine Beiträge mit diesem Hashtag.",
       "findPeople": "Personen zum Folgen finden",
       "clearTag": "Hashtag-Filter entfernen",
-      "end": "Du bist auf dem neuesten Stand."
+      "end": "Du bist auf dem neuesten Stand.",
+      "shape": {
+        "label": "Beitragsformat",
+        "phone": "Handy",
+        "desktop": "Desktop"
+      }
     },
     "likers": {
       "title": "Geliked von",

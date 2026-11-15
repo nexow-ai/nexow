@@ -8,6 +8,7 @@
 // Text renders through RichText: links, @mentions (to the profile) and #tags. A reply shows
 // the message it answers as a quote on top (tap to jump to it); an edited message says so.
 import type { ChatRoomMessage } from '~/composables/community/useChatRoomChat'
+import { extractFirstLink } from '~/utils/community/textTokens'
 
 const props = defineProps<{
   message: ChatRoomMessage
@@ -32,6 +33,13 @@ const mediaMeta = computed(() => {
 const posterUrl = computed(() => {
   const url = mediaMeta.value?.thumbnailUrl
   return typeof url === 'string' ? url : undefined
+})
+
+// First https link in a text message: previewed as a card under the text.
+const cardUrl = computed(() => {
+  if (props.message.kind !== 'text' || !props.message.body) return null
+  const url = extractFirstLink(props.message.body)
+  return url && /^https:\/\//i.test(url) ? url : null
 })
 
 const bubbleClass = computed(() => [
@@ -99,6 +107,7 @@ const bubbleClass = computed(() => [
         class="max-h-64 w-full rounded-lg border border-current/10 bg-elevated/40"
         @loadedmetadata="emit('media-load')"
       />
+      <CommunityChatLinkCard v-if="cardUrl" :url="cardUrl" @media-load="emit('media-load')" />
     </template>
   </div>
 </template>

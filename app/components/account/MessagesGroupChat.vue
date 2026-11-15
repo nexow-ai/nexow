@@ -17,6 +17,7 @@ import type { DmGroup } from '~/composables/community/useDmGroups'
 import type { DmGroupMessage } from '~/composables/community/useDmGroupChat'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
+import { pastedImages } from '~/utils/community/pasteImages'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
@@ -119,6 +120,19 @@ async function sendBody(body: string): Promise<boolean> {
   }
   scrollToBottom()
   return true
+}
+
+/** A pasted picture is sent as a message of its own, like picking one would be. */
+async function onPaste(e: ClipboardEvent) {
+  const files = pastedImages(e)
+  if (!files.length || editing.value) return
+  e.preventDefault()
+  const { error } = await chat.sendImages(files)
+  if (error) {
+    notify({ level: 'error', title: ['unsupportedType', 'tooLarge'].includes(error) ? t(`community.chat.media.${error}`) : t('account.messages.sendFailed') })
+    return
+  }
+  scrollToBottom()
 }
 
 async function onSend() {
@@ -414,6 +428,7 @@ watch(() => chat.messages.value.length, () => {
         class="min-w-0 flex-1"
         :disabled="chat.sending.value"
         :placeholder="t('community.groups.messagePlaceholder')"
+        @paste="onPaste"
         @keydown.enter.exact.prevent="onSend"
         @keydown.esc="cancelEdit"
       />

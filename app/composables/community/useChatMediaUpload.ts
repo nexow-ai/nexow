@@ -49,7 +49,7 @@ function extensionFor(file: File): string {
 /** Probe an image file's pixel dimensions without uploading it — same
  *  "decode via a hidden media element" technique useWidgetChatAttachments.ts
  *  uses before downscaling. */
-function probeImage(file: File): Promise<{ width: number, height: number }> {
+export function probeImage(file: File): Promise<{ width: number, height: number }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()

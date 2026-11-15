@@ -39,6 +39,7 @@ const {
 } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide, railWidth, reportRailWidth, reportShown } = useWorkspaceRail()
+const { inRail: panelButtonsInRail } = usePanelButtonsPlacement()
 
 // Letter + name / name alone / letter alone / whichever fits — set from a square's
 // own right-click menu, the same flyout the screen tabs carry, over the rail's own
@@ -684,6 +685,9 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
         </button>
       </UTooltip>
       </div>
+
+      <!-- The panel buttons, when the user moved them here from the header's right end. -->
+      <HeaderPanels v-if="panelButtonsInRail" vertical data-tour="panel-strip" />
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
       <div

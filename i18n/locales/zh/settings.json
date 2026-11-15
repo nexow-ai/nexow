@@ -138,7 +138,6 @@
         "add-widget": "添加小组件",
         "toggle-edit": "切换提示词编辑器",
         "toggle-widget-lock": "锁定 / 解锁小组件",
-        "toggle-tile": "折叠 / 展开磁贴",
         "minimize-widget": "最小化小组件",
         "toggle-maximize": "最大化 / 还原",
         "toggle-widget-fullscreen": "全屏 / 还原",

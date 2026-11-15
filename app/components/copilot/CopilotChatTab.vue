@@ -4,6 +4,7 @@
 // futuristic/vintage terminal skin. User turns are bubbles; assistant turns are the
 // event timeline (CopilotEventItem). The CRT skin (scanlines/phosphor/type-in) is
 // toggled from the panel header; a calm theme-following look is the alternative.
+import { pastedImages } from '~/utils/community/pasteImages'
 import type { CopilotMessage, CopilotPart } from '~/copilot/copilotTypes'
 import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
@@ -80,6 +81,13 @@ const models = computed(() => COPILOT_MODELS.map((m) => ({ label: m.label, value
 const fileInput = ref<HTMLInputElement | null>(null)
 function pickFiles() {
   fileInput.value?.click()
+}
+/** A pasted screenshot / copied image is attached like one picked with the paperclip. */
+async function onPasteFiles(e: ClipboardEvent) {
+  const images = pastedImages(e)
+  if (!images.length) return
+  e.preventDefault()
+  await copilot.attachFiles(images)
 }
 async function onFilesPicked(e: Event) {
   const el = e.target as HTMLInputElement
@@ -733,6 +741,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
           :placeholders="copilotPlaceholders"
           multiline
           :rows="3"
+          @paste="onPasteFiles"
           @vanish="onSubmit"
         />
       </div>

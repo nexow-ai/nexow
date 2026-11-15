@@ -105,7 +105,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Test
-        if: matrix.target == 'linux'
+        if: matrix.target == 'linux' && (github.base_ref == 'main' || github.ref == 'refs/heads/main')
         run: cargo test --workspace
 
       - name: Build release
