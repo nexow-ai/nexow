@@ -1865,6 +1865,12 @@
       "missing": "Ce lien est incomplet. Recommencez la connexion depuis l'application qui vous a envoyé ici.",
       "failed": "Cette demande a expiré ou n'est plus valide. Recommencez la connexion depuis l'application qui vous a envoyé ici.",
       "switchAccount": "Utiliser un autre compte"
+    },
+    "languagePrompt": {
+      "title": "Choisissez votre langue",
+      "body": "Nexow est désormais disponible dans plus de langues. Laquelle utiliser pour votre compte ?",
+      "confirm": "Continuer",
+      "hint": "Vous pouvez la changer à tout moment dans Paramètres → Général."
     }
   }
 }

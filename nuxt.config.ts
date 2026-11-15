@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import pkg from './package.json'
-import { localeFiles } from './i18n/locale-manifest'
+import { APP_LOCALES, BUNDLED_LOCALE, localeFiles } from './i18n/locale-manifest'
 import { parseChangelogHighlights } from './app/utils/parseChangelog'
 
 const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
@@ -130,15 +130,15 @@ export default defineNuxtConfig({
     langDir: 'locales',
     strategy: 'no_prefix',
     defaultLocale: 'en',
-    locales: [
-      { code: 'en', name: 'English', files: localeFiles('en') },
-      { code: 'es', name: 'Español', files: localeFiles('es') },
-      { code: 'pt', name: 'Português', files: localeFiles('pt') },
-      { code: 'fr', name: 'Français', files: localeFiles('fr') },
-      { code: 'de', name: 'Deutsch', files: localeFiles('de') },
-      { code: 'zh', name: '中文', files: localeFiles('zh') },
-      { code: 'ja', name: '日本語', files: localeFiles('ja') }
-    ],
+    // Only BUNDLED_LOCALE (en) is compiled in. The others point at an empty
+    // placeholder (the module requires a file per locale) so detection, the cookie and
+    // the pickers know them; their real messages are downloaded on demand
+    // (modules/remote-locales).
+    locales: APP_LOCALES.map(l => ({
+      code: l.code,
+      name: l.name,
+      files: l.code === BUNDLED_LOCALE ? localeFiles(l.code) : ['remote.json']
+    })),
     detectBrowserLanguage: {
       useCookie: true,
       cookieKey: 'nexow-locale',
@@ -187,6 +187,10 @@ export default defineNuxtConfig({
     }
   },
   routeRules: {
+    // These responses contain bearer-authenticated bootstrap state. Cache the
+    // static runtime assets, never a private page or mobile API response.
+    '/embed/**': { headers: { 'cache-control': 'private, no-store' } },
+    '/api/mobile/**': { headers: { 'cache-control': 'private, no-store' } },
     // Baseline security headers on every response the worker serves.
     //
     // FRAMING. Nothing here is meant to be embedded by another site, and almost
@@ -831,7 +835,20 @@ export default defineNuxtConfig({
       // whose old service worker keeps serving the previous bundle. Raise the cap so
       // the big chunk is precached and the build completes. (Longer term: code-split
       // Supabase out of the entry chunk to shrink this.)
-      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+      // The non-English UI languages (modules/remote-locales.ts) are content-hashed JSON
+      // fetched on first use. Cache-first keeps a chosen language working offline
+      // without precaching all six for every install.
+      runtimeCaching: [
+        {
+          urlPattern: /\/i18n\/[a-z]{2}(?:-[A-Z]{2})?\.[0-9a-f]+\.json$/,
+          handler: 'CacheFirst',
+          options: {
+            cacheName: 'nexow-locales',
+            expiration: { maxEntries: 20 }
+          }
+        }
+      ]
     },
     client: {
       installPrompt: true,
@@ -905,6 +922,10 @@ export default defineNuxtConfig({
             if (
               id.includes('vite/preload-helper')
               || id.includes('commonjsHelpers')
+              // commonjs' `commonjsRequire` stub (tweetnacl probes it in the entry).
+              // Unassigned, it was dragged into the mermaid chunk with mermaid's own
+              // CJS deps, and the entry then imported mermaid statically.
+              || id.includes('commonjs-dynamic-modules')
               // Vite's empty stubs for node builtins (crypto, buffer…): shared by
               // ccxt's bundled CJS deps AND app code (tweetnacl), so rollup hoists
               // them into whichever chunk it likes — force them out of ccxt.
@@ -914,6 +935,11 @@ export default defineNuxtConfig({
             // Docs diagrams: only a doc with a ```mermaid block loads it (enhanceDocs). One
             // named chunk, so the service worker can leave it out of the precache too.
             if (id.includes('node_modules/mermaid/') || id.includes('node_modules/@mermaid-js/')) return 'mermaid'
+            // Shared by mermaid and @nuxt/icon (getIconCSS, in the entry). A manual chunk
+            // absorbs every unassigned dependency of its modules, so without its own chunk
+            // @iconify/utils landed in mermaid and put all ~1.3 MB gzip of it on the first
+            // visit (modulepreloaded by the shell).
+            if (id.includes('node_modules/@iconify/')) return 'iconify'
             // The built-in examples (app/onboarding/starterPackFiles.ts): every file of
             // one example's folder — template, chat, every version — in ONE chunk, so
             // seeding a widget is one request. Only the lazy `?raw` content reads match;

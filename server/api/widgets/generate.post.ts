@@ -677,6 +677,7 @@ export default defineEventHandler(async (event) => {
         // — and every enqueue below is guarded so the loop surviving past cancel() (the
         // whole point of detaching) never throws trying to write to a torn-down stream.
         loopPromise = runWidgetToolLoop({
+          requireDesign: true,
           client: client as never,
           model,
           speed,

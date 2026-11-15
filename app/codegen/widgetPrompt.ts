@@ -3,6 +3,7 @@
 // composables and the Nitro generate route. DOM-free. (Split out of the old
 // app/utils/widgetContract.ts; ProviderSpec it references is connector-owned.)
 
+import { WIDGET_DESIGN_PROMPT } from './widgetDesign'
 import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
 import {
@@ -32,6 +33,8 @@ import { MODULE_MAX_LINES, MODULE_TARGET_LINES } from './granularity'
 // ---------------------------------------------------------------------------
 
 export const WIDGET_CONTRACT_PROMPT = `You generate the source code of a single dashboard widget.
+
+${WIDGET_DESIGN_PROMPT}
 
 WHAT A WIDGET CAN BE ABOUT
 - This is a GENERAL dashboard builder. A widget can be about anything the user has data for — weather, air quality, earthquakes, flights, public holidays, sport, news, encyclopedia lookups, government and World Bank statistics, a SQL or vector database, a social feed, the user's own notes and todos, an embedded web page or camera — as well as markets, charts, portfolios and order tickets.

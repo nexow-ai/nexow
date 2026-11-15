@@ -9,7 +9,7 @@
 
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { nextTick, reactive } from 'vue'
+import { nextTick, reactive, defineComponent, h } from 'vue'
 import WidgetRuntime from '~/components/widgets/Runtime.vue'
 import { __resetWidgetMountQueue } from '~/widgets/mountQueue'
 
@@ -52,6 +52,22 @@ async function mountWidget(code = 'export function render(){}') {
 }
 
 describe('WidgetRuntime — light/dark', () => {
+  it('validation recolours a fixed-theme widget without reconstructing its iframe', async () => {
+    colorModeState.value = 'light'
+    colorModeState.preference = 'light'
+    let runtime: { auditTheme: (dark: boolean) => void } | null = null
+    const Host = defineComponent(() => () => h(WidgetRuntime, {
+      code: 'export function render(){}', widgetId: 'audit',
+      ref: value => { runtime = value as unknown as typeof runtime },
+    }))
+    const wrapper = await mountSuspended(Host)
+    try {
+      const iframe = wrapper.find('iframe').element
+      ;(runtime as unknown as { auditTheme: (dark: boolean) => void }).auditTheme(true)
+      await nextTick()
+      expect(wrapper.find('iframe').element).toBe(iframe)
+    } finally { wrapper.unmount() }
+  })
   beforeEach(() => {
     vi.useFakeTimers()
     __resetWidgetMountQueue()

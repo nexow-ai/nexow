@@ -120,6 +120,7 @@ export interface AnthropicLike {
 }
 
 export interface WidgetToolLoopOptions {
+  requireDesign?: boolean
   client: AnthropicLike
   model: string
   maxTokens: number

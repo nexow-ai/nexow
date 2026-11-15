@@ -62,13 +62,14 @@ export const CREDITS_PER_WEB_SEARCH = Math.ceil((WEB_SEARCH_CENTS * 1_000_000) /
 export const CONTEXT_CAPS = {
   postChars: 2000,
   commentChars: 500,
+  questionChars: 1000,
   threadChars: 8000,
   codeChars: 60_000,
   images: 4,
   siblings: 10,
   nexowReplies: 5,
   ancestors: 20,
-  commentsRead: 200
+  commentWidgets: 2
 } as const
 
 export type NexowErrorCode =
@@ -144,6 +145,7 @@ export interface NexowThreadComment {
   official: boolean
   body: string
   createdAt: string
+  artifact?: unknown
 }
 
 export interface NexowContextInput {
@@ -159,6 +161,8 @@ export interface NexowContextInput {
   comments: NexowThreadComment[]
   sourceCommentId: string | null
   requesterUsername: string | null
+  postId?: string
+  contextNotes?: string[]
   /** A bare URL in the question, resolved through the SSRF-gated unfurler. */
   triggerLink?: LinkPreview | null
 }
@@ -207,7 +211,7 @@ interface WidgetFileLike { path: string; code: string }
 
 /** The widget a post shares, read like sanitizePostArtifact reads it: the ACTIVE
  *  version only (entry `code` plus its file tree), and the discovery metadata. */
-export function widgetAttachment(artifact: unknown): {
+export function widgetAttachment(artifact: unknown, codeBudget: number = CONTEXT_CAPS.codeChars): {
   text: string
   thumbnail: Anthropic.ImageBlockParam | null
   codeTruncated: boolean
@@ -223,7 +227,7 @@ export function widgetAttachment(artifact: unknown): {
   if (typeof a.description === 'string' && a.description.trim()) lines.push(`description: ${clip(a.description, 280)}`)
   if (typeof a.category === 'string' && a.category.trim()) lines.push(`category: ${clip(a.category, 24)}`)
   if (Array.isArray(a.tags)) {
-    const tags = (a.tags as unknown[]).filter((t): t is string => typeof t === 'string').slice(0, 8)
+    const tags = (a.tags as unknown[]).filter((t): t is string => typeof t === 'string').slice(0, 8).map((tag) => clip(tag, 40))
     if (tags.length) lines.push(`tags: ${tags.join(', ')}`)
   }
 
@@ -238,7 +242,7 @@ export function widgetAttachment(artifact: unknown): {
     const entryCode = typeof active.code === 'string' ? active.code : files.find((f) => f.path === 'index.js')?.code ?? ''
     // The entry goes in whole (it is what runs); the rest of the tree fills what is left.
     const ordered: WidgetFileLike[] = [{ path: 'index.js', code: entryCode }, ...files.filter((f) => f.path !== 'index.js')]
-    let budget = CONTEXT_CAPS.codeChars
+    let budget = Math.max(0, codeBudget)
     const left: string[] = []
     for (const file of ordered) {
       if (!file.code) continue
@@ -249,11 +253,11 @@ export function widgetAttachment(artifact: unknown): {
       const code = file.code.length > budget ? `${file.code.slice(0, budget)}\n/* … truncated */` : file.code
       if (file.code.length > budget) codeTruncated = true
       budget -= Math.min(file.code.length, budget)
-      lines.push(`--- file ${file.path} ---\n${code}`)
+      lines.push(`--- file ${clip(file.path, 160)} ---\n${code}`)
     }
     if (left.length) {
       codeTruncated = true
-      lines.push(`(truncated: ${left.length} more file(s) not shown: ${left.slice(0, 10).join(', ')})`)
+      lines.push(`(truncated: ${left.length} more file(s) not shown: ${left.slice(0, 10).map((path) => clip(path, 160)).join(', ')})`)
     }
   } else {
     lines.push('source: not available.')
@@ -280,7 +284,9 @@ export function selectThread(comments: NexowThreadComment[], sourceId: string | 
   const source = sourceId ? byId.get(sourceId) ?? null : null
   const ancestors: NexowThreadComment[] = []
   let cursor = source?.parentId ? byId.get(source.parentId) : undefined
-  while (cursor && ancestors.length < CONTEXT_CAPS.ancestors) {
+  const visited = new Set(source ? [source.id] : [])
+  while (cursor && !visited.has(cursor.id) && ancestors.length < CONTEXT_CAPS.ancestors) {
+    visited.add(cursor.id)
     ancestors.unshift(cursor)
     cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined
   }
@@ -292,7 +298,8 @@ export function selectThread(comments: NexowThreadComment[], sourceId: string | 
     .slice(-CONTEXT_CAPS.siblings)
   for (const s of siblings) taken.add(s.id)
   const nexow = comments
-    .filter((c) => c.official && !taken.has(c.id) && before(c))
+    .filter((c) => c.official && !taken.has(c.id) && before(c)
+      && !!c.parentId && ancestors.some((a) => a.id === c.parentId))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .slice(-CONTEXT_CAPS.nexowReplies)
 
@@ -319,6 +326,18 @@ export function buildNexowContext(input: NexowContextInput): NexowContext {
   }
   const sections: string[] = []
   const { post } = input
+  const byId = new Map(input.comments.map((c) => [c.id, c]))
+  const widgetChain: NexowThreadComment[] = []
+  const visited = new Set<string>()
+  let current = input.sourceCommentId ? byId.get(input.sourceCommentId) ?? null : null
+  while (current && !visited.has(current.id) && visited.size <= CONTEXT_CAPS.ancestors) {
+    visited.add(current.id)
+    if (current.artifact) widgetChain.push(current)
+    current = current.parentId ? byId.get(current.parentId) ?? null : null
+  }
+  const postCodeBudget = widgetChain.length ? CONTEXT_CAPS.codeChars / 2 : CONTEXT_CAPS.codeChars
+  if (input.postId) sections.push(`Post id: ${input.postId}`)
+  for (const note of input.contextNotes ?? []) sections.push(note)
 
   sections.push(
     `<post author="${handle(post.authorUsername)}" date="${post.createdAt}" kind="${post.kind}">\n${fenced(clip(post.body, CONTEXT_CAPS.postChars)) || '(no text)'}\n</post>`
@@ -329,7 +348,7 @@ export function buildNexowContext(input: NexowContextInput): NexowContext {
   const artifact = post.artifact && typeof post.artifact === 'object' ? (post.artifact as Record<string, unknown>) : null
   if (post.kind === 'widget') {
     attachment = 'widget'
-    const w = widgetAttachment(post.artifact)
+    const w = widgetAttachment(post.artifact, postCodeBudget)
     codeTruncated = w.codeTruncated
     sections.push(`<attachment kind="widget">\n${fenced(w.text)}\n</attachment>`)
     addImage(w.thumbnail)
@@ -361,6 +380,7 @@ export function buildNexowContext(input: NexowContextInput): NexowContext {
 
   const thread = selectThread(input.comments, input.sourceCommentId)
   const source = input.sourceCommentId ? thread.find((c) => c.id === input.sourceCommentId) ?? null : null
+  if (input.sourceCommentId && !source) throw new Error('Trigger comment is unavailable')
   const others = thread.filter((c) => c !== source)
   if (others.length) {
     const byId = new Map(input.comments.map((c) => [c.id, c]))
@@ -368,9 +388,24 @@ export function buildNexowContext(input: NexowContextInput): NexowContext {
       const parent = c.parentId ? byId.get(c.parentId) : undefined
       const to = parent ? ` replying to ${parent.official ? 'you (@nexow)' : handle(parent.username)}` : ''
       const who = c.official ? 'you (@nexow)' : handle(c.username)
-      return `[${who}${to}, ${c.createdAt}]: ${fenced(clip(c.body, CONTEXT_CAPS.commentChars))}`
+      return `[comment ${c.id}, parent ${c.parentId ?? "post"}, ${who}${to}, ${c.createdAt}]: ${fenced(clip(c.body, CONTEXT_CAPS.commentChars))}`
     })
     sections.push(`<thread>\n${lines.join('\n')}\n</thread>`)
+  }
+
+  // Only the trigger and its direct ancestors can contribute widget code.
+  // Share one fixed code budget across the post and these attachments.
+  let remainingCode = post.kind === 'widget' ? CONTEXT_CAPS.codeChars - postCodeBudget : CONTEXT_CAPS.codeChars
+  const selectedWidgets = widgetChain.slice(0, CONTEXT_CAPS.commentWidgets)
+  for (const [index, comment] of selectedWidgets.entries()) {
+    const w = widgetAttachment(comment.artifact, Math.floor(remainingCode / (selectedWidgets.length - index)))
+    remainingCode = Math.max(0, remainingCode - w.text.length)
+    codeTruncated ||= w.codeTruncated
+    sections.push(`<attachment kind="widget" comment="${comment.id}" parent="${comment.parentId ?? 'post'}">\n${fenced(w.text)}\n</attachment>`)
+    addImage(w.thumbnail)
+  }
+  if (widgetChain.length > CONTEXT_CAPS.commentWidgets) {
+    sections.push('Some older reply widgets were omitted to keep context bounded.')
   }
 
   if (input.triggerLink) {
@@ -378,8 +413,8 @@ export function buildNexowContext(input: NexowContextInput): NexowContext {
     addImage(imageFromUrl(input.triggerLink.thumbnailUrl))
   }
 
-  const question = clip(source?.body ?? post.body, source ? CONTEXT_CAPS.commentChars : CONTEXT_CAPS.postChars)
-  sections.push(`<question from="${handle(input.requesterUsername)}">\n${fenced(question)}\n</question>`)
+  const question = clip(source?.body ?? post.body, source ? CONTEXT_CAPS.questionChars : CONTEXT_CAPS.postChars)
+  sections.push(`<question from="${handle(input.requesterUsername)}" comment="${source?.id ?? 'post'}" parent="${source?.parentId ?? 'post'}">\n${fenced(question)}\n</question>`)
   if (codeTruncated) sections.push('Note: the widget code above is truncated; say so if it matters for the answer.')
 
   const text = sections.join('\n\n')
@@ -546,16 +581,56 @@ export async function loadNexowContextInput(
   job: Pick<NexowJob, 'post_id' | 'source_comment_id' | 'requester_id'>,
   post: { body: string | null; kind: string; artifact: unknown; created_at: string; profile_id: string }
 ): Promise<NexowContextInput> {
-  const [{ data: media }, { data: rows }] = await Promise.all([
-    db.from('profile_post_media').select('url, media_type, position').eq('post_id', job.post_id).order('position', { ascending: true }),
-    db
-      .from('profile_post_comments')
+  type CommentRow = { id: string; parent_id: string | null; profile_id: string; body: string; created_at: string; artifact?: unknown }
+  const columns = 'id, parent_id, profile_id, body, created_at'
+  const readComment = async (id: string): Promise<CommentRow | null> => {
+    const { data, error } = await db.from('profile_post_comments').select(columns)
+      .eq('post_id', job.post_id).eq('id', id).maybeSingle()
+    if (error) throw new Error(`comment read failed: ${error.message}`)
+    return data as CommentRow | null
+  }
+  // Point reads keep an old trigger and its parent chain reachable regardless
+  // of how many unrelated comments have arrived since the job was queued.
+  const source = job.source_comment_id ? await readComment(job.source_comment_id) : null
+  const commentRows: CommentRow[] = source ? [source] : []
+  const visited = new Set(commentRows.map((c) => c.id))
+  let parentId = source?.parent_id
+  while (parentId && !visited.has(parentId) && visited.size <= CONTEXT_CAPS.ancestors) {
+    visited.add(parentId)
+    const parent = await readComment(parentId)
+    if (!parent) break
+    commentRows.push(parent)
+    parentId = parent.parent_id
+  }
+  const chainIds = commentRows.map((r) => r.id)
+  // Fetch only the trigger's siblings before it, never the whole post.
+  if (source) {
+    let query = db.from('profile_post_comments')
       .select('id, parent_id, profile_id, body, created_at')
-      .eq('post_id', job.post_id)
-      .order('created_at', { ascending: false })
-      .limit(CONTEXT_CAPS.commentsRead)
-  ])
-  const commentRows = (rows ?? []) as { id: string; parent_id: string | null; profile_id: string; body: string; created_at: string }[]
+      .eq('post_id', job.post_id).lte('created_at', source.created_at)
+    query = source.parent_id ? query.eq('parent_id', source.parent_id) : query.is('parent_id', null)
+    const { data, error } = await query.order('created_at', { ascending: false }).limit(CONTEXT_CAPS.siblings + 1)
+    if (error) throw new Error(`thread read failed: ${error.message}`)
+    for (const row of (data ?? []) as CommentRow[]) {
+      if (!visited.has(row.id)) { visited.add(row.id); commentRows.push(row) }
+    }
+  }
+  // Widget snapshots are large: read only two along the selected ancestry,
+  // rather than transferring source for every comment scanned.
+  if (commentRows.length) {
+    const { data: widgets, error } = await db.from('profile_post_comments')
+      .select('id, artifact').eq('post_id', job.post_id).in('id', chainIds)
+      .not('artifact', 'is', null).order('created_at', { ascending: false }).limit(CONTEXT_CAPS.commentWidgets)
+    if (error) throw new Error(`reply widgets read failed: ${error.message}`)
+    for (const widget of (widgets ?? []) as { id: string; artifact: unknown }[]) {
+      const row = commentRows.find((r) => r.id === widget.id)
+      if (row) row.artifact = widget.artifact
+    }
+  }
+  const { data: media, error: mediaError } = await db.from('profile_post_media')
+    .select('url, media_type, position').eq('post_id', job.post_id)
+    .order('position', { ascending: true }).limit(CONTEXT_CAPS.images + 1)
+  if (mediaError) throw new Error(`media read failed: ${mediaError.message}`)
   const profileIds = [...new Set([post.profile_id, job.requester_id, ...commentRows.map((r) => r.profile_id)])]
   const { data: profiles } = await db.from('profiles').select('id, username, display_name, is_official').in('id', profileIds)
   const byId = new Map(((profiles ?? []) as { id: string; username: string | null; display_name: string | null; is_official: boolean }[]).map((p) => [p.id, p]))
@@ -576,8 +651,11 @@ export async function loadNexowContextInput(
       username: byId.get(r.profile_id)?.username ?? null,
       official: byId.get(r.profile_id)?.is_official === true,
       body: r.body,
+      artifact: r.artifact,
       createdAt: r.created_at
     })),
+    postId: job.post_id,
+    contextNotes: parentId ? ['Some earlier parents are unavailable or beyond the ancestry limit. Do not infer their contents.'] : [],
     sourceCommentId: job.source_comment_id,
     requesterUsername: byId.get(job.requester_id)?.username ?? null
   }
@@ -631,6 +709,10 @@ export async function executeNexowReply(db: Db, job: NexowJob, signal: AbortSign
   }
 
   const input = await loadNexowContextInput(db, job, postRow)
+  if (job.source_comment_id && !input.comments.some((c) => c.id === job.source_comment_id)) {
+    await markNexowJob(db, job.id, { status: 'skipped', error_code: null })
+    return { outcome: 'skipped', code: null }
+  }
   const questionUrl = firstUrl(input.comments.find((c) => c.id === job.source_comment_id)?.body ?? postRow.body ?? '')
   if (questionUrl && postRow.kind !== 'link') {
     input.triggerLink = await (deps.resolveLink ?? resolveLinkPreview)(questionUrl).catch(() => null)

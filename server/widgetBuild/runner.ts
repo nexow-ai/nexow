@@ -339,6 +339,7 @@ async function runBuildJob(
   const stopPolling = pollLaneStops(db, { runKind: 'build', runId: job.id }, (laneId) => laneStops.stop(laneId))
   try {
     const text = await runWidgetToolLoop({
+      requireDesign: true,
       client: new Anthropic({ apiKey }) as never,
       model,
       speed,

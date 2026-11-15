@@ -2,6 +2,7 @@
 // answered in the loop (write_api_spec, set_todos, plot_data, delegation) or by the
 // caller's executor.
 
+import { parseWidgetDesign, designSummary } from '../widgetDesign'
 import { parsePlotSpec } from '../replTool'
 import { toolMetaFromResult, type ToolExecution, type WidgetToolMeta } from '../turnEvents'
 import { applyApiSpecTool } from '~/codegen/apiSpecTool'
@@ -34,6 +35,17 @@ export async function executeOne(loop: LoopRun, tu: ContentBlock, raw: string | 
   if (bad) return refuse(bad)
   const refusal = policy?.(name, input) ?? null
   if (refusal) return refuse(refusal)
+  if (opts.requireDesign && !loop.designRecorded && tools.some(t => t.name === 'set_design') && ['write_widget', 'write_file', 'edit_file', 'delete_file', 'move_file'].includes(name)) {
+    return refuse('Call set_design with a concise product contract before changing files. Include information hierarchy, freshness, layout, states, preservation and accessibility.')
+  }
+  if (name === 'set_design') {
+    const design = parseWidgetDesign(input)
+    if (!design) return refuse('Provide all design fields as short nonempty strings, at most 400 characters each.')
+    loop.designRecorded = true
+    const message = designSummary(design)
+    end(true, message)
+    return { type: 'tool_result', tool_use_id: tu.id, content: message }
+  }
   if (name === 'probe_url' && typeof input.url === 'string') probed.push(input.url)
   if (name === 'write_widget' && typeof input.code === 'string' && input.code.trim()) loop.writtenCode = input.code
   // Handled HERE, not in any executor's dispatcher: all four executors share

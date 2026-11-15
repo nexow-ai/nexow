@@ -18,7 +18,7 @@ export const BRIDGE_LISTENERS_SRC = `window.addEventListener('message', (e) => {
   if (m.type === 'init') { appOrigin = typeof m.appOrigin === 'string' ? m.appOrigin : ''; booted = true; boot(m); }
   else if (m.type === 'eval:request'){ runEval(m.reqId, m.source); }
   else if (m.type === 'capture:request'){ capture(m.reqId, m.opts); }
-  else if (m.type === 'perf:request'){ perfReply(m.reqId); }
+  else if (m.type === 'perf:request'){ perfReply(m.reqId, m.audit === true); }
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
   else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }

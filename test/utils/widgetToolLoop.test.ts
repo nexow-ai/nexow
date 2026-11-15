@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
+import { DESIGN_FIELDS } from '~/codegen/widgetDesign'
 import {
   runWidgetToolLoop,
   widgetPrewarmRequest,
@@ -60,6 +61,23 @@ describe('runWidgetToolLoop', () => {
     userContent: 'make a chart',
     tools: WIDGET_DOC_TOOLS
   }
+
+  it('requires the design contract before production file writes without another model lane', async () => {
+    const write = (id: string) => ({ text: [], content: [{ type: 'tool_use', id, name: 'write_file', input: { path: 'index.js', content: 'export function render() {}' } }] })
+    const { client } = fakeClient([
+      write('early'),
+      { text: [], content: [{ type: 'tool_use', id: 'design', name: 'set_design', input: Object.fromEntries(DESIGN_FIELDS.map(field => [field, field])) }] },
+      write('confirmed'),
+      { text: ['Done'] }
+    ])
+    const executeTool = vi.fn(async () => 'Saved')
+    const ends: { name: string, ok: boolean }[] = []
+    await runWidgetToolLoop({ ...base, tools: WIDGET_CHAT_TOOLS, client, requireDesign: true, maxRounds: 5, executeTool, onDelta: () => {}, onToolEnd: e => ends.push(e) })
+    expect(ends.find(e => e.name === 'write_file')?.ok).toBe(false)
+    expect(ends.find(e => e.name === 'set_design')?.ok).toBe(true)
+    expect(executeTool).toHaveBeenCalledTimes(1)
+    expect(executeTool).toHaveBeenCalledWith('write_file', expect.objectContaining({ path: 'index.js' }), expect.anything())
+  })
 
   it('streams a single turn live and returns its text when no tools are called', async () => {
     const { client, streamArgs } = fakeClient([{ text: ['export ', 'function render(){}'] }])
@@ -1044,6 +1062,7 @@ describe('toolsets', () => {
       'delete_file',
       'move_file',
       'set_todos',
+      'set_design',
       'run_agent',
       // A whole team of agents in one call — parallel by construction.
       'run_agents',
