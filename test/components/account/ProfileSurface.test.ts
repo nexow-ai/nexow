@@ -124,6 +124,7 @@ async function mountPeek() {
 
 describe('AccountProfileSurface — a visitor', () => {
   beforeEach(() => {
+    useState('profile-surface-navigation').value = {}
     authMock.isAuthenticated.value = false
     authMock.userId.value = null
     authMock.profile.value = null
@@ -161,7 +162,7 @@ describe('AccountProfileSurface — a visitor', () => {
     const wrapper = await mountPeek()
 
     // Replies/Likes folded into Activity; boards/dashboards only when present.
-    for (const label of ['Posts', 'Widgets', 'Activity']) {
+    for (const label of ['Posts', 'Photos', 'Videos', 'Widgets', 'Activity']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     // No boards and no shared dashboards in this snapshot → no empty tabs.
@@ -174,6 +175,52 @@ describe('AccountProfileSurface — a visitor', () => {
     // Someone else's profile offers the social actions, not the editor.
     expect(wrapper.findAll('button').some((b) => b.text().includes('Follow'))).toBe(true)
     expect(wrapper.findAll('button').some((b) => b.text().includes('Edit profile'))).toBe(false)
+  })
+
+  it('restores a collection tab and its scroll position when returning from a post', async () => {
+    const first = await mountPeek()
+    await first.get('button[aria-label="Photos"]').trigger('click')
+    await nextTick()
+    const host = document.scrollingElement as HTMLElement
+    host.scrollTop = 240
+    first.unmount()
+    host.scrollTop = 0
+    const returned = await mountPeek()
+    await nextTick()
+    expect(returned.find('[data-testid="profile-photos-mosaic"]').exists()).toBe(true)
+    expect(host.scrollTop).toBe(240)
+  })
+
+  it('reveals the active tab inside a 320px rail without moving vertical scroll', async () => {
+    let resize: (() => void) | undefined
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) { if (target.hasAttribute('data-profile-tab-rail')) resize = () => this.callback([], this as unknown as ResizeObserver) }
+      unobserve() {}
+      disconnect() {}
+    })
+    try {
+      const wrapper = await mountPeek()
+      const rail = wrapper.get('[data-profile-tab-rail]').element as HTMLElement
+      const active = wrapper.get('button[aria-label="Widgets"]').element
+      vi.spyOn(rail, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 320, 36))
+      vi.spyOn(active, 'getBoundingClientRect').mockImplementation(() => new DOMRect(280 - rail.scrollLeft, 0, 95, 32))
+      await wrapper.get('button[aria-label="Widgets"]').trigger('click')
+      await nextTick()
+      expect(active.getBoundingClientRect().right).toBeLessThanOrEqual(320)
+      const host = document.scrollingElement as HTMLElement
+      host.scrollTop = 180
+      rail.scrollLeft = 0
+      expect(resize).toBeTypeOf('function')
+      resize?.()
+      expect(active.getBoundingClientRect().right).toBeLessThanOrEqual(320)
+      expect(host.scrollTop).toBe(180)
+      wrapper.unmount()
+      const returned = await mountPeek()
+      await nextTick()
+      expect(returned.find('[data-testid="profile-widgets-mosaic"]').exists()).toBe(true)
+      expect(host.scrollTop).toBe(180)
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('loads profile activity through the profile_activity rpc when Activity opens', async () => {
@@ -228,7 +275,7 @@ describe('AccountProfileSurface — the counts', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Ada Lovelace'))
 
     // Owner always gets Boards (create affordance); replies/likes live in Activity.
-    for (const label of ['Posts', 'Widgets', 'Activity', 'Boards']) {
+    for (const label of ['Posts', 'Photos', 'Videos', 'Widgets', 'Activity', 'Boards']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     for (const label of ['Inbox', 'Requests', 'Saved']) {

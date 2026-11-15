@@ -69,6 +69,20 @@ describe('MediaLightbox', () => {
       expect(document.querySelector('img')).toBeNull()
     })
 
+    it('pauses the previous video when changing media and the active one on close', async () => {
+      const clips = media(2, 'video').map((item, index) => ({ ...item, id: `clip-${index}` }))
+      const wrapper = await mount({ media: clips })
+      const first = document.querySelector('video')!
+      const firstPause = vi.spyOn(first, 'pause')
+      await wrapper.setProps({ modelValue: 1 })
+      expect(firstPause).toHaveBeenCalled()
+      expect(document.querySelectorAll('video')).toHaveLength(1)
+      expect(document.querySelector('video')).not.toBe(first)
+      const lastPause = vi.spyOn(document.querySelector('video')!, 'pause')
+      wrapper.unmount()
+      expect(lastPause).toHaveBeenCalled()
+    })
+
     it('counts the position within the post\'s media', async () => {
       await mount({ modelValue: 1 })
 

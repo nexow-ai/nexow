@@ -13,6 +13,8 @@
 
 export const PUBLIC_PROFILE_TABS = [
   'posts',
+  'photos',
+  'videos',
   'widgets',
   'activity',
   'dashboards',
