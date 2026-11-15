@@ -684,7 +684,7 @@ describe('handleWidgetShortcutKey', () => {
     handleWidgetShortcutKey(key({ key: 'f', keyCode: 70, shiftKey: false, ctrlKey: true }), 'w9')
     handleWidgetShortcutKey(key({ key: 'F', keyCode: 70 }), 'w9')
     handleWidgetShortcutKey(key({ key: 'h', keyCode: 72, shiftKey: false, ctrlKey: true }), 'w9')
-    handleWidgetShortcutKey(key({ key: 'Backspace', keyCode: 8 }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'Backspace', keyCode: 8, shiftKey: false }), 'w9')
 
     expect(handler.mock.calls.map(c => c[0]))
       .toEqual(['toggle-lock', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'])
@@ -727,15 +727,15 @@ describe('handleWidgetShortcutKey', () => {
     const focus = useWidgetFocus()
     focus.registerHandler('w9', handler)
 
-    expect(handleWidgetShortcutKey(key({ key: '+', keyCode: 187 }), 'w9')).toBe(true)
+    expect(handleWidgetShortcutKey(key({ key: '+', keyCode: 187, shiftKey: false }), 'w9')).toBe(true)
     expect(dash.zoomCanvas).toHaveBeenCalledWith(1)
     expect(focus.focusedWidgetId.value).toBeNull()
     expect(handler).not.toHaveBeenCalled()
 
-    handleWidgetShortcutKey(key({ key: '-', keyCode: 189 }), 'w9')
+    handleWidgetShortcutKey(key({ key: '-', keyCode: 189, shiftKey: false }), 'w9')
     expect(dash.zoomCanvas).toHaveBeenCalledWith(-1)
 
-    handleWidgetShortcutKey(key({ key: '0', keyCode: 48 }), 'w9')
+    handleWidgetShortcutKey(key({ key: '0', keyCode: 48, shiftKey: false }), 'w9')
     expect(dash.resetCanvasZoom).toHaveBeenCalledTimes(1)
 
     focus.unregisterHandler('w9')
@@ -782,7 +782,7 @@ describe('handleWidgetShortcutKey', () => {
   })
 
   it('jumps to a screen by number from a forwarded iframe key', () => {
-    expect(handleWidgetShortcutKey(key({ key: '3', code: 'Digit3', keyCode: 51 }), 'w9')).toBe(true)
+    expect(handleWidgetShortcutKey(key({ key: '3', code: 'Digit3', shiftKey: false, keyCode: 51 }), 'w9')).toBe(true)
     expect(dash.goTo).toHaveBeenCalledWith(2)
   })
 })
