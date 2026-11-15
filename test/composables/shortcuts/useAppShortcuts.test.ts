@@ -253,12 +253,12 @@ describe('useAppShortcuts', () => {
   describe('listener lifecycle', () => {
     it('handles keys while mounted and stops on unmount', async () => {
       await mountShortcuts()
-      press({ key: 'n' })
+      press({ key: 'N', shiftKey: true })
       expect(dash.addWidget).toHaveBeenCalledTimes(1)
 
       host!.unmount()
       host = null
-      press({ key: 'n' })
+      press({ key: 'N', shiftKey: true })
       expect(dash.addWidget).toHaveBeenCalledTimes(1)
     })
   })
@@ -285,7 +285,7 @@ describe('useAppShortcuts', () => {
       await mountShortcuts()
       useShortcutConfig().setCombo('add-widget', 'meta_j')
 
-      press({ key: 'n' })
+      press({ key: 'N', shiftKey: true })
       expect(dash.addWidget).not.toHaveBeenCalled()
 
       press({ key: 'j', ctrlKey: true })
@@ -296,7 +296,7 @@ describe('useAppShortcuts', () => {
       await mountShortcuts()
       useShortcutConfig().setCombo('add-widget', '')
 
-      const e = press({ key: 'n' })
+      const e = press({ key: 'N', shiftKey: true })
       expect(dash.addWidget).not.toHaveBeenCalled()
       expect(e.defaultPrevented).toBe(false)
     })
@@ -308,13 +308,12 @@ describe('useAppShortcuts', () => {
       focus.registerHandler('w1', handler)
       focus.focusedWidgetId.value = 'w1'
 
-      press({ key: 'e' })
-      press({ key: 'l' })
-      press({ key: 'k' })
-      press({ key: 's' })
-      press({ key: 'f' })
-      press({ key: 'f', shiftKey: true })
-      press({ key: 'h' })
+      press({ key: 'E', shiftKey: true })
+      press({ key: 'l', altKey: true })
+      press({ key: 's', altKey: true })
+      press({ key: 'f', ctrlKey: true })
+      press({ key: 'F', shiftKey: true })
+      press({ key: 'h', ctrlKey: true })
       press({ key: 'Backspace' })
 
       expect(handler.mock.calls.map(c => c[0])).toEqual([
@@ -383,7 +382,7 @@ describe('useAppShortcuts', () => {
     it('adds screens and widgets, and toggles the canvas lock', async () => {
       await mountShortcuts()
 
-      press({ key: 't' })
+      press({ key: 't', altKey: true })
       expect(dash.addDashboard).toHaveBeenCalledTimes(1)
 
       press({ key: 'L', shiftKey: true })
@@ -433,7 +432,7 @@ describe('useAppShortcuts', () => {
       input.focus()
       focused = input
 
-      press({ key: 'n' })
+      press({ key: 'N', shiftKey: true })
       expect(dash.addWidget).not.toHaveBeenCalled()
     })
 
@@ -447,7 +446,7 @@ describe('useAppShortcuts', () => {
       div.focus()
       focused = div
 
-      press({ key: 'n' })
+      press({ key: 'N', shiftKey: true })
       expect(dash.addWidget).not.toHaveBeenCalled()
     })
 
@@ -455,10 +454,10 @@ describe('useAppShortcuts', () => {
     // fire a shortcut in the middle of someone typing Japanese.
     it('ignores IME composition keydowns', async () => {
       await mountShortcuts()
-      press({ key: 'n', isComposing: true })
+      press({ key: 'N', shiftKey: true, isComposing: true })
       expect(dash.addWidget).not.toHaveBeenCalled()
 
-      press({ key: 'n', keyCode: 229 })
+      press({ key: 'N', shiftKey: true, keyCode: 229 })
       expect(dash.addWidget).not.toHaveBeenCalled()
     })
 
@@ -466,7 +465,7 @@ describe('useAppShortcuts', () => {
       await mountShortcuts()
       useSettings().settingsOpen.value = true
 
-      const e = press({ key: 'n' })
+      const e = press({ key: 'N', shiftKey: true })
       expect(dash.addWidget).not.toHaveBeenCalled()
       // Not swallowed either — the open panel may want the key.
       expect(e.defaultPrevented).toBe(false)
@@ -481,10 +480,10 @@ describe('useAppShortcuts', () => {
       const { connectionsOpen } = useConnectionsPanel()
       useSettings().settingsOpen.value = true
 
-      press({ key: 'p' })
+      press({ key: 'P', shiftKey: true })
       expect(connectionsOpen.value).toBe(true)
 
-      press({ key: 'p' })
+      press({ key: 'P', shiftKey: true })
       expect(connectionsOpen.value).toBe(false)
     })
 
@@ -527,7 +526,7 @@ describe('useAppShortcuts', () => {
 
       press({ key: 'Escape' })
       expect(cfg.recording.value).toBeNull()
-      expect(cfg.getCombo('add-widget')).toBe('n')
+      expect(cfg.getCombo('add-widget')).toBe('shift_n')
     })
 
     // A bare modifier keydown arrives first; committing on it would bind "shift".
@@ -647,10 +646,10 @@ describe('useAppShortcuts', () => {
 // snapshot of the event instead, and this is the parent-side handler.
 describe('handleWidgetShortcutKey', () => {
   const key = (over: Partial<ForwardedShortcutKey> = {}): ForwardedShortcutKey => ({
-    key: 'e',
+    key: 'E',
     code: 'KeyE',
     altKey: false,
-    shiftKey: false,
+    shiftKey: true,
     metaKey: false,
     ctrlKey: false,
     isComposing: false,
@@ -680,12 +679,11 @@ describe('handleWidgetShortcutKey', () => {
     const focus = useWidgetFocus()
     focus.registerHandler('w9', handler)
 
-    handleWidgetShortcutKey(key({ key: 'l', keyCode: 76 }), 'w9')
-    handleWidgetShortcutKey(key({ key: 'k', keyCode: 75 }), 'w9')
-    handleWidgetShortcutKey(key({ key: 's', keyCode: 83 }), 'w9')
-    handleWidgetShortcutKey(key({ key: 'f', keyCode: 70 }), 'w9')
-    handleWidgetShortcutKey(key({ key: 'f', keyCode: 70, shiftKey: true }), 'w9')
-    handleWidgetShortcutKey(key({ key: 'h', keyCode: 72 }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'l', keyCode: 76, shiftKey: false, altKey: true }), 'w9')
+    handleWidgetShortcutKey(key({ key: 's', keyCode: 83, shiftKey: false, altKey: true }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'f', keyCode: 70, shiftKey: false, ctrlKey: true }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'F', keyCode: 70 }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'h', keyCode: 72, shiftKey: false, ctrlKey: true }), 'w9')
     handleWidgetShortcutKey(key({ key: 'Backspace', keyCode: 8 }), 'w9')
 
     expect(handler.mock.calls.map(c => c[0]))

@@ -18,17 +18,17 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'lock-app', label: 'Lock the app', group: 'General', defaultCombo: 'meta_shift_l' },
   { id: 'find-widget', label: 'Find a widget', group: 'General', defaultCombo: 'meta_k' },
 
-  { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'n' },
-  { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'e' },
-  { id: 'toggle-widget-lock', label: 'Lock / unlock widget', group: 'Widgets', defaultCombo: 'l' },
-  { id: 'minimize-widget', label: 'Minimize widget', group: 'Widgets', defaultCombo: 's' },
-  { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'f' },
+  { id: 'add-widget', label: 'Add widget', group: 'Widgets', defaultCombo: 'shift_n' },
+  { id: 'toggle-edit', label: 'Toggle prompt editor', group: 'Widgets', defaultCombo: 'shift_e' },
+  { id: 'toggle-widget-lock', label: 'Lock / unlock widget', group: 'Widgets', defaultCombo: 'alt_l' },
+  { id: 'minimize-widget', label: 'Minimize widget', group: 'Widgets', defaultCombo: 'alt_s' },
+  { id: 'toggle-maximize', label: 'Maximize / restore', group: 'Widgets', defaultCombo: 'meta_f' },
   { id: 'toggle-widget-fullscreen', label: 'Full screen / restore', group: 'Widgets', defaultCombo: 'shift_f' },
-  { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'h' },
+  { id: 'toggle-header', label: 'Toggle header', group: 'Widgets', defaultCombo: 'meta_h' },
   { id: 'remove-widget', label: 'Close widget', group: 'Widgets', defaultCombo: 'backspace' },
   { id: 'deselect-widget', label: 'Deselect widget', group: 'Widgets', defaultCombo: 'escape' },
 
-  { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 't' },
+  { id: 'add-screen', label: 'Add screen', group: 'Screens', defaultCombo: 'alt_t' },
   // The plus/minus/0 keys themselves — not Alt or Shift. Ctrl +/−/0 is page
   // zoom (useUiZoom). On US layouts `+` is Shift+= (twins); on Spanish + and
   // − are unshifted keys. matchesEvent also matches the physical code so
@@ -39,15 +39,14 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'prev-screen', label: 'Previous screen', group: 'Screens', defaultCombo: 'meta_arrowleft' },
   { id: 'next-screen', label: 'Next screen', group: 'Screens', defaultCombo: 'meta_arrowright' },
 
-  { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'p' },
-  { id: 'toggle-library', label: 'Widgets', group: 'Panels', defaultCombo: 'b' },
-  { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'i' },
-  // `shift_k`, not `k`: plain `k` collapses the focused tile (Widgets group).
+  { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'shift_p' },
+  { id: 'toggle-library', label: 'Widgets', group: 'Panels', defaultCombo: 'shift_b' },
+  { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'shift_i' },
   { id: 'toggle-kwami', label: 'Kwami', group: 'Panels', defaultCombo: 'shift_k' },
-  { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'a' },
-  { id: 'toggle-reputation', label: 'Reputation', group: 'Panels', defaultCombo: 'r' },
-  { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'c' },
-  { id: 'toggle-marketplace', label: 'Marketplace', group: 'Panels', defaultCombo: 'm' },
+  { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'shift_a' },
+  { id: 'toggle-reputation', label: 'Reputation', group: 'Panels', defaultCombo: 'shift_r' },
+  { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'shift_c' },
+  { id: 'toggle-marketplace', label: 'Marketplace', group: 'Panels', defaultCombo: 'alt_m' },
   { id: 'toggle-store', label: 'Store', group: 'Panels', defaultCombo: 'shift_s' },
   { id: 'toggle-themes', label: 'Themes', group: 'Panels', defaultCombo: 'shift_t' },
   // Id kept from when it was the Monitor panel, so customised combos survive.
