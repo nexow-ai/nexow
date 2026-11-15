@@ -95,7 +95,7 @@ type AnyClient = SupabaseClient<Database>
  *  row interfaces above. */
 export function appTable<Row extends object>(supabase: AnyClient, table: string) {
   return (supabase as unknown as { from: (t: string) => unknown }).from(table) as unknown as {
-    select: (cols?: string) => any // eslint-disable-line @typescript-eslint/no-explicit-any
+    select: (cols?: string, options?: { count?: 'exact' | 'planned' | 'estimated'; head?: boolean }) => any // eslint-disable-line @typescript-eslint/no-explicit-any
     insert: (row: Partial<Row> | Partial<Row>[]) => any // eslint-disable-line @typescript-eslint/no-explicit-any
     update: (patch: Partial<Row>) => any // eslint-disable-line @typescript-eslint/no-explicit-any
     upsert: (row: Partial<Row> | Partial<Row>[], opts?: { onConflict?: string }) => any // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -229,7 +229,9 @@ export async function invokeDeployment(i: InvokeDeploymentInput): Promise<Invoke
   const keyMaterial = i.keyMaterial ?? signingKeyMaterial()
   if (!keyMaterial) throw new Error('widget apps are not configured (set NUXT_WIDGET_APPS_SIGNING_KEY)')
   const engine = i.engine ?? widgetAppEngine(i.env ?? null)
-  const limits = deploymentLimits(i.deployment)
+  const glance = i.trigger === 'glance'
+  const baseLimits = deploymentLimits(i.deployment)
+  const limits = glance ? {...baseLimits,cpuMs:Math.min(baseLimits.cpuMs,20),subRequests:Math.min(baseLimits.subRequests,8)} : baseLimits
   const manifest = i.deployment.manifest
   // `false` is falsy, so a plain truthiness test is the whole check.
   const ai = manifest.permissions?.ai ? 1 : 0
@@ -243,10 +245,10 @@ export async function invokeDeployment(i: InvokeDeploymentInput): Promise<Invoke
     r: i.caller.role,
     exp: invocationExpiry(now),
     j: invocationId(),
-    b: { calls: limits.subRequests, ai, depth: 0, ...(i.budget ?? {}) }
+    b: { calls: limits.subRequests, ai, depth: 0, ...(i.budget ?? {}), ...(glance ? {ai:0 as const,calls:limits.subRequests,depth:0} : {}) }
   }
   const token = await mintInvocationToken(payload, keyMaterial, now)
-  const deadlineMs = i.deadlineMs
+  const deadlineMs = glance ? 3000 : i.deadlineMs
     ?? (i.kind === 'job'
       ? Math.min(manifest.jobs?.[i.name]?.timeoutMs ?? 30_000, 60_000)
       : WA_STEP_BUDGET_MS)
@@ -272,7 +274,9 @@ export async function invokeDeployment(i: InvokeDeploymentInput): Promise<Invoke
       deployment: engineDeployment(i.deployment),
       request,
       limits: { cpuMs: limits.cpuMs, subRequests: limits.subRequests },
-      egressHosts: manifest.permissions?.egress ?? []
+      // Existing outbound Workers already deny raw fetch with an empty allow-list.
+      // Read-only source HTTP is mediated by the signed _wa/http-read route instead.
+      egressHosts: glance ? [] : manifest.permissions?.egress ?? []
     })
     const text = await response.text()
     try {

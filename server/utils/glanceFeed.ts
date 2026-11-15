@@ -155,7 +155,7 @@ export function parseGlanceFeedIds(value: unknown): string[] | undefined {
 
 export async function readGlanceFeed(db: Db, userId: string, now: number = Date.now(), ids?: readonly string[]): Promise<GlanceFeed> {
   const documents = (collection: string) => {
-    let query = db.from('user_docs').select('doc_id, data')
+    let query = db.from('user_docs').select('doc_id, data, origin')
       .eq('user_id', userId).eq('collection', collection).eq('deleted', false)
     if (ids) query = query.in('doc_id', [...ids])
     return query
@@ -166,9 +166,11 @@ export async function readGlanceFeed(db: Db, userId: string, now: number = Date.
   if (heads.error) throw createError({ statusCode: 500, statusMessage: `Widget read failed: ${heads.error.message}` })
 
   const live = new Set(((heads.data ?? []) as { doc_id: string }[]).map((r) => r.doc_id))
+  const liveVersions=new Map(((heads.data ?? []) as {doc_id:string,data:{activeVersionId?:unknown}|null}[]).map(row=>[row.doc_id,row.data?.activeVersionId]))
   const out: Record<string, Glance> = {}
-  for (const row of (glances.data ?? []) as { doc_id: string, data: unknown }[]) {
+  for (const row of (glances.data ?? []) as { doc_id: string, data: unknown, origin?: string | null }[]) {
     if (!live.has(row.doc_id)) continue
+    if (row.origin?.startsWith('native-glance:') && row.origin.slice('native-glance:'.length)!==liveVersions.get(row.doc_id)) continue
     const g = row.data as Glance | null
     if (!g || typeof g !== 'object' || g.v !== GLANCE_VERSION) continue
     // Checked against the contract again on the way out. These rows are the account's own, which
