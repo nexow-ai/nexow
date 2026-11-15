@@ -10,17 +10,23 @@ import type { ProfileFeedMedia } from '~/types/profileFeed'
 const props = defineProps<{
   media: ProfileFeedMedia[]
   modelValue: number
+  showPost?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [index: number]
   close: []
+  showPost: []
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
 const current = computed(() => props.media[props.modelValue])
 const many = computed(() => props.media.length > 1)
+const player = ref<HTMLVideoElement | null>(null)
+function pauseVideo() { player.value?.pause() }
+watch(current, pauseVideo, { flush: 'pre' })
+function onVisibility() { if (document.visibilityState !== 'visible') pauseVideo() }
 
 function step(delta: number) {
   const n = props.media.length
@@ -61,11 +67,14 @@ onMounted(() => {
   lightboxDepth.value++
   window.addEventListener('keydown', onKey, { capture: true })
   window.addEventListener('pointerdown', onPointerDown, { capture: true })
+  document.addEventListener('visibilitychange', onVisibility)
 })
 onBeforeUnmount(() => {
+  pauseVideo()
   lightboxDepth.value = Math.max(0, lightboxDepth.value - 1)
   window.removeEventListener('keydown', onKey, { capture: true })
   window.removeEventListener('pointerdown', onPointerDown, { capture: true })
+  document.removeEventListener('visibilitychange', onVisibility)
 })
 </script>
 
@@ -93,6 +102,8 @@ onBeforeUnmount(() => {
       >
       <video
         v-else-if="current"
+        ref="player"
+        :key="current.id"
         :src="current.url"
         class="max-h-[94vh] max-w-[94vw]"
         controls
@@ -100,6 +111,8 @@ onBeforeUnmount(() => {
         playsinline
         @click.stop
       />
+
+      <button v-if="showPost" type="button" class="absolute left-4 top-4 rounded-full bg-black/60 px-3 py-2 text-sm text-white" @click.stop="emit('showPost')">{{ t('community.profileContent.showPost') }}</button>
 
       <button
         type="button"

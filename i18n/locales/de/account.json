@@ -920,31 +920,11 @@
         },
         "library": {
           "title": "Widgets",
-          "body": "Alles, was du baust, landet im Widgets-Panel – Widgets, Bildschirme, ganze Arbeitsbereiche. Zieh eines jederzeit zurück auf die Arbeitsfläche.",
-          "choices": {
-            "charts": "Charts und Märkte",
-            "feeds": "News und Feeds",
-            "surprise": "Überrasch mich"
-          },
-          "replies": {
-            "charts": "Dann also Charts. Die KI kann das gut – Kerzen, Tiefe, was auch immer du beschreibst.",
-            "feeds": "Gute Wahl. Feeds halten einen Bildschirm am Leben, ohne dass du etwas anfassen musst.",
-            "surprise": "Ha. Ich mag dich. Bitte den Copilot um „etwas Cooles“ und sieh, was passiert."
-          }
+          "body": "Alles, was du baust, landet im Widgets-Panel – Widgets, Bildschirme, ganze Arbeitsbereiche. Zieh eines jederzeit zurück auf die Arbeitsfläche."
         },
         "connections": {
           "title": "Verbindungen",
-          "body": "Hier schließt du Börsen, Broker, Datenbanken und öffentliche Daten an. Viele davon brauchen gar keinen Schlüssel – du kannst in Sekunden Live-Daten abrufen.",
-          "choices": {
-            "crypto": "Krypto",
-            "stocks": "Aktien & Futures",
-            "data": "Nur Daten"
-          },
-          "replies": {
-            "crypto": "Dann starte mit einer ohne Schlüssel – öffentliche Marktdaten, ohne Anmeldung, live mit einem Klick.",
-            "stocks": "Davon gibt es ein ganzes Regal. Manche brauchen ein Konto, manche nicht.",
-            "data": "Perfekt – die Anbieter ohne Schlüssel liefern dir echte Zahlen, ohne dass du etwas preisgibst."
-          }
+          "body": "Hier schließt du Börsen, Broker, Datenbanken und öffentliche Daten an. Viele davon brauchen gar keinen Schlüssel – du kannst in Sekunden Live-Daten abrufen."
         },
         "copilot": {
           "title": "Copilot",
@@ -956,15 +936,7 @@
         },
         "community": {
           "title": "Community",
-          "body": "Die soziale Seite: Folge Machern, teile, was du erschaffst, und speichere Dinge, die dir gefallen, auf Boards.",
-          "choices": {
-            "share": "Ich teile Sachen",
-            "lurk": "Ich schaue nur zu"
-          },
-          "replies": {
-            "share": "Ausgezeichnet. Alles auf deiner Arbeitsfläche lässt sich mit zwei Klicks veröffentlichen.",
-            "lurk": "Mitlesen ist eine angesehene Tradition. Alles Öffentliche ist durchstöberbar, ohne zu posten."
-          }
+          "body": "Die soziale Seite: Folge Machern, teile, was du erschaffst, und speichere Dinge, die dir gefallen, auf Boards."
         },
         "themes": {
           "title": "Designs",

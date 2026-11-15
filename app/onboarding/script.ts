@@ -137,11 +137,6 @@ export interface TourStop {
    *  'auto' takes whichever side has the most room — for chrome the user can
    *  move (the toolbar docks to any edge), where no fixed side is right. */
   side: 'top' | 'bottom' | 'left' | 'right' | 'auto'
-  /** Stops that hand the mic back: the robot asks a question and reacts to the
-   *  pick. Choice ids resolve to i18n under `tour.<id>.ask.*`. No shipped stop
-   *  asks anymore — the questions cut into the walkthrough itself — but the
-   *  spotlight keeps the machinery for stops that may want it again. */
-  ask?: readonly string[]
 }
 
 /** Panels the tour can drive — mirrors the boolean composables in ui-chrome.
@@ -157,6 +152,13 @@ export type PanelKey =
 /** Selector for a header panel toggle (HeaderPanels.vue stamps these). */
 export function panelAnchor(id: PanelKey): string {
   return `[data-panel-toggle="${id}"]`
+}
+
+/** A panel stop's anchors: its own toggle first, then the merged "panels" trigger
+ *  the header collapses every toggle into on narrow layouts (phones, a squeezed
+ *  header) — without it those stops narrate with no spotlight at all. */
+export function panelAnchors(id: PanelKey): readonly string[] {
+  return [panelAnchor(id), '[data-panel-toggle="panels"]']
 }
 
 export const TOUR_STOPS: readonly TourStop[] = [
@@ -181,45 +183,61 @@ export const TOUR_STOPS: readonly TourStop[] = [
     side: 'right'
   },
   {
+    // The dock and the toolbar are chrome the user can place on any edge, so the
+    // bubble takes whichever side has room. Either may be hidden: the stop then
+    // narrates centred.
+    id: 'toolbar',
+    anchor: ['[data-tour="dock"]', '[data-tour="toolbar"]'],
+    icon: 'i-lucide-panel-bottom',
+    side: 'auto'
+  },
+  {
     id: 'library',
-    anchor: panelAnchor('library'),
+    anchor: panelAnchors('library'),
     panel: 'library',
     icon: 'i-lucide-box',
     side: 'left'
   },
   {
     id: 'connections',
-    anchor: panelAnchor('connectors'),
+    anchor: panelAnchors('connectors'),
     panel: 'connectors',
     icon: 'i-lucide-plug',
     side: 'left'
   },
   {
     id: 'copilot',
-    anchor: panelAnchor('copilot'),
+    anchor: panelAnchors('copilot'),
     panel: 'copilot',
     icon: 'i-lucide-sparkles',
     side: 'left'
   },
   {
     id: 'marketplace',
-    anchor: panelAnchor('marketplace'),
+    anchor: panelAnchors('marketplace'),
     panel: 'marketplace',
     icon: 'i-lucide-store',
     side: 'left'
   },
   {
     id: 'community',
-    anchor: panelAnchor('community'),
+    anchor: panelAnchors('community'),
     panel: 'community',
     icon: 'i-lucide-users',
+    side: 'left'
+  },
+  {
+    id: 'account',
+    anchor: panelAnchors('account'),
+    panel: 'account',
+    icon: 'i-lucide-user-round',
     side: 'left'
   },
   {
     // Themes is a tab of Settings, so the spotlight lands on the Settings toggle
     // and the stage opens Settings on that tab.
     id: 'themes',
-    anchor: panelAnchor('settings'),
+    anchor: panelAnchors('settings'),
     panel: 'settings',
     tab: 'themes',
     icon: 'i-lucide-swatch-book',

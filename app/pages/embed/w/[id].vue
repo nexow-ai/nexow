@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { WidgetEmbedPayload } from '~~/server/utils/widgetEmbed'
+import type { MobileDataSession } from '~/widgets/dataCollab/mobile'
 
 definePageMeta({ layout: false })
 
@@ -19,7 +20,7 @@ if (import.meta.server) {
 
 const { data: widget, error } = await useAsyncData(
   () => `mobile-widget-embed:${widgetId.value}`,
-  () => $fetch<WidgetEmbedPayload>(`/api/mobile/widgets/${encodeURIComponent(widgetId.value)}/embed`, { headers }),
+  () => $fetch<WidgetEmbedPayload & { dataSession?: MobileDataSession }>(`/api/mobile/widgets/${encodeURIComponent(widgetId.value)}/embed`, { headers, query: route.query.collaboration === '1' ? { collaboration: '1' } : undefined }),
   { server: true }
 )
 
@@ -52,6 +53,7 @@ useHead(() => ({
           :initial-state="widget.state"
           :initial-store-items="widget.storeItems"
           :mobile-auth-token="mobileAccessToken"
+          :mobile-data-session="widget.dataSession"
           :scores-game-key="widget.gameKey ?? null"
           fill-viewport
           stats="off"

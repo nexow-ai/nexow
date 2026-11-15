@@ -10,6 +10,14 @@ vi.mock('~/composables/connections/useVenueConnectorLink', () => ({
   useVenueConnectorLink: () => ({ openVenueConnector })
 }))
 
+// Replaying the tour: General only closes Settings and calls restart() — the flow
+// itself is covered by the useOnboarding tests.
+const { restart } = vi.hoisted(() => ({ restart: vi.fn() }))
+vi.mock('~/composables/account/useOnboarding', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/composables/account/useOnboarding')>()
+  return { ...actual, useOnboarding: () => ({ ...actual.useOnboarding(), restart }) }
+})
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -35,5 +43,16 @@ describe('SettingsGeneral', () => {
     expect(open).toBeTruthy()
     await open!.trigger('click')
     expect(openVenueConnector).toHaveBeenCalledWith('anthropic')
+  })
+
+  it('replays the onboarding tour from its button and gets Settings out of the way', async () => {
+    const { settingsOpen } = useSettings()
+    settingsOpen.value = true
+    const wrapper = await mountSuspended(SettingsGeneral)
+    const replay = wrapper.findAll('button').find((b) => b.text() === 'Replay the tour')
+    expect(replay, 'replay button').toBeTruthy()
+    await replay!.trigger('click')
+    expect(restart).toHaveBeenCalledTimes(1)
+    expect(settingsOpen.value).toBe(false)
   })
 })

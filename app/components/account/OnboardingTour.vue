@@ -28,7 +28,6 @@ const {
   beginTour,
   nextStop,
   prevStop,
-  setPick,
   dismiss
 } = useOnboarding()
 const { bootState } = useAppBoot()
@@ -199,7 +198,6 @@ const applied = computed<Applied[]>(() => {
     @next="nextStop"
     @back="prevStop"
     @skip="skip"
-    @pick="setPick(stop!.id, $event)"
   />
 
   <!-- Act 3: the send-off. -->

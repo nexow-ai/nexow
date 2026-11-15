@@ -124,17 +124,15 @@ describe('tour script', () => {
   it('anchors every panel stop at that panel’s header toggle', () => {
     for (const stop of TOUR_STOPS) {
       if (!stop.panel) continue
-      expect(stop.anchor, stop.id).toBe(panelAnchor(stop.panel))
+      expect([stop.anchor].flat()[0], stop.id).toBe(panelAnchor(stop.panel))
+      // …and falls back to the merged trigger when the header collapses its toggles.
+      expect([stop.anchor].flat(), stop.id).toContain('[data-panel-toggle="panels"]')
     }
   })
 
   it('drives each panel at most once, so the walkthrough never doubles back', () => {
     const panels = TOUR_STOPS.map(s => s.panel).filter(Boolean)
     expect(new Set(panels).size).toBe(panels.length)
-  })
-
-  it('asks nothing at any stop — questions cut into the walkthrough', () => {
-    for (const stop of TOUR_STOPS) expect(stop.ask, stop.id).toBeUndefined()
   })
 
   // The setup has just installed the user's examples: the tour opens on one of them
