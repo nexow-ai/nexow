@@ -175,6 +175,8 @@ watch(() => snapshot.value?.counts, (counts) => {
 }, { immediate: true })
 
 const social = useProfileFollow(profileId, followersCount)
+const mutual = useMutualConnections()
+watch([profileId, () => auth.userId.value], ([id]) => { void mutual.load(id ? [id] : []) }, { immediate: true })
 const isSelf = computed(() => social.isSelf.value || props.own)
 
 let countsSeq = 0
@@ -647,6 +649,7 @@ onBeforeUnmount(() => observer?.disconnect())
         @show-relations="openRelations"
       />
 
+      <CommunityMutualConnections v-if="profileId && !isSelf" :connections="mutual.connections.value[profileId]" class="px-4 py-2" />
       <!-- Whatever the host wants between the hero and the tabs. -->
       <slot name="under-hero" />
 

@@ -6,7 +6,7 @@
 //
 // Three reads for the whole row, not per card: the profile columns in one `in()` query, the
 // latest public widget posts of everyone shown in another (only title + icon out of the
-// artifact — never its code or its 200k thumbnail), and a head-only follower count each.
+// artifact — never its code or its 200k thumbnail), and grouped follower counts in one RPC.
 // Cached per session (useState), so reopening Discover doesn't refetch the same people.
 
 import type { Database } from '~/types/database.types'
@@ -62,7 +62,7 @@ export function useFollowCards() {
     if (!missing.length) return
     for (const id of missing) pending.add(id)
     try {
-      const [profiles, posts, ...counts] = await Promise.all([
+      const [profiles, posts, counts] = await Promise.all([
         supabase
           .from('profiles')
           .select('id, description, banner_url, accent_color, is_official')
@@ -75,24 +75,23 @@ export function useFollowCards() {
           .eq('visibility', 'public')
           .order('created_at', { ascending: false })
           .limit(missing.length * 6),
-        ...missing.map((id) =>
-          supabase.from('profile_follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', id)
-        )
+        supabase.rpc('profile_follow_counts', { p_profiles: missing.slice(0, 24) })
       ])
       const byId = new Map((profiles.data ?? []).map((p) => [p.id, p]))
       // JSON-path columns (`artifact->>title`) type loosely; the rows are read defensively.
       const widgets = widgetsByAuthor(
         (posts.data ?? []) as unknown as Array<{ id: string; profile_id: string; title: unknown; icon: unknown }>
       )
+      const followerCounts = new Map((counts.data ?? []).map(row => [row.profile_id, row.followers_count]))
       const next = { ...extras.value }
-      missing.forEach((id, i) => {
+      missing.forEach((id) => {
         const p = byId.get(id)
         next[id] = {
           description: (p?.description ?? '').trim(),
           bannerUrl: httpsUrl(p?.banner_url),
           accentColor: typeof p?.accent_color === 'string' ? p.accent_color : null,
           isOfficial: p?.is_official === true,
-          followers: counts[i]?.error ? null : (counts[i]?.count ?? null),
+          followers: counts.error ? null : (followerCounts.get(id) ?? null),
           widgets: widgets[id] ?? []
         }
       })

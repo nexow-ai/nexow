@@ -4620,6 +4620,16 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      profile_follow_counts: {
+        Args: { p_profiles: string[] }
+        Returns: { profile_id: string; followers_count: number }[]
+      }
+
+      mutual_profile_connections: {
+        Args: { p_profiles: string[] }
+        Returns: { profile_id: string; friends: Json; friends_count: number; followed_by: Json; followed_by_count: number }[]
+      }
+
       debit_credits: {
         Args: {
           p_user_id: string
