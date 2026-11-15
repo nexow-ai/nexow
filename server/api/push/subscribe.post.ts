@@ -87,7 +87,10 @@ export default defineEventHandler(async (event) => {
   const topics: PushTopic[] = Array.isArray(body?.topics)
     ? [...new Set(body.topics.filter(isPushTopic))]
     : [...DEFAULT_PUSH_TOPICS]
-  if (!topics.length) topics.push(...DEFAULT_PUSH_TOPICS)
+
+  // Invalid nonempty legacy input keeps its previous fallback. An explicit
+  // empty array is an intentional opt-out and must stay empty.
+  if (!topics.length && Array.isArray(body?.topics) && body.topics.length) topics.push(...DEFAULT_PUSH_TOPICS)
 
   const deviceKey = typeof body?.deviceKey === 'string' && body.deviceKey.length <= 128 ? body.deviceKey : null
   const userAgent = typeof body?.userAgent === 'string' ? body.userAgent.slice(0, 512) : null

@@ -17,6 +17,20 @@ export type Json =
 export interface Database {
   public: {
     Tables: {
+      notification_push_outbox: {
+        Row: { id: string; user_id: string; actor_id: string | null; source_key: string; category: string; title: string; url: string; data: Json; attempts: number; available_at: string; lease_until: string | null; delivered_at: string | null; created_at: string }
+        Insert: { user_id: string; source_key: string; category: string; title: string; url: string; actor_id?: string | null; data?: Json }
+        Update: { lease_until?: string | null; delivered_at?: string | null; available_at?: string }
+        Relationships: []
+      }
+
+      user_notification_preferences: {
+        Row: { user_id: string; preferences: Json; updated_at: string }
+        Insert: { user_id: string; preferences?: Json; updated_at?: string }
+        Update: { preferences?: Json; updated_at?: string }
+        Relationships: []
+      }
+
       profiles: {
         Row: {
           id: string
@@ -4623,6 +4637,11 @@ export interface Database {
       profile_follow_counts: {
         Args: { p_profiles: string[] }
         Returns: { profile_id: string; followers_count: number }[]
+      }
+
+      claim_notification_push: {
+        Args: { p_limit?: number }
+        Returns: Database['public']['Tables']['notification_push_outbox']['Row'][]
       }
 
       mutual_profile_connections: {
