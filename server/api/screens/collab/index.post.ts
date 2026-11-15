@@ -11,6 +11,7 @@
 // the ones that decide what it costs.
 
 import { serverSupabaseUser } from '#supabase/server'
+import { collabSessionLimit } from '~/billing/collabTiers'
 import { requireCollabSeat, requireCollabSessionSlot, requireCollabTier } from '~~/server/utils/collabAccess'
 import { serviceRoleClient } from '~~/server/utils/supabaseService'
 
@@ -64,12 +65,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = serviceRoleClient()
-  const { data: sessionId, error } = await db.rpc('create_collab_session', {
+  const { data: sessionId, error } = await db.rpc('create_limited_collab_session', {
     p_owner: userId,
     p_dashboard: dashboardId,
     p_workspace: workspaceId,
     p_title: (body?.title ?? '').slice(0, 120),
-    p_allow_edit: body?.allowEdit !== false
+    p_allow_edit: body?.allowEdit !== false,
+    p_session_limit: collabSessionLimit(tier)
   })
   step(`create_collab_session id=${String(sessionId)} err=${error?.message ?? 'none'}`)
   if (error || !sessionId) {

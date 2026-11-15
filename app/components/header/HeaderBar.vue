@@ -72,6 +72,7 @@ const { trayVisible, toggleTray } = useToolbar()
 const { dockVisible, toggleDockVisible } = useDockVisibility()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
 const { kbdsFor } = useShortcutConfig()
+const finderOpen = useWidgetFinderOpen()
 const showPanelLabels = usePersistedBooleanState('nexow-panel-button-labels', false)
 
 const {
@@ -325,6 +326,10 @@ function confirmClear() {
       <div data-tour="screen-tabs" class="flex min-w-0 flex-1 items-stretch self-stretch">
         <HeaderScreenTabs />
       </div>
+
+      <UTooltip :text="t('header.findWidget')" :kbds="['meta', 'K']">
+        <UButton icon="i-lucide-search" color="neutral" variant="ghost" size="sm" class="shrink-0" :aria-label="t('header.findWidget')" @click="finderOpen = true" />
+      </UTooltip>
 
       <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
            strip off the rail's edge), so the trailing group spaces itself. -->

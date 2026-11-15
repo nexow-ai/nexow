@@ -5,6 +5,7 @@
 import { createError, getQuery, setResponseHeader } from 'h3'
 import { serviceRoleClient } from '~~/server/utils/supabaseService'
 import { readGlanceFeed, requireGlanceFeedToken, resolveGlanceFeedToken, hashGlanceFeedToken, parseGlanceFeedIds } from '~~/server/utils/glanceFeed'
+import { refreshNativeGlances } from '~~/server/utils/nativeGlanceRefresh'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '~~/server/utils/rateLimit'
 
 /** WidgetKit allows a few dozen refreshes a day and WorkManager one per 30
@@ -26,5 +27,11 @@ export default defineEventHandler(async (event) => {
   if (!userId) throw createError({ statusCode: 401, statusMessage: 'This glance token was revoked' })
 
   setResponseHeader(event, 'cache-control', 'private, no-store')
-  return readGlanceFeed(db, userId, now, parseGlanceFeedIds(getQuery(event).ids))
+  const query=getQuery(event)
+  const ids=parseGlanceFeedIds(query.ids)
+  if (query.refresh === '1') {
+    if (!ids) throw createError({statusCode:400,statusMessage:'Choose widget ids to refresh'})
+    return refreshNativeGlances(db,userId,ids,event,now)
+  }
+  return readGlanceFeed(db, userId, now, ids)
 })

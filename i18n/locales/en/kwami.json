@@ -270,7 +270,7 @@
       "holdHint": "Hold the button or Space to talk",
       "mute": "Mute the microphone",
       "unmute": "Unmute the microphone",
-      "interrupt": "Stop talking",
+      "interrupt": "Stop voice and current action",
       "queued": "Heard you, sending when this answer is done",
       "openKwami": "Open Kwami",
       "endedIdle": "Kwami hung up after {minutes} quiet minutes",
@@ -406,7 +406,8 @@
         "failed": "Speech recognition kept failing, so the wake word stopped. Toggle it to try again."
       },
       "sayAgain": "I didn't catch that. Please say yes or no again.",
-      "answerFirst": "I'll do that next. First, please say yes or no to this one."
+      "answerFirst": "I'll do that next. First, please say yes or no to this one.",
+      "stopSpeech": "Stop voice only"
     },
     "soul": {
       "title": "Soul",

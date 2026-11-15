@@ -32,6 +32,7 @@ const orb = computed(() => ({ transform: `scale(${(1 + voice.level.value * 0.6).
       :title="voice.state.value.muted ? t('kwami.voice.unmute') : t('kwami.voice.mute')"
       @click="voice.setMuted(!voice.state.value.muted)"
     />
+    <UButton v-if="voice.state.value.speaking" icon="i-lucide-volume-x" color="neutral" variant="soft" size="xs" square :aria-label="t('kwami.voice.stopSpeech')" :title="t('kwami.voice.stopSpeech')" @click="voice.stopSpeaking()" />
     <UButton
       icon="i-lucide-square"
       color="neutral"

@@ -68,9 +68,16 @@ describe('LinksRadialArt', () => {
     expect(wrapper.find('svg').findAll('path.flow-line')).toHaveLength(4)
   })
 
-  it('is decorative — the whole root is aria-hidden', async () => {
+  it('keeps the artwork decorative while navigation controls remain accessible', async () => {
     const wrapper = await mountSuspended(LinksRadialArt, { props: { nodes: [] } })
 
-    expect(wrapper.attributes('aria-hidden')).toBe('true')
+    expect(wrapper.attributes('aria-hidden')).toBeUndefined()
+    expect(wrapper.find('[aria-hidden="true"]').exists()).toBe(true)
+    const initial = wrapper.find('output').text()
+    const zoomIn = wrapper.findAll('button').find(b => b.attributes('aria-label') === 'Zoom in')!
+    await zoomIn.trigger('click')
+    expect(parseInt(wrapper.find('output').text())).toBeGreaterThan(parseInt(initial))
+    await wrapper.findAll('button').find(b => b.text() === 'Reset layout')!.trigger('click')
+    expect(wrapper.find('output').text()).toBe(initial)
   })
 })

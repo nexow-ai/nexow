@@ -58,7 +58,7 @@
       "empty": "Sin código para este widget"
     },
     "reasoning": "Razonamiento",
-    "searching": "Buscando en la web…",
+    "searching": "Buscando",
     "searchSources": "{count} fuente | {count} fuentes",
     "refused": "El asistente prefirió no responder a esta solicitud.",
     "stepRunning": "Ejecutando",
@@ -211,7 +211,21 @@
       "sendMessage": "¿Enviar este mensaje a {person}?",
       "sendGroupMessage": "¿Enviar este mensaje al grupo \"{group}\"?",
       "communityPost": "¿Publicar esta entrada en la comunidad?",
-      "installAsset": "¿Instalar este anuncio del marketplace ({target})?"
-    }
+      "installAsset": "¿Instalar este anuncio del marketplace ({target})?",
+      "widgetAction": "¿Ejecutar {action} en {widget}?"
+    },
+    "stopRun": "Detener acción",
+    "refreshRun": "Actualizar estado",
+    "retryRun": "Reintentar",
+    "removeThread": "Eliminar conversación",
+    "latestMessages": "Ir a los últimos mensajes",
+    "newMessagesBelow": "Nuevos mensajes abajo",
+    "retryHasEffects": "Algunas acciones ya se completaron. Envía un mensaje con lo que falta para evitar repetirlas.",
+    "stopUnconfirmed": "Parada sin confirmar: actualiza el estado y vuelve a intentarlo",
+    "draftRecipient": "Destinatario",
+    "draftMessage": "Mensaje",
+    "editDraft": "Editar borrador",
+    "reviewDraft": "Revisar mensaje modificado",
+    "stopping": "Deteniendo: esperando estado del servidor"
   }
 }

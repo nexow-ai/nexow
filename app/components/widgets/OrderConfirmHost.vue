@@ -12,11 +12,11 @@
 // send a message, post, close a screen). Those — and the Copilot's own trades —
 // may be answered out loud while a Kwami voice session is live; the chip below
 // says so. Requests raised by widget code are never voice-confirmable.
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 
 const { t } = useI18n({ useScope: 'global' })
-const { current, hasPending, resolveCurrent, registerConfirmHost, voiceListening } = useOrderConfirm()
+const { current, hasPending, resolveCurrent, registerConfirmHost, voiceListening, reviseCurrent, editCurrent } = useOrderConfirm()
 
 // Announce that there IS somewhere to render a confirmation. Requests raised
 // while no host is mounted are declined instead of queued (see useOrderConfirm),
@@ -25,6 +25,25 @@ let unregister: (() => void) | null = null
 onMounted(() => { unregister = registerConfirmHost() })
 onBeforeUnmount(() => { unregister?.(); unregister = null })
 
+const editing = ref(false)
+const draftText = ref('')
+const draftRecipient = ref('')
+watch(() => current.value?.id, () => {
+  editing.value = false
+  const req = current.value
+  draftText.value = req?.kind === 'copilotAction' ? req.editable?.text ?? '' : ''
+  draftRecipient.value = req?.kind === 'copilotAction' ? req.editable?.recipient ?? '' : ''
+})
+function beginEdit() {
+  const req = current.value
+  if (req?.kind !== 'copilotAction' || !req.editable) return
+  draftText.value = req.editable.text
+  draftRecipient.value = req.editable.recipient
+  editCurrent()
+  editing.value = true
+  voiceListening.value = false
+}
+const editable = computed(() => current.value?.kind === 'copilotAction' && !!current.value.editable)
 const kind = computed(() => current.value?.kind ?? 'order')
 const isClose = computed(() => kind.value === 'closePosition')
 const isBroker = computed(() => kind.value === 'order' || kind.value === 'closePosition')
@@ -144,8 +163,16 @@ function onOpenChange(open: boolean) {
       <p v-if="isAction" class="mb-3 text-sm text-muted">
         {{ t('common.actionConfirm.intro') }}
       </p>
+      <div v-if="editing" class="mb-3 space-y-3">
+        <label class="block text-sm">{{ t('copilot.draftRecipient') }}
+          <input v-model="draftRecipient" maxlength="80" class="mt-1 w-full rounded border border-default bg-default p-2" />
+        </label>
+        <label class="block text-sm">{{ t('copilot.draftMessage') }}
+          <textarea v-model="draftText" maxlength="4000" rows="5" class="mt-1 w-full rounded border border-default bg-default p-2" />
+        </label>
+      </div>
       <p
-        v-if="isAction && actionDetail"
+        v-if="!editing && isAction && actionDetail"
         class="rounded-md bg-elevated px-3 py-2 text-sm font-medium whitespace-pre-wrap break-words text-highlighted"
         data-testid="confirm-action-detail"
       >{{ actionDetail }}</p>
@@ -190,7 +217,9 @@ function onOpenChange(open: boolean) {
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton :label="t('common.cancel')" color="neutral" variant="soft" @click="resolveCurrent(false)" />
-        <UButton
+        <UButton v-if="editable && !editing" :label="t('copilot.editDraft')" variant="soft" @click="beginEdit" />
+        <UButton v-if="editing" :label="t('copilot.reviewDraft')" :disabled="!draftText.trim() || !draftRecipient.trim()" @click="reviseCurrent({text: draftText, recipient: draftRecipient})" />
+        <UButton v-else
           :label="confirmLabel"
           :color="confirmColor"
           icon="i-lucide-shield-check"

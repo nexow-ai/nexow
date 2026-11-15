@@ -78,6 +78,7 @@ export interface ServerAppToolContext {
   screen: ActiveScreenPick | null
   /** Unset when the turn has no tab to ask (lanes, old clients, missing table). */
   browser?: BrowserCallBroker
+  signal?: AbortSignal
 }
 
 /** Workspaces → screens → widgets as the layout row has them. */
@@ -144,12 +145,13 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
   async function confirm(toolUseId: string, req: AppConfirmRequest): Promise<boolean> {
     if (!ctx.browser?.available()) return false
     const r = await ctx.browser.ask(toolUseId, '__confirm', req as unknown as Record<string, unknown>)
-    return !r.isError && r.content === 'approved'
+    return !ctx.signal?.aborted && !r.isError && r.content === 'approved'
   }
 
   const declined = (what: string): ToolResult => ({ content: `Not done — the user declined: ${what}.`, meta: { declined: true } })
 
   return async function executeServerAppTool(name: string, input: Record<string, unknown>, toolUseId: string): Promise<ToolResult | null> {
+    ctx.signal?.throwIfAborted()
     // ── the browser-first screen tools ──
     if (name === 'switch_screen' && ctx.payload.scope.app) {
       const { tree: t, rev } = await tree()
@@ -178,7 +180,7 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
         const op = enumArg(input, 'op', WIDGET_OPS)
         if (!op) throw new Error(`widget_action needs op: ${WIDGET_OPS.join(', ')}.`)
         // Views, library/back-end ops and duplicates (a new widget RECORD) are the tab's.
-        if (widgetOpPlace(op) === 'browser' || op === 'duplicate') return inBrowser(toolUseId, name, input)
+        if (widgetOpPlace(op) === 'browser' || op === 'duplicate' || (op==='resize' && strArg(input,'widget',120)?.startsWith('panel:'))) return inBrowser(toolUseId, name, input)
         const { tree: t } = await tree()
         const r = resolveWidget(strArg(input, 'widget', 120) ?? '', t)
         if (!r.ok) throw new Error(r.error)
@@ -351,7 +353,9 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
         widgetId: b.id,
         prompt: b.prompt,
         reasoningLevel: ctx.payload.reasoningLevel,
-        webSearch: ctx.payload.webSearch
+        webSearch: ctx.payload.webSearch,
+        copilotRunId:ctx.runId,
+        signal:ctx.signal
       })
     ))
     queued.forEach((q, i) => {
@@ -360,8 +364,8 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
     // Names land while the builds run — never in front of them.
     for (const b of boxes) {
       if (b.named) continue
-      void generateServerTitle(userId, b.prompt)
-        .then((auto) => (auto ? renameWidgetOnScreen(db, userId, screen.id, b.id, auto) : undefined))
+      void generateServerTitle(userId, b.prompt,ctx.signal)
+        .then((auto) => {ctx.signal?.throwIfAborted();return auto ? renameWidgetOnScreen(db, userId, screen.id, b.id, auto) : undefined})
         .catch(() => {})
     }
     const moved = await showScreen(toolUseId, ws.id, screen.id, await currentRev())

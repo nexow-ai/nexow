@@ -13,6 +13,7 @@ import type { WidgetDataItem, WidgetLogEntry } from '~/widgets/db'
 import { useConnections } from '~/composables/connections/useConnections'
 import { mobileConnectionsSource } from '~/connections/mobileConnections'
 import { useWidgetBridge, type SiteOpenRequest } from '~/composables/widgets/useWidgetBridge'
+import { registerWidgetActions, unregisterWidgetActions } from '~/widgets/widgetActions'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { sameEmbeddedMedia, type EmbeddedMedia } from '~/widgets/embedMedia'
@@ -90,6 +91,9 @@ const props = defineProps<{
    *  ephemeral hosts whose synthetic widget ids would pollute the history. */
   stats?: 'off' | 'bg' | 'live'
 }>()
+
+const sharedDataNotices = useWidgetDataNotices()
+const sharedDataRevoked = computed(() => sharedDataNotices.value[props.widgetId] === 'revoked')
 
 // Right-clicks land inside the sandboxed iframe document, so they can't reach
 // the host's DOM. The iframe forwards them and we re-emit in viewport
@@ -532,6 +536,7 @@ if (import.meta.client) {
 // zoom so the PNG matches the on-screen (zoomed) appearance; the host composites
 // these for groups/mosaics using the members' live rects.
 const capture = useWidgetCapture()
+const actionEntry = {request: (action?: string, input?: unknown, signal?: AbortSignal) => bridge.actionRequest(action,input,signal)}
 const captureEntry = {
   capture: (opts?: { backgroundColor?: string; pixelRatio?: number }) =>
     bridge.capture({
@@ -550,7 +555,7 @@ const captureEntry = {
 // mounts: `isCapturable` is what the thumbnail pipeline waits on, and a widget still
 // queued has no iframe to rasterize — announcing it as capturable made the backfill
 // fire against a null contentWindow, burn its one retry and store nothing.
-watch(mounted, (on) => { if (on) capture.register(props.widgetId, captureEntry) })
+watch(mounted, (on) => { if (on) { capture.register(props.widgetId, captureEntry); registerWidgetActions(props.widgetId, actionEntry) } })
 watch(
   () => props.widgetId,
   (id, old) => {
@@ -560,8 +565,9 @@ watch(
     _geometryPriority = null
     _geometryEl = null
     _geometryGen++
+    unregisterWidgetActions(old, actionEntry)
     capture.unregister(old, captureEntry)
-    if (mounted.value) capture.register(id, captureEntry)
+    if (mounted.value) { capture.register(id, captureEntry); registerWidgetActions(id, actionEntry) }
     // The embed belongs to the widget, not to this component instance.
     setWidgetEmbed(old, null)
     setWidgetEmbed(id, embeddedMedia.value)
@@ -762,6 +768,7 @@ onBeforeUnmount(() => {
   clearBootTimers()
   setWidgetEmbed(props.widgetId, null)
   setFileDropTarget(props.widgetId, null)
+  unregisterWidgetActions(props.widgetId, actionEntry)
   capture.unregister(props.widgetId, captureEntry)
   bridge.dispose()
   unregisterMsg?.()
@@ -771,8 +778,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="rootEl" class="relative h-full w-full overflow-hidden bg-default">
+    <CollabWidgetDataNotice :widget-id="widgetId" />
     <iframe
-      v-if="mounted"
+      v-if="mounted && !sharedDataRevoked"
       :key="frameKey"
       ref="iframeEl"
       :srcdoc="srcdoc"

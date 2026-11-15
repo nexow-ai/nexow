@@ -176,8 +176,11 @@
       "missing": "No se pudo cargar el widget de este panel.",
       "close": "Cerrar panel",
       "deleteTitle": "¿Quitar este panel?",
-      "deleteBody": "«{title}» y su historial bifurcado se eliminarán. El widget del que se creó sigue en su pantalla.",
-      "deleteConfirm": "Quitar panel"
+      "deleteBody": "«{title}» se quitará de la barra de paneles. El widget y su historial seguirán disponibles para restaurarlo más tarde.",
+      "deleteConfirm": "Quitar panel",
+      "hideSuggestion": "Ocultar sugerencia de panel",
+      "showSuggestion": "Mostrar sugerencia de panel",
+      "restorePanel": "Restaurar panel: {title}"
     },
     "resizeTop": "Redimensionar desde el borde superior",
     "resizeRight": "Redimensionar desde el borde derecho",
@@ -1372,7 +1375,8 @@
       "removeFileConfirm": "¿Quitar {name} de este widget? Las versiones anteriores lo conservan.",
       "uploadUnreadable": "Esos archivos no se pudieron leer como texto",
       "downloadZip": "Descargar {name}.zip",
-      "downloadFailed": "No se pudo preparar la descarga"
+      "downloadFailed": "No se pudo preparar la descarga",
+      "wrapLines": "Ajustar líneas"
     },
     "docs": {
       "emptyTitle": "Aún no hay documentación",
@@ -1946,6 +1950,57 @@
       "moved": "{title} movido a {x}, {y}",
       "resized": "{title} redimensionado a {w} por {h}",
       "pickHint": "Pulsa Intro para enlazar con {title}"
+    },
+    "wires": {
+      "navigation": "Mapa de conexiones: arrastra para mover, +/− para ampliar, 0 para ajustar",
+      "zoomIn": "Ampliar",
+      "zoomOut": "Alejar",
+      "fit": "Ajustar",
+      "reset": "Restablecer disposición"
+    },
+    "collapseTitle": "Reducir al título",
+    "expandTitle": "Expandir widget",
+    "dataCollab": {
+      "sharedWidgets": "Widgets compartidos",
+      "refresh": "Actualizar",
+      "loading": "Cargando…",
+      "failed": "No se pudo actualizar la colaboración. Revisa tu conexión y vuelve a intentarlo.",
+      "noInvites": "Los widgets compartidos y las invitaciones aparecen aquí.",
+      "accept": "Aceptar",
+      "open": "Abrir",
+      "decline": "Rechazar",
+      "leave": "Salir",
+      "inviteTitle": "Invitar amigos a editar datos",
+      "permission": "Tus amigos pueden editar los datos compartidos. No pueden editar el código ni eliminar el widget. Tus conexiones privadas no se comparten.",
+      "snapshot": "Solo se comparten datos guardados. El widget se reinicia al compartir. La versión compartida del código es fija; los cambios privados no modifican la versión de tus amigos.",
+      "noFriends": "Seguiros mutuamente para ser amigos y poder invitaros aquí.",
+      "end": "Finalizar colaboración",
+      "endBody": "Tus amigos perderán el acceso. Los últimos datos compartidos se conservan en este widget. Si sus datos personales cambiaron en otra parte, se guardan ambas versiones y verás una copia separada.",
+      "close": "Cerrar",
+      "invite": "Enviar invitaciones",
+      "revoke": "Revocar acceso",
+      "apply": "Aplicar datos compartidos recientes (reinicia este widget)",
+      "notices": {
+        "updates": "Hay datos compartidos disponibles. Aplícalos cuando quieras; al reiniciar se pueden perder entradas sin guardar.",
+        "conflict": "Otra persona cambió los mismos datos. Tu edición no los sobrescribió. Revisa tu borrador antes de cargar los datos recientes.",
+        "revoked": "El acceso a este widget compartido ha finalizado.",
+        "code_changed": "El código privado cambió. La colaboración está pausada en esta vista; la versión compartida no ha cambiado. Finaliza la colaboración y vuelve a invitar para compartir la nueva versión.",
+        "error": "No se pudieron cargar o guardar los datos. Conserva tu borrador y vuelve a intentarlo cuando tengas conexión."
+      },
+      "status": {
+        "pending": "Invitado",
+        "active": "Activo",
+        "revoked": "Revocado",
+        "left": "Salió"
+      },
+      "unsupportedSource": "Este widget depende de archivos privados, del servidor o que faltan y no se puede compartir. Haz que su interfaz sea independiente antes de invitar amigos.",
+      "initialConflict": "Este widget cambió en otro dispositivo. Actualiza sus datos personales antes de invitar amigos. No se creó ninguna invitación.",
+      "backupName": "{title} — copia compartida",
+      "backupTitle": "Se han conservado ambas versiones",
+      "backupBody": "Tu widget personal cambió en otra parte durante la colaboración. Se ha conservado y los últimos datos compartidos están en una copia separada.",
+      "openBackup": "Abrir copia compartida",
+      "requiresCloud": "Para compartir datos privados se necesita almacenamiento en la nube. Este dispositivo usa almacenamiento local; no se ha cambiado ninguna preferencia ni dato.",
+      "storageSettings": "Revisar almacenamiento"
     }
   }
 }

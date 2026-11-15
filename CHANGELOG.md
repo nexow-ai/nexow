@@ -2,6 +2,46 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.71.0](https://github.com/nexow-ai/nexow/compare/v0.70.0...v0.71.0) (2026-11-15)
+
+
+### Bug Fixes
+
+* **editor:** wrap widget code within responsive panes ([aa7ca81](https://github.com/nexow-ai/nexow/commit/aa7ca818239215cabeb58de64ef8958de23b232b))
+
+
+### Features
+
+* **assistant:** improve live widget and conversation controls ([d50d1fc](https://github.com/nexow-ai/nexow/commit/d50d1fce90c82e62887cbab0ae0f00645e2b8648))
+* **billing:** embed mobile subscription management ([8420daf](https://github.com/nexow-ai/nexow/commit/8420daf07d1bb3aeae065447db382c03a36a83ee))
+* **collaboration:** invite friends to edit private widget data ([2fd5efe](https://github.com/nexow-ai/nexow/commit/2fd5efef3ca507cc6cdae8b52634b4bbbb3eba08))
+* **community:** show mutual connections and dismissible suggestions ([864075c](https://github.com/nexow-ai/nexow/commit/864075ceb6ac3953b3766312e923bc659ebef757))
+* **notifications:** add preferences and queued push delivery ([4905088](https://github.com/nexow-ai/nexow/commit/49050888e93cf6bab66c2faaa91a7b0b20d1d889))
+* **widgets:** expose bounded live data actions ([4cb5c30](https://github.com/nexow-ai/nexow/commit/4cb5c301649d472a6543af37771c3aaab460bfc6))
+* **widgets:** refresh native summaries from scoped live sources ([bd51f08](https://github.com/nexow-ai/nexow/commit/bd51f080be73fe80172bfd2bace951a92ae2cfa2))
+* **wires:** add zoomable draggable wiring maps ([68f6a13](https://github.com/nexow-ai/nexow/commit/68f6a138df9f33e475df5fc85dc6ed88d36f7437))
+* **workspace:** improve widget navigation and layout controls ([85f90e0](https://github.com/nexow-ai/nexow/commit/85f90e0def27b8c9f19a3f3fb96594ac7d34886b))
+
+## [0.70.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.70.0...v0.70.1-dev.1) (2026-11-15)
+
+
+### Bug Fixes
+
+* **editor:** wrap widget code within responsive panes ([aa7ca81](https://github.com/nexow-ai/nexow/commit/aa7ca818239215cabeb58de64ef8958de23b232b))
+
+
+### Features
+
+* **assistant:** improve live widget and conversation controls ([d50d1fc](https://github.com/nexow-ai/nexow/commit/d50d1fce90c82e62887cbab0ae0f00645e2b8648))
+* **billing:** embed mobile subscription management ([8420daf](https://github.com/nexow-ai/nexow/commit/8420daf07d1bb3aeae065447db382c03a36a83ee))
+* **collaboration:** invite friends to edit private widget data ([2fd5efe](https://github.com/nexow-ai/nexow/commit/2fd5efef3ca507cc6cdae8b52634b4bbbb3eba08))
+* **community:** show mutual connections and dismissible suggestions ([864075c](https://github.com/nexow-ai/nexow/commit/864075ceb6ac3953b3766312e923bc659ebef757))
+* **notifications:** add preferences and queued push delivery ([4905088](https://github.com/nexow-ai/nexow/commit/49050888e93cf6bab66c2faaa91a7b0b20d1d889))
+* **widgets:** expose bounded live data actions ([4cb5c30](https://github.com/nexow-ai/nexow/commit/4cb5c301649d472a6543af37771c3aaab460bfc6))
+* **widgets:** refresh native summaries from scoped live sources ([bd51f08](https://github.com/nexow-ai/nexow/commit/bd51f080be73fe80172bfd2bace951a92ae2cfa2))
+* **wires:** add zoomable draggable wiring maps ([68f6a13](https://github.com/nexow-ai/nexow/commit/68f6a138df9f33e475df5fc85dc6ed88d36f7437))
+* **workspace:** improve widget navigation and layout controls ([85f90e0](https://github.com/nexow-ai/nexow/commit/85f90e0def27b8c9f19a3f3fb96594ac7d34886b))
+
 # [0.70.0](https://github.com/nexow-ai/nexow/compare/v0.69.0...v0.70.0) (2026-11-15)
 
 

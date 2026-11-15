@@ -27,6 +27,7 @@ const props = defineProps<{
   isLocked: boolean
   maximized: boolean
   fullscreen?: boolean
+  collapsed?: boolean
   minimized?: boolean
   isPrompt: boolean
   widgetLocked?: boolean
@@ -40,6 +41,7 @@ const emit = defineEmits<{
   pointerdown: [e: PointerEvent]
   rename: [title: string]
   minimize: []
+  collapseTitle: []
   toggleMaximize: []
   toggleFullscreen: []
   rerender: []
@@ -489,6 +491,9 @@ function onDblClick(e: MouseEvent) {
             />
           </UTooltip>
         </template>
+        <UTooltip v-if="!isLocked" :text="t(collapsed ? 'widget.expandTitle' : 'widget.collapseTitle')">
+          <UButton icon="i-lucide-panel-top" color="neutral" variant="ghost" size="xs" square :aria-label="t(collapsed ? 'widget.expandTitle' : 'widget.collapseTitle')" @pointerdown.stop @click="emit('collapseTitle')" />
+        </UTooltip>
         <UTooltip v-if="shows('rerender')" :text="$t('widget.rerender')">
           <UButton
             icon="i-lucide-refresh-cw"

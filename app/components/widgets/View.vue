@@ -69,6 +69,7 @@ const emit = defineEmits<{
   requestMaximize: []
   requestFullscreen: []
   requestMinimize: []
+  requestToggleCollapse: []
   focus: []
   shortcutKey: [import('~/composables/shortcuts/useAppShortcuts').ForwardedShortcutKey]
   contextmenu: [{ x: number; y: number }]
@@ -718,6 +719,9 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
       break
     case 'toggle-lock':
       if (!props.dashboardLocked) emit('toggleLock')
+      break
+    case 'toggle-collapse':
+      if (!props.isLocked) emit('requestToggleCollapse')
       break
     case 'minimize':
       if (!props.isLocked) emit('requestMinimize')

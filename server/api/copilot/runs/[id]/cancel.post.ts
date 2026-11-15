@@ -9,6 +9,7 @@
 import { requestUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 import { cancelDetachedCopilotRun } from '../../../../utils/copilotRunner'
+import { cancelCopilotBuildJobs } from '../../../../utils/copilotBuildCancellation'
 
 export default defineEventHandler(async (event) => {
   const userId = await requestUserId(event)
@@ -20,7 +21,10 @@ export default defineEventHandler(async (event) => {
   const { data: run, error } = await db.from('copilot_runs').select('*').eq('id', id).eq('user_id', userId).maybeSingle()
   if (error) throw createError({ statusCode: 500, statusMessage: 'Could not read the run' })
   if (!run) throw createError({ statusCode: 404, statusMessage: 'No such run' })
-  if (run.status === 'done' || run.status === 'error' || run.status === 'cancelled') return { ok: true, status: run.status }
+  if (run.status === 'done' || run.status === 'error') return { ok: true, status: run.status }
+  try { await cancelCopilotBuildJobs(db,userId,id) }
+  catch { throw createError({statusCode:503,statusMessage:'Could not cancel the widget builds. Try Stop again.'}) }
+  if (run.status === 'cancelled') return { ok: true, status: run.status }
 
   const now = new Date().toISOString()
   const liveLease = !!run.lease_until && Date.parse(run.lease_until) > Date.now()

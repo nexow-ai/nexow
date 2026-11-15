@@ -36,7 +36,7 @@ interface Row {
 
 /** Minimal PostgREST stand-in: records what was asked for and what was written,
  *  which is the whole surface this module touches. */
-function fakeSupabase(rows: Row[]) {
+function fakeSupabase(rows: Row[], preferences: Record<string, boolean> = {}, preferenceError: unknown = null) {
   const calls = {
     topics: [] as string[][],
     deleted: [] as string[],
@@ -53,6 +53,7 @@ function fakeSupabase(rows: Row[]) {
               calls.topics.push(values)
               return builder
             },
+            maybeSingle: () => Promise.resolve({ data: { preferences }, error: preferenceError }),
             limit: () => Promise.resolve({ data: rows, error: null })
           }
           return builder
@@ -94,6 +95,18 @@ beforeEach(() => {
 })
 
 describe('pushToUser', () => {
+  it('does not deliver an opted-out category even on a subscribed device', async () => {
+    const { client } = fakeSupabase([row('a')], { messages: false })
+    const result = await pushToUser(client, 'user-1', { title: 'Message', topic: 'messages', category: 'messages' })
+    expect(result.reason).toBe('disabled')
+    expect(sendWebPush).not.toHaveBeenCalled()
+  })
+  it('distinguishes unavailable preferences from an opt-out so durable jobs can retry', async () => {
+    const { client } = fakeSupabase([row('a')], {}, { message: 'database unavailable' })
+    const result = await pushToUser(client, 'user-1', { title: 'Message', topic: 'messages' })
+    expect(result.reason).toBe('preferencesUnavailable')
+    expect(sendWebPush).not.toHaveBeenCalled()
+  })
   it('skips silently when the deployment has no VAPID keys', async () => {
     // Most dev machines. Push being unconfigured is a normal state, not an error
     // the bot run should hear about.

@@ -136,15 +136,19 @@ const siteLaunch = useSiteLaunch()
 
 // ── Auto-scroll: stick to the bottom unless the user has scrolled up ──
 const scrollEl = ref<HTMLElement | null>(null)
-let stick = true
+const stick = ref(true)
+const hasNewMessages = ref(false)
 function onScroll() {
   const el = scrollEl.value
   if (!el) return
-  stick = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  stick.value = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  if (stick.value) hasNewMessages.value = false
 }
 function scrollToBottom() {
   const el = scrollEl.value
   if (el) el.scrollTop = el.scrollHeight
+  stick.value = true
+  hasNewMessages.value = false
 }
 // A cheap signal that changes on every new message/step/token.
 const scrollSignal = computed(() => {
@@ -155,8 +159,22 @@ const scrollSignal = computed(() => {
   return `${messages.value.length}:${evs.length}:${tail}`
 })
 watch(scrollSignal, () => {
-  if (stick) nextTick(scrollToBottom)
+  if (stick.value) nextTick(scrollToBottom)
+  else hasNewMessages.value = true
 })
+
+onMounted(() => { nextTick(scrollToBottom) })
+watch(activeId, () => {
+  stick.value = true
+  hasNewMessages.value = false
+  nextTick(scrollToBottom)
+})
+function elapsedSince(start?: number) { return Math.max(0, Math.floor((now.value - (start ?? now.value)) / 1000)) }
+function activePhase(m: CopilotMessage) {
+  if (m.events?.some(e => e.type === 'interrupted')) return t('copilot.stopping')
+  const step = [...(m.events ?? [])].reverse().find(e => (e.type === 'tool' || e.type === 'search') && e.status === 'running')
+  return step?.type === 'tool' ? step.name : step?.type === 'search' ? t('copilot.searching') : t('copilot.working')
+}
 
 // Composer height is the TEXTAREA only. The send row and the controls bar sit
 // outside this box on purpose: they used to live inside a 112px overflow-hidden
@@ -601,6 +619,15 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
                 <UIcon name="i-lucide-loader-2" class="size-3.5 animate-spin text-primary" />
                 <span class="font-mono">{{ $t('copilot.working') }}<span class="copilot-caret">▋</span></span>
               </div>
+              <div v-if="m.status === 'running'" class="mt-2 flex flex-wrap items-center gap-2 pl-7 text-xs" role="status">
+                <span>{{ activePhase(m) }} · {{ elapsedSince(m.createdAt) }}s</span>
+                <UButton size="xs" color="error" variant="soft" icon="i-lucide-square" :label="t('copilot.stopRun')" @click="copilot.stop()" />
+                <UButton v-if="m.runId" size="xs" variant="ghost" :label="t('copilot.refreshRun')" @click="copilot.refreshRun?.()" />
+              </div>
+              <div v-else-if="m.status === 'error' || m.events?.some(e => e.type === 'interrupted')" class="mt-2 flex flex-wrap gap-2 pl-7">
+                <UButton size="xs" variant="soft" :label="t('copilot.retryRun')" :disabled="isStreaming" @click="copilot.regenerate()" />
+                <UButton size="xs" color="error" variant="ghost" :label="t('copilot.removeThread')" @click="activeId && copilot.deleteConversationById(activeId)" />
+              </div>
               <!-- A durable server run: the turn outlives this window. Said once the
                    server has acknowledged the run (runId), attached or mirrored. -->
               <p
@@ -663,6 +690,12 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
     <!-- Kwami's voice session, while one is live (talk from here or the Kwami tab). -->
     <KwamiVoiceBar class="mx-3 shrink-0" />
 
+    <div v-if="!stick" class="flex justify-center py-1">
+      <button type="button" class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary" @click="scrollToBottom()" data-testid="copilot-jump-latest">
+        <UIcon name="i-lucide-arrow-down" class="size-3" />
+        {{ hasNewMessages ? t('copilot.newMessagesBelow') : t('copilot.latestMessages') }}
+      </button>
+    </div>
     <!-- Composer — drag the top edge to resize the prompt field. The send row
          and controls stay outside the height box so they cannot be clipped.
          max-height + overflow-y-auto is the last word on a short/narrow panel

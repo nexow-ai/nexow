@@ -1,6 +1,7 @@
 export type WidgetAction =
   | 'toggle-edit'
   | 'toggle-lock'
+  | 'toggle-collapse'
   | 'minimize'
   | 'toggle-maximize'
   | 'toggle-fullscreen'

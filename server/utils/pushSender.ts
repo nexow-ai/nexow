@@ -23,6 +23,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
 import type { Database } from '~/types/database.types'
 import { buildPushPayload, type PushPayload, type PushTopic } from '~/native/pushContract'
+import { notificationPreferences, type PushCategory } from '~/native/notificationPreferences'
 import { readVapidKeys, sendWebPush, type VapidKeys } from './webPush'
 import { readFcmCredentials, sendFcmPush, type FcmCredentials } from './fcmPush'
 
@@ -45,6 +46,7 @@ export interface PushSendSummary {
   removed: number
   /** True when push isn't configured on this deployment — not a failure. */
   skipped: boolean
+  reason?: 'notConfigured' | 'preferencesUnavailable' | 'disabled'
 }
 
 const EMPTY: PushSendSummary = { sent: 0, failed: 0, removed: 0, skipped: true }
@@ -115,6 +117,7 @@ export async function pushToUser(
     title: unknown
     body?: unknown
     topic: PushTopic
+    category?: PushCategory
     tag?: string
     url?: string
     data?: Record<string, string | number | boolean>
@@ -122,9 +125,18 @@ export async function pushToUser(
   event?: H3Event
 ): Promise<PushSendSummary> {
   const transports: Transports = { vapid: readVapidKeys(event), fcm: readFcmCredentials(event) }
-  if (!transports.vapid && !transports.fcm) return { ...EMPTY }
+  if (!transports.vapid && !transports.fcm) return { ...EMPTY, reason: 'notConfigured' }
 
-  const payload = buildPushPayload(message)
+  const category = message.category ?? (message.topic === 'community' ? null : message.topic)
+  if (category) {
+    const { data: preferenceRow, error: preferenceError } = await supabase
+      .from('user_notification_preferences').select('preferences').eq('user_id', userId).maybeSingle()
+    // Fail closed for delivery preferences: an unavailable preference store must
+    // not turn an explicit opt-out back on. The durable inbox is unaffected.
+    if (preferenceError) return { ...EMPTY, reason: 'preferencesUnavailable' }
+    if (!notificationPreferences(preferenceRow?.preferences)[category]) return { ...EMPTY, reason: 'disabled' }
+  }
+  const payload = buildPushPayload({ ...message, data: { ...message.data, userId } })
   if (!payload) return { sent: 0, failed: 0, removed: 0, skipped: false }
 
   const { data, error } = await supabase

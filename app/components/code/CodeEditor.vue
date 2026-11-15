@@ -5,7 +5,7 @@ import { javascript } from '@codemirror/lang-javascript'
 import { json } from '@codemirror/lang-json'
 import { markdown } from '@codemirror/lang-markdown'
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { EditorState } from '@codemirror/state'
+import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -25,6 +25,10 @@ const emit = defineEmits<{ 'update:modelValue': [string] }>()
 const editorHost = ref<HTMLElement | null>(null)
 const editorView = shallowRef<EditorView | null>(null)
 let applyingExternalChange = false
+const { t: uiText } = useI18n({ useScope: 'global' })
+const wrapLines = ref(true)
+const wrapping = new Compartment()
+watch(wrapLines, value => editorView.value?.dispatch({ effects: wrapping.reconfigure(value ? EditorView.lineWrapping : []) }))
 
 const editorValue = computed(() => props.modelValue || props.initialDoc || '')
 
@@ -102,6 +106,7 @@ const languageSupport = (() => {
 })()
 const extensions = [
   history(),
+  wrapping.of(EditorView.lineWrapping),
   bracketMatching(),
   ...(languageSupport ? [languageSupport] : []),
   syntaxHighlighting(codeHighlightStyle),
@@ -160,8 +165,13 @@ watch(editorValue, (value) => {
 </script>
 
 <template>
-  <div class="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-    <div ref="editorHost" class="code-editor-host h-full min-h-0 w-full" />
+  <div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-default bg-default/40">
+    <div class="flex shrink-0 justify-end border-b border-default px-1 py-0.5">
+      <button type="button" class="rounded px-2 py-1 text-xs text-muted hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary" :aria-pressed="wrapLines" @click="wrapLines = !wrapLines">
+        {{ uiText('widget.code.wrapLines') }}
+      </button>
+    </div>
+    <div ref="editorHost" class="code-editor-host min-h-0 min-w-0 w-full flex-1" />
   </div>
 </template>
 
@@ -170,4 +180,9 @@ watch(editorValue, (value) => {
   height: 100%;
   min-height: 0;
 }
+</style>
+
+<style scoped>
+.code-editor-host :deep(.cm-scroller) { max-width: 100%; }
+.code-editor-host :deep(.cm-lineWrapping) { overflow-wrap: anywhere; }
 </style>

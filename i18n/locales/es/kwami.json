@@ -270,7 +270,7 @@
       "holdHint": "Mantén el botón o Espacio para hablar",
       "mute": "Silenciar el micrófono",
       "unmute": "Activar el micrófono",
-      "interrupt": "Dejar de hablar",
+      "interrupt": "Detener voz y acción actual",
       "queued": "Te he oído, lo envío cuando termine esta respuesta",
       "openKwami": "Abrir Kwami",
       "endedIdle": "Kwami colgó tras {minutes} minutos en silencio",
@@ -406,7 +406,8 @@
         "failed": "El reconocimiento de voz falló varias veces y la palabra de activación se detuvo. Actívala de nuevo para reintentarlo."
       },
       "sayAgain": "No te he entendido. Di sí o no otra vez, por favor.",
-      "answerFirst": "Lo haré después. Primero, di sí o no a esto."
+      "answerFirst": "Lo haré después. Primero, di sí o no a esto.",
+      "stopSpeech": "Detener solo la voz"
     },
     "soul": {
       "title": "Alma",

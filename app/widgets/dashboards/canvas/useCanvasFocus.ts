@@ -31,8 +31,10 @@ export function useCanvasFocus({
   raiseFloatingWidget,
   removeBoardElement
 }: CanvasFocusDeps) {
+  const temporaryReveal = useState<string | null>('nexow-temporary-widget-reveal', () => null)
   /** Focus a free widget, and if it is a window bring it to the front of that stack. */
   function focusWidgetBox(id: string) {
+    if (temporaryReveal.value !== id) temporaryReveal.value = null
     focusedWidgetId.value = id
     raiseFloatingWidget(dashboard().id, id)
   }
@@ -54,6 +56,7 @@ export function useCanvasFocus({
   // Clicking empty canvas (or Escape) cancels an in-progress pick + clears the
   // multi-select.
   function onCanvasPointerDown() {
+    temporaryReveal.value = null
     focusedWidgetId.value = null
     // Widget iframes keep keyboard focus after a click on this non-focusable
     // layer. Pull focus here so +/− reach the parent shortcut listener.

@@ -270,6 +270,16 @@ const toolTurn = (): ScriptedTurn => ({
 })
 
 describe('executeCopilotRun — an attached turn that answers', () => {
+  it('honours a remote Stop during an open model request without waiting for a round boundary',async()=>{
+    const run=await seedRun()
+    sdkState.turns=[{events:[],final:{content:[],stop_reason:'end_turn'},hold:new Promise<void>(()=>{})}]
+    const attempt=executeCopilotRun(makeDb(),run,{attached:()=>{},route:'test'})
+    await new Promise(resolve=>setTimeout(resolve,20))
+    store.runs[0]!.cancelled_at=new Date().toISOString()
+    expect(await attempt).toEqual({status:'cancelled'})
+    expect(store.runs[0]).toMatchObject({status:'cancelled',lease_until:null})
+    expect(sdkState.calls).toHaveLength(1)
+  })
   it('streams the steps, finishes the gate with the real usage, writes the doc and settles the row', async () => {
     const run = await seedRun()
     sdkState.turns = [textTurn('you have two widgets')]

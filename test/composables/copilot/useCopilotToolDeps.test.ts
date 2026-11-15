@@ -55,6 +55,7 @@ vi.mock('~/composables/connections/useConnections', () => ({
 const chatMock = vi.hoisted(() => ({
   ids: [] as string[],
   sends: [] as string[],
+  stops:0,
   titlePrompts: [] as string[],
   order: [] as string[],
   built: true,
@@ -71,6 +72,7 @@ vi.mock('~/composables/widgets/useWidgetChat', () => ({
   useWidgetChat: (widgetId: () => string) => {
     chatMock.ids.push(widgetId())
     return {
+      stop:()=>{chatMock.stops++},
       send: async (text: string) => {
         chatMock.sends.push(text)
         chatMock.order.push('send')
@@ -177,6 +179,7 @@ beforeEach(() => {
 
   chatMock.ids = []
   chatMock.sends = []
+  chatMock.stops=0
   chatMock.titlePrompts = []
   chatMock.order = []
   chatMock.built = true
@@ -363,6 +366,20 @@ describe('layout tools', () => {
 })
 
 describe('createWidget', () => {
+  it('propagates Stop into its widget build and ignores a late successful result',async()=>{
+    let release!:()=>void
+    chatMock.hold=new Promise<void>(resolve=>{release=resolve})
+    const controller=new AbortController()
+    const bound=toolDeps.buildDeps({signal:controller.signal})
+    const pending=bound.createWidget('an alarm','Alarm')
+    const rejected=expect(pending).rejects.toThrow()
+    await vi.waitFor(()=>expect(chatMock.sends).toHaveLength(1))
+    controller.abort()
+    expect(chatMock.stops).toBe(1)
+    release()
+    await rejected
+    expect(chatMock.stops).toBe(1)
+  })
   it('hands the shell id back BEFORE the slow build, so the code can stream into it', async () => {
     const shells: { id: string, title: string }[] = []
 

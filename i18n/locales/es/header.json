@@ -228,7 +228,8 @@
         "savedTitle": "Guardado en la nube",
         "savedBody": "Tus cambios están sincronizados."
       }
-    }
+    },
+    "findWidget": "Buscar un widget"
   },
   "screenshot": {
     "toast": {
