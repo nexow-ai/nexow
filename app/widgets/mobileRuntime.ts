@@ -4,12 +4,14 @@ export interface MobileRuntimePorts {
   pause(): void
   resume(): void
   session(token: string | null): void
+  flush?(): Promise<void>
 }
 export interface MobileRuntimeHost {
   __nexowMobileHost?: {
     version: 1
     check(token: string | null): Promise<boolean>
     pause(): void
+    flush(): Promise<void>
   }
   document: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>
 }
@@ -19,6 +21,7 @@ export function installMobileRuntime(host: MobileRuntimeHost, ports: MobileRunti
   const api = {
     version: 1 as const,
     pause: () => { if (!disposed) ports.pause() },
+    flush: () => disposed ? Promise.reject(new Error('Widget closed')) : ports.flush?.() ?? Promise.resolve(),
     check(token: string | null): Promise<boolean> {
       if (disposed) return Promise.resolve(false)
       ports.session(token)

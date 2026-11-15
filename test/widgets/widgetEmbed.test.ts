@@ -16,6 +16,16 @@ describe('bearerTokenFromAuthorization', () => {
 })
 
 describe('widgetEmbedFromDocs', () => {
+  it('captures exact source-row revisions only for collaboration CAS reads', () => {
+    const head = { data: { activeVersionId: 'v1' }, updated_at: '2026-11-15T12:00:00.123456Z' }
+    const rows = [{ doc_id: 'widget-1:v1', data: { version: { id: 'v1', prompt: 'private prompt', code: 'render()', createdAt: 1 } }, updated_at: '2026-11-15T12:00:00.234567Z' }]
+    expect(widgetEmbedFromDocs('widget-1', head, rows)?.sourceRevision).toBeUndefined()
+    expect(widgetEmbedFromDocs('widget-1', head, rows, null, [], true)?.sourceRevision).toEqual({ headUpdatedAt: head.updated_at, activeVersionId: 'v1', versionId: 'v1', versionDocId: 'widget-1:v1', versionUpdatedAt: rows[0]!.updated_at })
+    expect(JSON.stringify(widgetEmbedFromDocs('widget-1', head, rows, null, [], true)?.sourceRevision)).not.toContain('private prompt')
+  })
+  it('pins inline sources to their head and distinguishes a fallback version from the active pointer', () => {
+    expect(widgetEmbedFromDocs('widget-1', { data: { activeVersionId: 'missing', versions: [{ id: 'v1', code: 'render()', createdAt: 1 }] }, updated_at: '2026-11-15T12:00:00.123456Z' }, [], null, [], true)?.sourceRevision).toEqual({ headUpdatedAt: '2026-11-15T12:00:00.123456Z', activeVersionId: 'missing', versionId: 'v1', versionDocId: null, versionUpdatedAt: null })
+  })
   it('uses the active child version when the widget is split across user_docs rows', () => {
     const embed = widgetEmbedFromDocs(
       'widget-1',
