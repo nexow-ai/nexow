@@ -1357,7 +1357,8 @@
       "removeFileConfirm": "Remove {name} from this widget? Earlier versions keep it.",
       "uploadUnreadable": "Those files could not be read as text",
       "downloadZip": "Download {name}.zip",
-      "downloadFailed": "The download could not be prepared"
+      "downloadFailed": "The download could not be prepared",
+      "wrapLines": "Wrap lines"
     },
     "docs": {
       "emptyTitle": "No docs yet",
