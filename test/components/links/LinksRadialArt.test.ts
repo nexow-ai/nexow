@@ -1,4 +1,4 @@
-// The Links tab's animated header: a live graph when there's something wired,
+// The Links tab's header map: a live graph when there's something wired,
 // three faint example nodes when there isn't. Purely decorative — aria-hidden.
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
