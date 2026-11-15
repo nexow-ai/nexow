@@ -148,7 +148,15 @@ export const TIP_DEMOS: Readonly<Record<string, readonly TipDemoStep[]>> = {
     { id: 'strip', anchor: PANEL_STRIP, side: 'bottom' },
     { id: 'toolbar', anchor: TOOLBAR, side: 'auto' }
   ],
-  codegenPrivateKey: [panelStep('setting', 'connectors', 'ai')]
+  codegenPrivateKey: [panelStep('setting', 'connectors', 'ai')],
+  widgetAppTabs: [widgetStep('tabs')],
+  insertWeb: [{ id: 'add', anchor: toolbarAction('add-widget'), side: 'auto' }],
+  screensLivePictures: [panelStep('screens', 'library', 'screens')],
+  roomsLive: [panelStep('rooms', 'community')],
+  kwamiVoice: [panelStep('talk', 'copilot')],
+  daoVote: [panelStep('dao', 'community')],
+  phonesAndPcs: [widgetStep('box')],
+  appLock: [panelStep('lock', 'settings', 'security')]
 }
 
 /** The joke tips are about a real feature — Try shows that feature's demo. */
