@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.72.0](https://github.com/nexow-ai/nexow/compare/v0.71.0...v0.72.0) (2026-11-15)
+
+
+### Features
+
+* **chat:** paste images from the clipboard into chat composers ([38269d9](https://github.com/nexow-ai/nexow/commit/38269d948318381f4d3ac5c002ca5c785431f7b9))
+* **chat:** preview links as cards under messages ([eaed7f5](https://github.com/nexow-ai/nexow/commit/eaed7f57597267dfe4c43a01e56c34719e01dbd1))
+* **community:** add phone/desktop shape tabs to the post mosaic ([5ed4772](https://github.com/nexow-ai/nexow/commit/5ed47720b6e58659327b9a4309e3b7b010980121))
+* **community:** default post shape by width, fit portrait media, keyboard tabs ([fabf4a2](https://github.com/nexow-ai/nexow/commit/fabf4a2744def7505adc0259cbf32acdd3596613))
+* **header:** let the panel buttons live in the workspace sidebar ([7cba448](https://github.com/nexow-ai/nexow/commit/7cba4489ba291c61331ad49989216642e3c31d6b))
+* **i18n:** translate post shape tabs for pt, fr, de, zh, ja ([10db921](https://github.com/nexow-ai/nexow/commit/10db9211eeecc5e156b546b5e012731692adf2d1))
+* **kwami:** trim the avatar picker to three renderers and flag black hole as experimental ([ca9202b](https://github.com/nexow-ai/nexow/commit/ca9202b0859fdd7e692ee2d5e46f92fd6764f88d))
+* **links:** split the Wires tab into wiring, browse and describe panes ([fd9a543](https://github.com/nexow-ai/nexow/commit/fd9a54385a133faa608c19faf8ac0bf0d80a5a40))
+* **shortcuts:** move single-key defaults behind Shift, Alt or Meta modifiers ([35205ba](https://github.com/nexow-ai/nexow/commit/35205ba7394fdc71744f3f06eab2dd816d9cf7d4))
+* **widgets:** edit, create, rename and delete any text file in the code tab ([f2c5871](https://github.com/nexow-ai/nexow/commit/f2c58713f2230896dc5937ca57a8b3fcd487a24a))
+
 ## [0.71.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.71.0...v0.71.1-dev.1) (2026-11-15)
 
 
