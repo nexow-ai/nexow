@@ -1932,6 +1932,13 @@
       "moved": "{title} moved to {x}, {y}",
       "resized": "{title} resized to {w} by {h}",
       "pickHint": "Press Enter to link to {title}"
+    },
+    "wires": {
+      "navigation": "Wiring map: drag to pan, drag a node to arrange, +/− to zoom, 0 to fit",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit",
+      "reset": "Reset layout"
     }
   }
 }

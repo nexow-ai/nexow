@@ -1932,6 +1932,13 @@
       "moved": "{title} movido a {x}, {y}",
       "resized": "{title} redimensionado a {w} por {h}",
       "pickHint": "Pulsa Intro para enlazar con {title}"
+    },
+    "wires": {
+      "navigation": "Mapa de conexiones: arrastra para mover, +/− para ampliar, 0 para ajustar",
+      "zoomIn": "Ampliar",
+      "zoomOut": "Alejar",
+      "fit": "Ajustar",
+      "reset": "Restablecer disposición"
     }
   }
 }
