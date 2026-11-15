@@ -1455,6 +1455,21 @@
       "builder": "Builds and shares widgets on Nexow.",
       "followers": "follower | followers",
       "recentWidgets": "Recent widgets"
+    },
+    "profileContent": {
+      "photos": "Photos",
+      "videos": "Videos",
+      "widgets": "Widgets",
+      "posts": "Posts",
+      "publishedHint": "Published widget posts visible to you. Private data collaborations stay in Shared widgets in your inbox.",
+      "empty": "No content in this collection yet.",
+      "failed": "This collection could not be loaded.",
+      "retry": "Try again",
+      "loadMore": "Load more",
+      "showPost": "View post and interactions",
+      "openMedia": "Open media",
+      "opening": "Opening…",
+      "unavailable": "This content is no longer available to you."
     }
   }
 }

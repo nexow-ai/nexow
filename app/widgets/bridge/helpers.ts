@@ -152,6 +152,7 @@ export interface WidgetBridgeOptions {
   /** Access token for mobile-only state/store endpoints. It is intentionally not a
    *  refresh token; the WebView can reload to get a fresh access token from Flutter. */
   mobileAuthToken?: () => string | null
+  mobileDataSession?: () => import('~/widgets/dataCollab/mobile').MobileDataSession | null
   /** True only when lineageId is the viewer's OWN widget, read from their own docs. Elsewhere
    *  (a community preview) the injected lineage is just a claim on a stranger's post, which
    *  nothing verifies, so it must not reach writes made with the viewer's credentials. */

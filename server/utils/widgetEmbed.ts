@@ -21,6 +21,14 @@ interface UserDocRow {
 export interface WidgetEmbedPayload {
   id: string
   versionId: string
+  /** Server source-read revision used by native collaboration's locked CAS. */
+  sourceRevision?: {
+    headUpdatedAt: string | null
+    activeVersionId: string | null
+    versionId: string
+    versionDocId: string | null
+    versionUpdatedAt: string | null
+  }
   title: string
   icon?: WidgetIconSpec
   /** How it presents itself once installed (~/widgets/pwa/identity). Absent until then. */
@@ -127,7 +135,7 @@ export function assertSafeWidgetId(value: string): string {
   return id
 }
 
-export async function readWidgetEmbed(db: Db, userId: string, widgetId: string): Promise<WidgetEmbedPayload | null> {
+export async function readWidgetEmbed(db: Db, userId: string, widgetId: string, captureSourceRevision = false): Promise<WidgetEmbedPayload | null> {
   const childPrefix = `${widgetId}${WIDGET_CHILD_SEP}`
   const [head, versions, state, storeItems] = await Promise.all([
     db
@@ -167,7 +175,7 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string):
     throw createError({ statusCode: 500, statusMessage: `Widget data read failed: ${storeItems.error.message}` })
   }
 
-  return widgetEmbedFromDocs(widgetId, head.data, versions.data ?? [], state.data, storeItems.data ?? [])
+  return widgetEmbedFromDocs(widgetId, head.data, versions.data ?? [], state.data, storeItems.data ?? [], captureSourceRevision)
 }
 
 export function widgetEmbedFromDocs(
@@ -175,7 +183,8 @@ export function widgetEmbedFromDocs(
   headRow: UserDocRow | null,
   versionRows: UserDocRow[],
   stateRow: UserDocRow | null = null,
-  dataRows: UserDocRow[] = []
+  dataRows: UserDocRow[] = [],
+  captureSourceRevision = false
 ): WidgetEmbedPayload | null {
   if (headRow?.deleted) return null
 
@@ -195,6 +204,7 @@ export function widgetEmbedFromDocs(
   const version = (activeVersionId ? versions.find((v) => v.id === activeVersionId) : undefined)
     ?? versions[versions.length - 1]
   if (!version) return null
+  const versionRow = childVersions.length ? versionRows.find(row => !row.deleted && objectValue(objectValue(row.data)?.version)?.id === version.id) : null
   const venues = arrayValue(head?.venues).filter((v): v is string => typeof v === 'string' && v.length > 0)
   const lineageId = stringValue(objectValue(head?.lineage)?.id)
   const gameKey = gameKeyFor(lineageId, widgetId)
@@ -204,6 +214,13 @@ export function widgetEmbedFromDocs(
   return {
     id: widgetId,
     versionId: version.id,
+    ...(captureSourceRevision ? { sourceRevision: {
+      headUpdatedAt: headRow?.updated_at ?? null,
+      activeVersionId: activeVersionId ?? null,
+      versionId: version.id,
+      versionDocId: versionRow?.doc_id ?? null,
+      versionUpdatedAt: versionRow?.updated_at ?? null
+    } } : {}),
     title: pwa?.name ?? titleFromHead(head, version),
     ...(parseWidgetIcon(head?.icon) ? { icon: parseWidgetIcon(head?.icon)! } : {}),
     ...(pwa ? { pwa } : {}),

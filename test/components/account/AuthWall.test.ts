@@ -91,6 +91,22 @@ describe('AccountAuthWall — a signed-out user always has the auth surface', ()
 })
 
 describe('AccountAuthWall — handing over to the workspace', () => {
+  it('does not reopen sign-in when the session arrives before its user claims', async () => {
+    const session = useSupabaseSession()
+    const previous = session.value
+    session.value = { access_token: 'test-access', refresh_token: 'test-refresh', expires_in: 3600, token_type: 'bearer' }
+    try {
+      // Supabase publishes its session before claims. Closing after successful
+      // mobile sign-in must not flash a second email prompt over the destination.
+      useAuthModal().closeAuth()
+      await nextTick()
+      expect(useAuthModal().open.value).toBe(false)
+    } finally {
+      await unmountWall()
+      session.value = previous
+    }
+  })
+
   it('disarms wall mode and drops a stale signed-out step on unmount', async () => {
     const auth = useAuthModal()
     await unmountWall()

@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.72.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.72.1-dev.1...v0.72.1-dev.2) (2026-11-15)
+
+
+### Bug Fixes
+
+* **auth:** adapt sign-in flows to mobile viewports ([514ac17](https://github.com/nexow-ai/nexow/commit/514ac17f277cabcca015f3380bee8f27c12478b7))
+
+
+### Features
+
+* **dao:** paginate proposal reads for native clients ([aac5670](https://github.com/nexow-ai/nexow/commit/aac56701f6975ef9d9407724e45e1c28a4979fe7))
+* **profiles:** add paginated photo video and widget collections ([5ba44dd](https://github.com/nexow-ai/nexow/commit/5ba44dd34c6bf5bb4745baf672dbb8ad15f13d26))
+* **widgets:** enable native data collaboration with atomic closure ([a21ec79](https://github.com/nexow-ai/nexow/commit/a21ec790718f368dd2866e43ebfda847debf258d))
+
 ## [0.72.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.72.0...v0.72.1-dev.1) (2026-11-15)
 
 

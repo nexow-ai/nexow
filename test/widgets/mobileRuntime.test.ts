@@ -10,6 +10,19 @@ function fixture() {
   return { host, ports }
 }
 describe('mobile host recovery', () => {
+  it('waits for durable writes before a sharing snapshot and rejects after teardown', async () => {
+    const { host, ports } = fixture()
+    let finish!: () => void
+    const flush = vi.fn(() => new Promise<void>(resolve => { finish = resolve }))
+    const dispose = installMobileRuntime(host, { ...ports, flush })
+    const api = host.__nexowMobileHost!
+    let complete = false
+    const pending = api.flush().then(() => { complete = true })
+    await Promise.resolve(); expect(complete).toBe(false)
+    finish(); await pending; expect(complete).toBe(true)
+    dispose(); await expect(api.flush()).rejects.toThrow('Widget closed')
+    expect(flush).toHaveBeenCalledTimes(1)
+  })
   it('rotates session before resuming existing subscriptions and checking the sandbox', async () => {
     const { host, ports } = fixture()
     installMobileRuntime(host, ports)

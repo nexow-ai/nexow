@@ -3,7 +3,7 @@ import type { DocRow } from '~/sync/docTypes'
 
 export interface DataSession { id: string; title: string; ownerId: string; ownerName?: string; widgetId?: string | null; status: 'owner' | 'pending' | 'active' }
 export interface DataMember { id: string; name: string; avatarUrl?: string | null; status: 'pending' | 'active' | 'revoked' | 'left' }
-export interface DataItem { session_id: string; kind: 'state' | 'store'; key: string; value: unknown; rev: number; deleted: boolean; updated_at: string }
+export interface DataItem { session_id: string; kind: 'state' | 'store'; key: string; value: unknown; rev: number; deleted: boolean; updated_at: string; updated_by?: string }
 export interface DataSource { code: string; files?: WidgetFile[] }
 export interface DataSessionInfo { id: string; title: string; ownerId: string; widgetId: string | null; source: DataSource; items: DataItem[]; members: DataMember[] }
 export interface DataEndSnapshot extends DataSessionInfo { personalApplied: boolean; personalDocs: DocRow[] }
