@@ -314,3 +314,26 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.emitted('update:focused')).toBeUndefined()
   })
 })
+
+describe('CommunityExploreGrid post shape tabs', () => {
+  beforeEach(() => {
+    try { localStorage.removeItem('nexow-community-post-shape') } catch { /* */ }
+  })
+
+  it('switches cards between phone (9:16) and desktop (16:9) and remembers it', async () => {
+    const wrapper = await mountSuspended(ExploreGrid, {
+      props: { items: [item('a'), item('b')], loading: false, loadingMore: false, done: true, emptyText: 'none' }
+    })
+    expect(wrapper.find('[data-testid="mosaic-card"]').classes()).toContain('aspect-[9/16]')
+
+    await wrapper.find('[data-testid="mosaic-shape-desktop"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-testid="mosaic-card"]').classes()).toContain('aspect-video')
+    expect(wrapper.find('[data-testid="mosaic-shape-desktop"]').attributes('aria-selected')).toBe('true')
+    expect(localStorage.getItem('nexow-community-post-shape')).toBe('desktop')
+
+    await wrapper.find('[data-testid="mosaic-shape-tabs"]').trigger('keydown', { key: 'ArrowLeft' })
+    await nextTick()
+    expect(wrapper.find('[data-testid="mosaic-card"]').classes()).toContain('aspect-[9/16]')
+  })
+})

@@ -69,21 +69,10 @@ const { openMarketItem } = useMarketplacePanel()
 
 // --- Columns: from the width the mosaic really has (panel strip vs sheet vs page). ---
 const scroller = ref<HTMLElement | null>(null)
-const { columns: fitted } = useGridColumns(scroller, { minCardPx: 168, gapPx: 8, max: 6 })
+const { columns: fitted, width: gridWidth } = useGridColumns(scroller, { minCardPx: 168, gapPx: 8, max: 6 })
 // Phone = tall 9:16 tiles; Desktop = wide 16:9 tiles, so posts read more horizontally
-// (fewer, bigger columns). The choice is the viewer's, remembered on this device.
-type Shape = 'phone' | 'desktop'
-const SHAPE_KEY = 'nexow-community-post-shape'
-const shape = ref<Shape>('phone')
-onMounted(() => {
-  try {
-    if (localStorage.getItem(SHAPE_KEY) === 'desktop') shape.value = 'desktop'
-  } catch { /* storage blocked: stay on phone */ }
-})
-function setShape(next: Shape) {
-  shape.value = next
-  try { localStorage.setItem(SHAPE_KEY, next) } catch { /* not persisted */ }
-}
+// (fewer, bigger columns). Shared + remembered on this device (see the composable).
+const { shape, setShape } = useCommunityPostShape(gridWidth)
 const shapeTabs = computed(() => [
   { value: 'phone' as const, icon: 'i-lucide-smartphone', label: t('community.feed.shape.phone') },
   { value: 'desktop' as const, icon: 'i-lucide-monitor', label: t('community.feed.shape.desktop') }
@@ -126,6 +115,16 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect()
 })
+
+function onShapeKey(event: KeyboardEvent) {
+  const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  const next = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? 'phone' : 'desktop'
+  setShape(next)
+  const group = (event.currentTarget as HTMLElement | null)
+  void nextTick(() => group?.querySelector<HTMLElement>(`[data-testid="mosaic-shape-${next}"]`)?.focus())
+}
 
 function openPost(item: CommunityFeedItem) {
   if (isPhone.value) {
@@ -205,6 +204,7 @@ const ghostCount = computed(() => columns.value * 2)
         role="tablist"
         :aria-label="t('community.feed.shape.label')"
         data-testid="mosaic-shape-tabs"
+        @keydown="onShapeKey"
       >
         <button
           v-for="tab in shapeTabs"
@@ -212,6 +212,7 @@ const ghostCount = computed(() => columns.value * 2)
           type="button"
           role="tab"
           :aria-selected="shape === tab.value"
+          :tabindex="shape === tab.value ? 0 : -1"
           :aria-label="tab.label"
           :title="tab.label"
           class="shape-tab flex size-7 items-center justify-center rounded-full transition-colors"
@@ -261,7 +262,8 @@ const ghostCount = computed(() => columns.value * 2)
         </div>
         <div
           v-else
-          class="grid gap-2 px-2"
+          :key="`${segment.key}-${shape}`"
+          class="mosaic-fade grid gap-2 px-2"
           :class="segment.key === 'tail' ? 'pb-2' : 'py-1'"
           :style="gridStyle"
           data-testid="mosaic-grid"
@@ -324,6 +326,16 @@ const ghostCount = computed(() => columns.value * 2)
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 4px 14px rgb(0 0 0 / 0.25);
 }
 
+.mosaic-fade {
+  animation: mosaic-fade 260ms ease both;
+}
+
+@keyframes mosaic-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 .shape-tab {
   color: rgb(255 255 255 / 0.72);
 }
@@ -352,7 +364,8 @@ const ghostCount = computed(() => columns.value * 2)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mosaic-ghost {
+  .mosaic-ghost,
+  .mosaic-fade {
     animation: none;
   }
 }

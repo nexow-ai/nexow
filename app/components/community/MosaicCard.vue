@@ -105,6 +105,15 @@ const caption = computed(() => {
 // A tall card holds a generous quote; short copy reads big.
 const quote = computed(() => quoteDisplay(props.item.body, 220, 4))
 
+// In Desktop shape a portrait photo / video would be cropped to a thin slice of itself:
+// once its real size is known it is fitted instead, on a blur of itself (like widget
+// captures), so the whole post still shows.
+const portrait = ref(false)
+function noteSize(w: number, h: number) {
+  portrait.value = w > 0 && h > w * 1.1
+}
+const fitMedia = computed(() => props.shape === 'desktop' && portrait.value)
+
 // --- Video: a real first frame, a muted preview while pointed at, the duration. ---
 const duration = ref<number | null>(null)
 
@@ -115,6 +124,7 @@ function videoSrc(url: string): string {
 function onVideoMeta(event: Event) {
   const video = event.target as HTMLVideoElement
   if (Number.isFinite(video.duration) && video.duration > 0) duration.value = video.duration
+  noteSize(video.videoWidth, video.videoHeight)
 }
 
 function formatDuration(seconds: number): string {
@@ -197,18 +207,29 @@ function onClick(event: MouseEvent) {
     <!-- ── The post, edge to edge ─────────────────────────────────────────── -->
     <template v-if="cover">
       <img
+        v-if="cover.media_type === 'image' && fitMedia"
+        :src="cover.url"
+        alt=""
+        aria-hidden="true"
+        class="mosaic-backdrop phone-backdrop absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+      >
+      <img
         v-if="cover.media_type === 'image'"
         :src="cover.url"
         :alt="excerpt(item.body) || authorName"
-        class="absolute inset-0 h-full w-full object-cover"
+        class="absolute inset-0 h-full w-full"
+        :class="fitMedia ? 'object-contain' : 'object-cover'"
         loading="lazy"
         decoding="async"
+        @load="(e: Event) => noteSize((e.target as HTMLImageElement).naturalWidth, (e.target as HTMLImageElement).naturalHeight)"
       >
       <video
         v-else
         ref="videoEl"
         :src="videoSrc(cover.url)"
-        class="absolute inset-0 h-full w-full bg-black object-cover"
+        class="absolute inset-0 h-full w-full bg-black"
+        :class="fitMedia ? 'object-contain' : 'object-cover'"
         muted
         loop
         playsinline
@@ -303,8 +324,8 @@ function onClick(event: MouseEvent) {
         {{ categoryChip.label }}
       </span>
 
-      <p v-if="headline" class="line-clamp-2 text-[13px] font-semibold leading-4 drop-shadow-sm">{{ headline }}</p>
-      <p v-if="caption" class="phone-glass-extra line-clamp-2 text-[11px] leading-4 text-white/80">{{ caption }}</p>
+      <p v-if="headline" class="text-[13px] font-semibold leading-4 drop-shadow-sm" :class="shape === 'desktop' ? 'line-clamp-3' : 'line-clamp-2'">{{ headline }}</p>
+      <p v-if="caption" class="phone-glass-extra text-[11px] leading-4 text-white/80" :class="shape === 'desktop' ? 'line-clamp-4' : 'line-clamp-2'">{{ caption }}</p>
 
       <div class="flex min-w-0 items-center gap-1.5">
         <UAvatar :src="item.author_avatar_url ?? undefined" :alt="authorName" size="3xs" class="ring-1 ring-white/40" />
