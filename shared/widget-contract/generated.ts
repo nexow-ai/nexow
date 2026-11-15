@@ -47,12 +47,15 @@ export type InboundMessage =
   | CaptureResult
   | EvalResult
   | PerfResult
+  | ActionsResult
 
 /** Host -> widget frame (a 'widget' or 'repl' frame). */
 export type OutboundMessage =
   | Init
   | EvalRequest
   | CaptureRequest
+  | ActionsRequest
+  | ActionsCancel
   | PerfRequest
   | ThemeUpdate
   | DataPause
@@ -384,6 +387,25 @@ export interface EvalResult {
   ok?: boolean
   kind?: string
   value?: string
+}
+
+export interface ActionsResult {
+  type: 'actions:result'
+  reqId: number
+  result?: unknown
+  error?: string
+}
+
+export interface ActionsRequest {
+  type: 'actions:request'
+  reqId: number
+  action?: string
+  input?: unknown
+}
+
+export interface ActionsCancel {
+  type: 'actions:cancel'
+  reqId: number
 }
 
 /** Reply to 'perf:request': a snapshot-and-reset delta of the sandbox's own runtime metrics. */
