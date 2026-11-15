@@ -20,6 +20,8 @@
     "panelButtons": {
       "empty": "Paneles — clic derecho para mostrar botones",
       "showLabels": "Mostrar etiquetas de botones",
+      "moveToSidebar": "Mover los botones a la barra lateral",
+      "moveToHeader": "Mover los botones a la cabecera",
       "resetOrder": "Restablecer el orden de los botones"
     },
     "descriptions": {
