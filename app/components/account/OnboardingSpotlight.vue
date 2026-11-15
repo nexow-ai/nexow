@@ -42,7 +42,7 @@ const props = defineProps<{
   finishLabel?: string
 }>()
 
-const emit = defineEmits<{ next: [], back: [], skip: [], pick: [choice: string] }>()
+const emit = defineEmits<{ next: [], back: [], skip: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { isPhone } = usePanelBehavior()
@@ -114,12 +114,8 @@ const typing = ref(false)
 const rushing = ref(false)
 let disposed = false
 
-/** The chosen answer on stops that ask something back. */
-const picked = ref<string | null>(null)
-
 const robotState = computed(() => {
   if (typing.value) return 'talking'
-  if (picked.value) return 'happy'
   return box.value ? 'pointing' : 'idle'
 })
 
@@ -157,15 +153,7 @@ const stopTitle = computed(() => props.title ?? t(`account.onboarding.tour.${pro
 
 async function narrate() {
   body.value = ''
-  picked.value = null
   await speak(props.body ?? t(`account.onboarding.tour.${props.stop.id}.body`, { name: props.name }))
-}
-
-/** The robot reacts to what the user picked, then Next unlocks. */
-async function pick(choice: string) {
-  picked.value = choice
-  emit('pick', choice)
-  await speak(t(`account.onboarding.tour.${props.stop.id}.replies.${choice}`, { name: props.name }))
 }
 
 function rush() {
@@ -335,8 +323,6 @@ watch(() => props.stop.id, () => {
 })
 
 const isLast = computed(() => props.index === props.total - 1)
-/** Stops that ask something hold Next until the user answers. */
-const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
 </script>
 
 <template>
@@ -377,21 +363,6 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
         </p>
         <p class="sr-only" aria-live="polite">{{ spoken }}</p>
 
-        <!-- Stops that hand the mic back. Never disabled while the robot types:
-             a wall of dead chips under a slowly-typing question read as the tour
-             freezing. Tapping early just skips ahead to the reply. -->
-        <div v-if="stop.ask && !picked" class="tour-choices">
-          <button
-            v-for="choice in stop.ask"
-            :key="choice"
-            type="button"
-            class="tour-chip"
-            @click.stop="pick(choice)"
-          >
-            {{ t(`account.onboarding.tour.${stop.id}.choices.${choice}`) }}
-          </button>
-        </div>
-
         <footer class="tour-foot">
           <!-- A one-stop walk-through (most tip demos) has no progress to show and
                nothing to skip past — its only button already closes it, as does Esc. -->
@@ -424,7 +395,6 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
               size="xs"
               class="rounded-lg font-medium"
               :trailing-icon="isLast ? (finishLabel ? 'i-lucide-check' : 'i-lucide-sparkles') : 'i-lucide-arrow-right'"
-              :disabled="awaitingAnswer"
               @click.stop="emit('next')"
             >
               {{ isLast ? (finishLabel ?? t('account.onboarding.tour.finish')) : t('account.onboarding.next') }}
@@ -587,30 +557,6 @@ const awaitingAnswer = computed(() => !!props.stop.ask && !picked.value)
   background: var(--a);
   animation: tour-blink 1s steps(1) infinite;
 }
-
-.tour-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 10px;
-}
-
-.tour-chip {
-  padding: 4px 11px;
-  border: 1px solid color-mix(in oklch, var(--a) 32%, transparent);
-  border-radius: 9999px;
-  background: color-mix(in oklch, var(--a) 8%, transparent);
-  font-size: 0.74rem;
-  color: var(--ui-text-highlighted);
-  cursor: pointer;
-  transition: background 0.16s, transform 0.16s;
-}
-.tour-chip:hover:not(:disabled) {
-  background: color-mix(in oklch, var(--a) 20%, transparent);
-  transform: translateY(-1px);
-}
-.tour-chip:disabled { opacity: 0.5; cursor: default; }
-.tour-chip:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
 
 .tour-foot {
   display: flex;

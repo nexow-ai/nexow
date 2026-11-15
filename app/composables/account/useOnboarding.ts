@@ -91,15 +91,6 @@ export function useOnboarding() {
     answers.value = { ...answers.value, [key]: value }
   }
 
-  /** Record what the user picked at a tour stop that asks something. These steer
-   *  the starter widget the send-off offers (see useOnboardingStarter). */
-  function setPick(stopId: string, choice: string) {
-    answers.value = {
-      ...answers.value,
-      picks: { ...(answers.value.picks ?? {}), [stopId]: choice }
-    }
-  }
-
   /** Close and remember — never auto-show again for this account. Used by every
    *  exit path (finish, Skip, Esc), so "seen" can't be missed. */
   function dismiss() {
@@ -125,7 +116,6 @@ export function useOnboarding() {
     nextStop,
     prevStop,
     setAnswer,
-    setPick,
     dismiss,
     finish
   }
