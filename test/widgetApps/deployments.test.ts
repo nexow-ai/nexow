@@ -98,3 +98,16 @@ describe('invokeDeployment', () => {
       .rejects.toThrow(/NUXT_WIDGET_APPS_SIGNING_KEY/)
   })
 })
+
+describe('native glance invocation limits',()=>{
+ it('signs read-only no-AI authority and removes every raw outbound host',async()=>{
+   const engine=fakeEngine(()=>({ok:true,result:{glance:null},logs:[],usage:{waCalls:0,wallMs:1}}))
+   const deployment=row({manifest:{version:1,slug:'scores',name:'Scores',api:{summary:{method:'GET',auth:'owner'}},nativeGlance:{route:'summary'},permissions:{ai:{},egress:['sports.example.org']}}})
+   const result=await invokeDeployment({supabase:{} as SupabaseClient,deployment,engine,keyMaterial:KEY,kind:'api',name:'summary',trigger:'glance',caller:{id:'user-1',role:'owner'},budget:{ai:1,calls:999},deadlineMs:60000})
+   expect(result.token).toMatchObject({t:'glance',b:{ai:0,calls:7,depth:0}})
+   const input=vi.mocked(engine.invoke).mock.calls[0]![0]
+   expect(input.egressHosts).toEqual([])
+   expect(input.limits.cpuMs).toBeLessThanOrEqual(20)
+   expect(Number(input.request.headers.get('x-wa-deadline'))-Date.now()).toBeLessThanOrEqual(3000)
+ })
+})

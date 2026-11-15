@@ -18,6 +18,7 @@ import { versionFiles } from '~/widgets/files'
 import { appManifestOf } from '~/widgets/apps/tree'
 import { formatWidgetReadout } from '~/copilot/widgetReadout'
 import { formatAppState, formatWhere, type AppStateSnapshot } from '~/copilot/appStateSummary'
+import { requestWidgetAction } from '~/widgets/widgetActions'
 import { APP_SURFACES, matchByName, type AppSurface, type AppTree, type AppTreeWidget, type ScreenHit } from '~/copilot/appActions'
 import type {
   AppConfirmRequest,
@@ -278,6 +279,8 @@ export function useCopilotAppDeps() {
       rerender: useWidgetRerender(),
       capture: useWidgetCapture(),
       layer: useCanvasBoxLayer(),
+      customPanels:useCustomPanels(),
+      panelBehavior:usePanelBehavior(),
       recycle: useRecycleBin(),
       orderConfirm: useOrderConfirm(),
       friends: useCommunityFriends(),
@@ -340,6 +343,7 @@ export function useCopilotAppDeps() {
     return {
       activeWorkspaceId: dashboards.activeWorkspaceId.value,
       activeScreenId: dashboards.activeId.value,
+      panels:c().customPanels.panels.value.map(panel=>({id:panel.id,widgetId:panel.widgetId,title:panel.title,open:c().customPanels.isOpen(panel.id)})),
       workspaces: dashboards.workspaces.value.map((ws) => ({
         id: ws.id,
         name: ws.name,
@@ -374,6 +378,7 @@ export function useCopilotAppDeps() {
       const tab = surface.readSub() || undefined
       panels.push({ surface: s, tab, expanded: z.panelExpand.isPanelExpanded(s) })
     }
+    for(const panel of z.customPanels.panels.value)if(z.customPanels.isOpen(panel.id))panels.push({surface:`panel:${panel.id}`,expanded:z.panelExpand.isPanelExpanded(panel.id)})
     return {
       tree: tree(),
       panels,
@@ -393,6 +398,11 @@ export function useCopilotAppDeps() {
 
   async function showWidget(hit: ScreenHit & { widget: AppTreeWidget }): Promise<void> {
     const z = c()
+    if(hit.widget.panelId){
+      z.customPanels.setOpen(hit.widget.panelId,true)
+      await nextTick()
+      return
+    }
     if (hit.workspace.id !== dashboards.activeWorkspaceId.value) dashboards.setActiveWorkspace(hit.workspace.id)
     dashboards.focusWidget(hit.screen.id, hit.widget.id)
     await nextTick()
@@ -587,10 +597,35 @@ export function useCopilotAppDeps() {
 
       widget: {
         view: async (hit, op, tab) => {
+          opts.signal?.throwIfAborted()
           const z = c()
           const id = hit.widget.id
           const label = `"${hit.widget.title}"`
+          const panelId=hit.widget.panelId
+          if(panelId){
+            const panel=z.customPanels.panels.value.find(item=>item.id===panelId && item.widgetId===id)
+            if(!panel)throw new Error('That panel is no longer available.')
+            if(op==='collapse')throw new Error('Panels currently support closing and restoring, but not a title-only strip. Use minimize to close this panel or expand to reopen it.')
+            if(op==='open_builder' || op==='open_tab')throw new Error('Custom panels currently show their running widget; their canvas builder controls are not available inside the panel.')
+            if(op==='minimize'){
+              if(z.panelExpand.isPanelExpanded(panelId))z.panelExpand.collapsePanel()
+              z.customPanels.setOpen(panelId,false)
+              return `Closed the panel ${label}; its widget is retained.`
+            }
+            z.customPanels.setOpen(panelId,true)
+            if(op==='fullscreen' || op==='maximize'){
+              if(!z.panelExpand.isPanelExpanded(panelId))z.panelExpand.togglePanelExpanded(panelId)
+              return `Opened the panel ${label} fullscreen.`
+            }
+            if(op==='restore' || op==='exit_fullscreen'){
+              if(z.panelExpand.isPanelExpanded(panelId))z.panelExpand.collapsePanel()
+              return `Restored the panel ${label} to its normal column.`
+            }
+            if(op==='refresh')z.rerender.rerender(id)
+            return `Showing the panel ${label}.`
+          }
           await showWidget(hit)
+          opts.signal?.throwIfAborted()
           const dispatch = (a: WidgetAction) => {
             z.focus.focusedWidgetId.value = id
             z.focus.dispatchAction(a)
@@ -608,6 +643,18 @@ export function useCopilotAppDeps() {
               if (!mode) return `${label} is already at its normal size.`
               dispatch(mode === 'fullscreen' ? 'toggle-fullscreen' : 'toggle-maximize')
               return `Restored ${label} to its normal size.`
+            }
+            case 'fullscreen':
+              if (overlayOf(id) !== 'fullscreen') dispatch('toggle-fullscreen')
+              return `Opened ${label} fullscreen.`
+            case 'exit_fullscreen':
+              if (overlayOf(id) === 'fullscreen') dispatch('toggle-fullscreen')
+              return `Exited fullscreen for ${label}.`
+            case 'collapse':
+            case 'expand': {
+              const collapsed = !!findWidget(id)?.d.widgets.find(widget => widget.id === id)?.collapsed
+              if (collapsed !== (op === 'collapse')) dispatch('toggle-collapse')
+              return `${op === 'collapse' ? 'Collapsed to title' : 'Expanded'} ${label}.`
             }
             case 'minimize':
               dispatch('minimize')
@@ -658,6 +705,17 @@ export function useCopilotAppDeps() {
           if (!moved) throw new Error('The widget could not be moved (is either screen locked?).')
         },
         resize: (id, preset) => {
+          const z=c()
+          const panel=z.customPanels.panels.value.find(item=>item.widgetId===id)
+          if(panel){
+            const widths=new Map<string,number>([['hero',960],['wide',720],['tall',320],['card',380],['phone',320]])
+            const width=widths.get(preset)
+            if(width===undefined)throw new Error('Unknown panel size preset.')
+            if(z.panelExpand.isPanelExpanded(panel.id))z.panelExpand.collapsePanel()
+            z.panelBehavior.setWidth(panel.id,width)
+            z.customPanels.setOpen(panel.id,true)
+            return
+          }
           const hit = findWidget(id)
           if (!hit) throw new Error('That widget no longer exists.')
           activateWorkspaceOf(hit.d.id)
@@ -756,6 +814,7 @@ export function useCopilotAppDeps() {
         return { text: parts.join('\n\n'), images }
       },
 
+      widgetRuntime: (widgetId, action, input) => requestWidgetAction(widgetId,action,input,opts.signal),
       readWidgetData: async (widgetId, o) => {
         const rec = await getWidgetRecord(widgetId)
         if (!rec) return 'That widget has no record.'
@@ -1023,11 +1082,12 @@ export function useCopilotAppDeps() {
       },
 
       confirm: (req: AppConfirmRequest) =>
-        c().orderConfirm.requestOrderConfirm(
+        c().orderConfirm.requestOrderDecision(
           {
             kind: 'copilotAction',
             title: t(`copilot.confirm.${req.action}`, req.args),
             detail: req.detail,
+            editable: req.editable,
             danger: req.danger,
             origin: 'copilot',
             voiceConfirmable: true

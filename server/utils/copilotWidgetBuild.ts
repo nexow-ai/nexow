@@ -30,6 +30,8 @@ import { BUILD_LEASE_MS, executeBuildJob, readWidgetDoc, type WidgetBuildPayload
 import { pgSafe } from '~/sync/pgSafe'
 import { estimateTokens, openCreditGateForUser } from './billing/credits'
 import { createWidgetHead, listAllWidgets, listConnections, readScreen, updateScreen, type ConnectionMetaDoc, type Dashboard, type Widget } from './copilotUserData'
+import { copilotBuildParentCancelled } from './copilotBuildCancellation'
+import { markJobCancelled } from '../widgetBuild/jobs'
 
 type Db = SupabaseClient<Database>
 
@@ -58,7 +60,8 @@ function anthropicKey(): string {
 }
 
 /** Auto-name a widget from its prompt — the /api/widgets/title service, server-side. */
-export async function generateServerTitle(userId: string, prompt: string): Promise<string> {
+export async function generateServerTitle(userId: string, prompt: string, signal?:AbortSignal): Promise<string> {
+  signal?.throwIfAborted()
   const gate = await openCreditGateForUser(userId, {
     model: TITLE_MODEL,
     maxTokens: 32,
@@ -74,7 +77,7 @@ export async function generateServerTitle(userId: string, prompt: string): Promi
       max_tokens: gate.cappedMaxTokens,
       system: TITLE_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt.slice(0, 4000) }]
-    })
+    },{signal})
     await gate.finish({ usage: usageFromMessage(message) ?? zeroUsage(), label: prompt.slice(0, 200) })
     const text = message.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
@@ -225,6 +228,8 @@ export interface ServerWidgetTurnInput {
   webSearch: boolean
   /** A crew lane's build: runs without the builder's planned team (WidgetBuildPayload.solo). */
   solo?: boolean
+  copilotRunId?: string
+  signal?: AbortSignal
   /** Fires the moment the job row exists so the run's checkpoint can record it. */
   onJob?: (jobId: string) => void
 }
@@ -237,7 +242,10 @@ export interface ServerWidgetTurnInput {
  * a browser build writes.
  */
 export async function runServerWidgetTurn(db: Db, userId: string, input: ServerWidgetTurnInput): Promise<ServerBuildOutcome> {
+  input.signal?.throwIfAborted()
   const { payload, turnId } = await serverTurnPayload(db, userId, input)
+  input.signal?.throwIfAborted()
+  if(await copilotBuildParentCancelled(db,userId,input.copilotRunId)) throw new Error('Copilot operation cancelled')
 
   // The job row FIRST, 'running' on our own lease: every open device shows the box
   // "building…" through useWidgetBuildJobs, and if this worker dies the widgets:build
@@ -256,8 +264,11 @@ export async function runServerWidgetTurn(db: Db, userId: string, input: ServerW
     .single()
   if (error || !job) throw new Error(`could not record the widget build: ${error?.message ?? 'no row'}`)
   input.onJob?.(job.id)
-
-  const outcome = await executeBuildJob(db, job)
+  if(await copilotBuildParentCancelled(db,userId,input.copilotRunId)) {
+    await markJobCancelled(db,job.id)
+    throw new Error('Copilot operation cancelled')
+  }
+  const outcome = await executeBuildJob(db, job,{signal:input.signal})
   // A big build hands over to further slices (the widgets:build sweep, or the user's tab)
   // and finishes on its own — the same answer adoptInFlightBuild gives past its wait.
   if (outcome.status === 'continued') {
@@ -283,7 +294,10 @@ export async function queueServerWidgetTurn(
   userId: string,
   input: Omit<ServerWidgetTurnInput, 'onJob'>
 ): Promise<{ jobId: string, turnId: string }> {
+  input.signal?.throwIfAborted()
   const { payload, turnId } = await serverTurnPayload(db, userId, input)
+  input.signal?.throwIfAborted()
+  if(await copilotBuildParentCancelled(jobDb,userId,input.copilotRunId)) throw new Error('Copilot operation cancelled')
   const { data, error } = await jobDb
     .from('widget_build_jobs')
     .insert({
@@ -296,6 +310,10 @@ export async function queueServerWidgetTurn(
     .select('id')
     .single()
   if (error || !data) throw new Error(`could not queue the widget build: ${error?.message ?? 'no row'}`)
+  if(await copilotBuildParentCancelled(jobDb,userId,input.copilotRunId)) {
+    await markJobCancelled(jobDb,data.id)
+    throw new Error('Copilot operation cancelled')
+  }
   return { jobId: data.id, turnId }
 }
 
@@ -340,6 +358,7 @@ async function serverTurnPayload(
     label: text.slice(0, 200),
     userText: text,
     turnId,
+    ...(input.copilotRunId ? {copilotRunId:input.copilotRunId} : {}),
     ...(input.solo ? { solo: true } : {})
   }
   return { payload, turnId }
@@ -371,9 +390,10 @@ async function widgetTitle(db: Db, userId: string, widgetId: string): Promise<st
  * died: the box exists and its build job is (or was) running. Wait for that job to
  * settle and hand back its result instead of building a second widget.
  */
-export async function adoptInFlightBuild(db: Db, userId: string, widgetId: string): Promise<ServerBuildOutcome> {
+export async function adoptInFlightBuild(db: Db, userId: string, widgetId: string,signal?:AbortSignal): Promise<ServerBuildOutcome> {
   const deadline = Date.now() + ADOPT_MAX_WAIT_MS
   for (;;) {
+    signal?.throwIfAborted()
     const { data } = await db
       .from('widget_build_jobs')
       .select('id, status, turn_id, error')
@@ -382,6 +402,7 @@ export async function adoptInFlightBuild(db: Db, userId: string, widgetId: strin
       .order('created_at', { ascending: false })
       .limit(1)
     const job = data?.[0]
+    signal?.throwIfAborted()
     if (!job) throw new Error('No build found for that widget')
     if (job.status === 'done') return await readBuildOutcome(db, userId, widgetId, job.turn_id)
     if (job.status === 'error' || job.status === 'cancelled') {

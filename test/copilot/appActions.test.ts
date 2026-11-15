@@ -155,6 +155,14 @@ describe('resolveWorkspace', () => {
 })
 
 describe('resolveWidget', () => {
+  it('resolves explicit panel references to their fork and disambiguates from the canvas source',()=>{
+    const withPanel={...tree,panels:[{id:'custom:news',widgetId:'panel-news-fork',title:'News feed'}]}
+    const explicit=resolveWidget('panel:custom:news',withPanel)
+    expect(explicit.ok && explicit.value.widget).toEqual({id:'panel-news-fork',title:'News feed',panelId:'custom:news'})
+    expect(resolveWidget('panel:News feed',withPanel).ok).toBe(true)
+    expect(resolveWidget('News feed',withPanel)).toMatchObject({ok:false,reason:'ambiguous'})
+    expect(resolveWidget('d',withPanel)).toMatchObject({ok:true,value:{widget:{id:'d'}}})
+  })
   it('prefers the active screen, then searches everywhere', () => {
     const local = resolveWidget('news', tree)
     expect(local.ok && local.value.widget.id).toBe('d')

@@ -6,6 +6,7 @@ import { isRecordingScreen } from '~/composables/ui-chrome/useScreenRecorder'
 // The canvas's logic, one concern per module (~/widgets/dashboards/canvas). This
 // file wires them together and keeps the template.
 import { useCanvasBoxReveal } from '~/widgets/dashboards/canvas/useCanvasBoxReveal'
+import { useCanvasSelection } from '~/widgets/dashboards/canvas/useCanvasSelection'
 import { createCanvasLayout } from '~/widgets/dashboards/canvas/canvasLayout'
 import { createCanvasGeometry } from '~/widgets/dashboards/canvas/canvasGeometry'
 import { createCanvasPicking } from '~/widgets/dashboards/canvas/canvasPicking'
@@ -155,7 +156,9 @@ const { show: showReportBugModal } = useReportBugModal()
 const freeWidgets = computed(() => props.dashboard.widgets.filter((w) => !w.groupId))
 // Hidden widgets skip RENDERING only — they stay in freeWidgets so placement
 // and collision keep reserving their spot (unhiding never overlaps anything).
-const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden))
+const temporaryReveal = useState<string | null>('nexow-temporary-widget-reveal', () => null)
+watch(() => props.active, on => { if (!on && props.dashboard.widgets.some(w => w.id === temporaryReveal.value)) temporaryReveal.value = null })
+const visibleFreeWidgets = computed(() => freeWidgets.value.filter((w) => !w.hidden || w.id === temporaryReveal.value))
 // Boxes mount in batches, not all in the first render (see useCanvasBoxReveal).
 const { renderedFreeWidgets } = useCanvasBoxReveal(isActive, visibleFreeWidgets)
 const groups = computed(() => props.dashboard.groups ?? [])
@@ -169,7 +172,7 @@ const boardElements = computed(() => props.dashboard.boardElements ?? [])
 // magnet, plus `locked` so a box that would refuse to be rearranged is never
 // offered as a swap partner, and `floating` so a window is skipped the same way.
 const topLevelItems = computed<Widget[]>(() => [
-  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, title: w.title, locked: w.locked, floating: w.floating, floatZ: w.floatZ })),
+  ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, tiled: w.tiled, collapsed: w.collapsed, title: w.title, locked: w.locked, floating: w.floating, floatZ: w.floatZ })),
   ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title, locked: g.locked }))
 ])
 
@@ -256,6 +259,13 @@ const { view, onCanvasScroll } = useCanvasMeasure({
   canvasEl, size, zoom, allowXScroll, allowYScroll, active: isActive, workspaceActive, viewportRevision, setCanvasSize
 })
 
+const groupSelection = useCanvasSelection({
+  dashboard: getDashboard, enabled: () => screenVisible.value && !props.dashboard.locked && !reflow.value,
+  size, point: canvasPoint, selection, zoom: () => zoom.value, beginGesture, endGesture, edgeAutoScroll,
+  update: (id, patch) => updateWidget(props.dashboard.id, id, patch),
+  updateGroup: (id, patch) => { const g = props.dashboard.groups?.find(g => g.id === id); if (g && !g.locked) Object.assign(g, patch) }
+})
+
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
 // instead of having them prop-drilled (SCALABILITY_BACKLOG #21).
 provideCanvasContext({
@@ -269,7 +279,8 @@ provideCanvasContext({
   zoom,
   view,
   toContentPoint: canvasPoint,
-  edgeAutoScroll
+  edgeAutoScroll,
+  startGroupDrag: groupSelection.startGroupDrag
 })
 
 onMounted(() => {
@@ -380,6 +391,13 @@ function onCanvasContextMenu(e: MouseEvent) {
 const canvasLongPress = useLongPress(showCanvasMenu)
 
 function onCanvasPointerDownWithPress(e: PointerEvent) {
+  if (groupSelection.startRectangle(e)) {
+    focusedWidgetId.value = null
+    temporaryReveal.value = null
+    canvasEl.value?.focus({ preventScroll: true })
+    linkPick.reset()
+    return
+  }
   onCanvasPointerDown()
   // Long-press opens the same menu, so remember this point for board inserts.
   menuClientPoint.value = { x: e.clientX, y: e.clientY }
@@ -448,6 +466,8 @@ function onSwapBoxes(sourceId: string, targetId: string) {
         class="pointer-events-none w-px shrink-0"
         :style="{ height: `calc(${flow.height}px + 5rem + env(safe-area-inset-bottom, 0px))` }"
       />
+      <div v-if="groupSelection.marquee.value" class="pointer-events-none absolute z-50 border border-blue-500 bg-blue-500/15" :style="{ left: groupSelection.marquee.value.x + 'px', top: groupSelection.marquee.value.y + 'px', width: groupSelection.marquee.value.w + 'px', height: groupSelection.marquee.value.h + 'px' }" />
+      <div v-if="groupSelection.marquee.value || groupSelection.moving.value" class="absolute inset-0 z-40 cursor-move" />
       <!-- Cosmetic SVG layer: resting connection lines + the live drag line. -->
       <DashboardLinkLines :lines="linkLines" :drag-line="dragLine" />
       <!-- Empty state -->

@@ -25,6 +25,7 @@ import {
 import { authUserId } from './authUserId'
 import { readAccountTier } from './accountTier'
 import { serviceRoleClient } from './supabaseService'
+import { appTable } from './widgetApps/deployments'
 
 const PLAN_NAME: Record<AppearanceTier, string> = {
   free: 'Free',
@@ -80,11 +81,12 @@ export async function requireCollabSessionSlot(
   tier: AppearanceTier
 ): Promise<void> {
   const db = serviceRoleClient()
-  const { count, error } = await db
-    .from('screen_collab_sessions')
-    .select('id', { count: 'exact', head: true })
-    .eq('owner_id', userId)
-    .neq('status', 'ended')
+  const [screens, widgets] = await Promise.all([
+    db.from('screen_collab_sessions').select('id', { count: 'exact', head: true }).eq('owner_id', userId).neq('status', 'ended'),
+    appTable<{ id: string }>(db, 'widget_data_sessions').select('id', { count: 'exact', head: true }).eq('owner_id', userId).eq('active', true)
+  ])
+  const count = (screens.count ?? 0) + (widgets.count ?? 0)
+  const error = screens.error || widgets.error
   // Fail CLOSED on a ledger blip, the readAccountTier rule: we must never keep
   // granting a paid feature we can no longer confirm was paid for.
   if (error) throw createError({ statusCode: 503, statusMessage: 'Could not check your live sessions' })

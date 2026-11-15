@@ -63,6 +63,7 @@ describe('useCustomPanels', () => {
     // useState singletons survive between tests.
     useState<CustomPanelDef[]>('nexow-custom-panels').value = []
     useState<Record<string, boolean>>('nexow-custom-panels-open').value = {}
+    useState<string[]>('nexow-custom-panel-suggestions-hidden').value = []
   })
 
   it('forks the whole history under a fresh widget id and opens the panel', async () => {
@@ -91,7 +92,7 @@ describe('useCustomPanels', () => {
   it('refuses the SECOND panel on free (cap 1) and offers nothing destructive', async () => {
     const p = await mountPanels()
     expect(await p.createFromWidget({ id: 'src-1', title: 'One' })).toBe('created')
-    expect(await p.createFromWidget({ id: 'src-1', title: 'Two' })).toBe('limit')
+    expect(await p.createFromWidget({ id: 'src-2', title: 'Two' })).toBe('limit')
     expect(p.panels.value).toHaveLength(1)
     expect(db.createWidgetRecord).toHaveBeenCalledTimes(1)
     expect(p.atLimit.value).toBe(true)
@@ -102,7 +103,7 @@ describe('useCustomPanels', () => {
     expect(await p.createFromWidget({ id: 'src-1', title: 'One' })).toBe('created')
     setPremiumTier('supporter')
     expect(p.limit.value).toBe(4)
-    expect(await p.createFromWidget({ id: 'src-1', title: 'Two' })).toBe('created')
+    expect(await p.createFromWidget({ id: 'src-2', title: 'Two' })).toBe('created')
     expect(p.panels.value).toHaveLength(2)
   })
 
@@ -121,15 +122,34 @@ describe('useCustomPanels', () => {
     expect(p.panels.value).toHaveLength(0)
   })
 
-  it('removePanel deletes the FORK, never the source', async () => {
+  it('removing and readding preserves the same fork and never deletes widget data', async () => {
     const p = await mountPanels()
     await p.createFromWidget({ id: 'src-1', title: 'One' })
     const def = p.panels.value[0]!
     await p.removePanel(def.id)
     expect(p.panels.value).toHaveLength(0)
     expect(p.isOpen(def.id)).toBe(false)
-    expect(db.deleteWidgetRecord).toHaveBeenCalledWith(def.widgetId)
-    expect(db.deleteWidgetRecord).not.toHaveBeenCalledWith('src-1')
+    expect(db.deleteWidgetRecord).not.toHaveBeenCalled()
+    expect(await p.createFromWidget({ id: 'src-1', title: 'One again' })).toBe('created')
+    expect(p.panels.value[0]!.id).toBe(def.id)
+    expect(p.panels.value[0]!.widgetId).toBe(def.widgetId)
+    expect(db.createWidgetRecord).toHaveBeenCalledTimes(1)
+  })
+
+  it('deduplicates double promotion and persists manual suggestion hiding', async () => {
+    const p = await mountPanels()
+    await Promise.all([p.createFromWidget({ id: 'src-1', title: 'One' }), p.createFromWidget({ id: 'src-1', title: 'One' })])
+    expect(p.panels.value).toHaveLength(1)
+    expect(db.createWidgetRecord).toHaveBeenCalledTimes(1)
+    await p.removePanel(p.panels.value[0]!.id)
+    p.hideSuggestion('src-1')
+    p.reload()
+    expect(p.suggestionHidden('src-1')).toBe(true)
+    expect(p.removedPanels.value).toHaveLength(1)
+    p.showSuggestion('src-1')
+    expect(p.restorePanel(p.removedPanels.value[0]!.id)).toBe(true)
+    expect(p.panels.value).toHaveLength(1)
+    expect(p.suggestionHidden('src-1')).toBe(false)
   })
 
   it('renames in place and persists the new title', async () => {

@@ -121,6 +121,19 @@ describe('glance feed tokens', () => {
 })
 
 describe('readGlanceFeed', () => {
+  it('binds native summaries to their source version across a head replacement', async () => {
+    const db = fakeDb({user_docs:[
+      doc('alice','widget','matching',{activeVersionId:'v1'}),
+      {...doc('alice','glance','matching',metric('1')),origin:'native-glance:v1'},
+      doc('alice','widget','replaced',{activeVersionId:'v2'}),
+      {...doc('alice','glance','replaced',metric('old')),origin:'native-glance:v1'},
+      doc('alice','widget','legacy',{activeVersionId:'v2'}),
+      {...doc('alice','glance','legacy',metric('2')),origin:'glance'}
+    ]})
+    const feed=await readGlanceFeed(db,'alice',42)
+    expect(feed.widgets.replaced).toEqual({versionId:'v2'})
+    expect(feed.glances).toEqual({matching:metric('1'),legacy:metric('2')})
+  })
   it("returns the account's glances of live widgets only", async () => {
     const db = fakeDb({
       user_docs: [

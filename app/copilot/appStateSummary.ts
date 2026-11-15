@@ -62,6 +62,7 @@ export function formatAppState(s: AppStateSnapshot, max = APP_STATE_MAX_CHARS): 
     .map((w) => `${w.name}: ${w.screens.map((x) => (x.id === s.tree.activeScreenId ? `${x.name}*` : x.name)).join(', ') || '(empty)'}`)
     .join(' · ')
   lines.push(`Workspaces → screens: ${tree}`)
+  if(s.tree.panels?.length)lines.push(`Custom panel widgets: ${s.tree.panels.map(panel=>`${panel.title} [panel:${panel.id}] (${panel.open ? 'open' : 'closed'}; widget ${panel.widgetId})`).join(', ')}`)
 
   const u = s.unread ?? {}
   const unread = [

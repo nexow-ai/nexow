@@ -78,17 +78,23 @@ export function useCopilotBrowserCalls(toolDeps: ReturnType<typeof useCopilotToo
       if (signal.aborted) return
       const base: CopilotToolDeps = toolDeps.buildDeps({ app: true, signal })
       /** Phase two only after the user's yes AND a successful claim. */
-      const claimed = async (yes: boolean) => yes && !signal.aborted && await claimBrowserCall(call.runId, call.callId)
+      const claimed = async (yes: boolean) => {
+        if (!yes || signal.aborted || Date.now() > call.deadline) return false
+        const accepted = await claimBrowserCall(call.runId, call.callId, fetch, signal)
+        // A Stop may arrive while the claim is on the wire. That response is
+        // permission to proceed only while this local operation is still live.
+        return accepted && !signal.aborted && Date.now() <= call.deadline
+      }
 
       if (call.name === '__confirm') {
         if (!base.app) throw new Error('App control is not available here.')
         const yes = await base.app.confirm(call.input as unknown as AppConfirmRequest)
         if (signal.aborted) return
-        result = { content: (await claimed(yes)) ? 'approved' : 'declined' }
+        result = { content: (await claimed(yes === true)) ? 'approved' : 'declined' }
       } else {
         const consequential = needsConfirm(call.name, call.input)
         const deps: CopilotToolDeps = consequential && base.app
-          ? { ...base, app: { ...base.app, confirm: async (req) => claimed(await base.app!.confirm(req)) } }
+          ? { ...base, app: { ...base.app, confirm: async (req) => { const answer = await base.app!.confirm(req); return typeof answer === 'boolean' ? claimed(answer) : answer } } }
           : base
         const execute = makeCopilotExecutor(deps)
         const out = await execute(call.name, call.input, call.callId)
@@ -105,7 +111,7 @@ export function useCopilotBrowserCalls(toolDeps: ReturnType<typeof useCopilotToo
     } finally {
       if (active.get(slot)?.callKey === callKey) active.delete(slot)
     }
-    await answerBrowserCall(call.runId, call.callId, result)
+    if (!signal.aborted) await answerBrowserCall(call.runId, call.callId, result)
   }
 
   /** A browser call arrived (stream frame or mirror). */

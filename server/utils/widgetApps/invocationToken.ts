@@ -22,7 +22,7 @@ import { readEventEnv } from '../runtimeEnv'
  *  cap), so a longer-lived token would only ever outlive its run. */
 export const INVOCATION_TTL_MS = 60_000
 
-export type InvocationTrigger = 'job' | 'api' | 'event' | 'tool' | 'test'
+export type InvocationTrigger = 'job' | 'api' | 'event' | 'tool' | 'test' | 'glance'
 export type InvocationRole = 'anon' | 'user' | 'member' | 'admin' | 'owner'
 
 export interface InvocationBudget {
@@ -59,7 +59,7 @@ export type InvocationVerifyResult =
   | { ok: true; payload: InvocationPayload }
   | { ok: false; reason: InvocationVerifyFailure }
 
-const TRIGGERS: ReadonlySet<string> = new Set<InvocationTrigger>(['job', 'api', 'event', 'tool', 'test'])
+const TRIGGERS: ReadonlySet<string> = new Set<InvocationTrigger>(['job', 'api', 'event', 'tool', 'test', 'glance'])
 const ROLES: ReadonlySet<string> = new Set<InvocationRole>(['anon', 'user', 'member', 'admin', 'owner'])
 
 const encoder = new TextEncoder()

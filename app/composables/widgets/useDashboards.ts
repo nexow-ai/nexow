@@ -402,9 +402,13 @@ export function useDashboards() {
   const highlightWidgetId = useState<string | null>('nexow-highlight-widget', () => null)
   let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
+  const temporaryReveal = useState<string | null>('nexow-temporary-widget-reveal', () => null)
+
   /** Jump to a widget's screen and briefly highlight it so it's easy to spot. */
   function focusWidget(dashboardId: string, widgetId: string) {
     setActive(dashboardId)
+    const widget = workspaces.value.flatMap(ws => ws.dashboards).find(d => d.id === dashboardId)?.widgets.find(w => w.id === widgetId)
+    temporaryReveal.value = widget?.hidden ? widgetId : null
     highlightWidgetId.value = widgetId
     if (highlightTimer) clearTimeout(highlightTimer)
     highlightTimer = setTimeout(() => {

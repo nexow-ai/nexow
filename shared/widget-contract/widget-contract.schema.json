@@ -47,7 +47,8 @@
         { "$ref": "#/definitions/DataUnsubscribe" },
         { "$ref": "#/definitions/CaptureResult" },
         { "$ref": "#/definitions/EvalResult" },
-        { "$ref": "#/definitions/PerfResult" }
+        { "$ref": "#/definitions/PerfResult" },
+        { "$ref": "#/definitions/ActionsResult" }
       ]
     },
     "OutboundMessage": {
@@ -56,6 +57,8 @@
         { "$ref": "#/definitions/Init" },
         { "$ref": "#/definitions/EvalRequest" },
         { "$ref": "#/definitions/CaptureRequest" },
+        { "$ref": "#/definitions/ActionsRequest" },
+        { "$ref": "#/definitions/ActionsCancel" },
         { "$ref": "#/definitions/PerfRequest" },
         { "$ref": "#/definitions/ThemeUpdate" },
         { "$ref": "#/definitions/DataPause" },
@@ -433,6 +436,18 @@
         "kind": { "type": "string" },
         "value": { "type": "string" }
       }
+    },
+    "ActionsResult": {
+      "type": "object", "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["actions:result"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "ActionsRequest": {
+      "type": "object", "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["actions:request"] }, "reqId": { "type": "integer" }, "action": { "type": "string" }, "input": {} }
+    },
+    "ActionsCancel": {
+      "type": "object", "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["actions:cancel"] }, "reqId": { "type": "integer" } }
     },
     "PerfResult": {
       "description": "Reply to 'perf:request': a snapshot-and-reset delta of the sandbox's own runtime metrics.",

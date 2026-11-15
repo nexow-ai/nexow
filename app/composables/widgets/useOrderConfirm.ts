@@ -79,6 +79,8 @@ export interface CopilotActionConfirmRequest {
   detail?: string
   /** Destructive or hard to undo: the confirm button turns red. */
   danger?: boolean
+  /** A draft revision never approves the old content; the caller asks again. */
+  editable?: { text: string; recipient: string }
 }
 
 /** Where a request came from, carried by every kind. Only requests the Copilot
@@ -109,9 +111,12 @@ export interface OrderConfirmOptions {
 /** A queued request as the host and the voice layer see it. */
 export type PendingConfirm = OrderConfirmRequest & { id: number }
 
+export type ConfirmRevision = { text: string; recipient: string }
+export type ConfirmDecision = boolean | ConfirmRevision
+
 type Pending = OrderConfirmRequest & {
   id: number
-  resolve: (proceed: boolean) => void
+  resolve: (proceed: ConfirmDecision) => void
   /** Armed only while no host is mounted — see _hosts below. */
   timer: ReturnType<typeof setTimeout> | null
   /** Detaches the abort listener, if the request was raised with a signal. */
@@ -144,7 +149,7 @@ export function useOrderConfirm() {
   /** Settle one queued request by id, cancelling its hostless timer. Answering a
    *  request that is no longer queued (already settled, withdrawn) is a no-op —
    *  which is what lets the voice layer answer by id without racing a click. */
-  function settle(id: number, proceed: boolean) {
+  function settle(id: number, proceed: ConfirmDecision) {
     const entry = _queue.value.find((p) => p.id === id)
     if (!entry) return
     if (entry.timer) clearTimeout(entry.timer)
@@ -155,10 +160,10 @@ export function useOrderConfirm() {
 
   /** Ask the user to confirm a consequential action. Resolves true to proceed.
    *  An aborted `opts.signal` withdraws the request (resolves false). */
-  function requestOrderConfirm(req: OrderConfirmRequest, opts: OrderConfirmOptions = {}): Promise<boolean> {
+  function requestOrderDecision(req: OrderConfirmRequest, opts: OrderConfirmOptions = {}): Promise<ConfirmDecision> {
     const { signal } = opts
     if (signal?.aborted) return Promise.resolve(false)
-    return new Promise<boolean>((resolve) => {
+    return new Promise<ConfirmDecision>((resolve) => {
       const entry: Pending = { ...req, id: ++_seq, resolve, timer: null, detach: null }
       if (import.meta.client && _hosts === 0) {
         entry.timer = setTimeout(() => settle(entry.id, false), HOSTLESS_GRACE_MS)
@@ -170,6 +175,23 @@ export function useOrderConfirm() {
       }
       _queue.value = [..._queue.value, entry]
     })
+  }
+
+  function requestOrderConfirm(req: OrderConfirmRequest, opts: OrderConfirmOptions = {}): Promise<boolean> {
+    return requestOrderDecision(req, opts).then(answer => answer === true)
+  }
+
+  function editCurrent() {
+    const head = _queue.value[0]
+    if (head?.kind === 'copilotAction' && head.editable) head.voiceConfirmable = false
+  }
+
+  function reviseCurrent(revision: ConfirmRevision) {
+    const head = _queue.value[0]
+    if (head?.kind !== 'copilotAction' || !head.editable) return
+    const text = revision.text.trim().slice(0, 4000)
+    const recipient = revision.recipient.trim().slice(0, 80)
+    if (text && recipient) settle(head.id, { text, recipient })
   }
 
   /** Resolve the current request (called by the host modal). */
@@ -214,6 +236,9 @@ export function useOrderConfirm() {
     voicePending,
     voiceListening: _voiceListening,
     requestOrderConfirm,
+    requestOrderDecision,
+    reviseCurrent,
+    editCurrent,
     resolveCurrent,
     settle,
     registerConfirmHost

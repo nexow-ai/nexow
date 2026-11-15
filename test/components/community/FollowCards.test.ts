@@ -49,9 +49,22 @@ beforeEach(() => {
   people.toggleFollow.mockClear()
   openAuth.mockClear()
   authed.value = true
+  localStorage.clear()
 })
 
 describe('CommunityFollowCards', () => {
+  it('keeps suggestions hidden across remounts and allows explicit reopening', async () => {
+    const wrapper = await mountSuspended(FollowCards)
+    await wrapper.find('[data-testid="follow-cards-toggle"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="follow-card"]')).toHaveLength(0)
+    wrapper.unmount()
+    const reopened = await mountSuspended(FollowCards)
+    expect(reopened.findAll('[data-testid="follow-card"]')).toHaveLength(0)
+    await reopened.find('[data-testid="follow-cards-toggle"]').trigger('click')
+    expect(reopened.findAll('[data-testid="follow-card"]')).toHaveLength(2)
+    reopened.unmount()
+  })
+
   it('shows a card per suggestion, with what the person builds', async () => {
     const wrapper = await mountSuspended(FollowCards)
     const cards = wrapper.findAll('[data-testid="follow-card"]')

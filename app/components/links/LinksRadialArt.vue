@@ -6,9 +6,9 @@
 // (hub spokes PLUS neighbour-to-neighbour chords), laid out on concentric
 // rings so a busy wiring does not collapse into one crowded star.
 //
-// Purely decorative (aria-hidden) — the "My wiring" list is the accessible
-// control surface. With nothing wired yet, three faint example nodes stand in.
-import { computed } from 'vue'
+// The viewport is navigable; the graph art remains aria-hidden because the
+// "My wiring" list is the accessible data/control surface. With nothing wired yet, three faint example nodes stand in.
+import { computed, ref, watch } from 'vue'
 import { WIRING_CENTER_ID, layoutWiringGraph, type WiringGraphEdge } from '~/utils/links/wiringGraph'
 import type { LinksRadialEdge, LinksRadialKind, LinksRadialNode } from './radialTypes'
 
@@ -67,7 +67,54 @@ function colorFor(node: LinksRadialNode): string {
 
 const byId = computed(() => new Map(displayNodes.value.map((n) => [n.id, n])))
 
-const layout = computed(() => layoutWiringGraph(displayNodes.value, displayEdges.value))
+const positions = ref<Record<string, { x: number; y: number }>>({})
+const viewport = ref<HTMLElement | null>(null)
+const camera = ref({ x: 0, y: 0, zoom: 1 })
+const { t } = useI18n({ useScope: 'global' })
+const layout = computed(() => layoutWiringGraph(displayNodes.value, displayEdges.value, positions.value))
+function zoomBy(factor: number) {
+  camera.value = { ...camera.value, zoom: Math.min(4, Math.max(0.15, camera.value.zoom * factor)) }
+}
+function fit() {
+  const points = [{ x: 50, y: 50 }, ...layout.value.nodes]
+  const xs = points.map(p => p.x), ys = points.map(p => p.y)
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys)
+  const zoom = Math.min(1, 85 / Math.max(maxX - minX + 24, maxY - minY + 24))
+  camera.value = { x: (50 - (maxX + minX) / 2) * zoom, y: (50 - (maxY + minY) / 2) * zoom, zoom }
+}
+function reset() { positions.value = {}; fit() }
+watch(() => props.centerLabel + ':' + props.nodes.map(n => n.id).join('|'), reset, { immediate: true })
+let gesture: { pointerId: number; x: number; y: number; node?: string; origin: { x: number; y: number } } | null = null
+function startDrag(event: PointerEvent, node?: string) {
+  if (event.button !== 0 || isPlaceholder.value) return
+  const point = node ? layout.value.nodes.find(n => n.id === node) : camera.value
+  if (!point) return
+  event.preventDefault(); event.stopPropagation()
+  gesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, node, origin: { x: point.x, y: point.y } }
+  viewport.value?.setPointerCapture?.(event.pointerId)
+}
+function move(event: PointerEvent) {
+  if (!gesture || gesture.pointerId !== event.pointerId || !viewport.value) return
+  const rect = viewport.value.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const divisor = gesture.node ? camera.value.zoom : 1
+  const x = gesture.origin.x + (event.clientX - gesture.x) * 100 / rect.width / divisor
+  const y = gesture.origin.y + (event.clientY - gesture.y) * 100 / rect.height / divisor
+  if (gesture.node) positions.value = { ...positions.value, [gesture.node]: { x, y } }
+  else camera.value = { ...camera.value, x, y }
+}
+function endDrag() { gesture = null }
+function onKey(event: KeyboardEvent) {
+  if (event.key === '+' || event.key === '=') zoomBy(1.2)
+  else if (event.key === '-') zoomBy(1 / 1.2)
+  else if (event.key === '0') fit()
+  else if (event.key.startsWith('Arrow')) {
+    const dx = event.key === 'ArrowLeft' ? 5 : event.key === 'ArrowRight' ? -5 : 0
+    const dy = event.key === 'ArrowUp' ? 5 : event.key === 'ArrowDown' ? -5 : 0
+    camera.value = { ...camera.value, x: camera.value.x + dx, y: camera.value.y + dy }
+  } else return
+  event.preventDefault()
+}
 
 const nodesWithPosition = computed(() =>
   layout.value.nodes.map((p) => {
@@ -102,9 +149,17 @@ const ringCount = computed(() =>
 
 <template>
   <div
-    class="links-radial relative mx-auto aspect-square w-full"
-    :class="ringCount > 1 ? 'max-w-[16.5rem]' : 'max-w-[13.5rem]'"
-    aria-hidden="true"
+    class="links-radial relative mx-auto w-full"
+  >
+    <div class="flex flex-wrap items-center justify-end gap-1 pb-2" role="toolbar" :aria-label="t('widget.wires.navigation')">
+      <button type="button" class="rounded p-1.5 hover:bg-elevated" :aria-label="t('widget.wires.zoomOut')" @click="zoomBy(1 / 1.2)">−</button>
+      <output class="min-w-10 text-center text-xs text-muted">{{ Math.round(camera.zoom * 100) }}%</output>
+      <button type="button" class="rounded p-1.5 hover:bg-elevated" :aria-label="t('widget.wires.zoomIn')" @click="zoomBy(1.2)">+</button>
+      <button type="button" class="rounded px-2 py-1 text-xs hover:bg-elevated" @click="fit">{{ t('widget.wires.fit') }}</button>
+      <button type="button" class="rounded px-2 py-1 text-xs hover:bg-elevated" @click="reset">{{ t('widget.wires.reset') }}</button>
+    </div>
+    <div ref="viewport" class="relative aspect-square min-h-52 w-full touch-none overflow-hidden rounded-lg border border-default outline-none focus-visible:ring-2 focus-visible:ring-primary" tabindex="0" :aria-label="t('widget.wires.navigation')" @pointerdown.self="startDrag($event)" @pointermove="move" @pointerup="endDrag" @pointercancel="endDrag" @lostpointercapture="endDrag" @keydown="onKey" @wheel.ctrl.prevent="zoomBy($event.deltaY < 0 ? 1.1 : 1 / 1.1)">
+    <div class="absolute inset-0 origin-center" aria-hidden="true" :style="{ transform: `translate(${camera.x}%, ${camera.y}%) scale(${camera.zoom})` }" @pointerdown.self="startDrag($event)"
   >
     <svg
       class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
@@ -150,7 +205,9 @@ const ringCount = computed(() =>
     <div
       v-for="n in nodesWithPosition"
       :key="n.id"
-      class="node absolute flex flex-col items-center"
+      :title="[n.label, n.detail].filter(Boolean).join(' · ')"
+      class="node absolute flex cursor-grab flex-col items-center"
+      @pointerdown="startDrag($event, n.id)"
       :class="{ 'node--placeholder': isPlaceholder }"
       :style="{ left: n.x + '%', top: n.y + '%', transform: 'translate(-50%,-50%)', animationDelay: n.index * 60 + 'ms' }"
     >
@@ -188,6 +245,8 @@ const ringCount = computed(() =>
       <span v-if="n.detail" class="node-detail max-w-[4.6rem] truncate text-center text-[8px] leading-tight text-dimmed">
         {{ n.detail }}
       </span>
+    </div>
+    </div>
     </div>
   </div>
 </template>

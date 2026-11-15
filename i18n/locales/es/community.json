@@ -1441,6 +1441,10 @@
     },
     "followCards": {
       "title": "Perfiles para seguir",
+      "hide": "Ocultar sugerencias",
+      "show": "Mostrar sugerencias",
+      "mutualFriends": "{count} amigos en común",
+      "followedBy": "Le siguen {count} personas que sigues",
       "open": "Abrir el perfil de {name}",
       "official": "Cuenta oficial",
       "builder": "Crea y comparte widgets en Nexow.",

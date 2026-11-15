@@ -142,6 +142,7 @@ watch(
     <NativeHomeWidgetModal />
     <!-- ⌘K / Ctrl+K: find any widget on any screen and go to it. -->
     <LibraryWidgetFinder />
+    <CollabWidgetDataHost />
 
     <!-- The chrome's accent rule: rail + header — one path so the comet never
          hand-offs. Panels keep their own plain borders: the rule and its comet

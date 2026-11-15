@@ -156,8 +156,10 @@ async function mount(opts: {
   /** Canvas zoom + the part of the canvas on screen (content px), as DashboardCanvas provides them. */
   zoom?: number
   view?: { x: number, y: number, w: number, h: number }
+  attachTo?: HTMLElement
 } = {}) {
   const wrapper = await mountSuspended(WidgetBox, {
+    attachTo: opts.attachTo,
     props: { widget: { ...widget, ...opts.widget }, offScreenLinks: opts.offScreenLinks, wired: opts.wired },
     global: {
       stubs,
@@ -219,7 +221,7 @@ describe('WidgetBox', () => {
     expect(fullscreen.exists()).toBe(true)
     await fullscreen.trigger('click')
     await nextTick()
-    expect(wrapper.find('div.absolute').attributes('style') ?? '').toContain('z-index: 48')
+    expect(wrapper.find('div.absolute').attributes('style') ?? '').toContain('z-index: 86')
   })
 
   // Canvas zoom scales the content layer, so the screen shows `size / zoom` of the
@@ -230,26 +232,26 @@ describe('WidgetBox', () => {
     return wrapper.find('div.absolute').attributes('style') ?? ''
   }
 
-  it('fullscreen fills the whole zoomed-out screen (50% → twice the canvas)', async () => {
+  it('fullscreen fills the same app viewport as panels at 50% zoom', async () => {
     const wrapper = await mount({ zoom: 0.5, view: { x: 0, y: 0, w: 2000, h: 1600 } })
     await wrapper.find('button[aria-label="Full screen widget"]').trigger('click')
     await nextTick()
     const style = boxStyle(wrapper)
     expect(style).toContain('left: 0px')
     expect(style).toContain('top: 0px')
-    expect(style).toContain('width: 2000px')
-    expect(style).toContain('height: 1600px')
+    expect(style).toContain('width: auto')
+    expect(style).toContain('height: auto')
   })
 
-  it('fullscreen fills the part of a zoomed-in, scrolled canvas that is on screen', async () => {
+  it('fullscreen fills the same app viewport when zoomed and scrolled', async () => {
     const wrapper = await mount({ zoom: 2, view: { x: 250, y: 200, w: 500, h: 400 } })
     await wrapper.find('button[aria-label="Full screen widget"]').trigger('click')
     await nextTick()
     const style = boxStyle(wrapper)
-    expect(style).toContain('left: 250px')
-    expect(style).toContain('top: 200px')
-    expect(style).toContain('width: 500px')
-    expect(style).toContain('height: 400px')
+    expect(style).toContain('left: 0px')
+    expect(style).toContain('top: 0px')
+    expect(style).toContain('width: auto')
+    expect(style).toContain('height: auto')
   })
 
   it('maximize grows to the corners of the zoomed-out screen', async () => {
@@ -261,6 +263,26 @@ describe('WidgetBox', () => {
     expect(style).toContain('top: 0px')
     expect(style).toContain('width: 2000px')
     expect(style).toContain('height: 1600px')
+  })
+
+  it('collapse to title preserves the mounted body and restores its exact height', async () => {
+    // happy-dom calculates ancestor display only for a connected tree.
+    const wrapper = await mount({ attachTo: document.body })
+    // View has a fragment root (including modal siblings), whose comment node
+    // VTU reports as visible. Check the actual widget document and its wrapper.
+    const body = wrapper.get('[data-widget-body="w1"]').element
+    await wrapper.find('button[aria-label="Collapse to title"]').trigger('click')
+    const patch = (wrapper.emitted('update')!.at(-1) as [Partial<Widget>])[0]
+    expect(patch).toMatchObject({ collapsed: true, headerHidden: false, collapseRestore: { fh: .3 } })
+    await wrapper.setProps({ widget: { ...widget, ...patch } })
+    expect(wrapper.get('[data-widget-body="w1"]').element === body).toBe(true)
+    expect(wrapper.get('[data-widget-body="w1"]').isVisible()).toBe(false)
+    expect(getComputedStyle(body.parentElement!).display).toBe('none')
+    expect(body.parentElement!.getAttribute('aria-hidden')).toBe('true')
+    expect(body.parentElement!.hasAttribute('inert')).toBe(true)
+    await wrapper.find('button[aria-label="Expand widget"]').trigger('click')
+    expect((wrapper.emitted('update')!.at(-1) as [Partial<Widget>])[0]).toMatchObject({ collapsed: false, fh: .3 })
+    wrapper.unmount()
   })
 
   it('shows the widget title', async () => {
@@ -529,7 +551,7 @@ describe('WidgetBox', () => {
     const pinned = wrapper.find('.widget-ftr-track')
     expect(pinned.exists()).toBe(true)
     expect(pinned.classes()).not.toContain('absolute')
-    expect(pinned.element.previousElementSibling?.hasAttribute('data-widget-body')).toBe(true)
+    expect(pinned.element.previousElementSibling?.contains(wrapper.get('[data-widget-body="w1"]').element)).toBe(true)
     // …and tells the builder to drop its own tab strip, rather than show every tab twice.
     expect(wrapper.findComponent(WidgetsView).props('footerTabs')).toBe(true)
     await pinned.find('[aria-label="Show widget"]').trigger('click')

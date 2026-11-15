@@ -108,6 +108,12 @@ import { useCopilotAppDeps, beginLayoutCheckpoint, endLayoutCheckpoint, recordVo
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import type { CopilotAppDeps } from '~/copilot/copilotAppTools'
+import {useState} from '#imports'
+import {useCustomPanels} from '~/composables/ui-chrome/useCustomPanels'
+import {usePanelExpand} from '~/composables/ui-chrome/usePanelExpand'
+import {usePanelBehavior} from '~/composables/ui-chrome/usePanelBehavior'
+import {resolveWidget} from '~/copilot/appActions'
+import type {CustomPanelDef} from '~/panels/customPanelStore'
 
 type Dashboards = ReturnType<typeof useDashboards>
 
@@ -116,6 +122,9 @@ let api: ReturnType<typeof useCopilotAppDeps>
 let deps: CopilotAppDeps
 
 beforeEach(() => {
+  useState<CustomPanelDef[]>('nexow-custom-panels',()=>[]).value=[]
+  useState<Record<string,boolean>>('nexow-custom-panels-open',()=>({})).value={}
+  usePanelExpand().collapsePanel()
   social.friends = []
   social.searchResults = []
   social.searchQueries = []
@@ -213,6 +222,29 @@ describe('workspaces and screens', () => {
 })
 
 describe('widgets', () => {
+  it('controls the independent panel through its existing expand and resize state',async()=>{
+    useState<CustomPanelDef[]>('nexow-custom-panels',()=>[]).value=[{id:'custom:alarm',widgetId:'alarm-fork',sourceWidgetId:'canvas-source',title:'Alarm',icon:'i-lucide-alarm-clock',createdAt:1,updatedAt:1}]
+    const panel=useCustomPanels()
+    const expansion=usePanelExpand()
+    const hit=resolveWidget('panel:custom:alarm',deps.tree())
+    expect(hit.ok).toBe(true)
+    if(!hit.ok)throw new Error(hit.error)
+    expect(deps.stateSummary()).toContain('panel:custom:alarm')
+    const layout=JSON.stringify(dashboards.workspaces.value)
+    await deps.widget.view(hit.value,'fullscreen')
+    await deps.widget.view(hit.value,'fullscreen')
+    expect(panel.isOpen('custom:alarm')).toBe(true)
+    expect(expansion.expandedPanelId.value).toBe('custom:alarm')
+    deps.widget.resize('alarm-fork','wide')
+    expect(usePanelBehavior().widthFor('custom:alarm')).toBe(720)
+    expect(expansion.expandedPanelId.value).toBeNull()
+    await expect(deps.widget.view(hit.value,'collapse')).rejects.toThrow('title-only')
+    await deps.widget.view(hit.value,'minimize')
+    expect(panel.isOpen('custom:alarm')).toBe(false)
+    await deps.widget.view(hit.value,'expand')
+    expect(panel.isOpen('custom:alarm')).toBe(true)
+    expect(JSON.stringify(dashboards.workspaces.value)).toBe(layout)
+  })
   it('hides and locks as explicit sets', () => {
     const s = dashboards.addDashboard()
     const wid = dashboards.addWidget(s.id)!

@@ -284,6 +284,16 @@ export function buildBackendCtx(options) {
   // ---- http -------------------------------------------------------------------
   const egressHosts = Array.isArray(permissions.egress) ? permissions.egress : []
   const http = async (url, init) => {
+    // Only the host signs this trigger. Raw fetch has no outbound grants on such
+    // invocations; this proxy is the single GET-only network capability.
+    let nativeRead = false;
+    try { nativeRead = JSON.parse(atob(String(token).split('.')[0].replace(/-/g,'+').replace(/_/g,'/'))).t === 'glance'; } catch {}
+    if (nativeRead) {
+      const method = String(init?.method || 'GET').toUpperCase();
+      if (method !== 'GET') throw new Error('Native glance HTTP is GET-only');
+      const result = await nexow('http-read',{url:String(url),method,headers:init?.headers || {}});
+      return new Response(result.text,{status:result.status,headers:result.headers || {'content-type':'application/json'}});
+    }
     const verdict = checkEgress(url, egressHosts)
     if (!verdict.ok) throw new Error(`http refused: ${verdict.reason}`)
     usage.httpCalls += 1

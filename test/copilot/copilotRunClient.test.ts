@@ -4,7 +4,7 @@
 // error — because the server still owns the turn.
 
 import { describe, it, expect, vi } from 'vitest'
-import { startCopilotRun } from '~/copilot/copilotRunClient'
+import { startCopilotRun, cancelCopilotRun } from '~/copilot/copilotRunClient'
 import { InsufficientCreditsError, AuthRequiredError } from '~/codegen/credits'
 import type { CopilotRunRequest } from '~/copilot/copilotRunClient'
 
@@ -66,5 +66,14 @@ describe('startCopilotRun', () => {
   it('treats a 409 as "already ran" so the client adopts the doc', async () => {
     const fetchImpl = (async () => new Response('', { status: 409 })) as unknown as typeof fetch
     await expect(startCopilotRun(body, { onFrame: () => {} }, { fetchImpl })).resolves.toEqual({ kind: 'already-ran' })
+  })
+})
+
+describe('acknowledged cancellation', () => {
+  it('surfaces refusal when the UI must distinguish local abort from remote cancellation', async () => {
+    const bad=(async()=>new Response('',{status:503})) as typeof fetch
+    await expect(cancelCopilotRun('run-1',bad,true)).rejects.toThrow('not acknowledged')
+    const good=(async()=>new Response('{}',{status:200})) as typeof fetch
+    await expect(cancelCopilotRun('run-1',good,true)).resolves.toBeUndefined()
   })
 })

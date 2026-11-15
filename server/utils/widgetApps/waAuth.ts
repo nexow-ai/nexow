@@ -33,6 +33,7 @@ import { signingKeyMaterial, verifyInvocationToken, type InvocationPayload } fro
 
 /** Every op the prelude can ask for; the route file under server/routes/_wa/ is named after it. */
 export type WaOp =
+  | 'http-read'
   | 'db'
   | 'state'
   | 'connection'
@@ -156,7 +157,17 @@ const MEMBER_WRITE_OPS = new Set(['setRole', 'setStatus'])
  */
 export function checkManifestGrant(op: WaOp, manifest: AppManifest, payload: InvocationPayload, body: WaBody): void {
   const permissions = manifest.permissions ?? {}
+  if (payload.t === 'glance') {
+    const read = op === 'http-read'
+      || (op === 'db' && ['find','get','count'].includes(String(body.op)))
+      || (op === 'state' && body.op === 'get')
+      || (op === 'connection' && body.method === 'history')
+    if (!read || payload.b.ai !== 0) throw forbidden('native glance invocations are read-only and cannot use AI, money, messages or mutations')
+    if (!manifest.nativeGlance || manifest.nativeGlance.route !== payload.n || manifest.api?.[payload.n]?.method !== 'GET') throw forbidden('native glance route is not enabled')
+  } else if (op === 'http-read') throw forbidden('http-read is only available to native glance invocations')
   switch (op) {
+    case 'http-read':
+      return
     case 'db': {
       const collection = body.collection
       if (typeof collection !== 'string' || !collection) throw forbidden('collection is required')
