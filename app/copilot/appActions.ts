@@ -68,6 +68,8 @@ export const APP_TOOL_NAMES = [
   'build_dashboard',
   'look',
   'read_widget_data',
+  'widget_readout',
+  'widget_invoke',
   'app_settings',
   'revert_last_change',
   'find_people',
@@ -88,7 +90,7 @@ export function isAppTool(name: string): name is AppToolName {
  *  the app the user is looking at, so it is a barrier (COPILOT_SERIAL_TOOLS) — "open
  *  settings, then switch screen" must happen in that order, and two view changes in one
  *  round must not race each other. */
-export const APP_READ_TOOLS: ReadonlySet<string> = new Set(['app_state', 'look', 'read_widget_data', 'find_people'])
+export const APP_READ_TOOLS: ReadonlySet<string> = new Set(['app_state', 'look', 'read_widget_data', 'widget_readout', 'find_people'])
 
 export const APP_SERIAL_TOOLS: readonly string[] = APP_TOOL_NAMES.filter((n) => !APP_READ_TOOLS.has(n))
 
@@ -114,6 +116,8 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   build_dashboard: 'server',
   look: 'browser',
   read_widget_data: 'browser',
+  widget_readout: 'browser',
+  widget_invoke: 'browser',
   app_settings: 'browser',
   revert_last_change: 'server',
   find_people: 'browser',
@@ -131,7 +135,7 @@ export const SCREEN_OPS = ['rename', 'close', 'duplicate', 'move_to_workspace', 
 export type ScreenOp = (typeof SCREEN_OPS)[number]
 
 /** Widget ops that only change what the user is LOOKING at. */
-export const WIDGET_VIEW_OPS = ['focus', 'maximize', 'restore', 'minimize', 'open_builder', 'open_tab', 'show_ui', 'refresh'] as const
+export const WIDGET_VIEW_OPS = ['focus', 'maximize', 'restore', 'minimize', 'open_builder', 'open_tab', 'show_ui', 'refresh', 'fullscreen', 'exit_fullscreen', 'collapse', 'expand'] as const
 /** Widget ops that edit the layout (the server's job in a server run). */
 export const WIDGET_LAYOUT_OPS = ['rename', 'close', 'duplicate', 'move_to_screen', 'resize', 'lock', 'unlock', 'hide', 'show'] as const
 /** Widget ops on the widget's library entry or backend app (browser: they go through
@@ -164,7 +168,8 @@ export function needsConfirm(name: string, input: Record<string, unknown>): bool
     case 'manage_workspace': return op === 'delete'
     case 'manage_screen': return op === 'close' || op === 'clear'
     case 'messages': return op === 'send'
-    case 'community_post': return true
+    case 'community_post':
+    case 'widget_invoke': return true
     case 'marketplace': return op === 'install'
     default: return false
   }
@@ -191,6 +196,7 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
 /** How long a server run waits for the browser to answer a call. */
 export function browserCallTimeoutMs(name: string, input: Record<string, unknown>): number {
   if (name === '__confirm' || needsConfirm(name, input)) return 180_000
+  if (name === 'widget_invoke') return 180_000
   if (name === 'look') return 45_000
   if (name === 'read_sheet' || name === 'social_feed' || name === 'vector_search' || name === 'read_widget_data') return 45_000
   if (name === 'link_widgets' || name === 'marketplace' || name === 'library') return 90_000
@@ -360,7 +366,10 @@ const quoteList = (names: string[]) => names.map((n) => `"${n}"`).join(', ')
 export interface AppTreeWidget {
   id: string
   title: string
+  /** Present only for the independent widget hosted by a custom panel. */
+  panelId?: string
 }
+export interface AppTreePanel {id:string;widgetId:string;title:string;open?:boolean}
 
 export interface AppTreeScreen {
   id: string
@@ -379,6 +388,7 @@ export interface AppTreeWorkspace {
  *  useDashboards, the server from the layout row. */
 export interface AppTree {
   workspaces: AppTreeWorkspace[]
+  panels?: AppTreePanel[]
   activeWorkspaceId: string
   activeScreenId: string
 }
@@ -520,13 +530,27 @@ export function resolveWidget(ref: string, tree: AppTree): Resolution<ScreenHit 
   const all: WidgetHit[] = tree.workspaces.flatMap((w) =>
     w.screens.flatMap((s) => (s.widgets ?? []).map((widget) => ({ ...hitFor(w, s), widget })))
   )
-  const raw = String(ref ?? '').trim()
+  const panelHits:WidgetHit[]=(tree.panels ?? []).map(panel=>({
+    workspace:{id:'__panels__',name:'Panels',screens:[]},
+    screen:{id:panel.id,name:panel.title},index:1,
+    widget:{id:panel.widgetId,title:panel.title,panelId:panel.id}
+  }))
+  const reference=String(ref ?? '').trim()
+  const panelOnly=reference.startsWith('panel:')
+  const raw=panelOnly ? reference.slice('panel:'.length).trim() : reference
+  if(panelOnly)all.splice(0,all.length,...panelHits)
+  else all.push(...panelHits)
   if (!raw) return { ok: false, reason: 'none', error: 'Say which widget.', candidates: [] }
-  const exactId = all.filter((h) => h.widget.id === raw)
+  const exactId = all.filter((h) => h.widget.id === raw || h.widget.panelId===raw)
   if (exactId.length) return { ok: true, value: exactId[0]! }
 
   const onActive = all.filter((h) => h.screen.id === tree.activeScreenId)
   const local = matchByName(raw, onActive, (h) => h.widget.title, (h) => h.widget.id)
+  const panelMatches=panelOnly ? [] : matchByName(raw,panelHits,h=>h.widget.title,h=>h.widget.id).hits
+  if(local.hits.length && panelMatches.length){
+    const candidates=[...local.hits,...panelMatches]
+    return{ok:false,reason:'ambiguous',error:`Several widgets match "${raw}": ${quoteList(candidates.map(h=>`${h.widget.title} (${screenPath(h)}; ${h.widget.panelId ? 'panel:'+h.widget.panelId : h.widget.id})`))}. Ask whether to use the canvas widget or panel.`,candidates}
+  }
   if (local.hits.length === 1) return { ok: true, value: local.hits[0]! }
   if (local.hits.length > 1) {
     return {

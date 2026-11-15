@@ -72,3 +72,6 @@
 {"dir":"link-out","msg":{"__nexow":true,"type":"init","mode":"link","theme":null,"entryUrl":"data:text/javascript;charset=utf-8;base64,ZXhwb3J0IGRlZmF1bHQge30="}}
 {"dir":"link-out","msg":{"__nexow":true,"type":"init","mode":"link","theme":null,"linkError":"Unexpected token"}}
 {"dir":"link-out","msg":{"__nexow":true,"type":"link:in","from":"A","topic":"price","payload":97120,"trace":"t2"}}
+{"dir":"in","msg":{"__nexow":true,"type":"actions:result","reqId":1,"result":{"observedAt":100,"data":{"alarmTime":"07:30"},"actions":[]}}}
+{"dir":"out","msg":{"__nexow":true,"type":"actions:request","reqId":1,"action":"set_alarm","input":{"time":"07:30"}}}
+{"dir":"out","msg":{"__nexow":true,"type":"actions:cancel","reqId":1}}

@@ -28,6 +28,11 @@ describe('formatWhere', () => {
 })
 
 describe('formatAppState', () => {
+  it('exposes stable explicit panel targets separately from the canvas fork source',()=>{
+    const summary=formatAppState({...snap,tree:{...snap.tree,panels:[{id:'custom:alarm',widgetId:'alarm-fork',title:'Alarm',open:true}]}})
+    expect(summary).toContain('Alarm [panel:custom:alarm] (open; widget alarm-fork)')
+    expect(summary.length).toBeLessThanOrEqual(APP_STATE_MAX_CHARS)
+  })
   it('lists widgets with ids, the tree, unread, appearance and voice actions', () => {
     const text = formatAppState(snap)
     expect(text).toContain('Widgets on this screen: EUR/USD [c]')

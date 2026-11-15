@@ -23,6 +23,9 @@ export interface CustomPanelDef {
   id: string
   /** The forked widget record this panel hosts. */
   widgetId: string
+  /** Stable canvas source; legacy panels keep their existing fork identity. */
+  sourceWidgetId?: string
+  removed?: boolean
   /** User-visible name (the source widget's title at promotion time). */
   title: string
   /** Lucide icon for the strip button. */
@@ -75,6 +78,8 @@ export function sanitizeStoredCustomPanel(input: unknown): CustomPanelDef | null
   return {
     id: o.id,
     widgetId: o.widgetId,
+    ...(typeof o.sourceWidgetId === 'string' && o.sourceWidgetId ? { sourceWidgetId: o.sourceWidgetId } : {}),
+    ...(o.removed === true ? { removed: true } : {}),
     title: o.title,
     icon: typeof o.icon === 'string' && o.icon.startsWith('i-') ? o.icon : pickCustomPanelIcon(o.id),
     createdAt: typeof o.createdAt === 'number' ? o.createdAt : 0,

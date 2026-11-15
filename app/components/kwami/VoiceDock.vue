@@ -63,6 +63,7 @@ function onMain() {
         />
       </button>
 
+    <UButton v-if="voice.state.value.speaking" icon="i-lucide-volume-x" color="neutral" variant="soft" size="xs" square :aria-label="t('kwami.voice.stopSpeech')" :title="t('kwami.voice.stopSpeech')" @click="voice.stopSpeaking()" />
       <UTooltip v-if="live" :text="t('kwami.voice.interrupt')" :kbds="['esc']">
         <UButton
           icon="i-lucide-square"

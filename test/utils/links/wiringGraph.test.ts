@@ -84,3 +84,14 @@ describe('layoutWiringGraph', () => {
     expect(edges[0]!.to).toBe('a')
   })
 })
+
+// Dragging presentation nodes must update endpoints without changing the graph.
+describe('manual node placement', () => {
+  it('moves connected endpoints and ignores nonfinite positions', () => {
+    const nodes = [{ id: 'a', kind: 'widget' as const }, { id: 'b', kind: 'connection' as const }]
+    const graph = layoutWiringGraph(nodes, [{ from: 'a', to: 'b' }], { a: { x: 120, y: -10 }, b: { x: NaN, y: Infinity } })
+    expect(graph.nodes.find(n => n.id === 'a')).toMatchObject({ x: 120, y: -10 })
+    expect(graph.edges[0]).toMatchObject({ from: 'a', to: 'b', x1: 120, y1: -10 })
+    expect(Number.isFinite(graph.edges[0]!.x2)).toBe(true)
+  })
+})

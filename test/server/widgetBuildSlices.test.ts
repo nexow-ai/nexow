@@ -38,7 +38,8 @@ const store = vi.hoisted(() => ({
   docs: [] as DocRow[],
   jobs: [] as JobRow[],
   /** Refuse every write of a job's `payload` (a checkpoint that will not land). */
-  failPayloadWrites: false
+  failPayloadWrites: false,
+  parentCancelled:false
 }))
 
 /** What Postgres jsonb refuses: a NUL (22P05, "unsupported Unicode escape sequence"). The
@@ -54,6 +55,10 @@ const hasNul = (v: unknown) => JSON.stringify(v ?? null).includes('\\u0000')
 function makeDb() {
   return {
     from(table: string) {
+      if(table==='copilot_runs'){
+        const query:any={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:{status:store.parentCancelled ? 'cancelled' : 'running',cancelled_at:store.parentCancelled ? new Date().toISOString() : null},error:null})}
+        return query
+      }
       if (table === 'user_docs') {
         return {
           select: () => ({
@@ -211,6 +216,7 @@ beforeEach(() => {
   store.docs = []
   store.jobs = []
   store.failPayloadWrites = false
+  store.parentCancelled=false
   model.turns = []
   model.requests = []
   gate.finish.mockClear()
@@ -222,6 +228,23 @@ afterEach(() => {
 })
 
 describe('executeBuildJob — durable slices', () => {
+  it('never starts a queued child of an explicitly stopped Copilot parent',async()=>{
+    const {executeBuildJob}=await import('~~/server/utils/widgetBuildJobs')
+    store.parentCancelled=true
+    const job=seedJob({payload:{messages:[stable],copilotRunId:'parent-run'}})
+    expect(await executeBuildJob(makeDb(),job as never)).toEqual({status:'stopped',reason:'cancelled'})
+    expect(model.requests).toEqual([])
+    expect(job.status).toBe('cancelled')
+  })
+  it('preserves existing data when Stop arrives before a child build can persist its result',async()=>{
+    const {executeBuildJob}=await import('~~/server/utils/widgetBuildJobs')
+    const job=seedJob({payload:{messages:[stable],copilotRunId:'parent-run'}})
+    model.turns.push({content:[{type:'text',text:'Completed code'}],onFinal:()=>{store.parentCancelled=true}})
+    expect(await executeBuildJob(makeDb(),job as never)).toEqual({status:'stopped',reason:'cancelled'})
+    expect(job.status).toBe('cancelled')
+    expect(docsOf('widget-version')).toEqual([])
+    expect(chatOf()).toEqual([])
+  })
   it('hands a long build over at a round boundary, then the next slice resumes and persists it', async () => {
     const { executeBuildJob, isContinuation } = await import('~~/server/utils/widgetBuildJobs')
     const { WIDGET_BUILD_SLICE_MS } = await import('~~/server/utils/requestGuards')

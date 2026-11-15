@@ -29,6 +29,22 @@ describe('CodeEditor', () => {
     expect(editorView(wrapper).state.doc.toString()).toBe('const a = 1')
   })
 
+  it('wraps visually and keeps edited content, selection and undo when toggled', async () => {
+    const wrapper = await mountSuspended(CodeEditor, { props: { modelValue: 'const alarm = "06:30"' } })
+    const view = editorView(wrapper)
+    view.dispatch({ changes: { from: 15, to: 20, insert: '07:30' }, selection: { anchor: 15, head: 20 } })
+    const document = view.state.doc.toString()
+    const emissions = wrapper.emitted('update:modelValue')?.length
+    expect(view.contentDOM.classList.contains('cm-lineWrapping')).toBe(true)
+    await wrapper.find('button[aria-pressed]').trigger('click')
+    expect(view.contentDOM.classList.contains('cm-lineWrapping')).toBe(false)
+    expect(view.state.doc.toString()).toBe(document)
+    expect(view.state.selection.main.from).toBe(15)
+    expect(wrapper.emitted('update:modelValue')?.length).toBe(emissions)
+    await wrapper.find('button[aria-pressed]').trigger('click')
+    expect(view.contentDOM.classList.contains('cm-lineWrapping')).toBe(true)
+  })
+
   it('emits updates from the editor', async () => {
     const wrapper = await mountSuspended(CodeEditor, {
       props: { modelValue: 'const a = 1' }

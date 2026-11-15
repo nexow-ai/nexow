@@ -144,6 +144,8 @@ export interface AppManifest {
   slug: string
   name: string
   api?: Record<string, ApiRouteSpec>
+  /** Explicit opt-in: a read-only GET returning {glance, sourceUpdatedAt}. */
+  nativeGlance?: { route: string; minIntervalSeconds?: number }
   jobs?: Record<string, JobSpec>
   /** Event names the backend handles: lifecycle events (`member.joined`, `payment.verified`,
    *  `install`) and widget-bus topics it is wired to. */
@@ -371,7 +373,7 @@ export function validateManifest(raw: unknown): ManifestValidation {
 
   const known = new Set([
     'version', 'slug', 'name', 'api', 'jobs', 'events', 'tools', 'collections', 'membership',
-    'channels', 'permissions', 'secrets', 'legacy'
+    'channels', 'permissions', 'secrets', 'legacy', 'nativeGlance'
   ])
   for (const key of Object.keys(raw)) {
     if (!known.has(key)) issues.push({ at: key, message: `unknown key '${key}'` })
@@ -399,6 +401,19 @@ export function validateManifest(raw: unknown): ManifestValidation {
       }
     }
   })
+
+  if (raw.nativeGlance !== undefined) {
+    const spec = raw.nativeGlance
+    if (!isPlainObject(spec) || typeof spec.route !== 'string' || !NAME_RE.test(spec.route)) {
+      issues.push({at:'nativeGlance',message:'nativeGlance needs a named API route'})
+    } else {
+      const route = isPlainObject(raw.api) ? raw.api[spec.route] : null
+      if (!isPlainObject(route) || route.method !== 'GET') issues.push({at:'nativeGlance.route',message:'nativeGlance must name a declared GET route'})
+      const interval = spec.minIntervalSeconds
+      if (interval !== undefined && (!Number.isInteger(interval) || Number(interval)<60 || Number(interval)>1800)) issues.push({at:'nativeGlance.minIntervalSeconds',message:'refresh interval must be 60 to 1800 seconds'})
+      if (Object.keys(spec).some(key => !['route','minIntervalSeconds'].includes(key))) issues.push({at:'nativeGlance',message:'unknown nativeGlance option'})
+    }
+  }
 
   checkNamedMap(raw.jobs, 'jobs', issues, { max: MAX_JOBS, nameRe: NAME_RE, what: 'job' }, (spec, at) => {
     if (typeof spec.schedule !== 'string' || scheduleToMs(spec.schedule) === null) {

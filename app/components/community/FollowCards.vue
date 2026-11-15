@@ -19,6 +19,21 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 const people = useCommunityPeople()
 const cards = useFollowCards()
+const mutual = useMutualConnections()
+const hidden = ref(false)
+function preferenceKey() { return `nexow:follow-cards:hidden:${auth.userId?.value ?? 'guest'}` }
+function restoreVisibility() {
+  if (!import.meta.client) return
+  try { hidden.value = localStorage.getItem(preferenceKey()) === 'true' } catch { hidden.value = false }
+}
+function toggleVisibility() {
+  hidden.value = !hidden.value
+  try { localStorage.setItem(preferenceKey(), String(hidden.value)) } catch { /* Storage may be disabled. */ }
+}
+onMounted(restoreVisibility)
+watch(() => auth.userId?.value, () => {
+  shown.value = []; followed.value = new Set(); busy.value = new Set(); restoreVisibility()
+})
 
 const MAX_CARDS = 12
 
@@ -34,6 +49,7 @@ watch(() => people.suggestions.value, (next) => {
   for (const person of next) if (!known.has(person.id) && person.relation !== 'self') merged.push(person)
   shown.value = merged.slice(0, MAX_CARDS)
   void cards.enrich(shown.value.map((p) => p.id))
+  void mutual.load(shown.value.map((p) => p.id))
 }, { immediate: true })
 
 onMounted(() => { void people.loadSuggestions() })
@@ -45,9 +61,11 @@ async function follow(person: CommunityPerson) {
     return
   }
   if (busy.value.has(person.id)) return
+  const owner = auth.userId?.value
   busy.value = new Set(busy.value).add(person.id)
   const wasFollowing = followed.value.has(person.id)
   const { error } = await people.toggleFollow({ ...person, following: wasFollowing })
+  if (owner !== auth.userId?.value) return
   const nextBusy = new Set(busy.value)
   nextBusy.delete(person.id)
   busy.value = nextBusy
@@ -84,10 +102,11 @@ function name(person: CommunityPerson): string {
   <section v-if="shown.length" class="follow-cards py-1" :aria-label="t('community.followCards.title')" data-testid="follow-cards">
     <header class="flex items-center gap-1.5 px-3 pb-2">
       <UIcon name="i-lucide-users-round" class="size-4 text-primary" />
-      <h3 class="text-xs font-semibold text-highlighted">{{ t('community.followCards.title') }}</h3>
+      <h3 class="min-w-0 flex-1 text-xs font-semibold text-highlighted">{{ t('community.followCards.title') }}</h3>
+      <UButton size="xs" color="neutral" variant="ghost" :icon="hidden ? 'i-lucide-chevron-down' : 'i-lucide-x'" :label="t(hidden ? 'community.followCards.show' : 'community.followCards.hide')" :aria-expanded="!hidden" data-testid="follow-cards-toggle" @click="toggleVisibility" />
     </header>
 
-    <div class="cards-x flex snap-x gap-2.5 overflow-x-auto scroll-px-3 px-3 pb-1">
+    <div v-if="!hidden" class="cards-x flex snap-x gap-2.5 overflow-x-auto scroll-px-3 px-3 pb-1">
       <article
         v-for="person in shown"
         :key="person.id"
@@ -147,6 +166,7 @@ function name(person: CommunityPerson): string {
           </div>
         </div>
 
+        <CommunityMutualConnections :connections="mutual.connections.value[person.id]" class="px-3 pt-1" />
         <div class="px-3 pb-3 pt-1.5">
           <UButton
             :label="followed.has(person.id) ? t('community.actions.following') : t('community.actions.follow')"

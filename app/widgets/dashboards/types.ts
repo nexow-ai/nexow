@@ -50,6 +50,9 @@ export interface Widget {
   // Persisted, unlike `maximized`: a tidied screen should still be tidy after a
   // reload.
   tiled?: boolean
+  /** Title-only collapsed window. Data/runtime retained and paused while hidden. */
+  collapsed?: boolean
+  collapseRestore?: { fh: number; headerHidden?: boolean }
   // Canvas fractions to restore when the tile is opened. Written when collapsing
   // so the widget returns to exactly the size it had.
   tileRestore?: { fw: number; fh: number }

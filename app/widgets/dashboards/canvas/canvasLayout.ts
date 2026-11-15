@@ -73,7 +73,7 @@ export function createCanvasLayout({ dashboard, size, topLevelItems, boardElemen
       ...topLevelItems.value.map((it) => ({
         id: it.id, fx: it.fx, fy: it.fy, fw: it.fw, fh: it.fh, mobileFh: it.mobileFh,
         // A parked widget stays an icon here too — see computeFlowLayout.
-        tiled: it.tiled
+        tiled: it.tiled, collapsed: it.collapsed
       })),
       // Annotations have no phone height override of their own; they flow at their
       // canvas proportions, like any box the user hasn't resized on a phone.

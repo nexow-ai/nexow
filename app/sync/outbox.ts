@@ -320,7 +320,18 @@ export async function flushOutbox(): Promise<boolean> {
   return _flushing
 }
 
-async function doFlush(): Promise<boolean> {
+/** Persist just one widget before taking a private collaboration baseline.
+ * Other widgets keep their existing flush tiers and storage choices. */
+export async function flushWidgetOutbox(widgetId: string, expectedOwner: string | null = uid()): Promise<boolean> {
+  while (_flushing) await _flushing
+  if (!expectedOwner || uid() !== expectedOwner) return false
+  const belongs = (write: QueuedWrite) => (['widget', 'state'].includes(write.collection) && write.docId === widgetId)
+    || (['widget-version', 'widget-chat', 'widget-data'].includes(write.collection) && write.docId.startsWith(widgetId + ':'))
+  _flushing = doFlush(belongs, true, expectedOwner).finally(() => { _flushing = null })
+  return _flushing
+}
+
+async function doFlush(include: (write: QueuedWrite) => boolean = () => true, strict = false, expectedOwner?: string): Promise<boolean> {
   if (_queue.size === 0) {
     _status.value = 'idle'
     return true
@@ -328,6 +339,7 @@ async function doFlush(): Promise<boolean> {
   const client = syncClient()
   if (!client) return false
   const live = await liveUid()
+  if (expectedOwner && live !== expectedOwner) return false
   if (!live) {
     // No recoverable session: skip quietly (sign-out mid-write, throttled refresh).
     // Writes stay queued; a later flush after re-auth delivers or drops them.
@@ -337,8 +349,8 @@ async function doFlush(): Promise<boolean> {
 
   // Snapshot + drain the queue up front so writes enqueued DURING the network call
   // queue fresh behind this flush instead of being lost or double-sent.
-  const snapshot = [..._queue.values()]
-  _queue.clear()
+  const snapshot = [..._queue.values()].filter(include)
+  for (const write of snapshot) _queue.delete(queueKey(write.collection, write.docId))
 
   // The cross-account guard: drop anything stamped for a different account than the
   // live session (a switch happened between enqueue and flush).
@@ -416,7 +428,7 @@ async function doFlush(): Promise<boolean> {
       /* a listener must never break the flush result */
     }
   }
-  return _queue.size === 0
+  return ![..._queue.values()].some(include) && (!strict || rejected.length === 0)
 }
 
 // ---------------------------------------------------------------------------------

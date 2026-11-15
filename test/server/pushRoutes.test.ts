@@ -220,6 +220,13 @@ describe('POST /api/push/subscribe', () => {
     expect(db.subs[0]!.last_failure_at).toBeNull()
   })
 
+  it('preserves an explicit empty topic list as a complete opt-out', async () => {
+    bodyToReturn = { endpoint: ENDPOINT, keys: KEYS, topics: [] }
+    const result = await subscribe(event())
+    expect(result.topics).toEqual([])
+    expect(db.subs[0]!.topics).toEqual([])
+  })
+
   it('keeps only the topics it recognises, and falls back when none survive', async () => {
     bodyToReturn = { endpoint: ENDPOINT, keys: KEYS, topics: ['system', 'system', 'not-a-topic'] }
     const kept = await subscribe(event())

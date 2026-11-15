@@ -41,9 +41,10 @@ watch(open, (v) => {
 function choose(hit: FinderHit | undefined) {
   if (!hit) return
   open.value = false
-  if (hit.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(hit.workspaceId)
+  const switchingWorkspace = hit.workspaceId !== activeWorkspaceId.value
+  if (switchingWorkspace) setActiveWorkspace(hit.workspaceId)
   // The workspace slides in first; ringing the box mid-slide would be missed.
-  setTimeout(() => focusWidget(hit.dashboardId, hit.widgetId), hit.workspaceId === activeWorkspaceId.value ? 0 : 350)
+  setTimeout(() => focusWidget(hit.dashboardId, hit.widgetId), switchingWorkspace ? 350 : 0)
 }
 
 /** Nothing has that name: a new widget on the screen in view, with what was

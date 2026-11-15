@@ -108,6 +108,7 @@ export function useCanvasBox(opts: {
   isMinimized: Ref<boolean>
   /** Collapse to an app-icon square, or restore the size it had before. */
   toggleTile: () => void
+  toggleCollapse: () => void
   onSettled: () => void
   interacting: Ref<boolean>
   /** True while the box is travelling under the pointer (drag past its first move). */
@@ -139,6 +140,14 @@ export function useCanvasBox(opts: {
   const chromeInset = useCanvasChromeInset()
   const maximized = ref(false)
   const fullscreen = ref(false)
+  const fullscreenOwner = useState<string | null>('nexow-widget-fullscreen-owner', () => null)
+  const panelExpand = usePanelExpand()
+  watch(fullscreenOwner, owner => { if (owner !== opts.id()) fullscreen.value = false })
+  watch(panelExpand.expandedPanelId, id => { if (id) fullscreen.value = false })
+  watch(fullscreen, on => {
+    if (on) { panelExpand.collapsePanel(); fullscreenOwner.value = opts.id() }
+    else if (fullscreenOwner.value === opts.id()) fullscreenOwner.value = null
+  })
   const expanded = computed(() => maximized.value || fullscreen.value)
   // Stays true for the full overlay *and* restore animation, so the box renders
   // above its neighbours until it has settled back into its docked spot.
@@ -332,6 +341,15 @@ export function useCanvasBox(opts: {
     })
   }
 
+  function toggleCollapse() {
+    if (opts.locked()) return
+    let it = opts.item() as FracGeom & Partial<Widget>
+    if (it.tiled) { toggleTile(); it = opts.item() as FracGeom & Partial<Widget> }
+    maximized.value = false; fullscreen.value = false
+    if (it.collapsed) opts.onUpdate({ collapsed: false, fh: it.collapseRestore?.fh ?? 0.3, headerHidden: it.collapseRestore?.headerHidden, collapseRestore: undefined })
+    else opts.onUpdate({ collapsed: true, collapseRestore: { fh: it.fh, headerHidden: it.headerHidden }, fh: 34 / (opts.canvasH() || 1), headerHidden: false })
+  }
+
   // Geometry transition finished — drop the elevation once fully restored.
   function onSettled() {
     if (!expanded.value) raised.value = false
@@ -390,6 +408,7 @@ export function useCanvasBox(opts: {
     minimize,
     isMinimized,
     toggleTile,
+    toggleCollapse,
     onSettled,
     interacting,
     dragging,

@@ -161,6 +161,13 @@ describe('makeServerAppExecutor', () => {
     await exec(browser).run('manage_screen', { op: 'close', screen: 'forex' }, 'tu1')
     expect(browser.ask).toHaveBeenCalledWith('tu1', 'manage_screen', { op: 'close', screen: 'forex' }, { afterRev: 4 })
   })
+  it('routes an explicit panel resize to the window and leaves the canvas layout untouched',async()=>{
+    const browser=makeBrowser()
+    const input={op:'resize',widget:'panel:custom:alarm',preset:'wide'}
+    await exec(browser).run('widget_action',input,'tu-panel')
+    expect(browser.ask).toHaveBeenCalledWith('tu-panel','widget_action',input,{afterRev:4})
+    expect(ops.resizeLayoutWidget).not.toHaveBeenCalled()
+  })
 
   it('switch_screen resolves across workspaces and moves the tab', async () => {
     const browser = makeBrowser({ switch_screen: 'Now on Crypto › Desk.' })

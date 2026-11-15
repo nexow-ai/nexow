@@ -1017,6 +1017,7 @@ export interface FlowItem extends FracGeom {
    *  and takes no share of a row's leftover width, so tiles pack into a grid the
    *  way home-screen icons do instead of each stretching across the phone. */
   tiled?: boolean
+  collapsed?: boolean
 }
 
 /** Result of {@link computeFlowLayout}: pixel rects by id + total content height. */
@@ -1159,7 +1160,7 @@ export function computeFlowLayout(
     // A canvas narrower than one tile is the only case where a tile gives ground.
     const tileSide = Math.min(TILE_PX, canvasW)
     const rowH = Math.max(
-      grown.length ? Math.max(...grown.map((it) => Math.max(flowItemFh(it) * refH, MIN_PX.h))) : 0,
+      grown.length ? Math.max(...grown.map((it) => it.collapsed ? 34 : Math.max(flowItemFh(it) * refH, MIN_PX.h))) : 0,
       r.some((it) => it.tiled) ? tileSide : 0
     )
     let x = 0
@@ -1171,7 +1172,7 @@ export function computeFlowLayout(
       }
       const weight = it.fw || 1 / grown.length
       const w = Math.min(bases[i]! + (extra * weight) / weightSum, canvasW)
-      rects.set(it.id, { x, y, w, h: rowH })
+      rects.set(it.id, { x, y, w, h: it.collapsed ? 34 : rowH })
       x += w + gap
     })
     y += rowH + gap

@@ -111,12 +111,13 @@ export async function startCopilotRun(
 
 /** Ask the server to stop a run (any device). Body is `{}` on purpose: the guarded
  *  route family requires a Content-Length. */
-export async function cancelCopilotRun(runId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
-  await fetchImpl(`/api/copilot/runs/${encodeURIComponent(runId)}/cancel`, {
+export async function cancelCopilotRun(runId: string, fetchImpl: typeof fetch = fetch, strict = false): Promise<void> {
+  const response = await fetchImpl(`/api/copilot/runs/${encodeURIComponent(runId)}/cancel`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: '{}'
-  }).catch(() => {})
+  }).catch((err) => { if (strict) throw err; return null })
+  if (strict && response && !response.ok) throw new Error('Cancellation was not acknowledged. Refresh status and try Stop again.')
 }
 
 /** Answer a trade confirmation a run parked on its row. */
@@ -144,16 +145,18 @@ export async function stopCopilotRunLane(runId: string, laneId: string, fetchImp
 
 /** Phase one of a consequential browser call: true only when the server is still
  *  waiting on it and nobody claimed it yet — the tab acts ONLY then. */
-export async function claimBrowserCall(runId: string, callId: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function claimBrowserCall(runId: string, callId: string, fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false
   try {
     const res = await fetchImpl(`/api/copilot/runs/${encodeURIComponent(runId)}/calls/${encodeURIComponent(callId)}/claim`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: '{}'
+      body: '{}',
+      signal
     })
     if (!res.ok) return false
     const out = (await res.json().catch(() => null)) as { ok?: boolean } | null
-    return out?.ok === true
+    return !signal?.aborted && out?.ok === true
   } catch {
     return false
   }
