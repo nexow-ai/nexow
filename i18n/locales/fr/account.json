@@ -920,31 +920,11 @@
         },
         "library": {
           "title": "Widgets",
-          "body": "Tout ce que vous construisez arrive dans le panneau Widgets — widgets, écrans, espaces de travail entiers. Faites-en glisser un sur le canevas quand vous voulez.",
-          "choices": {
-            "charts": "Graphiques et marchés",
-            "feeds": "Actualités et flux",
-            "surprise": "Surprenez-moi"
-          },
-          "replies": {
-            "charts": "Va pour les graphiques. L'IA est douée pour ça — bougies, profondeur, tout ce que vous décrivez.",
-            "feeds": "Bon choix. Les flux gardent un écran vivant sans que vous y touchiez.",
-            "surprise": "Ha. Je vous aime bien. Demandez au Copilot \"quelque chose de cool\" et voyez ce qui se passe."
-          }
+          "body": "Tout ce que vous construisez arrive dans le panneau Widgets — widgets, écrans, espaces de travail entiers. Faites-en glisser un sur le canevas quand vous voulez."
         },
         "connections": {
           "title": "Connecteurs",
-          "body": "C'est ici que vous branchez des bourses, des courtiers, des bases de données et des données publiques. Beaucoup n'ont besoin d'aucune clé — vous pouvez récupérer des données en direct en quelques secondes.",
-          "choices": {
-            "crypto": "Crypto",
-            "stocks": "Actions et futures",
-            "data": "Juste des données"
-          },
-          "replies": {
-            "crypto": "Alors commencez par un connecteur sans clé — des données de marché publiques, sans inscription, en direct en un clic.",
-            "stocks": "Il y a tout un rayon de ceux-là. Certains demandent un compte, d'autres non.",
-            "data": "Parfait — les places sans clé vous donnent de vrais chiffres sans rien livrer."
-          }
+          "body": "C'est ici que vous branchez des bourses, des courtiers, des bases de données et des données publiques. Beaucoup n'ont besoin d'aucune clé — vous pouvez récupérer des données en direct en quelques secondes."
         },
         "copilot": {
           "title": "Copilot",
@@ -956,15 +936,7 @@
         },
         "community": {
           "title": "Communauté",
-          "body": "Le côté social : suivez des créateurs, partagez ce que vous faites et enregistrez ce que vous aimez dans des tableaux.",
-          "choices": {
-            "share": "Je partagerai des trucs",
-            "lurk": "Je vais juste regarder"
-          },
-          "replies": {
-            "share": "Excellent. Tout ce qui est sur votre canevas peut être publié en deux clics.",
-            "lurk": "Observer en silence est une tradition respectée. Tout ce qui est public se parcourt sans publier."
-          }
+          "body": "Le côté social : suivez des créateurs, partagez ce que vous faites et enregistrez ce que vous aimez dans des tableaux."
         },
         "themes": {
           "title": "Thèmes",

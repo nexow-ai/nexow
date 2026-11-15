@@ -58,7 +58,7 @@
       },
       "library": {
         "title": "Biblioteca de widgets",
-        "description": "Al cerrar un widget va a la Biblioteca. Arrastra cualquiera de vuelta a una pantalla cuando lo necesites."
+        "description": "Al cerrar un widget va a Widgets → Biblioteca. Arrastra cualquiera de vuelta a una pantalla cuando lo necesites."
       },
       "marketplace": {
         "title": "Explora el Marketplace",
@@ -70,7 +70,7 @@
       },
       "connectors": {
         "title": "Conecta una vez, reutiliza siempre",
-        "description": "Vincula exchanges y brokers en Conectores — widgets, bots y Copilot reutilizan esas cuentas."
+        "description": "Vincula exchanges y brokers en Conectores — widgets, backends y Copilot reutilizan esas cuentas."
       },
       "themes": {
         "title": "Hazlo a tu estilo",
@@ -194,7 +194,7 @@
       },
       "privacyMode": {
         "title": "Modo privacidad (solo dispositivo)",
-        "description": "Ajustes → Seguridad → Modo privacidad deja workspaces y claves solo en este navegador — sin sync en la nube y bots en pausa."
+        "description": "Ajustes → Seguridad → Modo privacidad deja workspaces y claves solo en este navegador — sin sync en la nube y backends en la nube en pausa."
       },
       "backupRestore": {
         "title": "Haz una copia de este navegador",
@@ -202,7 +202,7 @@
       },
       "libraryBulkSelect": {
         "title": "Gestiona widgets en lote",
-        "description": "En la pestaña Biblioteca, activa Seleccionar widgets para borrar o gestionar muchas plantillas a la vez."
+        "description": "En Widgets → Biblioteca, activa Seleccionar widgets para borrar o gestionar muchas plantillas a la vez."
       },
       "reuseMatchingWidgets": {
         "title": "Reutiliza widgets similares",
@@ -242,7 +242,7 @@
       },
       "manualCloudSync": {
         "title": "Revisa antes de sincronizar",
-        "description": "El chip de sync en la nube puede usar Revisar y confirmar en lugar de tiempo real — útil si editas en varios dispositivos."
+        "description": "El chip de sync en la nube puede usar Revisar y confirmar en lugar de tiempo real — útil si editas en varios dispositivos. Empieza oculto: clic derecho en la barra de herramientas para mostrarlo."
       },
       "ungroupWidgets": {
         "title": "Desagrupa cuando necesites espacio",
@@ -333,8 +333,8 @@
         "description": "Sí, existe Deshacer. No, no revertirá esa operación que «seguro» querías hacer. Solo el diseño."
       },
       "rocketBeforeReady": {
-        "title": "Despliega bots, no vibes",
-        "description": "Mission Control queda más cool cuando el bot tiene una condición de verdad. Las vibes aún no son un trigger… de momento."
+        "title": "Despliega backends, no vibes",
+        "description": "Un backend desplegado queda más cool cuando tiene una condición de verdad. Las vibes aún no son un trigger… de momento."
       },
       "dramaFreePanels": {
         "title": "Menos drama, más paneles",
@@ -358,11 +358,11 @@
       },
       "directFetchBlocked": {
         "title": "fetch() en el widget falla",
-        "description": "fetch, WebSocket y XMLHttpRequest están bloqueados por CSP y el linter — usa Conexiones o ctx.data.http()."
+        "description": "fetch, WebSocket y XMLHttpRequest están bloqueados por CSP y el linter — usa Conectores o ctx.data.http()."
       },
       "cloudConnectionTier2": {
-        "title": "Conexiones cloud para bots con claves",
-        "description": "Guarda credenciales de broker o DB cifradas en el servidor para que los bots Tier-2 vigilen cuentas o escriban sinks sin navegador."
+        "title": "Conexiones cloud para backends con claves",
+        "description": "Guarda credenciales de broker o DB cifradas en el servidor para que los backends desplegados vigilen cuentas o escriban sinks sin navegador."
       },
       "linkTopicVocabulary": {
         "title": "Topics estándar de Wires",
@@ -403,6 +403,42 @@
       "widgetVersionHistory": {
         "title": "Restaura versiones de codegen",
         "description": "Cada generación exitosa añade una versión. Cambia la activa desde el editor del widget sin perder el historial."
+      },
+      "turboBuilds": {
+        "title": "Construye más rápido con Turbo",
+        "description": "Cambia el chat de un widget a Turbo y un equipo de agentes lo construye en paralelo. Pide tu consentimiento antes, porque gasta más créditos."
+      },
+      "widgetAppTabs": {
+        "title": "Los widgets son apps completas",
+        "description": "Abre un widget y verás sus pestañas Docs, Código, Wires, Stats, Backend y Datos: un backend y almacenamiento, no solo una imagen."
+      },
+      "insertWeb": {
+        "title": "Pon cualquier web en una pantalla",
+        "description": "Añade un widget y elige Sitio web para incrustar una página. Las webs que no se dejan incrustar se abren solas en un navegador en la nube."
+      },
+      "screensLivePictures": {
+        "title": "Las pantallas muestran imágenes en vivo",
+        "description": "Widgets → Pantallas muestra una imagen actual de cada pantalla, marca las que cambiaron y previsualiza una al pasar el ratón por su pestaña."
+      },
+      "roomsLive": {
+        "title": "Emite en directo en una sala",
+        "description": "Quien administra una sala puede emitir desde Comunidad: comparte una pantalla, recibe reacciones y chat, y fija una pantalla para todos."
+      },
+      "kwamiVoice": {
+        "title": "Habla con Kwami",
+        "description": "El Copilot tiene una pestaña Kwami: habla y maneja la app por ti — abre paneles, mueve widgets, construye cosas — todo por voz."
+      },
+      "appLock": {
+        "title": "Bloquea Nexow con un PIN",
+        "description": "Ajustes → Seguridad → Bloqueo de la app pide un PIN tras un tiempo inactivo. Protege solo este dispositivo y no hay recuperación si lo olvidas."
+      },
+      "daoVote": {
+        "title": "Vota en la DAO",
+        "description": "La pestaña DAO de Comunidad es donde los miembros votan propuestas sobre Nexow. Unirse y votar son un toque cada uno."
+      },
+      "phonesAndPcs": {
+        "title": "PCs y teléfonos en la nube",
+        "description": "En una caja de widget vacía elige Insertar PC o Añadir un teléfono para tener un ordenador o un dispositivo Android en la nube. Ambos se miden en créditos y un teléfono puede alquilar un número real."
       }
     },
     "demos": {
@@ -430,7 +466,7 @@
         "redo": "…y Rehacer vuelve a avanzar. Los dos tienen atajo de teclado."
       },
       "library": {
-        "library": "Cada widget que cierras acaba aquí, en Biblioteca. Arrastra uno a cualquier pantalla cuando lo necesites."
+        "library": "Cada widget que cierras acaba aquí, en Widgets → Biblioteca. Arrastra uno a cualquier pantalla cuando lo necesites."
       },
       "marketplace": {
         "browse": "Aquí los anuncios se previsualizan en vivo. Filtra por categoría o conexión y añade uno directamente a tu lienzo."
@@ -439,7 +475,7 @@
         "ask": "Pregunta con tus palabras. Copilot puede buscar en la web, mirar tus conexiones y construir widgets por ti."
       },
       "connectors": {
-        "connect": "Conecta un exchange o bróker una sola vez, aquí — widgets, bots y Copilot reutilizan esa cuenta."
+        "connect": "Conecta un exchange o bróker una sola vez, aquí — widgets, backends y Copilot reutilizan esa cuenta."
       },
       "themes": {
         "pick": "Elige un tema o crea el tuyo — colores, fuentes, radio, densidad — y compártelo cuando te guste."
@@ -513,7 +549,7 @@
         "wires": "Pasa el cursor por el título de un widget cableado y abre Wires. Cada Wire tiene un interruptor: apágalo para pausarlo sin deshacer el cableado."
       },
       "resumeDraft": {
-        "drafts": "Los builds sin terminar esperan aquí, en Biblioteca, como borradores. Retoma uno y su chat sigue donde se quedó."
+        "drafts": "Los builds sin terminar esperan aquí, en Widgets → Biblioteca, como borradores. Retoma uno y su chat sigue donde se quedó."
       },
       "jumpToScreenNumber": {
         "tabs": "Estas son tus pantallas. Pulsa del 1 al 9 en el teclado para saltar directamente a esa pestaña."
@@ -570,7 +606,7 @@
         "camera": "Haz una captura desde la cámara, arrastra para recortar la parte que quieras y luego Guardar o Publicar desde el aviso."
       },
       "manualCloudSync": {
-        "sync": "El chip de la nube, al final de la barra de herramientas, puede pasar de Sincronización en tiempo real a Revisar y confirmar."
+        "sync": "El chip de la nube, al final de la barra de herramientas, puede pasar de Sincronización en tiempo real a Revisar y confirmar. Empieza oculto: clic derecho en la barra para recuperarlo."
       },
       "ungroupWidgets": {
         "ungroup": "Clic derecho en la cabecera de un grupo → Desagrupar para repartir sus widgets otra vez como cajas sueltas."
@@ -623,6 +659,30 @@
       },
       "codegenPrivateKey": {
         "setting": "En Conectores → IA → Claude, elige Privado — tu clave de API. Los builds se ejecutan en este navegador y la clave nunca sale de él."
+      },
+      "widgetAppTabs": {
+        "tabs": "Abre un widget y mira sus pestañas: Docs, Código, Wires, Stats, Backend y Datos."
+      },
+      "insertWeb": {
+        "add": "Añadir widget → Sitio web incrusta una página en tu pantalla."
+      },
+      "screensLivePictures": {
+        "screens": "Cada pantalla guardada tiene aquí una imagen en vivo para distinguirlas de un vistazo."
+      },
+      "roomsLive": {
+        "rooms": "Abre una sala en Comunidad: quien la administra encuentra ahí Emitir en directo."
+      },
+      "kwamiVoice": {
+        "talk": "Kwami vive en una pestaña del Copilot. Ábrela y simplemente habla."
+      },
+      "appLock": {
+        "lock": "El Bloqueo de la app está en la pestaña Seguridad."
+      },
+      "daoVote": {
+        "dao": "Abre Comunidad y cambia a la pestaña DAO."
+      },
+      "phonesAndPcs": {
+        "box": "Empieza desde una caja de widget vacía: las opciones de PC y teléfono están ahí mismo."
       }
     }
   }

@@ -58,7 +58,7 @@
       },
       "library": {
         "title": "Widget library",
-        "description": "Close a widget and it lands in the Library. Drag any entry back onto a screen whenever you need it."
+        "description": "Close a widget and it lands in Widgets → Library. Drag any entry back onto a screen whenever you need it."
       },
       "marketplace": {
         "title": "Browse the Marketplace",
@@ -70,7 +70,7 @@
       },
       "connectors": {
         "title": "Connect once, reuse everywhere",
-        "description": "Link exchanges and brokers in Connectors — widgets, bots, and Copilot can all reuse those accounts."
+        "description": "Link exchanges and brokers in Connectors — widgets, backends, and Copilot can all reuse those accounts."
       },
       "themes": {
         "title": "Make it yours",
@@ -194,7 +194,7 @@
       },
       "privacyMode": {
         "title": "Privacy mode (device-only)",
-        "description": "Settings → Security → Privacy mode keeps workspaces and keys in this browser only — cloud sync off, cloud bots paused."
+        "description": "Settings → Security → Privacy mode keeps workspaces and keys in this browser only — cloud sync off, cloud backends paused."
       },
       "backupRestore": {
         "title": "Backup this browser",
@@ -202,7 +202,7 @@
       },
       "libraryBulkSelect": {
         "title": "Bulk-manage saved widgets",
-        "description": "In the Library tab, turn on Select widgets to delete or manage many saved templates at once."
+        "description": "In Widgets → Library, turn on Select widgets to delete or manage many saved templates at once."
       },
       "reuseMatchingWidgets": {
         "title": "Reuse similar widgets",
@@ -242,7 +242,7 @@
       },
       "manualCloudSync": {
         "title": "Review before syncing",
-        "description": "The cloud sync chip can use Review & confirm instead of realtime — handy when editing on multiple devices."
+        "description": "The cloud sync chip can use Review & confirm instead of realtime — handy when editing on multiple devices. It starts hidden: right-click the toolbar to show it."
       },
       "ungroupWidgets": {
         "title": "Ungroup when you need space",
@@ -333,8 +333,8 @@
         "description": "Yes, Undo exists. No, it will not reverse that trade you definitely meant to place. Layout only."
       },
       "rocketBeforeReady": {
-        "title": "Deploy bots, not vibes",
-        "description": "Mission Control looks cooler when the bot actually has a condition. Vibes are not a valid trigger… yet."
+        "title": "Deploy backends, not vibes",
+        "description": "A deployed widget backend looks cooler when it actually has a condition. Vibes are not a valid trigger… yet."
       },
       "dramaFreePanels": {
         "title": "Less drama, more panels",
@@ -358,11 +358,11 @@
       },
       "directFetchBlocked": {
         "title": "fetch() in widget code fails",
-        "description": "fetch, WebSocket, and XMLHttpRequest are blocked by CSP and linted out — use Connections or ctx.data.http() instead."
+        "description": "fetch, WebSocket, and XMLHttpRequest are blocked by CSP and linted out — use Connectors or ctx.data.http() instead."
       },
       "cloudConnectionTier2": {
-        "title": "Cloud connections for keyed bots",
-        "description": "Store encrypted broker or DB credentials server-side so Tier-2 bots can watch accounts or write sinks with no browser open."
+        "title": "Cloud connections for keyed backends",
+        "description": "Store encrypted broker or DB credentials server-side so deployed widget backends can watch accounts or write sinks with no browser open."
       },
       "linkTopicVocabulary": {
         "title": "Standard wire topics",
@@ -403,6 +403,42 @@
       "widgetVersionHistory": {
         "title": "Restore prior codegen versions",
         "description": "Each successful generation adds a version. Switch the active one from the widget editor without losing history."
+      },
+      "turboBuilds": {
+        "title": "Build faster with Turbo",
+        "description": "Switch a widget chat to Turbo and a team of agents builds it in parallel. It asks for your consent first, since it spends more credits."
+      },
+      "widgetAppTabs": {
+        "title": "Widgets are full apps",
+        "description": "Open a widget to find its Docs, Code, Wires, Stats, Backend and Data tabs — a backend and storage, not just a picture."
+      },
+      "insertWeb": {
+        "title": "Put any website on a screen",
+        "description": "Add a widget and choose Website to embed a page. Sites that refuse embedding open in a cloud browser automatically."
+      },
+      "screensLivePictures": {
+        "title": "Screens show live pictures",
+        "description": "Widgets → Screens shows a fresh picture of each screen, flags the ones that changed, and previews a screen when you hover its tab."
+      },
+      "roomsLive": {
+        "title": "Go live in a room",
+        "description": "Room owners can go live from Community: share a screen with the room, take reactions and chat, and pin a screen for everyone."
+      },
+      "kwamiVoice": {
+        "title": "Talk to Kwami",
+        "description": "Copilot has a Kwami tab: speak and it drives the app for you — open panels, move widgets, build things — all by voice."
+      },
+      "appLock": {
+        "title": "Lock Nexow with a PIN",
+        "description": "Settings → Security → App Lock asks for a PIN after inactivity. It protects this device only, and there is no recovery if you forget it."
+      },
+      "daoVote": {
+        "title": "Vote in the DAO",
+        "description": "The DAO tab in Community is where members vote on proposals about Nexow itself. Joining and voting are one tap each."
+      },
+      "phonesAndPcs": {
+        "title": "Cloud PCs and phones",
+        "description": "On an empty widget box choose Insert PC or Add a phone for a cloud computer or Android device. Both are metered in credits, and a phone can rent a real number."
       }
     },
     "demos": {
@@ -430,7 +466,7 @@
         "redo": "…and Redo walks forward again. Both have keyboard shortcuts too."
       },
       "library": {
-        "library": "Every widget you close lands here in Library. Drag one back onto any screen when you need it."
+        "library": "Every widget you close lands here in Widgets → Library. Drag one back onto any screen when you need it."
       },
       "marketplace": {
         "browse": "Listings here preview live. Filter by category or connection, then add one straight to your canvas."
@@ -439,7 +475,7 @@
         "ask": "Ask in plain words. Copilot can search the web, look at your connections and build widgets for you."
       },
       "connectors": {
-        "connect": "Connect an exchange or broker once, here — widgets, bots and Copilot all reuse that account."
+        "connect": "Connect an exchange or broker once, here — widgets, backends and Copilot all reuse that account."
       },
       "themes": {
         "pick": "Pick a theme or make your own — colors, fonts, radius, density — and share it when it's good."
@@ -513,7 +549,7 @@
         "wires": "Hover a wired widget's title and open Wires. Every wire has a switch — flip it off to pause the wire without unwiring anything."
       },
       "resumeDraft": {
-        "drafts": "Unfinished builds wait here in Library as drafts. Resume one and its chat picks up where it stopped."
+        "drafts": "Unfinished builds wait here in Widgets → Library as drafts. Resume one and its chat picks up where it stopped."
       },
       "jumpToScreenNumber": {
         "tabs": "These are your screens. Press 1 to 9 on the keyboard to jump straight to that tab."
@@ -570,7 +606,7 @@
         "camera": "Take a screenshot from the camera, drag to crop the part you want, then Save or Publish from the toast."
       },
       "manualCloudSync": {
-        "sync": "The cloud chip at the end of the toolbar can switch from Realtime sync to Review & confirm."
+        "sync": "The cloud chip can switch from Realtime sync to Review & confirm. It starts hidden — right-click the toolbar to bring it back."
       },
       "ungroupWidgets": {
         "ungroup": "Right-click a group's header → Ungroup to spread its widgets back out as separate boxes."
@@ -623,6 +659,30 @@
       },
       "codegenPrivateKey": {
         "setting": "In Connectors → AI → Claude, pick Private — your API key. Builds then run in this browser and the key never leaves it."
+      },
+      "widgetAppTabs": {
+        "tabs": "Open a widget and look at its tabs: Docs, Code, Wires, Stats, Backend and Data."
+      },
+      "insertWeb": {
+        "add": "Add widget → Website embeds a page right on your screen."
+      },
+      "screensLivePictures": {
+        "screens": "Every saved screen gets a live picture here, so you can tell them apart at a glance."
+      },
+      "roomsLive": {
+        "rooms": "Open a room in Community — owners will find Go live there."
+      },
+      "kwamiVoice": {
+        "talk": "Kwami lives in a tab of the Copilot. Open it and just speak."
+      },
+      "appLock": {
+        "lock": "App Lock is in the Security tab."
+      },
+      "daoVote": {
+        "dao": "Open Community and switch to the DAO tab."
+      },
+      "phonesAndPcs": {
+        "box": "Start from an empty widget box — the PC and phone options are right there."
       }
     }
   }

@@ -32,7 +32,6 @@ const onboarding = {
   beginTour: vi.fn(),
   nextStop: vi.fn(),
   prevStop: vi.fn(),
-  setPick: vi.fn((_stopId: string, _choice: string) => {}),
   dismiss: vi.fn()
 }
 
@@ -96,7 +95,7 @@ const SpotlightStub = defineComponent({
     name: { type: String, default: '' },
     accent: { type: String as PropType<string | null>, default: null }
   },
-  emits: ['next', 'back', 'skip', 'pick'],
+  emits: ['next', 'back', 'skip'],
   setup(props, { emit }) {
     return () => h('div', {
       'class': 'spotlight-stub',
@@ -109,7 +108,6 @@ const SpotlightStub = defineComponent({
       h('button', { class: 'sp-next', onClick: () => emit('next') }, 'next'),
       h('button', { class: 'sp-back', onClick: () => emit('back') }, 'back'),
       h('button', { class: 'sp-skip', onClick: () => emit('skip') }, 'skip'),
-      h('button', { class: 'sp-pick', onClick: () => emit('pick', 'feeds') }, 'pick')
     ])
   }
 })
@@ -299,15 +297,13 @@ describe('OnboardingTour — act 2, the walkthrough', () => {
     expect(stage.showOnly).toHaveBeenLastCalledWith('settings', 'themes')
   })
 
-  it('wires the spotlight\'s navigation and its question back to the state machine', async () => {
+  it('wires the spotlight\'s navigation back to the state machine', async () => {
     const wrapper = await mount()
     await setPhase(wrapper, 'tour')
     await wrapper.find('.sp-next').trigger('click')
     expect(onboarding.nextStop).toHaveBeenCalledTimes(1)
     await wrapper.find('.sp-back').trigger('click')
     expect(onboarding.prevStop).toHaveBeenCalledTimes(1)
-    await wrapper.find('.sp-pick').trigger('click')
-    expect(onboarding.setPick).toHaveBeenCalledWith(TOUR_STOPS[0]!.id, 'feeds')
   })
 
   it('skipping mid-tour puts the panels back and closes for good', async () => {

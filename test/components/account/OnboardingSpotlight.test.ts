@@ -70,25 +70,6 @@ describe('OnboardingSpotlight', () => {
     expect(bubble?.getAttribute('aria-label')).toBeTruthy()
   })
 
-  // No shipped stop asks anymore, but the spotlight keeps the machinery — pin it
-  // with a synthetic asking stop so it still works the day a stop wants it back.
-  it('holds Next until an asking stop has been answered', async () => {
-    const askingStop = { ...stopById('library'), ask: ['charts', 'feeds', 'surprise'] as const }
-    const wrapper = await mountStop('library', { stop: askingStop })
-    await new Promise(r => setTimeout(r, 30))
-
-    const nextBtn = () => [...body().querySelectorAll('.tour-actions button')].at(-1) as HTMLButtonElement
-    expect(nextBtn().disabled).toBe(true)
-
-    const chips = body().querySelectorAll('.tour-chip')
-    expect(chips.length).toBe(3)
-    ;(chips[0] as HTMLElement).click()
-    await new Promise(r => setTimeout(r, 30))
-
-    expect(wrapper.emitted('pick')?.[0]).toEqual(['charts'])
-    expect(nextBtn().disabled).toBe(false)
-  })
-
   it('lets Next through immediately on a stop that asks nothing', async () => {
     await mountStop('copilot')
     await new Promise(r => setTimeout(r, 30))

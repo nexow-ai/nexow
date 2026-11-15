@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.72.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.72.0...v0.72.1-dev.1) (2026-11-15)
+
+
+### Features
+
+* **onboarding:** refresh tour copy and add toolbar and account stops ([2323bf9](https://github.com/nexow-ai/nexow/commit/2323bf95ad7b63c9eca88306c6c805c5f31a8b7e))
+* **tips:** refresh stale tips and add tips for newer features ([66702ce](https://github.com/nexow-ai/nexow/commit/66702ce42b6fc6e64f858baac8f754894daa3c71))
+
 # [0.72.0](https://github.com/nexow-ai/nexow/compare/v0.71.0...v0.72.0) (2026-11-15)
 
 

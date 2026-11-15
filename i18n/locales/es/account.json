@@ -908,7 +908,7 @@
         "finish": "Terminar",
         "canvas": {
           "title": "Tu lienzo",
-          "body": "Este es el lienzo, {name}. Cada caja es un widget real y en vivo: abre uno para leer el chat que lo construyó, o pídele un cambio. Arrástralos donde quieras: nada se ajusta a una rejilla que no hayas elegido."
+          "body": "Este es el lienzo, {name}. Cada caja es un widget real y en vivo, y una app completa: abre uno para leer el chat que lo construyó, o pídele un cambio. Sus pestañas guardan Docs, Código, Wires, Stats, Backend y Datos. Arrástralos donde quieras: nada se ajusta a una rejilla que no hayas elegido."
         },
         "screens": {
           "title": "Pantallas",
@@ -918,57 +918,37 @@
           "title": "Espacios",
           "body": "Esta barra guarda tus espacios de trabajo, cada uno un mundo aparte de pantallas: trading en uno, investigación en otro. Tus ejemplos viven en el llamado Ejemplos. Pulsa un cuadro para volar entre ellos."
         },
+        "toolbar": {
+          "title": "Barra y dock",
+          "body": "La barra de herramientas y el dock guardan tus acciones rápidas: añadir un widget, deshacer, auto-distribución, capturas y más. Acóplalos a cualquier borde y elige qué se muestra."
+        },
         "library": {
           "title": "Widgets",
-          "body": "Todo lo que creas acaba en el panel de Widgets: widgets, pantallas y espacios de trabajo enteros. Arrastra uno de vuelta al lienzo cuando lo necesites.",
-          "choices": {
-            "charts": "Gráficos y mercados",
-            "feeds": "Noticias y feeds",
-            "surprise": "Sorpréndeme"
-          },
-          "replies": {
-            "charts": "Gráficos, pues. La IA se da muy bien con ellos: velas, profundidad, lo que describas.",
-            "feeds": "Buena elección. Los feeds mantienen una pantalla viva sin que la toques.",
-            "surprise": "Ja. Me caes bien. Pídele al Copilot «algo chulo» y mira qué pasa."
-          }
+          "body": "Todo lo que creas acaba en el panel de Widgets: widgets, grupos, conexiones entre widgets, pantallas y espacios de trabajo enteros. Arrastra uno de vuelta al lienzo cuando lo necesites."
         },
         "connections": {
           "title": "Conectores",
-          "body": "Aquí enchufas exchanges, brókers, bases de datos y datos públicos. Muchos no necesitan ninguna clave: puedes tener datos en vivo en segundos.",
-          "choices": {
-            "crypto": "Cripto",
-            "stocks": "Acciones y futuros",
-            "data": "Solo datos"
-          },
-          "replies": {
-            "crypto": "Empieza por uno sin clave: datos públicos de mercado, sin registro, en vivo con un clic.",
-            "stocks": "Hay un estante entero. Algunos piden cuenta, otros no.",
-            "data": "Perfecto: las fuentes sin clave te dan números reales sin entregar nada."
-          }
+          "body": "Aquí enchufas mercados, proveedores de IA, wallets, bases de datos, APIs públicas y otros servicios. Muchos no necesitan ninguna clave: puedes tener datos en vivo en segundos."
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Yo soy el comité de bienvenida; el Copilot es el que de verdad trabaja. Pídele que construya un widget, monte un bot o te explique qué acaba de hacer: puede meter mano en la app."
+          "body": "Yo soy el comité de bienvenida; el Copilot es el que de verdad trabaja. Pídele que construya un widget, reorganice una pantalla o te explique qué acaba de hacer: puede meter mano en la app. Su pestaña Kwami te deja hablarle por voz."
         },
         "marketplace": {
           "title": "Mercado",
-          "body": "Widgets, pantallas, temas, bots y agentes creados por otras personas. Instala uno y cae directo en tu espacio: unos son gratis, otros de pago."
+          "body": "Widgets creados por otras personas. Instala uno y cae directo en tu espacio: unos son gratis, otros de pago. Explora aquí y usa el botón de la bolsa en la cabecera para abrir tu Tienda y vender los tuyos."
         },
         "community": {
           "title": "Comunidad",
-          "body": "El lado social: sigue a creadores, comparte lo que haces y guarda en tableros lo que te gusta.",
-          "choices": {
-            "share": "Compartiré cosas",
-            "lurk": "Solo miraré"
-          },
-          "replies": {
-            "share": "Excelente. Cualquier cosa de tu lienzo se publica en dos clics.",
-            "lurk": "Mirar es una tradición respetable. Todo lo público se puede curiosear sin publicar nada."
-          }
+          "body": "El lado social: sigue a creadores, comparte lo que haces y guarda en tableros lo que te gusta."
+        },
+        "account": {
+          "title": "Cuenta",
+          "body": "Tu perfil, plan y créditos, bandeja, contactos y reputación viven aquí, junto con la seguridad y la sincronización en la nube."
         },
         "themes": {
           "title": "Temas",
-          "body": "¿Recuerdas el color que elegiste? Vive aquí. Monta un look entero, guárdalo y publícalo si estás orgulloso."
+          "body": "¿Recuerdas el color que elegiste? Vive en Ajustes → Temas. Monta un look entero, guárdalo y publícalo si estás orgulloso. Reputación y Monitor son pestañas de Cuenta y Ajustes."
         }
       },
       "finale": {

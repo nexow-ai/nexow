@@ -119,7 +119,16 @@ export const TIP_CATALOG: readonly TipDef[] = [
   { id: 'getVenueDocTool', icon: 'i-lucide-book-open', category: 'connectors' },
   { id: 'codegenPrivateKey', icon: 'i-lucide-key-round', category: 'copilot' },
   { id: 'backgroundWidgetBuild', icon: 'i-lucide-cloud-upload', category: 'widgets' },
-  { id: 'widgetVersionHistory', icon: 'i-lucide-git-branch', category: 'widgets' }
+  { id: 'widgetVersionHistory', icon: 'i-lucide-git-branch', category: 'widgets' },
+  { id: 'turboBuilds', icon: 'i-lucide-zap', category: 'widgets' },
+  { id: 'widgetAppTabs', icon: 'i-lucide-app-window', category: 'widgets' },
+  { id: 'insertWeb', icon: 'i-lucide-globe', category: 'widgets' },
+  { id: 'screensLivePictures', icon: 'i-lucide-gallery-thumbnails', category: 'screens' },
+  { id: 'roomsLive', icon: 'i-lucide-radio', category: 'community' },
+  { id: 'kwamiVoice', icon: 'i-lucide-mic', category: 'copilot' },
+  { id: 'daoVote', icon: 'i-lucide-landmark', category: 'community' },
+  { id: 'phonesAndPcs', icon: 'i-lucide-smartphone', category: 'widgets' },
+  { id: 'appLock', icon: 'i-lucide-lock-keyhole', category: 'privacy' }
 ] as const
 
 /** One minute in ms — the unit of the escalating tip schedule. */

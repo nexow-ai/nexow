@@ -920,31 +920,11 @@
         },
         "library": {
           "title": "Widgets",
-          "body": "Tudo o que você cria vai para o painel Widgets — widgets, telas, espaços de trabalho inteiros. Arraste um de volta ao canvas quando quiser.",
-          "choices": {
-            "charts": "Gráficos e mercados",
-            "feeds": "Notícias e feeds",
-            "surprise": "Me surpreenda"
-          },
-          "replies": {
-            "charts": "Gráficos, então. A IA é boa nisso — candles, profundidade, o que você descrever.",
-            "feeds": "Boa escolha. Feeds mantêm uma tela viva sem você encostar nela.",
-            "surprise": "Ha. Gostei de você. Peça ao Copilot \"algo legal\" e veja o que acontece."
-          }
+          "body": "Tudo o que você cria vai para o painel Widgets — widgets, telas, espaços de trabalho inteiros. Arraste um de volta ao canvas quando quiser."
         },
         "connections": {
           "title": "Conectores",
-          "body": "É aqui que você conecta corretoras, bancos de dados e dados públicos. Muitos não precisam de chave nenhuma — dá para começar a puxar dados ao vivo em segundos.",
-          "choices": {
-            "crypto": "Cripto",
-            "stocks": "Ações e futuros",
-            "data": "Só dados"
-          },
-          "replies": {
-            "crypto": "Então comece por um sem chave — dados públicos de mercado, sem cadastro, ao vivo com um clique.",
-            "stocks": "Tem uma prateleira inteira deles. Alguns exigem conta, outros não.",
-            "data": "Perfeito — as casas sem chave dão números reais sem você entregar nada."
-          }
+          "body": "É aqui que você conecta corretoras, bancos de dados e dados públicos. Muitos não precisam de chave nenhuma — dá para começar a puxar dados ao vivo em segundos."
         },
         "copilot": {
           "title": "Copilot",
@@ -956,15 +936,7 @@
         },
         "community": {
           "title": "Comunidade",
-          "body": "O lado social: siga criadores, compartilhe o que você faz e salve o que gosta em quadros.",
-          "choices": {
-            "share": "Vou compartilhar coisas",
-            "lurk": "Vou só observar"
-          },
-          "replies": {
-            "share": "Excelente. Qualquer coisa no seu canvas pode ser publicada em dois cliques.",
-            "lurk": "Só observar é uma tradição respeitada. Tudo o que é público pode ser explorado sem publicar."
-          }
+          "body": "O lado social: siga criadores, compartilhe o que você faz e salve o que gosta em quadros."
         },
         "themes": {
           "title": "Temas",
