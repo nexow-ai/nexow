@@ -58,7 +58,7 @@
       "empty": "No code for this widget"
     },
     "reasoning": "Reasoning",
-    "searching": "Searching the web…",
+    "searching": "Searching",
     "searchSources": "{count} source | {count} sources",
     "refused": "The assistant declined to answer this request.",
     "stepRunning": "Running",
@@ -211,7 +211,21 @@
       "sendMessage": "Send this message to {person}?",
       "sendGroupMessage": "Send this message to the group \"{group}\"?",
       "communityPost": "Publish this post to the community?",
-      "installAsset": "Install this marketplace listing ({target})?"
-    }
+      "installAsset": "Install this marketplace listing ({target})?",
+      "widgetAction": "Run {action} on {widget}?"
+    },
+    "stopRun": "Stop action",
+    "refreshRun": "Refresh status",
+    "retryRun": "Try again",
+    "removeThread": "Delete conversation",
+    "latestMessages": "Go to latest messages",
+    "newMessagesBelow": "New messages below",
+    "retryHasEffects": "Some actions already completed. Send a follow-up describing what remains instead of repeating them.",
+    "stopUnconfirmed": "Stop not confirmed — refresh status and try again",
+    "draftRecipient": "Recipient",
+    "draftMessage": "Message",
+    "editDraft": "Edit draft",
+    "reviewDraft": "Review revised message",
+    "stopping": "Stopping — awaiting server status"
   }
 }

@@ -74,6 +74,8 @@ const BROWSER_ONLY =
 export interface CopilotServerExecutorContext {
   db: Db
   userId: string
+  runId?: string
+  signal?: AbortSignal
   payload: CopilotRunPayload
   /** The screen widget tools act on; switch_screen/create_screen move it. */
   screen: ActiveScreenPick | null
@@ -142,6 +144,7 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
 
   return async function executeTool(name, input, toolUseId): Promise<ToolResult> {
     try {
+      ctx.signal?.throwIfAborted()
       if (ctx.appTools) {
         const res = await ctx.appTools(name, input, toolUseId)
         if (res) return res
@@ -240,7 +243,7 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
           const adoptId = inFlightWidgetFor(prompt)
           if (adoptId) {
             ctx.onProgress(toolUseId, { build: { widgetId: adoptId, mode: 'create' } })
-            const adopted = await adoptInFlightBuild(db, userId, adoptId)
+            const adopted = await adoptInFlightBuild(db, userId, adoptId,ctx.signal)
             return finishCreate(adopted)
           }
 
@@ -251,8 +254,8 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
           // code's first line never waits on it (the browser path's lesson).
           const namePromise = title
             ? Promise.resolve()
-            : generateServerTitle(userId, prompt)
-                .then((auto) => (auto ? renameWidgetOnScreen(db, userId, screenId, widget.id, auto) : undefined))
+            : generateServerTitle(userId, prompt,ctx.signal)
+                .then((auto) => {ctx.signal?.throwIfAborted();return auto ? renameWidgetOnScreen(db, userId, screenId, widget.id, auto) : undefined})
                 .catch(() => {})
           let built
           try {
@@ -262,7 +265,9 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
                 prompt,
                 reasoningLevel: payload.reasoningLevel,
                 webSearch: payload.webSearch,
-                solo: ctx.solo
+                solo: ctx.solo,
+                copilotRunId:ctx.runId,
+                signal:ctx.signal
               }),
               namePromise
             ])
@@ -361,7 +366,9 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
             prompt,
             reasoningLevel: payload.reasoningLevel,
             webSearch: payload.webSearch,
-            solo: ctx.solo
+            solo: ctx.solo,
+            copilotRunId:ctx.runId,
+            signal:ctx.signal
           })
           if (refined.question) {
             const options = (refined.options ?? []).filter((o) => o.trim())

@@ -578,6 +578,14 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   const onExternalAbort = () => ac.abort()
   exec.signal?.addEventListener('abort', onExternalAbort, { once: true })
   if (exec.signal?.aborted) ac.abort()
+  // Long tools/builds can span minutes without a round boundary. Stop must
+  // interrupt those too, including when it comes from another device.
+  let checkingCancellation=false
+  const cancellationPoll=setInterval(()=>{
+    if(checkingCancellation || ac.signal.aborted)return
+    checkingCancellation=true
+    void runWasCancelled(db,run.id).then(cancelled=>{if(cancelled)ac.abort()}).catch(()=>{}).finally(()=>{checkingCancellation=false})
+  },1000)
 
   const laneStops = createLaneStops()
 
@@ -601,6 +609,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
         if (ac.signal.aborted) return false
         await new Promise((r) => setTimeout(r, CONFIRM_POLL_MS))
         const { data } = await db.from('copilot_runs').select('pending_confirm, cancelled_at').eq('id', run.id).maybeSingle()
+        if(ac.signal.aborted)return false
         if (data?.cancelled_at) return false
         const current = data?.pending_confirm as CopilotRunConfirm | null
         if (current?.toolUseId === toolUseId && current.decision) return current.decision === 'approved'
@@ -628,6 +637,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   const toolCtx: CopilotServerExecutorContext = {
     db: toolDb,
     userId,
+    runId:run.id,
+    signal:ac.signal,
     payload,
     screen,
     screenError,
@@ -647,7 +658,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
       payload,
       get screen() { return toolCtx.screen },
       set screen(v) { toolCtx.screen = v },
-      browser
+      browser,
+      signal:ac.signal
     }
     toolCtx.appTools = makeServerAppExecutor(appCtx)
   }
@@ -690,6 +702,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
         makeExecutor: (laneId, laneProgress) => makeCopilotServerExecutor({
           db: toolDb,
           userId,
+          runId:run.id,
+          signal:AbortSignal.any([laneStops.signalFor(laneId),ac.signal]),
           payload,
           screen: toolCtx.screen,
           screenError,
@@ -738,6 +752,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   }
 
   const executeTool: ToolExecutor = async (name, input, toolUseId, callCtx) => {
+    ac.signal.throwIfAborted()
+    if(await runWasCancelled(db,run.id)){ac.abort();ac.signal.throwIfAborted()}
     if (name === RUN_AGENTS_TOOL) return runCrew(input, toolUseId, !!callCtx?.resumed)
     if (callCtx?.resumed) {
       // Only a crew is safe to pick up mid-flight. Anything else that shared its round
@@ -865,6 +881,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     console.warn('[copilot-run] turn failed', run.id, mapped.code, mapped.message ?? '')
     return await settleError(gate, outChars, mapped.code, mapped)
   } finally {
+    clearInterval(cancellationPoll)
     // Every open browser call resolves now: a "yes" that arrives later must find no
     // one waiting (its claim fails, nothing is sent).
     browser?.dispose()
