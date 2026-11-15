@@ -226,7 +226,8 @@
         "savedTitle": "Saved to cloud",
         "savedBody": "Your changes are synced."
       }
-    }
+    },
+    "findWidget": "Find a widget"
   },
   "screenshot": {
     "toast": {

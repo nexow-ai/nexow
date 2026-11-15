@@ -79,6 +79,8 @@ const isLocked = computed(() => props.locked || !!props.widget.locked)
 // state — unmounting the iframe is the point, so a screenful of tiles costs
 // nothing to keep around.
 const isTiled = computed(() => !!props.widget.tiled)
+const parentVisible = useWidgetVisible()
+provideWidgetVisible(computed(() => parentVisible.value && (!props.widget.collapsed || fullscreen.value || maximized.value)))
 
 // Highlight this widget while its row is hovered in the library panel.
 const {
@@ -281,7 +283,7 @@ const { resizeNeighbors } = useWidgetBehavior()
 // Shared canvas-box scaffolding: pixel geometry, maximize override, and the pointer
 // drag/resize engine (see useCanvasBox). This box emits its geometry changes up to
 // the canvas, which drives the store.
-const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture, nudge } = useCanvasBox({
+const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximize, toggleFullscreen, minimize, isMinimized, toggleTile, toggleCollapse, onSettled, interacting, dragging, cursor, dragOffset, start, cancelGesture, nudge } = useCanvasBox({
   id: () => props.widget.id,
   item: () => props.widget,
   canvasW: () => canvas.size.value.w,
@@ -328,6 +330,11 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
 // changes never pin: moving a box resizes nothing inside it. A live resize by the user
 // (`interacting`) never pins either — that one tracks the pointer by design.
 const boxEl = ref<HTMLElement | null>(null)
+useAppFullscreenSurface(boxEl, fullscreen, () => { fullscreen.value = false })
+watch(parentVisible, visible => { if (!visible) fullscreen.value = false })
+function revealInViewport() { if (highlighting.value) void nextTick(() => boxEl.value?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })) }
+watch(highlighting, revealInViewport)
+onMounted(revealInViewport)
 const frozenBody = ref<{ w: number; h: number } | null>(null)
 const frozenBodyStyle = computed(() =>
   frozenBody.value ? { width: `${frozenBody.value.w}px`, height: `${frozenBody.value.h}px`, flex: 'none' } : undefined
@@ -578,6 +585,7 @@ function onHeaderPointerDown(e: PointerEvent) {
     e.stopPropagation()
     return
   }
+  if (canvas.startGroupDrag?.(e, props.widget.id)) return
   longPress.start(e)
   start(e, 'drag')
 }
@@ -618,6 +626,7 @@ function onTilePointerDown(e: PointerEvent) {
   }
   tilePressAt = { x: e.clientX, y: e.clientY }
   emit('focus')
+  if (canvas.startGroupDrag?.(e, props.widget.id)) return
   longPress.start(e)
   start(e, 'drag')
 }
@@ -964,6 +973,9 @@ function withBody(action: () => void) {
 // Collapse/Open (and the other withBody actions) still work from the keyboard.
 function handleTiledShortcut(action: WidgetAction) {
   switch (action) {
+    case 'toggle-collapse':
+      if (!isLocked.value) toggleCollapse()
+      break
     case 'toggle-tile':
       if (!isLocked.value) toggleTile()
       break
@@ -1203,6 +1215,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     if (combineSection.value) main.push(combineSection.value)
   }
 
+  main.push({ label: t(props.widget.collapsed ? 'widget.expandTitle' : 'widget.collapseTitle'), icon: 'i-lucide-panel-top', disabled: isLocked.value, onSelect: toggleCollapse })
   main.push(viewSection.value)
   if (phoneSection.value) main.push(phoneSection.value)
   // Interior zoom only scales the hidden sandbox under a phone's stream.
@@ -1211,10 +1224,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   // entity and never touches this one, so — like Share — it stays available on a
   // locked widget. The lock icon flags a full plan quota; selecting it then
   // raises the upgrade promo instead of silently failing.
-  main.push({
+  if (!customPanels.suggestionHidden(props.widget.id)) main.push({
     label: t('widget.toPanel.menu'),
     icon: customPanels.atLimit.value ? 'i-lucide-lock' : 'i-lucide-panel-right',
     onSelect: () => { void turnIntoPanel() }
+  })
+  main.push({
+    label: t(customPanels.suggestionHidden(props.widget.id) ? 'widget.toPanel.showSuggestion' : 'widget.toPanel.hideSuggestion'),
+    icon: 'i-lucide-eye-off',
+    onSelect: () => customPanels.suggestionHidden(props.widget.id) ? customPanels.showSuggestion(props.widget.id) : customPanels.hideSuggestion(props.widget.id)
   })
   // Non-destructive, so it stays available on a locked widget too.
   main.push({
@@ -1267,12 +1285,15 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     :style="{
       // While the box is being dragged on the free canvas it keeps the layout position
       // it started from and travels on a transform instead — see `dragOrigin`.
-      left: `${dragOrigin ? dragOrigin.x : box.x}px`,
-      top: `${dragOrigin ? dragOrigin.y : box.y}px`,
-      width: `${box.w}px`,
-      height: `${box.h}px`,
+      position: fullscreen ? 'fixed' : undefined,
+      left: fullscreen ? '0' : `${dragOrigin ? dragOrigin.x : box.x}px`,
+      top: fullscreen ? '0' : `${dragOrigin ? dragOrigin.y : box.y}px`,
+      right: fullscreen ? '0' : undefined,
+      bottom: fullscreen ? '0' : undefined,
+      width: fullscreen ? 'auto' : `${box.w}px`,
+      height: fullscreen ? 'auto' : `${box.h}px`,
       // Reflow swap drag: float the box over the stack, following the pointer.
-      transform: dragOffset
+      transform: fullscreen ? 'none' : dragOffset
         ? `translate(${dragOffset.x}px, ${dragOffset.y}px)`
         : dragOrigin
           ? `translate(${box.x - dragOrigin.x}px, ${box.y - dragOrigin.y}px)`
@@ -1284,7 +1305,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
       // Same scale as groups/joins (see canvasBoxZIndex): a raised overlay
       // covers every other canvas box, including a join rendered later in the DOM.
-      zIndex: canvasBoxZIndex({
+      zIndex: fullscreen ? 86 : canvasBoxZIndex({
         dragging: !!(dragOffset || dragging),
         raised,
         active,
@@ -1375,8 +1396,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       v-else
       :widget-id="widget.id"
       :title="widget.title"
-      :header-hidden="widget.headerHidden"
+      :header-hidden="widget.collapsed ? false : widget.headerHidden"
       :is-locked="isLocked"
+      :collapsed="!!widget.collapsed"
       :maximized="maximized"
       :fullscreen="fullscreen"
       :minimized="isMinimized"
@@ -1388,6 +1410,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @rename="emit('update', { title: $event })"
       @minimize="minimize"
       @collapse-to-tile="toggleTile"
+      @collapse-title="toggleCollapse"
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderWidget"
@@ -1403,8 +1426,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     />
 
     <!-- Body: the agentic runtime or the prompt / codegen / logs editor. -->
+    <div v-if="!isTiled" v-show="!widget.collapsed || expanded" :inert="widget.collapsed && !expanded" :aria-hidden="widget.collapsed && !expanded ? 'true' : undefined" class="flex min-h-0 flex-1 flex-col">
     <WidgetsView
-      v-if="!isTiled"
       :widget="widget"
       :body-style="frozenBodyStyle"
       :is-locked="isLocked"
@@ -1420,10 +1443,12 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @request-fullscreen="toggleFullscreen"
       @request-minimize="minimize"
       @request-toggle-tile="toggleTile"
+      @request-toggle-collapse="toggleCollapse"
       @focus="onWidgetFocus"
       @shortcut-key="onWidgetShortcutKey"
       @contextmenu="openMenu($event.x, $event.y)"
     />
+    </div>
 
     <!-- Builder footer: a toolbar-style pill of editor tabs that slides along the
          bottom edge (dragged to `footerPos`, kept on the widget). Over the running
@@ -1431,7 +1456,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          under the builder it sits in a strip of its own. Inside the clipping shell so
          the hidden pill tucks under the bottom edge. -->
     <DashboardWidgetBoxFooter
-      v-if="showFooter"
+      v-if="showFooter && (!widget.collapsed || expanded)"
       :widget-id="widget.id"
       :is-prompt="isPrompt"
       :armed="footerArmed"
@@ -1456,7 +1481,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          while every edge advertises that it can be dragged. -->
     <!-- No grips on a tile: it's a fixed-size icon, and dragging an edge would
          leave it "tiled" at an arbitrary rect. It can still be moved. -->
-    <template v-if="!isLocked && !expanded && !isTiled && !canvas.reflow.value">
+    <template v-if="!isLocked && !widget.collapsed && !expanded && !isTiled && !canvas.reflow.value">
       <div
         class="grip grip-h absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"

@@ -172,6 +172,13 @@ const {
   close: closePanelsMenu
 } = useScopedOverlayContextMenu('header-panels')
 
+const customPanelCatalog = useCustomPanels()
+const panelWorkspaces = useDashboards().workspaces
+function hiddenPanelTitle(id: string) {
+  return customPanelCatalog.removedPanels.value.find(p => p.sourceWidgetId === id)?.title
+    ?? panelWorkspaces.value.flatMap(ws => ws.dashboards).flatMap(d => d.widgets).find(w => w.id === id)?.title
+    ?? 'Widget'
+}
 const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
   [
     {
@@ -190,6 +197,8 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
         }]
       : [])
   ],
+  ...((customPanelCatalog.removedPanels?.value ?? []).length ? [[...customPanelCatalog.removedPanels.value.filter(p => !customPanelCatalog.suggestionHidden(p.sourceWidgetId ?? p.widgetId)).map(p => ({ label: t('widget.toPanel.restorePanel', { title: p.title }), icon: p.icon, onSelect: () => customPanelCatalog.restorePanel(p.id) }))]] : []),
+  ...((customPanelCatalog.hiddenSources?.value ?? []).length ? [[...customPanelCatalog.hiddenSources.value.map(id => ({ label: t('widget.toPanel.showSuggestion') + ' · ' + hiddenPanelTitle(id), icon: 'i-lucide-eye', onSelect: () => customPanelCatalog.showSuggestion(id) }))]] : []),
   orderedPanels.value.map(a => ({
     label: a.label ?? t(`header.${a.labelKey}`),
     icon: a.icon,
@@ -501,13 +510,13 @@ onBeforeUnmount(() => {
 
 .panel-labeled-button {
   display: flex;
-  min-width: 2.65rem;
-  max-width: 3.75rem;
+  min-width: 3.4rem;
+  max-width: 7rem;
   height: 100%;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  gap: 4px;
   border-radius: var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0 0;
   padding: 2px 4px 1px;
   color: var(--ui-text-muted);
@@ -522,13 +531,14 @@ onBeforeUnmount(() => {
 }
 
 .panel-button-label {
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  font-size: 8px;
-  font-weight: 500;
-  line-height: 1;
-  text-align: center;
   text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
   white-space: nowrap;
 }
 

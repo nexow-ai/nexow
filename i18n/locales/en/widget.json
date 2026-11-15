@@ -178,8 +178,11 @@
       "missing": "This panel's widget could not be loaded.",
       "close": "Close panel",
       "deleteTitle": "Remove this panel?",
-      "deleteBody": "“{title}” and its forked history will be deleted. The widget it was made from stays on its screen.",
-      "deleteConfirm": "Remove panel"
+      "deleteBody": "“{title}” will be removed from the panel bar. Its widget and history stay available so you can restore it later.",
+      "deleteConfirm": "Remove panel",
+      "hideSuggestion": "Hide panel suggestion",
+      "showSuggestion": "Show panel suggestion",
+      "restorePanel": "Restore panel: {title}"
     },
     "resizeTop": "Resize from the top edge",
     "resizeRight": "Resize from the right edge",
@@ -1939,6 +1942,8 @@
       "zoomOut": "Zoom out",
       "fit": "Fit",
       "reset": "Reset layout"
-    }
+    },
+    "collapseTitle": "Collapse to title",
+    "expandTitle": "Expand widget"
   }
 }

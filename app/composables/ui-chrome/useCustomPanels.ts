@@ -15,24 +15,30 @@
 // remote devices share the panels but not which of them are open.
 
 import {
-  createWidgetRecord, deleteWidgetRecord, getWidgetRecord, setWidgetChat
+  createWidgetRecord, getWidgetRecord, setWidgetChat
 } from '~/widgets/db'
 import { canCreateCustomPanel, customPanelLimit } from '~/billing/panelTiers'
 import {
   CUSTOM_PANEL_ID_PREFIX, isCustomPanelId, listStoredCustomPanels,
-  pickCustomPanelIcon, putStoredCustomPanel, removeStoredCustomPanel,
+  pickCustomPanelIcon, putStoredCustomPanel,
   type CustomPanelDef
 } from '~/panels/customPanelStore'
 import { backingStore } from '~/utils/persistence/windowScope'
 import type { PanelActionDef } from '~/composables/ui-chrome/usePanels'
 
+const HIDDEN_KEY = 'nexow-custom-panel-suggestions-hidden'
+const creating = new Map<string, Promise<CreateCustomPanelResult>>()
 const OPEN_KEY = 'nexow-custom-panels-open'
 let _initialized = false
 
 export type CreateCustomPanelResult = 'created' | 'limit' | 'empty' | 'error'
 
 export function useCustomPanels() {
-  const panels = useState<CustomPanelDef[]>('nexow-custom-panels', () => [])
+  const catalog = useState<CustomPanelDef[]>('nexow-custom-panels', () => [])
+  const panels = computed(() => catalog.value.filter(p => !p.removed))
+  const removedPanels = computed(() => catalog.value.filter(p => p.removed))
+  const hiddenSources = useState<string[]>(HIDDEN_KEY, () => [])
+  const accountId = useAuth().userId
   // Which custom panels are open in THIS window. One map, not one key per panel,
   // so a panel created after boot needs no late key registration anywhere.
   const openMap = useState<Record<string, boolean>>(OPEN_KEY, () => ({}))
@@ -41,8 +47,10 @@ export function useCustomPanels() {
 
   if (import.meta.client && !_initialized) {
     _initialized = true
-    panels.value = listStoredCustomPanels()
+    catalog.value = listStoredCustomPanels()
     try {
+      const hidden = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')
+      hiddenSources.value = Array.isArray(hidden) ? hidden.filter(v => typeof v === 'string') : []
       const saved = backingStore(OPEN_KEY)?.getItem(OPEN_KEY)
       if (saved) openMap.value = JSON.parse(saved)
     }
@@ -56,8 +64,10 @@ export function useCustomPanels() {
   /** Re-read both stores — the account-switch rehydrate and the remote settings
    *  applier land here (a peer created/renamed/deleted a panel). */
   function reload() {
-    panels.value = listStoredCustomPanels()
+    catalog.value = listStoredCustomPanels()
     try {
+      const hidden = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')
+      hiddenSources.value = Array.isArray(hidden) ? hidden.filter(v => typeof v === 'string') : []
       const saved = backingStore(OPEN_KEY)?.getItem(OPEN_KEY)
       openMap.value = saved ? JSON.parse(saved) : {}
     }
@@ -65,7 +75,7 @@ export function useCustomPanels() {
   }
 
   function defFor(id: string): CustomPanelDef | null {
-    return panels.value.find(p => p.id === id) ?? null
+    return catalog.value.find(p => p.id === id) ?? null
   }
 
   /** The strip/stack-facing defs, appended after the static catalogue. `label`
@@ -106,10 +116,30 @@ export function useCustomPanels() {
    * web-embed gates.
    */
   async function createFromWidget(source: { id: string; title: string }): Promise<CreateCustomPanelResult> {
+    const key = `${accountId.value ?? 'local'}:${source.id}`
+    const pending = creating.get(key)
+    if (pending) return pending
+    const task = createPanel(source)
+    creating.set(key, task)
+    try { return await task } finally { creating.delete(key) }
+  }
+  async function createPanel(source: { id: string; title: string }): Promise<CreateCustomPanelResult> {
+    const owner = accountId.value
+    const existing = catalog.value.find(p => p.sourceWidgetId === source.id || p.widgetId === source.id)
+    if (existing) {
+      if (existing.removed && atLimit.value) return 'limit'
+      const restored = { ...existing, removed: false, updatedAt: Date.now() }
+      putStoredCustomPanel(restored)
+      catalog.value = catalog.value.map(p => p.id === existing.id ? restored : p)
+      showSuggestion(source.id)
+      setOpen(existing.id, true)
+      return 'created'
+    }
     if (atLimit.value) return 'limit'
     try {
       const rec = await getWidgetRecord(source.id)
       // Nothing built yet — a panel would render an empty box with no way to fix it.
+      if (owner !== accountId.value) return 'error'
       if (!rec?.versions.length) return 'empty'
       const widgetId = crypto.randomUUID()
       await createWidgetRecord(
@@ -123,13 +153,16 @@ export function useCustomPanels() {
       const def: CustomPanelDef = {
         id,
         widgetId,
+        sourceWidgetId: source.id,
         title: source.title.trim() || 'Widget',
         icon: pickCustomPanelIcon(id),
         createdAt: now,
         updatedAt: now
       }
+      if (owner !== accountId.value) return 'error'
       putStoredCustomPanel(def)
-      panels.value = [...panels.value, def]
+      catalog.value = [...catalog.value, def]
+      showSuggestion(source.id)
       setOpen(id, true)
       return 'created'
     }
@@ -139,20 +172,34 @@ export function useCustomPanels() {
     }
   }
 
-  /** Delete the panel AND its forked widget record (versions, chat, state — the
-   *  db cascade). The canvas original is untouched. */
+  /** Remove the strip reference while retaining the fork's state and history. */
   async function removePanel(id: string): Promise<void> {
     const def = defFor(id)
     if (!def) return
     setOpen(id, false)
-    removeStoredCustomPanel(id)
-    panels.value = panels.value.filter(p => p.id !== id)
-    // A panel's fork can only have an app if someone installed that fork deliberately.
-    try {
-      const record = await getWidgetRecord(def.widgetId)
-      if (!record?.pwa) await deleteWidgetRecord(def.widgetId)
-    }
-    catch (err) { console.warn('[nexow] custom-panel fork cleanup failed', err) }
+    const removed = { ...def, removed: true, updatedAt: Date.now() }
+    putStoredCustomPanel(removed)
+    catalog.value = catalog.value.map(p => p.id === id ? removed : p)
+  }
+  function hideSuggestion(sourceId: string) {
+    if (!hiddenSources.value.includes(sourceId)) hiddenSources.value = [...hiddenSources.value, sourceId]
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenSources.value)) } catch {}
+  }
+  function showSuggestion(sourceId: string) {
+    hiddenSources.value = hiddenSources.value.filter(id => id !== sourceId)
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenSources.value)) } catch {}
+  }
+  function suggestionHidden(sourceId: string) { return hiddenSources.value.includes(sourceId) }
+  function restorePanel(id: string): boolean {
+    const def = defFor(id)
+    if (!def) return false
+    if (def.removed && atLimit.value) { promptUpgrade(); return false }
+    const restored = { ...def, removed: false, updatedAt: Date.now() }
+    putStoredCustomPanel(restored)
+    catalog.value = catalog.value.map(p => p.id === id ? restored : p)
+    showSuggestion(def.sourceWidgetId ?? def.widgetId)
+    setOpen(id, true)
+    return true
   }
 
   function renamePanel(id: string, title: string) {
@@ -162,14 +209,15 @@ export function useCustomPanels() {
     if (!def || def.title === next) return
     const updated: CustomPanelDef = { ...def, title: next, updatedAt: Date.now() }
     putStoredCustomPanel(updated)
-    panels.value = panels.value.map(p => (p.id === id ? updated : p))
+    catalog.value = catalog.value.map(p => (p.id === id ? updated : p))
   }
 
   /** True while ANY custom panel is open — the shortcut layer's overlay check. */
   const anyOpen = computed(() => panels.value.some(p => !!openMap.value[p.id]))
 
   return {
-    panels, panelDefs, openMap, anyOpen,
+    panels, removedPanels, hiddenSources, panelDefs, openMap, anyOpen,
+    restorePanel, hideSuggestion, showSuggestion, suggestionHidden,
     isCustomPanelId, defFor, isOpen, setOpen, openRefFor,
     limit, atLimit, promptUpgrade,
     createFromWidget, removePanel, renamePanel, reload
