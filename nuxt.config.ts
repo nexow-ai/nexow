@@ -187,6 +187,8 @@ export default defineNuxtConfig({
     }
   },
   routeRules: {
+    '/embed/mobile-plans': { headers: { 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "frame-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer' } },
+
     // These responses contain bearer-authenticated bootstrap state. Cache the
     // static runtime assets, never a private page or mobile API response.
     '/embed/**': { headers: { 'cache-control': 'private, no-store' } },
