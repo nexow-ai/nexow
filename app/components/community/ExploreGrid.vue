@@ -70,7 +70,27 @@ const { openMarketItem } = useMarketplacePanel()
 // --- Columns: from the width the mosaic really has (panel strip vs sheet vs page). ---
 const scroller = ref<HTMLElement | null>(null)
 const { columns: fitted } = useGridColumns(scroller, { minCardPx: 168, gapPx: 8, max: 6 })
-const columns = computed(() => Math.max(2, fitted.value))
+// Phone = tall 9:16 tiles; Desktop = wide 16:9 tiles, so posts read more horizontally
+// (fewer, bigger columns). The choice is the viewer's, remembered on this device.
+type Shape = 'phone' | 'desktop'
+const SHAPE_KEY = 'nexow-community-post-shape'
+const shape = ref<Shape>('phone')
+onMounted(() => {
+  try {
+    if (localStorage.getItem(SHAPE_KEY) === 'desktop') shape.value = 'desktop'
+  } catch { /* storage blocked: stay on phone */ }
+})
+function setShape(next: Shape) {
+  shape.value = next
+  try { localStorage.setItem(SHAPE_KEY, next) } catch { /* not persisted */ }
+}
+const shapeTabs = computed(() => [
+  { value: 'phone' as const, icon: 'i-lucide-smartphone', label: t('community.feed.shape.phone') },
+  { value: 'desktop' as const, icon: 'i-lucide-monitor', label: t('community.feed.shape.desktop') }
+])
+const columns = computed(() => shape.value === 'desktop'
+  ? Math.max(1, Math.floor((fitted.value + 1) / 2))
+  : Math.max(2, fitted.value))
 const gridStyle = computed(() => ({ gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))` }))
 
 /** The grid splits around the full-width band (people to follow) after a dozen cards. */
@@ -178,13 +198,40 @@ const ghostCount = computed(() => columns.value * 2)
 <template>
   <!-- Mosaic -->
   <div ref="scroller" class="explore-scroller h-full overflow-y-auto overscroll-contain" data-explore-scroller>
+    <!-- Glassy phone / desktop tabs, pinned to the top right while the grid scrolls. -->
+    <div class="sticky top-0 z-30 h-0">
+      <div
+        class="shape-tabs absolute right-2 top-2 flex items-center gap-0.5 rounded-full p-0.5"
+        role="tablist"
+        :aria-label="t('community.feed.shape.label')"
+        data-testid="mosaic-shape-tabs"
+      >
+        <button
+          v-for="tab in shapeTabs"
+          :key="tab.value"
+          type="button"
+          role="tab"
+          :aria-selected="shape === tab.value"
+          :aria-label="tab.label"
+          :title="tab.label"
+          class="shape-tab flex size-7 items-center justify-center rounded-full transition-colors"
+          :class="shape === tab.value ? 'is-active' : ''"
+          :data-testid="`mosaic-shape-${tab.value}`"
+          @click="setShape(tab.value)"
+        >
+          <UIcon :name="tab.icon" class="size-4" />
+        </button>
+      </div>
+    </div>
+
     <slot name="top" />
 
     <div v-if="loading && !items.length" class="grid gap-2 px-2 py-1" :style="gridStyle">
       <USkeleton
         v-for="n in ghostCount"
         :key="n"
-        class="mosaic-ghost aspect-[9/16] w-full rounded-2xl"
+        class="mosaic-ghost w-full rounded-2xl"
+        :class="shape === 'desktop' ? 'aspect-video' : 'aspect-[9/16]'"
         :style="{ animationDelay: `${n * 90}ms` }"
       />
     </div>
@@ -224,6 +271,7 @@ const ghostCount = computed(() => columns.value * 2)
             :key="item.id"
             :item="item"
             :index="indexById.get(item.id) ?? 0"
+            :shape="shape"
             :fresh="freshIds?.has(item.id) ?? false"
             :trending="trendingIds.has(item.id)"
             :backfill-post-id="backfillIdFor(item)"
@@ -269,6 +317,26 @@ const ghostCount = computed(() => columns.value * 2)
 </template>
 
 <style scoped>
+.shape-tabs {
+  background: rgb(0 0 0 / 0.38);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 4px 14px rgb(0 0 0 / 0.25);
+}
+
+.shape-tab {
+  color: rgb(255 255 255 / 0.72);
+}
+
+.shape-tab:hover {
+  color: #fff;
+}
+
+.shape-tab.is-active {
+  background: rgb(255 255 255 / 0.24);
+  color: #fff;
+}
+
 .mosaic-ghost {
   animation: mosaic-ghost 1.4s ease-in-out infinite;
 }

@@ -33,7 +33,10 @@ const props = withDefaults(defineProps<{
   backfillPostId?: string | null
   /** Position in the feed, for the staggered first entrance. */
   index?: number
+  /** `phone` = 9:16 tiles; `desktop` = wide 16:9 tiles. */
+  shape?: 'phone' | 'desktop'
 }>(), {
+  shape: 'phone',
   fresh: false,
   trending: false,
   backfillPostId: null,
@@ -182,8 +185,8 @@ function onClick(event: MouseEvent) {
 <template>
   <a
     :href="publicPostPath(item.id)"
-    class="mosaic-card phone-card group relative block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-    :class="{ 'mosaic-card--fresh': fresh }"
+    class="mosaic-card phone-card group relative block w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    :class="[shape === 'desktop' ? 'aspect-video' : 'aspect-[9/16]', { 'mosaic-card--fresh': fresh }]"
     :style="{ '--d': `${Math.min(index, 11) * 35}ms` }"
     :data-post-id="item.id"
     data-testid="mosaic-card"

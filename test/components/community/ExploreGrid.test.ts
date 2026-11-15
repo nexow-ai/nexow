@@ -193,7 +193,7 @@ describe('CommunityExploreGrid', () => {
         emptyText: 'nothing here', emptyActionLabel: 'Find people to follow'
       }
     })
-    const cta = wrapper.find('button')
+    const cta = wrapper.findAll('button').find((b) => b.text().includes('Find people to follow'))!
 
     expect(cta.text()).toContain('Find people to follow')
     await cta.trigger('click')

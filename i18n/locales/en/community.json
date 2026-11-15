@@ -467,7 +467,12 @@
       "emptyTag": "No posts with this hashtag yet.",
       "findPeople": "Find people to follow",
       "clearTag": "Clear hashtag filter",
-      "end": "You're all caught up."
+      "end": "You're all caught up.",
+      "shape": {
+        "label": "Post shape",
+        "phone": "Phone",
+        "desktop": "Desktop"
+      }
     },
     "likers": {
       "title": "Liked by",
