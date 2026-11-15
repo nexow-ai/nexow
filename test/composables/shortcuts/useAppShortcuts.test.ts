@@ -166,7 +166,6 @@ async function assertShortcutFired(
     case 'add-widget': expect(dash.addWidget, id).toHaveBeenCalledTimes(1); break
     case 'toggle-edit': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-edit'); break
     case 'toggle-widget-lock': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-lock'); break
-    case 'toggle-tile': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-tile'); break
     case 'minimize-widget': expect(widgetHandler, id).toHaveBeenCalledWith('minimize'); break
     case 'toggle-maximize': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-maximize'); break
     case 'toggle-widget-fullscreen': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-fullscreen'); break
@@ -319,7 +318,7 @@ describe('useAppShortcuts', () => {
       press({ key: 'Backspace' })
 
       expect(handler.mock.calls.map(c => c[0])).toEqual([
-        'toggle-edit', 'toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'
+        'toggle-edit', 'toggle-lock', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'
       ])
 
       press({ key: 'Escape' })
@@ -690,7 +689,7 @@ describe('handleWidgetShortcutKey', () => {
     handleWidgetShortcutKey(key({ key: 'Backspace', keyCode: 8 }), 'w9')
 
     expect(handler.mock.calls.map(c => c[0]))
-      .toEqual(['toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'])
+      .toEqual(['toggle-lock', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'])
     focus.unregisterHandler('w9')
   })
 

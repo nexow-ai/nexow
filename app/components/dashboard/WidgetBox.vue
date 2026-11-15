@@ -964,9 +964,6 @@ function withBody(action: () => void) {
 // Collapse/Open (and the other withBody actions) still work from the keyboard.
 function handleTiledShortcut(action: WidgetAction) {
   switch (action) {
-    case 'toggle-tile':
-      if (!isLocked.value) toggleTile()
-      break
     case 'toggle-maximize':
       withBody(toggleMaximize)()
       break
@@ -1031,12 +1028,6 @@ const viewSection = computed<ContextMenuItem>(() => {
     ...(isLocked.value
       ? []
       : [
-          {
-            label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
-            icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-minimize',
-            kbds: kbdsFor('toggle-tile'),
-            onSelect: toggleTile
-          },
           {
             label: t('widget.minimize'),
             icon: 'i-lucide-minimize-2',
@@ -1387,7 +1378,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
       @minimize="minimize"
-      @collapse-to-tile="toggleTile"
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderWidget"
@@ -1419,7 +1409,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @request-maximize="toggleMaximize"
       @request-fullscreen="toggleFullscreen"
       @request-minimize="minimize"
-      @request-toggle-tile="toggleTile"
       @focus="onWidgetFocus"
       @shortcut-key="onWidgetShortcutKey"
       @contextmenu="openMenu($event.x, $event.y)"
