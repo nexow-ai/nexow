@@ -87,6 +87,11 @@
       },
       "splashLoaderTitle": "ローダー",
       "splashLoaderHint": "初回アクセスでアプリの読み込み中に表示されます。スタイルと色は次回のリロードで反映されます。",
+      "splashAvatar": {
+        "title": "読み込み画面にプロフィール画像",
+        "hint": "読み込み画面の Nexow マークがあなたのアバターに置き換わります。",
+        "noAvatar": "先に アカウント → プロフィール でプロフィール画像を追加してください。"
+      },
       "splashLoader": {
         "rounded": "円形",
         "horizontal": "水平",
@@ -316,6 +321,19 @@
     "shareUpdate": "更新を公開",
     "shareSummary": "このテーマの色、フォント、間隔を公開します",
     "browseMarketplace": "マーケットプレイスでテーマを探す",
-    "needsTier": "{tier}で完全に表示されます"
+    "needsTier": "{tier}で完全に表示されます",
+    "collections": {
+      "all": "すべて",
+      "minimal": "ミニマル",
+      "moody": "ムーディー",
+      "soft": "ソフト",
+      "vivid": "ビビッド",
+      "premium": "プレミアム"
+    },
+    "showAll": "{n} 件すべて表示",
+    "showLess": "表示を減らす",
+    "premiumHint": "オーロラ、グラデーション、ガラス、光るパネル。ここでプレビュー — プランで解除できます。",
+    "upgrade": "アップグレード",
+    "unlockWith": "{tier}で解除"
   }
 }

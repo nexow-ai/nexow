@@ -618,8 +618,8 @@ html.dark .shiki span,
 }
 
 /* Panel title bar — same height as the main header so content centres on the
-   y-axis (h-8 was 2rem, one step too tall). Panels stack above the chrome
-   accent, so they keep their own bottom border in both push and overlay. */
+   y-axis (h-8 was 2rem, one step too tall). Overlaid, the bottom border is the
+   panel's own; docked, the accent's rule draws it (see PUSH MODE below). */
 .chrome-panel-header {
   display: flex;
   height: var(--nexow-chrome-bar-size);
@@ -736,9 +736,9 @@ html.dark .shiki span,
 
 /* Covers the whole workspace row and sits above both bars (the header is z-50),
    since the line crosses from one into the other — and above the panel stack
-   (z-[70]) so the comet can continue across the panels' borders. Safe up here:
-   the static rule still stops at the app column, the beam only strokes along
-   border lines, and the overlay takes no pointer events. */
+   (z-[70]) so a docked stack's title bars carry the header's rule on top of them.
+   Safe up here: the rule and its comet only stroke along the chrome's border lines
+   (never down a panel's own border), and the overlay takes no pointer events. */
 .chrome-accent {
   position: absolute;
   inset: 0;
@@ -756,13 +756,6 @@ html.dark .shiki span,
   fill: none;
   stroke: var(--ui-primary);
   stroke-width: 1;
-}
-
-/* The rule truncated at the panel stack — in the DOM to be measured (getTotalLength
-   needs real geometry), never on screen. */
-.chrome-accent__probe {
-  fill: none;
-  stroke: none;
 }
 
 .chrome-accent__beam {
@@ -975,8 +968,12 @@ html.dark .shiki span,
  * ───────────────────────────────────────────────────────────────────────── */
 .chrome-panel-stack--docked .chrome-panel-header {
   /* No inset: a hung tab row starts ON the accent, the way the header's tab
-     row ends on it. The 1px gray border stays under the light. */
+     row ends on it. The border keeps its pixel but hands its colour to the light,
+     like the main header's: where the rule dips around a hung tab its fillets
+     leave that row, and a gray border left under it stuck out past both ends of
+     the selected tab. */
   margin-bottom: 0;
+  border-bottom-color: transparent;
 }
 
 .chrome-panel-stack--docked .chrome-panel-subheader--flush {
@@ -1018,6 +1015,7 @@ html.dark .shiki span,
 .chrome-panel-expanded .chrome-panel-header {
   margin-bottom: var(--nexow-chrome-inset);
   border-bottom-width: 1px;
+  border-bottom-color: color-mix(in oklch, var(--ui-color-neutral-500) 45%, transparent);
 }
 
 .chrome-panel-expanded .chrome-panel-subheader--flush {
@@ -1307,4 +1305,142 @@ html.dark .shiki span,
     animation: none;
   }
   .dm-caret { opacity: 1; }
+}
+
+/* ── Phone cards ──────────────────────────────────────────────────────────────
+   The 9:16 card every widget wears: the Discover mosaic, Rooms, the Store, a
+   profile's Widgets tab, Search, Trending, the widgets panel (Library, On canvas),
+   an empty widget's Library and community pickers, and the Wires picker. The
+   content fills the card edge to edge, and what it is sits on a frosted-glass
+   panel at the bottom. A widget running live (feed post, listing page, focused
+   post, comment) gets the same 9:16 stage, and so do its pictures elsewhere (the
+   composer, the version rail, the publish dialogs, the "existing matches" list).
+
+   No hover MOTION (see the no-hover-motion note): a stronger ring and shadow, the
+   glass fades in — nothing zooms, lifts or tilts. Cards deal in once on first
+   render (`--d` staggers them). */
+.phone-card {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  transition:
+    box-shadow 200ms ease,
+    opacity 380ms ease var(--d, 0ms),
+    translate 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms);
+}
+
+.phone-card:hover {
+  box-shadow:
+    0 0 0 1px var(--ui-border-accented),
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+
+@starting-style {
+  .phone-card {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* A picture that is not ours to crop (a widget capture, a link preview) is fitted
+   over this: the same picture, blurred and dimmed, so a landscape shot fills the
+   phone without losing its edges. */
+.phone-backdrop {
+  filter: blur(22px) saturate(1.3);
+  transform: scale(1.15);
+  opacity: 0.85;
+}
+
+/* Small pills in the card's top corners (price, version, play time, kind). */
+.phone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.25rem;
+  padding: 0 0.45rem;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: white;
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* The badge that carries a price behind the paywall. */
+.phone-badge--primary {
+  background: color-mix(in oklch, var(--ui-primary) 78%, black);
+}
+
+button.phone-badge {
+  transition: background-color 150ms ease;
+}
+
+button.phone-badge:hover {
+  background: rgb(0 0 0 / 0.62);
+}
+
+/* Frosted glass that reads over a white widget and a black video alike: a dark
+   tint, a strong blur, a hairline of light on top. */
+.phone-glass {
+  background: rgb(10 10 16 / 0.56);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 8px 24px -12px rgb(0 0 0 / 0.5);
+}
+
+/* The mosaic's glass: shown while the card is pointed at or focused. Touch screens
+   have no hover, so a slim version (no `.phone-glass-extra` rows) stays on. */
+.phone-glass--hover {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.phone-card:hover .phone-glass--hover,
+.phone-card:focus-visible .phone-glass--hover,
+.phone-card:focus-within .phone-glass--hover {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .phone-glass--hover {
+    opacity: 1;
+  }
+
+  .phone-glass-extra {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-card,
+  .phone-glass--hover {
+    transition: none;
+  }
+}
+
+/* A freshly (re)captured preview pulses a primary ring so the update is perceptible
+   in the widgets panel: a widget's new version (LibraryRow), a screen's new picture
+   (LibraryScreenCard). */
+.lib-thumb-fresh {
+  animation: lib-thumb-pulse 1.4s ease-out 2;
+}
+
+@keyframes lib-thumb-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 5px color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--ui-primary) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-thumb-fresh {
+    animation: none;
+  }
 }

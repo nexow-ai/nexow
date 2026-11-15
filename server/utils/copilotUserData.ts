@@ -217,9 +217,35 @@ export async function readLayout(db: Db, userId: string): Promise<{ layout: Layo
  */
 const layoutQueues = new Map<string, Promise<unknown>>()
 
-export function mutateLayout(db: Db, userId: string, mutate: (layout: LayoutBlob) => boolean | void): Promise<LayoutBlob> {
+/**
+ * Observers of one layout write — how a caller learns WHICH revision it produced (a
+ * browser told to switch to the result waits until its tab has adopted that rev) and
+ * what the canvas looked like right before it (a run's "revert my last change").
+ * Both fire only for a write that actually landed, with the attempt that won the CAS.
+ */
+export interface LayoutWriteHooks {
+  /** The blob + rev as they were immediately BEFORE this write (a private copy). */
+  onBeforeWrite?: (snapshot: { layout: LayoutBlob, rev: number }) => void
+  /** The rev this write produced. */
+  onWrite?: (rev: number) => void
+}
+
+export interface LayoutWriteResult {
+  layout: LayoutBlob
+  /** The rev after the write — or the rev that was read, when nothing was written. */
+  rev: number
+  /** False when `mutate` returned false (nothing to change). */
+  wrote: boolean
+}
+
+export function mutateLayout(
+  db: Db,
+  userId: string,
+  mutate: (layout: LayoutBlob) => boolean | void,
+  hooks?: LayoutWriteHooks
+): Promise<LayoutWriteResult> {
   const prev = layoutQueues.get(userId) ?? Promise.resolve()
-  const next = prev.catch(() => {}).then(() => mutateLayoutNow(db, userId, mutate))
+  const next = prev.catch(() => {}).then(() => mutateLayoutNow(db, userId, mutate, hooks))
   layoutQueues.set(userId, next)
   void next.finally(() => {
     if (layoutQueues.get(userId) === next) layoutQueues.delete(userId)
@@ -227,11 +253,18 @@ export function mutateLayout(db: Db, userId: string, mutate: (layout: LayoutBlob
   return next
 }
 
-async function mutateLayoutNow(db: Db, userId: string, mutate: (layout: LayoutBlob) => boolean | void): Promise<LayoutBlob> {
+async function mutateLayoutNow(
+  db: Db,
+  userId: string,
+  mutate: (layout: LayoutBlob) => boolean | void,
+  hooks?: LayoutWriteHooks
+): Promise<LayoutWriteResult> {
   for (let attempt = 0; attempt < LAYOUT_CAS_ATTEMPTS; attempt++) {
     const row = await readLayout(db, userId)
     if (!row) throw new Error('This account has no workspace yet — open the app once to create one.')
-    if (mutate(row.layout) === false) return row.layout
+    // `mutate` edits the blob in place, so the "before" copy has to be taken first.
+    const before = hooks?.onBeforeWrite ? structuredClone(row.layout) : null
+    if (mutate(row.layout) === false) return { layout: row.layout, rev: row.rev, wrote: false }
     const { data, error } = await db
       .from('workspace_layouts')
       .update({
@@ -244,7 +277,12 @@ async function mutateLayoutNow(db: Db, userId: string, mutate: (layout: LayoutBl
       .eq('rev', row.rev)
       .select('rev')
     if (error) throw new Error(`layout write failed: ${error.message}`)
-    if (data?.length) return row.layout
+    if (data?.length) {
+      const rev = Number((data[0] as { rev?: unknown }).rev) || row.rev + 1
+      if (before) hooks?.onBeforeWrite?.({ layout: before, rev: row.rev })
+      hooks?.onWrite?.(rev)
+      return { layout: row.layout, rev, wrote: true }
+    }
   }
   throw new Error('The layout kept changing on another device — try again in a moment.')
 }
@@ -259,7 +297,7 @@ function screenLocation(layout: LayoutBlob, screenId: string): { ws: LayoutWorks
 
 /** A live-collaboration screen keeps its geometry in screen_collab_layout; the blob
  *  only holds an empty pointer to it, so editing it here would edit nothing real. */
-function assertEditable(screen: Dashboard): void {
+export function assertEditable(screen: Dashboard): void {
   if (screen.collabId) {
     throw new Error(`Screen "${screen.name}" is a live shared session — edit it in the app, not from a background run.`)
   }
@@ -307,18 +345,19 @@ export async function updateScreen<T>(
   db: Db,
   userId: string,
   screenId: string,
-  edit: (screen: Dashboard) => T
-): Promise<{ screen: Dashboard, result: T }> {
+  edit: (screen: Dashboard) => T,
+  hooks?: LayoutWriteHooks
+): Promise<{ screen: Dashboard, result: T, rev: number }> {
   let out: { screen: Dashboard, result: T } | null = null
-  await mutateLayout(db, userId, (layout) => {
+  const { rev } = await mutateLayout(db, userId, (layout) => {
     const at = screenLocation(layout, screenId)
     if (!at) throw new Error('The active screen no longer exists — call list_screens and switch_screen first.')
     const screen = at.ws.dashboards[at.index]!
     assertEditable(screen)
     if (!Array.isArray(screen.widgets)) screen.widgets = []
     out = { screen, result: edit(screen) }
-  })
-  return out!
+  }, hooks)
+  return { ...out!, rev }
 }
 
 /** The settings doc for a durable localStorage key: `{ v: <raw string> }`. */
@@ -365,13 +404,13 @@ export async function resolveActiveScreen(
 
 /** Create an empty screen at the end of `workspaceId` (the first workspace if that one
  *  is gone) — useDashboards.createDashboard's shape — and return it. */
-export async function createScreen(db: Db, userId: string, workspaceId: string, name: string): Promise<Dashboard> {
+export async function createScreen(db: Db, userId: string, workspaceId: string, name: string, hooks?: LayoutWriteHooks): Promise<Dashboard> {
   const screen: Dashboard = { id: crypto.randomUUID(), name, widgets: [] }
   await mutateLayout(db, userId, (layout) => {
     const ws = layout.workspaces.find((w) => w.id === workspaceId) ?? layout.workspaces[0]
     if (!ws) throw new Error('No workspace to add a screen to')
     ws.dashboards = [...ws.dashboards.filter((d) => d.id !== screen.id), screen]
-  })
+  }, hooks)
   return screen
 }
 

@@ -386,17 +386,7 @@
       "signInRequired": "Melde dich an, um diese Website über den Server oder einen Remote-Browser zu laden.",
       "signIn": "Anmelden, um fortzufahren",
       "blocked": "Diese Website blockiert Browser-Einbettungen.",
-      "blockedPaidHint": "Lade sie stattdessen über den Server oder einen Remote-Browser.",
-      "loading": "Lädt …",
       "opening": "Öffnet …",
-      "serverService": "Server-Dienst",
-      "useServerService": "Server-Dienst nutzen",
-      "serverServiceHint": "Lade eine skriptfreie Kopie dieser Seite über den Server.",
-      "unlockServerService": "Server-Dienst freischalten",
-      "serverPreviewFailed": "Der Server konnte diese Website nicht laden. Probiere den Remote-Browser.",
-      "remoteBrowser": "Remote-Browser",
-      "remoteBrowserHint": "Öffne diese Website in einem echten Browser, der in der Cloud läuft.",
-      "unlockRemoteBrowser": "Remote-Browser freischalten",
       "addBrowserbaseKey": "Browserbase-Schlüssel hinzufügen",
       "needsBrowserbase": "Füge unter Verbindungen → Dienste einen Browserbase-Schlüssel hinzu, um den Remote-Browser zu nutzen.",
       "desktopViewport": "Desktop-Viewport verwenden",
@@ -952,7 +942,7 @@
           "code": "Den Code-Tab öffnen",
           "logs": "Den Logs-Tab öffnen",
           "wires": "Den Wires-Tab öffnen",
-          "api": "Den API-Tab öffnen",
+          "api": "Die öffentliche API öffnen (Backend-Tab)",
           "stats": "Den Stats-Tab öffnen",
           "backend": "Den Backend-Tab öffnen",
           "data": "Den Daten-Tab öffnen"
@@ -1062,7 +1052,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Code",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Stats",
@@ -1094,12 +1083,165 @@
       "range": {
         "1h": "1 Std.",
         "24h": "24 Std.",
-        "7d": "7 T."
+        "7d": "7 T.",
+        "30d": "30T",
+        "6mo": "6M"
       },
       "chartAria": {
         "cpu": "CPU-Auslastung im Zeitverlauf",
         "memory": "Speicher im Zeitverlauf",
         "network": "Netzwerkdurchsatz im Zeitverlauf"
+      },
+      "activity": {
+        "runtime": "Laufzeit",
+        "runtimeOnlyWeek": "Der Laufzeitverlauf speichert 7 Tage auf diesem Gerät: Wähle 1h, 24h oder 7d, um ihn zu sehen.",
+        "unavailable": "Serveraktivität ist auf diesem Server noch nicht verfügbar. KI, die mit deinem eigenen Schlüssel auf diesem Gerät genutzt wurde, wird weiterhin angezeigt.",
+        "signedOut": "Melde dich an, um zu sehen, was dieses Widget auf dem Server kostet und tut. KI, die mit deinem eigenen Schlüssel auf diesem Gerät genutzt wurde, wird weiterhin angezeigt.",
+        "loadError": "Aktivität konnte nicht geladen werden: {message}",
+        "creditsShort": "{n} Cr",
+        "tokensShort": "{n} Tok",
+        "tiles": {
+          "credits": "Credits",
+          "tokens": "Tokens",
+          "backend": "Backend-Aufrufe",
+          "api": "API-Anfragen",
+          "aiCalls": "{n} KI-Aufrufe",
+          "failed": "{n} fehlgeschlagen",
+          "avgLatency": "Ø {ms}",
+          "network": "Datenaufrufe",
+          "pcCredits": "{n} für den PC"
+        },
+        "charts": {
+          "spend": "Credits und Tokens",
+          "backend": "Backend",
+          "api": "Öffentliche API",
+          "network": "Daten und Netzwerk"
+        },
+        "chartAria": {
+          "spend": "Verbrauchte Credits pro Zeitraum, nach Quelle",
+          "backend": "Backend-Aufrufe pro Zeitraum, nach Auslöser",
+          "api": "Anfragen und Fehler der öffentlichen API pro Zeitraum",
+          "network": "Eigene Datenaufrufe des Widgets pro Zeitraum, nach Art"
+        },
+        "series": {
+          "build": "Erstellung",
+          "backendAi": "Backend-KI",
+          "agents": "Agenten",
+          "jobs": "Jobs",
+          "calls": "Aufrufe",
+          "events": "Ereignisse",
+          "tools": "Werkzeuge",
+          "requests": "Anfragen",
+          "apiErrors": "Fehler",
+          "pc": "PC",
+          "dataCalls": "Datenaufrufe",
+          "httpCalls": "HTTP",
+          "streamTicks": "Live-Ticks"
+        },
+        "tip": {
+          "tokens": "Tokens",
+          "calls": "KI-Aufrufe",
+          "failed": "fehlgeschlagen",
+          "avgMs": "Ø Latenz",
+          "maxMs": "langsamste"
+        },
+        "feed": {
+          "all": "Alle",
+          "allRange": "Ereignisse in diesem Zeitraum",
+          "bucket": "Ereignisse um {when}",
+          "clear": "Ganzer Zeitraum",
+          "filter": "Ereignisse filtern",
+          "empty": "In diesem Zeitraum ist nichts passiert.",
+          "loadMore": "Mehr laden",
+          "sampled": "{shown} von {n} angezeigt: Minuten mit viel Verkehr behalten eine Stichprobe ihrer Ereignisse, die Diagramme zählen alle."
+        },
+        "categories": {
+          "ai": "KI",
+          "backend": "Backend",
+          "api": "API",
+          "lifecycle": "Deployments",
+          "network": "Netzwerk",
+          "compute": "PC"
+        },
+        "kinds": {
+          "build": "Erstellungsrunde",
+          "build-slice": "Erstellung im Hintergrund",
+          "summarize": "Chat-Verdichtung",
+          "prewarm": "Cache-Vorwärmung",
+          "title": "Titel",
+          "auto-title": "Automatischer Titel",
+          "backend-chat": "KI-Aufruf des Backends",
+          "backend-agent": "Agentenlauf",
+          "call": "Aufruf",
+          "job": "Job",
+          "event": "Ereignis",
+          "tool": "Werkzeugaufruf",
+          "endpoint": "API-Endpunkt",
+          "feed": "Datenfeed",
+          "app-route": "App-Route",
+          "deploy": "Deployment",
+          "undeploy": "Entfernung",
+          "pause": "Pause",
+          "resume": "Fortsetzung",
+          "meta": "Veröffentlichungs-Metadaten",
+          "data": "Datenaufruf",
+          "http": "HTTP-Aufruf",
+          "stream": "Live-Stream",
+          "vm-run": "PC läuft",
+          "vm-storage": "PC-Speicher"
+        },
+        "status": {
+          "ok": "OK",
+          "error": "Fehler",
+          "timeout": "Zeitüberschreitung",
+          "refused": "Abgelehnt"
+        },
+        "detail": {
+          "time": "Zeit",
+          "name": "Name",
+          "method": "Methode",
+          "http": "HTTP-Status",
+          "duration": "Dauer",
+          "cache": "Cache",
+          "tier": "Stufe",
+          "waCalls": "Plattform-Aufrufe",
+          "model": "Modell",
+          "tokens": "Tokens",
+          "tokenSplit": "Aufschlüsselung",
+          "input": "Eingabe",
+          "output": "Ausgabe",
+          "cacheRead": "Cache gelesen",
+          "cacheWrite": "Cache geschrieben",
+          "credits": "Credits",
+          "mode": "Bezahlt mit",
+          "modes": {
+            "platform": "Credits",
+            "provider": "Der Anbieterschlüssel der deployenden Person",
+            "private": "Dein eigener Schlüssel"
+          },
+          "caller": "Aufrufer",
+          "anonymous": "Anonym",
+          "rounds": "Runden",
+          "tools": "Genutzte Werkzeuge",
+          "trigger": "Auslöser",
+          "errorCode": "Fehlercode",
+          "version": "Version",
+          "invocation": "Aufruf-ID",
+          "request": "Anfrage (Geheimnisse ausgeblendet)",
+          "logTail": "Konsole, letzte {shown} von {n} Zeilen",
+          "runLog": "Vollständiges Laufprotokoll anzeigen",
+          "noRunLog": "Für diesen Aufruf ist kein Lauf gespeichert: Die Zeilen oben sind seine Ausgabe.",
+          "related": "Derselbe Aufruf",
+          "bytes": "Daten",
+          "received": "empfangen",
+          "sent": "gesendet",
+          "ticks": "Ticks",
+          "failedTicks": "{n} fehlgeschlagen",
+          "machine": "Maschine",
+          "session": "Sitzung bisher",
+          "storage": "Disk-Snapshot"
+        },
+        "ticksShort": "{n} Ticks"
       }
     },
     "logs": {
@@ -1319,6 +1461,8 @@
       "latestShort": "neueste"
     },
     "api": {
+      "title": "Öffentliche API",
+      "legacyNote": "Endpunkte, die deklariert wurden, bevor dieses Widget ein Backend hatte. Sie bleiben aktiv; neue gehören als Routen in app.json.",
       "live": "Live",
       "notPublished": "Nicht veröffentlicht",
       "unpublishedChanges": "Unveröffentlichte Änderungen",
@@ -1341,7 +1485,6 @@
       "toCommunity": "Community",
       "toCommunityHint": "Teile es im Feed, damit Leute es finden.",
       "publishWidget": "Widget veröffentlichen",
-      "needEndpointOrPlace": "Füge einen Endpunkt hinzu oder wähle Marktplatz oder Community.",
       "invalidTitle": "Diese API kann noch nicht veröffentlicht werden",
       "usesYourKey": "Läuft über deine Verbindung. Aufrufer sehen die Daten, nie deine Schlüssel.",
       "confirmTitle": "Diese API veröffentlichen?",
@@ -1372,7 +1515,7 @@
       "redeploy": "Neu bereitstellen",
       "undeploy": "Bereitstellung aufheben",
       "undeployConfirm": "Bereitstellung dieses Backends aufheben?",
-      "undeployDescription": "Seine Jobs stoppen und seine Routen gehen offline. Seine Daten bleiben, bis du erneut bereitstellst.",
+      "undeployDescription": "Seine Jobs stoppen und seine Routen gehen offline. Stelle es innerhalb eines Tages erneut bereit, um seine Daten zu behalten.",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
       "deployed": "v{n} bereitgestellt",
@@ -1527,6 +1670,26 @@
         "open": "Automatisierungen öffnen"
       }
     },
+    "backend": {
+      "browserOnly": {
+        "title": "Läuft im Browser",
+        "body": "Noch kein Server-Backend. Füge eines hinzu, um geplante Jobs auszuführen, Daten in einer Datenbank zu speichern und Secrets zu verwahren – auch wenn niemand das Widget geöffnet hat.",
+        "add": "Backend hinzufügen",
+        "prompt": "Füge diesem Widget ein Backend hinzu, damit es "
+      }
+    },
+    "apiData": {
+      "loadFailed": "Die Daten dieses Widgets konnten nicht gelesen werden",
+      "forbiddenTitle": "Nur der Autor sieht diese Daten",
+      "forbidden": "Diese Kopie nutzt die öffentliche API ihres Autors – die gespeicherten Einträge gehören ihm.",
+      "unpublishedTitle": "Noch nichts gespeichert",
+      "unpublished": "Einträge erscheinen hier, sobald die öffentliche API veröffentlicht ist und einer ihrer Endpunkte etwas speichert.",
+      "noCollections": "Die öffentliche API dieses Widgets speichert keine Einträge.",
+      "onlyYou": "Nur du kannst sie sehen",
+      "emptyHint": "Zeilen, die deine öffentliche API speichert, erscheinen hier.",
+      "deleteDescription": "Das lässt sich nicht rückgängig machen.",
+      "full": "Dieses Widget speichert bereits so viele Einträge wie erlaubt (10.000)."
+    },
     "status": {
       "verbs": [
         "Denkt nach",
@@ -1550,7 +1713,7 @@
         "Orchestriert",
         "Knetet"
       ],
-      "escToInterrupt": "Esc zum Unterbrechen",
+      "escToInterrupt": "{key} zum Unterbrechen",
       "tokens": "↓ ~{count} Tokens",
       "reading": "Liest {file}",
       "writing": "Schreibt {file}",

@@ -31,6 +31,11 @@ const colorModeState = reactive({ value: 'light', preference: 'system' })
 mockNuxtImport('useColorMode', () => () => colorModeState)
 mockNuxtImport('useAuth', () => () => auth)
 mockNuxtImport('useI18n', () => () => i18n)
+// The locale goes through the account preference (switch + record); its own
+// behaviour is covered in useLocalePreference.test.ts.
+mockNuxtImport('useLocalePreference', () => () => ({
+  choose: (code: string) => i18n.setLocale(code)
+}))
 
 import { useOnboardingApply } from '~/composables/account/useOnboardingApply'
 import { useAppearance, __resetAppearanceApplyLayer } from '~/composables/settings/useAppearance'

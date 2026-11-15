@@ -11,7 +11,11 @@ import type { PostLinkArtifact } from '~/utils/community/postLink'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import type { PostArtifact } from '~/types/profileFeed'
 import { originFromOwnPost } from '~/marketplace/assetTypes'
-import { stampLibraryEntryOrigin, stampWidgetRecordOrigin } from '~/widgets/db'
+import { setLibraryEntryCategory, stampLibraryEntryOrigin, stampWidgetRecordOrigin } from '~/widgets/db'
+import type { WidgetMeta } from '~/widgets/db'
+import { scannableCode } from '~/widgets/files'
+import { normalizeWidgetCategory } from '~/codegen/metaContract'
+import { generateMeta, needsDiscoveryMeta } from '~/composables/widgets/useWidgetMeta'
 import { bumpWidgetOriginTick } from '~/composables/widgets/useWidgetOriginTick'
 import { notify } from '~/utils/notify'
 import { appendEmojiPick } from '~/utils/community/emojiPick'
@@ -31,6 +35,7 @@ const { profile, userId } = useAuth()
 const { publishDirect, posting, visibility } = useCommunityCompose()
 const { originIsMine } = useShareDialog()
 const { myListings } = useMarketplaceAssets()
+const { ensureWidgetMeta, setAuthorCategory } = useWidgetMeta()
 
 /**
  * The library copy the post attaches and stamps. A live canvas widget opens this
@@ -73,6 +78,58 @@ const picture = computed(() => (props.request?.kind === 'other' ? props.request.
 /** Post waits for a picture still being taken, so it ships the one that lands. */
 const settlingPicture = ref(false)
 
+/**
+ * Where the widget is filed — the category it shows up under in the Community filter
+ * rail (and the Marketplace deck if it is ever sold). The author sees it and confirms
+ * it here: the model's pick is preselected, one tap changes it, and what is chosen is
+ * written back to the widget so the next publish starts from it.
+ */
+const category = ref<string>('other')
+const suggestedCategory = ref<string | null>(null)
+const categoryPending = ref(false)
+/** The author tapped a chip — a suggestion landing late must not undo that. */
+const categoryTouched = ref(false)
+/** Discovery fields generated here for a widget that had none (rides on the post). */
+const generatedMeta = ref<WidgetMeta | null>(null)
+
+function onCategoryPick(next: string) {
+  categoryTouched.value = true
+  category.value = next
+}
+
+async function seedCategory(subject: LibraryEntry, request: SharePostRequest) {
+  const meta = subject.meta
+  if (meta?.categoryByAuthor && meta.category) {
+    category.value = normalizeWidgetCategory(meta.category)
+    return
+  }
+  if (meta?.category && !needsDiscoveryMeta(meta)) {
+    suggestedCategory.value = normalizeWidgetCategory(meta.category)
+    if (!categoryTouched.value) category.value = suggestedCategory.value
+    return
+  }
+  // No discovery metadata yet: ask the model now, so the author picks from a real
+  // suggestion instead of a silent 'other'.
+  categoryPending.value = true
+  try {
+    const active = subject.versions.find((v) => v.id === subject.activeVersionId) ?? subject.versions[subject.versions.length - 1]
+    const fromRecord = request.widgetId ? await ensureWidgetMeta(request.widgetId, subject.title) : null
+    const next = fromRecord ?? (active
+      ? await generateMeta({ title: subject.title, prompt: active.prompt, code: scannableCode(active) })
+      : null)
+    if (props.request !== request || !next) return
+    generatedMeta.value = next
+    suggestedCategory.value = normalizeWidgetCategory(next.category)
+    if (!categoryTouched.value) category.value = suggestedCategory.value
+  }
+  catch {
+    // No suggestion: the picker stays on 'other' and the author picks.
+  }
+  finally {
+    if (props.request === request) categoryPending.value = false
+  }
+}
+
 const caption = ref('')
 const link = ref<PostLinkArtifact | null>(null)
 const linkLoading = ref(false)
@@ -111,13 +168,21 @@ watch(
     imageFile.value = null
     entry.value = request.entry ?? null
     paidListing.value = null
+    category.value = 'other'
+    suggestedCategory.value = null
+    categoryPending.value = false
+    categoryTouched.value = false
+    generatedMeta.value = null
     if (!entry.value && request.entryReady) {
       void request.entryReady.then((ready) => {
         // A reply for a request this modal is no longer showing describes nothing.
         if (props.request !== request) return
         if (ready) {
           entry.value = ready
-          if (request.kind === 'other') void checkPaidListing(ready, request)
+          if (request.kind === 'other') {
+            void checkPaidListing(ready, request)
+            void seedCategory(ready, request)
+          }
         }
         else if (request.kind === 'other') {
           notify({ level: 'error', title: t('marketplace.publish.failed') })
@@ -127,6 +192,7 @@ watch(
     }
     else if (entry.value && request.kind === 'other') {
       void checkPaidListing(entry.value, request)
+      void seedCategory(entry.value, request)
     }
     if ((request.kind === 'website' || request.kind === 'media') && request.url) {
       linkLoading.value = true
@@ -166,15 +232,16 @@ async function fileFromImageUrl(url: string, title: string): Promise<File | null
 function widgetArtifact(thumbnail: string | null): PostArtifact | null {
   const subject = entry.value
   if (!subject) return null
+  const meta = needsDiscoveryMeta(subject.meta) && generatedMeta.value ? generatedMeta.value : subject.meta
   return {
     kind: 'widget',
     title: subject.title,
     versions: subject.versions,
     activeVersionId: subject.activeVersionId,
     connectors: [],
-    description: subject.meta?.description ?? '',
-    category: subject.meta?.category ?? 'other',
-    tags: subject.meta?.tags ?? [],
+    description: meta?.description ?? '',
+    category: normalizeWidgetCategory(category.value),
+    tags: meta?.tags ?? [],
     ...(thumbnail ? { thumbnail } : {})
   }
 }
@@ -232,9 +299,14 @@ async function onPost() {
       { id: userId.value, username: profile.value?.username ?? '' },
       stamped?.origin
     )
+    // The category the author confirmed is theirs now: the next publish of this widget
+    // starts from it, and a metadata refresh after a code change keeps it.
+    const chosen = request.kind === 'other' ? normalizeWidgetCategory(category.value) : null
     await Promise.all([
       stamped ? stampLibraryEntryOrigin(stamped.id, origin).catch(() => {}) : Promise.resolve(),
-      request.widgetId ? stampWidgetRecordOrigin(request.widgetId, origin).catch(() => {}) : Promise.resolve()
+      request.widgetId ? stampWidgetRecordOrigin(request.widgetId, origin).catch(() => {}) : Promise.resolve(),
+      chosen && stamped ? setLibraryEntryCategory(stamped.id, chosen).catch(() => {}) : Promise.resolve(),
+      chosen && request.widgetId ? setAuthorCategory(request.widgetId, chosen).catch(() => {}) : Promise.resolve()
     ])
     bumpWidgetOriginTick()
   }
@@ -333,6 +405,14 @@ async function onPost() {
               <p class="text-[11px] text-dimmed">{{ t('community.artifact.widget') }}</p>
             </div>
           </div>
+          <WidgetsCategoryPicker
+            :model-value="category"
+            :suggested="suggestedCategory"
+            :pending="categoryPending || preparing"
+            :disabled="posting"
+            data-testid="share-post-category"
+            @update:model-value="onCategoryPick"
+          />
         </template>
 
         <!-- Posting a PAID widget for free gives the posted version away. -->

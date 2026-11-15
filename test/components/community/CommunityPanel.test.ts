@@ -26,8 +26,8 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 380px')
     expect(wrapper.text()).toContain('Community')
-    // The real tabs: Discover / Chat / DAO. Profile moved to Account.
-    for (const label of ['Discover', 'Rooms', 'DAO']) {
+    // The real tabs: Discover / Chat / DAO / Search. Profile moved to Account.
+    for (const label of ['Discover', 'Rooms', 'DAO', 'Search']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     expect(wrapper.find('button[aria-label="You"]').exists()).toBe(false)
@@ -38,23 +38,27 @@ describe('CommunityPanel', () => {
     expect(wrapper.find('button[aria-label="Friends"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Following"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
-    // The people/post search trigger sits in the tab row.
-    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Search"]').exists()).toBe(false)
+    // Search is a tab of its own now — the cramped tab-row popover is gone.
+    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(false)
   })
 
-  it('promotes search to a tab when the panel is expanded', async () => {
+  it('opens Search as a full tab at the panel\'s normal width', async () => {
+    const { communityOpen } = useCommunity()
+    communityOpen.value = true
+    const wrapper = await mountSuspended(CommunityPanel)
+
+    await wrapper.find('button[aria-label="Search"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="community-search"]').exists()).toBe(true))
+    expect(wrapper.find('input[placeholder="Search people, widgets and posts…"]').exists()).toBe(true)
+  })
+
+  it('keeps Search a tab when the panel is maximized', async () => {
     const { communityOpen } = useCommunity()
     const { togglePanelExpanded } = usePanelExpand()
     communityOpen.value = true
     togglePanelExpanded('community')
     const wrapper = await mountSuspended(CommunityPanel)
     expect(wrapper.find('button[aria-label="Search"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(false)
-
-    await wrapper.find('button[aria-label="Search"]').trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('input[placeholder="Search posts or people…"]').exists()).toBe(true)
   })
 
   it('the close button collapses the panel', async () => {
@@ -77,6 +81,44 @@ describe('CommunityPanel', () => {
     // real component mounted, independent of whether room data ever loaded
     // over the network in this test environment.
     expect(wrapper.find('button[aria-label="New room"]').exists()).toBe(true)
+  })
+
+  it('Discover has two views and one filter — Only widgets; the categories live in Search', async () => {
+    const { communityOpen } = useCommunity()
+    communityOpen.value = true
+    const wrapper = await mountSuspended(CommunityPanel)
+
+    // Mosaic + TikTok-style reels; the Feed timeline view is gone.
+    expect(wrapper.findAll('[data-testid^="discover-view-"]').map((b) => b.attributes('data-testid')))
+      .toEqual(['discover-view-explore', 'discover-view-reels'])
+    expect(wrapper.find('[data-testid="feed-filter-widgets"]').text()).toContain('Only widgets')
+    expect(wrapper.find('[data-testid^="feed-filter-category-"]').exists()).toBe(false)
+    // Bots and agents are widgets now; images / videos are no longer shelves.
+    for (const label of ['Bots', 'Agents', 'Images', 'Videos']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
+    }
+    // No mosaic tile can be resized any more.
+    expect(wrapper.find('button[aria-label="Resize tile"]').exists()).toBe(false)
+  })
+
+  // Categories are picked in Search, which hands Discover a narrowed feed. Discover then
+  // shows the one in force — and only it — as a pressed chip that lifts it.
+  it('a category picked in Search narrows Discover, which shows it as one chip to lift', async () => {
+    const { communityOpen } = useCommunity()
+    communityOpen.value = true
+    const wrapper = await mountSuspended(CommunityPanel)
+
+    await wrapper.find('button[aria-label="Search"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="community-search-category-news"]').exists()).toBe(true))
+    await wrapper.find('[data-testid="community-search-category-news"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="feed-filter-category-news"]').exists()).toBe(true))
+    expect(wrapper.findAll('[data-testid^="feed-filter-category-"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="feed-filter-category-news"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[data-testid="feed-filter-widgets"]').attributes('aria-checked')).toBe('true')
+
+    await wrapper.find('[data-testid="feed-filter-category-news"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid^="feed-filter-category-"]').exists()).toBe(false))
   })
 
   it('fills the expanded sheet instead of a centred reading column', async () => {

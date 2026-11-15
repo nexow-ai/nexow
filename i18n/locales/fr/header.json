@@ -317,7 +317,8 @@
       "limitNearSize": "Approche de la taille maximale d'enregistrement.",
       "widgetNeedsThisTab": "Choisissez cet onglet dans le sélecteur de partage pour enregistrer un widget.",
       "widgetGone": "Le widget a quitté l'écran, l'enregistrement s'est donc arrêté.",
-      "widgetUnsupported": "Enregistrer un seul widget nécessite un navigateur Chromium sur ordinateur."
+      "widgetUnsupported": "Enregistrer un seul widget nécessite un navigateur Chromium sur ordinateur.",
+      "liveBusy": "Vous êtes en direct dans un salon de la communauté — terminez le direct avant d’enregistrer."
     }
   }
 }

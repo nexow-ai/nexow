@@ -5,38 +5,68 @@
 // A saved workspace is several complete screens under one name — the largest unit the
 // marketplace ships. Adding one back creates a NEW workspace and switches to it,
 // leaving the current one untouched.
+//
+// Every workspace is a picture card (LibraryScreenCard): a live one shows its screens'
+// own pictures as a mosaic (LibraryScreenMosaic; the pictures are retaken in the
+// background, ~/composables/library/useScreenPictures), a saved one the mosaic stored
+// when it was saved. Publishing ships that picture with the listing.
 import { notify } from '~/utils/notify'
 import type { WorkspaceLibraryEntry } from '~/widgets/db'
-import { screenBoxes } from '~/marketplace/assetTypes'
 import { detectPayloadConnectors } from '~/composables/marketplace/useAssetPublish'
-import { screensPicture } from '~/marketplace/layoutPicture'
-import type { VersionPicture } from '~/marketplace/versionPicture'
+import { fitListingPicture, screensPicture } from '~/marketplace/layoutPicture'
+import { versionPicture, type VersionPicture } from '~/marketplace/versionPicture'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import { useScreenPictures } from '~/composables/library/useScreenPictures'
+import { shouldPictureScreen } from '~/widgets/dashboards/screenPictures'
 
 const { t } = useI18n({ useScope: 'global' })
-const { workspaces, activeWorkspaceId, setActiveWorkspace, addWidget, activeDashboard } = useDashboards()
+const { workspaces, activeWorkspaceId, setActiveWorkspace, renameWorkspace, addWidget, activeDashboard } = useDashboards()
 const {
   workspaceLibrary, saveWorkspace, renameWorkspaceEntry, removeWorkspaceEntry, stampWorkspaceOrigin
 } = useWorkspaceLibrary()
+const {
+  pictureForScreen,
+  pictureForWorkspaceEntry,
+  isFreshWorkspaceEntry,
+  backfillWorkspaceEntry
+} = useScreenPictures()
 const { installWorkspace } = useAssetInstall()
 const { publish, publishing, originFromPublish } = useAssetPublish()
 const { savedWallet, requireAccount, originIsMine: isMine, username } = useShareDialog()
 const { openAuth } = useAuthModal()
-const { layout, gridClass } = useLibraryLayout()
+const { screenGridClass, screenShape } = useLibraryLayout()
 
 const busy = ref<string | null>(null)
 
+/** Live workspaces, each with its screens' pictures (the screens that have something on them). */
 const liveWorkspaces = computed(() =>
-  workspaces.value.map((w) => ({
-    id: w.id,
-    name: w.name,
-    screens: w.dashboards.length,
-    widgets: w.dashboards.reduce((n, d) => n + d.widgets.length, 0)
-  }))
+  workspaces.value.map((w) => {
+    const pictured = w.dashboards.filter(shouldPictureScreen)
+    return {
+      id: w.id,
+      name: w.name,
+      screens: w.dashboards.length,
+      widgets: w.dashboards.reduce((n, d) => n + d.widgets.length, 0),
+      cells: pictured.map((d) => ({ picture: pictureForScreen(d.id) ?? null, title: d.name })),
+      pictured: pictured.length
+    }
+  })
 )
 
 const isEmpty = computed(
   () => !workspaceLibrary.value.length && !liveWorkspaces.value.some((w) => w.widgets > 0)
+)
+
+// Saved workspaces with no picture (saved before pictures existed, or installed from the
+// marketplace) get one drawn once.
+watch(
+  () => workspaceLibrary.value.map((e) => e.id).join(','),
+  () => {
+    for (const entry of workspaceLibrary.value) {
+      if (!pictureForWorkspaceEntry(entry.id)) void backfillWorkspaceEntry(entry)
+    }
+  },
+  { immediate: true }
 )
 
 async function saveCurrent(workspaceId: string) {
@@ -75,13 +105,15 @@ async function addWorkspaceCopy(entry: WorkspaceLibraryEntry) {
 const publishTarget = ref<WorkspaceLibraryEntry | null>(null)
 const publishOpen = ref(false)
 
-// What it looks like: every widget's stored preview in its box (~/marketplace/layoutPicture).
+// What it looks like: the card's own mosaic when it has one, else every widget's stored
+// preview in its box (~/marketplace/layoutPicture). What is shown is what ships.
 const publishPicture = shallowRef<VersionPicture | null>(null)
 
 function openPublish(entry: WorkspaceLibraryEntry) {
   if (!requireAccount()) return
   publishTarget.value = entry
-  publishPicture.value = screensPicture(entry.screens)
+  const stored = pictureForWorkspaceEntry(entry.id)
+  publishPicture.value = stored ? versionPicture({ stored }) : screensPicture(entry.screens)
   publishOpen.value = true
 }
 
@@ -94,13 +126,15 @@ const publishWidgetCount = computed(() =>
 async function onPublish(meta: ShareMeta) {
   const entry = publishTarget.value
   if (!entry) return
+  const thumbnail = await fitListingPicture(await publishPicture.value?.settled())
   const { result, error } = await publish({
     kind: 'workspace',
     payload: {
       kind: 'workspace',
       title: entry.title,
       ...(entry.icon ? { icon: entry.icon } : {}),
-      screens: entry.screens
+      screens: entry.screens,
+      ...(thumbnail ? { thumbnail } : {})
     },
     description: meta.description,
     category: meta.category,
@@ -136,13 +170,6 @@ async function confirmDelete() {
   if (pendingDelete.value) await removeWorkspaceEntry(pendingDelete.value.id)
 }
 
-/** The wireframe the 28px box shows: the workspace's first screen, or nothing at
- *  all for an entry saved with none (the preview draws its own empty state). */
-function firstScreenBoxes(entry: WorkspaceLibraryEntry) {
-  const first = entry.screens[0]
-  return first ? screenBoxes(first) : []
-}
-
 function subtitleOf(entry: WorkspaceLibraryEntry): string {
   const screens = t('library.workspaces.screenCount', { n: entry.screens.length }, entry.screens.length)
   const widgets = entry.screens.reduce((n, s) => n + s.widgets.length, 0)
@@ -165,33 +192,28 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
     <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">
       {{ t('library.workspaces.live', { count: liveWorkspaces.length }) }}
     </div>
-    <div :class="gridClass">
-      <LibraryRow
+    <div :class="screenGridClass">
+      <LibraryScreenCard
         v-for="workspace in liveWorkspaces"
         :key="workspace.id"
-        :draggable="false"
-        :layout="layout"
         icon="i-lucide-layers"
         :title="workspace.name"
         :meta="t('library.workspaces.screenCount', { n: workspace.screens }, workspace.screens)"
+        :current="workspace.id === activeWorkspaceId"
+        :shape="screenShape"
+        :open-label="workspace.id === activeWorkspaceId ? undefined : t('library.workspaces.goTo')"
+        @open="setActiveWorkspace(workspace.id)"
+        @rename="renameWorkspace(workspace.id, $event)"
       >
+        <template v-if="workspace.cells.length" #picture>
+          <LibraryScreenMosaic :cells="workspace.cells" :total="workspace.pictured" :shape="screenShape" />
+        </template>
         <template #actions>
-          <UButton
-            v-if="workspace.id !== activeWorkspaceId"
-            icon="i-lucide-crosshair"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            square
-            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-            :aria-label="t('library.workspaces.goTo')"
-            @click="setActiveWorkspace(workspace.id)"
-          />
           <UTooltip :text="t('library.workspaces.save')">
             <UButton
               icon="i-lucide-bookmark-plus"
               color="neutral"
-              variant="soft"
+              variant="ghost"
               size="3xs"
               square
               :loading="busy === `save:${workspace.id}`"
@@ -201,7 +223,7 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
             />
           </UTooltip>
         </template>
-      </LibraryRow>
+      </LibraryScreenCard>
     </div>
 
     <div class="px-1 pb-1.5 pt-3 text-xs font-medium text-muted">
@@ -214,33 +236,25 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
       body-key="library.welcome.savedWorkspaces.body"
       hint-key="library.welcome.savedWorkspaces.hint"
     />
-    <div v-else :class="gridClass">
-      <LibraryRow
+    <div v-else :class="screenGridClass">
+      <LibraryScreenCard
         v-for="entry in workspaceLibrary"
         :key="entry.id"
-        :draggable="false"
-        :layout="layout"
         icon="i-lucide-layers"
         :title="entry.title"
+        :picture="pictureForWorkspaceEntry(entry.id)"
         :meta="subtitleOf(entry)"
+        :fresh="isFreshWorkspaceEntry(entry.id)"
+        :shape="screenShape"
+        zoom
         @rename="renameWorkspaceEntry(entry.id, $event)"
       >
-        <!-- The 28px box has room for one wireframe — the first screen, enough to
-             say "this is the one with the wide chart on top". A card banner uses
-             the same wireframe at full size. The popover it opens shows the whole
-             set (see LibraryWorkspacePreview). -->
-        <template #thumb>
-          <MarketplaceLayoutPreview :boxes="firstScreenBoxes(entry)" :dense="layout === 'row'" class="rounded-none border-0 bg-transparent" />
-        </template>
-        <template #preview>
-          <LibraryWorkspacePreview :screens="entry.screens" />
-        </template>
         <template v-if="entry.origin" #meta>
-          <span class="min-w-0 shrink truncate text-[11px] text-dimmed">
+          <span class="min-w-0 shrink truncate text-[10px]">
             {{ t('library.screens.origin', { name: entry.origin.originAuthorUsername || entry.origin.authorUsername }) }}
           </span>
           <UTooltip :text="t('library.screens.publishedVersion', { version: entry.origin.version })">
-            <span class="shrink-0 rounded bg-elevated px-1 text-[10px] font-semibold tabular-nums text-muted">
+            <span class="shrink-0 rounded bg-white/15 px-1 text-[10px] font-semibold tabular-nums">
               v{{ entry.origin.version }}
             </span>
           </UTooltip>
@@ -283,7 +297,7 @@ function subtitleOf(entry: WorkspaceLibraryEntry): string {
             />
           </UTooltip>
         </template>
-      </LibraryRow>
+      </LibraryScreenCard>
     </div>
   </template>
 

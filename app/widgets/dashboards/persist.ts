@@ -6,7 +6,7 @@
 import { effectScope, watch, type Ref } from 'vue'
 import { safeLocalSet } from '~/utils/persistence/safeStorage'
 import { registerWorkspacesAdopter } from '~/sync/replicator'
-import { queueCollabPush, type CollabScreenNode } from '~/sync/collabLayoutSync'
+import { collabNodeOf, queueCollabPush, type CollabScreenNode } from '~/sync/collabLayoutSync'
 import { registerCollabAdopter } from '~/sync/collabAdopt'
 import { isLayoutSyncActive, queueLayoutPush } from '~/sync/layoutSync'
 import { notifyLocalChange } from '~/utils/persistence/crossTab'
@@ -72,14 +72,6 @@ function contentBlob(state: PersistedState): { schemaVersion?: number; workspace
           : d))
     }))
   }
-}
-
-/** The node a live session's row carries: the screen minus the local-only tags
- *  that say which session it belongs to, and minus the zoom — a live session
- *  shares the LAYOUT, not how close each person is sitting to it. */
-function collabNodeOf(d: Dashboard) {
-  const { collabId: _id, collabOwned: _owned, zoom: _zoom, ...node } = d
-  return node
 }
 
 /**

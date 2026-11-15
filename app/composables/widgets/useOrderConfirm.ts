@@ -70,18 +70,52 @@ export interface WalletTransferConfirmRequest {
   reason?: string
 }
 
-export type OrderConfirmRequest =
+/** A consequential app action the Copilot (or Kwami, by voice) was asked to take
+ *  — sending a message, posting, closing a screen. The title says what will
+ *  happen; the detail carries the exact content (recipient + full text). */
+export interface CopilotActionConfirmRequest {
+  kind: 'copilotAction'
+  title: string
+  detail?: string
+  /** Destructive or hard to undo: the confirm button turns red. */
+  danger?: boolean
+}
+
+/** Where a request came from, carried by every kind. Only requests the Copilot
+ *  raised for something the user ASKED for are stamped `origin: 'copilot'`; only
+ *  those may be marked `voiceConfirmable`, so a spoken "yes" can answer them.
+ *  Widget-raised requests (untrusted code) never carry either flag. */
+export interface ConfirmRequestOrigin {
+  origin?: 'copilot'
+  voiceConfirmable?: boolean
+}
+
+export type OrderConfirmRequest = (
   | BrokerConfirmRequest
   | RoomJoinConfirmRequest
   | AppJoinConfirmRequest
   | WalletAddressConfirmRequest
   | WalletTransferConfirmRequest
+  | CopilotActionConfirmRequest
+) & ConfirmRequestOrigin
+
+/** Options for one request. Aborting `signal` WITHDRAWS it: the dialog closes
+ *  and the promise resolves false — a Stop (or a run that ended) must never leave
+ *  a dialog up that a later click or "yes" could still approve. */
+export interface OrderConfirmOptions {
+  signal?: AbortSignal
+}
+
+/** A queued request as the host and the voice layer see it. */
+export type PendingConfirm = OrderConfirmRequest & { id: number }
 
 type Pending = OrderConfirmRequest & {
   id: number
   resolve: (proceed: boolean) => void
   /** Armed only while no host is mounted — see _hosts below. */
   timer: ReturnType<typeof setTimeout> | null
+  /** Detaches the abort listener, if the request was raised with a signal. */
+  detach: (() => void) | null
 }
 
 // Module-level singleton so every widget bridge shares the one host modal.
@@ -95,27 +129,44 @@ let _seq = 0
 // safe answer and one every caller already handles.
 let _hosts = 0
 const HOSTLESS_GRACE_MS = 3000
+// Set by the voice layer while a live Kwami session can answer the head request
+// out loud; the host shows a "listening for yes / no" chip.
+const _voiceListening = ref(false)
 
 export function useOrderConfirm() {
   /** The request the host modal should currently show (queue head), or null. */
   const current = computed<Pending | null>(() => _queue.value[0] ?? null)
   const hasPending = computed(() => _queue.value.length > 0)
+  /** The first queued request a spoken yes/no may answer, or null. Not
+   *  necessarily the head: a widget's request in front of it stays click-only. */
+  const voicePending = computed<PendingConfirm | null>(() => _queue.value.find((p) => p.voiceConfirmable === true) ?? null)
 
-  /** Settle one queued request by id, cancelling its hostless timer. */
+  /** Settle one queued request by id, cancelling its hostless timer. Answering a
+   *  request that is no longer queued (already settled, withdrawn) is a no-op —
+   *  which is what lets the voice layer answer by id without racing a click. */
   function settle(id: number, proceed: boolean) {
     const entry = _queue.value.find((p) => p.id === id)
     if (!entry) return
     if (entry.timer) clearTimeout(entry.timer)
+    entry.detach?.()
     entry.resolve(proceed)
     _queue.value = _queue.value.filter((p) => p.id !== id)
   }
 
-  /** Ask the user to confirm a consequential action. Resolves true to proceed. */
-  function requestOrderConfirm(req: OrderConfirmRequest): Promise<boolean> {
+  /** Ask the user to confirm a consequential action. Resolves true to proceed.
+   *  An aborted `opts.signal` withdraws the request (resolves false). */
+  function requestOrderConfirm(req: OrderConfirmRequest, opts: OrderConfirmOptions = {}): Promise<boolean> {
+    const { signal } = opts
+    if (signal?.aborted) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
-      const entry: Pending = { ...req, id: ++_seq, resolve, timer: null }
+      const entry: Pending = { ...req, id: ++_seq, resolve, timer: null, detach: null }
       if (import.meta.client && _hosts === 0) {
         entry.timer = setTimeout(() => settle(entry.id, false), HOSTLESS_GRACE_MS)
+      }
+      if (signal) {
+        const onAbort = () => settle(entry.id, false)
+        signal.addEventListener('abort', onAbort, { once: true })
+        entry.detach = () => signal.removeEventListener('abort', onAbort)
       }
       _queue.value = [..._queue.value, entry]
     })
@@ -151,10 +202,20 @@ export function useOrderConfirm() {
       _queue.value = []
       for (const p of stranded) {
         if (p.timer) clearTimeout(p.timer)
+        p.detach?.()
         p.resolve(false)
       }
     }
   }
 
-  return { current, hasPending, requestOrderConfirm, resolveCurrent, registerConfirmHost }
+  return {
+    current,
+    hasPending,
+    voicePending,
+    voiceListening: _voiceListening,
+    requestOrderConfirm,
+    resolveCurrent,
+    settle,
+    registerConfirmHost
+  }
 }

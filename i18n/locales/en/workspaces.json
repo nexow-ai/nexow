@@ -10,6 +10,8 @@
     "iconLabel": "Icon letter",
     "clearLogo": "Remove the logo",
     "pickEmoji": "Pick emoji",
+    "uploadImage": "Upload image",
+    "uploadImageFailed": "Couldn't use that image",
     "cancel": "Cancel",
     "close": "Close workspace",
     "closeTitle": "Close workspace?",

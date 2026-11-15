@@ -15,14 +15,29 @@
 // session: a module-level registry hands the stream to the first on-screen mount
 // and the others show "streaming in another view" with a button to take it over.
 //
+// READINESS comes from the player's own DOM, not its window events: its wrapper
+// carries `waitingForStream` until the data channel opens and gets it back when
+// the socket drops — through every internal reconnect. (Its `successConnection`
+// event fires once per instance and is not sent again after a reconnect, which
+// is what left the old overlay covering a live stream forever.) Its window events
+// carry no instance tag, so they are only trusted while OUR stream is down.
+//
+// A watchdog re-opens a fresh session when a connection stays down too long, and
+// gives up with an error after a few tries. A player torn down while its socket
+// is still CONNECTING ignores destroy(), so torn-down players are disposed again
+// a few times until they really stop.
+//
 // The player's lifecycle is NOT the device's. Disconnecting here never touches
-// power; the server's idle save does that when nobody heartbeats.
+// power; the server's idle save does that when nobody heartbeats — and the
+// heartbeat only runs while the stream is up, the tab visible, and the viewer
+// still there (`watching`).
 
 import { computed, ref, shallowRef } from 'vue'
 import type { DeviceRendererApi, DeviceRendererFactory, RendererSetupOptions } from '@genymotion/device-web-player'
+import type { VmMessage } from '~/utils/phones/deviceInput'
 import type { PhoneSession } from './usePhones'
 
-export type PlayerState = 'idle' | 'loading' | 'connecting' | 'streaming' | 'yielded' | 'error'
+export type PlayerState = 'idle' | 'loading' | 'connecting' | 'streaming' | 'reconnecting' | 'yielded' | 'error'
 
 export type PlayerErrorCode =
   | 'load-failed'
@@ -41,6 +56,10 @@ export interface PlayerError {
 
 /** Heartbeat cadence while a stream is up; the server's idle window is minutes. */
 export const PHONE_HEARTBEAT_MS = 30_000
+/** A connection still down after this long gets a fresh session. */
+export const PHONE_CONNECT_WATCHDOG_MS = 25_000
+/** Fresh sessions tried before the player gives up with an error. */
+export const PHONE_MAX_RESESSIONS = 3
 
 type Factory = new () => DeviceRendererFactory
 type PlayerModule = { DeviceRendererFactory?: Factory; default?: { DeviceRendererFactory?: Factory } }
@@ -80,9 +99,20 @@ export function __resetPhonePlayerRegistry(): void {
 
 let modulePromise: Promise<Factory> | null = null
 
+/** The player logs every frame at `debug` by default (loglevel's root logger).
+ *  A level the page already chose is left alone. */
+function quietPlayerLogs(): void {
+  try {
+    if (!localStorage.getItem('loglevel')) localStorage.setItem('loglevel', 'WARN')
+  } catch {
+    // storage blocked: the player just stays chatty
+  }
+}
+
 /** The player factory, loaded once per page. UMD, so both export shapes are tried. */
 export function loadPlayerFactory(): Promise<Factory> {
   if (!modulePromise) {
+    quietPlayerLogs()
     modulePromise = import('@genymotion/device-web-player')
       .then((mod) => {
         const m = mod as unknown as PlayerModule
@@ -103,16 +133,17 @@ export function __setPlayerFactory(factory: Factory | null): void {
   modulePromise = factory ? Promise.resolve(factory) : null
 }
 
-/** Every plugin off except the input ones; the overlay draws its own chrome. */
+/** Every plugin off except the input ones: the handset draws its own chrome and
+ *  speaks the plugins' protocol itself (~/utils/phones/deviceInput). */
 export function playerOptions(session: PhoneSession): RendererSetupOptions {
   return {
     token: session.accessToken,
-    template: 'renderer_minimal',
     touch: true,
     mouse: true,
     keyboard: true,
     keyboardMapping: false,
     displayToolbar: false,
+    floatingToolbar: false,
     baseband: false,
     battery: false,
     biometrics: false,
@@ -136,17 +167,20 @@ export function playerOptions(session: PhoneSession): RendererSetupOptions {
     streamResolution: false,
     volume: false,
     i18n: {}
-  }
+  } as RendererSetupOptions
 }
 
-/** The player's own close events, dispatched on `window` with no instance tag. */
-const CLOSE_EVENTS: Record<string, PlayerErrorCode | 'retry'> = {
+/** The player's fatal close events (window-wide, untagged). */
+const FATAL_EVENTS: Record<string, PlayerErrorCode> = {
   closeWrongToken: 'bad-token',
   closeNoLongerValidToken: 'expired',
-  closeServerShutdown: 'shutdown',
-  closeConnectionUnavailable: 'retry',
-  closeConnection: 'closed',
-  defaultCloseConnection: 'closed'
+  closeServerShutdown: 'shutdown'
+}
+
+/** Is the stream inside `el` up (data channel open)? */
+export function playerReady(el: HTMLElement | null): boolean {
+  const wrapper = el?.querySelector('.gm-wrapper')
+  return !!wrapper && !wrapper.classList.contains('waitingForStream')
 }
 
 export function usePhonePlayer(
@@ -160,6 +194,10 @@ export function usePhonePlayer(
   const state = ref<PlayerState>('idle')
   const error = ref<PlayerError | null>(null)
   const api = shallowRef<DeviceRendererApi | null>(null)
+  const session = shallowRef<PhoneSession | null>(null)
+  const muted = ref(false)
+  /** The viewer is there (not idle-prompted away). Heartbeats need it. */
+  const watching = ref(true)
   const isHolder = computed(() => {
     void holderRev.value
     return holders.get(phoneId()) === token
@@ -173,18 +211,29 @@ export function usePhonePlayer(
 
   let container: HTMLElement | null = null
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  let watchdogTimer: ReturnType<typeof setTimeout> | null = null
+  let observer: MutationObserver | null = null
   let listeners: { type: string; fn: EventListener }[] = []
-  let resessioned = false
   let generation = 0
+  let resessions = 0
+  let readyCallbacks: (() => void)[] = []
 
   function fail(code: PlayerErrorCode, message: string): void {
     error.value = { code, message }
     state.value = 'error'
+    stopHeartbeat()
+    clearWatchdog()
   }
 
   function clearListeners(): void {
     for (const { type, fn } of listeners) window.removeEventListener(type, fn)
     listeners = []
+  }
+
+  // ---- heartbeat: only while someone really watches ------------------------------
+
+  function visible(): boolean {
+    return typeof document === 'undefined' || document.visibilityState !== 'hidden'
   }
 
   function stopHeartbeat(): void {
@@ -193,6 +242,7 @@ export function usePhonePlayer(
   }
 
   async function sendHeartbeat(): Promise<void> {
+    if (state.value !== 'streaming' || !visible() || !watching.value) return
     try {
       await deps.heartbeat(phoneId())
     } catch {
@@ -205,21 +255,80 @@ export function usePhonePlayer(
     heartbeatTimer = setInterval(() => { void sendHeartbeat() }, PHONE_HEARTBEAT_MS)
   }
 
-  function teardownPlayer(): void {
-    try {
-      api.value?.VM_communication.disconnect()
-    } catch {
-      // The player throws when the socket is already gone.
+  // ---- readiness + watchdog --------------------------------------------------------
+
+  function clearWatchdog(): void {
+    if (watchdogTimer) clearTimeout(watchdogTimer)
+    watchdogTimer = null
+  }
+
+  function armWatchdog(gen: number): void {
+    clearWatchdog()
+    watchdogTimer = setTimeout(() => {
+      if (gen !== generation || state.value === 'streaming') return
+      if (resessions >= PHONE_MAX_RESESSIONS) {
+        fail('unavailable', 'The stream did not come up')
+        releaseHolder(phoneId(), token)
+        return
+      }
+      resessions++
+      if (container) void open(container, { keepResessions: true })
+    }, PHONE_CONNECT_WATCHDOG_MS)
+  }
+
+  function evaluate(gen: number): void {
+    if (gen !== generation || state.value === 'error' || state.value === 'idle' || state.value === 'yielded') return
+    if (playerReady(container)) {
+      if (state.value === 'streaming') return
+      state.value = 'streaming'
+      error.value = null
+      resessions = 0
+      clearWatchdog()
+      startHeartbeat()
+      void sendHeartbeat()
+      for (const cb of readyCallbacks) {
+        try {
+          cb()
+        } catch {
+          // a ready hook must never break the stream
+        }
+      }
+    } else if (state.value === 'streaming') {
+      // The socket dropped; the player retries it itself. Give it a while.
+      state.value = 'reconnecting'
+      stopHeartbeat()
+      armWatchdog(gen)
     }
+  }
+
+  // ---- disposal (also of players that ignored the first destroy) --------------------
+
+  function disposeApi(old: DeviceRendererApi | null): void {
+    if (!old) return
+    const kill = () => {
+      try {
+        old.VM_communication.disconnect()
+      } catch {
+        // already gone
+      }
+    }
+    kill()
+    // destroy() is a no-op while the socket is CONNECTING; ask again once it opened.
+    for (const ms of [1500, 4000, 10_000]) setTimeout(kill, ms)
+  }
+
+  function teardownPlayer(): void {
+    disposeApi(api.value)
     api.value = null
+    observer?.disconnect()
+    observer = null
     clearListeners()
     stopHeartbeat()
+    clearWatchdog()
     if (container) container.replaceChildren()
   }
 
-  /** Open (or re-open) the session into `el`. Claims the holder slot; when another
-   *  mount has it, lands on `yielded` and does nothing else. */
-  async function connect(el: HTMLElement): Promise<void> {
+  async function open(el: HTMLElement, opts: { keepResessions?: boolean } = {}): Promise<void> {
     const id = phoneId()
     if (!claimHolder(id, token)) {
       state.value = 'yielded'
@@ -228,6 +337,7 @@ export function usePhonePlayer(
     const gen = ++generation
     container = el
     teardownPlayer()
+    if (!opts.keepResessions) resessions = 0
     error.value = null
     state.value = 'loading'
 
@@ -242,9 +352,9 @@ export function usePhonePlayer(
     }
     if (gen !== generation) return
 
-    let session: PhoneSession
+    let next: PhoneSession
     try {
-      session = await deps.session(id)
+      next = await deps.session(id)
     } catch (err) {
       if (gen !== generation) return
       fail('session-failed', err instanceof Error ? err.message : String(err))
@@ -252,43 +362,39 @@ export function usePhonePlayer(
       return
     }
     if (gen !== generation || !container) return
+    session.value = next
 
     state.value = 'connecting'
     const on = (type: string, fn: EventListener) => {
       window.addEventListener(type, fn)
       listeners.push({ type, fn })
     }
-    on('successConnection', () => {
-      if (gen !== generation) return
-      state.value = 'streaming'
-      resessioned = false
-    })
-    for (const [type, outcome] of Object.entries(CLOSE_EVENTS)) {
+    for (const [type, code] of Object.entries(FATAL_EVENTS)) {
       on(type, () => {
-        if (gen !== generation) return
-        if (state.value !== 'connecting' && state.value !== 'streaming') return
-        if (outcome === 'retry') {
-          // The player retries the socket itself every few seconds.
-          state.value = 'connecting'
+        // Untagged: another phone's player may have sent it. Ours is fine if up.
+        if (gen !== generation || playerReady(container)) return
+        if (code === 'expired' && resessions < PHONE_MAX_RESESSIONS) {
+          resessions++
+          if (container) void open(container, { keepResessions: true })
           return
         }
-        if (outcome === 'expired' && !resessioned) {
-          // One automatic re-session on an expired token.
-          resessioned = true
-          if (container) void connect(container)
-          return
-        }
-        fail(outcome, type)
+        fail(code, type)
+        releaseHolder(id, token)
       })
     }
     on('iceConnectionState', (e) => {
       if (gen !== generation) return
-      const detail = (e as CustomEvent<unknown>).detail
-      if (detail === 'failed' && state.value === 'streaming') fail('ice-failed', 'iceConnectionState: failed')
+      const detail = (e as CustomEvent<{ msg?: unknown } | unknown>).detail
+      const msg = typeof detail === 'object' && detail ? (detail as { msg?: unknown }).msg : detail
+      if (msg === 'failed' && state.value === 'streaming') {
+        state.value = 'reconnecting'
+        stopHeartbeat()
+        armWatchdog(gen)
+      }
     })
 
     try {
-      api.value = new factory().setupRenderer(container as HTMLDivElement, session.webrtcUrl, playerOptions(session))
+      api.value = new factory().setupRenderer(container as HTMLDivElement, next.webrtcUrl, playerOptions(next))
     } catch (err) {
       if (gen !== generation) return
       fail('session-failed', err instanceof Error ? err.message : String(err))
@@ -296,8 +402,25 @@ export function usePhonePlayer(
       releaseHolder(id, token)
       return
     }
-    startHeartbeat()
-    void sendHeartbeat()
+    if (muted.value) {
+      try {
+        api.value.media.mute()
+      } catch {
+        // older player without media api
+      }
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(() => evaluate(gen))
+      observer.observe(container, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true })
+    }
+    armWatchdog(gen)
+    evaluate(gen)
+  }
+
+  /** Open (or re-open) the session into `el`. Claims the holder slot; when another
+   *  mount has it, lands on `yielded` and does nothing else. */
+  function connect(el: HTMLElement): Promise<void> {
+    return open(el)
   }
 
   /** Tear the player down and give the slot up. Never touches the device. */
@@ -306,6 +429,7 @@ export function usePhonePlayer(
     teardownPlayer()
     releaseHolder(phoneId(), token)
     container = null
+    session.value = null
     if (state.value !== 'error') state.value = 'idle'
   }
 
@@ -313,20 +437,74 @@ export function usePhonePlayer(
    *  flip and tears itself down. */
   async function takeOver(el: HTMLElement): Promise<void> {
     stealHolder(phoneId(), token)
-    await connect(el)
+    await open(el)
   }
 
-  /** Push one baseband command (an incoming SMS) into the device. False when the
-   *  stream is not up — the caller keeps the message queued. */
-  function inject(command: string): boolean {
+  /** Send raw player messages (keys, rotate, clipboard). False when the stream is
+   *  not up — the device would silently drop them. */
+  function send(messages: VmMessage[]): boolean {
     if (state.value !== 'streaming' || !api.value) return false
     try {
-      api.value.VM_communication.sendData({ channel: 'baseband', messages: [command] })
+      for (const m of messages) api.value.VM_communication.sendData(m as never)
       return true
     } catch {
       return false
     }
   }
 
-  return { state, error, isHolder, heldElsewhere, connect, disconnect, takeOver, inject, sendHeartbeat }
+  /** Push baseband lines (an incoming SMS, the SIM's number). False when the
+   *  stream is not up — the caller keeps the message queued. */
+  function inject(commands: string | string[]): boolean {
+    const lines = Array.isArray(commands) ? commands : [commands]
+    if (!lines.length) return true
+    return send([{ channel: 'baseband', messages: lines }])
+  }
+
+  function setMuted(next: boolean): void {
+    muted.value = next
+    try {
+      if (next) api.value?.media.mute()
+      else api.value?.media.unmute()
+    } catch {
+      // the player without its media api: the <video> element still obeys
+      const video = container?.querySelector('video')
+      if (video) video.muted = next
+    }
+  }
+
+  /** The stream's <video>, for a screenshot. */
+  function video(): HTMLVideoElement | null {
+    return (container?.querySelector('video') as HTMLVideoElement | null) ?? null
+  }
+
+  /** Run `cb` every time the stream comes up (first connect AND every reconnect). */
+  function onReady(cb: () => void): () => void {
+    readyCallbacks.push(cb)
+    return () => { readyCallbacks = readyCallbacks.filter((c) => c !== cb) }
+  }
+
+  function setWatching(next: boolean): void {
+    watching.value = next
+    if (next) void sendHeartbeat()
+  }
+
+  return {
+    state,
+    error,
+    session,
+    muted,
+    watching,
+    isHolder,
+    heldElsewhere,
+    connect,
+    disconnect,
+    takeOver,
+    send,
+    inject,
+    setMuted,
+    video,
+    onReady,
+    setWatching,
+    sendHeartbeat
+  }
 }

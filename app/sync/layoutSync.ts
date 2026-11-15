@@ -532,6 +532,13 @@ function ensureLayoutChannelAlive(uid: string): void {
  *  converge through the rev-guarded realtime channel, and the raw localStorage
  *  `storage` event — which carries no recency information — must not be an
  *  adoption source (see the listener in useDashboards). */
+/** The layout revision this tab has adopted or written. A Copilot server run that just
+ *  wrote the layout tells the tab which revision to wait for before it switches the
+ *  view onto what that write created (see CopilotBrowserCall.afterRev). */
+export function currentLayoutRev(): number {
+  return _rev
+}
+
 export function isLayoutSyncActive(): boolean {
   return !!_uid
 }

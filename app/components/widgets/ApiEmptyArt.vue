@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Animated explainer for the API tab unpublished state.
+// Animated explainer for the Public API section's empty state (Backend tab).
 //
 // A caller sends GET at a widget's public door; the widget answers with data;
 // the author's keys never leave. CSS-only motion; every animation stops under

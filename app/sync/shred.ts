@@ -143,12 +143,13 @@ export function bundleToDocs(bundle: BackupBundle): {
   for (const r of w.widgets ?? []) {
     const widgetId = idOf(r, 'widgetId')
     if (!widgetId) continue
-    push('widget', widgetId, {
-      widgetId,
-      versions: [],
-      activeVersionId: r.activeVersionId ?? null,
-      ...(r.meta ? { meta: r.meta } : {})
-    })
+    // The head is the record minus what moves into child docs: the shape the doc store's
+    // headOnly writes. Listing fields by hand kept only activeVersionId and meta, dropping
+    // lineage, origin, ancestry, app, api, icon, repo and the rest. A privacy→cloud move
+    // then gave every widget a fresh lineage at its next commit, and with it lost the
+    // backend deployment keyed by the old one.
+    const { versions: _versions, chat: _chat, ...head } = r
+    push('widget', widgetId, { ...head, widgetId, versions: [], activeVersionId: r.activeVersionId ?? null })
     for (const v of r.versions ?? []) {
       push('widget-version', widgetChildId(widgetId, v.id), { widgetId, version: v })
     }

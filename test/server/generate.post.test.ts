@@ -28,6 +28,7 @@ import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
 import { drainActivity } from '~/codegen/activity'
 import { MAX_FILE_CHARS } from '~/widgets/files'
+import { setDesignToolFixture } from '../fixtures/widgetDesign'
 import { WIDGET_BUILD_ATTACHED_MAX_MS, WIDGET_BUILD_STALL_MS, DETACH_MAX_REMAINING_MS } from '~~/server/utils/requestGuards'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
@@ -437,7 +438,7 @@ describe('POST /api/widgets/generate', () => {
         },
         finalMessage: async () =>
           turn === 0
-            ? { id: 'm0', content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }] }
+            ? { id: 'm0', content: [setDesignToolFixture, { type: 'tool_use', id: 'w1', name: 'write_widget', input: { code } }] }
             : { id: 'm1', content: [{ type: 'text', text: 'Built your OANDA chart.' }] }
       }
     })
@@ -516,7 +517,7 @@ describe('POST /api/widgets/generate', () => {
           return this
         },
         finalMessage: async () => {
-          if (turn === 0) return { id: 'm0', content: [{ type: 'tool_use', id: 't1', name: 'write_file', input: { path: 'lib/a.js', content: 'export const a = 1' } }] }
+          if (turn === 0) return { id: 'm0', content: [setDesignToolFixture, { type: 'tool_use', id: 't1', name: 'write_file', input: { path: 'lib/a.js', content: 'export const a = 1' } }] }
           if (turn === 1) return { id: 'm1', content: [{ type: 'tool_use', id: 't2', name: 'write_widget', input: { code: entry } }] }
           return { id: 'm2', content: [{ type: 'text', text: 'Built it.' }] }
         }
@@ -555,7 +556,7 @@ describe('POST /api/widgets/generate', () => {
         },
         finalMessage: async () =>
           turn === 0
-            ? { id: 'm0', content: [{ type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: tooBig } }] }
+            ? { id: 'm0', content: [setDesignToolFixture, { type: 'tool_use', id: 'w1', name: 'write_widget', input: { code: tooBig } }] }
             : { id: 'm1', content: [{ type: 'text', text: 'It was too big.' }] }
       }
     })
@@ -633,7 +634,7 @@ describe('POST /api/widgets/generate', () => {
         holdId: 'test-hold',
         granted: 999_999,
         cappedMaxTokens: opts.maxTokens,
-        finish: vi.fn(async () => {})
+        finish: vi.fn(async () => null)
       }
     })
 

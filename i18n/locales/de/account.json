@@ -1267,9 +1267,6 @@
       "countrySearchPlaceholder": "Länder suchen…",
       "color": "Farbe",
       "colorOnPosts": "Farbe bei Beiträgen anzeigen",
-      "theme": "Profil-Design",
-      "themeHint": "Wird auf deiner öffentlichen Profilseite angewendet",
-      "themePreview": "Live-Vorschau",
       "showcase": {
         "title": "Abzeichen im Profil",
         "label": "Profil-Abzeichen",
@@ -1868,6 +1865,12 @@
       "missing": "Dieser Link ist unvollständig. Starte die Verbindung erneut in der App, die dich hierher geschickt hat.",
       "failed": "Diese Anfrage ist abgelaufen oder nicht mehr gültig. Starte die Verbindung erneut in der App, die dich hierher geschickt hat.",
       "switchAccount": "Anderes Konto verwenden"
+    },
+    "languagePrompt": {
+      "title": "Wähle deine Sprache",
+      "body": "Nexow gibt es jetzt in mehr Sprachen. Welche sollen wir für dein Konto verwenden?",
+      "confirm": "Weiter",
+      "hint": "Du kannst sie jederzeit unter Einstellungen → Allgemein ändern."
     }
   }
 }

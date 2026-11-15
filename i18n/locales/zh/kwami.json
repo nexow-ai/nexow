@@ -272,7 +272,7 @@
       "interrupt": "停止说话",
       "queued": "已听到，将在当前回答结束后发送",
       "openKwami": "打开 Kwami",
-      "endedIdle": "安静 3 分钟后，Kwami 已挂断",
+      "endedIdle": "安静 {minutes} 分钟后，Kwami 已挂断",
       "restInChat": "其余内容在聊天中。",
       "confirmOnScreen": "这需要你在屏幕上确认。",
       "price": "连接期间约每分钟 {credits} 积分。",

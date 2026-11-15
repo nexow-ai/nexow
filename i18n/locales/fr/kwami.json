@@ -272,7 +272,7 @@
       "interrupt": "Arrêter de parler",
       "queued": "Bien reçu, envoi dès que cette réponse est terminée",
       "openKwami": "Ouvrir Kwami",
-      "endedIdle": "Kwami a raccroché après 3 minutes de silence",
+      "endedIdle": "Kwami a raccroché après {minutes} minutes de silence",
       "restInChat": "Le reste est dans le chat.",
       "confirmOnScreen": "Cela nécessite votre confirmation à l'écran.",
       "price": "Environ {credits} crédits par minute pendant la connexion.",

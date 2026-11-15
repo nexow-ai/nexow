@@ -311,6 +311,7 @@ export function requiredTier(p: AppearancePrefs): AppearanceTier {
   if (p.panelEdgeBeam) raise(FEATURE_TIER.panelEdgeBeam)
   if (p.profileGlow) raise(FEATURE_TIER.profileGlow)
   if (p.rgbMode) raise(FEATURE_TIER.rgbMode)
+  if (p.splashAvatar) raise(FEATURE_TIER.splashAvatar)
   for (const k of ['light', 'dark'] as const) {
     const a = p.themes[k].accent
     if (a.type === 'gradient') raise(FEATURE_TIER.gradientAccent)
@@ -375,7 +376,8 @@ export function gatePremiumPrefs(p: AppearancePrefs, tier: AppearanceTier): Appe
     panelGlow: p.panelGlow && meetsTier(tier, FEATURE_TIER.panelGlow),
     panelEdgeBeam: p.panelEdgeBeam && meetsTier(tier, FEATURE_TIER.panelEdgeBeam),
     profileGlow: p.profileGlow && meetsTier(tier, FEATURE_TIER.profileGlow),
-    rgbMode: p.rgbMode && meetsTier(tier, FEATURE_TIER.rgbMode)
+    rgbMode: p.rgbMode && meetsTier(tier, FEATURE_TIER.rgbMode),
+    splashAvatar: p.splashAvatar && meetsTier(tier, FEATURE_TIER.splashAvatar)
   }
 }
 
@@ -586,6 +588,10 @@ export interface AppearancePrefs {
   rgbMode: boolean
   splashLoader: SplashLoaderKey
   splashLoaderColors: { light: SplashLoaderThemeColors, dark: SplashLoaderThemeColors }
+  /** Your profile picture in the middle of the boot splash, in place of the Nexow
+   *  mark. The splash paints before auth, so it reads a device-local cache of the
+   *  avatar URL (~/utils/appearance/splashAvatar) and falls back to the mark. */
+  splashAvatar: boolean
   activePreset: string | null
 }
 
@@ -634,6 +640,7 @@ export function defaultAppearance(): AppearancePrefs {
     rgbMode: false,
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
+    splashAvatar: false,
     activePreset: null
   }
 }
@@ -781,6 +788,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     rgbMode: typeof o.rgbMode === 'boolean' ? o.rgbMode : d.rgbMode,
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
+    splashAvatar: typeof o.splashAvatar === 'boolean' ? o.splashAvatar : d.splashAvatar,
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
   }
 }
@@ -1278,6 +1286,7 @@ export function useAppearance() {
       case 'splashLoader':
         prefs.value.splashLoader = d.splashLoader
         prefs.value.splashLoaderColors = d.splashLoaderColors
+        prefs.value.splashAvatar = d.splashAvatar
         break
       case 'fonts': prefs.value.fonts = d.fonts; break
       case 'accent': prefs.value.themes[k].accent = d.themes[k].accent; break

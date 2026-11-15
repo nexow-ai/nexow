@@ -386,17 +386,7 @@
       "signInRequired": "Connectez-vous pour charger ce site via le serveur ou un navigateur distant.",
       "signIn": "Se connecter pour continuer",
       "blocked": "Ce site bloque les intégrations de navigateur.",
-      "blockedPaidHint": "Chargez-le plutôt via le serveur ou un navigateur distant.",
-      "loading": "Chargement…",
       "opening": "Ouverture…",
-      "serverService": "Service serveur",
-      "useServerService": "Utiliser le service serveur",
-      "serverServiceHint": "Charge via le serveur une copie de cette page sans script.",
-      "unlockServerService": "Débloquer le service serveur",
-      "serverPreviewFailed": "Le serveur n'a pas pu charger ce site. Essayez le navigateur distant.",
-      "remoteBrowser": "Navigateur distant",
-      "remoteBrowserHint": "Ouvre ce site dans un vrai navigateur exécuté dans le cloud.",
-      "unlockRemoteBrowser": "Débloquer le navigateur distant",
       "addBrowserbaseKey": "Ajouter une clé Browserbase",
       "needsBrowserbase": "Ajoutez une clé Browserbase dans Connexions → Services pour utiliser le navigateur distant.",
       "desktopViewport": "Utiliser la fenêtre d'affichage de bureau",
@@ -952,7 +942,7 @@
           "code": "Ouvrir l'onglet Code",
           "logs": "Ouvrir l'onglet Logs",
           "wires": "Ouvrir l'onglet Wires",
-          "api": "Ouvrir l'onglet API",
+          "api": "Ouvrir l'API publique (onglet Backend)",
           "stats": "Ouvrir l'onglet Stats",
           "backend": "Ouvrir l'onglet Backend",
           "data": "Ouvrir l'onglet Data"
@@ -1062,7 +1052,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Code",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Stats",
@@ -1094,12 +1083,165 @@
       "range": {
         "1h": "1 h",
         "24h": "24 h",
-        "7d": "7 j"
+        "7d": "7 j",
+        "30d": "30j",
+        "6mo": "6m"
       },
       "chartAria": {
         "cpu": "Utilisation du CPU dans le temps",
         "memory": "Mémoire dans le temps",
         "network": "Débit réseau dans le temps"
+      },
+      "activity": {
+        "runtime": "Exécution",
+        "runtimeOnlyWeek": "L'historique d'exécution garde 7 jours sur cet appareil : choisissez 1h, 24h ou 7d pour le voir.",
+        "unavailable": "L'activité serveur n'est pas encore disponible sur ce serveur. L'IA dépensée avec votre propre clé sur cet appareil reste affichée.",
+        "signedOut": "Connectez-vous pour voir ce que ce widget dépense et fait sur le serveur. L'IA dépensée avec votre propre clé sur cet appareil reste affichée.",
+        "loadError": "Impossible de charger l'activité : {message}",
+        "creditsShort": "{n} cr",
+        "tokensShort": "{n} tok",
+        "tiles": {
+          "credits": "Crédits",
+          "tokens": "Tokens",
+          "backend": "Appels au backend",
+          "api": "Requêtes API",
+          "aiCalls": "{n} appels d'IA",
+          "failed": "{n} en échec",
+          "avgLatency": "moy. {ms}",
+          "network": "Appels de données",
+          "pcCredits": "{n} sur le PC"
+        },
+        "charts": {
+          "spend": "Crédits et tokens",
+          "backend": "Backend",
+          "api": "API publique",
+          "network": "Données et réseau"
+        },
+        "chartAria": {
+          "spend": "Crédits dépensés par période, par source",
+          "backend": "Invocations du backend par période, par déclencheur",
+          "api": "Requêtes et erreurs de l'API publique par période",
+          "network": "Appels de données du widget lui-même par période, par type"
+        },
+        "series": {
+          "build": "Construction",
+          "backendAi": "IA du backend",
+          "agents": "Agents",
+          "jobs": "Tâches",
+          "calls": "Appels",
+          "events": "Événements",
+          "tools": "Outils",
+          "requests": "Requêtes",
+          "apiErrors": "Erreurs",
+          "pc": "PC",
+          "dataCalls": "Appels de données",
+          "httpCalls": "HTTP",
+          "streamTicks": "Ticks en direct"
+        },
+        "tip": {
+          "tokens": "tokens",
+          "calls": "appels d'IA",
+          "failed": "en échec",
+          "avgMs": "latence moyenne",
+          "maxMs": "le plus lent"
+        },
+        "feed": {
+          "all": "Tout",
+          "allRange": "Événements de cette période",
+          "bucket": "Événements à {when}",
+          "clear": "Toute la période",
+          "filter": "Filtrer les événements",
+          "empty": "Rien ne s'est passé pendant cette période.",
+          "loadMore": "Charger plus",
+          "sampled": "{shown} sur {n} affichés : les minutes chargées gardent un échantillon de leurs événements, les graphiques les comptent tous."
+        },
+        "categories": {
+          "ai": "IA",
+          "backend": "Backend",
+          "api": "API",
+          "lifecycle": "Déploiements",
+          "network": "Réseau",
+          "compute": "PC"
+        },
+        "kinds": {
+          "build": "Tour de construction",
+          "build-slice": "Construction en arrière-plan",
+          "summarize": "Compactage du chat",
+          "prewarm": "Préchauffage du cache",
+          "title": "Titre",
+          "auto-title": "Titre automatique",
+          "backend-chat": "Appel d'IA du backend",
+          "backend-agent": "Exécution d'agent",
+          "call": "Appel",
+          "job": "Tâche",
+          "event": "Événement",
+          "tool": "Appel d'outil",
+          "endpoint": "Endpoint d'API",
+          "feed": "Flux de données",
+          "app-route": "Route de l'app",
+          "deploy": "Déploiement",
+          "undeploy": "Retrait",
+          "pause": "Pause",
+          "resume": "Reprise",
+          "meta": "Métadonnées de publication",
+          "data": "Appel de données",
+          "http": "Appel HTTP",
+          "stream": "Flux en direct",
+          "vm-run": "PC allumé",
+          "vm-storage": "Stockage du PC"
+        },
+        "status": {
+          "ok": "OK",
+          "error": "Erreur",
+          "timeout": "Délai dépassé",
+          "refused": "Refusé"
+        },
+        "detail": {
+          "time": "Heure",
+          "name": "Nom",
+          "method": "Méthode",
+          "http": "Statut HTTP",
+          "duration": "Durée",
+          "cache": "Cache",
+          "tier": "Niveau",
+          "waCalls": "Appels à la plateforme",
+          "model": "Modèle",
+          "tokens": "Tokens",
+          "tokenSplit": "Détail",
+          "input": "entrée",
+          "output": "sortie",
+          "cacheRead": "lecture du cache",
+          "cacheWrite": "écriture du cache",
+          "credits": "Crédits",
+          "mode": "Payé avec",
+          "modes": {
+            "platform": "Crédits",
+            "provider": "La clé fournisseur de la personne qui déploie",
+            "private": "Votre propre clé"
+          },
+          "caller": "Appelant",
+          "anonymous": "Anonyme",
+          "rounds": "Tours",
+          "tools": "Outils utilisés",
+          "trigger": "Déclencheur",
+          "errorCode": "Code d'erreur",
+          "version": "Version",
+          "invocation": "Invocation",
+          "request": "Requête (secrets masqués)",
+          "logTail": "Console, {shown} dernières lignes sur {n}",
+          "runLog": "Voir le journal complet de l'exécution",
+          "noRunLog": "Aucune exécution enregistrée pour cet appel : les lignes ci-dessus sont ce qu'il a affiché.",
+          "related": "Même invocation",
+          "bytes": "Données",
+          "received": "reçues",
+          "sent": "envoyées",
+          "ticks": "Ticks",
+          "failedTicks": "{n} en échec",
+          "machine": "Machine",
+          "session": "Session jusqu'ici",
+          "storage": "Instantané du disque"
+        },
+        "ticksShort": "{n} ticks"
       }
     },
     "logs": {
@@ -1319,6 +1461,8 @@
       "latestShort": "dernière"
     },
     "api": {
+      "title": "API publique",
+      "legacyNote": "Endpoints déclarés avant que ce widget ait un backend. Ils restent servis ; les nouveaux vont dans app.json comme routes.",
       "live": "En ligne",
       "notPublished": "Non publiée",
       "unpublishedChanges": "Modifications non publiées",
@@ -1341,7 +1485,6 @@
       "toCommunity": "Communauté",
       "toCommunityHint": "Partagez-le dans le fil pour que les gens puissent le trouver.",
       "publishWidget": "Publier le widget",
-      "needEndpointOrPlace": "Ajoutez un point d'accès, ou choisissez Marketplace ou Communauté.",
       "invalidTitle": "Cette API ne peut pas encore être publiée",
       "usesYourKey": "S'exécute sur votre connexion. Les appelants voient les données, jamais vos clés.",
       "confirmTitle": "Publier cette API ?",
@@ -1372,7 +1515,7 @@
       "redeploy": "Redéployer",
       "undeploy": "Retirer le déploiement",
       "undeployConfirm": "Retirer le déploiement de ce backend ?",
-      "undeployDescription": "Ses tâches s'arrêtent et ses routes deviennent inaccessibles. Ses données restent jusqu'au prochain déploiement.",
+      "undeployDescription": "Ses tâches s'arrêtent et ses routes deviennent inaccessibles. Redéployez-le dans la journée pour conserver ses données.",
       "pause": "Mettre en pause",
       "resume": "Reprendre",
       "deployed": "v{n} déployée",
@@ -1527,6 +1670,26 @@
         "open": "Ouvrir Automatisations"
       }
     },
+    "backend": {
+      "browserOnly": {
+        "title": "S'exécute dans le navigateur",
+        "body": "Pas encore de backend serveur. Ajoutez-en un pour lancer des tâches planifiées, stocker des données dans une base et garder des secrets — même quand personne n'a le widget ouvert.",
+        "add": "Ajouter un backend",
+        "prompt": "Ajoute un backend à ce widget pour qu'il puisse "
+      }
+    },
+    "apiData": {
+      "loadFailed": "Impossible de lire les données de ce widget",
+      "forbiddenTitle": "Seul l'auteur voit ces données",
+      "forbidden": "Cette copie utilise l'API publique de son auteur : les enregistrements qu'elle stocke sont les siens.",
+      "unpublishedTitle": "Rien n'est encore stocké",
+      "unpublished": "Les enregistrements apparaissent ici une fois l'API publique publiée et dès qu'un de ses endpoints enregistre quelque chose.",
+      "noCollections": "L'API publique de ce widget ne stocke pas d'enregistrements.",
+      "onlyYou": "Vous seul pouvez les voir",
+      "emptyHint": "Les lignes enregistrées par votre API publique apparaissent ici.",
+      "deleteDescription": "Action irréversible.",
+      "full": "Ce widget stocke déjà autant d'enregistrements que permis (10 000)."
+    },
     "status": {
       "verbs": [
         "Réflexion",
@@ -1550,7 +1713,7 @@
         "Orchestration",
         "Pétrissage"
       ],
-      "escToInterrupt": "esc pour interrompre",
+      "escToInterrupt": "{key} pour interrompre",
       "tokens": "↓ ~{count} tokens",
       "reading": "Lecture de {file}",
       "writing": "Écriture de {file}",

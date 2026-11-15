@@ -55,6 +55,8 @@ import { assistantText, copilotUid, type CopilotConversation, type CopilotCrewOp
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, totalTokens, usageForAnswerDisplay, zeroUsage, type TokenUsage } from '~/codegen/usage'
 import { makeCopilotServerExecutor, type CopilotServerExecutorContext } from './copilotServerTools'
+import { createBrowserCallBroker } from './copilotBrowserCalls'
+import { layoutSnapshot, makeServerAppExecutor, type ServerAppToolContext } from './copilotServerAppTools'
 import { createLaneStops } from '~/crew/crewStops'
 import { pollLaneStops } from './crewLaneStops'
 import { listConnections, readScreen, readUserDoc, resolveActiveScreen, withLayoutClient, writeUserDocs, type ActiveScreenPick } from './copilotUserData'
@@ -106,6 +108,9 @@ export interface RunExecution {
   /** The signed-in user's own client, when the route has their session. The canvas
    *  (workspace_layouts) is read and written through it — see withLayoutClient. */
   layoutDb?: Db
+  /** Whether a browser is attached RIGHT NOW. `attached` stays a callable closure after
+   *  the stream drops (it just stops sending), so it can't answer this. */
+  isAttached?: () => boolean
 }
 
 export type CopilotRunOutcome =
@@ -450,7 +455,9 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
       events: evs,
       usage,
       contextTokens,
-      transcript: transcript ? plain(transcript) : undefined,
+      // Screenshots a tool showed the model never go into the checkpoint: every device
+      // downloads it on every round. A resumed round sees a placeholder instead.
+      transcript: transcript ? withoutImages(plain(transcript)) : undefined,
       rounds,
       ...(crewState ? { crew: boundCrewCheckpoint(plain(crewState)) } : {}),
       updatedAt: Date.now()
@@ -506,10 +513,15 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
   let screenError: string | null = null
   let connectionsSummary = ''
   let widgetsSummary = ''
+  // The app group: the turn's <app_state> rides on the user message, so the cached
+  // system prompt carries no widget list (it re-wrote the cache on every screen switch).
+  const appScope = !!payload.scope.app && !!payload.originTab
+  // "Undo that": the layout as this turn found it, kept only if the turn changes it.
+  const layoutAtStart = appScope ? await layoutSnapshot(toolDb, userId) : null
   try {
     screen = await resolveActiveScreen(toolDb, userId, { activeScreenId: payload.activeScreenId, workspaceId: payload.workspaceId })
     const d = screen ? await readScreen(toolDb, userId, screen.screenId) : null
-    widgetsSummary = (d?.widgets ?? []).map((w) => `- ${w.id}: ${w.title}`).join('\n')
+    if (!payload.context) widgetsSummary = (d?.widgets ?? []).map((w) => `- ${w.id}: ${w.title}`).join('\n')
   } catch (err) {
     screenError = err instanceof Error ? err.message : String(err)
     console.warn('[copilot-run] could not read the canvas', run.id, screenError)
@@ -525,7 +537,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     widgetsSummary,
     tradingEnabled: payload.scope.connectors && payload.scope.trading,
     serverRun: true,
-    crew: true
+    crew: true,
+    app: appScope
   })
   const tuning = copilotTuningFor(model, payload.reasoningLevel)
   const fixedThinkingBudget = typeof tuning.thinking?.budget_tokens === 'number' ? tuning.thinking.budget_tokens : 0
@@ -598,6 +611,18 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     }
   }
 
+  // The tab that sent the turn carries out the calls that need the live app.
+  const browser = appScope
+    ? createBrowserCallBroker(db, {
+        runId: run.id,
+        userId,
+        originTab: payload.originTab!,
+        onProgress,
+        signal: ac.signal,
+        isAttached: () => exec.isAttached?.() ?? !!exec.attached
+      })
+    : undefined
+
   // One context object, held here too: the executor moves `screen` on switch_screen /
   // create_screen, and a crew's lanes start on whatever screen the director is on.
   const toolCtx: CopilotServerExecutorContext = {
@@ -608,7 +633,23 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     screenError,
     inFlight,
     onProgress,
-    waitForConfirm
+    waitForConfirm,
+    browser
+  }
+  if (appScope) {
+    // The app tools share the screen pointer with the rest of the executor: a
+    // build_dashboard / switch_screen moves where create_widget lands next.
+    const appCtx: ServerAppToolContext = {
+      db: toolDb,
+      userId,
+      runId: run.id,
+      conversationId: run.conversation_id,
+      payload,
+      get screen() { return toolCtx.screen },
+      set screen(v) { toolCtx.screen = v },
+      browser
+    }
+    toolCtx.appTools = makeServerAppExecutor(appCtx)
   }
   const directorTools = makeCopilotServerExecutor(toolCtx)
   const client = new Anthropic({ apiKey: anthropicKey() }) as unknown as AnthropicLike
@@ -728,7 +769,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
         ...copilotClientTools({
           connectors: payload.scope.connectors,
           widgets: payload.scope.widgets,
-          trading: payload.scope.trading
+          trading: payload.scope.trading,
+          app: appScope
         }),
         copilotCrewTool()
       ],
@@ -773,11 +815,13 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
       return await settleError(gate, outChars, 'interrupted')
     }
     clearTimeout(timeout)
+    browser?.dispose()
     await gate.finish({ usage, outChars, label })
     const durationMs = Date.now() - startedAt
     const settled: SettledTurn = { status: 'done', events: settleOpenSteps(events), usage, durationMs, runId: run.id }
     await persist(settled)
     await markRun(db, run.id, { status: 'done', error: null, lease_until: null, pending_confirm: null, progress: progressSnapshot() as unknown as Json })
+    await recordLayoutUndo(db, toolDb, run.id, userId, layoutAtStart)
     exec.attached?.({ type: '__done', usage, durationMs })
     if (!exec.attached) {
       // Nobody was watching: tell the lock screen the work is done (best-effort).
@@ -804,6 +848,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
         // Stop keeps what was produced, exactly as the browser's Stop does.
         await persist({ status: 'done', events: settleOpenSteps(events), usage, durationMs: Date.now() - startedAt, runId: run.id })
         await markRun(db, run.id, { status: 'cancelled', cancelled_at: new Date().toISOString(), lease_until: null, pending_confirm: null })
+        await recordLayoutUndo(db, toolDb, run.id, userId, layoutAtStart)
         return { status: 'cancelled' }
       }
       if (reason === 'detach' || (timedOut && (rounds > roundsAtStart || crewProgressed))) {
@@ -820,9 +865,50 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     console.warn('[copilot-run] turn failed', run.id, mapped.code, mapped.message ?? '')
     return await settleError(gate, outChars, mapped.code, mapped)
   } finally {
+    // Every open browser call resolves now: a "yes" that arrives later must find no
+    // one waiting (its claim fails, nothing is sent).
+    browser?.dispose()
     exec.signal?.removeEventListener('abort', onExternalAbort)
     if (checkpointTimer) clearTimeout(checkpointTimer)
     await checkpointChain
+  }
+}
+
+/** A transcript with every tool-result image replaced by a short placeholder. */
+function withoutImages(msgs: MessageParam[]): MessageParam[] {
+  return msgs.map((m) => {
+    if (!Array.isArray(m.content)) return m
+    return {
+      ...m,
+      content: (m.content as Array<Record<string, unknown>>).map((block) => {
+        if (block?.type !== 'tool_result' || !Array.isArray(block.content)) return block
+        const parts = block.content as Array<Record<string, unknown>>
+        if (!parts.some((p) => p?.type === 'image')) return block
+        return {
+          ...block,
+          content: parts.map((p) => (p?.type === 'image' ? { type: 'text', text: '[image omitted after a reconnect — call look again if you need to see it]' } : p))
+        }
+      })
+    }
+  })
+}
+
+/**
+ * The undo snapshot for a settled run: the layout as the run found it, kept only when
+ * the layout changed while it ran, plus the revision it ended on (the undo applies only
+ * while nothing has changed since). Its own write, AFTER the row settled: deploys ship
+ * before migrations, and a missing column must never keep a turn from settling.
+ * Never throws.
+ */
+async function recordLayoutUndo(db: Db, layoutDb: Db, runId: string, userId: string, before: { layout: unknown, rev: number } | null): Promise<void> {
+  if (!before) return
+  try {
+    const now = await layoutSnapshot(layoutDb, userId)
+    if (!now || now.rev === before.rev) return
+    const { error } = await db.from('copilot_runs').update({ layout_before: before.layout as Json, layout_after_rev: now.rev }).eq('id', runId)
+    if (error && !/layout_before|layout_after_rev/.test(error.message)) console.warn('[copilot-run] could not keep the undo snapshot', runId, error.message)
+  } catch {
+    /* undo is a convenience, never a precondition */
   }
 }
 

@@ -11,7 +11,7 @@ import PhoneCreateForm from '~/components/phones/PhoneCreateForm.vue'
 import { setPremiumTier } from '~/billing/entitlements'
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 
-const account = vi.hoisted(() => ({ openAccountTab: vi.fn() }))
+const account = vi.hoisted(() => ({ openAccountTab: vi.fn(), openPlansSection: vi.fn() }))
 vi.mock('~/composables/ui-chrome/useAccount', () => ({ useAccount: () => account }))
 
 const auth = vi.hoisted(() => ({ authenticated: true }))
@@ -52,8 +52,8 @@ const COUNTRIES = {
   minuteCredits: 4000,
   numbersAvailable: true,
   countries: [
-    { cc: 'US', type: 'local', monthlyCents: 115, monthlyCredits: 76667, available: true },
-    { cc: 'GB', type: 'mobile', monthlyCents: 150, monthlyCredits: 100000, available: false }
+    { cc: 'US', type: 'local', monthlyCents: 115, monthlyCredits: 76667, available: true, instant: true, reason: null },
+    { cc: 'GB', type: 'mobile', monthlyCents: 150, monthlyCredits: 100000, available: false, instant: false, reason: 'bundle_pending' }
   ]
 }
 
@@ -70,7 +70,7 @@ async function toCountryStep(w: VueWrapper) {
   await vi.waitFor(() => expect(button(w, 'Continue').attributes('disabled')).toBeUndefined())
   await w.find('[data-phone-kind="number"]').trigger('click')
   await button(w, 'Continue').trigger('click')
-  await vi.waitFor(() => expect(w.findAll('option').length).toBeGreaterThanOrEqual(2))
+  await vi.waitFor(() => expect(w.findAll('[data-phone-country]').length).toBeGreaterThanOrEqual(2))
 }
 
 describe('PhoneCreateForm', () => {
@@ -122,17 +122,34 @@ describe('PhoneCreateForm', () => {
     expect(wrapper.find('select').exists()).toBe(false)
   })
 
-  it('lists the countries with their monthly price and disables the unavailable ones', async () => {
+  it('lists the countries with type, monthly price and paperwork state, open ones first', async () => {
     wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
     await toCountryStep(wrapper)
-    const options = wrapper.findAll('option')
-    const us = options.find((o) => o.text().includes('United States'))!
-    const gb = options.find((o) => o.text().includes('United Kingdom'))!
-    expect(us.text()).toContain('$1.15/month')
-    expect(us.attributes('disabled')).toBeUndefined()
-    expect(gb.text()).toContain('Not available right now')
-    expect(gb.attributes('disabled')).toBeDefined()
+    const cards = wrapper.findAll('[data-phone-country]')
+    expect(cards.map((c) => c.attributes('data-phone-country'))).toEqual(['US:local', 'GB:mobile'])
+    const [us, gb] = cards
+    expect(us!.text()).toContain('United States')
+    expect(us!.text()).toContain('Local number')
+    expect(us!.text()).toContain('$1.15/month')
+    expect(us!.text()).toContain('Instant')
+    expect(us!.attributes('disabled')).toBeUndefined()
+    expect(us!.attributes('aria-checked')).toBe('true')
+    expect(gb!.text()).toContain('Awaiting approval')
+    expect(gb!.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('4,000 credits per minute')
+    expect(wrapper.text()).toContain('virtual numbers')
+  })
+
+  it('still launches the Android device when the countries cannot be loaded', async () => {
+    phonesMock.countries.mockReset().mockRejectedValue(new Error('down'))
+    phonesMock.create.mockResolvedValue({ id: 'p-3', country_code: null })
+    wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
+    await vi.waitFor(() => expect(button(wrapper!, 'Continue').attributes('disabled')).toBeUndefined())
+    expect(wrapper.find('[data-phone-kind="device"]').attributes('aria-checked')).toBe('true')
+    await button(wrapper, 'Continue').trigger('click')
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await button(wrapper, 'Launch device').trigger('click')
+    await vi.waitFor(() => expect(phonesMock.create).toHaveBeenCalledWith({ withNumber: false, termsVersion: PHONE_TERMS_VERSION }))
   })
 
   it('gates Create on the terms checkbox and posts the country + terms version', async () => {
@@ -147,7 +164,7 @@ describe('PhoneCreateForm', () => {
     expect(button(wrapper, 'Create phone').attributes('disabled')).toBeUndefined()
     await button(wrapper, 'Create phone').trigger('click')
     await vi.waitFor(() => expect(phonesMock.create).toHaveBeenCalled())
-    expect(phonesMock.create).toHaveBeenCalledWith({ withNumber: true, countryCode: 'US', termsVersion: PHONE_TERMS_VERSION })
+    expect(phonesMock.create).toHaveBeenCalledWith({ withNumber: true, countryCode: 'US', numberType: 'local', termsVersion: PHONE_TERMS_VERSION })
     await vi.waitFor(() => expect(wrapper!.emitted('created')).toBeTruthy())
     expect(wrapper.emitted('created')![0]![0]).toMatchObject({ id: 'p-1', withNumber: true, countryCode: 'US', countryName: 'United States' })
   })

@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest'
 import { reactive } from 'vue'
 import { buildAppearanceCss, mergePrefs, defaultAppearance, sanitizePrefs, sameLook, canonicalLook, requiredTier, resolveSplashLoaderColors, resolveBootSplashColors, PALETTE_HEX, type AppearancePrefs } from '~/composables/settings/useAppearance'
 import { hexToChromaHue } from '~/utils/appearance/colorRamp'
-import { applyPreset, importAppearance, exportAppearance, PRESETS } from '~/utils/appearance/appearancePresets'
+import { applyPreset, importAppearance, exportAppearance, PRESETS, presetLooks } from '~/utils/appearance/appearancePresets'
+import { PRESET_COLLECTIONS } from '~/themes/presets/collections'
 
 describe('sameLook', () => {
   it('ignores mode and activePreset — a theme is a look, not a mode or selection', () => {
@@ -499,20 +500,52 @@ describe('presets', () => {
     expect(sameLook(applyPreset('nexow'), defaultAppearance())).toBe(true)
   })
 
-  it('every built-in template renders in full on the FREE tier', () => {
+  it('every template outside the premium shelf renders in full on the FREE tier', () => {
     // The templates are the first thing a new account sees. One that quietly
     // folds back (a gradient accent flattened, an aurora dropped) previews a
-    // look the account can't have, so the whole set stays inside the free
+    // look the account can't have, so every free shelf stays inside the free
     // feature envelope — see the header note in appearancePresets.ts.
-    for (const preset of PRESETS) {
+    for (const preset of PRESETS.filter(p => p.collection !== 'premium')) {
       expect([preset.id, requiredTier(applyPreset(preset.id))]).toEqual([preset.id, 'free'])
     }
   })
 
-  it('ships a wide set of templates with unique ids and labels', () => {
-    expect(PRESETS.length).toBeGreaterThanOrEqual(16)
+  it('every premium template reaches above free — otherwise it belongs on a free shelf', () => {
+    const premium = PRESETS.filter(p => p.collection === 'premium')
+    expect(premium.length).toBeGreaterThanOrEqual(6)
+    for (const preset of premium) {
+      expect([preset.id, requiredTier(applyPreset(preset.id)) !== 'free']).toEqual([preset.id, true])
+    }
+    // Both paid tiers are showcased, not just one.
+    const tiers = new Set(premium.map(p => requiredTier(applyPreset(p.id))))
+    expect(tiers).toEqual(new Set(['supporter', 'sponsor']))
+  })
+
+  it('ships a wide set of templates with unique ids and labels on known shelves', () => {
+    expect(PRESETS.length).toBeGreaterThanOrEqual(34)
     expect(new Set(PRESETS.map(p => p.id)).size).toBe(PRESETS.length)
     expect(new Set(PRESETS.map(p => p.label)).size).toBe(PRESETS.length)
+    for (const preset of PRESETS) {
+      expect([preset.id, (PRESET_COLLECTIONS as readonly string[]).includes(preset.collection)]).toEqual([preset.id, true])
+    }
+    // Every shelf has something on it.
+    for (const c of PRESET_COLLECTIONS) {
+      expect([c, PRESETS.some(p => p.collection === c)]).toEqual([c, true])
+    }
+  })
+
+  it('leads the gallery with the flagship', () => {
+    expect(PRESETS[0]!.id).toBe('nexow')
+  })
+
+  it('presetLooks() resolves every template once, matching applyPreset + requiredTier', () => {
+    const looks = presetLooks()
+    expect(looks.map(l => l.id)).toEqual(PRESETS.map(p => p.id))
+    expect(presetLooks()).toBe(looks)
+    for (const look of looks) {
+      expect(look.prefs).toEqual(applyPreset(look.id))
+      expect(look.tier).toBe(requiredTier(look.prefs))
+    }
   })
 
   it('keeps every template legible in both modes', () => {

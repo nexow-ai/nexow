@@ -11,6 +11,8 @@
     "iconLabel": "Symbolbuchstabe",
     "clearLogo": "Logo entfernen",
     "pickEmoji": "Emoji auswählen",
+    "uploadImage": "Bild hochladen",
+    "uploadImageFailed": "Dieses Bild kann nicht verwendet werden",
     "moreScreens": "{count} weitere Bildschirme",
     "closeTitle": "Bildschirm schließen?",
     "closeDescription": "„{name}“ und sein Inhalt werden in deiner Bibliothek gespeichert und dann geschlossen.",

@@ -18,10 +18,25 @@ export function useCanvasBoxLayer() {
     return raisedIds.value.some((other) => other !== id)
   }
 
-  return { raisedIds, markRaised, othersRaised }
+  /** Which overlay each box is in. `raisedIds` can't say — it stays set through the
+   *  restore animation and covers both overlays — and the Copilot's "maximize" /
+   *  "restore" must know whether a box is maximized or in its own fullscreen. */
+  const modes = useState<Record<string, 'maximized' | 'fullscreen'>>('nexow-canvas-box-modes', () => ({}))
+
+  function markMode(id: string, mode: 'maximized' | 'fullscreen' | null) {
+    const cur = modes.value
+    if ((cur[id] ?? null) === mode) return
+    const next = { ...cur }
+    if (mode) next[id] = mode
+    else delete next[id]
+    modes.value = next
+  }
+
+  return { raisedIds, markRaised, othersRaised, modes, markMode }
 }
 
 /** Test-only: drop the roster so a leftover raise cannot leak between cases. */
 export function resetCanvasBoxLayer(): void {
   useState<string[]>('nexow-canvas-raised-ids', () => []).value = []
+  useState<Record<string, 'maximized' | 'fullscreen'>>('nexow-canvas-box-modes', () => ({})).value = {}
 }

@@ -140,7 +140,7 @@ export function createBridgeRpc(ctx: BridgeContext) {
   }
 
   /** Pull one metrics delta from the live iframe (Stats tab sampler). */
-  function perfProbe(): Promise<WidgetPerfProbe> {
+  function perfProbe(options?: { audit?: boolean }): Promise<WidgetPerfProbe> {
     return new Promise<WidgetPerfProbe>((resolve, reject) => {
       if (!opts.iframe()?.contentWindow) {
         reject(new Error('Widget is not running'))
@@ -151,7 +151,7 @@ export function createBridgeRpc(ctx: BridgeContext) {
         settlePerf(reqId, (p) => p.reject(new Error('Perf probe timed out')))
       }, PERF_TIMEOUT_MS)
       pendingPerf.set(reqId, { resolve, reject, timer })
-      post({ type: 'perf:request', reqId })
+      post({ type: 'perf:request', reqId, audit: options?.audit === true })
     })
   }
 
@@ -204,6 +204,9 @@ export function createBridgeRpc(ctx: BridgeContext) {
           rafMaxMs: num(s.rafMaxMs),
           loopLagMs: num(s.loopLagMs),
           heapBytes: typeof s.heapBytes === 'number' && Number.isFinite(s.heapBytes) && s.heapBytes > 0 ? s.heapBytes : null,
+          horizontalOverflow: s.horizontalOverflow === true,
+          smallTargets: num(s.smallTargets),
+          rendered: typeof s.rendered === 'boolean' ? s.rendered : undefined,
           domNodes: num(s.domNodes),
           stateBytes: num(s.stateBytes),
           resCount: num(s.resCount),

@@ -1267,9 +1267,6 @@
       "countrySearchPlaceholder": "Search countries…",
       "color": "Color",
       "colorOnPosts": "Show color on posts",
-      "theme": "Profile theme",
-      "themeHint": "Applied on your public profile page",
-      "themePreview": "Live preview",
       "showcase": {
         "title": "Badges on profile",
         "label": "Profile badges",
@@ -1846,6 +1843,28 @@
       "loadFailed": "Could not load your connected apps.",
       "disconnectFailed": "Could not disconnect this app. Try again."
     },
+    "connectAgent": {
+      "title": "Connect an AI agent",
+      "intro": "Let Claude Code, Codex, Cursor and other AI agents work with your widgets and dashboards. Each one signs in with your account and then shows up under Connected apps.",
+      "open": "Open",
+      "copyCommand": "Copy",
+      "add": "Add",
+      "copyUrl": "Copy URL",
+      "opening": "Opening {name}…",
+      "openingHint": "Nothing opened? Install the app first, or copy the MCP URL below.",
+      "commandCopied": "Command copied",
+      "urlCopied": "MCP URL copied",
+      "copyFailed": "Couldn't copy. Select the URL and copy it by hand.",
+      "hints": {
+        "claude-code": "Paste it in a terminal: it adds Nexow and opens the sign-in.",
+        "codex": "Paste it in a terminal: Codex CLI, IDE and app share it, then you sign in.",
+        "cursor": "Opens Cursor on an install prompt. Sign in when it asks.",
+        "vscode": "Opens VS Code to add Nexow for Copilot. Sign in when it asks.",
+        "claude": "In Connectors: Add custom connector, paste the URL, then Connect. Claude Code gets it too.",
+        "chatgpt": "In ChatGPT: Plugins, then +, then Add custom MCP server. Paste the URL and pick OAuth.",
+        "gemini": "Paste it in a terminal, then run /mcp auth {name} in Gemini CLI."
+      }
+    },
     "oauthConsent": {
       "pageTitle": "Allow access · Nexow",
       "loading": "Checking the request…",
@@ -1868,6 +1887,12 @@
       "missing": "This link is incomplete. Start the connection again from the app that sent you here.",
       "failed": "This request expired or is no longer valid. Start the connection again from the app that sent you here.",
       "switchAccount": "Use another account"
+    },
+    "languagePrompt": {
+      "title": "Choose your language",
+      "body": "Nexow is now available in more languages. Which one should we use for your account?",
+      "confirm": "Continue",
+      "hint": "You can change it any time in Settings → General."
     }
   }
 }

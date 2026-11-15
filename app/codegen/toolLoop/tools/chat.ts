@@ -2,6 +2,7 @@
 // routes send it too), so entries are never reordered. Re-exported by
 // ~/codegen/widgetToolLoop.
 
+import { SET_DESIGN_TOOL } from './design'
 import { PLOT_DATA_TOOL, RUN_JS_TOOL } from '../../replTool'
 import type { ToolDef } from '../types'
 import { PROBE_URL_TOOL, SEARCH_PUBLIC_APIS_TOOL, WIDGET_DOC_TOOLS } from './research'
@@ -16,6 +17,7 @@ export const WIDGET_CHAT_TOOLS: ToolDef[] = [
   SEARCH_PUBLIC_APIS_TOOL,
   ...REPO_TOOLS,
   SET_TODOS_TOOL,
+  SET_DESIGN_TOOL,
   RUN_AGENT_TOOL,
   RUN_AGENTS_TOOL,
   RUN_JS_TOOL,

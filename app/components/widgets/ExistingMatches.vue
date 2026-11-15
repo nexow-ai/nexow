@@ -233,7 +233,8 @@ function marketSubtitle(match: MarketMatch): string {
           :disabled="!!adopting"
           @click="adoptEntry(entry)"
         >
-          <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-elevated">
+          <!-- A little phone (9:16), like the widget's gallery card. -->
+          <span class="flex aspect-[9/16] h-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-default bg-elevated">
             <img v-if="pictureFor(entry.id)" :src="pictureFor(entry.id)" :alt="entry.title" class="size-full object-cover">
             <UIcon v-else name="i-lucide-layout-dashboard" class="size-3.5 text-dimmed" />
           </span>
@@ -258,7 +259,7 @@ function marketSubtitle(match: MarketMatch): string {
           :disabled="!!adopting"
           @click="adoptMarket(match)"
         >
-          <span class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-elevated">
+          <span class="flex aspect-[9/16] h-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-default bg-elevated">
             <UIcon name="i-lucide-store" class="size-3.5 text-dimmed" />
           </span>
           <span class="min-w-0 flex-1">

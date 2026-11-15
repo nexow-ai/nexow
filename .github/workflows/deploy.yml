@@ -25,17 +25,74 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  # Whether this push changes the web app at all. A push that only touches the
+  # native app (desktop/ and its own workflow) skips `deploy` INSIDE this workflow
+  # rather than through a workflow-level paths filter: the run still concludes
+  # success, so Sync stg to main (a workflow_run on this workflow) still promotes
+  # those commits. Fails safe: a dispatch, a new-branch push (all-zero `before`),
+  # an API error or the compare API's 300-file cap all count as a web change.
+  changes:
+    name: Detect web changes
     if: >
       github.event_name == 'workflow_dispatch'
       || !contains(github.event.head_commit.message, '[release-commit]')
     runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      - name: List the push's changed files
+        id: diff
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          web=true
+          if [ "$EVENT" = push ] && [ -n "${BEFORE//0/}" ]; then
+            if files="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE}...${AFTER}" --jq '.files[].filename')"; then
+              count="$(printf '%s\n' "$files" | grep -c . || true)"
+              other="$(printf '%s\n' "$files" | grep -vE '^(desktop/|\.github/workflows/desktop\.yml$)' | grep -c . || true)"
+              echo "changed=${count} outside-desktop=${other}"
+              if [ "$count" -gt 0 ] && [ "$count" -lt 300 ] && [ "$other" -eq 0 ]; then
+                web=false
+              fi
+            else
+              echo "::warning::Could not compare ${BEFORE}...${AFTER}; deploying."
+            fi
+          fi
+          echo "web=${web}"
+          echo "web=${web}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [changes]
+    if: >
+      (github.event_name == 'workflow_dispatch'
+       || !contains(github.event.head_commit.message, '[release-commit]'))
+      && needs.changes.outputs.web == 'true'
+    # 4 vCPU / 16 GB GitHub-hosted runner (org runner `ubuntu-4core-16gb`, Team plan).
+    # `nuxt build` peaks around 12.5 GB RSS; on the standard 8 GB runner it swapped and
+    # took 35-85 min. Only the jobs that build use it: tests stay on ubuntu-latest.
+    runs-on: ubuntu-4core-16gb
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       NUXT_PUBLIC_SUPABASE_URL: ${{ secrets.NUXT_PUBLIC_SUPABASE_URL }}
       NUXT_PUBLIC_SUPABASE_KEY: ${{ secrets.NUXT_PUBLIC_SUPABASE_KEY }}
       NUXT_PUBLIC_CREDIT_MARGIN_PCT: ${{ secrets.NUXT_PUBLIC_CREDIT_MARGIN_PCT }}
+      # Room live sessions (LiveKit Cloud): baked into the client like the others. Unset =
+      # no "Go live" in this build (the server routes also answer 503 without their keys).
+      NUXT_PUBLIC_LIVEKIT_URL: ${{ secrets.NUXT_PUBLIC_LIVEKIT_URL }}
+      # Native app links for Settings → This device (app/native/nativeApps.ts). Public
+      # URLs, so Actions VARIABLES rather than secrets. Unset = that card says "not
+      # available yet".
+      NUXT_PUBLIC_APP_STORE_URL: ${{ vars.NUXT_PUBLIC_APP_STORE_URL }}
+      NUXT_PUBLIC_PLAY_STORE_URL: ${{ vars.NUXT_PUBLIC_PLAY_STORE_URL }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_MAC: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_MAC }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_WINDOWS: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_WINDOWS }}
+      NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_LINUX: ${{ vars.NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_LINUX }}
       # The build needs more than 8 GB of V8 heap (see "Add swap for the build"). The build
       # script keeps 8192 as its local default and lets this value win.
       NODE_OPTIONS: --max-old-space-size=12288

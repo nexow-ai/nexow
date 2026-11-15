@@ -28,6 +28,19 @@ mockComponent('WidgetsDocsGeneratingArt', {
   template: '<div data-testid="docs-loader" />'
 })
 
+// The header and the editor have suites of their own; here they only have to appear, at the
+// right moment, with what the tab hands them.
+mockComponent('WidgetsDocsHero', {
+  props: ['title', 'ordinal', 'running'],
+  emits: ['rename'],
+  template: '<div data-testid="hero" :data-title="title" :data-ordinal="ordinal" @click="$emit(\'rename\', \'Renamed\')" />'
+})
+mockComponent('WidgetsDocsEditor', {
+  props: ['path', 'save'],
+  emits: ['done'],
+  template: '<div data-testid="editor" :data-path="path" @click="$emit(\'done\', \'docs/api.md\')" />'
+})
+
 const sending = ref(false)
 const backgroundBuilding = ref(false)
 const chatError = ref<string | null>(null)
@@ -163,6 +176,53 @@ describe('DocsTab', () => {
     await wrapper.setProps({ files: [f('index.js', 'code'), f('README.md', README)] })
     await nextTick()
     expect(wrapper.find('[data-testid="md"]').text()).toBe(README)
+  })
+
+  it('shows the widget\'s face on top, and passes a rename up', async () => {
+    const wrapper = await mountSuspended(DocsTab, {
+      props: { widgetId: 'w1', files: [f('index.js', 'code'), f('README.md', README)], title: 'Sun clock', ordinal: 3, running: true }
+    })
+    const hero = wrapper.find('[data-testid="hero"]')
+    expect(hero.attributes('data-title')).toBe('Sun clock')
+    expect(hero.attributes('data-ordinal')).toBe('3')
+    await hero.trigger('click')
+    expect(wrapper.emitted('rename')).toEqual([['Renamed']])
+  })
+
+  it('edits by hand: Edit opens the editor on the page being read, Done goes back to reading', async () => {
+    const saveDocs = vi.fn(async () => null)
+    const wrapper = await mountSuspended(DocsTab, {
+      props: { widgetId: 'w1', files: [f('index.js', 'code'), f('README.md', README), f('docs/api.md', '# API')], title: 'Sun clock', saveDocs }
+    })
+    await wrapper.find('[data-testid="edit-docs"]').trigger('click')
+    await flushPromises()
+    const editor = wrapper.find('[data-testid="editor"]')
+    expect(editor.attributes('data-path')).toBe('README.md')
+    // While editing, the header steps aside for the editor.
+    expect(wrapper.find('[data-testid="hero"]').exists()).toBe(false)
+
+    await editor.trigger('click')
+    expect(wrapper.find('[data-testid="editor"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="md"]').text()).toBe('# API')
+  })
+
+  it('offers no Edit on a compiled copy, nor before there is a build to describe', async () => {
+    const saveDocs = vi.fn(async () => null)
+    const compiled = await mountSuspended(DocsTab, {
+      props: { widgetId: 'w1', files: [f('index.js', 'code'), f('README.md', README)], saveDocs, readOnly: true }
+    })
+    expect(compiled.find('[data-testid="edit-docs"]').exists()).toBe(false)
+
+    const unbuilt = await mountSuspended(DocsTab, { props: { widgetId: 'w1', files: [f('index.js', '')], saveDocs } })
+    expect(unbuilt.find('[data-testid="write-docs"]').exists()).toBe(false)
+  })
+
+  it('lets someone write the first docs themselves', async () => {
+    const saveDocs = vi.fn(async () => null)
+    const wrapper = await mountSuspended(DocsTab, { props: { widgetId: 'w1', files: [f('index.js', 'code')], saveDocs } })
+    await wrapper.find('[data-testid="write-docs"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="editor"]').exists()).toBe(true)
   })
 
   it('renders a widget whose only doc is under docs/', async () => {

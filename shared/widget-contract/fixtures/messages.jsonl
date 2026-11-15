@@ -1,0 +1,74 @@
+{"dir":"in","msg":{"__nexow":true,"type":"contextmenu","x":120,"y":48}}
+{"dir":"in","msg":{"__nexow":true,"type":"site:open","href":"https://example.com/a","text":"Example","x":10,"y":20,"w":80,"h":18,"alt":false}}
+{"dir":"in","msg":{"__nexow":true,"type":"focus"}}
+{"dir":"in","msg":{"__nexow":true,"type":"keydown","key":"k","code":"KeyK","altKey":false,"shiftKey":false,"metaKey":true,"ctrlKey":false}}
+{"dir":"in","msg":{"__nexow":true,"type":"log","level":"warn","message":"slow tick"}}
+{"dir":"in","msg":{"__nexow":true,"type":"error","message":"render is not a function"}}
+{"dir":"in","msg":{"__nexow":true,"type":"ready"}}
+{"dir":"in","msg":{"__nexow":true,"type":"boot:done"}}
+{"dir":"in","msg":{"__nexow":true,"type":"bus:emit","topic":"symbol","payload":{"symbol":"BTCUSDT"},"trace":""}}
+{"dir":"in","msg":{"__nexow":true,"type":"state:set","state":{"tab":"chart","zoom":2}}}
+{"dir":"in","msg":{"__nexow":true,"type":"embed:request","reqId":1,"method":"web","params":{"url":"https://example.com"}}}
+{"dir":"in","msg":{"__nexow":true,"type":"data:request","reqId":2,"method":"history","params":{"provider":"kraken","symbol":"BTC/USD","interval":"1h","limit":200}}}
+{"dir":"in","msg":{"__nexow":true,"type":"store:request","reqId":3,"method":"put","key":"notes","value":{"text":"hi"}}}
+{"dir":"in","msg":{"__nexow":true,"type":"files:request","reqId":4,"method":"list","params":{}}}
+{"dir":"in","msg":{"__nexow":true,"type":"glance:request","reqId":5,"method":"set","payload":{"title":"BTC","value":"97,120"}}}
+{"dir":"in","msg":{"__nexow":true,"type":"usage:request","reqId":6,"method":"record","params":{"value":42}}}
+{"dir":"in","msg":{"__nexow":true,"type":"scores:request","reqId":7,"method":"submit","params":{"score":1200}}}
+{"dir":"in","msg":{"__nexow":true,"type":"api:request","reqId":8,"method":"get","params":{"path":["quotes","btc"]}}}
+{"dir":"in","msg":{"__nexow":true,"type":"room:request","reqId":9,"method":"list","params":{}}}
+{"dir":"in","msg":{"__nexow":true,"type":"room:subscribe"}}
+{"dir":"in","msg":{"__nexow":true,"type":"room:unsubscribe"}}
+{"dir":"in","msg":{"__nexow":true,"type":"wallet:request","reqId":10,"method":"address","params":{}}}
+{"dir":"in","msg":{"__nexow":true,"type":"backend:call","reqId":11,"name":"quote","input":{"symbol":"ETH"}}}
+{"dir":"in","msg":{"__nexow":true,"type":"app:request","reqId":12,"method":"me","params":{}}}
+{"dir":"in","msg":{"__nexow":true,"type":"db:query","reqId":13,"collection":"orders","q":{"where":{"status":"open"},"limit":50}}}
+{"dir":"in","msg":{"__nexow":true,"type":"realtime:subscribe","channel":"lobby"}}
+{"dir":"in","msg":{"__nexow":true,"type":"realtime:unsubscribe","channel":"lobby"}}
+{"dir":"in","msg":{"__nexow":true,"type":"realtime:publish","reqId":14,"channel":"lobby","event":"move","payload":{"x":1}}}
+{"dir":"in","msg":{"__nexow":true,"type":"realtime:presence","channel":"lobby"}}
+{"dir":"in","msg":{"__nexow":true,"type":"realtime:unpresence","channel":"lobby"}}
+{"dir":"in","msg":{"__nexow":true,"type":"data:subscribe","subId":1,"params":{"provider":"kraken","symbol":"BTC/USD","interval":"1m"}}}
+{"dir":"in","msg":{"__nexow":true,"type":"data:unsubscribe","subId":1}}
+{"dir":"in","msg":{"__nexow":true,"type":"capture:result","reqId":1,"dataUrl":"data:image/png;base64,iVBORw0KGgo=","width":320,"height":200}}
+{"dir":"in","msg":{"__nexow":true,"type":"eval:result","reqId":2,"ok":true,"kind":"number","value":"42"}}
+{"dir":"in","msg":{"__nexow":true,"type":"perf:result","reqId":3,"sample":{"frames":60,"longTasks":0}}}
+{"dir":"out","msg":{"__nexow":true,"type":"init","mode":"widget","entryUrl":"data:text/javascript;charset=utf-8;base64,ZXhwb3J0IGRlZmF1bHQge30=","theme":{"dark":false,"colors":{"background":"#ffffff","text":"#171717","grid":"#e5e5e5","up":"#16a34a","down":"#dc2626","accent":"#2563eb"}},"state":{},"user":null,"appOrigin":""}}
+{"dir":"out","msg":{"__nexow":true,"type":"init","mode":"widget","entryUrl":"data:text/javascript;charset=utf-8;base64,ZXhwb3J0IGRlZmF1bHQge30=","imports":{"./chart.js":"data:text/javascript;charset=utf-8;base64,ZXhwb3J0IHt9"},"theme":{"dark":true,"colors":{"background":"#0a0a0a","text":"#e5e5e5","grid":"#262626","up":"#22c55e","down":"#ef4444","accent":"#3b82f6"}},"state":{"tab":"chart"},"user":{"id":"00000000-0000-4000-8000-000000000000","username":"ada","name":"Ada","avatarUrl":null},"appOrigin":"https://x.nexow.ai"}}
+{"dir":"out","msg":{"__nexow":true,"type":"eval:request","reqId":1,"source":"ctx.state"}}
+{"dir":"out","msg":{"__nexow":true,"type":"capture:request","reqId":2,"opts":{"scale":2}}}
+{"dir":"out","msg":{"__nexow":true,"type":"perf:request","reqId":3}}
+{"dir":"out","msg":{"__nexow":true,"type":"theme:update","theme":{"dark":true,"colors":{"background":"#0a0a0a","text":"#e5e5e5","grid":"#262626","up":"#22c55e","down":"#ef4444","accent":"#3b82f6"}}}}
+{"dir":"out","msg":{"__nexow":true,"type":"data:pause"}}
+{"dir":"out","msg":{"__nexow":true,"type":"data:resume"}}
+{"dir":"out","msg":{"__nexow":true,"type":"files:changed","files":[{"path":"notes.txt","size":12}]}}
+{"dir":"out","msg":{"__nexow":true,"type":"files:dropped","files":[]}}
+{"dir":"out","msg":{"__nexow":true,"type":"files:response","reqId":4,"result":[]}}
+{"dir":"out","msg":{"__nexow":true,"type":"data:response","reqId":2,"result":[{"time":1731456000,"open":1,"high":2,"low":0.5,"close":1.5}]}}
+{"dir":"out","msg":{"__nexow":true,"type":"data:response","reqId":2,"error":"Not connected: binance"}}
+{"dir":"out","msg":{"__nexow":true,"type":"embed:response","reqId":1,"result":true}}
+{"dir":"out","msg":{"__nexow":true,"type":"store:response","reqId":3,"result":true}}
+{"dir":"out","msg":{"__nexow":true,"type":"glance:response","reqId":5,"result":null}}
+{"dir":"out","msg":{"__nexow":true,"type":"usage:response","reqId":6,"result":true}}
+{"dir":"out","msg":{"__nexow":true,"type":"scores:response","reqId":7,"result":{"rank":3}}}
+{"dir":"out","msg":{"__nexow":true,"type":"api:response","reqId":8,"result":{"price":97120}}}
+{"dir":"out","msg":{"__nexow":true,"type":"room:response","reqId":9,"result":[]}}
+{"dir":"out","msg":{"__nexow":true,"type":"wallet:response","reqId":10,"error":"No wallet connected"}}
+{"dir":"out","msg":{"__nexow":true,"type":"backend:response","reqId":11,"ok":true,"result":null}}
+{"dir":"out","msg":{"__nexow":true,"type":"app:response","reqId":12,"ok":false,"error":"Sign in to use this app"}}
+{"dir":"out","msg":{"__nexow":true,"type":"db:response","reqId":13,"ok":true,"result":{"items":[],"cursor":null}}}
+{"dir":"out","msg":{"__nexow":true,"type":"realtime:response","reqId":14,"ok":true,"result":true}}
+{"dir":"out","msg":{"__nexow":true,"type":"realtime:event","channel":"lobby","event":"move","payload":{"x":1},"from":null,"at":1731456000000}}
+{"dir":"out","msg":{"__nexow":true,"type":"realtime:roster","channel":"lobby","members":[]}}
+{"dir":"out","msg":{"__nexow":true,"type":"data:tick","subId":1,"candle":{"time":1731456060,"open":1,"high":1,"low":1,"close":1}}}
+{"dir":"out","msg":{"__nexow":true,"type":"data:tick","subId":1,"error":"stream closed"}}
+{"dir":"out","msg":{"__nexow":true,"type":"bus:deliver","topic":"symbol","payload":{"symbol":"ETHUSDT"},"trace":"t1"}}
+{"dir":"out","msg":{"__nexow":true,"type":"room:deliver","kind":"event","event":"chat","payload":{"text":"gm"},"from":{"id":"u1"}}}
+{"dir":"out","msg":{"__nexow":true,"type":"room:deliver","kind":"members","members":[]}}
+{"dir":"link-in","msg":{"__nexow":true,"type":"ready"}}
+{"dir":"link-in","msg":{"__nexow":true,"type":"link:out","to":"B","topic":"price","payload":97120,"trace":""}}
+{"dir":"link-in","msg":{"__nexow":true,"type":"log","level":"log","message":"forwarded"}}
+{"dir":"link-in","msg":{"__nexow":true,"type":"error","message":"payload.price is undefined"}}
+{"dir":"link-out","msg":{"__nexow":true,"type":"init","mode":"link","theme":null,"entryUrl":"data:text/javascript;charset=utf-8;base64,ZXhwb3J0IGRlZmF1bHQge30="}}
+{"dir":"link-out","msg":{"__nexow":true,"type":"init","mode":"link","theme":null,"linkError":"Unexpected token"}}
+{"dir":"link-out","msg":{"__nexow":true,"type":"link:in","from":"A","topic":"price","payload":97120,"trace":"t2"}}

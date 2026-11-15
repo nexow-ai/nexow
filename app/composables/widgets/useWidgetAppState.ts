@@ -7,11 +7,10 @@
 
 export interface WidgetAppStateEntry {
   isApp: boolean
-  /** The widget's record carries a declarative API spec. Known only once the builder
-   *  has read the record (useWidgetVersions.refresh) — the boot path reads versions, not
-   *  records. An app widget's routes live in its manifest, so its API tab only exists
-   *  for one that still carries a spec. */
-  hasApi?: boolean
+  /** The record's Public API spec has records steps, so a widget without a backend still
+   *  has a Data tab. Known only once the builder has read the record
+   *  (useWidgetVersions.refresh) — the boot path reads versions, not records. */
+  storesRecords?: boolean
 }
 
 export function useWidgetAppState() {
@@ -19,17 +18,17 @@ export function useWidgetAppState() {
 }
 
 /** Record whether a widget's active tree is an app (and, from a reader that has the
- *  record, whether it carries an API spec — omitted keeps what is known). No-op when
- *  unchanged, so the shared map does not churn every time a panel re-reads its record. */
+ *  record, whether its Public API stores records — omitted keeps what is known). No-op
+ *  when unchanged, so the shared map does not churn every time a panel re-reads its record. */
 export function markWidgetApp(
   state: { value: Record<string, WidgetAppStateEntry> },
   widgetId: string,
   isApp: boolean,
-  hasApi?: boolean
+  storesRecords?: boolean
 ): void {
   if (!widgetId) return
   const prev = state.value[widgetId]
-  const api = hasApi ?? prev?.hasApi
-  if (prev?.isApp === isApp && prev?.hasApi === api) return
-  state.value = { ...state.value, [widgetId]: api === undefined ? { isApp } : { isApp, hasApi: api } }
+  const records = storesRecords ?? prev?.storesRecords
+  if (prev?.isApp === isApp && prev?.storesRecords === records) return
+  state.value = { ...state.value, [widgetId]: records === undefined ? { isApp } : { isApp, storesRecords: records } }
 }

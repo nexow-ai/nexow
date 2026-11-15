@@ -8,9 +8,12 @@ import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
 import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { gateActivityFor } from '../../utils/widgetActivity'
 
 interface TitleBody {
   prompt?: string
+  /** The widget the spend belongs to (its Stats tab). */
+  widgetId?: string
 }
 
 export default defineEventHandler(async (event) => {
@@ -43,7 +46,8 @@ export default defineEventHandler(async (event) => {
     inputCap: estimateTokens(prompt.length + NAME_AND_ICON_SYSTEM_PROMPT.length),
     rounds: 1,
     kind: 'title',
-    route: '/api/widgets/title'
+    route: '/api/widgets/title',
+    ...gateActivityFor(body?.widgetId, 'title', event)
   })
 
   const client = new Anthropic({ apiKey })

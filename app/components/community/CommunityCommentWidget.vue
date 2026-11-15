@@ -78,7 +78,8 @@ async function addToCanvas() {
     class="comment-widget mt-1.5 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40"
     data-testid="comment-widget"
   >
-    <div v-if="running" class="aspect-square w-full max-w-[min(100%,36vh)]">
+    <!-- Running: the widget on a phone-shaped (9:16) stage, like every widget card. -->
+    <div v-if="running" class="aspect-[9/16] w-full max-w-[min(100%,22vh)]">
       <CommunityWidgetPreview :post-id="`comment:${commentId}`" :artifact="widget" compact eager class="size-full" />
     </div>
     <div class="flex items-center gap-2 p-2">
@@ -86,9 +87,9 @@ async function addToCanvas() {
         v-if="thumbnail && !running"
         :src="thumbnail"
         alt=""
-        class="size-10 shrink-0 rounded-md object-cover"
+        class="h-12 w-7 shrink-0 rounded-md object-cover"
       >
-      <span v-else-if="!running" class="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10">
+      <span v-else-if="!running" class="flex h-12 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10">
         <UIcon name="i-lucide-box" class="size-4 text-primary" />
       </span>
       <div class="min-w-0 flex-1">

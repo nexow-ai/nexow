@@ -461,3 +461,59 @@ describe('useChatRoomChat', () => {
     }
   })
 })
+
+// 0208: moderation in the thread — mutes and slow mode refuse a send (slow mode says when
+// sending opens again), pins track the room's pinned bar, a moderator's delete unpins.
+describe('useChatRoomChat — moderation', () => {
+  beforeEach(() => {
+    state.rows = []
+    state.rpcCalls = []
+    state.rpcError = null
+    state.handlers = []
+  })
+
+  it('tells a muted sender, and a slowed one when they can send again', async () => {
+    mountChat()
+    state.rpcError = { message: 'muted' }
+    expect(await api.send('text', { body: 'hi' })).toEqual({ error: 'muted' })
+    state.rpcError = { message: 'slow_mode', details: '2026-11-14T10:00:30Z' } as typeof state.rpcError
+    expect(await api.send('text', { body: 'hi' })).toEqual({ error: 'slowMode', retryAt: Date.parse('2026-11-14T10:00:30Z') })
+    state.rpcError = { message: 'slow_mode' }
+    expect(await api.send('text', { body: 'hi' })).toEqual({ error: 'slowMode' })
+  })
+
+  it('follows pins from realtime: a loaded message pinned and unpinned', async () => {
+    state.rows = history(2)
+    mountChat()
+    await api.load()
+    api.startRealtime()
+
+    const pinnedAt = new Date().toISOString()
+    emitUpdate({ ...state.rows[1]!, pinned_at: pinnedAt } as MessageRow)
+    expect(api.messages.value.find((m) => m.id === state.rows[1]!.id)!.pinnedAt).toBe(pinnedAt)
+    expect(api.pinned.value.map((m) => m.id)).toEqual([state.rows[1]!.id])
+
+    emitUpdate({ ...state.rows[1]!, pinned_at: null } as MessageRow)
+    expect(api.pinned.value).toEqual([])
+  })
+
+  it('a moderator\'s delete (seen through realtime) unpins and says who deleted it', async () => {
+    state.rows = history(2)
+    mountChat()
+    await api.load()
+    api.startRealtime()
+    emitUpdate({ ...state.rows[0]!, pinned_at: new Date().toISOString() } as MessageRow)
+    expect(api.pinned.value).toHaveLength(1)
+
+    emitUpdate({ ...state.rows[0]!, body: null, deleted_at: new Date().toISOString(), deleted_by: 'mod-1', pinned_at: null } as MessageRow)
+    const gone = api.messages.value[0]!
+    expect(gone.deletedBy).toBe('mod-1')
+    expect(api.pinned.value).toEqual([])
+  })
+
+  it('refuses to delete a live session\'s card while it is on air', async () => {
+    mountChat()
+    state.rpcError = { message: 'live_open' }
+    expect(await api.deleteMessage('m-live')).toEqual({ error: 'liveOpen' })
+  })
+})

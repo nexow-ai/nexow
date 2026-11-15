@@ -258,10 +258,12 @@ export default defineEventHandler(async (event) => {
   // server-side — so closing the app mid-build no longer loses the widget.
   // Best-effort: a jobs outage degrades to the old (connection-bound) behavior,
   // never blocks the generation.
-  const widgetId =
-    isChat && typeof body.widgetId === 'string' && body.widgetId.length > 0 && body.widgetId.length <= 128
+  // The widget the turn builds, whatever the mode: the Stats tab files the spend under it.
+  const activityWidgetId =
+    typeof body.widgetId === 'string' && body.widgetId.length > 0 && body.widgetId.length <= 128
       ? body.widgetId
       : null
+  const widgetId = isChat ? activityWidgetId : null
   // serviceRoleClient() THROWS when the server key is missing/rotated. Degrade to
   // connection-bound behaviour instead of failing the whole turn.
   let jobDb: ReturnType<typeof serviceRoleClient> | null = null
@@ -552,7 +554,8 @@ export default defineEventHandler(async (event) => {
     minOutputTokens: codegenMinOutputTokens(model, thinkingOn),
     // An attached slice can run well past the default 5-minute hold; an expired hold
     // settles nothing (see buildHoldTtlSeconds).
-    ttlSeconds: buildHoldTtlSeconds(WIDGET_BUILD_ATTACHED_MAX_MS)
+    ttlSeconds: buildHoldTtlSeconds(WIDGET_BUILD_ATTACHED_MAX_MS),
+    ...(activityWidgetId ? { activity: { widgetId: activityWidgetId, kind: 'build', event } } : {})
   }
   return new ReadableStream({
     async start(controller) {
@@ -674,6 +677,7 @@ export default defineEventHandler(async (event) => {
         // — and every enqueue below is guarded so the loop surviving past cancel() (the
         // whole point of detaching) never throws trying to write to a torn-down stream.
         loopPromise = runWidgetToolLoop({
+          requireDesign: true,
           client: client as never,
           model,
           speed,

@@ -47,6 +47,19 @@
         "insufficientCredits": "No hay créditos suficientes para el primer mes y unos minutos de uso.",
         "insufficientCreditsDevice": "No hay créditos suficientes para unos minutos de uso.",
         "generic": "No se pudo crear el teléfono. Inténtalo de nuevo."
+      },
+      "instant": "Al instante",
+      "virtualNote": "Algunas apps rechazan los códigos de verificación enviados a números virtuales.",
+      "countriesErrorDevice": "Ahora no se pueden cargar los números — el dispositivo Android funciona sin uno.",
+      "reason": {
+        "sold_out": "Agotado",
+        "bundle_pending": "Pendiente de aprobación",
+        "bundle_required": "Próximamente",
+        "no_price": "No disponible"
+      },
+      "tags": {
+        "persistent": "Conserva tus apps",
+        "googlePlay": "Google Play"
       }
     },
     "locked": {
@@ -126,11 +139,17 @@
         "numbers_not_configured": "Los números de teléfono no están disponibles en este despliegue ahora mismo.",
         "image_timeout": "La imagen del dispositivo tardó demasiado en prepararse.",
         "image_failed": "No se pudo preparar la imagen del dispositivo.",
-        "no_slots": "Ahora mismo no hay ninguna plaza libre de teléfono en la nube.",
+        "no_slots": "No había ningún dispositivo libre. Inténtalo en un minuto.",
         "start_timeout": "El dispositivo tardó demasiado en arrancar.",
-        "device_lost": "El proveedor perdió el dispositivo.",
+        "device_lost": "El dispositivo se detuvo solo. Se perdieron los cambios desde el último guardado.",
         "save_failed": "No se pudo guardar el dispositivo.",
-        "generic": "El teléfono tuvo un problema."
+        "generic": "El teléfono tuvo un problema.",
+        "image_missing": "La imagen del dispositivo ya no existe. Reintenta para reconstruirla.",
+        "recipe_missing": "La definición del dispositivo ya no existe. Reintenta para reconstruirla.",
+        "instance_missing": "El dispositivo en marcha desapareció.",
+        "device_lost_before_online": "El dispositivo no terminó de arrancar. No se perdió nada.",
+        "save_timeout": "Guardar tardó demasiado, así que se detuvo el dispositivo.",
+        "provider_capacity": "El proveedor de dispositivos no acepta nuevos dispositivos ahora mismo (su cuenta no tiene capacidad libre). El equipo ya está avisado — inténtalo más tarde."
       }
     },
     "player": {
@@ -176,14 +195,17 @@
       "deleteBody": "Libera el número y destruye el dispositivo. No se puede deshacer.",
       "deleteBodyDevice": "Destruye el dispositivo y todo lo que contiene. No se puede deshacer.",
       "deleteConfirm": "Eliminar teléfono",
-      "deleteFailed": "No se pudo eliminar el teléfono."
+      "deleteFailed": "No se pudo eliminar el teléfono.",
+      "lastSaved": "Guardado por última vez el {date}"
     },
     "menu": {
       "powerOn": "Encender",
       "powerOff": "Apagar",
       "copyNumber": "Copiar número",
       "fit": "Ajustar al tamaño de un teléfono",
-      "delete": "Eliminar teléfono"
+      "delete": "Eliminar teléfono",
+      "restart": "Reiniciar",
+      "retry": "Reintentar"
     },
     "close": {
       "title": "¿Cerrar este widget de teléfono?",
@@ -191,7 +213,9 @@
       "bodyDevice": "El dispositivo conserva sus apps y datos hasta que lo elimines. Puedes recuperarlo desde la Biblioteca.",
       "keep": "Cerrar widget, conservar teléfono",
       "delete": "Eliminar teléfono",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "removeWidget": "Quitar el widget",
+      "deleteForever": "Eliminar para siempre"
     },
     "privacy": {
       "blocked": "Elimina tus teléfonos antes de activar el modo privado."
@@ -199,6 +223,97 @@
     "share": {
       "refused": "Los teléfonos no se pueden compartir ni publicar."
     },
-    "powerFailed": "No se pudo cambiar el estado de encendido."
+    "powerFailed": "No se pudo cambiar el estado de encendido.",
+    "controls": {
+      "back": "Atrás",
+      "home": "Inicio",
+      "recents": "Apps recientes",
+      "more": "Más",
+      "inbox": "Mensajes",
+      "rotate": "Girar",
+      "volumeUp": "Subir volumen",
+      "volumeDown": "Bajar volumen",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "screenshot": "Captura de pantalla",
+      "paste": "Pegar del portapapeles",
+      "type": "Escribir texto…",
+      "upload": "Enviar un archivo o APK…",
+      "fullscreen": "Pantalla completa",
+      "exitFullscreen": "Salir de pantalla completa",
+      "restart": "Reiniciar (guarda y arranca)",
+      "powerOff": "Apagar (guarda)",
+      "lock": "Bloquear / activar la pantalla"
+    },
+    "screen": {
+      "retrying": "Hubo un problema — reintentando solo…",
+      "startsWhenReady": "Se encenderá en cuanto esté listo.",
+      "setupHint": "Suele tardar unos segundos.",
+      "startWhenReady": "Encender al terminar",
+      "pending": "Encendiendo…",
+      "waitingSlot": {
+        "title": "Esperando un dispositivo libre",
+        "body": "Todos los teléfonos en la nube están ocupados. Nexow lo reintenta cada minuto.",
+        "provider": "El proveedor de dispositivos no acepta nuevos dispositivos ahora mismo — no es un momento puntual, requiere un arreglo por nuestra parte. Nexow lo sigue intentando."
+      },
+      "cancel": "Cancelar",
+      "booting": "Arrancando Android…",
+      "bootingHint": "Suele tardar alrededor de un minuto.",
+      "saving": {
+        "title": "Guardando tu teléfono…",
+        "body": "Las apps, cuentas y archivos se conservan para la próxima vez.",
+        "idle": "Nadie lo usó en {minutes} minutos, así que se guarda y se apaga. No se pierde nada.",
+        "restartQueued": "Se volverá a encender en cuanto termine de guardarse.",
+        "cancelRestart": "No reiniciar",
+        "restart": "Volver a encender al guardar"
+      },
+      "off": {
+        "phone": "Teléfono",
+        "device": "Dispositivo Android",
+        "lastSaved": "Guardado {when}",
+        "persists": "Las apps y los datos se conservan mientras está apagado.",
+        "idle": "Se apagó tras {minutes} minutos sin uso — se guardó todo.",
+        "sessionCap": "Se apagó al llegar al límite de la sesión — se guardó todo."
+      },
+      "provider": {
+        "title": "El dispositivo se detuvo inesperadamente",
+        "bootFailed": "No terminó de arrancar. No se perdió nada — enciéndelo para intentarlo otra vez.",
+        "saveFailed": "No se pudo guardar. Puede que se hayan perdido los cambios desde el último guardado."
+      },
+      "suspendedUntil": "El número se libera el {date} si no se paga el alquiler.",
+      "delete": "Eliminar",
+      "details": "Detalles",
+      "close": "Cerrar",
+      "reconnecting": "Reconectando…",
+      "streamErrorHint": "El teléfono sigue encendido. Reconectar no lo reinicia."
+    },
+    "actionErrors": {
+      "insufficient_credits": "No hay créditos suficientes para encender el teléfono — recarga primero.",
+      "online_limit": "Tu plan permite un teléfono encendido a la vez. Apaga el otro primero.",
+      "no_slots": "No hay ningún dispositivo en la nube libre ahora. Inténtalo en un minuto.",
+      "plan_required": "Los teléfonos requieren un plan superior.",
+      "rent_unpaid": "El alquiler del número está sin pagar — recarga para recuperarlo.",
+      "not_ready": "El teléfono está ocupado. Inténtalo en un momento.",
+      "not_found": "Este teléfono ya no existe."
+    },
+    "retryFailed": "No se pudo reintentar el teléfono.",
+    "upload": {
+      "drop": "Suelta para enviarlo al teléfono",
+      "sending": "Enviando {name}…",
+      "done": "{name} ya está en el teléfono (los APK se instalan, el resto va a Descargas).",
+      "failed": "No se pudo enviar {name}."
+    },
+    "idle": {
+      "title": "¿Sigues usando este teléfono?",
+      "body": "Si no, se guarda y se apaga en unos {minutes} minutos para no cobrarte por nada.",
+      "keep": "Seguir usándolo"
+    },
+    "typing": {
+      "placeholder": "Texto para escribir en el teléfono…",
+      "send": "Enviar"
+    },
+    "inbox": {
+      "copyCode": "Copiar el código {code}"
+    }
   }
 }

@@ -508,7 +508,7 @@ watch(
   <!-- z-[70]: above the header (z-50), bottom dock (z-35) and toolbar dock
        (z-30) in both push and overlay, so their glows never paint over panel
        chrome. The chrome accent (z-80) sits above the stack on purpose: docked it
-       rules the panels' title bars, and its comet continues across their borders.
+       rules the panels' title bars (its comet never runs down their borders).
        z-[85] while a panel is maximized: that one is a modal over the whole app,
        so for as long as it is up the accent has to pass BEHIND the stack.
 

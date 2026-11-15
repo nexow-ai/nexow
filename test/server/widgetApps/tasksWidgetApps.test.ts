@@ -10,7 +10,10 @@
 //     deployWidgetApp up to MAX_ATTEMPTS, then marked failed;
 //   * `removed` rows older than a day have their script deleted, then the row;
 //   * retention prunes runs, signals and row tombstones on their windows;
-//   * plan floors pause the newest extras of an account over its quota.
+//   * plan floors pause the newest extras of an account over its quota, and a failed
+//     row holds no seat there;
+//   * the orphan pass undeploys a backend nothing in its owner's account reaches any
+//     more, a day after the evidence, and never one that holds data.
 //
 // runJobNow is stubbed at the seam jobRunner.test.ts owns; deployWidgetApp and the
 // engine are stubbed because the sweep's job is to CALL them, not to deploy.
@@ -25,9 +28,16 @@ vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => db.
 const tiers = vi.hoisted(() => ({ byUser: {} as Record<string, string> }))
 vi.mock('~~/server/utils/accountTier', () => ({ readAccountTier: vi.fn(async (_db: unknown, userId: string) => tiers.byUser[userId] ?? 'free') }))
 
-const deploys = vi.hoisted(() => ({ calls: [] as Row[] }))
+const deploys = vi.hoisted(() => ({ calls: [] as Row[], undeploys: [] as Row[] }))
 vi.mock('~~/server/utils/widgetApps/deployService', () => ({
-  deployWidgetApp: vi.fn(async (i: Row) => { deploys.calls.push(i); return { ok: true } })
+  deployWidgetApp: vi.fn(async (i: Row) => { deploys.calls.push(i); return { ok: true } }),
+  undeployWidgetApp: vi.fn(async (i: Row) => {
+    deploys.undeploys.push(i)
+    const row = rowsIn(db, 'widget_app_deployments').find((r) => r.lineage_id === i.lineageId && r.deployer_id === i.userId && r.status !== 'removed')
+    if (!row) return { ok: false, reason: 'notDeployed' }
+    row.status = 'removed'
+    return { ok: true }
+  })
 }))
 
 const engine = vi.hoisted(() => ({ removed: [] as string[], fail: false }))
@@ -51,7 +61,7 @@ vi.mock('~~/server/utils/widgetApps/jobRunner', async (importOriginal) => ({
   })
 }))
 
-interface Summary { due: number; ok: number; failed: number; raced: number; stuck: number; deferred?: number; paused?: number; redriven?: number; reaped?: number; planPaused?: number; error?: string }
+interface Summary { due: number; ok: number; failed: number; raced: number; stuck: number; deferred?: number; paused?: number; redriven?: number; reaped?: number; planPaused?: number; orphansRetired?: number; error?: string }
 let sweep: () => Promise<Summary>
 let resetPlanCheck: () => void
 
@@ -87,6 +97,7 @@ beforeEach(async () => {
   tiers.byUser = {}
   vi.mocked((await import('~~/server/utils/accountTier')).readAccountTier).mockClear()
   deploys.calls = []
+  deploys.undeploys = []
   engine.removed = []
   engine.fail = false
   runs.calls = []
@@ -242,5 +253,122 @@ describe('plan floors', () => {
     await sweep()
     const { readAccountTier } = await import('~~/server/utils/accountTier')
     expect(readAccountTier).not.toHaveBeenCalled()
+  })
+})
+
+describe('plan floors and failed rows', () => {
+  it('does not pause a live app because of failed rows', async () => {
+    resetPlanCheck()
+    tiers.byUser.bob = 'free'
+    for (let i = 0; i < 8; i++) dep({ id: `f-${i}`, deployer_id: 'bob', status: 'failed', plan_key: 'supporter' })
+    for (let i = 0; i < 4; i++) dep({ id: `a-${i}`, deployer_id: 'bob', plan_key: 'supporter', created_at: iso(-DAY + i * MIN) })
+    const s = await sweep()
+    expect(s.planPaused).toBeUndefined()
+    expect(rowsIn(db, 'widget_app_deployments').filter((r) => r.status === 'paused')).toHaveLength(0)
+  })
+})
+
+describe('orphans', () => {
+  /** A widget head in alice's user_docs. */
+  const head = (docId: string, patch: Row = {}) =>
+    rowsIn(db, 'user_docs').push({ user_id: 'alice', collection: 'widget', doc_id: docId, deleted: false, data: null, updated_at: iso(-2 * DAY), ...patch })
+  const removedWidget = (docId: string, at = -2 * DAY) => head(docId, { deleted: true, updated_at: iso(at) })
+  const statusOf = (id: string) => rowsIn(db, 'widget_app_deployments').find((r) => r.id === id)!.status
+
+  it('undeploys a backend whose widget was removed over a day ago and holds nothing', async () => {
+    resetPlanCheck()
+    dep({ id: 'gone', widget_id: 'w-gone' })
+    removedWidget('w-gone')
+    const s = await sweep()
+    expect(s.orphansRetired).toBe(1)
+    expect(statusOf('gone')).toBe('removed')
+    expect(deploys.undeploys[0]).toMatchObject({ userId: 'alice', lineageId: 'lin-gone' })
+  })
+
+  it('waits a day after the removal: Undo can still bring the widget back', async () => {
+    resetPlanCheck()
+    dep({ id: 'fresh', widget_id: 'w-fresh' })
+    removedWidget('w-fresh', -MIN)
+    await sweep()
+    expect(statusOf('fresh')).toBe('active')
+  })
+
+  it('a failed backend does not wait out the grace: it runs nothing an Undo could need', async () => {
+    resetPlanCheck()
+    dep({ id: 'failed-fresh', widget_id: 'w-failed-fresh', status: 'failed' })
+    removedWidget('w-failed-fresh', -MIN)
+    await sweep()
+    expect(statusOf('failed-fresh')).toBe('removed')
+  })
+
+  it('undeploys one whose widget moved to another lineage, once the row has been idle a day', async () => {
+    resetPlanCheck()
+    dep({ id: 'moved', widget_id: 'w-moved' })
+    dep({ id: 'busy', widget_id: 'w-busy', updated_at: iso(-MIN) })
+    head('w-moved', { data: { lineage: { id: 'lin-new' } } })
+    head('w-busy', { data: { lineage: { id: 'lin-newer' } } })
+    await sweep()
+    expect(statusOf('moved')).toBe('removed')
+    expect(statusOf('busy')).toBe('active')
+  })
+
+  it('a live backend whose widget is in the library stays up; a failed one goes', async () => {
+    resetPlanCheck()
+    dep({ id: 'kept', widget_id: 'w-kept' })
+    dep({ id: 'broken', widget_id: 'w-broken', status: 'failed' })
+    removedWidget('w-kept')
+    removedWidget('w-broken')
+    for (const lin of ['lin-kept', 'lin-broken']) {
+      rowsIn(db, 'user_docs').push({ user_id: 'alice', collection: 'library', doc_id: `lib-${lin}`, deleted: false, data: { lineage: { id: lin } } })
+    }
+    await sweep()
+    expect(statusOf('kept')).toBe('active')
+    expect(statusOf('broken')).toBe('removed')
+  })
+
+  it('leaves alone one that holds data, one another widget still carries, one with no head, and a privacy pause', async () => {
+    resetPlanCheck()
+    dep({ id: 'data', widget_id: 'w-data' })
+    removedWidget('w-data')
+    rowsIn(db, 'widget_app_rows').push({ deployment_id: 'data', collection: 'notes', deleted: false })
+    dep({ id: 'carried', widget_id: 'w-carried' })
+    removedWidget('w-carried')
+    head('w-copy', { data: { lineage: { id: 'lin-carried' } } })
+    dep({ id: 'headless', widget_id: 'w-never-uploaded' })
+    dep({ id: 'private', widget_id: 'w-private', status: 'paused', pause_reason: 'privacy' })
+    removedWidget('w-private')
+    const s = await sweep()
+    expect(s.orphansRetired).toBeUndefined()
+    expect(['data', 'carried', 'headless', 'private'].map(statusOf)).toEqual(['active', 'active', 'active', 'paused'])
+    expect(deploys.undeploys).toHaveLength(0)
+  })
+
+  it('leaves a gone widget\'s backend up while something still calls it', async () => {
+    resetPlanCheck()
+    dep({ id: 'called', widget_id: 'w-called' })
+    removedWidget('w-called')
+    rowsIn(db, 'widget_app_usage').push({ deployment_id: 'called', day: new Date().toISOString().slice(0, 10), trigger: 'api', invocations: 12 })
+    await sweep()
+    expect(statusOf('called')).toBe('active')
+  })
+
+  it('does not trust a head of the same id in another account', async () => {
+    resetPlanCheck()
+    dep({ id: 'mine', widget_id: 'w-shared-id' })
+    rowsIn(db, 'user_docs').push({ user_id: 'mallory', collection: 'widget', doc_id: 'w-shared-id', deleted: true, data: null, updated_at: iso(-2 * DAY) })
+    await sweep()
+    expect(statusOf('mine')).toBe('active')
+  })
+
+  it('runs once per check window', async () => {
+    resetPlanCheck()
+    await sweep()
+    dep({ id: 'late', widget_id: 'w-late' })
+    removedWidget('w-late')
+    await sweep()
+    expect(statusOf('late')).toBe('active')
+    resetPlanCheck()
+    await sweep()
+    expect(statusOf('late')).toBe('removed')
   })
 })

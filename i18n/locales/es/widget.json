@@ -115,7 +115,9 @@
       "hint": "Se muestra en el lienzo, en la biblioteca y como icono de su app.",
       "save": "Guardar icono",
       "cancel": "Cancelar",
-      "failed": "No se pudo guardar el icono. Inténtalo de nuevo."
+      "failed": "No se pudo guardar el icono. Inténtalo de nuevo.",
+      "localHint": "Por ahora se guarda en este dispositivo, y se sube como icono de la app cuando inicies sesión en la nube.",
+      "photoNeedsSignIn": "Un icono con foto necesita iniciar sesión en la nube. Elige un emoji o un símbolo, o inicia sesión."
     },
     "headerItems": {
       "title": "Elementos de la cabecera",
@@ -383,25 +385,26 @@
     },
     "web": {
       "tierRequired": "Desbloquéalo con el plan {tier}.",
-      "signInRequired": "Inicia sesión para cargar este sitio mediante el servidor o un navegador remoto.",
+      "signInRequired": "Inicia sesión para abrir este sitio en un navegador en la nube.",
       "signIn": "Inicia sesión para continuar",
       "blocked": "Este sitio bloquea la incrustación en el navegador.",
-      "blockedPaidHint": "Cárgalo mediante el servidor o un navegador remoto.",
-      "loading": "Cargando…",
+      "blockedLocked": "Se abre en un navegador en la nube con el plan {tier}.",
+      "seePlans": "Ver planes",
+      "cloudOpening": "Abriendo {host} en un navegador en la nube…",
+      "cloudOpeningHint": "Este widget guarda sus propios inicios de sesión, así que la próxima vez sigue donde lo dejaste.",
+      "cloudFallback": "El navegador en la nube no pudo entrar. Cargando una copia de la página…",
+      "cloudFailed": "No se pudo abrir este sitio",
+      "retry": "Reintentar",
+      "cloudBrowser": "Navegador en la nube",
+      "cloudBrowserHint": "Abre este sitio en un navegador real en la nube. Los inicios de sesión se guardan para este widget.",
+      "openCloudBrowser": "Abrir en el navegador en la nube",
+      "closeCloudBrowser": "Cerrar el navegador en la nube",
       "opening": "Abriendo…",
-      "serverService": "Servicio de servidor",
-      "useServerService": "Usar servicio de servidor",
-      "serverServiceHint": "Carga una copia sin scripts de esta página mediante el servidor.",
-      "unlockServerService": "Desbloquear servicio de servidor",
-      "serverPreviewFailed": "El servidor no pudo cargar este sitio. Prueba el navegador remoto.",
-      "remoteBrowser": "Navegador remoto",
-      "remoteBrowserHint": "Abre este sitio en un navegador real que se ejecuta en la nube.",
-      "unlockRemoteBrowser": "Desbloquear navegador remoto",
       "addBrowserbaseKey": "Añadir clave de Browserbase",
-      "needsBrowserbase": "Añade una clave de Browserbase en Conexiones → Servicios para usar el navegador remoto.",
+      "needsBrowserbase": "Añade una clave de Browserbase en Conexiones → Servicios para usar el navegador en la nube.",
       "desktopViewport": "Usar viewport de escritorio",
       "widgetViewport": "Usar viewport del tamaño del widget",
-      "reloadRemote": "Recargar navegador remoto",
+      "reloadRemote": "Recargar el navegador en la nube",
       "openOriginal": "Abrir original",
       "youtube": {
         "blocked": "YouTube no reproduce este vídeo aquí.",
@@ -952,7 +955,7 @@
           "code": "Abre la pestaña Código",
           "logs": "Abre la pestaña Logs",
           "wires": "Abre la pestaña Wires",
-          "api": "Abre la pestaña API",
+          "api": "Abre la API pública (pestaña Backend)",
           "stats": "Abre la pestaña Stats",
           "backend": "Abre la pestaña Backend",
           "data": "Abre la pestaña Datos"
@@ -1062,7 +1065,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Código",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Estadísticas",
@@ -1094,12 +1096,165 @@
       "range": {
         "1h": "1h",
         "24h": "24h",
-        "7d": "7d"
+        "7d": "7d",
+        "30d": "30d",
+        "6mo": "6m"
       },
       "chartAria": {
         "cpu": "Uso de CPU a lo largo del tiempo",
         "memory": "Memoria a lo largo del tiempo",
         "network": "Tráfico de red a lo largo del tiempo"
+      },
+      "activity": {
+        "runtime": "Ejecución",
+        "runtimeOnlyWeek": "El historial de ejecución guarda 7 días en este dispositivo: elige 1h, 24h o 7d para verlo.",
+        "unavailable": "La actividad del servidor aún no está disponible en este servidor. La IA gastada con tu propia clave en este dispositivo sí se muestra.",
+        "signedOut": "Inicia sesión para ver lo que este widget gasta y hace en el servidor. La IA gastada con tu propia clave en este dispositivo sí se muestra.",
+        "loadError": "No se pudo cargar la actividad: {message}",
+        "creditsShort": "{n} cr",
+        "tokensShort": "{n} tok",
+        "tiles": {
+          "credits": "Créditos",
+          "tokens": "Tokens",
+          "backend": "Llamadas al backend",
+          "api": "Peticiones a la API",
+          "aiCalls": "{n} llamadas de IA",
+          "failed": "{n} fallidas",
+          "avgLatency": "media {ms}",
+          "network": "Llamadas de datos",
+          "pcCredits": "{n} en el PC"
+        },
+        "charts": {
+          "spend": "Créditos y tokens",
+          "backend": "Backend",
+          "api": "API pública",
+          "network": "Datos y red"
+        },
+        "chartAria": {
+          "spend": "Créditos gastados por periodo, por origen",
+          "backend": "Invocaciones del backend por periodo, por disparador",
+          "api": "Peticiones y errores de la API pública por periodo",
+          "network": "Llamadas de datos del propio widget por periodo, por tipo"
+        },
+        "series": {
+          "build": "Construcción",
+          "backendAi": "IA del backend",
+          "agents": "Agentes",
+          "jobs": "Tareas",
+          "calls": "Llamadas",
+          "events": "Eventos",
+          "tools": "Herramientas",
+          "requests": "Peticiones",
+          "apiErrors": "Errores",
+          "pc": "PC",
+          "dataCalls": "Llamadas de datos",
+          "httpCalls": "HTTP",
+          "streamTicks": "Ticks en vivo"
+        },
+        "tip": {
+          "tokens": "tokens",
+          "calls": "llamadas de IA",
+          "failed": "fallidas",
+          "avgMs": "latencia media",
+          "maxMs": "más lenta"
+        },
+        "feed": {
+          "all": "Todo",
+          "allRange": "Eventos en este rango",
+          "bucket": "Eventos a las {when}",
+          "clear": "Todo el rango",
+          "filter": "Filtrar eventos",
+          "empty": "No pasó nada en este periodo.",
+          "loadMore": "Cargar más",
+          "sampled": "Mostrando {shown} de {n}: los minutos con mucho tráfico guardan una muestra de sus eventos, las gráficas los cuentan todos."
+        },
+        "categories": {
+          "ai": "IA",
+          "backend": "Backend",
+          "api": "API",
+          "lifecycle": "Despliegues",
+          "network": "Red",
+          "compute": "PC"
+        },
+        "kinds": {
+          "build": "Turno de construcción",
+          "build-slice": "Construcción en segundo plano",
+          "summarize": "Compactación del chat",
+          "prewarm": "Precalentamiento de caché",
+          "title": "Título",
+          "auto-title": "Título automático",
+          "backend-chat": "Llamada de IA del backend",
+          "backend-agent": "Ejecución de agente",
+          "call": "Llamada",
+          "job": "Tarea",
+          "event": "Evento",
+          "tool": "Llamada a herramienta",
+          "endpoint": "Endpoint de la API",
+          "feed": "Feed de datos",
+          "app-route": "Ruta de la app",
+          "deploy": "Despliegue",
+          "undeploy": "Retirada",
+          "pause": "Pausa",
+          "resume": "Reanudación",
+          "meta": "Metadatos de publicación",
+          "data": "Llamada de datos",
+          "http": "Llamada HTTP",
+          "stream": "Flujo en vivo",
+          "vm-run": "PC encendido",
+          "vm-storage": "Almacenamiento del PC"
+        },
+        "status": {
+          "ok": "OK",
+          "error": "Error",
+          "timeout": "Tiempo agotado",
+          "refused": "Rechazada"
+        },
+        "detail": {
+          "time": "Hora",
+          "name": "Nombre",
+          "method": "Método",
+          "http": "Estado HTTP",
+          "duration": "Duración",
+          "cache": "Caché",
+          "tier": "Nivel",
+          "waCalls": "Llamadas a la plataforma",
+          "model": "Modelo",
+          "tokens": "Tokens",
+          "tokenSplit": "Desglose",
+          "input": "entrada",
+          "output": "salida",
+          "cacheRead": "lectura de caché",
+          "cacheWrite": "escritura de caché",
+          "credits": "Créditos",
+          "mode": "Pagado con",
+          "modes": {
+            "platform": "Créditos",
+            "provider": "La clave del proveedor de quien despliega",
+            "private": "Tu propia clave"
+          },
+          "caller": "Quién llamó",
+          "anonymous": "Anónimo",
+          "rounds": "Rondas",
+          "tools": "Herramientas usadas",
+          "trigger": "Disparador",
+          "errorCode": "Código de error",
+          "version": "Versión",
+          "invocation": "Invocación",
+          "request": "Petición (secretos ocultos)",
+          "logTail": "Consola, últimas {shown} de {n} líneas",
+          "runLog": "Ver el registro completo de la ejecución",
+          "noRunLog": "No hay ejecución guardada para esta llamada: las líneas de arriba son lo que imprimió.",
+          "related": "Misma invocación",
+          "bytes": "Datos",
+          "received": "recibidos",
+          "sent": "enviados",
+          "ticks": "Ticks",
+          "failedTicks": "{n} fallidos",
+          "machine": "Máquina",
+          "session": "Sesión hasta ahora",
+          "storage": "Instantánea del disco"
+        },
+        "ticksShort": "{n} ticks"
       }
     },
     "logs": {
@@ -1222,7 +1377,56 @@
         "Buscando la frase que explica el widget…"
       ],
       "fileEmpty": "Este archivo está vacío.",
-      "misplaced": "va en {dir}/"
+      "misplaced": "va en {dir}/",
+      "edit": "Editar",
+      "writeYourself": "Escribirlos tú",
+      "diagramError": "No se pudo dibujar este diagrama: revisa su sintaxis mermaid.",
+      "hero": {
+        "noPicture": "Aún no hay imagen de esta versión.",
+        "noVersion": "La primera build aparecerá aquí.",
+        "takePicture": "Tomar imagen",
+        "retake": "Tomar una imagen nueva de esta versión",
+        "pictureFailed": "No se pudo tomar una imagen de esta versión: no se mostró a tiempo.",
+        "reading": "Versión anterior",
+        "changeIcon": "Cambiar icono",
+        "editHint": "Haz doble clic en el nombre para renombrarlo y clic en el icono para cambiarlo."
+      },
+      "editor": {
+        "edit": "Escribir",
+        "preview": "Vista previa",
+        "save": "Guardar docs",
+        "cancel": "Cancelar",
+        "discard": "Descartar cambios",
+        "saved": "Docs guardados como una versión nueva.",
+        "saveFailed": "No se pudieron guardar los docs.",
+        "preparing": "Abriendo los docs…",
+        "uploading": "Añadiendo archivos…",
+        "placeholder": "Describe qué muestra este widget, de dónde salen sus datos y cómo se usa…",
+        "newPage": "Página nueva",
+        "newPagePlaceholder": "Título de la página, p. ej. Primeros pasos",
+        "add": "Añadir",
+        "rename": "Renombrar página",
+        "deletePage": "Eliminar página",
+        "pageExists": "Ya existe una página con ese nombre.",
+        "mediaUnsupported": "{name} no puede ir en los docs: añade imágenes o vídeos.",
+        "toolbar": {
+          "undo": "Deshacer",
+          "redo": "Rehacer",
+          "style": "Estilo de texto",
+          "paragraph": "Párrafo",
+          "heading": "Título {level}",
+          "bold": "Negrita",
+          "italic": "Cursiva",
+          "strike": "Tachado",
+          "code": "Código en línea",
+          "bulletList": "Lista con viñetas",
+          "orderedList": "Lista numerada",
+          "quote": "Cita",
+          "codeBlock": "Bloque de código",
+          "media": "Añadir imagen o vídeo",
+          "diagram": "Añadir un diagrama (mermaid)"
+        }
+      }
     },
     "matches": {
       "title": "Widgets existentes coinciden con tu idea",
@@ -1319,6 +1523,8 @@
       "latestShort": "última"
     },
     "api": {
+      "title": "API pública",
+      "legacyNote": "Endpoints declarados antes de que este widget tuviera backend. Siguen activos; los nuevos van en app.json como rutas.",
       "live": "Activa",
       "notPublished": "Sin publicar",
       "unpublishedChanges": "Cambios sin publicar",
@@ -1341,7 +1547,6 @@
       "toCommunity": "Comunidad",
       "toCommunityHint": "Compártelo en el feed para que la gente lo encuentre.",
       "publishWidget": "Publicar widget",
-      "needEndpointOrPlace": "Añade un endpoint, o elige Marketplace o Comunidad.",
       "invalidTitle": "Esta API todavía no se puede publicar",
       "usesYourKey": "Se ejecuta con tu conexión. Quien la llame ve los datos, nunca tus claves.",
       "confirmTitle": "¿Publicar esta API?",
@@ -1372,7 +1577,7 @@
       "redeploy": "Redesplegar",
       "undeploy": "Retirar",
       "undeployConfirm": "¿Retirar este backend?",
-      "undeployDescription": "Sus tareas se detienen y sus rutas dejan de responder. Sus datos se conservan hasta que vuelvas a desplegar.",
+      "undeployDescription": "Sus tareas se detienen y sus rutas dejan de responder. Vuelve a desplegarlo antes de un día para conservar sus datos.",
       "pause": "Pausar",
       "resume": "Reanudar",
       "deployed": "v{n} desplegada",
@@ -1527,6 +1732,26 @@
         "open": "Abrir Automatizaciones"
       }
     },
+    "backend": {
+      "browserOnly": {
+        "title": "Se ejecuta en el navegador",
+        "body": "Aún no tiene backend en servidor. Añade uno para ejecutar tareas programadas, guardar datos en una base de datos y custodiar secretos, aunque nadie tenga el widget abierto.",
+        "add": "Añadir backend",
+        "prompt": "Añade un backend a este widget para que pueda "
+      }
+    },
+    "apiData": {
+      "loadFailed": "No se pudieron leer los datos de este widget",
+      "forbiddenTitle": "Solo el autor ve estos datos",
+      "forbidden": "Esta copia usa la API pública de su autor, así que los registros que guarda son suyos.",
+      "unpublishedTitle": "Aún no hay nada guardado",
+      "unpublished": "Los registros aparecen aquí cuando la API pública está publicada y uno de sus endpoints guarda algo.",
+      "noCollections": "La API pública de este widget no guarda registros.",
+      "onlyYou": "Solo tú puedes verlos",
+      "emptyHint": "Las filas que guarda tu API pública aparecen aquí.",
+      "deleteDescription": "No se puede deshacer.",
+      "full": "Este widget ya guarda tantos registros como puede (10.000)."
+    },
     "status": {
       "verbs": [
         "Pensando",
@@ -1550,7 +1775,7 @@
         "Orquestando",
         "Amasando"
       ],
-      "escToInterrupt": "esc para interrumpir",
+      "escToInterrupt": "{key} para interrumpir",
       "tokens": "↓ ~{count} tokens",
       "reading": "Leyendo {file}",
       "writing": "Escribiendo {file}",
@@ -1622,6 +1847,7 @@
       "menuHint": "También puedes instalarla desde el menú del navegador: busca «Instalar app» o «Añadir a pantalla de inicio».",
       "tryIt": "Probarla primero",
       "backToInstall": "Instalar",
+      "cachedPill": "Copia guardada: los datos pueden estar desactualizados",
       "offlinePill": "Sin conexión: puede que los cambios no se guarden",
       "prepareFailed": "No se ha podido preparar este widget. Revisa el enlace y tu conexión.",
       "confirmBody": "Este enlace instala «{title}» e inicia sesión en este dispositivo con la cuenta de abajo.",

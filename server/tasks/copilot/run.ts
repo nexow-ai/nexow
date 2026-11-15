@@ -15,6 +15,7 @@
 
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { sweepOldLaneStops } from '../../utils/crewLaneStops'
+import { sweepBrowserCalls } from '../../utils/copilotBrowserCalls'
 import {
   COPILOT_RUN_LEASE_MS,
   conversationExists,
@@ -141,6 +142,8 @@ export default defineTask({
       .lt('updated_at', new Date(Date.now() - SETTLED_RETENTION_MS).toISOString())
     // Per-lane Stops outlive their run by a day at most.
     await sweepOldLaneStops(supabase)
+    // So do the app tools' browser calls (answers + the resume ledger).
+    await sweepBrowserCalls(supabase)
 
     return { result: summary }
   }

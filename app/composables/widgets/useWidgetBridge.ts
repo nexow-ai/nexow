@@ -9,6 +9,7 @@
 // handlers and the post() choke point. The other surfaces are built per bridge by
 // the factories in ~/widgets/bridge/ (data, apps, room + wallet, files + embed, and
 // the host-initiated capture/eval/perf calls) and merged into one dispatch map.
+import { spectatorVerdict } from '~/widgets/bridge/spectatorGate'
 import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
 import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetDataItem } from '~/widgets/db'
 import { useSupabaseClient } from '#imports'
@@ -55,6 +56,7 @@ import { createBridgeRoomWallet } from '~/widgets/bridge/bridgeRoomWallet'
 import { createBridgeApps } from '~/widgets/bridge/bridgeApps'
 import { createBridgeRpc } from '~/widgets/bridge/bridgeRpc'
 import { createBridgeData } from '~/widgets/bridge/bridgeData'
+import { reportNetworkCall, reportStreamTick } from '~/widgets/stats/networkReport'
 import { createBridgeFilesEmbed } from '~/widgets/bridge/bridgeFilesEmbed'
 
 export type { SiteOpenRequest, WidgetEvalResult }
@@ -67,7 +69,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   evaluate(source: string): Promise<WidgetEvalResult>
-  perfProbe(): Promise<WidgetPerfProbe>
+  perfProbe(options?: { audit?: boolean }): Promise<WidgetPerfProbe>
   /** Has this document asked the host for content it hasn't been given yet? */
   awaitingContent(): boolean
   /** Tell the frame its files changed (ctx.files.onChange). */
@@ -205,7 +207,8 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   const rpc = createBridgeRpc(ctx)
   const data = createBridgeData(ctx, { connections: connectionStore, widgetConn, orderConfirm, rpc, room, apps })
   const files = createBridgeFilesEmbed(ctx, { webAccess, siteQuota })
-  const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, pauseData, resumeData } = data
+  const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, resumeData } = data
+  function pauseData(): void { flushPendingState(); data.pauseData() }
   const { netStats, netPending, capture, evaluate, perfProbe } = rpc
   const { postFilesChanged, dropFiles } = files
 
@@ -309,6 +312,17 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
           inBytes,
           outBytes: pending?.outBytes ?? 0
         })
+        // The widget's Stats tab (server activity, category 'network'): batched, cloud mode only.
+        if (opts.reportActivity?.() !== false) reportNetworkCall({
+          widgetId: opts.widgetId(),
+          venue: track?.venueId || pending?.venueId || 'unknown',
+          method: track?.method || pending?.method || 'data',
+          ok: msg.error === undefined,
+          latMs,
+          inBytes,
+          outBytes: pending?.outBytes ?? 0,
+          ...(msg.error !== undefined ? { error: String(msg.error) } : {})
+        })
       }
       // The phone's connector journal: what this call reached and how it ended.
       if (mobileToken()) {
@@ -332,6 +346,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
           bytes: tickBytes,
           ok: msg.error === undefined
         })
+        if (opts.reportActivity?.() !== false) reportStreamTick(opts.widgetId(), entry.provider.id, msg.error === undefined, tickBytes)
       }
       // A stream reports its first tick and every failure — not each tick, which
       // would flood the journal at one line per second.
@@ -828,6 +843,14 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     if (e.source !== opts.iframe()?.contentWindow) return
     const m = parseBridgeMessage(e.data)
     if (!m) return
+    // A spectator's sandbox runs someone else's code: nothing of the viewer's own.
+    if (opts.spectator?.()) {
+      const verdict = spectatorVerdict(m as unknown as { type: string, reqId?: unknown, method?: unknown })
+      if (!verdict.allow) {
+        if (verdict.reply) post(verdict.reply)
+        return
+      }
+    }
     // Note the ASK here rather than in each handler: the widget has declared it
     // draws from something the host has to fetch, which is what makes "still
     // waiting" distinguishable from "already showing everything it has".

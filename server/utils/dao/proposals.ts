@@ -7,7 +7,7 @@ import { buildCreateProposal, daoKeys, payloadInstructions, treasuryAddresses } 
 import { confirmSignature, decodeGovernance, getAccount, latestBlockhash, sendTransaction } from './chain'
 import { Governance } from './sdk'
 import { failOn, type Db, type DaoProposalRow } from './db'
-import { daoError } from './route'
+import { daoError } from './errors'
 import { mirrorContext } from './mirror'
 import { syncProposal } from './sync'
 import {

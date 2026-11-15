@@ -1,4 +1,4 @@
-// The API tab's state: the widget's declared spec, what is live, and how to
+// The Public API section's state (Backend tab): the widget's declared spec, what is live, and how to
 // exercise it.
 //
 // Three jobs, deliberately in one composable because they are three views of one

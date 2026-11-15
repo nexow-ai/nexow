@@ -891,6 +891,19 @@ describe('POST /api/marketplace/rpc', () => {
       expect(res).toMatchObject({ jsonrpc: '2.0', result: { value: { blockhash: 'H4sh' } } })
     })
 
+    // A real upstream reply carries the id WE sent it (1). web3.js's Connection only
+    // accepts a reply whose id is the string it sent, so the caller's id must win —
+    // spreading the upstream envelope last broke every browser read through the proxy.
+    it('answers with the caller’s id, never the one it used upstream', async () => {
+      bodyToReturn = { method: 'getLatestBlockhash', params: [], id: '3f1c9a2e-web3-request' }
+      rpcResponse = { jsonrpc: '2.0', id: 1, result: { context: { slot: 5 }, value: { blockhash: 'H4sh', lastValidBlockHeight: 9 } } }
+
+      const res = await rpc(fakeEvent())
+
+      expect(res.id).toBe('3f1c9a2e-web3-request')
+      expect(res).toMatchObject({ jsonrpc: '2.0', result: { value: { blockhash: 'H4sh' } } })
+    })
+
     it('passes every method the checkout flow needs — and nothing else', async () => {
       for (const method of ALLOWED_METHODS) {
         fetchMock.mockClear()
@@ -1131,16 +1144,15 @@ describe('POST /api/marketplace/rpc', () => {
       expect(await rpc(fakeEvent())).toMatchObject({ id: 1 })
     })
 
-    it('SOURCE DEFECT: a real upstream envelope OVERWRITES the echoed id', async () => {
-      // The route spreads the upstream reply LAST (`{ jsonrpc, id: body.id ?? 1,
-      // ...response }`), and solanaRpc returns the parsed body verbatim — which for a
-      // real Solana endpoint always includes `id: 1`, because solanaRpc hardcodes that
-      // id on the outbound call. So the "echo the request's id" the comment promises
-      // never actually happens in production; the client always sees 1. Pinned as the
-      // CURRENT behaviour.
+    it('echoes the request id even though a real upstream envelope carries its own', async () => {
+      // solanaRpc returns the parsed body verbatim, which from a real Solana endpoint
+      // always includes `id: 1` (the id solanaRpc hardcodes outbound). The route used to
+      // spread that LAST, so the client always saw 1 — and web3.js, which matches the
+      // string id it sent, rejected every reply ("union of type | type"), breaking the
+      // DAO join's memo proof and checkout's reads. Fixed: the caller's id wins.
       rpcResponse = { jsonrpc: '2.0', id: 1, result: 5 }
       bodyToReturn = { method: 'getBalance', params: ['w'], id: 'req-77' }
-      expect(await rpc(fakeEvent())).toEqual({ jsonrpc: '2.0', id: 1, result: 5 })
+      expect(await rpc(fakeEvent())).toEqual({ jsonrpc: '2.0', id: 'req-77', result: 5 })
     })
 
     it('cannot be talked into a different protocol version by the caller', async () => {

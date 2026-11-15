@@ -73,6 +73,10 @@ const ledger = vi.hoisted(() => ({
   failRpc: null as string | null
 }))
 
+// The widget Stats tab's activity log: asserted on directly, never written.
+const activity = vi.hoisted(() => ({ log: vi.fn() }))
+vi.mock('~~/server/utils/widgetActivity', () => ({ logWidgetActivity: activity.log }))
+
 vi.mock('~~/server/utils/supabaseService', () => ({
   serviceRoleClient: () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => {
@@ -767,6 +771,53 @@ describe('openCreditGateForUser — capping output to what the hold paid for', (
   })
 })
 
+describe('CreditGate.finish — the widget activity row (Stats tab)', () => {
+  beforeEach(() => activity.log.mockClear())
+
+  it('reports what was charged and files it under the widget, once', async () => {
+    const gate = await openCreditGateForUser('user-1', { ...GATE_OPTS, activity: { widgetId: 'w-1', kind: 'build' } })
+    const spend = await gate.finish({ usage: usage({ inputTokens: 1000, outputTokens: 500 }), label: 'BTC candles', details: { rounds: 2 } })
+    expect(spend).toEqual({ usage: { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 }, credits: 14 })
+    await gate.finish({ usage: usage({ inputTokens: 1000, outputTokens: 500 }) })
+    expect(activity.log).toHaveBeenCalledTimes(1)
+    expect(activity.log.mock.calls[0]![0]).toMatchObject({
+      userId: 'user-1',
+      widgetId: 'w-1',
+      category: 'ai',
+      kind: 'build',
+      status: 'ok',
+      model: 'claude-sonnet-4-6',
+      credits: 14,
+      mode: 'platform',
+      summary: 'BTC candles',
+      details: { rounds: 2 }
+    })
+  })
+
+  it('reports the charge clamped to the hold, as settle_credits charges it', async () => {
+    ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 10 }], error: null }
+    const gate = await openCreditGateForUser('user-1', { ...GATE_OPTS, activity: { widgetId: 'w-1', kind: 'build' } })
+    const spend = await gate.finish({ usage: usage({ inputTokens: 1000, outputTokens: 500 }) })
+    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 14 })
+    expect(spend?.credits).toBe(10)
+    expect(activity.log.mock.calls[0]![0]).toMatchObject({ credits: 10 })
+  })
+
+  it('logs nothing without a widget, and nothing for a refunded hold', async () => {
+    const plain = await openCreditGateForUser('user-1', GATE_OPTS)
+    await plain.finish({ usage: usage({ outputTokens: 10 }) })
+    const refunded = await openCreditGateForUser('user-1', { ...GATE_OPTS, activity: { widgetId: 'w-1', kind: 'build' } })
+    await refunded.finish({ usage: usage({}) })
+    expect(activity.log).not.toHaveBeenCalled()
+  })
+
+  it('carries a failed run\'s status', async () => {
+    const gate = await openCreditGateForUser('user-1', { ...GATE_OPTS, activity: { lineageId: 'lin', deploymentId: 'd', kind: 'backend-agent' } })
+    await gate.finish({ usage: usage({ outputTokens: 10 }), status: 'timeout' })
+    expect(activity.log.mock.calls[0]![0]).toMatchObject({ lineageId: 'lin', kind: 'backend-agent', status: 'timeout' })
+  })
+})
+
 describe('CreditGate.finish — settling the real usage', () => {
   it('records the real cost then settles, in that order', async () => {
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
@@ -846,7 +897,8 @@ describe('CreditGate.finish — settling the real usage', () => {
   it('never throws on a settle outage — the response is already sent, the sweep reconciles', async () => {
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     ledger.failRpc = 'record_pending'
-    await expect(gate.finish({ usage: usage({ outputTokens: 100 }) })).resolves.toBeUndefined()
+    // Nothing is reported as spent: a hold with no pending_* is refunded by the sweep.
+    await expect(gate.finish({ usage: usage({ outputTokens: 100 }) })).resolves.toBeNull()
     expect(callsTo('settle_credits')).toHaveLength(0)
     expect(console.error).toHaveBeenCalled()
   })
@@ -854,7 +906,7 @@ describe('CreditGate.finish — settling the real usage', () => {
   it('still swallows a failure in the refund path', async () => {
     const gate = await openCreditGateForUser('user-1', GATE_OPTS)
     ledger.failRpc = 'release_hold'
-    await expect(gate.finish({ usage: usage({}) })).resolves.toBeUndefined()
+    await expect(gate.finish({ usage: usage({}) })).resolves.toBeNull()
   })
 
   it('bills a full-size Opus generation at its own (higher) cost-normalised rate', async () => {

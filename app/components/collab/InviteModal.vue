@@ -124,8 +124,18 @@ async function goLive() {
     // screen_collab_layout, and until it is bound the local tree would keep
     // pushing the same node to workspace_layouts as if nothing had changed.
     if (res.id) {
-      await screens.join(res.id, (node) => {
-        Object.assign(dashboard, node, {
+      // Copy the screen INTO the session before binding it. A new session's
+      // projection is empty, and binding this screen to an empty one is what
+      // used to remove every widget from the screen being shared. Fail closed: a
+      // session we could not fill is ended, and the screen stays as it was.
+      if (!(await screens.seed(res.id, dashboard))) {
+        await collab.endSession(res.id)
+        return fail(undefined, t('collab.toast.startFailed'))
+      }
+      await screens.join(res.id, (node, fromRow) => {
+        // Geometry only from the row we just seeded — never from a placeholder,
+        // whose `widgets: []` would empty this screen.
+        Object.assign(dashboard, fromRow ? node : {}, {
           id: dashboard.id,
           name: dashboard.name,
           collabId: res.id,

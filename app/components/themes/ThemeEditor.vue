@@ -89,6 +89,13 @@ const splashLoaderItems = computed(() => tieredItems(
 ))
 const logoLocked = computed(() => !has(FEATURE_TIER.logo))
 const auroraLocked = computed(() => !has(FEATURE_TIER.canvasAurora))
+const splashAvatarLocked = computed(() => !has(FEATURE_TIER.splashAvatar))
+
+// The boot splash's profile-picture swap previews the avatar it will show; with
+// none (signed out, or no picture yet) the switch still saves, and the splash
+// keeps the Nexow mark until there is one.
+const auth = useAuth()
+const splashAvatarUrl = computed(() => auth.profile.value?.avatar_url ?? null)
 const gradientLocked = computed(() => !has(FEATURE_TIER.gradientAccent))
 
 // Enum rows rendered as segmented controls. Each is gated as a WHOLE by its
@@ -321,6 +328,7 @@ function customized(section: ResettableSection): boolean {
     case 'splashLoader':
       return p.splashLoader !== d.splashLoader
         || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
+        || p.splashAvatar !== d.splashAvatar
     case 'fonts': return JSON.stringify(p.fonts) !== JSON.stringify(d.fonts)
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
@@ -970,6 +978,37 @@ function customized(section: ResettableSection): boolean {
           />
         </div>
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.splashLoaderHint') }}</p>
+
+        <!-- The mark in the middle of the splash: Nexow's, or your own face. -->
+        <ThemesTierGate feature="splashAvatar" class="mx-1 mt-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <UAvatar
+                v-if="splashAvatarUrl"
+                :src="splashAvatarUrl"
+                size="md"
+                class="shrink-0"
+                alt=""
+              />
+              <span v-else class="grid size-8 shrink-0 place-items-center rounded-full bg-elevated">
+                <UiNexowMarkIcon size="sm" />
+              </span>
+              <div class="min-w-0">
+                <p class="text-xs leading-snug text-muted">{{ t('themes.editor.splashAvatar.title') }}</p>
+                <p class="pt-0.5 text-xs leading-snug text-dimmed">
+                  {{ splashAvatarUrl ? t('themes.editor.splashAvatar.hint') : t('themes.editor.splashAvatar.noAvatar') }}
+                </p>
+              </div>
+            </div>
+            <USwitch
+              :model-value="prefs.splashAvatar && !splashAvatarLocked"
+              size="sm"
+              class="shrink-0"
+              :aria-label="t('themes.editor.splashAvatar.title')"
+              @update:model-value="setGated('splashAvatar', $event, 'splashAvatar')"
+            />
+          </div>
+        </ThemesTierGate>
       </ThemesEditorSection>
     </div>
 

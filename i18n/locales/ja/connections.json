@@ -2,6 +2,11 @@
   "connections": {
     "title": "接続",
     "close": "接続を閉じる",
+    "connectedShelf": {
+      "title": "接続済み",
+      "expand": "接続済みのコネクタを表示",
+      "collapse": "接続済みのコネクタを非表示"
+    },
     "tabMarkets": "マーケット",
     "tabAi": "AI",
     "tabWallets": "ウォレット",

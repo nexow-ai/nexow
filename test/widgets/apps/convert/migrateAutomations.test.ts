@@ -259,6 +259,9 @@ describe('migrateAutomationsIfNeeded — cloud', () => {
     const a = db.records.get(BOT_A)!
     expect(a.origin).toMatchObject({ kind: 'widget', source: 'migration', legacyKind: 'bot', legacyId: BOT_A, authorUsername: 'alex' })
     expect(a.lineage).toMatchObject({ createdAt: Date.parse('2026-01-01T00:00:00.000Z'), originAuthorId: UID, originAuthorUsername: 'alex' })
+    // The lineage is the source id too, never a fresh mint: see the re-creation test below.
+    expect(a.lineage!.id).toBe(BOT_A)
+    expect(db.records.get(AGENT_A)!.lineage!.id).toBe(AGENT_A)
     // The whole history travelled: two commits + the conversion, which is active.
     expect(a.versions).toHaveLength(3)
     expect(a.versions[2]!.prompt).toBe(CONVERTED_PROMPT)
@@ -379,6 +382,17 @@ describe('migrateAutomationsIfNeeded — cloud', () => {
     expect(first.dashboards.screens[0]!.widgetIds).toHaveLength(3)
     expect(second.cloudGate.write).toHaveBeenCalledTimes(1)
     expect(first.storage.map.get(migrationHintKey(UID))).toBe('1')
+  })
+
+  it('a record re-created after it went missing lands on the same lineage, so on the same deployment', async () => {
+    const first = deps({ rows: rows(), results: (items) => items.map((it) => ({ id: it.id, kind: it.kind, ok: false, deployed: false, reason: 'deployFailed' })) })
+    await migrateAutomationsIfNeeded(first.d)
+    const lineages = new Map([...first.db.records].map(([id, r]) => [id, r.lineage!.id]))
+    // The record goes missing (the orphan sweep filed it into the library, or a boot whose
+    // cache missed it): the retry re-creates it.
+    first.db.records.clear()
+    await migrateAutomationsIfNeeded(first.d)
+    expect(new Map([...first.db.records].map(([id, r]) => [id, r.lineage!.id]))).toEqual(lineages)
   })
 
   it('a row the server already marked (another device, an earlier run) counts as done', async () => {

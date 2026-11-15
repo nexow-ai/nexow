@@ -24,13 +24,6 @@ export interface ProfileThemeSource {
   profile_theme_preset?: string | null
 }
 
-/** The profile editor's picker value: a built-in preset (id + its resolved
- *  snapshot) or one of the user's own themes (snapshot only). */
-export interface ProfileThemeSelection {
-  preset: string | null
-  snapshot: AppearancePrefs | null
-}
-
 /** `undefined` = not on a public profile page; otherwise the owner's theme source. */
 export const profilePageThemeOverride = ref<ProfileThemeSource | null | undefined>(undefined)
 

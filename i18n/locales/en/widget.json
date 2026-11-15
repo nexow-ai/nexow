@@ -115,7 +115,9 @@
       "hint": "Shown on the canvas, in the library and as its app icon.",
       "save": "Save icon",
       "cancel": "Cancel",
-      "failed": "Couldn't save the icon. Try again."
+      "failed": "Couldn't save the icon. Try again.",
+      "localHint": "Saved on this device for now, and uploaded as the app icon once you sign in to the cloud.",
+      "photoNeedsSignIn": "A photo icon needs cloud sign-in. Pick an emoji or a symbol, or sign in."
     },
     "headerItems": {
       "title": "Header items",
@@ -383,25 +385,26 @@
     },
     "web": {
       "tierRequired": "Unlock this with the {tier} plan.",
-      "signInRequired": "Sign in to load this site through the server or a remote browser.",
+      "signInRequired": "Sign in to open this site in a cloud browser.",
       "signIn": "Sign in to continue",
       "blocked": "This site blocks browser embeds.",
-      "blockedPaidHint": "Load it through the server or a remote browser instead.",
-      "loading": "Loading…",
+      "blockedLocked": "It opens in a cloud browser on the {tier} plan.",
+      "seePlans": "See plans",
+      "cloudOpening": "Opening {host} in a cloud browser…",
+      "cloudOpeningHint": "This widget keeps its own sign-ins, so next time it picks up where you left off.",
+      "cloudFallback": "The cloud browser couldn't get in. Loading a copy of the page instead…",
+      "cloudFailed": "This site couldn't be opened",
+      "retry": "Try again",
+      "cloudBrowser": "Cloud browser",
+      "cloudBrowserHint": "Open this site in a real browser in the cloud. Sign-ins are kept for this widget.",
+      "openCloudBrowser": "Open in cloud browser",
+      "closeCloudBrowser": "Close cloud browser",
       "opening": "Opening…",
-      "serverService": "Server service",
-      "useServerService": "Use server service",
-      "serverServiceHint": "Load a script-free copy of this page through the server.",
-      "unlockServerService": "Unlock server service",
-      "serverPreviewFailed": "The server could not load this site. Try the remote browser.",
-      "remoteBrowser": "Remote browser",
-      "remoteBrowserHint": "Open this site in a real browser running in the cloud.",
-      "unlockRemoteBrowser": "Unlock remote browser",
       "addBrowserbaseKey": "Add Browserbase key",
-      "needsBrowserbase": "Add a Browserbase key in Connections → Services to use the remote browser.",
+      "needsBrowserbase": "Add a Browserbase key in Connections → Services to use the cloud browser.",
       "desktopViewport": "Use desktop viewport",
       "widgetViewport": "Use widget-sized viewport",
-      "reloadRemote": "Reload remote browser",
+      "reloadRemote": "Reload cloud browser",
       "openOriginal": "Open original",
       "youtube": {
         "blocked": "YouTube won't play this video here.",
@@ -952,7 +955,7 @@
           "code": "Open the Code tab",
           "logs": "Open the Logs tab",
           "wires": "Open the Wires tab",
-          "api": "Open the API tab",
+          "api": "Open the Public API (Backend tab)",
           "stats": "Open the Stats tab",
           "backend": "Open the Backend tab",
           "data": "Open the Data tab"
@@ -1062,7 +1065,6 @@
       "prompt": "Chat",
       "docs": "Docs",
       "code": "Code",
-      "api": "API",
       "links": "Wires",
       "logs": "Terminal",
       "stats": "Stats",
@@ -1094,12 +1096,165 @@
       "range": {
         "1h": "1h",
         "24h": "24h",
-        "7d": "7d"
+        "7d": "7d",
+        "30d": "30d",
+        "6mo": "6mo"
       },
       "chartAria": {
         "cpu": "CPU usage over time",
         "memory": "Memory over time",
         "network": "Network throughput over time"
+      },
+      "activity": {
+        "runtime": "Runtime",
+        "runtimeOnlyWeek": "Runtime history keeps 7 days on this device — pick 1h, 24h or 7d to see it.",
+        "unavailable": "Server activity isn't available on this server yet. AI spent with your own key on this device still shows.",
+        "signedOut": "Sign in to see what this widget spends and does on the server. AI spent with your own key on this device still shows.",
+        "loadError": "Couldn't load activity: {message}",
+        "creditsShort": "{n} cr",
+        "tokensShort": "{n} tok",
+        "tiles": {
+          "credits": "Credits",
+          "tokens": "Tokens",
+          "backend": "Backend calls",
+          "api": "API requests",
+          "aiCalls": "{n} AI calls",
+          "failed": "{n} failed",
+          "avgLatency": "avg {ms}",
+          "network": "Data calls",
+          "pcCredits": "{n} on the PC"
+        },
+        "charts": {
+          "spend": "Credits & tokens",
+          "backend": "Backend",
+          "api": "Public API",
+          "network": "Data & network"
+        },
+        "chartAria": {
+          "spend": "Credits spent per period, by source",
+          "backend": "Backend invocations per period, by trigger",
+          "api": "Public API requests and errors per period",
+          "network": "The widget's own data calls per period, by kind"
+        },
+        "series": {
+          "build": "Build",
+          "backendAi": "Backend AI",
+          "agents": "Agents",
+          "jobs": "Jobs",
+          "calls": "Calls",
+          "events": "Events",
+          "tools": "Tools",
+          "requests": "Requests",
+          "apiErrors": "Errors",
+          "pc": "PC",
+          "dataCalls": "Data calls",
+          "httpCalls": "HTTP",
+          "streamTicks": "Stream ticks"
+        },
+        "tip": {
+          "tokens": "tokens",
+          "calls": "AI calls",
+          "failed": "failed",
+          "avgMs": "avg latency",
+          "maxMs": "slowest"
+        },
+        "feed": {
+          "all": "All",
+          "allRange": "Events in this range",
+          "bucket": "Events at {when}",
+          "clear": "Whole range",
+          "filter": "Filter events",
+          "empty": "Nothing happened in this period.",
+          "loadMore": "Load more",
+          "sampled": "Showing {shown} of {n}: busy minutes keep a sample of their events, the charts count all of them."
+        },
+        "categories": {
+          "ai": "AI",
+          "backend": "Backend",
+          "api": "API",
+          "lifecycle": "Deploys",
+          "network": "Network",
+          "compute": "PC"
+        },
+        "kinds": {
+          "build": "Build turn",
+          "build-slice": "Background build",
+          "summarize": "Chat compaction",
+          "prewarm": "Cache warm-up",
+          "title": "Title",
+          "auto-title": "Auto title",
+          "backend-chat": "Backend AI call",
+          "backend-agent": "Agent run",
+          "call": "Call",
+          "job": "Job",
+          "event": "Event",
+          "tool": "Tool call",
+          "endpoint": "API endpoint",
+          "feed": "Data feed",
+          "app-route": "App route",
+          "deploy": "Deploy",
+          "undeploy": "Undeploy",
+          "pause": "Pause",
+          "resume": "Resume",
+          "meta": "Publish metadata",
+          "data": "Data call",
+          "http": "HTTP call",
+          "stream": "Live stream",
+          "vm-run": "PC running",
+          "vm-storage": "PC storage"
+        },
+        "status": {
+          "ok": "OK",
+          "error": "Error",
+          "timeout": "Timed out",
+          "refused": "Refused"
+        },
+        "detail": {
+          "time": "Time",
+          "name": "Name",
+          "method": "Method",
+          "http": "HTTP status",
+          "duration": "Duration",
+          "cache": "Cache",
+          "tier": "Tier",
+          "waCalls": "Platform calls",
+          "model": "Model",
+          "tokens": "Tokens",
+          "tokenSplit": "Breakdown",
+          "input": "in",
+          "output": "out",
+          "cacheRead": "cache read",
+          "cacheWrite": "cache write",
+          "credits": "Credits",
+          "mode": "Paid with",
+          "modes": {
+            "platform": "Credits",
+            "provider": "The deployer's provider key",
+            "private": "Your own key"
+          },
+          "caller": "Caller",
+          "anonymous": "Anonymous",
+          "rounds": "Rounds",
+          "tools": "Tools used",
+          "trigger": "Trigger",
+          "errorCode": "Error code",
+          "version": "Version",
+          "invocation": "Invocation",
+          "request": "Request (secrets redacted)",
+          "logTail": "Console, last {shown} of {n} lines",
+          "runLog": "Show the full run log",
+          "noRunLog": "No stored run for this call: the lines above are what it printed.",
+          "related": "Same invocation",
+          "bytes": "Data",
+          "received": "in",
+          "sent": "out",
+          "ticks": "Ticks",
+          "failedTicks": "{n} failed",
+          "machine": "Machine",
+          "session": "Session so far",
+          "storage": "Disk snapshot"
+        },
+        "ticksShort": "{n} ticks"
       }
     },
     "logs": {
@@ -1222,7 +1377,56 @@
         "Finding the sentence that explains the widget…"
       ],
       "fileEmpty": "This file is empty.",
-      "misplaced": "belongs in {dir}/"
+      "misplaced": "belongs in {dir}/",
+      "edit": "Edit",
+      "writeYourself": "Write them yourself",
+      "diagramError": "This diagram could not be drawn — check its mermaid syntax.",
+      "hero": {
+        "noPicture": "No picture of this version yet.",
+        "noVersion": "The first build will show up here.",
+        "takePicture": "Take picture",
+        "retake": "Take a new picture of this version",
+        "pictureFailed": "Couldn't take a picture of this version — it didn't render in time.",
+        "reading": "Older version",
+        "changeIcon": "Change icon",
+        "editHint": "Double-click the name to rename it, click the icon to change it."
+      },
+      "editor": {
+        "edit": "Write",
+        "preview": "Preview",
+        "save": "Save docs",
+        "cancel": "Cancel",
+        "discard": "Discard changes",
+        "saved": "Docs saved as a new version.",
+        "saveFailed": "Couldn't save the docs.",
+        "preparing": "Opening the docs…",
+        "uploading": "Adding files…",
+        "placeholder": "Describe what this widget shows, where its data comes from and how to use it…",
+        "newPage": "New page",
+        "newPagePlaceholder": "Page title, e.g. Getting started",
+        "add": "Add",
+        "rename": "Rename page",
+        "deletePage": "Delete page",
+        "pageExists": "A page with that name already exists.",
+        "mediaUnsupported": "{name} can't go in the docs — add pictures or videos.",
+        "toolbar": {
+          "undo": "Undo",
+          "redo": "Redo",
+          "style": "Text style",
+          "paragraph": "Paragraph",
+          "heading": "Heading {level}",
+          "bold": "Bold",
+          "italic": "Italic",
+          "strike": "Strikethrough",
+          "code": "Inline code",
+          "bulletList": "Bulleted list",
+          "orderedList": "Numbered list",
+          "quote": "Quote",
+          "codeBlock": "Code block",
+          "media": "Add picture or video",
+          "diagram": "Add a diagram (mermaid)"
+        }
+      }
     },
     "matches": {
       "title": "Existing widgets match your idea",
@@ -1319,6 +1523,8 @@
       "latestShort": "latest"
     },
     "api": {
+      "title": "Public API",
+      "legacyNote": "Endpoints declared before this widget had a backend. They keep serving; new endpoints go in app.json as routes.",
       "live": "Live",
       "notPublished": "Not published",
       "unpublishedChanges": "Unpublished changes",
@@ -1341,7 +1547,6 @@
       "toCommunity": "Community",
       "toCommunityHint": "Share it on the feed so people can find it.",
       "publishWidget": "Publish widget",
-      "needEndpointOrPlace": "Add an endpoint, or pick Marketplace or Community.",
       "invalidTitle": "This API can't be published yet",
       "usesYourKey": "Runs on your connection. Callers see the data, never your keys.",
       "confirmTitle": "Publish this API?",
@@ -1372,7 +1577,7 @@
       "redeploy": "Redeploy",
       "undeploy": "Undeploy",
       "undeployConfirm": "Undeploy this backend?",
-      "undeployDescription": "Its jobs stop and its routes go dark. Its data stays until you deploy again.",
+      "undeployDescription": "Its jobs stop and its routes go dark. Deploy it again within a day to keep its data.",
       "pause": "Pause",
       "resume": "Resume",
       "deployed": "v{n} deployed",
@@ -1527,6 +1732,26 @@
         "open": "Open Automations"
       }
     },
+    "backend": {
+      "browserOnly": {
+        "title": "Runs in the browser",
+        "body": "No server backend yet. Add one to run scheduled jobs, keep data in a database and hold secrets — even while nobody has the widget open.",
+        "add": "Add a backend",
+        "prompt": "Add a backend to this widget so it can "
+      }
+    },
+    "apiData": {
+      "loadFailed": "Couldn't read this widget's data",
+      "forbiddenTitle": "Only the author sees this data",
+      "forbidden": "This copy uses its author's Public API, so the records it stores are theirs.",
+      "unpublishedTitle": "Nothing stored yet",
+      "unpublished": "Records appear here once the Public API is published and one of its endpoints saves something.",
+      "noCollections": "This widget's Public API doesn't store records.",
+      "onlyYou": "Only you can see these",
+      "emptyHint": "Rows your Public API saves show up here.",
+      "deleteDescription": "This can't be undone.",
+      "full": "This widget already stores as many records as it may (10,000)."
+    },
     "status": {
       "verbs": [
         "Thinking",
@@ -1550,7 +1775,7 @@
         "Orchestrating",
         "Kneading"
       ],
-      "escToInterrupt": "esc to interrupt",
+      "escToInterrupt": "{key} to interrupt",
       "tokens": "↓ ~{count} tokens",
       "reading": "Reading {file}",
       "writing": "Writing {file}",
@@ -1622,6 +1847,7 @@
       "menuHint": "You can also install from your browser's menu: look for “Install app” or “Add to Home screen”.",
       "tryIt": "Try it first",
       "backToInstall": "Install",
+      "cachedPill": "Saved copy: data may be out of date",
       "offlinePill": "Offline: changes may not be saved",
       "prepareFailed": "This widget couldn't be prepared. Check the link and your connection.",
       "confirmBody": "This link installs “{title}” and signs this device in to the account below.",

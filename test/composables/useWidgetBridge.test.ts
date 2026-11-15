@@ -111,6 +111,17 @@ describe('useWidgetBridge', () => {
     h = makeBridge()
   })
 
+  it('audits the live iframe without confusing audit options with bridge options', async () => {
+    for (const options of [undefined, { audit: true }]) {
+      const pending = h.bridge.perfProbe(options)
+      const request = h.win.postMessage.mock.calls.at(-1)![0] as { reqId: number, audit: boolean }
+      expect(request.audit).toBe(options?.audit === true)
+      h.bridge.onMessage(h.evt({ __nexow: true, type: 'perf:result', reqId: request.reqId, sample: { rendered: true, domNodes: 12 } }))
+      expect(await pending).toMatchObject({ rendered: true, domNodes: 12 })
+    }
+    h.bridge.dispose()
+  })
+
   it('ignores messages from a foreign source', () => {
     h.bridge.onMessage({ source: {}, data: { __nexow: true, type: 'focus' } } as MessageEvent)
     expect(h.cb.onFocus).not.toHaveBeenCalled()

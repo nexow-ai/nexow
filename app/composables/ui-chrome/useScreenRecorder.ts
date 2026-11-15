@@ -60,7 +60,6 @@ import {
   AUDIO_BITS_PER_SECOND,
   MAX_RECORDING_BYTES,
   MAX_RECORDING_MS,
-  MONITOR_CAPTURE_MAX,
   encodeSize,
   nearingLimit,
   profileForSurface,
@@ -68,6 +67,8 @@ import {
   type RecordingLimit,
   type RecordingProfile
 } from '~/capture/recorderLimits'
+import { isRoomLiveBusy, registerRecorderIdle } from '~/capture/captureLock'
+import { cameraConstraints, displayMediaOptions, MIC_CONSTRAINTS, newCaptureController } from '~/capture/mediaSources'
 import {
   extensionForMime,
   needsDurationFix,
@@ -426,6 +427,9 @@ export function isScreenRecorderIdle(): boolean {
   return state.value === 'idle'
 }
 
+// A room live session asks this before going live (one capture at a time — see captureLock).
+registerRecorderIdle(isScreenRecorderIdle)
+
 /**
  * Stop the take that is running, from a surface that does not mount the
  * recorder composable (the camera widget's record button).
@@ -621,52 +625,18 @@ export function useScreenRecorder() {
     }
   }
 
-  /** Ask for the screen. Must be the first await after the click — see the header. */
+  /** Ask for the screen. Must be the first await after the click — see the header.
+   *  The options (and why each is what it is) live in ~/capture/mediaSources, shared with
+   *  room live sessions. */
   function requestDisplay(withAudio: boolean): Promise<MediaStream> {
-    let controller: CaptureController | undefined
-    if (typeof CaptureController === 'function') {
-      controller = new CaptureController()
-      try {
-        controller.setFocusBehavior('no-focus-change')
-      } catch {
-        // Only settable before capture starts on some builds; harmless.
-      }
-    }
-
     // Widget takes crop to an element, so they are always a this-tab capture no
     // matter what the persisted scope says.
     const wholeScreen = target.value.kind === 'dashboard' && scope.value === 'screen'
-
-    return navigator.mediaDevices.getDisplayMedia({
-      video: wholeScreen
-        // Capture-side bound, the half `applyConstraints` cannot give us. `max`
-        // rather than `ideal`: this is a memory ceiling, not a preference, and a
-        // capturer is free to ignore `ideal`.
-        ? {
-            frameRate: { ideal: 30, max: 30 },
-            width: { max: MONITOR_CAPTURE_MAX.width },
-            height: { max: MONITOR_CAPTURE_MAX.height }
-          }
-        : { frameRate: { ideal: 30, max: 30 } },
-      audio: withAudio,
-      // Pointless when the user has asked for a monitor, and semantically the
-      // opposite of the request — so it is omitted rather than set false, which
-      // keeps this out of the small set of option combinations the spec rejects.
-      ...(wholeScreen ? {} : { preferCurrentTab: true }),
-      // The guard that closes the old OOM: whole screens never reach the picker
-      // unless they ARE the request. Deliberately never paired with a
-      // `displaySurface: 'monitor'` constraint — the spec makes 'exclude' plus
-      // that combination a TypeError, and the two would drift apart here.
-      monitorTypeSurfaces: wholeScreen ? 'include' : 'exclude',
-      // Required, not optional: Chrome defaults this to 'exclude', which would
-      // hide the very tab we want to record.
-      selfBrowserSurface: 'include',
-      // A surface switch mid-recording changes the source under a canvas we have
-      // deliberately fixed.
-      surfaceSwitching: 'exclude',
-      systemAudio: 'include',
-      ...(controller ? { controller } : {})
-    })
+    // A surface switch mid-recording changes the source under a canvas we have
+    // deliberately fixed — so never here.
+    return navigator.mediaDevices.getDisplayMedia(
+      displayMediaOptions({ wholeScreen, withAudio, allowSurfaceSwitch: false, controller: newCaptureController() })
+    )
   }
 
   /**
@@ -766,10 +736,7 @@ export function useScreenRecorder() {
 
   async function openCamera(): Promise<MediaStream | null> {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 640 } },
-        audio: false
-      })
+      const stream = await navigator.mediaDevices.getUserMedia({ video: cameraConstraints(640, 640), audio: false })
       cameraBlocked.value = false
       return stream
     } catch (e) {
@@ -792,10 +759,7 @@ export function useScreenRecorder() {
 
   async function openMic(): Promise<MediaStream | null> {
     try {
-      return await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false
-      })
+      return await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS, video: false })
     } catch {
       notify({ level: 'warn', title: t('capture.errors.micUnavailable'), source: 'capture', record: false })
       return null
@@ -860,6 +824,12 @@ export function useScreenRecorder() {
     if (state.value !== 'idle') return
     if (!import.meta.client || !supported.value) {
       notify({ level: 'error', title: t('capture.errors.unsupported'), source: 'capture' })
+      return
+    }
+    // This tab is live in a community room: that session already holds the screen,
+    // camera and mic (and a second picker would land on top of it).
+    if (isRoomLiveBusy()) {
+      notify({ level: 'warn', title: t('capture.errors.liveBusy'), source: 'capture' })
       return
     }
 

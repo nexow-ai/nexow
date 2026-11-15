@@ -121,6 +121,8 @@
       "widgetCount": "{n} widget | {n} widgets",
       "linkCount": "{n} Wire | {n} Wires",
       "goToScreen": "Ir a la pantalla",
+      "current": "Actual",
+      "outdated": "Ha cambiado desde que se tomó esta imagen",
       "save": "Guardar pantalla en la biblioteca",
       "publishedVersion": "Publicada como v{version}",
       "delete": "Eliminar pantalla guardada",

@@ -20,13 +20,21 @@ const { t } = useI18n({ useScope: 'global' })
 
 <template>
   <div class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 p-2.5">
+    <!-- A widget's picture is a little phone (9:16) like its gallery card; a screen
+         or workspace keeps its landscape shape. -->
     <img
       v-if="props.thumbnail"
       :src="props.thumbnail"
       alt=""
-      class="h-8 w-11 shrink-0 rounded-md border border-default bg-elevated/40 object-cover"
+      class="shrink-0 rounded-md border border-default bg-elevated/40 object-cover"
+      :class="props.kind === 'widget' ? 'aspect-[9/16] h-10' : 'h-8 w-11'"
+      data-testid="publish-subject-picture"
     >
-    <span v-else class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+    <span
+      v-else
+      class="flex shrink-0 items-center justify-center rounded-lg bg-primary/10"
+      :class="props.kind === 'widget' ? 'aspect-[9/16] h-10' : 'size-8'"
+    >
       <UIcon :name="ASSET_ICONS[props.kind]" class="size-4 text-primary" />
     </span>
     <div class="min-w-0 flex-1">

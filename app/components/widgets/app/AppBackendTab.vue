@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // The Backend tab — what an app widget's backend is doing, and the controls over it.
+// (BackendTab mounts this for app widgets; a browser-only widget gets its Public API instead.)
 //
 // Reads the ACTIVE version's tree (what deploys), not the rail's reading head: the
 // manifest shown here is the one a Deploy would ship. The deployment state comes from
@@ -211,6 +212,9 @@ const undeclared = computed(() => {
       <p v-if="undeclared" class="app-undeclared px-1 text-[11px] text-dimmed">
         {{ t('widget.app.notDeclared', { list: undeclared }) }}
       </p>
+
+      <!-- What the host adds below the deployment (BackendTab: a leftover Public API). -->
+      <slot />
     </template>
   </div>
 </template>

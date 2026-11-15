@@ -7,8 +7,10 @@
 // its first four screens. A box whose widget has no preview on this device (a screen
 // installed from someone else, a widget never rendered here) keeps its title on a plain tile.
 //
-// Only shown, never shipped: a screen listing carries geometry and code, not pictures (its
-// card draws the wireframe), so nothing here reaches the publish boundary.
+// Shown in the publish dialog AND shipped: the picture on screen is what the listing carries
+// (`payload.thumbnail`, migration 0213), trimmed to the listing budget by fitListingPicture.
+// A real shot of the screen (~/composables/library/useScreenPictures) is preferred; this
+// drawing is the fallback for a screen or workspace that was never photographed.
 
 import { markRaw, ref } from 'vue'
 import type { ScreenPayload } from '~/marketplace/assetTypes'
@@ -222,9 +224,22 @@ export function screensPicture(
   screens: readonly ScreenPayload[],
   pictureOf?: (ref: string) => Promise<string | null | undefined>
 ): VersionPicture {
+  return drawnPicture(() => composeLayoutPicture(screens, pictureOf))
+}
+
+/**
+ * A live workspace's picture as a publish door holds it: its screens' own pictures as one
+ * mosaic, or — when none of them has been photographed — the drawn layout of `fallback`.
+ */
+export function mosaicPicture(cells: readonly MosaicCell[], fallback: readonly ScreenPayload[]): VersionPicture {
+  return drawnPicture(async () => (await composeMosaicPicture(cells)) ?? composeLayoutPicture(fallback))
+}
+
+/** A picture that is drawn once: pending while it is drawn, then drawn. Nothing to retake. */
+function drawnPicture(draw: () => Promise<string | null>): VersionPicture {
   const src = ref<string | null>(null)
   const pending = ref(true)
-  const drawn = composeLayoutPicture(screens, pictureOf)
+  const drawn = draw()
     .catch(() => null)
     .then((value) => {
       src.value = value
@@ -239,4 +254,111 @@ export function screensPicture(
     retake: () => {},
     settled: () => drawn
   })
+}
+
+// ---- A workspace's screens as one picture ----------------------------------------------
+
+/** One screen in a workspace mosaic: its picture (a data URL), or its name on a plain tile. */
+export interface MosaicCell {
+  picture: string | null
+  title: string
+}
+
+/** Fit the picture whole inside the box, over a blurred fill of itself: a screen shot has
+ *  its canvas's shape, and cropping it would cut part of the screen off. */
+function drawFitted(ctx: CanvasRenderingContext2D, img: HTMLImageElement, r: Rect) {
+  ctx.save()
+  ctx.filter = 'blur(14px) saturate(1.2)'
+  drawCover(ctx, img, r)
+  ctx.restore()
+  const scale = Math.min(r.w / img.naturalWidth, r.h / img.naturalHeight)
+  const w = img.naturalWidth * scale
+  const h = img.naturalHeight * scale
+  ctx.drawImage(img, r.x + (r.w - w) / 2, r.y, w, h)
+}
+
+/**
+ * A workspace's screens as one picture: each screen's own picture in its cell (one fills
+ * the frame, two side by side, three or four in a 2×2), the same cells the drawn layout
+ * picture uses. A screen with no picture keeps its name on a plain tile. Null when there is
+ * nothing to draw, or no canvas.
+ */
+export async function composeMosaicPicture(cells: readonly MosaicCell[]): Promise<string | null> {
+  if (typeof document === 'undefined') return null
+  const shown = cells.slice(0, MAX_SCREENS)
+  if (!shown.length || !shown.some((c) => c.picture)) return null
+  const rects = screenCells(shown.length)
+
+  const canvas = document.createElement('canvas')
+  canvas.width = PICTURE_W
+  canvas.height = PICTURE_H
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+
+  const images = await Promise.all(shown.map((c) => loadImage(c.picture)))
+  const colors = themeColors()
+  ctx.fillStyle = colors.frame
+  ctx.fillRect(0, 0, PICTURE_W, PICTURE_H)
+  ctx.font = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif'
+  ctx.textBaseline = 'top'
+
+  shown.forEach((cell, i) => {
+    const r = rects[i]!
+    const img = images[i]
+    ctx.save()
+    boxPath(ctx, r, 8)
+    ctx.clip()
+    ctx.fillStyle = colors.tile
+    ctx.fillRect(r.x, r.y, r.w, r.h)
+    if (img) drawFitted(ctx, img, r)
+    else if (cell.title) {
+      ctx.fillStyle = colors.text
+      ctx.fillText(cell.title, r.x + 10, r.y + 10, r.w - 20)
+    }
+    ctx.restore()
+    ctx.save()
+    ctx.strokeStyle = colors.border
+    ctx.lineWidth = 1
+    boxPath(ctx, { x: r.x + 0.5, y: r.y + 0.5, w: r.w - 1, h: r.h - 1 }, 8)
+    ctx.stroke()
+    ctx.restore()
+  })
+  return encode(canvas)
+}
+
+// ---- The picture a listing carries -------------------------------------------------------
+
+/**
+ * What a published screen or workspace listing can carry. The backing post's whole artifact
+ * must stay within 200,000 characters (profile_posts_artifact_len), and it also holds the
+ * box preview — a workspace's can run to tens of KB — so the picture gets a smaller budget.
+ */
+export const LISTING_PICTURE_MAX_CHARS = 120_000
+
+/**
+ * `dataUrl` within `maxChars`: as it is when it already fits, else re-encoded smaller and at
+ * lower quality until it does. Null when it can't be made to fit (or isn't an image).
+ */
+export async function fitListingPicture(
+  dataUrl: string | null | undefined,
+  maxChars = LISTING_PICTURE_MAX_CHARS
+): Promise<string | null> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return null
+  if (dataUrl.length <= maxChars) return dataUrl
+  if (typeof document === 'undefined') return null
+  const img = await loadImage(dataUrl)
+  if (!img || !img.naturalWidth || !img.naturalHeight) return null
+  for (const scale of [1, 0.8, 0.6, 0.45]) {
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    for (const quality of [0.72, 0.58, 0.45]) {
+      const url = canvas.toDataURL('image/jpeg', quality)
+      if (url.startsWith('data:image/') && url.length <= maxChars) return url
+    }
+  }
+  return null
 }

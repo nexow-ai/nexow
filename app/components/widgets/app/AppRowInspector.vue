@@ -11,6 +11,8 @@ const props = defineProps<{
   collection?: string | null
   canEdit: boolean
   busy: boolean
+  /** The delete confirm's consequence line. Default: the backend will not get it back. */
+  deleteDescription?: string
 }>()
 
 const emit = defineEmits<{
@@ -144,7 +146,7 @@ function stamp(value: string | null | undefined): string {
   <UiConfirmModal
     :open="confirming"
     :title="t('widget.app.data.deleteConfirm')"
-    :description="t('widget.app.data.deleteDescription')"
+    :description="deleteDescription ?? t('widget.app.data.deleteDescription')"
     :confirm-label="t('widget.app.data.delete')"
     :cancel-label="t('widget.cancel')"
     @update:open="(open: boolean) => { confirming = open }"

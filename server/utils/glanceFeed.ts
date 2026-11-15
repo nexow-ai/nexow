@@ -135,6 +135,8 @@ export interface GlanceFeed {
   v: typeof GLANCE_VERSION
   /** Server clock, unix ms. */
   at: number
+  /** Live heads let native caches detect deleted or changed widgets. */
+  widgets: Record<string, { versionId: string | null }>
   /** By widget id; a widget without a glance is simply absent. */
   glances: Record<string, Glance>
 }
@@ -143,21 +145,23 @@ export interface GlanceFeed {
  * Every glance of [userId]'s widgets that still exist. A deleted widget's
  * glance is left out even if its tombstone has not landed yet.
  */
-export async function readGlanceFeed(db: Db, userId: string, now: number = Date.now()): Promise<GlanceFeed> {
-  const [glances, heads] = await Promise.all([
-    db
-      .from('user_docs')
-      .select('doc_id, data')
-      .eq('user_id', userId)
-      .eq('collection', GLANCE_COLLECTION)
-      .eq('deleted', false),
-    db
-      .from('user_docs')
-      .select('doc_id')
-      .eq('user_id', userId)
-      .eq('collection', 'widget')
-      .eq('deleted', false)
-  ])
+export function parseGlanceFeedIds(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string') throw createError({ statusCode: 400, statusMessage: 'Invalid widget ids' })
+  const ids = [...new Set(value.split(','))]
+  if (!ids.length || ids.length > 30 || ids.some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) throw createError({ statusCode: 400, statusMessage: 'Choose at most 30 widget ids' })
+  return ids
+}
+
+export async function readGlanceFeed(db: Db, userId: string, now: number = Date.now(), ids?: readonly string[]): Promise<GlanceFeed> {
+  const documents = (collection: string) => {
+    let query = db.from('user_docs').select('doc_id, data')
+      .eq('user_id', userId).eq('collection', collection).eq('deleted', false)
+    if (ids) query = query.in('doc_id', [...ids])
+    return query
+  }
+  const [glances, heads] = await Promise.all([documents(GLANCE_COLLECTION), documents('widget')])
+
   if (glances.error) throw createError({ statusCode: 500, statusMessage: `Glance read failed: ${glances.error.message}` })
   if (heads.error) throw createError({ statusCode: 500, statusMessage: `Widget read failed: ${heads.error.message}` })
 
@@ -174,5 +178,9 @@ export async function readGlanceFeed(db: Db, userId: string, now: number = Date.
     const checked = normalizeGlance(g, Number.isFinite(g.updatedAt) ? g.updatedAt : 0)
     if (checked.ok) out[row.doc_id] = checked.glance
   }
-  return { v: GLANCE_VERSION, at: now, glances: out }
+  const widgets: GlanceFeed['widgets'] = {}
+  for (const row of (heads.data ?? []) as { doc_id: string, data: { activeVersionId?: unknown } | null }[]) {
+    widgets[row.doc_id] = { versionId: typeof row.data?.activeVersionId === 'string' ? row.data.activeVersionId : null }
+  }
+  return { v: GLANCE_VERSION, at: now, widgets, glances: out }
 }

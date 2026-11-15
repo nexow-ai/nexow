@@ -23,6 +23,7 @@ vi.mock('~~/server/utils/billing/credits', () => ({
 
 const {
   buildNexowContext,
+  loadNexowContextInput,
   sanitizeNexowReply,
   selectThread,
   replyFromMessage,
@@ -80,7 +81,9 @@ function makeDb(store: Store) {
         delete() { del = true; return api },
         eq(c: string, v: unknown) { filters.push((r) => r[c] === v); return api },
         is(c: string, v: unknown) { filters.push((r) => (r[c] ?? null) === v); return api },
+        not(c: string, _operator: string, value: unknown) { filters.push((r) => (r[c] ?? null) !== value); return api },
         in(c: string, v: unknown[]) { filters.push((r) => v.includes(r[c])); return api },
+        lte(c: string, v: string) { filters.push((r) => String(r[c]) <= v); return api },
         lt(c: string, v: string) { filters.push((r) => String(r[c]) < v); return api },
         gt(c: string, v: string) { filters.push((r) => String(r[c]) > v); return api },
         or(_expr: string) {
@@ -183,7 +186,7 @@ function message(content: unknown[], over: Partial<Anthropic.Message> = {}): Ant
 const text = (t: string) => ({ type: 'text', text: t, citations: null })
 
 function gate() {
-  return { userId: 'bob', holdId: 'h', granted: 500, cappedMaxTokens: 2000, finish: vi.fn(async () => {}) }
+  return { userId: 'bob', holdId: 'h', granted: 500, cappedMaxTokens: 2000, finish: vi.fn(async () => null) }
 }
 
 function asJob(store: Store) {
@@ -213,7 +216,7 @@ describe('buildNexowContext', () => {
     expect(ctx.imageCount).toBe(0)
     const t = (ctx.content.at(-1) as Anthropic.TextBlockParam).text
     expect(t).toContain('<post author="@alice"')
-    expect(t).toContain('<question from="@bob">\n@nexow hi?\n</question>')
+    expect(t).toContain('<question from="@bob" comment="c1" parent="post">\n@nexow hi?\n</question>')
     // user text cannot close our fence
     expect(t).not.toMatch(/evil <\/post>/)
     expect(t).toContain('evil <\\/post>')
@@ -296,6 +299,38 @@ describe('buildNexowContext', () => {
     expect(t).toContain('the widget code above is truncated')
   })
 
+  it('shares a bounded code budget between the post and reply widgets', () => {
+    const widget = (title: string, prefix: string) => ({ title, versions: [{ id: 'v', code: prefix + 'x'.repeat(70_000) }] })
+    const ctx = buildNexowContext({ ...base,
+      post: { ...base.post, kind: 'widget', artifact: widget('Original', 'POST_SOURCE') },
+      comments: [
+        { id: 'parent', parentId: null, username: 'alice', official: false, body: 'A different widget', createdAt: iso(1), artifact: widget('Reply', 'REPLY_SOURCE') },
+        { ...base.comments[0]!, parentId: 'parent' }
+      ]
+    })
+    const prompt = (ctx.content.at(-1) as Anthropic.TextBlockParam).text
+    expect(prompt).toContain('POST_SOURCE')
+    expect(prompt).toContain('REPLY_SOURCE')
+    expect(prompt).toContain('comment="parent"')
+    expect(ctx.codeTruncated).toBe(true)
+    expect(ctx.textChars).toBeLessThan(CONTEXT_CAPS.codeChars + 5000)
+  })
+
+  it('keeps the complete trigger question within the comment column limit', () => {
+    const question = '@nexow ' + 'x'.repeat(800) + ' explain the reply widget please'
+    const ctx = buildNexowContext({ ...base, comments: [{ ...base.comments[0]!, body: question }] })
+    expect(ctx.question).toBe(question)
+  })
+
+  it('also bounds user-controlled widget tags and filenames', () => {
+    const w = widgetAttachment({ title: 'Reply', tags: ['t'.repeat(100_000)],
+      versions: [{ id: 'v', files: [{ path: 'p'.repeat(100_000), code: 'hello' }] }] })
+    expect(w.text.length).toBeLessThan(1000)
+    expect(w.text).toContain('hello')
+    expect(w.text).not.toContain('t'.repeat(100))
+    expect(w.text).not.toContain('p'.repeat(200))
+  })
+
   it('withholds the source of a compiled widget', () => {
     const w = widgetAttachment({ title: 'Secret', scope: { compiled: true }, activeVersionId: 'v', versions: [{ id: 'v', code: 'SOURCE' }] })
     expect(w.text).not.toContain('SOURCE')
@@ -327,6 +362,42 @@ describe('selectThread', () => {
     const thread = selectThread(comments, 'q')
     const size = thread.reduce((n, x) => n + Math.min(x.body.length, CONTEXT_CAPS.commentChars) + 40, 0)
     expect(size).toBeLessThanOrEqual(CONTEXT_CAPS.threadChars)
+  })
+})
+
+describe('targeted thread context', () => {
+  it('keeps an old trigger and reply widget even after thousands of unrelated comments', async () => {
+    const store = freshStore()
+    store.tables.profile_post_comments = [
+      { id: 'parent', post_id: 'p1', parent_id: null, profile_id: 'alice', body: 'Try this', created_at: iso(1), artifact: { title: 'Reply clock', versions: [{ id: 'v', code: 'clockRender()' }] } },
+      { id: 'c1', post_id: 'p1', parent_id: 'parent', profile_id: 'bob', body: '@nexow explain this widget', created_at: iso(2) },
+      ...Array.from({ length: 3000 }, (_, i) => ({ id: `noise${i}`, post_id: 'p1', parent_id: null, profile_id: 'alice', body: 'Unrelated', created_at: iso(i + 3) }))
+    ]
+    const input = await loadNexowContextInput(makeDb(store) as never, asJob(store), store.tables.profile_posts![0] as never)
+    expect(input.comments.map((c) => c.id).sort()).toEqual(['c1', 'parent'])
+    const context = buildNexowContext(input)
+    const prompt = JSON.stringify(context.content)
+    expect(context.question).toBe('@nexow explain this widget')
+    expect(prompt).toContain('Reply clock')
+    expect(prompt).toContain('clockRender()')
+    expect(prompt).not.toContain('Unrelated')
+  })
+
+  it('does not answer a deleted trigger as if the post asked the question', async () => {
+    const store = freshStore({ profile_post_comments: [] })
+    const call = vi.fn()
+    const result = await executeNexowReply(makeDb(store) as never, asJob(store), signal(), { call } as never)
+    expect(result).toEqual({ outcome: 'skipped', code: null })
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('bounds cyclic ancestors and ignores unrelated official answers', () => {
+    const comments = [
+      { id: 'q', parentId: 'a', username: 'bob', official: false, body: '@nexow why?', createdAt: iso(3) },
+      { id: 'a', parentId: 'q', username: 'alice', official: false, body: 'parent', createdAt: iso(1) },
+      { id: 'noise', parentId: 'other', username: 'nexow', official: true, body: 'irrelevant', createdAt: iso(2) }
+    ]
+    expect(selectThread(comments, 'q').map((c) => c.id)).toEqual(['a', 'q'])
   })
 })
 

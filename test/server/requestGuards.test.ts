@@ -58,6 +58,17 @@ describe('guardScope', () => {
     expect(guardScope('/api/copilot/like?x=1')).toBe('buildLike')
     expect(guardScope('/api/copilot/stream')).toBe('codegen')
   })
+  it('gives a run\'s housekeeping routes their own token-free scope', () => {
+    // Stop, the trade confirmation, lane stops and the app tools' browser calls spend no
+    // tokens; a voice session makes several a second, which codegen's 20/min can't hold.
+    expect(guardScope('/api/copilot/runs/abc/calls/tu%3A1/answer')).toBe('copilotRuns')
+    expect(guardScope('/api/copilot/runs/abc/calls/tu%3A1/claim')).toBe('copilotRuns')
+    expect(guardScope('/api/copilot/runs/abc/confirm')).toBe('copilotRuns')
+    expect(guardScope('/api/copilot/runs/abc/cancel')).toBe('copilotRuns')
+    expect(guardScope('/api/copilot/run')).toBe('codegen')
+    expect(RATE_RULES.copilotRuns.limit).toBeGreaterThanOrEqual(120)
+    expect(MAX_BODY_BYTES.copilotRuns).toBeGreaterThanOrEqual(2 * 1024 * 1024)
+  })
   it('maps connection routes to the connection scope', () => {
     expect(guardScope('/api/connections/binance')).toBe('connection')
     expect(guardScope('/api/connections/oanda')).toBe('connection')
@@ -512,5 +523,13 @@ describe('widgetBuildSliceMs — the ops knob only ever shortens a slice', () =>
       if (prev === undefined) delete process.env.NEXOW_WIDGET_BUILD_SLICE_MS
       else process.env.NEXOW_WIDGET_BUILD_SLICE_MS = prev
     }
+  })
+})
+
+describe('guardScope — the Stats tab network report (0206)', () => {
+  it('has its own scope, never the codegen budget a build spends', () => {
+    expect(guardScope('/api/widgets/activity/report')).toBe('widgetActivity')
+    expect(guardScope('/api/widgets/activity/report?x=1')).toBe('widgetActivity')
+    expect(guardScope('/api/widgets/generate')).toBe('codegen')
   })
 })

@@ -481,6 +481,25 @@ describe('useWidgetChat.send — a turn the user stops', () => {
 
     expect(thread()).toEqual([])
   })
+
+  // Clearing the mirror alone lasted until the next refresh read the row — still 'running'
+  // until the cancel lands, or parked for its next slice if the disconnect beat it — and
+  // locked the widget on it again (and this tab then drove the slice). Stop settles the turn.
+  it('settles the stopped turn, so its job row cannot lock the widget again', async () => {
+    h.streamText = 'partial answer'
+    h.aborted = true
+    const c = chat()
+    await c.send('a weather widget')
+    const turnId = thread().find((m) => m.role === 'user')!.turnId!
+    settledTurns.length = 0
+    const builds = useWidgetBuildState()
+    builds.value = { ...builds.value, [WID]: { jobId: 'job-bg', status: 'running', phase: 'continuing', updatedAt: Date.now() } }
+
+    c.stop()
+
+    expect(settledTurns).toEqual([turnId])
+    expect(builds.value[WID]).toBeUndefined()
+  })
 })
 
 describe('useWidgetChat.send — a turn that comes back empty', () => {

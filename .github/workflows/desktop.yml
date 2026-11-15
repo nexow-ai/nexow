@@ -1,0 +1,177 @@
+name: Desktop
+
+# The native desktop app (desktop/): a Rust core and a Qt 6 / QML shell. By default it
+# opens the Nexow web app in a native window; native widget hosting grows inside it.
+# Runs on PRs that touch it, the wire contract it shares with the web app, or the
+# sandbox runtime it embeds; releases on `desktop-v*` tags.
+#
+# Every run builds and packages all three platforms, so a packaging break shows up on
+# the PR, not at release time:
+#   Linux    Nexow-x86_64.AppImage      self-contained (Qt + WebEngine bundled)
+#   macOS    Nexow-macos-arm64.dmg      UNSIGNED: first launch needs right-click -> Open
+#   Windows  Nexow-windows-x64.zip      UNSIGNED: SmartScreen warns on first run
+#
+# A tag publishes an internal GitHub prerelease here (private repo). Visitors download
+# from the PUBLIC repo nexow-ai/nexow-desktop: desktop/scripts/publish-public-release.sh
+# copies the release there (CI's GITHUB_TOKEN cannot write to another repo), and Settings'
+# download links (NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL_*) point at its releases/latest/download/.
+#
+# The web workflows skip desktop-only changes: see the `changes` jobs in ci.yml and
+# deploy.yml, and release.yml's paths-ignore. Web semantic-release never sees these tags
+# (its tagFormat is `v${version}`).
+on:
+  pull_request:
+    branches: [main, stg, dev]
+    paths:
+      - 'desktop/**'
+      - 'shared/widget-contract/**'
+      - 'app/widgets/sandbox.ts'
+      - 'app/widgets/sandbox/**'
+      - 'app/widgets/replRuntime.ts'
+      - '.github/workflows/desktop.yml'
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # `bun install` runs `nuxt prepare`, which needs these set (dummy values, as in ci.yml).
+  # The desktop build itself needs node_modules only to emit the sandbox document.
+  NUXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+  NUXT_PUBLIC_SUPABASE_KEY: test-publishable-key
+
+jobs:
+  build:
+    name: Build + package (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux
+            os: ubuntu-latest
+            package: desktop/target/appimage/Nexow-x86_64.AppImage
+          - target: macos
+            os: macos-latest
+            package: desktop/target/macos/Nexow-macos-arm64.dmg
+          - target: windows
+            os: windows-latest
+            package: desktop/target/windows/Nexow-windows-x64.zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      # desktop/app/build.rs emits the widget sandbox document from app/widgets/sandbox.ts.
+      - name: Install JS dependencies
+        working-directory: .
+        run: bun install --frozen-lockfile
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          # Qt 6.11.1 fixes QTBUG-145239 (__yield with Xcode 26.4+).
+          version: ${{ matrix.target == 'macos' && '6.11.1' || '6.10.3' }}
+          # Qt Positioning's NMEA plugin needs SerialPort when packaging.
+          modules: 'qtwebengine qtwebchannel qtpositioning qtserialport'
+          cache: true
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop
+          key: ${{ matrix.target }}
+
+      # Platform-independent checks run once, on Linux.
+      - name: Format
+        if: matrix.target == 'linux'
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        if: matrix.target == 'linux'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        if: matrix.target == 'linux'
+        run: cargo test --workspace
+
+      - name: Build release
+        run: cargo build --release -p nexow-desktop
+
+      - name: Package (AppImage)
+        if: matrix.target == 'linux'
+        run: packaging/linux/build-appimage.sh
+
+      - name: Package (dmg)
+        if: matrix.target == 'macos'
+        run: packaging/macos/build-dmg.sh
+
+      - name: Package (zip)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: ./packaging/windows/build-zip.ps1
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexow-desktop-${{ matrix.target }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/desktop-v') && 30 || 7 }}
+
+  release:
+    # Static: a skipped job's name is not evaluated, so an expression here showed raw.
+    name: Release
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require the tag to match the desktop version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("desktop/Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          if [ "desktop-v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match desktop/Cargo.toml's version (${version}). Tag desktop-v${version}, or bump the version."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nexow-desktop-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish a prerelease (internal)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --prerelease \
+            --title "Nexow desktop ${VERSION}" \
+            --notes "Nexow desktop ${VERSION} (internal). Visitors get it from nexow-ai/nexow-desktop: run desktop/scripts/publish-public-release.sh ${GITHUB_REF_NAME}."
+
+      - name: Next step
+        run: |
+          echo "::notice::Internal release ${GITHUB_REF_NAME} is ready. Publish it for visitors: desktop/scripts/publish-public-release.sh ${GITHUB_REF_NAME}"

@@ -2,7 +2,7 @@
 // (and migrated), then the live governance surface — header stats from the
 // overview, the ballot list from the chain mirror, the inner tabs.
 
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import DaoTab from '~/components/community/DaoTab.vue'
@@ -77,11 +77,15 @@ describe('CommunityDaoTab', () => {
     await flushPromises()
     await new Promise(r => setTimeout(r, 0))
     await flushPromises()
+    // The hero's numbers count up to their values.
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('42')
+      // The pool reads compact in its stat tile (98K), in full in the Treasury view.
+      expect(wrapper.text()).toMatch(/98K/)
+    })
     const text = wrapper.text()
     expect(text).not.toContain('Coming soon')
     expect(text).toContain('Devnet')
-    expect(text).toContain('42')
-    expect(text).toContain('98,000')
     expect(text).toContain('Open-source the widget runtime')
     expect(text).toContain('75% for')
     expect(wrapper.find('.dao-live').exists()).toBe(true)

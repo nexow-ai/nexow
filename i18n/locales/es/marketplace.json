@@ -99,6 +99,8 @@
       "descriptionLabel": "Descripción",
       "descriptionPlaceholder": "¿Para qué sirve este panel?",
       "categoryLabel": "Categoría",
+      "categorySuggested": "Sugerida",
+      "categorySuggesting": "Sugiriendo…",
       "tagsLabel": "Etiquetas",
       "tagsPlaceholder": "etiquetas, separadas por comas",
       "shareToFeed": "Compartir con la comunidad",
@@ -417,7 +419,8 @@
       },
       "isFork": "Bifurcado de otro widget",
       "forkCount": "{n} han construido sobre esto",
-      "activity": "Actividad"
+      "activity": "Actividad",
+      "docs": "Docs"
     },
     "seller": {
       "title": "Configurar la venta",
@@ -563,6 +566,16 @@
         "trading": "Trading"
       },
       "noTools": "ninguna"
+    },
+    "listingPage": {
+      "open": "Abrir en Nexow",
+      "free": "Gratis",
+      "by": "de {author}",
+      "installs": "{count} instalaciones",
+      "notFoundTitle": "Publicación no encontrada · Nexow",
+      "notFoundBody": "Esta publicación se retiró o el enlace es incorrecto.",
+      "home": "Ir a Nexow",
+      "fallbackDescription": "{title}, un widget de {author} en el marketplace de Nexow."
     }
   }
 }

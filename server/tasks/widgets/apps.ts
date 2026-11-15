@@ -1,5 +1,5 @@
 // The widget apps sweep. Fired every minute (the `* * * * *` entry in nuxt.config
-// scheduledTasks, same trigger as bots:tick). Five chores, each isolated so one
+// scheduledTasks, same trigger as bots:tick). Six chores, each isolated so one
 // cannot abort the others:
 //
 //   1. Run due jobs — `widget_app_jobs` that are enabled, due, lease-free, and
@@ -13,17 +13,23 @@
 //   5. Plan floors — an account whose plan no longer covers its deployments
 //      has the newest extras paused (`pause_reason='plan'`) and its jobs clamped
 //      to the plan's minimum cadence. Runs every PLAN_CHECK_MS, not every minute.
+//      Failed rows hold no seat.
+//   6. Orphans — a backend no widget, screen or library entry can reach any more
+//      (its widget removed for a day, or its lineage moved on) and holding no data
+//      is undeployed; see retireOrphanedDeployments. Every ORPHAN_CHECK_MS.
 //
 // Uses the service-role client (no request event here); the engine reads the
 // Cloudflare env bag off `globalThis.__env__`, which is where Nitro's Cloudflare
 // preset exposes bindings to a scheduled handler.
 
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { flushWidgetActivity } from '../../utils/widgetActivity'
 import { readAccountTier } from '../../utils/accountTier'
 import { AI_DEPLOYMENT_QUOTAS, DEPLOYMENT_QUOTAS, widgetAppLimits } from '~/widgets/apps/plans'
 import { appTable, engineDeployment, forgetDeployment, type DeploymentRow, type JobRow } from '../../utils/widgetApps/deployments'
 import { widgetAppEngine } from '../../utils/widgetApps/engine'
-import { deployWidgetApp } from '../../utils/widgetApps/deployService'
+import { deployWidgetApp, undeployWidgetApp } from '../../utils/widgetApps/deployService'
+import { deploymentHoldsData, deploymentOrphanState, holdsQuotaSeat, type OrphanCandidate } from '../../utils/widgetApps/orphans'
 import { announceAppPause, claimAppJob, runJobNow } from '../../utils/widgetApps/jobRunner'
 
 const BATCH = 25
@@ -43,8 +49,19 @@ const REMOVED_RETENTION_MS = 24 * 60 * 60 * 1000
 const PLAN_CHECK_MS = 10 * 60 * 1000
 let lastPlanCheckAt = 0
 
+/** The orphan pass (6) runs on the same slow cadence. */
+const ORPHAN_CHECK_MS = 10 * 60 * 1000
+let lastOrphanCheckAt = 0
+/** How long a removal must have stood before the sweep acts on it: Undo can bring a removed
+ *  widget back for the rest of the session, and a day is far past any of those. */
+const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
+/** Widget heads read per prefilter query. */
+const HEAD_CHUNK = 100
+
+/** Tests: run the slow checks (plan floors, orphans) on the next sweep. */
 export function __resetPlanCheck(): void {
   lastPlanCheckAt = 0
+  lastOrphanCheckAt = 0
 }
 
 interface Summary {
@@ -58,6 +75,7 @@ interface Summary {
   redriven?: number
   reaped?: number
   planPaused?: number
+  orphansRetired?: number
   error?: string
 }
 
@@ -227,9 +245,22 @@ export default defineTask({
       if (!summary.planPaused) delete summary.planPaused
     }
 
+    // ---- 6. Orphans. ------------------------------------------------------------
+    if (now - lastOrphanCheckAt >= ORPHAN_CHECK_MS) {
+      lastOrphanCheckAt = now
+      try {
+        const retired = await retireOrphanedDeployments(supabase, deployments, env, now, () => Date.now() - startedAt > SWEEP_BUDGET_MS)
+        if (retired) summary.orphansRetired = retired
+      } catch (err) {
+        console.warn('[widgets:apps] orphan pass failed', err instanceof Error ? err.message : err)
+      }
+    }
+
     if (summary.failed || summary.stuck || summary.deferred || summary.paused || summary.planPaused || summary.error) {
       console.warn('[widgets:apps]', JSON.stringify(summary))
     }
+    // Activity rows the tick queued (Stats tab): a task has no waitUntil, so write them now.
+    await flushWidgetActivity()
     return { result: summary }
   }
 })
@@ -263,15 +294,18 @@ async function enforcePlanFloors(
   let paused = 0
   const nowIso = new Date(now).toISOString()
   for (const [deployerId, mine] of byDeployer) {
-    const suspicious = mine.length > DEPLOYMENT_QUOTAS.free || mine.some((r) => r.plan_key && r.plan_key !== 'free')
+    // A failed row runs nothing and holds no seat (the deploy's quota check agrees), so it
+    // can never be the reason a live app gets paused.
+    const seated = mine.filter(holdsQuotaSeat)
+    const suspicious = seated.length > DEPLOYMENT_QUOTAS.free || mine.some((r) => r.plan_key && r.plan_key !== 'free')
     if (!suspicious) continue
     const tier = await readAccountTier(supabase, deployerId)
     const isAi = (r: DeploymentRow) => !!r.manifest?.permissions?.ai
     const live = mine.filter((r) => r.status === 'active').sort((a, b) => a.created_at.localeCompare(b.created_at))
     const toPause = new Set<string>()
-    const over = mine.length - DEPLOYMENT_QUOTAS[tier]
+    const over = seated.length - DEPLOYMENT_QUOTAS[tier]
     if (over > 0) for (const r of live.slice(-over)) toPause.add(r.id)
-    const aiOver = mine.filter(isAi).length - AI_DEPLOYMENT_QUOTAS[tier]
+    const aiOver = seated.filter(isAi).length - AI_DEPLOYMENT_QUOTAS[tier]
     if (aiOver > 0) for (const r of live.filter(isAi).slice(-aiOver)) toPause.add(r.id)
     for (const id of toPause) {
       const row = mine.find((r) => r.id === id)!
@@ -294,4 +328,71 @@ async function enforcePlanFloors(
     }
   }
   return paused
+}
+
+/**
+ * Take down what nothing in its owner's account can reach any more (see
+ * server/utils/widgetApps/orphans.ts for what counts as evidence). Two kinds go:
+ *   - a backend whose widget is GONE, removed and not in the library, or moved to another
+ *     lineage, so no widget, screen or library entry will ever open it again;
+ *   - a FAILED backend whose widget is only in the library. It runs nothing, and a widget
+ *     added back from the library deploys again in one click.
+ * Neither goes while it holds data (rows, other members, secrets, payments) or while
+ * something other than its own jobs still calls it: its owner decides, from the Backends
+ * list. A live backend whose widget sits in the library stays
+ * up too, because its jobs and public routes may be what the owner kept it for.
+ *
+ * The cheap part first: every live row's widget head in a few bulk reads, and only rows
+ * whose head is tombstoned or carries another lineage go on to the full check.
+ */
+async function retireOrphanedDeployments(
+  supabase: ReturnType<typeof serviceRoleClient>,
+  deployments: DeploymentsTable,
+  env: Record<string, unknown> | null,
+  now: number,
+  outOfTime: () => boolean
+): Promise<number> {
+  const { data, error } = await deployments
+    .select('id, deployer_id, lineage_id, widget_id, status, pause_reason, updated_at, slug')
+    .in('status', ['active', 'paused', 'failed'])
+  if (error) throw new Error(`deployments read failed: ${error.message}`)
+  const rows = ((data ?? []) as (OrphanCandidate & Pick<DeploymentRow, 'slug'>)[]).filter((r) => r.widget_id && r.pause_reason !== 'privacy')
+  if (!rows.length) return 0
+
+  type Head = { user_id: string; doc_id: string; deleted: boolean; head_lineage: string | null }
+  const heads = new Map<string, Head>()
+  const widgetIds = [...new Set(rows.map((r) => r.widget_id!))]
+  for (let at = 0; at < widgetIds.length; at += HEAD_CHUNK) {
+    const { data: found, error: headError } = await appTable<Head>(supabase, 'user_docs')
+      .select('user_id, doc_id, deleted, head_lineage:data->lineage->>id')
+      .eq('collection', 'widget')
+      .in('doc_id', widgetIds.slice(at, at + HEAD_CHUNK))
+    if (headError) throw new Error(`widget heads read failed: ${headError.message}`)
+    for (const h of (found ?? []) as Head[]) heads.set(`${h.user_id}:${h.doc_id}`, h)
+  }
+  const suspects = rows.filter((r) => {
+    const h = heads.get(`${r.deployer_id}:${r.widget_id}`)
+    return !!h && (h.deleted || (!!h.head_lineage && h.head_lineage !== r.lineage_id))
+  })
+
+  let retired = 0
+  for (const row of suspects.slice(0, BATCH)) {
+    if (outOfTime()) break
+    // The grace is for Undo bringing a removed widget back to a backend still up. A failed
+    // backend runs nothing and would need a deploy after an Undo anyway, so it waits for
+    // nothing (tombstones also get rewritten long after the removal, restarting the clock).
+    const settled = row.status === 'failed' ? {} : { settledBefore: now - ORPHAN_GRACE_MS }
+    const state = await deploymentOrphanState(supabase, row, { ...settled, now })
+    if (state !== 'gone' && !(state === 'archived' && row.status === 'failed')) continue
+    if (await deploymentHoldsData(supabase, row)) continue
+    try {
+      const done = await undeployWidgetApp({ supabase, env, userId: row.deployer_id, lineageId: row.lineage_id, now })
+      if (!done.ok) continue
+      retired++
+      console.info('[widgets:apps] retired an unreachable backend', row.id, row.slug, state, row.status)
+    } catch (err) {
+      console.warn('[widgets:apps] could not retire an unreachable backend', row.id, err instanceof Error ? err.message : err)
+    }
+  }
+  return retired
 }

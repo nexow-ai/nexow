@@ -14,14 +14,19 @@
 // the feed the same way ExploreGrid's own sentinel does. Comment taps and the
 // follow button bubble straight back to the host — this component holds no
 // opinion on desktop-modal vs. mobile-permalink.
+//
+// Moving between posts: swipe/scroll (snap), the ↑/↓ buttons on the right edge, or
+// the arrow / Page keys — all three land on the same one-post step.
 import { notify } from '~/utils/notify'
 import { publicPostUrl } from '~/utils/community/postUrl'
 import { compactCount } from '~/marketplace/cardStats'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
+import { postCategory } from '~/utils/community/feedFilter'
+import { categoryLabelKey, categoryStyle } from '~/widgets/categoryStyle'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: CommunityFeedItem[]
   loading: boolean
   loadingMore: boolean
@@ -29,7 +34,13 @@ const props = defineProps<{
   emptyText: string
   /** When set, the empty state offers this as a call to action (see `empty-action`). */
   emptyActionLabel?: string
-}>()
+  /** The top-left "back to the mosaic" button — for a full-screen host with no other
+   *  way out (/community). In the panel, the toolbar's view switch is the way back. */
+  showClose?: boolean
+}>(), {
+  emptyActionLabel: undefined,
+  showClose: false
+})
 
 const emit = defineEmits<{
   (e: 'load-more'): void
@@ -115,19 +126,52 @@ function onCarouselScroll(postId: string, event: Event) {
   }, 100))
 }
 
+/** Where the reel on screen sits in the list (0 before the observer has spoken). */
+const activeIndex = computed(() => {
+  const ids = reelItems.value.map((item) => item.id)
+  const index = activeId.value ? ids.indexOf(activeId.value) : 0
+  return Math.max(0, index)
+})
+const canGoBack = computed(() => activeIndex.value > 0)
+const canGoForward = computed(() => activeIndex.value < reelItems.value.length - 1)
+
+/** One post up (-1) or down (+1). */
+function step(delta: 1 | -1) {
+  const nextId = reelItems.value[activeIndex.value + delta]?.id
+  if (!nextId) return
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  slideEls.get(nextId)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+}
+
+/** Keys belong to whatever the reader is typing in — never steal them from a field. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el || typeof el.closest !== 'function') return false
+  return !!el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+}
+
 function onKeydown(event: KeyboardEvent) {
+  if (event.defaultPrevented || isTypingTarget(event.target)) return
+  // A reels view that isn't on screen (its panel closed, a tab behind) keeps quiet.
+  const host = scroller.value
+  if (!host || !host.offsetParent) return
   if (event.key === 'Escape') {
-    emit('close')
+    if (props.showClose) emit('close')
     return
   }
   const forward = event.key === 'ArrowDown' || event.key === 'PageDown'
   const backward = event.key === 'ArrowUp' || event.key === 'PageUp'
   if (!forward && !backward) return
   event.preventDefault()
-  const ids = reelItems.value.map((item) => item.id)
-  const index = activeId.value ? ids.indexOf(activeId.value) : 0
-  const nextId = ids[index + (forward ? 1 : -1)]
-  if (nextId) slideEls.get(nextId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  step(forward ? 1 : -1)
+}
+
+function slideCategory(item: CommunityFeedItem) {
+  const slug = postCategory(item)
+  // 'other' tells the viewer nothing; only a real category earns a chip.
+  if (!slug || slug === 'other') return null
+  const style = categoryStyle(slug)
+  return { icon: style.icon, hue: style.hue, label: t(categoryLabelKey(slug), slug) }
 }
 
 onMounted(() => {
@@ -229,6 +273,7 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
 <template>
   <div class="relative h-full w-full bg-black">
     <button
+      v-if="showClose"
       type="button"
       class="absolute left-2 top-2 z-20 flex size-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition-colors hover:bg-black/60"
       :aria-label="t('community.explore.backToGrid')"
@@ -245,6 +290,33 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
     >
       <UIcon :name="muted ? 'i-lucide-volume-x' : 'i-lucide-volume-2'" class="size-5" />
     </button>
+
+    <!-- Previous / next post: the same one-post step as a swipe or the arrow keys. -->
+    <div
+      v-if="reelItems.length > 1"
+      class="reel-steps absolute right-2 top-14 z-20 flex flex-col gap-2"
+    >
+      <button
+        type="button"
+        class="reel-step flex size-9 items-center justify-center rounded-full bg-black/40 text-white ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/60 disabled:pointer-events-none disabled:opacity-30"
+        :disabled="!canGoBack"
+        :aria-label="t('community.explore.previous')"
+        data-testid="reels-prev"
+        @click="step(-1)"
+      >
+        <UIcon name="i-lucide-chevron-up" class="size-5" />
+      </button>
+      <button
+        type="button"
+        class="reel-step flex size-9 items-center justify-center rounded-full bg-black/40 text-white ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-black/60 disabled:pointer-events-none disabled:opacity-30"
+        :disabled="!canGoForward && done"
+        :aria-label="t('community.explore.next')"
+        data-testid="reels-next"
+        @click="step(1)"
+      >
+        <UIcon name="i-lucide-chevron-down" class="size-5" />
+      </button>
+    </div>
 
     <div v-if="loading && !reelItems.length" class="flex h-full items-center justify-center">
       <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-white/60" />
@@ -335,9 +407,20 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
              (the bottom is already the author/caption overlay). -->
         <div v-else class="absolute inset-0">
           <CommunityWidgetPreview :post-id="item.id" :artifact="item.artifact!" class="pointer-events-none h-full w-full" />
-          <div class="absolute inset-x-3 top-14 z-10 flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 backdrop-blur-sm">
-            <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-white" />
-            <p class="truncate text-xs font-medium text-white">{{ item.artifact!.title }}</p>
+          <div class="absolute left-3 right-14 top-14 z-10 flex items-center gap-1.5">
+            <div class="flex min-w-0 items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 backdrop-blur-sm">
+              <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-white" />
+              <p class="truncate text-xs font-medium text-white">{{ item.artifact!.title }}</p>
+            </div>
+            <span
+              v-if="slideCategory(item)"
+              class="flex shrink-0 items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold text-white backdrop-blur-sm"
+              :style="{ '--chip-hue': String(slideCategory(item)!.hue) }"
+              data-testid="reels-category"
+            >
+              <UIcon :name="slideCategory(item)!.icon" class="reel-category-icon size-3" />
+              {{ slideCategory(item)!.label }}
+            </span>
           </div>
         </div>
 
@@ -431,6 +514,17 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
 
 .reels-scroller::-webkit-scrollbar {
   display: none;
+}
+
+.reel-category-icon {
+  color: oklch(0.82 0.14 var(--chip-hue, 250));
+}
+
+/* The step buttons sit under the mute button; on a touch screen a swipe is the way. */
+@media (pointer: coarse) {
+  .reel-steps {
+    display: none;
+  }
 }
 
 .reel-action {

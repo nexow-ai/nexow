@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // "Trending now": the posts drawing the most likes, comments, reactions and installs
-// over the last few days, as a swipeable row of small cards with their rank. The
+// over the last few days, as a swipeable row of small PHONE-SHAPED cards (the Discover
+// mosaic's 9:16 card, details on its frosted glass) with their rank. The
 // feed's newest-first order buries a great post after an hour; this is where it
 // stays findable. Hidden when there's nothing trending (or no RPC yet).
 //
@@ -37,6 +38,9 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
   rank: index + 1,
   medal: MEDALS[index] ?? null,
   cover: postCover(post),
+  // A widget's capture or a link's preview is not ours to crop: it is fitted over a
+  // blur of itself, the way the mosaic's phone cards show it. Photos fill the card.
+  fitted: !post.media.length && (post.kind === 'widget' || post.kind === 'link'),
   icon: postIcon(post),
   title: postTitle(post, 48) || t('community.pulse.aPost'),
   author: post.author_display_name || post.author_username || '',
@@ -58,16 +62,33 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
         v-for="(card, index) in cards"
         :key="card.post.id"
         type="button"
-        class="trend-card relative shrink-0 snap-start overflow-hidden rounded-2xl text-left shadow-md shadow-black/10 ring-1 ring-inset ring-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        class="trend-card relative aspect-[9/16] shrink-0 self-start snap-start overflow-hidden rounded-2xl bg-elevated text-left shadow-md shadow-black/10 ring-1 ring-inset ring-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         :class="[
-          props.size === 'md' ? 'h-52 w-40' : 'h-44 w-32',
+          props.size === 'md' ? 'w-36' : 'w-[7.5rem]',
           card.medal ? `is-${card.medal}` : ''
         ]"
         :style="{ '--i': Math.min(index, 7) }"
         @click="emit('open', card.post)"
       >
+        <template v-if="card.cover.kind === 'image' && card.cover.url && card.fitted">
+          <img
+            :src="card.cover.url"
+            alt=""
+            aria-hidden="true"
+            class="phone-backdrop absolute inset-0 size-full object-cover"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+          >
+          <img
+            :src="card.cover.url"
+            alt=""
+            class="absolute inset-0 size-full object-contain"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+          >
+        </template>
         <img
-          v-if="card.cover.kind === 'image' && card.cover.url"
+          v-else-if="card.cover.kind === 'image' && card.cover.url"
           :src="card.cover.url"
           alt=""
           class="absolute inset-0 size-full object-cover"
@@ -83,7 +104,7 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
         />
         <div
           v-else
-          class="absolute inset-0 flex flex-col p-3"
+          class="absolute inset-0 flex flex-col p-3 pb-16"
           :class="card.icon ? 'items-center justify-center gap-2' : 'items-start justify-center'"
           :style="{ background: textTileBackground(card.post.id, card.post.author_accent_color) }"
         >
@@ -100,7 +121,6 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
             class="relative line-clamp-5 text-[13px] font-semibold leading-snug text-white drop-shadow-sm"
           >{{ card.title }}</p>
         </div>
-        <span class="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
         <!-- One sweep of light across the #1 card as the row lands. -->
         <span v-if="card.rank === 1" class="trend-sweep" aria-hidden="true" />
 
@@ -111,7 +131,8 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
           {{ card.rank }}
         </span>
         <span v-if="card.emoji" class="absolute right-2 top-2 text-base drop-shadow">{{ card.emoji }}</span>
-        <span class="absolute inset-x-2 bottom-2 flex flex-col gap-1 text-white">
+        <!-- The phone card's frosted glass (main.css → "Phone cards"), always on. -->
+        <span class="phone-glass absolute inset-x-1.5 bottom-1.5 flex flex-col gap-1 rounded-xl p-2 text-white">
           <span
             v-if="card.cover.kind !== 'none' || card.icon"
             class="line-clamp-2 text-[12px] font-semibold leading-tight drop-shadow"

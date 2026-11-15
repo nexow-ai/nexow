@@ -4,7 +4,8 @@ import { answerTokens, formatTokens } from '~/codegen/usage'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import { versionOrdinals, type PublicCommit } from '~/widgets/history'
 import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
-import { useVersionThumbUrl } from '~/composables/widgets/useVersionThumbUrl'
+import { useVersionPictures } from '~/composables/widgets/useVersionPictures'
+import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { lineageContributors, shortLineageId, type WidgetLineage } from '~/widgets/lineage'
 
 // The version timeline: a narrow rail down the right edge of the widget chat, one
@@ -79,16 +80,25 @@ const emit = defineEmits<{
   fetch: [commit: { lineageId: string; commitId: string }]
 }>()
 
-// Each commit's own picture, at the URL its author's browser uploaded it to
-// (~/widgets/versionThumbs). Derived, so a version nobody rendered is a 404 — hidden on error.
-const versionThumbUrl = useVersionThumbUrl()
-const brokenThumbs = ref<Record<string, true>>({})
+// Each commit's own picture (~/composables/widgets/useVersionPictures): this device's shot of
+// it, else the one its author's browser uploaded, else — for the running version only — the
+// widget's live preview. A hosted picture that 404s (nobody rendered that version) is dropped.
+const versionPictures = useVersionPictures()
+const thumbs = useWidgetThumbnails()
+const brokenSrc = ref<Record<string, true>>({})
 function thumbFor(node: RailNode): string | null {
-  if (brokenThumbs.value[node.key]) return null
-  return versionThumbUrl(node.authorId, node.commitId)
+  const running = isActive(node) && !!props.widgetId
+  const src = versionPictures.pictureFor({
+    commitId: node.commitId,
+    authorId: node.authorId,
+    fallback: running ? thumbs.thumbnailFor?.(props.widgetId!) ?? null : null
+  })
+  return src && !brokenSrc.value[src] ? src : null
 }
-function onThumbError(node: RailNode): void {
-  brokenThumbs.value = { ...brokenThumbs.value, [node.key]: true }
+function onThumbError(node: RailNode, event: Event): void {
+  versionPictures.markBroken(node.commitId)
+  const src = (event.target as HTMLImageElement | null)?.getAttribute('src')
+  if (src) brokenSrc.value = { ...brokenSrc.value, [src]: true }
 }
 
 const { t } = useI18n({ useScope: 'global' })
@@ -515,15 +525,28 @@ function labelFor(node: RailNode): string {
 
         <template #content>
           <div class="version-card">
-            <img
-              v-if="thumbFor(node)"
-              :src="thumbFor(node)!"
-              alt=""
-              class="version-card-thumb"
-              loading="lazy"
-              draggable="false"
-              @error="onThumbError(node)"
-            >
+            <!-- The version's picture as a phone (9:16, like every widget card),
+                 fitted over a blurred copy of itself. -->
+            <div v-if="thumbFor(node)" class="version-card-stage" data-testid="version-card-stage">
+              <img
+                :src="thumbFor(node)!"
+                alt=""
+                aria-hidden="true"
+                class="phone-backdrop version-card-wash"
+                loading="lazy"
+                draggable="false"
+              >
+              <span class="version-card-phone">
+                <img
+                  :src="thumbFor(node)!"
+                  alt=""
+                  class="version-card-thumb"
+                  loading="lazy"
+                  draggable="false"
+                  @error="onThumbError(node, $event)"
+                >
+              </span>
+            </div>
             <div class="version-card-head">
               <span class="version-card-n">v{{ node.n }}</span>
               <span class="version-card-id">{{ shortId(node) }}</span>
@@ -970,15 +993,43 @@ function labelFor(node: RailNode): string {
 }
 
 /* The commit's own picture: what this version looked like when its author ran it. */
-.version-card-thumb {
-  display: block;
-  width: calc(100% + 1.3rem);
-  max-height: 9rem;
+.version-card-stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 10rem;
   margin: -0.55rem -0.65rem 0.2rem;
-  object-fit: cover;
-  object-position: top;
+  padding: 0.5rem;
+  overflow: hidden;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-bg-muted);
+}
+
+.version-card-wash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.version-card-phone {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background: var(--ui-bg-elevated);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 8px 18px -10px rgb(0 0 0 / 0.5);
+}
+
+.version-card-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .version-card-n {

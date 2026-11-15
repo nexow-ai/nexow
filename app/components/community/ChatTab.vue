@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Community → Chat: the tab entry point. Three sub-views share one surface —
-// a room's thread (default: the Main room, once useChatRooms has loaded —
+// the "my rooms" grid of phone-shaped cards (the landing view), a room's thread (the
+// Main room preselected once useChatRooms has loaded —
 // loading/realtime is owned by CommunityPanel, same as useCommunityFriends/
 // useDirectConversations are owned by AccountPanel for the Messages tab, so
 // the state survives switching tabs), the "my rooms" list, and the global
@@ -12,16 +13,18 @@ import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedSt
 
 // /?community=chat&room=<id>, set by CommunityPanel (itself reached from the
 // public /r/<id> page's Open/Join buttons, or a hand-typed deep link).
-const props = defineProps<{ initialRoomId?: string | null }>()
+const props = defineProps<{ initialRoomId?: string | null, initialInvite?: string | null }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
 const router = useRouter()
-const { rooms, joinRoom } = useChatRooms()
+const { rooms, joinRoom, load: loadRooms } = useChatRooms()
 const crt = usePersistedBooleanState('nexow-dm-crt', true)
 
 type ChatView = 'thread' | 'rooms' | 'directory'
-const view = ref<ChatView>('thread')
+// The tab lands on the rooms GRID — the rooms are what this tab is for, and their cards
+// show what is going on in each. A link to one room (initialRoomId) opens that room.
+const view = ref<ChatView>(props.initialRoomId ? 'thread' : 'rooms')
 const activeRoomId = ref<string | null>(null)
 const createOpen = ref(false)
 
@@ -93,10 +96,30 @@ function onCreated(roomId: string) {
   activeRoomId.value = roomId
   view.value = 'thread'
 }
+
+// ---- An invite link (?invite=<token>, 0210): its card, then the room ---------------------
+const inviteToken = ref<string | null>(props.initialInvite ?? null)
+watch(() => props.initialInvite, (token) => { if (token) inviteToken.value = token })
+
+function clearInvite() {
+  inviteToken.value = null
+  if (!route.query.invite) return
+  const next = { ...route.query }
+  delete next.invite
+  void router.replace({ query: next })
+}
+
+async function onInviteJoined(roomId: string) {
+  clearInvite()
+  await loadRooms()
+  activeRoomId.value = roomId
+  view.value = 'thread'
+}
 </script>
 
 <template>
   <div class="dm-surface flex h-full flex-col" :class="{ 'dm-crt': crt }">
+    <CommunityRoomInviteCard v-if="inviteToken" :token="inviteToken" @joined="onInviteJoined" @close="clearInvite" />
     <CommunityChatRoomThread
       v-if="view === 'thread' && activeRoom"
       :room="activeRoom"

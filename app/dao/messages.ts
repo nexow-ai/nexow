@@ -23,3 +23,11 @@ export function daoLinkMessage(wallet: string, accountId: string, version = DAO_
     `Nexow account: ${accountId}`
   ].join('\n')
 }
+
+/**
+ * The SPL Memo program. When a wallet can't sign a plain message (Phantom's "Unexpected
+ * error" on signMessage; Ledger-backed accounts), membership is proven instead by a
+ * transaction carrying daoLinkMessage as its memo, signed by the wallet and NEVER sent:
+ * the server checks the signature over those exact bytes and records it, nothing more.
+ */
+export const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'

@@ -477,26 +477,15 @@
       "placeholder": "Rechercher des publications ou des personnes…",
       "postsPlaceholder": "Rechercher dans les publications de ce profil…",
       "clear": "Effacer la recherche",
-      "button": "Rechercher des personnes et des publications",
       "empty": "Aucune personne ni publication ne correspond à votre recherche.",
       "emptyPosts": "Aucune publication ne correspond à votre recherche.",
       "people": "Personnes",
       "posts": "Publications"
     },
     "filters": {
-      "discover": "Découvrir",
       "mosaic": "Mosaïque",
-      "all": "Tout",
-      "explore": "Explorer",
-      "images": "Images",
-      "videos": "Vidéos",
-      "widgets": "Widgets",
-      "bots": "Bots",
-      "agents": "Agents",
       "reels": "Reels",
-      "views": "Vues Découvrir",
-      "contentKinds": "Filtres de contenu",
-      "emptyKinds": "Rien ne correspond à ces filtres."
+      "views": "Vues Découvrir"
     },
     "explore": {
       "resizeTile": "Redimensionner la vignette",
@@ -579,7 +568,6 @@
       },
       "metaGenerating": "Finalisation des détails du widget…",
       "metaDescription": "Que fait ce widget ? (affiché dans la recherche et sur la marketplace)",
-      "metaCategory": "Catégorie",
       "metaTags": "tags, séparés, par des virgules"
     },
     "sharePost": {
@@ -839,7 +827,13 @@
         "empty": "Pas encore de salons publics. Créez-en un !",
         "memberCount": "{n} membres",
         "join": "Rejoindre",
-        "open": "Ouvrir"
+        "open": "Ouvrir",
+        "sortLabel": "Ordre",
+        "sort": {
+          "active": "Actifs",
+          "live": "En direct",
+          "new": "Nouveaux"
+        }
       },
       "create": {
         "title": "Nouveau salon",
@@ -854,7 +848,8 @@
         "addCover": "Ajouter une couverture",
         "removeCover": "Retirer la couverture",
         "cancel": "Annuler",
-        "confirm": "Créer le salon"
+        "confirm": "Créer le salon",
+        "coverHint": "Chaque salon a besoin d’une image ou d’une courte vidéo — c’est sa carte dans Salons."
       },
       "stats": {
         "online": "{n} en ligne",
@@ -883,7 +878,9 @@
         "owner": "Propriétaire",
         "add": "Ajouter un ami",
         "remove": "Retirer le membre",
-        "leave": "Quitter le salon"
+        "leave": "Quitter le salon",
+        "moderator": "Modérateur",
+        "search": "Rechercher des membres"
       },
       "gif": {
         "open": "Ajouter un GIF",
@@ -911,7 +908,339 @@
         "emptyBody": "Écrivez quelque chose à envoyer.",
         "missingMedia": "Cette pièce jointe n'a pas été téléversée correctement.",
         "rateLimited": "Vous faites cela trop souvent — réessayez dans un instant.",
-        "failed": "Une erreur s'est produite."
+        "failed": "Une erreur s'est produite.",
+        "muted": "Vous êtes muet dans ce salon.",
+        "slowMode": "Le mode lent est actif — attendez un peu avant de renvoyer.",
+        "liveOpen": "La carte d’un direct ne peut pas être supprimée pendant qu’il est à l’antenne.",
+        "banned": "Vous êtes banni de ce salon.",
+        "replyUnavailable": "On ne peut plus répondre à ce message."
+      },
+      "live": {
+        "badge": "EN DIRECT",
+        "card": "En direct — touchez pour regarder",
+        "preview": "Direct",
+        "goLive": "Passer en direct",
+        "setup": {
+          "title": "En direct dans {room}",
+          "description": "Toute personne qui peut lire ce salon peut regarder. Le chat continue sous la diffusion, et les membres reçoivent une notification.",
+          "screen": "Écran",
+          "screenHint": "Un écran, une fenêtre ou un onglet",
+          "camera": "Caméra",
+          "cameraHint": "Vous, dans un cercle par-dessus l’écran",
+          "mic": "Micro",
+          "micHint": "Votre voix",
+          "record": "Enregistrer la session",
+          "recordHint": "Votre navigateur l’enregistre et la publie dans le salon à la fin (jusqu’à 30 minutes).",
+          "needSource": "Activez l’écran ou la caméra.",
+          "start": "Passer en direct",
+          "cancel": "Annuler"
+        },
+        "stage": {
+          "isLive": "{name} est en direct",
+          "someone": "Le propriétaire",
+          "watch": "Regarder",
+          "viewers": "{n} spectateurs",
+          "unmute": "Touchez pour entendre",
+          "leave": "Quitter",
+          "fullscreen": "Plein écran",
+          "end": "Terminer",
+          "endConfirm": "Terminer le direct pour tout le monde ?",
+          "endYes": "Terminer le direct",
+          "micOn": "Couper le micro",
+          "micOff": "Activer le micro",
+          "cameraOn": "Éteindre la caméra",
+          "cameraOff": "Allumer la caméra",
+          "screenOn": "Arrêter de partager l’écran",
+          "screenOff": "Partager un écran",
+          "starting": "Passage en direct…",
+          "joining": "Connexion…",
+          "ending": "Fin du direct…",
+          "rec": "REC",
+          "waiting": "En attente de l’image…",
+          "ended": "Direct terminé · {duration}",
+          "endedViewer": "Le direct est terminé",
+          "recordingUploading": "Publication de l’enregistrement…",
+          "recordingPosted": "L’enregistrement est dans le salon",
+          "recordingFailed": "Impossible de publier l’enregistrement — téléchargez-le.",
+          "download": "Télécharger",
+          "dismiss": "Fermer",
+          "hostElsewhere": "Votre direct est encore ouvert dans un autre onglet.",
+          "endElsewhere": "Le terminer",
+          "react": "Réagir avec {emoji}",
+          "raiseHand": "Lever la main",
+          "lowerHand": "Baisser la main",
+          "stepDown": "Quitter la scène",
+          "invitedOnStage": "L’hôte vous invite sur scène — rejoindre avec votre caméra et votre micro ?",
+          "decline": "Pas maintenant",
+          "joinStage": "Monter sur scène",
+          "inviteOnStage": "Inviter {name} sur scène",
+          "removeFromStage": "Faire descendre {name} de la scène",
+          "errors": {
+            "stageFull": "Jusqu’à 3 personnes peuvent être sur scène.",
+            "rateLimited": "Doucement — réessayez dans un instant.",
+            "notAllowed": "Vous ne pouvez pas faire cela.",
+            "failed": "Un problème est survenu."
+          }
+        },
+        "message": {
+          "wentLive": "a lancé un direct",
+          "liveNow": "En direct",
+          "watch": "Regarder",
+          "ended": "Direct · {duration}",
+          "recording": "Enregistrement"
+        },
+        "errors": {
+          "unavailable": "Les directs ne sont pas encore configurés sur ce serveur.",
+          "notSignedIn": "Connectez-vous pour rejoindre les directs.",
+          "notOwner": "Seul le propriétaire du salon peut passer en direct.",
+          "mainRoom": "Main ne peut pas passer en direct.",
+          "noSources": "Partagez votre écran ou allumez la caméra pour passer en direct.",
+          "rateLimited": "Trop de directs d’affilée — réessayez plus tard.",
+          "notLive": "Ce salon n’est pas en direct pour le moment.",
+          "roomNotFound": "Ce salon n’existe plus.",
+          "failed": "Un problème est survenu avec le direct.",
+          "unsupported": "Ce navigateur ne prend pas en charge les directs.",
+          "recorderBusy": "Un enregistrement d’écran est en cours — terminez-le avant de passer en direct.",
+          "screenFailed": "Impossible de partager l’écran.",
+          "connectFailed": "Impossible de se connecter au direct.",
+          "connectionLost": "La connexion a été perdue, le direct est terminé."
+        },
+        "notices": {
+          "micUnavailable": "Le micro n’est pas disponible — vous êtes en direct sans son.",
+          "cameraUnavailable": "La caméra n’est pas disponible.",
+          "recordingUnsupported": "Ce navigateur ne peut pas enregistrer — vous êtes en direct sans enregistrement.",
+          "recordingLimit": "Limite d’enregistrement atteinte — l’enregistrement s’est arrêté, vous êtes toujours en direct."
+        },
+        "discover": "En direct maintenant"
+      },
+      "card": {
+        "open": "Ouvrir {room}",
+        "kind": {
+          "main": "Main",
+          "public": "Public",
+          "private": "Privé"
+        },
+        "unread": "Nouveaux messages",
+        "changeCover": "Changer la couverture",
+        "coverFailed": "Impossible de changer la couverture."
+      },
+      "previews": {
+        "image": "📷 Photo",
+        "video": "🎬 Vidéo",
+        "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "Actions du message",
+        "memberActions": "Actions pour {name}",
+        "pin": "Épingler",
+        "unpin": "Désépingler",
+        "pinned": "Épinglé",
+        "previousPin": "Épingle précédente",
+        "nextPin": "Épingle suivante",
+        "pinnedFurtherBack": "Ce message épinglé est plus haut dans le chat.",
+        "report": "Signaler",
+        "reportRoom": "Signaler le salon",
+        "muteAuthor": "Rendre l’auteur muet",
+        "banAuthor": "Bannir l’auteur",
+        "mute": "Rendre muet",
+        "unmute": "Rétablir la parole",
+        "kick": "Retirer du salon",
+        "ban": "Bannir",
+        "unban": "Lever le bannissement",
+        "muteUntilLifted": "Jusqu’à nouvel ordre",
+        "forMinutes": "{n} min",
+        "forHours": "{n} h",
+        "forDays": "{n} jours",
+        "seconds": "{n} s",
+        "minutes": "{n} min",
+        "makeModerator": "Nommer modérateur",
+        "removeModerator": "Retirer modérateur",
+        "transfer": "Nommer propriétaire",
+        "banConfirmTitle": "Bannir {name} ?",
+        "banConfirm": "La personne quitte le salon et ne peut plus le rejoindre tant que le bannissement n’est pas levé.",
+        "transferConfirmTitle": "Nommer {name} propriétaire ?",
+        "transferConfirm": "Vous restez modérateur. Seul le nouveau propriétaire peut annuler.",
+        "mutedBadge": "Muet",
+        "bannedBadge": "Banni",
+        "youAreMuted": "Vous êtes muet dans ce salon",
+        "youAreMutedUntil": "Vous êtes muet dans ce salon jusqu’à {time}",
+        "slowMode": "Mode lent",
+        "slowModeHint": "Les membres peuvent envoyer un message par intervalle. Les modérateurs ne sont pas limités.",
+        "slowModeWait": "Mode lent — vous pourrez renvoyer dans {s} s",
+        "slowOff": "Désactivé",
+        "settings": "Paramètres du salon",
+        "reports": "Signalements",
+        "noReports": "Aucun signalement ouvert.",
+        "reportedRoom": "Le salon lui-même",
+        "reportCount": "Signalements : {n}",
+        "deleteReported": "Supprimer",
+        "dismiss": "Ignorer",
+        "restricted": "Muets et bannis",
+        "noRestrictions": "Personne n’est muet ni banni.",
+        "log": "Activité récente",
+        "noLog": "Rien pour l’instant.",
+        "logActions": {
+          "delete_message": "a supprimé un message de {target}",
+          "pin": "a épinglé un message de {target}",
+          "unpin": "a désépinglé un message de {target}",
+          "mute": "a rendu {target} muet",
+          "unmute": "a rendu la parole à {target}",
+          "ban": "a banni {target}",
+          "unban": "a levé le bannissement de {target}",
+          "kick": "a retiré {target}",
+          "role": "a changé le rôle de {target}",
+          "transfer": "a nommé {target} propriétaire",
+          "slow_mode": "a changé le mode lent",
+          "dismiss_reports": "a ignoré des signalements"
+        },
+        "done": {
+          "role": "Rôle de {name} modifié",
+          "transfer": "{name} est maintenant propriétaire",
+          "mute": "{name} est muet",
+          "unmute": "{name} peut de nouveau parler",
+          "kick": "{name} a été retiré",
+          "ban": "{name} a été banni"
+        },
+        "errors": {
+          "unavailable": "La modération n’est pas encore disponible ici.",
+          "notSignedIn": "Connectez-vous pour faire cela.",
+          "notAllowed": "Vous ne pouvez pas faire cela ici.",
+          "notOwner": "Seul le propriétaire peut faire cela.",
+          "notAMember": "Cette personne n’est pas dans ce salon.",
+          "pinLimit": "Un salon peut épingler jusqu’à 5 messages — désépinglez-en un d’abord.",
+          "tooManyModerators": "Un salon peut avoir jusqu’à 10 modérateurs.",
+          "invalidDuration": "Cette durée n’est pas autorisée.",
+          "mainRoom": "Impossible dans Main.",
+          "duplicate": "Vous l’avez déjà signalé.",
+          "notFound": "Ce message n’existe plus.",
+          "liveOpen": "La carte d’un direct ne peut pas être supprimée pendant qu’il est à l’antenne.",
+          "failed": "Un problème est survenu."
+        }
+      },
+      "react": {
+        "react": "Réagir",
+        "reply": "Répondre",
+        "edit": "Modifier",
+        "editing": "Modification — Entrée pour enregistrer, Échap pour annuler",
+        "replyingTo": "Réponse à {name}",
+        "cancel": "Annuler",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "Vous pouvez ajouter jusqu’à 3 réactions à un message.",
+          "rateLimited": "Doucement — réessayez dans un instant.",
+          "notSignedIn": "Connectez-vous pour réagir.",
+          "failed": "Un problème est survenu.",
+          "editWindow": "Les messages ne peuvent être modifiés que pendant 15 minutes.",
+          "notEditable": "Seuls les messages texte peuvent être modifiés.",
+          "muted": "Vous êtes muet dans ce salon.",
+          "emptyBody": "Un message ne peut pas être vide."
+        }
+      },
+      "notify": {
+        "title": "Notifications",
+        "all": "Tout",
+        "mentions": "Mentions et réponses",
+        "none": "Rien"
+      },
+      "categories": {
+        "trading": "Trading",
+        "markets": "Marchés",
+        "crypto": "Crypto",
+        "news": "Actualités",
+        "tech": "Tech",
+        "ai": "IA",
+        "builders": "Bâtisseurs",
+        "gaming": "Jeux",
+        "creators": "Créateurs",
+        "learning": "Apprentissage",
+        "social": "Social",
+        "other": "Autre",
+        "title": "Catégorie",
+        "pick": "Choisir une catégorie",
+        "none": "Sans catégorie"
+      },
+      "invites": {
+        "title": "Liens d’invitation",
+        "create": "Créer un lien",
+        "copy": "Copier",
+        "copied": "Lien copié",
+        "onceHint": "Copiez-le maintenant — le lien ne s’affiche qu’une fois.",
+        "unlimited": "Illimité",
+        "uses": "{n} utilisations",
+        "usedCount": "Utilisé {n} fois",
+        "usedOf": "Utilisé {n} sur {max}",
+        "expires": "expire le {when}",
+        "revoked": "révoqué",
+        "ended": "terminé",
+        "revoke": "Révoquer",
+        "landingTitle": "Invitation à un salon",
+        "invitedBy": "Invité par {name}",
+        "signInToJoin": "Connectez-vous pour rejoindre.",
+        "expiry": {
+          "24": "1 jour",
+          "168": "7 jours",
+          "720": "30 jours"
+        },
+        "status": {
+          "ok": "Vous pouvez rejoindre ce salon.",
+          "member": "Vous êtes déjà dans ce salon.",
+          "full": "Ce salon est complet.",
+          "banned": "Vous êtes banni de ce salon.",
+          "expired": "Cette invitation a expiré.",
+          "revoked": "Cette invitation a été révoquée.",
+          "used_up": "Cette invitation a été entièrement utilisée.",
+          "invalid": "Ce lien d’invitation ne fonctionne pas.",
+          "rateLimited": "Trop de tentatives — patientez un instant.",
+          "notSignedIn": "Connectez-vous pour rejoindre.",
+          "failed": "Un problème est survenu."
+        },
+        "errors": {
+          "tooManyInvites": "Un salon peut avoir jusqu’à 20 liens d’invitation actifs.",
+          "rateLimited": "Trop de liens d’affilée — réessayez plus tard.",
+          "notAllowed": "Vous ne pouvez pas créer de liens d’invitation ici.",
+          "failed": "Un problème est survenu."
+        }
+      },
+      "schedule": {
+        "title": "Programmer un direct",
+        "description": "Les lecteurs peuvent s’inscrire et reçoivent un rappel 10 minutes avant.",
+        "titlePlaceholder": "De quoi s’agit-il ?",
+        "save": "Programmer",
+        "scheduled": "Direct programmé",
+        "cancel": "Annuler",
+        "going": "{n} inscrits",
+        "remindMe": "Me le rappeler",
+        "imGoing": "Inscrit",
+        "startingNow": "Ça commence",
+        "inMinutes": "En direct dans {n} min",
+        "inHours": "En direct dans {n} h",
+        "onDay": "En direct {when}",
+        "errors": {
+          "invalidTime": "Choisissez une heure entre 5 minutes et 30 jours à partir de maintenant.",
+          "tooMany": "Un salon peut avoir jusqu’à 3 directs programmés.",
+          "rateLimited": "Trop d’affilée — réessayez plus tard.",
+          "notOwner": "Seul le propriétaire peut programmer un direct.",
+          "failed": "Un problème est survenu."
+        }
+      },
+      "screen": {
+        "title": "Écran en direct",
+        "watching": "en lecture seule",
+        "detach": "Désépingler l’écran",
+        "show": "Afficher l’écran",
+        "hide": "Masquer l’écran",
+        "empty": "Rien sur cet écran pour l’instant.",
+        "attachTitle": "Épingler un écran en direct",
+        "attachWarning": "Toutes les personnes qui peuvent lire le salon le verront en lecture seule. L’état et les données de ses widgets leur seront visibles — jamais vos connexions, ni le chat IA de l’écran.",
+        "noSessions": "Vous n’avez aucun écran partagé en direct. Lancez-en un depuis le menu d’un onglet d’écran (Collaborer), puis épinglez-le ici.",
+        "attached": "Écran épinglé au salon",
+        "errors": {
+          "notYours": "Cet écran n’est pas à vous.",
+          "notLive": "Cet écran n’est pas en direct.",
+          "notAllowed": "Vous ne pouvez pas épingler d’écran ici.",
+          "mainRoom": "Main ne peut pas avoir d’écran.",
+          "failed": "Un problème est survenu."
+        }
       }
     },
     "roomPage": {
@@ -1009,13 +1338,21 @@
         "collab_invite": "vous a invité à un écran en direct",
         "dao_result": "— votre proposition DAO a un résultat",
         "dao_bounty": "a mis à jour une prime DAO",
-        "dao_alert": "— une proposition DAO a été signalée au conseil"
+        "dao_alert": "— une proposition DAO a été signalée au conseil",
+        "room_live": "a lancé un direct dans un de vos salons",
+        "room_mention": "vous a mentionné dans un salon",
+        "room_reply": "vous a répondu dans un salon",
+        "room_live_soon": "sera bientôt en direct dans un salon"
       },
       "clearAll": "Tout effacer",
       "clearAllConfirm": "Sûr ?",
       "delete": "Supprimer la notification",
       "close": "Fermer les notifications",
-      "newInstallTitle": "Nouvelle installation 📦"
+      "newInstallTitle": "Nouvelle installation 📦",
+      "roomLiveTitle": "En direct",
+      "roomMentionTitle": "Nouvelle mention",
+      "roomReplyTitle": "Nouvelle réponse",
+      "roomLiveSoonTitle": "Bientôt en direct"
     },
     "publicPage": {
       "dashboard": "Tableau de bord",
@@ -1060,14 +1397,7 @@
       "trayLabel": "Réactions rapides",
       "summary": "Aucune réaction | {n} réaction | {n} réactions"
     },
-    "toolbar": {
-      "feed": "Fil",
-      "filters": "Filtres",
-      "clear": "Effacer",
-      "show": "Afficher",
-      "friendTags": "Étiquettes d'amis",
-      "compose": "Écrire une publication"
-    },
+    "toolbar": {},
     "pulse": {
       "label": "En direct",
       "newPosts": "Nouvelles publications | {n} nouvelle publication | {n} nouvelles publications",

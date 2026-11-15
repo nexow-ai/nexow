@@ -266,7 +266,7 @@ export function useWidgetChat(widgetId: () => string) {
   // away from a component (see View.vue), so it is built then, in the context captured now.
   const nuxtApp = tryUseNuxtApp()
   const apiAttempts = useWidgetApiPublishAttempts()
-  /** The owner's connections, as the publish planner reads them (see ApiTab). */
+  /** The owner's connections, as the publish planner reads them (see PublicApiSection). */
   const publishConnections = () => Object.values(allConnections.value).map((c) => ({
     id: c.id,
     venueId: c.venueId,
@@ -757,7 +757,8 @@ export function useWidgetChat(widgetId: () => string) {
       const { summary, usage } = await summarizeWidgetChat({
         transcript,
         model: aiModel.value,
-        signal: controller.signal
+        signal: controller.signal,
+        widgetId: widgetId()
       })
       // A fold that produced nothing must not replace the conversation with nothing.
       if (!summary) throw new Error('The summary came back empty')
@@ -1552,6 +1553,12 @@ export function useWidgetChat(widgetId: () => string) {
     // A fold is a turn too: it holds the composer and spends tokens, so Stop has to
     // reach it. Harmless when nothing is folding.
     compactController?.abort()
+    // Make the release STICK. Clearing the mirror alone lasted until the next refresh: the
+    // row is still 'running' until the cancel lands — and if the disconnect beat it, it was
+    // parked for its next slice, which this very tab then claimed and drove. The build
+    // came straight back, as if Stop had done nothing. A settled turn's row neither locks
+    // the composer nor gets driven here (Retry un-settles it — see resume()).
+    if (turnId) markWidgetTurnSettled(turnId)
     ai.abort(turnId ?? undefined)
     // A continued build this tab is driving: the cancel above is what makes it final (the
     // slice reads it), and dropping the stream stops the slice now.

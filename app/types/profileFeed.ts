@@ -239,6 +239,9 @@ export interface CommunityFeedItem extends Omit<CommunityFeedRow, 'media' | 'art
   artifact: PostArtifact | null
   /** 0197 emoji → count jsonb; absent on an un-migrated database. */
   reaction_counts?: unknown
+  /** The community_feed RPC has none; a profile's own mosaic carries it so its
+   *  pinned posts wear a pin. */
+  pinned_at?: string | null
 }
 
 // The structural post shape the shared CommunityPostCard renders. Both

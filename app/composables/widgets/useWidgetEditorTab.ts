@@ -1,41 +1,44 @@
-// Which editor tab a widget's prompt panel is showing — Chat / Wires / Docs / Code /
-// Backend / Data / API / Terminal / Stats. Lifted out of PromptPanel into shared state so the widget
-// header (and a group's fan-out) can open a specific tab without prop-drilling.
+// Which editor tab a widget's prompt panel is showing — Chat / Docs / Code / Wires /
+// Backend / Data / Terminal / Stats (the old API tab is the Public API section of Backend).
+// Lifted out of PromptPanel into shared state so the widget header (and a group's fan-out)
+// can open a specific tab without prop-drilling.
 // Ephemeral, like useWidgetView: a reload lands every widget on Chat.
 
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
-export type WidgetEditorTab = 'prompt' | 'docs' | 'code' | 'backend' | 'data' | 'api' | 'logs' | 'links' | 'stats'
+export type WidgetEditorTab = 'prompt' | 'docs' | 'code' | 'backend' | 'data' | 'logs' | 'links' | 'stats'
 
-// Order IS the tab strip's order (and the header's icon cluster). Docs sits immediately
+// Order IS the tab strip's order (and the footer's icon cluster). Docs sits immediately
 // before Code: it is what the widget says about itself, and reading that first is cheaper
-// than reading the module — especially for a widget you installed or forked.
+// than reading the module — especially for a widget you installed or forked. Wires comes
+// right before Backend: both are how this widget meets the world around it — other
+// widgets, then the outside — and Backend keeps its Data right beside it.
 export const WIDGET_EDITOR_TABS: readonly WidgetEditorTab[] = [
   'prompt',
-  'links',
   'docs',
   'code',
+  'links',
   'backend',
   'data',
-  'api',
   'logs',
   'stats'
 ] as const
 
-/** Icons + i18n keys matching PromptPanel's tab strip. `appOnly` tabs exist only for
- *  APP widgets (a tree with app.json + backend/): the strip and the header's icon
- *  cluster both hide them otherwise. */
+/** Icons + i18n keys matching PromptPanel's tab strip. `appOnly` tabs are per-widget
+ *  surfaces for APP widgets (a tree with app.json + backend/): the strip and the footer's
+ *  icon cluster hide them otherwise — except Data, which a widget without a backend also
+ *  gets when its Public API stores records — and a group never fans them out. Backend is
+ *  for every code widget: a browser-only one keeps its Public API there. */
 export const WIDGET_EDITOR_TAB_META: Record<
   WidgetEditorTab,
   { icon: string, labelKey: string, appOnly?: boolean }
 > = {
   prompt: { icon: 'i-lucide-message-square', labelKey: 'widget.tabs.prompt' },
-  links: { icon: 'i-lucide-link', labelKey: 'widget.tabs.links' },
   docs: { icon: 'i-lucide-book-open', labelKey: 'widget.tabs.docs' },
   code: { icon: 'i-lucide-code', labelKey: 'widget.tabs.code' },
-  backend: { icon: 'i-lucide-server', labelKey: 'widget.tabs.backend', appOnly: true },
+  links: { icon: 'i-lucide-link', labelKey: 'widget.tabs.links' },
+  backend: { icon: 'i-lucide-server', labelKey: 'widget.tabs.backend' },
   data: { icon: 'i-lucide-database', labelKey: 'widget.tabs.data', appOnly: true },
-  api: { icon: 'i-lucide-webhook', labelKey: 'widget.tabs.api' },
   logs: { icon: 'i-lucide-terminal', labelKey: 'widget.tabs.logs' },
   stats: { icon: 'i-lucide-activity', labelKey: 'widget.tabs.stats' }
 }

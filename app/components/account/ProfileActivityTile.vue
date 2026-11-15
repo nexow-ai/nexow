@@ -4,6 +4,12 @@
 // snapshot of the target post so it reads standalone. The actor (avatar + name in
 // the header) is always the profile being viewed; the target post's author is
 // linked out when it's someone else's post.
+//
+// A widget post's media is the phone stage every widget wears (main.css → "Phone
+// cards"): 9:16, filled edge to edge by the widget's picture (fitted over a blur of
+// itself), else the widget itself running, else generated art — its name on the
+// frosted glass. The tile itself stays a row: the Activity tab is a single column
+// of these, and a comment or a like has to stay readable beside the post it quotes.
 import { countryFlagEmoji } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
 import {
@@ -11,8 +17,9 @@ import {
   type InteractionPost
 } from '~/composables/account/useProfilePostInteractions'
 import { scopedThemeVarsFromSnapshot } from '~/utils/appearance/scopedTheme'
-import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
+import { parseWidgetArtifact, resolveActiveWidgetVersion } from '~/utils/community/widgetArtifact'
 import { linkArtifactDomain, parsePostLinkArtifact } from '~/utils/community/postLink'
+import { textTileBackground } from '~/utils/community/postVisual'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import { notify } from '~/utils/notify'
 import { compactCount } from '~/marketplace/cardStats'
@@ -77,15 +84,28 @@ const authorPath = computed(() =>
 const cover = computed<ProfileFeedMedia | null>(() => props.item.media[0] ?? null)
 const extraMedia = computed(() => Math.max(0, props.item.media.length - 1))
 const isWidget = computed(() => props.item.post_kind === 'widget')
-// Shared-widget posts carry their (sanitized) artifact: headline tiles render a
-// live preview, quoted tiles open one in a popup. Null when the artifact is
-// missing or unparsable — the plain "Widget" chip stays as the fallback.
+// Shared-widget posts carry their (sanitized) artifact. Null when it is missing or
+// unparsable — the stage falls back to generated art.
 const widgetArtifact = computed(() => isWidget.value ? parseWidgetArtifact(props.item.post_artifact) : null)
+// The widget's phone stage: its captured picture first (static, costs nothing),
+// the widget running when it has code but no picture, generated art when neither.
+// Either way the popup runs it, at full phone size.
+const widgetPicture = computed(() => {
+  const raw = widgetArtifact.value?.thumbnail
+  return typeof raw === 'string' && raw ? raw : null
+})
+const widgetRunnable = computed(() => !!widgetArtifact.value && !!resolveActiveWidgetVersion(widgetArtifact.value))
+const widgetArt = computed(() => textTileBackground(props.item.post_id, props.item.author_accent_color))
+const widgetTitle = computed(() => widgetArtifact.value?.title || t('account.profile.community.widget'))
 // Link posts: the same preview snapshot PostCard renders, tile-sized here.
 const linkArtifact = computed(() =>
   props.item.post_kind === 'link' ? parsePostLinkArtifact(props.item.post_artifact) : null
 )
 const widgetModalOpen = ref(false)
+/** Open the widget running in its popup — only when there is code to run. */
+function openWidget() {
+  if (widgetRunnable.value) widgetModalOpen.value = true
+}
 // Click-to-zoom on the media cover (mirrors PostCard's lightbox).
 const lightboxIndex = ref<number | null>(null)
 // Clicking a quoted post opens the full interactive card (likes, reactions,
@@ -286,39 +306,76 @@ const showPostQuote = computed(() =>
         </span>
         <span class="shrink-0 text-[10px] text-dimmed">{{ linkArtifact.siteName || linkArtifactDomain(linkArtifact) }}</span>
       </a>
-      <!-- Quoted widget post: the widget itself, running. A title chip said
+      <!-- Quoted widget post: the widget on a small phone stage. A title chip said
            nothing about what was shared — the whole point of a widget is what
-           it renders, so the sandbox goes here too, just smaller. -->
+           it renders. -->
       <div
-        v-if="widgetArtifact"
-        class="overflow-hidden rounded-md border border-[color-mix(in_oklch,gray_40%,transparent)]"
+        v-if="isWidget"
+        class="activity-phone phone-card relative aspect-[9/16] w-[min(100%,8.5rem)] overflow-hidden rounded-xl bg-elevated"
         :class="{ 'mt-1.5': item.post_body }"
+        data-testid="activity-widget-stage"
       >
-        <div class="flex items-center gap-1 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2 py-1">
-          <UIcon name="i-lucide-box" class="size-3 shrink-0 text-primary" />
-          <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
-          <UTooltip :text="t('account.profile.community.viewWidget')">
-            <UButton
-              icon="i-lucide-maximize-2"
-              color="neutral"
-              variant="ghost"
-              size="3xs"
-              square
-              :aria-label="t('account.profile.community.viewWidget')"
-              @click="widgetModalOpen = true"
-            />
-          </UTooltip>
-        </div>
+        <template v-if="widgetPicture">
+          <img
+            :src="widgetPicture"
+            alt=""
+            aria-hidden="true"
+            class="phone-backdrop pointer-events-none absolute inset-0 size-full object-cover"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+          >
+          <component
+            :is="widgetRunnable ? 'button' : 'span'"
+            :type="widgetRunnable ? 'button' : undefined"
+            class="absolute inset-0 block"
+            :class="{ 'cursor-pointer': widgetRunnable }"
+            :aria-label="widgetRunnable ? t('account.profile.community.viewWidget') : undefined"
+            @click="openWidget"
+          >
+            <img
+              :src="widgetPicture"
+              :alt="widgetTitle"
+              class="size-full object-contain"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            >
+          </component>
+        </template>
         <CommunityWidgetPreview
+          v-else-if="widgetArtifact && widgetRunnable"
           :post-id="`quote:${item.activity_id}`"
           :artifact="widgetArtifact"
-          class="h-[160px]"
+          :docs-toggle="false"
           compact
+          class="isolate size-full"
         />
+        <div
+          v-else
+          class="absolute inset-0 flex items-center justify-center pb-8"
+          :style="{ background: widgetArt }"
+          data-testid="activity-widget-art"
+        >
+          <span class="activity-phone__light" aria-hidden="true" />
+          <span class="activity-phone__mark activity-phone__mark--sm">
+            <UIcon name="i-lucide-box" class="size-4" />
+          </span>
+        </div>
+
+        <UTooltip v-if="widgetRunnable" :text="t('account.profile.community.viewWidget')">
+          <button
+            type="button"
+            class="phone-badge absolute right-1.5 top-1.5 z-[2]"
+            :aria-label="t('account.profile.community.viewWidget')"
+            @click="openWidget"
+          >
+            <UIcon name="i-lucide-maximize-2" class="size-2.5" />
+          </button>
+        </UTooltip>
+
+        <div class="phone-glass phone-glass--hover pointer-events-none absolute inset-x-1.5 bottom-1.5 z-[2] rounded-lg px-2 py-1.5 text-white">
+          <p class="line-clamp-2 text-[11px] font-semibold leading-[14px] drop-shadow-sm">{{ widgetTitle }}</p>
+        </div>
       </div>
-      <p v-else-if="isWidget && !item.post_body" class="flex items-center gap-1 text-xs text-muted">
-        <UIcon name="i-lucide-box" class="size-3.5 text-primary" />{{ $t('account.profile.community.widget') }}
-      </p>
     </div>
 
     <!-- Media cover. Click-to-zoom like PostCard: the cover crops (object-cover),
@@ -350,40 +407,76 @@ const showPostQuote = computed(() =>
       >+{{ extraMedia }}</span>
     </div>
 
-    <!-- Live preview for headline widget posts with no media, expandable into
-         a popup; falls back to the plain chip when the artifact won't parse. -->
-    <div
-      v-else-if="widgetArtifact && !showPostQuote"
-      class="mx-3 mt-2.5 overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]"
-    >
-      <div class="flex items-center gap-1.5 border-b border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-1.5">
-        <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-primary" />
-        <span class="min-w-0 flex-1 truncate text-xs font-medium text-highlighted">{{ widgetArtifact.title || $t('account.profile.community.widget') }}</span>
-        <UTooltip :text="t('account.profile.community.viewWidget')">
-          <UButton
-            icon="i-lucide-maximize-2"
-            color="neutral"
-            variant="ghost"
-            size="3xs"
-            square
+    <!-- Headline widget post with no media: the widget on its phone stage, like
+         every widget card. The corner badge (or a tap on the picture) opens it
+         running, full size. -->
+    <div v-else-if="isWidget && !showPostQuote" class="px-3 pt-2.5">
+      <div
+        class="activity-phone phone-card relative aspect-[9/16] w-[min(100%,12.5rem)] overflow-hidden rounded-2xl bg-elevated"
+        data-testid="activity-widget-stage"
+      >
+        <template v-if="widgetPicture">
+          <img
+            :src="widgetPicture"
+            alt=""
+            aria-hidden="true"
+            class="phone-backdrop pointer-events-none absolute inset-0 size-full object-cover"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+          >
+          <component
+            :is="widgetRunnable ? 'button' : 'span'"
+            :type="widgetRunnable ? 'button' : undefined"
+            class="absolute inset-0 block"
+            :class="{ 'cursor-pointer': widgetRunnable }"
+            :aria-label="widgetRunnable ? t('account.profile.community.viewWidget') : undefined"
+            @click="openWidget"
+          >
+            <img
+              :src="widgetPicture"
+              :alt="widgetTitle"
+              class="size-full object-contain"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            >
+          </component>
+        </template>
+        <CommunityWidgetPreview
+          v-else-if="widgetArtifact && widgetRunnable"
+          :post-id="item.post_id"
+          :artifact="widgetArtifact"
+          :docs-toggle="false"
+          compact
+          class="isolate size-full"
+        />
+        <div
+          v-else
+          class="absolute inset-0 flex items-center justify-center pb-12"
+          :style="{ background: widgetArt }"
+          data-testid="activity-widget-art"
+        >
+          <span class="activity-phone__light" aria-hidden="true" />
+          <span class="activity-phone__mark">
+            <UIcon name="i-lucide-box" class="size-6" />
+          </span>
+        </div>
+
+        <UTooltip v-if="widgetRunnable" :text="t('account.profile.community.viewWidget')">
+          <button
+            type="button"
+            class="phone-badge absolute right-2 top-2 z-[2]"
             :aria-label="t('account.profile.community.viewWidget')"
-            @click="widgetModalOpen = true"
-          />
+            @click="openWidget"
+          >
+            <UIcon name="i-lucide-maximize-2" class="size-3" />
+          </button>
         </UTooltip>
+
+        <div class="phone-glass phone-glass--hover pointer-events-none absolute inset-x-2 bottom-2 z-[2] flex items-start gap-1.5 rounded-xl p-2.5 text-white">
+          <UIcon name="i-lucide-box" class="mt-px size-3.5 shrink-0 text-white/75" />
+          <p class="line-clamp-2 min-w-0 text-[13px] font-semibold leading-4 drop-shadow-sm">{{ widgetTitle }}</p>
+        </div>
       </div>
-      <CommunityWidgetPreview
-        :post-id="item.post_id"
-        :artifact="widgetArtifact"
-        class="h-[220px]"
-        compact
-      />
-    </div>
-    <div
-      v-else-if="isWidget && !showPostQuote"
-      class="mx-3 mt-2.5 flex items-center gap-1.5 rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40 px-2.5 py-2 text-xs text-muted"
-    >
-      <UIcon name="i-lucide-box" class="size-4 shrink-0 text-primary" />
-      <span class="truncate">{{ $t('account.profile.community.widget') }}</span>
     </div>
 
     <!-- Headline link post: the same card PostCard draws — source logo, and the
@@ -427,19 +520,28 @@ const showPostQuote = computed(() =>
 
     <CommunityComments v-if="showInteractions && showComments" :post-id="item.post_id" class="border-t border-[color-mix(in_oklch,gray_40%,transparent)] px-3 pb-3" />
 
-    <!-- Widget popup: the same live sandboxed preview, at a comfortable size. -->
+    <!-- Widget popup: the widget running on a full-size phone stage (the same
+         9:16 a listing page gives it). Eager: it is why the popup opened, and it
+         parks the feed's sandboxes while it runs. -->
     <UiModal
       v-model:open="widgetModalOpen"
-      :title="widgetArtifact?.title || t('account.profile.community.widget')"
-      :ui="{ body: 'p-0 sm:p-0' }"
+      :title="widgetTitle"
+      :ui="{ content: 'sm:max-w-sm', body: 'p-3 sm:p-4' }"
     >
       <template #body>
-        <CommunityWidgetPreview
+        <div
           v-if="widgetArtifact"
-          :post-id="item.post_id"
-          :artifact="widgetArtifact"
-          class="h-[min(480px,64vh)]"
-        />
+          class="mx-auto aspect-[9/16] w-[min(100%,36vh,20rem)] overflow-hidden rounded-2xl bg-elevated"
+          data-testid="activity-widget-popup"
+        >
+          <CommunityWidgetPreview
+            :post-id="item.post_id"
+            :artifact="widgetArtifact"
+            compact
+            eager
+            class="size-full"
+          />
+        </div>
       </template>
     </UiModal>
 
@@ -454,3 +556,51 @@ const showPostQuote = computed(() =>
     />
   </article>
 </template>
+
+<style scoped>
+/* The widget's stage is the shared phone card (main.css → "Phone cards"). Its
+   shadow is unlayered there, so a ring utility can't draw the rim: it lives here.
+   No hover motion — the rim and shadow deepen, the glass fades in. */
+.activity-phone {
+  box-shadow: 0 0 0 1px var(--ui-border);
+}
+
+.activity-phone:hover {
+  box-shadow:
+    0 0 0 1px var(--ui-border-accented),
+    0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+
+/* Generated art (no picture, nothing to run): two soft highlights and a floor
+   shade, and the widget glyph in a frosted disc — the Library's empty phone. */
+.activity-phone__light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 55% at 22% 12%, rgb(255 255 255 / 0.28), transparent 70%),
+    radial-gradient(60% 50% at 88% 100%, rgb(0 0 0 / 0.22), transparent 70%);
+}
+
+.activity-phone__mark {
+  position: relative;
+  display: flex;
+  width: 3.5rem;
+  height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: white;
+  background: rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.35),
+    0 12px 24px -10px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.activity-phone__mark--sm {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+</style>

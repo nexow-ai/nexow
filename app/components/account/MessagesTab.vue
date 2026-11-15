@@ -11,7 +11,7 @@
 import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 import type { Conversation } from '~/composables/community/useDirectConversations'
 import { useDirectConversations } from '~/composables/community/useDirectConversations'
-import type { DmGroup } from '~/composables/community/useDmGroups'
+import { useDmGroups, type DmGroup } from '~/composables/community/useDmGroups'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -62,11 +62,21 @@ function openFromInbox(peer: Conversation['peer']) {
 // "Message" buttons elsewhere (e.g. a profile hero) request a chat with a
 // specific person. Relations are awaited first so the chat opens with the real
 // follow flags instead of the read-only fallback.
-const { chatRequest } = useMessagesPopup()
+const { chatRequest, groupRequest } = useMessagesPopup()
 watch(chatRequest, async (req) => {
   if (!req) return
   await friends.loadAll()
   openFromInbox(req.peer)
+}, { immediate: true })
+
+// The same, for a group thread (the Copilot opening a group by name). The group
+// list may not be loaded yet when the request lands, so load it first.
+const dmGroups = useDmGroups()
+watch(groupRequest, async (req) => {
+  if (!req) return
+  if (!dmGroups.groups.value.some((g) => g.id === req.groupId)) await dmGroups.load()
+  const group = dmGroups.groups.value.find((g) => g.id === req.groupId)
+  if (group) openGroup(group)
 }, { immediate: true })
 
 function closeChat() {

@@ -160,6 +160,55 @@ async function settleByokBuild(turnId: string, cancelled: boolean): Promise<void
   }
 }
 
+/** When Stop's cancel is sent a second time — after the stream's disconnect handler has
+ *  had its say (see cancelPlatformBuild). */
+export const CANCEL_FOLLOW_UP_MS = 2500
+
+/**
+ * Mark a platform build turn cancelled ON PURPOSE (Stop), so neither the route's disconnect
+ * handler nor a slice hand-over carries it on.
+ *
+ * Sent twice. The disconnect that the local abort causes reaches the server as its own
+ * event, racing this one: if the cancel lands second, the turn has already been handed over
+ * (parked for its next slice, or requeued) — and a parked row is fair game for the next
+ * claim. The second send finds that row still 'queued'/'running' and ends it, so Stop never
+ * depends on winning a race it cannot see. Idempotent: a cancelled or settled row is left
+ * as it is.
+ *
+ * Straight to the RPC from the browser (it is security definer and scoped to auth.uid(), the
+ * same call a BYOK Stop makes) rather than through /api/widgets/cancel: the route is one more
+ * hop — a cold compile in dev, a cookie session to decode — for the request that has to
+ * arrive first. The route stays as the fallback for when the browser client cannot make it.
+ */
+async function cancelPlatformBuild(turnId: string): Promise<void> {
+  // Taken now, synchronously: after the first await there is no Nuxt context to look it up.
+  let supabase: ReturnType<typeof useSupabaseClient<import('~/types/database.types').Database>> | null = null
+  try {
+    supabase = useSupabaseClient<import('~/types/database.types').Database>()
+  } catch {
+    supabase = null
+  }
+  const once = async (): Promise<void> => {
+    if (supabase) {
+      try {
+        const { error } = await supabase.rpc('cancel_widget_build', { p_turn_id: turnId })
+        if (!error) return
+      } catch {
+        /* fall through to the route */
+      }
+    }
+    try {
+      await $fetch<unknown>('/api/widgets/cancel', { method: 'POST', body: { turnId } })
+    } catch {
+      // Best-effort. Worst case the turn finishes on the server, and persistBuildResult's
+      // turn-id idempotency stops it duplicating anything.
+    }
+  }
+  await once()
+  await new Promise((resolve) => setTimeout(resolve, CANCEL_FOLLOW_UP_MS))
+  await once()
+}
+
 export function useWidgetAI(widgetId: string) {
   const { model, mode, apiKey } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
@@ -214,7 +263,8 @@ export function useWidgetAI(widgetId: string) {
       // deadline has to outlast it — otherwise the guard meant to catch dead
       // connections starts aborting healthy long builds instead.
       stallMs: AI_STREAM_BUILD_STALL_MS,
-      body: input,
+      // widgetId files the spend under this widget in its Stats tab.
+      body: { ...input, widgetId },
       tools: widgetGenerationTools(hasDocs),
       executeTool: makeDocExecutor(input.docIndex),
       signal,
@@ -798,19 +848,15 @@ export function useWidgetAI(widgetId: string) {
    * turn: the sweep re-ran it, re-charged the credit gate, and resurrected a turn the client
    * had already retracted from the thread. Telling the server FIRST that this was deliberate
    * is what makes Stop actually stop. Fire-and-forget and ordered before the abort so the
-   * request leaves before the connection is torn down.
+   * request leaves before the connection is torn down — and sent again once the disconnect
+   * has landed, since the two race (see cancelPlatformBuild).
    */
   function abort(turnId?: string): void {
     if (turnId) {
-      // BYOK has no server route to notify, so it clears its own presence marker directly;
-      // platform mode goes through the route, which also stops the sweep re-running the turn.
+      // BYOK has no server-side run to stop, so it clears its own presence marker; platform
+      // mode marks the turn cancelled, which also stops the sweep re-running it.
       if (mode.value === 'private') void settleByokBuild(turnId, true)
-      else {
-        void $fetch<unknown>('/api/widgets/cancel', { method: 'POST', body: { turnId } }).catch(() => {
-          // Best-effort. Worst case the sweep re-runs the turn (the old behaviour), and
-          // persistBuildResult's turn-id idempotency stops it duplicating anything.
-        })
-      }
+      else void cancelPlatformBuild(turnId)
     }
     abortWidgetGeneration(widgetId)
   }
@@ -846,10 +892,21 @@ export function useWidgetAI(widgetId: string) {
     }
     const res = await $fetch<{ usage?: TokenUsage }>('/api/widgets/prewarm', {
       method: 'POST',
-      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch, speed: run.speed }
+      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch, speed: run.speed, widgetId }
     })
     return res.usage ?? null
   }
 
-  return { generating, streamedCode, error, generate, chat, generateTitle, generateNameAndIcon, abort, prewarm }
+  return {
+    generating,
+    streamedCode,
+    error,
+    generate,
+    chat,
+    // Bound to this widget so a title's spend is filed under it (Stats tab).
+    generateTitle: (prompt: string) => generateTitle(prompt, { widgetId }),
+    generateNameAndIcon: (prompt: string) => generateNameAndIcon(prompt, { widgetId }),
+    abort,
+    prewarm
+  }
 }

@@ -93,7 +93,7 @@ describe('useWidgetMeta', () => {
     const [url, opts] = fetchMock.mock.calls[0]!
     expect(url).toBe('/api/widgets/meta')
     expect(opts.method).toBe('POST')
-    expect(opts.body).toEqual({ title: 'Depth', prompt: 'old prompt', code: 'OLD CODE' })
+    expect(opts.body).toEqual({ title: 'Depth', prompt: 'old prompt', code: 'OLD CODE', widgetId: 'w1' })
     expect(setWidgetMeta).toHaveBeenCalledWith('w1', GENERATED)
 
     // Persisted on the record → the next caller is served from cache.
@@ -244,5 +244,38 @@ describe('useWidgetMeta', () => {
     const { ensureWidgetMeta } = useWidgetMeta()
     await ensureWidgetMeta('named2', 'My board', { force: true })
     expect(setWidgetMeta).toHaveBeenCalledWith('named2', { ...GENERATED, title: 'My board' })
+  })
+
+  // The category the AUTHOR picked at publish time is theirs: the refresh after the next
+  // code change must not swap it for the model's guess. (The storage drivers keep it on
+  // the record through withKeptTitle; ensureWidgetMeta reports what was kept.)
+  it('a forced refresh keeps a category the author picked', async () => {
+    put({
+      widgetId: 'picked',
+      versions: [{ id: 'v1', code: 'C', prompt: 'p' }],
+      activeVersionId: 'v1',
+      meta: { description: 'old', category: 'fun', tags: [], categoryByAuthor: true }
+    })
+    const { ensureWidgetMeta } = useWidgetMeta()
+    expect(await ensureWidgetMeta('picked', 'T', { force: true }))
+      .toEqual({ ...GENERATED, category: 'fun', categoryByAuthor: true })
+  })
+
+  it('records the author\'s category on the widget, keeping its other details', async () => {
+    put({
+      widgetId: 'choose',
+      versions: [{ id: 'v1', code: 'C', prompt: 'p' }],
+      activeVersionId: 'v1',
+      meta: { description: 'Depth', category: 'markets', tags: ['btc'] }
+    })
+    const { setAuthorCategory } = useWidgetMeta()
+    await setAuthorCategory('choose', 'trading')
+    expect(setWidgetMeta).toHaveBeenCalledWith('choose', {
+      description: 'Depth', category: 'trading', tags: ['btc'], categoryByAuthor: true
+    })
+    // The same pick again writes nothing.
+    vi.mocked(setWidgetMeta).mockClear()
+    await setAuthorCategory('choose', 'trading')
+    expect(setWidgetMeta).not.toHaveBeenCalled()
   })
 })

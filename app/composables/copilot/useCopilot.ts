@@ -17,6 +17,11 @@ import { getCurrentInstance } from 'vue'
 import { getWidgetState } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
 import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
+import { beginLayoutCheckpoint, drainVoiceActions, endLayoutCheckpoint, useCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
+import { abortAllBrowserCalls, abortRunBrowserCalls, useCopilotBrowserCalls } from '~/composables/copilot/useCopilotBrowserCalls'
+import { onAppLocked } from '~/composables/account/useAppLock'
+import { formatAppState } from '~/copilot/appStateSummary'
+import { originId } from '~/sync/outbox'
 import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
 import { generateTitle } from '~/composables/codegen/useAnthropicStream'
@@ -120,6 +125,8 @@ let runsListenerRegistered = false
 // Trade confirmations this tab already put in front of the user (by tool use id) —
 // the run row keeps re-reporting a pending ask until it is answered.
 const confirmsAsked = new Set<string>()
+/** Browser calls end with an app lock (registered once per app). */
+let lockHookRegistered = false
 // Consecutive mirror refreshes in which a session's remote run was absent. One miss
 // is normal right after a detach (the row is there, the refresh just hasn't landed);
 // two in a row means the run really is gone.
@@ -175,6 +182,15 @@ export interface CopilotSendOptions {
   reasoningLevel?: CopilotReasoningLevel
   /** Answer for the ear: adds the spoken-turn addendum with this persona. */
   spoken?: { persona: string }
+  /** Send into THIS conversation, whichever one is on screen. Kwami owns its thread:
+   *  a user who opens History mid-conversation must not redirect what they say next. */
+  conversationId?: string
+  /** Take the composer's staged attachments with this turn (default true). A spoken
+   *  turn passes false — it must never carry off what the user staged by hand. */
+  takePending?: boolean
+  /** Reports the bubble this turn bound to, the moment it exists — the voice layer
+   *  follows exactly that answer instead of guessing "the latest one". */
+  onBound?: (b: { conversationId: string, assistantId: string }) => void
 }
 
 export function useCopilot() {
@@ -194,6 +210,12 @@ export function useCopilot() {
   const credits = useCredits()
   const capture = useWidgetCapture()
   const toolDeps = useCopilotToolDeps()
+  const appDeps = useCopilotAppDeps()
+  const browserCalls = useCopilotBrowserCalls(toolDeps)
+  if (import.meta.client && !lockHookRegistered) {
+    lockHookRegistered = true
+    onAppLocked(abortAllBrowserCalls)
+  }
   const { prefs: copilotPrefs, setReasoning } = useCopilotPrefs()
   const dashboards = useDashboards()
   const runsState = useCopilotRunState()
@@ -536,6 +558,8 @@ export function useCopilot() {
   function applyMirroredRuns(runs: Record<string, MirroredCopilotRun>): void {
     for (const run of Object.values(runs)) {
       offerConfirm(run)
+      // Browser calls this tab owes a run whose stream dropped (or the mirror won).
+      if (isActiveRunStatus(run.status)) browserCalls.scanRun(run)
       const s = getSession(run.conversationId)
       if (!s) continue
       if (isActiveRunStatus(run.status)) {
@@ -909,7 +933,14 @@ export function useCopilot() {
     let bound: { session: CopilotSession, assistantId: string } | null = null
     let accepted = false
     try {
-      accepted = await runSend(text, (b) => { bound = b }, opts)
+      accepted = await runSend(text, (b) => {
+        bound = b
+        try {
+          opts.onBound?.({ conversationId: b.session.id, assistantId: b.assistantId })
+        } catch {
+          /* a listener's failure is not the turn's */
+        }
+      }, opts)
     } catch (err) {
       console.error('[nexow] copilot turn failed outside its own error handling', err)
       notify({ level: 'error', title: t('copilot.sendError') })
@@ -971,23 +1002,30 @@ export function useCopilot() {
 
   async function runSend(text: string, onBind: (b: { session: CopilotSession, assistantId: string }) => void, opts: CopilotSendOptions = {}): Promise<boolean> {
     const body = text.trim()
-    if (!body && pending.value.length === 0) return false
-    // isStreaming here is the VIEW: it blocks a second turn into the SAME conversation
-    // while one is running. To run another in parallel the user opens a New chat first.
+    const takePending = opts.takePending !== false
+    if (!body && (!takePending || pending.value.length === 0)) return false
+    // The TARGET conversation: the one on screen, or the one the caller named (Kwami's
+    // own thread). Busy blocks a second turn into the SAME conversation while one is
+    // running. To run another in parallel the user opens a New chat first.
     //
     // A REFUSAL, not a no-op. The composer has already dissolved the text and cleared
     // itself by the time send() runs, so returning silently is the user watching their
     // message vanish into nothing at all — no bubble, no error, no way to tell whether
     // it was sent. Say so, and report it so the text can go back where they typed it.
-    if (isStreaming.value && activeId.value && !releaseStaleLock(activeId.value)) {
-      notify({ level: 'info', title: t('copilot.busyTitle'), description: t('copilot.busyBody'), record: false, force: true })
+    const targetId = opts.conversationId ?? activeId.value
+    if (targetId && runningIds.has(targetId) && !releaseStaleLock(targetId)) {
+      if (!opts.conversationId) {
+        notify({ level: 'info', title: t('copilot.busyTitle'), description: t('copilot.busyBody'), record: false, force: true })
+      }
       return false
     }
 
-    // Bind this run to the conversation on screen NOW, up front. Everything below
-    // writes into `session` (captured), so if the user starts a new chat or opens
-    // another thread mid-run, this one keeps streaming into its own transcript.
-    const session = activeSession()
+    // Bind this run to its conversation NOW, up front. Everything below writes into
+    // `session` (captured), so if the user starts a new chat or opens another thread
+    // mid-run, this one keeps streaming into its own transcript. A named conversation
+    // that isn't loaded is read from storage first — sending into an empty session
+    // would ship the model a history of nothing.
+    const session = opts.conversationId ? await sessionFor(opts.conversationId) : activeSession()
     // Hold the run lock across the awaited pre-flight. That window can last
     // seconds; without it a second Enter starts a parallel turn in the same
     // thread (consecutive user bubbles, two Anthropic calls, the follow-up
@@ -1036,10 +1074,16 @@ export function useCopilot() {
     markRunning(session.id)
 
     const parts: CopilotPart[] = [
-      ...pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })),
+      ...(takePending ? pending.value.map((attachment): CopilotPart => ({ type: 'attachment', attachment })) : []),
       ...(body ? [{ type: 'text', text: body } as CopilotPart] : [])
     ]
-    const userMsg: CopilotMessage = { id: copilotUid(), role: 'user', parts, createdAt: Date.now(), ...(opts.via ? { via: opts.via } : {}) }
+    const userMsg: CopilotMessage = {
+      id: copilotUid(),
+      role: 'user',
+      parts,
+      createdAt: Date.now(),
+      ...(opts.via ? { via: opts.via } : {})
+    }
     // True only on the conversation's very first user turn — checked BEFORE userMsg is
     // appended below, so it can only ever be true once per session's lifetime (every
     // later send sees its own prior user message and skips this).
@@ -1078,7 +1122,7 @@ export function useCopilot() {
     // is on screen — so every statement from this point on is covered. The gap between
     // painting a spinner and reaching the run's own try is exactly where a freeze hides.
     onBind({ session, assistantId: assistantMsg.id })
-    clearPending()
+    if (takePending) clearPending()
     session.status.value = 'streaming'
     // A spoken turn may run on a quicker model and dial than the picker's (Kwami's
     // "quick replies"). Only Claude takes a Claude id: private mode on another provider
@@ -1087,6 +1131,17 @@ export function useCopilot() {
     const turnModel = opts.model && isCopilotModel(opts.model) && (mode.value !== 'private' || builder.isClaude.value) ? opts.model : model.value
     const turnReasoning = opts.reasoningLevel ?? copilotPrefs.value.reasoningLevel
     session.reasoningLevel = turnReasoning
+    // Where the user is, as of this turn — only when the model can act on the app.
+    // Rides on the user turn (not the cached system prompt; see appStateSummary), so it
+    // is stamped onto the message before the history is built and the turn persisted.
+    // Read HERE (after the bubble is bound) for the same reason as the prefs above.
+    const appEnabled = copilotPrefs.value.appEnabled !== false
+    const context = appEnabled ? appStateContext(session, userMsg.id) : undefined
+    if (context) {
+      userMsg.context = context
+      const live = session.messages.value.find((m) => m.id === userMsg.id)
+      if (live) live.context = context
+    }
     // Persist the user turn immediately so the conversation is in History from the
     // first message — even if it's still building when the user walks away from it.
     void persistSession(session)
@@ -1160,7 +1215,8 @@ export function useCopilot() {
       const scope = {
         connectors: copilotPrefs.value.connectorsEnabled,
         widgets: copilotPrefs.value.widgetsEnabled,
-        trading: copilotPrefs.value.tradingEnabled
+        trading: copilotPrefs.value.tradingEnabled,
+        app: appEnabled
       }
 
       const runLocalLoop = async () => {
@@ -1180,15 +1236,20 @@ export function useCopilot() {
             ? await createBrowserAnthropic(apiKey.value)
             : createPlatformAnthropic()
         const connectionsSummary = toolDeps.connectionsSummary()
-        const widgetsSummary = toolDeps.widgetsSummary()
+        // The widget list lives in the turn's <app_state> block when the app group is
+        // on — in the cached system prompt it re-wrote the cache on every screen switch.
+        const widgetsSummary = context ? '' : toolDeps.widgetsSummary()
         const system = withSpokenTurn(cachedSystem(buildCopilotSystemPrompt({
           connectionsSummary,
           widgetsSummary,
           tradingEnabled: copilotPrefs.value.connectorsEnabled && copilotPrefs.value.tradingEnabled,
-          crew: direct
+          crew: direct,
+          app: appEnabled
         })), opts.spoken)
         const tuning = copilotTuningFor(turnModel, turnReasoning)
-        const baseTools = makeCopilotExecutor(toolDeps.buildDeps(), { onProgress })
+        const baseTools = makeCopilotExecutor(toolDeps.buildDeps({ app: appEnabled, signal: controller.signal, conversationId: session.id }), { onProgress })
+        // "Undo that" after this turn restores the layout as it was before it.
+        beginLayoutCheckpoint(session.id)
         // Claude lanes run on the crew model; another provider's lanes run on the model
         // the user picked there (a Claude id would mean nothing to it).
         const claudeLanes = mode.value !== 'private' || builder.isClaude.value
@@ -1215,22 +1276,26 @@ export function useCopilot() {
             stops.release()
           }
         }
-        await runCopilotAgentLoop({
-          client: client as unknown as AnthropicLike,
-          model: turnModel,
-          maxTokens: COPILOT_MAX_TOKENS,
-          thinking: tuning.thinking,
-          outputConfig: tuning.outputConfig,
-          system,
-          messages: history,
-          serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
-          clientTools: direct ? [...copilotClientTools(scope), copilotCrewTool()] : copilotClientTools(scope),
-          executeTool,
-          onEvent,
-          onUsage: (u) => onUsage(u),
-          maxRounds: COPILOT_MAX_ROUNDS,
-          signal: controller.signal
-        })
+        try {
+          await runCopilotAgentLoop({
+            client: client as unknown as AnthropicLike,
+            model: turnModel,
+            maxTokens: COPILOT_MAX_TOKENS,
+            thinking: tuning.thinking,
+            outputConfig: tuning.outputConfig,
+            system,
+            messages: history,
+            serverTools: copilotPrefs.value.webSearch ? COPILOT_SERVER_TOOLS : [],
+            clientTools: direct ? [...copilotClientTools(scope), copilotCrewTool()] : copilotClientTools(scope),
+            executeTool,
+            onEvent,
+            onUsage: (u) => onUsage(u),
+            maxRounds: COPILOT_MAX_ROUNDS,
+            signal: controller.signal
+          })
+        } finally {
+          endLayoutCheckpoint(session.id)
+        }
       }
 
       if (serverRun) {
@@ -1252,19 +1317,30 @@ export function useCopilot() {
           userMessage: stripHeavyAttachments(userMsg),
           activeScreenId: active?.id,
           workspaceId: dashboards.activeWorkspaceId.value,
-          ...(opts.spoken ? { spoken: opts.spoken } : {})
+          ...(opts.spoken ? { spoken: opts.spoken } : {}),
+          // This tab can answer the app tools' browser calls; the server offers the
+          // app group only when a client says so (an older tab never could).
+          ...(appEnabled ? { browserTools: true, originTab: originId(), ...(context ? { context } : {}) } : {})
         }
         try {
+          let streamRunId = ''
           const end = await startCopilotRun(request, {
             onRun: (runId) => {
               ranOnServer = true
+              streamRunId = runId
               session.remoteRunId = runId
               const turn = session.messages.value.find((m) => m.id === assistantMsg.id)
               if (turn) turn.runId = runId
             },
             onFrame: (frame) => {
               if (frame.type === 'event') onEvent(frame.ev)
-              else if (frame.type === 'progress') onProgress(frame.toolUseId, frame.patch)
+              else if (frame.type === 'progress') {
+                onProgress(frame.toolUseId, frame.patch)
+                // The server asks this tab to carry something out (an app tool, the
+                // user's yes) — or stopped waiting for it.
+                if (frame.patch.browserCall) browserCalls.handle(frame.patch.browserCall, frame.toolUseId)
+                else if (frame.patch.browserCall === null && streamRunId) browserCalls.cleared(streamRunId, frame.toolUseId)
+              }
               else if (frame.type === 'crew') onCrew(frame.toolUseId, frame.op)
               else if (frame.type === 'usage') onUsage(frame.usage, frame.first)
             }
@@ -1438,15 +1514,17 @@ export function useCopilot() {
     return copy
   }
 
-  /** Cancel the in-flight run on the conversation currently in view — the tab's own
-   *  stream, or a server run this tab is only following. The server is told FIRST
-   *  so the route reads the disconnect that follows as a Stop, not as a lost tab. */
-  function stop() {
-    const id = activeId.value
+  /** Cancel the in-flight run on the conversation currently in view (or `id` — Kwami
+   *  stops ITS thread whatever is on screen) — the tab's own stream, or a server run
+   *  this tab is only following. The server is told FIRST so the route reads the
+   *  disconnect that follows as a Stop, not as a lost tab. */
+  function stop(target?: string) {
+    const id = typeof target === 'string' ? target : activeId.value
     const s = id ? getSession(id) : undefined
     if (!s) return
     const runId = s.remoteRunId
     if (runId) {
+      abortRunBrowserCalls(runId)
       void cancelCopilotRun(runId).then(() => {
         s.controller?.abort()
         useCopilotRuns().refreshNow()
@@ -1496,6 +1574,53 @@ export function useCopilot() {
 
   /** Open a saved (or still-running) conversation. If it's running, this shows it
    *  live — it is NOT interrupted. */
+  /** The session for a conversation, loaded from storage when this tab hasn't opened
+   *  it yet. Does NOT put it on screen. */
+  async function sessionFor(id: string): Promise<CopilotSession> {
+    const existing = getSession(id)
+    if (existing) return existing
+    const c = await getConversation(id).catch(() => undefined)
+    if (c) {
+      const s = ensureSession(id, { messages: c.messages, usage: c.usage ?? zeroUsage(), reasoningLevel: c.reasoningLevel })
+      reconcileTail(s)
+      return s
+    }
+    return ensureSession(id)
+  }
+
+  /** What the session's last answered turn did through its tools, one short line each. */
+  function previousToolActions(session: CopilotSession, beforeId: string): string[] {
+    const msgs = session.messages.value
+    const at = msgs.findIndex((m) => m.id === beforeId)
+    for (let i = (at < 0 ? msgs.length : at) - 1; i >= 0; i--) {
+      const m = msgs[i]!
+      if (m.role !== 'assistant') continue
+      return (m.events ?? [])
+        .filter((e): e is Extract<CopilotEvent, { type: 'tool' }> => e.type === 'tool' && e.status !== 'running')
+        .slice(0, 8)
+        .map((e) => `${e.name}${e.status === 'error' ? ' (failed)' : ''} — ${(e.resultText ?? '').replace(/\s+/g, ' ').slice(0, 120)}`)
+    }
+    return []
+  }
+
+  /** The <app_state> readout for a turn, plus any voice actions since the last one and
+   *  what the previous turn's tools did. */
+  function appStateContext(session?: CopilotSession, userMsgId?: string): string | undefined {
+    try {
+      const actions = drainVoiceActions()
+      const snap = appDeps.snapshot()
+      const previous = session && userMsgId ? previousToolActions(session, userMsgId) : []
+      return formatAppState({
+        ...snap,
+        ...(actions.length ? { voiceActions: actions } : {}),
+        ...(previous.length ? { previousActions: previous } : {})
+      })
+    } catch (err) {
+      console.warn('[nexow] copilot could not read the app state for this turn', err)
+      return undefined
+    }
+  }
+
   async function openConversation(id: string) {
     const prev = activeId.value
     copilotTab.value = 'chat'
@@ -1590,7 +1715,9 @@ export function useCopilot() {
   async function reloadFromStorage(): Promise<void> {
     if (!import.meta.client) return
     // Runs belong to the account that started them: abort every session and drop the
-    // whole registry before rehydrating the incoming account's history.
+    // whole registry before rehydrating the incoming account's history. Browser calls
+    // too: an approved DM must never go out under the account switched to.
+    abortAllBrowserCalls()
     resetSessions()
     pending.value = []
     conversations.value = []
@@ -1607,7 +1734,25 @@ export function useCopilot() {
     await hydrate()
   }
 
+  /** The live transcript of ONE conversation, whichever is on screen (Kwami follows
+   *  its own thread). Reactive: reads the registry revision and the session's ref. */
+  function messagesOf(id: string): CopilotMessage[] {
+    return getSession(id)?.messages.value ?? []
+  }
+
+  /** Fold a conversation's old turns away when it is nearly full and idle — Kwami calls
+   *  it in the quiet after a spoken answer, so the next spoken turn doesn't first wait
+   *  on a summary. No-op while a turn runs or below the auto-compact fill. */
+  async function compactIfFull(id: string): Promise<void> {
+    const s = getSession(id)
+    if (!s || runningIds.has(id) || s.controller || s.remoteRunId) return
+    if (sessionContextRatio(s) < COPILOT_COMPACT_AUTO) return
+    await compactSession(s, { auto: true }).catch(() => 'failed')
+  }
+
   return {
+    messagesOf,
+    compactIfFull,
     messages,
     status,
     pending,

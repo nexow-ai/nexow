@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import {
-  countdownText, glanceAccent, isGlanceStale, listRows, progressFraction, progressText, sparkPath, updatedLine
+  HOME_SCREEN_ICON, HOME_SCREEN_POINTS, HOME_WIDGET_POINTS, countdownText, glanceAccent, homeScreenLayout,
+  isGlanceStale, listRows, progressFraction, progressText, sparkPath, updatedLine, type HomeWidgetSize
 } from '~/native/glancePreview'
 import type { Glance } from '~/native/glanceContract'
 
@@ -39,5 +40,51 @@ describe('home widget preview rules', () => {
     expect(sparkPath([1], 10, 10)).toBe('')
     expect(listRows('small')).toBe(4)
     expect(listRows('large')).toBe(5)
+  })
+})
+
+// The sheet shows the widget on a phone's home screen: a 9:16 screen the widget
+// snaps into at its REAL size, among placeholder app icons that never overlap it.
+describe('the home screen the preview sits on', () => {
+  const sizes: HomeWidgetSize[] = ['small', 'medium', 'large']
+
+  it('is a 9:16 phone', () => {
+    expect(HOME_SCREEN_POINTS.w / HOME_SCREEN_POINTS.h).toBeCloseTo(9 / 16)
+  })
+
+  it('keeps every size inside the screen, a medium or large one centred', () => {
+    for (const size of sizes) {
+      const { widget } = homeScreenLayout(size)
+      const box = HOME_WIDGET_POINTS[size]
+      expect(widget.x).toBeGreaterThan(0)
+      expect(widget.x + box.w).toBeLessThan(HOME_SCREEN_POINTS.w)
+      expect(widget.y + box.h).toBeLessThan(homeScreenLayout(size).dock.y)
+    }
+    const medium = homeScreenLayout('medium').widget
+    expect(medium.x).toBe(HOME_SCREEN_POINTS.w - medium.x - HOME_WIDGET_POINTS.medium.w)
+  })
+
+  it('fills the cells beside the widget and one row under it, never over it', () => {
+    expect(homeScreenLayout('small').icons).toHaveLength(8)
+    expect(homeScreenLayout('medium').icons).toHaveLength(4)
+    expect(homeScreenLayout('large').icons).toHaveLength(4)
+    for (const size of sizes) {
+      const { widget, icons } = homeScreenLayout(size)
+      const box = HOME_WIDGET_POINTS[size]
+      for (const icon of icons) {
+        const overlaps = icon.x < widget.x + box.w && icon.x + HOME_SCREEN_ICON > widget.x
+          && icon.y < widget.y + box.h && icon.y + HOME_SCREEN_ICON > widget.y
+        expect(overlaps).toBe(false)
+        expect(icon.x + HOME_SCREEN_ICON).toBeLessThanOrEqual(HOME_SCREEN_POINTS.w)
+      }
+    }
+  })
+
+  it('lines a small widget up with the icons beside it, and docks four apps', () => {
+    const { widget, icons, dock } = homeScreenLayout('small')
+    expect(icons[0]!.y).toBe(widget.y)
+    expect(dock.icons).toHaveLength(4)
+    expect(dock.y + dock.h).toBeLessThan(HOME_SCREEN_POINTS.h)
+    for (const icon of dock.icons) expect(icon.y).toBeGreaterThan(dock.y)
   })
 })

@@ -272,7 +272,7 @@
       "interrupt": "Dejar de hablar",
       "queued": "Te he oído, lo envío cuando termine esta respuesta",
       "openKwami": "Abrir Kwami",
-      "endedIdle": "Kwami colgó tras 3 minutos en silencio",
+      "endedIdle": "Kwami colgó tras {minutes} minutos en silencio",
       "restInChat": "El resto está en el chat.",
       "confirmOnScreen": "Esto necesita tu confirmación en pantalla.",
       "price": "Unos {credits} créditos por minuto mientras estés conectado.",
@@ -353,7 +353,59 @@
         "transcribeFailed": "No te he entendido",
         "speakFailed": "Kwami no pudo hablar",
         "unknown": "Se cortó la conexión de voz"
-      }
+      },
+      "widgetConfirmOnScreen": "Un widget pide tu aprobación en pantalla.",
+      "confirmed": "Hecho.",
+      "cancelled": "Cancelado.",
+      "sayYesOrNo": "Di sí o no, por favor.",
+      "buildReady": "Tu widget {title} está listo.",
+      "buildFailed": "No se pudo crear {title}: lo tienes en el chat.",
+      "yourWidget": "nuevo",
+      "listeningChip": "Escuchando sí / no",
+      "surfaces": {
+        "kwami": "Kwami",
+        "notifications": "Notificaciones",
+        "messages": "Mensajes"
+      },
+      "fast": {
+        "listening": "Te escucho.",
+        "bye": "Hasta luego.",
+        "closedAll": "Todo cerrado.",
+        "closed": "{name} cerrado.",
+        "undone": "Deshecho.",
+        "dark": "Modo oscuro.",
+        "light": "Modo claro."
+      },
+      "orb": {
+        "label": "Kwami",
+        "open": "Abrir Kwami",
+        "end": "Terminar la conversación",
+        "working": "Trabajando: {step}",
+        "drag": "Arrastra para mover"
+      },
+      "dock": {
+        "start": "Habla con Kwami",
+        "end": "Terminar la conversación con Kwami"
+      },
+      "idle": {
+        "label": "Colgar tras",
+        "never": "Nunca (con la app abierta)",
+        "minutes": "{n} min"
+      },
+      "fastPathLabel": "Órdenes instantáneas",
+      "fastPathDesc": "Órdenes sencillas como \"siguiente pantalla\", \"abre ajustes\" o \"para\" se ejecutan al instante en este dispositivo, sin pasar por el Copiloto.",
+      "signInNeeded": "Para eso tienes que iniciar sesión en pantalla.",
+      "turnFailed": "No ha funcionado: tienes los detalles en el chat.",
+      "wake": {
+        "label": "Palabra de activación: \"Hey Kwami\"",
+        "desc": "Di \"Hey Kwami\" para empezar a hablar, sin tocar nada. Solo en este dispositivo y solo en Chrome o Edge: mientras espera su nombre, el navegador envía lo que oye el micrófono a su servicio de voz.",
+        "armed": "Escuchando \"Hey Kwami\".",
+        "unsupported": "Este navegador no tiene reconocimiento de voz para la palabra de activación. Usa Chrome o Edge, o toca el micrófono del dock.",
+        "denied": "El micrófono está bloqueado para este sitio, así que Kwami no puede escuchar su nombre.",
+        "failed": "El reconocimiento de voz falló varias veces y la palabra de activación se detuvo. Actívala de nuevo para reintentarlo."
+      },
+      "sayAgain": "No te he entendido. Di sí o no otra vez, por favor.",
+      "answerFirst": "Lo haré después. Primero, di sí o no a esto."
     },
     "soul": {
       "title": "Alma",
@@ -430,6 +482,32 @@
       },
       "session": "{turns} turnos hablados · {seconds} s de voz",
       "recent": "Turnos recientes"
+    },
+    "settingsTitle": "Ajustes",
+    "live": {
+      "title": "En vivo",
+      "open": "Vista en vivo",
+      "empty": "Habla con Kwami: cada turno, y cada acción que hace, crece aquí como un árbol.",
+      "failed": "La vista en vivo necesita WebGL y este navegador no pudo iniciarlo.",
+      "follow": "Seguir",
+      "following": "Siguiendo",
+      "focus": "Centrar aquí",
+      "close": "Cerrar",
+      "input": "Entrada",
+      "spoken": "hablado",
+      "kind": {
+        "user": "Tú",
+        "assistant": "Kwami",
+        "action": "Acción",
+        "search": "Búsqueda",
+        "error": "Error",
+        "summary": "Resumen"
+      },
+      "status": {
+        "running": "En curso",
+        "done": "Hecho",
+        "error": "Falló"
+      }
     }
   }
 }

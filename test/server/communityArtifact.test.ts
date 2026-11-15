@@ -115,6 +115,17 @@ describe('sanitizePostArtifact', () => {
     expect(out).not.toHaveProperty('priceUsdc')
   })
 
+  // A screen / workspace post carries its preview as-is, plus a picture that must be one.
+  it('keeps a screen or workspace post\'s picture only when it is an image data URL', () => {
+    const PIC = 'data:image/jpeg;base64,c2hvdA=='
+    const preview = { kind: 'screen', title: 'Desk', boxes: [{ fx: 0, fy: 0, fw: 1, fh: 1 }] }
+    expect(sanitizePostArtifact('screen', { ...preview, thumbnail: PIC })).toEqual({ ...preview, thumbnail: PIC })
+    expect(sanitizePostArtifact('screen', { ...preview, thumbnail: 'javascript:alert(1)' })).toEqual(preview)
+    expect(sanitizePostArtifact('workspace', { kind: 'workspace', thumbnail: `data:image/jpeg;base64,${'x'.repeat(200_001)}` }))
+      .toEqual({ kind: 'workspace' })
+    expect(sanitizePostArtifact('screen', preview)).toBe(preview)
+  })
+
   it('passes non-widget artifacts through and nulls malformed widget payloads', () => {
     expect(sanitizePostArtifact('text', null)).toBeNull()
     expect(sanitizePostArtifact('text', { any: 'thing' })).toEqual({ any: 'thing' })

@@ -42,6 +42,10 @@ export interface ToolbarPositionApi {
   orientation: ComputedRef<'horizontal' | 'vertical'>
   /** Resolved fixed-position style; a mid-right fallback until the first measure. */
   style: ComputedRef<Record<string, string>>
+  /** Where the tray runs along a HORIZONTAL edge (top/bottom), in layout px — null on a
+   *  vertical edge or before the first measure. The dock reads it to lift only when the
+   *  tray is actually underneath it. */
+  span: ComputedRef<{ start: number; end: number } | null>
   dragging: Ref<boolean>
   /** Dock to a specific edge (context menu), keeping the along-edge fraction. */
   setEdge: (edge: ToolbarEdge) => void
@@ -190,6 +194,10 @@ function build(): ToolbarPositionApi {
     Math.round(spanStart.value + EDGE_GAP + clamp01(pos.value) * travel.value)
   )
 
+  const span = computed(() =>
+    ready.value && horizontal.value ? { start: mainOffset.value, end: mainOffset.value + trayLen.value } : null
+  )
+
   const style = computed<Record<string, string>>(() => {
     // Until measured, approximate mid-right — matches the fresh-install default.
     // Avoid `transform` here: the dock uses Tailwind translate for show/hide.
@@ -296,6 +304,7 @@ function build(): ToolbarPositionApi {
     pos,
     orientation,
     style,
+    span,
     dragging,
     setEdge,
     reportTrayEl,
@@ -313,6 +322,7 @@ function serverStub(): ToolbarPositionApi {
     pos,
     orientation: computed(() => 'vertical'),
     style: computed(() => ({ top: '50%', right: `${EDGE_GAP}px` })),
+    span: computed(() => null),
     dragging: ref(false),
     setEdge: (e) => { edge.value = e },
     reportTrayEl: () => {},

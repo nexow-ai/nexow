@@ -148,6 +148,8 @@ async function writeProfileTag() {
     <!-- Install leads the tab: it is the gate that unlocks push and badging on
          iOS, so it sits above even the intro copy rather than below it. -->
     <SettingsInstall />
+    <!-- The native app for this device: the store on a phone, the download on a computer. -->
+    <SettingsNativeApps />
 
     <p class="px-1 pb-2 text-xs text-dimmed">{{ t('native.intro') }}</p>
 

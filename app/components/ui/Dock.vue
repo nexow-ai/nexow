@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
 import { bootSplashUp } from '~/widgets/bootGate'
-import { DOCK_PANEL_ITEMS, DOCK_SIZES, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
+import { DOCK_PANEL_ITEMS, DOCK_SIZES, toolbarUnderDock, type DockItemId, type DockSize } from '~/composables/ui-chrome/useDock'
 import { reportCanvasChromeBottom } from '~/composables/ui-chrome/useCanvasChromeInset'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 import { useFollowPanelSlide } from '~/composables/ui-chrome/useFollowPanelSlide'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
+import { kwamiVoiceLive, kwamiWakeArmed, toggleKwamiVoice } from '~/kwami/voice/voiceLive'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
 // Notifications and Messages. Geometry + configuration live in useDock (travel
@@ -40,21 +41,27 @@ const notifications = useCommunityNotifications()
 const reputation = useReputation()
 const dock = useDock()
 const { dockVisible } = useDockVisibility()
-const { edge: toolbarEdge } = useToolbarPosition()
+const { edge: toolbarEdge, span: toolbarSpan } = useToolbarPosition()
 const { trayVisible: toolbarTrayVisible } = useToolbar()
 const { setPanelOpen, isPanelOpen } = usePanelBehavior()
 const { haptic } = useHaptics()
 const menu = useScopedOverlayContextMenu('dock')
 const { kbdsFor } = useShortcutConfig()
 
-// Sit above the fast-action toolbar when it docks to the window floor (same
-// 1.5rem chrome bar as HeaderToolbarDock); otherwise keep the usual 12px gap.
+// Sit above the fast-action toolbar only when the toolbar is on the window floor AND
+// UNDER the pill (same 1.5rem chrome bar as HeaderToolbarDock); side by side on the floor,
+// both keep the bottom. Overlap is judged against the UNFOLDED pill (dock.expandedSpan) so
+// the dock doesn't hop as it folds into its puck; a toolbar not yet measured counts as
+// underneath, so the first frame never puts one on the other.
 const DOCK_BOTTOM_GAP = 12
 const TOOLBAR_BAR_SIZE = 24
+const liftForToolbar = computed(() =>
+  toolbarEdge.value === 'bottom'
+  && toolbarTrayVisible.value
+  && toolbarUnderDock(toolbarSpan.value, dock.expandedSpan.value)
+)
 const dockBottom = computed(() =>
-  toolbarEdge.value === 'bottom' && toolbarTrayVisible.value
-    ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP
-    : DOCK_BOTTOM_GAP
+  liftForToolbar.value ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP : DOCK_BOTTOM_GAP
 )
 
 // Signed-in workspace only — and not switched off from the header's right-click
@@ -169,7 +176,12 @@ const ENGAGEMENT_TOAST_TITLES: Partial<Record<CommunityNotification['type'], str
   like: 'community.notifications.newLikeTitle',
   comment: 'community.notifications.newCommentTitle',
   reply: 'community.notifications.newCommentTitle',
-  install: 'community.notifications.newInstallTitle'
+  install: 'community.notifications.newInstallTitle',
+  // A room going live is only worth anything while it lasts.
+  room_live: 'community.notifications.roomLiveTitle',
+  room_live_soon: 'community.notifications.roomLiveSoonTitle',
+  room_mention: 'community.notifications.roomMentionTitle',
+  room_reply: 'community.notifications.roomReplyTitle'
 }
 watch(messagesUnread, (next, prev) => {
   if (typeof prev !== 'number' || next <= prev) return
@@ -393,16 +405,24 @@ function panelLabel(id: DockItemId): string {
 }
 
 // The customize menu: item labels reuse the same keys as the button tooltips.
-const CORE_ITEMS = ['copilot', 'notifications', 'messages'] as const
+const CORE_ITEMS = ['copilot', 'kwami', 'notifications', 'messages'] as const
 const CORE_ICONS: Record<(typeof CORE_ITEMS)[number], string> = {
   copilot: 'i-lucide-sparkles',
+  kwami: 'i-lucide-audio-lines',
   notifications: 'i-lucide-bell',
   messages: 'i-lucide-message-circle'
 }
 const CORE_LABEL_KEYS: Record<(typeof CORE_ITEMS)[number], string> = {
   copilot: 'header.copilot',
+  kwami: 'kwami.voice.dock.start',
   notifications: 'community.notifications.title',
   messages: 'account.messages.title'
+}
+
+// Kwami's mic: the ONE tap that starts a hands-free session (everything after it is
+// spoken). Reads the leaf flag; the voice stack loads on the first tap.
+function tapKwami() {
+  void toggleKwamiVoice()
 }
 
 function itemCheckbox(id: DockItemId, label: string, icon: string | undefined): ContextMenuItem {
@@ -503,11 +523,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
       :aria-label="t('dock.expand')"
       @click="dock.wake()"
     >
-      <!-- Optical, not geometric: the mark's bbox is centered in the PNG, but
-           the needle's top-right tip outweighs the thin bottom-left, so a
-           mathematically centered glyph reads a pixel or two right (and high)
-           inside this tight ring. -->
-      <UiNexowMarkIcon :size-class="markSize" class="-translate-x-[1.5px] translate-y-px" />
+      <!-- Optical, not geometric: tuned by eye inside this tight ring. Half a
+           pixel right — the earlier 1.5px-left nudge overshot and sat it
+           off-center — and vertically as the PNG centers it (the old 1px drop
+           sat it low). -->
+      <UiNexowMarkIcon :size-class="markSize" class="translate-x-[0.5px]" />
     </button>
 
     <!-- The row keeps its natural width (shrink-0) and hangs off the pill's
@@ -543,6 +563,24 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
           @click="openCopilot"
         >
           <UIcon name="i-lucide-sparkles" :class="iconSize" />
+        </button>
+      </UTooltip>
+
+      <UTooltip v-if="onDashboard && dock.isItemVisible('kwami')" :text="kwamiVoiceLive ? t('kwami.voice.dock.end') : kwamiWakeArmed ? t('kwami.voice.wake.armed') : t('kwami.voice.dock.start')">
+        <button
+          type="button"
+          class="relative grid place-items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :class="[buttonSize, kwamiVoiceLive
+            ? 'bg-primary text-inverted hover:bg-primary/90'
+            : 'text-highlighted hover:bg-elevated/70']"
+          :aria-label="kwamiVoiceLive ? t('kwami.voice.dock.end') : t('kwami.voice.dock.start')"
+          :aria-pressed="kwamiVoiceLive"
+          @click="tapKwami"
+        >
+          <span v-if="kwamiVoiceLive" class="dock-kwami-live pointer-events-none absolute inset-0 rounded-full" aria-hidden="true" />
+          <!-- Listening for "Hey Kwami": a dot, so an armed microphone is never invisible. -->
+          <span v-else-if="kwamiWakeArmed" class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-default" aria-hidden="true" />
+          <UIcon name="i-lucide-audio-lines" :class="iconSize" />
         </button>
       </UTooltip>
 
@@ -620,3 +658,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
   <UiMessagesPopup />
   <UiNotificationsPopup />
 </template>
+
+<style scoped>
+.dock-kwami-live {
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 55%, transparent);
+  animation: dock-kwami-pulse 1.8s ease-out infinite;
+}
+@keyframes dock-kwami-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 55%, transparent); }
+  100% { box-shadow: 0 0 0 9px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-kwami-live { animation: none; }
+}
+</style>

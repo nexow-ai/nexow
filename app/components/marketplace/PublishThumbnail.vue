@@ -33,29 +33,47 @@ const shown = computed(() => (props.src && !broken.value ? props.src : null))
 <template>
   <div
     v-if="shown || props.pending || props.retakable"
-    class="relative flex h-40 items-center justify-center overflow-hidden rounded-lg border border-default bg-elevated/40 sm:h-48"
+    class="relative flex h-48 justify-center overflow-hidden rounded-lg border border-default bg-elevated/40 p-2.5 sm:h-56"
     data-testid="publish-thumbnail"
   >
+    <!-- The picture as the gallery will show it: a phone (9:16) card, fitted over a
+         blurred copy of itself, on a wash of the same picture. -->
     <img
       v-if="shown"
       :src="shown"
-      :alt="t('marketplace.publish.thumbnail.alt', { name: props.title })"
-      class="max-h-full max-w-full object-contain"
-      @error="broken = true"
+      alt=""
+      aria-hidden="true"
+      class="phone-backdrop pointer-events-none absolute inset-0 size-full object-cover"
     >
-    <div v-else class="flex flex-col items-center gap-1.5 text-[11px] text-dimmed">
-      <UIcon
-        :name="props.pending ? 'i-lucide-loader-circle' : 'i-lucide-image-off'"
-        class="size-4"
-        :class="props.pending ? 'animate-spin' : ''"
-      />
-      {{ props.pending ? t('marketplace.publish.thumbnail.preparing') : t('marketplace.publish.thumbnail.empty') }}
-    </div>
+    <div class="publish-thumbnail-phone relative aspect-[9/16] h-full overflow-hidden rounded-xl bg-elevated">
+      <template v-if="shown">
+        <img
+          :src="shown"
+          alt=""
+          aria-hidden="true"
+          class="phone-backdrop pointer-events-none absolute inset-0 size-full object-cover"
+        >
+        <img
+          :src="shown"
+          :alt="t('marketplace.publish.thumbnail.alt', { name: props.title })"
+          class="absolute inset-0 size-full object-contain"
+          @error="broken = true"
+        >
+      </template>
+      <div v-else class="flex size-full flex-col items-center justify-center gap-1.5 px-2 text-center text-[11px] text-dimmed">
+        <UIcon
+          :name="props.pending ? 'i-lucide-loader-circle' : 'i-lucide-image-off'"
+          class="size-4"
+          :class="props.pending ? 'animate-spin' : ''"
+        />
+        {{ props.pending ? t('marketplace.publish.thumbnail.preparing') : t('marketplace.publish.thumbnail.empty') }}
+      </div>
 
-    <span
-      v-if="typeof props.version === 'number'"
-      class="absolute bottom-1.5 left-1.5 rounded-full bg-default/90 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-highlighted ring-1 ring-default"
-    >v{{ props.version }}</span>
+      <span
+        v-if="typeof props.version === 'number'"
+        class="phone-badge absolute bottom-1.5 left-1.5 tabular-nums"
+      >v{{ props.version }}</span>
+    </div>
     <span
       v-if="shown && props.pending"
       class="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-default/90 ring-1 ring-default"
@@ -78,3 +96,12 @@ const shown = computed(() => (props.src && !broken.value ? props.src : null))
     />
   </div>
 </template>
+
+<style scoped>
+/* The phone lifted off the wash behind it. */
+.publish-thumbnail-phone {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 12px 28px -14px rgb(0 0 0 / 0.55);
+}
+</style>

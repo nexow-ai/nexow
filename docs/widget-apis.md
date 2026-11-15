@@ -43,7 +43,7 @@ path, and a say in who may call what.
 An author declares all of it as one spec (`app/widgets/apiSpec.ts`), usually by
 asking for it in Chat. A build publishes what it declares once it has committed, except that
 an endpoint reading through the author's connection stays owner-only until they approve it
-from the chat or the API tab, which states what would go live.
+from the chat or the Public API section of the widget's Backend tab, which states what would go live.
 
 ## Why handlers are declarative
 
@@ -274,7 +274,7 @@ author's credential. A cached read is already bounded by its refresh lease.
 | `app/widgets/apiSpec.ts` | the contract: types, bounds, `validateApiSpec` |
 | `app/widgets/apiPublish.ts` | spec → endpoint rows; connection resolution; `stripApiConnections` |
 | `app/composables/widgets/useWidgetApi.ts` | draft / live / try-it |
-| `app/components/widgets/ApiTab.vue` | the console |
+| `app/components/widgets/PublicApiSection.vue` | the console (a section of the Backend tab, `BackendTab.vue`) |
 | `app/codegen/apiSpecTool.ts` | the builder's `write_api_spec` tool |
 | `server/utils/widgetApi/evaluate.ts` | refs and transforms (pure) |
 | `server/utils/widgetApi/execute.ts` | the steps (credentials, egress, records) |
@@ -283,12 +283,15 @@ author's credential. A cached read is already bounded by its refresh lease.
 | `server/utils/ownerConnection.ts` | the one place a credential is opened for someone else |
 | `server/utils/profileNamespace.ts` | who may own `/<username>/…` |
 | `server/routes/[username]/api/widgets/[slug]/[controller]/[endpoint].ts` | the route |
+| `server/api/widgets/api/records.post.ts` | the Data tab's owner-only read / edit / delete of stored records |
+| `app/components/widgets/ApiRecordsTab.vue`, `app/composables/widgets/useWidgetApiRecords.ts` | the Data tab of a widget without a backend |
 | `supabase/migrations/0148_widget_apis.sql` | tables, predicates, RPCs |
 | `supabase/migrations/0149_widget_api_artifact.sql` | carrying the spec through publication |
 
 Tests: `test/widgets/apiSpec.test.ts`, `apiPublish.test.ts`, `apiSharing.test.ts`,
 `test/server/widgetApiEvaluate.test.ts`, `test/server/profileNamespace.test.ts`,
-`test/codegen/apiSpecTool.test.ts`, `test/components/widgets/ApiTab.test.ts`.
+`test/codegen/apiSpecTool.test.ts`, `test/components/widgets/PublicApiSection.test.ts`,
+`test/server/widgetApiRecordsRoute.test.ts`, `test/components/widgets/ApiRecordsTab.test.ts`.
 
 Related: [profile data APIs](./profile-data-apis.md) (the GET-only predecessor),
 [widget traceability](./widget-traceability.md) (lineage, and the dual-whitelist

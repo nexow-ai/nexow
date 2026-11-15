@@ -184,6 +184,18 @@ describe('boot posters', () => {
     expect(cache.write).toHaveBeenCalledWith('acct-1', { mine: 'my-still' })
   })
 
+  // Screen pictures share the preview store, but no widget box boots behind one: a
+  // device copy would only take a slot a widget's poster needs.
+  it('never writes a screen picture to the device', () => {
+    rememberPoster('screen:d1', 'screen-still')
+    rememberPoster('screen-lib:e1', 'saved-still')
+    expect(cache.write).not.toHaveBeenCalled()
+
+    posterFor('mine')
+    adoptPosters({ 'screen:d1': 'screen-still', mine: 'my-still' })
+    expect(cache.write).toHaveBeenCalledWith('acct-1', { mine: 'my-still' })
+  })
+
   it('writes nothing while signed out', () => {
     session.uid.mockReturnValue(null)
     rememberPoster('w1', 'still-1')

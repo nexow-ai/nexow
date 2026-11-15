@@ -17,6 +17,7 @@ import { appRpc, appTable, invokeDeployment, recordRun, runStatusOf } from '../.
 import type { InvocationRole } from '../../../utils/widgetApps/invocationToken'
 import { USDC_BASE, type PaymentRow } from '../../../utils/widgetApps/payments'
 import { WaRefusal, defineWaRoute } from '../../../utils/widgetApps/waAuth'
+import { activityInvocationDetails, flushWidgetActivity, logWidgetActivity } from '../../../utils/widgetActivity'
 
 const SIGNATURE_RE = /^[1-9A-HJ-NP-Za-km-z]{64,128}$/
 /** The intent id is looked up scoped to the deployment, so its shape only needs
@@ -132,7 +133,7 @@ export async function firePaymentVerified(i: {
       role = data === 'owner' || data === 'admin' || data === 'member' || data === 'user' ? data : 'user'
     }
     const startedAt = new Date().toISOString()
-    const { envelope, durationMs } = await invokeDeployment({
+    const { envelope, durationMs, token } = await invokeDeployment({
       supabase: i.supabase,
       env: i.env,
       deployment: i.deployment,
@@ -143,7 +144,24 @@ export async function firePaymentVerified(i: {
       input: i.payment,
       budget: { depth: i.depth }
     })
+    logWidgetActivity({
+      userId: i.deployment.deployer_id,
+      widgetId: i.deployment.widget_id,
+      lineageId: i.deployment.lineage_id,
+      deploymentId: i.deployment.id,
+      invocationId: token.j,
+      category: 'backend',
+      kind: 'event',
+      name: PAYMENT_VERIFIED_EVENT,
+      status: runStatusOf(envelope),
+      durationMs,
+      waCalls: envelope.usage.waCalls,
+      caller: { id: i.payment.payerId, role },
+      summary: envelope.ok ? `${i.payment.amountUsdc} USDC` : envelope.error?.message ?? 'error',
+      details: activityInvocationDetails(null, envelope, { amountUsdc: i.payment.amountUsdc, paymentId: i.payment.paymentId })
+    })
     await recordRun(i.supabase, {
+      id: token.j,
       deployment_id: i.deployment.id,
       deployer_id: i.deployment.deployer_id,
       trigger: 'event',
@@ -160,4 +178,6 @@ export async function firePaymentVerified(i: {
   } catch (err) {
     console.warn('[widget-apps] payment.verified event failed', i.deployment.id, err instanceof Error ? err.message : err)
   }
+  // Already inside the request's waitUntil: write the activity row before it ends.
+  await flushWidgetActivity()
 }

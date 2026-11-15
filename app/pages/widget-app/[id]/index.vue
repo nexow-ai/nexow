@@ -25,7 +25,7 @@ const { t } = useI18n({ useScope: 'global' })
 const id = computed(() => String(route.params.id ?? ''))
 
 const launch = useWidgetAppLaunch(id)
-const { view, widget, runKey, token, writeGate, offline, peek, confirming } = launch
+const { view, widget, runKey, token, writeGate, fromCache, offline, peek, confirming } = launch
 const installPrompt = useWidgetAppInstallPrompt(id)
 const { prompt, installing, installed, failed: installFailed, showMenuHint } = installPrompt
 
@@ -248,7 +248,7 @@ function openNexow(): void {
 
 <template>
   <main class="widget-app" :style="{ '--widget-app-accent': accent }">
-    <div v-if="showRuntime && widget" class="widget-app__runtime" :class="{ 'widget-app__runtime--behind': runtimeBehind }" :inert="runtimeBehind || undefined">
+    <div v-if="showRuntime && widget" class="widget-app__runtime" :class="{ 'widget-app__runtime--behind': runtimeBehind, 'widget-app__runtime--with-home': !runtimeBehind && !trying }" :inert="runtimeBehind || undefined">
       <WidgetsRuntime
         :key="`${widget.id}:${runKey}`"
         :code="widget.code"
@@ -269,9 +269,20 @@ function openNexow(): void {
       />
     </div>
 
-    <div v-if="offline && showRuntime" class="widget-app__pill" role="status">
+    <UButton
+      v-if="showRuntime && !runtimeBehind && !trying"
+      :label="t('widget.install.state.openNexow')"
+      icon="i-lucide-house"
+      color="neutral"
+      variant="solid"
+      size="sm"
+      class="widget-app__home"
+      @click="openNexow"
+    />
+
+    <div v-if="(offline || fromCache) && showRuntime" class="widget-app__pill" role="status">
       <UIcon name="i-lucide-wifi-off" class="size-3.5" />
-      {{ t('widget.install.offlinePill') }}
+      {{ t(offline ? 'widget.install.offlinePill' : 'widget.install.cachedPill') }}
     </div>
 
     <UButton
@@ -327,6 +338,9 @@ function openNexow(): void {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   transition: transform .35s ease, filter .35s ease, border-radius .35s ease;
 }
+.widget-app__runtime--with-home {
+  padding-top: calc(env(safe-area-inset-top) + 56px);
+}
 .widget-app__runtime--behind {
   transform: scale(.94);
   filter: saturate(.85) brightness(.75);
@@ -343,6 +357,13 @@ function openNexow(): void {
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow-y: auto;
   background: radial-gradient(circle at 50% 30%, color-mix(in oklab, var(--widget-app-accent) 45%, transparent), color-mix(in oklab, #000 45%, transparent));
+}
+.widget-app__home {
+  position: absolute;
+  z-index: 20;
+  right: max(12px, env(safe-area-inset-right));
+  top: calc(env(safe-area-inset-top) + 6px);
+  min-height: 44px;
 }
 .widget-app__pill {
   position: absolute;

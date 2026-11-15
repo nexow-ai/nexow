@@ -42,7 +42,8 @@ import {
   resolveWidgetAppRounds,
   widgetAppAnthropicKey
 } from '../../../utils/widgetApps/ai'
-import { WA_STEP_BUDGET_MS, appTable, invokeDeployment } from '../../../utils/widgetApps/deployments'
+import { WA_STEP_BUDGET_MS, appTable, invokeDeployment, runStatusOf } from '../../../utils/widgetApps/deployments'
+import { activityInvocationDetails, logWidgetActivity } from '../../../utils/widgetActivity'
 import { WaRefusal, defineWaRoute, type WaInvocation } from '../../../utils/widgetApps/waAuth'
 
 const INSTRUCTIONS_MAX_CHARS = 16_000
@@ -178,7 +179,15 @@ export default defineEventHandler(defineWaRoute('ai/agent', async (ctx, event) =
       inputCap: estimateTokens(system.length + req.kickoff.length),
       rounds: req.maxRounds,
       kind: 'widget-app',
-      route: '_wa/ai/agent'
+      route: '_wa/ai/agent',
+      activity: {
+        widgetId: deployment.widget_id,
+        lineageId: deployment.lineage_id,
+        deploymentId: deployment.id,
+        invocationId: payload.j,
+        kind: 'backend-agent',
+        event
+      }
     })
   } catch (err) {
     const statusCode = (err as { statusCode?: number })?.statusCode
@@ -193,7 +202,7 @@ export default defineEventHandler(defineWaRoute('ai/agent', async (ctx, event) =
   const cloudflareEnv = (event.context as { cloudflare?: { env?: Record<string, unknown> } }).cloudflare?.env ?? null
   const backendSet = new Set(req.backendTools)
   const runBackendTool = async (name: string, input: Record<string, unknown>): Promise<ToolResult> => {
-    const { envelope } = await invokeDeployment({
+    const { envelope, durationMs, token } = await invokeDeployment({
       supabase,
       env: cloudflareEnv,
       deployment,
@@ -205,11 +214,31 @@ export default defineEventHandler(defineWaRoute('ai/agent', async (ctx, event) =
       budget: { depth: payload.b.depth + 1 },
       deadlineMs: WA_STEP_BUDGET_MS
     })
+    // The tool call in the widget's Stats tab, under the agent run that made it.
+    logWidgetActivity({
+      userId,
+      widgetId: deployment.widget_id,
+      lineageId: deployment.lineage_id,
+      deploymentId: deployment.id,
+      invocationId: token.j,
+      parentInvocationId: payload.j,
+      category: 'backend',
+      kind: 'tool',
+      name,
+      status: runStatusOf(envelope),
+      durationMs,
+      waCalls: envelope.usage.waCalls,
+      caller: { id: payload.c, role: payload.r },
+      summary: envelope.ok ? null : envelope.error?.message ?? 'tool failed',
+      details: activityInvocationDetails({ input }, envelope)
+    }, { event })
     if (!envelope.ok) return { content: `Error: ${envelope.error?.message ?? 'tool failed'}`, isError: true }
     return { content: capJson(envelope.result ?? null), meta: envelope.result }
   }
   const delegate: ToolExecutor = async (name, input, toolUseId) =>
     backendSet.has(name) ? runBackendTool(name, input) : dataExecutor(name, input, toolUseId)
+  /** Tool names in call order, for the run's activity row (capped). */
+  const toolCalls: string[] = []
 
   let memoryText = req.memory ?? ''
   let memoryWritten = false
@@ -248,7 +277,10 @@ export default defineEventHandler(defineWaRoute('ai/agent', async (ctx, event) =
       messages: [{ role: 'user', content: req.kickoff }],
       serverTools: agentServerTools(cfg),
       clientTools,
-      executeTool,
+      executeTool: (name, input, toolUseId) => {
+        if (toolCalls.length < 50) toolCalls.push(name)
+        return executeTool(name, input, toolUseId)
+      },
       onEvent: (ev) => {
         if (ev.kind === 'text-delta') text += ev.delta
       },
@@ -270,7 +302,20 @@ export default defineEventHandler(defineWaRoute('ai/agent', async (ctx, event) =
   } finally {
     clearTimeout(timeout)
     // Settle REAL usage before anything else can fail.
-    await gate.finish({ usage, outChars: text.length, label: `${manifest.name} · ai.agent` })
+    await gate.finish({
+      usage,
+      outChars: text.length,
+      label: `${manifest.name} · ai.agent`,
+      status: failure ? (failure.code === 'timeout' ? 'timeout' : 'error') : 'ok',
+      details: {
+        rounds,
+        maxRounds: req.maxRounds,
+        tools: toolCalls,
+        trigger: payload.t,
+        ...(failure ? { error: failure.message.slice(0, 300) } : {}),
+        ...(text ? { answer: text.slice(0, 500) } : {})
+      }
+    })
   }
   await bumpWidgetAppAiUsage(supabase, deployment, payload.t, totalTokens(usage))
   // Recorded even when the loop failed part-way: those tokens were spent.

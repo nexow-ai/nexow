@@ -22,6 +22,7 @@ import { shallowRef } from 'vue'
 import { readPosterCache, writePosterCache, dropPosterCache, clearPosterCache } from '~/widgets/posterCache'
 import { uid as currentUid } from '~/sync/session'
 import { widgetCollabId } from '~/sync/collabRouting'
+import { isScreenPictureKey } from '~/widgets/dashboards/screenPictures'
 
 const _posters = shallowRef<Record<string, string>>({})
 let _primed: Promise<void> | null = null
@@ -49,9 +50,13 @@ const _asked = new Set<string>()
  * write for a projected widget is routed (and for a viewer, refused) through the
  * collab seam — the cache has to sit under the same rule, or it becomes the one
  * durable on-device trace of another account's dashboard, outliving the session.
+ *
+ * And no for a SCREEN picture (~/widgets/dashboards/screenPictures): it shares the
+ * preview store, but no widget box ever boots behind it, so a copy here would only take
+ * a slot a widget's poster needs.
  */
 function cacheable(id: string): boolean {
-  return !!id && !widgetCollabId(id)
+  return !!id && !widgetCollabId(id) && !isScreenPictureKey(id)
 }
 
 /** Reactive read: the still to show for this id, or undefined for a widget that has

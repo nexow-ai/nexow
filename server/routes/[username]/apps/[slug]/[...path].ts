@@ -42,6 +42,7 @@ import {
   type DeploymentRow
 } from '../../../../utils/widgetApps/deployments'
 import { bumpAppUsage } from '../../../../utils/widgetApps/usage'
+import { activityInvocationDetails, logWidgetActivity, trimActivityInput, type WidgetActivityInput } from '../../../../utils/widgetActivity'
 
 const READ_LIMIT = 240
 const WRITE_LIMIT = 30
@@ -161,6 +162,35 @@ export default defineEventHandler(async (event) => {
 
   const supabase = serverSupabaseServiceRole<Database>(event)
 
+  // The request in the widget's Stats tab, filed under the deployer. Only once the route is
+  // known: an earlier 404 has no owner, and logging it would not change what the caller sees.
+  let resolved: DeploymentRow | null = null
+  let logged = false
+  let who: { id?: string | null; username?: string | null; role?: string | null } | null = null
+  const logRequest = (status: 'ok' | 'error' | 'timeout' | 'refused', httpStatus: number, extra: Partial<WidgetActivityInput> = {}) => {
+    if (!resolved || logged) return
+    logged = true
+    logWidgetActivity({
+      userId: resolved.deployer_id,
+      widgetId: resolved.widget_id,
+      lineageId: resolved.lineage_id,
+      deploymentId: resolved.id,
+      category: 'api',
+      kind: 'app-route',
+      name: routeName,
+      status,
+      httpStatus,
+      durationMs: Date.now() - now,
+      caller: who,
+      ...extra,
+      details: {
+        method,
+        ...(method === 'GET' ? { query: trimActivityInput(getQuery(event), 1024) } : { body: trimActivityInput(body) }),
+        ...(extra.details ?? {})
+      }
+    }, { event })
+  }
+
   try {
     // ---- 4. Resolve: username + slug → the canonical ACTIVE deployment. ----------
     const { data: resolvedId } = await appRpc(supabase, 'resolve_widget_app', { p_username: username, p_slug: slug })
@@ -171,6 +201,7 @@ export default defineEventHandler(async (event) => {
     if (!route) throw notFound()
     // A wrong verb is a 404, not a 405: "wrong method" confirms the route exists.
     if (route.method !== method) throw notFound()
+    resolved = deployment
 
     // ---- 5. Who is asking. ------------------------------------------------------
     let bearer
@@ -201,6 +232,7 @@ export default defineEventHandler(async (event) => {
       throw new Refusal(401, 'Sign in or send an API token to call this route')
     }
     const role = await appRoleOf(supabase, deployment.id, callerId)
+    who = callerId ? { id: callerId, username: callerUsername, role } : { role }
     if (!appAuthSatisfied(route.auth, role)) throw notFound()
 
     // ---- 6b. The account-level deny list (the ipblock middleware never sees
@@ -244,6 +276,7 @@ export default defineEventHandler(async (event) => {
       const hit = cacheGet(key, now)
       if (hit) {
         setResponseHeader(event, 'x-nexow-cache', 'hit')
+        logRequest(hit.status < 400 ? 'ok' : 'error', hit.status, { details: { cache: 'hit' } })
         return answer(hit.status, hit.body)
       }
     }
@@ -273,8 +306,9 @@ export default defineEventHandler(async (event) => {
     // pays for this read. A token already carries the name; an anonymous call has none.
     if (callerId && callerUsername === null) callerUsername = await appUsernameOf(supabase, callerId)
     const caller = callerId ? { id: callerId, username: callerUsername, role } : null
+    if (caller) who = caller
     const startedAt = new Date(now).toISOString()
-    const { envelope, durationMs } = await invokeDeployment({
+    const { envelope, durationMs, token } = await invokeDeployment({
       supabase,
       env: (event.context as { cloudflare?: { env?: Record<string, unknown> } }).cloudflare?.env ?? null,
       deployment,
@@ -288,19 +322,32 @@ export default defineEventHandler(async (event) => {
     void bumpAppUsage(supabase, deployment.id, 'api', envelope)
 
     const status = envelope.status ?? (envelope.ok ? 200 : 500)
+    const invocation = {
+      invocationId: token.j,
+      waCalls: envelope.usage.waCalls,
+      summary: envelope.ok ? null : envelope.error?.message ?? 'error',
+      details: {
+        ...activityInvocationDetails(null, envelope),
+        ...(key ? { cache: 'miss' } : {})
+      }
+    }
     let json: string
     if (envelope.ok) {
       json = JSON.stringify(envelope.result ?? null)
       if (json.length > MAX_RESULT_CHARS) {
         json = JSON.stringify({ error: 'This route answered with too much data' })
+        logRequest('error', 500, { ...invocation, summary: 'answered with too much data' })
         return answer(500, json)
       }
+      logRequest(status < 400 ? 'ok' : 'error', status, invocation)
     } else {
+      logRequest(runStatusOf(envelope), status, invocation)
       json = JSON.stringify({ error: envelope.error?.message ?? 'This route failed' })
       // Errors are the runs worth keeping: they are what the author's Logs tab
       // shows. Successful api calls are not persisted (one row per click would
       // drown the timeline).
       await recordRun(supabase, {
+        id: token.j,
         deployment_id: deployment.id,
         deployer_id: deployment.deployer_id,
         trigger: 'api',
@@ -320,9 +367,17 @@ export default defineEventHandler(async (event) => {
     if (key && envelope.ok) cacheSet(key, { body: json, status, expiresAt: now + ttl * 1000 })
     return answer(status, json)
   } catch (err: unknown) {
-    if (err instanceof Refusal) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
-    if (err && typeof err === 'object' && 'statusCode' in err) throw err
+    if (err instanceof Refusal) {
+      logRequest('refused', err.statusCode, { summary: err.message })
+      throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+    }
+    if (err && typeof err === 'object' && 'statusCode' in err) {
+      const code = Number((err as { statusCode?: unknown }).statusCode) || 500
+      logRequest(code >= 500 ? 'error' : 'refused', code, { summary: (err as { statusMessage?: string }).statusMessage ?? null })
+      throw err
+    }
     console.error('[nexow] widget app request failed', err)
+    logRequest('error', 500, { summary: 'This route could not answer' })
     throw createError({ statusCode: 500, statusMessage: 'This route could not answer' })
   }
 })

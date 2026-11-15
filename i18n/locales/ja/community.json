@@ -477,26 +477,15 @@
       "placeholder": "投稿や人を検索…",
       "postsPlaceholder": "このプロフィールの投稿を検索…",
       "clear": "検索をクリア",
-      "button": "人と投稿を検索",
       "empty": "検索に一致する人や投稿はありません。",
       "emptyPosts": "検索に一致する投稿はありません。",
       "people": "人",
       "posts": "投稿"
     },
     "filters": {
-      "discover": "発見",
       "mosaic": "モザイク",
-      "all": "すべて",
-      "explore": "探索",
-      "images": "画像",
-      "videos": "動画",
-      "widgets": "ウィジェット",
-      "bots": "ボット",
-      "agents": "エージェント",
       "reels": "リール",
-      "views": "発見の表示方法",
-      "contentKinds": "コンテンツフィルター",
-      "emptyKinds": "これらのフィルターに一致するものはありません。"
+      "views": "発見の表示方法"
     },
     "explore": {
       "resizeTile": "タイルのサイズを変更",
@@ -579,7 +568,6 @@
       },
       "metaGenerating": "ウィジェットの詳細を補完中…",
       "metaDescription": "このウィジェットは何をしますか？（検索とマーケットプレイスに表示されます）",
-      "metaCategory": "カテゴリ",
       "metaTags": "タグ, カンマ, 区切り"
     },
     "sharePost": {
@@ -839,7 +827,13 @@
         "empty": "公開ルームはまだありません。作成してみましょう！",
         "memberCount": "{n}人のメンバー",
         "join": "参加",
-        "open": "開く"
+        "open": "開く",
+        "sortLabel": "並び順",
+        "sort": {
+          "active": "アクティブ",
+          "live": "ライブ中",
+          "new": "新着"
+        }
       },
       "create": {
         "title": "新しいルーム",
@@ -854,7 +848,8 @@
         "addCover": "カバーを追加",
         "removeCover": "カバーを削除",
         "cancel": "キャンセル",
-        "confirm": "ルームを作成"
+        "confirm": "ルームを作成",
+        "coverHint": "すべてのルームに画像か短い動画が必要です。それが「ルーム」でのカードになります。"
       },
       "stats": {
         "online": "{n}人がオンライン",
@@ -883,7 +878,9 @@
         "owner": "オーナー",
         "add": "フレンドを追加",
         "remove": "メンバーを削除",
-        "leave": "ルームから退出"
+        "leave": "ルームから退出",
+        "moderator": "モデレーター",
+        "search": "メンバーを検索"
       },
       "gif": {
         "open": "GIF を追加",
@@ -911,7 +908,339 @@
         "emptyBody": "送信する内容を入力してください。",
         "missingMedia": "添付ファイルが正しくアップロードされませんでした。",
         "rateLimited": "操作が多すぎます。しばらくしてからもう一度お試しください。",
-        "failed": "問題が発生しました。"
+        "failed": "問題が発生しました。",
+        "muted": "このルームでミュートされています。",
+        "slowMode": "スローモード中です。少し待ってから送信してください。",
+        "liveOpen": "配信中のライブのカードは削除できません。",
+        "banned": "このルームからBANされています。",
+        "replyUnavailable": "そのメッセージにはもう返信できません。"
+      },
+      "live": {
+        "badge": "ライブ",
+        "card": "ライブ配信中 — タップして視聴",
+        "preview": "ライブ配信",
+        "goLive": "ライブ配信を開始",
+        "setup": {
+          "title": "{room} でライブ配信",
+          "description": "このルームを読める人なら誰でも視聴できます。チャットは配信の下で続き、メンバーには通知が届きます。",
+          "screen": "画面",
+          "screenHint": "画面、ウィンドウ、またはタブ",
+          "camera": "カメラ",
+          "cameraHint": "画面の上に円形であなたを表示",
+          "mic": "マイク",
+          "micHint": "あなたの声",
+          "record": "セッションを録画",
+          "recordHint": "ブラウザーが録画し、終了時にルームへ投稿します（最大 30 分）。",
+          "needSource": "画面またはカメラをオンにしてください。",
+          "start": "ライブ配信を開始",
+          "cancel": "キャンセル"
+        },
+        "stage": {
+          "isLive": "{name} がライブ配信中",
+          "someone": "オーナー",
+          "watch": "視聴",
+          "viewers": "{n} 人が視聴中",
+          "unmute": "タップして音声をオン",
+          "leave": "退出",
+          "fullscreen": "全画面",
+          "end": "終了",
+          "endConfirm": "全員のライブ配信を終了しますか？",
+          "endYes": "配信を終了",
+          "micOn": "マイクをミュート",
+          "micOff": "マイクのミュートを解除",
+          "cameraOn": "カメラをオフ",
+          "cameraOff": "カメラをオン",
+          "screenOn": "画面共有を停止",
+          "screenOff": "画面を共有",
+          "starting": "配信を開始しています…",
+          "joining": "参加しています…",
+          "ending": "終了しています…",
+          "rec": "REC",
+          "waiting": "映像を待っています…",
+          "ended": "配信終了 · {duration}",
+          "endedViewer": "ライブ配信は終了しました",
+          "recordingUploading": "録画を投稿しています…",
+          "recordingPosted": "録画をルームに投稿しました",
+          "recordingFailed": "録画を投稿できませんでした。代わりにダウンロードしてください。",
+          "download": "ダウンロード",
+          "dismiss": "閉じる",
+          "hostElsewhere": "あなたのライブ配信は別のタブでまだ続いています。",
+          "endElsewhere": "終了する",
+          "react": "{emoji} でリアクション",
+          "raiseHand": "手を挙げる",
+          "lowerHand": "手を下げる",
+          "stepDown": "ステージから降りる",
+          "invitedOnStage": "ホストがステージに招待しました。カメラとマイクで参加しますか？",
+          "decline": "今はしない",
+          "joinStage": "ステージに上がる",
+          "inviteOnStage": "{name} をステージに招待",
+          "removeFromStage": "{name} をステージから降ろす",
+          "errors": {
+            "stageFull": "ステージには最大3人まで上がれます。",
+            "rateLimited": "少しペースを落としてください。",
+            "notAllowed": "その操作はできません。",
+            "failed": "問題が発生しました。"
+          }
+        },
+        "message": {
+          "wentLive": "がライブ配信を開始しました",
+          "liveNow": "配信中",
+          "watch": "視聴",
+          "ended": "ライブ配信 · {duration}",
+          "recording": "録画"
+        },
+        "errors": {
+          "unavailable": "このサーバーではライブ配信がまだ設定されていません。",
+          "notSignedIn": "ライブ配信に参加するにはサインインしてください。",
+          "notOwner": "ライブ配信できるのはルームのオーナーだけです。",
+          "mainRoom": "Main ではライブ配信できません。",
+          "noSources": "画面を共有するかカメラをオンにして配信してください。",
+          "rateLimited": "連続した配信が多すぎます。しばらくしてからお試しください。",
+          "notLive": "このルームは現在配信していません。",
+          "roomNotFound": "このルームはもう存在しません。",
+          "failed": "ライブ配信で問題が発生しました。",
+          "unsupported": "このブラウザーはライブ配信に対応していません。",
+          "recorderBusy": "画面録画が進行中です。終了してから配信してください。",
+          "screenFailed": "画面を共有できませんでした。",
+          "connectFailed": "ライブ配信に接続できませんでした。",
+          "connectionLost": "接続が切れたため、ライブ配信は終了しました。"
+        },
+        "notices": {
+          "micUnavailable": "マイクが使えません。音声なしで配信中です。",
+          "cameraUnavailable": "カメラが使えません。",
+          "recordingUnsupported": "このブラウザーは録画できません。録画なしで配信中です。",
+          "recordingLimit": "録画の上限に達したため録画を停止しました。配信は続いています。"
+        },
+        "discover": "ライブ配信中"
+      },
+      "card": {
+        "open": "{room} を開く",
+        "kind": {
+          "main": "Main",
+          "public": "公開",
+          "private": "非公開"
+        },
+        "unread": "新着メッセージ",
+        "changeCover": "カバーを変更",
+        "coverFailed": "カバーを変更できませんでした。"
+      },
+      "previews": {
+        "image": "📷 写真",
+        "video": "🎬 動画",
+        "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "メッセージの操作",
+        "memberActions": "{name} の操作",
+        "pin": "ピン留め",
+        "unpin": "ピン留めを外す",
+        "pinned": "ピン留め",
+        "previousPin": "前のピン留め",
+        "nextPin": "次のピン留め",
+        "pinnedFurtherBack": "そのピン留めメッセージはチャットのもっと前にあります。",
+        "report": "報告",
+        "reportRoom": "ルームを報告",
+        "muteAuthor": "投稿者をミュート",
+        "banAuthor": "投稿者をBAN",
+        "mute": "ミュート",
+        "unmute": "ミュート解除",
+        "kick": "ルームから外す",
+        "ban": "BAN",
+        "unban": "BANを解除",
+        "muteUntilLifted": "解除するまで",
+        "forMinutes": "{n} 分",
+        "forHours": "{n} 時間",
+        "forDays": "{n} 日",
+        "seconds": "{n} 秒",
+        "minutes": "{n} 分",
+        "makeModerator": "モデレーターにする",
+        "removeModerator": "モデレーターを外す",
+        "transfer": "オーナーにする",
+        "banConfirmTitle": "{name} をBANしますか？",
+        "banConfirm": "ルームから外され、BANが解除されるまで参加できなくなります。",
+        "transferConfirmTitle": "{name} をオーナーにしますか？",
+        "transferConfirm": "あなたはモデレーターとして残ります。元に戻せるのは新しいオーナーだけです。",
+        "mutedBadge": "ミュート中",
+        "bannedBadge": "BAN中",
+        "youAreMuted": "このルームでミュートされています",
+        "youAreMutedUntil": "このルームで {time} までミュートされています",
+        "slowMode": "スローモード",
+        "slowModeHint": "メンバーは一定時間ごとに1件だけ送信できます。モデレーターは制限されません。",
+        "slowModeWait": "スローモード — {s} 秒後に再送信できます",
+        "slowOff": "オフ",
+        "settings": "ルーム設定",
+        "reports": "報告",
+        "noReports": "未対応の報告はありません。",
+        "reportedRoom": "ルーム自体",
+        "reportCount": "報告：{n}",
+        "deleteReported": "削除",
+        "dismiss": "却下",
+        "restricted": "ミュートとBAN",
+        "noRestrictions": "ミュートやBANされている人はいません。",
+        "log": "最近のアクティビティ",
+        "noLog": "まだありません。",
+        "logActions": {
+          "delete_message": "が {target} のメッセージを削除しました",
+          "pin": "が {target} のメッセージをピン留めしました",
+          "unpin": "が {target} のメッセージのピン留めを外しました",
+          "mute": "が {target} をミュートしました",
+          "unmute": "が {target} のミュートを解除しました",
+          "ban": "が {target} をBANしました",
+          "unban": "が {target} のBANを解除しました",
+          "kick": "が {target} をルームから外しました",
+          "role": "が {target} のロールを変更しました",
+          "transfer": "が {target} をオーナーにしました",
+          "slow_mode": "がスローモードを変更しました",
+          "dismiss_reports": "が報告を却下しました"
+        },
+        "done": {
+          "role": "{name} のロールを変更しました",
+          "transfer": "{name} がオーナーになりました",
+          "mute": "{name} をミュートしました",
+          "unmute": "{name} は再び発言できます",
+          "kick": "{name} をルームから外しました",
+          "ban": "{name} をBANしました"
+        },
+        "errors": {
+          "unavailable": "ここではまだモデレーションを使えません。",
+          "notSignedIn": "サインインしてください。",
+          "notAllowed": "ここではその操作はできません。",
+          "notOwner": "その操作はオーナーだけができます。",
+          "notAMember": "その人はこのルームにいません。",
+          "pinLimit": "ピン留めは1ルーム5件までです。先に1件外してください。",
+          "tooManyModerators": "モデレーターは1ルーム10人までです。",
+          "invalidDuration": "その期間は使えません。",
+          "mainRoom": "Main ではできません。",
+          "duplicate": "すでに報告済みです。",
+          "notFound": "そのメッセージはもうありません。",
+          "liveOpen": "配信中のライブのカードは削除できません。",
+          "failed": "問題が発生しました。"
+        }
+      },
+      "react": {
+        "react": "リアクション",
+        "reply": "返信",
+        "edit": "編集",
+        "editing": "メッセージを編集中 — Enterで保存、Escでキャンセル",
+        "replyingTo": "{name} に返信",
+        "cancel": "キャンセル",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "1件のメッセージにつけられるリアクションは3つまでです。",
+          "rateLimited": "少しペースを落としてください。しばらくしてからもう一度お試しください。",
+          "notSignedIn": "リアクションするにはサインインしてください。",
+          "failed": "問題が発生しました。",
+          "editWindow": "メッセージを編集できるのは15分間だけです。",
+          "notEditable": "編集できるのはテキストメッセージだけです。",
+          "muted": "このルームでミュートされています。",
+          "emptyBody": "メッセージを空にはできません。"
+        }
+      },
+      "notify": {
+        "title": "通知",
+        "all": "すべて",
+        "mentions": "メンションと返信",
+        "none": "通知しない"
+      },
+      "categories": {
+        "trading": "トレード",
+        "markets": "マーケット",
+        "crypto": "暗号資産",
+        "news": "ニュース",
+        "tech": "テック",
+        "ai": "AI",
+        "builders": "ビルダー",
+        "gaming": "ゲーム",
+        "creators": "クリエイター",
+        "learning": "学習",
+        "social": "ソーシャル",
+        "other": "その他",
+        "title": "カテゴリー",
+        "pick": "カテゴリーを選択",
+        "none": "カテゴリーなし"
+      },
+      "invites": {
+        "title": "招待リンク",
+        "create": "リンクを作成",
+        "copy": "コピー",
+        "copied": "リンクをコピーしました",
+        "onceHint": "今すぐコピーしてください。リンクは一度しか表示されません。",
+        "unlimited": "無制限",
+        "uses": "{n} 回",
+        "usedCount": "{n} 回使用",
+        "usedOf": "{max} 回中 {n} 回使用",
+        "expires": "{when} に期限切れ",
+        "revoked": "取り消し済み",
+        "ended": "終了",
+        "revoke": "取り消す",
+        "landingTitle": "ルームへの招待",
+        "invitedBy": "{name} からの招待",
+        "signInToJoin": "参加するにはサインインしてください。",
+        "expiry": {
+          "24": "1日",
+          "168": "7日",
+          "720": "30日"
+        },
+        "status": {
+          "ok": "このルームに参加できます。",
+          "member": "すでにこのルームに参加しています。",
+          "full": "このルームは満員です。",
+          "banned": "このルームからBANされています。",
+          "expired": "この招待は期限切れです。",
+          "revoked": "この招待は取り消されました。",
+          "used_up": "この招待は使用回数の上限に達しました。",
+          "invalid": "この招待リンクは使えません。",
+          "rateLimited": "試行回数が多すぎます。少し待ってください。",
+          "notSignedIn": "参加するにはサインインしてください。",
+          "failed": "問題が発生しました。"
+        },
+        "errors": {
+          "tooManyInvites": "1つのルームで有効な招待リンクは20件までです。",
+          "rateLimited": "続けて作成したリンクが多すぎます。後でもう一度お試しください。",
+          "notAllowed": "ここでは招待リンクを作成できません。",
+          "failed": "問題が発生しました。"
+        }
+      },
+      "schedule": {
+        "title": "ライブを予約",
+        "description": "読者は参加登録でき、開始10分前にリマインドが届きます。",
+        "titlePlaceholder": "どんな内容ですか？",
+        "save": "予約する",
+        "scheduled": "ライブを予約しました",
+        "cancel": "中止",
+        "going": "{n} 人が参加予定",
+        "remindMe": "リマインドする",
+        "imGoing": "参加予定",
+        "startingNow": "まもなく開始",
+        "inMinutes": "{n} 分後にライブ",
+        "inHours": "{n} 時間後にライブ",
+        "onDay": "{when} にライブ",
+        "errors": {
+          "invalidTime": "今から5分後〜30日後の時間を選んでください。",
+          "tooMany": "1つのルームで予約できるライブは3件までです。",
+          "rateLimited": "続けて操作しすぎです。後でもう一度お試しください。",
+          "notOwner": "ライブを予約できるのはオーナーだけです。",
+          "failed": "問題が発生しました。"
+        }
+      },
+      "screen": {
+        "title": "ライブスクリーン",
+        "watching": "閲覧のみで視聴中",
+        "detach": "スクリーンの固定を外す",
+        "show": "スクリーンを表示",
+        "hide": "スクリーンを隠す",
+        "empty": "このスクリーンにはまだ何もありません。",
+        "attachTitle": "ライブスクリーンを固定",
+        "attachWarning": "ルームを読めるすべての人が閲覧のみで視聴できます。ウィジェットの状態とデータは見えるようになりますが、あなたの接続やスクリーンのAIチャットは見えません。",
+        "noSessions": "共有中のライブスクリーンがありません。スクリーンタブのメニュー（共同作業）から開始して、ここに固定してください。",
+        "attached": "スクリーンをルームに固定しました",
+        "errors": {
+          "notYours": "そのスクリーンはあなたのものではありません。",
+          "notLive": "そのスクリーンはライブではありません。",
+          "notAllowed": "ここではスクリーンを固定できません。",
+          "mainRoom": "Main にはスクリーンを置けません。",
+          "failed": "問題が発生しました。"
+        }
       }
     },
     "roomPage": {
@@ -1009,13 +1338,21 @@
         "collab_invite": "があなたをライブスクリーンに招待しました",
         "dao_result": "— あなたの DAO 提案の結果が出ました",
         "dao_bounty": "が DAO のバウンティを更新しました",
-        "dao_alert": "— DAO の提案が評議会向けにフラグ付けされました"
+        "dao_alert": "— DAO の提案が評議会向けにフラグ付けされました",
+        "room_live": "があなたのルームでライブ配信を開始しました",
+        "room_mention": "がルームであなたをメンションしました",
+        "room_reply": "がルームであなたに返信しました",
+        "room_live_soon": "がまもなくルームでライブ配信を始めます"
       },
       "clearAll": "すべてクリア",
       "clearAllConfirm": "よろしいですか？",
       "delete": "通知を削除",
       "close": "通知を閉じる",
-      "newInstallTitle": "新しいインストール 📦"
+      "newInstallTitle": "新しいインストール 📦",
+      "roomLiveTitle": "ライブ配信中",
+      "roomMentionTitle": "新しいメンション",
+      "roomReplyTitle": "新しい返信",
+      "roomLiveSoonTitle": "まもなくライブ"
     },
     "publicPage": {
       "dashboard": "ダッシュボード",
@@ -1060,14 +1397,7 @@
       "trayLabel": "クイックリアクション",
       "summary": "リアクションなし | {n}件のリアクション | {n}件のリアクション"
     },
-    "toolbar": {
-      "feed": "フィード",
-      "filters": "フィルター",
-      "clear": "クリア",
-      "show": "表示",
-      "friendTags": "フレンドのタグ",
-      "compose": "投稿を書く"
-    },
+    "toolbar": {},
     "pulse": {
       "label": "ライブ",
       "newPosts": "新しい投稿 | 新しい投稿 {n}件 | 新しい投稿 {n}件",

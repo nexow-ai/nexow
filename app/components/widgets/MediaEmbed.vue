@@ -2,19 +2,29 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
 import { youtubeWatchUrl } from '~/widgets/embedMedia'
+import { isPlanRefusal, postEmbedJson } from '~/widgets/webEmbedRoutes'
+import { hostOf, isKnownBlocked, rememberHostVerdict, type HostVerdict } from '~/widgets/knownBlockedSites'
+import { notify } from '~/utils/notify'
 
-const props = defineProps<{ media: EmbeddedMedia }>()
+const props = defineProps<{
+  media: EmbeddedMedia
+  /** The widget this embed belongs to. Its cloud browser keeps the widget's own
+   *  sign-ins and last page server-side, keyed by this id. */
+  widgetId?: string | null
+  /** Open the cloud browser on its own when a web page refuses to be framed. Only a
+   *  real widget sets it: a cloud browser is billed while it runs, so a surface that
+   *  merely previews a link never starts one unasked. */
+  autoBrowser?: boolean
+}>()
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { ensureLoaded, runtimeConnFor } = useConnections()
 const { connectionsOpen, connectionsTab, selectedVenueId } = useConnectionsPanel()
-// Which rungs of the ladder this account has bought. Server preview and remote
-// browser are Sponsor because they cost money to serve; the plain iframe is not.
+// Which rungs of the ladder this account has. Every paid plan (Lite and up) has the
+// cloud browser and the server copy; the plain iframe needs a plan to insert at all.
 const webAccess = useWebEmbedAccess()
-// Pulled out because the two paid rungs are referenced in half a dozen places
-// between the blocked panel and the toolbar.
-const { canServerPreview, canRemoteBrowser } = webAccess
+const { canRemoteBrowser } = webAccess
 // The Nexow browser extension: when present, OAuth sign-ins inside this frame hop
 // to a real browser tab, and the frame reloads once that tab closes.
 const nexowExt = useNexowExtension()
@@ -23,6 +33,8 @@ type WebEmbedCheckResponse = {
   finalUrl?: string
   embeddable?: boolean
   block?: WebEmbedBlock
+  /** The shared site list's verdict on the whole host (see knownBlockedSites). */
+  hostVerdict?: HostVerdict
 }
 
 type WebEmbedServerResponse = {
@@ -31,26 +43,18 @@ type WebEmbedServerResponse = {
   truncated?: boolean
 }
 
-type WebEmbedRemoteResponse = {
-  viewerUrl?: string
-  provider?: string
-  expiresAt?: string
-  sessionId?: string
-}
-
 const rootEl = ref<HTMLElement | null>(null)
 const serverLoading = ref(false)
 const serverHtml = ref('')
 const serverError = ref<string | null>(null)
-const remoteLoading = ref(false)
-const remoteUrl = ref('')
-const remoteSessionId = ref('')
-const remoteError = ref<string | null>(null)
 const remoteViewportMode = ref<'desktop' | 'fit'>('desktop')
 const accessError = ref<string | null>(null)
-/** Set when the server answers 503: it has no remote-browser provider configured,
- *  so the only way forward is the user's own Browserbase key. */
-const needsOwnKey = ref(false)
+/** Where the automatic climb for a blocked page stands: opening the cloud browser
+ *  (or, failing that, the server copy), or out of options. */
+const webPhase = ref<'idle' | 'opening' | 'failed'>('idle')
+/** This device already knows the page's host refuses framing, so the iframe is
+ *  never mounted at all (see ~/widgets/knownBlockedSites). */
+const knownBlocked = ref(false)
 const localBlock = ref<WebEmbedBlock | null>(null)
 const embedFrameEl = ref<HTMLIFrameElement | null>(null)
 const youtubeErrorCode = ref<number | null>(null)
@@ -77,80 +81,51 @@ const WEB_ZOOM_STEP = 0.1
 const REMOTE_DESKTOP_VIEWPORT = { width: 1280, height: 900 }
 
 const isSignedIn = computed(() => auth.isAuthenticated.value)
-// A Browserbase key of the user's own. Optional now: the deployment's key covers
-// entitled accounts, and this is a bring-your-own-bill override for anyone who
-// would rather spend their own quota. It is only ever OFFERED when the server says
-// it has no key of its own.
+const isWebPage = computed(() => props.media.kind === 'iframe' && props.media.provider === 'web')
+// A Browserbase key of the user's own. Optional: the deployment's key covers paid
+// accounts, and this is a bring-your-own-bill override. It is only ever ASKED for
+// when the server says it has no key of its own.
 const browserbaseConnection = computed(() => {
   const conn = runtimeConnFor('browserbase')
   return conn?.apiKey?.trim() ? conn : null
 })
 const hasBrowserbaseConnection = computed(() => !!browserbaseConnection.value)
-/** The badge over the blocked panel, and the tooltip on the two paid buttons. Says
- *  "Unlock with Sponsor" to someone who can't yet, "Included with your Sponsor plan"
- *  to someone who can — a badge that keeps advertising a plan you already bought
- *  reads as a bug. */
-const paidHint = computed(() =>
-  canRemoteBrowser.value
-    ? t('themes.editor.tier.unlockedHint', { tier: webAccess.planName('remoteBrowser') })
-    : webAccess.lockedHint('remoteBrowser')
-)
+
+const cloud = useCloudBrowser({
+  url: () => (isWebPage.value ? props.media.url : null),
+  widgetId: () => props.widgetId ?? null,
+  viewport: () => remoteBrowserViewport(),
+  ownKey: () => {
+    const conn = browserbaseConnection.value
+    return conn ? { apiKey: conn.apiKey!, projectId: conn.meta?.projectId as string | undefined } : null
+  }
+})
+const remoteUrl = cloud.viewerUrl
+const remoteLoading = cloud.loading
+const needsOwnKey = cloud.needsOwnKey
+
 const signInRequirement = computed(() => t('widget.web.signInRequired'))
 const upgradeRequirement = computed(() => t('widget.web.tierRequired', { tier: webAccess.planName('remoteBrowser') }))
-const browserbaseRequirement = computed(() => t('widget.web.needsBrowserbase'))
 const cameraFacing = computed(() =>
   props.media.kind === 'camera' ? props.media.facingMode : undefined
 )
 
 const blockedWeb = computed(() =>
-  props.media.kind === 'iframe' &&
-  props.media.provider === 'web' &&
-  !!(props.media.blocked || localBlock.value)
+  isWebPage.value &&
+  !!((props.media.kind === 'iframe' && props.media.blocked) || localBlock.value || knownBlocked.value)
 )
 
-const blockedStatus = computed(() => {
-  if (accessError.value) return accessError.value
-  if (remoteError.value) return remoteError.value
-  if (serverError.value) return t('widget.web.serverPreviewFailed')
-  return ''
-})
+/** The blocked page has nothing to offer this account but a way in: signed out, or
+ *  on a plan without the cloud browser. */
+const blockedLocked = computed(() => !isSignedIn.value || !canRemoteBrowser.value || !!accessError.value)
 
-// The remote-browser button says three different things, and which one is a real
-// statement about where the account stands: not entitled → what it costs; entitled
-// but the deployment has no key and neither do they → the way to bring one;
-// otherwise → just open it.
-const remoteActionLabel = computed(() => {
-  if (remoteLoading.value) return t('widget.web.opening')
-  if (!canRemoteBrowser.value) return t('widget.web.unlockRemoteBrowser')
-  if (needsOwnKey.value && !hasBrowserbaseConnection.value) return t('widget.web.addBrowserbaseKey')
-  return t('widget.web.remoteBrowser')
-})
+const webHost = computed(() => (isWebPage.value ? hostOf(props.media.url) ?? props.media.url : ''))
 
-// Two labels, deliberately: the toolbar button names the tool ("Server service"),
-// the blocked panel's button is a sentence about what pressing it does ("Use server
-// service"). They are never on screen at once, and the difference is what tells them
-// apart in the tests.
-const serverActionLabel = computed(() => {
-  if (serverLoading.value) return t('widget.web.loading')
-  return canServerPreview.value ? t('widget.web.serverService') : t('widget.web.unlockServerService')
-})
-
-const serverPanelLabel = computed(() => {
-  if (serverLoading.value) return t('widget.web.loading')
-  return canServerPreview.value ? t('widget.web.useServerService') : t('widget.web.unlockServerService')
-})
-
-// What the blocked panel says under its heading, in the three states a reader can be
-// in: signed out (sign in), signed in but not entitled (what it costs), entitled
-// (which button to press).
-const blockedHint = computed(() => {
-  if (!isSignedIn.value) return signInRequirement.value
-  return canRemoteBrowser.value ? t('widget.web.blockedPaidHint') : upgradeRequirement.value
-})
-
-const remoteActionIcon = computed(() => {
-  if (!canRemoteBrowser.value) return 'i-lucide-lock'
-  return needsOwnKey.value && !hasBrowserbaseConnection.value ? 'i-lucide-plug' : 'i-lucide-cloud-cog'
+/** The one line under "This site couldn't be opened": the cloud browser's own
+ *  reason first (it is the rung that was really tried), then the server copy's. */
+const failureDetail = computed(() => {
+  if (needsOwnKey.value && !hasBrowserbaseConnection.value) return t('widget.web.needsBrowserbase')
+  return cloud.error.value || serverError.value || ''
 })
 
 const webZoomLabel = computed(() => `${Math.round(webZoom.value * 100)}%`)
@@ -162,47 +137,27 @@ const webZoomStyle = computed(() => ({
   '--web-embed-layout-height': `${Math.round(REMOTE_DESKTOP_VIEWPORT.height * webZoom.value)}px`
 } as Record<string, number | string>))
 
-/** An HTTP failure from one of the embed routes, with the status kept — the caller
- *  has to tell "you need a plan" (402) apart from "this deployment has no remote
- *  browser" (503) apart from "that URL didn't work" (400). */
-class EmbedRouteError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message)
-    this.name = 'EmbedRouteError'
-  }
-}
-
-async function postJson<T>(url: string, body: Record<string, unknown>, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    ...init
-  })
-  if (!res.ok) {
-    const data = await res.json().catch(() => null) as { statusMessage?: string; message?: string } | null
-    throw new EmbedRouteError(
-      data?.statusMessage || data?.message || res.statusText || `HTTP ${res.status}`,
-      res.status
-    )
-  }
-  return await res.json() as T
-}
-
 async function checkWebBlock(): Promise<void> {
   const seq = ++checkSeq
   localBlock.value = null
   if (props.media.kind !== 'iframe' || props.media.provider !== 'web' || props.media.blocked) return
   if (typeof window === 'undefined' || typeof fetch !== 'function') return
+  const url = props.media.url
   try {
-    const check = await postJson<WebEmbedCheckResponse>('/api/embeds/web/check', { url: props.media.url })
+    const check = await postEmbedJson<WebEmbedCheckResponse>('/api/embeds/web/check', { url })
     if (seq !== checkSeq) return
+    rememberHostVerdict(url, check.hostVerdict)
     localBlock.value = check.embeddable === false && check.block ? check.block : null
+    // This device thought the host refused framing, but this page frames fine: give
+    // it back its iframe — unless the cloud browser is already up, in which case the
+    // page is showing and tearing it down would only flash.
+    if (check.embeddable !== false && knownBlocked.value && !remoteUrl.value && !remoteLoading.value) {
+      knownBlocked.value = false
+    }
   } catch (err) {
     console.warn('[nexow] web embed component preflight failed', err)
   }
 }
-
 const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl'
 const isDirectHls = computed(() => props.media.kind === 'video' && props.media.contentType === HLS_CONTENT_TYPE)
 
@@ -455,122 +410,96 @@ function openBrowserbaseConnector(): void {
   selectedVenueId.value = 'browserbase'
 }
 
-/**
- * A 402 here means the client's idea of the plan is staler than the server's — a
- * lapse that hasn't reached /api/billing/balance yet. It is not a failure of the
- * tool, so it is recorded as an ACCESS problem: the panel then says what the rung
- * costs instead of "the server couldn't load this site", and doesn't offer the next
- * rung down as if this one had been tried and failed.
- */
-function isPlanRefusal(err: unknown): boolean {
-  return err instanceof EmbedRouteError && err.status === 402
-}
-
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-async function useServerService(): Promise<void> {
-  if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
-  if (!requireAdvancedAccess('serverPreview')) return
+/** The script-free copy of the page, fetched by our server. The last thing a blocked
+ *  page can show when the cloud browser could not open it. */
+async function useServerService(): Promise<boolean> {
+  if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return false
+  if (!requireAdvancedAccess('serverPreview')) return false
   serverLoading.value = true
   serverError.value = null
-  remoteError.value = null
   try {
     if (typeof window === 'undefined' || typeof fetch !== 'function') throw new Error('Server service is unavailable')
-    const res = await postJson<WebEmbedServerResponse>('/api/embeds/web/server', { url: props.media.url })
+    const res = await postEmbedJson<WebEmbedServerResponse>('/api/embeds/web/server', { url: props.media.url })
     if (!res.html) throw new Error('Server service returned an empty preview')
     serverHtml.value = res.html
+    return true
   } catch (err) {
+    // A 402 means the client's idea of the plan is staler than the server's — a
+    // lapse that hasn't reached /api/billing/balance yet. Not a failure of the tool:
+    // the panel then says what the rung costs instead of "couldn't load this site".
     if (isPlanRefusal(err)) accessError.value = upgradeRequirement.value
     else serverError.value = errorText(err)
+    return false
   } finally {
     serverLoading.value = false
   }
 }
 
-async function useRemoteBrowser(): Promise<void> {
-  if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
+/**
+ * Open the page in the widget's cloud browser — and when even that can't get in
+ * (after the server has already retried through the residential proxy), fall back
+ * to the server's copy of a blocked page on its own. Only when both fail does the
+ * widget say so, with a way to try again.
+ */
+async function openCloudBrowser(opts: { auto?: boolean } = {}): Promise<void> {
+  if (!isWebPage.value) return
   if (!requireAdvancedAccess('remoteBrowser')) return
+  webPhase.value = 'opening'
   await ensureLoaded()
-  // A key of the user's own is an override, not a precondition: the deployment's
-  // key is what an entitled account is paying for. Only when the server says it has
-  // none (503) does bringing your own become the way forward.
-  const browserbase = browserbaseConnection.value
-  if (needsOwnKey.value && !browserbase) {
-    remoteError.value = browserbaseRequirement.value
+  const outcome = await cloud.open()
+  if (outcome === 'superseded') return
+  if (outcome === 'ok') {
+    webZoom.value = 1
+    serverHtml.value = ''
+    serverError.value = null
+    webPhase.value = 'idle'
+    return
+  }
+  if (outcome === 'plan') {
+    accessError.value = upgradeRequirement.value
+    webPhase.value = 'idle'
+    return
+  }
+  // No cloud browser on this deployment: only a press opens Connections for a key of
+  // their own — an automatic open must not throw a panel at someone just reading.
+  if (outcome === 'unconfigured' && !hasBrowserbaseConnection.value && !opts.auto) openBrowserbaseConnector()
+  if (!blockedWeb.value) {
+    // A page that frames fine is still on screen in its iframe; say why the press
+    // did nothing rather than leave it unexplained.
+    webPhase.value = 'idle'
+    notify({ level: 'warn', title: t('widget.web.cloudFailed'), description: failureDetail.value || undefined, source: 'web-embed', force: true })
+    return
+  }
+  if (!serverHtml.value && await useServerService()) {
+    webPhase.value = 'idle'
+    return
+  }
+  webPhase.value = serverHtml.value ? 'idle' : 'failed'
+}
+
+/** The failed panel's Try again: a deliberate press, so it re-arms everything. */
+async function retryCloudBrowser(): Promise<void> {
+  // No cloud browser on this deployment and no key of their own yet: the press means
+  // "let me add one", and it stays a failure until they have.
+  if (needsOwnKey.value && !hasBrowserbaseConnection.value) {
     openBrowserbaseConnector()
     return
   }
-  // One widget, one browser: re-pointing or reloading must hand the old one back
-  // rather than stack a second metered session behind the first. The old viewer
-  // goes with it — a released session paints a disconnect notice, and a stale
-  // "disconnected" frame is a worse thing to look at than the loading state.
-  remoteUrl.value = ''
-  await releaseRemote()
-  remoteLoading.value = true
-  remoteError.value = null
-  try {
-    if (typeof window === 'undefined' || typeof fetch !== 'function') throw new Error('Remote browser is unavailable')
-    const res = await postJson<WebEmbedRemoteResponse>('/api/embeds/web/remote-browser', {
-      url: props.media.url,
-      viewport: remoteBrowserViewport(),
-      ...(browserbase
-        ? { browserbase: { apiKey: browserbase.apiKey, projectId: browserbase.meta?.projectId } }
-        : {})
-    })
-    if (!res.viewerUrl) throw new Error('Remote browser returned an empty viewer URL')
-    needsOwnKey.value = false
-    remoteUrl.value = res.viewerUrl
-    remoteSessionId.value = res.sessionId ?? ''
-    webZoom.value = 1
-    serverHtml.value = ''
-  } catch (err) {
-    if (err instanceof EmbedRouteError && err.status === 503) {
-      // No provider on this deployment. Their own key is the only route left.
-      needsOwnKey.value = true
-      remoteError.value = browserbaseRequirement.value
-      if (!browserbase) openBrowserbaseConnector()
-    } else if (isPlanRefusal(err)) {
-      accessError.value = upgradeRequirement.value
-    } else {
-      remoteError.value = errorText(err)
-    }
-  } finally {
-    remoteLoading.value = false
-  }
+  cloud.reset()
+  serverError.value = null
+  accessError.value = null
+  await openCloudBrowser()
 }
 
-/**
- * Hand the remote browser back.
- *
- * A session is billed by the hour and the provider plan caps how many run at once,
- * so a widget that opened one and then closed — or moved to another URL — must not
- * leave a real Chrome idling until its own timeout fires. `keepalive` so the call
- * survives the tab being closed, and every failure is swallowed: this runs during
- * teardown, where there is nothing the user could do about it and the session
- * timeout is the backstop.
- */
-async function releaseRemote(): Promise<void> {
-  const sessionId = remoteSessionId.value
-  remoteSessionId.value = ''
-  if (!sessionId) return
-  if (typeof window === 'undefined' || typeof fetch !== 'function') return
-  const browserbase = browserbaseConnection.value
-  try {
-    await postJson<{ released: boolean }>(
-      '/api/embeds/web/release',
-      {
-        sessionId,
-        ...(browserbase
-          ? { browserbase: { apiKey: browserbase.apiKey, projectId: browserbase.meta?.projectId } }
-          : {})
-      },
-      { keepalive: true }
-    )
-  } catch {
-    // Best effort by design — see the note above.
-  }
+/** Back to the plain iframe, for a page that frames fine. The browser is handed back
+ *  (its sign-ins stay saved for next time). */
+async function closeCloudBrowser(): Promise<void> {
+  webZoom.value = 1
+  await cloud.close()
 }
 
 function clampWebZoom(value: number): number {
@@ -587,7 +516,7 @@ function resetWebZoom(): void {
 
 async function toggleRemoteViewportMode(): Promise<void> {
   remoteViewportMode.value = remoteViewportMode.value === 'desktop' ? 'fit' : 'desktop'
-  if (remoteUrl.value) await useRemoteBrowser()
+  if (remoteUrl.value) await openCloudBrowser()
 }
 
 // Declared before the immediate watch below, which reads it synchronously
@@ -603,14 +532,16 @@ watch(
     serverLoading.value = false
     serverHtml.value = ''
     serverError.value = null
-    remoteLoading.value = false
     // Pointed somewhere else: hand the old browser back, don't just forget it.
-    remoteUrl.value = ''
-    void releaseRemote()
-    remoteError.value = null
+    void cloud.close()
+    cloud.reset()
+    webPhase.value = 'idle'
     remoteViewportMode.value = 'desktop'
     accessError.value = null
-    needsOwnKey.value = false
+    // Read synchronously, before the iframe can mount: a host this device already
+    // knows refuses framing goes straight to the cloud browser.
+    knownBlocked.value = props.media.kind === 'iframe' && props.media.provider === 'web' &&
+      !props.media.blocked && isKnownBlocked(props.media.url)
     webZoom.value = 1
     youtubeErrorCode.value = null
     stopYoutubeHandshake()
@@ -633,54 +564,33 @@ watch(
   { immediate: true }
 )
 
-/** The URL whose refusal already triggered an automatic server preview. Keyed by
- *  URL so re-pointing the widget re-arms it, while a failure is never retried in a
- *  loop — after one attempt the next rung (or the panel) takes over. */
-let autoServedUrl = ''
-/** Same once-per-URL latch for the remote-browser climb after the server rung
- *  fails. A second automatic session on a URL that already refused would burn a
- *  metered browser in a loop. */
-let autoRemoteUrl = ''
+/** The URL whose refusal already started the automatic climb. Keyed by URL so
+ *  re-pointing the widget re-arms it, while a failure is never retried in a loop —
+ *  after one attempt, the failed panel's Try again is the way back. */
+let autoOpenedUrl = ''
 
 /**
- * A page that refuses to be framed is the whole reason the paid rungs exist, so
- * an account that already owns them gets the page instead of a panel with one
- * button on it.
+ * A page that refuses to be framed is the whole reason the cloud browser exists, so
+ * a paid account gets the page instead of a panel: the moment the block is known —
+ * from this device's copy of the shared site list before anything mounts, or from
+ * the live check after — the widget opens its cloud browser, which retries through
+ * the residential proxy on the server, and falls back to the server copy last.
  *
- * Server first — that rung is cheap and is enough for many blocked pages. If it
- * fails, an entitled account climbs to the remote browser the same way, without
- * waiting for a press: the panel that would otherwise appear has only one useful
- * action left. An account WITHOUT the rung keeps the panel — the upgrade path is
- * the useful thing to show there, not an automatic 402.
- *
- * Registered AFTER the media watcher above, which resets serverHtml/serverLoading
- * on every media change: reversed, this one's immediate run would kick off a fetch
- * that the reset then contradicts. It watches the entitlement as well as the block
- * because the plan resolves asynchronously — a widget usually learns the site is
- * blocked before it learns what the account may do about it.
+ * Registered AFTER the media watcher above, which resets everything on every media
+ * change: reversed, this one's immediate run would start a session the reset then
+ * releases. It watches the entitlement and the sign-in as well as the block because
+ * both resolve asynchronously — a widget usually learns the site is blocked before
+ * it learns what the account may do about it.
  */
 watch(
-  [blockedWeb, canServerPreview],
-  ([blocked, entitled]) => {
-    if (!blocked || !entitled || !isSignedIn.value) return
-    if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
-    if (serverHtml.value || remoteUrl.value || serverLoading.value) return
-    if (autoServedUrl === props.media.url) return
-    autoServedUrl = props.media.url
-    void useServerService()
-  },
-  { immediate: true }
-)
-
-watch(
-  [blockedWeb, canRemoteBrowser, serverError],
-  ([blocked, entitled, failed]) => {
-    if (!blocked || !entitled || !failed || !isSignedIn.value) return
-    if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
-    if (remoteUrl.value || remoteLoading.value || serverHtml.value) return
-    if (autoRemoteUrl === props.media.url) return
-    autoRemoteUrl = props.media.url
-    void useRemoteBrowser()
+  [blockedWeb, canRemoteBrowser, isSignedIn],
+  ([blocked, entitled, signedIn]) => {
+    if (!blocked || !entitled || !signedIn || !props.autoBrowser) return
+    if (!isWebPage.value) return
+    if (remoteUrl.value || remoteLoading.value || serverHtml.value || serverLoading.value) return
+    if (autoOpenedUrl === props.media.url) return
+    autoOpenedUrl = props.media.url
+    void openCloudBrowser({ auto: true })
   },
   { immediate: true }
 )
@@ -710,8 +620,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', onFrameMessage)
   stopYoutubeHandshake()
   teardownDirectVideo()
-  // The widget is going away; the metered browser behind it should too.
-  void releaseRemote()
+  // The cloud browser releases itself (useCloudBrowser's own unmount hook).
   resizeObserver?.disconnect()
   resizeObserver = null
 })
@@ -743,7 +652,7 @@ onBeforeUnmount(() => {
             :key="`remote:${remoteUrl}`"
             class="web-embed-frame border-0 bg-black"
             :src="remoteUrl"
-            :title="`${media.title} remote browser`"
+            :title="`${media.title} cloud browser`"
             allow="clipboard-read; clipboard-write; fullscreen; autoplay"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock"
             loading="lazy"
@@ -775,54 +684,98 @@ onBeforeUnmount(() => {
       v-else-if="blockedWeb"
       class="flex h-full w-full items-center justify-center bg-default px-5 text-center text-default"
     >
-      <div class="max-w-[22rem] space-y-3">
-        <span class="web-embed-access-badge mx-auto">
-          <ThemesTierMark tier="sponsor" :size="14" :animated="false" />
-          <span>{{ paidHint }}</span>
+      <!-- Signed out, or on a plan without the cloud browser: the way in. -->
+      <div v-if="blockedLocked" class="web-embed-state max-w-[22rem] space-y-3" data-state="locked">
+        <span class="web-embed-state-icon mx-auto">
+          <UIcon name="i-lucide-globe-lock" class="size-5" />
         </span>
-        <p class="text-sm font-semibold text-highlighted">
-          {{ t('widget.web.blocked') }}
-        </p>
-        <p class="text-xs leading-5 text-muted">
-          {{ blockedHint }}
-        </p>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.blocked') }}</p>
+          <p class="text-xs leading-5 text-muted">
+            {{ isSignedIn ? t('widget.web.blockedLocked', { tier: webAccess.planName('remoteBrowser') }) : signInRequirement }}
+          </p>
+        </div>
         <div class="flex flex-wrap justify-center gap-1.5">
           <button
             v-if="!isSignedIn"
             type="button"
-            class="web-embed-action-btn web-embed-action-btn--server"
+            class="web-embed-action-btn web-embed-action-btn--primary"
             @click="openAdvancedAuth"
           >
             <UIcon name="i-lucide-log-in" class="size-3.5 shrink-0" />
             <span>{{ t('widget.web.signIn') }}</span>
           </button>
           <button
-            v-else-if="!serverError"
-            type="button"
-            class="web-embed-action-btn web-embed-action-btn--server"
-            :disabled="serverLoading"
-            @click="useServerService"
-          >
-            <UIcon
-              :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
-              class="size-3.5 shrink-0"
-            />
-            <span>{{ serverPanelLabel }}</span>
-          </button>
-          <button
             v-else
             type="button"
-            class="web-embed-action-btn web-embed-action-btn--remote"
-            :disabled="remoteLoading"
-            @click="useRemoteBrowser"
+            class="web-embed-action-btn web-embed-action-btn--primary"
+            @click="webAccess.promptUpgrade()"
           >
-            <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
-            <span>{{ remoteActionLabel }}</span>
+            <UIcon name="i-lucide-sparkles" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.seePlans') }}</span>
           </button>
+          <a class="web-embed-action-btn" :href="media.url" target="_blank" rel="noopener noreferrer">
+            <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.openOriginal') }}</span>
+          </a>
         </div>
-        <p v-if="blockedStatus" class="text-xs leading-5 text-red-500">
-          {{ blockedStatus }}
-        </p>
+      </div>
+
+      <!-- The cloud browser and the server copy both failed. -->
+      <div v-else-if="webPhase === 'failed'" class="web-embed-state max-w-[22rem] space-y-3" data-state="failed">
+        <span class="web-embed-state-icon mx-auto">
+          <UIcon name="i-lucide-globe-x" class="size-5" />
+        </span>
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.cloudFailed') }}</p>
+          <p v-if="failureDetail" class="text-xs leading-5 text-muted">{{ failureDetail }}</p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-1.5">
+          <button
+            type="button"
+            class="web-embed-action-btn web-embed-action-btn--primary"
+            @click="retryCloudBrowser"
+          >
+            <UIcon
+              :name="needsOwnKey && !hasBrowserbaseConnection ? 'i-lucide-plug' : 'i-lucide-refresh-cw'"
+              class="size-3.5 shrink-0"
+            />
+            <span>{{ needsOwnKey && !hasBrowserbaseConnection ? t('widget.web.addBrowserbaseKey') : t('widget.web.retry') }}</span>
+          </button>
+          <a class="web-embed-action-btn" :href="media.url" target="_blank" rel="noopener noreferrer">
+            <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
+            <span>{{ t('widget.web.openOriginal') }}</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Opening: the widget is on its way to the page. -->
+      <div
+        v-else-if="autoBrowser || webPhase === 'opening'"
+        class="web-embed-state max-w-[22rem] space-y-3"
+        data-state="opening"
+        role="status"
+      >
+        <UIcon name="i-lucide-loader-2" class="mx-auto size-6 animate-spin text-muted" />
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.cloudOpening', { host: webHost }) }}</p>
+          <p class="text-xs leading-5 text-muted">
+            {{ serverLoading ? t('widget.web.cloudFallback') : t('widget.web.cloudOpeningHint') }}
+          </p>
+        </div>
+      </div>
+
+      <!-- A surface that does not open browsers on its own: one press to open it. -->
+      <div v-else class="web-embed-state max-w-[22rem] space-y-3" data-state="idle">
+        <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.blocked') }}</p>
+        <button
+          type="button"
+          class="web-embed-action-btn web-embed-action-btn--primary"
+          @click="openCloudBrowser()"
+        >
+          <UIcon name="i-lucide-cloud" class="size-3.5 shrink-0" />
+          <span>{{ t('widget.web.openCloudBrowser') }}</span>
+        </button>
       </div>
     </div>
 
@@ -841,7 +794,7 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap justify-center gap-1.5">
           <a
             v-if="youtubeFallbackUrl"
-            class="web-embed-action-btn web-embed-action-btn--server"
+            class="web-embed-action-btn web-embed-action-btn--primary"
             :href="youtubeFallbackUrl"
             target="_blank"
             rel="noopener noreferrer"
@@ -946,41 +899,42 @@ onBeforeUnmount(() => {
           class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
           :aria-label="t('widget.web.reloadRemote')"
           :disabled="remoteLoading"
-          @click="useRemoteBrowser"
+          @click="openCloudBrowser()"
         >
           <UIcon name="i-lucide-refresh-cw" class="size-3.5 shrink-0" />
         </button>
       </UTooltip>
 
-      <UTooltip
-        v-if="!serverHtml && !remoteUrl && !blockedWeb"
-        :text="canServerPreview ? t('widget.web.serverServiceHint') : paidHint"
-      >
+      <!-- Back to the plain iframe — only for a page that frames at all. -->
+      <UTooltip v-if="remoteUrl && !blockedWeb" :text="t('widget.web.closeCloudBrowser')">
         <button
           type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--server"
-          :disabled="serverLoading"
-          @click="useServerService"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--neutral web-embed-toolbar-btn--square"
+          :aria-label="t('widget.web.closeCloudBrowser')"
+          @click="closeCloudBrowser"
         >
-          <UIcon
-            :name="canServerPreview ? 'i-lucide-server-cog' : 'i-lucide-lock'"
-            class="size-3.5 shrink-0"
-          />
-          <span>{{ serverActionLabel }}</span>
+          <UIcon name="i-lucide-x" class="size-3.5 shrink-0" />
         </button>
       </UTooltip>
+
+      <!-- For a framed page that misbehaves (a bot check, a sign-in that won't
+           stick), or a blocked one showing the server copy: the real thing. -->
       <UTooltip
-        v-if="!remoteUrl && (serverHtml || (!blockedWeb && serverError))"
-        :text="canRemoteBrowser ? t('widget.web.remoteBrowserHint') : paidHint"
+        v-if="isSignedIn && canRemoteBrowser && !remoteUrl && (!blockedWeb || serverHtml)"
+        :text="t('widget.web.cloudBrowserHint')"
       >
         <button
           type="button"
-          class="web-embed-toolbar-btn web-embed-toolbar-btn--remote"
+          class="web-embed-toolbar-btn web-embed-toolbar-btn--cloud"
           :disabled="remoteLoading"
-          @click="useRemoteBrowser"
+          @click="openCloudBrowser()"
         >
-          <UIcon :name="remoteActionIcon" class="size-3.5 shrink-0" />
-          <span>{{ remoteActionLabel }}</span>
+          <UIcon
+            :name="remoteLoading ? 'i-lucide-loader-2' : 'i-lucide-cloud'"
+            class="size-3.5 shrink-0"
+            :class="{ 'animate-spin': remoteLoading }"
+          />
+          <span>{{ remoteLoading ? t('widget.web.opening') : t('widget.web.cloudBrowser') }}</span>
         </button>
       </UTooltip>
       <a
@@ -1093,18 +1047,16 @@ onBeforeUnmount(() => {
   background: color-mix(in oklch, var(--ui-text-muted) 38%, transparent);
 }
 
-.web-embed-access-badge {
-  display: inline-flex;
+.web-embed-state-icon {
+  display: flex;
   align-items: center;
-  gap: 0.375rem;
-  min-height: 1.75rem;
-  padding: 0 0.625rem;
-  border-radius: 9999px;
-  color: #22c55e;
-  background: color-mix(in oklch, #22c55e 12%, var(--ui-bg-elevated));
-  border: 1px solid color-mix(in oklch, #22c55e 28%, transparent);
-  font-size: 0.6875rem;
-  font-weight: 650;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-muted);
 }
 
 .web-embed-toolbar {
@@ -1172,18 +1124,11 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.web-embed-action-btn--server,
-.web-embed-toolbar-btn--server {
+.web-embed-action-btn--primary,
+.web-embed-toolbar-btn--cloud {
   border-color: color-mix(in oklch, var(--ui-primary) 38%, var(--ui-border));
   background: color-mix(in oklch, var(--ui-primary) 16%, var(--ui-bg-elevated));
   color: var(--ui-primary);
-}
-
-.web-embed-action-btn--remote,
-.web-embed-toolbar-btn--remote {
-  border-color: color-mix(in oklch, #22c55e 42%, var(--ui-border));
-  background: color-mix(in oklch, #22c55e 16%, var(--ui-bg-elevated));
-  color: #22c55e;
 }
 
 .web-embed-toolbar-btn--neutral {

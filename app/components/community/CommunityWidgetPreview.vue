@@ -15,6 +15,7 @@ import { parseWidgetDemoData } from '~/widgets/demoData'
 import { useThumbnailBackfill } from '~/composables/community/useThumbnailBackfill'
 import type { WidgetArtifact } from '~/types/profileFeed'
 import { textTileBackground } from '~/utils/community/postVisual'
+import { publishedDocsTree } from '~/widgets/docsPublic'
 
 const props = withDefaults(defineProps<{
   postId: string
@@ -45,11 +46,21 @@ const props = withDefaults(defineProps<{
    * author id; the server checks ownership again from the JWT.
    */
   backfillPostId?: string | null
+  /** Offer the small Widget ⇄ Docs switch when the widget has docs. */
+  docsToggle?: boolean
+  /**
+   * While not live, fit the captured picture over a blurred copy of itself (the
+   * phone card's rule for a picture that is not ours to crop) instead of cropping
+   * it to the frame. A moodboard's 9:16 tiles ask for it.
+   */
+  fitPicture?: boolean
 }>(), {
   compact: false,
   eager: false,
   paused: false,
-  backfillPostId: null
+  backfillPostId: null,
+  docsToggle: true,
+  fitPicture: false
 })
 
 const { t } = useI18n({ useScope: 'global' })
@@ -69,6 +80,11 @@ const widgetId = computed(() => `community:${props.postId}`)
 // Published demo candles (validated — the payload is reader-controlled data):
 // replayed by the bridge when the viewer lacks the author's connectors.
 const demoData = computed(() => parseWidgetDemoData(props.artifact.demo))
+
+// The widget's docs, one tap away on any surface that shows it (feed, post, listing). The
+// sandbox stays mounted underneath — parked, not torn down — so switching back is instant.
+const docsTree = computed(() => (props.docsToggle ? publishedDocsTree(props.artifact) : null))
+const showDocs = ref(false)
 
 const root = useTemplateRef<HTMLElement>('root')
 const visible = ref(false)
@@ -170,7 +186,7 @@ onBeforeUnmount(() => {
       :code="code"
       :files="files"
       :widget-id="widgetId"
-      :paused="!visible || paused"
+      :paused="!visible || paused || showDocs"
       :embeds-inert="!eager"
       :demo-data="demoData"
       stats="off"
@@ -189,13 +205,23 @@ onBeforeUnmount(() => {
     <!-- No slot free (or not yet on screen): the captured thumbnail is the next
          best truthful picture; failing that, a quiet static placeholder. Both
          cost nothing, unlike a stalled white sandbox. -->
-    <img
-      v-else-if="artifact.thumbnail"
-      :src="artifact.thumbnail"
-      :alt="artifact.title"
-      class="h-full w-full object-cover"
-      loading="lazy"
-    >
+    <template v-else-if="artifact.thumbnail">
+      <img
+        v-if="fitPicture"
+        :src="artifact.thumbnail"
+        alt=""
+        aria-hidden="true"
+        class="phone-backdrop absolute inset-0 h-full w-full object-cover"
+        loading="lazy"
+      >
+      <img
+        :src="artifact.thumbnail"
+        :alt="artifact.title"
+        class="h-full w-full"
+        :class="fitPicture ? 'relative object-contain' : 'object-cover'"
+        loading="lazy"
+      >
+    </template>
     <div
       v-else
       class="widget-cover relative flex h-full flex-col items-center justify-center gap-2.5 overflow-hidden px-4 text-center text-white"
@@ -221,6 +247,31 @@ onBeforeUnmount(() => {
       <!-- Mosaic tiles caption the title themselves. -->
       <p v-if="!compact" class="relative line-clamp-2 max-w-[80%] text-sm font-semibold drop-shadow">{{ artifact.title }}</p>
     </div>
+
+    <div
+      v-if="showDocs && docsTree"
+      class="absolute inset-0 z-[5] overflow-y-auto bg-default p-2 text-left"
+      data-testid="widget-docs-pane"
+      @click.stop
+      @pointerdown.stop
+    >
+      <WidgetsDocsViewer :files="docsTree" />
+    </div>
+    <UTooltip v-if="docsTree" :text="showDocs ? t('community.artifact.showWidget') : t('community.artifact.showDocs')">
+      <UButton
+        :icon="showDocs ? 'i-lucide-app-window' : 'i-lucide-book-open'"
+        color="neutral"
+        variant="soft"
+        size="xs"
+        square
+        class="absolute bottom-2 left-2 z-10 shadow-sm"
+        :aria-label="showDocs ? t('community.artifact.showWidget') : t('community.artifact.showDocs')"
+        :aria-pressed="showDocs"
+        data-testid="widget-docs-toggle"
+        @pointerdown.stop
+        @click.stop="showDocs = !showDocs"
+      />
+    </UTooltip>
   </div>
 </template>
 

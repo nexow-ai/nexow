@@ -531,6 +531,17 @@ async function run(deps: MigrateAutomationsDeps, none: MigrateAutomationsOutcome
   }
 }
 
+/**
+ * A converted automation's lineage is its legacy source's id (a uuid, like any minted one), the
+ * same rule as its widget id. Minting one each time meant every re-creation of the record (a
+ * boot whose cache missed it, a record the orphan sweep had filed into the library) started a
+ * new lineage, and so lost the deployment keyed by the old one. The run retries on every boot
+ * until each row deploys, so that happened again and again (one bot went through three).
+ */
+export function legacyLineageId(sourceId: string): string {
+  return sourceId
+}
+
 async function prepareBot(
   deps: MigrateAutomationsDeps,
   row: LegacyBotRow,
@@ -550,7 +561,7 @@ async function prepareBot(
   })
   const title = current.title.trim() || 'Untitled bot'
   if (existing) {
-    return { item: { kind: 'bot', id: row.id, widgetId, lineageId: existing.lineage?.id ?? deps.mintId() }, title, created: false }
+    return { item: { kind: 'bot', id: row.id, widgetId, lineageId: existing.lineage?.id ?? legacyLineageId(row.id) }, title, created: false }
   }
   const history = convertBotVersions({
     botId: row.id,
@@ -561,7 +572,7 @@ async function prepareBot(
     mintId: deps.mintId,
     current
   })
-  const lineage = newLineage(deps.mintId(), parseTime(row.created_at, history.versions[0]?.createdAt ?? at), deps.author)
+  const lineage = newLineage(legacyLineageId(row.id), parseTime(row.created_at, history.versions[0]?.createdAt ?? at), deps.author)
   await deps.db.createWidgetRecord(
     widgetId,
     history.versions,
@@ -592,7 +603,7 @@ async function prepareAgent(
   const existing = await deps.db.getWidgetRecord(widgetId)
   const title = agent.name.trim() || 'Agent'
   if (existing) {
-    return { item: { kind: 'agent', id: agentId, widgetId, lineageId: existing.lineage?.id ?? deps.mintId() }, title, created: false }
+    return { item: { kind: 'agent', id: agentId, widgetId, lineageId: existing.lineage?.id ?? legacyLineageId(agentId) }, title, created: false }
   }
   const converted = fromAgent({
     agentId,
@@ -618,7 +629,7 @@ async function prepareAgent(
     createdAt: at,
     provenance
   }
-  const lineage = newLineage(deps.mintId(), agent.createdAt || at, deps.author)
+  const lineage = newLineage(legacyLineageId(agentId), agent.createdAt || at, deps.author)
   await deps.db.createWidgetRecord(
     widgetId,
     [version],

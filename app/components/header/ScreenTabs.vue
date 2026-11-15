@@ -10,7 +10,9 @@ import {
   useScreenTabLabels,
   useTabLabelsMenuItem
 } from '~/composables/ui-chrome/useTabLabels'
-import { resolveConnectionIcon } from '~/connections/logoAssets'
+import { tabIconImage } from '~/utils/ui/tabIconImage'
+import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
+import { useScreenPictures } from '~/composables/library/useScreenPictures'
 
 const {
   dashboards,
@@ -139,9 +141,10 @@ function onPickIcon(value: string) {
   emojiPickerOpen.value = false
 }
 
-/** A picked connection logo takes the letter box over — the icon is a `logo:`
- *  token, and the typed field would happily let you edit it into nonsense. */
-const editLogo = computed(() => resolveConnectionIcon(editIcon.value))
+/** A picture — a picked connection logo or an uploaded image — takes the letter box
+ *  over: the icon is a `logo:` token or a data URL, and the typed field would happily
+ *  let you edit it into nonsense. */
+const editLogo = computed(() => tabIconImage(editIcon.value))
 
 /** Hands the box back to the letter, and to following the name again. */
 function clearLogo() {
@@ -425,6 +428,26 @@ function onTabPointerDown(e: PointerEvent, d: Dashboard) {
 const overflowOpen = ref(false)
 watch(overflowOpen, open => (open ? lock() : unlock()))
 
+// ---- Hover preview --------------------------------------------------------------------
+// Resting on another screen's tab shows that screen's picture (its background shot, see
+// useScreenPictures), so you know where a click takes you. Never on the screen you are on,
+// never for a screen with no picture yet, and never while the strip is busy with something
+// else — a drag (tab reorder or a widget teleport), a menu, a rename, the overflow list.
+// Touch never opens it (a hover card ignores touch pointers).
+const { pictureForScreen, isScreenOutdated } = useScreenPictures()
+const previewId = ref<string | null>(null)
+const previewSuppressed = computed(() =>
+  !!draggingId.value || teleportArmed.value || tabMenuOpen.value || !!editingId.value || overflowOpen.value
+)
+function previewable(d: Dashboard): boolean {
+  return d.id !== activeId.value && !previewSuppressed.value && !!pictureForScreen(d.id)
+}
+function onPreview(id: string, open: boolean) {
+  if (open) previewId.value = id
+  else if (previewId.value === id) previewId.value = null
+}
+watch(previewSuppressed, (suppressed) => { if (suppressed) previewId.value = null })
+
 function activateOverflow(d: Dashboard) {
   setActive(d.id)
   overflowOpen.value = false
@@ -520,7 +543,7 @@ onBeforeUnmount(() => {
       <UPopover
         v-if="editingId === d.id"
         :open="true"
-        :content="{ side: 'bottom', align: 'start' }"
+        :content="{ side: 'bottom', align: 'start', onOpenAutoFocus: selectRenameField }"
         @update:open="onEditorOpenChange"
       >
         <div
@@ -551,7 +574,7 @@ onBeforeUnmount(() => {
                  Same control as the workspace rail — the pick lands on the
                  one-letter title, not inside the name. -->
             <div
-              class="flex h-8 w-11 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
+              class="flex h-8 w-14 shrink-0 items-stretch overflow-hidden rounded-md border border-default bg-default focus-within:border-primary"
             >
               <button
                 v-if="editLogo"
@@ -586,10 +609,15 @@ onBeforeUnmount(() => {
                   <UIcon name="i-lucide-smile-plus" class="size-3" />
                 </button>
               </AccountMessagesEmojiPicker>
+              <UiTabIconUpload
+                :label="t('screens.uploadImage')"
+                :failed-label="t('screens.uploadImageFailed')"
+                @pick="onPickIcon"
+              />
             </div>
             <UInput
               v-model="editName"
-              autofocus
+              data-rename-field
               size="sm"
               :placeholder="t('screens.namePlaceholder')"
               @keydown.enter="commitEdit"
@@ -631,48 +659,84 @@ onBeforeUnmount(() => {
         @dragover.prevent
         @dragend="onDragEnd"
       >
-        <div
-          class="flex min-w-0 cursor-pointer items-center gap-1"
-          :aria-label="hideTitle || isTrimmed(d) ? fullLabel(d) : undefined"
-          @click="setActive(d.id)"
-          @dblclick.stop="!d.locked && openEditor(d)"
+        <!-- The hover preview anchors on the click area, not the tab itself: the tab
+             carries the teleport zone and the native drag, and a hover card's trigger
+             handlers belong on neither. `as-child`, so it adds no DOM (the mirror
+             below stays width-identical). -->
+        <UPopover
+          mode="hover"
+          :open="previewId === d.id && previewable(d)"
+          :open-delay="450"
+          :close-delay="80"
+          :content="{ side: 'bottom', align: 'start', sideOffset: 6 }"
+          :ui="{ content: 'w-64 p-0 overflow-hidden' }"
+          @update:open="(open: boolean) => onPreview(d.id, open)"
         >
-          <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
-            <UIcon
-              name="i-lucide-globe"
-              class="size-3 shrink-0 text-primary"
-            />
-          </UTooltip>
-          <UTooltip v-if="!hideIcon" :text="fullLabel(d)" :disabled="!hideTitle">
-            <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
-              <UiTabIcon :value="displayLetter(d)" />
-            </span>
-          </UTooltip>
-          <!-- Layout-neutral (the tooltip renders as its child), so the mirror
-               below stays width-identical without one. -->
-          <UTooltip v-if="!hideTitle" :text="fullLabel(d)" :disabled="!isTrimmed(d)">
-            <span
-              class="block min-w-0 truncate text-xs font-medium text-highlighted"
-            >{{ tabLabel(d) }}</span>
-          </UTooltip>
-          <button
-            v-if="canFastClose(d)"
-            type="button"
-            class="screen-tab-fast-close"
-            :aria-label="t('screens.close', { name: d.name })"
-            @pointerdown.stop
-            @click.stop="requestRemove(d)"
+          <div
+            class="flex min-w-0 cursor-pointer items-center gap-1"
+            :aria-label="hideTitle || isTrimmed(d) ? fullLabel(d) : undefined"
+            @click="setActive(d.id)"
+            @dblclick.stop="!d.locked && openEditor(d)"
           >
-            <UIcon name="i-lucide-x" class="size-2.5" />
-          </button>
-          <!-- Trailing, so a joiner never shifts the screen name sideways. -->
-          <CollabTabRoster
-            v-if="collabSession(d.id)"
-            :session-id="collabSession(d.id)!.id"
-            :max="stackMax"
-            :mode="stackMode"
-          />
-        </div>
+            <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
+              <UIcon
+                name="i-lucide-globe"
+                class="size-3 shrink-0 text-primary"
+              />
+            </UTooltip>
+            <UTooltip v-if="!hideIcon" :text="fullLabel(d)" :disabled="!hideTitle || previewable(d)">
+              <span class="flex size-5 shrink-0 items-center justify-center text-xs font-semibold uppercase leading-none">
+                <UiTabIcon :value="displayLetter(d)" />
+              </span>
+            </UTooltip>
+            <!-- Layout-neutral (the tooltip renders as its child), so the mirror
+                 below stays width-identical without one. -->
+            <UTooltip v-if="!hideTitle" :text="fullLabel(d)" :disabled="!isTrimmed(d) || previewable(d)">
+              <span
+                class="block min-w-0 truncate text-xs font-medium text-highlighted"
+              >{{ tabLabel(d) }}</span>
+            </UTooltip>
+            <button
+              v-if="canFastClose(d)"
+              type="button"
+              class="screen-tab-fast-close"
+              :aria-label="t('screens.close', { name: d.name })"
+              @pointerdown.stop
+              @click.stop="requestRemove(d)"
+            >
+              <UIcon name="i-lucide-x" class="size-2.5" />
+            </button>
+            <!-- Trailing, so a joiner never shifts the screen name sideways. -->
+            <CollabTabRoster
+              v-if="collabSession(d.id)"
+              :session-id="collabSession(d.id)!.id"
+              :max="stackMax"
+              :mode="stackMode"
+            />
+          </div>
+          <template #content>
+            <div data-testid="screen-tab-preview">
+              <div class="relative aspect-[16/10] overflow-hidden bg-elevated">
+                <img :src="pictureForScreen(d.id)" alt="" aria-hidden="true" class="phone-backdrop absolute inset-0 size-full object-cover" draggable="false">
+                <img :src="pictureForScreen(d.id)" :alt="d.name" class="absolute inset-0 size-full object-contain object-top" draggable="false">
+              </div>
+              <div class="flex items-center gap-2 border-t border-default px-2 py-1.5">
+                <span class="min-w-0 truncate text-xs font-medium text-highlighted">{{ d.name }}</span>
+                <span class="ml-auto shrink-0 text-[10px] text-dimmed">
+                  {{ t('library.screens.widgetCount', { n: d.widgets.length }, d.widgets.length) }}
+                </span>
+              </div>
+              <p
+                v-if="isScreenOutdated(d)"
+                class="flex items-center gap-1.5 px-2 pb-1.5 text-[10px] text-warning"
+                data-testid="screen-tab-preview-outdated"
+              >
+                <span class="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+                {{ t('library.screens.outdated') }}
+              </p>
+            </div>
+          </template>
+        </UPopover>
       </div>
     </template>
 
@@ -767,7 +831,9 @@ onBeforeUnmount(() => {
     </UTooltip>
 
     <!-- Hidden mirrors: every tab at natural width (title + letter) and at
-         icon-only width, so the fit can hide names before overflowing. -->
+         icon-only width, so the fit can hide names before overflowing. Same box as
+         the live .chrome-tab-screen: padding only, NO border (the live tab lost its
+         border in July; a leftover one here budgeted 2px of nothing per tab). -->
     <div
       ref="mirrorEl"
       aria-hidden="true"
@@ -777,7 +843,7 @@ onBeforeUnmount(() => {
         v-for="d in dashboards"
         :key="d.id"
         :data-id="d.id"
-        class="flex shrink-0 items-center rounded-t-md border px-2.5 text-sm"
+        class="flex shrink-0 items-center px-2.5 text-sm"
       >
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />
@@ -816,7 +882,7 @@ onBeforeUnmount(() => {
         v-for="d in dashboards"
         :key="`c-${d.id}`"
         :data-id="d.id"
-        class="flex shrink-0 items-center rounded-t-md border px-1.5 text-sm"
+        class="flex shrink-0 items-center px-1.5 text-sm"
       >
         <div class="flex items-center gap-1 py-0.5">
           <UIcon v-if="isShared(d.id)" name="i-lucide-globe" class="size-3 shrink-0" />

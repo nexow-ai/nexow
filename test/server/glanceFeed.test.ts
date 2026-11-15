@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { normalizeGlance } from '~/native/glanceContract'
 import {
   MAX_GLANCE_FEED_TOKENS,
+  parseGlanceFeedIds,
   hashGlanceFeedToken,
   isGlanceFeedToken,
   issueGlanceFeedToken,
@@ -133,7 +134,10 @@ describe('readGlanceFeed', () => {
       ]
     })
     const feed = await readGlanceFeed(db, 'alice', 42)
-    expect(feed).toEqual({ v: 1, at: 42, glances: { 'w-1': metric('5') } })
+    expect(feed.glances).toEqual({ 'w-1': metric('5') })
+    expect(feed.widgets).toHaveProperty('w-1')
+    expect(feed.widgets).not.toHaveProperty('w-gone')
+    expect(feed.widgets).not.toHaveProperty('w-b')
   })
 
   it('hands out only what a template can draw, even from a row written around the contract', async () => {
@@ -175,4 +179,18 @@ describe('readGlanceFeed', () => {
     const { glances } = await readGlanceFeed(fakeDb({ user_docs: rows }), 'alice', 42)
     expect(JSON.parse(JSON.stringify(glances))).toEqual(JSON.parse(JSON.stringify(stored)))
   })
+  it('limits background reads to opted-in ids, within the token account', async () => {
+    const db = fakeDb({ user_docs: [
+      doc('alice','widget','w-1',{activeVersionId:'v2'}), doc('alice','glance','w-1',metric('1')),
+      doc('alice','widget','w-2',{}), doc('alice','glance','w-2',metric('2')),
+      doc('bob','widget','w-b',{}), doc('bob','glance','w-b',metric('3')),
+    ] })
+    const feed = await readGlanceFeed(db,'alice',42,parseGlanceFeedIds('w-1,w-b'))
+    expect(feed.widgets).toEqual({'w-1':{versionId:'v2'}})
+    expect(feed.glances).toEqual({'w-1':metric('1')})
+    expect(parseGlanceFeedIds('w-1,w-1')).toEqual(['w-1'])
+    expect(() => parseGlanceFeedIds('../private')).toThrow()
+    expect(() => parseGlanceFeedIds(Array.from({length:31},(_,i)=>`w-${i}`).join(','))).toThrow()
+  })
+
 })

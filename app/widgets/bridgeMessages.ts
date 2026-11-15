@@ -16,7 +16,7 @@ export type BridgeMessage =
   // widget cannot see, so there is no response message.
   | { type: 'site:open'; href: unknown; text?: unknown; x: unknown; y: unknown; w: unknown; h: unknown; alt?: unknown }
   | { type: 'focus' }
-  | { type: 'keydown'; key: unknown; altKey?: unknown; shiftKey?: unknown; metaKey?: unknown; ctrlKey?: unknown }
+  | { type: 'keydown'; key: unknown; code?: unknown; altKey?: unknown; shiftKey?: unknown; metaKey?: unknown; ctrlKey?: unknown }
   | { type: 'log'; level?: unknown; message?: unknown }
   | { type: 'error'; message?: unknown }
   | { type: 'ready' }

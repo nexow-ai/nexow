@@ -474,29 +474,33 @@
       "more": "and {n} more"
     },
     "search": {
-      "placeholder": "Search posts or people…",
+      "placeholder": "Search people, widgets and posts…",
       "postsPlaceholder": "Search this profile's posts…",
       "clear": "Clear search",
-      "button": "Search people and posts",
       "empty": "No people or posts match your search.",
       "emptyPosts": "No posts match your search.",
       "people": "People",
-      "posts": "Posts"
+      "posts": "Posts",
+      "all": "All",
+      "widgets": "Widgets",
+      "recent": "Recent",
+      "clearRecent": "Clear",
+      "removeRecent": "Remove “{q}” from recent searches",
+      "trending": "Trending",
+      "browseWidgets": "Browse widgets",
+      "seeAll": "See all",
+      "noMatch": "Nothing matches “{q}”",
+      "noMatchHint": "Try another word, a name, or a #tag."
     },
     "filters": {
-      "discover": "Discover",
       "mosaic": "Mosaic",
-      "all": "All",
-      "explore": "Explore",
-      "images": "Images",
-      "videos": "Videos",
-      "widgets": "Widgets",
-      "bots": "Bots",
-      "agents": "Agents",
       "reels": "Reels",
       "views": "Discover views",
-      "contentKinds": "Content filters",
-      "emptyKinds": "Nothing matches these filters."
+      "label": "Filter the feed",
+      "onlyWidgets": "Only widgets",
+      "clearTag": "Stop filtering by #{tag}",
+      "emptyCategory": "No widgets in {category} yet.",
+      "emptyWidgets": "No widgets here yet."
     },
     "explore": {
       "resizeTile": "Resize tile",
@@ -504,7 +508,9 @@
       "backToGrid": "Back to mosaic",
       "mute": "Mute",
       "unmute": "Unmute",
-      "reelsEmpty": "Nothing to play yet — images, videos and widgets show up here."
+      "reelsEmpty": "Nothing to play yet — images, videos and widgets show up here.",
+      "previous": "Previous post",
+      "next": "Next post"
     },
     "time": {
       "now": "now"
@@ -579,8 +585,9 @@
       },
       "metaGenerating": "Completing widget details…",
       "metaDescription": "What does this widget do? (shown in search and on the marketplace)",
-      "metaCategory": "Category",
-      "metaTags": "tags, comma, separated"
+      "metaTags": "tags, comma, separated",
+      "removeMedia": "Remove {name}",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "Share to community",
@@ -619,7 +626,9 @@
       "viewProfile": "View {'@'}{name}'s profile",
       "messageAuthor": "Message {'@'}{name}",
       "connectAuthor": "Ask to connect with {'@'}{name}",
-      "connectPending": "Connection request pending with {'@'}{name}"
+      "connectPending": "Connection request pending with {'@'}{name}",
+      "showDocs": "Show the docs",
+      "showWidget": "Show the widget"
     },
     "actions": {
       "like": "Like",
@@ -644,6 +653,7 @@
       "edited": "edited",
       "empty": "No comments yet.",
       "showEarlier": "Show earlier comments",
+      "title": "Comments",
       "widget": {
         "run": "Run",
         "stop": "Stop"
@@ -839,7 +849,13 @@
         "empty": "No public rooms yet. Start one!",
         "memberCount": "{n} members",
         "join": "Join",
-        "open": "Open"
+        "open": "Open",
+        "sortLabel": "Order",
+        "sort": {
+          "active": "Active",
+          "live": "Live",
+          "new": "New"
+        }
       },
       "create": {
         "title": "New room",
@@ -854,7 +870,8 @@
         "addCover": "Add a cover",
         "removeCover": "Remove cover",
         "cancel": "Cancel",
-        "confirm": "Create room"
+        "confirm": "Create room",
+        "coverHint": "Every room needs a picture or a short video — it’s the room’s card in Rooms."
       },
       "stats": {
         "online": "{n} online",
@@ -883,7 +900,9 @@
         "owner": "Owner",
         "add": "Add a friend",
         "remove": "Remove member",
-        "leave": "Leave room"
+        "leave": "Leave room",
+        "moderator": "Moderator",
+        "search": "Search members"
       },
       "gif": {
         "open": "Add a GIF",
@@ -911,7 +930,339 @@
         "emptyBody": "Write something to send.",
         "missingMedia": "That attachment didn't upload correctly.",
         "rateLimited": "You're doing that too much — try again in a bit.",
-        "failed": "Something went wrong."
+        "failed": "Something went wrong.",
+        "muted": "You're muted in this room.",
+        "slowMode": "Slow mode is on — wait a moment before sending again.",
+        "liveOpen": "A live session's card can't be deleted while it's on air.",
+        "banned": "You're banned from this room.",
+        "replyUnavailable": "That message can't be replied to anymore."
+      },
+      "card": {
+        "open": "Open {room}",
+        "kind": {
+          "main": "Main",
+          "public": "Public",
+          "private": "Private"
+        },
+        "unread": "New messages",
+        "changeCover": "Change the cover",
+        "coverFailed": "Couldn’t change the cover."
+      },
+      "live": {
+        "badge": "LIVE",
+        "card": "Live now — tap to watch",
+        "preview": "Live session",
+        "goLive": "Go live",
+        "setup": {
+          "title": "Go live in {room}",
+          "description": "Everyone who can read this room can watch. The chat keeps going under the stream, and members get a notification.",
+          "screen": "Screen",
+          "screenHint": "A screen, a window or a tab",
+          "camera": "Camera",
+          "cameraHint": "You, in a circle over the screen",
+          "mic": "Microphone",
+          "micHint": "Your voice",
+          "record": "Record the session",
+          "recordHint": "Your browser records it and posts it to the room when you end (up to 30 minutes).",
+          "needSource": "Turn on the screen or the camera.",
+          "start": "Go live",
+          "cancel": "Cancel"
+        },
+        "stage": {
+          "isLive": "{name} is live",
+          "someone": "The owner",
+          "watch": "Watch",
+          "viewers": "{n} watching",
+          "unmute": "Tap to hear",
+          "leave": "Leave",
+          "fullscreen": "Full screen",
+          "end": "End",
+          "endConfirm": "End the live session for everyone?",
+          "endYes": "End live",
+          "micOn": "Mute microphone",
+          "micOff": "Unmute microphone",
+          "cameraOn": "Turn camera off",
+          "cameraOff": "Turn camera on",
+          "screenOn": "Stop sharing the screen",
+          "screenOff": "Share a screen",
+          "starting": "Going live…",
+          "joining": "Joining…",
+          "ending": "Ending…",
+          "rec": "REC",
+          "waiting": "Waiting for the picture…",
+          "ended": "Live ended · {duration}",
+          "endedViewer": "The live session ended",
+          "recordingUploading": "Posting the recording…",
+          "recordingPosted": "The recording is in the room",
+          "recordingFailed": "The recording couldn't be posted — download it instead.",
+          "download": "Download",
+          "dismiss": "Close",
+          "hostElsewhere": "Your live session is still open from another tab.",
+          "endElsewhere": "End it",
+          "react": "React {emoji}",
+          "raiseHand": "Raise your hand",
+          "lowerHand": "Lower your hand",
+          "stepDown": "Step down",
+          "invitedOnStage": "The host invited you on stage — join with your camera and mic?",
+          "decline": "Not now",
+          "joinStage": "Join the stage",
+          "inviteOnStage": "Bring {name} on stage",
+          "removeFromStage": "Take {name} off stage",
+          "errors": {
+            "stageFull": "Up to 3 people can be on stage.",
+            "rateLimited": "Slow down — try again in a moment.",
+            "notAllowed": "You can't do that.",
+            "failed": "Something went wrong."
+          }
+        },
+        "message": {
+          "wentLive": "went live",
+          "liveNow": "Live now",
+          "watch": "Watch",
+          "ended": "Live session · {duration}",
+          "recording": "Recording"
+        },
+        "errors": {
+          "unavailable": "Live sessions aren't set up on this server yet.",
+          "notSignedIn": "Sign in to join live sessions.",
+          "notOwner": "Only the room's owner can go live.",
+          "mainRoom": "Main can't go live.",
+          "noSources": "Share your screen or turn on the camera to go live.",
+          "rateLimited": "Too many live sessions in a row — try again later.",
+          "notLive": "This room isn't live right now.",
+          "roomNotFound": "This room doesn't exist anymore.",
+          "failed": "Something went wrong with the live session.",
+          "unsupported": "This browser can't do live sessions.",
+          "recorderBusy": "A screen recording is running — finish it before going live.",
+          "screenFailed": "Couldn't share the screen.",
+          "connectFailed": "Couldn't connect to the live session.",
+          "connectionLost": "The connection dropped, so the live session ended."
+        },
+        "notices": {
+          "micUnavailable": "The microphone is unavailable — you're live without sound.",
+          "cameraUnavailable": "The camera is unavailable.",
+          "recordingUnsupported": "This browser can't record — you're live without a recording.",
+          "recordingLimit": "Recording limit reached — the recording stopped, you're still live."
+        },
+        "discover": "Live now"
+      },
+      "previews": {
+        "image": "📷 Photo",
+        "video": "🎬 Video",
+        "gif": "🎞️ GIF"
+      },
+      "mod": {
+        "messageActions": "Message actions",
+        "memberActions": "Actions for {name}",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "pinned": "Pinned",
+        "previousPin": "Previous pin",
+        "nextPin": "Next pin",
+        "pinnedFurtherBack": "That pinned message is further back in the chat.",
+        "report": "Report",
+        "reportRoom": "Report room",
+        "muteAuthor": "Mute author",
+        "banAuthor": "Ban author",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "kick": "Remove from room",
+        "ban": "Ban",
+        "unban": "Lift ban",
+        "muteUntilLifted": "Until lifted",
+        "forMinutes": "{n} min",
+        "forHours": "{n} h",
+        "forDays": "{n} days",
+        "seconds": "{n} s",
+        "minutes": "{n} min",
+        "makeModerator": "Make moderator",
+        "removeModerator": "Remove moderator",
+        "transfer": "Make owner",
+        "banConfirmTitle": "Ban {name}?",
+        "banConfirm": "They'll be removed from the room and can't join again until the ban is lifted.",
+        "transferConfirmTitle": "Make {name} the owner?",
+        "transferConfirm": "You'll stay on as a moderator. Only the new owner can undo this.",
+        "mutedBadge": "Muted",
+        "bannedBadge": "Banned",
+        "youAreMuted": "You're muted in this room",
+        "youAreMutedUntil": "You're muted in this room until {time}",
+        "slowMode": "Slow mode",
+        "slowModeHint": "Members can send one message per window. Moderators aren't limited.",
+        "slowModeWait": "Slow mode — you can send again in {s} s",
+        "slowOff": "Off",
+        "settings": "Room settings",
+        "reports": "Reports",
+        "noReports": "No open reports.",
+        "reportedRoom": "The room itself",
+        "reportCount": "Reports: {n}",
+        "deleteReported": "Delete",
+        "dismiss": "Dismiss",
+        "restricted": "Muted and banned",
+        "noRestrictions": "Nobody is muted or banned.",
+        "log": "Recent activity",
+        "noLog": "Nothing yet.",
+        "logActions": {
+          "delete_message": "deleted a message from {target}",
+          "pin": "pinned a message from {target}",
+          "unpin": "unpinned a message from {target}",
+          "mute": "muted {target}",
+          "unmute": "unmuted {target}",
+          "ban": "banned {target}",
+          "unban": "lifted the ban on {target}",
+          "kick": "removed {target}",
+          "role": "changed {target}'s role",
+          "transfer": "made {target} the owner",
+          "slow_mode": "changed slow mode",
+          "dismiss_reports": "dismissed reports"
+        },
+        "done": {
+          "role": "{name}'s role changed",
+          "transfer": "{name} is now the owner",
+          "mute": "{name} is muted",
+          "unmute": "{name} can talk again",
+          "kick": "{name} was removed",
+          "ban": "{name} was banned"
+        },
+        "errors": {
+          "unavailable": "Moderation isn't available here yet.",
+          "notSignedIn": "Sign in to do that.",
+          "notAllowed": "You can't do that here.",
+          "notOwner": "Only the owner can do that.",
+          "notAMember": "They're not in this room.",
+          "pinLimit": "A room can pin up to 5 messages — unpin one first.",
+          "tooManyModerators": "A room can have up to 10 moderators.",
+          "invalidDuration": "That length isn't allowed.",
+          "mainRoom": "That can't be done in Main.",
+          "duplicate": "You already reported this.",
+          "notFound": "That message is gone.",
+          "liveOpen": "A live session's card can't be deleted while it's on air.",
+          "failed": "Something went wrong."
+        }
+      },
+      "react": {
+        "react": "React",
+        "reply": "Reply",
+        "edit": "Edit",
+        "editing": "Editing message — Enter to save, Esc to cancel",
+        "replyingTo": "Replying to {name}",
+        "cancel": "Cancel",
+        "chip": "{emoji} · {n}",
+        "errors": {
+          "reactionLimit": "You can add up to 3 reactions to a message.",
+          "rateLimited": "Slow down a little — try again in a moment.",
+          "notSignedIn": "Sign in to react.",
+          "failed": "Something went wrong.",
+          "editWindow": "Messages can only be edited for 15 minutes.",
+          "notEditable": "Only text messages can be edited.",
+          "muted": "You're muted in this room.",
+          "emptyBody": "A message can't be empty."
+        }
+      },
+      "notify": {
+        "title": "Notifications",
+        "all": "Everything",
+        "mentions": "Mentions and replies",
+        "none": "Nothing"
+      },
+      "categories": {
+        "trading": "Trading",
+        "markets": "Markets",
+        "crypto": "Crypto",
+        "news": "News",
+        "tech": "Tech",
+        "ai": "AI",
+        "builders": "Builders",
+        "gaming": "Gaming",
+        "creators": "Creators",
+        "learning": "Learning",
+        "social": "Social",
+        "other": "Other",
+        "title": "Category",
+        "pick": "Pick a category",
+        "none": "No category"
+      },
+      "invites": {
+        "title": "Invite links",
+        "create": "Create link",
+        "copy": "Copy",
+        "copied": "Link copied",
+        "onceHint": "Copy it now — the link is shown only once.",
+        "unlimited": "Unlimited",
+        "uses": "{n} uses",
+        "usedCount": "Used {n} times",
+        "usedOf": "Used {n} of {max}",
+        "expires": "expires {when}",
+        "revoked": "revoked",
+        "ended": "ended",
+        "revoke": "Revoke",
+        "landingTitle": "Room invite",
+        "invitedBy": "Invited by {name}",
+        "signInToJoin": "Sign in to join.",
+        "expiry": {
+          "24": "1 day",
+          "168": "7 days",
+          "720": "30 days"
+        },
+        "status": {
+          "ok": "You can join this room.",
+          "member": "You're already in this room.",
+          "full": "This room is full.",
+          "banned": "You're banned from this room.",
+          "expired": "This invite has expired.",
+          "revoked": "This invite was revoked.",
+          "used_up": "This invite has been used up.",
+          "invalid": "This invite link doesn't work.",
+          "rateLimited": "Too many tries — wait a moment.",
+          "notSignedIn": "Sign in to join.",
+          "failed": "Something went wrong."
+        },
+        "errors": {
+          "tooManyInvites": "A room can have up to 20 active invite links.",
+          "rateLimited": "Too many links in a row — try again later.",
+          "notAllowed": "You can't make invite links here.",
+          "failed": "Something went wrong."
+        }
+      },
+      "schedule": {
+        "title": "Schedule a live",
+        "description": "Readers can RSVP and get a reminder 10 minutes before.",
+        "titlePlaceholder": "What's it about?",
+        "save": "Schedule",
+        "scheduled": "Live scheduled",
+        "cancel": "Call off",
+        "going": "{n} going",
+        "remindMe": "Remind me",
+        "imGoing": "Going",
+        "startingNow": "Starting now",
+        "inMinutes": "Live in {n} min",
+        "inHours": "Live in {n} h",
+        "onDay": "Live {when}",
+        "errors": {
+          "invalidTime": "Pick a time between 5 minutes and 30 days from now.",
+          "tooMany": "A room can have up to 3 upcoming lives.",
+          "rateLimited": "Too many in a row — try again later.",
+          "notOwner": "Only the owner can schedule a live.",
+          "failed": "Something went wrong."
+        }
+      },
+      "screen": {
+        "title": "Live screen",
+        "watching": "watching read-only",
+        "detach": "Unpin the screen",
+        "show": "Show the screen",
+        "hide": "Hide the screen",
+        "empty": "Nothing on this screen yet.",
+        "attachTitle": "Pin a live screen",
+        "attachWarning": "Everyone who can read the room will watch it, read-only. Its widgets' state and data become visible to them — never your connections, and never the screen's AI chat.",
+        "noSessions": "You have no live shared screen. Start one from a screen tab's menu (Collaborate), then pin it here.",
+        "attached": "Screen pinned to the room",
+        "errors": {
+          "notYours": "That screen is not yours.",
+          "notLive": "That screen is not live.",
+          "notAllowed": "You can't pin screens here.",
+          "mainRoom": "Main can't have a screen.",
+          "failed": "Something went wrong."
+        }
       }
     },
     "roomPage": {
@@ -1009,13 +1360,21 @@
         "collab_invite": "invited you to a live screen",
         "dao_result": "— your DAO proposal has a result",
         "dao_bounty": "updated a DAO bounty",
-        "dao_alert": "— a DAO proposal was flagged for the council"
+        "dao_alert": "— a DAO proposal was flagged for the council",
+        "room_live": "went live in a room you’re in",
+        "room_mention": "mentioned you in a room",
+        "room_reply": "replied to you in a room",
+        "room_live_soon": "is going live soon in a room"
       },
       "clearAll": "Clear all",
       "clearAllConfirm": "Sure?",
       "delete": "Delete notification",
       "close": "Close notifications",
-      "newInstallTitle": "New install 📦"
+      "newInstallTitle": "New install 📦",
+      "roomLiveTitle": "Live now",
+      "roomMentionTitle": "New mention",
+      "roomReplyTitle": "New reply",
+      "roomLiveSoonTitle": "Live soon"
     },
     "publicPage": {
       "dashboard": "Dashboard",
@@ -1061,12 +1420,7 @@
       "summary": "No reactions | {n} reaction | {n} reactions"
     },
     "toolbar": {
-      "feed": "Feed",
-      "filters": "Filters",
-      "clear": "Clear",
-      "show": "Show",
-      "friendTags": "Friend tags",
-      "compose": "Write a post"
+      "newPost": "New post"
     },
     "pulse": {
       "label": "Live",
@@ -1084,6 +1438,14 @@
       "window": "last 3 days",
       "tagsLabel": "Trending hashtags",
       "people": "People to follow"
+    },
+    "followCards": {
+      "title": "Profiles to follow",
+      "open": "Open {name}’s profile",
+      "official": "Official account",
+      "builder": "Builds and shares widgets on Nexow.",
+      "followers": "follower | followers",
+      "recentWidgets": "Recent widgets"
     }
   }
 }

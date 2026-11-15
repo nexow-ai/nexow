@@ -33,6 +33,7 @@ vi.mock('~/widgets/db', () => ({
     [...dbState.thumbs].map(([id, dataUrl]) => ({ id, dataUrl, updatedAt: 1 }))
   ),
   getAllWidgetIcons: vi.fn(async () => ({ ...dbState.icons })),
+  getAllPendingIcons: vi.fn(async () => ({})),
   saveThumbnail: vi.fn(async (id: string, dataUrl: string) => { dbState.thumbs.set(id, dataUrl) }),
   getThumbnail: vi.fn(async (id: string) =>
     dbState.thumbs.has(id) ? { id, dataUrl: dbState.thumbs.get(id)!, updatedAt: 1 } : undefined

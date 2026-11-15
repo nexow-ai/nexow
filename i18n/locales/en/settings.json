@@ -166,6 +166,7 @@
         "copilot-toggle-widgets": "Toggle widgets",
         "copilot-toggle-web": "Toggle web search",
         "copilot-toggle-trading": "Toggle trading",
+        "copilot-toggle-app": "Toggle app control",
         "copilot-toggle-crt": "Toggle CRT mode",
         "copilot-reasoning-fast": "Reasoning: fast",
         "copilot-reasoning-balanced": "Reasoning: balanced",

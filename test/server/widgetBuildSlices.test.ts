@@ -6,6 +6,8 @@
 // and persists the finished turn. End to end against an in-memory job table + user_docs,
 // with a scripted model.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { hasRecordedWidgetDesign } from '~/codegen/widgetDesign'
+import { setDesignToolFixture } from '../fixtures/widgetDesign'
 
 interface DocRow {
   user_id: string
@@ -229,7 +231,7 @@ describe('executeBuildJob — durable slices', () => {
 
     // Slice 1: one round that writes the entry — and takes longer than a slice's clock.
     model.turns.push({
-      content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
+      content: [setDesignToolFixture, { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
       onFinal: () => vi.setSystemTime(Date.now() + WIDGET_BUILD_SLICE_MS + 1)
     })
     const first = await executeBuildJob(makeDb(), job as never)
@@ -243,6 +245,7 @@ describe('executeBuildJob — durable slices', () => {
     expect(resume.slices).toBe(1)
     expect(resume.loop.rounds).toBe(1)
     expect(resume.loop.tail).toHaveLength(2)
+    expect(hasRecordedWidgetDesign(resume.loop.tail)).toBe(true)
     expect(resume.files.map((f) => f.path)).toEqual(['index.js'])
     expect(resume.events.some((e) => e.type === 'tool')).toBe(true)
     // Nothing persisted yet: the turn is still under way.
@@ -417,7 +420,7 @@ describe('executeBuildJob — binary bodies never poison the checkpoints', () =>
     const job = cityJob()
     store.failPayloadWrites = true
     model.turns.push({
-      content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
+      content: [setDesignToolFixture, { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
       onFinal: () => vi.setSystemTime(Date.now() + WIDGET_BUILD_SLICE_MS + 1)
     })
     // Handing over would park it as a free continuation from an older checkpoint — the loop
@@ -434,13 +437,13 @@ describe('executeBuildJob — failures count in a row, not over a whole long bui
     const { WIDGET_BUILD_SLICE_MS } = await import('~~/server/utils/requestGuards')
     const job = cityJob()
     job.attempts = 2
-    model.turns.push({ content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }], stopReason: 'max_tokens' })
+    model.turns.push({ content: [setDesignToolFixture, { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'index.js', content: ENTRY } }], stopReason: 'max_tokens' })
     expect((await executeBuildJob(makeDb(), job as never)).status).toBe('continued')
     expect(job.attempts).toBe(2)
 
     job.status = 'running'
     model.turns.push({
-      content: [{ type: 'tool_use', id: 'w2', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
+      content: [setDesignToolFixture, { type: 'tool_use', id: 'w2', name: 'write_file', input: { path: 'index.js', content: ENTRY } }],
       onFinal: () => vi.setSystemTime(Date.now() + WIDGET_BUILD_SLICE_MS + 1)
     })
     expect((await executeBuildJob(makeDb(), job as never)).status).toBe('continued')
@@ -454,6 +457,7 @@ describe('executeBuildJob — a failed slice keeps everything, and a retry conti
     const job = cityJob()
     model.turns.push(
       { content: [
+        setDesignToolFixture,
         { type: 'tool_use', id: 'w0', name: 'write_file', input: { path: 'index.js', content: ENTRY } },
         { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }
       ] },
@@ -496,7 +500,7 @@ describe('failBuildJob — a build that gives up stays in the chat', () => {
     const { executeBuildJob, failBuildJob } = await import('~~/server/utils/widgetBuildJobs')
     const job = cityJob()
     model.turns.push(
-      { content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }] },
+      { content: [setDesignToolFixture, { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }] },
       { throws: upstream529() }
     )
     await expect(executeBuildJob(makeDb(), job as never)).rejects.toThrow()
@@ -536,7 +540,7 @@ describe('resumeBuildJob — Retry continues the work', () => {
     const { executeBuildJob, failBuildJob, resumeBuildJob } = await import('~~/server/utils/widgetBuildJobs')
     const job = cityJob()
     model.turns.push(
-      { content: [{ type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }] },
+      { content: [setDesignToolFixture, { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/city.js', content: city } }] },
       { throws: Object.assign(new Error('400 {"type":"error","error":{"message":"Your credit balance is too low to access the Anthropic API."}}'), { status: 400 }) }
     )
     await expect(executeBuildJob(makeDb(), job as never)).rejects.toThrow()

@@ -33,7 +33,10 @@ describe('every dock item is addressable', () => {
   // popups. Between them, everything the pill can open has a link.
   it('resolves each dock item to a surface key', () => {
     const surfaces = new Set<string>(SURFACE_KEYS)
-    const missing = DOCK_ITEMS.filter((id) => !surfaces.has(id))
+    // Kwami's mic is an ACTION (start / end a voice session), not a place: there is
+    // nothing for a link to open. Its tab is addressable as `?copilot=kwami`.
+    const actions = new Set<string>(['kwami'])
+    const missing = DOCK_ITEMS.filter((id) => !surfaces.has(id) && !actions.has(id))
     expect(missing).toEqual([])
   })
 

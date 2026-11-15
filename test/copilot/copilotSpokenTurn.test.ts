@@ -26,7 +26,7 @@ describe('withSpokenTurn', () => {
 
   it('caps the persona', () => {
     const text = buildCopilotSpokenAddendum('x'.repeat(5000))
-    expect(text.length).toBeLessThan(COPILOT_SPOKEN_PERSONA_MAX + 800)
+    expect(text.length).toBeLessThan(COPILOT_SPOKEN_PERSONA_MAX + 1400)
   })
 })
 

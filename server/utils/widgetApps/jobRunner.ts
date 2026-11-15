@@ -13,6 +13,7 @@
 // 42703 (the widgets:build trap), so the SELECT's branch of "lease absent or
 // expired" is re-asserted as the exact filter it matched.
 
+import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import { nextRunDelayMs, scheduleJitterMs, shouldAutoPause } from '~/widgets/apps/health'
@@ -29,6 +30,7 @@ import {
   type RunStatus
 } from './deployments'
 import { bumpAppUsage } from './usage'
+import { activityInvocationDetails, logDeploymentLifecycle, logWidgetActivity } from '../widgetActivity'
 
 type Db = SupabaseClient<Database>
 
@@ -93,6 +95,9 @@ export interface JobRunResult {
 
 export interface RunJobNowInput {
   supabase: Db
+  /** The request ("Run now"), so the activity row rides its waitUntil. The sweep has none
+   *  and flushes the activity queue at the end of its tick instead. */
+  event?: H3Event | null
   env?: Record<string, unknown> | null
   deployment: DeploymentRow
   job: JobRow
@@ -113,7 +118,7 @@ export async function runJobNow(i: RunJobNowInput): Promise<JobRunResult> {
   const startedAt = new Date(now).toISOString()
   const rand = i.rand ?? Math.random
 
-  const { envelope, durationMs } = await invokeDeployment({
+  const { envelope, durationMs, token } = await invokeDeployment({
     supabase: i.supabase,
     env: i.env ?? null,
     deployment: i.deployment,
@@ -128,7 +133,25 @@ export async function runJobNow(i: RunJobNowInput): Promise<JobRunResult> {
   const failed = status !== 'ok'
   const error = failed ? envelope.error?.message ?? 'error' : null
 
+  logWidgetActivity({
+    userId: i.deployment.deployer_id,
+    widgetId: i.deployment.widget_id,
+    lineageId: i.deployment.lineage_id,
+    deploymentId: i.deployment.id,
+    invocationId: token.j,
+    category: 'backend',
+    kind: 'job',
+    name: i.job.name,
+    status,
+    durationMs,
+    waCalls: envelope.usage.waCalls,
+    caller: { role: 'owner' },
+    summary: error,
+    details: activityInvocationDetails(null, envelope, { manual: !!i.event })
+  }, { event: i.event })
+
   await recordRun(i.supabase, {
+    id: token.j,
     deployment_id: i.deployment.id,
     deployer_id: i.deployment.deployer_id,
     trigger: 'job',
@@ -186,6 +209,7 @@ export async function runJobNow(i: RunJobNowInput): Promise<JobRunResult> {
     .eq('id', i.deployment.id)
   if (depError) throw new Error(`deployment settle failed: ${depError.message}`)
   if (autoPaused) {
+    logDeploymentLifecycle(i.deployment, 'pause', 'ok', `paused after ${consecutiveFailures} consecutive failures`, i.event, { reason: 'failing', job: i.job.name })
     forgetDeployment(i.deployment.id)
     await announceAppPause(i.supabase, i.deployment, { job: i.job.name, failures: consecutiveFailures, error })
   }

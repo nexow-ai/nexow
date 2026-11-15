@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useWorkspaceSession } from '~/composables/account/rehydrateWorkspace'
+import { kwamiVoiceLive } from '~/kwami/voice/voiceLive'
+import { startScreenPictures } from '~/composables/library/useScreenPictures'
 
 const { workspaces, activeWorkspaceIndex } = useDashboards()
 const { revision: workspaceSession } = useWorkspaceSession()
@@ -30,9 +32,18 @@ function workspaceDormant(index: number): boolean {
 
 useAppShortcuts()
 
+// Each screen's picture for the Screens tab, retaken in the background after it changes.
+// Started here (only the workspace has screens) but owned by a detached scope, so it
+// outlives this page's unmounts.
+startScreenPictures()
+
 // "Send privately" (0156): one dialog for every widget box, mounted below.
 const { target: sendPrivatelyTarget } = sendPrivatelyState()
 const { target: widgetInstallTarget } = useWidgetInstall()
+const { copilotOpen, copilotTab } = useCopilotPanel()
+const kwamiTabVisible = computed(() => copilotOpen.value && copilotTab.value === 'kwami')
+// "Hey Kwami" re-arms on every visit where the user turned it on (and the mic is granted).
+useKwamiWakeWord()
 
 // Layout reads only. The coordinator's global watches are wired at the app root
 // (app.vue) — this page unmounts on navigation/account switches, so it must NOT be the
@@ -133,8 +144,8 @@ watch(
     <LibraryWidgetFinder />
 
     <!-- The chrome's accent rule: rail + header — one path so the comet never
-         hand-offs. Panels keep their own borders; the static rule stops at the
-         app column but the comet carries on across the stack's borders. -->
+         hand-offs. Panels keep their own plain borders: the rule and its comet
+         stop at the app column (docked, they carry on across the title bars). -->
     <UiChromeAccent />
 
     <!-- First-sign-in AI provider choice when a local key already exists. -->
@@ -145,6 +156,9 @@ watch(
 
     <!-- A tip toast's "Try": the same robot walks through that one tip. -->
     <TipsDemo />
+
+    <!-- Asks an account that never chose a UI language to pick one, once. -->
+    <AccountLanguagePrompt />
 
     <!-- Signup credit celebration — opens after the tour ends for a new account. -->
     <AccountSignupBonusModal />
@@ -169,6 +183,11 @@ watch(
 
   <!-- "Install as app": same hoisting, and the same reason its chunk waits for first use. -->
   <LazyWidgetsInstallSheet v-if="widgetInstallTarget" />
+
+  <!-- Kwami's floating orb: the voice session's face while the Kwami tab isn't on
+       screen (hands-free control opens and closes panels under the conversation).
+       Gated on the leaf flag, so the voice stack loads only once a session starts. -->
+  <LazyKwamiOrb v-if="kwamiVoiceLive && !kwamiTabVisible" />
 
   <!-- One listing as its own page (`/?market=<asset-id>`). Mounted at the root,
        not inside the Marketplace panel: the link has to open over whatever you

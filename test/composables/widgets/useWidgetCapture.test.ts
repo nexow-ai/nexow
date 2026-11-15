@@ -442,6 +442,36 @@ describe('useWidgetCapture', () => {
     expect(drawn.map((d) => d.src)).toEqual(['data:image/png;base64,in#10x10'])
   })
 
+  // The screen pictures: a thumbnail-sized shot has no use for a full-DPR raster, nor
+  // for a widget scrolled out of the viewport (its capture would land off the picture).
+  it('renderDashboardShot takes a caller raster ratio, and can skip widgets off the viewport', async () => {
+    const { renderDashboardShot } = useWidgetCapture()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    setRect(container, { left: 0, top: 0, width: 800, height: 400 })
+
+    const onScreen = document.createElement('iframe')
+    setRect(onScreen, { left: 0, top: 0, width: 400, height: 400 })
+    container.appendChild(onScreen)
+    const shown = registerFake('vis-on', { iframe: onScreen, dataUrl: 'data:image/png;base64,on#10x10' })
+
+    // Below the fold of a scrolling screen.
+    const below = document.createElement('iframe')
+    setRect(below, { left: 0, top: 600, width: 400, height: 300 })
+    container.appendChild(below)
+    const hidden = registerFake('vis-below', { iframe: below, dataUrl: 'data:image/png;base64,below#10x10' })
+
+    await renderDashboardShot(container, 720, { widgetPixelRatio: 0.4, visibleOnly: true })
+    expect(shown.calls[0]?.pixelRatio).toBe(0.4)
+    expect(hidden.calls).toHaveLength(0)
+    expect(drawn.map((d) => d.src)).toEqual(['data:image/png;base64,on#10x10'])
+
+    // Without the option every widget on the dashboard is still captured, as before.
+    drawn.length = 0
+    await renderDashboardShot(container, 720)
+    expect(hidden.calls).toHaveLength(1)
+  })
+
   it('renderDashboardShot survives a widget that fails or returns nothing, and clamps the raster ratio', async () => {
     const { renderDashboardShot } = useWidgetCapture()
     const container = document.createElement('div')

@@ -241,7 +241,8 @@ const toolToggles = computed(() => [
   { key: 'connectorsEnabled' as const, icon: 'i-lucide-plug', on: copilotPrefs.value.connectorsEnabled, label: t('copilot.controls.connectors'), hint: t('copilot.controls.connectorsHint'), kbds: kbdsFor('copilot-toggle-connectors') },
   { key: 'widgetsEnabled' as const, icon: 'i-lucide-layout-dashboard', on: copilotPrefs.value.widgetsEnabled, label: t('copilot.controls.widgets'), hint: t('copilot.controls.widgetsHint'), kbds: kbdsFor('copilot-toggle-widgets') },
   { key: 'webSearch' as const, icon: 'i-lucide-globe', on: copilotPrefs.value.webSearch, label: t('copilot.controls.web'), hint: t('copilot.controls.webHint'), kbds: kbdsFor('copilot-toggle-web') },
-  { key: 'tradingEnabled' as const, icon: 'i-lucide-trending-up', on: copilotPrefs.value.tradingEnabled, label: t('copilot.controls.trading'), hint: t('copilot.controls.tradingHint'), kbds: kbdsFor('copilot-toggle-trading') }
+  { key: 'tradingEnabled' as const, icon: 'i-lucide-trending-up', on: copilotPrefs.value.tradingEnabled, label: t('copilot.controls.trading'), hint: t('copilot.controls.tradingHint'), kbds: kbdsFor('copilot-toggle-trading') },
+  { key: 'appEnabled' as const, icon: 'i-lucide-app-window', on: copilotPrefs.value.appEnabled, label: t('copilot.controls.app'), hint: t('copilot.controls.appHint'), kbds: kbdsFor('copilot-toggle-app') }
 ])
 
 const controlsKbds = computed(() => kbdsFor('copilot-toggle-controls'))

@@ -330,6 +330,24 @@ describe('WidgetsPromptChat', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  // "Esc to interrupt" held only while the textarea had focus. Reading the reply or
+  // clicking the status line leaves focus elsewhere in the chat, and Esc did nothing.
+  it('stops on Esc from anywhere in the chat while a turn runs — once, not twice', async () => {
+    sending.value = true
+    const wrapper = await mount()
+    await wrapper.find('.chat-col').trigger('keydown', { key: 'Escape' })
+    expect(stop).toHaveBeenCalledTimes(1)
+
+    // The composer's own Esc stops the turn itself and claims the key.
+    await wrapper.find('textarea').trigger('keydown', { key: 'Escape' })
+    expect(stop).toHaveBeenCalledTimes(2)
+
+    sending.value = false
+    await nextTick()
+    await wrapper.find('.chat-col').trigger('keydown', { key: 'Escape' })
+    expect(stop).toHaveBeenCalledTimes(2)
+  })
+
   it('shows the AI gate banner for auth-required assistant turns', async () => {
     messages.value = [
       { id: 'u1', role: 'user', content: 'eur/usd' },
