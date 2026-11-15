@@ -5,6 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChatMode } from '~/widgets/chatCommands'
 import { CHAT_COMMANDS, filterCommands, parseSlash } from '~/widgets/chatCommands'
+import { fileListOf, pastedImages } from '~/utils/community/pasteImages'
 import { applyCompletion, extractTrigger, mentionedFilesIn, mentionedVenuesIn, rankMentions, type MentionCandidate } from '~/widgets/chatMentions'
 import type { QueueHold, QueuedPrompt } from '~/composables/widgets/useWidgetChat'
 import type { QueueMode } from '~/composables/widgets/useWidgetChatPrefs'
@@ -217,6 +218,16 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+/** A pasted screenshot / copied image becomes an attachment, exactly as if it had been
+ *  picked with the paperclip. A paste that carries text is left to the field. */
+function onPaste(e: ClipboardEvent) {
+  if (props.disabled) return
+  const images = pastedImages(e)
+  if (!images.length) return
+  e.preventDefault()
+  emit('files', fileListOf(images))
+}
+
 function onInput(e: Event) {
   const ta = e.target as HTMLTextAreaElement
   draft.value = ta.value
@@ -346,6 +357,7 @@ defineExpose({
             :disabled="disabled"
             spellcheck="false"
             @input="onInput"
+            @paste="onPaste"
             @keydown="onKeydown"
             @select="onSelect"
             @click="onSelect"

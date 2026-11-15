@@ -4,6 +4,7 @@
 // consecutive-run grouping) generalized over 5 message kinds instead of one,
 // with the room-management affordances (Members/Leave/Delete) a DM group
 // never needed since it's closed at creation.
+import { pastedImages } from '~/utils/community/pasteImages'
 import { notify } from '~/utils/notify'
 import { useAuth } from '~/composables/account/useAuth'
 import { useChatRooms, type ChatRoomSummary } from '~/composables/community/useChatRooms'
@@ -402,6 +403,18 @@ async function onFileChange(event: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
+  await uploadAndSend(file)
+}
+
+/** A pasted picture goes out like a picked one: uploaded, then sent as an image message. */
+async function onPaste(e: ClipboardEvent) {
+  const file = pastedImages(e)[0]
+  if (!file || uploadingMedia.value) return
+  e.preventDefault()
+  await uploadAndSend(file)
+}
+
+async function uploadAndSend(file: File) {
   const uid = auth.userId.value
   if (!uid) return
 
@@ -756,6 +769,7 @@ watch(() => chat.messages.value.length, () => {
         class="min-w-0 flex-1"
         :disabled="chat.sending.value || composerLocked"
         :placeholder="composerPlaceholder"
+        @paste="onPaste"
         @keydown="onComposerKeydown"
       />
       <UButton

@@ -109,6 +109,7 @@
     "stageLabel": "Kwami. Double-click or press Talk to speak; Space holds to talk, Esc interrupts.",
     "avatar": "Avatar",
     "avatarDesc": "Which Kwami lives here",
+    "experimental": "Experimental",
     "rendererNeedsUpdate": "Needs a newer kwami library",
     "hintTalk": "Double-click to talk",
     "renderers": {

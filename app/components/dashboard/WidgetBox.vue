@@ -976,9 +976,6 @@ function handleTiledShortcut(action: WidgetAction) {
     case 'toggle-collapse':
       if (!isLocked.value) toggleCollapse()
       break
-    case 'toggle-tile':
-      if (!isLocked.value) toggleTile()
-      break
     case 'toggle-maximize':
       withBody(toggleMaximize)()
       break
@@ -1043,12 +1040,6 @@ const viewSection = computed<ContextMenuItem>(() => {
     ...(isLocked.value
       ? []
       : [
-          {
-            label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
-            icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-minimize',
-            kbds: kbdsFor('toggle-tile'),
-            onSelect: toggleTile
-          },
           {
             label: t('widget.minimize'),
             icon: 'i-lucide-minimize-2',
@@ -1411,7 +1402,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
       @minimize="minimize"
-      @collapse-to-tile="toggleTile"
       @collapse-title="toggleCollapse"
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
@@ -1444,7 +1434,6 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @request-maximize="toggleMaximize"
       @request-fullscreen="toggleFullscreen"
       @request-minimize="minimize"
-      @request-toggle-tile="toggleTile"
       @request-toggle-collapse="toggleCollapse"
       @focus="onWidgetFocus"
       @shortcut-key="onWidgetShortcutKey"

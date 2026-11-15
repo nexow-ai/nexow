@@ -34,7 +34,6 @@ const CHROME_TOGGLES = new Set([
 const WIDGET_SHORTCUT_IDS = [
   'toggle-edit',
   'toggle-widget-lock',
-  'toggle-tile',
   'minimize-widget',
   'toggle-maximize',
   'toggle-widget-fullscreen',
@@ -105,7 +104,6 @@ function useShortcutActions(): Record<string, () => void> {
     'add-widget': () => addWidget(),
     'toggle-edit': () => dispatchAction('toggle-edit'),
     'toggle-widget-lock': () => dispatchAction('toggle-lock'),
-    'toggle-tile': () => dispatchAction('toggle-tile'),
     'minimize-widget': () => dispatchAction('minimize'),
     'toggle-maximize': () => dispatchAction('toggle-maximize'),
     'toggle-widget-fullscreen': () => dispatchAction('toggle-fullscreen'),

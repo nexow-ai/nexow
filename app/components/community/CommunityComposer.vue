@@ -8,6 +8,7 @@
 // from the local files (CommunityComposerMedia), a widget as the picture its mosaic
 // card will carry or the widget itself, live (CommunityComposerWidget).
 import { notify } from '~/utils/notify'
+import { pastedImages } from '~/utils/community/pasteImages'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import { linkArtifactDomain } from '~/utils/community/postLink'
 import { linkProviderLabel } from '~/utils/community/linkProviders'
@@ -99,6 +100,15 @@ function onMediaPicked(e: Event) {
   const input = e.target as HTMLInputElement
   addFiles(Array.from(input.files ?? []))
   input.value = ''
+}
+
+/** A pasted screenshot / copied image attaches to the post like a picked one. */
+function onPastePicture(e: ClipboardEvent) {
+  const images = pastedImages(e)
+  if (!images.length) return
+  e.preventDefault()
+  collapsed.value = false
+  addFiles(images)
 }
 
 function isMediaFile(file: File): boolean {
@@ -236,6 +246,7 @@ defineExpose({ expand: expandComposer })
         multiline
         :rows="2"
         :disabled="posting"
+        @paste="onPastePicture"
         @vanish="publish"
       />
       <CommunityMentionChips

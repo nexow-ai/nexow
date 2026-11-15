@@ -265,6 +265,29 @@ export function useDmGroupChat(groupId: string) {
     }
   }
 
+  /** Send pictures (pasted or picked) as one message. */
+  async function sendImages(files: File[], caption = ''): Promise<{ error?: string }> {
+    const uid = auth.userId.value
+    if (!uid) return { error: 'notSignedIn' }
+    if (!files.length) return { error: 'empty' }
+    sending.value = true
+    try {
+      const up = await useDmMediaUpload().uploadImages(files, dmGroupFolder(groupId), uid)
+      if (up.error || !up.attachments) return { error: up.error ?? 'failed' }
+      const body = caption.trim()
+      const { data, error } = await supabase.rpc('send_dm_group_message_media', {
+        p_group: groupId,
+        p_body: body,
+        p_attachments: up.attachments as unknown as import('~/types/database.types').Json
+      })
+      if (error || !data) return { error: 'failed' }
+      await appendRow({ id: data, sender_id: uid, body, attachments: up.attachments, created_at: new Date().toISOString() })
+      return {}
+    } finally {
+      sending.value = false
+    }
+  }
+
   function stopRealtime(): void {
     if (!channel) return
     void supabase.removeChannel(channel)
@@ -325,6 +348,7 @@ export function useDmGroupChat(groupId: string) {
     load,
     loadOlder,
     send,
+    sendImages,
     edit,
     remove,
     toggleReaction,

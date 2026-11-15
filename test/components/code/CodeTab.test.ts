@@ -7,7 +7,7 @@ import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 vi.mock('~/components/code/CodeEditor.vue', () => ({
   default: {
     name: 'CodeEditor',
-    props: ['modelValue', 'initialDoc'],
+    props: ['modelValue', 'initialDoc', 'language'],
     emits: ['update:modelValue'],
     template: '<div data-testid="code-editor" />'
   }
@@ -254,24 +254,95 @@ describe('CodeTab', () => {
       expect(wrapper.find('[data-testid="code-block"]').exists()).toBe(true)
     })
 
-    it('shows a non-entry file read-only rather than eating edits it cannot save', async () => {
-      // Storage still commits ONE string per version, so a non-entry buffer would be
-      // silently discarded by save. Degrade honestly instead.
+    it('edits a non-entry file and saves it together with the entry', async () => {
       const multi: WidgetVersion = {
         ...activeVersion,
         files: [
           { path: 'index.js', code: 'entry' },
-          { path: 'lib/format.js', code: 'export const fmt = 1' }
+          { path: 'README.md', code: '# Old' }
         ]
       }
       const wrapper = await mountSuspended(CodeTab, {
         props: { modelValue: 'entry', activeVersion: multi, isModified: false }
       })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'README.md')
+      await nextTick()
+      const editor = wrapper.findComponent({ name: 'CodeEditor' })
+      expect(editor.props('modelValue')).toBe('# Old')
+
+      editor.vm.$emit('update:modelValue', '# New')
+      await nextTick()
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).props('dirtyPaths')).toEqual(['README.md'])
+
+      const save = wrapper.findAll('button').find((b) => b.text().includes('Save as new version'))!
+      await save.trigger('click')
+      expect(wrapper.emitted('save')![0]).toEqual([{ 'README.md': '# New' }])
+    })
+
+    it('tells the host about unsaved non-entry edits (version-switch guard)', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'README.md', code: '# Old' }]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'README.md')
+      await nextTick()
+      wrapper.findComponent({ name: 'CodeEditor' }).vm.$emit('update:modelValue', '# New')
+      await nextTick()
+      expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true])
+    })
+
+    it('creates a file through editFiles, carrying pending edits, and opens it', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'README.md', code: '# Old' }]
+      }
+      const editFiles = vi.fn(async () => ({ landed: { 'notes.md': 'docs/notes.md' } }))
+      vi.stubGlobal('prompt', vi.fn(() => 'notes.md'))
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false, editFiles }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'README.md')
+      await nextTick()
+      wrapper.findComponent({ name: 'CodeEditor' }).vm.$emit('update:modelValue', '# New')
+      await nextTick()
+      await wrapper.find('button[aria-label="New file"]').trigger('click')
+      await vi.waitFor(() => expect(editFiles).toHaveBeenCalled())
+      expect(editFiles).toHaveBeenCalledWith({ create: ['notes.md'], edits: { 'README.md': '# New' } })
+      vi.unstubAllGlobals()
+    })
+
+    it('drops an edit that returns to the stored text', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'README.md', code: '# Old' }]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'README.md')
+      await nextTick()
+      const editor = wrapper.findComponent({ name: 'CodeEditor' })
+      editor.vm.$emit('update:modelValue', '# New')
+      editor.vm.$emit('update:modelValue', '# Old')
+      await nextTick()
+      expect(wrapper.findComponent({ name: 'CodeFileTree' }).props('dirtyPaths')).toEqual([])
+    })
+
+    it('shows a non-entry file read-only on a compiled copy', async () => {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'lib/format.js', code: 'export const fmt = 1' }]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false, readOnly: true }
+      })
       wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'lib/format.js')
       await nextTick()
       expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="code-block"]').text()).toContain('export const fmt = 1')
-      expect(wrapper.text()).toContain('Only index.js can be edited here')
     })
 
     it('stays visible on a NARROW panel — collapsing is a choice, not a width rule', async () => {
@@ -329,12 +400,12 @@ describe('CodeTab', () => {
       })
       wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'gone.js')
       await nextTick()
-      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(false)
+      expect(wrapper.findComponent({ name: 'CodeEditor' }).props('modelValue')).toBe('x')
 
       // Restoring a version that no longer has gone.js must not strand the editor.
       await wrapper.setProps({ activeVersion })
       await nextTick()
-      expect(wrapper.find('[data-testid="code-editor"]').exists()).toBe(true)
+      expect(wrapper.findComponent({ name: 'CodeEditor' }).props('modelValue')).toBe('entry')
     })
   })
 

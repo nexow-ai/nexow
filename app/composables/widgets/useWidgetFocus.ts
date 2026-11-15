@@ -1,7 +1,6 @@
 export type WidgetAction =
   | 'toggle-edit'
   | 'toggle-lock'
-  | 'toggle-tile'
   | 'toggle-collapse'
   | 'minimize'
   | 'toggle-maximize'
