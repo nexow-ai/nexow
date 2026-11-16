@@ -63,13 +63,24 @@ describe('apple-app-site-association', () => {
 
   it('claims the shared links and nothing else', () => {
     const body = aasa({})
-    const components = body.applinks.details[0].components as { '/': string, exclude?: boolean }[]
-    const claimed = components.filter((c) => !c.exclude).map((c) => c['/'])
+    const components = body.applinks.details[0].components as { '/': string, '?'?: Record<string, string>, exclude?: boolean }[]
+    const claimed = components.filter((c) => !c.exclude && !c['?']).map((c) => c['/'])
 
     expect(claimed).toEqual(['/p/*', '/@*', '/ws/*'])
     // No wildcard: the canvas, the panels and everything else stay in the
     // browser, where the session and the sandbox already live.
     expect(claimed).not.toContain('/*')
+  })
+
+  it('opens Kwami in the app, and leaves the rest of the home page to the browser', () => {
+    const components = aasa({}).applinks.details[0].components as { '/': string, '?'?: Record<string, string>, exclude?: boolean }[]
+    const withQuery = components.filter((c) => c['?'])
+    // The home page is claimed ONLY with this exact query: a bare `/`, or any other
+    // panel link, never leaves the browser.
+    expect(withQuery).toHaveLength(1)
+    expect(withQuery[0]).toMatchObject({ '/': '/', '?': { copilot: 'kwami' } })
+    expect(withQuery[0]!.exclude).toBeFalsy()
+    expect(components.some((c) => c['/'] === '/' && !c['?'])).toBe(false)
   })
 
   it('opens a widget sent privately in the app', () => {
