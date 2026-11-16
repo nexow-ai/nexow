@@ -4,6 +4,7 @@
 // app/utils/widgetContract.ts; ProviderSpec it references is connector-owned.)
 
 import { WIDGET_ACTION_INTERFACE_PROMPT } from './widgetActionPrompt'
+import { attachmentSummary } from './widgetChatHelpers'
 import { WIDGET_DESIGN_PROMPT } from './widgetDesign'
 import { WIDGET_PERSISTENCE_PROMPT } from './widgetPersistence'
 import type { ProviderSpec } from '../connections/contract'
@@ -479,43 +480,7 @@ You are now in a back-and-forth conversation with the user about building and re
  *  system prefix is reused across chat turns (mirrors WIDGET_CONTRACT_PROMPT). */
 export const WIDGET_CHAT_SYSTEM = `${WIDGET_CONTRACT_PROMPT}\n\n${WIDGET_CHAT_DIRECTIVE}`
 
-// ───────────────────────────── chat compaction ────────────────────────────
-
-/** Output cap for the summariser turn. It writes prose, builds nothing, and its result
- *  is re-sent on every later turn — so a short ceiling is the point. */
-export const WIDGET_SUMMARY_MAX_TOKENS = 1500
-
-/**
- * System prompt for folding a builder conversation's older turns into one summary.
- *
- * Deliberately NOT WIDGET_CHAT_SYSTEM: that prompt's whole job is to make the model
- * write a widget, and pointing it at a transcript would produce another build. This one
- * never sees the tool surface.
- *
- * What it keeps is chosen for what a BUILDER conversation needs afterwards. The current
- * module is always re-sent in full, so the code itself never needs preserving — what
- * cannot be recovered from the code is everything the user asked for and the model
- * agreed to along the way: the rejected approaches, the stated preferences, the venue
- * decisions, the bugs already fixed once.
- */
-export const WIDGET_SUMMARY_SYSTEM = `You compress the earlier part of a conversation between a user and an AI that builds a dashboard widget for them. Your summary REPLACES those turns: from then on it is the only record of them the builder has, so anything you leave out is gone.
-
-The widget's current source code is always supplied separately and in full, so never restate or quote the code. Summarize the CONVERSATION around it.
-
-Write a compact briefing in plain prose with short headed sections. Preserve, in this order of priority:
-1. What the widget is for, and every preference or constraint the user stated — data sources and symbols, timeframes, styling, layout, wording, units, "always/never do X".
-2. Decisions and their reasons: approaches tried and rejected, why the current shape was chosen, anything the user corrected the builder on.
-3. Bugs already diagnosed and fixed, so the same mistake is not reintroduced.
-4. Anything explicitly deferred, unfinished, or asked for but not yet done.
-5. What tools and agents established — endpoints verified or found dead, response shapes, review findings not yet fixed — stated as facts, without the step-by-step activity.
-
-Drop entirely: pleasantries, restated requests, narration of what the builder was about to do, the tool and agent activity itself (keep only what it established), and code.
-
-Write only the summary. No preamble, no sign-off, no offer to continue.`
-
-/** The turn that asks for the summary, appended after the transcript being folded. */
-export const WIDGET_SUMMARY_REQUEST =
-  'Summarize the conversation above, following your instructions. This summary replaces those turns.'
+export { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM, WIDGET_SUMMARY_REQUEST } from './widgetSummary'
 
 /** What the codegen builder is told about one venue — a compact "capability card"
  *  derived from the provider registry, plus the venue's authoritative API `brief`
@@ -1071,51 +1036,7 @@ export function pinnedSummary(pinned: { id: string; name: string }[]): string {
   )
 }
 
-/** The "the user picked these backends" line for a chat turn — the widget-side
- *  counterpart to pinnedSummary(). A deployed backend already broadcasts to any widget
- *  over the widget bus (ctx.emit → widget_app_signals → `bus.broadcast(topic, …)`,
- *  see useAppSignals.ts; a converted bot keeps `bot:<id>`, an agent `agent:<id>`), but
- *  nothing tells the WIDGET-authoring model that channel exists — without this, the
- *  only way generated code ever calls `ctx.on('bot:<id>', …)` is if the model happens
- *  to already know the id. */
-export function attachmentSummary(
-  attachments: { kind: 'bot' | 'agent' | 'backend'; targetId: string; label: string; topic?: string }[]
-): string {
-  const noun = { bot: 'Bot', agent: 'Agent', backend: 'Backend' } as const
-  const list = attachments
-    .map((a) => `${noun[a.kind]} '${a.label}' — ctx.on('${a.topic ?? `${a.kind}:${a.targetId}`}', handler)`)
-    .join('; ')
-  return (
-    `Wire this widget to react to live signals from: ${list}. These are broadcast channels, not ` +
-    "request/response — register the handler once (e.g. in the widget's setup, not inside a " +
-    "render loop) and read the delivered payload's own `topic` field to see which signal fired " +
-    "(it carries the sender's configured label, not the channel name). Keep the widget's " +
-    'existing behavior for anything not listed here.'
-  )
-}
-
-/** Split a trailing "Options: A · B · C" line off an assistant chat reply into
- *  quick-reply buttons. Returns the visible message (line removed) and the parsed
- *  options. Requires ≥2 options; otherwise the text is returned untouched so a
- *  stray "Options:" mention in prose is never mangled. Pure + DOM-free (tested). */
-export function parseAssistantOptions(reply: string): { content: string; options: string[] } {
-  const text = reply ?? ''
-  const lines = text.split('\n')
-  let last = -1
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (lines[i]!.trim()) { last = i; break }
-  }
-  if (last < 0) return { content: text, options: [] }
-  const m = lines[last]!.match(/^\s*Options?\s*:\s*(.+?)\s*$/i)
-  if (!m) return { content: text, options: [] }
-  const options = m[1]!
-    .split(/\s*(?:·|•|\||\/|,)\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 4)
-  if (options.length < 2) return { content: text, options: [] }
-  return { content: lines.slice(0, last).join('\n').trimEnd(), options }
-}
+export { attachmentSummary, parseAssistantOptions } from './widgetChatHelpers'
 
 /**
  * Static safety check on generated widget code, for a verify-then-repair turn.

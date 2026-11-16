@@ -13,7 +13,7 @@
 // rebuild actually lands a version, so a failed/aborted turn leaves nothing stale in
 // the "My wiring" list.
 import { computed, ref, watch } from 'vue'
-import { attachmentSummary } from '~/codegen/widgetPrompt'
+import { attachmentSummary } from '~/codegen/widgetChatHelpers'
 import { useWidgetAttachments } from '~/composables/links/useWidgetAttachments'
 import { useWidgetChat } from '~/composables/widgets/useWidgetChat'
 import { useWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
