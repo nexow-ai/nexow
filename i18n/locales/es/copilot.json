@@ -212,7 +212,8 @@
       "sendGroupMessage": "¿Enviar este mensaje al grupo \"{group}\"?",
       "communityPost": "¿Publicar esta entrada en la comunidad?",
       "installAsset": "¿Instalar este anuncio del marketplace ({target})?",
-      "widgetAction": "¿Ejecutar {action} en {widget}?"
+      "widgetAction": "¿Ejecutar {action} en {widget}?",
+      "webAct": "En {site}: ¿{what}?"
     },
     "stopRun": "Detener acción",
     "refreshRun": "Actualizar estado",

@@ -212,7 +212,8 @@
       "sendGroupMessage": "Send this message to the group \"{group}\"?",
       "communityPost": "Publish this post to the community?",
       "installAsset": "Install this marketplace listing ({target})?",
-      "widgetAction": "Run {action} on {widget}?"
+      "widgetAction": "Run {action} on {widget}?",
+      "webAct": "On {site}: {what}?"
     },
     "stopRun": "Stop action",
     "refreshRun": "Refresh status",

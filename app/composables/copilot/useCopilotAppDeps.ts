@@ -74,6 +74,12 @@ import { PRESETS, applyPreset } from '~/utils/appearance/appearancePresets'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { Dashboard, Workspace } from '~/widgets/dashboards/types'
 import { screenBoxes } from '~/copilot/canvasArrange'
+import { putAsset, assetBytes } from '~/widgets/assetStore'
+import { commitAssetChange } from '~/widgets/assetCommit'
+import { fileWidgetTree } from '~/files/fileWidgetTree'
+import { downloadMedia } from '~/widgets/mediaDownload'
+import { cloudBrowserFor } from '~/widgets/cloudBrowserRegistry'
+import { assetFiles } from '~/widgets/assets'
 
 /** The interface languages the app ships (nuxt.config i18n.locales). */
 export const APP_LOCALES = ['en', 'es', 'pt', 'fr', 'de', 'zh', 'ja'] as const
@@ -289,7 +295,9 @@ export function useCopilotAppDeps() {
       dmGroups: useDmGroups(),
       notifications: useCommunityNotifications(),
       marketplaceAssets: useMarketplaceAssets(),
-      assetInstall: useAssetInstall()
+      assetInstall: useAssetInstall(),
+      auth: useAuth(),
+      imageUpload: useDashboardImageUpload()
     }
   }
 
@@ -764,6 +772,59 @@ export function useCopilotAppDeps() {
         }
       },
 
+      web: {
+        handle: (widgetId) => {
+          const h = cloudBrowserFor(widgetId)
+          return h ? { sessionId: h.sessionId, open: h.open } : null
+        },
+        drive: async (widgetId, sessionId, action) => {
+          const h = cloudBrowserFor(widgetId)
+          const res = await fetch('/api/embeds/web/drive', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, action, ...(h?.keyBody() ?? {}) }),
+            signal: opts.signal
+          })
+          if (!res.ok) {
+            const data = await res.json().catch(() => null) as { statusMessage?: string, message?: string } | null
+            throw new Error(data?.statusMessage || data?.message || res.statusText || `HTTP ${res.status}`)
+          }
+          return await res.json()
+        },
+        addSite: (url, title) => dashboards.addSiteWidget({ url, title })
+      },
+
+      content: {
+        addFile: async (blob, name) => {
+          const d = dashboards.activeDashboard.value
+          if (!d || d.locked) return null
+          const pointer = await putAsset(blob, { name })
+          const tree = fileWidgetTree(pointer)
+          if (!(await dashboards.addFileWidget({ tree }, d.id))) return null
+          // addFileWidget pushes the new box last.
+          return { widgetId: d.widgets[d.widgets.length - 1]?.id ?? null, title: tree.title }
+        },
+        download: (url) => downloadMedia(url, { signal: opts.signal }),
+        publish: async (blob, name) => {
+          const userId = c().auth.userId.value
+          if (!userId) throw new Error('Sign in to add pictures and videos to the canvas.')
+          return c().imageUpload.uploadDashboardImage(new File([blob], name, { type: blob.type }), userId)
+        },
+        addSite: (url, title) => dashboards.addSiteWidget({ url, title }),
+        readSheet: async (widgetId) => {
+          const record = await getWidgetRecord(widgetId)
+          const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? null
+          const hit = assetFiles(versionFiles(version)).find((a) => a.pointer.kind === 'excel')
+          if (!hit) return null
+          return { bytes: await assetBytes(hit.pointer), name: hit.pointer.name, path: hit.path, ext: hit.pointer.ext }
+        },
+        replaceFile: async (widgetId, path, blob, name) => {
+          const pointer = await putAsset(blob, { name })
+          const res = await commitAssetChange(widgetId, { put: [{ path, pointer }] })
+          return res.error
+        }
+      },
+
       canvas: {
         boxes: () => {
           const d = dashboards.activeDashboard.value
@@ -1037,7 +1098,7 @@ export function useCopilotAppDeps() {
           const z = c()
           if (source === 'social') z.notificationsPopup.openNotifications()
           else if (source === 'inbox') z.account.openInboxSection('inbox')
-          else z.account.openAccountTab('notices')
+          else z.account.openInboxSection('notices')
         }
       },
 

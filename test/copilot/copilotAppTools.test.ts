@@ -61,6 +61,8 @@ function makeDeps(over: Partial<CopilotAppDeps> = {}) {
       backend: vi.fn(async () => 'Paused the backend.')
     },
     canvas: { boxes: vi.fn(() => []), arrange: vi.fn((plan) => plan.moves.length) },
+    web: { handle: vi.fn(() => null), drive: vi.fn(), addSite: vi.fn(async () => 'site1') },
+    content: { addFile: vi.fn(async () => ({ widgetId: 'f1', title: 'T' })), download: vi.fn(), publish: vi.fn(), addSite: vi.fn(async () => 'site1'), readSheet: vi.fn(async () => null), replaceFile: vi.fn(async () => null) },
     elements: {
       list: vi.fn(() => []),
       canvas: vi.fn(() => ({ w: 1280, h: 720 })),

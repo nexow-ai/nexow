@@ -19,6 +19,8 @@
 import type { ToolDef, ToolResult } from './copilotAgentLoop'
 import type { CopilotSizePreset, CopilotToolDeps } from './copilotTools'
 import { describeElements, planElementOps, type ElementsPlan } from './canvasElements'
+import { contentToolDef, makeContentExecutor, type ContentDeps } from './copilotContent'
+import { makeWebExecutor, webToolDef, type WebDeps } from './copilotWeb'
 import { ALIGN_EDGES, ARRANGE_OPS, planArrange, type ArrangeBox, type ArrangePlan } from './canvasArrange'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
 import {
@@ -93,6 +95,7 @@ export type AppConfirmAction =
   | 'communityPost'
   | 'installAsset'
   | 'widgetAction'
+  | 'webAct'
 
 export interface AppConfirmRequest {
   action: AppConfirmAction
@@ -169,6 +172,12 @@ export interface CopilotAppDeps {
     /** Apply moves (already planned); returns how many boxes were written. */
     arrange: (plan: ArrangePlan) => number | null
   }
+
+  /** Files, documents, downloads and websites for add_content (see copilotContent). */
+  content: ContentDeps
+
+  /** Drive a web widget's cloud browser for web_widget (see copilotWeb). */
+  web: WebDeps
 
   /** Capture what widgets look like now. `null` = the visible screen. */
   look: (widgetIds: string[] | null) => Promise<{ text: string, images: AppToolImage[] }>
@@ -398,6 +407,8 @@ export function copilotAppToolDefs(): ToolDef[] {
         required: ['ops']
       }
     },
+    contentToolDef(),
+    webToolDef(),
     {
       name: 'arrange_canvas',
       description: 'Reorganize the screen live, moving ONLY the boxes you name — widgets, groups and board elements (notes, shapes…) — and leaving the rest where the user put it. Coordinates are fractions of the canvas (0..1; x,y = top-left). Ops: set {items:[{id,x?,y?,w?,h?}]} exact placement; align {ids, edge: left|right|top|bottom|center_x|center_y}; distribute {ids, axis: x|y} equal gaps; row / column {ids, region?:{x,y,w,h}, gap?} in the order given; grid {ids, cols?, region?, gap?, resize?}; swap {ids:[a,b]}; scale {ids, factor} (1.5 = bigger, 0.7 = smaller, around the centre); shift {ids, dx, dy} nudge (+dx right, +dy down; "move it a bit left" = dx -0.05). `ids` may include "all", "widgets" or "elements". Several small calls are fine and expected while the user is talking — act on each request at once with the smallest op that does it. For a full re-composition of widgets use manage_screen op "tidy" instead. Boxes are animated to their new place.',
@@ -874,6 +885,12 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
         ].filter(Boolean)
         return { content: lines.join('\n'), meta: { added: done.ids.length, updated: done.updated, removed: done.removed } }
       }
+
+      case 'add_content':
+        return makeContentExecutor(deps)(input)
+
+      case 'web_widget':
+        return makeWebExecutor({ web: deps.web, tree: deps.tree, confirm: deps.confirm })(input)
 
       case 'arrange_canvas': {
         const plan = planArrange(deps.canvas.boxes(), input)
