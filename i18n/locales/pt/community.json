@@ -644,8 +644,19 @@
       "errors": {
         "failed": "Não foi possível publicar seu comentário.",
         "notSignedIn": "Entre para comentar.",
-        "expired": "Os comentários só podem ser editados até 1 hora depois de publicados."
-      }
+        "expired": "Os comentários só podem ser editados até 1 hora depois de publicados.",
+        "tooMany": "Anexa no máximo 8 fotos ou vídeos.",
+        "unsupportedType": "Escolhe um formato de imagem ou vídeo compatível.",
+        "tooLarge": "As imagens podem ter até 8 MB e os vídeos 30 MB.",
+        "videoTooLong": "Os vídeos podem durar até 60 segundos.",
+        "uploadFailed": "Não foi possível enviar os ficheiros. O teu rascunho foi guardado; tenta novamente.",
+        "alreadySent": "O comentário anterior já foi enviado. As tuas alterações foram guardadas como um novo rascunho.",
+        "tooLong": "Os comentários podem conter até 1.000 caracteres."
+      },
+      "addMedia": "Adicionar fotos ou vídeos",
+      "uploadingMedia": "A enviar ficheiros: {percent} %",
+      "mediaUnavailable": "Não foi possível carregar este ficheiro.",
+      "retryMedia": "Recarregar ficheiros"
     },
     "people": {
       "searchPlaceholder": "Busque pessoas por nome ou {'@'}usuario",
