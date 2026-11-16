@@ -1524,6 +1524,8 @@
     "captureWidgetAria": "Capturar este widget",
     "downloadImageHint": "Guarda un PNG de este widget.",
     "sendImageToPostHint": "Abre el editor con la imagen adjunta.",
+    "updateThumbnail": "Actualizar miniatura",
+    "updateThumbnailHint": "Vuelve a tomar la imagen que se muestra en Comunidad y Marketplace.",
     "version": {
       "readingOlder": "Mostrando v{n} — no es la última compilación",
       "readingOlderUnknown": "Mostrando una compilación anterior",

@@ -432,7 +432,24 @@ export function useWidgetThumbnails() {
     return null
   }
 
+  /**
+   * "Update thumbnail": photograph the widget as it is NOW and make that the picture of the
+   * version it runs, everywhere: the stored preview, this device's version picture, and the
+   * hosted one (which the first capture wrote and nothing ever replaced). True on success.
+   */
+  async function updateThumbnailFor(widgetId: string): Promise<boolean> {
+    const commit = await runningCommit(widgetId)
+    const shot = await captureThumbnailFor(widgetId, { settleMs: 300 })
+    if (!shot) return false
+    if (commit) {
+      await versionPictures.remember(commit.commitId, shot)
+      await replaceVersionThumb(shot, commit, widgetId).catch(() => false)
+    }
+    return true
+  }
+
   return {
+    updateThumbnailFor,
     thumbnails,
     icons,
     loadThumbnails,

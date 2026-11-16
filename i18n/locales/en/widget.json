@@ -1524,6 +1524,8 @@
     "captureWidgetAria": "Capture this widget",
     "downloadImageHint": "Save a PNG of this widget.",
     "sendImageToPostHint": "Open the composer with the image attached.",
+    "updateThumbnail": "Update thumbnail",
+    "updateThumbnailHint": "Retake the picture shown in Community and the Marketplace.",
     "version": {
       "readingOlder": "Showing v{n} — not the latest build",
       "readingOlderUnknown": "Showing an older build",

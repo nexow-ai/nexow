@@ -1448,6 +1448,8 @@
     "captureWidgetAria": "このウィジェットをキャプチャ",
     "downloadImageHint": "このウィジェットのPNGを保存します。",
     "sendImageToPostHint": "画像を添付した状態で投稿画面を開きます。",
+    "updateThumbnail": "サムネイルを更新",
+    "updateThumbnailHint": "コミュニティとマーケットプレイスに表示される画像を撮り直します。",
     "version": {
       "readingOlder": "v{n}を表示中 — 最新のビルドではありません",
       "readingOlderUnknown": "古いビルドを表示中",

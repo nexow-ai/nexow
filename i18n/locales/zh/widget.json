@@ -1448,6 +1448,8 @@
     "captureWidgetAria": "截取此小组件",
     "downloadImageHint": "保存此小组件的 PNG 图片。",
     "sendImageToPostHint": "打开附带该图片的编辑器。",
+    "updateThumbnail": "更新缩略图",
+    "updateThumbnailHint": "重新拍摄社区和市场中显示的图片。",
     "version": {
       "readingOlder": "正在显示 v{n} — 不是最新构建",
       "readingOlderUnknown": "正在显示较早的构建",
