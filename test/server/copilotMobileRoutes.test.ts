@@ -54,4 +54,31 @@ describe('Copilot native authentication', () => {
     expect(result.models).toEqual(COPILOT_MODELS)
     expect(result.defaultModel).toBe(DEFAULT_COPILOT_MODEL)
   })
+
+  it('tells a client what Kwami\'s voice costs before it starts a session', async () => {
+    state.userId = 'mobile-user'
+    const { creditsForVoiceMinutes, VOICE_MAX_SESSION_MINUTES, VOICE_PREPAID_MINUTES } = await import('~/codegen/credits')
+    const { default: handler } = await routes[0]!()
+    const saved = { nuxt: process.env.NUXT_OPENAI_API_KEY, plain: process.env.OPENAI_API_KEY }
+    try {
+      delete process.env.NUXT_OPENAI_API_KEY
+      delete process.env.OPENAI_API_KEY
+      expect((await (handler as Function)({})).voice).toEqual({
+        available: false,
+        creditsPerMinute: creditsForVoiceMinutes(1),
+        prepaidMinutes: VOICE_PREPAID_MINUTES,
+        maxSessionMinutes: VOICE_MAX_SESSION_MINUTES
+      })
+      process.env.NUXT_OPENAI_API_KEY = 'sk-platform'
+      const withKey = await (handler as Function)({})
+      expect(withKey.voice.available).toBe(true)
+      // Availability is a yes or a no: the key itself never leaves the server.
+      expect(JSON.stringify(withKey)).not.toContain('sk-platform')
+    } finally {
+      for (const [name, value] of [['NUXT_OPENAI_API_KEY', saved.nuxt], ['OPENAI_API_KEY', saved.plain]] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
+  })
 })
