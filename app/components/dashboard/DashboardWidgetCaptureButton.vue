@@ -33,13 +33,16 @@ const emit = defineEmits<{
   screenshot: []
   /** Open the Community composer with a PNG of this widget attached. */
   shareImage: []
+  /** Retake this widget's thumbnail (Community / Marketplace picture). */
+  updateThumbnail: []
 }>()
 
 const recorder = useScreenRecorder()
 const { isSupported } = useNativeCapabilities()
 const { t } = useI18n({ useScope: 'global' })
 
-const open = ref(false)
+// Mirrored to the parent: the header's hover cluster must stay shown while this is open.
+const open = defineModel<boolean>('open', { default: false })
 
 /**
  * Region Capture is what makes "record THIS widget" possible; without it the
@@ -65,6 +68,11 @@ function shoot() {
 function shareImage() {
   open.value = false
   emit('shareImage')
+}
+
+function updateThumbnail() {
+  open.value = false
+  emit('updateThumbnail')
 }
 
 function startRecording() {
@@ -155,6 +163,18 @@ function stopRecording() {
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate">{{ t('widget.sendImageToPost') }}</span>
             <span class="text-xs text-dimmed">{{ t('widget.sendImageToPostHint') }}</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated"
+          @click="updateThumbnail"
+        >
+          <UIcon name="i-lucide-refresh-cw" class="mt-0.5 size-4 shrink-0" />
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate">{{ t('widget.updateThumbnail') }}</span>
+            <span class="text-xs text-dimmed">{{ t('widget.updateThumbnailHint') }}</span>
           </span>
         </button>
 

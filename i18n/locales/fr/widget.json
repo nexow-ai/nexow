@@ -1448,6 +1448,8 @@
     "captureWidgetAria": "Capturer ce widget",
     "downloadImageHint": "Enregistre un PNG de ce widget.",
     "sendImageToPostHint": "Ouvre l'éditeur avec l'image jointe.",
+    "updateThumbnail": "Mettre à jour la miniature",
+    "updateThumbnailHint": "Reprend l'image affichée dans la Communauté et la Marketplace.",
     "version": {
       "readingOlder": "Affichage de v{n} — pas la dernière génération",
       "readingOlderUnknown": "Affichage d'une génération plus ancienne",

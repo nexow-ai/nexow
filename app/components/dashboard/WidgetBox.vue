@@ -740,6 +740,13 @@ function rerenderWidget() {
 // "Download image": rasterize the running widget to a PNG at the current zoom
 // (the capture happens inside the sandboxed iframe — see useWidgetCapture).
 const capture = useWidgetCapture()
+const { updateThumbnailFor } = useWidgetThumbnails()
+async function updateThumbnail() {
+  const ok = await updateThumbnailFor(props.widget.id).catch(() => false)
+  notify(ok
+    ? { level: 'success', title: t('widget.updateThumbnail') }
+    : { level: 'error', title: t('widget.downloadImageError') })
+}
 async function downloadImage() {
   try {
     await capture.downloadWidget({ id: props.widget.id, title: props.widget.title })
@@ -1412,6 +1419,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @install-app="installAsApp"
       @screenshot="downloadImage"
       @share-image="sendImageToPost"
+      @update-thumbnail="updateThumbnail"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
       @jump-off-screen="jumpToLink"

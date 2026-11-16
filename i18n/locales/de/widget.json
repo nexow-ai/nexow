@@ -1448,6 +1448,8 @@
     "captureWidgetAria": "Dieses Widget festhalten",
     "downloadImageHint": "Speichere ein PNG dieses Widgets.",
     "sendImageToPostHint": "Öffnet den Editor mit angehängtem Bild.",
+    "updateThumbnail": "Vorschaubild aktualisieren",
+    "updateThumbnailHint": "Nimmt das in Community und Marketplace gezeigte Bild neu auf.",
     "version": {
       "readingOlder": "Zeigt v{n} – nicht der neueste Build",
       "readingOlderUnknown": "Zeigt einen älteren Build",

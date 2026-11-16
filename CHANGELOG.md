@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.73.0...v0.73.1-dev.1) (2026-11-16)
+
+
+### Bug Fixes
+
+* **dashboard:** keep capture popover open and add update thumbnail row ([a93127d](https://github.com/nexow-ai/nexow/commit/a93127df4ebf27d35590b5bfaa497fbc46e187e7))
+
+
+### Features
+
+* **widgets:** add update-thumbnail action that refreshes the version picture ([0193304](https://github.com/nexow-ai/nexow/commit/0193304be1893d4c2975163516084b072bf523f4))
+
 # [0.73.0](https://github.com/nexow-ai/nexow/compare/v0.72.0...v0.73.0) (2026-11-15)
 
 
