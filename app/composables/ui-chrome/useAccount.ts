@@ -12,7 +12,7 @@
  *  folded back in here to thin the header strip. Store, which left with it, now
  *  lives inside the Marketplace panel — its old deep links are rerouted in
  *  useDeepLinks. */
-export type AccountPanelTab = 'profile' | 'reputation' | 'inbox' | 'contacts' | 'usage' | 'notices' | 'plans'
+export type AccountPanelTab = 'profile' | 'reputation' | 'usage' | 'notices' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
  *  'feed' is the legacy name of Posts — kept so older callers still land right. */
@@ -24,7 +24,7 @@ export type InboxSection = 'inbox' | 'requests' | 'saved'
 /** Subtabs of Account → Plans (subscription plans, credit packs, invoice history). */
 export type PlansSection = 'plans' | 'packs' | 'billing'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'reputation', 'inbox', 'contacts', 'usage', 'notices', 'plans']
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'reputation', 'usage', 'notices', 'plans']
 
 /** Legacy `tokenPacks` (`/?account=tokenPacks`) resolves to Plans (Packs subtab via
  *  openPlansSection — callers that only need the tab use this).
@@ -85,7 +85,8 @@ export function useAccount() {
 
   /** Open Account → Inbox already on one of its subtabs. */
   function openInboxSection(section: InboxSection) {
-    openAccountTab('inbox')
+    // Inbox lives in the Community panel now.
+    useCommunity().openCommunityTab('inbox')
     inboxSectionRequest.value = { section, nonce: Date.now() }
   }
 

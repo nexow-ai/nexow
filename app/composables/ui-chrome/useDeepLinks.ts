@@ -155,6 +155,18 @@ export function useDeepLinks() {
           store.openStore()
           return
         }
+        // Legacy: Messages and Contacts were Account tabs; they are Community tabs now.
+        if (sub === 'messages' || sub === 'contacts') {
+          account.accountOpen.value = false
+          community.openCommunityTab(sub)
+          return
+        }
+        // Legacy: Inbox was an Account tab; it is a Community tab now.
+        if (sub === 'inbox') {
+          account.accountOpen.value = false
+          account.openInboxSection('inbox')
+          return
+        }
         const tab = resolveAccountTab(sub)
         if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true

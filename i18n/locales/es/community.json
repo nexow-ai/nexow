@@ -26,6 +26,8 @@
       "rooms": "Salas",
       "you": "Tú",
       "dao": "DAO",
+      "inbox": "Buzón",
+      "contacts": "Contactos",
       "search": "Buscar",
       "following": "Siguiendo",
       "friends": "Amigos",
@@ -1452,7 +1454,6 @@
       "followedBy": "Le siguen {count} personas que sigues",
       "open": "Abrir el perfil de {name}",
       "official": "Cuenta oficial",
-      "builder": "Crea y comparte widgets en Nexow.",
       "followers": "seguidor | seguidores",
       "recentWidgets": "Widgets recientes"
     },
