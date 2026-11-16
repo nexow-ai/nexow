@@ -14,8 +14,11 @@ const DEFAULT_USER = 'nexow'
  *  needs. `extra` runs before the desktop install (e.g. add the Kali repo). */
 function linuxDesktopCloudConfig(extra: string, desktopPkg: string, creds?: VmCredentials): string {
   const DESKTOP_USER = creds?.username || DEFAULT_USER
-  // base64 keeps the password out of YAML/shell quoting; the route has already validated the username.
-  const setPassword = creds ? `\n  - echo ${Buffer.from(`${creds.username}:${creds.password}`).toString('base64')} | base64 -d | chpasswd` : ''
+  // Top-level chpasswd runs in cloud-init's config stage, before the (slow) package install,
+  // so the login works as soon as the prompt appears. JSON is valid YAML, so stringify quotes it safely.
+  const setPassword = creds
+    ? `chpasswd:\n  expire: false\n  users:\n    - { name: ${JSON.stringify(creds.username)}, password: ${JSON.stringify(creds.password)}, type: text }\n`
+    : ''
   // A cloud-config (#cloud-config) document. runcmd installs the desktop and configures a
   // getty autologin on tty1 that starts X into XFCE for DESKTOP_USER.
   return `#cloud-config
@@ -25,13 +28,13 @@ users:
     shell: /bin/bash
     sudo: ['ALL=(ALL) NOPASSWD:ALL']
     lock_passwd: false
-package_update: true
+${setPassword}package_update: true
 packages:
   - xorg
   - ${desktopPkg}
   - dbus-x11
 runcmd:
-  - ${extra}${setPassword}
+  - ${extra}
   - mkdir -p /etc/systemd/system/getty@tty1.service.d
   - printf '[Service]\\nExecStart=\\nExecStart=-/sbin/agetty --autologin ${DESKTOP_USER} --noclear %%I \\$TERM\\n' > /etc/systemd/system/getty@tty1.service.d/autologin.conf
   - printf 'if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then startx; fi\\n' >> /home/${DESKTOP_USER}/.bash_profile

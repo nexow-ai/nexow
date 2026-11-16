@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.4...v0.73.1-dev.5) (2026-11-16)
+
+## [0.73.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.3...v0.73.1-dev.4) (2026-11-16)
+
+
+### Bug Fixes
+
+* **widgets:** retake thumbnails with the direct capture so the update button works ([12a2b86](https://github.com/nexow-ai/nexow/commit/12a2b86a3e953db84e2a186f76d26abf6427224d))
+
+
+### Features
+
+* **widgets:** group image actions under a Capture image menu with copy to clipboard ([0cb758f](https://github.com/nexow-ai/nexow/commit/0cb758ff43c0cda6f7e667d93b1c58e6620af948))
+
+## [0.73.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.2...v0.73.1-dev.3) (2026-11-16)
+
+
+### Bug Fixes
+
+* **vm:** set the chosen password before the desktop install so login works at once ([8cca9a9](https://github.com/nexow-ai/nexow/commit/8cca9a9b99bf9358b1b93cd6dfb7a2d499e212f3))
+
 ## [0.73.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.1...v0.73.1-dev.2) (2026-11-16)
 
 
