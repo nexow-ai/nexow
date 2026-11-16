@@ -88,7 +88,7 @@ export function useVirtualMachines() {
     return vms.value.find((v) => v.vm_key === vmKey && v.status !== 'removed')
   }
 
-  async function launch(input: { os: VmOs; size: VmSize; suspendMode: VmSuspendMode }): Promise<VmRow> {
+  async function launch(input: { os: VmOs; size: VmSize; suspendMode: VmSuspendMode; username?: string; password?: string }): Promise<VmRow> {
     try {
       const { vm } = await $fetch<{ vm: VmRow }>('/api/vms', { method: 'POST', body: input })
       await refresh()
