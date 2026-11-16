@@ -8,7 +8,7 @@ export const COMMUNITY_ICON = 'i-lucide-users'
 // Profile, 'following' → Discover in following scope, 'people'/'search' → the
 // Search tab when expanded or the search popover when collapsed,
 // 'messages' (1:1/group DMs — distinct from the 'chat' tab's community rooms),
-// 'contacts' and 'inbox' are real tabs (they moved over from Account).
+// and 'inbox' are real tabs (they moved over from Account); 'contacts' folded into Messages → Friends.
 export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'search' | 'messages' | 'contacts' | 'inbox'
 /** @deprecated Use ProfileSection from useAccount — Profile moved out of Community. */
 export type YouSection = ProfileSection

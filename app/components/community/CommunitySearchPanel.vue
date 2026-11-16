@@ -392,13 +392,19 @@ defineExpose({ showPeople, focus: focusInput })
 
       <!-- ── Searching ───────────────────────────────────────────────────────── -->
       <template v-else>
-        <p
+        <div
           v-if="search.loading.value && !total"
-          class="flex items-center gap-2 px-4 py-4 text-xs text-muted"
+          class="flex flex-col gap-2 px-4 py-4"
+          aria-busy="true"
         >
-          <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
-          {{ t('account.profile.search.searching') }}
-        </p>
+          <div v-for="n in 4" :key="n" class="flex items-center gap-2.5">
+            <USkeleton class="size-9 shrink-0 rounded-full" />
+            <div class="flex flex-1 flex-col gap-1.5">
+              <USkeleton class="h-3 w-32 rounded-full" />
+              <USkeleton class="h-2.5 w-20 rounded-full" />
+            </div>
+          </div>
+        </div>
 
         <div
           v-else-if="scopeEmpty"

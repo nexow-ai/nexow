@@ -34,10 +34,10 @@ import { categoryLabelKey } from '~/widgets/categoryStyle'
 import type { WidgetCategory } from '~/codegen/metaContract'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 
-type CommunityTab = 'discover' | 'chat' | 'dao' | 'search' | 'messages' | 'contacts' | 'inbox'
+type CommunityTab = 'discover' | 'chat' | 'dao' | 'search' | 'inbox'
 
 const { communityOpen, communityActiveTab, communityUrlTab, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek, openCommunityProfile } = useCommunity()
-// Messages, Contacts and Inbox are real tabs (they moved over from Account).
+// Inbox is the one real tab for messages, people and activity (it moved over from Account).
 // Unread DMs: loaded when the panel opens; realtime only runs while a DM surface is mounted.
 const dmFriends = useCommunityFriends()
 onMounted(() => { void dmFriends.loadUnread() })
@@ -160,7 +160,7 @@ const requestedInvite = computed(() => (tab.value === 'chat' && route.query.invi
 // /?community=dao&proposal=<id> (the link committed into every on-chain proposal's
 // descriptionLink) opens that proposal's detail. DaoTab owns clearing it.
 const requestedProposalId = computed(() => (tab.value === 'dao' && route.query.proposal) ? String(route.query.proposal) : null)
-const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao', 'search', 'messages', 'contacts', 'inbox']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao', 'search', 'inbox']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
@@ -182,6 +182,12 @@ function applyRequestedTab(requested: string) {
   } else if (requested === 'people') {
     tab.value = 'search'
     void nextTick(() => searchPanel.value?.showPeople())
+  } else if (requested === 'contacts') {
+    // Contacts folded into Inbox → People → Friends.
+    tab.value = 'inbox'
+  } else if (requested === 'messages') {
+    // Messages and the old Inbox are one Inbox now.
+    tab.value = 'inbox'
   } else if (requested === 'marketplace') {
     tab.value = 'discover'
   }
@@ -295,9 +301,7 @@ const tabItems = computed(() => {
     },
     { value: 'dao', label: t('community.tabs.dao'), icon: 'i-lucide-landmark' },
     { value: 'search', label: t('community.tabs.search'), icon: 'i-lucide-search' },
-    { value: 'messages', label: t('community.tabs.messages'), icon: 'i-lucide-message-circle', chip: { show: dmFriends.totalUnread.value > 0 } },
-    { value: 'contacts', label: t('community.tabs.contacts'), icon: 'i-lucide-contact' },
-    { value: 'inbox', label: t('community.tabs.inbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value } }
+    { value: 'inbox', label: t('community.tabs.inbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value || dmFriends.totalUnread.value > 0 } }
   ]
   return items
 })
@@ -674,14 +678,8 @@ watch(
           @browse-category="onBrowseCategory"
         />
         <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" :initial-invite="requestedInvite" />
-        <div v-else-if="tab === 'messages'" class="h-full">
-          <AccountMessagesTab />
-        </div>
-        <div v-else-if="tab === 'contacts'" class="h-full overflow-y-auto p-2">
-          <AccountContactsTab />
-        </div>
-        <div v-else-if="tab === 'inbox'" class="h-full overflow-y-auto p-2">
-          <AccountInboxTab />
+        <div v-else-if="tab === 'inbox'" class="h-full">
+          <AccountMessagesTab hub />
         </div>
         <CommunityDaoTab v-else :initial-proposal-id="requestedProposalId" />
         </div>

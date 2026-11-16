@@ -481,6 +481,10 @@
         "followers": "フォロワー",
         "following": "フォロー中"
       },
+      "hubTabs": {
+        "people": "ユーザー",
+        "activity": "アクティビティ"
+      },
       "online": "オンライン",
       "offline": "オフライン",
       "typing": "入力中…",

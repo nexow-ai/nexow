@@ -234,11 +234,8 @@ const emptyHint = computed(() => {
             opacity="0.35"
           />
         </svg>
-        <UIcon
-          :name="history.loaded ? 'i-lucide-milestone' : 'i-lucide-loader-circle'"
-          class="size-5 text-dimmed"
-          :class="{ 'animate-spin': !history.loaded }"
-        />
+        <USkeleton v-if="!history.loaded" class="size-5 rounded-full" />
+        <UIcon v-else name="i-lucide-milestone" class="size-5 text-dimmed" />
       </span>
       <p class="max-w-[16rem] text-sm leading-snug text-muted">
         {{ emptyHint }}

@@ -481,6 +481,10 @@
         "followers": "粉丝",
         "following": "关注中"
       },
+      "hubTabs": {
+        "people": "联系人",
+        "activity": "动态"
+      },
       "online": "在线",
       "offline": "离线",
       "typing": "正在输入…",

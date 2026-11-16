@@ -481,6 +481,10 @@
         "followers": "Abonnés",
         "following": "Abonnements"
       },
+      "hubTabs": {
+        "people": "Personnes",
+        "activity": "Activité"
+      },
       "online": "En ligne",
       "offline": "Hors ligne",
       "typing": "écrit…",

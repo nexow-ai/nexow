@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The account side panel shell: header + Profile / Reputation /
-// Usage / Notices / Plans tab bar (Inbox, Messages and Contacts live in the Community panel) and the active tab body (mirrors LibraryPanel).
+// Usage / Plans tab bar (Inbox — Notices included — and Messages live in the Community panel) and the active tab body (mirrors LibraryPanel).
 // Plans hosts Plans / Packs / Billing as subtabs. Security lives in Settings, and
 // Store lives in the Marketplace panel. Reputation was a top-level panel until
 // 2026-11-01 and folded back in here as a tab.
@@ -106,7 +106,6 @@ const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-circle-user' },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
-  { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
 ])
 </script>
@@ -241,7 +240,6 @@ const tabItems = computed(() => [
           <AccountReputationTab v-if="accountOpen" ref="wall" />
         </template>
         <AccountUsageTab v-else-if="tab === 'usage'" />
-        <AccountNoticesTab v-else-if="tab === 'notices'" />
         <AccountPlansTab v-else />
       </div>
     </div>

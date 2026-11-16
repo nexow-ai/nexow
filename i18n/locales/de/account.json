@@ -481,6 +481,10 @@
         "followers": "Follower",
         "following": "Folge ich"
       },
+      "hubTabs": {
+        "people": "Personen",
+        "activity": "Aktivität"
+      },
       "online": "Online",
       "offline": "Offline",
       "typing": "schreibt…",
