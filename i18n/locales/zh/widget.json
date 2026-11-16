@@ -47,6 +47,7 @@
     "maximize": "最大化",
     "fullscreen": "全屏",
     "minimize": "最小化",
+    "collapseToTile": "折叠为磁贴",
     "openTile": "打开小组件",
     "resetMobileHeight": "重置高度",
     "restoreWidget": "还原小组件",
@@ -133,11 +134,11 @@
       "capture": "截图",
       "publish": "发布",
       "rerender": "重新渲染",
+      "tile": "折叠为磁贴",
       "minimize": "最小化",
       "maximize": "最大化",
       "fullscreen": "全屏",
-      "close": "关闭 / 解锁",
-      "tile": "折叠为磁贴"
+      "close": "关闭 / 解锁"
     },
     "headerMenu": {
       "title": "操作",
@@ -1856,17 +1857,27 @@
     "homeWidget": {
       "menu": "主屏幕小组件",
       "title": "在你手机的主屏幕上",
-      "description": "{title} 在你的 iPhone 或 Android 上作为小组件的外观，以及如何添加它。",
+      "description": "预览 {title} 的原生摘要，并在添加到手机前先在 Nexow 移动应用中准备好。",
       "small": "小",
       "medium": "中",
       "large": "大",
-      "live": "带实时数据",
-      "picture": "显示其图片 — 直到它分享实时数据",
-      "step1": "在手机上打开 Nexow 应用，并使用此账户登录。",
-      "step2": "长按主屏幕的空白处，然后点按 +（iPhone 上为“编辑 → 添加小组件”）。",
-      "step3": "选择 Nexow，选取此小组件，并放置它。",
-      "liveNote": "它会按其数据变化的节奏自动刷新。",
-      "pictureNote": "让 Nexow 为此小组件添加实时数据，手机上就会显示数字而不是图片。"
+      "live": "已发布数据预览",
+      "step1": "使用此账户打开 Nexow 移动应用。在 Nexow 内长按此小组件，然后打开其主屏幕小组件选项。",
+      "step2": "检查原生预览及其实际数据，选择设置并保存。只有准备好的小组件才会出现在系统选择器中。",
+      "step3": "在 iPhone 上，长按主屏幕空白处，选择“编辑 → 添加小组件”，然后查找 Nexow。",
+      "liveNote": "这是原生摘要，并非完整的交互式小组件。后台刷新由手机控制，因此新数据可能稍后才会显示。",
+      "notReady": "原生数据尚未就绪",
+      "loading": "正在加载原生数据…",
+      "localUnavailable": "本地存储模式下无法预览原生数据。",
+      "signInRequired": "请登录以预览你的原生数据。",
+      "readError": "无法加载原生数据。请关闭此面板后重试。",
+      "step4": "按所需大小添加 Nexow，然后编辑主屏幕小组件并选择你准备好的小组件。",
+      "notReadyNote": "此小组件尚无有效的原生摘要。请在 Nexow 中打开它以发布数据，或先让 Nexow 添加原生数据支持，再进行准备。"
+    },
+    "hiddenWidgets": {
+      "menu": "隐藏的小组件 ({count})",
+      "showAll": "显示所有隐藏的小组件",
+      "show": "显示 {title}"
     },
     "a11y": {
       "box": "小组件 {title}",
@@ -1874,12 +1885,6 @@
       "moved": "{title} 已移动到 {x}, {y}",
       "resized": "{title} 已调整为 {w} × {h}",
       "pickHint": "按 Enter 连接到 {title}"
-    },
-    "collapseToTile": "折叠为磁贴",
-    "hiddenWidgets": {
-      "menu": "隐藏的小组件 ({count})",
-      "showAll": "显示所有隐藏的小组件",
-      "show": "显示 {title}"
     }
   }
 }

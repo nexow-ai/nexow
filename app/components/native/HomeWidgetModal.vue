@@ -1,9 +1,6 @@
 <script setup lang="ts">
-// "Home screen widget": what this widget will look like on the owner's iPhone
-// or Android home screen, at each size, before they go and add it — and how
-// to add it, in three steps. The web cannot place a phone widget; it can show
-// exactly what one will draw (the glance the widget publishes, or its
-// picture until it does).
+// Preview the widget's validated native summary and explain preparation in
+// Nexow mobile before the owner adds it through the phone's system picker.
 //
 // It is shown where it will live: on a phone's home screen, the 9:16 phone every
 // widget card in the app wears. The home screen widget keeps its real shape and
@@ -18,7 +15,7 @@ import {
 } from '~/native/glancePreview'
 import { textTileBackground } from '~/utils/community/postVisual'
 
-const { target, close, loadGlance } = useHomeWidgetPreview()
+const { target, close, loadGlance, unavailableReason, contextVersion } = useHomeWidgetPreview()
 const { pictureFor } = useWidgetThumbnails()
 const colorMode = useColorMode()
 const { t } = useI18n()
@@ -26,6 +23,8 @@ const { t } = useI18n()
 const size = ref<HomeWidgetSize>('small')
 const glance = ref<Glance | null>(null)
 const loading = ref(false)
+const readError = ref(false)
+let requestEpoch = 0
 
 const open = computed({
   get: () => !!target.value,
@@ -34,14 +33,30 @@ const open = computed({
 const dark = computed(() => colorMode.value === 'dark')
 const picture = computed(() => (target.value ? pictureFor(target.value.widgetId) ?? null : null))
 
-watch(target, async (t) => {
+watch([target, contextVersion], async ([next]) => {
+  const epoch = ++requestEpoch
   glance.value = null
-  size.value = 'small'
-  if (!t) return
-  loading.value = true
-  glance.value = await loadGlance(t.widgetId)
+  readError.value = false
   loading.value = false
-}, { immediate: true })
+  size.value = 'small'
+  if (!next || unavailableReason.value) return
+  loading.value = true
+  try {
+    const result = await loadGlance(next.widgetId)
+    if (epoch === requestEpoch) glance.value = result
+  } catch {
+    if (epoch === requestEpoch) readError.value = true
+  } finally {
+    if (epoch === requestEpoch) loading.value = false
+  }
+}, { immediate: true, flush: 'sync' })
+onScopeDispose(() => { requestEpoch++ })
+
+const statusKey = computed(() => loading.value ? 'loading'
+  : unavailableReason.value === 'local' ? 'localUnavailable'
+    : unavailableReason.value === 'signedOut' ? 'signInRequired'
+      : readError.value ? 'readError'
+        : glance.value ? 'live' : 'notReady')
 
 const sizes = computed(() => [
   { label: t('widget.homeWidget.small'), value: 'small' as const },
@@ -104,6 +119,7 @@ const at = (p: HomeScreenPoint) => ({ left: `${p.x}px`, top: `${p.y}px` })
             <div class="absolute" :style="at(layout.widget)" data-testid="home-screen-widget">
               <USkeleton
                 v-if="loading"
+                data-testid="home-widget-loading"
                 class="rounded-[22px] bg-white/25"
                 :style="{ width: `${widgetBox.w}px`, height: `${widgetBox.h}px` }"
               />
@@ -113,7 +129,7 @@ const at = (p: HomeScreenPoint) => ({ left: `${p.x}px`, top: `${p.y}px` })
                 :size="size"
                 :dark="dark"
                 :glance="glance"
-                :picture="picture"
+                :placeholder="t(`widget.homeWidget.${statusKey}`)"
               />
             </div>
 
@@ -134,17 +150,20 @@ const at = (p: HomeScreenPoint) => ({ left: `${p.x}px`, top: `${p.y}px` })
         </div>
 
         <div class="flex w-full min-w-0 flex-1 flex-col gap-4 sm:pt-3">
-          <p class="text-sm font-semibold text-highlighted">
-            {{ glance ? t('widget.homeWidget.live') : t('widget.homeWidget.picture') }}
+          <p class="text-sm font-semibold text-highlighted" role="status" data-testid="home-widget-status">
+            {{ t(`widget.homeWidget.${statusKey}`) }}
           </p>
-          <ol class="flex flex-col gap-3">
-            <li v-for="(step, i) in [t('widget.homeWidget.step1'), t('widget.homeWidget.step2'), t('widget.homeWidget.step3')]" :key="i" class="flex gap-3">
+          <ol class="flex flex-col gap-3" data-testid="home-widget-steps">
+            <li v-for="(step, i) in [t('widget.homeWidget.step1'), t('widget.homeWidget.step2'), t('widget.homeWidget.step3'), t('widget.homeWidget.step4')]" :key="i" class="flex gap-3">
               <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{{ i + 1 }}</span>
               <span class="pt-0.5 text-sm text-default">{{ step }}</span>
             </li>
           </ol>
           <p class="text-xs text-dimmed">
-            {{ glance ? t('widget.homeWidget.liveNote') : t('widget.homeWidget.pictureNote') }}
+            {{ t('widget.homeWidget.liveNote') }}
+          </p>
+          <p v-if="!glance && !loading && !readError && !unavailableReason" class="text-xs text-dimmed">
+            {{ t('widget.homeWidget.notReadyNote') }}
           </p>
         </div>
       </div>

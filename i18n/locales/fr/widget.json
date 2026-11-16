@@ -47,6 +47,7 @@
     "maximize": "Agrandir",
     "fullscreen": "Plein écran",
     "minimize": "Réduire",
+    "collapseToTile": "Réduire en tuile",
     "openTile": "Ouvrir le widget",
     "resetMobileHeight": "Réinitialiser la hauteur",
     "restoreWidget": "Restaurer le widget",
@@ -133,11 +134,11 @@
       "capture": "Capturer",
       "publish": "Publier",
       "rerender": "Réafficher",
+      "tile": "Réduire en tuile",
       "minimize": "Réduire",
       "maximize": "Agrandir",
       "fullscreen": "Plein écran",
-      "close": "Fermer / déverrouiller",
-      "tile": "Réduire en tuile"
+      "close": "Fermer / déverrouiller"
     },
     "headerMenu": {
       "title": "Actions",
@@ -1856,17 +1857,27 @@
     "homeWidget": {
       "menu": "Widget d'écran d'accueil",
       "title": "Sur l'écran d'accueil de votre téléphone",
-      "description": "À quoi ressemblera {title} comme widget sur votre iPhone ou Android, et comment l'ajouter.",
+      "description": "Prévisualisez le résumé natif de {title}, puis préparez-le dans Nexow mobile avant de l’ajouter à votre téléphone.",
       "small": "Petit",
       "medium": "Moyen",
       "large": "Grand",
-      "live": "Avec ses données en direct",
-      "picture": "Son image — jusqu'à ce qu'il partage des données en direct",
-      "step1": "Ouvrez l'application Nexow sur votre téléphone et connectez-vous avec ce compte.",
-      "step2": "Maintenez appuyé sur un emplacement vide de votre écran d'accueil, puis touchez + (Modifier → Ajouter un widget sur iPhone).",
-      "step3": "Choisissez Nexow, sélectionnez ce widget et placez-le.",
-      "liveNote": "Il s'actualise tout seul, au rythme de l'évolution de ses données.",
-      "pictureNote": "Demandez à Nexow d'ajouter des données en direct à ce widget et le téléphone affichera ses chiffres au lieu d'une image."
+      "live": "Aperçu des données publiées",
+      "step1": "Ouvrez Nexow mobile avec ce compte. Maintenez ce widget appuyé dans Nexow, puis ouvrez ses options de widget d’écran d’accueil.",
+      "step2": "Vérifiez l’aperçu natif et ses données réelles, choisissez vos réglages, puis enregistrez. Seuls les widgets préparés apparaissent dans le sélecteur système.",
+      "step3": "Sur iPhone, maintenez un espace vide de l’écran d’accueil appuyé, puis choisissez Modifier → Ajouter un widget et cherchez Nexow.",
+      "liveNote": "Il s’agit d’un résumé natif, pas du widget interactif complet. Votre téléphone contrôle l’actualisation en arrière-plan : les nouvelles données peuvent donc apparaître plus tard.",
+      "notReady": "Données natives pas encore prêtes",
+      "loading": "Chargement des données natives…",
+      "localUnavailable": "L’aperçu des données natives n’est pas disponible en mode de stockage local.",
+      "signInRequired": "Connectez-vous pour prévisualiser vos données natives.",
+      "readError": "Impossible de charger les données natives. Fermez ce panneau, puis réessayez.",
+      "step4": "Ajoutez Nexow à la taille souhaitée, puis modifiez le widget d’écran d’accueil et sélectionnez celui que vous avez préparé.",
+      "notReadyNote": "Ce widget n’a pas encore de résumé natif valide. Ouvrez-le dans Nexow pour publier ses données, ou demandez à Nexow d’ajouter des données natives avant de le préparer."
+    },
+    "hiddenWidgets": {
+      "menu": "Widgets masqués ({count})",
+      "showAll": "Tout réafficher",
+      "show": "Réafficher {title}"
     },
     "a11y": {
       "box": "Widget {title}",
@@ -1892,12 +1903,6 @@
       "openFailed": "Impossible d’ouvrir ce widget",
       "external": "Une bibliothèque nécessaire est indisponible hors ligne. Vos informations sont conservées.",
       "openInApp": "Ouvrez ce widget dans l’application mobile Nexow."
-    },
-    "collapseToTile": "Réduire en tuile",
-    "hiddenWidgets": {
-      "menu": "Widgets masqués ({count})",
-      "showAll": "Tout réafficher",
-      "show": "Réafficher {title}"
     }
   }
 }
