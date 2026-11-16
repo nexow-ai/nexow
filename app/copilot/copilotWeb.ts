@@ -45,6 +45,8 @@ export interface WebWidgetHandle {
   sessionId: () => string
   /** Open its cloud browser through the widget's own gates (sign-in, plan, key). */
   open: () => Promise<void>
+  /** Why the last open failed, in the widget's own words. */
+  lastError?: () => string
 }
 
 export interface WebDeps {
@@ -154,7 +156,10 @@ export function makeWebExecutor(host: WebHost) {
       await handle.open()
       id = (await until(() => handle.sessionId(), OPEN_WAIT_MS)) ?? ''
     }
-    if (!id) throw new Error(`The cloud browser for "${title}" could not open. It needs a signed-in account on the Lite plan (or a Browserbase connection), and some sites refuse it. The widget panel says why.`)
+    if (!id) {
+      const why = handle.lastError?.().trim()
+      throw new Error(`The cloud browser for "${title}" could not open${why ? `: ${why}` : ''}. It needs a signed-in account on the Lite plan (or a Browserbase connection), and some sites refuse it.`)
+    }
     return id
   }
 

@@ -81,6 +81,9 @@ describe('web_widget executor', () => {
   it('explains a widget that is not mounted, a browser that will not open, a locked screen, bad urls', async () => {
     await expect(host({ handle: false }).run({ op: 'read', widget: 'Shop' })).rejects.toThrow(/not showing a web page/)
     await expect(host({ sessionId: '', openSets: '' }).run({ op: 'read', widget: 'Shop' })).rejects.toThrow(/could not open.*Lite/)
+    const why = host({ sessionId: '', openSets: '' })
+    why.h.web.handle = () => ({ sessionId: () => '', open: async () => {}, lastError: () => 'Browserbase session creation failed with HTTP 402: Free plan browser minutes limit reached.' })
+    await expect(makeWebExecutor(why.h)({ op: 'read', widget: 'Shop' })).rejects.toThrow(/HTTP 402: Free plan browser minutes/)
     const locked = host()
     locked.addSite.mockResolvedValueOnce(null as never)
     await expect(locked.run({ op: 'open', url: 'https://example.com' })).rejects.toThrow(/locked/)

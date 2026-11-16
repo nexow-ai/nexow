@@ -13,6 +13,8 @@ export interface CloudBrowserHandle {
   keyBody: () => Record<string, unknown>
   /** Open the widget's cloud browser through the widget's own access gates. */
   open: () => Promise<void>
+  /** Why the last open failed, in the widget's own words ('' when it did not fail). */
+  lastError: () => string
 }
 
 const handles = new Map<string, CloudBrowserHandle>()

@@ -799,7 +799,7 @@ export function useCopilotAppDeps() {
       web: {
         handle: (widgetId) => {
           const h = cloudBrowserFor(widgetId)
-          return h ? { sessionId: h.sessionId, open: h.open } : null
+          return h ? { sessionId: h.sessionId, open: h.open, lastError: h.lastError } : null
         },
         drive: async (widgetId, sessionId, action) => {
           const h = cloudBrowserFor(widgetId)

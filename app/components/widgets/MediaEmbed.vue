@@ -113,7 +113,8 @@ watch(
       ? registerCloudBrowser(id, {
         sessionId: () => cloud.currentSessionId(),
         keyBody: () => cloud.keyBody(),
-        open: () => openCloudBrowser({ auto: true })
+        open: () => openCloudBrowser({ auto: true }),
+        lastError: () => failureDetail.value
       })
       : null
   },
