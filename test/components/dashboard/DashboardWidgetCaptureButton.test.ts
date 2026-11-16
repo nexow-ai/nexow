@@ -65,7 +65,7 @@ async function mount(props: { widgetId?: string, title?: string, disabled?: bool
       // Re-probe so the shared capability cache reflects this test's stubs.
       useNativeCapabilities().refresh()
       api = useScreenRecorder()
-      return () => h(CaptureButton, { ...resolved, onScreenshot: () => emitted.push('screenshot'), onShareImage: () => emitted.push('shareImage') })
+      return () => h(CaptureButton, { ...resolved, onScreenshot: () => emitted.push('screenshot'), onShareImage: () => emitted.push('shareImage'), onCopyImage: () => emitted.push('copyImage'), onUpdateThumbnail: () => emitted.push('updateThumbnail') })
     }
   }))
   return wrapper
