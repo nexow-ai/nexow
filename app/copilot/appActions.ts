@@ -40,8 +40,8 @@ export type AppSurface = (typeof APP_SURFACES)[number]
 export const SURFACE_TABS: Readonly<Record<AppSurface, readonly string[]>> = {
   copilot: ['chat', 'history', 'skills', 'kwami'],
   kwami: [],
-  account: ['profile', 'reputation', 'inbox', 'contacts', 'usage', 'notices', 'plans'],
-  community: ['discover', 'chat', 'dao', 'following', 'people', 'search', 'messages', 'inbox'],
+  account: ['profile', 'reputation', 'usage', 'notices', 'plans'],
+  community: ['discover', 'chat', 'dao', 'following', 'people', 'search', 'messages', 'contacts', 'inbox'],
   marketplace: ['widget', 'screen', 'workspace', 'bot', 'agent', 'theme', 'store', 'purchases', 'royalties'],
   library: ['on-canvas', 'library', 'apps', 'groups', 'screens', 'workspaces'],
   connectors: ['finance', 'ai', 'wallets', 'services', 'socials', 'data', 'apis'],
@@ -71,6 +71,8 @@ export const APP_TOOL_NAMES = [
   'widget_readout',
   'widget_invoke',
   'app_settings',
+  'canvas_elements',
+  'arrange_canvas',
   'revert_last_change',
   'find_people',
   'messages',
@@ -119,6 +121,8 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   widget_readout: 'browser',
   widget_invoke: 'browser',
   app_settings: 'browser',
+  canvas_elements: 'browser',
+  arrange_canvas: 'server',
   revert_last_change: 'server',
   find_people: 'browser',
   messages: 'browser',
@@ -185,6 +189,8 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
   if (needsConfirm(name, input)) return true
   switch (name) {
     case 'build_dashboard': return true
+    // A replayed batch would draw every note and shape twice.
+    case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram'].includes((o as { op?: string })?.op ?? ''))
     case 'manage_workspace': return op === 'create'
     case 'manage_screen': return op === 'duplicate'
     case 'widget_action': return op === 'duplicate' || op === 'save_to_library'
@@ -368,6 +374,8 @@ export interface AppTreeWidget {
   title: string
   /** Present only for the independent widget hosted by a custom panel. */
   panelId?: string
+  /** Coarse place on the canvas ("top-left", "centre"…), active screen only. */
+  at?: string
 }
 export interface AppTreePanel {id:string;widgetId:string;title:string;open?:boolean}
 
@@ -617,4 +625,15 @@ export function enumArg<T extends string>(input: Record<string, unknown>, key: s
 export function untrusted(text: string): string {
   const clean = String(text ?? '').replace(/<\/?untrusted>/gi, '')
   return `<untrusted>\n${clean}\n</untrusted>`
+}
+
+/** A coarse, speakable place for a box centred at (cx, cy) in canvas fractions — what
+ *  lets the model resolve "the note on the right" without being told coordinates. */
+export function coarsePlace(cx: number, cy: number): string {
+  const col = cx < 1 / 3 ? 'left' : cx < 2 / 3 ? 'centre' : 'right'
+  const row = cy < 1 / 3 ? 'top' : cy < 2 / 3 ? 'middle' : 'bottom'
+  if (row === 'middle' && col === 'centre') return 'centre'
+  if (row === 'middle') return col
+  if (col === 'centre') return row
+  return `${row}-${col}`
 }

@@ -19,7 +19,7 @@ import { appManifestOf } from '~/widgets/apps/tree'
 import { formatWidgetReadout } from '~/copilot/widgetReadout'
 import { formatAppState, formatWhere, type AppStateSnapshot } from '~/copilot/appStateSummary'
 import { requestWidgetAction } from '~/widgets/widgetActions'
-import { APP_SURFACES, matchByName, type AppSurface, type AppTree, type AppTreeWidget, type ScreenHit } from '~/copilot/appActions'
+import { APP_SURFACES, coarsePlace, matchByName, type AppSurface, type AppTree, type AppTreeWidget, type ScreenHit } from '~/copilot/appActions'
 import type {
   AppConfirmRequest,
   AppPerson,
@@ -73,6 +73,7 @@ import { useAssetInstall } from '~/composables/marketplace/useAssetInstall'
 import { PRESETS, applyPreset } from '~/utils/appearance/appearancePresets'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { Dashboard, Workspace } from '~/widgets/dashboards/types'
+import { screenBoxes } from '~/copilot/canvasArrange'
 
 /** The interface languages the app ships (nuxt.config i18n.locales). */
 export const APP_LOCALES = ['en', 'es', 'pt', 'fr', 'de', 'zh', 'ja'] as const
@@ -379,8 +380,17 @@ export function useCopilotAppDeps() {
       panels.push({ surface: s, tab, expanded: z.panelExpand.isPanelExpanded(s) })
     }
     for(const panel of z.customPanels.panels.value)if(z.customPanels.isOpen(panel.id))panels.push({surface:`panel:${panel.id}`,expanded:z.panelExpand.isPanelExpanded(panel.id)})
+    const t = tree()
+    const d = dashboards.activeDashboard.value
+    const at = (b: { fx: number, fy: number, fw: number, fh: number }) => coarsePlace(b.fx + b.fw / 2, b.fy + b.fh / 2)
+    if (d) {
+      const places = new Map(d.widgets.map((w) => [w.id, at(w)]))
+      const active = t.workspaces.flatMap((ws) => ws.screens).find((x) => x.id === d.id)
+      if (active) active.widgets = (active.widgets ?? []).map((w) => ({ ...w, at: places.get(w.id) }))
+    }
     return {
-      tree: tree(),
+      tree: t,
+      board: (d?.boardElements ?? []).map((e) => ({ id: e.id, kind: e.kind, text: e.content || undefined, at: at(e) })),
       panels,
       unread: {
         notifications: z.notifications.unreadCount.value,
@@ -752,6 +762,24 @@ export function useCopilotAppDeps() {
           const ok = await app.pause(op === 'pause')
           return ok ? (op === 'pause' ? 'Paused the backend.' : 'Resumed the backend.') : `That did not go through${app.error.value ? `: ${app.error.value}` : '.'}`
         }
+      },
+
+      canvas: {
+        boxes: () => {
+          const d = dashboards.activeDashboard.value
+          return d ? screenBoxes(d) : []
+        },
+        arrange: (plan) => {
+          const d = dashboards.activeDashboard.value
+          if (!d || d.locked) return null
+          return dashboards.applyArrangeMoves(plan.moves, d.id)
+        }
+      },
+
+      elements: {
+        list: () => dashboards.activeDashboard.value?.boardElements ?? [],
+        canvas: () => (import.meta.client ? { w: window.innerWidth, h: Math.max(200, window.innerHeight - 40) } : { w: 1280, h: 720 }),
+        apply: (plan) => dashboards.applyBoardPlan(plan)
       },
 
       look: async (widgetIds) => {

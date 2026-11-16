@@ -337,7 +337,48 @@ export function createContentOps(ctx: ContentOpsCtx) {
     list.splice(idx, 1)
   }
 
+  /**
+   * Apply a whole batch of board-element edits (Copilot's `canvas_elements`) as ONE
+   * undo step: adds with every field set, updates, removes. Locked elements and
+   * locked screens are left alone. Returns the new ids in add order.
+   */
+  function applyBoardPlan(
+    plan: {
+      adds: Array<{ element: Omit<BoardElement, 'id'> }>
+      updates: Array<{ id: string; patch: Partial<Omit<BoardElement, 'id' | 'kind'>> }>
+      removes: string[]
+    },
+    dashboardId?: string
+  ): { ids: string[]; updated: number; removed: number } | null {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return null
+    if (!plan.adds.length && !plan.updates.length && !plan.removes.length) return { ids: [], updated: 0, removed: 0 }
+    snapshot()
+    const list = (d.boardElements ??= [])
+    let updated = 0
+    for (const u of plan.updates) {
+      const el = list.find((e) => e.id === u.id)
+      if (!el || el.locked) continue
+      Object.assign(el, u.patch)
+      updated++
+    }
+    let removed = 0
+    for (const id of plan.removes) {
+      const idx = list.findIndex((e) => e.id === id)
+      if (idx === -1 || list[idx]!.locked) continue
+      list.splice(idx, 1)
+      removed++
+    }
+    const ids = plan.adds.map((a) => {
+      const el: BoardElement = { id: uid(), ...a.element }
+      list.push(el)
+      return el.id
+    })
+    return { ids, updated, removed }
+  }
+
   return {
+    applyBoardPlan,
     addWidget,
     addImageWidget,
     addFileWidget,

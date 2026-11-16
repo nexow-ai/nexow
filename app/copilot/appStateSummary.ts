@@ -27,6 +27,8 @@ export interface AppStateSnapshot {
    *  without this the model reads its own earlier "I opened Settings" as a claim it
    *  never backed with a tool — and spends the next answer "correcting" it. */
   previousActions?: string[]
+  /** Whiteboard elements on the ACTIVE screen (notes, shapes…), so "that note" resolves. */
+  board?: Array<{ id: string, kind: string, text?: string, at: string }>
 }
 
 /** Hard cap for the block — it is paid on every turn of the conversation. */
@@ -54,9 +56,14 @@ export function formatAppState(s: AppStateSnapshot, max = APP_STATE_MAX_CHARS): 
   const widgets = screen?.widgets ?? []
   lines.push(
     widgets.length
-      ? `Widgets on this screen: ${widgets.map((w) => `${w.title} [${w.id}]`).join(', ')}`
+      ? `Widgets on this screen: ${widgets.map((w) => `${w.title} [${w.id}${w.at ? ` ${w.at}` : ''}]`).join(', ')}`
       : 'Widgets on this screen: none'
   )
+
+  if (s.board?.length) {
+    const shown = s.board.slice(0, 12).map((e) => `${e.kind}${e.text ? ` "${e.text.replace(/\s+/g, ' ').slice(0, 18)}"` : ''} [${e.id} ${e.at}]`)
+    lines.push(`Board elements: ${shown.join(', ')}${s.board.length > 12 ? ` … +${s.board.length - 12}` : ''}`)
+  }
 
   const tree = s.tree.workspaces
     .map((w) => `${w.name}: ${w.screens.map((x) => (x.id === s.tree.activeScreenId ? `${x.name}*` : x.name)).join(', ') || '(empty)'}`)
@@ -88,7 +95,7 @@ function capLines(lines: string[], max: number): string {
   if (out.length <= max) return out
   const trimmed = [...lines]
   // Shrink the two long lines first (widgets = 1, tree = 2), then anything else.
-  for (const i of [2, 1, ...trimmed.keys()]) {
+  for (const i of [3, 2, 1, ...trimmed.keys()]) {
     if (i === 0 || !trimmed[i]) continue
     const over = trimmed.join('\n').length - max
     if (over <= 0) break

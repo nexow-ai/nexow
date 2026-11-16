@@ -18,6 +18,9 @@
 
 import type { ToolDef, ToolResult } from './copilotAgentLoop'
 import type { CopilotSizePreset, CopilotToolDeps } from './copilotTools'
+import { describeElements, planElementOps, type ElementsPlan } from './canvasElements'
+import { ALIGN_EDGES, ARRANGE_OPS, planArrange, type ArrangeBox, type ArrangePlan } from './canvasArrange'
+import type { BoardElement } from '~/utils/dashboard/boardElement'
 import {
   APP_SURFACES,
   SCREEN_OPS,
@@ -148,6 +151,23 @@ export interface CopilotAppDeps {
     setHidden: (id: string, hidden: boolean) => void
     saveToLibrary: (id: string) => Promise<void>
     backend: (id: string, op: 'deploy' | 'pause' | 'resume') => Promise<string>
+  }
+
+  /** The whiteboard layer of the screen the user is looking at (notes, shapes, lines…). */
+  elements: {
+    list: () => BoardElement[]
+    /** Canvas size in px, only to give new elements their usual footprint. */
+    canvas: () => { w: number, h: number }
+    /** Apply a plan as ONE undo step. null = the screen is locked / missing. */
+    apply: (plan: ElementsPlan) => { ids: string[], updated: number, removed: number } | null
+  }
+
+  /** Move/resize boxes of the screen the user is looking at (widgets, groups, board
+   *  elements) in place. Reads the live rects and applies the plan in one undo step. */
+  canvas: {
+    boxes: () => ArrangeBox[]
+    /** Apply moves (already planned); returns how many boxes were written. */
+    arrange: (plan: ArrangePlan) => number | null
   }
 
   /** Capture what widgets look like now. `null` = the visible screen. */
@@ -354,6 +374,62 @@ export function copilotAppToolDefs(): ToolDef[] {
           trading: { type: 'boolean' },
           reasoning: { type: 'string', enum: ['fast', 'balanced', 'deep'] }
         }
+      }
+    },
+    {
+      name: 'canvas_elements',
+      description: 'Draw on the screen\'s whiteboard layer WITHOUT building a widget: sticky notes (kind "note", optionally with a picture/clip in `media`), text, rectangles, ellipses, lines, arrows, images and videos (https `src`). Use this — never create_widget — for notes, boards, diagrams and annotations. Geometry is x,y,w,h as fractions of the canvas (0..1; default sizes if omitted). One call = one undo step; batch everything for a request. Ops: add {kind, ref?, x,y,w,h, content, color "#rrggbb", fontSize, thickness, filled, dir h|v|dd|du, reverse, above, src, media}; update {id, …fields}; remove {id}; connect {from, to, kind?: arrow|line, content?} joins two elements (ids or refs added earlier in the same call) with an arrow pointing at `to`; diagram {nodes:[{ref,label,shape?: rect|ellipse|note,color?}], edges:[{from,to,label?}], direction?: down|right, region?:{x,y,w,h}} lays out a whole flowchart/mind map for you; list returns the current elements and their ids (call it before editing existing ones).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          ops: {
+            type: 'array',
+            description: 'The batch, applied in order.',
+            items: {
+              type: 'object',
+              properties: {
+                op: { type: 'string', enum: ['add', 'update', 'remove', 'connect', 'diagram', 'list'] }
+              },
+              required: ['op'],
+              additionalProperties: true
+            }
+          }
+        },
+        required: ['ops']
+      }
+    },
+    {
+      name: 'arrange_canvas',
+      description: 'Reorganize the screen live, moving ONLY the boxes you name — widgets, groups and board elements (notes, shapes…) — and leaving the rest where the user put it. Coordinates are fractions of the canvas (0..1; x,y = top-left). Ops: set {items:[{id,x?,y?,w?,h?}]} exact placement; align {ids, edge: left|right|top|bottom|center_x|center_y}; distribute {ids, axis: x|y} equal gaps; row / column {ids, region?:{x,y,w,h}, gap?} in the order given; grid {ids, cols?, region?, gap?, resize?}; swap {ids:[a,b]}; scale {ids, factor} (1.5 = bigger, 0.7 = smaller, around the centre); shift {ids, dx, dy} nudge (+dx right, +dy down; "move it a bit left" = dx -0.05). `ids` may include "all", "widgets" or "elements". Several small calls are fine and expected while the user is talking — act on each request at once with the smallest op that does it. For a full re-composition of widgets use manage_screen op "tidy" instead. Boxes are animated to their new place.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: [...ARRANGE_OPS] },
+          ids: { type: 'array', items: { type: 'string' }, description: 'Widget ids, group ids or board element ids; or "all" / "widgets" / "elements".' },
+          items: {
+            type: 'array',
+            description: 'For op "set".',
+            items: {
+              type: 'object',
+              properties: { id: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } },
+              required: ['id']
+            }
+          },
+          edge: { type: 'string', enum: [...ALIGN_EDGES] },
+          axis: { type: 'string', enum: ['x', 'y'] },
+          region: {
+            type: 'object',
+            description: 'Where a row / column / grid goes. Default: the bounding box of the boxes.',
+            properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } }
+          },
+          gap: { type: 'number', description: 'Space between boxes (default 0.015).' },
+          cols: { type: 'integer' },
+          resize: { type: 'boolean', description: 'grid: fit each box to its cell (default true) or keep its size.' },
+          factor: { type: 'number' },
+          dx: { type: 'number' },
+          dy: { type: 'number' }
+        },
+        required: ['op']
       }
     },
     {
@@ -775,6 +851,42 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
         const patch = parseSettings(input)
         if (!Object.keys(patch).length) throw new Error('Say which setting to change.')
         return { content: await deps.applySettings(patch), meta: patch }
+      }
+
+      case 'canvas_elements': {
+        const ops = input.ops
+        const existing = deps.elements.list()
+        const onlyList = Array.isArray(ops) && ops.length > 0 && ops.every((o) => (o as { op?: unknown })?.op === 'list')
+        if (!Array.isArray(ops) || !ops.length || onlyList) return { content: describeElements(existing) }
+        const plan = planElementOps(ops, existing, deps.elements.canvas())
+        const done = deps.elements.apply(plan)
+        if (!done) throw new Error('This screen is locked (or not open), so its board cannot be edited. Unlock it first.')
+        const refs = plan.adds.flatMap((a, i) => (a.ref && done.ids[i] ? [`${a.ref}=${done.ids[i]}`] : []))
+        const parts = [
+          done.ids.length ? `added ${done.ids.length}` : '',
+          done.updated ? `updated ${done.updated}` : '',
+          done.removed ? `removed ${done.removed}` : ''
+        ].filter(Boolean)
+        const lines = [
+          parts.length ? `Board: ${parts.join(', ')}.` : 'Nothing changed.',
+          refs.length ? `Ids: ${refs.slice(0, 30).join(' ')}` : '',
+          ...plan.warnings.slice(0, 8).map((w) => `Warning: ${w}`)
+        ].filter(Boolean)
+        return { content: lines.join('\n'), meta: { added: done.ids.length, updated: done.updated, removed: done.removed } }
+      }
+
+      case 'arrange_canvas': {
+        const plan = planArrange(deps.canvas.boxes(), input)
+        if (!plan.moves.length) {
+          const why = plan.warnings.length ? ` ${plan.warnings.join(' ')}` : ''
+          return { content: `${plan.summary || 'Nothing moved.'}${why}`.trim(), isError: !plan.summary && plan.warnings.length > 0 }
+        }
+        const written = deps.canvas.arrange(plan)
+        if (written === null) throw new Error('This screen is locked (or not open), so its boxes cannot be moved. Unlock it first.')
+        return {
+          content: [plan.summary, ...plan.warnings.slice(0, 4).map((w) => `Warning: ${w}`)].join('\n'),
+          meta: { moved: written }
+        }
       }
 
       case 'revert_last_change':

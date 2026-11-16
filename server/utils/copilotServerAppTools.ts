@@ -38,6 +38,7 @@ import {
 } from '~/copilot/appActions'
 import type { AppConfirmRequest } from '~/copilot/copilotAppTools'
 import type { CopilotSizePreset } from '~/copilot/copilotTools'
+import { applyMoves, planArrange, screenBoxes } from '~/copilot/canvasArrange'
 import type { BrowserCallBroker } from './copilotBrowserCalls'
 import { NO_APP_WINDOW } from './copilotBrowserCalls'
 import {
@@ -289,6 +290,29 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
           }
         }
         return null
+      }
+
+      case 'arrange_canvas': {
+        // Plan AND write inside one compare-and-set transaction, so the rects the plan
+        // read are the rects it overwrites (the layout blob has ONE writer in a server run).
+        const { tree: t } = await tree()
+        const screenId = ctx.screen?.screenId ?? t.activeScreenId
+        const { result } = await updateScreen(db, userId, screenId, (screen) => {
+          if (screen.locked) throw new Error(`Screen "${screen.name}" is locked — unlock it first.`)
+          const plan = planArrange(screenBoxes(screen), input)
+          const written = plan.moves.length ? applyMoves(screen, plan.moves) : []
+          if (written.length) screen.handArranged = true
+          return { plan, written }
+        })
+        const { plan, written } = result
+        if (!plan.moves.length) {
+          const why = plan.warnings.length ? ` ${plan.warnings.join(' ')}` : ''
+          return { content: `${plan.summary || 'Nothing moved.'}${why}`.trim(), isError: !plan.summary && plan.warnings.length > 0 }
+        }
+        return {
+          content: [plan.summary, ...plan.warnings.slice(0, 4).map((w) => `Warning: ${w}`)].join('\n'),
+          meta: { moved: written.length }
+        }
       }
 
       case 'build_dashboard':

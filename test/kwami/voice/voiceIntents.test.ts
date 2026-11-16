@@ -233,6 +233,25 @@ describe('matchIntent: undo and color mode', () => {
   })
 })
 
+describe('matchIntent: tidy', () => {
+  it('matches only the whole plain request', () => {
+    expectAll('en', [
+      ['tidy up', { kind: 'tidy' }],
+      ['tidy up the screen', { kind: 'tidy' }],
+      ['please organize the canvas', { kind: 'tidy' }],
+      ['arrange my dashboard', { kind: 'tidy' }],
+      ['tidy up the screen and add a chart', null],
+      ['arrange the notes in a row', null],
+      ['organize the widgets by size', null]
+    ])
+    expectAll('es', [
+      ['ordena la pantalla', { kind: 'tidy' }],
+      ['organiza el lienzo', { kind: 'tidy' }],
+      ['ordena las notas en una fila', null]
+    ])
+  })
+})
+
 describe('matchIntent: everything else is the Copilot\'s', () => {
   it('returns null for content-bearing or partial requests', () => {
     expectAll('en', [
