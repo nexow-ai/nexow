@@ -12,6 +12,7 @@ import type { RelationPerson } from '~/composables/community/useCommunityFriends
 import type { Conversation } from '~/composables/community/useDirectConversations'
 import { useDirectConversations } from '~/composables/community/useDirectConversations'
 import { useDmGroups, type DmGroup } from '~/composables/community/useDmGroups'
+import { callsConfigured } from '~/composables/community/useCall'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -22,6 +23,8 @@ const crt = usePersistedBooleanState('nexow-dm-crt', true)
 type SubTab = 'conversations' | 'friends' | 'followers' | 'following'
 const subtab = ref<SubTab>('conversations')
 const showBlocked = ref(false)
+// Call history is a mode like Blocked (not a fifth tab): the list of past calls over the inbox.
+const showCalls = ref(false)
 const activeChat = ref<RelationPerson | null>(null)
 const activeGroup = ref<DmGroup | null>(null)
 
@@ -106,7 +109,7 @@ function closeChat() {
     <template v-else>
       <!-- Sub-tabs + blocked / CRT toggles -->
       <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
-        <div class="min-w-0 flex-1" :class="showBlocked ? 'pointer-events-none opacity-40' : ''">
+        <div class="min-w-0 flex-1" :class="showBlocked || showCalls ? 'pointer-events-none opacity-40' : ''">
           <UiSegmentedControl
             fill
             :model-value="subtab"
@@ -114,6 +117,17 @@ function closeChat() {
             @update:model-value="subtab = $event as SubTab"
           />
         </div>
+        <UTooltip v-if="callsConfigured()" :text="t('account.messages.calls.history.title')">
+          <UButton
+            icon="i-lucide-phone"
+            :color="showCalls ? 'primary' : 'neutral'"
+            :variant="showCalls ? 'soft' : 'ghost'"
+            size="xs"
+            square
+            :aria-label="t('account.messages.calls.history.title')"
+            @click="showCalls = !showCalls; showBlocked = false"
+          />
+        </UTooltip>
         <UTooltip :text="t('account.messages.blocked')">
           <UButton
             icon="i-lucide-shield"
@@ -122,7 +136,7 @@ function closeChat() {
             size="xs"
             square
             :aria-label="t('account.messages.blocked')"
-            @click="showBlocked = !showBlocked"
+            @click="showBlocked = !showBlocked; showCalls = false"
           />
         </UTooltip>
         <UTooltip :text="crt ? t('account.messages.crtOn') : t('account.messages.crtOff')">
@@ -140,7 +154,8 @@ function closeChat() {
       </div>
 
       <!-- Body -->
-      <AccountMessagesRelations v-if="showBlocked" kind="blocked" @open="openChat" />
+      <AccountCallHistory v-if="showCalls && !showBlocked" @open="openChat" />
+      <AccountMessagesRelations v-else-if="showBlocked" kind="blocked" @open="openChat" />
       <template v-else-if="subtab === 'conversations'">
         <AccountMessagesGroupList @open="openGroup" />
         <AccountMessagesConversations @open="openFromInbox" />

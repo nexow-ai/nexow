@@ -17,6 +17,7 @@ import { useDmPresence } from '~/composables/community/useDmPresence'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
+import { callsConfigured, useCall } from '~/composables/community/useCall'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { parseDmAttachments } from '~/utils/community/dmMedia'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
@@ -48,6 +49,10 @@ const pickerFor = ref<string | null>(null)
 const menuFor = ref<string | null>(null)
 
 const allowed = computed(() => canDm(props.peer))
+const call = useCall()
+function startCall(media: 'audio' | 'video'): void {
+  void call.start({ peerId: props.peer.id }, media, [{ id: props.peer.id, name: peerName(), avatarUrl: props.peer.avatar_url }])
+}
 const online = computed(() => isOnline(props.peer.id))
 const peerPath = computed(() => (props.peer.username ? `/${props.peer.username}` : ''))
 
@@ -256,6 +261,30 @@ onBeforeUnmount(stopRealtime)
           {{ statusText }}
         </span>
       </div>
+      <template v-if="allowed && callsConfigured()">
+        <UButton
+          icon="i-lucide-phone"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="call.busy.value"
+          :aria-label="t('account.messages.calls.startAudio')"
+          data-testid="dm-call-audio"
+          @click="startCall('audio')"
+        />
+        <UButton
+          icon="i-lucide-video"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="call.busy.value"
+          :aria-label="t('account.messages.calls.startVideo')"
+          data-testid="dm-call-video"
+          @click="startCall('video')"
+        />
+      </template>
       <NuxtLink v-if="peerPath" :to="peerPath" class="shrink-0">
         <UButton icon="i-lucide-user" color="neutral" variant="ghost" size="xs" square :aria-label="t('account.messages.viewProfile')" />
       </NuxtLink>

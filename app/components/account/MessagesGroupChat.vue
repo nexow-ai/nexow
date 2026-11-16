@@ -17,11 +17,13 @@ import type { DmGroup } from '~/composables/community/useDmGroups'
 import type { DmGroupMessage } from '~/composables/community/useDmGroupChat'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
+import { callsConfigured, useCall } from '~/composables/community/useCall'
 import { pastedImages } from '~/utils/community/pasteImages'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
 const props = defineProps<{ group: DmGroup, crt?: boolean }>()
+const call = useCall()
 const emit = defineEmits<{ back: [] }>()
 
 const { t, locale } = useI18n({ useScope: 'global' })
@@ -207,6 +209,30 @@ watch(() => chat.messages.value.length, () => {
         <UIcon name="i-lucide-users-round" class="dm-glow size-4 text-primary" />
       </span>
       <span class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">{{ group.title }}</span>
+      <template v-if="callsConfigured()">
+        <UButton
+          icon="i-lucide-phone"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="call.busy.value"
+          :aria-label="t('account.messages.calls.startAudio')"
+          data-testid="group-call-audio"
+          @click="call.start({ groupId: group.id }, 'audio')"
+        />
+        <UButton
+          icon="i-lucide-video"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="call.busy.value"
+          :aria-label="t('account.messages.calls.startVideo')"
+          data-testid="group-call-video"
+          @click="call.start({ groupId: group.id }, 'video')"
+        />
+      </template>
       <UButton
         icon="i-lucide-calendar-days"
         color="neutral"
