@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
-import { connectGeometry, describeElements, planElementOps } from '~/copilot/canvasElements'
+import { connectGeometry, describeElements, planElementOps, widenForLabel } from '~/copilot/canvasElements'
 import { assignLayers, layoutDiagram } from '~/copilot/diagramLayout'
 import { makeAppToolExecutor } from '~/copilot/copilotAppTools'
 import { isNonIdempotent, APP_TOOL_PLACE } from '~/copilot/appActions'
@@ -112,6 +112,23 @@ describe('planElementOps', () => {
     const plan = planElementOps(ops, [])
     expect(plan.adds).toHaveLength(60)
     expect(plan.warnings.join()).toMatch(/first 60/)
+  })
+})
+
+describe('connector labels', () => {
+  it('widens a narrow (vertical) connector so its label does not wrap per letter, keeping it centred and on canvas', () => {
+    const r = widenForLabel({ fx: 0.5, fy: 0.2, fw: 0.02, fh: 0.2 }, 'ok')
+    expect(r.fw).toBeGreaterThanOrEqual(0.08)
+    expect(r.fx + r.fw / 2).toBeCloseTo(0.51)
+    expect(widenForLabel({ fx: 0.99, fy: 0, fw: 0.01, fh: 0.2 }, 'ok').fx + 0.08).toBeLessThanOrEqual(1.0001)
+    expect(widenForLabel({ fx: 0.1, fy: 0, fw: 0.5, fh: 0.2 }, 'long enough already')).toMatchObject({ fw: 0.5 })
+    expect(widenForLabel({ fx: 0.1, fy: 0, fw: 0.02, fh: 0.2 }, undefined).fw).toBe(0.02)
+  })
+
+  it('applies to diagram edges and connect ops', () => {
+    const plan = planElementOps([{ op: 'diagram', nodes: [{ ref: 'a', label: 'A' }, { ref: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b', label: 'ok' }] }], [])
+    const arrow = plan.adds.find((x) => x.element.kind === 'arrow')!.element
+    expect(arrow.fw).toBeGreaterThanOrEqual(0.08)
   })
 })
 

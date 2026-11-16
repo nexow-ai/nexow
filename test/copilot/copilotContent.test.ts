@@ -185,6 +185,12 @@ describe('add_content site', () => {
     await expect(host({ addSite: vi.fn(async () => null) }).run({ op: 'site', url: 'https://example.com' })).rejects.toThrow(/locked/)
   })
 
+  it('warns when the account cannot show web pages', async () => {
+    const res = await host({ webEmbedAllowed: () => false }).run({ op: 'site', url: 'https://example.com' })
+    expect(res.content).toMatch(/Lite plan/)
+    expect((await host({ webEmbedAllowed: () => true }).run({ op: 'site', url: 'https://example.com' })).content).not.toMatch(/Lite/)
+  })
+
   it('rejects an unknown op', async () => {
     await expect(host().run({ op: 'wobble' })).rejects.toThrow(/needs op/)
   })

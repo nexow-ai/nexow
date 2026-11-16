@@ -90,6 +90,14 @@ describe('web_widget executor', () => {
     await expect(host().run({ op: 'wobble' })).rejects.toThrow(/needs op/)
   })
 
+  it('stops early, without touching the browser, when the account is not entitled', async () => {
+    const f = host()
+    f.h.web.allowed = () => false
+    await expect(makeWebExecutor(f.h)({ op: 'read', widget: 'Shop' })).rejects.toThrow(/needs the Lite plan/)
+    expect(f.drive).not.toHaveBeenCalled()
+    expect(f.open).not.toHaveBeenCalled()
+  })
+
   it('navigates, goes back, scrolls and reports status without any confirmation', async () => {
     const { run, drive, confirm } = host()
     await run({ op: 'navigate', widget: 'Shop', url: 'https://shop.example/new' })

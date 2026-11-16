@@ -117,6 +117,17 @@ export function connectGeometry(a: Rect, b: Rect): Rect & { dir: BoardElementDir
   return { ...box, dir, reverse }
 }
 
+/** A label sits in the middle of its connector and wraps inside the box. A straight vertical
+ *  arrow is only ~2% wide, which wrapped "ok" into one letter per line; give the box room
+ *  (the line itself is drawn down the middle, so widening is invisible). */
+export function widenForLabel<T extends Rect>(r: T, label: string | undefined): T {
+  if (!label) return r
+  const want = Math.min(0.2, Math.max(0.08, label.length * 0.012))
+  if (r.fw >= want) return r
+  const fw = want
+  return { ...r, fw, fx: Math.min(Math.max(0, r.fx + r.fw / 2 - fw / 2), 1 - fw) }
+}
+
 /**
  * Plan a batch. `existing` = the screen's current elements; `canvas` = viewport pixels,
  * used only to give new elements their usual default footprint.
@@ -192,7 +203,7 @@ export function planElementOps(rawOps: unknown, existing: BoardElement[], canvas
         const kind: BoardElementKind = raw.kind === 'line' ? 'line' : 'arrow'
         const g = connectGeometry(a, b)
         const fields = readFields(raw, kind, warn)
-        addDraft(kind, undefined, { fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }, { ...fields, dir: g.dir, reverse: g.reverse || undefined })
+        addDraft(kind, undefined, widenForLabel({ fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }, fields.content), { ...fields, dir: g.dir, reverse: g.reverse || undefined })
         break
       }
       case 'diagram': {
@@ -248,7 +259,7 @@ function planDiagram(
     const b = placedRect.get(e.to)
     if (!a || !b) { warn(`Edge ${e.from} → ${e.to} skipped: unknown node.`); continue }
     const g = connectGeometry(a, b)
-    addDraft('arrow', undefined, { fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }, {
+    addDraft('arrow', undefined, widenForLabel({ fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }, e.label), {
       dir: g.dir,
       ...(g.reverse ? { reverse: true } : {}),
       ...(e.label ? { content: e.label } : {})

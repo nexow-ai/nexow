@@ -48,6 +48,8 @@ export interface ContentDeps {
   publish: (blob: Blob, name: string) => Promise<string>
   /** Open a website widget on the active screen; returns its widget id. */
   addSite: (url: string, title?: string) => Promise<string | null>
+  /** Whether this account may show web pages in widgets (Lite and up). Unknown = assume yes. */
+  webEmbedAllowed?: () => boolean
   /** The spreadsheet file inside a File widget, or null when the widget holds none. */
   readSheet: (widgetId: string) => Promise<{ bytes: ArrayBuffer, name: string, path: string, ext: string } | null>
   /** Replace that file with new bytes (a new widget version). Returns an error line, or null. */
@@ -278,7 +280,11 @@ export function makeContentExecutor(host: ContentHost) {
     const url = httpsUrl(strArg(input, 'url', 2000), 'site')
     const id = await content.addSite(url, strArg(input, 'title', 80))
     if (!id) throw new Error('This screen is locked, so nothing can be added to it. Unlock it first.')
-    return { content: `Opened ${new URL(url).hostname} in a web widget (${id}).`, meta: { widgetId: id } }
+    const locked = content.webEmbedAllowed?.() === false
+    return {
+      content: `Opened ${new URL(url).hostname} in a web widget (${id}).${locked ? ' Note: this account cannot show web pages in widgets (it needs the Lite plan), so the widget shows an upgrade note instead of the page — tell the user.' : ''}`,
+      meta: { widgetId: id, locked }
+    }
   }
 
   return async function executeContentTool(input: Record<string, unknown>): Promise<ToolResult> {

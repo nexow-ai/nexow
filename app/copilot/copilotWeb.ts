@@ -54,6 +54,8 @@ export interface WebDeps {
   drive: (widgetId: string, sessionId: string, action: WebDriveAction) => Promise<WebDriveResult>
   /** Open a website widget on the active screen; returns its id. null = the screen is locked. */
   addSite: (url: string, title?: string) => Promise<string | null>
+  /** Whether this account may use the cloud browser (Lite and up). Unknown = assume yes. */
+  allowed?: () => boolean
   /** Poll interval / wait, injectable so tests need no real time. */
   wait?: (ms: number) => Promise<void>
 }
@@ -144,6 +146,7 @@ export function makeWebExecutor(host: WebHost) {
 
   /** The widget's live session id, opening its cloud browser first when it has none. */
   async function ensureSession(widgetId: string, title: string): Promise<string> {
+    if (web.allowed?.() === false) throw new Error('Operating a web page needs the Lite plan (or a Browserbase connection) — this account has neither. Tell the user; do not retry.')
     const handle = await until(() => web.handle(widgetId), MOUNT_WAIT_MS)
     if (!handle) throw new Error(`"${title}" is not showing a web page on this device right now. Switch to its screen (and make sure it is a web widget), then try again.`)
     let id = handle.sessionId()
