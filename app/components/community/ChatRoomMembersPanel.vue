@@ -135,7 +135,7 @@ async function onLeave() {
           :placeholder="t('community.chat.members.search')"
         />
         <div v-if="loading" class="flex justify-center py-4">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+          <UiLoadingSkeleton />
         </div>
         <ul v-else class="flex max-h-[50vh] flex-col gap-0.5 overflow-y-auto">
           <li

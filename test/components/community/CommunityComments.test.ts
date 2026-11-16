@@ -150,7 +150,7 @@ describe('CommunityComments', () => {
       store.loading = true
       const wrapper = await mount()
 
-      expect(wrapper.find('.animate-spin').exists()).toBe(true)
+      expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
     })
 
     it('keeps showing the thread while a later load runs', async () => {
@@ -158,7 +158,7 @@ describe('CommunityComments', () => {
       store.comments = [comment()]
       const wrapper = await mount()
 
-      expect(wrapper.find('.animate-spin').exists()).toBe(false)
+      expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
       expect(nodes(wrapper)).toHaveLength(1)
     })
 

@@ -516,7 +516,7 @@ useHead(() => ({
       >
         <div v-if="postLoading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
           <div class="flex size-11 items-center justify-center rounded-full border border-default bg-muted/40">
-            <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+            <UiLoadingSkeleton />
           </div>
           <p class="text-sm font-medium text-muted">{{ t('community.navigation.openingPost') }}</p>
         </div>

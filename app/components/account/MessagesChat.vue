@@ -304,7 +304,7 @@ onBeforeUnmount(stopRealtime)
           </p>
 
           <div v-if="loading && !messages.length" class="flex justify-center py-6">
-            <UIcon name="i-lucide-loader-circle" class="dm-glow size-5 animate-spin text-primary" />
+            <UiLoadingSkeleton />
           </div>
 
           <div v-else-if="!messages.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">

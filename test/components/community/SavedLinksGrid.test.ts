@@ -82,7 +82,7 @@ describe('CommunitySavedLinksGrid', () => {
   it('spins only while the first load is still empty-handed', async () => {
     store.loading.value = true
     const wrapper = await mount()
-    expect(wrapper.find('.animate-spin').exists()).toBe(true)
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Nothing saved from other apps yet.')
   })
 
@@ -91,7 +91,7 @@ describe('CommunitySavedLinksGrid', () => {
     store.loading.value = true
     store.savedLinks.value = [link('i1')]
     const wrapper = await mount()
-    expect(wrapper.find('.animate-spin').exists()).toBe(false)
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
     expect(wrapper.findAll(TILE)).toHaveLength(1)
   })
 

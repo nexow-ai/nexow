@@ -39,7 +39,7 @@ onMounted(() => {
       v-if="boardsStore.loading.value && !items.length"
       class="flex justify-center py-8"
     >
-      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+      <UiLoadingSkeleton />
     </div>
 
     <div

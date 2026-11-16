@@ -109,11 +109,11 @@ describe('CommunityNotifications', () => {
     it('spins only while the first load is in flight', async () => {
       store.loading = true
       const wrapper = await mount()
-      expect(wrapper.find('.animate-spin').exists()).toBe(true)
+      expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
 
       store.items = [notif()]
       const withItems = await mount()
-      expect(withItems.find('.animate-spin').exists()).toBe(false)
+      expect(withItems.find('[aria-busy="true"]').exists()).toBe(false)
     })
 
     it('names the actor and what they did', async () => {

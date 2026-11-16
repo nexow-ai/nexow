@@ -105,7 +105,7 @@ function onLikerClick(event: MouseEvent, liker: Liker) {
           {{ t('community.likers.title') }}
         </p>
         <div v-if="loading && !likers.length" class="flex justify-center py-3">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+          <UiLoadingSkeleton />
         </div>
         <template v-else>
           <component
