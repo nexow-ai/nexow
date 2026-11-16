@@ -5,7 +5,7 @@
 // required and the hourly credit estimate is shown up front. On success it emits the new
 // machine's vm_key for the caller to stamp into the widget's code (pcWidgetCode).
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { VM_OS_CATALOG, VM_SIZE_CATALOG, sizeInfo, osInfo, vmComputeCentsPerHour } from '~/widgets/vm/catalog'
 import { creditsPerHourForVm } from '~/codegen/credits'
 import { pcWidgetTitle } from '~/utils/dashboard/pcWidget'
@@ -32,6 +32,12 @@ const loginOk = computed(() => !needsLogin.value || (VM_USERNAME_RE.test(usernam
 const busy = ref(false)
 const error = ref('')
 const needCredits = ref(false)
+
+// Windows is sluggish on the small tier, so picking it starts on medium; the
+// size buttons still let the person go back down.
+watch(os, (next) => {
+  if (next === 'windows' && size.value === 'small') size.value = 'medium'
+})
 
 const estPerHour = computed(() =>
   creditsPerHourForVm(vmComputeCentsPerHour(osInfo(os.value).provider, size.value, os.value))
