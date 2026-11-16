@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.2...v0.73.1-dev.3) (2026-11-16)
+
+
+### Bug Fixes
+
+* **vm:** set the chosen password before the desktop install so login works at once ([8cca9a9](https://github.com/nexow-ai/nexow/commit/8cca9a9b99bf9358b1b93cd6dfb7a2d499e212f3))
+
 ## [0.73.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.1...v0.73.1-dev.2) (2026-11-16)
 
 
