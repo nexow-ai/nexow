@@ -432,7 +432,33 @@ export function useWidgetThumbnails() {
     return null
   }
 
+  /**
+   * "Update thumbnail": photograph the widget as it is NOW and make that the picture of the
+   * version it runs, everywhere: the stored preview, this device's version picture, and the
+   * hosted one (which the first capture wrote and nothing ever replaced). True on success.
+   */
+  async function updateThumbnailFor(widgetId: string): Promise<boolean> {
+    const commit = await runningCommit(widgetId)
+    // A host-level embed (PC, site, phone) is painted OVER the sandbox, so a raster of it is blank.
+    if (embedUrlFor(widgetId) || embedKindFor(widgetId) === 'phone') return false
+    // The same direct capture "Download image" uses — no idle/quiet waits, no silent null: the
+    // background path in captureThumbnailFor is tuned for post-build backfills, not a click.
+    const size = capture.widgetSize(widgetId)
+    const edge = size ? Math.max(size.width, size.height) : 0
+    const pixelRatio = edge ? Math.min(THUMB_MAX_PIXEL_RATIO, Math.max(THUMB_MIN_PIXEL_RATIO, THUMB_MAX_EDGE / edge)) : THUMB_MIN_PIXEL_RATIO
+    const raw = await serializeCapture(() => capture.snapshotWidget({ id: widgetId }, { pixelRatio }))
+    const shot = await downscale(raw.dataUrl)
+    await setThumbnail(widgetId, shot)
+    void propagateThumbnail(widgetId)
+    if (commit) {
+      await versionPictures.remember(commit.commitId, shot)
+      await replaceVersionThumb(shot, commit, widgetId).catch(() => false)
+    }
+    return true
+  }
+
   return {
+    updateThumbnailFor,
     thumbnails,
     icons,
     loadThumbnails,

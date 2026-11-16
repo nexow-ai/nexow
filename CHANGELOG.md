@@ -2,6 +2,56 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.6...v0.73.1-dev.7) (2026-11-16)
+
+## [0.73.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.5...v0.73.1-dev.6) (2026-11-16)
+
+
+### Features
+
+* **widgets:** start Windows PCs on the medium size in the picker ([0ede8da](https://github.com/nexow-ai/nexow/commit/0ede8daa1b4ceb7c4e186165eebfd92ff4aad1c1))
+
+## [0.73.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.4...v0.73.1-dev.5) (2026-11-16)
+
+## [0.73.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.3...v0.73.1-dev.4) (2026-11-16)
+
+
+### Bug Fixes
+
+* **widgets:** retake thumbnails with the direct capture so the update button works ([12a2b86](https://github.com/nexow-ai/nexow/commit/12a2b86a3e953db84e2a186f76d26abf6427224d))
+
+
+### Features
+
+* **widgets:** group image actions under a Capture image menu with copy to clipboard ([0cb758f](https://github.com/nexow-ai/nexow/commit/0cb758ff43c0cda6f7e667d93b1c58e6620af948))
+
+## [0.73.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.2...v0.73.1-dev.3) (2026-11-16)
+
+
+### Bug Fixes
+
+* **vm:** set the chosen password before the desktop install so login works at once ([8cca9a9](https://github.com/nexow-ai/nexow/commit/8cca9a9b99bf9358b1b93cd6dfb7a2d499e212f3))
+
+## [0.73.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.1...v0.73.1-dev.2) (2026-11-16)
+
+
+### Features
+
+* **vm:** create Linux PCs with a user-chosen login ([b787e32](https://github.com/nexow-ai/nexow/commit/b787e323aadae5102ce89711377eb5e05a57c965))
+* **widgets:** ask for username and password in the PC picker ([84eafbf](https://github.com/nexow-ai/nexow/commit/84eafbfdc8e273c631441b3e1961e1d67c8e7f8a))
+
+## [0.73.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.73.0...v0.73.1-dev.1) (2026-11-16)
+
+
+### Bug Fixes
+
+* **dashboard:** keep capture popover open and add update thumbnail row ([a93127d](https://github.com/nexow-ai/nexow/commit/a93127df4ebf27d35590b5bfaa497fbc46e187e7))
+
+
+### Features
+
+* **widgets:** add update-thumbnail action that refreshes the version picture ([0193304](https://github.com/nexow-ai/nexow/commit/0193304be1893d4c2975163516084b072bf523f4))
+
 # [0.73.0](https://github.com/nexow-ai/nexow/compare/v0.72.0...v0.73.0) (2026-11-15)
 
 

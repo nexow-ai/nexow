@@ -65,7 +65,7 @@ async function mount(props: { widgetId?: string, title?: string, disabled?: bool
       // Re-probe so the shared capability cache reflects this test's stubs.
       useNativeCapabilities().refresh()
       api = useScreenRecorder()
-      return () => h(CaptureButton, { ...resolved, onScreenshot: () => emitted.push('screenshot'), onShareImage: () => emitted.push('shareImage') })
+      return () => h(CaptureButton, { ...resolved, onScreenshot: () => emitted.push('screenshot'), onShareImage: () => emitted.push('shareImage'), onCopyImage: () => emitted.push('copyImage'), onUpdateThumbnail: () => emitted.push('updateThumbnail') })
     }
   }))
   return wrapper
@@ -120,11 +120,17 @@ describe('availability', () => {
   // to drift, so the button only asks.
   it.each([
     ['download', 'screenshot'],
+    ['copy image', 'copyImage'],
+    ['update thumbnail', 'updateThumbnail'],
     ['new post', 'shareImage']
   ])('asks its host to handle %s rather than doing it itself', async (label, event) => {
     installSupport()
     const w = await mount()
     await w.find('button').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // The image actions sit behind the "Capture image" row.
+    buttonsInDocument().find(b => /capture image/i.test(b.textContent ?? ''))?.click()
     await new Promise(resolve => setTimeout(resolve, 0))
 
     const row = buttonsInDocument().find(b => new RegExp(label, 'i').test(b.textContent ?? ''))
