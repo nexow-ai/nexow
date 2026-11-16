@@ -1,0 +1,15 @@
+{
+  "name": "@nexow/kwami-call-agent",
+  "private": true,
+  "type": "module",
+  "description": "Kwami as a LiveKit participant in Nexow DM calls: transcribes, takes notes, talks, takes orders. Deployed to LiveKit Cloud Agents — NOT part of the Nuxt/Worker build.",
+  "scripts": {
+    "dev": "bun src/agent.ts dev",
+    "start": "bun src/agent.ts start"
+  },
+  "dependencies": {
+    "@livekit/agents": "^1.0.0",
+    "@livekit/rtc-node": "^0.13.0",
+    "ws": "^8.18.0"
+  }
+}
