@@ -7,18 +7,20 @@ import { parseWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import { parseWidgetPwa, type WidgetPwaIdentity } from '~/widgets/pwa/identity'
 import { WIDGET_CHILD_SEP, widgetChildId } from '~/sync/docTypes'
 import { gameKeyFor } from '~/widgets/scores'
+import type { MobileWidgetPersistenceSnapshot } from '~/widgets/mobilePersistenceContract'
 
 type Db = SupabaseClient<Database>
 
-interface UserDocRow {
+export interface UserDocRow {
   collection?: string | null
   doc_id?: string | null
   data: unknown
   deleted?: boolean | null
   updated_at?: string | null
+  origin?: string | null
 }
 
-export interface WidgetEmbedPayload {
+export interface WidgetEmbedPayload extends MobileWidgetPersistenceSnapshot {
   id: string
   versionId: string
   /** Server source-read revision used by native collaboration's locked CAS. */
@@ -150,7 +152,7 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string, 
       .select('collection, doc_id, data, deleted, updated_at')
       .eq('user_id', userId)
       .eq('collection', 'widget-version')
-      .like('doc_id', `${childPrefix}%`),
+      .like('doc_id', `${escapeDocPrefix(childPrefix)}%`),
     db
       .from('user_docs')
       .select('data, deleted, updated_at')
@@ -158,12 +160,7 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string, 
       .eq('collection', 'state')
       .eq('doc_id', widgetId)
       .maybeSingle(),
-    db
-      .from('user_docs')
-      .select('collection, doc_id, data, deleted, updated_at')
-      .eq('user_id', userId)
-      .eq('collection', 'widget-data')
-      .like('doc_id', `${childPrefix}%`)
+    readWidgetStoreRows(db, userId, widgetId)
   ])
 
   if (head.error) throw createError({ statusCode: 500, statusMessage: `Widget read failed: ${head.error.message}` })
@@ -171,11 +168,7 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string, 
     throw createError({ statusCode: 500, statusMessage: `Widget version read failed: ${versions.error.message}` })
   }
   if (state.error) throw createError({ statusCode: 500, statusMessage: `Widget state read failed: ${state.error.message}` })
-  if (storeItems.error) {
-    throw createError({ statusCode: 500, statusMessage: `Widget data read failed: ${storeItems.error.message}` })
-  }
-
-  return widgetEmbedFromDocs(widgetId, head.data, versions.data ?? [], state.data, storeItems.data ?? [], captureSourceRevision)
+  return widgetEmbedFromDocs(widgetId, head.data, versions.data ?? [], state.data, storeItems, captureSourceRevision)
 }
 
 export function widgetEmbedFromDocs(
@@ -186,7 +179,7 @@ export function widgetEmbedFromDocs(
   dataRows: UserDocRow[] = [],
   captureSourceRevision = false
 ): WidgetEmbedPayload | null {
-  if (headRow?.deleted) return null
+  if (!headRow || headRow.deleted) return null
 
   const head = objectValue(headRow?.data)
   const childVersions = versionRows
@@ -229,6 +222,10 @@ export function widgetEmbedFromDocs(
     ...(version.files?.length ? { files: version.files } : {}),
     state: stateFromRow(stateRow),
     storeItems: storeItemsFromRows(widgetId, dataRows),
+    persistenceLoaded: true,
+    readAt: new Date().toISOString(),
+    stateRevision: widgetDocRevision(stateRow),
+    storeRevisions: widgetStoreRevisions(widgetId, dataRows),
     ...(venues.length ? { venues } : {}),
     ...(gameKey ? { gameKey } : {}),
     updatedAt: headRow?.updated_at ?? null,
@@ -286,14 +283,7 @@ export async function runWidgetStoreMethod(
   value?: unknown
 ): Promise<unknown> {
   if (method === 'list') {
-    const { data, error } = await db
-      .from('user_docs')
-      .select('collection, doc_id, data, deleted, updated_at')
-      .eq('user_id', userId)
-      .eq('collection', 'widget-data')
-      .like('doc_id', `${widgetId}${WIDGET_CHILD_SEP}%`)
-    if (error) throw createError({ statusCode: 500, statusMessage: `Widget data read failed: ${error.message}` })
-    return storeItemsFromRows(widgetId, data ?? [])
+    return storeItemsFromRows(widgetId, await readWidgetStoreRows(db, userId, widgetId))
   }
 
   const safeKey = assertSafeStoreKey(key)
@@ -357,13 +347,15 @@ function isWidgetVersion(value: unknown): value is WidgetVersion {
   return typeof version?.id === 'string' && typeof version.code === 'string'
 }
 
-function stateFromRow(row: UserDocRow | null): Record<string, unknown> {
-  if (row?.deleted) return {}
+export function stateFromRow(row: UserDocRow | null): Record<string, unknown> {
+  if (!row || row.deleted) return {}
   const data = objectValue(row?.data)
-  return objectValue(data?.state) ?? {}
+  const state = objectValue(data?.state)
+  if (!state) throw createError({ statusCode: 503, statusMessage: 'Widget state could not be loaded safely' })
+  return state
 }
 
-function storeItemsFromRows(widgetId: string, rows: UserDocRow[]): WidgetDataItem[] {
+export function storeItemsFromRows(widgetId: string, rows: UserDocRow[]): WidgetDataItem[] {
   return rows
     .filter((row) => !row.deleted)
     .map((row) => widgetDataItemFromRow(widgetId, row))
@@ -371,11 +363,11 @@ function storeItemsFromRows(widgetId: string, rows: UserDocRow[]): WidgetDataIte
     .sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0))
 }
 
-function widgetDataItemFromRow(widgetId: string, row: UserDocRow | null): WidgetDataItem | null {
+export function widgetDataItemFromRow(widgetId: string, row: UserDocRow | null): WidgetDataItem | null {
   if (!row || row.deleted) return null
   const data = objectValue(row.data)
-  const key = stringValue(data?.key) ?? keyFromWidgetDataDocId(widgetId, row.doc_id ?? '')
-  if (!key) return null
+  const key = storeRowKey(widgetId, row)
+  if (!data || (data.widgetId !== undefined && data.widgetId !== widgetId)) throw createError({ statusCode: 503, statusMessage: 'Widget data could not be loaded safely' })
   return {
     widgetId,
     key,
@@ -389,12 +381,60 @@ function keyFromWidgetDataDocId(widgetId: string, docId: string): string | null 
   return docId.startsWith(prefix) ? docId.slice(prefix.length) : null
 }
 
-function assertSafeStoreKey(value: unknown): string {
+export function assertSafeStoreKey(value: unknown): string {
   const key = typeof value === 'string' ? value : ''
   if (!key || key.length > 200) {
     throw createError({ statusCode: 400, statusMessage: 'ctx.store: a key (string, <=200 chars) is required' })
   }
   return key
+}
+
+function escapeDocPrefix(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&')
+}
+
+/** PostgREST caps one response. A partial list must never become a widget's
+ *  supposedly complete store, especially when the next page failed. */
+export async function readWidgetStoreRows(db: Db, userId: string, widgetId: string): Promise<UserDocRow[]> {
+  const rows: UserDocRow[] = []
+  const pageSize = 1000
+  let after: string | null = null
+  for (;;) {
+    let query = db.from('user_docs')
+      .select('collection, doc_id, data, deleted, updated_at', { count: 'exact' })
+      .eq('user_id', userId).eq('collection', 'widget-data')
+      .like('doc_id', `${escapeDocPrefix(widgetId + WIDGET_CHILD_SEP)}%`)
+      .order('doc_id').limit(pageSize)
+    if (after !== null) query = query.gt('doc_id', after)
+    const { data, error, count } = await query
+    if (error) throw createError({ statusCode: 503, statusMessage: 'Widget data temporarily unavailable' })
+    if (!Array.isArray(data)) throw createError({ statusCode: 503, statusMessage: 'Widget data could not be loaded safely' })
+    rows.push(...data)
+    // Respect projects with a smaller server row cap too. Without a count,
+    // continue to a genuinely empty page instead of trusting a short response.
+    if (!data.length || (count !== null && count !== undefined && data.length >= count)) return rows
+    const next = data.at(-1)?.doc_id
+    if (typeof next !== 'string' || next === after) throw createError({ statusCode: 503, statusMessage: 'Widget data pagination unavailable' })
+    after = next
+  }
+}
+
+/** Null is reserved for a known absent row, never a failed/malformed read. */
+export function widgetDocRevision(row: UserDocRow | null): string | null {
+  if (!row) return null
+  const revision = row.updated_at
+  if (typeof revision !== 'string' || !Number.isFinite(Date.parse(revision))) throw createError({ statusCode: 503, statusMessage: 'Widget data revision unavailable' })
+  return revision
+}
+
+function storeRowKey(widgetId: string, row: UserDocRow): string {
+  const key = row.doc_id ? keyFromWidgetDataDocId(widgetId, row.doc_id) : stringValue(objectValue(row.data)?.key)
+  if (!key || (objectValue(row.data)?.key !== undefined && objectValue(row.data)?.key !== key)) throw createError({ statusCode: 503, statusMessage: 'Widget data key unavailable' })
+  return assertSafeStoreKey(key)
+}
+
+export function widgetStoreRevisions(widgetId: string, rows: UserDocRow[]): Record<string, string> {
+  return Object.fromEntries(rows.map(row => [storeRowKey(widgetId, row), widgetDocRevision(row)!]))
 }
 
 export function assertPlainObject(value: unknown, message: string): Record<string, unknown> {

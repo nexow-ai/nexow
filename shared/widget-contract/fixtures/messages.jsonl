@@ -75,3 +75,7 @@
 {"dir":"in","msg":{"__nexow":true,"type":"actions:result","reqId":1,"result":{"observedAt":100,"data":{"alarmTime":"07:30"},"actions":[]}}}
 {"dir":"out","msg":{"__nexow":true,"type":"actions:request","reqId":1,"action":"set_alarm","input":{"time":"07:30"}}}
 {"dir":"out","msg":{"__nexow":true,"type":"actions:cancel","reqId":1}}
+{"dir":"in","msg":{"__nexow":true,"type":"persistence:request","reqId":61,"method":"flush"}}
+{"dir":"in","msg":{"__nexow":true,"type":"persistence:request","reqId":62,"method":"status"}}
+{"dir":"out","msg":{"__nexow":true,"type":"persistence:response","reqId":61,"result":{"durable":true,"status":"pending"}}}
+{"dir":"out","msg":{"__nexow":true,"type":"persistence:response","reqId":62,"error":"Storage unavailable"}}

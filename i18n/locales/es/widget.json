@@ -2001,6 +2001,24 @@
       "openBackup": "Abrir copia compartida",
       "requiresCloud": "Para compartir datos privados se necesita almacenamiento en la nube. Este dispositivo usa almacenamiento local; no se ha cambiado ninguna preferencia ni dato.",
       "storageSettings": "Revisar almacenamiento"
+    },
+    "persistence": {
+      "loadFailed": "No se pudieron restaurar los datos guardados del widget.",
+      "retry": "Reintentar",
+      "conflict": "Tus cambios están guardados en este dispositivo. Elige cómo resolver el conflicto.",
+      "keepLocal": "Conservar mis cambios",
+      "useRemote": "Usar versión de la nube",
+      "confirmRemote": "¿Reemplazar los cambios de este dispositivo con la versión de la nube?",
+      "cancel": "Cancelar"
+    },
+    "mobile": {
+      "preparing": "Preparando acceso sin conexión…",
+      "notReady": "El acceso sin conexión aún no está listo. Tus datos guardados se conservan. Reintenta con conexión.",
+      "offline": "Sin conexión · Tus datos guardados están disponibles. Los servicios en vivo pueden necesitar conexión.",
+      "opening": "Abriendo widget guardado…",
+      "openFailed": "No se pudo abrir este widget",
+      "external": "Una biblioteca necesaria no está disponible sin conexión. Tu información guardada se conserva.",
+      "openInApp": "Abre este widget en la app móvil de Nexow."
     }
   }
 }

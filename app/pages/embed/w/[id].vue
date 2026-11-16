@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WidgetEmbedPayload } from '~~/server/utils/widgetEmbed'
 import type { MobileDataSession } from '~/widgets/dataCollab/mobile'
+import { mobileTokenOwner } from '~/widgets/dataCollab/mobile'
 
 definePageMeta({ layout: false })
 
@@ -25,6 +26,15 @@ const { data: widget, error } = await useAsyncData(
 )
 
 const statusCode = computed(() => Number(error.value?.statusCode ?? 500))
+const persistenceSeed = computed(() => {
+  const ownerId = mobileTokenOwner(mobileAccessToken.value)
+  return ownerId && widget.value?.persistenceLoaded === true ? {
+    ownerId, persistenceLoaded: true as const,
+    stateRevision: widget.value.stateRevision ?? null,
+    storeRevisions: widget.value.storeRevisions ?? {},
+    readAt: widget.value.readAt
+  } : null
+})
 const statusMessage = computed(() => error.value?.statusMessage || error.value?.message || 'Unable to load widget')
 
 useHead(() => ({
@@ -52,6 +62,7 @@ useHead(() => ({
           :title="widget.title"
           :initial-state="widget.state"
           :initial-store-items="widget.storeItems"
+          :mobile-persistence-seed="persistenceSeed"
           :mobile-auth-token="mobileAccessToken"
           :mobile-data-session="widget.dataSession"
           :scores-game-key="widget.gameKey ?? null"

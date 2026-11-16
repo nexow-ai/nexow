@@ -259,8 +259,8 @@ function embedRequest(method, params){
     parent.postMessage({ __nexow:true, type:'embed:request', reqId, method, params }, '*');
   });
 }
-// Durable per-widget key/value items. Unlike setState (one ephemeral blob, may
-// drop the last write), every put/delete is journalled and synced per key.
+// Durable per-widget key/value items. Each put/delete is journalled and synced
+// per key, independently of the small settings blob held by setState.
 function storeRequest(method, key, value){
   return new Promise((resolve, reject) => {
     const reqId = ++reqSeq; pending.set(reqId, { resolve, reject });

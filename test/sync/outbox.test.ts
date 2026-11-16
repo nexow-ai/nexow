@@ -80,6 +80,18 @@ afterEach(() => {
 })
 
 describe('outbox', () => {
+  it('shadows remote updates until an in-flight local write is acknowledged', async () => {
+    let finish!: (result: UpsertResult) => void
+    upsertImpl = () => new Promise(resolve => { finish = resolve })
+    enqueueDoc('state', 'pending-widget', { draft: 'Keep my input' })
+    const flushing = flushOutbox()
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(hasPendingWrite('state', 'pending-widget')).toBe(true)
+    finish({ error: null })
+    await expect(flushing).resolves.toBe(true)
+    expect(hasPendingWrite('state', 'pending-widget')).toBe(false)
+  })
+
   it('flushes only the target widget before a collaboration baseline, preserving other queues and literal legacy IDs', async () => {
     enqueueDoc('widget', 'w_1', { activeVersionId: 'v' })
     enqueueDoc('state', 'w_1', { widgetId: 'w_1', state: { todos: ['Mine'] } })
@@ -304,16 +316,17 @@ describe('outbox', () => {
   const landed = () => calls.filter((c) => c.rows.length && !c.rows.some((r) => r.doc_id === 'bad' || r.doc_id === 'slow'))
     .flatMap((c) => c.rows.map((r) => r.doc_id))
 
-  it('a refused row is pinned down and dropped; every other row in its batch lands', async () => {
+  it('a refused row is held without retrying; every other row in its batch lands', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     upsertImpl = refuse((r) => r.doc_id === 'bad', { message: 'unsupported Unicode escape sequence', code: '22P05' }, 400)
     for (const id of ['w1', 'w2', 'bad', 'w3', 'w4']) enqueueDoc('widget', id, { id })
 
-    await expect(flushOutbox()).resolves.toBe(true)
+    await expect(flushOutbox()).resolves.toBe(false)
 
     expect(new Set(landed())).toEqual(new Set(['w1', 'w2', 'w3', 'w4']))
-    expect(pendingWrites()).toBe(0)
-    expect(outboxStatus().value).toBe('idle')
+    expect(pendingWrites()).toBe(1)
+    expect(outboxStatus().value).toBe('offline')
+    expect(hasPendingWrite('widget', 'bad')).toBe(true)
     expect(outboxError().value).toContain('widget bad')
     expect(log).toHaveBeenCalledWith(expect.stringContaining('widget/bad'), '22P05', 'unsupported Unicode escape sequence')
     // the device keeps its own copy: only the cloud copy is missing
@@ -327,10 +340,10 @@ describe('outbox', () => {
     enqueueDoc('widget', 'bad', { big: true })
     for (let i = 0; i < 70; i++) enqueueDoc('widget-chat', `m${i}`, { i })
 
-    await expect(flushOutbox()).resolves.toBe(true)
+    await expect(flushOutbox()).resolves.toBe(false)
 
     expect(landed()).toHaveLength(70)
-    expect(pendingWrites()).toBe(0)
+    expect(pendingWrites()).toBe(1)
     vi.mocked(console.error).mockRestore()
   })
 

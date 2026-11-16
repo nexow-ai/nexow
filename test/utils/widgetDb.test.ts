@@ -24,6 +24,8 @@ import {
   renameGroupLibraryEntry,
   deleteGroupLibraryEntry,
   pruneVersions,
+  listWidgetData,
+  putWidgetDataItem,
   snapshotWidgetForRecycle,
   restoreWidgetFromRecycle,
   setWidgetChat,
@@ -103,6 +105,8 @@ describe('widgetDb — recycle snapshot/restore (#39 undo recovery)', () => {
     const id = wid()
     await addVersion(id, { prompt: 'p', code: 'CODE' })
     await setWidgetState(id, { sel: 'BTC' })
+    const task = { widgetId: id, key: 'todo:keep', value: { text: 'My task', done: false }, updatedAt: 123 }
+    await putWidgetDataItem(task)
     const link = await addLink({ sourceWidgetId: id, targetWidgetId: 'peer' })
     await addLinkVersion(link.id, { prompt: 'lp', code: 'LC' })
 
@@ -110,18 +114,22 @@ describe('widgetDb — recycle snapshot/restore (#39 undo recovery)', () => {
     expect(snap).not.toBeNull()
     expect(snap!.record.versions[0]?.code).toBe('CODE')
     expect(snap!.state).toEqual({ sel: 'BTC' })
+    expect(snap!.data).toEqual([task])
     expect((snap!.links as { id: string }[]).some((l) => l.id === link.id)).toBe(true)
 
     // Deleting the widget cascades away its state + links.
     await deleteWidgetRecord(id)
     expect(await getWidgetRecord(id)).toBeUndefined()
     expect(await getWidgetState(id)).toEqual({})
+    expect(await listWidgetData(id)).toEqual([])
     expect(await getLink(link.id)).toBeUndefined()
 
     // Restoring the snapshot brings the record, state AND link back (what an undo does).
     await restoreWidgetFromRecycle(snap!)
     expect((await getWidgetRecord(id))?.versions[0]?.code).toBe('CODE')
     expect(await getWidgetState(id)).toEqual({ sel: 'BTC' })
+    // Undo restores authored records as well as the settings blob.
+    expect(await listWidgetData(id)).toEqual([task])
     expect((await getLink(link.id))?.sourceWidgetId).toBe(id)
   })
 

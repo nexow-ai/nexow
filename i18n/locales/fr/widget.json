@@ -1873,6 +1873,24 @@
       "moved": "{title} déplacé en {x}, {y}",
       "resized": "{title} redimensionné en {w} sur {h}",
       "pickHint": "Appuyez sur Entrée pour relier à {title}"
+    },
+    "persistence": {
+      "loadFailed": "Impossible de restaurer les données enregistrées du widget.",
+      "retry": "Réessayer",
+      "conflict": "Vos modifications sont enregistrées sur cet appareil. Choisissez comment résoudre le conflit.",
+      "keepLocal": "Conserver mes modifications",
+      "useRemote": "Utiliser la version cloud",
+      "confirmRemote": "Remplacer les modifications de cet appareil par la version cloud ?",
+      "cancel": "Annuler"
+    },
+    "mobile": {
+      "preparing": "Préparation de l’accès hors ligne…",
+      "notReady": "L’accès hors ligne n’est pas encore prêt. Vos données sont conservées. Réessayez avec une connexion.",
+      "offline": "Hors ligne · Vos données enregistrées sont disponibles. Les services en direct peuvent nécessiter une connexion.",
+      "opening": "Ouverture du widget enregistré…",
+      "openFailed": "Impossible d’ouvrir ce widget",
+      "external": "Une bibliothèque nécessaire est indisponible hors ligne. Vos informations sont conservées.",
+      "openInApp": "Ouvrez ce widget dans l’application mobile Nexow."
     }
   }
 }

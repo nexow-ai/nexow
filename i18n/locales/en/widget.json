@@ -2001,6 +2001,24 @@
       "openBackup": "Open shared backup",
       "requiresCloud": "Hosting private data collaboration requires cloud storage. Your device is using local storage; no preference or data has been changed.",
       "storageSettings": "Review storage settings"
+    },
+    "persistence": {
+      "loadFailed": "Could not restore saved widget data.",
+      "retry": "Retry",
+      "conflict": "Your changes are saved on this device. Choose how to resolve the data conflict.",
+      "keepLocal": "Keep my changes",
+      "useRemote": "Use cloud version",
+      "confirmRemote": "Replace this device’s changes with the cloud version?",
+      "cancel": "Cancel"
+    },
+    "mobile": {
+      "preparing": "Preparing offline access…",
+      "notReady": "Offline access is not ready yet. Your saved data is retained. Retry while connected.",
+      "offline": "Offline · Your saved data is available. Live services may need a connection.",
+      "opening": "Opening saved widget…",
+      "openFailed": "Could not open this widget",
+      "external": "A required library is not available offline. Your saved information is retained.",
+      "openInApp": "Open this widget in the Nexow mobile app."
     }
   }
 }

@@ -10,11 +10,11 @@
 // the factories in ~/widgets/bridge/ (data, apps, room + wallet, files + embed, and
 // the host-initiated capture/eval/perf calls) and merged into one dispatch map.
 import { useWidgetDataRuntime } from '~/composables/collab/useWidgetDataRuntime'
-import { registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
+import { assertWidgetDataAcceptance, registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
 import { mobileTokenOwner } from '~/widgets/dataCollab/mobile'
 import { spectatorVerdict } from '~/widgets/bridge/spectatorGate'
 import { parseBridgeMessage, type BridgeMessageType } from '~/widgets/bridgeMessages'
-import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState, type WidgetDataItem } from '~/widgets/db'
+import { deleteWidgetDataItem, getWidgetDataItem, getWidgetRecord, getWidgetState, listWidgetData, putWidgetDataItem, setWidgetState } from '~/widgets/db'
 import { useSupabaseClient } from '#imports'
 import { mobileDiag } from '~/connections/mobileDiagnostics'
 import { storeValueCopy } from '~/widgets/storeValue'
@@ -61,6 +61,13 @@ import { createBridgeRpc } from '~/widgets/bridge/bridgeRpc'
 import { createBridgeData } from '~/widgets/bridge/bridgeData'
 import { reportNetworkCall, reportStreamTick } from '~/widgets/stats/networkReport'
 import { createBridgeFilesEmbed } from '~/widgets/bridge/bridgeFilesEmbed'
+import type { MobilePersistenceClient, MobilePersistencePayload } from '~/widgets/mobilePersistence/client'
+import { loadPrivateWidgetPersistence } from '~/widgets/loadPersistence'
+import type { DurableCheckpoint, PersistenceSnapshot } from '~/widgets/mobilePersistence/journal'
+import { isCloudMode } from '~/sync/mode'
+import { commitOutboxJournal } from '~/sync/outbox'
+import { canUseWidgetJournalOffline, useDesktopWidgetPersistence, type DesktopWidgetPersistenceContext } from '~/composables/widgets/useDesktopWidgetPersistence'
+import type { Ref } from 'vue'
 
 export type { SiteOpenRequest, WidgetEvalResult }
 
@@ -69,6 +76,10 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   clearSubs(): void
   pauseData(): void
   flushPending(): Promise<void>
+  checkpoint(): Promise<DurableCheckpoint>
+  persistenceStatus(): PersistenceSnapshot
+  retryPersistence(): Promise<void>
+  resolvePersistence(choice: 'local' | 'remote'): Promise<void>
   resumeData(): void
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
@@ -99,95 +110,217 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   // The one-free-website allowance a link click may have minted for THIS widget.
   const siteQuota = useSiteLaunchQuota()
   const auth = useAuth()
+  // The sandbox receives only these public display fields, independent of the
+  // much larger account profile query's inferred relational type.
+  const widgetProfile = auth.profile as unknown as Ref<{ username?: string | null; display_name?: string | null; avatar_url?: string | null } | null>
   const supabase = useSupabaseClient()
-  const mobileStore = new Map<string, WidgetDataItem>()
-  let mobileStoreSeeded = false
-  const mobileWrites = new Set<Promise<unknown>>()
-  const mobileWriteFailures = new Map<string, unknown>()
-  const mobileWriteVersions = new Map<string, number>()
-  function trackMobileWrite<T>(key: string, work: () => Promise<T>): Promise<T> {
-    const version = (mobileWriteVersions.get(key) ?? 0) + 1
-    mobileWriteVersions.set(key, version)
-    // Register before awaiting a resume gate: a sharing barrier must include
-    // writes which have not yet reached the network.
-    const promise = Promise.resolve().then(work)
-    mobileWrites.add(promise)
-    void promise.then(() => {
-      if (mobileWriteVersions.get(key) === version) mobileWriteFailures.delete(key)
-    }, error => {
-      if (mobileWriteVersions.get(key) === version) mobileWriteFailures.set(key, error)
-    }).finally(() => { mobileWrites.delete(promise) })
-    return promise
-  }
+  const desktopPersistence = useDesktopWidgetPersistence({ autoDispose: false })
+  let desktopContext: DesktopWidgetPersistenceContext | null = null
 
   function mobileToken(): string | null {
     return opts.mobileAuthToken?.() || null
   }
   let nativeAccountEpoch = 0
-  const stopNativeAccountWatch = watch(() => mobileTokenOwner(mobileToken()) ?? mobileToken(), () => { ++nativeAccountEpoch }, { flush: 'sync' })
+  const stopNativeAccountWatch = watch([
+    () => mobileTokenOwner(mobileToken()) ?? opts.mobilePersistenceSeed?.()?.ownerId ?? mobileToken(),
+    () => opts.mobilePersistenceSeed?.()?.ownerId
+  ], resetPersistenceContext, { flush: 'sync' })
+  const isMobilePersistence = () => !!mobileToken() || !!opts.mobilePersistenceSeed?.()
+  const hasMobilePersistence = () => isMobilePersistence() || !!desktopContext
+  const persistenceToken = () => mobileToken() || desktopContext?.token() || null
+  let durableClient: MobilePersistenceClient | null = null
+  let PersistenceClient: typeof import('~/widgets/mobilePersistence/client')['MobilePersistenceClient'] | null = null
+  let persistenceModule: ReturnType<typeof loadPrivateWidgetPersistence> | null = null
+  async function loadPersistenceClient() {
+    if (PersistenceClient) return
+    persistenceModule ??= loadPrivateWidgetPersistence().catch(error => { persistenceModule = null; throw error })
+    PersistenceClient = (await persistenceModule).MobilePersistenceClient
+  }
+  let durableScope = ''
+  let localQueue: Promise<void> = Promise.resolve()
+  let localFailure: Error | null = null
+  const failedLocal = new Map<string, { work: () => Promise<unknown>; error: Error }>()
+  const localVersions = new Map<string, number>()
+  const inboundStores = new Set<Promise<unknown>>()
+  let frameState: Record<string, unknown> = {}
+  let wantedState: Record<string, unknown> | null = null
+  let documentEpoch = 0
+  let writesPausedForReload = false
+  let blockedAccountFrame: Window | null = null
+  let hydrationFailure: Error | null = null
+  let hydrationLoading = false
+  let lastPersistenceStatus: PersistenceSnapshot = { status: 'saving', message: 'Loading saved widget data…' }
+  function resetPersistenceContext() {
+    ++nativeAccountEpoch
+    ++documentEpoch
+    writesPausedForReload = true
+    blockedAccountFrame = opts.iframe()?.contentWindow ?? null
+    durableClient?.dispose()
+    durableClient = null
+    desktopContext = null
+    localQueue = Promise.resolve()
+    localFailure = null
+    failedLocal.clear()
+    localVersions.clear()
+    frameState = {}
+    wantedState = null
+    pendingState = null
+    if (stateTimer) { clearTimeout(stateTimer); stateTimer = null }
+  }
+  const stopHostAccountWatch = watch([auth.userId, () => isCloudMode()], () => {
+    if (!isMobilePersistence()) resetPersistenceContext()
+  }, { flush: 'sync' })
+  const stopWidgetWatch = watch(opts.widgetId, () => {
+    ++documentEpoch
+    writesPausedForReload = true
+    wantedState = null
+    durableClient?.dispose()
+    // Already accepted work keeps its captured original destination. The next
+    // document waits for that local queue before loading this widget's data.
+    persistenceChanged({ status: 'saving', message: 'Loading saved widget data…' })
+  }, { flush: 'sync' })
+  function persistenceChanged(snapshot: PersistenceSnapshot) {
+    lastPersistenceStatus = snapshot
+    opts.onPersistenceChange?.(snapshot)
+  }
+  function queueLocal<T>(work: () => Promise<T>, key: string): Promise<T> {
+    const epoch = nativeAccountEpoch
+    const version = (localVersions.get(key) ?? 0) + 1
+    localVersions.set(key, version)
+    const result = localQueue.then(work)
+    localQueue = result.then(() => {
+      if (epoch !== nativeAccountEpoch || localVersions.get(key) !== version) return
+      failedLocal.delete(key)
+      localFailure = failedLocal.values().next().value?.error ?? null
+    }, error => {
+      if (epoch !== nativeAccountEpoch) return
+      const failure = error instanceof Error ? error : new Error('The widget could not save on this device.')
+      if (localVersions.get(key) === version) failedLocal.set(key, { work, error: failure })
+      localFailure = failedLocal.values().next().value?.error ?? failure
+      persistenceChanged({ status: 'error', message: localFailure.message })
+    })
+    return result
+  }
+  function privatePersistence(): MobilePersistenceClient {
+    if (!PersistenceClient) throw hydrationFailure ?? new Error('Saved widget data is still loading. Reopen the widget to retry.')
+    const tokenOwner = mobileTokenOwner(persistenceToken())
+    const seedOwner = opts.mobilePersistenceSeed?.()?.ownerId
+    if (tokenOwner && seedOwner && tokenOwner !== seedOwner) throw new Error('The mobile widget account changed.')
+    const ownerId = tokenOwner ?? seedOwner ?? desktopContext?.ownerId
+    if (!ownerId) throw new Error('Sign in again before loading your saved widget data.')
+    const widgetId = opts.widgetId(), epoch = nativeAccountEpoch
+    const desktop = desktopContext
+    const scope = JSON.stringify([ownerId, widgetId, epoch])
+    if (!durableClient || durableScope !== scope) {
+      durableClient?.dispose()
+      durableScope = scope
+      durableClient = new PersistenceClient({
+        ownerId, widgetId, token: persistenceToken, writeGate: opts.mobileWriteGate,
+        assertCurrent: () => {
+          desktop?.assertCurrent()
+          const currentOwner = mobileTokenOwner(persistenceToken()) ?? opts.mobilePersistenceSeed?.()?.ownerId ?? desktopContext?.ownerId
+          if (epoch !== nativeAccountEpoch || currentOwner !== ownerId) throw new Error('The mobile widget account changed.')
+        },
+        onChange: snapshot => { if (opts.widgetId() === widgetId && epoch === nativeAccountEpoch) persistenceChanged(snapshot) }
+      })
+      if (shared.roomDisposed) durableClient.dispose()
+    }
+    return durableClient
+  }
+  function saveStateSnapshot(snapshot: Record<string, unknown>): Promise<void> {
+    // Capture the destination before queuing. Resolving it later could pair an
+    // old account's values with a newly signed-in account.
+    const client = privatePersistence()
+    return queueLocal(async () => {
+      const patch = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => JSON.stringify(frameState[key]) !== JSON.stringify(value)))
+      const removed = Object.keys(frameState).filter(key => !Object.hasOwn(snapshot, key))
+      await client.stageState(patch, removed)
+      frameState = cloneJson(snapshot)
+    }, 'state')
+  }
 
   function mobileHeaders(): Record<string, string> {
     const token = mobileToken()
     return token ? { authorization: `Bearer ${token}` } : {}
   }
 
-  function seedMobileStore(): void {
-    if (mobileStoreSeeded) return
-    mobileStoreSeeded = true
-    for (const item of opts.initialStoreItems?.() ?? []) {
-      if (!item || typeof item.key !== 'string') continue
-      mobileStore.set(item.key, cloneJson(item))
-    }
-  }
-
-  function nativeWriteScope() {
-    const original = mobileToken(), widget = opts.widgetId(), epoch = nativeAccountEpoch
-    const owner = mobileTokenOwner(original) ?? original
-    return () => {
-      const token = mobileToken()
-      if (!token || epoch !== nativeAccountEpoch || (mobileTokenOwner(token) ?? token) !== owner || opts.widgetId() !== widget || shared.roomDisposed) throw new Error('Mobile widget session expired')
-      return { authorization: `Bearer ${token}` }
-    }
-  }
-
-  function mobileStoreRequest(method: 'list' | 'get' | 'put' | 'delete', key?: string, value?: unknown): Promise<unknown> {
-    const write = method === 'put' || method === 'delete'
-    const headers = nativeWriteScope()
-    const request = async () => {
-      if (write) await opts.mobileWriteGate?.()
-      const res = await $fetch<{ result: unknown }>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/store`, {
-        method: 'POST', headers: headers(), body: { method, key, value }
-      })
-      headers()
-      return res.result
-    }
-    return write ? trackMobileWrite('store:' + key, request) : request()
-  }
-
-  function persistMobileState(state: Record<string, unknown>): Promise<void> {
-    const headers = nativeWriteScope()
-    return trackMobileWrite('state', async () => {
-      await opts.mobileWriteGate?.()
-      await $fetch<unknown>(`/api/mobile/widgets/${encodeURIComponent(opts.widgetId())}/state`, {
-        method: 'PUT', headers: headers(), body: { state }
-      })
-      headers()
-    })
-  }
-
   const sharedData = useWidgetDataRuntime(opts.widgetId, opts.files, {
-    session: () => opts.mobileDataSession?.() ?? null, token: mobileToken
+    session: () => opts.mobileDataSession?.() ?? null, token: mobileToken, snapshot: opts.mobileSharedSnapshot,
+    ownerId: () => opts.mobilePersistenceSeed?.()?.ownerId ?? null
+  })
+  const stopSharedPersistenceWatch = watch(() => sharedData.persistenceStatus(), snapshot => {
+    if (sharedData.isBound() || sharedData.usesSharedFrame()) persistenceChanged(snapshot)
   })
 
   async function readInitialWidgetState(): Promise<Record<string, unknown>> {
+    const turn = nativeAccountEpoch, frame = documentEpoch, widgetId = opts.widgetId()
+    const assertLoading = () => {
+      if (turn !== nativeAccountEpoch || frame !== documentEpoch || widgetId !== opts.widgetId() || shared.roomDisposed) throw new Error('The widget or its account changed while saved data was loading.')
+    }
     // Finish the previous document's debounce using its original shared/private
     // destination before a new frame observes different revisions.
-    await flushPendingState()?.catch(() => {})
+    await flushPendingState()
+    assertLoading()
+    await localQueue
+    assertLoading()
+    if (localFailure) throw localFailure
     sharedData.beginFrame()
-    if (sharedData.isBound()) { const state = await sharedData.state(); if (state) return state }
+    if (sharedData.isBound()) {
+      const state = await sharedData.state()
+      assertLoading()
+      if (state === null) throw new Error('The shared widget data or its code changed. Reload it before making changes.')
+      return state
+    }
+    if (sharedData.sessionId?.value) throw new Error('The shared widget source changed. Resolve its data session before using private data.')
+    if (!isMobilePersistence()) {
+      const context = await desktopPersistence.resolve(opts.widgetId())
+      assertLoading()
+      if (context !== desktopContext) { durableClient?.dispose(); durableClient = null; durableScope = '' }
+      desktopContext = context
+    }
+    if (hasMobilePersistence()) {
+      await loadPersistenceClient()
+      assertLoading()
+      desktopContext?.assertCurrent()
+      const client = privatePersistence()
+      const metadata = opts.mobilePersistenceSeed?.()
+      let payload: MobilePersistencePayload | undefined
+      if (desktopContext) {
+        try { payload = await desktopContext.readPayload() }
+        catch (error) {
+          assertLoading()
+          if (!canUseWidgetJournalOffline(error) || !(await client.journal.read())) throw error
+        }
+        assertLoading()
+      } else if (metadata?.persistenceLoaded === true) {
+        const state = opts.initialState?.(), storeItems = opts.initialStoreItems?.()
+        if (!state || !Array.isArray(storeItems)) throw new Error('The widget data snapshot is incomplete.')
+        payload = { ...metadata, state, storeItems }
+      } else {
+        // Older token-based hosts do not yet pass revision metadata. Read the
+        // authoritative embed once; a failed read must not turn into empty data.
+        const existing = await client.journal.read()
+        assertLoading()
+        if (!existing) {
+          const endpoint: string = '/api/mobile/widgets/' + encodeURIComponent(opts.widgetId()) + '/embed'
+          payload = await $fetch<MobilePersistencePayload>(endpoint, { headers: mobileHeaders() })
+          assertLoading()
+        }
+      }
+      const record = await client.prepare(payload)
+      assertLoading()
+      const state = record.documents.state!.value
+      if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('The saved widget state cannot be loaded.')
+      frameState = cloneJson(state as Record<string, unknown>)
+      wantedState = null
+      return cloneJson(frameState)
+    }
     const seeded = opts.initialState?.()
     if (seeded && typeof seeded === 'object') return cloneJson(seeded)
-    return await getWidgetState(opts.widgetId())
+    const state = await getWidgetState(opts.widgetId())
+    assertLoading()
+    persistenceChanged({ status: 'saved' })
+    return state
   }
 
   // The person currently viewing this widget, for ctx.user — null when signed out
@@ -195,10 +328,15 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   // surfaces like a community widget preview). Read fresh at 'ready' time rather
   // than cached, so a frame swap after sign-in/out picks up the change.
   function currentWidgetUser(): WidgetUser | null {
+    const mobileOwner = mobileTokenOwner(mobileToken()) ?? opts.mobilePersistenceSeed?.()?.ownerId
+    if (mobileOwner) {
+      const profile = auth.userId.value === mobileOwner ? widgetProfile.value : null
+      return { id: mobileOwner, username: profile?.username ?? null, name: profile?.display_name ?? null, avatarUrl: profile?.avatar_url ?? null }
+    }
     if (!auth.isAuthenticated.value) return null
     const uid = auth.userId.value
     if (!uid) return null
-    const profile = auth.profile.value
+    const profile = widgetProfile.value
     return {
       id: uid,
       username: profile?.username ?? null,
@@ -253,7 +391,11 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   const data = createBridgeData(ctx, { connections: connectionStore, widgetConn, orderConfirm, rpc, room, apps })
   const files = createBridgeFilesEmbed(ctx, { webAccess, siteQuota })
   const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, resumeData } = data
-  function pauseData(): void { flushPendingState(); sharedData.setPaused(true); data.pauseData() }
+  function pauseData(): void {
+    void checkpoint().catch(error => persistenceChanged({ status: 'error', message: error instanceof Error ? error.message : 'Widget changes could not be saved.' }))
+    sharedData.setPaused(true)
+    data.pauseData()
+  }
   const { netStats, netPending, capture, evaluate, perfProbe, actionRequest } = rpc
   const { postFilesChanged, dropFiles } = files
 
@@ -313,24 +455,49 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   }
 
   function flushPendingState() {
-    if (pendingStateShared || !mobileToken()) {
-      return flushState()
-    }
-    if (stateTimer) {
-      clearTimeout(stateTimer)
-      stateTimer = null
-    }
-    const state = pendingState
-    pendingState = null
-    if (state) {
-      lastStateSave = persistMobileState(state)
-      lastStateSave.catch((err) => {
-        console.warn('[nexow] failed to persist mobile widget state', err)
-      })
-    }
-    return lastStateSave
+    if (hasMobilePersistence() && !pendingStateShared) return localQueue.then(() => { if (localFailure) throw localFailure })
+    return flushState()
   }
-  const unregisterDataFlush = registerWidgetDataFlush(opts.widgetId(), async () => { await flushPendingState(); await sharedData.drain() })
+  async function checkpoint(): Promise<DurableCheckpoint> {
+    const accountEpoch = nativeAccountEpoch
+    while (inboundStores.size) await Promise.allSettled([...inboundStores])
+    if (accountEpoch !== nativeAccountEpoch) throw new Error('The mobile widget account changed.')
+    if (hydrationLoading) throw new Error('Saved widget data is still loading. Reopen the widget to retry.')
+    if (hasMobilePersistence() && !sharedData.usesSharedFrame() && !PersistenceClient) {
+      throw hydrationFailure ?? new Error('Saved widget data is still loading. Reopen the widget to retry.')
+    }
+    if (hydrationFailure) {
+      // Initialization did not authorize a new render or any new edits. Drain
+      // accepted work from the previous document, but retain the load error.
+      await flushPendingState()
+      await localQueue
+      if (localFailure) throw localFailure
+      return { durable: true, status: 'error', message: hydrationFailure.message }
+    }
+    if (hasMobilePersistence() && !sharedData.usesSharedFrame()) {
+      if (wantedState) await saveStateSnapshot(cloneJson(wantedState))
+      await localQueue
+      if (localFailure) throw localFailure
+      return privatePersistence().checkpoint()
+    }
+    await flushPendingState()
+    await localQueue
+    if (localFailure) throw localFailure
+    if (sharedData.usesSharedFrame()) return sharedData.checkpoint()
+    if (isCloudMode()) commitOutboxJournal(auth.userId.value)
+    return { durable: true, status: 'saved' }
+  }
+  async function flushEverything(): Promise<void> {
+    const accountEpoch = nativeAccountEpoch
+    await checkpoint()
+    if (accountEpoch !== nativeAccountEpoch) throw new Error('The mobile widget account changed.')
+    if (hasMobilePersistence() && !sharedData.usesSharedFrame()) await privatePersistence().flushCloud()
+    await sharedData.drain()
+    if (accountEpoch !== nativeAccountEpoch) throw new Error('The mobile widget account changed.')
+    const issue = sharedData.notices?.value[opts.widgetId()]
+    if (issue && issue !== 'updates') throw new Error('Resolve the shared widget data notice before continuing')
+  }
+  const unregisterDataFlush = registerWidgetDataFlush(opts.widgetId(), flushEverything)
 
   function post(msg: Record<string, unknown>, transfer?: Transferable[]) {
     // FIRST CONTENT. The same choke point answers a second question: has this widget
@@ -501,6 +668,11 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
       opts.onLog({ level: 'error', message: String(m.message ?? ''), time: Date.now() })
     },
     ready() {
+      writesPausedForReload = true
+      hydrationFailure = null
+      hydrationLoading = true
+      const epoch = ++documentEpoch
+      const accountEpoch = nativeAccountEpoch
       // A fresh document has shown nothing and asked for nothing yet.
       contentAsked = false
       contentDelivered = false
@@ -539,15 +711,15 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
         )
       }
       // Load persisted runtime state BEFORE booting so the widget's first render
-      // can restore its last selection. registerBridge above stays synchronous;
-      // only the init post is deferred by the (fast) state read. Failures fall
-      // back to empty state so the widget always boots. A frame swap re-fires
-      // 'ready', re-reading the same widgetId — that's the best-effort restore
-      // across code regenerations.
+      // can restore its last selection. A failed read is an error state, never
+      // permission to boot defaults and overwrite the user's existing data.
       Promise.resolve()
         .then(() => readInitialWidgetState())
-        .catch(() => ({}))
         .then((state) => {
+          if (epoch !== documentEpoch || accountEpoch !== nativeAccountEpoch || shared.roomDisposed) return
+          hydrationLoading = false
+          writesPausedForReload = false
+          blockedAccountFrame = null
           // Link HERE, on the host: the frame receives module URLs and (for a
           // multi-file widget) an import map, never raw source. A link failure is
           // posted as `linkError` so boot() throws it into the SAME showError() path a
@@ -561,7 +733,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
             type: 'init',
             mode,
             ...(linked.ok
-              ? { entryUrl: linked.linked.entryUrl, ...(linked.linked.imports ? { imports: linked.linked.imports } : {}) }
+              ? { entryUrl: linked.linked.entryUrl, imports: { ...linked.linked.imports, ...opts.mobileModuleImports?.() } }
               : { linkError: linked.error }),
             theme: opts.theme(),
             state,
@@ -571,6 +743,14 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
             // relative path cannot resolve inside the sandboxed srcdoc document.
             appOrigin: import.meta.client ? window.location.origin : ''
           })
+        })
+        .catch((error) => {
+          if (epoch !== documentEpoch || accountEpoch !== nativeAccountEpoch || shared.roomDisposed) return
+          hydrationLoading = false
+          const message = error instanceof Error ? error.message : 'Saved widget data could not be loaded.'
+          hydrationFailure = error instanceof Error ? error : new Error(message)
+          persistenceChanged({ status: 'error', message })
+          post({ type: 'init', linkError: `Your saved data could not be loaded. ${message} Reopen the widget to retry.`, theme: opts.theme() })
         })
     },
     'boot:done'() {
@@ -584,15 +764,48 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
       bus.publish(opts.widgetId(), String(m.topic), m.payload, trace)
     },
     'state:set'(m) {
-      // The widget called ctx.setState — debounce the persist (~300ms) so rapid
-      // updates collapse into a single IndexedDB write.
-      pendingState = (m.state && typeof m.state === 'object' ? m.state : {}) as Record<string, unknown>
+      if (writesPausedForReload) return
+      try { assertWidgetDataAcceptance() }
+      catch (error) { persistenceChanged({ status: 'error', message: error instanceof Error ? error.message : 'Widget data is being moved. Try again when it finishes.' }); return }
+      if (!m.state || typeof m.state !== 'object' || Array.isArray(m.state)) {
+        persistenceChanged({ status: 'error', message: 'The widget supplied invalid state. Previous saved data has been kept.' })
+        return
+      }
+      if (hasMobilePersistence() && !sharedData.usesSharedFrame()) {
+        try {
+          wantedState = cloneJson(m.state as Record<string, unknown>)
+          void saveStateSnapshot(wantedState).catch(() => {})
+        } catch (error) {
+          localFailure = error instanceof Error ? error : new Error('The widget state could not be saved.')
+          persistenceChanged({ status: 'error', message: localFailure.message })
+        }
+        return
+      }
+      // Persist continuously. Lifecycle flushes are a backup, not the only
+      // opportunity to save a recent input, checkbox or settings change.
+      pendingState = cloneJson(m.state as Record<string, unknown>)
       pendingStateShared = sharedData.usesSharedFrame()
-      if (stateTimer) clearTimeout(stateTimer)
-      stateTimer = setTimeout(() => {
-        stateTimer = null
-        flushPendingState()
-      }, 300)
+      void flushPendingState()?.catch(error => persistenceChanged({ status: 'error', message: error instanceof Error ? error.message : 'Widget changes could not be saved.' }))
+    },
+    'persistence:request'(m) {
+      const epoch = documentEpoch, accountEpoch = nativeAccountEpoch
+      Promise.resolve().then(async () => {
+        if (m.method === 'flush') return checkpoint()
+        if (m.method === 'status') {
+          if (hasMobilePersistence() && !sharedData.usesSharedFrame()) {
+            const client = privatePersistence()
+            await client.read()
+            return client.snapshot()
+          }
+          if (sharedData.usesSharedFrame()) return sharedData.persistenceStatus()
+          return lastPersistenceStatus
+        }
+        throw new Error('Unknown widget persistence operation.')
+      }).then(result => {
+        if (epoch === documentEpoch && accountEpoch === nativeAccountEpoch) post({ type: 'persistence:response', reqId: m.reqId, result })
+      }).catch(error => {
+        if (epoch === documentEpoch && accountEpoch === nativeAccountEpoch) post({ type: 'persistence:response', reqId: m.reqId, error: error instanceof Error ? error.message : 'Widget changes could not be saved.' })
+      })
     },
     'store:request'(m) {
       // ctx.store — durable per-widget KV. Values are structured-cloned through
@@ -600,59 +813,60 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
       const reqId = m.reqId
       const method = typeof m.method === 'string' ? m.method : ''
       const key = typeof m.key === 'string' ? m.key : ''
-      Promise.resolve()
-        .then(async (): Promise<unknown> => {
+      const epoch = documentEpoch, accountEpoch = nativeAccountEpoch
+      if (method === 'put' || method === 'delete') {
+        try { assertWidgetDataAcceptance() }
+        catch (error) { post({ type: 'store:response', reqId, error: error instanceof Error ? error.message : 'Widget data is being moved. Try again when it finishes.' }); return }
+      }
+      // Capture and queue the accepted destination before yielding. A ready
+      // handshake or widget switch may replace the document immediately after
+      // this message; only the reply belongs to that document's epoch.
+      const work = (async (): Promise<unknown> => {
+          if (writesPausedForReload) throw new Error('The widget is reloading its saved data.')
+          if (epoch !== documentEpoch || accountEpoch !== nativeAccountEpoch) throw new Error('The widget account changed.')
           const widgetId = opts.widgetId()
-          if (sharedData.usesSharedFrame()) return await sharedData.store(method, key, method === 'put' ? storeValueCopy(m.value) : undefined)
-          if (mobileToken()) {
-            seedMobileStore()
-            if (method === 'list') {
-              const result = await mobileStoreRequest('list')
-              if (Array.isArray(result)) {
-                mobileStore.clear()
-                for (const item of result as WidgetDataItem[]) {
-                  if (item && typeof item.key === 'string') mobileStore.set(item.key, cloneJson(item))
-                }
-              }
-              return [...mobileStore.values()].map((item) => ({ key: item.key, value: item.value, updatedAt: item.updatedAt }))
-            }
-            if (!key || key.length > 200) throw new Error('ctx.store: a key (string, ≤200 chars) is required')
-            if (method === 'get') {
-              if (mobileStore.has(key)) return mobileStore.get(key)?.value ?? null
-              const result = await mobileStoreRequest('get', key)
-              return result ?? null
-            }
-            if (method === 'delete') {
-              await mobileStoreRequest('delete', key)
-              mobileStore.delete(key)
-              return true
-            }
-            if (method === 'put') {
-              const value = storeValueCopy(m.value)
-              await mobileStoreRequest('put', key, value)
-              mobileStore.set(key, { widgetId, key, value, updatedAt: Date.now() })
-              return true
-            }
-            throw new Error(`ctx.store: unknown method '${method}'`)
+          if (sharedData.usesSharedFrame()) {
+            const value = method === 'put' ? storeValueCopy(m.value) : undefined
+            if (method === 'put' || method === 'delete') return queueLocal(() => sharedData.store(method, key, value), 'store:' + key)
+            await localQueue
+            return sharedData.store(method, key)
           }
-          if (method === 'list') {
-            return (await listWidgetData(widgetId)).map((item) => ({ key: item.key, value: item.value, updatedAt: item.updatedAt }))
+          if (hasMobilePersistence()) {
+            const client = privatePersistence()
+            if (method === 'put' || method === 'delete') {
+              const value = method === 'put' ? storeValueCopy(m.value) : undefined
+              return queueLocal(() => client.store(method, key, value), 'store:' + key)
+            }
+            await localQueue
+            return client.store(method, key)
           }
-          if (!key || key.length > 200) throw new Error('ctx.store: a key (string, ≤200 chars) is required')
-          if (method === 'get') return (await getWidgetDataItem(widgetId, key))?.value ?? null
+          if (method !== 'list' && (!key || key.length > 200)) throw new Error('ctx.store: a key (string, ≤200 chars) is required')
           if (method === 'delete') {
-            await deleteWidgetDataItem(widgetId, key)
-            return true
+            return queueLocal(async () => {
+              if (accountEpoch !== nativeAccountEpoch) throw new Error('The widget account changed.')
+              await deleteWidgetDataItem(widgetId, key)
+              return true
+            }, 'store:' + key)
           }
           if (method === 'put') {
             const value = storeValueCopy(m.value)
-            await putWidgetDataItem({ widgetId, key, value, updatedAt: Date.now() })
-            return true
+            return queueLocal(async () => {
+              if (accountEpoch !== nativeAccountEpoch) throw new Error('The widget account changed.')
+              await putWidgetDataItem({ widgetId, key, value, updatedAt: Date.now() })
+              return true
+            }, 'store:' + key)
           }
+          await localQueue
+          if (method === 'list') {
+            return (await listWidgetData(widgetId)).map((item) => ({ key: item.key, value: item.value, updatedAt: item.updatedAt }))
+          }
+          if (method === 'get') return (await getWidgetDataItem(widgetId, key))?.value ?? null
           throw new Error(`ctx.store: unknown method '${method}'`)
-        })
-        .then((result) => post({ type: 'store:response', reqId, result }))
-        .catch((err) => post({ type: 'store:response', reqId, error: String((err as Error)?.message ?? err) }))
+        })()
+        .then((result) => { if (epoch === documentEpoch && accountEpoch === nativeAccountEpoch) post({ type: 'store:response', reqId, result }) })
+        .catch((err) => { if (epoch === documentEpoch && accountEpoch === nativeAccountEpoch) post({ type: 'store:response', reqId, error: String((err as Error)?.message ?? err) }) })
+      inboundStores.add(work)
+      void work.finally(() => inboundStores.delete(work))
     },
     'glance:request'(m) {
       const reqId = m.reqId
@@ -899,6 +1113,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
 
   function onMessage(e: MessageEvent) {
     if (e.source !== opts.iframe()?.contentWindow) return
+    if (blockedAccountFrame && e.source === blockedAccountFrame) return
     const m = parseBridgeMessage(e.data)
     if (!m) return
     // A spectator's sandbox runs someone else's code: nothing of the viewer's own.
@@ -919,8 +1134,14 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   // Full teardown on widget unmount: drop subscriptions and deregister from the
   // hub. (A plain frame swap only clearSubs()s; the new 'ready' re-registers.)
   function dispose() {
+    if (shared.roomDisposed) return
+    const finalCheckpoint = checkpoint()
+    durableClient?.dispose()
+    ++documentEpoch
     stopNativeAccountWatch()
-    unregisterDataFlush()
+    stopHostAccountWatch()
+    stopWidgetWatch()
+    stopSharedPersistenceWatch()
     clearSubs()
     // Latch BEFORE releasing: an in-flight consent or lineage lookup that
     // resumes after this must not acquire a channel nobody will release.
@@ -929,7 +1150,12 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     apps.dropAppChannels()
     // Persist any state still in the debounce window so a fast close/unmount
     // never drops the widget's last setState.
-    sharedData.dispose(flushPendingState())
+    sharedData.dispose(finalCheckpoint)
+    void finalCheckpoint.catch(() => {}).finally(() => {
+      unregisterDataFlush()
+      durableClient?.dispose()
+      desktopPersistence.dispose()
+    })
     // Fail any capture, Terminal command or metrics probe still awaiting the frame.
     rpc.failPending()
     // Mirror of the 'ready' gate: a Terminal never registered, so it has no token and
@@ -944,14 +1170,33 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     onMessage,
     clearSubs,
     pauseData,
-    resumeData: () => { sharedData.setPaused(false); resumeData() },
-    async flushPending() {
-      await flushPendingState()
-      while (mobileWrites.size) await Promise.allSettled([...mobileWrites])
-      await sharedData.drain()
-      if (mobileWriteFailures.size) throw mobileWriteFailures.values().next().value
-      const issue = sharedData.notices?.value[opts.widgetId()]
-      if (issue && issue !== 'updates') throw new Error('Resolve the shared widget data notice before continuing')
+    resumeData: () => { sharedData.setPaused(false); resumeData(); durableClient?.wake() },
+    flushPending: flushEverything,
+    checkpoint,
+    persistenceStatus: () => sharedData.usesSharedFrame() ? sharedData.persistenceStatus() : durableClient?.snapshot() ?? lastPersistenceStatus,
+    async retryPersistence() {
+      for (const [key, failed] of [...failedLocal.entries()]) await queueLocal(failed.work, key)
+      if (hydrationFailure) return // The host remount performs a fresh authorized read.
+      if (hasMobilePersistence() && !sharedData.usesSharedFrame()) {
+        // Hydration errors need a new authoritative read; no user edit could
+        // have been accepted before that first successful initialization.
+        if (!(await privatePersistence().journal.read())) return
+        await checkpoint()
+        await privatePersistence().retry()
+      }
+      else if (sharedData.usesSharedFrame()) await sharedData.retryPersistence()
+      else await checkpoint()
+    },
+    async resolvePersistence(choice) {
+      writesPausedForReload = true
+      ++documentEpoch
+      try {
+        await localQueue
+        await flushPendingState()
+        if (hasMobilePersistence() && !sharedData.usesSharedFrame()) await privatePersistence().resolve(choice)
+        else await sharedData.resolvePersistence(choice)
+        wantedState = null
+      } catch (error) { writesPausedForReload = false; throw error }
     },
     postTheme,
     capture,

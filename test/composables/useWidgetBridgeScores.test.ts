@@ -12,6 +12,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 
+// These handler fixtures do not open a private widget data session.
+vi.mock('~/composables/widgets/useDesktopWidgetPersistence', () => ({
+  useDesktopWidgetPersistence: () => ({ resolve: async () => null, dispose() {} }),
+  canUseWidgetJournalOffline: () => false
+}))
+
 vi.mock('~/composables/connections/useConnections', () => ({
   useConnections: () => ({ connections: { value: {} }, ensureLoaded: async () => {}, runtimeConnFor: () => null })
 }))

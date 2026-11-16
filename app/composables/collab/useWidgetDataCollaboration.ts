@@ -11,6 +11,7 @@ import { storageMode, storageModeRef } from '~/sync/mode'
 import { uid as persistenceUid, syncClient } from '~/sync/session'
 import { applyRemoteRows } from '~/sync/replicator'
 import { COLLAB_WORKSPACE_ID } from '~/composables/widgets/useDashboards'
+import { publishOwnedDataSessionBindings, restoredOwnerDataBindings } from '~/widgets/dataCollab/archiveBinding'
 
 let channel: RealtimeChannel | null = null
 let loadEpoch = 0
@@ -42,8 +43,9 @@ export function useWidgetDataCollaboration() {
   const ownerBindings = useState<Record<string, string>>('nexow-widget-data-bindings', () => ({}))
   // A local copy may have the same ID as a cloud widget. Only explicit shared
   // viewers may use that cloud session while this device stores widgets locally.
-  const bindings = computed<Record<string, string>>(() => storageModeRef().value === 'cloud' ? ownerBindings.value : {})
-  watch([auth.userId, storageModeRef()], () => { ++persistenceEpoch.value; ownerBindings.value = {} }, { flush: 'sync' })
+  const bindings = computed<Record<string, string>>(() => storageModeRef().value === 'cloud'
+    ? { ...ownerBindings.value, ...restoredOwnerDataBindings(auth.userId.value) } : {})
+  watch([auth.userId, storageModeRef()], () => { ++persistenceEpoch.value; ownerBindings.value = {}; publishOwnedDataSessionBindings(null) }, { flush: 'sync' })
   const conflictBackup = useState<{ widgetId: string; screenId: string; workspaceId: string; title: string } | null>('nexow-widget-data-backup', () => null)
   async function load() {
     const uid = auth.userId.value
@@ -60,6 +62,7 @@ export function useWidgetDataCollaboration() {
       if (epoch !== loadEpoch || auth.userId.value !== uid || scope !== persistenceEpoch.value || mode !== storageMode()) return
       sessions.value = Array.isArray(rows) ? rows : []
       ownerBindings.value = mode === 'cloud' ? Object.fromEntries(sessions.value.filter(s => s.status === 'owner' && s.widgetId).map(s => [s.widgetId!, s.id])) : {}
+      publishOwnedDataSessionBindings(mode === 'cloud' ? uid : null, ownerBindings.value)
     } catch { if (epoch === loadEpoch) error.value = 'Could not load shared widgets' }
     finally { if (epoch === loadEpoch) loading.value = false }
   }
@@ -67,6 +70,7 @@ export function useWidgetDataCollaboration() {
     ++loadEpoch
     if (channel) void db.removeChannel(channel)
     channel = null; sessions.value = []; ownerBindings.value = {}; loadedFor.value = null
+    publishOwnedDataSessionBindings(null)
     viewing.value = null; invite.value = null; conflictBackup.value = null; notices.value = {}; loading.value = false; error.value = null
   }
   // Deferred boot starts the subscription later; clear the previous account's

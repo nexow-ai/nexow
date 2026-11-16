@@ -1,4 +1,5 @@
 // @vitest-environment node
+import 'fake-indexeddb/auto'
 //
 // The CLOUD driver behind the widget/link/usage store surface, exercised through
 // the PUBLIC modules (~/widgets/db, ~/widgets/db/linkDb, ~/account/usageDb) so the
@@ -21,6 +22,9 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { reactive, ref } from 'vue'
+// Cloud data-store unit tests use an authoritative no-binding result. Shared
+// role/RLS and source checks have their own archiveBinding integration suite.
+vi.mock('~/widgets/dataCollab/archiveBinding', () => ({ assertWidgetUsesPrivateData: vi.fn(async () => {}) }))
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { DocCollection } from '~/sync/docTypes'
 import { setStorageMode } from '~/sync/mode'
@@ -56,6 +60,8 @@ import {
   setActiveVersion,
   setWidgetChat,
   setWidgetState,
+  listWidgetData,
+  putWidgetDataItem,
   snapshotWidgetForRecycle,
   deleteGroupLibraryEntry,
   type WidgetChatMessage,
@@ -98,8 +104,11 @@ function usageInput(label: string): Omit<UsageEvent, 'id' | 'time'> {
   }
 }
 
-beforeEach(() => {
-  vi.useFakeTimers()
+beforeEach(async () => {
+  // Archives now read the canonical journal lazily. Load that graph before the
+  // fake clock, and leave setImmediate real so IndexedDB transactions advance.
+  await Promise.all([import('~/widgets/mobilePersistence/snapshot'), import('~/widgets/mobilePersistence/indexedDb')])
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   now = BASE_MS
   vi.setSystemTime(now)
   __resetDocCache()
@@ -300,12 +309,15 @@ describe('delete cascade and recycle (cloud dispatch)', () => {
   it('snapshotWidgetForRecycle + restoreWidgetFromRecycle round-trips record, state and links', async () => {
     const v = await addVersion('w1', { prompt: 'p', code: 'the-code' })
     await setWidgetState('w1', { count: 3 })
+    const task = { widgetId: 'w1', key: 'todo:keep', value: { text: 'My task', done: false }, updatedAt: 123 }
+    await putWidgetDataItem(task)
     const link = await addLink({ sourceWidgetId: 'w1', targetWidgetId: 'w2', title: 'wire' })
 
     const snap = await snapshotWidgetForRecycle('w1')
     expect(snap).not.toBeNull()
     expect(snap!.record.versions).toHaveLength(1)
     expect(snap!.state).toEqual({ count: 3 })
+    expect(snap!.data).toEqual([task])
     expect(snap!.links).toHaveLength(1)
 
     await deleteWidgetRecord('w1')
@@ -317,10 +329,36 @@ describe('delete cascade and recycle (cloud dispatch)', () => {
     expect(rec!.activeVersionId).toBe(v.id)
     expect(rec!.versions[0]!.code).toBe('the-code')
     expect(await getWidgetState('w1')).toEqual({ count: 3 })
+    expect(await listWidgetData('w1')).toEqual([task])
     expect((await getLinksForWidget('w1')).map((l) => l.id)).toEqual([link.id])
 
     // A widget with no record has nothing to snapshot.
     expect(await snapshotWidgetForRecycle('w-none')).toBeNull()
+  })
+
+  it.each(['account', 'storage'] as const)('stops a recycle restore between private item writes after an A → B → A %s change', async (kind) => {
+    await addVersion('w-guarded', { prompt: 'p', code: 'the-code' })
+    const snap = (await snapshotWidgetForRecycle('w-guarded'))!
+    snap.data = [
+      { widgetId: 'w-guarded', key: 'first', value: 'written before transition', updatedAt: 1 },
+      { widgetId: 'w-guarded', key: 'secret', value: 'must not cross accounts', updatedAt: 2 }
+    ]
+    snap.links = [{ id: 'guarded-link', sourceWidgetId: 'w-guarded', targetWidgetId: 'w-other' }]
+    const restore = restoreWidgetFromRecycle(snap)
+    const rejected = expect(restore).rejects.toThrow('account or storage mode changed')
+    // The first async item write has run synchronously; its await is the point
+    // where an auth event can invalidate the remaining restore operation.
+    if (kind === 'account') {
+      const original = user.value
+      user.value = { sub: 'other-account' }
+      user.value = original
+    } else {
+      setStorageMode('local')
+      setStorageMode('cloud')
+    }
+    await rejected
+    expect((await listWidgetData('w-guarded')).map(item => item.key)).toEqual(['first'])
+    expect(await getLinksForWidget('w-guarded')).toEqual([])
   })
 })
 
