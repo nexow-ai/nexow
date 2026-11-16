@@ -11,6 +11,7 @@
 //
 // Plain module: no Vue, no Nuxt, no DOM. The server imports it (see the leaf-module rule
 // in server/utils/copilotUserData.ts), and so do pure tests.
+import type { BoardElement } from '~/utils/dashboard/boardElement'
 
 // ───────────────────────────── surfaces ──────────────────────────────
 
@@ -64,6 +65,7 @@ export const APP_TOOL_NAMES = [
   'close_surface',
   'manage_workspace',
   'manage_screen',
+  'insert_canvas_element',
   'widget_action',
   'build_dashboard',
   'look',
@@ -112,6 +114,7 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   close_surface: 'browser',
   manage_workspace: 'server',
   manage_screen: 'server',
+  insert_canvas_element: 'server',
   widget_action: 'split',
   build_dashboard: 'server',
   look: 'browser',
@@ -131,11 +134,11 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
 export const WORKSPACE_OPS = ['create', 'rename', 'delete'] as const
 export type WorkspaceOp = (typeof WORKSPACE_OPS)[number]
 
-export const SCREEN_OPS = ['rename', 'close', 'duplicate', 'move_to_workspace', 'lock', 'unlock', 'clear', 'tidy', 'zoom'] as const
+export const SCREEN_OPS = ['rename', 'close', 'duplicate', 'move_to_workspace', 'lock', 'unlock', 'clear', 'tidy', 'zoom', 'scroll'] as const
 export type ScreenOp = (typeof SCREEN_OPS)[number]
 
 /** Widget ops that only change what the user is LOOKING at. */
-export const WIDGET_VIEW_OPS = ['focus', 'maximize', 'restore', 'minimize', 'open_builder', 'open_tab', 'show_ui', 'refresh', 'fullscreen', 'exit_fullscreen', 'collapse', 'expand'] as const
+export const WIDGET_VIEW_OPS = ['focus', 'maximize', 'restore', 'minimize', 'open_builder', 'open_tab', 'show_ui', 'refresh', 'fullscreen', 'exit_fullscreen', 'collapse', 'expand', 'collapse_to_tile', 'expand_from_tile'] as const
 /** Widget ops that edit the layout (the server's job in a server run). */
 export const WIDGET_LAYOUT_OPS = ['rename', 'close', 'duplicate', 'move_to_screen', 'resize', 'lock', 'unlock', 'hide', 'show'] as const
 /** Widget ops on the widget's library entry or backend app (browser: they go through
@@ -167,6 +170,7 @@ export function needsConfirm(name: string, input: Record<string, unknown>): bool
   switch (name) {
     case 'manage_workspace': return op === 'delete'
     case 'manage_screen': return op === 'close' || op === 'clear'
+    case 'widget_action': return op === 'close'
     case 'messages': return op === 'send'
     case 'community_post':
     case 'widget_invoke': return true
@@ -185,6 +189,7 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
   if (needsConfirm(name, input)) return true
   switch (name) {
     case 'build_dashboard': return true
+    case 'insert_canvas_element': return true
     case 'manage_workspace': return op === 'create'
     case 'manage_screen': return op === 'duplicate'
     case 'widget_action': return op === 'duplicate' || op === 'save_to_library'
@@ -366,6 +371,10 @@ const quoteList = (names: string[]) => names.map((n) => `"${n}"`).join(', ')
 export interface AppTreeWidget {
   id: string
   title: string
+  /** Icon-square state, independent of the title-only collapsed state. */
+  tiled?: boolean
+  collapsed?: boolean
+  hidden?: boolean
   /** Present only for the independent widget hosted by a custom panel. */
   panelId?: string
 }
@@ -376,6 +385,10 @@ export interface AppTreeScreen {
   name: string
   widgets?: AppTreeWidget[]
   locked?: boolean
+  boardElements?: BoardElement[]
+  zoom?: number
+  allowXScroll?: boolean
+  allowYScroll?: boolean
 }
 
 export interface AppTreeWorkspace {
@@ -587,6 +600,18 @@ export function resolveWidget(ref: string, tree: AppTree): Resolution<ScreenHit 
 }
 
 // ───────────────────────────── input helpers ──────────────────────────────
+
+/** Explicit scroll states: retries never toggle an axis back. */
+export function parseCanvasScroll(input: Record<string, unknown>): { x?: boolean, y?: boolean } {
+  const axes: { x?: boolean, y?: boolean } = {}
+  for (const [field, axis] of [['allowXScroll', 'x'], ['allowYScroll', 'y']] as const) {
+    if (input[field] === undefined) continue
+    if (typeof input[field] !== 'boolean') throw new Error(`${field} must be true or false.`)
+    axes[axis] = input[field]
+  }
+  if (!Object.keys(axes).length) throw new Error('scroll needs allowXScroll and/or allowYScroll (true or false).')
+  return axes
+}
 
 /** A trimmed string argument, or undefined. */
 export function strArg(input: Record<string, unknown>, key: string, max = 500): string | undefined {

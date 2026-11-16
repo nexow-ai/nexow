@@ -18,6 +18,8 @@
 
 import type { ToolDef, ToolResult } from './copilotAgentLoop'
 import type { CopilotSizePreset, CopilotToolDeps } from './copilotTools'
+import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, BOARD_FONT_SIZES, BOARD_THICKNESS, type BoardElement } from '~/utils/dashboard/boardElement'
+import { parseCanvasElementInput, type CanvasElementInput } from './canvasElement'
 import {
   APP_SURFACES,
   SCREEN_OPS,
@@ -34,6 +36,7 @@ import {
   intArg,
   isAppSurface,
   matchByName,
+  parseCanvasScroll,
   resolveScreen,
   resolveWidget,
   resolveWorkspace,
@@ -71,6 +74,7 @@ export interface AppSettingsPatch {
   language?: string
   uiZoom?: 'in' | 'out' | 'reset'
   headerAutohide?: boolean
+  railAutohide?: boolean
   railVisible?: boolean
   toolbarVisible?: boolean
   dockVisible?: boolean
@@ -105,6 +109,8 @@ export type NotificationSource = 'social' | 'inbox' | 'notices'
 
 /** Everything the app tools need from the live app. Built by useCopilotAppDeps. */
 export interface CopilotAppDeps {
+  /** Reject a cancelled turn or a deps instance belonging to a previous account. */
+  assertCurrent?: () => void
   /** Workspaces → screens → widgets, and where the user is. */
   tree: () => AppTree
   /** The full app-state readout (appStateSummary). */
@@ -130,17 +136,19 @@ export interface CopilotAppDeps {
     duplicate: (id: string) => Promise<{ id: string, name: string }>
     moveToWorkspace: (id: string, workspaceId: string) => void
     setLock: (id: string, locked: boolean) => void
-    clear: (id: string) => void
+    clear: (id: string) => void | Promise<void>
     tidy: (id: string, style?: string) => { moved: number, skipped: boolean }
     /** Set the canvas zoom (1 = 100%); returns the zoom applied after clamping. */
     setZoom: (id: string, zoom: number) => number
+    setScroll: (id: string, axes: { x?: boolean, y?: boolean }) => void
   }
+  insertCanvasElement: (screenId: string, input: CanvasElementInput) => BoardElement
   widget: {
     /** A view op on a widget (focus, maximize…). Returns a short outcome line. */
     view: (hit: ScreenHit & { widget: AppTreeWidget }, op: (typeof WIDGET_VIEW_OPS)[number], tab?: string) => Promise<string>
     rename: (id: string, title: string) => void
     /** Close = archive to the library (revertible). */
-    close: (id: string) => void
+    close: (id: string) => void | Promise<void>
     duplicate: (id: string) => Promise<string | undefined>
     moveToScreen: (id: string, screenId: string) => void
     resize: (id: string, preset: string) => void
@@ -201,7 +209,7 @@ export function copilotAppToolDefs(): ToolDef[] {
   return [
     {
       name: 'app_state',
-      description: "Where the user is and what is open: the active workspace and screen, every workspace with its screens, the widgets on the active screen, open panels and tabs, unread notifications/messages, theme and language. The turn's <app_state> block usually answers this already — call it after acting when you need the fresh state.",
+      description: "Where the user is and what is open: the active workspace and screen, every workspace with its screens, widgets (including hidden/tile/title-only states), native canvas element ids, canvas lock/zoom/scrolling, open panels and tabs, unread notifications/messages, theme and language. The turn's <app_state> block usually answers this already — call it after acting when you need the fresh state.",
       input_schema: { type: 'object', properties: {} }
     },
     {
@@ -244,7 +252,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     {
       name: 'manage_screen',
-      description: 'Change a screen (a tab of the active workspace): rename; close (saved to the library first, asks the user); duplicate; move_to_workspace; lock/unlock its widgets; clear (removes every widget, asks the user); tidy (re-compose gaplessly, optional style); zoom (canvas zoom, 1 = 100%). Use create_screen to add one.',
+      description: 'Change a screen (a tab of the active workspace): rename; close (saved to the library first, asks the user); duplicate; move_to_workspace; lock/unlock its widgets; clear (archives every widget and removes groups, keeps board elements, asks the user); tidy (re-compose gaplessly, optional style); zoom (canvas zoom, 1 = 100%); scroll (set horizontal/vertical scrolling). Use create_screen to add one. File import/export, browser fullscreen, sharing/invites and paid media generation require their normal manual app flows; this tool does not execute them.',
       input_schema: {
         type: 'object',
         properties: {
@@ -254,14 +262,44 @@ export function copilotAppToolDefs(): ToolDef[] {
           name: { type: 'string', description: 'New name (rename).' },
           toWorkspace: { type: 'string', description: 'Target workspace (move_to_workspace).' },
           style: { type: 'string', enum: [...TIDY_STYLES], description: 'Layout style for tidy.' },
-          zoom: { type: 'number', description: 'Canvas zoom for op "zoom", e.g. 0.8 or 1.25.' }
+          zoom: { type: 'number', description: 'Canvas zoom for op "zoom", e.g. 0.8 or 1.25.' },
+          allowXScroll: { type: 'boolean', description: 'Horizontal scrolling for op "scroll".' },
+          allowYScroll: { type: 'boolean', description: 'Vertical scrolling for op "scroll".' }
         },
         required: ['op']
       }
     },
     {
+      name: 'insert_canvas_element',
+      description: 'Insert one native canvas element from Insert element: image, video, text, sticky note (note), rectangle (rect), ellipse, line or arrow. These annotations are not generated widgets and require no code. Uses the same board defaults, layout locks, persistence and undo as manual insertion. Text and shapes accept content/style; image/video require an existing public HTTP(S) src URL, never a local file path. Does not upload files, fetch media, generate paid media or publish anything. Omit geometry to use the normal centered placement; use above:true to place over widgets (default on an occupied screen).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: [...BOARD_ELEMENT_KINDS] },
+          screen: { type: 'string', description: 'Target screen name, position or id. Default: active screen.' },
+          workspace: { type: 'string', description: 'Look for the screen in this workspace only.' },
+          content: { type: 'string', maxLength: 10000, description: 'Exact text, sticky-note body or shape label.' },
+          src: { type: 'string', description: 'Existing public HTTP(S) image/video URL. Required for media.' },
+          color: { type: 'string', description: 'Hex ink color, or sticky-note paper color; empty follows the theme.' },
+          fontSize: { type: 'number', minimum: BOARD_FONT_SIZES.min, maximum: BOARD_FONT_SIZES.max },
+          thickness: { type: 'number', minimum: BOARD_THICKNESS.min, maximum: BOARD_THICKNESS.max },
+          filled: { type: 'boolean' },
+          dir: { type: 'string', enum: [...BOARD_ELEMENT_DIRS], description: 'Line/arrow direction: h horizontal, v vertical, dd diagonal down, du diagonal up.' },
+          above: { type: 'boolean', description: 'Paint above widget boxes.' },
+          geometry: {
+            type: 'object',
+            description: 'Top-left position and size as fractions of the unzoomed canvas viewport. 0.5 is half; fx/fy may exceed 1 on a scrolling canvas.',
+            properties: { fx: { type: 'number', minimum: 0, maximum: 100 }, fy: { type: 'number', minimum: 0, maximum: 100 }, fw: { type: 'number', exclusiveMinimum: 0, maximum: 10 }, fh: { type: 'number', exclusiveMinimum: 0, maximum: 10 } },
+            required: ['fx', 'fy', 'fw', 'fh'],
+            additionalProperties: false
+          }
+        },
+        required: ['kind']
+      }
+    },
+    {
       name: 'widget_action',
-      description: `Act on one widget, by title, position or id. For custom panel widgets ALWAYS use the explicit panel:<panel id> reference from app_state, including resize; the panel is an independent widget from its canvas source. Panel controls support focus/expand, minimize (close), resize and app fullscreen/maximize/restore. Panels do not yet support a title-only strip or builder tabs. View: ${WIDGET_VIEW_OPS.join(', ')} (open_tab opens a builder tab: ${WIDGET_EDITOR_TABS.join(', ')} — backend also holds the widget's Public API; open_builder shows its prompt chat; show_ui returns to the widget). Layout: ${WIDGET_LAYOUT_OPS.join(', ')} (close archives it to the library — revertible; resize takes a preset). App: ${WIDGET_APP_OPS.join(', ')} (backend ops apply to widgets with a deployed backend). App fullscreen is available by voice; browser fullscreen still requires a user gesture.`,
+      description: `Act on one widget, by title, position or id. For custom panel widgets ALWAYS use the explicit panel:<panel id> reference from app_state, including resize; the panel is an independent widget from its canvas source. Panel controls support focus/expand, minimize (close), resize and app fullscreen/maximize/restore. Panels do not yet support icon tiles, a title-only strip or builder tabs. View: ${WIDGET_VIEW_OPS.join(', ')}. collapse_to_tile parks a canvas widget as an icon square; expand_from_tile restores its previous size. Both set the requested state and are safe to repeat. collapse/expand control the title-only strip; minimize shrinks the window. Tile controls respect widget and screen locks and never edit widget code. open_tab opens a builder tab: ${WIDGET_EDITOR_TABS.join(', ')} — backend also holds the widget's Public API; open_builder shows its prompt chat; show_ui returns to the widget. Layout: ${WIDGET_LAYOUT_OPS.join(', ')} (close archives it to the library — revertible; resize takes a preset). App: ${WIDGET_APP_OPS.join(', ')} (backend ops apply to widgets with a deployed backend). App fullscreen is available by voice; browser fullscreen still requires a user gesture.`,
       input_schema: {
         type: 'object',
         properties: {
@@ -338,7 +376,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     {
       name: 'app_settings',
-      description: 'Change app settings. Every field is an explicit value to SET (not a toggle): color mode, theme (a preset or saved theme name), interface language (en, es, pt, fr, de, zh, ja), interface zoom, header autohide, workspace rail / toolbar / dock visibility, and the Copilot\'s web search, trading tools and reasoning level.',
+      description: 'Change app settings. Every field is an explicit value to SET (not a toggle): color mode, theme (a preset or saved theme name), interface language (en, es, pt, fr, de, zh, ja), interface zoom, header/workspace rail autohide, workspace rail / toolbar / dock visibility, and the Copilot\'s web search, trading tools and reasoning level.',
       input_schema: {
         type: 'object',
         properties: {
@@ -347,6 +385,7 @@ export function copilotAppToolDefs(): ToolDef[] {
           language: { type: 'string' },
           uiZoom: { type: 'string', enum: ['in', 'out', 'reset'] },
           headerAutohide: { type: 'boolean' },
+          railAutohide: { type: 'boolean' },
           railVisible: { type: 'boolean' },
           toolbarVisible: { type: 'boolean' },
           dockVisible: { type: 'boolean' },
@@ -495,7 +534,7 @@ function parseSettings(input: Record<string, unknown>): AppSettingsPatch {
   if (language) patch.language = language.toLowerCase()
   const uiZoom = enumArg(input, 'uiZoom', ['in', 'out', 'reset'] as const)
   if (uiZoom) patch.uiZoom = uiZoom
-  for (const k of ['headerAutohide', 'railVisible', 'toolbarVisible', 'dockVisible', 'webSearch', 'trading'] as const) {
+  for (const k of ['headerAutohide', 'railAutohide', 'railVisible', 'toolbarVisible', 'dockVisible', 'webSearch', 'trading'] as const) {
     if (typeof input[k] === 'boolean') patch[k] = input[k] as boolean
   }
   const reasoning = enumArg(input, 'reasoning', ['fast', 'balanced', 'deep'] as const)
@@ -508,7 +547,13 @@ function parseSettings(input: Record<string, unknown>): AppSettingsPatch {
  * makeCopilotExecutor can fall through to its own switch.
  */
 export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) {
+  async function confirm(req: AppConfirmRequest) {
+    const answer = await deps.confirm(req)
+    deps.assertCurrent?.()
+    return answer
+  }
   return async function executeAppTool(name: string, input: Record<string, unknown>): Promise<ToolResult | null> {
+    deps.assertCurrent?.()
     switch (name) {
       case 'app_state':
         return { content: deps.stateSummary() }
@@ -559,12 +604,12 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
           return { content: `Renamed the workspace "${ws.name}" to "${name}".`, meta: { id: ws.id, name } }
         }
         if (tree.workspaces.length <= 1) throw new Error('This is the only workspace — it cannot be deleted.')
-        const ok = await deps.confirm({
+        const ok = await confirm({
           action: 'deleteWorkspace',
           args: { workspace: ws.name, screens: String(ws.screens.length) },
           danger: true
         })
-        if (!ok) return declined(`delete the workspace "${ws.name}"`)
+        if (ok !== true) return declined(`delete the workspace "${ws.name}"`)
         deps.workspace.remove(ws.id)
         return { content: `Deleted the workspace "${ws.name}". ${deps.where()}`, meta: { id: ws.id } }
       }
@@ -582,8 +627,8 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
             return { content: `Renamed ${label} to "${name}".`, meta: { id: hit.screen.id, name } }
           }
           case 'close': {
-            const ok = await deps.confirm({ action: 'closeScreen', args: { screen: screenPath(hit) } })
-            if (!ok) return declined(`close ${label}`)
+            const ok = await confirm({ action: 'closeScreen', args: { screen: screenPath(hit) }, danger: true })
+            if (ok !== true) return declined(`close ${label}`)
             await deps.screen.close(hit.screen.id)
             return { content: `Closed ${label} — it was saved to the library first. ${deps.where()}`, meta: { id: hit.screen.id } }
           }
@@ -607,9 +652,9 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
           case 'clear': {
             const count = hit.screen.widgets?.length ?? 0
             if (!count) return { content: `${label} is already empty.` }
-            const ok = await deps.confirm({ action: 'clearScreen', args: { screen: screenPath(hit), count: String(count) }, danger: true })
-            if (!ok) return declined(`clear ${label}`)
-            deps.screen.clear(hit.screen.id)
+            const ok = await confirm({ action: 'clearScreen', args: { screen: screenPath(hit), count: String(count) }, danger: true })
+            if (ok !== true) return declined(`clear ${label}`)
+            await deps.screen.clear(hit.screen.id)
             return { content: `Removed all ${count} widget(s) from ${label} (they are in the library).` }
           }
           case 'tidy': {
@@ -622,8 +667,20 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
             const applied = deps.screen.setZoom(hit.screen.id, z)
             return { content: `Zoomed ${label} to ${Math.round(applied * 100)}%.` }
           }
+          case 'scroll': {
+            const axes = parseCanvasScroll(input)
+            deps.screen.setScroll(hit.screen.id, axes)
+            return { content: `Set scrolling on ${label}: ${[axes.x !== undefined ? `horizontal ${axes.x ? 'on' : 'off'}` : '', axes.y !== undefined ? `vertical ${axes.y ? 'on' : 'off'}` : ''].filter(Boolean).join(', ')}.` }
+          }
         }
         return null
+      }
+
+      case 'insert_canvas_element': {
+        const element = parseCanvasElementInput(input)
+        const hit = requireScreen(deps, strArg(input, 'screen', 80), strArg(input, 'workspace', 80))
+        const inserted = deps.insertCanvasElement(hit.screen.id, element)
+        return { content: `Inserted ${inserted.kind} [${inserted.id}] on "${screenPath(hit)}".`, meta: { screenId: hit.screen.id, element: inserted } }
       }
 
       case 'widget_action': {
@@ -648,9 +705,12 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
             deps.widget.rename(hit.widget.id, name)
             return { content: `Renamed ${label} to "${name}".` }
           }
-          case 'close':
-            deps.widget.close(hit.widget.id)
+          case 'close': {
+            const ok = await confirm({ action: 'widgetAction', args: { widget: hit.widget.title, action: 'close and archive' }, danger: true })
+            if (ok !== true) return declined(`close ${label}`)
+            await deps.widget.close(hit.widget.id)
             return { content: `Closed ${label} — it is archived in the library and revert_last_change can put it back.` }
+          }
           case 'duplicate': {
             const id = await deps.widget.duplicate(hit.widget.id)
             return { content: id ? `Duplicated ${label} (new id ${id}).` : `Could not duplicate ${label}.`, isError: !id }
@@ -755,7 +815,7 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
         if (!descriptor) throw new Error('This widget does not expose that action. A compatible action interface is required; do not rewrite its defaults.')
         const detail = JSON.stringify(input.input ?? {})
         if (detail.length > 8000) throw new Error('Action input is too large')
-        const yes = await deps.confirm({action:'widgetAction', args:{widget:r.value.widget.title, action:descriptor.title}, detail})
+        const yes = await confirm({action:'widgetAction', args:{widget:r.value.widget.title, action:descriptor.title}, detail})
         if (yes !== true) return declined(`run ${action} on ${r.value.widget.title}`)
         return {content:untrusted(JSON.stringify(await deps.widgetRuntime(widgetId,action,input.input))),meta:{widgetId,action}}
       }
@@ -814,7 +874,7 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
           if (!text) throw new Error('Say what to send.')
           let group = g
           for (;;) {
-            const answer = await deps.confirm({ action: 'sendGroupMessage', args: { group: group.title }, detail: text, editable: { text, recipient: group.title } })
+            const answer = await confirm({ action: 'sendGroupMessage', args: { group: group.title }, detail: text, editable: { text, recipient: group.title } })
             if (answer === false) return declined(`send the message to "${group.title}"`)
             if (answer === true) break
             text = answer.text.trim().slice(0, 4000)
@@ -839,7 +899,7 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
         let recipient = peer
         for (;;) {
           if (!recipient.canDm) throw new Error(`${personLabel(recipient)} can't be messaged: they don't follow the user.`)
-          const answer = await deps.confirm({ action: 'sendMessage', args: { person: personLabel(recipient) }, detail: text, editable: { text, recipient: `@${recipient.username}` } })
+          const answer = await confirm({ action: 'sendMessage', args: { person: personLabel(recipient) }, detail: text, editable: { text, recipient: `@${recipient.username}` } })
           if (answer === false) return declined(`send the message to ${personLabel(recipient)}`)
           if (answer === true) break
           text = answer.text.trim().slice(0, 4000)
@@ -874,8 +934,8 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
           widgetId = r.value.widget.id
           widgetTitle = r.value.widget.title
         }
-        const ok = await deps.confirm({ action: 'communityPost', args: { widget: widgetTitle ?? '' }, detail: text })
-        if (!ok) return declined('publish the post')
+        const ok = await confirm({ action: 'communityPost', args: { widget: widgetTitle ?? '' }, detail: text })
+        if (ok !== true) return declined('publish the post')
         return { content: await deps.communityPost(text, widgetId) }
       }
 
@@ -893,8 +953,8 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
           return { content: `Opened the listing. ${deps.where()}` }
         }
         const target = enumArg(input, 'target', ['canvas', 'library'] as const) ?? 'canvas'
-        const ok = await deps.confirm({ action: 'installAsset', args: { asset: assetId, target } })
-        if (!ok) return declined('install the listing')
+        const ok = await confirm({ action: 'installAsset', args: { asset: assetId, target } })
+        if (ok !== true) return declined('install the listing')
         return { content: await deps.marketplace.install(assetId, target) }
       }
 
