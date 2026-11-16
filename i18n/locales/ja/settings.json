@@ -138,6 +138,7 @@
         "add-widget": "ウィジェットを追加",
         "toggle-edit": "プロンプトエディターを切り替え",
         "toggle-widget-lock": "ウィジェットのロック/解除",
+        "toggle-tile": "タイルを折りたたむ/開く",
         "minimize-widget": "ウィジェットを最小化",
         "toggle-maximize": "最大化/元に戻す",
         "toggle-widget-fullscreen": "全画面/元に戻す",

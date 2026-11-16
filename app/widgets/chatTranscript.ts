@@ -7,7 +7,7 @@ import type { WidgetChatMessage } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { sumTurnUsage, type WidgetTurnEvent } from '~/codegen/turnEvents'
 import { toolInputLabel } from '~/codegen/activity'
-import { parseAssistantOptions } from '~/codegen/widgetPrompt'
+import { parseAssistantOptions } from '~/codegen/widgetChatHelpers'
 
 /** The timeline to render for a message: live events for the streaming turn, stored
  *  events for a settled one, or a synthesis from the legacy fields. */

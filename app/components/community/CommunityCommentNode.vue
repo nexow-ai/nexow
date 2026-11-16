@@ -18,6 +18,7 @@ const emit = defineEmits<{
   (e: 'delete', comment: CommunityComment): void
   (e: 'edit', comment: CommunityComment, body: string): void
   (e: 'like', comment: CommunityComment): void
+  (e: 'refresh-media', comment: CommunityComment): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -30,6 +31,22 @@ const { relativeTime } = useRelativeTime(() => t('community.time.now'), { coarse
 // renders inside the 1-hour window; the parent thread performs the write.
 const editing = ref(false)
 const draft = ref('')
+const lightboxIndex = ref<number | null>(null)
+const mediaFailed = ref(false)
+watch(() => props.comment.media, () => { mediaFailed.value = false })
+function mediaError(event: Event) {
+  if (event.target instanceof HTMLImageElement || event.target instanceof HTMLVideoElement) mediaFailed.value = true
+}
+function refreshMedia() {
+  emit('refresh-media', props.comment)
+}
+function openMedia(index: number) {
+  lightboxIndex.value = index
+  // Refresh bounded signed URLs on an explicit open, including gallery items
+  // that have not loaded a thumbnail yet.
+  refreshMedia()
+}
+function onMediaDoubleTap() { if (!props.comment.liked_by_viewer) emit('like', props.comment) }
 
 function startEdit() {
   editing.value = true
@@ -45,7 +62,7 @@ function saveEdit() {
   const body = draft.value.trim()
   editing.value = false
   // A widget comment may lose its words; a plain one may not.
-  if ((!body && !props.comment.artifact) || body === props.comment.body) return
+  if ((!body && !props.comment.artifact && !props.comment.mediaAttachments?.length && !props.comment.media?.length) || body === props.comment.body) return
   emit('edit', props.comment, body)
 }
 
@@ -141,6 +158,26 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
           :author-id="comment.profile_id"
           :author-username="comment.author?.username"
         />
+        <div v-if="!editing && comment.media?.length" class="comment-media mt-2 max-w-sm" @error.capture="mediaError">
+          <CommunityPostMediaGrid
+            :media="comment.media"
+            :author-name="authorName(comment)"
+            @open="openMedia"
+            @doubletap="onMediaDoubleTap"
+          />
+        </div>
+        <div v-if="!editing && (comment.mediaError || mediaFailed)" class="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-default bg-elevated/50 px-2.5 py-2 text-xs text-muted" role="status">
+          <UIcon name="i-lucide-image-off" class="size-4 shrink-0" />
+          <span>{{ t('community.comments.mediaUnavailable') }}</span>
+          <UButton color="neutral" variant="ghost" size="3xs" icon="i-lucide-refresh-cw" :label="t('community.comments.retryMedia')" @click="refreshMedia" />
+        </div>
+        <CommunityMediaLightbox
+          v-if="lightboxIndex !== null && comment.media?.length"
+          :media="comment.media"
+          :model-value="lightboxIndex"
+          @update:model-value="lightboxIndex = $event"
+          @close="lightboxIndex = null"
+        />
         <CommunityNexowReplyStatus
           v-if="nexowView"
           :view="nexowView"
@@ -207,12 +244,17 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
         @delete="emit('delete', $event)"
         @edit="(target, body) => emit('edit', target, body)"
         @like="emit('like', $event)"
+        @refresh-media="emit('refresh-media', $event)"
       />
     </TransitionGroup>
   </li>
 </template>
 
 <style scoped>
+.comment-media :deep(img),
+.comment-media :deep(video) {
+  max-height: 16rem;
+}
 .comment-replies {
   position: relative;
   display: flex;

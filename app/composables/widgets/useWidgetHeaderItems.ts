@@ -38,6 +38,7 @@ export const WIDGET_HEADER_ITEMS: WidgetHeaderItemDef[] = [
   { id: 'capture', labelKey: 'widget.headerItems.capture', icon: 'i-lucide-camera' },
   { id: 'publish', labelKey: 'widget.headerItems.publish', icon: 'i-lucide-share-2' },
   { id: 'rerender', labelKey: 'widget.headerItems.rerender', icon: 'i-lucide-refresh-cw' },
+  { id: 'tile', labelKey: 'widget.headerItems.tile', icon: 'i-lucide-minimize' },
   { id: 'minimize', labelKey: 'widget.headerItems.minimize', icon: 'i-lucide-minimize-2' },
   { id: 'maximize', labelKey: 'widget.headerItems.maximize', icon: 'i-lucide-maximize-2' },
   { id: 'fullscreen', labelKey: 'widget.headerItems.fullscreen', icon: 'i-lucide-maximize' },

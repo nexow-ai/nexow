@@ -15,6 +15,7 @@ import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { backendNotDeployedLog } from '~/widgets/apps/bridgeReplies'
 import { useWidgetAppState } from '~/composables/widgets/useWidgetAppState'
 import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
+import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 
 // Keep the IndexedDB-backed composables light + deterministic (mirrors the
 // WidgetBox suite). useWidgetView / useLinkPick / useWidgetFocus run for real
@@ -219,6 +220,48 @@ describe('WidgetView', () => {
 
     expect(wrapper.find('widgets-prompt-panel-stub').exists()).toBe(true)
     expect(wrapper.find('widgets-embed-editor-stub').exists()).toBe(false)
+  })
+})
+
+describe('WidgetView — collapse shortcuts', () => {
+  it('requests a tile separately from the existing title-collapse action', async () => {
+    const id = 'tile-shortcut'
+    activeCode.value = 'export function render(){}'
+    useWidgetView().set(id, 'ui')
+    const wrapper = await mount({ widget: { ...widget, id } })
+    const focus = useWidgetFocus()
+    focus.focusedWidgetId.value = id
+
+    try {
+      focus.dispatchAction('toggle-tile')
+      expect(wrapper.emitted('requestToggleTile')).toEqual([[]])
+      expect(wrapper.emitted('requestToggleCollapse')).toBeUndefined()
+
+      focus.dispatchAction('toggle-collapse')
+      expect(wrapper.emitted('requestToggleCollapse')).toEqual([[]])
+      expect(wrapper.emitted('requestToggleTile')).toHaveLength(1)
+    } finally {
+      wrapper.unmount()
+      focus.focusedWidgetId.value = null
+    }
+  })
+
+  it('ignores both collapse actions when the widget is locked', async () => {
+    const id = 'locked-tile-shortcut'
+    activeCode.value = 'export function render(){}'
+    const wrapper = await mount({ widget: { ...widget, id, locked: true }, isLocked: true })
+    const focus = useWidgetFocus()
+    focus.focusedWidgetId.value = id
+
+    try {
+      focus.dispatchAction('toggle-tile')
+      focus.dispatchAction('toggle-collapse')
+      expect(wrapper.emitted('requestToggleTile')).toBeUndefined()
+      expect(wrapper.emitted('requestToggleCollapse')).toBeUndefined()
+    } finally {
+      wrapper.unmount()
+      focus.focusedWidgetId.value = null
+    }
   })
 })
 

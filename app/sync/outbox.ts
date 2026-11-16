@@ -17,8 +17,8 @@
 //  * Failed batches stay queued and retry with capped backoff; the status ref lets
 //    the header indicator show 'syncing'/'offline' honestly.
 //  * …unless the server refused the CONTENT (classifyUpsertError). Then the batch is
-//    split until the refusal is pinned to single rows, those are dropped from the queue
-//    and logged, and everything else lands. Resending a refused batch can only fail the
+//    split until the refusal is pinned to single rows, those remain in terminal local
+//    recovery without automatic retries, and everything else lands. Resending a refused batch can only fail the
 //    same way, and it used to block every write queued behind it, for good. Atomicity
 //    only gives way on that path, where the alternative was nothing committing at all.
 //  * Payloads go through pgSafe, so the strings jsonb refuses (NUL, half an emoji) are
@@ -64,12 +64,20 @@ export type OutboxStatus = 'idle' | 'pending' | 'flushing' | 'offline'
 interface QueuedWrite extends DocWrite {
   /** The account this write belongs to (claims uid at enqueue). */
   userId: string
+  rejected?: { message: string; code: string | null; status: number | null }
 }
 
 let _tabId: string | null = null
 let _deviceId: string | null = null
 // Coalesced queue: one slot per (collection, docId) — the latest write wins.
 const _queue = new Map<string, QueuedWrite>()
+// A network request does not make a row durable. Keep its journal shadow until
+// the server acknowledges it, even while the coalescing queue accepts new edits.
+const _inFlightWrites = new Map<string, QueuedWrite>()
+// Terminal payloads remain durable and shadow remote cache values until a new
+// explicit edit supersedes that same owner's key. Never cap/evict accepted data.
+const _rejectedWrites = new Map<string, QueuedWrite>()
+let _recoveryLoaded = false
 const _timers = new Map<DocCollection, ReturnType<typeof setTimeout>>()
 let _flushing: Promise<boolean> | null = null
 let _retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -87,7 +95,7 @@ export function outboxError(): Ref<string | null> {
 }
 
 export function pendingWrites(): number {
-  return _queue.size
+  return _queue.size + rejectedWritesFor().length
 }
 
 /** One coalescing slot per (collection, docId). NUL can't appear in either part, so
@@ -96,6 +104,43 @@ export function pendingWrites(): number {
  *  pending-writes shadow). */
 function queueKey(collection: DocCollection, docId: string): string {
   return `${collection}\0${docId}`
+}
+function ownerKey(write: QueuedWrite): string { return JSON.stringify([write.userId, write.collection, write.docId]) }
+function rejectedWritesFor(include: (write: QueuedWrite) => boolean = () => true, ownerId: string | null = uid()): QueuedWrite[] {
+  return [..._rejectedWrites.values()].filter(write => write.userId === ownerId && include(write))
+}
+function recoveryError(writes: QueuedWrite[]): string | null {
+  return writes.length ? rejectedSummary(writes.map(write => ({ write, error: write.rejected! }))) : null
+}
+function loadRejectedRecovery(): void {
+  if (_recoveryLoaded || typeof localStorage === 'undefined') return
+  let rows: unknown
+  try { rows = JSON.parse(localStorage.getItem(JOURNAL_KEY) ?? '[]') } catch { return }
+  if (Array.isArray(rows)) for (const write of rows as QueuedWrite[]) {
+    if (!write || typeof write.userId !== 'string' || typeof write.collection !== 'string' || typeof write.docId !== 'string' || !write.rejected) continue
+    _rejectedWrites.set(ownerKey(write), { ...write, rejected: {
+      message: typeof write.rejected.message === 'string' ? write.rejected.message.slice(0, 300) : 'This saved write needs an explicit edit before retrying.',
+      code: typeof write.rejected.code === 'string' ? write.rejected.code : null,
+      status: typeof write.rejected.status === 'number' ? write.rejected.status : null
+    } })
+  }
+  _recoveryLoaded = true
+}
+
+/** Recovery/diagnostics may inspect only the signed-in owner's retained payloads. */
+export function rejectedOutboxWrites(): QueuedWrite[] {
+  loadRejectedRecovery()
+  return JSON.parse(JSON.stringify(rejectedWritesFor())) as QueuedWrite[]
+}
+
+/** Device cleanup preserves this journal only while refused payloads remain. */
+export function hasRejectedOutboxRecovery(): boolean {
+  if (_rejectedWrites.size) return true
+  if (typeof localStorage === 'undefined') return false
+  try {
+    const rows: unknown = JSON.parse(localStorage.getItem(JOURNAL_KEY) ?? '[]')
+    return Array.isArray(rows) && rows.some(row => row && typeof row === 'object' && (row as QueuedWrite).rejected)
+  } catch { return false }
 }
 
 // ---------------------------------------------------------------------------------
@@ -124,17 +169,33 @@ function scheduleJournalWrite(): void {
 
 /** Rewrite the journal from the live queue, now. Callers that must not wait for the
  *  microtask (flush completion, clear, replay) use this directly. */
-function writeJournal(): void {
+function writeJournal(strict = false): void {
   _journalDirty = false
-  if (typeof localStorage === 'undefined') return
   try {
-    const rows = [..._queue.values()].filter(journalWorthy)
+    if (typeof localStorage === 'undefined') throw new Error('Local storage is unavailable')
+    loadRejectedRecovery()
+    const unacknowledged = new Map(_rejectedWrites)
+    for (const write of _inFlightWrites.values()) unacknowledged.set(ownerKey(write), write)
+    for (const write of _queue.values()) unacknowledged.set(ownerKey(write), write)
+    const rows = [...unacknowledged.values()].filter(journalWorthy)
     if (!rows.length) localStorage.removeItem(JOURNAL_KEY)
     else localStorage.setItem(JOURNAL_KEY, JSON.stringify(rows))
-  } catch {
+  } catch (error) {
     // A full/blocked quota must never break the in-memory write path — the journal is a
-    // recovery aid, not the source of truth.
+    // recovery aid for legacy callers. Explicit durability receipts must fail.
+    if (strict) throw error
   }
+}
+
+/** A strict local commit barrier for an explicit Save receipt. This does not
+ * wait for the server or assert that synchronization succeeded. */
+export function commitOutboxJournal(expectedOwner: string | null = uid()): void {
+  if (!expectedOwner || uid() !== expectedOwner) throw new Error('The widget account changed before its changes could be saved')
+  if (_frozen) throw new Error('Widget persistence is paused while the account or storage mode changes')
+  writeJournal(true)
+  if (_frozen || uid() !== expectedOwner) throw new Error('The widget account changed while saving its changes')
+  const refused = rejectedWritesFor(() => true, expectedOwner)
+  if (refused.length) throw new Error(recoveryError(refused)!)
 }
 
 /**
@@ -146,6 +207,7 @@ function writeJournal(): void {
  */
 export function replayJournal(userId: string): number {
   if (typeof localStorage === 'undefined' || !userId) return 0
+  loadRejectedRecovery()
   let rows: QueuedWrite[] = []
   try {
     const raw = localStorage.getItem(JOURNAL_KEY)
@@ -162,22 +224,33 @@ export function replayJournal(userId: string): number {
   const touched = new Set<DocCollection>()
   for (const w of rows) {
     if (!w || typeof w.collection !== 'string' || typeof w.docId !== 'string') continue
+    const key = queueKey(w.collection, w.docId)
+    // Load foreign terminal recovery without applying it or exposing it to this
+    // account; an ordinary account teardown must not delete its only payload.
+    if (w.rejected && typeof w.userId === 'string' && _queue.get(key)?.userId !== w.userId) {
+      _rejectedWrites.set(ownerKey(w), { ...w, rejected: {
+        message: typeof w.rejected.message === 'string' ? w.rejected.message.slice(0, 300) : 'This saved write needs an explicit edit before retrying.',
+        code: typeof w.rejected.code === 'string' ? w.rejected.code : null,
+        status: typeof w.rejected.status === 'number' ? w.rejected.status : null
+      } })
+    }
     // Cross-account guard, same rule the flush applies: never replay another account's
     // writes into this session.
     if (w.userId !== userId) continue
-    const key = queueKey(w.collection, w.docId)
     if (_queue.has(key)) continue
-    _queue.set(key, { collection: w.collection, docId: w.docId, data: w.data ?? null, userId })
+    if (!w.rejected) _queue.set(key, { collection: w.collection, docId: w.docId, data: w.data ?? null, userId })
     // Re-apply optimistically so the UI shows the recovered write immediately, exactly as
     // the original enqueue did. Remote rows for these docs are shadowed while queued.
     if (w.data == null) cacheDelete(w.collection, w.docId)
     else cacheSet(w.collection, w.docId, w.data)
-    touched.add(w.collection)
+    if (!w.rejected) touched.add(w.collection)
     replayed++
   }
   if (replayed) {
     writeJournal()
-    _status.value = 'pending'
+    const refused = rejectedWritesFor()
+    _status.value = refused.length ? 'offline' : 'pending'
+    _lastError.value = recoveryError(refused)
     for (const c of touched) scheduleFlush(c)
   }
   return replayed
@@ -213,7 +286,16 @@ export function onOutboxFlushed(fn: () => void): () => void {
  *  row over a doc with a pending local write — the local edit wins and flushes soon
  *  (the standard pending-writes shadow, so typing never loses to a realtime echo). */
 export function hasPendingWrite(collection: DocCollection, docId: string): boolean {
-  return _queue.has(queueKey(collection, docId))
+  const key = queueKey(collection, docId)
+  return _queue.has(key) || _inFlightWrites.has(key) || rejectedWritesFor(write => queueKey(write.collection, write.docId) === key).length > 0
+}
+
+/** A new private embed must not read its head/version before their first
+ * upload has been acknowledged, including a batch already in flight. */
+export function hasUnacknowledgedWidgetWrites(widgetId: string): boolean {
+  const belongs = (write: QueuedWrite) => (['widget', 'state'].includes(write.collection) && write.docId === widgetId)
+    || (['widget-version', 'widget-chat', 'widget-data'].includes(write.collection) && write.docId.startsWith(widgetId + ':'))
+  return [..._queue.values(), ..._inFlightWrites.values(), ...rejectedWritesFor()].some(belongs)
 }
 
 /** This tab's writer identity, embedded in every row for realtime echo suppression.
@@ -263,10 +345,13 @@ export function enqueueDoc(collection: DocCollection, docId: string, data: unkno
   if (_frozen) return
   const userId = uid()
   if (!userId) return
+  loadRejectedRecovery()
+  _rejectedWrites.delete(ownerKey({ collection, docId, data, userId }))
   if (data == null) cacheDelete(collection, docId)
   else cacheSet(collection, docId, data)
   _queue.set(queueKey(collection, docId), { collection, docId, data, userId })
   _status.value = 'pending'
+  _lastError.value = recoveryError(rejectedWritesFor())
   // On disk by the end of this turn, well before the debounce window closes, so the
   // write survives the tab dying inside it (the window this write is about to spend waiting).
   if (JOURNALLED_COLLECTIONS.has(collection)) scheduleJournalWrite()
@@ -333,8 +418,10 @@ export async function flushWidgetOutbox(widgetId: string, expectedOwner: string 
 
 async function doFlush(include: (write: QueuedWrite) => boolean = () => true, strict = false, expectedOwner?: string): Promise<boolean> {
   if (_queue.size === 0) {
-    _status.value = 'idle'
-    return true
+    const refused = rejectedWritesFor(include, expectedOwner ?? uid())
+    _status.value = refused.length ? 'offline' : 'idle'
+    _lastError.value = recoveryError(refused)
+    return refused.length === 0
   }
   const client = syncClient()
   if (!client) return false
@@ -355,6 +442,7 @@ async function doFlush(include: (write: QueuedWrite) => boolean = () => true, st
   // The cross-account guard: drop anything stamped for a different account than the
   // live session (a switch happened between enqueue and flush).
   const own = snapshot.filter((w) => w.userId === live)
+  for (const write of own) _inFlightWrites.set(queueKey(write.collection, write.docId), write)
 
   _status.value = 'flushing'
   const origin = originId()
@@ -362,6 +450,7 @@ async function doFlush(include: (write: QueuedWrite) => boolean = () => true, st
   const requeue = (writes: QueuedWrite[]) => {
     for (const w of writes) {
       const key = queueKey(w.collection, w.docId)
+      _inFlightWrites.delete(key)
       if (!_queue.has(key)) _queue.set(key, w)
     }
   }
@@ -375,6 +464,7 @@ async function doFlush(include: (write: QueuedWrite) => boolean = () => true, st
     const batch = work.shift()!
     const error = await upsertBatch(client, live, origin, batch)
     if (!error) {
+      for (const write of batch) _inFlightWrites.delete(queueKey(write.collection, write.docId))
       landedOne = true
       continue
     }
@@ -406,18 +496,25 @@ async function doFlush(include: (write: QueuedWrite) => boolean = () => true, st
       requeue(batch)
       timedOut = true
     } else {
-      rejected.push({ write: batch[0]!, error })
+      const write = batch[0]!, key = queueKey(write.collection, write.docId)
+      _inFlightWrites.delete(key)
+      // A later explicit edit of this owner's row already superseded this
+      // refused payload. Foreign rows with the same id never supersede it.
+      if (_queue.get(key)?.userId !== write.userId) _rejectedWrites.set(ownerKey(write), { ...write, rejected: {
+        message: error.message.slice(0, 300), code: error.code ?? null, status: error.status ?? null
+      } })
+      rejected.push({ write, error })
     }
   }
 
   if (rejected.length) reportRejected(rejected)
   if (timedOut) scheduleRetry()
   else _retryAttempt = 0
-  _lastError.value = rejected.length ? rejectedSummary(rejected) : null
-  _status.value = _queue.size ? 'pending' : 'idle'
-  // Everything in this drain is durable server-side now or was refused for good, so its
-  // journal entries are no longer needed. (Writes queued DURING the flush, and a timed-out
-  // row put back above, are in _queue and stay journalled.)
+  const refused = rejectedWritesFor(() => true, live)
+  _lastError.value = recoveryError(refused)
+  _status.value = refused.length ? 'offline' : _queue.size ? 'pending' : 'idle'
+  // Successful rows leave the journal. Refused payloads remain terminal; newer
+  // queued edits and retryable failures keep their ordinary journal slots.
   writeJournal()
   // Tell the replicator: any remote row it deferred behind one of these docs can now be
   // re-read safely (see registerDeferredReread in replicator.ts).
@@ -428,7 +525,7 @@ async function doFlush(include: (write: QueuedWrite) => boolean = () => true, st
       /* a listener must never break the flush result */
     }
   }
-  return ![..._queue.values()].some(include) && (!strict || rejected.length === 0)
+  return ![..._queue.values()].some(include) && rejectedWritesFor(include, live).length === 0 && (!strict || rejected.length === 0)
 }
 
 // ---------------------------------------------------------------------------------
@@ -539,18 +636,23 @@ function scheduleRetry(): void {
 /** Drop everything queued (logout wipe / teardown after a completed mode move).
  *  Never call while writes might still matter — flushOutbox() first. */
 export function clearOutbox(): void {
+  loadRejectedRecovery()
   _queue.clear()
+  _inFlightWrites.clear()
   clearTimers()
   _retryAttempt = 0
-  _status.value = 'idle'
-  _lastError.value = null
-  // Dropping the queue must drop its on-disk shadow too, or a logout wipe would leave
-  // the next boot replaying the writes it just discarded.
+  const refused = rejectedWritesFor()
+  _status.value = refused.length ? 'offline' : 'idle'
+  _lastError.value = recoveryError(refused)
+  // Ordinary teardown drops queued work but retains refused payloads for the
+  // same owner after reauthentication, including other accounts' recovery rows.
   writeJournal()
 }
 
 /** Test hook: reset module state (queue, timers, ids) between cases. */
 export function __resetOutbox(): void {
+  _recoveryLoaded = true
+  _rejectedWrites.clear()
   clearOutbox()
   _tabId = null
   _deviceId = null
@@ -560,4 +662,5 @@ export function __resetOutbox(): void {
   if (typeof localStorage !== 'undefined') {
     try { localStorage.removeItem(JOURNAL_KEY) } catch { /* ignore */ }
   }
+  _recoveryLoaded = false
 }

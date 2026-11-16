@@ -1,15 +1,15 @@
-import { createError, getRouterParam, getQuery } from 'h3'
+import { createError, getRouterParam, getQuery, setResponseHeader } from 'h3'
 import { requestClient } from '~~/server/utils/requestUser'
 import { dataRpc, type DataSession } from '~/widgets/dataCollab/contracts'
 import { readMobileDataEmbed } from '~~/server/utils/mobileWidgetData'
 import { assertSafeWidgetId, readWidgetEmbed, requireBearerToken, userIdFromBearerToken } from '~~/server/utils/widgetEmbed'
-import { serviceRoleClient } from '~~/server/utils/supabaseService'
 
 export default defineEventHandler(async (event) => {
+  setResponseHeader(event, 'cache-control', 'private, no-store')
   const widgetId = assertSafeWidgetId(getRouterParam(event, 'id') ?? '')
   const token = requireBearerToken(event)
   const userId = await userIdFromBearerToken(token)
-  const db = serviceRoleClient()
+  const db = await requestClient(event)
   const embed = await readWidgetEmbed(db, userId, widgetId)
 
   if (!embed) {

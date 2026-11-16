@@ -38,6 +38,7 @@
 
 import { ENTRY_PATH, isValidPath, type WidgetFile, isFrontendPath } from '~/widgets/files'
 import { isAssetPointerPath } from '~/widgets/assets'
+import { applyStarterPersistenceCompatibility } from './starterRuntimeCompatibility'
 
 /** What the host posts to the sandbox for a bootable widget. */
 export interface LinkedModules {
@@ -349,6 +350,12 @@ export function linkWidgetFiles(files: readonly WidgetFile[], mode: 'widget' | '
   if (!files.length) return { ok: false, error: 'this widget has no code yet.' }
   const byPath = new Map(linkableFiles(files).map((f) => [f.path, f.code]))
   if (!byPath.size) return { ok: false, error: 'this widget has no code yet.' }
+  // Only the exact original single-file program qualifies. Even an added file
+  // is a customization; compatibility must never rewrite the user's work.
+  if (mode === 'widget' && files.length === 1 && files[0]!.path === ENTRY_PATH) {
+    try { byPath.set(ENTRY_PATH, applyStarterPersistenceCompatibility(byPath.get(ENTRY_PATH)!)) }
+    catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'The starter persistence fix could not be verified.' } }
+  }
   const entry = mode === 'link'
     ? (byPath.has(ENTRY_PATH) ? ENTRY_PATH : [...byPath.keys()][0]!)
     : ENTRY_PATH

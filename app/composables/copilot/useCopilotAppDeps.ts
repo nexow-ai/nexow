@@ -12,7 +12,9 @@
 //
 // Everything here is client-only by nature (DOM captures, the user's realtime session).
 
-import { nextTick } from 'vue'
+import { getCurrentScope, nextTick, watch } from 'vue'
+import { useAuth } from '~/composables/account/useAuth'
+import { useCollabScreens } from '~/composables/collab/useCollabScreens'
 import { getWidgetRecord, getWidgetState } from '~/widgets/db'
 import { versionFiles } from '~/widgets/files'
 import { appManifestOf } from '~/widgets/apps/tree'
@@ -29,6 +31,7 @@ import type {
   NotificationSource
 } from '~/copilot/copilotAppTools'
 import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
+import { canvasElementPatch } from '~/copilot/canvasElement'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useScreenClose } from '~/composables/widgets/useScreenClose'
 import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidgetFocus'
@@ -244,6 +247,7 @@ async function toModelImage(dataUrl: string): Promise<AppToolImage | null> {
 export function useCopilotAppDeps() {
   const nuxtApp = useNuxtApp()
   const dashboards = useDashboards()
+  const ownerScope = getCurrentScope()
 
   // Where revert reads and restores — set once a deps instance exists.
   _readLayout = () => JSON.stringify(dashboards.workspaces.value)
@@ -252,8 +256,18 @@ export function useCopilotAppDeps() {
   let lazy: Lazy | null = null
 
   function createComposables() {
+    const auth = useAuth()
+    let accountEpoch = 0
+    const trackAccount = () => watch(auth.userId, () => { accountEpoch++ }, { flush: 'sync' })
+    // Lazy construction may run from an event handler. Attach the observer to
+    // the composable owner's scope so its lifetime still follows that owner.
+    if (ownerScope?.active) ownerScope.run(trackAccount)
+    else trackAccount()
     return {
       deepLinks: useDeepLinks(),
+      auth,
+      accountEpoch: () => accountEpoch,
+      collabScreens: useCollabScreens(),
       panelExpand: usePanelExpand(),
       kwami: useKwamiPanel(),
       copilotPanel: useCopilotPanel(),
@@ -351,7 +365,11 @@ export function useCopilotAppDeps() {
           id: d.id,
           name: d.name,
           locked: !!d.locked,
-          widgets: d.widgets.map((w): AppTreeWidget => ({ id: w.id, title: w.title }))
+          widgets: d.widgets.map((w): AppTreeWidget => ({ id: w.id, title: w.title, ...(w.tiled ? { tiled: true } : {}), ...(w.collapsed ? { collapsed: true } : {}), ...(w.hidden ? { hidden: true } : {}) })),
+          ...(d.boardElements?.length ? { boardElements: d.boardElements.map(el => ({ ...el })) } : {}),
+          ...(d.zoom !== undefined ? { zoom: d.zoom } : {}),
+          ...(d.allowXScroll !== undefined ? { allowXScroll: d.allowXScroll } : {}),
+          ...(d.allowYScroll !== undefined ? { allowYScroll: d.allowYScroll } : {})
         }))
       }))
     }
@@ -464,7 +482,15 @@ export function useCopilotAppDeps() {
 
   function buildAppDeps(opts: { signal?: AbortSignal, conversationId?: string } = {}): CopilotAppDeps {
     const conversationKey = opts.conversationId ?? ''
+    const auth = c().auth
+    const ownerId = auth.userId.value
+    const ownerEpoch = c().accountEpoch()
+    function assertCurrent() {
+      opts.signal?.throwIfAborted()
+      if (auth.userId.value !== ownerId || c().accountEpoch() !== ownerEpoch) throw new Error('The account changed — this action was cancelled. Start a new request for the current account.')
+    }
     return {
+      assertCurrent,
       tree,
       stateSummary: () => formatAppState(snapshot()),
       where: () => formatWhere(snapshot()),
@@ -545,7 +571,8 @@ export function useCopilotAppDeps() {
         close: async (id) => {
           const d = activateWorkspaceOf(id)
           if (dashboards.dashboards.value.length <= 1) throw new Error('It is the only screen of its workspace — it cannot be closed.')
-          const ok = await c().screenClose.closeScreen(d)
+          const ok = await c().screenClose.closeScreen(d, { assertCurrent })
+          assertCurrent()
           if (!ok || findScreen(id)) throw new Error('The screen could not be closed (saving it to the library failed).')
         },
         duplicate: async (id) => {
@@ -579,10 +606,11 @@ export function useCopilotAppDeps() {
           const d = activateWorkspaceOf(id)
           if (!!d.locked !== locked) dashboards.toggleLock(id)
         },
-        clear: (id) => {
+        clear: async (id) => {
           const d = activateWorkspaceOf(id)
           if (d.locked) throw new Error('The screen is locked — unlock it first.')
-          dashboards.clearWidgets(id)
+          if (!await dashboards.clearWidgets(id, { assertCurrent })) throw new Error('The screen could not be cleared. Its widgets have been kept.')
+          assertCurrent()
         },
         tidy: (id, style) => {
           activateWorkspaceOf(id)
@@ -592,7 +620,29 @@ export function useCopilotAppDeps() {
           const d = activateWorkspaceOf(id)
           dashboards.setCanvasZoom(zoom, id)
           return d.zoom ?? zoom
+        },
+        setScroll: (id, axes) => {
+          assertCurrent()
+          const d = activateWorkspaceOf(id)
+          if (axes.x !== undefined && (d.allowXScroll !== false) !== axes.x) dashboards.toggleAllowXScroll(id)
+          if (axes.y !== undefined && (d.allowYScroll !== false) !== axes.y) dashboards.toggleAllowYScroll(id)
         }
+      },
+
+      insertCanvasElement: (screenId, input) => {
+        assertCurrent()
+        const d = activateWorkspaceOf(screenId)
+        if (d.locked) throw new Error('The screen is locked — unlock it first.')
+        if (d.collabId && !c().collabScreens.canWrite(d.collabId)) throw new Error('This shared screen is read-only — ask its owner for edit access.')
+        const id = dashboards.addBoardElement({ kind: input.kind, src: input.src }, screenId)
+        if (!id) throw new Error('The element could not be inserted. Check the screen and its lock.')
+        // Like palette insertion: a new annotation must be visible above occupied
+        // canvas boxes. The style belongs to the insert's single undo snapshot.
+        const above = input.above ?? (d.widgets.some(w => !w.hidden && !w.groupId) || !!d.groups?.length)
+        dashboards.updateBoardElement(screenId, id, { ...canvasElementPatch(input), above }, { withSnapshot: false })
+        const element = d.boardElements?.find(el => el.id === id)
+        if (!element) throw new Error('The inserted element is no longer on that screen.')
+        return { ...element }
       },
 
       widget: {
@@ -606,6 +656,7 @@ export function useCopilotAppDeps() {
             const panel=z.customPanels.panels.value.find(item=>item.id===panelId && item.widgetId===id)
             if(!panel)throw new Error('That panel is no longer available.')
             if(op==='collapse')throw new Error('Panels currently support closing and restoring, but not a title-only strip. Use minimize to close this panel or expand to reopen it.')
+            if(op==='collapse_to_tile' || op==='expand_from_tile')throw new Error('Panels do not support icon tiles. Use minimize to close this panel or expand to reopen it.')
             if(op==='open_builder' || op==='open_tab')throw new Error('Custom panels currently show their running widget; their canvas builder controls are not available inside the panel.')
             if(op==='minimize'){
               if(z.panelExpand.isPanelExpanded(panelId))z.panelExpand.collapsePanel()
@@ -656,6 +707,25 @@ export function useCopilotAppDeps() {
               if (collapsed !== (op === 'collapse')) dispatch('toggle-collapse')
               return `${op === 'collapse' ? 'Collapsed to title' : 'Expanded'} ${label}.`
             }
+            case 'collapse_to_tile':
+            case 'expand_from_tile': {
+              // Read the live widget after mounting: the resolved tree may be stale,
+              // and a lock can change while its workspace is being brought up.
+              const live = findWidget(id)
+              if (!live) throw new Error('That widget no longer exists.')
+              if (live.d.locked || live.locked) throw new Error('The widget or its screen is locked — unlock it first.')
+              const tiled = op === 'collapse_to_tile'
+              const widget = live.d.widgets.find(item => item.id === id)!
+              if (!!widget.tiled === tiled) return `${label} is already ${tiled ? 'collapsed to a tile' : 'expanded from its tile'}.`
+              dispatch('toggle-tile')
+              await nextTick()
+              // A missing handler or an unavailable canvas must not report success.
+              const applied = findWidget(id)?.d.widgets.find(item => item.id === id)
+              if (!applied || !!applied.tiled !== tiled) {
+                throw new Error(`Could not ${tiled ? 'collapse the widget to a tile' : 'expand the widget from its tile'}. Open its screen and try again.`)
+              }
+              return tiled ? `Collapsed ${label} to a tile.` : `Expanded ${label} from its tile to its previous size.`
+            }
             case 'minimize':
               dispatch('minimize')
               return `Minimized ${label}.`
@@ -683,12 +753,13 @@ export function useCopilotAppDeps() {
           if (hit.d.locked) throw new Error('The screen is locked — unlock it first.')
           dashboards.updateWidget(hit.d.id, id, { title })
         },
-        close: (id) => {
+        close: async (id) => {
           const hit = findWidget(id)
           if (!hit) throw new Error('That widget no longer exists.')
           activateWorkspaceOf(hit.d.id)
           if (hit.d.locked) throw new Error('The screen is locked — unlock it first.')
-          dashboards.removeWidget(hit.d.id, id)
+          if (!await dashboards.removeWidget(hit.d.id, id, { assertCurrent })) throw new Error('The widget could not be closed. Its data and position have been kept.')
+          assertCurrent()
         },
         duplicate: async (id) => {
           const hit = findWidget(id)
@@ -887,6 +958,10 @@ export function useCopilotAppDeps() {
           z.rail.railOpen.value = patch.railVisible
           done.push(`workspace rail ${patch.railVisible ? 'shown' : 'hidden'}`)
         }
+        if (patch.railAutohide !== undefined) {
+          z.rail.railAutoHide.value = patch.railAutohide
+          done.push(`workspace rail autohide ${patch.railAutohide ? 'on' : 'off'}`)
+        }
         if (patch.toolbarVisible !== undefined) {
           z.toolbar.trayVisible.value = patch.toolbarVisible
           done.push(`toolbar ${patch.toolbarVisible ? 'shown' : 'hidden'}`)
@@ -1081,19 +1156,35 @@ export function useCopilotAppDeps() {
         }
       },
 
-      confirm: (req: AppConfirmRequest) =>
-        c().orderConfirm.requestOrderDecision(
-          {
-            kind: 'copilotAction',
-            title: t(`copilot.confirm.${req.action}`, req.args),
-            detail: req.detail,
-            editable: req.editable,
-            danger: req.danger,
-            origin: 'copilot',
-            voiceConfirmable: true
-          },
-          { signal: opts.signal }
-        )
+      confirm: async (req: AppConfirmRequest) => {
+        assertCurrent()
+        // A pending yes belongs to this account and this turn. Withdraw it as soon
+        // as either changes, so a later click/voice answer cannot revive the action.
+        const controller = new AbortController()
+        const abort = () => controller.abort()
+        opts.signal?.addEventListener('abort', abort, { once: true })
+        const stop = watch(auth.userId, id => { if (id !== ownerId) abort() }, { flush: 'sync' })
+        try {
+          const decision = await c().orderConfirm.requestOrderDecision(
+            {
+              kind: 'copilotAction',
+              title: t(`copilot.confirm.${req.action}`, req.args),
+              detail: req.detail,
+              editable: req.editable,
+              danger: req.danger,
+              origin: 'copilot',
+              voiceConfirmable: true
+            },
+            { signal: controller.signal }
+          )
+          if (controller.signal.aborted || auth.userId.value !== ownerId) return false
+          assertCurrent()
+          return decision
+        } finally {
+          stop()
+          opts.signal?.removeEventListener('abort', abort)
+        }
+      }
     }
   }
 

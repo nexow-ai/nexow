@@ -31,7 +31,7 @@ import type { TeamMode } from '~/codegen/teamMode'
 import type { ToolCallContext, ToolExecution, WidgetTodoItem, WidgetToolMeta } from '~/codegen/turnEvents'
 import { AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
 import { cachedSystem, isAlwaysThinkingModel, normalizeEffort, normalizeThinking } from '~/codegen/config'
-import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM } from '~/codegen/widgetPrompt'
+import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM } from '~/codegen/widgetSummary'
 import {
   USAGE_MARKER,
   coerceUsage,

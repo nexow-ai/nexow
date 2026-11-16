@@ -43,14 +43,17 @@ describe('widgetEmbedFromDocs', () => {
       ],
       {
         data: { widgetId: 'widget-1', state: { filter: 'open' } },
-        deleted: false
+        deleted: false,
+        // Runtime hydration must carry the exact CAS token of every saved row.
+        updated_at: '2026-09-08T10:00:01Z'
       },
       [
         {
           collection: 'widget-data',
           doc_id: 'widget-1:task-1',
           data: { widgetId: 'widget-1', key: 'task-1', value: { done: false }, updatedAt: 2 },
-          deleted: false
+          deleted: false,
+          updated_at: '2026-09-08T10:00:02Z'
         }
       ]
     )
@@ -67,6 +70,7 @@ describe('widgetEmbedFromDocs', () => {
     expect(embed?.storeItems).toEqual([
       { widgetId: 'widget-1', key: 'task-1', value: { done: false }, updatedAt: 2 }
     ])
+    expect(embed).toMatchObject({ persistenceLoaded: true, stateRevision: '2026-09-08T10:00:01Z', storeRevisions: { 'task-1': '2026-09-08T10:00:02Z' } })
   })
 
   it('falls back to legacy inline versions and picks the newest runnable version', () => {

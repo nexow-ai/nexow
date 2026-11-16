@@ -133,8 +133,8 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
   link: 1000,
   // Same rarity/weight profile as link — a declared wiring change, not per-keystroke churn.
   attachment: 1000,
-  // ctx.store items are user-authored (a to-do, a note) — unlike ctx.setState
-  // they are NOT re-derivable, so they get an interactive tier.
+  // Authored rows get an interactive tier; the state blob keeps its slower
+  // network tier while both forms are journalled immediately on this device.
   'widget-data': 400,
   settings: 500,
   agent: 1000,
@@ -162,11 +162,11 @@ export const FLUSH_TIER_MS: Record<DocCollection, number> = {
  *
  * Why not everything: the queue is serialized synchronously on each enqueue, so
  * journalling the telemetry tiers would mean re-serializing base64 thumbnails and
- * ctx.state blobs several times a second for data nobody misses. The rule is "would a
+ * high-volume derived blobs several times a second. The rule is "would a
  * user notice this was gone?" — authored content yes, derived/telemetry no.
  *
- * `state` is a deliberate omission despite being user-affecting: it is re-derivable by
- * the widget on next run, and it is the highest-churn collection in the app.
+ * `state` includes irreplaceable input drafts, preferences, timers and progress.
+ * It must survive a tab close even though its remote network tier stays slow.
  */
 export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCollection>([
   'workspaces',
@@ -181,6 +181,7 @@ export const JOURNALLED_COLLECTIONS: ReadonlySet<DocCollection> = new Set<DocCol
   'link',
   'attachment',
   'widget-data',
+  'state',
   'settings',
   'agent',
   'agent-memory',

@@ -9,6 +9,8 @@ import {
   deleteWidgetRecord,
   getAllWidgetIds,
   getWidgetRecord,
+  getWidgetState,
+  listWidgetData,
   saveToLibrary,
   getLibrary,
   mergeLibraryEntryHistory,
@@ -17,7 +19,8 @@ import {
   type LibraryEntry,
   type WidgetChatMessage,
   type WidgetMeta,
-  type WidgetVersion
+  type WidgetVersion,
+  type WidgetRuntimeData
 } from '~/widgets/db'
 import { readPcWidget } from '~/utils/dashboard/pcWidget'
 import { notify } from '~/utils/notify'
@@ -29,6 +32,13 @@ import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import { canonicalTree, versionFiles } from '~/widgets/files'
 import { titleFromPrompt } from '~/codegen/titleContract'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+import { drainWidgetData } from '~/widgets/dataCollab/persistence'
+import { beginWidgetDataOperation, type WidgetDataOperation } from '~/widgets/db/operationScope'
+import { readWidgetRuntimeSnapshot } from '~/widgets/mobilePersistence/snapshot'
+import { captureWidgetDataArchiveBinding, type WidgetDataArchiveBinding } from '~/widgets/dataCollab/archiveBinding'
+import { commitOutboxJournal } from '~/sync/outbox'
+import { isCloudMode } from '~/sync/mode'
+import { uid } from '~/sync/session'
 
 // Registers the cross-tab library subscriber only once, however many components
 // use the composable (mirrors useLinks).
@@ -84,11 +94,15 @@ export function useWidgetLibrary() {
 
   async function loadLibrary() {
     if (!import.meta.client) return
-    const next = await getLibrary()
-    // Reloaded on every panel open and cross-tab change; most of those bring back the
-    // list that is already on screen, and a fresh array would re-render every row for it.
-    if (signature(next) === signature(library.value)) return
-    library.value = next
+    const operation = beginWidgetDataOperation()
+    try {
+      const next = await getLibrary()
+      operation.assert()
+      // Reloaded on every panel open and cross-tab change; most of those bring back the
+      // list that is already on screen, and a fresh array would re-render every row for it.
+      if (signature(next) === signature(library.value)) return
+      library.value = next
+    } finally { operation.dispose() }
   }
 
   // Another tab mutated the library → reload ours from IndexedDB. Bound once; the
@@ -138,36 +152,76 @@ export function useWidgetLibrary() {
     api?: WidgetApiSpec,
     /** The widget's chosen icon (see LibraryEntry.icon): a library round trip must not
      *  hand a widget back with the default face its owner replaced. */
-    icon?: WidgetIconSpec
+    icon?: WidgetIconSpec,
+    sourceWidgetId?: string,
+    runtimeData?: WidgetRuntimeData,
+    dataSession?: WidgetDataArchiveBinding,
+    resumeSource?: true
   ): Promise<LibraryEntry | null> {
     if (!import.meta.client) return null
-    // A conversation with no build yet is still worth archiving (a DRAFT) — it is
-    // the only copy of the thread once the widget's record is deleted.
-    if (!versions.length && !chat?.length) return null
-    const code = activeCodeOf(versions, activeVersionId)
-    const current = await getLibrary()
-    // Dedupe identical snapshots by active code — but ONLY for entries that have
-    // code. A draft's activeCodeOf() is undefined, so matching on it would make
-    // every draft collapse onto the first one (undefined === undefined) and each
-    // subsequent archived conversation would be silently dropped.
-    let entry = code === undefined
-      ? null
-      : current.find((e) => e.versions.length && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
-    if (!entry) {
-      entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin, api, icon })
-    } else {
-      // A DEDUPE MUST MERGE, NEVER DISCARD. The matched entry has the same active code —
-      // that is all it has in common. It is routinely the entry written after the last
-      // build, which carries no conversation at all, while `chat` here is the widget's
-      // entire thread and its record is about to be deleted by the caller (archiveWidget).
-      // Returning the match unchanged therefore destroyed the conversation on the ordinary
-      // act of closing a widget. Folding is additive: nothing already on the entry is
-      // overwritten (see applyLibraryHistoryPatch).
-      await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry, api, icon })
-    }
-    library.value = await getLibrary()
-    broadcastStoreChange('library')
-    return entry
+    const operation = beginWidgetDataOperation()
+    const ownerId = uid()
+    try {
+      // A conversation with no build yet is still worth archiving (a DRAFT) — it is
+      // the only copy of the thread once the widget's record is deleted.
+      if (!versions.length && !chat?.length) return null
+      const code = activeCodeOf(versions, activeVersionId)
+      const current = await getLibrary()
+      operation.assert()
+      // Dedupe identical snapshots by active code — but ONLY for entries that have
+      // code. A draft's activeCodeOf() is undefined, so matching on it would make
+      // every draft collapse onto the first one (undefined === undefined) and each
+      // subsequent archived conversation would be silently dropped.
+      let entry = code === undefined
+        ? null
+        : current.find((e) => e.versions.length
+          && e.sourceWidgetId === sourceWidgetId
+          && (!e.runtimeData || !!sourceWidgetId)
+          && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
+      if (!entry) {
+        entry = await saveToLibrary({ title, versions, activeVersionId, meta, chat, lineage, ancestry, origin, api, icon, sourceWidgetId, runtimeData, dataSession, resumeSource })
+      } else {
+        // A DEDUPE MUST MERGE, NEVER DISCARD. The matched entry has the same active code —
+        // that is all it has in common. It is routinely the entry written after the last
+        // build, which carries no conversation at all, while `chat` here is the widget's
+        // entire thread and its record is about to be deleted by the caller (archiveWidget).
+        // Returning the match unchanged therefore destroyed the conversation on the ordinary
+        // act of closing a widget. Folding is additive: nothing already on the entry is
+        // overwritten (see applyLibraryHistoryPatch).
+        await mergeLibraryEntryHistory(entry.id, { chat, versions, activeVersionId, meta, origin, lineage, ancestry, api, icon, sourceWidgetId, runtimeData, dataSession, resumeSource })
+      }
+      operation.assert()
+      if (isCloudMode()) commitOutboxJournal(ownerId)
+      operation.assert()
+      const nextLibrary = await getLibrary()
+      operation.assert()
+      library.value = nextLibrary
+      broadcastStoreChange('library')
+      const entryId = entry.id
+      return library.value.find((e) => e.id === entryId) ?? entry
+    } finally { operation.dispose() }
+  }
+
+  async function captureRuntimeData(widgetId: string, operation: WidgetDataOperation): Promise<{ runtimeData?: WidgetRuntimeData; dataSession?: WidgetDataArchiveBinding }> {
+    await drainWidgetData(widgetId)
+    operation.assert()
+    const dataSession = await captureWidgetDataArchiveBinding(widgetId)
+    operation.assert()
+    // Shared sessions keep their canonical dataset and original source. An old
+    // pre-share private journal must never become a replacement archive.
+    if (dataSession) return { dataSession }
+    const canonical = await readWidgetRuntimeSnapshot(widgetId)
+    operation.assert()
+    if (canonical) return { runtimeData: canonical }
+    const [state, items] = await Promise.all([getWidgetState(widgetId), listWidgetData(widgetId)])
+    operation.assert()
+    // A private archive is an independent snapshot, including explicit empty
+    // values/deleted items. Never retain a reference to a live runtime's data.
+    const runtimeData = JSON.parse(JSON.stringify({
+      state,
+      items: items.map(({ key, value, updatedAt }) => ({ key, value, updatedAt }))
+    })) as WidgetRuntimeData
+    return { runtimeData }
   }
 
   /**
@@ -180,9 +234,16 @@ export function useWidgetLibrary() {
    * conversation" was offered against an entry that never had one (chatCount always 0).
    */
   async function saveWidgetToLibrary(widgetId: string, title: string): Promise<LibraryEntry | null> {
-    const rec = await getWidgetRecord(widgetId)
-    if (!rec) return null
-    return snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api, rec.icon)
+    const operation = beginWidgetDataOperation()
+    try {
+      const { runtimeData, dataSession } = await captureRuntimeData(widgetId, operation)
+      const rec = await getWidgetRecord(widgetId)
+      operation.assert()
+      if (!rec) return null
+      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api, rec.icon, widgetId, runtimeData, dataSession)
+      operation.assert()
+      return entry
+    } finally { operation.dispose() }
   }
 
   /**
@@ -197,29 +258,43 @@ export function useWidgetLibrary() {
    * account-wide with only an in-memory, session-scoped recycle bin behind it.
    */
   async function archiveWidget(widget: { id: string; title: string }) {
-    const rec = await getWidgetRecord(widget.id)
-    if (rec && (rec.versions.length || rec.chat?.length)) {
-      const entry = await snapshotToLibrary(
-        widget.title,
-        rec.versions,
-        rec.activeVersionId,
-        rec.meta,
-        rec.chat,
-        rec.lineage,
-        rec.ancestry,
-        rec.origin,
-        rec.api,
-        rec.icon
-      )
-      if (entry) await copyThumbnail(widget.id, entry.id)
-    }
-    // An installed app points at this record, so closing the widget here must not break it.
-    // It's on no screen now, and the Library's Apps tab is how to find it again.
-    if (rec?.pwa) {
-      notifyAppKeptRunning()
-      return
-    }
-    await deleteWidgetRecord(widget.id)
+    const operation = beginWidgetDataOperation()
+    try {
+      const { runtimeData, dataSession } = await captureRuntimeData(widget.id, operation)
+      const rec = await getWidgetRecord(widget.id)
+      operation.assert()
+      if (rec && (rec.versions.length || rec.chat?.length)) {
+        const entry = await snapshotToLibrary(
+          widget.title,
+          rec.versions,
+          rec.activeVersionId,
+          rec.meta,
+          rec.chat,
+          rec.lineage,
+          rec.ancestry,
+          rec.origin,
+          rec.api,
+          rec.icon,
+          widget.id,
+          runtimeData,
+          dataSession,
+          true
+        )
+        operation.assert()
+        if (entry) await copyThumbnail(widget.id, entry.id)
+        operation.assert()
+      }
+      // Closing removes a placement. Keep the original useful record so another
+      // device's offline journal can still sync and reopening uses current data.
+      if (rec?.pwa) {
+        notifyAppKeptRunning()
+        return
+      }
+      if (rec && (rec.versions.length || rec.chat?.length || dataSession || Object.keys(runtimeData?.state ?? {}).length || runtimeData?.items.length)) return
+      if (!rec) return
+      await deleteWidgetRecord(widget.id)
+      operation.assert()
+    } finally { operation.dispose() }
   }
 
   /**
@@ -242,46 +317,63 @@ export function useWidgetLibrary() {
    */
   async function recoverOrphans(placedWidgetIds: Iterable<string>): Promise<number> {
     if (!import.meta.client) return 0
-    const placed = new Set(placedWidgetIds)
-    let rescued = 0
-    let ids: string[] = []
+    const operation = beginWidgetDataOperation()
     try {
-      ids = await getAllWidgetIds()
-    } catch {
-      return 0
-    }
-    for (const id of ids) {
-      if (placed.has(id)) continue
-      const rec = await getWidgetRecord(id)
-      // Nothing worth rescuing (and nothing to lose): let the normal delete path clean it.
-      if (!rec || (!rec.versions.length && !rec.chat?.length)) continue
-      // On no screen on purpose: it's an installed app, not a lost widget.
-      if (rec.pwa) continue
-      // Name it from what the widget itself knows, NOT from an i18n string: this composable
-      // is instantiated inside useDashboards, so taking an i18n dependency here would force
-      // an i18n context on every consumer of the dashboard store. The first user message is
-      // also simply a better label than "Recovered widget" — it is how the user thinks of it.
-      //
-      // A name the head already carries comes first: a widget built in the mobile app
-      // lives on no screen until it is placed, and its name — the user's rename or the
-      // auto-title — is filed in `meta.title` (WidgetMeta does not declare it, so it is
-      // read loosely). A prompt is shortened to a title rather than cut mid-word.
-      const firstAsk = rec.chat?.find((m) => m.role === 'user')?.content?.trim()
-      const named = (rec.meta as { title?: unknown } | undefined)?.title
-      const fromPrompt = (p: string | undefined) => (p ? titleFromPrompt(p) || p.slice(0, 60) : '')
-      const title = (typeof named === 'string' && named.trim())
-        || rec.meta?.description?.slice(0, 60)
-        || fromPrompt(firstAsk)
-        || fromPrompt(rec.versions[0]?.prompt?.trim())
-        || 'Widget'
-      const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api, rec.icon)
-      if (!entry) continue
-      await copyThumbnail(id, entry.id).catch(() => {})
-      await deleteWidgetRecord(id)
-      rescued++
-    }
-    if (rescued) library.value = await getLibrary()
-    return rescued
+      const placed = new Set(placedWidgetIds)
+      let rescued = 0
+      let ids: string[] = []
+      try {
+        ids = await getAllWidgetIds()
+        operation.assert()
+      } catch {
+        operation.assert()
+        return 0
+      }
+      for (const id of ids) {
+        if (placed.has(id)) continue
+        const rec = await getWidgetRecord(id)
+        operation.assert()
+        // Nothing worth rescuing (and nothing to lose): let the normal delete path clean it.
+        if (!rec || (!rec.versions.length && !rec.chat?.length)) continue
+        // Retained closed sources and installed apps intentionally have no box.
+        if (rec.pwa) continue
+        const existing = await getLibrary()
+        operation.assert()
+        if (existing.some(entry => entry.resumeSource && entry.sourceWidgetId === id)) continue
+        // Name it from what the widget itself knows, NOT from an i18n string: this composable
+        // is instantiated inside useDashboards, so taking an i18n dependency here would force
+        // an i18n context on every consumer of the dashboard store. The first user message is
+        // also simply a better label than "Recovered widget" — it is how the user thinks of it.
+        //
+        // A name the head already carries comes first: a widget built in the mobile app
+        // lives on no screen until it is placed, and its name — the user's rename or the
+        // auto-title — is filed in `meta.title` (WidgetMeta does not declare it, so it is
+        // read loosely). A prompt is shortened to a title rather than cut mid-word.
+        const firstAsk = rec.chat?.find((m) => m.role === 'user')?.content?.trim()
+        const named = (rec.meta as { title?: unknown } | undefined)?.title
+        const fromPrompt = (p: string | undefined) => (p ? titleFromPrompt(p) || p.slice(0, 60) : '')
+        const title = (typeof named === 'string' && named.trim())
+          || rec.meta?.description?.slice(0, 60)
+          || fromPrompt(firstAsk)
+          || fromPrompt(rec.versions[0]?.prompt?.trim())
+          || 'Widget'
+        const { runtimeData, dataSession } = await captureRuntimeData(id, operation)
+        if (dataSession) continue
+        const entry = await snapshotToLibrary(title, rec.versions, rec.activeVersionId, rec.meta, rec.chat, rec.lineage, rec.ancestry, rec.origin, rec.api, rec.icon, id, runtimeData, undefined, true)
+        operation.assert()
+        if (!entry) continue
+        await copyThumbnail(id, entry.id).catch(() => {})
+        operation.assert()
+        rescued++
+      }
+      if (rescued) {
+        const nextLibrary = await getLibrary()
+        operation.assert()
+        library.value = nextLibrary
+      }
+      operation.assert()
+      return rescued
+    } finally { operation.dispose() }
   }
 
   /** True when closing this widget would destroy an unarchivable conversation —

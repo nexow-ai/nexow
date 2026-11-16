@@ -6,6 +6,16 @@ import type { WidgetDataApi } from '~/connections/contract'
 import type { WidgetTheme } from '~/widgets/theme'
 import type { ScoreBoard, ScoreEntry, ScoreMe, ScoreSubmitResult, ScoresPeriod } from '~/widgets/scores'
 
+export interface WidgetPersistenceStatus {
+  status: 'saved' | 'pending' | 'saving' | 'error' | 'conflict'
+  message?: string
+}
+
+export interface WidgetPersistenceFlushResult extends WidgetPersistenceStatus {
+  /** The changes reached durable local storage. Remote sync can still be pending. */
+  durable: true
+}
+
 /** The person currently viewing/running a widget — sourced from the host's own
  *  auth session, never something widget code can set. Absent fields are null
  *  rather than omitted, so widget code can rely on the shape without a guard on
@@ -216,9 +226,16 @@ export interface RenderCtx {
   /** Persisted runtime state for this widget, restored across reloads. `{}` on
    *  first run. Read it to restore the last selection; write via setState. */
   state: Record<string, unknown>
-  /** Shallow-merge `patch` into ctx.state and persist it (debounced host-side).
-   *  Call whenever a runtime selection should survive a refresh. */
+  /** Synchronously merge `patch` into ctx.state and journal it through the host.
+   *  Call on input changes; await persistence.flush() for an explicit Save receipt. */
   setState: (patch: Record<string, unknown>) => void
+  persistence: {
+    /** Commit preceding changes locally; rejects if local storage cannot commit.
+     *  durable:true does not mean the server has acknowledged synchronization. */
+    flush: () => Promise<WidgetPersistenceFlushResult>
+    /** Inspect save/sync state without asserting a new durability barrier. */
+    status: () => Promise<WidgetPersistenceStatus>
+  }
   /** Durable per-widget key/value items — for content the USER authored (todos,
    *  notes, saved entries). Each key is its own synced record: writes are
    *  journalled and survive tab closes and account switches, and two devices

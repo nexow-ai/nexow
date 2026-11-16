@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { useScreenLibrary } from '~/composables/library/useScreenLibrary'
-import { addVersion, type WidgetMeta } from '~/widgets/db'
+import { addVersion, getScreenLibrary, putWidgetDataItem, setWidgetState, type WidgetMeta } from '~/widgets/db'
+import * as capture from '~/marketplace/capture'
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 
@@ -38,7 +39,23 @@ const ORIGIN: AssetOrigin = {
 }
 const META: WidgetMeta = { description: 'A saved screen', category: 'markets', tags: ['btc'] }
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('useScreenLibrary', () => {
+  it('does not persist captured screen data after the originating account changes', async () => {
+    const lib = useScreenLibrary()
+    let finish!: (screen: ScreenPayload) => void
+    const captured = new Promise<ScreenPayload>(resolve => { finish = resolve })
+    vi.spyOn(capture, 'captureScreen').mockReturnValueOnce(captured)
+    let current = true
+    const title = uniq('cancelled-save')
+    const pending = lib.saveScreen(dashboard(title, []), { assertCurrent: () => { if (!current) throw new Error('account changed') } })
+    current = false
+    finish(payload({ title }))
+    await expect(pending).rejects.toThrow('account changed')
+    expect((await getScreenLibrary()).some(entry => entry.title === title)).toBe(false)
+    expect(lib.screenLibrary.value.some(entry => entry.title === title)).toBe(false)
+  })
   it('captures a screen with runnable widgets and lists it', async () => {
     const lib = useScreenLibrary()
     const wid = uniq('w')
@@ -52,6 +69,25 @@ describe('useScreenLibrary', () => {
     expect(entry!.screen.widgets).toHaveLength(1)
     expect(entry!.screen.widgets[0]).toMatchObject({ ref: wid, title: 'Chart' })
     expect(lib.screenLibrary.value.some(e => e.id === entry!.id)).toBe(true)
+    expect(entry).not.toHaveProperty('resumeSources')
+  })
+
+  it('keeps source pointers and a private recovery backup only for an automatic close', async () => {
+    const id = uniq('closed-source')
+    await addVersion(id, { prompt: 'Tasks', code: 'export function render(){}' })
+    await setWidgetState(id, { draft: 'Keep my input', enabled: false, progress: 0 })
+    await putWidgetDataItem({ widgetId: id, key: 'task', value: { text: 'Keep', done: true }, updatedAt: 123 })
+    const entry = (await useScreenLibrary().saveScreen(dashboard(uniq('closed-screen'), [widget(id)]), { resumeSources: true }))!
+    expect(entry.resumeSources).toEqual([{ ref: id, sourceWidgetId: id, runtimeData: {
+      state: { draft: 'Keep my input', enabled: false, progress: 0 },
+      items: [{ key: 'task', value: { text: 'Keep', done: true }, updatedAt: 123 }]
+    } }])
+    // The publishable/exportable ScreenPayload remains code-only. Private
+    // recovery data belongs only to its owner's screen-library entry.
+    expect(entry.screen.widgets[0]).not.toHaveProperty('runtimeData')
+    expect(entry.screen.widgets[0]).not.toHaveProperty('sourceWidgetId')
+    expect(entry.screen).not.toHaveProperty('resumeSources')
+    expect((await getScreenLibrary()).find(saved => saved.id === entry.id)!.resumeSources).toEqual(entry.resumeSources)
   })
 
   // An empty screen is not worth an entry — saving one would put a dead tile in

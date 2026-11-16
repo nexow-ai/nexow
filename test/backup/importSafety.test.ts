@@ -13,7 +13,7 @@
 //      half-replaced state.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { assertImportable, parseBundle, importBundle, wasImportTorn, clearImportTornMarker, type BackupBundle } from '~/backup'
+import { assertImportable, parseBundle, importBundle, wipeLocalData, wasImportTorn, clearImportTornMarker, type BackupBundle } from '~/backup'
 
 const importWidgetDb = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('~/widgets/db', () => ({
@@ -47,6 +47,46 @@ beforeEach(() => {
   localStorage.clear()
   importWidgetDb.mockClear()
   importWidgetDb.mockImplementation(async () => {})
+})
+
+describe('storage move acceptance during a device wipe', () => {
+  it('keeps active owner move flags through migration and removes expired or malformed leftovers', async () => {
+    const active = 'nexow-sync-widget-move:owner-a', expired = 'nexow-sync-widget-move:owner-b', malformed = 'nexow-sync-widget-move:owner-c'
+    const held = JSON.stringify({ id: 'active-move', expiresAt: Date.now() + 120_000 })
+    localStorage.setItem(active, held)
+    localStorage.setItem(expired, JSON.stringify({ id: 'old-move', expiresAt: Date.now() - 1 }))
+    localStorage.setItem(malformed, '{broken')
+    localStorage.setItem('nexow-sync-obsolete', 'old bookkeeping')
+    await wipeLocalData()
+    expect(localStorage.getItem(active)).toBe(held)
+    expect(localStorage.getItem(expired)).toBeNull()
+    expect(localStorage.getItem(malformed)).toBeNull()
+    expect(localStorage.getItem('nexow-sync-obsolete')).toBeNull()
+  })
+
+  it('preserves owner-scoped refused payloads across ordinary cleanup for reauthentication', async () => {
+    const terminal = ['owner-a', 'owner-b'].map(userId => ({
+      userId, collection: 'state', docId: 'widget', data: { widgetId: 'widget', state: { input: userId + ' accepted draft', enabled: false } },
+      rejected: { code: '22000', status: 400, message: 'Server rejected this content' }
+    }))
+    const encoded = JSON.stringify(terminal)
+    localStorage.setItem('nexow-sync-outbox', encoded)
+    localStorage.setItem('nexow-sync-rejected', JSON.stringify([{ message: 'diagnostic only' }]))
+    await wipeLocalData()
+    // Keep both owners' recovery bytes without applying either payload to the
+    // active account. Owner-matched replay and terminal classification belong
+    // to the outbox; this protects its destructive cleanup boundary.
+    expect(localStorage.getItem('nexow-sync-outbox')).toBe(encoded)
+    expect(localStorage.getItem('nexow-sync-rejected')).toBeNull()
+  })
+
+  it('removes an ordinary outbox journal when no terminal recovery exists', async () => {
+    localStorage.setItem('nexow-sync-outbox', JSON.stringify([{
+      userId: 'owner-a', collection: 'state', docId: 'widget', data: { widgetId: 'widget', state: { input: 'ordinary queued write' } }
+    }]))
+    await wipeLocalData()
+    expect(localStorage.getItem('nexow-sync-outbox')).toBeNull()
+  })
 })
 
 describe('a malformed bundle is rejected before ANY write', () => {

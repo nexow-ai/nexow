@@ -9,9 +9,10 @@
 //   - a confirmation is a voice-answerable `copilotAction`, withdrawn by the signal;
 //   - a DM goes through loadFor(peer) then send — never to whoever was loaded last.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { reactive } from 'vue'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { h, onMounted, onBeforeUnmount, reactive } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { flushPromises, mount } from '@vue/test-utils'
 
 // The real color-mode helper isn't wired in the test env (setMode writes the
 // preference straight through) — same stand-in as useAppearanceThemes.test.ts.
@@ -108,20 +109,69 @@ import { useCopilotAppDeps, beginLayoutCheckpoint, endLayoutCheckpoint, recordVo
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import type { CopilotAppDeps } from '~/copilot/copilotAppTools'
-import {useState} from '#imports'
+import { makeAppToolExecutor } from '~/copilot/copilotAppTools'
+import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
+import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidgetFocus'
+import { createWidgetRecord, getWidgetRecord } from '~/widgets/db'
+import type { Widget } from '~/widgets/dashboards/types'
+import {useNuxtApp, useState} from '#imports'
 import {useCustomPanels} from '~/composables/ui-chrome/useCustomPanels'
 import {usePanelExpand} from '~/composables/ui-chrome/usePanelExpand'
 import {usePanelBehavior} from '~/composables/ui-chrome/usePanelBehavior'
 import {resolveWidget} from '~/copilot/appActions'
 import type {CustomPanelDef} from '~/panels/customPanelStore'
+import * as screenCapture from '~/marketplace/capture'
+import type { ScreenPayload } from '~/marketplace/assetTypes'
 
 type Dashboards = ReturnType<typeof useDashboards>
 
 let dashboards: Dashboards
 let api: ReturnType<typeof useCopilotAppDeps>
 let deps: CopilotAppDeps
+const mountedTargets: Array<{ unmount: () => void }> = []
+
+afterEach(async () => {
+  for (const target of mountedTargets.splice(0)) target.unmount()
+  await flushPromises()
+})
+
+/** Wire the real canvas geometry and focus dispatch without mounting a sandbox. */
+async function mountTileTarget(screenId: string, widgetId: string) {
+  const screen = () => dashboards.workspaces.value.flatMap(ws => ws.dashboards).find(item => item.id === screenId)!
+  const widget = () => screen().widgets.find(item => item.id === widgetId)!
+  const canvas = reactive({ w: 1200, h: 800 })
+  const update = vi.fn((patch: Partial<Widget>) => dashboards.updateWidget(screenId, widgetId, patch))
+  const actions = vi.fn<(action: WidgetAction) => void>()
+  const noop = () => {}
+  const nuxtApp = useNuxtApp()
+  // This fixture needs Vue lifecycle and the existing Nuxt state only. A new
+  // mountSuspended root starts router/hydration hooks that can outlive this suite.
+  const wrapper = await nuxtApp.runWithContext(() => mount({
+    setup() {
+      const box = useCanvasBox({
+        id: () => widgetId, item: widget,
+        canvasW: () => canvas.w, canvasH: () => canvas.h,
+        siblings: () => screen().widgets,
+        locked: () => !!screen().locked || !!widget().locked,
+        onUpdate: update, onResize: noop, onDragStart: noop, onDragEnd: noop,
+        onResizeStart: noop, onResizeEnd: noop, onFocus: noop
+      })
+      actions.mockImplementation(action => {
+        if (action === 'toggle-tile') box.toggleTile()
+        if (action === 'toggle-collapse') box.toggleCollapse()
+      })
+      const focus = useWidgetFocus()
+      onMounted(() => focus.registerHandler(widgetId, actions))
+      onBeforeUnmount(() => focus.unregisterHandler(widgetId))
+      return () => h('div', { 'data-widget-id': widgetId })
+    }
+  }, { attachTo: document.body, global: { provide: nuxtApp.vueApp._context.provides } }))
+  mountedTargets.push(wrapper)
+  return { widget, update, actions, canvas }
+}
 
 beforeEach(() => {
+  useState<{ sub: string } | null>('supabase_user', () => null).value = null
   useState<CustomPanelDef[]>('nexow-custom-panels',()=>[]).value=[]
   useState<Record<string,boolean>>('nexow-custom-panels-open',()=>({})).value={}
   usePanelExpand().collapsePanel()
@@ -172,6 +222,48 @@ describe('tree + state', () => {
 })
 
 describe('workspaces and screens', () => {
+  it('inserts styled native annotations using one normal undo step and returns hidden/readback state', async () => {
+    const s = dashboards.addDashboard()
+    const wid = dashboards.addWidget(s.id)!
+    dashboards.updateWidget(s.id, wid, { title: 'Existing widget', hidden: true })
+    const before = JSON.stringify(dashboards.workspaces.value)
+    const run = makeAppToolExecutor(deps)
+    const geometry = { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.25 }
+    const result = await run('insert_canvas_element', { kind: 'note', content: 'Roadmap', color: '#bbf7d0', fontSize: 22, above: true, geometry })
+    expect(dashboards.activeDashboard.value?.id).toBe(s.id)
+    const element = dashboards.activeDashboard.value!.boardElements![0]!
+    expect(element).toMatchObject({ kind: 'note', content: 'Roadmap', color: '#bbf7d0', fontSize: 22, above: true, ...geometry })
+    expect(result).toMatchObject({ meta: { screenId: s.id, element: { id: element.id } } })
+    expect(deps.stateSummary()).toContain(`Existing widget [${wid}] (hidden)`)
+    expect(deps.stateSummary()).toContain(`note [${element.id}]`)
+    expect(deps.tree().workspaces.flatMap(ws => ws.screens).find(screen => screen.id === s.id)).toMatchObject({ widgets: [{ id: wid, hidden: true }], boardElements: [{ id: element.id, content: 'Roadmap' }] })
+    await dashboards.undo()
+    expect(JSON.stringify(dashboards.workspaces.value)).toBe(before)
+  })
+
+  it('rejects locked canvas inserts and malformed media before any layout change', async () => {
+    const s = dashboards.addDashboard()
+    dashboards.toggleLock(s.id)
+    const before = JSON.stringify(dashboards.workspaces.value)
+    const run = makeAppToolExecutor(deps)
+    await expect(run('insert_canvas_element', { kind: 'text', content: 'Blocked' })).rejects.toThrow(/locked/)
+    await expect(run('insert_canvas_element', { kind: 'video', src: 'data:video/mp4;base64,AAAA' })).rejects.toThrow(/HTTP/)
+    expect(JSON.stringify(dashboards.workspaces.value)).toBe(before)
+  })
+
+  it('sets scroll axes idempotently while preserving the other axis and allowing locked-screen view controls', async () => {
+    const s = dashboards.addDashboard()
+    dashboards.toggleLock(s.id)
+    const run = makeAppToolExecutor(deps)
+    await run('manage_screen', { op: 'scroll', allowXScroll: false })
+    const changed = JSON.stringify(dashboards.workspaces.value)
+    await run('manage_screen', { op: 'scroll', allowXScroll: false })
+    expect(JSON.stringify(dashboards.workspaces.value)).toBe(changed)
+    expect(dashboards.activeDashboard.value?.id).toBe(s.id)
+    expect(dashboards.activeDashboard.value!.allowXScroll).toBe(false)
+    expect(dashboards.activeDashboard.value!.allowYScroll).toBeUndefined()
+    expect(deps.stateSummary()).toContain('scrolling horizontal off, vertical on')
+  })
   it('creates, renames and deletes a workspace', () => {
     const ws = deps.workspace.create('Macro', 'M')
     const live = dashboards.workspaces.value.find((w) => w.id === ws.id)!
@@ -222,6 +314,74 @@ describe('workspaces and screens', () => {
 })
 
 describe('widgets', () => {
+  it('collapses and restores through explicit repeatable commands, preserving source and the original size', async () => {
+    const screen = dashboards.addDashboard()
+    const wid = dashboards.addWidget(screen.id)!
+    dashboards.updateWidget(screen.id, wid, { fw: 0.42, fh: 0.36 })
+    await createWidgetRecord(wid, [{ id: 'version-tile', code: 'export default () => "unchanged"', prompt: 'Original source', createdAt: 1 }], 'version-tile')
+    const source = await getWidgetRecord(wid)
+    const { widget, actions, update } = await mountTileTarget(screen.id, wid)
+    const exec = makeAppToolExecutor(deps)
+
+    const collapsed = await exec('widget_action', { widget: wid, op: 'collapse_to_tile' })
+    expect(collapsed?.content).toContain('to a tile')
+    expect(widget().tiled).toBe(true)
+    expect(widget().tileRestore).toEqual({ fw: 0.42, fh: 0.36 })
+    expect(deps.stateSummary()).toContain(`[${wid}] (tile)`)
+    expect(resolveWidget(wid, deps.tree())).toMatchObject({ ok: true, value: { widget: { tiled: true } } })
+    await exec('widget_action', { widget: wid, op: 'collapse_to_tile' })
+    expect(actions).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledTimes(1)
+
+    const expanded = await exec('widget_action', { widget: wid, op: 'expand_from_tile' })
+    expect(expanded?.content).toContain('previous size')
+    expect(widget()).toMatchObject({ tiled: false, fw: 0.42, fh: 0.36 })
+    expect(widget().tileRestore).toBeUndefined()
+    await exec('widget_action', { widget: wid, op: 'expand_from_tile' })
+    expect(actions).toHaveBeenCalledTimes(2)
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(actions.mock.calls).toEqual([['toggle-tile'], ['toggle-tile']])
+    expect(deps.stateSummary()).not.toContain(`[${wid}] (tile)`)
+    expect(await getWidgetRecord(wid)).toEqual(source)
+  })
+
+  it('keeps the existing title-only commands distinct from icon tiling', async () => {
+    const screen = dashboards.addDashboard()
+    const wid = dashboards.addWidget(screen.id)!
+    const { widget, actions } = await mountTileTarget(screen.id, wid)
+    const exec = makeAppToolExecutor(deps)
+    await exec('widget_action', { widget: wid, op: 'collapse' })
+    expect(widget().collapsed).toBe(true)
+    expect(widget().tiled).toBeFalsy()
+    expect(deps.stateSummary()).toContain(`[${wid}] (title-only)`)
+    await exec('widget_action', { widget: wid, op: 'expand' })
+    expect(widget().collapsed).toBe(false)
+    expect(actions.mock.calls).toEqual([['toggle-collapse'], ['toggle-collapse']])
+  })
+
+  it.each(['screen', 'widget'] as const)('refuses both tile commands across a %s lock without changing layout', async lock => {
+    const screen = dashboards.addDashboard()
+    const wid = dashboards.addWidget(screen.id)!
+    const { widget, actions } = await mountTileTarget(screen.id, wid)
+    const exec = makeAppToolExecutor(deps)
+    if (lock === 'screen') dashboards.toggleLock(screen.id)
+    else dashboards.updateWidget(screen.id, wid, { locked: true })
+    const before = JSON.stringify(widget())
+    await expect(exec('widget_action', { widget: wid, op: 'collapse_to_tile' })).rejects.toThrow(/locked/)
+    await expect(exec('widget_action', { widget: wid, op: 'expand_from_tile' })).rejects.toThrow(/locked/)
+    expect(JSON.stringify(widget())).toBe(before)
+    expect(actions).not.toHaveBeenCalled()
+  })
+
+  it('reports a blocked canvas action instead of claiming that it tiled the widget', async () => {
+    const screen = dashboards.addDashboard()
+    const wid = dashboards.addWidget(screen.id)!
+    const { widget, canvas } = await mountTileTarget(screen.id, wid)
+    canvas.w = 0
+    await expect(makeAppToolExecutor(deps)('widget_action', { widget: wid, op: 'collapse_to_tile' })).rejects.toThrow(/Could not collapse/)
+    expect(widget().tiled).toBeFalsy()
+  })
+
   it('controls the independent panel through its existing expand and resize state',async()=>{
     useState<CustomPanelDef[]>('nexow-custom-panels',()=>[]).value=[{id:'custom:alarm',widgetId:'alarm-fork',sourceWidgetId:'canvas-source',title:'Alarm',icon:'i-lucide-alarm-clock',createdAt:1,updatedAt:1}]
     const panel=useCustomPanels()
@@ -239,6 +399,8 @@ describe('widgets', () => {
     expect(usePanelBehavior().widthFor('custom:alarm')).toBe(720)
     expect(expansion.expandedPanelId.value).toBeNull()
     await expect(deps.widget.view(hit.value,'collapse')).rejects.toThrow('title-only')
+    await expect(deps.widget.view(hit.value,'collapse_to_tile')).rejects.toThrow('icon tiles')
+    await expect(deps.widget.view(hit.value,'expand_from_tile')).rejects.toThrow('icon tiles')
     await deps.widget.view(hit.value,'minimize')
     expect(panel.isOpen('custom:alarm')).toBe(false)
     await deps.widget.view(hit.value,'expand')
@@ -308,6 +470,52 @@ describe('revert', () => {
 })
 
 describe('confirmation', () => {
+  it.each(['abort', 'account', 'account-roundtrip'] as const)('keeps a confirmed screen open when %s changes during its async backup', async reason => {
+    const s = dashboards.addDashboard()
+    const ac = new AbortController()
+    const guarded = api.buildAppDeps({ signal: ac.signal })
+    let finish!: (screen: ScreenPayload | null) => void
+    const capture = vi.spyOn(screenCapture, 'captureScreen').mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const pending = makeAppToolExecutor(guarded)('manage_screen', { op: 'close', screen: s.id })
+    useOrderConfirm().resolveCurrent(true)
+    await flushPromises()
+    expect(capture).toHaveBeenCalledOnce()
+    if (reason === 'abort') ac.abort()
+    else {
+      useState<{ sub: string } | null>('supabase_user').value = { sub: 'other-account' }
+      if (reason === 'account-roundtrip') useState<{ sub: string } | null>('supabase_user').value = null
+    }
+    finish(null)
+    await expect(pending).rejects.toThrow(reason === 'abort' ? /abort/i : /account changed/)
+    expect(dashboards.workspaces.value.flatMap(ws => ws.dashboards).some(screen => screen.id === s.id)).toBe(true)
+    expect(useState<string[]>('nexow-closing-screen-ids').value).not.toContain(s.id)
+    capture.mockRestore()
+  })
+  it('withdraws pending approval on account switch and refuses the stale action', async () => {
+    const s = dashboards.addDashboard()
+    const wid = dashboards.addWidget(s.id)!
+    const run = makeAppToolExecutor(deps)
+    const pending = run('widget_action', { widget: wid, op: 'close' })
+    expect(useOrderConfirm().current.value).not.toBeNull()
+    useState<{ sub: string } | null>('supabase_user').value = { sub: 'other-account' }
+    await expect(pending).rejects.toThrow(/account changed/)
+    expect(useOrderConfirm().current.value).toBeNull()
+    expect(dashboards.activeDashboard.value?.widgets.some(w => w.id === wid)).toBe(true)
+    useOrderConfirm().resolveCurrent(true)
+    expect(dashboards.activeDashboard.value?.widgets.some(w => w.id === wid)).toBe(true)
+  })
+
+  it('declining clear leaves the complete layout unchanged and asks once', async () => {
+    const s = dashboards.addDashboard()
+    dashboards.addWidget(s.id)
+    const before = JSON.stringify(dashboards.workspaces.value)
+    const run = makeAppToolExecutor(deps)
+    const pending = run('manage_screen', { op: 'clear' })
+    useOrderConfirm().resolveCurrent(false)
+    expect(await pending).toMatchObject({ meta: { declined: true } })
+    expect(useOrderConfirm().current.value).toBeNull()
+    expect(JSON.stringify(dashboards.workspaces.value)).toBe(before)
+  })
   it('queues a voice-answerable copilotAction with the translated sentence', async () => {
     const pending = deps.confirm({ action: 'sendMessage', args: { person: '@alice' }, detail: 'hi there' })
     const gate = useOrderConfirm()
@@ -332,6 +540,13 @@ describe('confirmation', () => {
 })
 
 describe('settings', () => {
+  it('sets toolbar visibility and workspace autohide explicitly without retry toggles', async () => {
+    const run = makeAppToolExecutor(deps)
+    await run('app_settings', { toolbarVisible: false, railAutohide: true })
+    await run('app_settings', { toolbarVisible: false, railAutohide: true })
+    expect(useState<boolean>('nexow-workspace-rail-autohide').value).toBe(true)
+    expect(await deps.applySettings({ toolbarVisible: true, railAutohide: false })).toContain('workspace rail autohide off')
+  })
   it('sets the color mode and refuses an unknown language', async () => {
     expect(await deps.applySettings({ mode: 'dark' })).toContain('mode dark')
     expect(colorModeState.preference).toBe('dark')

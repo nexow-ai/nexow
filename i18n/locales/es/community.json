@@ -666,8 +666,19 @@
       "errors": {
         "failed": "No se pudo publicar tu comentario.",
         "notSignedIn": "Inicia sesión para comentar.",
-        "expired": "Los comentarios solo se pueden editar durante 1 hora tras publicarlos."
-      }
+        "expired": "Los comentarios solo se pueden editar durante 1 hora tras publicarlos.",
+        "tooMany": "Adjunta un máximo de 8 fotos o vídeos.",
+        "unsupportedType": "Elige un formato de imagen o vídeo compatible.",
+        "tooLarge": "Las imágenes pueden ocupar hasta 8 MB y los vídeos 30 MB.",
+        "videoTooLong": "Los vídeos pueden durar hasta 60 segundos.",
+        "uploadFailed": "No se pudieron subir los archivos. Tu borrador se conserva; inténtalo de nuevo.",
+        "alreadySent": "Tu comentario anterior ya se envió. Tus cambios se conservan como un nuevo borrador.",
+        "tooLong": "Los comentarios pueden contener hasta 1.000 caracteres."
+      },
+      "addMedia": "Añadir fotos o vídeos",
+      "uploadingMedia": "Subiendo archivos: {percent} %",
+      "mediaUnavailable": "No se pudo cargar este archivo.",
+      "retryMedia": "Volver a cargar"
     },
     "people": {
       "searchPlaceholder": "Busca personas por nombre o {'@'}usuario",

@@ -27,6 +27,8 @@ import { createDeployOps } from '~/widgets/dashboards/deployOps'
 import { createResizeOps } from '~/widgets/dashboards/resizeOps'
 import { createGroupOps } from '~/widgets/dashboards/groupOps'
 import type { Dashboard, ScreenWidgetSpec, Widget, Workspace } from '~/widgets/dashboards/types'
+import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
+import { notify } from '~/utils/notify'
 
 // The workspace store's FACADE. The tree's shapes, pure helpers, schema/storage and the
 // operation families live in leaf modules (~/widgets/dashboards/*, ~/utils/dashboard/tree)
@@ -588,6 +590,17 @@ export function useDashboards() {
     w.hidden = !w.hidden
   }
 
+  /** Restore only hidden placements, in one undo step. Like hiding, this is a
+   * display control and remains available on locked dashboards. */
+  function showHiddenWidgets(dashboardId: string, widgetIds?: readonly string[]): number {
+    const ids = widgetIds ? new Set(widgetIds) : null
+    const targets = getDashboard(dashboardId)?.widgets.filter((w) => w.hidden && (!ids || ids.has(w.id))) ?? []
+    if (!targets.length) return 0
+    snapshot()
+    for (const widget of targets) widget.hidden = false
+    return targets.length
+  }
+
   /**
    * Window mode for one free widget. On: it floats above the tiling and a later
    * drag will not reorganize the screen. Off: it rejoins the tiling, and if it
@@ -620,13 +633,26 @@ export function useDashboards() {
   }
 
   /** Remove every widget (and group) from a dashboard (no-op when locked). */
-  function clearWidgets(dashboardId?: string) {
+  async function clearWidgets(dashboardId?: string, opts: { assertCurrent?: () => void } = {}): Promise<boolean> {
     const d = getDashboard(dashboardId)
-    if (!d || d.locked) return
-    snapshot()
-    if (import.meta.client) for (const w of d.widgets) void recycleAndArchive(w)
-    d.widgets = []
-    d.groups = []
+    if (!d || d.locked) return false
+    const operation = beginWidgetDataOperation()
+    const widgets = [...d.widgets]
+    try {
+      opts.assertCurrent?.()
+      if (import.meta.client) await Promise.all(widgets.map(w => recycleAndArchive(w)))
+      operation.assert()
+      opts.assertCurrent?.()
+      if (getDashboard(dashboardId) !== d || d.locked || d.widgets.length !== widgets.length
+        || d.widgets.some((widget, index) => widget.id !== widgets[index]?.id)) return false
+      snapshot()
+      d.widgets = []
+      d.groups = []
+      return true
+    } catch (error) {
+      notify({ level: 'error', title: 'Widgets could not be closed', description: error instanceof Error ? error.message : 'Your widgets have been kept. Try again.' })
+      return false
+    } finally { operation.dispose() }
   }
 
   function updateWidget(dashboardId: string, widgetId: string, patch: Partial<Widget>) {
@@ -772,6 +798,7 @@ export function useDashboards() {
     toggleWidgetLock,
     toggleWidgetHeader,
     toggleWidgetHidden,
+    showHiddenWidgets,
     toggleWidgetFloating,
     raiseFloatingWidget,
     moveWidgetToScreen,

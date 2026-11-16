@@ -26,11 +26,13 @@ import type {
   LibraryEntry,
   RecycledWidget,
   ScreenLibraryEntry,
+  ScreenResumeSource,
   WidgetDbDump,
   WidgetChatMessage,
   WidgetLogEntry,
   WidgetMeta,
   WidgetRecord,
+  WidgetRuntimeData,
   WidgetStateRecord,
   WidgetThumbnail,
   WidgetVersion,
@@ -65,6 +67,9 @@ import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAl
 import { enqueueDoc } from '~/sync/outbox'
 import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { clone, widgetCodec, type DocStore, type WidgetChatDoc, type WidgetVersionDoc } from '~/sync/docStore'
+import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
+import { readWidgetRuntimeSnapshot } from '~/widgets/mobilePersistence/snapshot'
+import type { WidgetDataArchiveBinding } from '~/widgets/dataCollab/archiveBinding'
 
 // The ACCOUNT's doc store: the in-memory cache reads, the outbox writes. The same
 // codec runs over a live shared screen's projection (see ~/sync/collabDb) — which
@@ -427,23 +432,43 @@ export async function createWidgetRecord(
   })
 }
 
-export async function snapshotWidgetForRecycle(widgetId: string): Promise<RecycledWidget | null> {
-  const record = assembleRecord(widgetId)
-  if (!record) return null
-  const state = cacheGet<WidgetStateRecord>('state', widgetId)
-  return {
-    record: clone(record),
-    state: clone(state?.state ?? {}),
-    links: clone(linksTouching(widgetId)),
-    attachments: clone(attachmentsTouching(widgetId))
-  }
+export async function snapshotWidgetForRecycle(widgetId: string, dataSession?: WidgetDataArchiveBinding): Promise<RecycledWidget | null> {
+  const operation = beginWidgetDataOperation()
+  try {
+    const record = assembleRecord(widgetId)
+    if (!record) return null
+    const canonical = dataSession ? null : await readWidgetRuntimeSnapshot(widgetId)
+    operation.assert()
+    const state = cacheGet<WidgetStateRecord>('state', widgetId)
+    const data = dataSession ? [] : canonical
+      ? canonical.items.map(item => ({ ...item, widgetId }))
+      : await listWidgetData(widgetId)
+    operation.assert()
+    return {
+      record: clone(record),
+      state: dataSession ? {} : clone(canonical?.state ?? state?.state ?? {}),
+      links: clone(linksTouching(widgetId)),
+      attachments: clone(attachmentsTouching(widgetId)),
+      data,
+      ...(dataSession ? { dataSession: clone(dataSession) } : {})
+    }
+  } finally { operation.dispose() }
 }
 
 export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<void> {
-  writeRecord(clone(snap.record))
-  enqueueDoc('state', snap.record.widgetId, { widgetId: snap.record.widgetId, state: snap.state })
-  for (const l of snap.links as Link[]) if (l?.id) enqueueDoc('link', l.id, l)
-  for (const a of (snap.attachments ?? []) as WidgetAttachment[]) if (a?.id) enqueueDoc('attachment', a.id, a)
+  const operation = beginWidgetDataOperation()
+  try {
+    writeRecord(clone(snap.record))
+    if (!snap.dataSession) enqueueDoc('state', snap.record.widgetId, { widgetId: snap.record.widgetId, state: snap.state })
+    for (const item of snap.dataSession ? [] : snap.data ?? []) {
+      await putWidgetDataItem({ ...item, widgetId: snap.record.widgetId })
+      // Each awaited item yields to auth changes. Do not enqueue the remaining
+      // private values or relationships in a newly selected account.
+      operation.assert()
+    }
+    for (const l of snap.links as Link[]) if (l?.id) enqueueDoc('link', l.id, l)
+    for (const a of (snap.attachments ?? []) as WidgetAttachment[]) if (a?.id) enqueueDoc('attachment', a.id, a)
+  } finally { operation.dispose() }
 }
 
 // ---------------------------------------------------------------------------------
@@ -531,6 +556,10 @@ export async function saveToLibrary(input: {
   api?: WidgetApiSpec
   /** The widget's chosen icon — see LibraryEntry.icon. */
   icon?: WidgetIconSpec
+  sourceWidgetId?: string
+  runtimeData?: WidgetRuntimeData
+  dataSession?: WidgetDataArchiveBinding
+  resumeSource?: true
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -546,7 +575,11 @@ export async function saveToLibrary(input: {
     ...(input.lineage ? { lineage: clone(input.lineage) } : {}),
     ...(input.ancestry?.length ? { ancestry: clone(input.ancestry) } : {}),
     ...(input.api ? { api: clone(input.api) } : {}),
-    ...(input.icon ? { icon: clone(input.icon) } : {})
+    ...(input.icon ? { icon: clone(input.icon) } : {}),
+    ...(input.sourceWidgetId ? { sourceWidgetId: input.sourceWidgetId } : {}),
+    ...(input.resumeSource ? { resumeSource: true as const } : {}),
+    ...(input.dataSession ? { dataSession: clone(input.dataSession) }
+      : input.runtimeData ? { runtimeData: clone(input.runtimeData) } : {})
   }
   enqueueDoc('library', entry.id, entry)
   return entry
@@ -627,6 +660,7 @@ export async function saveGroupToLibrary(input: {
   title: string
   layout: 'tabs' | 'mosaic' | 'group'
   members: GroupLibraryEntry['members']
+  resumeSources?: ScreenResumeSource[]
 }): Promise<GroupLibraryEntry> {
   const now = Date.now()
   const entry: GroupLibraryEntry = {
@@ -635,7 +669,8 @@ export async function saveGroupToLibrary(input: {
     layout: input.layout,
     members: clone(input.members),
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
+    ...(input.resumeSources ? { resumeSources: clone(input.resumeSources) } : {})
   }
   enqueueDoc('group', entry.id, entry)
   return entry
@@ -664,6 +699,7 @@ export async function saveScreenToLibrary(input: {
   screen: ScreenPayload
   meta?: WidgetMeta
   origin?: AssetOrigin
+  resumeSources?: ScreenResumeSource[]
 }): Promise<ScreenLibraryEntry> {
   const now = Date.now()
   const entry: ScreenLibraryEntry = {
@@ -673,7 +709,8 @@ export async function saveScreenToLibrary(input: {
     createdAt: now,
     updatedAt: now,
     ...(input.meta ? { meta: clone(input.meta) } : {}),
-    ...(input.origin ? { origin: clone(input.origin) } : {})
+    ...(input.origin ? { origin: clone(input.origin) } : {}),
+    ...(input.resumeSources ? { resumeSources: clone(input.resumeSources) } : {})
   }
   enqueueDoc('screen-lib', entry.id, entry)
   return entry

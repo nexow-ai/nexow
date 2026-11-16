@@ -1,9 +1,7 @@
 <script setup lang="ts">
-// The phone's home screen widget, drawn on the web: the same palette, sizes
-// and per-template layout as the SwiftUI views in nexow-mobile
-// (ios/NexowWidget/NexowWidget.swift) and the app's own preview, so what the
-// owner sees here is what their iPhone will show. Rules live in
-// app/native/glancePreview.ts; this is the layout.
+// Draw the native summary so the owner can inspect it before preparing it on
+// mobile. Palette, sizes and template layout follow nexow-mobile's SwiftUI
+// views (ios/NexowWidget/NexowWidget.swift). Rules live in glancePreview.ts.
 import type { Glance } from '~/native/glanceContract'
 import {
   HOME_WIDGET_POINTS, countdownText, glanceAccent, isGlanceStale, listRows, progressFraction,
@@ -15,12 +13,17 @@ const props = defineProps<{
   size: HomeWidgetSize
   dark: boolean
   glance: Glance | null
-  /** The widget's captured preview, shown when it publishes no glance. */
-  picture?: string | null
+  /** Explicit readiness/error text, never a screenshot of the running widget. */
+  placeholder?: string
   now?: number
 }>()
 
-const now = computed(() => props.now ?? Date.now())
+const clock = ref(Date.now())
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => { timer = setInterval(() => { clock.value = Date.now() }, 60_000) })
+onScopeDispose(() => { if (timer) clearInterval(timer) })
+const now = computed(() => props.now ?? clock.value)
+const { t } = useI18n()
 const points = computed(() => HOME_WIDGET_POINTS[props.size])
 const small = computed(() => props.size === 'small')
 const large = computed(() => props.size === 'large')
@@ -58,27 +61,12 @@ const bigSize = (s: number, m: number, l: number) => (small.value ? s : large.va
     role="img"
     :aria-label="title"
   >
-    <!-- No glance: the widget's picture, its title over the foot. -->
-    <template v-if="!glance">
-      <div v-if="size === 'medium'" class="flex h-full">
-        <div class="size-[158px] shrink-0" :style="{ background: palette.elevated }">
-          <img v-if="picture" :src="picture" alt="" class="size-full object-cover">
-        </div>
-        <p class="p-4 text-[15px] font-semibold leading-snug">{{ title }}</p>
-      </div>
-      <div v-else class="relative h-full" :style="{ background: palette.elevated }">
-        <img v-if="picture" :src="picture" alt="" class="absolute inset-0 size-full object-cover">
-        <div v-if="picture" class="absolute inset-0 bg-gradient-to-b from-transparent from-50% to-black/60" />
-        <UIcon v-else name="i-lucide-layout-grid" class="absolute top-1/2 left-1/2 size-8 -translate-1/2" :style="{ color: palette.muted }" />
-        <p
-          class="absolute right-3.5 bottom-3 left-3.5 line-clamp-2 font-semibold"
-          :class="small ? 'text-[13px]' : 'text-[15px]'"
-          :style="{ color: picture ? '#fff' : palette.heading }"
-        >
-          {{ title }}
-        </p>
-      </div>
-    </template>
+    <!-- A screenshot cannot stand in for native content that does not exist. -->
+    <div v-if="!glance" class="flex h-full flex-col justify-center gap-2 p-4" :style="{ background: palette.elevated }" data-testid="home-widget-placeholder">
+      <UIcon name="i-lucide-layout-grid" class="size-6 shrink-0" :style="{ color: palette.muted }" />
+      <p class="line-clamp-2 text-[13px] font-semibold">{{ title }}</p>
+      <p class="text-[12px] leading-snug" :style="{ color: palette.muted }">{{ placeholder ?? t('widget.homeWidget.notReady') }}</p>
+    </div>
 
     <div
       v-else

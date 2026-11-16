@@ -29,12 +29,16 @@ export function useScreenClose() {
     return closingScreenIds.value.includes(id)
   }
 
-  async function closeScreen(dashboard: Dashboard): Promise<boolean> {
+  async function closeScreen(dashboard: Dashboard, opts: { assertCurrent?: () => void } = {}): Promise<boolean> {
     if (isScreenClosing(dashboard.id)) return false
     closingScreenIds.value.push(dashboard.id)
 
     try {
-      await Promise.all([saveScreen(dashboard), waitForCloseMotion()])
+      opts.assertCurrent?.()
+      await Promise.all([saveScreen(dashboard, { ...opts, resumeSources: true }), waitForCloseMotion()])
+      // Saving/animation may outlast the confirmed turn or its account. A safe
+      // completed backup can stay, but a stale close must never remove a screen.
+      opts.assertCurrent?.()
       removeDashboard(dashboard.id)
       return true
     } catch (err) {

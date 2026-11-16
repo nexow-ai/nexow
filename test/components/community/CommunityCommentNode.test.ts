@@ -11,6 +11,8 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, type VueWrapper } from '@vue/test-utils'
 import CommentNode from '~/components/community/CommunityCommentNode.vue'
 import type { CommunityComment } from '~/types/profileFeed'
+import PostMediaGrid from '~/components/community/PostMediaGrid.vue'
+import MediaLightbox from '~/components/community/MediaLightbox.vue'
 
 enableAutoUnmount(afterEach)
 
@@ -47,6 +49,28 @@ const buttonWith = (wrapper: VueWrapper, label: string) =>
   wrapper.findAll('button').find((b) => b.text().includes(label))
 
 describe('CommunityCommentNode — the comment itself', () => {
+  it('renders image and video attachments and opens the gallery with an explicit URL refresh', async () => {
+    const target = comment({ body: '', media: ['image', 'video'].map((kind, position) => ({
+      id: `media-${position}`, post_id: 'p-1', profile_id: 'u-1', storage_path: `private/${position}`,
+      url: `https://media.example/${position}`, media_type: kind as 'image' | 'video', position, created_at: NOW
+    })) })
+    const wrapper = await mount({ comment: target, viewerId: null })
+    expect(wrapper.findComponent(PostMediaGrid).props('media')).toHaveLength(2)
+    expect(wrapper.find('video').exists()).toBe(true)
+    wrapper.findComponent(PostMediaGrid).vm.$emit('open', 0)
+    await nextTick()
+    expect(wrapper.findComponent(MediaLightbox).exists()).toBe(true)
+    expect(wrapper.emitted('refresh-media')).toEqual([[target]])
+  })
+
+  it('offers a media retry without removing the comment when signed URLs are unavailable', async () => {
+    const target = comment({ mediaError: true, body: 'My caption' })
+    const wrapper = await mount({ comment: target, viewerId: null })
+    expect(wrapper.text()).toContain('My caption')
+    await buttonWith(wrapper, 'Reload media')!.trigger('click')
+    expect(wrapper.emitted('refresh-media')).toEqual([[target]])
+  })
+
   it('shows author, relative time and body', async () => {
     const wrapper = await mount({ comment: comment(), viewerId: null })
     const text = wrapper.text()

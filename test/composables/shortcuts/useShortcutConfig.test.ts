@@ -320,6 +320,17 @@ describe('SHORTCUT_DEFS', () => {
     }
   })
 
+  // Tile access returns with a modifier so it follows the current defaults and
+  // preserves both the Kwami shortcut and the widget finder.
+  it('gives tiles a modifier shortcut without taking either K binding', () => {
+    const { getCombo, kbdsFor, resetAll } = useShortcutConfig()
+    resetAll()
+    expect(getCombo('toggle-tile')).toBe('shift_o')
+    expect(kbdsFor('toggle-tile')).toEqual(['shift', 'O'])
+    expect(getCombo('toggle-kwami')).toBe('shift_k')
+    expect(getCombo('find-widget')).toBe('meta_k')
+  })
+
   it('places every action in a declared group', () => {
     const groups = new Set<string>(SHORTCUT_GROUPS)
     for (const d of SHORTCUT_DEFS) expect(groups.has(d.group)).toBe(true)
@@ -354,6 +365,16 @@ describe('shortcut catalog i18n', () => {
       for (const group of SHORTCUT_GROUPS) {
         expect(shortcuts.groups[group], `${locale} groups.${group}`).toBeTruthy()
       }
+    }
+  })
+
+  it('translates the restored tile shortcut in every shipped locale', () => {
+    const settingsLocales = import.meta.glob<{
+      settings: { shortcuts: { defs: Record<string, string> } }
+    }>('../../../i18n/locales/*/settings.json', { eager: true, import: 'default' })
+
+    for (const [path, locale] of Object.entries(settingsLocales)) {
+      expect(locale.settings.shortcuts.defs['toggle-tile'], path).toBeTruthy()
     }
   })
 })

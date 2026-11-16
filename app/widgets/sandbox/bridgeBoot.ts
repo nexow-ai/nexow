@@ -5,6 +5,7 @@
 // and escape any backtick or `${` the emitted code itself needs.
 
 import { WIDGET_ACTIONS_SRC } from './widgetActions'
+import { WIDGET_PERSISTENCE_SRC } from './persistence'
 
 export const BRIDGE_BOOT_SRC = `// Inter-widget event bus (widget mode). emit() forwards to the host, which routes
 // it through any Links; deliveries from the host fan out to local on() handlers.
@@ -159,9 +160,10 @@ async function capture(reqId, opts){
 }
 // Persisted runtime state. boot() seeds it from the init message; setState merges
 // in place (so ctx.state never goes stale) and forwards the whole object up to the
-// host, which debounces the write to IndexedDB.
+// host, which continuously journals changes and handles backend synchronization.
 let widgetState = {};
 function setState(patch){ if(patch && typeof patch === 'object'){ Object.assign(widgetState, patch); parent.postMessage({ __nexow:true, type:'state:set', state: widgetState }, '*'); } }
+${WIDGET_PERSISTENCE_SRC}
 // Live theme. boot() seeds it; a 'theme:update' message mutates it IN PLACE (so a
 // widget reading ctx.theme later sees current colors) and fires onThemeChange
 // callbacks so widgets can repaint without the iframe being rebuilt.
@@ -302,7 +304,7 @@ function buildWidgetCtx(user){
   const onThemeChange = (cb) => { if (typeof cb === 'function') themeCbs.push(cb); return () => { const i = themeCbs.indexOf(cb); if (i >= 0) themeCbs.splice(i, 1); }; };
   const onResume = (cb) => { if (typeof cb === 'function') resumeCbs.push(cb); return () => { const i = resumeCbs.indexOf(cb); if (i >= 0) resumeCbs.splice(i, 1); }; };
   const onPause = (cb) => { if (typeof cb === 'function') pauseCbs.push(cb); return () => { const i = pauseCbs.indexOf(cb); if (i >= 0) pauseCbs.splice(i, 1); }; };
-  return { mount: root, data, embed, store, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, files, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db, glance, actions };
+  return { mount: root, data, embed, store, persistence, theme: currentTheme, onThemeChange, onResume, onPause, get paused(){ return screenPaused; }, state: widgetState, setState, emit: busEmit, on: busOn, onCleanup: (fn) => cleanups.push(fn), image: ctxImage, video: ctxVideo, audio: ctxAudio, map, files, user: (user && typeof user === 'object') ? user : null, usage, scores, api, room, wallet, backend, app, realtime, db, glance, actions };
 }
 // ONE import map per document. The host guarantees this by keying the iframe on the
 // whole file tree (see frameKey), so any change to any file produces a NEW document

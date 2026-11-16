@@ -132,6 +132,7 @@ export function useWidgetAppLaunch(widgetId: Ref<string>) {
   let disposed = false
   let run = 0
   let currentUser: string | null = null
+  const ownerId = ref<string | null>(null)
 
   // The live token, or a stand-in while offline. Read by the bridge per call.
   const token = computed(() => (session.value as { access_token?: string } | null)?.access_token || (offline.value ? OFFLINE_TOKEN : null))
@@ -293,6 +294,7 @@ export function useWidgetAppLaunch(widgetId: Ref<string>) {
       return
     }
     currentUser = userId
+    ownerId.value = userId
     await rememberWidgetAppUser(userId)
     void useCredits().load().catch(() => undefined)
 
@@ -481,6 +483,7 @@ export function useWidgetAppLaunch(widgetId: Ref<string>) {
     widget,
     runKey,
     token,
+    ownerId,
     writeGate,
     fromCache,
     offline,
