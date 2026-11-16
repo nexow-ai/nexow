@@ -269,6 +269,9 @@
       "website": "Sitio web",
       "app": "App",
       "spreadsheet": "Insertar hoja de cálculo",
+      "sheetName": "Hoja de cálculo",
+      "document": "Insertar documento",
+      "docName": "Documento",
       "prompt": {
         "camera": "Compartir mi cámara",
         "website": "Insertar un sitio web",
