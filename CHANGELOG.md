@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.5...v0.73.1-dev.6) (2026-11-16)
+
+
+### Features
+
+* **widgets:** start Windows PCs on the medium size in the picker ([0ede8da](https://github.com/nexow-ai/nexow/commit/0ede8daa1b4ceb7c4e186165eebfd92ff4aad1c1))
+
 ## [0.73.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.4...v0.73.1-dev.5) (2026-11-16)
 
 ## [0.73.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.3...v0.73.1-dev.4) (2026-11-16)
