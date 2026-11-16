@@ -9,8 +9,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "39ecfbc486c58b88",
+  "activeVersionId": "v2",
+  "codeHash": "cfe0e3c9bafb478b",
   "lineage": {
     "id": "898bd7e1-66ac-4f7d-a2e0-4bfd4bd2566a",
     "createdAt": 1792830547706,
@@ -23,6 +23,13 @@
       "codeHash": "39ecfbc486c58b88",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1794835796932,
+      "origin": "manual",
+      "codeHash": "cfe0e3c9bafb478b",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -35,6 +42,17 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "39ecfbc486c58b88"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794835796932,
+      "prompt": "Preserve inputs, authored drafts, settings and progress immediately through the canonical persistence APIs; retain existing saved values and schema fields.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "cfe0e3c9bafb478b"
       }
     }
   ],
