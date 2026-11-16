@@ -1,4 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ref } from 'vue'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { setSyncSession } from '~/sync/session'
+import { setStorageMode } from '~/sync/mode'
+import type { WidgetRuntimeData } from '~/widgets/db'
+import { registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
 // Control the IndexedDB library layer so the composable's state logic is tested
@@ -10,9 +16,14 @@ const db = vi.hoisted(() => ({
     versions: unknown[]
     activeVersionId: string | null
     updatedAt: number
+    sourceWidgetId?: string
+    runtimeData?: WidgetRuntimeData
+    resumeSource?: true
     /** Folded in by a dedupe rather than discarded — see mergeLibraryEntryHistory. */
     chat?: { id: string; role: string; content: string }[]
   }>,
+  state: {} as Record<string, Record<string, unknown>>,
+  items: {} as Record<string, Array<{ widgetId: string; key: string; value: unknown; updatedAt: number }>>,
   records: {} as Record<string, { versions: { id: string; code: string }[]; activeVersionId: string | null; chat?: { id: string; role: string; content: string }[] }>
 }))
 
@@ -37,18 +48,32 @@ vi.mock('~/widgets/db', () => ({
     const e = db.entries.find((x) => x.id === id)
     if (!e) return
     if (Array.isArray(patch.chat) && patch.chat.length) e.chat = patch.chat
+    if (patch.sourceWidgetId === e.sourceWidgetId && patch.runtimeData) e.runtimeData = patch.runtimeData as WidgetRuntimeData
+    if (patch.sourceWidgetId === e.sourceWidgetId && patch.resumeSource) e.resumeSource = true
   }),
+  getWidgetState: vi.fn(async (id: string) => db.state[id] ?? {}),
+  listWidgetData: vi.fn(async (id: string) => db.items[id] ?? []),
   getWidgetRecord: vi.fn(async (id: string) => db.records[id]),
   deleteWidgetRecord: vi.fn(async () => {}),
   copyThumbnail: vi.fn(async () => {})
 }))
 
-import { deleteWidgetRecord, mergeLibraryEntryHistory, saveToLibrary } from '~/widgets/db'
+import { deleteWidgetRecord, getWidgetState, mergeLibraryEntryHistory, saveToLibrary } from '~/widgets/db'
+
+const account = ref<{ sub: string } | null>({ sub: 'owner-a' })
+afterEach(() => { account.value = { sub: 'owner-a' }; setStorageMode('local') })
 
 describe('useWidgetLibrary', () => {
   beforeEach(() => {
+    // Nuxt's auth plugin initializes after module evaluation; install this
+    // test's reactive identity after that boot so account-transition assertions
+    // exercise the same ref the production operation guard actually reads.
+    setSyncSession({} as SupabaseClient, account)
+    setStorageMode('local')
     db.entries = []
     db.records = {}
+    db.state = {}
+    db.items = {}
     vi.clearAllMocks()
   })
 
@@ -92,15 +117,19 @@ describe('useWidgetLibrary', () => {
       expect.objectContaining({ chat: [{ id: 'm1', role: 'user', content: 'build me a chart' }] })
     )
     expect(db.entries[0]!.chat).toHaveLength(1)
-    expect(deleteWidgetRecord).toHaveBeenCalledWith('w-chat')
+    // Closing keeps the source record so offline edits from another device can
+    // still sync; the library entry now resumes that original instance.
+    expect(deleteWidgetRecord).not.toHaveBeenCalled()
+    expect(db.entries[0]).toMatchObject({ resumeSource: true, sourceWidgetId: 'w-chat' })
   })
 
-  it('archiveWidget snapshots then deletes the record; empty widgets are just deleted', async () => {
+  it('archiveWidget snapshots and retains useful source records; empty widgets are deleted', async () => {
     db.records['w2'] = { versions: [{ id: 'v1', code: 'C' }], activeVersionId: 'v1' }
     const { archiveWidget } = useWidgetLibrary()
     await archiveWidget({ id: 'w2', title: 'Gone' })
     expect(saveToLibrary).toHaveBeenCalledTimes(1)
-    expect(deleteWidgetRecord).toHaveBeenCalledWith('w2')
+    expect(deleteWidgetRecord).not.toHaveBeenCalled()
+    expect(db.entries[0]).toMatchObject({ resumeSource: true, sourceWidgetId: 'w2' })
 
     vi.clearAllMocks()
     db.records['empty'] = { versions: [], activeVersionId: null }
@@ -130,7 +159,9 @@ describe('useWidgetLibrary', () => {
       })
     )
     // Still removed from the canvas — but the conversation now lives in the library.
-    expect(deleteWidgetRecord).toHaveBeenCalledWith('draft')
+    // The archived draft resumes the retained source, including any later
+    // mobile edits; closing no longer hard-deletes its conversation.
+    expect(deleteWidgetRecord).not.toHaveBeenCalled()
     expect(library.value.some((e) => e.title === 'Untitled')).toBe(true)
   })
 
@@ -170,4 +201,82 @@ describe('useWidgetLibrary', () => {
     await removeFromLibrary('x')
     expect(library.value.some((e) => e.id === 'x')).toBe(false)
   })
+
+  it('archives the latest private settings and items without merging same-code instances', async () => {
+    const library = useWidgetLibrary()
+    for (const id of ['one', 'two']) {
+      db.records[id] = { versions: [{ id: 'version', code: 'SAME CODE' }], activeVersionId: 'version' }
+      db.state[id] = { schemaVersion: 1, input: id, enabled: false, progress: 0 }
+      db.items[id] = [{ widgetId: id, key: 'todo:stable', value: { text: id, done: false }, updatedAt: 123 }]
+      await library.archiveWidget({ id, title: id })
+    }
+    expect(db.entries).toHaveLength(2)
+    expect(db.entries.map(e => e.sourceWidgetId)).toEqual(['one', 'two'])
+    expect(db.entries[0]!.runtimeData).toEqual({
+      state: { schemaVersion: 1, input: 'one', enabled: false, progress: 0 },
+      items: [{ key: 'todo:stable', value: { text: 'one', done: false }, updatedAt: 123 }]
+    })
+    db.state.one!.input = 'later edit'
+    expect(db.entries[0]!.runtimeData!.state.input).toBe('one')
+  })
+
+  it('refreshes the same source archive including explicit resets and deleted tasks', async () => {
+    db.records.same = { versions: [{ id: 'v', code: 'SAME' }], activeVersionId: 'v' }
+    db.state.same = { input: 'old', enabled: true }
+    db.items.same = [{ widgetId: 'same', key: 'todo:a', value: { text: 'old' }, updatedAt: 1 }]
+    const library = useWidgetLibrary()
+    await library.saveWidgetToLibrary('same', 'Same')
+    db.state.same = { input: '', enabled: false }
+    db.items.same = []
+    await library.archiveWidget({ id: 'same', title: 'Same' })
+    expect(db.entries).toHaveLength(1)
+    expect(db.entries[0]!.runtimeData).toEqual({ state: { input: '', enabled: false }, items: [] })
+  })
+
+  it('drains in-flight input before taking the archive snapshot', async () => {
+    db.records.pending = { versions: [{ id: 'v', code: 'CODE' }], activeVersionId: 'v' }
+    db.state.pending = { text: 'before' }
+    let finish!: () => void
+    const unregister = registerWidgetDataFlush('pending', () => new Promise<void>(resolve => {
+      finish = () => { db.state.pending = { text: 'last input' }; resolve() }
+    }))
+    try {
+      const archive = useWidgetLibrary().archiveWidget({ id: 'pending', title: 'Pending' })
+      expect(saveToLibrary).not.toHaveBeenCalled()
+      expect(deleteWidgetRecord).not.toHaveBeenCalled()
+      finish()
+      await archive
+      expect(db.entries[0]!.runtimeData!.state).toEqual({ text: 'last input' })
+    } finally { unregister() }
+  })
+
+  it('does not delete a widget when its private data cannot be captured', async () => {
+    db.records.failed = { versions: [{ id: 'v', code: 'CODE' }], activeVersionId: 'v' }
+    vi.mocked(getWidgetState).mockRejectedValueOnce(new Error('Storage unavailable'))
+    await expect(useWidgetLibrary().archiveWidget({ id: 'failed', title: 'Failed' })).rejects.toThrow('Storage unavailable')
+    expect(saveToLibrary).not.toHaveBeenCalled()
+    expect(deleteWidgetRecord).not.toHaveBeenCalled()
+  })
+
+
+  it.each(['account', 'storage'] as const)('rejects a delayed archive across an A → B → A %s transition', async (kind) => {
+    db.records.delayed = { versions: [{ id: 'v', code: 'CODE' }], activeVersionId: 'v' }
+    let finish!: (state: Record<string, unknown>) => void
+    vi.mocked(getWidgetState).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const archive = useWidgetLibrary().archiveWidget({ id: 'delayed', title: 'Delayed' })
+    const rejected = expect(archive).rejects.toThrow('account or storage mode changed')
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    if (kind === 'account') {
+      account.value = { sub: 'owner-b' }
+      account.value = { sub: 'owner-a' }
+    } else {
+      setStorageMode('cloud')
+      setStorageMode('local')
+    }
+    finish({ secret: 'owner-a data' })
+    await rejected
+    expect(saveToLibrary).not.toHaveBeenCalled()
+    expect(deleteWidgetRecord).not.toHaveBeenCalled()
+  })
+
 })

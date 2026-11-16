@@ -12,7 +12,7 @@
 // install through the converters in app/widgets/apps/convert and land as app WIDGETS
 // — there is no fleet or panel for them to land in any more (plan Part M5).
 
-import { createWidgetRecord, newId, saveToLibrary, type WidgetMeta, type WidgetVersion } from '~/widgets/db'
+import { createWidgetRecord, newId, saveToLibrary, setWidgetState, putWidgetDataItem, type ScreenResumeSource, type WidgetMeta, type WidgetVersion } from '~/widgets/db'
 import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import { commitFields, versionFiles } from '~/widgets/files'
 import { copiedLineage, newLineage, type LineageInstall } from '~/widgets/lineage'
@@ -43,13 +43,21 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
 import { buildScreen, buildScreens, uniqueName, type ScreenBuild } from '~/marketplace/install'
 import type { Workspace } from '~/composables/widgets/useDashboards'
+import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
+import { resolveOwnedArchiveSource } from '~/widgets/db/archiveSource'
+import { notify } from '~/utils/notify'
+import { commitOutboxJournal } from '~/sync/outbox'
+import { isCloudMode } from '~/sync/mode'
+import { uid } from '~/sync/session'
 
 export function useAssetInstall() {
   const { workspaces, activeWorkspace, setActive, setActiveWorkspace, snapshot, deployWidgetArtifact } = useDashboards()
+  const rerender = useWidgetRerender()
 
   /** Write the code records + links a built screen needs, before it is displayed. */
-  async function materialize(build: ScreenBuild, install: LineageInstall) {
+  async function materialize(build: ScreenBuild, install: LineageInstall, assertCurrent: () => void = () => {}) {
     for (const record of build.records) {
+      assertCurrent()
       // The published commit record, newest last. The head commit describes the code
       // that actually travelled, so the materialised version is stamped with ITS
       // attribution — the author, the model, the content hash — instead of arriving
@@ -84,6 +92,7 @@ export function useAssetInstall() {
         record.lineage ? copiedLineage(record.lineage, install) : undefined,
         ancestryForInstall(history, [version])
       )
+      assertCurrent()
     }
     for (const pending of build.links) {
       const link = await addLink({
@@ -92,8 +101,11 @@ export function useAssetInstall() {
         title: pending.title,
         bidirectional: pending.bidirectional
       })
+      assertCurrent()
       await addLinkVersion(link.id, { prompt: pending.title, code: pending.code })
+      assertCurrent()
       if (!pending.enabled) await setLinkEnabled(link.id, false)
+      assertCurrent()
     }
   }
 
@@ -104,7 +116,7 @@ export function useAssetInstall() {
    */
   async function installScreen(
     payload: ScreenPayload,
-    opts?: { workspaceId?: string; activate?: boolean; install?: LineageInstall }
+    opts?: { workspaceId?: string; activate?: boolean; install?: LineageInstall; resumeSources?: ScreenResumeSource[] }
   ): Promise<string | null> {
     const target = opts?.workspaceId
       ? workspaces.value.find((w) => w.id === opts.workspaceId)
@@ -116,15 +128,72 @@ export function useAssetInstall() {
       newId,
       uniqueName(payload.title, target.dashboards.map((d) => d.name))
     )
-    if (!build.dashboard.widgets.length) return null
+    if (!build.dashboard.widgets.length && !build.dashboard.boardElements?.length) return null
 
-    snapshot()
-    await materialize(build, opts?.install ?? { source: 'library', at: Date.now() })
-    target.dashboards.push(build.dashboard)
-    if (opts?.activate !== false && target.id === activeWorkspace.value.id) {
-      setActive(build.dashboard.id)
-    }
-    return build.dashboard.id
+    const operation = beginWidgetDataOperation()
+    const ownerId = uid()
+    try {
+      const recovered = new Map<string, NonNullable<ScreenResumeSource['runtimeData']>>()
+      const reused = new Set<string>()
+      const shared = new Set<string>()
+      if (opts?.resumeSources) {
+        const sources = new Map(opts.resumeSources.map(source => [source.ref, source]))
+        if (sources.size !== opts.resumeSources.length) throw new Error('The saved screen sources are incomplete. Its archive has been kept.')
+        const references = payload.widgets.filter(widget => widget.code.trim())
+        const remap = new Map<string, string>()
+        for (let index = 0; index < build.records.length; index++) {
+          const record = build.records[index]!, widget = references[index]!, source = sources.get(widget.ref)
+          if (!source?.sourceWidgetId) throw new Error('A saved widget source is missing. Its screen archive has been kept.')
+          const restored = await resolveOwnedArchiveSource(source, versionFiles(widget))
+          operation.assert()
+          if (restored) {
+            remap.set(record.widgetId, restored.widgetId)
+            reused.add(restored.widgetId)
+            if (restored.shared) shared.add(restored.widgetId)
+          }
+          else {
+            if (!source.runtimeData) throw new Error('The original widget was deleted and no private data backup is available. Its screen archive has been kept.')
+            recovered.set(record.widgetId, source.runtimeData)
+          }
+        }
+        for (const widget of build.dashboard.widgets) widget.id = remap.get(widget.id) ?? widget.id
+        for (const group of build.dashboard.groups ?? []) {
+          group.memberIds = group.memberIds.map(id => remap.get(id) ?? id)
+          if (group.activeWidgetId) group.activeWidgetId = remap.get(group.activeWidgetId) ?? group.activeWidgetId
+        }
+        build.records = build.records.filter(record => !remap.has(record.widgetId))
+        build.links = build.links.map(link => ({ ...link, sourceWidgetId: remap.get(link.sourceWidgetId) ?? link.sourceWidgetId,
+          targetWidgetId: remap.get(link.targetWidgetId) ?? link.targetWidgetId }))
+          // Retained sources keep their current links, including explicit deletes;
+          // recreating archived links between them would duplicate old routes.
+          .filter(link => !reused.has(link.sourceWidgetId) || !reused.has(link.targetWidgetId))
+      }
+      operation.assert()
+      await materialize(build, opts?.install ?? { source: 'library', at: Date.now() }, operation.assert)
+      operation.assert()
+      for (const [widgetId, data] of recovered) {
+        await setWidgetState(widgetId, JSON.parse(JSON.stringify(data.state)))
+        operation.assert()
+        for (const item of data.items) {
+          await putWidgetDataItem({ ...JSON.parse(JSON.stringify(item)), widgetId })
+          operation.assert()
+        }
+      }
+      if (opts?.resumeSources && isCloudMode()) commitOutboxJournal(ownerId)
+      operation.assert()
+      if (!workspaces.value.includes(target)) throw new Error('The destination workspace changed. Reopen the screen archive to retry.')
+      snapshot()
+      target.dashboards.push(build.dashboard)
+      for (const id of shared) rerender.rerender(id)
+      if (recovered.size) notify({ level: 'info', title: 'Restored archived widget copies', description: 'Their original sources were deleted. The recovered copies use the data saved with this screen.' })
+      if (opts?.activate !== false && target.id === activeWorkspace.value.id) {
+        setActive(build.dashboard.id)
+      }
+      return build.dashboard.id
+    } catch (error) {
+      if (opts?.resumeSources) notify({ level: 'error', title: 'Screen could not be restored', description: error instanceof Error ? error.message : 'Its archive has been kept. Try again.' })
+      throw error
+    } finally { operation.dispose() }
   }
 
   /**

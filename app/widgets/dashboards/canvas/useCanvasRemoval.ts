@@ -22,8 +22,8 @@ export interface CanvasRemovalDeps {
 export function useCanvasRemoval({ dashboard, toast, isPhone, widgetHasContent, removeWidget, clearWidgets, undo, t }: CanvasRemovalDeps) {
   const confirmClearOpen = ref(false)
 
-  function confirmClear() {
-    clearWidgets(dashboard().id)
+  async function confirmClear() {
+    await clearWidgets(dashboard().id)
   }
 
   const confirmRemoveOpen = ref(false)
@@ -76,17 +76,21 @@ export function useCanvasRemoval({ dashboard, toast, isPhone, widgetHasContent, 
   async function closeWidget(widget: Widget, showToast = false) {
     if (widgetIsClosing(widget.id)) return
     closingWidgetIds.value.push(widget.id)
-    const saved = await widgetHasContent(widget.id).catch(() => false)
-    if (
-      import.meta.client
-      && !(typeof window.matchMedia === 'function'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-    ) {
-      await new Promise(resolve => window.setTimeout(resolve, CLOSE_MOTION_MS))
+    const dashboardId = dashboard().id
+    try {
+      const saved = await widgetHasContent(widget.id).catch(() => false)
+      if (
+        import.meta.client
+        && !(typeof window.matchMedia === 'function'
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      ) {
+        await new Promise(resolve => window.setTimeout(resolve, CLOSE_MOTION_MS))
+      }
+      const removed = await removeWidget(dashboardId, widget.id)
+      if (removed !== false && showToast) showWidgetClosedToast(widget, saved)
+    } finally {
+      closingWidgetIds.value = closingWidgetIds.value.filter(id => id !== widget.id)
     }
-    removeWidget(dashboard().id, widget.id)
-    closingWidgetIds.value = closingWidgetIds.value.filter(id => id !== widget.id)
-    if (showToast) showWidgetClosedToast(widget, saved)
   }
 
   function requestRemoveWidget(widget: Widget) {
