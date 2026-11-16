@@ -120,11 +120,17 @@ describe('availability', () => {
   // to drift, so the button only asks.
   it.each([
     ['download', 'screenshot'],
+    ['copy image', 'copyImage'],
+    ['update thumbnail', 'updateThumbnail'],
     ['new post', 'shareImage']
   ])('asks its host to handle %s rather than doing it itself', async (label, event) => {
     installSupport()
     const w = await mount()
     await w.find('button').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    // The image actions sit behind the "Capture image" row.
+    buttonsInDocument().find(b => /capture image/i.test(b.textContent ?? ''))?.click()
     await new Promise(resolve => setTimeout(resolve, 0))
 
     const row = buttonsInDocument().find(b => new RegExp(label, 'i').test(b.textContent ?? ''))
