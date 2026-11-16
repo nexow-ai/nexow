@@ -40,6 +40,11 @@ export function liveKitRoomName(roomId: string, sessionId: string): string {
   return `nexow-room-${roomId}-${sessionId}`
 }
 
+/** One LiveKit room per CALL (DM or group), named by the call id. */
+export function liveKitCallName(callId: string): string {
+  return `nexow-call-${callId}`
+}
+
 export interface LiveKitTokenInput {
   /** The participant's identity (our user id). */
   identity: string
@@ -53,6 +58,11 @@ export interface LiveKitTokenInput {
   hidden?: boolean
   /** Only these sources may be published (a co-host: camera and mic, never the screen). */
   canPublishSources?: ('camera' | 'microphone' | 'screen_share' | 'screen_share_audio')[]
+  /** Calls: participants talk to each other, and Kwami's agent signals over the data channel. */
+  canPublishData?: boolean
+  /** Dispatch a named agent into the room when the participant connects (Kwami in a call).
+   *  Becomes the token's roomConfig.agents; `metadata` reaches the agent as job metadata. */
+  dispatchAgent?: { name: string, metadata?: string }
   /** Seconds the token is valid for joining. */
   ttlSeconds: number
 }
@@ -61,13 +71,17 @@ export interface LiveKitTokenInput {
 export function liveKitClaims(input: LiveKitTokenInput): Record<string, unknown> {
   return {
     name: input.name ?? input.identity,
+    ...(input.dispatchAgent
+      ? { roomConfig: { agents: [{ agentName: input.dispatchAgent.name, ...(input.dispatchAgent.metadata ? { metadata: input.dispatchAgent.metadata } : {}) }] } }
+      : {}),
     video: {
       room: input.room,
       roomJoin: true,
       canSubscribe: true,
       canPublish: input.canPublish,
-      // Chat stays in Nexow's own room thread; nothing rides LiveKit's data channel.
-      canPublishData: false,
+      // Chat stays in Nexow's own room thread; nothing rides LiveKit's data channel
+      // (unless a call asks for it).
+      canPublishData: input.canPublishData === true,
       // A viewer can't rename itself or set metadata the host would trust.
       canUpdateOwnMetadata: false,
       ...(input.hidden ? { hidden: true } : {}),
@@ -133,4 +147,36 @@ export async function removeLiveKitParticipant(room: string, identity: string, c
   } catch {
     return false
   }
+}
+
+async function twirp(service: string, method: string, grant: Record<string, unknown>, body: unknown, cfg: LiveKitConfig, fetchImpl: typeof fetch): Promise<boolean> {
+  try {
+    const token = await sign({ video: grant }, 'nexow-server', 60, cfg)
+    const res = await fetchImpl(`${liveKitHttpOrigin(cfg.url)}/twirp/livekit.${service}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify(body)
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Dispatch a named agent (Kwami) into a LiveKit room that is already running — the call is
+ * live and someone just asked for Kwami. `metadata` reaches the agent as its job metadata.
+ * Best-effort: false means the dispatch did not land.
+ */
+export function dispatchLiveKitAgent(room: string, agentName: string, metadata: string, cfg: LiveKitConfig, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  return twirp('AgentDispatchService', 'CreateDispatch', { roomAdmin: true, room }, { room, agent_name: agentName, metadata }, cfg, fetchImpl)
+}
+
+/**
+ * Send a small JSON message to everyone in a room over LiveKit's data channel (the agent
+ * listens on `topic`): how a mode change (talk, notes, silent) or "leave" reaches Kwami.
+ */
+export function sendLiveKitData(room: string, topic: string, payload: unknown, cfg: LiveKitConfig, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const bytes = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(payload))))
+  return twirp('RoomService', 'SendData', { roomAdmin: true, room }, { room, data: bytes, kind: 'RELIABLE', topic }, cfg, fetchImpl)
 }
