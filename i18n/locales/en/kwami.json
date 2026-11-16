@@ -375,7 +375,8 @@
         "closed": "{name} closed.",
         "undone": "Undone.",
         "dark": "Dark mode.",
-        "light": "Light mode."
+        "light": "Light mode.",
+        "tidied": "Tidied up."
       },
       "orb": {
         "label": "Kwami",
@@ -519,7 +520,8 @@
         "collapse": "Click to fold this exchange",
         "you": "You asked",
         "answer": "Kwami",
-        "took": "Took {seconds} s"
+        "took": "Took {seconds} s",
+        "fold": "Fold this exchange"
       },
       "hint": "Scroll to travel · Ctrl+scroll or pinch to zoom · drag to orbit",
       "scrub": "Travel through the conversation"

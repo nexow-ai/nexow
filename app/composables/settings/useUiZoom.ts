@@ -150,6 +150,8 @@ export function useUiZoom() {
       }
       const onWheel = (e: WheelEvent) => {
         if (!(e.ctrlKey || e.metaKey)) return
+        // Surfaces that use Ctrl+wheel / pinch for their own zoom (a 3D scene) opt out.
+        if (e.target instanceof Element && e.target.closest('[data-no-ui-zoom]')) return
         // Required to stop the browser's own pinch/Ctrl-wheel page zoom.
         e.preventDefault()
         if (e.deltaY === 0) return

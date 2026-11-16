@@ -375,7 +375,8 @@
         "closed": "{name} cerrado.",
         "undone": "Deshecho.",
         "dark": "Modo oscuro.",
-        "light": "Modo claro."
+        "light": "Modo claro.",
+        "tidied": "Pantalla ordenada."
       },
       "orb": {
         "label": "Kwami",
@@ -519,7 +520,8 @@
         "collapse": "Clic para plegar este intercambio",
         "you": "Preguntaste",
         "answer": "Kwami",
-        "took": "Tardó {seconds} s"
+        "took": "Tardó {seconds} s",
+        "fold": "Plegar este intercambio"
       },
       "hint": "Desplaza para viajar · Ctrl+desplazar o pellizcar para zoom · arrastra para orbitar",
       "scrub": "Viaja por la conversación"

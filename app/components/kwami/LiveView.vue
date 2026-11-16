@@ -75,6 +75,13 @@ const items = computed<SceneItem[]>(() => {
   }
   return out
 })
+const groupOfNode = computed(() => {
+  const m = new Map<string, ChatGroup>()
+  for (const g of groups.value) for (const id of g.nodeIds) m.set(id, g)
+  return m
+})
+/** The exchange the selected node belongs to (the detail panel can fold it). */
+const selectedGroup = computed(() => (selected.value ? groupOfNode.value.get(selected.value.id) ?? null : null))
 /** Every node's stand-in in the scene: itself when open, its group when folded. */
 const repOf = computed(() => {
   const m = new Map<string, string>()
@@ -123,7 +130,8 @@ const target = { x: 0, y: 0, z: 0 }
 const aim = { x: 0, y: 0, z: 0 }
 let theta = 0.9
 let phi = 1.15
-let radius = 14
+const DEFAULT_RADIUS = 14
+let radius = DEFAULT_RADIUS
 
 let raf = 0
 let lastFrame = 0
@@ -320,7 +328,9 @@ function projectLabels(): void {
     const off = behind || x < -80 || x > w + 80 || y < -40 || y > h + 40
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, 14px)`
     // Farther nodes fade; actions only show their caption up close or when picked.
-    const depth = Math.min(1, Math.max(0, (tmp.v.z - 0.9) * 10))
+    const cam = camera.position
+    const rel = Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) / radius
+    const depth = Math.min(1, Math.max(0, (rel - 1.15) / 1.3))
     const spine = n.kind !== 'action' && n.kind !== 'search' && n.kind !== 'error'
     const focus = n.id === hoveredId.value || n.id === selectedId.value
     el.style.opacity = off ? '0' : String(focus ? 1 : Math.max(0.15, (spine ? 1 : 0.8) - depth))
@@ -328,7 +338,7 @@ function projectLabels(): void {
   placeCard(w, h)
 }
 
-/** The glass card rides the hovered node: beside it, flipped / clamped to stay in the stage. */
+/** The glass card rides the hovered node: under it (or over it), clamped to stay in the stage. */
 function placeCard(w: number, h: number): void {
   const el = cardEl.value
   const item = hovered.value
@@ -339,11 +349,11 @@ function placeCard(w: number, h: number): void {
   const y = (-tmp.v.y * 0.5 + 0.5) * h
   const cw = el.offsetWidth
   const ch = el.offsetHeight
-  const gap = 18
-  let left = x + gap
-  if (left + cw > w - 8) left = x - gap - cw
-  left = Math.max(8, Math.min(w - cw - 8, left))
-  const top = Math.max(8, Math.min(h - ch - 8, y - ch / 2))
+  // Below the node (past its caption), or above when there is no room: never over it.
+  let top = y + 40
+  if (top + ch > h - 8) top = y - 20 - ch
+  top = Math.max(8, Math.min(h - ch - 8, top))
+  const left = Math.max(8, Math.min(w - cw - 8, x - cw / 2))
   el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
 }
 
@@ -449,7 +459,7 @@ function onWheel(e: WheelEvent): void {
   e.preventDefault()
   // A trackpad pinch arrives as ctrl+wheel: that, and Ctrl+wheel, zoom. Plain wheel travels.
   if (e.ctrlKey) {
-    radius = Math.min(60, Math.max(4, radius * Math.exp(wheelPixels(e) * 0.01)))
+    radius = Math.min(60, Math.max(4, radius * Math.exp(wheelPixels(e) * 0.004)))
     wake()
     return
   }
@@ -477,12 +487,18 @@ function onRail(e: PointerEvent): void {
 
 function toggleGroup(g: ChatGroup): void {
   const open = isOpen(g)
-  const o = new Set(openIds.value)
-  const c = new Set(closedIds.value)
-  if (open) { o.delete(g.id); c.add(g.id) } else { o.add(g.id); c.delete(g.id) }
-  openIds.value = o
-  closedIds.value = c
+  if (open) {
+    const o = new Set(openIds.value)
+    o.delete(g.id)
+    openIds.value = o
+    closedIds.value = new Set(closedIds.value).add(g.id)
+  } else {
+    // One exchange open at a time: its fan would otherwise sit on top of the next one's.
+    openIds.value = new Set([g.id])
+    closedIds.value = newestGroupId.value && newestGroupId.value !== g.id ? new Set([newestGroupId.value]) : new Set()
+  }
   hoveredId.value = null
+  if (selected.value && groupOfNode.value.get(selected.value.id)?.id === g.id) selectedId.value = null
   const i = groups.value.findIndex((x) => x.id === g.id)
   if (i >= 0) {
     scroll.value = i
@@ -505,6 +521,7 @@ function pick(e: PointerEvent): string | null {
 /** Back to the newest exchange, and keep following it. */
 function recenter(): void {
   follow.value = true
+  radius = DEFAULT_RADIUS
   scroll.value = Math.max(0, groups.value.length - 1)
   aimAtScroll()
 }
@@ -616,7 +633,7 @@ function kindLabel(n: { kind: SceneItem['kind'] }): string {
 
 <template>
   <div class="kwami-live relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="kwami-live-view">
-    <div ref="host" class="kwami-live-stage relative min-h-0 flex-1 overflow-hidden">
+    <div ref="host" class="kwami-live-stage relative min-h-0 flex-1 overflow-hidden" data-no-ui-zoom>
       <canvas
         ref="canvas"
         class="block size-full touch-none"
@@ -683,7 +700,7 @@ function kindLabel(n: { kind: SceneItem['kind'] }): string {
       <!-- Scrub rail: where you are in the conversation; press to jump. -->
       <div
         v-if="groups.length > 1"
-        class="kwami-live-rail absolute bottom-10 left-2 top-10 w-3 cursor-pointer"
+        class="kwami-live-rail absolute bottom-16 left-2 top-10 w-3 cursor-pointer"
         data-testid="kwami-live-rail"
         @pointerdown.stop="onRail"
       >
@@ -725,6 +742,7 @@ function kindLabel(n: { kind: SceneItem['kind'] }): string {
         <UIcon :name="selected.icon" class="size-4 shrink-0 text-primary" />
         <span class="min-w-0 flex-1 truncate text-xs font-semibold text-highlighted">{{ selected.label || kindLabel(selected) }}</span>
         <UBadge v-if="selected.status" size="sm" variant="subtle" :color="selected.status === 'error' ? 'error' : selected.status === 'running' ? 'warning' : 'success'" :label="t(`kwami.live.status.${selected.status}`)" />
+        <UButton v-if="selectedGroup && selectedGroup.nodeIds.length > 1" size="3xs" color="neutral" variant="ghost" icon="i-lucide-chevrons-down-up" :aria-label="t('kwami.live.group.fold')" data-testid="kwami-live-fold" @click="toggleGroup(selectedGroup)" />
         <UButton size="3xs" color="neutral" variant="ghost" icon="i-lucide-crosshair" :aria-label="t('kwami.live.focus')" @click="focusNode(selected.id)" />
         <UButton size="3xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('kwami.live.close')" @click="selectedId = null" />
       </div>
