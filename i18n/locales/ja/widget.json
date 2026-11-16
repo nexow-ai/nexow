@@ -136,7 +136,8 @@
       "minimize": "最小化",
       "maximize": "最大化",
       "fullscreen": "全画面",
-      "close": "閉じる / ロック解除"
+      "close": "閉じる / ロック解除",
+      "tile": "タイルに折りたたむ"
     },
     "headerMenu": {
       "title": "アクション",
@@ -1873,6 +1874,12 @@
       "moved": "{title} を {x}, {y} に移動しました",
       "resized": "{title} を {w} × {h} に変更しました",
       "pickHint": "Enter キーで {title} に接続"
+    },
+    "collapseToTile": "タイルに折りたたむ",
+    "hiddenWidgets": {
+      "menu": "非表示のウィジェット ({count})",
+      "showAll": "非表示のウィジェットをすべて表示",
+      "show": "{title}を表示"
     }
   }
 }

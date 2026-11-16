@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, inject, nextTick, ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import DashboardCanvas from '~/components/dashboard/DashboardCanvas.vue'
 // Imported explicitly: auto-imported components can't be looked up by name here.
@@ -13,6 +13,8 @@ import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 import { useState } from '#app'
 import { makeAssetPointer } from '~/widgets/assets'
+import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
+import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 
 const toastAdd = vi.fn()
 mockNuxtImport('useToast', () => () => ({ add: toastAdd, remove: vi.fn() }))
@@ -60,6 +62,32 @@ describe('DashboardCanvas', () => {
     usePhoneLayout().isPhone.value = false
   })
 
+  it('shields widget iframes for a multi-drag and removes the shield on cancellation', async () => {
+    const selection = useWidgetSelection()
+    const Handle = defineComponent({ props: ['widget'], setup(props) {
+      const canvas = inject(CANVAS_CONTEXT_KEY)!
+      return () => h('button', { 'data-selection-handle': props.widget.id, onPointerdown: (event: PointerEvent) => {
+        canvas.size.value = { w: 1000, h: 800 }
+        canvas.startGroupDrag?.(event, props.widget.id)
+      } }, props.widget.title)
+    } })
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard: makeDashboard({ widgets: [
+        { id: 'multi-a', title: 'A', fx: .1, fy: .1, fw: .2, fh: .2 },
+        { id: 'multi-b', title: 'B', fx: .4, fy: .1, fw: .2, fh: .2 }
+      ] }) },
+      global: { stubs: { DashboardWidgetBox: Handle } }
+    })
+    try {
+      selection.selectedIds.value = ['multi-a', 'multi-b']
+      await wrapper.find('[data-selection-handle="multi-a"]').trigger('pointerdown', { button: 0, pointerId: 31, clientX: 150, clientY: 100 })
+      expect(document.querySelector('[data-nexow-selection-drag-shield]')).not.toBeNull()
+      window.dispatchEvent(Object.assign(new Event('pointercancel'), { pointerId: 31 }))
+      await nextTick()
+      expect(document.querySelector('[data-nexow-selection-drag-shield]')).toBeNull()
+    } finally { selection.clear(); wrapper.unmount() }
+  })
+
   it('shows the empty state and an add button when the dashboard has no widgets', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard() },
@@ -77,6 +105,69 @@ describe('DashboardCanvas', () => {
     }
     // Empty screens stay quiet — no rolled ambient chart behind the palette.
     expect(wrapper.findComponent({ name: 'AmbientChartScene' }).exists()).toBe(false)
+  })
+
+  it('recovers a hidden widget from the canvas context menu without moving it', async () => {
+    const { addDashboard, dashboards, highlightWidgetId } = useDashboards()
+    const id = addDashboard().id
+    const dashboard = dashboards.value.find(d => d.id === id)!
+    dashboard.widgets.push({ id: 'recover-me', title: 'My alarm', fx: 0.2, fy: 0.3, fw: 0.4, fh: 0.5, hidden: true })
+    dashboard.locked = true
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true } }
+    })
+    try {
+      expect(wrapper.findComponent({ name: 'DashboardWidgetBox' }).exists()).toBe(false)
+      await wrapper.find('[data-nexow-dashboard-canvas]').trigger('contextmenu')
+      const row = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+        .find(b => b.textContent?.includes(label))
+      const hidden = row('Hidden widgets (1)')
+      expect(hidden).toBeTruthy()
+      expect(hidden!.disabled).toBe(false)
+      hidden!.click()
+      await nextTick()
+      const show = row('Show My alarm')
+      expect(show).toBeTruthy()
+      show!.click()
+      await nextTick()
+      expect(dashboard.widgets).toEqual([
+        { id: 'recover-me', title: 'My alarm', fx: 0.2, fy: 0.3, fw: 0.4, fh: 0.5, hidden: false }
+      ])
+      expect(wrapper.findComponent({ name: 'DashboardWidgetBox' }).exists()).toBe(true)
+      expect(highlightWidgetId.value).toBe('recover-me')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('activates a recovered widget inside its tabbed group', async () => {
+    const { addDashboard, dashboards } = useDashboards()
+    const id = addDashboard().id
+    const dashboard = dashboards.value.find(d => d.id === id)!
+    dashboard.widgets.push(
+      { id: 'tab-a', title: 'First', fx: 0, fy: 0, fw: 1, fh: 1, groupId: 'tabs' },
+      { id: 'tab-b', title: 'Hidden tab', fx: 0, fy: 0, fw: 1, fh: 1, groupId: 'tabs', hidden: true }
+    )
+    dashboard.groups = [{ id: 'tabs', title: 'Tabs', fx: 0, fy: 0, fw: 0.5, fh: 0.5, layout: 'tabs', memberIds: ['tab-a', 'tab-b'], activeWidgetId: 'tab-a' }]
+    dashboard.locked = true
+    const wrapper = await mountSuspended(DashboardCanvas, {
+      props: { dashboard },
+      global: { stubs: { DashboardWidgetBox: true, DashboardGroupBox: true } }
+    })
+    try {
+      await wrapper.find('[data-nexow-dashboard-canvas]').trigger('contextmenu')
+      const row = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+        .find(b => b.textContent?.includes(label))
+      row('Hidden widgets (1)')!.click()
+      await nextTick()
+      row('Show Hidden tab')!.click()
+      await nextTick()
+      expect(dashboard.widgets[1]!.hidden).toBe(false)
+      expect(wrapper.findComponent({ name: 'DashboardGroupBox' }).props('group').activeWidgetId).toBe('tab-b')
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('opens the chat from a starter and adds a plain widget from the window graphic', async () => {

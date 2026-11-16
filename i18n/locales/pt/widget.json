@@ -136,7 +136,8 @@
       "minimize": "Minimizar",
       "maximize": "Maximizar",
       "fullscreen": "Tela cheia",
-      "close": "Fechar / desbloquear"
+      "close": "Fechar / desbloquear",
+      "tile": "Recolher em bloco"
     },
     "headerMenu": {
       "title": "Ações",
@@ -1873,6 +1874,12 @@
       "moved": "{title} movido para {x}, {y}",
       "resized": "{title} redimensionado para {w} por {h}",
       "pickHint": "Pressione Enter para conectar a {title}"
+    },
+    "collapseToTile": "Recolher em bloco",
+    "hiddenWidgets": {
+      "menu": "Widgets ocultos ({count})",
+      "showAll": "Mostrar todos os widgets ocultos",
+      "show": "Mostrar {title}"
     }
   }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, type Ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import WidgetBox from '~/components/dashboard/WidgetBox.vue'
@@ -10,6 +10,7 @@ import { useWidgetRerender } from '~/composables/widgets/useWidgetRerender'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetHeaderItems } from '~/composables/widgets/useWidgetHeaderItems'
+import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { shareHostState } from '~/composables/marketplace/useShareHost'
@@ -157,6 +158,7 @@ async function mount(opts: {
   zoom?: number
   view?: { x: number, y: number, w: number, h: number }
   attachTo?: HTMLElement
+  groupDragIds?: Ref<readonly string[]>
 } = {}) {
   const wrapper = await mountSuspended(WidgetBox, {
     attachTo: opts.attachTo,
@@ -175,7 +177,8 @@ async function mount(opts: {
           ...(opts.zoom !== undefined ? { zoom: ref(opts.zoom) } : {}),
           ...(opts.view ? { view: ref(opts.view) } : {}),
           toContentPoint: () => null,
-          edgeAutoScroll: () => {}
+          edgeAutoScroll: () => {},
+          ...(opts.groupDragIds ? { groupDragIds: opts.groupDragIds } : {})
         }
       }
     }
@@ -492,6 +495,30 @@ describe('WidgetBox', () => {
     const style = wrapper.find('div.absolute').attributes('style') ?? ''
     expect(style).toContain('width: 300px') // fw 0.3 * ctx width 1000
   })
+
+  it.each([false, true])('tracks a multi-drag through a transform without the geometry glide (collapsed=%s)', async collapsed => {
+    const groupDragIds = ref<readonly string[]>([])
+    const wrapper = await mount({ groupDragIds, widget: { collapsed } })
+    try {
+      const root = wrapper.find('[data-widget-id="w1"]')
+      await vi.waitFor(() => expect(root.classes()).toContain('duration-300'))
+      groupDragIds.value = ['w1', 'peer']
+      await nextTick()
+      expect(root.classes()).not.toContain('duration-300')
+      await wrapper.setProps({ widget: { ...widget, collapsed, fx: .22, fy: .18 } })
+      const style = root.attributes('style') ?? ''
+      expect(style).toContain('left: 100px')
+      expect(style).toContain('top: 80px')
+      expect(style).toContain('transform: translate(120px, 64px)')
+      expect(style).toContain('will-change: transform')
+      groupDragIds.value = []
+      await nextTick()
+      expect(root.classes()).toContain('duration-300')
+      expect(root.attributes('style')).toContain('left: 220px')
+      expect(root.attributes('style')).toContain('top: 144px')
+      expect(root.attributes('style')).not.toContain('translate(')
+    } finally { wrapper.unmount() }
+  })
   // ---- Rerender + move ----------------------------------------------------
   it('the header rerender button bumps this widget rebuild counter', async () => {
     const { rev } = useWidgetRerender()
@@ -721,6 +748,54 @@ describe('WidgetBox', () => {
     const patch = wrapper.emitted('update')?.at(-1)?.[0] as Record<string, unknown>
     expect(patch.tiled).toBe(true)
     expect(patch.tileRestore).toEqual({ fw: 0.3, fh: 0.3 })
+
+    await wrapper.setProps({ widget: { ...widget, ...patch } })
+    expect(wrapper.find('.widget-tile').exists()).toBe(true)
+    expect(wrapper.findComponent(WidgetsView).exists()).toBe(false)
+  })
+
+  it('the View menu collapses to a tile and opens the remembered size', async () => {
+    const wrapper = await mount()
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await openMenuSection('View')
+    const collapse = menuRow('Collapse to tile')
+    expect(collapse).toBeTruthy()
+    collapse!.click()
+    await nextTick()
+
+    const tiled = wrapper.emitted('update')?.at(-1)?.[0] as Partial<Widget>
+    expect(tiled.tiled).toBe(true)
+    await wrapper.setProps({ widget: { ...widget, ...tiled } })
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await openMenuSection('View')
+    const open = menuRow('Open widget')
+    expect(open).toBeTruthy()
+    open!.click()
+    await nextTick()
+
+    expect(wrapper.emitted('update')?.at(-1)?.[0]).toMatchObject({
+      tiled: false, fw: 0.3, fh: 0.3
+    })
+  })
+
+  it.each([false, true])('a saved tile handles commands immediately and respects locked=%s', async (locked) => {
+    const wrapper = await mount({ widget: {
+      tiled: true, locked, tileRestore: { fw: 0.42, fh: 0.36 }
+    } })
+    const focus = useWidgetFocus()
+    focus.focusedWidgetId.value = 'w1'
+    try {
+      // A saved tile never mounts WidgetsView, which normally registers the
+      // keyboard/Copilot dispatcher. Its host must register on the first render.
+      focus.dispatchAction('toggle-tile')
+      await nextTick()
+      const patches = (wrapper.emitted('update') ?? []).map(event => event[0] as Partial<Widget>)
+      if (locked) expect(patches.some(patch => patch.tiled === false)).toBe(false)
+      else expect(patches.at(-1)).toMatchObject({ tiled: false, fw: 0.42, fh: 0.36 })
+    } finally {
+      focus.focusedWidgetId.value = null
+      wrapper.unmount()
+    }
   })
 
   it('a tiled widget renders the tile instead of the widget body', async () => {

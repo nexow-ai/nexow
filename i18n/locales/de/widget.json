@@ -136,7 +136,8 @@
       "minimize": "Minimieren",
       "maximize": "Maximieren",
       "fullscreen": "Vollbild",
-      "close": "Schließen / entsperren"
+      "close": "Schließen / entsperren",
+      "tile": "Zur Kachel einklappen"
     },
     "headerMenu": {
       "title": "Aktionen",
@@ -1873,6 +1874,12 @@
       "moved": "{title} verschoben nach {x}, {y}",
       "resized": "{title} auf {w} × {h} geändert",
       "pickHint": "Drücke Enter, um mit {title} zu verbinden"
+    },
+    "collapseToTile": "Zur Kachel einklappen",
+    "hiddenWidgets": {
+      "menu": "Ausgeblendete Widgets ({count})",
+      "showAll": "Alle ausgeblendeten Widgets anzeigen",
+      "show": "{title} anzeigen"
     }
   }
 }

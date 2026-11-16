@@ -136,7 +136,8 @@
       "minimize": "最小化",
       "maximize": "最大化",
       "fullscreen": "全屏",
-      "close": "关闭 / 解锁"
+      "close": "关闭 / 解锁",
+      "tile": "折叠为磁贴"
     },
     "headerMenu": {
       "title": "操作",
@@ -1873,6 +1874,12 @@
       "moved": "{title} 已移动到 {x}, {y}",
       "resized": "{title} 已调整为 {w} × {h}",
       "pickHint": "按 Enter 连接到 {title}"
+    },
+    "collapseToTile": "折叠为磁贴",
+    "hiddenWidgets": {
+      "menu": "隐藏的小组件 ({count})",
+      "showAll": "显示所有隐藏的小组件",
+      "show": "显示 {title}"
     }
   }
 }

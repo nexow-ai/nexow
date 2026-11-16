@@ -138,7 +138,8 @@
       "minimize": "Minimize",
       "maximize": "Maximize",
       "fullscreen": "Full screen",
-      "close": "Close / unlock"
+      "close": "Close / unlock",
+      "tile": "Collapse to tile"
     },
     "headerMenu": {
       "title": "Actions",
@@ -2019,6 +2020,12 @@
       "openFailed": "Could not open this widget",
       "external": "A required library is not available offline. Your saved information is retained.",
       "openInApp": "Open this widget in the Nexow mobile app."
+    },
+    "collapseToTile": "Collapse to tile",
+    "hiddenWidgets": {
+      "menu": "Hidden widgets ({count})",
+      "showAll": "Show all hidden widgets",
+      "show": "Show {title}"
     }
   }
 }

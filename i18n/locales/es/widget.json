@@ -138,7 +138,8 @@
       "minimize": "Minimizar",
       "maximize": "Maximizar",
       "fullscreen": "Pantalla completa",
-      "close": "Cerrar / desbloquear"
+      "close": "Cerrar / desbloquear",
+      "tile": "Contraer a icono"
     },
     "headerMenu": {
       "title": "Acciones",
@@ -2019,6 +2020,12 @@
       "openFailed": "No se pudo abrir este widget",
       "external": "Una biblioteca necesaria no está disponible sin conexión. Tu información guardada se conserva.",
       "openInApp": "Abre este widget en la app móvil de Nexow."
+    },
+    "collapseToTile": "Contraer a icono",
+    "hiddenWidgets": {
+      "menu": "Widgets ocultos ({count})",
+      "showAll": "Mostrar todos los widgets ocultos",
+      "show": "Mostrar {title}"
     }
   }
 }

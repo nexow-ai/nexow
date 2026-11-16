@@ -91,6 +91,9 @@ const {
   toggleWidgetLock,
   toggleWidgetHeader,
   toggleWidgetHidden,
+  showHiddenWidgets,
+  focusWidget,
+  setGroupActiveTab,
   toggleWidgetFloating,
   raiseFloatingWidget,
   clearWidgets,
@@ -280,7 +283,8 @@ provideCanvasContext({
   view,
   toContentPoint: canvasPoint,
   edgeAutoScroll,
-  startGroupDrag: groupSelection.startGroupDrag
+  startGroupDrag: groupSelection.startGroupDrag,
+  groupDragIds: groupSelection.movingIds
 })
 
 onMounted(() => {
@@ -365,7 +369,7 @@ const menuItems = createCanvasMenuItems({
   fullscreen, toggleFullscreen, autoHide, toggleAutoHide, railAutoHide, toggleRailAutoHide, trayVisible,
   toggleTray, showReportBugModal, exportingScreen, importingScreen, exportScreen, importScreen,
   isCollabGuest, collabSession, collabInviteOpen, shareHost, confirmClearOpen, confirmRemoveOpen,
-  dashboards, activeWorkspace, addWidget, toggleLock, zoomCanvas, resetCanvasZoom, toggleAllowXScroll,
+  dashboards, activeWorkspace, addWidget, showHiddenWidgets, focusWidget, setGroupActiveTab, toggleLock, zoomCanvas, resetCanvasZoom, toggleAllowXScroll,
   toggleAllowYScroll, onInsertBoardKind, openHiggsfield
 })
 
@@ -566,6 +570,11 @@ function onSwapBoxes(sourceId: string, targetId: string) {
       <!-- Bottom-right confirmation toast during a "Group with…" / "Join with…"
            multi-select. Sits above the selection shield so its buttons work. -->
       <DashboardSelectionToast :dashboard-id="props.dashboard.id" :locked="locked" />
+
+      <!-- One shared shield keeps the multi-drag over opaque widget iframes. -->
+      <Teleport to="body">
+        <div v-if="groupSelection.moving.value" data-nexow-selection-drag-shield class="fixed inset-0 z-[100] cursor-grabbing touch-none" />
+      </Teleport>
 
       <!-- Pointer-capturing shield while creating a link or a group. Sits above
            widgets/iframes so the move/release reaches the host; the target is
