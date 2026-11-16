@@ -18,6 +18,10 @@
 import type {
   AccountSummary,
   Candle,
+  CalendarBusy,
+  CalendarEvent,
+  CalendarListParams,
+  CalendarWriteParams,
   ClosePositionParams,
   CollectionInfo,
   CustomApiParams,
@@ -183,6 +187,22 @@ export interface MarketProvider {
    *  instead of candles, so a widget reads them with ctx.data.feed() rather than
    *  history()/subscribe(). Its presence IS the social capability marker. */
   fetchFeed?: (params: SocialFeedParams, conn: ProviderConnection | null) => Promise<SocialPost[]>
+  /** Sign in through the venue's SERVER-OWNED OAuth flow (a Fast Connector): the
+   *  Nexow server holds the tokens, the browser only learns the outcome. Its
+   *  presence drives the one-click "Connect with <provider>" button in the connect
+   *  form. `google` runs the Google consent popup for the named service. */
+  fastAuth?: { kind: 'google'; service: 'calendar' | 'gmail' }
+  /** List calendar events. Present only for CALENDAR venues (Google Calendar);
+   *  its presence IS the calendar capability marker (ctx.data.calendar). */
+  calendarEvents?: (params: CalendarListParams, conn: ProviderConnection | null) => Promise<CalendarEvent[]>
+  /** Busy intervals in a window (free/busy), for scheduling. */
+  calendarBusy?: (params: CalendarListParams, conn: ProviderConnection | null) => Promise<CalendarBusy[]>
+  /** Create a calendar event. WRITES to the user's real calendar. */
+  calendarCreate?: (params: CalendarWriteParams, conn: ProviderConnection | null) => Promise<CalendarEvent>
+  /** Update a calendar event by id. WRITES to the user's real calendar. */
+  calendarUpdate?: (params: CalendarWriteParams, conn: ProviderConnection | null) => Promise<CalendarEvent>
+  /** Delete a calendar event by id. DESTRUCTIVE. */
+  calendarDelete?: (params: CalendarWriteParams, conn: ProviderConnection | null) => Promise<void>
   /** List real listed option contracts (expirations/strikes) for an underlying.
    *  Present only for venues exposing an options-reference API (e.g. Massive);
    *  its presence IS the options-chain capability marker. Coexists with candle

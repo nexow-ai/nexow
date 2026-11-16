@@ -197,7 +197,7 @@ function filterChipClass(active: boolean) {
     <div class="h-px bg-default" />
 
     <div v-if="loading" class="flex flex-col gap-1.5" aria-busy="true">
-      <div v-for="i in 6" :key="i" class="h-14 animate-pulse rounded-lg bg-elevated/40" />
+      <USkeleton v-for="i in 6" :key="i" class="h-14 rounded-lg" />
     </div>
 
     <p v-else-if="loadError" class="px-2 py-6 text-center text-[11px] text-muted">

@@ -413,6 +413,12 @@ export default defineNuxtConfig({
     // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
     // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
     secretsKey: '',
+    // Nexow-owned Google OAuth client for the Gmail / Google Calendar Fast Connectors
+    // (server/utils/googleOAuth.ts). Server-only; NUXT_GOOGLE_CLIENT_ID /
+    // NUXT_GOOGLE_CLIENT_SECRET. Empty = the connect routes answer 503. The redirect URI
+    // `<origin>/api/google/callback` must be registered exactly in the Google Cloud client.
+    googleClientId: '',
+    googleClientSecret: '',
     // Widget apps on Workers for Platforms (server/utils/widgetApps/wfpEngine.ts).
     // Server-only. NUXT_CF_ACCOUNT_ID + NUXT_CF_API_TOKEN (token scoped to the dispatch
     // namespace) upload/delete the user Workers; NUXT_WIDGET_APPS_SIGNING_KEY signs the

@@ -198,6 +198,58 @@ export interface SheetTable {
   range?: string
 }
 
+/** A calendar event, normalized across calendar venues (Google Calendar). */
+export interface CalendarEvent {
+  id: string
+  title: string
+  description?: string
+  location?: string
+  /** ISO datetime (timed) or YYYY-MM-DD (all day). */
+  start: string
+  /** ISO datetime, or YYYY-MM-DD EXCLUSIVE for all-day events. */
+  end: string
+  allDay: boolean
+  url?: string
+}
+
+/** Which events to list: an explicit ISO window, or the next `days` (default 7). */
+export interface CalendarListParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  from?: string
+  to?: string
+  days?: number
+  limit?: number
+}
+
+/** An event to create/update. All-day: start/end are YYYY-MM-DD (end exclusive).
+ *  Timed: ISO datetimes WITH a UTC offset. */
+export interface CalendarEventInput {
+  title: string
+  description?: string
+  location?: string
+  allDay: boolean
+  start: string
+  end: string
+}
+
+export interface CalendarWriteParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Event id — required for update/delete. */
+  id?: string
+  event?: CalendarEventInput
+}
+
+/** A busy interval. */
+export interface CalendarBusy {
+  start: string
+  end: string
+  allDay: boolean
+}
+
 /** Which spreadsheet a tab listing targets. */
 export interface SheetTabsParams {
   provider?: string

@@ -687,6 +687,45 @@ export interface Database {
         }
         Relationships: []
       }
+      google_accounts: {
+        Row: {
+          user_id: string
+          email: string
+          scopes: string[]
+          refresh_ct: string
+          refresh_iv: string
+          access_ct: string | null
+          access_iv: string | null
+          expires_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          email: string
+          scopes?: string[]
+          refresh_ct: string
+          refresh_iv: string
+          access_ct?: string | null
+          access_iv?: string | null
+          expires_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          email?: string
+          scopes?: string[]
+          refresh_ct?: string
+          refresh_iv?: string
+          access_ct?: string | null
+          access_iv?: string | null
+          expires_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       user_secrets: {
         Row: {
           user_id: string
