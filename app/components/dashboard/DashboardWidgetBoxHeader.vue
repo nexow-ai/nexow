@@ -50,6 +50,7 @@ const emit = defineEmits<{
   /** The marketplace icon: list it for a price. */
   sell: []
   sendPrivately: []
+  updateThumbnail: []
   installApp: []
   remove: []
   toggleLock: []
@@ -125,6 +126,9 @@ const trailingEmpty = computed(() => {
 
 const offScreenMenuOpen = ref(false)
 const overflowOpen = ref(false)
+// The capture popover is teleported out of the box, so the pointer leaves `group` while it
+// is used; keep the hover cluster (its trigger) mounted-visible or the popover dies.
+const captureOpen = ref(false)
 
 function jumpToLink(entry: OffScreenLinkEntry) {
   offScreenMenuOpen.value = false
@@ -408,6 +412,7 @@ function onDblClick(e: MouseEvent) {
         :title="title"
         @screenshot="emit('screenshot')"
         @share-image="emit('shareImage')"
+          @update-thumbnail="emit('updateThumbnail')"
       />
 
       <DashboardWidgetHeaderMenu
@@ -427,12 +432,14 @@ function onDblClick(e: MouseEvent) {
             :disabled="isPrompt"
             @screenshot="emit('screenshot')"
             @share-image="emit('shareImage')"
+          @update-thumbnail="emit('updateThumbnail')"
           />
         </template>
       </DashboardWidgetHeaderMenu>
 
       <div
         class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
+        :class="{ '!flex': captureOpen }"
       >
         <template v-if="actionsArmed">
         <!-- chat → capture → publish → re-boot → collapse / minimize / maximize /
@@ -457,11 +464,13 @@ function onDblClick(e: MouseEvent) {
         </UTooltip>
         <DashboardWidgetCaptureButton
           v-if="!recordingHere && shows('capture')"
+          v-model:open="captureOpen"
           :widget-id="widgetId"
           :title="title"
           :disabled="isPrompt"
           @screenshot="emit('screenshot')"
           @share-image="emit('shareImage')"
+          @update-thumbnail="emit('updateThumbnail')"
         />
         <!-- The two publish doors: post it to the community for free, or sell it on
              the Marketplace. Each opens its own modal, straight away. -->
