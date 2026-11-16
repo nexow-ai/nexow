@@ -498,6 +498,7 @@
       "input": "Entrada",
       "spoken": "hablado",
       "kind": {
+        "group": "Intercambio",
         "user": "Tú",
         "assistant": "Kwami",
         "action": "Acción",
@@ -509,7 +510,19 @@
         "running": "En curso",
         "done": "Hecho",
         "error": "Falló"
-      }
+      },
+      "group": {
+        "actions": "{n} acción | {n} acciones",
+        "searches": "{n} búsqueda | {n} búsquedas",
+        "errors": "{n} error | {n} errores",
+        "expand": "Clic para abrir este intercambio",
+        "collapse": "Clic para plegar este intercambio",
+        "you": "Preguntaste",
+        "answer": "Kwami",
+        "took": "Tardó {seconds} s"
+      },
+      "hint": "Desplaza para viajar · Ctrl+desplazar o pellizcar para zoom · arrastra para orbitar",
+      "scrub": "Viaja por la conversación"
     }
   }
 }
