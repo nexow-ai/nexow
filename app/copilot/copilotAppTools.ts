@@ -21,6 +21,8 @@ import type { CopilotSizePreset, CopilotToolDeps } from './copilotTools'
 import { describeElements, planElementOps, type ElementsPlan } from './canvasElements'
 import { contentToolDef, makeContentExecutor, type ContentDeps } from './copilotContent'
 import { makeWebExecutor, webToolDef, type WebDeps } from './copilotWeb'
+import { makeRecordingExecutor, recordingToolDef } from './copilotRecording'
+import type { RecorderControl } from '~/capture/recorderControl'
 import { ALIGN_EDGES, ARRANGE_OPS, planArrange, type ArrangeBox, type ArrangePlan } from './canvasArrange'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
 import {
@@ -96,6 +98,7 @@ export type AppConfirmAction =
   | 'installAsset'
   | 'widgetAction'
   | 'webAct'
+  | 'recordStart'
 
 export interface AppConfirmRequest {
   action: AppConfirmAction
@@ -105,6 +108,9 @@ export interface AppConfirmRequest {
   detail?: string
   danger?: boolean
   editable?: { text: string; recipient: string }
+  /** Only a CLICK can answer it, never a spoken yes — for a step the browser itself will
+   *  only allow right after a real click (starting a screen capture). */
+  clickOnly?: boolean
 }
 
 export type NotificationSource = 'social' | 'inbox' | 'notices'
@@ -178,6 +184,9 @@ export interface CopilotAppDeps {
 
   /** Drive a web widget's cloud browser for web_widget (see copilotWeb). */
   web: WebDeps
+
+  /** The screen recorder, or null when it is not mounted (screen_recording). */
+  recorder: () => RecorderControl | null
 
   /** Capture what widgets look like now. `null` = the visible screen. */
   look: (widgetIds: string[] | null) => Promise<{ text: string, images: AppToolImage[] }>
@@ -409,6 +418,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     contentToolDef(),
     webToolDef(),
+    recordingToolDef(),
     {
       name: 'arrange_canvas',
       description: 'Reorganize the screen live, moving ONLY the boxes you name — widgets, groups and board elements (notes, shapes…) — and leaving the rest where the user put it. Coordinates are fractions of the canvas (0..1; x,y = top-left). Ops: set {items:[{id,x?,y?,w?,h?}]} exact placement; align {ids, edge: left|right|top|bottom|center_x|center_y}; distribute {ids, axis: x|y} equal gaps; row / column {ids, region?:{x,y,w,h}, gap?} in the order given; grid {ids, cols?, region?, gap?, resize?}; swap {ids:[a,b]}; scale {ids, factor} (1.5 = bigger, 0.7 = smaller, around the centre); shift {ids, dx, dy} nudge (+dx right, +dy down; "move it a bit left" = dx -0.05). `ids` may include "all", "widgets" or "elements". Several small calls are fine and expected while the user is talking — act on each request at once with the smallest op that does it. For a full re-composition of widgets use manage_screen op "tidy" instead. Boxes are animated to their new place.',
@@ -888,6 +898,9 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
 
       case 'add_content':
         return makeContentExecutor(deps)(input)
+
+      case 'screen_recording':
+        return makeRecordingExecutor({ control: deps.recorder, confirm: deps.confirm })(input)
 
       case 'web_widget':
         return makeWebExecutor({ web: deps.web, tree: deps.tree, confirm: deps.confirm })(input)

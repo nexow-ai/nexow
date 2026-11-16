@@ -29,6 +29,8 @@ export interface AppStateSnapshot {
   previousActions?: string[]
   /** Whiteboard elements on the ACTIVE screen (notes, shapes…), so "that note" resolves. */
   board?: Array<{ id: string, kind: string, text?: string, at: string }>
+  /** The screen recorder, only while it is doing something (not idle). */
+  recording?: { state: string, elapsedMs: number }
 }
 
 /** Hard cap for the block — it is paid on every turn of the conversation. */
@@ -81,6 +83,11 @@ export function formatAppState(s: AppStateSnapshot, max = APP_STATE_MAX_CHARS): 
 
   const look = [s.mode ? `mode ${s.mode}` : '', s.theme ? `theme ${s.theme}` : '', s.locale ? `language ${s.locale}` : ''].filter(Boolean)
   if (look.length) lines.push(`Appearance: ${look.join(', ')}`)
+
+  if (s.recording) {
+    const sec = Math.floor(s.recording.elapsedMs / 1000)
+    lines.push(`Screen recording: ${s.recording.state}${s.recording.state === 'recording' || s.recording.state === 'paused' ? ` ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : ''}`)
+  }
 
   if (s.previousActions?.length) lines.push(`Your previous turn's tools did: ${s.previousActions.slice(0, 8).join('; ')}`)
   if (s.voiceActions?.length) lines.push(`Since your last turn, by voice: ${s.voiceActions.slice(-6).join('; ')}`)

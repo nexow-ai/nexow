@@ -79,6 +79,7 @@ import { commitAssetChange } from '~/widgets/assetCommit'
 import { fileWidgetTree } from '~/files/fileWidgetTree'
 import { downloadMedia } from '~/widgets/mediaDownload'
 import { cloudBrowserFor } from '~/widgets/cloudBrowserRegistry'
+import { recorderControl } from '~/capture/recorderControl'
 import { assetFiles } from '~/widgets/assets'
 
 /** The interface languages the app ships (nuxt.config i18n.locales). */
@@ -297,6 +298,7 @@ export function useCopilotAppDeps() {
       marketplaceAssets: useMarketplaceAssets(),
       assetInstall: useAssetInstall(),
       auth: useAuth(),
+      webAccess: useWebEmbedAccess(),
       imageUpload: useDashboardImageUpload()
     }
   }
@@ -398,6 +400,7 @@ export function useCopilotAppDeps() {
     }
     return {
       tree: t,
+      recording: (() => { const rc = recorderControl(); return rc && rc.state() !== 'idle' ? { state: rc.state(), elapsedMs: rc.elapsedMs() } : undefined })(),
       board: (d?.boardElements ?? []).map((e) => ({ id: e.id, kind: e.kind, text: e.content || undefined, at: at(e) })),
       panels,
       unread: {
@@ -772,6 +775,27 @@ export function useCopilotAppDeps() {
         }
       },
 
+      recorder: () => {
+        const control = recorderControl()
+        if (!control) return null
+        // The browser's screen picker needs a click from a moment ago. If that moment has
+        // passed (a slow claim, a stale card), say so instead of opening a picker that fails.
+        return {
+          ...control,
+          start: async () => {
+            const ua = (typeof navigator !== 'undefined' ? navigator : undefined)?.userActivation
+            if (ua && !ua.isActive) throw new Error('The browser needs a direct click to start a screen recording and it has been too long since the tap. Ask the user to press Record in the toolbar\'s capture menu, or to try again.')
+            // The confirmation card is still fading out (and, while it does, shows its generic
+            // "Confirm order" copy). Let it finish so the first seconds of the take are the
+            // app, not a dialog. Bounded, and well inside the click's activation window.
+            if (typeof document !== 'undefined') {
+              for (let i = 0; i < 24 && document.querySelector('[role="dialog"]'); i++) await new Promise((r) => setTimeout(r, 50))
+            }
+            await control.start()
+          }
+        }
+      },
+
       web: {
         handle: (widgetId) => {
           const h = cloudBrowserFor(widgetId)
@@ -791,7 +815,8 @@ export function useCopilotAppDeps() {
           }
           return await res.json()
         },
-        addSite: (url, title) => dashboards.addSiteWidget({ url, title })
+        addSite: (url, title) => dashboards.addSiteWidget({ url, title }),
+        allowed: () => c().webAccess.allows('remoteBrowser')
       },
 
       content: {
@@ -811,6 +836,7 @@ export function useCopilotAppDeps() {
           return c().imageUpload.uploadDashboardImage(new File([blob], name, { type: blob.type }), userId)
         },
         addSite: (url, title) => dashboards.addSiteWidget({ url, title }),
+        webEmbedAllowed: () => c().webAccess.allows('insert'),
         readSheet: async (widgetId) => {
           const record = await getWidgetRecord(widgetId)
           const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? null
@@ -1179,7 +1205,8 @@ export function useCopilotAppDeps() {
             editable: req.editable,
             danger: req.danger,
             origin: 'copilot',
-            voiceConfirmable: true
+            // A step the browser only allows right after a click can't be answered by voice.
+            voiceConfirmable: req.clickOnly !== true
           },
           { signal: opts.signal }
         )

@@ -74,6 +74,7 @@ export const APP_TOOL_NAMES = [
   'canvas_elements',
   'add_content',
   'web_widget',
+  'screen_recording',
   'arrange_canvas',
   'revert_last_change',
   'find_people',
@@ -126,6 +127,7 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   canvas_elements: 'browser',
   add_content: 'browser',
   web_widget: 'browser',
+  screen_recording: 'browser',
   arrange_canvas: 'server',
   revert_last_change: 'server',
   find_people: 'browser',
@@ -181,6 +183,8 @@ export function needsConfirm(name: string, input: Record<string, unknown>): bool
     // May ask the user's yes mid-call (a button that pays/sends, typing with submit), and
     // acts on a live page — so it is claimed, not replayed, and waits as long as a confirm.
     case 'web_widget': return op === 'click' || op === 'type'
+    // Raises the click-only "Start recording" card: claimed, not replayed, and it waits for a tap.
+    case 'screen_recording': return op === 'start'
     case 'marketplace': return op === 'install'
     default: return false
   }
