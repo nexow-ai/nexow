@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.7...v0.73.1-dev.8) (2026-11-16)
+
+
+### Bug Fixes
+
+* **starters:** preserve authored data in current and installed widgets ([7d7f6bf](https://github.com/nexow-ai/nexow/commit/7d7f6bf07400b0470cbe3e8fdeef7de3ba96827b))
+* **vm:** import the launch credentials type ([1e489e4](https://github.com/nexow-ai/nexow/commit/1e489e4840deb713ff2751c8766d2de082151b19))
+* **widgets:** preserve runtime data in archives and restores ([4ac638e](https://github.com/nexow-ai/nexow/commit/4ac638e808219fc4646fb1599e53569d887aacdb))
+
+
+### Features
+
+* **canvas:** add typed dashboard element and view commands ([2133b5a](https://github.com/nexow-ai/nexow/commit/2133b5a570753387c68957a8bca2b47d7924ac4d))
+* **canvas:** restore tile controls and coordinate group dragging ([0b8f694](https://github.com/nexow-ai/nexow/commit/0b8f6948ae4baba4095369d26e2f9e31064a2878))
+* **community:** attach private media to comments ([de45323](https://github.com/nexow-ai/nexow/commit/de45323d71e6a4ebda476c98d967f1480f18293f))
+* **native:** show validated home widget previews and setup guidance ([0df4963](https://github.com/nexow-ai/nexow/commit/0df4963e759827c7547393f0f00e5734a89ccd6a))
+* **widgets:** journal private and shared data across restarts ([21a78c0](https://github.com/nexow-ai/nexow/commit/21a78c0ea64cd294d07fc8e11493dd6cd239ee77))
+
 ## [0.73.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.6...v0.73.1-dev.7) (2026-11-16)
 
 ## [0.73.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.5...v0.73.1-dev.6) (2026-11-16)
