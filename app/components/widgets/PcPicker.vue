@@ -10,6 +10,7 @@ import { VM_OS_CATALOG, VM_SIZE_CATALOG, sizeInfo, osInfo, vmComputeCentsPerHour
 import { creditsPerHourForVm } from '~/codegen/credits'
 import { pcWidgetTitle } from '~/utils/dashboard/pcWidget'
 import { InsufficientCreditsError } from '~/codegen/credits'
+import { VM_USERNAME_RE, VM_PASSWORD_MIN } from '~/widgets/vm/types'
 import type { VmOs, VmSize, VmSuspendMode } from '~/widgets/vm/types'
 
 const emit = defineEmits<{
@@ -23,7 +24,11 @@ const vmStore = useVirtualMachines()
 const os = ref<VmOs>('ubuntu')
 const size = ref<VmSize>('small')
 const suspendMode = ref<VmSuspendMode>('hibernate')
+const username = ref('')
+const password = ref('')
 const acceptedTerms = ref(false)
+const needsLogin = computed(() => os.value !== 'windows')
+const loginOk = computed(() => !needsLogin.value || (VM_USERNAME_RE.test(username.value) && username.value !== 'root' && password.value.length >= VM_PASSWORD_MIN))
 const busy = ref(false)
 const error = ref('')
 const needCredits = ref(false)
@@ -33,13 +38,13 @@ const estPerHour = computed(() =>
 )
 
 async function launch(): Promise<void> {
-  if (busy.value || !acceptedTerms.value) return
+  if (busy.value || !acceptedTerms.value || !loginOk.value) return
   busy.value = true
   error.value = ''
   needCredits.value = false
   try {
     await vmStore.acceptTerms()
-    const vm = await vmStore.launch({ os: os.value, size: size.value, suspendMode: suspendMode.value })
+    const vm = await vmStore.launch({ os: os.value, size: size.value, suspendMode: suspendMode.value, ...(needsLogin.value ? { username: username.value, password: password.value } : {}) })
     emit('launched', { vmKey: vm.vm_key, os: os.value, title: pcWidgetTitle(os.value) })
   } catch (err) {
     if (err instanceof InsufficientCreditsError) needCredits.value = true
@@ -90,6 +95,13 @@ async function launch(): Promise<void> {
       </button>
     </div>
 
+    <!-- Login (Linux only; Windows ships its own) -->
+    <div v-if="needsLogin" class="flex flex-col gap-1.5">
+      <UInput v-model="username" size="sm" autocomplete="off" :disabled="busy" :placeholder="t('widget.pc.username')" />
+      <UInput v-model="password" size="sm" type="password" autocomplete="new-password" :disabled="busy" :placeholder="t('widget.pc.password', { n: VM_PASSWORD_MIN })" />
+      <p class="text-[11px] text-dimmed">{{ t('widget.pc.loginHint') }}</p>
+    </div>
+
     <!-- Persistence -->
     <div class="flex gap-2">
       <button
@@ -130,7 +142,7 @@ async function launch(): Promise<void> {
       color="primary"
       icon="i-lucide-monitor"
       :loading="busy"
-      :disabled="!acceptedTerms"
+      :disabled="!acceptedTerms || !loginOk"
       @click="launch"
     >
       {{ t('widget.pc.launch') }}

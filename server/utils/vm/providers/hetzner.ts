@@ -52,7 +52,7 @@ export function hetznerProvider(cfg: HetznerConfig, fetchImpl?: VmFetchLike): Vm
       // Resume-from-snapshot passes the image id; a fresh build passes the OS image name
       // plus cloud-init that installs the desktop (skipped on restore — disk has it).
       const image = opts.fromSnapshot ? opts.fromSnapshot : imageFor(opts.os)
-      const userData = opts.fromSnapshot ? undefined : cloudInitFor(opts.os) || undefined
+      const userData = opts.fromSnapshot ? undefined : cloudInitFor(opts.os, opts.credentials) || undefined
       const r = await call('POST', '/servers', {
         name: (opts.label || `nexow-pc-${Date.now()}`).slice(0, 63),
         server_type: serverType,
