@@ -16,6 +16,24 @@ watch(() => auth.userId.value, (uid) => {
   else stopRings()
 }, { immediate: true })
 
+// A ring raises an OS banner when this tab is hidden (the visible tab already shows the card),
+// and expires on its own after a minute if the realtime "call ended" event never arrives.
+const { notifyOs } = useOsNotifications()
+const RING_TTL_MS = 60_000
+const rungFor = new Set<string>()
+watch(incoming, (list) => {
+  for (const c of list) {
+    if (rungFor.has(c.callId)) continue
+    rungFor.add(c.callId)
+    notifyOs(
+      c.name || t('account.messages.unnamed'),
+      t(c.kind === 'group' ? 'account.messages.calls.incomingGroup' : c.media === 'video' ? 'account.messages.calls.incomingVideo' : 'account.messages.calls.incomingAudio'),
+      { tag: `call-${c.callId}` }
+    )
+    setTimeout(() => drop(c.callId), RING_TTL_MS)
+  }
+}, { deep: true })
+
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
