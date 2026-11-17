@@ -99,5 +99,17 @@
     "content": "Buildings at ≥300m gives only 35 — let me try 200m with a LIMIT to keep it fast. Earthquakes at M≥7 via `wdt:P2048` returns only 2 rows — that property is wrong for magnitude. Let me fix both:",
     "at": 1786833239892,
     "authorUsername": "nexow"
+  },
+  {
+    "role": "user",
+    "content": "Make the Wikidata explorer deeper: let me sort the result columns, pin favourite items and keep them, see the distribution of the numbers as a clickable histogram, and tell me how fresh the data is. It should not die if the map library fails to load.",
+    "at": 1794930332202,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added sortable columns, persisted pins (star a row or a marker, pinned-only filter), a clickable histogram that filters the table by range, a persisted selection that emits an item event for wired widgets, and an updated-N-min-ago staleness marker. The bar chart is now plain SVG, and a failing map library degrades to the table instead of breaking the widget. Also fixed thumbnails, which never loaded.",
+    "at": 1794930333202,
+    "versionId": "v6"
   }
 ]
