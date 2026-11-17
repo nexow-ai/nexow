@@ -71,7 +71,8 @@ function assetIcon(event: ActivityEvent): string {
 
 <template>
   <div class="activity-feed" :class="{ 'activity-feed--dense': dense }">
-    <p v-if="!events.length && !loading" class="activity-empty">
+    <UiLoadingSkeleton v-if="loading && !events.length" :rows="4" class="py-2" />
+    <p v-else-if="!events.length" class="activity-empty">
       {{ t('marketplace.activity.empty') }}
     </p>
 

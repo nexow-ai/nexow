@@ -47,7 +47,7 @@ async function changeCover(room: ChatRoomSummary, file: File) {
 <template>
   <div ref="scroller" class="h-full overflow-y-auto p-2" data-testid="room-grid">
     <div v-if="loading && !rooms.length" class="flex justify-center py-6">
-      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+      <UiLoadingSkeleton />
     </div>
     <ul v-else class="grid gap-2" :style="gridStyle">
       <li v-for="(room, i) in rooms" :key="room.id">

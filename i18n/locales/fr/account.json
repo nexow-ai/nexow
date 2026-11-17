@@ -4,6 +4,7 @@
     "close": "Fermer le compte",
     "moreActions": "Options du compte",
     "tabProfile": "Profil",
+    "tabMessages": "Messages",
     "tabInbox": "Boîte de réception",
     "tabContacts": "Contacts",
     "tabReputation": "Réputation",
@@ -479,6 +480,10 @@
         "friends": "Amis",
         "followers": "Abonnés",
         "following": "Abonnements"
+      },
+      "hubTabs": {
+        "people": "Personnes",
+        "activity": "Activité"
       },
       "online": "En ligne",
       "offline": "Hors ligne",

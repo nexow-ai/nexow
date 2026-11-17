@@ -21,10 +21,10 @@ const { t } = useI18n({ useScope: 'global' })
 const newChatKbds = computed(() => kbdsFor('copilot-new-chat'))
 
 const tabItems = computed(() => [
+  { value: 'kwami', label: t('copilot.tabKwami'), icon: KWAMI_ICON },
   { value: 'chat', label: t('copilot.tabChat'), icon: 'i-lucide-message-circle' },
   { value: 'history', label: t('copilot.tabHistory'), icon: 'i-lucide-history' },
-  { value: 'skills', label: t('copilot.tabSkills'), icon: 'i-lucide-scroll-text' },
-  { value: 'kwami', label: t('copilot.tabKwami'), icon: KWAMI_ICON }
+  { value: 'skills', label: t('copilot.tabSkills'), icon: 'i-lucide-scroll-text' }
 ])
 </script>
 

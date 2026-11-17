@@ -284,8 +284,14 @@ const ghostCount = computed(() => columns.value * 2)
       </template>
 
       <div ref="sentinel" class="h-px" />
-      <div v-if="loadingMore" class="flex justify-center py-4">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+      <div v-if="loadingMore" class="grid gap-2 px-2 py-1" :style="gridStyle" aria-busy="true">
+        <USkeleton
+          v-for="n in Math.min(ghostCount, 4)"
+          :key="n"
+          class="mosaic-ghost w-full rounded-2xl"
+          :class="shape === 'desktop' ? 'aspect-video' : 'aspect-[9/16]'"
+          :style="{ animationDelay: `${n * 90}ms` }"
+        />
       </div>
       <div v-else-if="done" class="flex flex-col items-center gap-1 py-6 text-center">
         <span class="flex size-9 items-center justify-center rounded-full bg-elevated text-primary">

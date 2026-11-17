@@ -29,6 +29,8 @@ import {
 import { shortAddress } from '~/connections/providers/lib/wallet'
 import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
+import { connectGoogle } from '~/connections/providers/lib/googleConnect'
+import { GOOGLE_OAUTH_MARKER } from '~/connections/providers/google-calendar'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
 // from the selected venue — no per-venue reset logic needed here.
@@ -62,7 +64,9 @@ const needsApiKey = fields.some((f) => f.key === 'apiKey')
 // A venue that collects ANY field shows the form: keyless social venues (Reddit,
 // Bluesky, Mastodon, StockTwits) have no apiKey but take optional defaults (a
 // subreddit, a handle, an instance) that only a stored connection can carry.
-const showConnectForm = fields.length > 0
+// Fast Connectors (one-click OAuth) have no fields but still need the connect UI.
+const fastAuth = provider?.fastAuth
+const showConnectForm = fields.length > 0 || !!fastAuth
 const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
 const showConnectionLabel = computed(() => props.venue.kind !== 'service')
@@ -212,6 +216,31 @@ async function onOAuthAuthorize() {
   }
 }
 
+// Fast Connector (Google): the popup runs consent, the SERVER stores the tokens
+// encrypted; the saved connection carries only a non-secret marker.
+async function onFastGoogle() {
+  if (fastAuth?.kind !== 'google') return
+  busy.value = true
+  error.value = ''
+  try {
+    await connectGoogle(fastAuth.service)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+    busy.value = false
+    return
+  }
+  credentials.apiKey = GOOGLE_OAUTH_MARKER
+  busy.value = false
+  await onAdd()
+  if (!error.value) {
+    toast.add({
+      title: t('connections.detail.oauthToastConnected', { name: props.venue.name }),
+      icon: 'i-lucide-check',
+      color: 'primary'
+    })
+  }
+}
+
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
     error.value = t('connections.apiKeyRequired')
@@ -323,6 +352,11 @@ async function onAdd() {
       </div>
 
       <div class="flex flex-wrap items-center gap-1">
+        <span
+          v-if="venue.fast"
+          class="inline-flex items-center gap-0.5 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+          :title="$t('connections.catalog.fastHint')"
+        ><UIcon name="i-lucide-zap" class="size-2.5" />{{ $t('connections.catalog.fast') }}</span>
         <ConnectionsCatalogFacetHint
           :label="$t(venueTypeLabelKey(venue.venue_type))"
           :description="$t(venueTypeDescriptionKey(venue.venue_type))"
@@ -556,6 +590,22 @@ async function onAdd() {
             size="xs"
             class="w-full"
           />
+        </template>
+
+        <template v-if="fastAuth">
+          <UButton
+            icon="i-simple-icons-google"
+            color="primary"
+            size="xs"
+            block
+            :loading="busy"
+            @click="onFastGoogle"
+          >
+            {{ t('connections.detail.fastGoogleConnect') }}
+          </UButton>
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.fastGoogleHint', { name: venue.name }) }}
+          </p>
         </template>
 
         <template v-if="canOAuth">

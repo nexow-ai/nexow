@@ -53,7 +53,7 @@ describe('AccountMessagesConversations', () => {
   it('shows a spinner on the first load instead of claiming the inbox is empty', async () => {
     loading.value = true
     const wrapper = await mountSuspended(MessagesConversations)
-    expect(wrapper.find('.animate-spin').exists()).toBe(true)
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('No conversations yet')
   })
 
@@ -68,7 +68,7 @@ describe('AccountMessagesConversations', () => {
     loading.value = true
     conversations.value = [conversation()]
     const wrapper = await mountSuspended(MessagesConversations)
-    expect(wrapper.find('.animate-spin').exists()).toBe(false)
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Ada Lovelace')
   })
 

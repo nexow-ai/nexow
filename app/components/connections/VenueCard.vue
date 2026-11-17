@@ -145,6 +145,10 @@ const traitIcons = computed(() => {
           :class="layout === 'tile' ? 'line-clamp-2 text-[13px] leading-snug' : 'truncate text-sm'"
         >{{ venue.name }}</span>
         <span
+          v-if="venue.fast"
+          class="mb-0.5 inline-flex shrink-0 items-center gap-0.5 rounded bg-primary/15 px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-primary"
+        ><UIcon name="i-lucide-zap" class="size-2" />{{ $t('connections.catalog.fast') }}</span>
+        <span
           v-if="venue.beta"
           class="mb-0.5 shrink-0 rounded bg-warning/15 px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-warning"
         >{{ $t('connections.catalog.beta') }}</span>

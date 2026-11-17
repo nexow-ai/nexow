@@ -12,9 +12,43 @@
 // absent from the file. Where it isn't (Firefox, Safari) they are in frame, which
 // is why the pill fades down once the pointer leaves it.
 import { formatBytes, formatElapsed } from '~/capture/recorderLimits'
+import { registerRecorderControl } from '~/capture/recorderControl'
 
 const { t } = useI18n({ useScope: 'global' })
 const recorder = useScreenRecorder()
+
+// Let the Copilot (screen_recording) reach the recorder. This HUD is always mounted, which
+// is why it — not the toolbar — is the one place that registers.
+const unregisterControl = registerRecorderControl({
+  supported: () => recorder.supported.value,
+  state: () => recorder.state.value,
+  elapsedMs: () => recorder.elapsedMs.value,
+  bytes: () => recorder.bytes.value,
+  take: () => {
+    const r = recorder.result.value
+    return r ? { durationMs: r.durationMs, bytes: r.bytes, name: r.file.name } : null
+  },
+  configure: (prefs) => {
+    // The toolbar remembers these across sessions; a take the Copilot asked for must not
+    // quietly rewrite them, so hand back a function that restores the user's own.
+    const before = { scope: recorder.scope.value, mic: recorder.micRequested.value, tabAudio: recorder.tabAudioRequested.value, camera: recorder.cameraRequested.value }
+    if (prefs.scope) recorder.scope.value = prefs.scope
+    if (prefs.mic !== undefined) recorder.micRequested.value = prefs.mic
+    if (prefs.tabAudio !== undefined) recorder.tabAudioRequested.value = prefs.tabAudio
+    if (prefs.camera !== undefined) recorder.cameraRequested.value = prefs.camera
+    return () => {
+      recorder.scope.value = before.scope
+      recorder.micRequested.value = before.mic
+      recorder.tabAudioRequested.value = before.tabAudio
+      recorder.cameraRequested.value = before.camera
+    }
+  },
+  start: () => recorder.start(),
+  stop: () => recorder.stop(),
+  pause: () => recorder.pause(),
+  resume: () => recorder.resume()
+})
+onBeforeUnmount(unregisterControl)
 
 const hovered = ref(false)
 const idle = ref(false)

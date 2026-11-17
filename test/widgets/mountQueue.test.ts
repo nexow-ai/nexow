@@ -15,6 +15,7 @@ import {
   pendingWidgetMounts,
   __resetWidgetMountQueue
 } from '~/widgets/mountQueue'
+import { __resetBootGate, trackBootWidget } from '~/widgets/bootGate'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -22,6 +23,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  __resetBootGate()
   __resetWidgetMountQueue()
   vi.useRealTimers()
 })
@@ -148,5 +150,18 @@ describe('holdWidgetMounts', () => {
     expect(a.state.granted).toBe(false)
     await vi.advanceTimersByTimeAsync(300)
     expect(a.state.granted).toBe(true)
+  })
+
+  it('doubles the budget and drains on the next macrotask while the boot gate is open', async () => {
+    trackBootWidget() // opens the gate: the first screen is booting
+    const all = ['a', 'b', 'c', 'd', 'e'].map((k) => ask(k))
+    expect(all.filter((x) => x.state.granted)).toHaveLength(1)
+    // 1ms of fake time, far under the 50ms idle slice the steady state would wait for
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1)
+    // limit 2 -> boosted to 4, and nothing needs an idle slice to get there
+    expect(all.filter((x) => x.state.granted)).toHaveLength(4)
+    expect(pendingWidgetMounts()).toBe(1)
   })
 })

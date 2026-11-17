@@ -209,10 +209,16 @@
       "closeScreen": "Close the screen \"{screen}\"? It is saved to your library first.",
       "clearScreen": "Remove every widget from \"{screen}\"?",
       "sendMessage": "Send this message to {person}?",
+      "mailReply": "Send this reply to {to}?",
+      "calendarCreate": "Add \"{title}\" to your Google Calendar?",
+      "calendarUpdate": "Change \"{title}\" in your Google Calendar?",
+      "calendarDelete": "Delete \"{title}\" from your Google Calendar?",
       "sendGroupMessage": "Send this message to the group \"{group}\"?",
       "communityPost": "Publish this post to the community?",
       "installAsset": "Install this marketplace listing ({target})?",
-      "widgetAction": "Run {action} on {widget}?"
+      "widgetAction": "Run {action} on {widget}?",
+      "recordStart": "Start recording {scope}, with {audio}? Press Confirm, then pick what to share in your browser.",
+      "webAct": "On {site}: {what}?"
     },
     "stopRun": "Stop action",
     "refreshRun": "Refresh status",

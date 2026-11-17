@@ -423,6 +423,7 @@ export function useDashboards() {
   // returning the same functions this composable has always exposed.
   const {
     arrangeWidgets,
+    applyArrangeMoves,
     tidyLayout,
     applyAutoLayout,
     swapBoxes,
@@ -432,6 +433,7 @@ export function useDashboards() {
   } = createLayoutOps({ getDashboard, bounds, snapshot })
 
   const {
+    applyBoardPlan,
     addWidget,
     addImageWidget,
     addFileWidget,
@@ -776,10 +778,12 @@ export function useDashboards() {
     addSiteWidget,
     applyStarterCode,
     applyInstalledWidget,
+    applyBoardPlan,
     addBoardElement,
     updateBoardElement,
     removeBoardElement,
     arrangeWidgets,
+    applyArrangeMoves,
     applyAutoLayout,
     tidyLayout,
     swapBoxes,

@@ -16,6 +16,7 @@ import { boardElementHasContent, type BoardElement } from '~/utils/dashboard/boa
 import { markArranging } from '~/composables/widgets/useLayoutChoreography'
 import { canvasScrollEnabled, topLevelGeom, windowIds } from '~/utils/dashboard/tree'
 import type { Dashboard, Group, Widget } from '~/widgets/dashboards/types'
+import { applyMoves, type BoxMove } from '~/copilot/canvasArrange'
 
 export interface LayoutOpsCtx {
   getDashboard: (id?: string) => Dashboard | undefined
@@ -71,6 +72,23 @@ export function createLayoutOps(ctx: LayoutOpsCtx) {
     // arrangement a single undo step.
     if (opts?.gapless) applyAutoLayout('auto', d.id, { single: true, snapshot: false })
     return targets.length
+  }
+
+  /**
+   * Write exact rect moves (Copilot's `arrange_canvas`) onto widgets, groups and board
+   * elements of one screen: one undo step, glide animation, locked boxes untouched.
+   * The screen counts as arranged by hand afterwards, so an automatic tidy won't undo it.
+   */
+  function applyArrangeMoves(moves: BoxMove[], dashboardId?: string): number {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked || !moves.length) return 0
+    snapshot()
+    const written = applyMoves(d, moves)
+    if (written.length) {
+      d.handArranged = true
+      markArranging(written)
+    }
+    return written.length
   }
 
   /**
@@ -345,5 +363,5 @@ export function createLayoutOps(ctx: LayoutOpsCtx) {
     else box.mobileFh = fh
   }
 
-  return { arrangeWidgets, tidyLayout, applyAutoLayout, swapBoxes, makeRoomFor, swapMobileOrder, setMobileHeight }
+  return { arrangeWidgets, applyArrangeMoves, tidyLayout, applyAutoLayout, swapBoxes, makeRoomFor, swapMobileOrder, setMobileHeight }
 }

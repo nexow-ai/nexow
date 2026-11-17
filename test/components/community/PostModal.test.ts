@@ -168,13 +168,13 @@ describe('CommunityPostModal', () => {
     const wrapper = await mountSuspended(PostModal, { props: { postId: null } })
     await wrapper.setProps({ postId: 'p-1' })
     await nextTick()
-    expect(document.body.querySelector('.animate-spin')).toBeTruthy()
+    expect(document.body.querySelector('[aria-busy="true"]')).toBeTruthy()
     expect(document.body.querySelector('article')).toBeNull()
 
     release()
     await settle()
     expect(document.body.querySelector('article')).toBeTruthy()
-    expect(document.body.querySelector('.animate-spin')).toBeNull()
+    expect(document.body.querySelector('[aria-busy="true"]')).toBeNull()
   })
 
   it('says so when the post is gone (or the viewer may not see it)', async () => {

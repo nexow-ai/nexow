@@ -274,6 +274,9 @@
       "website": "Website",
       "app": "App",
       "spreadsheet": "Insert Spreadsheet",
+      "sheetName": "Spreadsheet",
+      "document": "Insert Document",
+      "docName": "Document",
       "prompt": {
         "camera": "Share my camera",
         "website": "Insert a website",

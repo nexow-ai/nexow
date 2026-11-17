@@ -206,7 +206,7 @@ describe('tree + state', () => {
     expect(s.name).toBe('Tree screen')
     expect(s.widgets).toEqual([{ id: wid, title: 'Tree widget' }])
     expect(deps.where()).toContain('Tree screen')
-    expect(deps.stateSummary()).toContain(`Tree widget [${wid}]`)
+    expect(deps.stateSummary()).toMatch(new RegExp(`Tree widget \\[${wid}( [a-z-]+)?\\]`))
   })
 
   it('reports unread counts and buffered voice actions without draining them', () => {
@@ -234,7 +234,7 @@ describe('workspaces and screens', () => {
     const element = dashboards.activeDashboard.value!.boardElements![0]!
     expect(element).toMatchObject({ kind: 'note', content: 'Roadmap', color: '#bbf7d0', fontSize: 22, above: true, ...geometry })
     expect(result).toMatchObject({ meta: { screenId: s.id, element: { id: element.id } } })
-    expect(deps.stateSummary()).toContain(`Existing widget [${wid}] (hidden)`)
+    expect(deps.stateSummary()).toMatch(new RegExp(`Existing widget \\[${wid}( [a-z-]+)?\\] \\(hidden\\)`))
     expect(deps.stateSummary()).toContain(`note [${element.id}]`)
     expect(deps.tree().workspaces.flatMap(ws => ws.screens).find(screen => screen.id === s.id)).toMatchObject({ widgets: [{ id: wid, hidden: true }], boardElements: [{ id: element.id, content: 'Roadmap' }] })
     await dashboards.undo()
@@ -327,7 +327,7 @@ describe('widgets', () => {
     expect(collapsed?.content).toContain('to a tile')
     expect(widget().tiled).toBe(true)
     expect(widget().tileRestore).toEqual({ fw: 0.42, fh: 0.36 })
-    expect(deps.stateSummary()).toContain(`[${wid}] (tile)`)
+    expect(deps.stateSummary()).toMatch(new RegExp(`\\[${wid}( [a-z-]+)?\\] \\(tile\\)`))
     expect(resolveWidget(wid, deps.tree())).toMatchObject({ ok: true, value: { widget: { tiled: true } } })
     await exec('widget_action', { widget: wid, op: 'collapse_to_tile' })
     expect(actions).toHaveBeenCalledTimes(1)
@@ -341,7 +341,7 @@ describe('widgets', () => {
     expect(actions).toHaveBeenCalledTimes(2)
     expect(update).toHaveBeenCalledTimes(2)
     expect(actions.mock.calls).toEqual([['toggle-tile'], ['toggle-tile']])
-    expect(deps.stateSummary()).not.toContain(`[${wid}] (tile)`)
+    expect(deps.stateSummary()).not.toMatch(new RegExp(`\\[${wid}( [a-z-]+)?\\] \\(tile\\)`))
     expect(await getWidgetRecord(wid)).toEqual(source)
   })
 
@@ -353,7 +353,7 @@ describe('widgets', () => {
     await exec('widget_action', { widget: wid, op: 'collapse' })
     expect(widget().collapsed).toBe(true)
     expect(widget().tiled).toBeFalsy()
-    expect(deps.stateSummary()).toContain(`[${wid}] (title-only)`)
+    expect(deps.stateSummary()).toMatch(new RegExp(`\\[${wid}( [a-z-]+)?\\] \\(title-only\\)`))
     await exec('widget_action', { widget: wid, op: 'expand' })
     expect(widget().collapsed).toBe(false)
     expect(actions.mock.calls).toEqual([['toggle-collapse'], ['toggle-collapse']])

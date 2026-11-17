@@ -28,6 +28,10 @@ interface DmState {
   loadUnread: ReturnType<typeof vi.fn>
   markPeerRead: ReturnType<typeof vi.fn>
   loadConversations: ReturnType<typeof vi.fn>
+  startRealtime: ReturnType<typeof vi.fn>
+  stopRealtime: ReturnType<typeof vi.fn>
+  presenceStart: ReturnType<typeof vi.fn>
+  presenceStop: ReturnType<typeof vi.fn>
 }
 
 const { state } = vi.hoisted(() => ({
@@ -36,6 +40,10 @@ const { state } = vi.hoisted(() => ({
     loadUnread: vi.fn(async () => {}),
     markPeerRead: vi.fn(),
     loadConversations: vi.fn(async () => {}),
+    startRealtime: vi.fn(),
+    presenceStart: vi.fn(),
+    presenceStop: vi.fn(),
+    stopRealtime: vi.fn(),
     loadGroups: vi.fn(async () => {})
   } as unknown as DmState
 }))
@@ -52,12 +60,20 @@ mockNuxtImport('useCommunityFriends', () => () => ({
   following: state.following,
   loadAll: state.loadAll,
   loadUnread: state.loadUnread,
-  markPeerRead: state.markPeerRead
+  markPeerRead: state.markPeerRead,
+  totalUnread: ref(0)
 }))
+mockNuxtImport('useCommunityNotifications', () => () => ({ items: ref([]) }))
+mockNuxtImport('useConnectionRequests', () => () => ({ incomingCount: ref(0) }))
+mockNuxtImport('useAuth', () => () => ({ isAuthenticated: ref(true) }))
+mockNuxtImport('useConnectionRequestsLive', () => () => {})
 vi.mock('~/composables/community/useDirectConversations', () => ({
-  useDirectConversations: () => ({ load: state.loadConversations })
+  useDirectConversations: () => ({ load: state.loadConversations, startRealtime: state.startRealtime, stopRealtime: state.stopRealtime })
 }))
 mockNuxtImport('useMessagesPopup', () => () => ({ chatRequest: state.chatRequest, groupRequest: state.groupRequest }))
+vi.mock('~/composables/community/useDmPresence', () => ({
+  useDmPresence: () => ({ start: state.presenceStart, stop: state.presenceStop })
+}))
 vi.mock('~/composables/community/useDmGroups', () => ({
   useDmGroups: () => ({ groups: state.groups, load: state.loadGroups })
 }))
@@ -77,7 +93,12 @@ const STUBS = {
   AccountMessagesGroupChat: true,
   AccountMessagesRelations: true,
   AccountMessagesGroupList: true,
-  AccountMessagesConversations: true
+  AccountMessagesConversations: true,
+  CommunityYouInbox: true,
+  CommunityConnectionRequests: true,
+  CommunitySavedLinksGrid: true,
+  CollabWidgetDataInbox: true,
+  AccountNoticesTab: true
 }
 
 beforeEach(() => {
@@ -326,5 +347,49 @@ describe('MessagesTab', () => {
 
       expect(chat(wrapper).props('crt')).toBe(skinned)
     })
+  })
+})
+
+describe('MessagesTab — hub mode (Community → Inbox)', () => {
+  const mountHub = () => mountSuspended(MessagesTab, { props: { hub: true }, global: { stubs: STUBS } })
+  const levels = (w: Awaited<ReturnType<typeof mountHub>>) => w.findAllComponents({ name: 'UiSegmentedControl' })
+
+  it('groups everything into four sections instead of eight flat tabs', async () => {
+    const wrapper = await mountHub()
+    const items = levels(wrapper)[0]!.props('items') as Array<{ value: string }>
+    expect(items.map((i) => i.value)).toEqual(['conversations', 'people', 'activity', 'saved'])
+    expect(inbox(wrapper).exists()).toBe(true)
+  })
+
+  it('People opens a second level with the three relation lists', async () => {
+    const wrapper = await mountHub()
+    levels(wrapper)[0]!.vm.$emit('update:modelValue', 'people')
+    await wrapper.vm.$nextTick()
+    expect(relations(wrapper).props('kind')).toBe('friends')
+    levels(wrapper)[1]!.vm.$emit('update:modelValue', 'followers')
+    await wrapper.vm.$nextTick()
+    expect(relations(wrapper).props('kind')).toBe('followers')
+  })
+
+  it('Activity offers notifications, requests and notices', async () => {
+    const wrapper = await mountHub()
+    levels(wrapper)[0]!.vm.$emit('update:modelValue', 'activity')
+    await wrapper.vm.$nextTick()
+    const items = levels(wrapper)[1]!.props('items') as Array<{ value: string }>
+    expect(items.map((i) => i.value)).toEqual(['notifications', 'requests', 'notices'])
+    expect(wrapper.findComponent({ name: 'CommunityYouInbox' }).exists()).toBe(true)
+  })
+
+  it('wires the DM singletons itself, since no dock popup is open to do it', async () => {
+    await mountHub()
+    expect(state.loadAll).toHaveBeenCalled()
+    expect(state.loadConversations).toHaveBeenCalled()
+    expect(state.startRealtime).toHaveBeenCalled()
+    expect(state.presenceStart).toHaveBeenCalled()
+  })
+
+  it('flat mode (the dock popup) is unchanged: no second level', async () => {
+    const wrapper = await mount()
+    expect(levels(wrapper)).toHaveLength(1)
   })
 })

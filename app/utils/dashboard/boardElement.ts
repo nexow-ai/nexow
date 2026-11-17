@@ -14,6 +14,20 @@ export type BoardElementKind = (typeof BOARD_ELEMENT_KINDS)[number]
 export type BoardElementDir = 'h' | 'v' | 'dd' | 'du'
 export const BOARD_ELEMENT_DIRS: BoardElementDir[] = ['h', 'dd', 'du', 'v']
 
+export interface BoardNoteMedia {
+  kind: 'image' | 'video'
+  src: string
+}
+
+/** A note's media, or undefined when it isn't a usable https image or video. */
+export function parseNoteMedia(value: unknown): BoardNoteMedia | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const v = value as Record<string, unknown>
+  if (v.kind !== 'image' && v.kind !== 'video') return undefined
+  if (typeof v.src !== 'string' || !/^https:\/\//i.test(v.src) || v.src.length > 2048) return undefined
+  return { kind: v.kind, src: v.src }
+}
+
 export interface BoardElement {
   id: string
   kind: BoardElementKind
@@ -37,6 +51,12 @@ export interface BoardElement {
   filled?: boolean
   /** Lines/arrows: orientation inside the box. */
   dir?: BoardElementDir
+  /** Lines/arrows: swap start and end (the arrowhead lands on the other end), so an
+   *  arrow can point left / up / up-left without needing four more `dir` values. */
+  reverse?: boolean
+  /** Sticky notes: a picture or clip shown on the paper above the text. Public https
+   *  URL (same bucket as image/video elements), never raw bytes. */
+  media?: BoardNoteMedia
   /** Read-only: blocks drag/resize/edit of just this element. */
   locked?: boolean
 }

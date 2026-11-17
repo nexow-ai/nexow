@@ -40,7 +40,7 @@ mockNuxtImport('useCommunitySearch', () => () => ({
 }))
 
 const tags = ref([{ tag: 'btc', postCount: 12, lastUsedAt: '2026-11-13T00:00:00Z' }])
-mockNuxtImport('useCommunityTrending', () => () => ({ tags, load: vi.fn(async () => {}) }))
+mockNuxtImport('useCommunityTrending', () => () => ({ tags, loading: ref(false), load: vi.fn(async () => {}) }))
 
 const openCommunityProfile = vi.fn()
 mockNuxtImport('useCommunity', () => () => ({ openCommunityProfile }))
@@ -97,7 +97,9 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-const mount = () => mountSuspended(CommunitySearchPanel)
+const mount = () => mountSuspended(CommunitySearchPanel, {
+  global: { stubs: { CommunityLiveRoomsRail: true, CommunityTrendingRail: true } }
+})
 
 describe('CommunitySearchPanel — before typing', () => {
   it('offers places to start: trending tags, widget categories and people to follow', async () => {

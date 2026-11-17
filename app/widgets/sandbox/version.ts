@@ -238,7 +238,9 @@ export function hash(s: string): string {
 // input — a host picker can't ride the frame's click (Safari). No CSP change: storage
 // URLs are already in img-src/media-src, and blob: is allowed.
 // v46: additive ctx.persistence.flush/status local durability acknowledgments.
-export const SANDBOX_VERSION = 'sandbox-v46'
+// v47: added ctx.data.calendar()/calendarBusy() (Google Calendar) and ctx.data.mail()/
+// mailThread() (Gmail) — read-only, reuse the data:request RPC; no CSP change.
+export const SANDBOX_VERSION = 'sandbox-v47'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are

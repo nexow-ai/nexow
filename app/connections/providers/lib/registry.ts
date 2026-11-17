@@ -58,6 +58,8 @@ import { weaviate } from '../weaviate'
 import { pinecone } from '../pinecone'
 import { milvus } from '../milvus'
 import { telegram } from '../telegram'
+import { googleCalendar } from '../google-calendar'
+import { gmail } from '../gmail'
 import { x } from '../x'
 import { youtube } from '../youtube'
 import { discord } from '../discord'
@@ -161,6 +163,8 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   snowflake,
   bigquery,
   google_sheets: googleSheets,
+  google_calendar: googleCalendar,
+  gmail,
   qdrant,
   weaviate,
   pinecone,
@@ -267,6 +271,8 @@ export const PROVIDER_LIST: MarketProvider[] = [
   snowflake,
   bigquery,
   googleSheets,
+  googleCalendar,
+  gmail,
   qdrant,
   weaviate,
   pinecone,

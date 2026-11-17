@@ -690,6 +690,45 @@ export interface Database {
         }
         Relationships: []
       }
+      google_accounts: {
+        Row: {
+          user_id: string
+          email: string
+          scopes: string[]
+          refresh_ct: string
+          refresh_iv: string
+          access_ct: string | null
+          access_iv: string | null
+          expires_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          email: string
+          scopes?: string[]
+          refresh_ct: string
+          refresh_iv: string
+          access_ct?: string | null
+          access_iv?: string | null
+          expires_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          email?: string
+          scopes?: string[]
+          refresh_ct?: string
+          refresh_iv?: string
+          access_ct?: string | null
+          access_iv?: string | null
+          expires_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       user_secrets: {
         Row: {
           user_id: string
@@ -2931,6 +2970,205 @@ export interface Database {
           created_at?: string
         }
         Relationships: []
+      }
+      calls: {
+        Row: {
+          id: string
+          kind: string
+          peer_id: string | null
+          group_id: string | null
+          initiator_id: string
+          media: string
+          status: string
+          started_at: string
+          answered_at: string | null
+          ended_at: string | null
+          ended_reason: string | null
+          heartbeat_at: string
+          kwami_mode: string
+          kwami_invited_by: string | null
+        }
+        Insert: {
+          id?: string
+          kind: string
+          peer_id?: string | null
+          group_id?: string | null
+          initiator_id: string
+          media?: string
+          status?: string
+          started_at?: string
+          answered_at?: string | null
+          ended_at?: string | null
+          ended_reason?: string | null
+          heartbeat_at?: string
+          kwami_mode?: string
+          kwami_invited_by?: string | null
+        }
+        Update: {
+          id?: string
+          kind?: string
+          peer_id?: string | null
+          group_id?: string | null
+          initiator_id?: string
+          media?: string
+          status?: string
+          started_at?: string
+          answered_at?: string | null
+          ended_at?: string | null
+          ended_reason?: string | null
+          heartbeat_at?: string
+          kwami_mode?: string
+          kwami_invited_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calls_peer_id_fkey"
+            columns: ["peer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calls_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "dm_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calls_initiator_id_fkey"
+            columns: ["initiator_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calls_kwami_invited_by_fkey"
+            columns: ["kwami_invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      call_participants: {
+        Row: {
+          call_id: string
+          user_id: string
+          state: string
+          with_video: boolean
+          invited_at: string
+          joined_at: string | null
+          left_at: string | null
+        }
+        Insert: {
+          call_id: string
+          user_id: string
+          state?: string
+          with_video?: boolean
+          invited_at?: string
+          joined_at?: string | null
+          left_at?: string | null
+        }
+        Update: {
+          call_id?: string
+          user_id?: string
+          state?: string
+          with_video?: boolean
+          invited_at?: string
+          joined_at?: string | null
+          left_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_participants_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "calls"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "call_participants_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      call_summaries: {
+        Row: {
+          call_id: string
+          summary: string
+          action_items: Json
+          created_at: string
+        }
+        Insert: {
+          call_id: string
+          summary: string
+          action_items?: Json
+          created_at?: string
+        }
+        Update: {
+          call_id?: string
+          summary?: string
+          action_items?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_summaries_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: true
+            referencedRelation: "calls"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      call_transcript_segments: {
+        Row: {
+          id: number
+          call_id: string
+          speaker_id: string | null
+          is_kwami: boolean
+          text: string
+          t_offset_ms: number
+          created_at: string
+        }
+        Insert: {
+          id?: number
+          call_id: string
+          speaker_id?: string | null
+          is_kwami?: boolean
+          text: string
+          t_offset_ms?: number
+          created_at?: string
+        }
+        Update: {
+          id?: number
+          call_id?: string
+          speaker_id?: string | null
+          is_kwami?: boolean
+          text?: string
+          t_offset_ms?: number
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_transcript_segments_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "calls"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "call_transcript_segments_speaker_id_fkey"
+            columns: ["speaker_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          }
+        ]
       }
       chat_room_live_sessions: {
         Row: {
@@ -5746,6 +5984,53 @@ export interface Database {
       end_room_live: {
         Args: { p_session_id: string; p_recording_url?: string | null; p_peak_viewers?: number | null }
         Returns: boolean
+      }
+      start_call: {
+        Args: { p_peer?: string | null; p_group?: string | null; p_media?: string }
+        Returns: Json
+      }
+      answer_call: {
+        Args: { p_call: string; p_video?: boolean }
+        Returns: Json
+      }
+      decline_call: {
+        Args: { p_call: string }
+        Returns: boolean
+      }
+      leave_call: {
+        Args: { p_call: string }
+        Returns: boolean
+      }
+      end_call: {
+        Args: { p_call: string }
+        Returns: boolean
+      }
+      heartbeat_call: {
+        Args: { p_call: string }
+        Returns: boolean
+      }
+      set_call_kwami: {
+        Args: { p_call: string; p_mode: string }
+        Returns: Json
+      }
+      call_status: {
+        Args: { p_call: string }
+        Returns: {
+          id: string
+          kind: string
+          media: string
+          status: string
+          initiator_id: string
+          kwami_mode: string
+          kwami_invited_by: string | null
+          started_at: string
+          answered_at: string | null
+          my_state: string
+        }[]
+      }
+      close_stale_calls: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       room_live_status: {
         Args: { p_room_id: string }

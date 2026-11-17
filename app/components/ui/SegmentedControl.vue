@@ -408,10 +408,12 @@ onBeforeUnmount(() => {
           />
         </div>
       </template>
+      <!-- Compact tabs (the header's screen-tab look): natural width, left-aligned,
+           shrinking and truncating the label when the row runs out of room. -->
       <UiTabSubShell
         v-else-if="tabs"
         :active="isSelected(item)"
-        :class="fill ? 'min-w-0 flex-1 basis-0' : ''"
+        :class="fill ? 'min-w-0 flex-1 basis-0' : 'min-w-0 shrink'"
       >
         <UButton
           :size="size"
@@ -420,8 +422,8 @@ onBeforeUnmount(() => {
           :icon="item.icon"
           :label="item.label"
           class="h-full w-full justify-center overflow-hidden"
-          :class="[fill ? 'min-w-0' : '', selectedClass(item)]"
-          :ui="fill ? { label: 'truncate' } : undefined"
+          :class="[fill ? 'min-w-0' : 'min-w-0 px-2.5 font-medium', selectedClass(item)]"
+          :ui="{ label: 'truncate' }"
           :aria-label="item.label"
           @click="emit('update:modelValue', item.value)"
         />

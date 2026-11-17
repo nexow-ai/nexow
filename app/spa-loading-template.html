@@ -912,12 +912,17 @@
     // the app underneath was already alive. Real time, not frame count, decides
     // when the finish is over.
     let finishStartedAt = 0
+    let finishFrom = 0
     let finishFailsafe = 0
 
     const exitSplash = () => {
       if (phase === 'exiting' || phase === 'done' || phase === 'dismissed') return
       clearTimeout(finishFailsafe)
       phase = 'exiting'
+      // Never leave on a partial number: when the failsafe (starved rAF) is what
+      // ends the splash, the eased bar may still be at ~70%. The fade is the beat.
+      current = 100
+      render(100)
       splash.classList.add('nexow-splash--hide')
       splash.setAttribute('aria-busy', 'false')
 
@@ -961,7 +966,12 @@
           // Creep toward the end of the phase the boot says it is in, so the bar
           // keeps breathing between two checkpoints without ever claiming work that
           // has not happened. A checkpoint itself moves the bar in one step.
-          if (target < realCeiling) target = Math.min(realCeiling, target + elapsed * 0.0016)
+          if (target < realCeiling) {
+            // Close ~40%/s of the remaining gap (floor 0.8%/s) so a long phase keeps
+            // moving instead of crawling at a fixed pace and then parking.
+            const gap = realCeiling - target
+            target = Math.min(realCeiling, target + Math.max(gap * 0.0004, 0.0008) * elapsed)
+          }
           if (target < realTarget) target = realTarget
         } else if (target < 55) {
           // Nothing has reported yet: this is the bundle downloading and parsing,
@@ -977,11 +987,12 @@
         current += (target - current) * easeRate(0.07, elapsed)
       } else if (phase === 'finishing') {
         target = 100
-        current += (target - current) * easeRate(0.24, elapsed)
-        if (current >= 99.5) current = 100
-        // Starved rAF: frames are arriving too slowly for the easing to land —
-        // snap to 100 on real time instead of waiting out ~30 more frames.
-        if (finishStartedAt && now - finishStartedAt > 700) current = 100
+        // Wall-clock lerp from where the bar was when the finish began: the number
+        // of frames that happen to arrive no longer decides how long it takes.
+        const t = prefersReducedMotion ? 1 : Math.min(1, (now - finishStartedAt) / 400)
+        const eased = 1 - Math.pow(1 - t, 3)
+        current = Math.max(current, finishFrom + (100 - finishFrom) * eased)
+        if (t >= 1 || current >= 99.5) current = 100
       }
 
       render(current)
@@ -1014,6 +1025,7 @@
       retainInDom = !!opts?.retain
       phase = 'finishing'
       finishStartedAt = performance.now()
+      finishFrom = current
       // Even if no rAF frame ever runs again (fully wedged main thread), the
       // overlay must still leave: a timer callback is all the exit needs.
       clearTimeout(finishFailsafe)

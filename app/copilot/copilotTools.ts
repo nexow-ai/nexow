@@ -14,9 +14,12 @@
 import type { MarketProvider, ProviderConnection } from '~/connections'
 import { assertCredentialsAvailable } from '~/connections/credentials'
 import type {
+  CalendarEventInput,
+  CalendarListParams,
   ClosePositionParams,
   DataParams,
   DbSearchParams,
+  MailListParams,
   OrderParams,
   QueryParams,
   SheetParams,
@@ -251,6 +254,44 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
             limit: { type: 'number', description: 'Max rows to return (host clamps to a safe maximum).' }
           },
           required: []
+        }
+      },
+      {
+        name: 'calendar',
+        description: "The user's Google Calendar (primary). action 'list' returns events (pass `days` or an ISO `from`/`to`); 'busy' returns busy intervals for scheduling; 'create' / 'update' / 'delete' change the calendar and ALWAYS ask the user to confirm first — only use them when the user asked for that change. All-day events use YYYY-MM-DD dates (end EXCLUSIVE); timed events use ISO datetimes WITH a UTC offset. For update, send the full event (title, allDay, start, end) plus its `id` from a prior 'list'.",
+        input_schema: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['list', 'busy', 'create', 'update', 'delete'] },
+            days: { type: 'number', description: 'list/busy: next N days from now (default 7, max 186).' },
+            from: { type: 'string', description: 'list/busy: ISO start of the window.' },
+            to: { type: 'string', description: 'list/busy: ISO end of the window.' },
+            limit: { type: 'number', description: 'list: max events.' },
+            id: { type: 'string', description: 'update/delete: the event id.' },
+            title: { type: 'string', description: 'create/update: event title.' },
+            allDay: { type: 'boolean', description: 'create/update: all-day event?' },
+            start: { type: 'string', description: 'create/update: YYYY-MM-DD (all-day) or ISO datetime with offset.' },
+            end: { type: 'string', description: 'create/update: same format; exclusive for all-day.' },
+            description: { type: 'string', description: 'create/update: notes.' },
+            location: { type: 'string', description: 'create/update: location.' }
+          },
+          required: ['action']
+        }
+      },
+      {
+        name: 'mail',
+        description: "The user's Gmail. action 'list' returns thread summaries (the inbox, or a Gmail search via `q`, e.g. 'from:ana is:unread newer_than:7d'); 'read' returns a thread's messages as plain text (needs `id`); 'reply' sends a reply INSIDE an existing thread from the user's account and ALWAYS asks the user to confirm first — only reply when the user asked you to. You cannot start new conversations or choose recipients: a reply goes to the thread's sender. Mail is private; summarise rather than dumping it.",
+        input_schema: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['list', 'read', 'reply'] },
+            q: { type: 'string', description: 'list: Gmail search query. Omit for the inbox.' },
+            limit: { type: 'number', description: 'list: max threads (default 20, max 50).' },
+            id: { type: 'string', description: 'read/reply: the thread id from a prior list.' },
+            text: { type: 'string', description: 'reply: the full reply text, plain text.' },
+            cc: { type: 'array', items: { type: 'string' }, description: 'reply: optional cc addresses.' }
+          },
+          required: ['action']
         }
       },
       {
@@ -548,7 +589,7 @@ function capJson(value: unknown, maxChars = 6000): string {
   return s.length > maxChars ? `${s.slice(0, maxChars)}… (truncated)` : s
 }
 
-type Capability = 'query' | 'fetchSheet' | 'fetchFeed' | 'vectorSearch' | 'fetchAccount' | 'placeOrder' | 'closePosition'
+type Capability = 'calendarEvents' | 'mailThreads' | 'query' | 'fetchSheet' | 'fetchFeed' | 'vectorSearch' | 'fetchAccount' | 'placeOrder' | 'closePosition'
 
 /** Optional UI hooks the executor can call while a tool is still running. */
 export interface CopilotExecutorHooks {
@@ -586,6 +627,8 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
       : capability === 'fetchSheet' ? 'a spreadsheet (e.g. Google Sheets)'
       : capability === 'vectorSearch' ? 'a vector database (e.g. Qdrant)'
       : capability === 'fetchFeed' ? 'a social account (e.g. Telegram, X)'
+      : capability === 'calendarEvents' ? 'a calendar (Google Calendar)'
+      : capability === 'mailThreads' ? 'a mailbox (Gmail)'
       : 'a broker (e.g. OANDA)'
     throw new Error(`No connected venue for this. Ask the user to connect ${hint} in the Connections panel.`)
   }
@@ -640,6 +683,77 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
             content: `Returned ${table.rowCount} row(s) from ${table.sheet || 'the first tab'}. Columns: ${table.columns.join(', ')}.\n${capJson(table.rows)}`,
             meta: { venueId: provider.id, columns: table.columns, rowCount: table.rowCount, rows: table.rows.slice(0, 50), sheet: table.sheet, range: table.range }
           }
+        }
+
+        case 'calendar': {
+          const { provider, conn } = resolveCapable(input.venueId as string | undefined, 'calendarEvents')
+          const action = String(input.action ?? 'list')
+          const win: CalendarListParams = { provider: provider.id, days: input.days as number | undefined, from: input.from as string | undefined, to: input.to as string | undefined, limit: input.limit as number | undefined }
+          if (action === 'list') {
+            const events = await provider.calendarEvents!(win, conn)
+            return { content: `${events.length} event(s).\n${capJson(events)}`, meta: { venueId: provider.id, count: events.length, events } }
+          }
+          if (action === 'busy') {
+            const busy = provider.calendarBusy ? await provider.calendarBusy(win, conn) : []
+            return { content: `${busy.length} busy interval(s).\n${capJson(busy)}`, meta: { venueId: provider.id, busy } }
+          }
+          if (action !== 'create' && action !== 'update' && action !== 'delete') throw new Error(`Unknown calendar action: ${action}`)
+          if (!deps.app) return { content: 'Changing the calendar needs the live app (it asks the user to confirm) — it is not available here.', isError: true }
+          const event: CalendarEventInput | undefined = action === 'delete' ? undefined : {
+            title: String(input.title ?? ''), allDay: input.allDay === true, start: String(input.start ?? ''), end: String(input.end ?? ''),
+            description: input.description as string | undefined, location: input.location as string | undefined
+          }
+          const id = input.id as string | undefined
+          if (action !== 'create' && !id) throw new Error(`calendar ${action} needs the event id`)
+          const when = event ? `${event.start} → ${event.end}${event.allDay ? ' (all day)' : ''}` : ''
+          const ok = await deps.app.confirm({
+            action: action === 'create' ? 'calendarCreate' : action === 'update' ? 'calendarUpdate' : 'calendarDelete',
+            args: { title: (event?.title ?? String(input.title ?? '')) || 'this event' },
+            detail: event ? [event.title, when, event.location].filter(Boolean).join('\n') : `Event ${id}`,
+            danger: action === 'delete'
+          })
+          if (!ok) return { content: 'Calendar not changed — the user declined the confirmation.', meta: { declined: true } }
+          if (action === 'create') {
+            const created = await provider.calendarCreate!({ provider: provider.id, event }, conn)
+            return { content: `Created "${created.title}" (id ${created.id}).`, meta: { event: created } }
+          }
+          if (action === 'update') {
+            const updated = await provider.calendarUpdate!({ provider: provider.id, id, event }, conn)
+            return { content: `Updated "${updated.title}".`, meta: { event: updated } }
+          }
+          await provider.calendarDelete!({ provider: provider.id, id }, conn)
+          return { content: 'Event deleted.', meta: { deleted: id } }
+        }
+
+        case 'mail': {
+          const { provider, conn } = resolveCapable(input.venueId as string | undefined, 'mailThreads')
+          const action = String(input.action ?? 'list')
+          if (action === 'list') {
+            const params: MailListParams = { provider: provider.id, q: input.q as string | undefined, limit: (input.limit as number | undefined) ?? 20 }
+            const res = await provider.mailThreads!(params, conn)
+            return { content: `${res.threads.length} thread(s).\n${capJson(res.threads)}`, meta: { venueId: provider.id, count: res.threads.length, threads: res.threads } }
+          }
+          const id = input.id as string | undefined
+          if (!id) throw new Error(`mail ${action} needs the thread id`)
+          if (action === 'read') {
+            const messages = await provider.mailThread!({ provider: provider.id, id }, conn)
+            return { content: `${messages.length} message(s).\n${capJson(messages)}`, meta: { venueId: provider.id, messages } }
+          }
+          if (action !== 'reply') throw new Error(`Unknown mail action: ${action}`)
+          if (!deps.app) return { content: 'Sending mail needs the live app (it asks the user to confirm) — it is not available here.', isError: true }
+          const text = String(input.text ?? '').trim()
+          if (!text) throw new Error('mail reply needs the reply text')
+          const thread = await provider.mailThread!({ provider: provider.id, id }, conn)
+          const lastIn = [...thread].reverse().find((m) => m.direction === 'inbound') ?? thread[thread.length - 1]
+          const to = lastIn?.fromEmail || 'the sender'
+          const ok = await deps.app.confirm({
+            action: 'mailReply',
+            args: { to },
+            detail: `To: ${to}\nRe: ${lastIn?.subject ?? ''}\n\n${text}`
+          })
+          if (!ok) return { content: 'Reply not sent — the user declined the confirmation.', meta: { declined: true } }
+          const sent = await provider.mailReply!({ provider: provider.id, id, text, cc: input.cc as string[] | undefined }, conn)
+          return { content: `Reply sent to ${sent.to}.`, meta: { to: sent.to } }
         }
 
         case 'market_history': {
@@ -917,6 +1031,8 @@ export function copilotToolTitle(name: string): string {
     case 'list_connections': return 'connections.list'
     case 'query_database': return 'db.query'
     case 'read_sheet': return 'sheet.read'
+    case 'calendar': return 'calendar'
+    case 'mail': return 'mail'
     case 'market_history': return 'market.history'
     case 'social_feed': return 'social.feed'
     case 'vector_search': return 'vector.search'
@@ -945,6 +1061,11 @@ export function copilotToolTitle(name: string): string {
     case 'look': return 'screen.look'
     case 'read_widget_data': return 'widget.data'
     case 'app_settings': return 'app.settings'
+    case 'canvas_elements': return 'canvas.elements'
+    case 'add_content': return 'content.add'
+    case 'web_widget': return 'web.drive'
+    case 'screen_recording': return 'screen.record'
+    case 'arrange_canvas': return 'canvas.arrange'
     case 'revert_last_change': return 'layout.revert'
     case 'find_people': return 'people.find'
     case 'messages': return 'messages'
@@ -962,6 +1083,8 @@ export function copilotToolKind(name: string): string {
     case 'web_search': return 'search'
     case 'query_database': return 'db'
     case 'read_sheet': return 'db'
+    case 'calendar':
+    case 'mail': return 'social'
     case 'market_history': return 'market'
     case 'social_feed': return 'social'
     case 'vector_search': return 'vector'
@@ -993,6 +1116,11 @@ export function copilotToolKind(name: string): string {
     case 'manage_screen':
     case 'insert_canvas_element':
     case 'widget_action':
+    case 'canvas_elements':
+    case 'add_content':
+    case 'web_widget':
+    case 'screen_recording':
+    case 'arrange_canvas':
     case 'app_settings':
     case 'revert_last_change':
     case 'marketplace':

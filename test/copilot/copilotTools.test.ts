@@ -400,3 +400,78 @@ describe('makeCopilotExecutor missing-connection', () => {
     expect(res.content).toMatch(/connect/i)
   })
 })
+
+describe('makeCopilotExecutor Google calendar/mail gating', () => {
+  function google(confirm: (req: any) => Promise<boolean>, withApp = true) {
+    const calendarEvents = vi.fn(async (..._a: any[]) => [{ id: 'e1', title: 'Standup', start: '2026-11-17T09:00:00+01:00', end: '2026-11-17T09:15:00+01:00', allDay: false }])
+    const calendarCreate = vi.fn(async (..._a: any[]) => ({ id: 'e2', title: 'Lunch' }))
+    const calendarDelete = vi.fn(async (..._a: any[]) => undefined)
+    const mailThreads = vi.fn(async (..._a: any[]) => ({ threads: [{ id: 'a1', subject: 'Hola' }], nextPageToken: null }))
+    const mailThread = vi.fn(async (..._a: any[]) => [{ id: 'm1', direction: 'inbound', fromEmail: 'luis@x.es', subject: 'Hola', text: 'hi' }])
+    const mailReply = vi.fn(async (..._a: any[]) => ({ to: 'luis@x.es' }))
+    const providers = {
+      google_calendar: { id: 'google_calendar', name: 'Google Calendar', calendarEvents, calendarCreate, calendarDelete },
+      gmail: { id: 'gmail', name: 'Gmail', mailThreads, mailThread, mailReply }
+    } as unknown as CopilotToolDeps['providers']
+    const { deps } = makeDeps({
+      providers,
+      connectedVenueIds: () => ['google_calendar', 'gmail'],
+      app: withApp ? ({ confirm } as unknown as CopilotToolDeps['app']) : undefined
+    })
+    return { exec: makeCopilotExecutor(deps), calendarEvents, calendarCreate, calendarDelete, mailThread, mailReply, confirm }
+  }
+
+  it('reads need no confirmation', async () => {
+    const confirm = vi.fn(async (..._r: any[]) => true)
+    const { exec, calendarEvents } = google(confirm)
+    const res = await exec('calendar', { action: 'list', days: 3 }, 'u1')
+    expect(calendarEvents).toHaveBeenCalledTimes(1)
+    expect(res.content).toContain('Standup')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('does NOT create an event when the dialog is declined', async () => {
+    const confirm = vi.fn(async (..._r: any[]) => false)
+    const { exec, calendarCreate } = google(confirm)
+    const res = await exec('calendar', { action: 'create', title: 'Lunch', allDay: false, start: '2026-11-17T13:00:00+01:00', end: '2026-11-17T14:00:00+01:00' }, 'u1')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(calendarCreate).not.toHaveBeenCalled()
+    expect((res.meta as { declined?: boolean }).declined).toBe(true)
+  })
+
+  it('creates only after approval; delete is flagged dangerous', async () => {
+    const confirm = vi.fn(async (..._r: any[]) => true)
+    const { exec, calendarCreate, calendarDelete } = google(confirm)
+    await exec('calendar', { action: 'create', title: 'Lunch', allDay: false, start: '2026-11-17T13:00:00+01:00', end: '2026-11-17T14:00:00+01:00' }, 'u1')
+    expect(calendarCreate).toHaveBeenCalledTimes(1)
+    await exec('calendar', { action: 'delete', id: 'e1' }, 'u2')
+    expect(confirm.mock.calls[1]![0]).toMatchObject({ action: 'calendarDelete', danger: true })
+    expect(calendarDelete).toHaveBeenCalledTimes(1)
+  })
+
+  it('does NOT send a reply when declined, and shows the recipient + text when asking', async () => {
+    const confirm = vi.fn(async (..._r: any[]) => false)
+    const { exec, mailReply } = google(confirm)
+    const res = await exec('mail', { action: 'reply', id: 'a1', text: 'Thanks!' }, 'u1')
+    expect(mailReply).not.toHaveBeenCalled()
+    expect(confirm.mock.calls[0]![0]).toMatchObject({ action: 'mailReply', args: { to: 'luis@x.es' } })
+    expect(confirm.mock.calls[0]![0].detail).toContain('Thanks!')
+    expect(res.content).toMatch(/declined/i)
+  })
+
+  it('sends the reply only after approval', async () => {
+    const { exec, mailReply } = google(vi.fn(async (..._r: any[]) => true))
+    const res = await exec('mail', { action: 'reply', id: 'a1', text: 'Thanks!' }, 'u1')
+    expect(mailReply).toHaveBeenCalledTimes(1)
+    expect(mailReply.mock.calls[0]![0]).toMatchObject({ id: 'a1', text: 'Thanks!' })
+    expect(res.content).toContain('luis@x.es')
+  })
+
+  it('refuses writes where the live app (confirm dialog) is not available', async () => {
+    const { exec, mailReply, calendarCreate } = google(vi.fn(async (..._r: any[]) => true), false)
+    expect((await exec('mail', { action: 'reply', id: 'a1', text: 'x' }, 'u1')).isError).toBe(true)
+    expect((await exec('calendar', { action: 'create', title: 'x', allDay: true, start: '2026-11-17', end: '2026-11-18' }, 'u2')).isError).toBe(true)
+    expect(mailReply).not.toHaveBeenCalled()
+    expect(calendarCreate).not.toHaveBeenCalled()
+  })
+})

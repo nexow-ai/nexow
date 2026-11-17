@@ -126,7 +126,7 @@ const noInstallHere = computed(() => props.strategy.kind === 'use-another-browse
     </template>
 
     <div v-else class="flex justify-center py-4" role="status">
-      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-muted" :aria-label="t('common.loading')" />
+      <UiLoadingSkeleton />
     </div>
   </section>
 </template>

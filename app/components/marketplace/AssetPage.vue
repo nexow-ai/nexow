@@ -378,7 +378,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="loading && !item" class="flex justify-center py-16">
-          <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-dimmed" />
+          <UiLoadingSkeleton />
         </div>
 
         <div v-else-if="missing" class="flex flex-col items-center gap-2 p-12 text-center">

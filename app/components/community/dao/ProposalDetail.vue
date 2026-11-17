@@ -162,7 +162,7 @@ async function joinHere() {
   <UiModal v-model:open="open" :title="p?.title ?? t('community.dao.detail.loading')" :ui="{ content: 'sm:max-w-2xl' }">
     <template #body>
       <div v-if="loading && !p" class="flex justify-center py-10">
-        <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-dimmed" />
+        <UiLoadingSkeleton />
       </div>
       <p v-else-if="error && !p" class="py-6 text-center text-sm text-muted">{{ t(`community.dao.errors.${error}`, t('community.dao.errors.unknown')) }}</p>
 

@@ -162,7 +162,8 @@ function shortTime(ts: number): string {
 
     <!-- Event history for the active area, newest first. -->
     <div>
-      <p v-if="loaded && !areaEvents.length" class="p-2 text-xs text-dimmed">
+      <UiLoadingSkeleton v-if="!loaded" :rows="4" class="py-2" />
+      <p v-else-if="!areaEvents.length" class="p-2 text-xs text-dimmed">
         {{ $t(AREA_EMPTY[area]) }}
       </p>
       <div

@@ -219,5 +219,10 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
     void release()
   })
 
-  return { viewerUrl, loading, error, needsOwnKey, proxied, resumed, open, close, release, reset }
+  return {
+    viewerUrl, loading, error, needsOwnKey, proxied, resumed, open, close, release, reset,
+    /** The live session id ('' when none) and the key body — for whoever drives the page. */
+    currentSessionId: () => sessionId,
+    keyBody
+  }
 }

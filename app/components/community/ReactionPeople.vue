@@ -78,7 +78,7 @@ function onReactorClick(event: MouseEvent, reactor: Reactor) {
           {{ t('community.reactions.who', { emoji }) }}
         </p>
         <div v-if="loading && !reactors.length" class="flex justify-center py-3">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+          <UiLoadingSkeleton />
         </div>
         <template v-else>
           <component

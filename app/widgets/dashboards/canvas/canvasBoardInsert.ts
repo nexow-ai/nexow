@@ -7,6 +7,10 @@ import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.
 import { isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { DASHBOARD_IMAGE_ACCEPT, DASHBOARD_VIDEO_ACCEPT, isDashboardImageFile, isDashboardVideoFile } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import { AssetStoreError, putAsset } from '~/widgets/assetStore'
+import { assetErrorMessage, fileWidgetSize, fileWidgetTree } from '~/files/fileWidgetTree'
+import { blankSheetFile } from '~/files/blankSheet'
+import { blankDocFile } from '~/files/blankDoc'
 import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import type { useAuth } from '~/composables/account/useAuth'
@@ -28,6 +32,7 @@ export interface CanvasBoardInsertDeps {
   visibleFreeWidgets: Ref<Widget[]>
   groups: Ref<Group[]>
   addWidget: Dashboards['addWidget']
+  addFileWidget: Dashboards['addFileWidget']
   addBoardElement: Dashboards['addBoardElement']
   updateBoardElement: Dashboards['updateBoardElement']
   t: (key: string, params?: Record<string, unknown>) => string
@@ -45,6 +50,7 @@ export function createCanvasBoardInsert({
   visibleFreeWidgets,
   groups,
   addWidget,
+  addFileWidget,
   addBoardElement,
   updateBoardElement,
   t
@@ -171,7 +177,28 @@ export function createCanvasBoardInsert({
   // Camera / website / app skip the welcome hero: the new box opens on its chat,
   // with a one-line draft the user can send or rewrite. The title stays the
   // "Widget N" placeholder so the first message still names it.
+  // Spreadsheet and Document are the exception: they drop a File widget on a blank file, so the
+  // editor opens straight away instead of a chat draft.
+  async function insertBlankFile(kind: 'spreadsheet' | 'document') {
+    try {
+      const file = kind === 'spreadsheet'
+        ? await blankSheetFile(t('widget.paletteStarter.sheetName'))
+        : await blankDocFile(t('widget.paletteStarter.docName'))
+      const pointer = await putAsset(file, { name: file.name })
+      const ok = await addFileWidget({ tree: fileWidgetTree(pointer), size: fileWidgetSize(pointer.kind) }, dashboard().id)
+      if (!ok) notify({ level: 'error', title: t('files.drop.error'), force: true })
+    } catch (err) {
+      if (err instanceof AssetStoreError && err.code === 'signed-out') {
+        if (!auth.isAuthenticated.value) openAuth('email')
+        notify({ level: 'info', title: t('files.drop.signIn'), force: true })
+        return
+      }
+      notify({ level: 'error', title: assetErrorMessage(err, t, kind === 'spreadsheet' ? 'xlsx' : 'docx'), force: true })
+    }
+  }
+
   function startFromPalette(kind: PaletteStarter) {
+    if (kind === 'spreadsheet' || kind === 'document') { void insertBlankFile(kind); return }
     const id = addWidget(dashboard().id)
     if (!id) return
     useWidgetDraft(() => id).set(t(`widget.paletteStarter.prompt.${kind}`))

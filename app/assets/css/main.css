@@ -881,6 +881,11 @@ html.dark .shiki span,
   transition: background-color 150ms ease;
 }
 
+/* The header's screen-tab hover: a soft elevated fill on the tabs that aren't selected. */
+.chrome-tab-sub-shell:not(.chrome-tab-sub-shell--active):hover {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 60%, transparent);
+}
+
 /* Active tab above every neighbour — hovered or not. Same fill as a header
    panel toggle so the tab reads as a notch of --ui-bg, not a hollow outline. */
 .chrome-tab-sub-shell--active {

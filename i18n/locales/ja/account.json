@@ -4,6 +4,7 @@
     "close": "アカウントを閉じる",
     "moreActions": "アカウントのオプション",
     "tabProfile": "プロフィール",
+    "tabMessages": "メッセージ",
     "tabInbox": "受信トレイ",
     "tabContacts": "連絡先",
     "tabReputation": "評判",
@@ -479,6 +480,10 @@
         "friends": "フレンド",
         "followers": "フォロワー",
         "following": "フォロー中"
+      },
+      "hubTabs": {
+        "people": "ユーザー",
+        "activity": "アクティビティ"
       },
       "online": "オンライン",
       "offline": "オフライン",

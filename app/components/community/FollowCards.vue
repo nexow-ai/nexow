@@ -142,9 +142,7 @@ function name(person: CommunityPerson): string {
             v-if="cards.extrasFor(person.id)?.description"
             class="line-clamp-2 min-h-8 px-3 pt-1 text-[11px] leading-4 text-muted"
           >{{ cards.extrasFor(person.id)!.description }}</span>
-          <span v-else class="min-h-8 px-3 pt-1 text-[11px] leading-4 text-dimmed">
-            {{ t('community.followCards.builder') }}
-          </span>
+          <span v-else class="min-h-8" aria-hidden="true" />
         </button>
 
         <div class="flex items-center justify-between gap-2 px-3 pb-1 pt-2">
