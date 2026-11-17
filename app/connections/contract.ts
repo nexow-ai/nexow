@@ -302,6 +302,54 @@ export interface MailThreadParams {
   cc?: string[]
 }
 
+/** A chat of a connected messaging venue (WhatsApp). */
+export interface ChatSummary {
+  /** Chat key: a phone number (people) or a group id, no '+'. */
+  id: string
+  name: string
+  isGroup: boolean
+  /** ISO datetime of the newest message, when any. */
+  lastMessageAt: string | null
+  lastPreview: string
+}
+
+/** One message of a chat. */
+export interface ChatMessage {
+  id: string
+  chatId: string
+  fromMe: boolean
+  /** Group sender's number (empty in direct chats and for own messages). */
+  author: string
+  authorName: string
+  type: string
+  text: string
+  status: string | null
+  /** ISO datetime. */
+  sentAt: string
+}
+
+export interface ChatListParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Filter by name or number. */
+  q?: string
+  limit?: number
+}
+
+export interface ChatMessagesParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Chat id from a ChatSummary. */
+  chat?: string
+  limit?: number
+  /** ISO datetime: only messages BEFORE it (paging back). */
+  before?: string
+  /** Message text (send only). */
+  text?: string
+}
+
 /** Which spreadsheet a tab listing targets. */
 export interface SheetTabsParams {
   provider?: string
@@ -709,6 +757,10 @@ export interface WidgetDataApi {
   mail(params?: MailListParams): Promise<{ threads: MailThread[]; nextPageToken: string | null }>
   /** Every message of one mail thread, oldest first (plain text). READ-ONLY. */
   mailThread(params: MailThreadParams): Promise<MailMessage[]>
+  /** List chats of a connected CHAT venue (WhatsApp), newest first. READ-ONLY. */
+  chats(params?: ChatListParams): Promise<ChatSummary[]>
+  /** Messages of one chat, oldest first. READ-ONLY. */
+  chatMessages(params: ChatMessagesParams): Promise<ChatMessage[]>
   /** List collections on a connected vector database (e.g. Qdrant). */
   collections(params?: DbSelector): Promise<CollectionInfo[]>
   /** Describe one collection (size, dimensionality, metric). */

@@ -22,6 +22,10 @@ import type {
   CalendarEvent,
   CalendarListParams,
   CalendarWriteParams,
+  ChatListParams,
+  ChatMessage,
+  ChatMessagesParams,
+  ChatSummary,
   MailListParams,
   MailMessage,
   MailThread,
@@ -195,7 +199,7 @@ export interface MarketProvider {
    *  Nexow server holds the tokens, the browser only learns the outcome. Its
    *  presence drives the one-click "Connect with <provider>" button in the connect
    *  form. `google` runs the Google consent popup for the named service. */
-  fastAuth?: { kind: 'google'; service: 'calendar' | 'gmail' }
+  fastAuth?: { kind: 'google'; service: 'calendar' | 'gmail' } | { kind: 'qr' }
   /** List calendar events. Present only for CALENDAR venues (Google Calendar);
    *  its presence IS the calendar capability marker (ctx.data.calendar). */
   calendarEvents?: (params: CalendarListParams, conn: ProviderConnection | null) => Promise<CalendarEvent[]>
@@ -214,6 +218,13 @@ export interface MarketProvider {
   mailThread?: (params: MailThreadParams, conn: ProviderConnection | null) => Promise<MailMessage[]>
   /** Reply inside an existing thread, from the user's own account. SENDS real mail. */
   mailReply?: (params: MailThreadParams, conn: ProviderConnection | null) => Promise<{ to: string }>
+  /** List chats (newest first). Present only for CHAT venues (WhatsApp); its presence IS the
+   *  chat capability marker (ctx.data.chats). */
+  fetchChats?: (params: ChatListParams, conn: ProviderConnection | null) => Promise<ChatSummary[]>
+  /** Read the messages of one chat, oldest first. */
+  fetchChatMessages?: (params: ChatMessagesParams, conn: ProviderConnection | null) => Promise<ChatMessage[]>
+  /** Send a text message into an EXISTING chat from the user's own number. SENDS a real message. */
+  sendChatMessage?: (params: ChatMessagesParams, conn: ProviderConnection | null) => Promise<{ id: string }>
   /** List real listed option contracts (expirations/strikes) for an underlying.
    *  Present only for venues exposing an options-reference API (e.g. Massive);
    *  its presence IS the options-chain capability marker. Coexists with candle

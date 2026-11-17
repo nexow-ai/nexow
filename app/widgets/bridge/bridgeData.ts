@@ -23,6 +23,8 @@ import type {
   ScrapeParams,
   SheetParams,
   CalendarListParams,
+  ChatListParams,
+  ChatMessagesParams,
   MailListParams,
   MailThreadParams,
   SheetTabsParams,
@@ -462,6 +464,20 @@ export function createBridgeData(ctx: BridgeContext, deps: {
               return provider.mailThread(params, conn)
             }
             return provider.mailThreads!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => handleDataError(m, err))
+      } else if (m.method === 'chats' || m.method === 'chatMessages') {
+        // The user's WhatsApp chats. READ-ONLY for widgets: sending is Copilot-only.
+        const params = (m.params ?? {}) as ChatListParams & ChatMessagesParams
+        connectionsReady()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'fetchChats', m)
+            if (m.method === 'chatMessages') {
+              if (!provider.fetchChatMessages) throw new Error(`${provider.name} cannot read chat messages`)
+              return provider.fetchChatMessages(params, conn)
+            }
+            return provider.fetchChats!(params, conn)
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => handleDataError(m, err))

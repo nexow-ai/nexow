@@ -228,7 +228,7 @@ export function browserCallTimeoutMs(name: string, input: Record<string, unknown
   // Opens a cloud browser (up to ~45 s) and drives a page.
   if (name === 'web_widget') return 120_000
   // Writes wait for the user's confirmation; reads are one Google round trip.
-  if (name === 'calendar' || name === 'mail') return ['create', 'update', 'delete', 'reply'].includes(String(input.action)) ? 180_000 : 45_000
+  if (name === 'calendar' || name === 'mail' || name === 'whatsapp') return ['create', 'update', 'delete', 'reply', 'send'].includes(String(input.action)) ? 180_000 : 45_000
   if (name === 'read_sheet' || name === 'social_feed' || name === 'vector_search' || name === 'read_widget_data') return 45_000
   if (name === 'link_widgets' || name === 'marketplace' || name === 'library') return 90_000
   return 15_000

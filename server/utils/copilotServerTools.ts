@@ -187,6 +187,7 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
         case 'read_sheet':
         case 'calendar':
         case 'mail':
+        case 'whatsapp':
         case 'social_feed':
         case 'vector_search':
         case 'link_widgets':

@@ -311,7 +311,6 @@ export function useCopilotAppDeps() {
       notifications: useCommunityNotifications(),
       marketplaceAssets: useMarketplaceAssets(),
       assetInstall: useAssetInstall(),
-      auth: useAuth(),
       webAccess: useWebEmbedAccess(),
       imageUpload: useDashboardImageUpload()
     }

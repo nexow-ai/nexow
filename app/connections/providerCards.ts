@@ -68,7 +68,7 @@ export function providerCards({ isVenueConnected, hasConnection }: ProviderCardI
       // custom API / scraping connection: neither has a fetchHistory/subscribe of
       // its own either.
       capabilities: {
-        data: !p.query && !p.vectorSearch && !p.fetchSheet && !p.fetchFeed && !p.calendarEvents && !p.mailThreads && !openData && !p.restCustomApi && !p.scrape,
+        data: !p.query && !p.vectorSearch && !p.fetchSheet && !p.fetchFeed && !p.calendarEvents && !p.mailThreads && !p.fetchChats && !openData && !p.restCustomApi && !p.scrape,
         account: !!p.fetchAccount,
         trading: !!p.placeOrder,
         query: !!p.query,
@@ -76,6 +76,7 @@ export function providerCards({ isVenueConnected, hasConnection }: ProviderCardI
         sheet: !!p.fetchSheet,
         calendar: !!p.calendarEvents,
         mail: !!p.mailThreads,
+        chat: !!p.fetchChats,
         social: !!p.fetchFeed,
         // Coexist with candle `data`: an options-reference / economy venue still charts.
         options: !!p.fetchOptionsChain,

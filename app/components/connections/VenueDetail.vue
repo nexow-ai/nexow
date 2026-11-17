@@ -29,8 +29,10 @@ import {
 import { shortAddress } from '~/connections/providers/lib/wallet'
 import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
-import { connectGoogle } from '~/connections/providers/lib/googleConnect'
+import { connectGoogle, disconnectGoogle } from '~/connections/providers/lib/googleConnect'
+import { unlinkWhatsapp } from '~/connections/providers/lib/whatsappLink'
 import { GOOGLE_OAUTH_MARKER } from '~/connections/providers/google-calendar'
+import { WHATSAPP_LINK_MARKER } from '~/connections/providers/whatsapp'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
 // from the selected venue — no per-venue reset logic needed here.
@@ -216,8 +218,40 @@ async function onOAuthAuthorize() {
   }
 }
 
-// Fast Connector (Google): the popup runs consent, the SERVER stores the tokens
-// encrypted; the saved connection carries only a non-secret marker.
+// Fast Connectors (Google sign-in, WhatsApp QR): the SERVER holds the credential, so the saved
+// connection carries only a non-secret marker. Reconnecting (consent redone, QR scanned again)
+// finds the connection already saved — the credential lives server-side, so that is success.
+async function finishFast(marker: string, quiet = false) {
+  const existing = connectionsForVenue(props.venue.id)
+  // Opening the panel while already linked and connected is not news.
+  if (quiet && existing.length > 0) return
+  if (existing.length === 0) {
+    credentials.apiKey = marker
+    await onAdd()
+    if (error.value) return
+  }
+  toast.add({
+    title: t('connections.detail.oauthToastConnected', { name: props.venue.name }),
+    icon: 'i-lucide-check',
+    color: 'primary'
+  })
+}
+
+// Removing a Fast connection also drops the SERVER-side credential: WhatsApp is unlinked; the
+// Google grant is revoked only when no other Google service (Gmail / Calendar) still uses it.
+async function onRemove(id: string) {
+  await removeConnection(id)
+  try {
+    if (fastAuth?.kind === 'qr') await unlinkWhatsapp()
+    else if (fastAuth?.kind === 'google') {
+      const others = ['gmail', 'google_calendar'].filter((v) => v !== props.venue.id)
+      if (!others.some((v) => connectionsForVenue(v).length > 0)) await disconnectGoogle()
+    }
+  } catch {
+    toast.add({ title: t('connections.detail.fastRemoveFailed'), color: 'warning', icon: 'i-lucide-triangle-alert' })
+  }
+}
+
 async function onFastGoogle() {
   if (fastAuth?.kind !== 'google') return
   busy.value = true
@@ -229,16 +263,13 @@ async function onFastGoogle() {
     busy.value = false
     return
   }
-  credentials.apiKey = GOOGLE_OAUTH_MARKER
   busy.value = false
-  await onAdd()
-  if (!error.value) {
-    toast.add({
-      title: t('connections.detail.oauthToastConnected', { name: props.venue.name }),
-      icon: 'i-lucide-check',
-      color: 'primary'
-    })
-  }
+  await finishFast(GOOGLE_OAUTH_MARKER)
+}
+
+async function onWhatsappLinked(_phone: string, fresh: boolean) {
+  error.value = ''
+  await finishFast(WHATSAPP_LINK_MARKER, !fresh)
 }
 
 async function onAdd() {
@@ -534,7 +565,7 @@ async function onAdd() {
             size="xs"
             square
             :aria-label="$t('connections.detail.remove')"
-            @click="removeConnection(c.id)"
+            @click="onRemove(c.id)"
           />
         </div>
       </div>
@@ -592,7 +623,7 @@ async function onAdd() {
           />
         </template>
 
-        <template v-if="fastAuth">
+        <template v-if="fastAuth?.kind === 'google'">
           <UButton
             icon="i-simple-icons-google"
             color="primary"
@@ -605,6 +636,13 @@ async function onAdd() {
           </UButton>
           <p class="text-[10px] leading-4 text-dimmed">
             {{ t('connections.detail.fastGoogleHint', { name: venue.name }) }}
+          </p>
+        </template>
+
+        <template v-if="fastAuth?.kind === 'qr'">
+          <ConnectionsWhatsappLink @linked="onWhatsappLinked" />
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.whatsappHint') }}
           </p>
         </template>
 
@@ -650,7 +688,7 @@ async function onAdd() {
           class="w-full"
         />
         <UInput
-          v-if="showConnectionLabel"
+          v-if="showConnectionLabel && !fastAuth"
           v-model="label"
           :placeholder="$t('connections.detail.labelPlaceholder')"
           size="xs"
@@ -658,6 +696,7 @@ async function onAdd() {
         />
 
         <UButton
+          v-if="!fastAuth"
           :label="$t('connections.detail.addConnection')"
           icon="i-lucide-plus"
           color="primary"

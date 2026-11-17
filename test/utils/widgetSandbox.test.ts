@@ -113,7 +113,7 @@ describe('SANDBOX_SRCDOC', () => {
   })
 
   it('exposes the calendar and mail reads on ctx.data (Google Fast Connectors)', () => {
-    for (const m of ['calendar', 'calendarBusy', 'mail', 'mailThread']) {
+    for (const m of ['calendar', 'calendarBusy', 'mail', 'mailThread', 'chats', 'chatMessages']) {
       expect(SANDBOX_SRCDOC).toContain(`${m}: (params) => request('${m}', params)`)
     }
   })

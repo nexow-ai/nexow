@@ -474,4 +474,31 @@ describe('makeCopilotExecutor Google calendar/mail gating', () => {
     expect(mailReply).not.toHaveBeenCalled()
     expect(calendarCreate).not.toHaveBeenCalled()
   })
+
+  it('whatsapp: reads need no confirmation; send is gated, names the chat and refuses unknown chats', async () => {
+    const confirm = vi.fn(async (..._r: any[]) => true)
+    const fetchChats = vi.fn(async (..._a: any[]) => [{ id: '34600111222', name: 'Ana', isGroup: false, lastMessageAt: null, lastPreview: '' }])
+    const fetchChatMessages = vi.fn(async (..._a: any[]) => [{ id: '1', text: 'hi' }])
+    const sendChatMessage = vi.fn(async (..._a: any[]) => ({ id: 'W1' }))
+    const providers = { whatsapp: { id: 'whatsapp', name: 'WhatsApp', fetchChats, fetchChatMessages, sendChatMessage } } as unknown as CopilotToolDeps['providers']
+    const { deps } = makeDeps({ providers, connectedVenueIds: () => ['whatsapp'], app: { confirm } as unknown as CopilotToolDeps['app'] })
+    const exec = makeCopilotExecutor(deps)
+    expect((await exec('whatsapp', { action: 'chats' }, 'u1')).content).toContain('Ana')
+    await exec('whatsapp', { action: 'read', chat: '34600111222' }, 'u2')
+    expect(confirm).not.toHaveBeenCalled()
+    // unknown chat: refused before any dialog
+    expect((await exec('whatsapp', { action: 'send', chat: '999999', text: 'x' }, 'u3')).isError).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    // declined: nothing sent
+    confirm.mockResolvedValueOnce(false)
+    const declined = await exec('whatsapp', { action: 'send', chat: '34600111222', text: 'Hola' }, 'u4')
+    expect(sendChatMessage).not.toHaveBeenCalled()
+    expect((declined.meta as { declined?: boolean }).declined).toBe(true)
+    // approved
+    const ok = await exec('whatsapp', { action: 'send', chat: '34600111222', text: 'Hola' }, 'u5')
+    expect(confirm.mock.calls.at(-1)![0]).toMatchObject({ action: 'whatsappSend', args: { to: 'Ana' } })
+    expect(confirm.mock.calls.at(-1)![0].detail).toContain('Hola')
+    expect(sendChatMessage).toHaveBeenCalledTimes(1)
+    expect(ok.content).toContain('Ana')
+  })
 })

@@ -140,8 +140,9 @@
     "DataMethod": {
       "type": "string",
       "enum": [
-        "account", "closePosition", "collection", "collections", "count", "customApi", "delete", "economy",
-        "feed", "history", "http", "mapGeocode", "mapStreetViewAt", "optionsChain", "order", "positions",
+        "account", "calendar", "calendarBusy", "chatMessages", "chats", "closePosition", "collection",
+        "collections", "count", "customApi", "delete", "economy", "feed", "history", "http", "mail",
+        "mailThread", "mapGeocode", "mapStreetViewAt", "optionsChain", "order", "positions",
         "query", "retrieve", "scrape", "scroll", "search", "sheet", "sheetTabs", "upsert", "venueGet"
       ]
     },

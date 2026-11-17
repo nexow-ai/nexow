@@ -150,6 +150,7 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   telegram: 'connections.detail.directBlockedTelegram',
   google_calendar: 'connections.detail.directBlockedGoogle',
   gmail: 'connections.detail.directBlockedGoogle',
+  whatsapp: 'connections.detail.directBlockedWhatsapp',
   reddit: 'connections.detail.directBlockedReddit',
   twitter: 'connections.detail.directBlockedX',
   youtube: 'connections.detail.directBlockedYoutube',

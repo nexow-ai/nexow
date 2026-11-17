@@ -103,6 +103,7 @@ export type AppConfirmAction =
   | 'webAct'
   | 'recordStart'
   | 'mailReply'
+  | 'whatsappSend'
   | 'calendarCreate'
   | 'calendarUpdate'
   | 'calendarDelete'

@@ -1,0 +1,23 @@
+{
+  "name": "nexow-whatsapp-worker",
+  "private": true,
+  "type": "module",
+  "description": "WhatsApp (QR link) socket host: a Cloudflare Container running service/server.ts, behind worker/index.ts",
+  "scripts": {
+    "start": "node --experimental-strip-types service/server.ts",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.58.0",
+    "baileys": "7.0.0-rc14"
+  },
+  "devDependencies": {
+    "@cloudflare/containers": "^0.3.7",
+    "@cloudflare/workers-types": "^4",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.151.3"
+  }
+}

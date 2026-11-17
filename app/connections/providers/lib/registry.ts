@@ -60,6 +60,7 @@ import { milvus } from '../milvus'
 import { telegram } from '../telegram'
 import { googleCalendar } from '../google-calendar'
 import { gmail } from '../gmail'
+import { whatsapp } from '../whatsapp'
 import { x } from '../x'
 import { youtube } from '../youtube'
 import { discord } from '../discord'
@@ -165,6 +166,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   google_sheets: googleSheets,
   google_calendar: googleCalendar,
   gmail,
+  whatsapp,
   qdrant,
   weaviate,
   pinecone,
@@ -273,6 +275,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   googleSheets,
   googleCalendar,
   gmail,
+  whatsapp,
   qdrant,
   weaviate,
   pinecone,

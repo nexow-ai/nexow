@@ -8713,10 +8713,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Link your WhatsApp by scanning a QR code (like WhatsApp Web), then read chats and send messages from widgets, agents and Copilot. Unofficial multi-device link: Meta may limit linked numbers.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "whatsapp/whatsapp-icon.svg",
       "bannerLogo": "whatsapp/whatsapp-banner.svg",
       "logoFit": "cover",
+      "docs": [
+        "whatsapp/WHATSAPP.md"
+      ],
       "keywords": [
         "whatsapp",
         "chat",

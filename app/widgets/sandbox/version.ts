@@ -240,7 +240,8 @@ export function hash(s: string): string {
 // v46: additive ctx.persistence.flush/status local durability acknowledgments.
 // v47: added ctx.data.calendar()/calendarBusy() (Google Calendar) and ctx.data.mail()/
 // mailThread() (Gmail) — read-only, reuse the data:request RPC; no CSP change.
-export const SANDBOX_VERSION = 'sandbox-v47'
+// v48: added ctx.data.chats()/chatMessages() (WhatsApp) — read-only, same RPC; no CSP change.
+export const SANDBOX_VERSION = 'sandbox-v48'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are

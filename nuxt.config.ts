@@ -423,6 +423,11 @@ export default defineNuxtConfig({
     // `<origin>/api/google/callback` must be registered exactly in the Google Cloud client.
     googleClientId: '',
     googleClientSecret: '',
+    // WhatsApp (QR link) socket host (workers/whatsapp): its Worker URL and the shared secret
+    // the Nexow server sends as x-worker-secret. Server-only; NUXT_WHATSAPP_WORKER_URL /
+    // NUXT_WHATSAPP_WORKER_SECRET. Empty = the WhatsApp link routes answer 503.
+    whatsappWorkerUrl: '',
+    whatsappWorkerSecret: '',
     // Widget apps on Workers for Platforms (server/utils/widgetApps/wfpEngine.ts).
     // Server-only. NUXT_CF_ACCOUNT_ID + NUXT_CF_API_TOKEN (token scoped to the dispatch
     // namespace) upload/delete the user Workers; NUXT_WIDGET_APPS_SIGNING_KEY signs the

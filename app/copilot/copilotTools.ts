@@ -295,6 +295,22 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
         }
       },
       {
+        name: 'whatsapp',
+        description: "The user's WhatsApp (linked by QR). action 'chats' lists chats, newest first (`q` filters by name or number); 'read' returns a chat's messages, oldest first (needs `chat`, an id from 'chats'); 'send' sends a text message into an EXISTING chat from the user's own number and ALWAYS asks the user to confirm first — only send when the user asked you to, with the text they want. You cannot message a new number. Chats are private; summarise rather than dumping them.",
+        input_schema: {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['chats', 'read', 'send'] },
+            q: { type: 'string', description: 'chats: filter by name or number.' },
+            limit: { type: 'number', description: 'chats: max chats (default 30, max 100); read: max messages (default 50, max 200).' },
+            chat: { type: 'string', description: 'read/send: the chat id from a prior chats call.' },
+            before: { type: 'string', description: 'read: ISO datetime — only messages before it (page back).' },
+            text: { type: 'string', description: 'send: the full message text, plain text.' }
+          },
+          required: ['action']
+        }
+      },
+      {
         name: 'market_history',
         description: 'Fetch historical OHLC candles for a symbol from a connected market venue. Use for price history, ranges, and computing returns.',
         input_schema: {
@@ -589,7 +605,7 @@ function capJson(value: unknown, maxChars = 6000): string {
   return s.length > maxChars ? `${s.slice(0, maxChars)}… (truncated)` : s
 }
 
-type Capability = 'calendarEvents' | 'mailThreads' | 'query' | 'fetchSheet' | 'fetchFeed' | 'vectorSearch' | 'fetchAccount' | 'placeOrder' | 'closePosition'
+type Capability = 'calendarEvents' | 'mailThreads' | 'fetchChats' | 'query' | 'fetchSheet' | 'fetchFeed' | 'vectorSearch' | 'fetchAccount' | 'placeOrder' | 'closePosition'
 
 /** Optional UI hooks the executor can call while a tool is still running. */
 export interface CopilotExecutorHooks {
@@ -629,6 +645,7 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
       : capability === 'fetchFeed' ? 'a social account (e.g. Telegram, X)'
       : capability === 'calendarEvents' ? 'a calendar (Google Calendar)'
       : capability === 'mailThreads' ? 'a mailbox (Gmail)'
+      : capability === 'fetchChats' ? 'WhatsApp'
       : 'a broker (e.g. OANDA)'
     throw new Error(`No connected venue for this. Ask the user to connect ${hint} in the Connections panel.`)
   }
@@ -754,6 +771,36 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
           if (!ok) return { content: 'Reply not sent — the user declined the confirmation.', meta: { declined: true } }
           const sent = await provider.mailReply!({ provider: provider.id, id, text, cc: input.cc as string[] | undefined }, conn)
           return { content: `Reply sent to ${sent.to}.`, meta: { to: sent.to } }
+        }
+
+        case 'whatsapp': {
+          const { provider, conn } = resolveCapable(input.venueId as string | undefined, 'fetchChats')
+          const action = String(input.action ?? 'chats')
+          if (action === 'chats') {
+            const chats = await provider.fetchChats!({ provider: provider.id, q: input.q as string | undefined, limit: (input.limit as number | undefined) ?? 30 }, conn)
+            return { content: `${chats.length} chat(s).\n${capJson(chats)}`, meta: { venueId: provider.id, count: chats.length, chats } }
+          }
+          const chat = input.chat as string | undefined
+          if (!chat) throw new Error(`whatsapp ${action} needs the chat id`)
+          if (action === 'read') {
+            const messages = await provider.fetchChatMessages!({ provider: provider.id, chat, limit: (input.limit as number | undefined) ?? 50, before: input.before as string | undefined }, conn)
+            return { content: `${messages.length} message(s).\n${capJson(messages)}`, meta: { venueId: provider.id, messages } }
+          }
+          if (action !== 'send') throw new Error(`Unknown whatsapp action: ${action}`)
+          if (!deps.app) return { content: 'Sending WhatsApp messages needs the live app (it asks the user to confirm) — it is not available here.', isError: true }
+          const text = String(input.text ?? '').trim()
+          if (!text) throw new Error('whatsapp send needs the message text')
+          // Name the recipient in the dialog from the chat list; an unknown id fails at the worker.
+          const known = (await provider.fetchChats!({ provider: provider.id, limit: 100 }, conn)).find((c) => c.id === chat)
+          if (!known) throw new Error('Unknown chat: messages can only be sent into existing chats — call chats first')
+          const ok = await deps.app.confirm({
+            action: 'whatsappSend',
+            args: { to: known.name },
+            detail: `To: ${known.name}${known.isGroup ? ' (group)' : ''}\n\n${text}`
+          })
+          if (!ok) return { content: 'Message not sent — the user declined the confirmation.', meta: { declined: true } }
+          const sent = await provider.sendChatMessage!({ provider: provider.id, chat, text }, conn)
+          return { content: `Message sent to ${known.name}.`, meta: { id: sent.id } }
         }
 
         case 'market_history': {
@@ -1033,6 +1080,7 @@ export function copilotToolTitle(name: string): string {
     case 'read_sheet': return 'sheet.read'
     case 'calendar': return 'calendar'
     case 'mail': return 'mail'
+    case 'whatsapp': return 'whatsapp'
     case 'market_history': return 'market.history'
     case 'social_feed': return 'social.feed'
     case 'vector_search': return 'vector.search'
@@ -1084,7 +1132,8 @@ export function copilotToolKind(name: string): string {
     case 'query_database': return 'db'
     case 'read_sheet': return 'db'
     case 'calendar':
-    case 'mail': return 'social'
+    case 'mail':
+    case 'whatsapp': return 'social'
     case 'market_history': return 'market'
     case 'social_feed': return 'social'
     case 'vector_search': return 'vector'

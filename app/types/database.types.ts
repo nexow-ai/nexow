@@ -729,6 +729,24 @@ export interface Database {
         }
         Relationships: []
       }
+      whatsapp_links: {
+        Row: { user_id: string; phone: string; name: string; linked_at: string; updated_at: string }
+        Insert: { user_id: string; phone?: string; name?: string; linked_at?: string; updated_at?: string }
+        Update: { user_id?: string; phone?: string; name?: string; linked_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      whatsapp_chats: {
+        Row: { user_id: string; wa_id: string; name: string; is_group: boolean; last_message_at: string | null; last_preview: string }
+        Insert: { user_id: string; wa_id: string; name?: string; is_group?: boolean; last_message_at?: string | null; last_preview?: string }
+        Update: { user_id?: string; wa_id?: string; name?: string; is_group?: boolean; last_message_at?: string | null; last_preview?: string }
+        Relationships: []
+      }
+      whatsapp_messages: {
+        Row: { id: number; user_id: string; wa_id: string; wamid: string; from_me: boolean; author: string; author_name: string; type: string; body: string; status: string | null; sent_at: string }
+        Insert: { id?: number; user_id: string; wa_id: string; wamid: string; from_me: boolean; author?: string; author_name?: string; type?: string; body?: string; status?: string | null; sent_at: string }
+        Update: { id?: number; user_id?: string; wa_id?: string; wamid?: string; from_me?: boolean; author?: string; author_name?: string; type?: string; body?: string; status?: string | null; sent_at?: string }
+        Relationships: []
+      }
       user_secrets: {
         Row: {
           user_id: string

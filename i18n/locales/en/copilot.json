@@ -209,6 +209,7 @@
       "closeScreen": "Close the screen \"{screen}\"? It is saved to your library first.",
       "clearScreen": "Remove every widget from \"{screen}\"?",
       "sendMessage": "Send this message to {person}?",
+      "whatsappSend": "Send this WhatsApp message to {to}?",
       "mailReply": "Send this reply to {to}?",
       "calendarCreate": "Add \"{title}\" to your Google Calendar?",
       "calendarUpdate": "Change \"{title}\" in your Google Calendar?",
