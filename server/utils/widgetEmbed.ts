@@ -179,7 +179,11 @@ export function widgetEmbedFromDocs(
   dataRows: UserDocRow[] = [],
   captureSourceRevision = false
 ): WidgetEmbedPayload | null {
-  if (!headRow || headRow.deleted) return null
+  // A deleted widget is gone. A MISSING head is not: the head and the version docs travel as
+  // separate rows, so a phone can see the versions before (or without) the head, and the web
+  // client already renders from the newest version in that case. Refusing here is what showed
+  // such a widget as a title only on the phone while the desktop rendered it.
+  if (headRow?.deleted) return null
 
   const head = objectValue(headRow?.data)
   const childVersions = versionRows
