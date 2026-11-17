@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.9...v0.74.1-dev.10) (2026-11-17)
+
+
+### Features
+
+* **calls:** ring callees' devices by push when a call starts ([84bf626](https://github.com/nexow-ai/nexow/commit/84bf626266f9ae0d06b7a677b9ba9fb83ef97a39))
+* **kwami:** greet in the inviter's language when ready in a call ([fc23e4a](https://github.com/nexow-ai/nexow/commit/fc23e4ab59cf155f1fe456d1021dfe5799b22362))
+
 ## [0.74.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.8...v0.74.1-dev.9) (2026-11-17)
 
 
