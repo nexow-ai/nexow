@@ -39,7 +39,7 @@ export type AppSurface = (typeof APP_SURFACES)[number]
  * against the app's own tab guards so the two cannot drift.
  */
 export const SURFACE_TABS: Readonly<Record<AppSurface, readonly string[]>> = {
-  copilot: ['chat', 'history', 'skills', 'kwami'],
+  copilot: ['kwami', 'chat', 'history', 'skills'],
   kwami: [],
   account: ['profile', 'reputation', 'usage', 'plans'],
   community: ['discover', 'chat', 'dao', 'following', 'people', 'search', 'messages', 'contacts', 'inbox'],
