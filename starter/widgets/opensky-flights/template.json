@@ -17,8 +17,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "3b1175d461f741c3",
+  "activeVersionId": "v7",
+  "codeHash": "6d9e244ea4717dd8",
   "lineage": {
     "id": "3f6add21-0f99-4e14-96cc-d7881372c74f",
     "createdAt": 1786822921846,
@@ -64,6 +64,20 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794936989417,
+      "origin": "manual",
+      "codeHash": "88d5930f7d9c52cd",
+      "authorUsername": "nexow",
+      "n": 5
+    },
+    {
+      "createdAt": 1794937268478,
+      "origin": "manual",
+      "codeHash": "6d9e244ea4717dd8",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -125,6 +139,28 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "3b1175d461f741c3"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794936989417,
+      "prompt": "Add a wind overlay from Open-Meteo (keyless): a small Wind control with Off, Ground and Cruise, drawing a grid of arrows with speeds over the visible map and refetching when I pan or zoom. In an aircraft's popup show whether it has a headwind or tailwind and how many knots. Keep the planes working if the wind call fails.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "88d5930f7d9c52cd"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1794937268478,
+      "prompt": "Make the flights widget richer: colour aircraft by altitude, show trails, let me filter by altitude band, airborne/ground and callsign or country, save places I fly over often, and add a stats tab. It should still work when OpenSky rate-limits me. It should also show a keyless Open-Meteo wind overlay on the map, with an Off/Ground/Cruise control, head/tailwind in the aircraft popup, and the choice remembered.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6d9e244ea4717dd8"
       }
     }
   ],
