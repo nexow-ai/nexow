@@ -78,9 +78,14 @@ export function leaveCallBeacon(id: string): void {
 }
 
 /** The caller's finished calls, newest first (cursor = oldest started_at already shown). */
-export async function getCallHistory<T>(before?: string): Promise<{ calls: T[], hasMore: boolean }> {
+export async function getCallHistory<T>(before?: string, scope?: { peer?: string, group?: string, limit?: number }): Promise<{ calls: T[], hasMore: boolean }> {
   try {
-    return (await $fetch<unknown>('/api/calls/history', { query: before ? { before } : {} })) as { calls: T[], hasMore: boolean }
+    const query: Record<string, string | number> = {}
+    if (before) query.before = before
+    if (scope?.peer) query.peer = scope.peer
+    if (scope?.group) query.group = scope.group
+    if (scope?.limit) query.limit = scope.limit
+    return (await $fetch<unknown>('/api/calls/history', { query })) as { calls: T[], hasMore: boolean }
   } catch (e) {
     throw new CallApiError(e)
   }

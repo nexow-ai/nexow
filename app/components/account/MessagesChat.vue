@@ -18,6 +18,8 @@ import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
 import { callsConfigured, useCall } from '~/composables/community/useCall'
+import { mergeCallRows } from '~/utils/community/threadCalls'
+import { useThreadCalls } from '~/composables/community/useThreadCalls'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { parseDmAttachments } from '~/utils/community/dmMedia'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
@@ -78,6 +80,9 @@ const rows = computed(() => buildChatRows<DirectMessage>(
   }),
   { viewerId: uid.value, openedAt }
 ))
+
+const threadCalls = useThreadCalls(() => ({ peer: props.peer.id }))
+const timeline = computed(() => mergeCallRows(rows.value, threadCalls.calls.value))
 
 function dayLabel(iso: string): string {
   const d = new Date(iso)
@@ -328,13 +333,15 @@ onBeforeUnmount(stopRealtime)
             </div>
 
             <ul class="flex flex-col gap-0.5">
-              <template v-for="row in rows" :key="row.id">
+              <template v-for="row in timeline" :key="row.id">
                 <!-- Day separator -->
                 <li v-if="row.kind === 'date'" class="my-2 flex items-center gap-2">
                   <span class="h-px flex-1 bg-border" />
                   <span class="dm-divider shrink-0">{{ dayLabel(row.at) }}</span>
                   <span class="h-px flex-1 bg-border" />
                 </li>
+
+                <AccountCallEventRow v-else-if="row.kind === 'call'" :call="row.call" />
 
                 <!-- Message -->
                 <li

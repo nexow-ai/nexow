@@ -19,6 +19,8 @@ import { useChatScroll } from '~/composables/community/useChatScroll'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
 import { callsConfigured, useCall } from '~/composables/community/useCall'
 import { pastedImages } from '~/utils/community/pasteImages'
+import { mergeCallRows } from '~/utils/community/threadCalls'
+import { useThreadCalls } from '~/composables/community/useThreadCalls'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
@@ -96,6 +98,9 @@ function onHeart(id: string, deleted?: string | null) {
 function senderName(message: DmGroupMessage): string {
   return message.sender?.display_name || message.sender?.username || t('community.post.unnamed')
 }
+
+const threadCalls = useThreadCalls(() => ({ group: props.group.id }))
+const timeline = computed(() => mergeCallRows(rows.value, threadCalls.calls.value))
 
 function dayLabel(iso: string): string {
   const d = new Date(iso)
@@ -291,12 +296,14 @@ watch(() => chat.messages.value.length, () => {
             </div>
 
             <ul class="flex flex-col gap-0.5">
-              <template v-for="row in rows" :key="row.id">
+              <template v-for="row in timeline" :key="row.id">
                 <li v-if="row.kind === 'date'" class="my-2 flex items-center gap-2">
                   <span class="h-px flex-1 bg-border" />
                   <span class="dm-divider shrink-0">{{ dayLabel(row.at) }}</span>
                   <span class="h-px flex-1 bg-border" />
                 </li>
+
+                <AccountCallEventRow v-else-if="row.kind === 'call'" :call="row.call" />
 
                 <li
                   v-else
