@@ -676,6 +676,7 @@ watch(
           :active="panelSettled"
           @open-post="openPost"
           @browse-category="onBrowseCategory"
+          @open-room="openLiveRoom"
         />
         <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" :initial-invite="requestedInvite" />
         <div v-else-if="tab === 'inbox'" class="h-full">

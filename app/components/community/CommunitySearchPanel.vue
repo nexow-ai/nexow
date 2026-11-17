@@ -32,6 +32,8 @@ const emit = defineEmits<{
   'open-post': [postId: string]
   /** Show Discover narrowed to this widget category. */
   'browse-category': [category: WidgetCategory]
+  /** Open this live room in Rooms. */
+  'open-room': [roomId: string]
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -323,7 +325,21 @@ defineExpose({ showPeople, focus: focusInput })
           </div>
         </section>
 
-        <section v-if="trending.tags.value.length && (scope === 'all' || scope === 'posts')">
+        <!-- Rails that fill the start page the way Discover's top does. Each hides
+             itself when there is nothing to show. -->
+        <CommunityLiveRoomsRail v-if="scope === 'all'" @open="emit('open-room', $event)" />
+        <CommunityTrendingRail
+          v-if="scope === 'all' || scope === 'widgets' || scope === 'posts'"
+          @open="emit('open-post', $event.id)"
+        />
+
+        <section v-if="trending.loading.value && !trending.tags.value.length && (scope === 'all' || scope === 'posts')" aria-busy="true">
+          <USkeleton class="mb-2 h-3 w-24 rounded-full" />
+          <div class="flex flex-wrap gap-1.5">
+            <USkeleton v-for="n in 6" :key="n" class="h-7 w-16 rounded-full" />
+          </div>
+        </section>
+        <section v-else-if="trending.tags.value.length && (scope === 'all' || scope === 'posts')">
           <h3 class="search-heading mb-1.5 flex items-center gap-1">
             <UIcon name="i-lucide-flame" class="size-3.5 text-orange-500" />
             {{ t('community.search.trending') }}
@@ -358,13 +374,20 @@ defineExpose({ showPeople, focus: focusInput })
 
         <section v-if="scope === 'all' || scope === 'people'">
           <h3 class="search-heading mb-1">{{ t('community.people.suggested') }}</h3>
-          <p
+          <div
             v-if="search.peopleSuggestionsLoading.value && !search.peopleSuggestions.value.length"
-            class="flex items-center gap-2 py-2 text-xs text-muted"
+            class="flex flex-col gap-2 py-1"
+            aria-busy="true"
           >
-            <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
-            {{ t('account.profile.search.searching') }}
-          </p>
+            <div v-for="n in 4" :key="n" class="flex items-center gap-2.5">
+              <USkeleton class="size-9 shrink-0 rounded-full" />
+              <div class="flex flex-1 flex-col gap-1.5">
+                <USkeleton class="h-3 w-28 rounded-full" />
+                <USkeleton class="h-2.5 w-20 rounded-full" />
+              </div>
+              <USkeleton class="h-6 w-14 rounded-full" />
+            </div>
+          </div>
           <ul v-else-if="search.peopleSuggestions.value.length" class="-mx-1 flex flex-col">
             <li v-for="person in search.peopleSuggestions.value" :key="person.id" class="search-row group">
               <button type="button" class="search-row-main" data-search-result @click="openPerson(person)">

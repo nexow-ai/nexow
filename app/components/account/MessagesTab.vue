@@ -27,7 +27,8 @@ const props = defineProps<{ hub?: boolean }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const friends = useCommunityFriends()
-const { load: loadConversations } = useDirectConversations()
+const conversationsStore = useDirectConversations()
+const { load: loadConversations } = conversationsStore
 const crt = usePersistedBooleanState('nexow-dm-crt', true)
 
 type SubTab = 'conversations' | 'friends' | 'followers' | 'following' | 'people' | 'activity' | 'saved'
@@ -128,7 +129,29 @@ function openFromInbox(peer: Conversation['peer']) {
 // "Message" buttons elsewhere (e.g. a profile hero) request a chat with a
 // specific person. Relations are awaited first so the chat opens with the real
 // follow flags instead of the read-only fallback.
-const { chatRequest, groupRequest } = useMessagesPopup()
+const { chatRequest, groupRequest, messagesOpen } = useMessagesPopup()
+
+// The dock popup owns the heavy DM wiring while IT is open (relation lists, the
+// conversation inbox + its realtime, presence). Hosted in the Community Inbox
+// there is no popup, so the hub wires the same singletons itself — otherwise the
+// Chats list stays empty / stale next to the dock's. Presence is refcounted;
+// the conversations channel is shared, so it is only stopped when the popup
+// is not using it.
+if (props.hub) {
+  const auth = useAuth()
+  const presence = useDmPresence()
+  onMounted(() => {
+    if (!auth.isAuthenticated.value) return
+    void friends.loadAll()
+    void conversationsStore.load()
+    conversationsStore.startRealtime()
+    presence.start()
+  })
+  onBeforeUnmount(() => {
+    presence.stop()
+    if (!messagesOpen?.value) conversationsStore.stopRealtime()
+  })
+}
 watch(chatRequest, async (req) => {
   if (!req) return
   await friends.loadAll()
