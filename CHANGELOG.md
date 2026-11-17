@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.4...v0.74.1-dev.5) (2026-11-17)
+
+
+### Performance Improvements
+
+* **widgets:** read a widget's rows through a prefix index ([f7dc170](https://github.com/nexow-ai/nexow/commit/f7dc170913d3d4ee68c06fe47fdc97b38cdd064b))
+
 ## [0.74.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.3...v0.74.1-dev.4) (2026-11-17)
 
 
