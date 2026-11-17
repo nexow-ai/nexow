@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "f0b8538b6f3586a4",
+  "activeVersionId": "v6",
+  "codeHash": "f0401620b7c3ad8d",
   "lineage": {
     "id": "b9445dd4-42e5-4c77-8181-f50b29346128",
     "createdAt": 1786829173895,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794936926162,
+      "origin": "manual",
+      "codeHash": "f0401620b7c3ad8d",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "f0b8538b6f3586a4"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794936926162,
+      "prompt": "Make the PredictIt board deeper: add a bid/ask ladder per contract, a movers scatter, an Edges tab that checks whether buying every Yes or every No ever beats par, pins that start recording my own price history, a live staleness indicator, and emit the opened market for wired widgets.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f0401620b7c3ad8d"
       }
     }
   ],
