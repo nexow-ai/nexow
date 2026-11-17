@@ -256,7 +256,7 @@ export function useStarterPack() {
         }
         let pending = load(0)
         for (const [index, ws] of plan.entries()) {
-          const screens = await pending
+          const screens = (await pending) ?? []
           pending = load(index + 1)
           try {
             const boards: Dashboard[] = []
