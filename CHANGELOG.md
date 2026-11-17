@@ -2,6 +2,63 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.3...v0.74.1-dev.4) (2026-11-17)
+
+
+### Bug Fixes
+
+* **onboarding:** save the examples to the account before adding their workspace ([3a1c2a7](https://github.com/nexow-ai/nexow/commit/3a1c2a7904f4b0ec6244223d2c16d54efe345cdd))
+* **starter:** let the build loop edit follow-up turns ([8d05624](https://github.com/nexow-ai/nexow/commit/8d0562495a5b1b88da6d60de8ef632dda2fd4051))
+* **sync:** keep the outbox journal durable when localStorage cannot hold it ([2285b26](https://github.com/nexow-ai/nexow/commit/2285b26b88da6405a2e0c20d923d549137380403))
+* **sync:** persist parked remote doc ids so a killed tab re-reads them on boot ([4e0d411](https://github.com/nexow-ai/nexow/commit/4e0d411b77926ac38e76aea7eeb6983a447bab5f))
+* **sync:** write widget heads as field-level patches so stale devices cannot overwrite newer fields ([5ec2c2a](https://github.com/nexow-ai/nexow/commit/5ec2c2a691c469ce72178c5c7042415f3777d7bd))
+* **widgets:** render the embed from the newest version when the head row is missing ([0819777](https://github.com/nexow-ai/nexow/commit/0819777012822d333438d7bcd8f8460ef520a44e))
+
+
+### Features
+
+* **db:** add patch_user_doc for field-level widget head merges ([17ee7b4](https://github.com/nexow-ai/nexow/commit/17ee7b408ccc3b123563db5b14de4124d8ac077f))
+* **onboarding:** add space, planet and curiosity example categories ([ce12aa5](https://github.com/nexow-ai/nexow/commit/ce12aa5859c082711646197c00145fd9de84b90a))
+* **starter:** add 12 realtime-data example widgets ([ea1beea](https://github.com/nexow-ai/nexow/commit/ea1beeae41f12506cdbe178a5ff8e5ee11dc2860))
+* **starter:** add a second version to the funding-rates template ([c562705](https://github.com/nexow-ai/nexow/commit/c5627050bb1c022d2f9cb6835efabacb7ea5bc54))
+* **starter:** deepen air-quality example with a richer new version ([a09269e](https://github.com/nexow-ai/nexow/commit/a09269e4c341bbc9a46923cad037bf2533d5d645))
+* **starter:** deepen api-playground example with a richer new version ([40face9](https://github.com/nexow-ai/nexow/commit/40face9f533c28d3eff1d623c75437f616d17ec0))
+* **starter:** deepen bitmex-funding example with a richer new version ([1de57fc](https://github.com/nexow-ai/nexow/commit/1de57fced2db91c71260afa0037448a22f813819))
+* **starter:** deepen bluesky-feed example with a richer new version ([e630c83](https://github.com/nexow-ai/nexow/commit/e630c831831baa459d48b92a10828b5cf80422b3))
+* **starter:** deepen bybit-open-interest example with a richer new version ([6995ccb](https://github.com/nexow-ai/nexow/commit/6995ccb5fc07dee2fe3e1d404b23babfa6189aac))
+* **starter:** deepen ccxt-spread example with a richer new version ([4e48bce](https://github.com/nexow-ai/nexow/commit/4e48bceddd9caf77ec3f26e3446aec70f0db5d0d))
+* **starter:** deepen crypto-candles example with a richer new version ([a6dc798](https://github.com/nexow-ai/nexow/commit/a6dc798170ad0f013ac2007dc84722984dafe24f))
+* **starter:** deepen curve-peg example with a richer new version ([f1f12be](https://github.com/nexow-ai/nexow/commit/f1f12be82b6c9787599026dafe14228c846b3dfe))
+* **starter:** deepen deribit-options example with a richer new version ([fb27868](https://github.com/nexow-ai/nexow/commit/fb27868252b6aa6f165e9c41f13868bb50ba2f22))
+* **starter:** deepen devto-digest example with a richer new version ([4e8d13b](https://github.com/nexow-ai/nexow/commit/4e8d13bd717a09b8418c7f87044e9e35afea3dfe))
+* **starter:** deepen earthquakes-map example with a richer new version ([a73ee71](https://github.com/nexow-ai/nexow/commit/a73ee71f1732ef90fcfe2b3d926f786bb6cee6d7))
+* **starter:** deepen fx-converter example with a richer new version ([bb8e677](https://github.com/nexow-ai/nexow/commit/bb8e677c67706269dded14052bd3bd17084da70b))
+* **starter:** deepen gdelt-news-map example with a richer new version ([b8eda46](https://github.com/nexow-ai/nexow/commit/b8eda4639b31fa561ab3e0f9a33e0ad27f172ec4))
+* **starter:** deepen hackernews-reader example with a richer new version ([945b55b](https://github.com/nexow-ai/nexow/commit/945b55b00e361ae7cde82f0c4587b2d1bf9bc7ec))
+* **starter:** deepen hyperliquid-perps example with a richer new version ([b96c0c6](https://github.com/nexow-ai/nexow/commit/b96c0c6641904992203acc2b9a64c9757a7a5d5f))
+* **starter:** deepen jupiter-solana example with a richer new version ([0684a2f](https://github.com/nexow-ai/nexow/commit/0684a2fa0a7805db5fca399c635337c8b140a527))
+* **starter:** deepen kalshi-events example with a richer new version ([68d9bef](https://github.com/nexow-ai/nexow/commit/68d9befca64260c1a605f5d0328e8fb80aaa8880))
+* **starter:** deepen kraken-orderbook example with a richer new version ([2027347](https://github.com/nexow-ai/nexow/commit/202734763145fe2a242b359a7fe9cfee22b4cbdc))
+* **starter:** deepen kucoin-screener example with a richer new version ([f4a3026](https://github.com/nexow-ai/nexow/commit/f4a3026da7c3afc54f1f03fa25f33edb35abc9eb))
+* **starter:** deepen lemmy-communities example with a richer new version ([7285593](https://github.com/nexow-ai/nexow/commit/72855939c2542beb813c955c2a9113749bd0fc4b))
+* **starter:** deepen lmax-fx example with a richer new version ([baa1d79](https://github.com/nexow-ai/nexow/commit/baa1d7941bdaadcbce0419ce803ffd70897789b4))
+* **starter:** deepen mastodon-trends example with a richer new version ([7272604](https://github.com/nexow-ai/nexow/commit/7272604f284686e7f254c0218ccb11b7a9deaf6c))
+* **starter:** deepen nager-holidays example with a richer new version ([a45110b](https://github.com/nexow-ai/nexow/commit/a45110b11acd66d24ca07784a36194613620f864))
+* **starter:** deepen nominatim-places example with a richer new version ([11500d4](https://github.com/nexow-ai/nexow/commit/11500d45fb16bd045612b4d411f7c26f618001a3))
+* **starter:** deepen notes-board example with a richer new version ([129a979](https://github.com/nexow-ai/nexow/commit/129a9792415e954e78c93ceeaa8ae634ef879bf2))
+* **starter:** deepen okx-basis example with a richer new version ([034cb7e](https://github.com/nexow-ai/nexow/commit/034cb7eeb8a1b0caf32e06ebf0e524772fcd96da))
+* **starter:** deepen on-this-day example with a richer new version ([f9285b6](https://github.com/nexow-ai/nexow/commit/f9285b6166c8be59985f50ec693460b6b9357ae0))
+* **starter:** deepen opensky-flights example with a richer new version ([2233ffd](https://github.com/nexow-ai/nexow/commit/2233ffd1f11dddf8336f1d775a124c1015b5a52b))
+* **starter:** deepen overpass-nearby example with a richer new version ([776b746](https://github.com/nexow-ai/nexow/commit/776b7466bbb9d8a31c1b42c0bc4b2578b6fab75e))
+* **starter:** deepen pancakeswap-tokens example with a richer new version ([bc07a8a](https://github.com/nexow-ai/nexow/commit/bc07a8ad6062baeb85cd99ae18dff5ad1f234cef))
+* **starter:** deepen prediction-markets example with a richer new version ([c21af74](https://github.com/nexow-ai/nexow/commit/c21af745d51fb793c81f207e24a74fe6a97069f1))
+* **starter:** deepen predictit-politics example with a richer new version ([a8693ae](https://github.com/nexow-ai/nexow/commit/a8693ae7f3436c2abe35ca1ec02496357a33c98c))
+* **starter:** deepen weather-forecast example with a richer new version ([5cb3d75](https://github.com/nexow-ai/nexow/commit/5cb3d75aab3682a4926352d2ba33a0d2a7625721))
+* **starter:** deepen wikidata-explorer example with a richer new version ([7da3e9f](https://github.com/nexow-ai/nexow/commit/7da3e9fdf53e69674b7ddefac2ced508d4a754cb))
+* **starter:** deepen world-bank-macro example with a richer new version ([3d3319b](https://github.com/nexow-ai/nexow/commit/3d3319bad2fedb47d8a87d33b25e379a228c6897))
+* **starter:** deepen world-clock example with a richer new version ([89b1cc3](https://github.com/nexow-ai/nexow/commit/89b1cc3c0ea932fb42832f41528440aae4adb432))
+* **starter:** extend the earthquakes-map example with versions 5 to 9 ([abd345b](https://github.com/nexow-ai/nexow/commit/abd345b941fc6eb43cec3fbddc41f7b882551e96))
+
 ## [0.74.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.2...v0.74.1-dev.3) (2026-11-17)
 
 ## [0.74.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.1...v0.74.1-dev.2) (2026-11-17)
