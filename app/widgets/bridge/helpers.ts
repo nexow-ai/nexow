@@ -22,6 +22,8 @@ export type BrokerCapability =
   | 'closePosition'
   | 'query'
   | 'fetchSheet'
+  | 'calendarEvents'
+  | 'mailThreads'
   | 'vectorSearch'
   | 'fetchFeed'
   | 'fetchOptionsChain'
@@ -254,6 +256,8 @@ export function resolvePcParams(params: unknown): { vmId: string; title?: string
 export function connectCapabilityMessage(capability: BrokerCapability): string {
   return capability === 'query' ? 'Connect a database (e.g. ClickHouse) to run queries'
     : capability === 'fetchSheet' ? 'Connect a spreadsheet (e.g. Google Sheets) for this operation'
+    : capability === 'calendarEvents' ? 'Connect a calendar (e.g. Google Calendar) for this operation'
+    : capability === 'mailThreads' ? 'Connect a mailbox (e.g. Gmail) for this operation'
     : capability === 'vectorSearch' ? 'Connect a vector database (e.g. Qdrant) for this operation'
     : capability === 'fetchFeed' ? 'Connect a social account (e.g. Telegram) for this operation'
     : capability === 'fetchOptionsChain' ? 'Connect an options-capable data venue (e.g. Massive) for this operation'

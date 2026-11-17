@@ -56,13 +56,15 @@ describe('google calendar mapping', () => {
   })
 
   it('validates event input', async () => {
-    const { calendarEventSchema } = await import('~~/server/utils/googleCalendar')
+    const { parseCalendarEvent } = await import('~~/server/utils/googleCalendar')
     const ok = { title: 'T', allDay: false, start: '2026-11-17T10:00:00+01:00', end: '2026-11-17T11:00:00+01:00' }
-    expect(calendarEventSchema.safeParse(ok).success).toBe(true)
-    expect(calendarEventSchema.safeParse({ ...ok, end: ok.start }).success).toBe(false) // end <= start
-    expect(calendarEventSchema.safeParse({ ...ok, start: '2026-11-17T10:00:00' }).success).toBe(false) // no offset
-    expect(calendarEventSchema.safeParse({ ...ok, allDay: true }).success).toBe(false) // datetimes on all-day
-    expect(calendarEventSchema.safeParse({ ...ok, title: '  ' }).success).toBe(false)
+    expect(parseCalendarEvent(ok)).toMatchObject({ title: 'T' })
+    expect(() => parseCalendarEvent({ ...ok, end: ok.start })).toThrow() // end <= start
+    expect(() => parseCalendarEvent({ ...ok, start: '2026-11-17T10:00:00' })).toThrow() // no offset
+    expect(() => parseCalendarEvent({ ...ok, allDay: true })).toThrow() // datetimes on all-day
+    expect(() => parseCalendarEvent({ ...ok, title: '  ' })).toThrow()
+    expect(() => parseCalendarEvent(null)).toThrow()
+    expect(parseCalendarEvent({ title: 'D', allDay: true, start: '2026-11-17', end: '2026-11-18' }).allDay).toBe(true)
   })
 
   it('refuses event ids that could alter the URL path', async () => {

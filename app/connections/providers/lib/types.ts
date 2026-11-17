@@ -22,6 +22,10 @@ import type {
   CalendarEvent,
   CalendarListParams,
   CalendarWriteParams,
+  MailListParams,
+  MailMessage,
+  MailThread,
+  MailThreadParams,
   ClosePositionParams,
   CollectionInfo,
   CustomApiParams,
@@ -203,6 +207,13 @@ export interface MarketProvider {
   calendarUpdate?: (params: CalendarWriteParams, conn: ProviderConnection | null) => Promise<CalendarEvent>
   /** Delete a calendar event by id. DESTRUCTIVE. */
   calendarDelete?: (params: CalendarWriteParams, conn: ProviderConnection | null) => Promise<void>
+  /** List mail threads (inbox or search). Present only for MAIL venues (Gmail);
+   *  its presence IS the mail capability marker (ctx.data.mail). */
+  mailThreads?: (params: MailListParams, conn: ProviderConnection | null) => Promise<{ threads: MailThread[]; nextPageToken: string | null }>
+  /** Read every message of one thread (plain text). */
+  mailThread?: (params: MailThreadParams, conn: ProviderConnection | null) => Promise<MailMessage[]>
+  /** Reply inside an existing thread, from the user's own account. SENDS real mail. */
+  mailReply?: (params: MailThreadParams, conn: ProviderConnection | null) => Promise<{ to: string }>
   /** List real listed option contracts (expirations/strikes) for an underlying.
    *  Present only for venues exposing an options-reference API (e.g. Massive);
    *  its presence IS the options-chain capability marker. Coexists with candle

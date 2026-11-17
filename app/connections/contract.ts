@@ -250,6 +250,58 @@ export interface CalendarBusy {
   allDay: boolean
 }
 
+/** A mail thread summary (Gmail). */
+export interface MailThread {
+  id: string
+  subject: string
+  /** Display name (or address) of the other party. */
+  counterpart: string
+  counterpartEmail: string
+  snippet: string
+  /** ISO datetime of the newest message. */
+  date: string
+  messageCount: number
+  unread: boolean
+  lastDirection: 'inbound' | 'outbound'
+}
+
+/** One message of a thread (plain text; attachments listed by name only). */
+export interface MailMessage {
+  id: string
+  threadId: string
+  direction: 'inbound' | 'outbound'
+  fromName: string
+  fromEmail: string
+  to: string[]
+  cc: string[]
+  subject: string
+  text: string
+  date: string
+  read: boolean
+  attachments: { filename: string; contentType: string; size: number }[]
+}
+
+/** Which threads to list: the inbox, or a Gmail search (`q`, Gmail search syntax). */
+export interface MailListParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  q?: string
+  limit?: number
+  pageToken?: string
+}
+
+export interface MailThreadParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Thread id from a MailThread. */
+  id?: string
+  /** Reply text (mailReply only). */
+  text?: string
+  cc?: string[]
+}
+
 /** Which spreadsheet a tab listing targets. */
 export interface SheetTabsParams {
   provider?: string
@@ -648,6 +700,15 @@ export interface WidgetDataApi {
   sheet(params: SheetParams): Promise<SheetTable>
   /** List the tabs of a spreadsheet, so a widget can read one by name. */
   sheetTabs(params?: SheetTabsParams): Promise<SheetTab[]>
+  /** List events of a connected CALENDAR venue (Google Calendar). READ-ONLY here:
+   *  creating/changing events is not available to widgets. */
+  calendar(params?: CalendarListParams): Promise<CalendarEvent[]>
+  /** Busy intervals in a window (free/busy) for scheduling. */
+  calendarBusy(params?: CalendarListParams): Promise<CalendarBusy[]>
+  /** List mail threads of a connected MAIL venue (Gmail): the inbox, or a search. READ-ONLY. */
+  mail(params?: MailListParams): Promise<{ threads: MailThread[]; nextPageToken: string | null }>
+  /** Every message of one mail thread, oldest first (plain text). READ-ONLY. */
+  mailThread(params: MailThreadParams): Promise<MailMessage[]>
   /** List collections on a connected vector database (e.g. Qdrant). */
   collections(params?: DbSelector): Promise<CollectionInfo[]>
   /** Describe one collection (size, dimensionality, metric). */

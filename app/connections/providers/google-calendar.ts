@@ -20,8 +20,8 @@ export const GOOGLE_OAUTH_MARKER = 'google-oauth'
 
 type Op = { op: 'list' | 'busy' } & CalendarListParams
 
-async function call<T>(body: Record<string, unknown>): Promise<T> {
-  return await $fetch<T>('/api/connections/google-calendar', { method: 'POST', body })
+async function call<T>(body: object): Promise<T> {
+  return (await $fetch<unknown>('/api/connections/google-calendar', { method: 'POST', body })) as T
 }
 
 /** The window fields the proxy takes, with the widget-side extras dropped. */

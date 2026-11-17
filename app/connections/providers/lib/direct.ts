@@ -149,6 +149,7 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   qdrant: 'connections.detail.directBlockedQdrant',
   telegram: 'connections.detail.directBlockedTelegram',
   google_calendar: 'connections.detail.directBlockedGoogle',
+  gmail: 'connections.detail.directBlockedGoogle',
   reddit: 'connections.detail.directBlockedReddit',
   twitter: 'connections.detail.directBlockedX',
   youtube: 'connections.detail.directBlockedYoutube',

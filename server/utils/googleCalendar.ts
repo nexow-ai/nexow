@@ -4,7 +4,6 @@
 //
 // Ported from LexDictum's server/utils/calendar.ts (Google half only).
 
-import * as z from 'zod'
 import type { H3Event } from 'h3'
 import { googleFetch } from './googleOAuth'
 
@@ -48,21 +47,53 @@ export function toCalendarEvent(e: GoogleEvent): CalendarEvent {
   }
 }
 
-const isDate = (v: string) => z.iso.date().safeParse(v).success
-const isDateTime = (v: string) => z.iso.datetime({ offset: true }).safeParse(v).success
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+// ISO datetime WITH a mandatory UTC offset (Z or +hh:mm) — a bare local time would
+// be silently read in the server's zone.
+const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+const isDate = (v: string) => DATE_RE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+const isDateTime = (v: string) => DATETIME_RE.test(v) && !Number.isNaN(Date.parse(v))
 
-/** All-day: start/end are YYYY-MM-DD, end exclusive. Timed: ISO datetimes WITH offset. */
-export const calendarEventSchema = z.object({
-  title: z.string().trim().min(1).max(500),
-  description: z.string().max(8000).optional(),
-  location: z.string().max(500).optional(),
-  allDay: z.boolean(),
-  start: z.string(),
-  end: z.string()
-}).refine((e) => (e.allDay ? isDate(e.start) && isDate(e.end) : isDateTime(e.start) && isDateTime(e.end)), { message: 'Invalid dates' })
-  .refine((e) => Date.parse(e.end) > Date.parse(e.start), { message: 'End must be after start' })
+export interface CalendarEventInput {
+  title: string
+  description?: string
+  location?: string
+  allDay: boolean
+  start: string
+  end: string
+}
 
-export type CalendarEventInput = z.infer<typeof calendarEventSchema>
+function bad(message: string): never {
+  throw createError({ statusCode: 400, statusMessage: message })
+}
+
+function optText(v: unknown, field: string, max: number): string | undefined {
+  if (v == null || v === '') return undefined
+  if (typeof v !== 'string' || v.length > max) bad(`Invalid ${field}`)
+  return v
+}
+
+/** Validate an event from an untrusted body. All-day: start/end are YYYY-MM-DD, end
+ *  exclusive. Timed: ISO datetimes WITH offset. Throws a 400 on anything else. */
+export function parseCalendarEvent(raw: unknown): CalendarEventInput {
+  if (!raw || typeof raw !== 'object') bad('Missing event')
+  const e = raw as Record<string, unknown>
+  const title = typeof e.title === 'string' ? e.title.trim() : ''
+  if (!title || title.length > 500) bad('Invalid title')
+  if (typeof e.allDay !== 'boolean') bad('allDay must be true or false')
+  if (typeof e.start !== 'string' || typeof e.end !== 'string') bad('Invalid dates')
+  const ok = e.allDay ? isDate(e.start) && isDate(e.end) : isDateTime(e.start) && isDateTime(e.end)
+  if (!ok) bad('Invalid dates')
+  if (Date.parse(e.end) <= Date.parse(e.start)) bad('End must be after start')
+  return {
+    title,
+    description: optText(e.description, 'description', 8000),
+    location: optText(e.location, 'location', 500),
+    allDay: e.allDay,
+    start: e.start,
+    end: e.end
+  }
+}
 
 export function toGoogleBody({ title, description, location, allDay, start, end }: CalendarEventInput) {
   const key = allDay ? 'date' : 'dateTime'
