@@ -24,6 +24,9 @@ vi.mock('~~/server/utils/requestUser', () => ({
   requestClient: vi.fn(async () => ({ rpc }))
 }))
 
+const ring = vi.hoisted(() => vi.fn())
+vi.mock('~~/server/utils/callPush', () => ({ ringCalleesByPush: ring }))
+
 const env = vi.hoisted(() => ({ on: true }))
 vi.mock('~~/server/utils/runtimeEnv', () => ({
   readEventEnv: vi.fn((_e: unknown, name: string) => {
@@ -95,6 +98,7 @@ describe('start', () => {
     rpc.mockResolvedValueOnce({ data: { id: CALL, status: 'ringing' }, error: null })
     expect(await routes.start(event())).toEqual({ id: CALL, status: 'ringing' })
     expect(rpc).toHaveBeenCalledWith('start_call', { p_peer: PEER, p_group: null, p_media: 'video' })
+    expect(ring).toHaveBeenCalledWith(expect.anything(), { id: CALL, status: 'ringing' }, 'u1')
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'cannot_call' } })
     expect((await caught(() => routes.start(event()))).statusCode).toBe(403)
   })
@@ -128,7 +132,22 @@ describe('kwami', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }]
     expect(url).toContain('AgentDispatchService/CreateDispatch')
     expect(JSON.parse(init.body)).toMatchObject({ room: `nexow-call-${CALL}`, agent_name: 'nexow-kwami-call' })
-    expect(JSON.parse(JSON.parse(init.body).metadata)).toEqual({ callId: CALL, mode: 'notes', invokerId: 'u1' })
+    expect(JSON.parse(JSON.parse(init.body).metadata)).toEqual({ callId: CALL, mode: 'notes', invokerId: 'u1', locale: 'en' })
+  })
+
+  it('hands the inviter\'s language to the agent so it can greet in it (and falls back to English)', async () => {
+    body.raw = JSON.stringify({ mode: 'talk', locale: 'es-MX' })
+    rpc.mockResolvedValueOnce({ data: [row()], error: null }).mockResolvedValueOnce({ data: {}, error: null })
+    await routes.kwami(event())
+    let init = (fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1]
+    expect(JSON.parse(JSON.parse(init.body).metadata).locale).toBe('es')
+
+    fetchMock.mockClear()
+    body.raw = JSON.stringify({ mode: 'talk', locale: '../../etc' })
+    rpc.mockResolvedValueOnce({ data: [row()], error: null }).mockResolvedValueOnce({ data: {}, error: null })
+    await routes.kwami(event())
+    init = (fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1]
+    expect(JSON.parse(JSON.parse(init.body).metadata).locale).toBe('en')
   })
 
   it('uses the data channel for a mode change and dispatches nothing when refused', async () => {

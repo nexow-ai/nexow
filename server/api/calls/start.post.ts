@@ -5,6 +5,7 @@
 import { requestClient, requestUserId } from '../../utils/requestUser'
 import { liveKitConfig } from '../../utils/livekit'
 import { callRpcError } from '../../utils/calls'
+import { ringCalleesByPush } from '../../utils/callPush'
 import { isUuid, readJsonBody } from '../../utils/roomLive'
 
 export default defineEventHandler(async (event) => {
@@ -21,5 +22,6 @@ export default defineEventHandler(async (event) => {
   const client = await requestClient(event)
   const { data, error } = await client.rpc('start_call', { p_peer: peerId, p_group: groupId, p_media: media })
   if (error) callRpcError(error)
+  ringCalleesByPush(event, data, userId)
   return data
 })
