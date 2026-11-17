@@ -25,6 +25,7 @@ import {
   __resetOutbox
 } from '~/sync/outbox'
 import { __resetDocCache, cacheGet } from '~/sync/cache'
+import { applyRemoteRows } from '~/sync/replicator'
 import { clearOverflow, loadOverflow, saveOverflow, __resetOverflow } from '~/sync/journalOverflow'
 
 const USER = 'user-a'
@@ -153,5 +154,18 @@ describe('B. a journal that does not fit localStorage still survives the tab', (
     await flushOutboxUntilEmpty()
     await vi.waitFor(async () => expect(await loadOverflow()).toEqual([]), { timeout: 2000 })
     expect(outboxJournalHealth().value).toBe('ok')
+  })
+})
+
+describe('C. a remote row skipped behind a local write is remembered across a tab kill', () => {
+  it('writes the parked doc id to disk so the next boot re-reads it', () => {
+    enqueueDoc('state', 'widget-1', { local: true }) // a whole write is pending for this doc
+    applyRemoteRows([{
+      collection: 'state', docId: 'widget-1', deleted: false, origin: 'other-device',
+      updatedAt: '2026-07-14T00:00:05.000Z', data: { remote: true }
+    }] as never)
+    const saved = JSON.parse(localStorage.getItem('nexow-sync-deferred') ?? 'null')
+    expect(saved).toEqual({ uid: USER, keys: ['state\0widget-1'] })
+    expect(cacheGet('state', 'widget-1')).toEqual({ local: true }) // the local write still wins until it lands
   })
 })
