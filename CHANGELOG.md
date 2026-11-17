@@ -2,6 +2,56 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.9...v0.73.1-dev.10) (2026-11-17)
+
+
+### Bug Fixes
+
+* **i18n:** add the Spanish PC picker login strings ([a7e1dec](https://github.com/nexow-ai/nexow/commit/a7e1dec7070f3960e247efa78e840458dab992c1))
+
+## [0.73.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.8...v0.73.1-dev.9) (2026-11-17)
+
+
+### Bug Fixes
+
+* **layout:** leave privacy-mode accounts without a cloud canvas ([eec75f9](https://github.com/nexow-ai/nexow/commit/eec75f97a0b55607d575bc10f5d3f5d94f4fef9e))
+
+
+### Features
+
+* **copilot:** publish voice pricing and availability in the config ([2b591c2](https://github.com/nexow-ai/nexow/commit/2b591c2312d2a8f780960c6bcd50891b83eda358))
+* **deeplink:** open the Kwami link in the mobile app ([f2569f6](https://github.com/nexow-ai/nexow/commit/f2569f6e4fc0024751c3ecf758459eb1ac31e4a7))
+* **kwami:** add the avatar embed page for the mobile app ([ae891e8](https://github.com/nexow-ai/nexow/commit/ae891e853795e338eacadb66832a4782eb58ebf2))
+* **layout:** seed the default canvas for accounts that have none ([74b7c93](https://github.com/nexow-ai/nexow/commit/74b7c93a76202c7375dc96c85d69b2bae34bc882))
+* **messages:** let any group member rename the group ([9cd5d20](https://github.com/nexow-ai/nexow/commit/9cd5d204e3f5ac966938ecdd228f204d132a1384))
+
+## [0.73.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.7...v0.73.1-dev.8) (2026-11-16)
+
+
+### Bug Fixes
+
+* **starters:** preserve authored data in current and installed widgets ([7d7f6bf](https://github.com/nexow-ai/nexow/commit/7d7f6bf07400b0470cbe3e8fdeef7de3ba96827b))
+* **vm:** import the launch credentials type ([1e489e4](https://github.com/nexow-ai/nexow/commit/1e489e4840deb713ff2751c8766d2de082151b19))
+* **widgets:** preserve runtime data in archives and restores ([4ac638e](https://github.com/nexow-ai/nexow/commit/4ac638e808219fc4646fb1599e53569d887aacdb))
+
+
+### Features
+
+* **canvas:** add typed dashboard element and view commands ([2133b5a](https://github.com/nexow-ai/nexow/commit/2133b5a570753387c68957a8bca2b47d7924ac4d))
+* **canvas:** restore tile controls and coordinate group dragging ([0b8f694](https://github.com/nexow-ai/nexow/commit/0b8f6948ae4baba4095369d26e2f9e31064a2878))
+* **community:** attach private media to comments ([de45323](https://github.com/nexow-ai/nexow/commit/de45323d71e6a4ebda476c98d967f1480f18293f))
+* **native:** show validated home widget previews and setup guidance ([0df4963](https://github.com/nexow-ai/nexow/commit/0df4963e759827c7547393f0f00e5734a89ccd6a))
+* **widgets:** journal private and shared data across restarts ([21a78c0](https://github.com/nexow-ai/nexow/commit/21a78c0ea64cd294d07fc8e11493dd6cd239ee77))
+
+## [0.73.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.6...v0.73.1-dev.7) (2026-11-16)
+
+## [0.73.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.5...v0.73.1-dev.6) (2026-11-16)
+
+
+### Features
+
+* **widgets:** start Windows PCs on the medium size in the picker ([0ede8da](https://github.com/nexow-ai/nexow/commit/0ede8daa1b4ceb7c4e186165eebfd92ff4aad1c1))
+
 ## [0.73.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.4...v0.73.1-dev.5) (2026-11-16)
 
 ## [0.73.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.3...v0.73.1-dev.4) (2026-11-16)

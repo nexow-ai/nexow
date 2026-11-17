@@ -7,13 +7,14 @@ export class WidgetDataRuntime {
   private observed = new Map<string, DataItem>()
   private pending: Promise<unknown> = Promise.resolve()
   private active = true
-  constructor(private client: unknown, readonly sessionId: string, private fault: (error: Error) => void, private scopeValid: () => boolean = () => true) {}
+  constructor(private client: unknown, readonly sessionId: string, private fault: (error: Error) => void, private scopeValid: () => boolean = () => true,
+    private persistence?: { info: () => Promise<DataSessionInfo>, commit: (updates: DataUpdate[]) => Promise<DataItem[]> }) {}
   dispose() { this.active = false }
   drain() { return this.pending }
   private ensure() { if (!this.active || !this.scopeValid()) throw new Error('access_revoked') }
   async info() {
     this.ensure()
-    try { const info = await dataRpc<DataSessionInfo>(this.client, 'widget_data_info', { p_session: this.sessionId }); this.ensure(); return info }
+    try { const info = await (this.persistence ? this.persistence.info() : dataRpc<DataSessionInfo>(this.client, 'widget_data_info', { p_session: this.sessionId })); this.ensure(); return info }
     catch (error) { this.fault(error instanceof Error ? error : new Error('access_revoked')); throw error }
   }
   async state() {
@@ -32,7 +33,7 @@ export class WidgetDataRuntime {
     }
     if (!['put', 'delete'].includes(method)) throw new Error('Unknown store operation')
     if (!key || key.length > 200 || ['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error('Invalid data key')
-    await this.write([{ kind: 'store', key, value: method === 'delete' ? null : value, deleted: method === 'delete', expectedRev: this.observed.get('store:' + key)?.rev ?? 0 }])
+    await this.enqueue(() => this.commit([{ kind: 'store', key, value: method === 'delete' ? null : value, deleted: method === 'delete', expectedRev: this.observed.get('store:' + key)?.rev ?? 0 }]))
     return true
   }
   writeState(state: Record<string, unknown>) {
@@ -49,7 +50,7 @@ export class WidgetDataRuntime {
     this.ensure()
     if (!updates.length) return
     try {
-      const rows = await dataRpc<DataItem[]>(this.client, 'widget_data_write', { p_session: this.sessionId, p_updates: updates })
+      const rows = await (this.persistence ? this.persistence.commit(updates) : dataRpc<DataItem[]>(this.client, 'widget_data_write', { p_session: this.sessionId, p_updates: updates }))
       this.ensure()
       for (const item of rows) this.observed.set(itemId(item), item)
     } catch (error) { this.fault(error instanceof Error ? error : new Error('Could not save shared data')); throw error }

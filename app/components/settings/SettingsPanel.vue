@@ -68,6 +68,7 @@ const SHORTCUT_ICONS: Record<string, string> = {
   'add-widget': 'i-lucide-plus',
   'toggle-edit': 'i-lucide-message-square',
   'toggle-widget-lock': 'i-lucide-lock',
+  'toggle-tile': 'i-lucide-minimize',
   'minimize-widget': 'i-lucide-minimize-2',
   'toggle-maximize': 'i-lucide-maximize-2',
   'toggle-widget-fullscreen': 'i-lucide-maximize',

@@ -1,21 +1,20 @@
-import { getRouterParam, readBody } from 'h3'
+import { getRouterParam, readBody, setResponseHeader } from 'h3'
 import {
-  assertPlainObject,
   assertSafeWidgetId,
   requireBearerToken,
-  userIdFromBearerToken,
-  writeWidgetState
+  userIdFromBearerToken
 } from '~~/server/utils/widgetEmbed'
-import { serviceRoleClient } from '~~/server/utils/supabaseService'
+import { requestClient } from '~~/server/utils/requestUser'
+import { commitMobileWidgetState, parseMobileWidgetWriteMutation } from '~~/server/utils/mobileWidgetPersistence'
 
 export default defineEventHandler(async (event) => {
+  setResponseHeader(event, 'cache-control', 'private, no-store')
   const widgetId = assertSafeWidgetId(getRouterParam(event, 'id') ?? '')
   const token = requireBearerToken(event)
   const userId = await userIdFromBearerToken(token)
-  const db = serviceRoleClient()
+  const db = await requestClient(event)
   const body = await readBody<{ state?: unknown }>(event)
-  const state = assertPlainObject(body?.state, 'Widget state must be an object')
-
-  await writeWidgetState(db, userId, widgetId, state)
-  return { ok: true }
+  const mutation = parseMobileWidgetWriteMutation(body)
+  const result = await commitMobileWidgetState(db, userId, widgetId, body?.state, mutation)
+  return mutation === null ? { ok: true } : result
 })

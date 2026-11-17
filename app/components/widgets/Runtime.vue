@@ -2,6 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { mainAppOrigin } from '~/widgets/pwa/origin'
 import { installMobileRuntime } from '~/widgets/mobileRuntime'
+import type { MobilePersistenceSeed } from '~/widgets/mobilePersistence/client'
+import type { PersistenceSnapshot } from '~/widgets/mobilePersistence/journal'
+import { hasNativePersistence } from '~/widgets/mobilePersistence/capability'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { ENTRY_PATH, versionFiles, type WidgetFile } from '~/widgets/files'
@@ -63,6 +66,9 @@ const props = defineProps<{
   initialState?: Record<string, unknown> | null
   /** Mobile private embed bootstrap: initial durable ctx.store rows. */
   initialStoreItems?: WidgetDataItem[] | null
+  mobilePersistenceSeed?: MobilePersistenceSeed | null
+  mobileSharedSnapshot?: import('~/widgets/dataCollab/contracts').DataSessionInfo | null
+  mobileModuleImports?: Record<string, string> | null
   /** Short-lived access token used only by the mobile embed store/state endpoints. */
   mobileAuthToken?: string | null
   mobileDataSession?: import('~/widgets/dataCollab/mobile').MobileDataSession | null
@@ -173,16 +179,17 @@ const files = computed<WidgetFile[]>(() =>
 // `dark` itself destroyed and rebuilt every widget on the workspace in one tick, outside the
 // render queue, and read as the app reloading itself.
 const frameDark = ref(dark.value)
-const frameKey = computed(() => `${buildFrameKey(files.value, frameDark.value)}:${rerender.rev(props.widgetId)}`)
+const frameKey = computed(() => `${props.widgetId}:${buildFrameKey(files.value, frameDark.value)}:${rerender.rev(props.widgetId)}`)
 // The document the iframe boots. Carries preload hints for the widget's CDN libraries so they
-// start downloading while the host handshake is still in flight (see withModulePreloads) — a
-// pure function of the code, so it changes exactly when frameKey does and never reloads a frame.
+// start downloading while the host handshake is still in flight (see withModulePreloads).
+// Prepared native graphs must wait for init's import map: an earlier CDN preload
+// resolves those modules first and prevents the cached mappings from taking effect.
 // The entry module rides along so a widget that declares `// nexow:mobile-ready` skips the
 // mobile embed's rescue stylesheet (see isMobileReady) — also a pure function of the code.
 const srcdoc = computed(() => sandboxSrcdoc({
   fillRootChild: !!props.fillViewport,
   entryCode: files.value.find((f) => f.path === ENTRY_PATH)?.code ?? props.code,
-  preloads: cdnPreloadUrls(files.value)
+  preloads: Object.keys(props.mobileModuleImports ?? {}).length ? [] : cdnPreloadUrls(files.value)
 }))
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
@@ -455,6 +462,12 @@ function onSandboxBooted() {
 // Bridge owns the postMessage protocol (data requests, subscriptions, the ready
 // handshake). We hand it accessors for the live iframe/code/theme and wire its
 // callbacks straight to our emits.
+const persistenceState = ref<PersistenceSnapshot>({ status: 'saving' })
+const persistenceBusy = ref(false)
+const confirmRemoteState = ref(false)
+const nativePersistence = ref(false)
+onMounted(() => { nativePersistence.value = hasNativePersistence() })
+const persistenceI18n = useI18n({ useScope: 'global' })
 const bridge = useWidgetBridge({
   iframe: () => iframeEl.value,
   widgetId: () => props.widgetId,
@@ -476,6 +489,10 @@ const bridge = useWidgetBridge({
   demoData: () => props.demoData ?? null,
   initialState: () => props.initialState ?? null,
   initialStoreItems: () => props.initialStoreItems ?? null,
+  mobilePersistenceSeed: () => props.mobilePersistenceSeed ?? null,
+  mobileSharedSnapshot: () => props.mobileSharedSnapshot ?? null,
+  mobileModuleImports: () => props.mobileModuleImports ?? null,
+  onPersistenceChange: snapshot => { persistenceState.value = snapshot },
   mobileAuthToken: () => mobileToken.value,
   mobileDataSession: () => props.mobileDataSession ?? null,
   mobileWriteGate: () => props.writeGate ?? null,
@@ -513,15 +530,41 @@ onMounted(() => {
   removeMobileRuntime = installMobileRuntime(window, {
     probe: () => bridge.perfProbe({ audit: true }),
     flush: () => bridge.flushPending(),
+    checkpoint: () => bridge.checkpoint(),
+    persistence: async () => {
+      const { durable: _durable, ...snapshot } = await bridge.checkpoint()
+      return snapshot
+    },
+    retryPersistence: async () => {
+      await bridge.retryPersistence()
+      rerender.rerender(props.widgetId)
+    },
+    resolvePersistence: async choice => {
+      await bridge.resolvePersistence(choice)
+      rerender.rerender(props.widgetId)
+    },
     pause: () => bridge.pauseData(),
     resume: () => { if (!props.paused) bridge.resumeData() },
     session: (token) => {
       // Public/shared viewers use synthetic ids and local state. Supplying an
       // owner's token must never switch them onto private widget endpoints.
-      if (props.mobileAuthToken != null) mobileToken.value = token
+      if (props.mobileAuthToken != null || props.mobilePersistenceSeed || props.mobileDataSession) mobileToken.value = token
     },
   })
 })
+
+async function recoverSavedWidget(choice?: 'local' | 'remote') {
+  if (persistenceBusy.value) return
+  persistenceBusy.value = true
+  try {
+    if (choice) await bridge.resolvePersistence(choice)
+    else await bridge.retryPersistence()
+    confirmRemoteState.value = false
+    rerender.rerender(props.widgetId)
+  } catch (error) {
+    persistenceState.value = { status: 'error', message: error instanceof Error ? error.message : 'Saved widget data could not be restored.' }
+  } finally { persistenceBusy.value = false }
+}
 
 // Route this iframe's messages through the shared host dispatcher (one window
 // listener for all widgets/links) instead of adding a per-instance listener.
@@ -782,6 +825,20 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootEl" class="relative h-full w-full overflow-hidden bg-default">
     <CollabWidgetDataNotice :widget-id="widgetId" />
+    <div v-if="!nativePersistence && (persistenceState.status === 'error' || persistenceState.status === 'conflict')" class="absolute inset-x-2 top-2 z-50 rounded-lg border border-default bg-default p-3 text-sm shadow-lg" role="alert" data-testid="widget-persistence-notice">
+      <p>{{ persistenceI18n.t(persistenceState.status === 'conflict' ? 'widget.persistence.conflict' : 'widget.persistence.loadFailed') }}</p>
+      <p v-if="persistenceState.message" class="mt-1 text-xs text-muted">{{ persistenceState.message }}</p>
+      <div v-if="confirmRemoteState" class="mt-2 flex flex-wrap items-center gap-2">
+        <span>{{ persistenceI18n.t('widget.persistence.confirmRemote') }}</span>
+        <button class="min-h-11 rounded-lg border border-default px-3" :disabled="persistenceBusy" @click="recoverSavedWidget('remote')">{{ persistenceI18n.t('widget.persistence.useRemote') }}</button>
+        <button class="min-h-11 rounded-lg px-3" :disabled="persistenceBusy" @click="confirmRemoteState = false">{{ persistenceI18n.t('widget.persistence.cancel') }}</button>
+      </div>
+      <div v-else-if="persistenceState.status === 'conflict'" class="mt-2 flex flex-wrap gap-2">
+        <button class="min-h-11 rounded-lg border border-default px-3" :disabled="persistenceBusy" @click="recoverSavedWidget('local')">{{ persistenceI18n.t('widget.persistence.keepLocal') }}</button>
+        <button class="min-h-11 rounded-lg border border-default px-3" :disabled="persistenceBusy" @click="confirmRemoteState = true">{{ persistenceI18n.t('widget.persistence.useRemote') }}</button>
+      </div>
+      <button v-else class="mt-2 min-h-11 rounded-lg border border-default px-3" :disabled="persistenceBusy" @click="recoverSavedWidget()">{{ persistenceI18n.t('widget.persistence.retry') }}</button>
+    </div>
     <iframe
       v-if="mounted && !sharedDataRevoked"
       :key="frameKey"

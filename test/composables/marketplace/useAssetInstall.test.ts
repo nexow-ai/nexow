@@ -29,11 +29,18 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useAssetInstall } from '~/composables/marketplace/useAssetInstall'
 import type { Dashboard, Workspace } from '~/composables/widgets/useDashboards'
 import type { AssetInstallResult, ScreenPayload } from '~/marketplace/assetTypes'
-import { getWidgetRecord, getLibrary } from '~/widgets/db'
+import { addVersion, getWidgetRecord, getLibrary, getWidgetState, listWidgetData, setWidgetState, putWidgetDataItem } from '~/widgets/db'
+import { setStorageMode } from '~/sync/mode'
 import { getAllLinks } from '~/widgets/db/linkDb'
 import { hashWidgetCode } from '~/widgets/db/codeHash'
 import { defaultAppearance } from '~/composables/settings/useAppearance'
 import { themeAssetPayload } from '~/marketplace/themeAssets'
+
+const archives = vi.hoisted(() => ({ capture: vi.fn(async (_id: string): Promise<null> => null), validate: vi.fn() }))
+vi.mock('~/widgets/dataCollab/archiveBinding', () => ({
+  captureWidgetDataArchiveBinding: archives.capture,
+  validateWidgetDataArchiveRestore: archives.validate
+}))
 
 // ---- the surfaces useAssetInstall drives -----------------------------------
 
@@ -129,6 +136,9 @@ function installed(): Dashboard {
 
 describe('useAssetInstall', () => {
   beforeEach(() => {
+    setStorageMode('local')
+    archives.capture.mockReset().mockResolvedValue(null)
+    archives.validate.mockReset()
     const home = workspace('ws-1', 'Home')
     dash.workspaces.value = [home]
     dash.activeWorkspace.value = home
@@ -146,6 +156,68 @@ describe('useAssetInstall', () => {
   })
 
   describe('installScreen', () => {
+    it('reopens retained sources with their newest inputs and shared data across repeated archived-screen views', async () => {
+      const sourceId = crypto.randomUUID()
+      await addVersion(sourceId, { code: CODE, prompt: 'My notes' })
+      await setWidgetState(sourceId, { draft: 'newer mobile input', enabled: false })
+      await putWidgetDataItem({ widgetId: sourceId, key: 'task', value: { text: 'newer task' }, updatedAt: 456 })
+      const payload = screenPayload({ widgets: [{ ref: 'saved-ref', title: 'Notes', fx: 0, fy: 0, fw: 1, fh: 1, code: CODE }] })
+      const resumeSources = [{ ref: 'saved-ref', sourceWidgetId: sourceId,
+        runtimeData: { state: { draft: 'older archived input' }, items: [] } }]
+      const api = useAssetInstall()
+      await api.installScreen(payload, { resumeSources })
+      await api.installScreen(payload, { resumeSources })
+      expect(dash.activeWorkspace.value.dashboards.map(screen => screen.widgets[0]!.id)).toEqual([sourceId, sourceId])
+      expect(await getWidgetState(sourceId)).toEqual({ draft: 'newer mobile input', enabled: false })
+      expect((await listWidgetData(sourceId))[0]!.value).toEqual({ text: 'newer task' })
+      expect((await getWidgetRecord(sourceId))!.versions).toHaveLength(1)
+      // An explicit ordinary install still means a fresh code-only copy.
+      await api.installScreen(payload)
+      const fresh = dash.activeWorkspace.value.dashboards.at(-1)!.widgets[0]!.id
+      expect(fresh).not.toBe(sourceId)
+      expect(await getWidgetState(fresh)).toEqual({})
+    })
+
+    it('recovers a truly deleted private source into a fresh instance before its screen is displayed', async () => {
+      const missing = crypto.randomUUID()
+      const payload = screenPayload({ widgets: [{ ref: 'lost-ref', title: 'Notes', fx: 0, fy: 0, fw: 1, fh: 1, code: CODE }] })
+      await useAssetInstall().installScreen(payload, { resumeSources: [{ ref: 'lost-ref', sourceWidgetId: missing,
+        runtimeData: { state: { draft: 'recovered input', progress: 0 }, items: [{ key: 'task', value: { done: true }, updatedAt: 789 }] } }] })
+      const id = installed().widgets[0]!.id
+      expect(id).not.toBe(missing)
+      expect(await getWidgetState(id)).toEqual({ draft: 'recovered input', progress: 0 })
+      expect(await listWidgetData(id)).toEqual([{ widgetId: id, key: 'task', value: { done: true }, updatedAt: 789 }])
+    })
+
+    it('keeps shared pointers attached to their original source and blocks denied sessions without private copies', async () => {
+      const sourceId = crypto.randomUUID()
+      await addVersion(sourceId, { code: CODE, prompt: 'Shared tasks' })
+      const dataSession = { id: 'shared-session', sourceWidgetId: sourceId, ownerId: 'owner-a' }
+      const payload = screenPayload({ widgets: [{ ref: 'shared-ref', title: 'Tasks', fx: 0, fy: 0, fw: 1, fh: 1, code: CODE }] })
+      const resumeSources = [{ ref: 'shared-ref', sourceWidgetId: sourceId, dataSession }]
+      archives.validate.mockResolvedValueOnce({ widgetId: sourceId })
+      await useAssetInstall().installScreen(payload, { resumeSources })
+      expect(installed().widgets[0]!.id).toBe(sourceId)
+      expect(archives.validate).toHaveBeenCalledWith(dataSession, expect.any(Array))
+      expect(await getWidgetState(sourceId)).toEqual({})
+      const before = dash.activeWorkspace.value.dashboards.length
+      archives.validate.mockRejectedValueOnce(new Error('access_revoked'))
+      await expect(useAssetInstall().installScreen(payload, { resumeSources })).rejects.toThrow('access_revoked')
+      expect(dash.activeWorkspace.value.dashboards).toHaveLength(before)
+    })
+
+    it('rejects incomplete private recovery metadata instead of displaying blank widgets', async () => {
+      await expect(useAssetInstall().installScreen(screenPayload(), { resumeSources: [] })).rejects.toThrow('source is missing')
+      expect(dash.activeWorkspace.value.dashboards).toEqual([])
+    })
+
+    it('restores an automatically saved whiteboard-only screen without requiring a code widget', async () => {
+      await useAssetInstall().installScreen(screenPayload({ widgets: [], boardElements: [
+        { id: 'note', kind: 'text', fx: 0, fy: 0, fw: 0.5, fh: 0.5, content: 'Keep this note' }
+      ] }), { resumeSources: [] })
+      expect(installed().widgets).toEqual([])
+      expect(installed().boardElements?.[0]?.content).toBe('Keep this note')
+    })
     it('writes every widget’s code before the screen joins the tree, under one snapshot', async () => {
       const id = await useAssetInstall().installScreen(screenPayload())
       expect(id).toBeTruthy()

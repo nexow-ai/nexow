@@ -25,6 +25,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
+import { COMMENT_MEDIA_BUCKET, parseCommentMedia } from '~/utils/community/commentMedia'
 import { cachedSystem } from '../../app/codegen/config'
 import { PEG_CENTS } from '../../app/codegen/credits'
 import { addUsage, usageFromMessage, zeroUsage, type TokenUsage } from '../../app/codegen/usage'
@@ -146,6 +147,7 @@ export interface NexowThreadComment {
   body: string
   createdAt: string
   artifact?: unknown
+  media?: { url: string; mediaType: 'image' | 'video' }[]
 }
 
 export interface NexowContextInput {
@@ -328,11 +330,17 @@ export function buildNexowContext(input: NexowContextInput): NexowContext {
   const { post } = input
   const byId = new Map(input.comments.map((c) => [c.id, c]))
   const widgetChain: NexowThreadComment[] = []
+  const mediaChain: NexowThreadComment[] = []
   const visited = new Set<string>()
   let current = input.sourceCommentId ? byId.get(input.sourceCommentId) ?? null : null
   while (current && !visited.has(current.id) && visited.size <= CONTEXT_CAPS.ancestors) {
     visited.add(current.id)
     if (current.artifact) widgetChain.push(current)
+    if (current.media?.length) {
+      mediaChain.push(current)
+      // The trigger's photographs take priority over an older post gallery.
+      for (const media of current.media) if (media.mediaType === 'image') addImage(imageFromUrl(media.url))
+    }
     current = current.parentId ? byId.get(current.parentId) ?? null : null
   }
   const postCodeBudget = widgetChain.length ? CONTEXT_CAPS.codeChars / 2 : CONTEXT_CAPS.codeChars
@@ -376,6 +384,13 @@ export function buildNexowContext(input: NexowContextInput): NexowContext {
   if (videos.length) {
     if (attachment === 'text') attachment = 'video'
     sections.push(`<attachment kind="video">${videos.length} video(s) attached. You cannot watch them: only the post text above describes them.</attachment>`)
+  }
+
+  for (const comment of mediaChain) {
+    const photos = comment.media!.filter(item => item.mediaType === 'image')
+    const videos = comment.media!.filter(item => item.mediaType === 'video')
+    if (attachment === 'text') attachment = photos.length ? 'image' : 'video'
+    sections.push(`<attachment comment="${comment.id}" parent="${comment.parentId ?? 'post'}">${photos.length} photo(s), ${videos.length} video(s). Images are bounded to ${CONTEXT_CAPS.images} total; videos cannot be watched, only their accompanying text is available.</attachment>`)
   }
 
   const thread = selectThread(input.comments, input.sourceCommentId)
@@ -581,8 +596,8 @@ export async function loadNexowContextInput(
   job: Pick<NexowJob, 'post_id' | 'source_comment_id' | 'requester_id'>,
   post: { body: string | null; kind: string; artifact: unknown; created_at: string; profile_id: string }
 ): Promise<NexowContextInput> {
-  type CommentRow = { id: string; parent_id: string | null; profile_id: string; body: string; created_at: string; artifact?: unknown }
-  const columns = 'id, parent_id, profile_id, body, created_at'
+  type CommentRow = { id: string; parent_id: string | null; profile_id: string; body: string; created_at: string; artifact?: unknown; media?: unknown }
+  const columns = 'id, parent_id, profile_id, body, created_at, media'
   const readComment = async (id: string): Promise<CommentRow | null> => {
     const { data, error } = await db.from('profile_post_comments').select(columns)
       .eq('post_id', job.post_id).eq('id', id).maybeSingle()
@@ -603,6 +618,16 @@ export async function loadNexowContextInput(
     parentId = parent.parent_id
   }
   const chainIds = commentRows.map((r) => r.id)
+  // Only the trigger and direct parents contribute private comment media.
+  // Sign at most the image budget; never accept an external attachment URL.
+  const imagePaths = commentRows.flatMap(row => parseCommentMedia(row.media).filter(item => item.media_type === 'image').map(item => item.storage_path)).slice(0, CONTEXT_CAPS.images)
+  const signedImages = new Map<string, string>()
+  if (imagePaths.length) {
+    const { data, error } = await db.storage.from(COMMENT_MEDIA_BUCKET).createSignedUrls(imagePaths, 120)
+    if (error) throw new Error('comment media could not be read')
+    for (const item of data ?? []) if (item.path && item.signedUrl && !item.error) signedImages.set(item.path, item.signedUrl)
+    if (signedImages.size !== new Set(imagePaths).size) throw new Error('comment media is unavailable')
+  }
   // Fetch only the trigger's siblings before it, never the whole post.
   if (source) {
     let query = db.from('profile_post_comments')
@@ -652,6 +677,7 @@ export async function loadNexowContextInput(
       official: byId.get(r.profile_id)?.is_official === true,
       body: r.body,
       artifact: r.artifact,
+      media: chainIds.includes(r.id) ? parseCommentMedia(r.media).map(item => ({ url: signedImages.get(item.storage_path) ?? '', mediaType: item.media_type })) : [],
       createdAt: r.created_at
     })),
     postId: job.post_id,

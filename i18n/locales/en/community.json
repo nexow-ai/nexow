@@ -666,8 +666,19 @@
       "errors": {
         "failed": "Could not post your comment.",
         "notSignedIn": "Sign in to comment.",
-        "expired": "Comments can only be edited within 1 hour of posting."
-      }
+        "expired": "Comments can only be edited within 1 hour of posting.",
+        "tooMany": "Attach at most 8 photos or videos.",
+        "unsupportedType": "Choose a supported image or video format.",
+        "tooLarge": "Images can be at most 8 MB and videos 30 MB.",
+        "videoTooLong": "Videos can be at most 60 seconds.",
+        "uploadFailed": "The media could not be uploaded. Your draft is kept; try again.",
+        "alreadySent": "Your previous comment was already sent. Your changes are kept as a new draft.",
+        "tooLong": "Comments can contain at most 1,000 characters."
+      },
+      "addMedia": "Add photos or videos",
+      "uploadingMedia": "Uploading media: {percent}%",
+      "mediaUnavailable": "This media could not be loaded.",
+      "retryMedia": "Reload media"
     },
     "people": {
       "searchPlaceholder": "Search people by name or {'@'}handle",

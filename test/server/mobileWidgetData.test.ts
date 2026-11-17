@@ -37,7 +37,8 @@ describe('mobile shared-data HTTP boundary',()=>{
     await expect(readMobileDataEmbed(event(),id)).rejects.toMatchObject({statusCode:403,statusMessage:'access_revoked'})
   })
   it('rejects oversized or malformed write batches before reaching SQL',async()=>{
-    for(const updates of [null,{},Array.from({length:1001},()=>({})),[{value:'x'.repeat(500001)}]]){
+    // The native boundary now enforces the existing SQL limit of 100 atomic keys.
+    for(const updates of [null,{},[],Array.from({length:101},()=>({})),[{value:'x'.repeat(500001)}]]){
       state.body={method:'write',updates};await expect(route(event())).rejects.toMatchObject({statusCode:400})
     }
     expect(state.rpc).not.toHaveBeenCalled()

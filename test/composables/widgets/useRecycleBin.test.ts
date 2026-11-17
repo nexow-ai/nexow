@@ -11,13 +11,18 @@
 //   - a record that still exists is never overwritten by a stale bin entry,
 //   - one bad restore doesn't abort the rest of the layout, and
 //   - the bin is bounded, so a long session can't grow it forever.
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { ref } from 'vue'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { setSyncSession } from '~/sync/session'
+import { setStorageMode } from '~/sync/mode'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { useRecycleBin } from '~/composables/widgets/useRecycleBin'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
 import { getWidgetRecord, snapshotWidgetForRecycle, restoreWidgetFromRecycle } from '~/widgets/db'
 import type { RecycledWidget } from '~/widgets/db'
+import { registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
 import type { PersistedState } from '~/composables/widgets/useDashboards'
 
 const { archiveWidget } = vi.hoisted(() => ({
@@ -45,7 +50,8 @@ function snap(id: string, linkIds: string[] = []): RecycledWidget {
     record: { widgetId: id, versions: [], activeVersionId: null } as unknown as RecycledWidget['record'],
     state: { counter: 1 },
     links: linkIds.map((l) => ({ id: l, sourceWidgetId: id })),
-    attachments: []
+    attachments: [],
+    data: [{ widgetId: id, key: 'todo:a', value: { text: 'Keep', done: false }, updatedAt: 1 }]
   }
 }
 
@@ -86,6 +92,25 @@ describe('useRecycleBin — capturing a removal', () => {
     await bin.restoreMissingRecords(layoutWith(['w-keep']))
     expect(mockedRestore).toHaveBeenCalledTimes(1)
     expect(mockedRestore.mock.calls[0]![0].state).toEqual({ counter: 1 })
+    expect(mockedRestore.mock.calls[0]![0].data).toEqual([{ widgetId: 'w-keep', key: 'todo:a', value: { text: 'Keep', done: false }, updatedAt: 1 }])
+  })
+
+  it('waits for the durability barrier before capturing and never archives a failed barrier', async () => {
+    let finish!: () => void
+    const unregister = registerWidgetDataFlush('w-drain', () => new Promise<void>(resolve => { finish = resolve }))
+    try {
+      const removal = useRecycleBin().recycleAndArchive({ id: 'w-drain', title: 'Drain' })
+      expect(mockedSnapshot).not.toHaveBeenCalled()
+      finish()
+      await removal
+      expect(mockedSnapshot).toHaveBeenCalledWith('w-drain')
+    } finally { unregister() }
+    const stop = registerWidgetDataFlush('w-failed-drain', async () => { throw new Error('Local commit failed') })
+    try {
+      archiveWidget.mockClear()
+      await expect(useRecycleBin().recycleAndArchive({ id: 'w-failed-drain', title: 'Failed' })).rejects.toThrow('Local commit failed')
+      expect(archiveWidget).not.toHaveBeenCalled()
+    } finally { stop() }
   })
 
   it('forgets the removed widget ephemeral state and the log buckets of its cascaded links', async () => {
@@ -127,6 +152,15 @@ describe('useRecycleBin — capturing a removal', () => {
     warn.mockRestore()
   })
 })
+
+const account = ref<{ sub: string } | null>(null)
+beforeEach(() => {
+  // Bind after Nuxt's auth plugin boot; changing an unbound fixture ref would
+  // never exercise the real account-scoped recycle snapshot checks.
+  setSyncSession({} as SupabaseClient, account)
+  setStorageMode('local')
+})
+afterEach(() => { account.value = null })
 
 describe('useRecycleBin — restoring a layout', () => {
   beforeEach(() => {
@@ -171,6 +205,27 @@ describe('useRecycleBin — restoring a layout', () => {
 
     mockedGetRecord.mockResolvedValue(snap('w-alive').record)
     await bin.restoreMissingRecords(layoutWith(['w-alive']))
+    expect(mockedRestore).not.toHaveBeenCalled()
+  })
+
+  it('cannot restore another account’s recycle snapshot or continue after A → B → A', async () => {
+    account.value = { sub: 'owner-a' }
+    mockedSnapshot.mockResolvedValue(snap('w-private-bin'))
+    const bin = useRecycleBin()
+    await bin.recycleAndArchive({ id: 'w-private-bin', title: 'Private' })
+    account.value = { sub: 'owner-b' }
+    await bin.restoreMissingRecords(layoutWith(['w-private-bin']))
+    expect(mockedRestore).not.toHaveBeenCalled()
+    account.value = { sub: 'owner-a' }
+    let finish!: (value: undefined) => void
+    mockedGetRecord.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const restore = bin.restoreMissingRecords(layoutWith(['w-private-bin']))
+    const rejected = expect(restore).rejects.toThrow('account or storage mode changed')
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    account.value = { sub: 'owner-b' }
+    account.value = { sub: 'owner-a' }
+    finish(undefined)
+    await rejected
     expect(mockedRestore).not.toHaveBeenCalled()
   })
 

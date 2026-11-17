@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
-import type { VmOs, VmProvider, VmSize, VmSuspendMode, VmRef, VmConsole } from '~/widgets/vm/types'
+import type { VmOs, VmProvider, VmSize, VmSuspendMode, VmRef, VmConsole, VmCredentials } from '~/widgets/vm/types'
 import { VmProviderError } from '~/widgets/vm/types'
 import { creditsForVmMinutes, creditsForVmStorageMinutes } from '~/codegen/credits'
 import { zeroUsage } from '~/codegen/usage'

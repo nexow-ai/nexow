@@ -235,7 +235,8 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("web: (params) => embedRequest('web', params)")
     expect(SANDBOX_SRCDOC).toContain("camera: (params) => embedRequest('camera', params || {})")
     expect(SANDBOX_SRCDOC).toContain("m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response'")
-    expect(SANDBOX_SRCDOC).toContain('embed, store, theme: currentTheme')
+    // The durability acknowledgment is additive beside the unchanged storage API.
+    expect(SANDBOX_SRCDOC).toContain('embed, store, persistence, theme: currentTheme')
   })
 
   it('wires the durable ctx.store key/value channel', () => {

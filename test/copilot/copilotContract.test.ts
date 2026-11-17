@@ -7,12 +7,25 @@ import {
   COPILOT_MODELS,
   copilotContextLimit,
   copilotTuningFor,
+  buildCopilotSystemPrompt,
   isAdaptiveCopilotModel,
   type CopilotReasoningLevel
 } from '../../app/copilot/copilotContract'
 
 const LEVELS: CopilotReasoningLevel[] = ['fast', 'balanced', 'deep']
 const ADAPTIVE = COPILOT_MODELS.filter((m) => m.adaptive).map((m) => m.id)
+
+describe('widget view guidance', () => {
+  it('teaches explicit tile states separately from title-only collapse and minimizing', () => {
+    const prompt = buildCopilotSystemPrompt({ app: true })
+    expect(prompt).toContain('collapse_to_tile parks a canvas widget as an icon square')
+    expect(prompt).toContain('expand_from_tile restores its previous size')
+    expect(prompt).toContain('collapse / expand instead hide or show the body as a title-only strip')
+    expect(prompt).toContain('minimize shrinks the window')
+    expect(prompt).toContain('never require rewriting widget code')
+    expect(buildCopilotSystemPrompt({ app: false })).not.toContain('collapse_to_tile')
+  })
+})
 
 describe('copilotTuningFor', () => {
   it('never sends temperature — the models reject a non-default one', () => {

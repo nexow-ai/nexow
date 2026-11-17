@@ -138,6 +138,7 @@
         "add-widget": "Adicionar widget",
         "toggle-edit": "Alternar editor de prompt",
         "toggle-widget-lock": "Bloquear / desbloquear widget",
+        "toggle-tile": "Recolher / abrir bloco",
         "minimize-widget": "Minimizar widget",
         "toggle-maximize": "Maximizar / restaurar",
         "toggle-widget-fullscreen": "Tela cheia / restaurar",

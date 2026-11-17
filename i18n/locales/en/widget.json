@@ -50,6 +50,7 @@
     "maximize": "Maximize",
     "fullscreen": "Full screen",
     "minimize": "Minimize",
+    "collapseToTile": "Collapse to tile",
     "openTile": "Open widget",
     "resetMobileHeight": "Reset height",
     "restoreWidget": "Restore widget",
@@ -138,6 +139,7 @@
       "capture": "Capture",
       "publish": "Publish",
       "rerender": "Rerender",
+      "tile": "Collapse to tile",
       "minimize": "Minimize",
       "maximize": "Maximize",
       "fullscreen": "Full screen",
@@ -1942,17 +1944,27 @@
     "homeWidget": {
       "menu": "Home screen widget",
       "title": "On your phone's home screen",
-      "description": "How {title} will look as a widget on your iPhone or Android, and how to add it.",
+      "description": "Preview {title}'s native summary and prepare it in Nexow mobile before adding it to your phone.",
       "small": "Small",
       "medium": "Medium",
       "large": "Large",
-      "live": "With its live data",
-      "picture": "Its picture — until it shares live data",
-      "step1": "Open the Nexow app on your phone and sign in with this account.",
-      "step2": "Hold an empty spot of your home screen, then tap + (Edit → Add widget on iPhone).",
-      "step3": "Pick Nexow, choose this widget, and place it.",
-      "liveNote": "It refreshes on its own, at the pace its data changes.",
-      "pictureNote": "Ask Nexow to add live data to this widget and the phone shows its numbers instead of a picture."
+      "live": "Published data preview",
+      "step1": "Open Nexow mobile with this account. Press and hold this widget inside Nexow, then open its home screen widget options.",
+      "step2": "Check the native preview and its actual data, choose your settings, then save. Only prepared widgets appear in the system picker.",
+      "step3": "On iPhone, press and hold an empty Home Screen area, then choose Edit → Add Widget and find Nexow.",
+      "liveNote": "This is a native summary, not the full interactive widget. Your phone controls background refresh, so new data may appear later.",
+      "notReady": "Native data not ready",
+      "loading": "Loading native data…",
+      "localUnavailable": "Native data preview is unavailable in local storage mode.",
+      "signInRequired": "Sign in to preview your native data.",
+      "readError": "Couldn’t load the native data. Close this sheet and try again.",
+      "step4": "Add Nexow in the size you want, then edit the home screen widget and select the widget you prepared.",
+      "notReadyNote": "This widget has no valid native summary yet. Open it in Nexow to publish data, or ask Nexow to add native data support before preparing it."
+    },
+    "hiddenWidgets": {
+      "menu": "Hidden widgets ({count})",
+      "showAll": "Show all hidden widgets",
+      "show": "Show {title}"
     },
     "a11y": {
       "box": "{title} widget",
@@ -2011,6 +2023,24 @@
       "openBackup": "Open shared backup",
       "requiresCloud": "Hosting private data collaboration requires cloud storage. Your device is using local storage; no preference or data has been changed.",
       "storageSettings": "Review storage settings"
+    },
+    "persistence": {
+      "loadFailed": "Could not restore saved widget data.",
+      "retry": "Retry",
+      "conflict": "Your changes are saved on this device. Choose how to resolve the data conflict.",
+      "keepLocal": "Keep my changes",
+      "useRemote": "Use cloud version",
+      "confirmRemote": "Replace this device’s changes with the cloud version?",
+      "cancel": "Cancel"
+    },
+    "mobile": {
+      "preparing": "Preparing offline access…",
+      "notReady": "Offline access is not ready yet. Your saved data is retained. Retry while connected.",
+      "offline": "Offline · Your saved data is available. Live services may need a connection.",
+      "opening": "Opening saved widget…",
+      "openFailed": "Could not open this widget",
+      "external": "A required library is not available offline. Your saved information is retained.",
+      "openInApp": "Open this widget in the Nexow mobile app."
     }
   }
 }

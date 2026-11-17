@@ -180,7 +180,8 @@ describe('widget contract schema', () => {
     ['ApiMethod', /apiRequest\('(\w+)'/g],
     ['RoomMethod', /roomRequest\('(\w+)'/g],
     ['WalletMethod', /walletRequest\('(\w+)'/g],
-    ['AppMethod', /appRpc\('app:request',\s*\{\s*method:\s*'(\w+)'/g]
+    ['AppMethod', /appRpc\('app:request',\s*\{\s*method:\s*'(\w+)'/g],
+    ['PersistenceMethod', /persistenceRequest\('(\w+)'/g]
   ])('%s enumerates exactly the methods the sandbox calls', (name, re) => {
     const called = capture(re)
     expect(called.size, `no ${name} calls found — the scan pattern is stale`).toBeGreaterThan(0)

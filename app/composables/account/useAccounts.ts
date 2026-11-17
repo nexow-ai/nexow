@@ -25,7 +25,7 @@
 // Singleton (module-level refs) mirroring useAuth so the switcher UI, the
 // account panel and the auth plugin all share one reactive source.
 
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify } from '~/utils/notify'
 import { exportBundle, importBundle, emptyBundle } from '~/backup'
@@ -65,6 +65,13 @@ import { fetchAccountCardStats } from '~/accounts/cardStats'
 import { normalizePlanKey } from '~/billing/plans'
 import { clearPosterCacheFor } from '~/widgets/posterCache'
 import { clearBootSnapshotFor } from '~/sync/bootSnapshot'
+import { privacyMoveInFlight, setAccountTransitionInFlight, holdAccountTransition } from '~/accounts/storageMoveGuard'
+
+function widgetStorageMoveBlocksAccountChange(): boolean {
+  if (!privacyMoveInFlight()) return false
+  notify({ level: 'info', title: 'Widget data is moving', description: 'Wait for the storage move to finish before changing accounts.' })
+  return true
+}
 
 /**
  * Restart the authoritative workspace_layouts reconcile + Realtime subscribe for the
@@ -128,6 +135,7 @@ type Intent = { type: 'switch'; target: string } | { type: 'fresh' }
 const _accounts = ref<StoredAccount[]>([])
 const _activeId = ref<string | null>(null)
 const _busy = ref(false)
+watch(_busy, setAccountTransitionInFlight, { flush: 'sync' })
 let _loaded = false
 let _client: SupabaseClient | null = null
 
@@ -495,13 +503,16 @@ async function activateSession(userId: string, tokens: SessionTokens): Promise<v
  * account's session — one account's data poised to be pushed into the other's cloud.
  */
 async function switchTo(userId: string): Promise<void> {
+  if (widgetStorageMoveBlocksAccountChange()) return
   await ensureLoaded()
+  if (widgetStorageMoveBlocksAccountChange()) return
   if (_busy.value) return
   const active = currentUserId()
   if (userId === active) return
 
   const target = _accounts.value.find((a) => a.userId === userId) ?? null
   const tokens = await openSession(userId)
+  if (widgetStorageMoveBlocksAccountChange()) return
   if (!tokens) {
     // No usable session sealed on this device — re-authenticate instead of a
     // silent switch, with the target's stored email prefilled so the user only
@@ -576,6 +587,12 @@ async function switchTo(userId: string): Promise<void> {
     // 3. Authenticate. Still nothing local touched, so a rejected session is a clean
     //    no-op — except the doc feed we just stopped, which is restarted on failure.
     try {
+      if (widgetStorageMoveBlocksAccountChange()) {
+        if (outgoingCloud && active) startDocFeed(active)
+        clearSwitchNotice()
+        useToast().remove(ACCOUNT_SWITCH_TOAST_ID)
+        return
+      }
       await activateSession(userId, tokens)
     } catch (e) {
       if (outgoingCloud && active) startDocFeed(active)
@@ -696,35 +713,41 @@ async function switchTo(userId: string): Promise<void> {
  *  auth plugin (finishAdd), which resets the device to a clean workspace for the
  *  new account before reconcile pulls its cloud data. */
 async function beginAddAccount(): Promise<void> {
-  await ensureLoaded()
-  const active = currentUserId()
-  if (active) {
-    await settle()
-    if (storageMode() === 'cloud') {
-      // The cloud holds this account's workspace — deliver the last edits instead
-      // of banking a device snapshot that could later shadow the real data. A
-      // failed flush ABORTS (mirroring switchTo): finishAdd's teardown would drop
-      // the queued writes for good, even after connectivity returns.
-      if (!(await flushOutbox())) {
-        notify({
-          level: 'error',
-          title: 'Could not add an account',
-          description: 'Your latest changes could not reach the cloud (offline?). Nothing was changed — try again once you are back online.'
-        })
-        return
+  if (widgetStorageMoveBlocksAccountChange()) return
+  const releaseTransition = holdAccountTransition()
+  try {
+    await ensureLoaded()
+    if (widgetStorageMoveBlocksAccountChange()) return
+    const active = currentUserId()
+    if (active) {
+      await settle()
+      if (storageMode() === 'cloud') {
+        // The cloud holds this account's workspace — deliver the last edits instead
+        // of banking a device snapshot that could later shadow the real data. A
+        // failed flush ABORTS (mirroring switchTo): finishAdd's teardown would drop
+        // the queued writes for good, even after connectivity returns.
+        if (!(await flushOutbox())) {
+          notify({
+            level: 'error',
+            title: 'Could not add an account',
+            description: 'Your latest changes could not reach the cloud (offline?). Nothing was changed — try again once you are back online.'
+          })
+          return
+        }
+        // Same as switchTo: the layout's own row is outside the outbox.
+        await flushLayoutPush()
+      } else {
+        await snapshotCurrent(active)
       }
-      // Same as switchTo: the layout's own row is outside the outbox.
-      await flushLayoutPush()
-    } else {
-      await snapshotCurrent(active)
+      // Keep the departing account in the switcher with fresh metadata (snapshot
+      // alone only saves workspace + session tokens).
+      const auth = useAuth()
+      await registerActive(useSupabaseUser().value as AuthClaims, auth.profile.value)
     }
-    // Keep the departing account in the switcher with fresh metadata (snapshot
-    // alone only saves workspace + session tokens).
-    const auth = useAuth()
-    await registerActive(useSupabaseUser().value as AuthClaims, auth.profile.value)
-  }
-  setAdding(active ?? '')
-  useAuthModal().openAuth('email')
+    if (widgetStorageMoveBlocksAccountChange()) return
+    setAdding(active ?? '')
+    useAuthModal().openAuth('email')
+  } finally { releaseTransition() }
 }
 
 /** Called by the auth plugin when a sign-in completes DURING an add-account flow.
@@ -801,7 +824,9 @@ async function finishAdd(user: AuthClaims | null): Promise<void> {
  *  cloud copy is untouched — signing in again re-links it. Removing the active
  *  account switches to another stored account, or signs out if none remain. */
 async function removeAccount(userId: string): Promise<void> {
+  if (widgetStorageMoveBlocksAccountChange()) return
   await ensureLoaded()
+  if (widgetStorageMoveBlocksAccountChange()) return
   const isActive = userId === currentUserId()
   await deleteAccount(userId)
   // The boot posters are the one durable on-device copy of a cloud account's content

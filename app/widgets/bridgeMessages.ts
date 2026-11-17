@@ -29,6 +29,7 @@ export type BridgeMessage =
   // Absent/'' when the widget emitted on its own.
   | { type: 'bus:emit'; topic: unknown; payload?: unknown; trace?: unknown }
   | { type: 'state:set'; state?: unknown }
+  | { type: 'persistence:request'; reqId: unknown; method: unknown }
   | { type: 'embed:request'; reqId: unknown; method: unknown; params?: unknown }
   | { type: 'data:request'; reqId: unknown; method: unknown; params?: unknown }
   // ctx.store — durable per-widget key/value items (put/get/list/delete).
@@ -118,6 +119,7 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set<BridgeMessageType>([
   'boot:done',
   'bus:emit',
   'state:set',
+  'persistence:request',
   'embed:request',
   'data:request',
   'store:request',

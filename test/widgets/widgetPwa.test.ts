@@ -105,7 +105,7 @@ describe('widget app manifest', () => {
   it('carries no widget code or state', () => {
     const embed = widgetEmbedFromDocs('widget-123', { data: { activeVersionId: 'v1', pwa: identity } }, [
       { data: { version: { id: 'v1', code: 'privateCode()', createdAt: 1 } } }
-    ], { data: { state: { secret: true } } })!
+    ], { data: { state: { secret: true } }, updated_at: '2026-11-16T12:00:00.000001Z' })!
     const text = JSON.stringify(widgetAppManifest(embed.id, embed.title, { pwa: embed.pwa }))
     expect(text).not.toMatch(/privateCode|secret/)
   })

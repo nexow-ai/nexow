@@ -66,7 +66,7 @@ export function probeImage(file: File): Promise<{ width: number, height: number 
 }
 
 /** Probe a video file's dimensions + duration without uploading it. */
-function probeVideo(file: File): Promise<{ width: number, height: number, duration: number }> {
+export function probeVideo(file: File): Promise<{ width: number, height: number, duration: number }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const el = document.createElement('video')

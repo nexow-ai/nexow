@@ -476,6 +476,13 @@
       location.replace(`${location.protocol}//x${host[2] || ''}.${host[3]}${location.port ? `:${location.port}` : ''}${path}${location.search}${location.hash}`)
       return true
     }
+    // Native shells own their loading/error UI. Never retain the desktop
+    // progress/consent overlay or create an installed-widget splash here.
+    if (path.startsWith('/embed/mobile/')) {
+      document.getElementById('nexow-splash')?.remove()
+      document.getElementById('nexow-splash-styles')?.remove()
+      return false
+    }
     if (!isWidgetRoute) return false
 
     const worker = navigator.serviceWorker
@@ -518,7 +525,7 @@
 </script>
 <script>
   (() => {
-    if (window.__nexowWidgetApp) return
+    if (window.__nexowWidgetApp || location.pathname.startsWith('/embed/mobile/')) return
     const ACCOUNT_SWITCH_KEY = 'nexow-accounts-switching'
 
     let switchLabel = null

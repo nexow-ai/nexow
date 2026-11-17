@@ -13,7 +13,7 @@
 // widget always hit the dedupe, so the thread was destroyed by the ordinary act of
 // closing a widget.
 
-import type { LibraryEntry, WidgetChatMessage, WidgetMeta, WidgetVersion } from './index'
+import type { LibraryEntry, WidgetChatMessage, WidgetMeta, WidgetRuntimeData, WidgetVersion } from './index'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
@@ -21,6 +21,7 @@ import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { newerWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import { MAX_CHAT_MESSAGES, pruneVersions } from './prune'
 import { mergeChatThreads } from './plainChat'
+import type { WidgetDataArchiveBinding } from '~/widgets/dataCollab/archiveBinding'
 
 /** What may be folded into an existing entry. */
 export interface LibraryHistoryPatch {
@@ -33,6 +34,10 @@ export interface LibraryHistoryPatch {
   ancestry?: PublicCommit[]
   api?: WidgetApiSpec
   icon?: WidgetIconSpec
+  sourceWidgetId?: string
+  runtimeData?: WidgetRuntimeData
+  dataSession?: WidgetDataArchiveBinding
+  resumeSource?: true
 }
 
 /** Endpoints a spec declares, across all its controllers — the only measure of "more
@@ -50,7 +55,8 @@ function endpointCount(spec: WidgetApiSpec | undefined): number {
  * identity/provenance fields are filled in only where the entry has none: nothing already
  * recorded is overwritten. `versions` is adopted only when the incoming history is strictly
  * longer, so an entry can gain the commits a copy carries without a shorter copy
- * truncating it.
+ * truncating it. Private runtime data is refreshed only by its source instance;
+ * that snapshot includes deliberate task deletion and empty input values.
  */
 export function applyLibraryHistoryPatch(entry: LibraryEntry, patch: LibraryHistoryPatch): LibraryEntry | null {
   const next: LibraryEntry = { ...entry }
@@ -89,6 +95,24 @@ export function applyLibraryHistoryPatch(entry: LibraryEntry, patch: LibraryHist
   // was written carries the newer pick in (see newerWidgetIcon).
   const icon = newerWidgetIcon(entry.icon, patch.icon)
   if (icon && icon !== entry.icon) { next.icon = icon; changed = true }
+
+  // Runtime data is a replacement snapshot, including deliberate deletions and
+  // empty values. Only the same private instance may refresh it; code equality
+  // cannot authorize copying one widget's private items into another archive.
+  if (patch.sourceWidgetId && patch.sourceWidgetId === entry.sourceWidgetId) {
+    if (patch.resumeSource && !entry.resumeSource) { next.resumeSource = true; changed = true }
+    if (patch.dataSession) {
+      if (JSON.stringify(patch.dataSession) !== JSON.stringify(entry.dataSession) || entry.runtimeData) {
+        next.dataSession = JSON.parse(JSON.stringify(patch.dataSession)) as WidgetDataArchiveBinding
+        delete next.runtimeData
+        changed = true
+      }
+    } else if (patch.runtimeData && (entry.dataSession || JSON.stringify(patch.runtimeData) !== JSON.stringify(entry.runtimeData))) {
+      next.runtimeData = JSON.parse(JSON.stringify(patch.runtimeData)) as WidgetRuntimeData
+      delete next.dataSession
+      changed = true
+    }
+  }
 
   if (!changed) return null
   next.updatedAt = Date.now()

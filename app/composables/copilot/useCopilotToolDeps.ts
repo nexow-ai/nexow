@@ -281,7 +281,7 @@ export function useCopilotToolDeps() {
           }
           // On a disconnect this line never runs — the reload path leaves the shell
           // for the sweep to fill.
-          dashboards.removeWidget(d.id, created.id)
+          await dashboards.removeWidget(d.id, created.id)
           throw new Error(reason ? `Widget generation failed: ${reason}` : 'Widget generation did not produce code')
         }
         widgetView.set(created.id, 'ui')

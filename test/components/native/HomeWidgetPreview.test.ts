@@ -1,10 +1,14 @@
 // The phone home screen widget, drawn on the web: each template shows what the
-// iPhone will show, at the size asked; with no glance, the picture and title.
+// iPhone can draw, at the size asked; missing data has an explicit readiness state.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import HomeWidgetPreview from '~/components/native/HomeWidgetPreview.vue'
 import type { Glance } from '~/native/glanceContract'
+
+enableAutoUnmount(afterEach)
+afterEach(() => vi.restoreAllMocks())
 
 const now = Date.UTC(2026, 10, 12, 9)
 const at = now - 3 * 60_000
@@ -38,8 +42,29 @@ describe('HomeWidgetPreview', () => {
     expect(p.text()).toContain('6/8')
   })
 
-  it('with no glance, shows the title over the picture slot', async () => {
+  it('with no glance, shows the title and a readiness state without an image', async () => {
     const w = await mountSuspended(HomeWidgetPreview, { props: { title: 'Day Planner', size: 'medium', dark: false, glance: null } })
     expect(w.text()).toContain('Day Planner')
+    // A screenshot cannot represent a native summary the widget has not published.
+    expect(w.text()).toContain('Native data not ready')
+    expect(w.find('img').exists()).toBe(false)
+  })
+
+  it('updates the age while open and releases its clock when closed', async () => {
+    const date = vi.spyOn(Date, 'now').mockReturnValue(now)
+    const intervals = vi.spyOn(globalThis, 'setInterval')
+    const cleared = vi.spyOn(globalThis, 'clearInterval')
+    const glance = { v: 1, template: 'metric', value: '42', updatedAt: now, staleAfter: 60 } as Glance
+    const w = await mountSuspended(HomeWidgetPreview, { props: { title: 'Metric', size: 'small', dark: false, glance } })
+    const index = intervals.mock.calls.map(([, delay]) => delay).lastIndexOf(60_000)
+    expect(index).toBeGreaterThanOrEqual(0)
+    expect(w.text()).not.toContain('Updated 2 min ago')
+    date.mockReturnValue(now + 120_000)
+    const tick = intervals.mock.calls[index]![0] as () => void
+    tick()
+    await flushPromises()
+    expect(w.text()).toContain('Updated 2 min ago')
+    w.unmount()
+    expect(cleared).toHaveBeenCalledWith(intervals.mock.results[index]!.value)
   })
 })

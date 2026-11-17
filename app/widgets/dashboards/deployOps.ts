@@ -9,10 +9,13 @@ import {
   createWidgetRecord,
   deleteWidgetRecord,
   setWidgetChat,
+  setWidgetState,
+  putWidgetDataItem,
   type LibraryEntry,
   type WidgetChatMessage,
   type WidgetMeta,
-  type WidgetVersion
+  type WidgetVersion,
+  type WidgetRuntimeData
 } from '~/widgets/db'
 import { dropGeometry, nextSlotGeometry } from '~/utils/dashboard/layout'
 import { copiedLineage, type LineageInstall, type WidgetLineage } from '~/widgets/lineage'
@@ -30,6 +33,12 @@ import { collabProjectedWidgetIds } from '~/sync/collabRouting'
 import { isCloudMode } from '~/sync/mode'
 import { releaseGroup, retileGroup, uid } from '~/utils/dashboard/tree'
 import { COLLAB_WORKSPACE_ID, type Dashboard, type PlaceOnScreen, type Workspace } from '~/widgets/dashboards/types'
+import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
+import { versionFiles } from '~/widgets/files'
+import { notify } from '~/utils/notify'
+import { resolveOwnedArchiveSource } from '~/widgets/db/archiveSource'
+import { commitOutboxJournal } from '~/sync/outbox'
+import { uid as persistenceOwner } from '~/sync/session'
 
 export interface DeployOpsCtx {
   getDashboard: (id?: string) => Dashboard | undefined
@@ -67,6 +76,7 @@ export function createDeployOps(ctx: DeployOpsCtx) {
     recycleAndArchive,
     copyThumbnailTo
   } = ctx
+  const rerender = useWidgetRerender()
 
   /** The screen a widget sits on, or null when no screen holds it. */
   function dashboardIdOf(widgetId: string): string | null {
@@ -82,39 +92,53 @@ export function createDeployOps(ctx: DeployOpsCtx) {
    * the record instead — for a starter module whose resource is gone (a deleted
    * phone), which has nothing to come back to.
    */
-  function removeWidget(dashboardId: string, widgetId: string, opts: { archive?: boolean } = {}) {
+  async function removeWidget(dashboardId: string, widgetId: string, opts: { archive?: boolean; assertCurrent?: () => void } = {}): Promise<boolean> {
     const d = getDashboard(dashboardId)
-    if (!d || d.locked) return
+    if (!d || d.locked) return false
     const idx = d.widgets.findIndex((w) => w.id === widgetId)
-    if (idx === -1) return
-    snapshot()
-    const [removed] = d.widgets.splice(idx, 1)
-    // If it was a group member, drop it from the group and auto-ungroup a group
-    // left with a single member (a group of one is just a widget).
-    if (removed?.groupId) {
-      const group = (d.groups ?? []).find((g) => g.id === removed.groupId)
-      if (group) {
-        group.memberIds = group.memberIds.filter((id) => id !== widgetId)
-        if (group.activeWidgetId === widgetId) group.activeWidgetId = group.memberIds[0]
-        if (group.memberIds.length <= 1) releaseGroup(d, group)
-        else retileGroup(d, group)
+    if (idx === -1) return false
+    const operation = beginWidgetDataOperation()
+    try {
+      opts.assertCurrent?.()
+      const widget = d.widgets[idx]!
+      if (import.meta.client) {
+        if (opts.archive === false) await deleteUnlessInstalled(widgetId)
+        else await recycleAndArchive(widget)
       }
-    }
-    if (import.meta.client && removed) {
-      if (opts.archive === false) void deleteUnlessInstalled(widgetId)
-      else void recycleAndArchive(removed)
-    }
+      operation.assert()
+      opts.assertCurrent?.()
+      if (getDashboard(dashboardId) !== d || d.locked) return false
+      const currentIndex = d.widgets.findIndex(w => w.id === widgetId)
+      if (currentIndex === -1) return false
+      snapshot()
+      const [removed] = d.widgets.splice(currentIndex, 1)
+      // If it was a group member, drop it from the group and auto-ungroup a group
+      // left with a single member (a group of one is just a widget).
+      if (removed?.groupId) {
+        const group = (d.groups ?? []).find((g) => g.id === removed.groupId)
+        if (group) {
+          group.memberIds = group.memberIds.filter((id) => id !== widgetId)
+          if (group.activeWidgetId === widgetId) group.activeWidgetId = group.memberIds[0]
+          if (group.memberIds.length <= 1) releaseGroup(d, group)
+          else retileGroup(d, group)
+        }
+      }
+      return true
+    } catch (error) {
+      notify({ level: 'error', title: 'Widget could not be closed', description: error instanceof Error ? error.message : 'Your widget has been kept. Try again.' })
+      return false
+    } finally { operation.dispose() }
   }
 
   /** An installed app points at its record, so even a delete that skips the archive spares it. */
   async function deleteUnlessInstalled(widgetId: string): Promise<void> {
-    let installed = false
+    const operation = beginWidgetDataOperation()
     try {
-      installed = !!(await getWidgetRecord(widgetId))?.pwa
-    } catch {
-      /* An unreadable record is deleted as it always was. */
-    }
-    if (!installed) await deleteWidgetRecord(widgetId)
+      const record = await getWidgetRecord(widgetId)
+      operation.assert()
+      if (!record?.pwa) await deleteWidgetRecord(widgetId)
+      operation.assert()
+    } finally { operation.dispose() }
   }
 
   /**
@@ -175,68 +199,111 @@ export function createDeployOps(ctx: DeployOpsCtx) {
      *  with the spec its author wrote — publishing it is the holder's own act. */
     api?: WidgetApiSpec,
     /** The picture its owner chose. A copy still looks like the widget it came from. */
-    icon?: WidgetIconSpec
+    icon?: WidgetIconSpec,
+    /** Private owner-only archive data; never inferred for public artifacts. */
+    runtimeData?: WidgetRuntimeData
   ): Promise<string | undefined> {
     const d = activeDashboard.value
     if (!d || d.locked) return undefined
-    snapshot()
-    const newId = uid()
-    if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin, api, icon)
-    // Resuming a draft: the conversation IS the payload, so write it explicitly.
-    // View.vue then finds a chat with no code and opens the thread rather than the
-    // welcome hero, so the user picks the build up where they left off.
-    //
-    // Reinstalling a widget you built: the thread is not in the payload — it never
-    // travels — but it may still be in YOUR OWN archive, and the lineage id is what
-    // finds it. Without this, installing your own published widget on a new device
-    // handed you the code with the conversation that produced it apparently gone.
-    const chat = resumeChat?.length ? resumeChat : await ownChatForLineage(lineage)
-    if (chat?.length) {
-      // The copy's version ids are freshly minted, so a turn's "Widget updated" link is
-      // re-pointed through its commit id — without this every link in a copied thread
-      // named a version this widget does not have.
-      const copied = versions.length ? (await getWidgetRecord(newId))?.versions ?? [] : []
-      await setWidgetChat(newId, remapChatVersions(chat, versions, copied))
-    }
-    // Clone the source's rendered preview onto the copy so its panel row shows an
-    // image right away (until its own next codegen re-captures one).
-    if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
-    const geom = placeOnScreen(d, (items, b) =>
-      at ? dropGeometry(at, b) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
-    d.widgets.push({ id: newId, title, ...geom })
-    return newId
+    const operation = beginWidgetDataOperation()
+    const ownerId = persistenceOwner()
+    try {
+      snapshot()
+      const newId = uid()
+      if (versions.length) await createWidgetRecord(newId, versions, activeVersionId, meta, lineage, ancestry, origin, api, icon)
+      operation.assert()
+      if (runtimeData) {
+        // Hydrate before placement mounts the runtime. Re-key items to this fresh
+        // instance and retain source timestamps; reading never makes data newer.
+        await setWidgetState(newId, JSON.parse(JSON.stringify(runtimeData.state)))
+        operation.assert()
+        for (const item of runtimeData.items) {
+          await putWidgetDataItem({ ...JSON.parse(JSON.stringify(item)), widgetId: newId })
+          operation.assert()
+        }
+      }
+      // Resuming a draft: the conversation IS the payload, so write it explicitly.
+      // View.vue then finds a chat with no code and opens the thread rather than the
+      // welcome hero, so the user picks the build up where they left off.
+      //
+      // Reinstalling a widget you built: the thread is not in the payload — it never
+      // travels — but it may still be in YOUR OWN archive, and the lineage id is what
+      // finds it. Without this, installing your own published widget on a new device
+      // handed you the code with the conversation that produced it apparently gone.
+      const chat = resumeChat?.length ? resumeChat : await ownChatForLineage(lineage)
+      operation.assert()
+      if (chat?.length) {
+        // The copy's version ids are freshly minted, so a turn's "Widget updated" link is
+        // re-pointed through its commit id — without this every link in a copied thread
+        // named a version this widget does not have.
+        const copied = versions.length ? (await getWidgetRecord(newId))?.versions ?? [] : []
+        operation.assert()
+        await setWidgetChat(newId, remapChatVersions(chat, versions, copied))
+        operation.assert()
+      }
+      // Clone the source's rendered preview onto the copy so its panel row shows an
+      // image right away (until its own next codegen re-captures one).
+      if (fromThumbId) await copyThumbnailTo(fromThumbId, newId)
+      operation.assert()
+      if (runtimeData && isCloudMode()) commitOutboxJournal(ownerId)
+      operation.assert()
+      const geom = placeOnScreen(d, (items, b) =>
+        at ? dropGeometry(at, b) : nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))
+      d.widgets.push({ id: newId, title, ...geom })
+      return newId
+    } finally { operation.dispose() }
   }
 
-  /** Deploy a saved library widget as a fresh, independent copy — or, for a DRAFT
-   *  entry (an archived conversation with no build yet), resume that conversation on
-   *  a fresh widget so a widget closed mid-chat can be picked back up. */
+  /** Reopen a closed source with its current data. Manually saved templates and
+   * recovery from a deleted private source create independent copies. */
   async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
-    // A library entry is THIS user's own archived widget, so redeploying it brings
-    // back the conversation as well as the code — not only for a draft, which is all
-    // it used to restore. Closing a widget and putting it back handed you the code
-    // with the thread that produced it silently dropped: the owner lost their own
-    // history to an ordinary round trip.
-    //
-    // The trade-off is deliberate: deploying one entry twice yields two widgets that
-    // start from the same thread and then diverge. That is the owner's own text in
-    // both copies, which is a far smaller harm than destroying it. It stays limited
-    // to the LIBRARY path — an installed or community-added widget carries no chat to
-    // inherit, because publishing never puts one on the wire.
-    const resumeChat = entry.chat?.length ? entry.chat : undefined
-    await placeCopy(
-      entry.title,
-      entry.versions,
-      entry.activeVersionId,
-      at,
-      entry.id,
-      resumeChat,
-      entry.meta,
-      entry.lineage,
-      entry.ancestry,
-      entry.origin,
-      entry.api,
-      entry.icon
-    )
+    const operation = beginWidgetDataOperation()
+    try {
+      const sourceWidgetId = entry.dataSession?.sourceWidgetId ?? entry.sourceWidgetId
+      if ((entry.dataSession || entry.resumeSource) && sourceWidgetId) {
+        const version = entry.versions.find(item => item.id === entry.activeVersionId) ?? entry.versions.at(-1)
+        const original = await resolveOwnedArchiveSource({ sourceWidgetId, dataSession: entry.dataSession }, version ? versionFiles(version) : undefined)
+        operation.assert()
+        if (original) {
+          const result = await placeOwnWidget(original.widgetId)
+          operation.assert()
+          if (result === 'blocked' || result === 'missing') throw new Error('The original widget could not be placed. Its archive has been kept.')
+          if (original.shared) rerender.rerender(original.widgetId)
+          return
+        }
+        notify({ level: 'info', title: 'Restoring an archived copy', description: 'The original widget was deleted. This recovery copy uses the data saved in its archive.' })
+      }
+      // A library entry is THIS user's own archived widget, so redeploying it brings
+      // back the conversation as well as the code — not only for a draft, which is all
+      // it used to restore. Closing a widget and putting it back handed you the code
+      // with the thread that produced it silently dropped: the owner lost their own
+      // history to an ordinary round trip.
+      //
+      // The trade-off is deliberate: deploying one entry twice yields two widgets that
+      // start from the same thread and then diverge. That is the owner's own text in
+      // both copies, which is a far smaller harm than destroying it. It stays limited
+      // to the LIBRARY path — an installed or community-added widget carries no chat to
+      // inherit, because publishing never puts one on the wire.
+      const resumeChat = entry.chat?.length ? entry.chat : undefined
+      await placeCopy(
+        entry.title,
+        entry.versions,
+        entry.activeVersionId,
+        at,
+        entry.id,
+        resumeChat,
+        entry.meta,
+        entry.lineage,
+        entry.ancestry,
+        entry.origin,
+        entry.api,
+        entry.icon,
+        entry.runtimeData
+      )
+    } catch (error) {
+      notify({ level: 'error', title: 'Widget could not be restored', description: error instanceof Error ? error.message : 'Its archive has been kept. Try again.' })
+      throw error
+    } finally { operation.dispose() }
   }
 
   /**
