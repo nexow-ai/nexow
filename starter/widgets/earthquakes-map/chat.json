@@ -37,5 +37,53 @@
     "at": 1786236885711,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Make the earthquakes map much richer: add magnitude and depth filters, colour quakes by depth or magnitude, a time-lapse replay scrubber, a magnitude histogram and activity sparkline, tap a quake for details, and a significant badge. Remember my filters.",
+    "at": 1794930037647,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt as an Earthquake Explorer: min-magnitude slider, depth-band filter, depth/magnitude colouring toggle (all persisted), a Play/scrub replay of the quakes over time, magnitude histogram plus activity sparkline, a detail card on tap with a SIGNIFICANT badge, and a clear message with auto-retry if the USGS feed fails.",
+    "at": 1794930038647,
+    "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Add a swarm view under the map: a magnitude-versus-time scatter of the quakes in the selected window. Let me drag a time range on it to filter both the map and the list, and flag clusters (several quakes within about 100 km and a few hours of each other) with a ring on the map and a swarm badge in the list.",
+    "at": 1794930342335,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a magnitude-versus-time scatter under the map. Drag across it to filter the map and list to that time range (click or 'clear' resets). A quake with at least four others within 100 km and 3 hours counts as part of a swarm: it gets a dashed red ring on the map, a red outline on the scatter and a SWARM tag in the list. The replay cursor shows as a vertical line.",
+    "at": 1794930343335,
+    "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "When I select a quake, show a small timeline of news coverage of that place from GDELT in the detail panel. GDELT rate-limits hard and sometimes answers with an HTML page instead of JSON, so give a 429, an error page and an empty result each their own message and never fire calls in parallel. Also emit the selected quake as a place event so a wired news-map or weather widget can follow me, and fly to any place event that arrives.",
+    "at": 1794930342675,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "The detail panel now charts 7 days of GDELT news volume for the quake's place. Calls are queued 6 seconds apart and cached per place; a 429, a non-JSON error page, an empty result and a network failure each show their own message, and a timeline already on screen is kept. Selecting a quake (on the map or in the list) emits a 'place' event with lat, lon and name, and an incoming 'place' event flies the map there.",
+    "at": 1794930343675,
+    "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Add a Listen button that plays the quakes of the current window in time order through Web Audio, started from the click: pitch from magnitude, stereo pan from longitude, with the playhead moving along the swarm view. Remember whether I muted it, and stop everything when the widget unmounts.",
+    "at": 1794930343034,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Listen replays the quakes in the current window (or the brushed range) in 12 seconds: higher magnitude means higher pitch, longitude sets the stereo pan, and the scatter's playhead follows. At most the 150 strongest quakes are played. 'Sound on/off' is remembered; the audio context is closed on stop and on unmount.",
+    "at": 1794930344034,
+    "versionId": "v7"
   }
 ]
