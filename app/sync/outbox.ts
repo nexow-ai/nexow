@@ -34,6 +34,7 @@ import { FLUSH_TIER_MS, JOURNALLED_COLLECTIONS } from '~/sync/docTypes'
 import { cacheDelete, cacheSet } from '~/sync/cache'
 import { pgSafe } from '~/sync/pgSafe'
 import { syncClient, liveUid, uid } from '~/sync/session'
+import { clearOverflow, loadOverflow, overflowAvailable, saveOverflow } from '~/sync/journalOverflow'
 
 const DEVICE_KEY = 'nexow-sync-device'
 /**
@@ -80,6 +81,8 @@ const _rejectedWrites = new Map<string, QueuedWrite>()
 let _recoveryLoaded = false
 const _timers = new Map<DocCollection, ReturnType<typeof setTimeout>>()
 let _flushing: Promise<boolean> | null = null
+/** The last flush found no client or no live session: do not re-arm against that (spin). */
+let _noSession = false
 let _retryTimer: ReturnType<typeof setTimeout> | null = null
 let _retryAttempt = 0
 
@@ -171,19 +174,56 @@ function scheduleJournalWrite(): void {
  *  microtask (flush completion, clear, replay) use this directly. */
 function writeJournal(strict = false): void {
   _journalDirty = false
+  let rows: QueuedWrite[] = []
   try {
-    if (typeof localStorage === 'undefined') throw new Error('Local storage is unavailable')
     loadRejectedRecovery()
     const unacknowledged = new Map(_rejectedWrites)
     for (const write of _inFlightWrites.values()) unacknowledged.set(ownerKey(write), write)
     for (const write of _queue.values()) unacknowledged.set(ownerKey(write), write)
-    const rows = [...unacknowledged.values()].filter(journalWorthy)
+    rows = [...unacknowledged.values()].filter(journalWorthy)
+  } catch { /* the in-memory maps cannot realistically throw; an empty journal is the safe reading */ }
+  try {
+    if (typeof localStorage === 'undefined') throw new Error('Local storage is unavailable')
     if (!rows.length) localStorage.removeItem(JOURNAL_KEY)
     else localStorage.setItem(JOURNAL_KEY, JSON.stringify(rows))
+    settleOverflow()
   } catch (error) {
-    // A full/blocked quota must never break the in-memory write path — the journal is a
-    // recovery aid for legacy callers. Explicit durability receipts must fail.
+    // localStorage is ~5 MB and the journal holds whole code trees, so a bulk save or one big
+    // widget overflows it. That used to be swallowed, leaving NO safety net exactly when the
+    // most data was at stake. Spill to IndexedDB (no such cap) and say so if even that fails.
+    spillToOverflow(rows)
+    // The in-memory write path must never break; explicit durability receipts must fail.
     if (strict) throw error
+  }
+}
+
+/** Is the on-disk safety net holding? 'overflow' = localStorage was full and IndexedDB took
+ *  over; 'unsafe' = neither could, so unflushed writes die with the tab. The UI surfaces it. */
+export type JournalHealth = 'ok' | 'overflow' | 'unsafe'
+const _journalHealth: Ref<JournalHealth> = ref('ok')
+let _overflowUsed = false
+
+export function outboxJournalHealth(): Ref<JournalHealth> {
+  return _journalHealth
+}
+
+const overflowKey = (w: QueuedWrite): string => `${w.userId}\0${w.collection}\0${w.docId}`
+
+function spillToOverflow(rows: QueuedWrite[]): void {
+  if (!rows.length) { settleOverflow(); return }
+  if (!overflowAvailable()) { _journalHealth.value = 'unsafe'; return }
+  _overflowUsed = true
+  _journalHealth.value = 'overflow'
+  void saveOverflow(rows, overflowKey).then((ok) => { if (!ok) _journalHealth.value = 'unsafe' })
+}
+
+/** localStorage took the journal (or nothing needs journalling): the overflow copy is
+ *  stale, and a stale copy replayed at boot could re-upload old content. */
+function settleOverflow(): void {
+  _journalHealth.value = 'ok'
+  if (_overflowUsed) {
+    _overflowUsed = false
+    void clearOverflow()
   }
 }
 
@@ -220,6 +260,19 @@ export function replayJournal(userId: string): number {
     return 0
   }
 
+  return replayRows(rows, userId)
+}
+
+/** Boot, second half: the IndexedDB overflow journal (see journalOverflow.ts). Async, so
+ *  it is awaited right after the synchronous replay. Same rules: only the signed-in
+ *  account's writes, and only into EMPTY coalescing slots. */
+export async function replayOverflowJournal(userId: string): Promise<number> {
+  if (!userId) return 0
+  const rows = await loadOverflow<QueuedWrite>()
+  return rows.length ? replayRows(rows, userId) : 0
+}
+
+function replayRows(rows: QueuedWrite[], userId: string): number {
   let replayed = 0
   const touched = new Set<DocCollection>()
   for (const w of rows) {
@@ -401,8 +454,44 @@ export async function flushOutbox(): Promise<boolean> {
   if (_flushing) return _flushing
   _flushing = doFlush().finally(() => {
     _flushing = null
+    rearmIfPending()
   })
   return _flushing
+}
+
+/**
+ * A flush that was already running when a tier timer fired just handed that timer the
+ * in-flight promise: the timer is spent, and the flush it joined had cut its snapshot
+ * BEFORE the late writes arrived. Nothing re-armed after that, so those writes sat in the
+ * queue until some unrelated enqueue happened to start another flush: a burst of writes
+ * (seeding ~100 widgets) lost its tail if the app closed first. After EVERY flush, if clean
+ * work is still queued, schedule it. 'offline' is excluded on purpose (scheduleRetry owns
+ * backoff; re-arming here would spin against a dead network or a missing session).
+ */
+function rearmIfPending(): void {
+  if (_frozen || _queue.size === 0 || _retryTimer || _noSession) return
+  const seen = new Set<DocCollection>()
+  for (const w of _queue.values()) {
+    if (seen.has(w.collection)) continue
+    seen.add(w.collection)
+    scheduleFlush(w.collection)
+  }
+}
+
+/**
+ * Barrier for callers that must not return before their writes are on the server (bulk
+ * installs, the examples pack, mode moves). Unlike one flushOutbox() it keeps going until
+ * nothing is queued, because writes enqueued during a flush wait for the next one.
+ * Resolves false when a flush failed (offline, refused rows) so the caller can say so
+ * instead of claiming success.
+ */
+export async function flushOutboxUntilEmpty(maxRounds = 200): Promise<boolean> {
+  for (let round = 0; round < maxRounds; round++) {
+    const ok = await flushOutbox()
+    if (_queue.size === 0 && _inFlightWrites.size === 0) return ok && rejectedWritesFor().length === 0
+    if (_status.value === 'offline' || _frozen) return false
+  }
+  return false
 }
 
 /** Persist just one widget before taking a private collaboration baseline.
@@ -412,7 +501,7 @@ export async function flushWidgetOutbox(widgetId: string, expectedOwner: string 
   if (!expectedOwner || uid() !== expectedOwner) return false
   const belongs = (write: QueuedWrite) => (['widget', 'state'].includes(write.collection) && write.docId === widgetId)
     || (['widget-version', 'widget-chat', 'widget-data'].includes(write.collection) && write.docId.startsWith(widgetId + ':'))
-  _flushing = doFlush(belongs, true, expectedOwner).finally(() => { _flushing = null })
+  _flushing = doFlush(belongs, true, expectedOwner).finally(() => { _flushing = null; rearmIfPending() })
   return _flushing
 }
 
@@ -424,16 +513,18 @@ async function doFlush(include: (write: QueuedWrite) => boolean = () => true, st
     return refused.length === 0
   }
   const client = syncClient()
-  if (!client) return false
+  if (!client) { _noSession = true; return false }
   const live = await liveUid()
   if (expectedOwner && live !== expectedOwner) return false
   if (!live) {
+    _noSession = true
     // No recoverable session: skip quietly (sign-out mid-write, throttled refresh).
     // Writes stay queued; a later flush after re-auth delivers or drops them.
     _status.value = 'offline'
     return false
   }
 
+  _noSession = false
   // Snapshot + drain the queue up front so writes enqueued DURING the network call
   // queue fresh behind this flush instead of being lost or double-sent.
   const snapshot = [..._queue.values()].filter(include)
@@ -657,6 +748,10 @@ export function __resetOutbox(): void {
   _tabId = null
   _deviceId = null
   _flushing = null
+  _journalDirty = false
+  _noSession = false
+  _overflowUsed = false
+  _journalHealth.value = 'ok'
   _frozen = false
   _flushListeners.clear()
   if (typeof localStorage !== 'undefined') {

@@ -7,7 +7,7 @@
 import { useI18n } from '#imports'
 import { storageModeRef } from '~/sync/mode'
 import { feedStatus, cloudSyncSummary } from '~/sync/replicator'
-import { outboxStatus, outboxError, flushOutbox } from '~/sync/outbox'
+import { outboxStatus, outboxError, outboxJournalHealth, flushOutbox } from '~/sync/outbox'
 
 const { t } = useI18n({ useScope: 'global' })
 
@@ -25,6 +25,8 @@ const summary = computed(() => {
   return cloudSyncSummary()
 })
 const errorDetail = computed(() => outboxError().value)
+// The crash-safety journal could not be written anywhere: unsent changes die with the tab.
+const journalUnsafe = computed(() => !localOnly.value && outboxJournalHealth().value === 'unsafe')
 const syncing = computed(() => !localOnly.value && summary.value === 'syncing')
 const offline = computed(() => !localOnly.value && summary.value === 'offline')
 const live = computed(() => !localOnly.value && summary.value === 'live')
@@ -124,6 +126,10 @@ async function retry() {
         </div>
 
         <p class="text-xs text-dimmed">{{ statusBody }}</p>
+
+        <p v-if="journalUnsafe" class="break-words text-[11px] text-warning" role="alert">
+          {{ t('header.sync.journalUnsafe') }}
+        </p>
 
         <p v-if="offline && errorDetail" class="break-words text-[11px] text-warning">
           {{ errorDetail }}

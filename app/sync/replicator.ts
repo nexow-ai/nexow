@@ -59,8 +59,11 @@ import {
   hasPendingWrite,
   onOutboxFlushed,
   originId,
+  outboxJournalHealth,
   outboxStatus,
-  replayJournal
+  pendingWrites,
+  replayJournal,
+  replayOverflowJournal
 } from '~/sync/outbox'
 import { syncClient, liveUid } from '~/sync/session'
 import { armDeferredHydration, releaseDeferredHydration, setDeferredHydrator } from '~/sync/hydrationGate'
@@ -700,6 +703,10 @@ function finishHydration(uid: string, stats: HydrationStats): HydrationStats {
   // and the docs they touch are shadowed until they land.
   const replayed = replayJournal(uid)
   if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
+  // A bulk save can overflow localStorage; its journal then lives in IndexedDB (async to read).
+  void replayOverflowJournal(uid).then((n) => {
+    if (n) console.info(`[nexow] recovered ${n} unflushed write(s) from the overflow journal`)
+  })
   // Shut the gate: from here until the deferred pull lands, "not in the cache" does not
   // mean "does not exist" (see ~/sync/hydrationGate). Armed only on the SUCCESS path —
   // a hydration that threw leaves the gate open, so a boot that failed can never leave
@@ -1112,6 +1119,16 @@ function bindExitFlush(): void {
   })
   window.addEventListener('pagehide', () => {
     void flushOutbox()
+  })
+  // The journal (localStorage, spilling to IndexedDB) is what protects an unflushed write when
+  // the tab dies. Only when NEITHER could be written is the browser's own "leave site?" prompt
+  // the last line of defence, so ask then, and never otherwise (a prompt on every edit window
+  // would be noise).
+  window.addEventListener('beforeunload', (event) => {
+    if (outboxJournalHealth().value === 'unsafe' && pendingWrites() > 0) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
   })
 }
 
