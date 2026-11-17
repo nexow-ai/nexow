@@ -71,19 +71,20 @@ describe('PanelTabs', () => {
     expect(tabs(wrapper.html())).toEqual(['All', 'Installed', 'Drafts'])
   })
 
-  it('stretches tabs by default and stops when fill is off', async () => {
-    const filled = await mountSuspended(PanelTabs, {
+  it('is compact by default (like the header screen tabs) and stretches when fill is on', async () => {
+    const natural = await mountSuspended(PanelTabs, {
       props: { modelValue: null, items }
     })
     // The fit-measuring mirror row only exists in fill mode.
+    expect(natural.find('.invisible.absolute').exists()).toBe(false)
+    expect(natural.find('.chrome-tab-sub-shell').classes()).toContain('shrink')
+    expect(tabs(natural.html())).toEqual(['All', 'Installed', 'Drafts'])
+
+    const filled = await mountSuspended(PanelTabs, {
+      props: { modelValue: null, items, fill: true }
+    })
     expect(filled.find('.invisible.absolute').exists()).toBe(true)
     expect(filled.find('.chrome-panel-subheader > div > div').classes()).toContain('w-full')
-
-    const natural = await mountSuspended(PanelTabs, {
-      props: { modelValue: null, items, fill: false }
-    })
-    expect(natural.find('.invisible.absolute').exists()).toBe(false)
-    expect(tabs(natural.html())).toEqual(['All', 'Installed', 'Drafts'])
   })
 
   // Push mode rules the panels' title bars with the chrome accent and hangs a flush
