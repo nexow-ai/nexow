@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.9...v0.73.1-dev.10) (2026-11-17)
+
+
+### Bug Fixes
+
+* **i18n:** add the Spanish PC picker login strings ([a7e1dec](https://github.com/nexow-ai/nexow/commit/a7e1dec7070f3960e247efa78e840458dab992c1))
+
 ## [0.73.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.8...v0.73.1-dev.9) (2026-11-17)
 
 
