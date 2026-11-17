@@ -109,7 +109,7 @@ describe('AccountPanel', () => {
     it('openReputation opens Account on the wall — a badge toast, the profile strip', () => {
       const { accountOpen, accountTab } = useAccount()
       accountOpen.value = false
-      accountTab.value = 'inbox'
+      accountTab.value = 'usage'
       const { reputationOpen, reputationTab, openReputation } = useReputationPanel()
       openReputation('history')
       expect(accountOpen.value).toBe(true)
@@ -127,7 +127,7 @@ describe('AccountPanel', () => {
       const { accountOpen, accountTab } = useAccount()
       const { reputationOpen } = useReputationPanel()
       accountOpen.value = true
-      accountTab.value = 'inbox'
+      accountTab.value = 'usage'
       reputationOpen.value = false
       expect(accountOpen.value).toBe(true)
 
