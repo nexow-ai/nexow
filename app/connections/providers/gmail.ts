@@ -46,7 +46,9 @@ export const gmail: MarketProvider = {
   name: 'Gmail',
   description:
     'Your Gmail, signed in with Google (no keys). A MAIL connector, not a market feed: read the inbox or a Gmail search with ctx.data.mail({ q, limit }) and a conversation with ctx.data.mailThread({ id }). Read-only from widgets; the Copilot can reply in a thread after the user confirms.',
-  requiresKey: false,
+  // A Google sign-in IS the credential (stored as a non-secret marker): marking this
+  // keyless would show it "connected" and "public" for everyone.
+  requiresKey: true,
   fields: [],
   scopes: ['data'],
   multiAccount: false,

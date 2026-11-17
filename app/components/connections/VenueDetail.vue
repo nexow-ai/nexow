@@ -352,6 +352,11 @@ async function onAdd() {
       </div>
 
       <div class="flex flex-wrap items-center gap-1">
+        <span
+          v-if="venue.fast"
+          class="inline-flex items-center gap-0.5 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+          :title="$t('connections.catalog.fastHint')"
+        ><UIcon name="i-lucide-zap" class="size-2.5" />{{ $t('connections.catalog.fast') }}</span>
         <ConnectionsCatalogFacetHint
           :label="$t(venueTypeLabelKey(venue.venue_type))"
           :description="$t(venueTypeDescriptionKey(venue.venue_type))"

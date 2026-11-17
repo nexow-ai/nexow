@@ -8748,6 +8748,9 @@
       "logo": "gmail/gmail-icon.svg",
       "bannerLogo": "gmail/gmail-banner.svg",
       "logoFit": "cover",
+      "docs": [
+        "gmail/GMAIL.md"
+      ],
       "keywords": [
         "gmail",
         "email",
@@ -8780,6 +8783,9 @@
       "logo": "google_calendar/google_calendar-icon.svg",
       "bannerLogo": "google_calendar/google_calendar-banner.svg",
       "logoFit": "cover",
+      "docs": [
+        "google_calendar/GOOGLE_CALENDAR.md"
+      ],
       "keywords": [
         "calendar",
         "google calendar",

@@ -53,7 +53,9 @@ export const googleCalendar: MarketProvider = {
   name: 'Google Calendar',
   description:
     'Your primary Google Calendar, signed in with Google (no keys). A CALENDAR connector, not a market feed: read events with ctx.data.calendar({ days }), find busy times with ctx.data.calendarBusy(), and create/update/delete events with ctx.data.calendarCreate/Update/Delete. All-day events use YYYY-MM-DD (end exclusive); timed events use ISO datetimes with a UTC offset.',
-  requiresKey: false,
+  // A Google sign-in IS the credential (stored as a non-secret marker): marking this
+  // keyless would show it "connected" and "public" for everyone.
+  requiresKey: true,
   fields: [],
   scopes: ['data'],
   multiAccount: false,

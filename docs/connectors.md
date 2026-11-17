@@ -217,6 +217,8 @@ supplementary detail for the venues it already covers.
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
 | Telegram | `telegram` | keyed |  | [TELEGRAM.md](../app/assets/connections/docs/telegram/TELEGRAM.md) |
+| Gmail | `gmail` | Fast (Google OAuth) |  | [GMAIL.md](../app/assets/connections/docs/gmail/GMAIL.md) |
+| Google Calendar | `google_calendar` | Fast (Google OAuth) |  | [GOOGLE_CALENDAR.md](../app/assets/connections/docs/google_calendar/GOOGLE_CALENDAR.md) |
 
 *Coming soon (browsable, no adapter yet): `slack`*
 
