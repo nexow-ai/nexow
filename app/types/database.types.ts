@@ -5787,6 +5787,10 @@ export interface Database {
         Args: { p_user_id: string }
         Returns: number
       }
+      user_docs_by_prefix: {
+        Args: { p_user: string; p_collection: string; p_prefix: string; p_after?: string; p_limit?: number; p_live_only?: boolean }
+        Returns: Array<{ collection: string; doc_id: string; data: Json | null; deleted: boolean; updated_at: string }>
+      }
       grant_credits: {
         Args: {
           p_user_id: string
