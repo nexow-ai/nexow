@@ -1,0 +1,69 @@
+{
+  "slug": "eonet-events",
+  "title": "Natural events",
+  "description": "Open wildfires, storms, volcanoes and icebergs on a live world map from NASA EONET.",
+  "category": "planet",
+  "tags": [
+    "nature",
+    "map",
+    "nasa"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "752ab80fde318b5e",
+  "lineage": {
+    "id": "2ba11cda-e16f-4991-810c-e5cd9c3f4481",
+    "createdAt": 1794938733191,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794938733191,
+      "origin": "ai",
+      "id": "16f8e99cf07fab9b-1a1eaaf8287",
+      "codeHash": "16f8e99cf07fab9b",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794938767507,
+      "origin": "ai",
+      "id": "752ab80fde318b5e-1a1eab00893",
+      "codeHash": "752ab80fde318b5e",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794938733191,
+      "prompt": "Every open natural event from NASA EONET (eonet.gsfc.nasa.gov/api/v3/events?status=open) on the built-in map: wildfires, severe storms, volcanoes, sea ice, each category its own colour and icon.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "16f8e99cf07fab9b"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794938767507,
+      "prompt": "Category filter chips with counts, a click opens the event with its sources and dates, and a list beside the map that flies to the event. The API can be slow, so show a loading state and a retry.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "752ab80fde318b5e"
+      }
+    }
+  ]
+}

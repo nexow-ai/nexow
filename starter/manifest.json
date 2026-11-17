@@ -89,6 +89,33 @@
         { "slug": "notes-board", "fx": 0, "fy": 0, "fw": 0.5, "fh": 1 },
         { "slug": "on-this-day", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 1 }
       ]
+    },
+    {
+      "key": "space",
+      "widgets": [
+        { "slug": "space-weather", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "launch-board", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "people-in-space", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "near-earth-objects", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "planet",
+      "widgets": [
+        { "slug": "eonet-events", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "grid-mix", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "river-gauges", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "marine-swell", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
+    },
+    {
+      "key": "curiosity",
+      "widgets": [
+        { "slug": "wiki-live-edits", "fx": 0, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "inat-sightings", "fx": 0.5, "fy": 0, "fw": 0.5, "fh": 0.5 },
+        { "slug": "citybikes-live", "fx": 0, "fy": 0.5, "fw": 0.5, "fh": 0.5 },
+        { "slug": "art-roulette", "fx": 0.5, "fy": 0.5, "fw": 0.5, "fh": 0.5 }
+      ]
     }
   ]
 }

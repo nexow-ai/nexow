@@ -1,0 +1,69 @@
+{
+  "slug": "citybikes-live",
+  "title": "Bike stations",
+  "description": "Nearest bike-share stations with live bikes and free docks, from CityBikes.",
+  "category": "curiosity",
+  "tags": [
+    "transport",
+    "bikes",
+    "live"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "40635d27a2ba767d",
+  "lineage": {
+    "id": "c06a44d4-62ca-47eb-9aba-57d3213ec2cc",
+    "createdAt": 1794938272981,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794938272981,
+      "origin": "ai",
+      "id": "707570e89965473d-1a1eaa87cd5",
+      "codeHash": "707570e89965473d",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794938308334,
+      "origin": "ai",
+      "id": "40635d27a2ba767d-1a1eaa906ee",
+      "codeHash": "40635d27a2ba767d",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794938272981,
+      "prompt": "The CityBikes API (api.citybik.es/v2/networks) : find the network in a city I choose, and show the nearest stations on the map with bikes available and free docks as little bars.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "707570e89965473d"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794938308334,
+      "prompt": "Let me pin favourite stations to a list at the top, persist them, and refresh every minute with a visible last-updated time. Handle a network being offline.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "40635d27a2ba767d"
+      }
+    }
+  ]
+}

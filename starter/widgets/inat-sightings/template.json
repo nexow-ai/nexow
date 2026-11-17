@@ -1,0 +1,69 @@
+{
+  "slug": "inat-sightings",
+  "title": "Nature sightings",
+  "description": "The latest research-grade wildlife sightings near you from iNaturalist, with photos.",
+  "category": "curiosity",
+  "tags": [
+    "nature",
+    "iNaturalist",
+    "map"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "56fd118b1d49a895",
+  "lineage": {
+    "id": "7c5478bb-0f47-4299-86b0-e3496bad45fc",
+    "createdAt": 1794939888876,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794939888876,
+      "origin": "ai",
+      "id": "96b4f10d8dd3bea9-1a1eac124ec",
+      "codeHash": "96b4f10d8dd3bea9",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794939902865,
+      "origin": "ai",
+      "id": "56fd118b1d49a895-1a1eac15b91",
+      "codeHash": "56fd118b1d49a895",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794939888876,
+      "prompt": "Latest research-grade observations from the iNaturalist API (api.inaturalist.org/v1/observations) near a point I pick on the built-in map, each as a photo pin with the species name.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "96b4f10d8dd3bea9"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794939902865,
+      "prompt": "Filter by iconic taxon (birds, plants, insects...) with chips, click a pin for the photo and common name, and remember my place and filter.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "56fd118b1d49a895"
+      }
+    }
+  ]
+}

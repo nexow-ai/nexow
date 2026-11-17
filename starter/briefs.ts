@@ -630,5 +630,153 @@ export const BRIEFS: StarterBrief[] = [
       'One content problem: the advice/fact tiles are pulling from APIs that serve adult-flavoured one-liners — the first load gave me a joke about going commando to a meeting. This is the first thing a brand-new user sees in the app, so every tile has to be reliably family-safe. Replace those sources with ones whose whole corpus is safe (an activity suggestion, a cat fact, a number/date fact, a public-domain quote), verify each one actually answers, and keep the tile count and layout as they are.',
       'You kept uselessfacts and adviceslip — those are exactly the two I asked you to drop, and adviceslip is where the "going commando to a meeting" line came from. Replace them for real. I checked these and they answer right now: `https://catfact.ninja/fact` -> {fact}, `https://bored-api.appbrewery.com/random` -> {activity, type, participants}, `https://opentdb.com/api.php?amount=1&category=9&difficulty=easy&type=multiple` -> a general-knowledge question with answers (note the fields are HTML-escaped), and `https://api.dictionaryapi.dev/api/v2/entries/en/<word>` -> a word with its phonetics and meanings. Use whichever three fit the tiles, keep the endpoint line and Raw toggle on each, and do not leave either of the old two in the file.'
     ]
+  },
+  {
+    slug: 'space-weather',
+    title: 'Space weather',
+    description: 'NOAA space weather live: planetary Kp, solar wind speed and Bz, and a plain-English aurora verdict.',
+    category: 'space',
+    tags: ['space', 'aurora', 'noaa'],
+    venues: [],
+    turns: [
+      'A space-weather dashboard from the free NOAA SWPC JSON feeds (services.swpc.noaa.gov/products): the planetary Kp index as a gauge, plus solar wind speed and the Bz component as two sparklines over the last day.',
+      'Add a one-line verdict in plain English: how likely is an aurora tonight, and how far south. Colour it by Kp. If any feed fails, show which one and keep the others.',
+      'Let me click the Kp gauge to pin a threshold I care about, remember it, and emit a widget-bus event with the current Kp so a neighbouring widget can react.'
+    ]
+  },
+  {
+    slug: 'launch-board',
+    title: 'Launch board',
+    description: 'The next rocket launches as live countdown tiles, filterable by agency, from Launch Library 2.',
+    category: 'space',
+    tags: ['space', 'launches', 'countdown'],
+    venues: [],
+    turns: [
+      'The next upcoming rocket launches from the free Launch Library 2 API (ll.thespacedevs.com/2.2.0/launch/upcoming) as tiles, each with a live ticking countdown, rocket, pad and mission name.',
+      'Add agency filter chips built from the data, and let me pin a launch so it stays at the top and the choice persists. It is rate limited, so cache the response and say when it was fetched.',
+      'If the API returns a rate-limit error, show the cached launches with a clear stale badge rather than an empty tile.'
+    ]
+  },
+  {
+    slug: 'people-in-space',
+    title: 'People in space',
+    description: 'Where the ISS is right now and a ground track of its next orbit.',
+    category: 'space',
+    tags: ['space', 'iss', 'orbit'],
+    venues: [],
+    turns: [
+      'Show the ISS right now on the built-in map using a keyless HTTPS position source, with its ground track for the next 90 minutes and the current altitude and speed. Open Notify is HTTP-only and will be blocked as mixed content, so use an HTTPS source.',
+      'Add a "who is overhead" readout: the distance from a place I pick on the map to the station, and whether it is visible tonight. Persist the place.',
+      'Handle the feed being down with a real message and the last known position.'
+    ]
+  },
+  {
+    slug: 'near-earth-objects',
+    title: 'Near-earth objects',
+    description: 'This week’s asteroid flybys as a radial chart of distance measured in Moons.',
+    category: 'space',
+    tags: ['space', 'asteroids', 'nasa'],
+    venues: [],
+    turns: [
+      'NASA NeoWs asteroid feed (api.nasa.gov/neo/rest/v1/feed) using api_key=DEMO_KEY: this week’s close approaches as a radial chart, distance from Earth in lunar distances, dot size by estimated diameter, hazardous ones in red.',
+      'Click an asteroid for its speed, size and approach time. Add a toggle to sort by distance or by size and remember it. DEMO_KEY is rate limited, so cache and show a friendly message on a 429.',
+      'The smoke run flagged an unhandled promise rejection ("Unavailable"). ctx.glance.set returns a promise that can reject, for example when the user is signed out, and a try/catch around it does not catch that. Make sure the rejection is caught so it can never surface, and keep everything else as it is.'
+    ]
+  },
+  {
+    slug: 'eonet-events',
+    title: 'Natural events',
+    description: 'Open wildfires, storms, volcanoes and icebergs on a live world map from NASA EONET.',
+    category: 'planet',
+    tags: ['nature', 'map', 'nasa'],
+    venues: [],
+    turns: [
+      'Every open natural event from NASA EONET (eonet.gsfc.nasa.gov/api/v3/events?status=open) on the built-in map: wildfires, severe storms, volcanoes, sea ice, each category its own colour and icon.',
+      'Category filter chips with counts, a click opens the event with its sources and dates, and a list beside the map that flies to the event. The API can be slow, so show a loading state and a retry.'
+    ]
+  },
+  {
+    slug: 'grid-mix',
+    title: 'Grid mix',
+    description: 'How green the power grid is right now and the greenest hour to run something heavy.',
+    category: 'planet',
+    tags: ['energy', 'carbon', 'grid'],
+    venues: [],
+    turns: [
+      'The UK grid from the keyless Carbon Intensity API (api.carbonintensity.org.uk): current intensity, the generation mix as a stacked bar, and the next 48 hours forecast as a line.',
+      'Add a "greenest hour to run the dishwasher" bar that highlights the lowest forecast window. Then add Germany’s mix from api.energy-charts.info/public_power as a second tab, and let me compare the two. Persist the tab.'
+    ]
+  },
+  {
+    slug: 'river-gauges',
+    title: 'River gauges',
+    description: 'Live river levels from USGS gauges near a pin, against flood stage.',
+    category: 'planet',
+    tags: ['water', 'usgs', 'map'],
+    venues: [],
+    turns: [
+      'Live river gauge height from the USGS water services (waterservices.usgs.gov/nwis/iv) for gauges near a point I drop on the map, each with a 3-day sparkline.',
+      'Let me brush a time range on one sparkline and have the others zoom to match. Persist my pin. If a gauge returns no data show "no recent reading", not a blank.'
+    ]
+  },
+  {
+    slug: 'marine-swell',
+    title: 'Marine swell',
+    description: 'Wave height, period and direction as a compass, with a surf or sail go/no-go score.',
+    category: 'planet',
+    tags: ['ocean', 'waves', 'weather'],
+    venues: [],
+    turns: [
+      'Open-Meteo Marine API (marine-api.open-meteo.com): current wave height, period and direction for a coast I pick, drawn as a compass with the swell arrow, plus a 5-day hourly wave chart.',
+      'Add a go/no-go score for surfing and for sailing with the reasoning shown, and let me save several coasts and flip between them.'
+    ]
+  },
+  {
+    slug: 'wiki-live-edits',
+    title: 'Wikipedia live edits',
+    description: 'The live firehose of Wikipedia edits as a bubble field, by language.',
+    category: 'curiosity',
+    tags: ['wikipedia', 'stream', 'live'],
+    venues: [],
+    turns: [
+      'Connect to the Wikimedia EventStreams recentchange stream (stream.wikimedia.org/v2/stream/recentchange) and show the live edits as bubbles that drift up and fade, coloured by language wiki, sized by byte change. Cap the on-screen count so it never janks.',
+      'Click a bubble to open its article title and editor, and add a per-minute edits counter and a pause button. Reconnect with backoff if the stream drops and say so.'
+    ]
+  },
+  {
+    slug: 'inat-sightings',
+    title: 'Nature sightings',
+    description: 'The latest research-grade wildlife sightings near you from iNaturalist, with photos.',
+    category: 'curiosity',
+    tags: ['nature', 'iNaturalist', 'map'],
+    venues: [],
+    turns: [
+      'Latest research-grade observations from the iNaturalist API (api.inaturalist.org/v1/observations) near a point I pick on the built-in map, each as a photo pin with the species name.',
+      'Filter by iconic taxon (birds, plants, insects...) with chips, click a pin for the photo and common name, and remember my place and filter.'
+    ]
+  },
+  {
+    slug: 'citybikes-live',
+    title: 'Bike stations',
+    description: 'Nearest bike-share stations with live bikes and free docks, from CityBikes.',
+    category: 'curiosity',
+    tags: ['transport', 'bikes', 'live'],
+    venues: [],
+    turns: [
+      'The CityBikes API (api.citybik.es/v2/networks) : find the network in a city I choose, and show the nearest stations on the map with bikes available and free docks as little bars.',
+      'Let me pin favourite stations to a list at the top, persist them, and refresh every minute with a visible last-updated time. Handle a network being offline.'
+    ]
+  },
+  {
+    slug: 'art-roulette',
+    title: 'Art roulette',
+    description: 'A random artwork from two open museum collections, with a gallery you build.',
+    category: 'curiosity',
+    tags: ['art', 'museum', 'random'],
+    venues: [],
+    turns: [
+      'A random public-domain artwork with an image from the Met Museum open API (collectionapi.metmuseum.org) or the Art Institute of Chicago API (api.artic.edu/api/v1/artworks), with title, artist, year and the museum.',
+      'Add a "more like this" button (same department or style), and a save-to-gallery heart that stores a grid of saved works with ctx.store. Some Met objects have no image, so skip them silently.'
+    ]
   }
 ]
