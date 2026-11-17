@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.1...v0.74.1-dev.2) (2026-11-17)
+
+
+### Features
+
+* **connections:** add WhatsApp fast connector linked by QR ([97a1359](https://github.com/nexow-ai/nexow/commit/97a1359e432dc0f342d5cfd4bb1ada9072542d5e))
+
 ## [0.74.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.74.0...v0.74.1-dev.1) (2026-11-17)
 
 
