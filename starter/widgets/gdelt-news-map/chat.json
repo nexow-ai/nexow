@@ -102,5 +102,17 @@
     "at": 1792868413434,
     "authorUsername": "nexow",
     "versionId": "v8"
+  },
+  {
+    "role": "user",
+    "content": "Make it a real newsroom desk: tabs for countries (with a country-by-time heatmap), top sources and headline themes I can click to filter by, a saved-articles list that survives reloads, pinned topics, a bubble colour toggle (volume vs freshness), and a staleness indicator that quietly re-asks GDELT when the data gets old.",
+    "at": 1794936941027,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added Articles / Countries / Sources / Themes / Saved tabs on the side panel. Countries shows a heatmap of the top eight source countries across the timeline buckets plus a ranked bar list; Themes turns repeated headline words into chips that filter map and list together. Pinned topics, saved articles, the bubble colour mode and the open tab are persisted. The widget emits topic and country events for wired neighbours and refreshes itself quietly once the data is more than 20 minutes old.",
+    "at": 1794936942027,
+    "versionId": "v9"
   }
 ]
