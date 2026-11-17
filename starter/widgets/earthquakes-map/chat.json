@@ -85,5 +85,29 @@
     "content": "Listen replays the quakes in the current window (or the brushed range) in 12 seconds: higher magnitude means higher pitch, longitude sets the stereo pan, and the scatter's playhead follows. At most the 150 strongest quakes are played. 'Sound on/off' is remembered; the audio context is closed on stop and on unmount.",
     "at": 1794930344034,
     "versionId": "v7"
+  },
+  {
+    "role": "user",
+    "content": "Make it work in a narrow tile or on a phone: below about 520 px wide the map is squeezed to a sliver. Hide the side list there and shorten the swarm view so the map gets the room.",
+    "at": 1794939956288,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Below 520 px wide the side list is hidden and the swarm scatter drops from 96 to 64 px, so the map keeps most of the tile. The scatter now takes its height from its container, and the map is re-fitted whenever the widget is resized.",
+    "at": 1794939957288,
+    "versionId": "v8"
+  },
+  {
+    "role": "user",
+    "content": "Still too cramped in a narrow tile: also hide the footer's two mini charts and the colour legend below 520 px so the map gets more height.",
+    "at": 1794939982721,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "In a narrow tile the footer's magnitude histogram and activity sparkline and the colour legend are now hidden, which frees about 70 px of height for the map. Full-width layouts are unchanged.",
+    "at": 1794939983721,
+    "versionId": "v9"
   }
 ]

@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v7",
-  "codeHash": "eb390c22786be818",
+  "activeVersionId": "v9",
+  "codeHash": "76d2d27a13039bb6",
   "lineage": {
     "id": "fe42ab18-b4e2-4ec3-8892-0b5b9a238c72",
     "createdAt": 1786236789972,
@@ -74,6 +74,20 @@
       "codeHash": "eb390c22786be818",
       "authorUsername": "nexow",
       "n": 6
+    },
+    {
+      "createdAt": 1794939956288,
+      "origin": "manual",
+      "codeHash": "f9c5b822f8ad51ad",
+      "authorUsername": "nexow",
+      "n": 7
+    },
+    {
+      "createdAt": 1794939982721,
+      "origin": "manual",
+      "codeHash": "76d2d27a13039bb6",
+      "authorUsername": "nexow",
+      "n": 8
     }
   ],
   "versions": [
@@ -155,6 +169,28 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "eb390c22786be818"
+      }
+    },
+    {
+      "id": "v8",
+      "file": "v8.js",
+      "createdAt": 1794939956288,
+      "prompt": "Make it work in a narrow tile or on a phone: below about 520 px wide the map is squeezed to a sliver. Hide the side list there and shorten the swarm view so the map gets the room.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f9c5b822f8ad51ad"
+      }
+    },
+    {
+      "id": "v9",
+      "file": "v9.js",
+      "createdAt": 1794939982721,
+      "prompt": "Still too cramped in a narrow tile: also hide the footer's two mini charts and the colour legend below 520 px so the map gets more height.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "76d2d27a13039bb6"
       }
     }
   ],
