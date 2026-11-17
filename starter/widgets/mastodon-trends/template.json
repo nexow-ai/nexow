@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "e9c0f25e99f6301e",
+  "activeVersionId": "v6",
+  "codeHash": "8e5d6411d236807a",
   "lineage": {
     "id": "9ac4cdd3-9c00-4968-933a-f9d0ebcaeeb6",
     "createdAt": 1786825937637,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930043019,
+      "origin": "manual",
+      "codeHash": "8e5d6411d236807a",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "e9c0f25e99f6301e"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930043019,
+      "prompt": "Make this much richer: let me pick several instances at once (mastodon.social, fosstodon.org, hachyderm.io and my own), merge their trending tags, show a 7-day sparkline with a rising/falling arrow per tag, a tag cloud view, and let me star tags to keep in a Saved tab. If one instance is down the others should still show.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "8e5d6411d236807a"
       }
     }
   ],
