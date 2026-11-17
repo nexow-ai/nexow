@@ -37,5 +37,17 @@
     "at": 1786237528452,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Turn the converter into an FX desk: a watchlist with sparklines, a cross-rate matrix, a rate alert on the chart, and no external chart library.",
+    "at": 1794937150661,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Replaced Chart.js with an SVG chart (hover crosshair, avg line, high/low markers, annualised volatility, percentile). Added a persisted watchlist with converted amounts and range change, a clickable cross-rate matrix, a rate alert line, 30-minute auto-refresh with staleness, and pair/amount events. Rates, history and the currency list fail independently, and the list falls back to the majors.",
+    "at": 1794937151661,
+    "versionId": "v4"
   }
 ]
