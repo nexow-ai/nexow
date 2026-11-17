@@ -219,7 +219,6 @@ supplementary detail for the venues it already covers.
 | Telegram | `telegram` | keyed |  | [TELEGRAM.md](../app/assets/connections/docs/telegram/TELEGRAM.md) |
 | WhatsApp | `whatsapp` | Fast (QR link) |  | [WHATSAPP.md](../app/assets/connections/docs/whatsapp/WHATSAPP.md) |
 | Gmail | `gmail` | Fast (Google OAuth) |  | [GMAIL.md](../app/assets/connections/docs/gmail/GMAIL.md) |
-| Google Calendar | `google_calendar` | Fast (Google OAuth) |  | [GOOGLE_CALENDAR.md](../app/assets/connections/docs/google_calendar/GOOGLE_CALENDAR.md) |
 
 *Coming soon (browsable, no adapter yet): `slack`*
 
@@ -263,6 +262,7 @@ supplementary detail for the venues it already covers.
 
 | Venue | id | Auth | Trading | Doc |
 |---|---|---|---|---|
+| Google Calendar | `google_calendar` | Fast (Google OAuth) |  | [GOOGLE_CALENDAR.md](../app/assets/connections/docs/google_calendar/GOOGLE_CALENDAR.md) |
 | Anchor Browser | `anchor_browser` | keyed |  | [ANCHOR_BROWSER.md](../app/assets/connections/docs/anchor_browser/ANCHOR_BROWSER.md) |
 | Browser Use | `browser_use` | keyed |  | [BROWSER_USE.md](../app/assets/connections/docs/browser_use/BROWSER_USE.md) |
 | Browserbase | `browserbase` | keyed |  | [BROWSERBASE.md](../app/assets/connections/docs/browserbase/BROWSERBASE.md) |
