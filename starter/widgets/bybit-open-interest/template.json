@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "c7d69dd6f5cd29ad",
+  "activeVersionId": "v6",
+  "codeHash": "fcbee3726e9757e1",
   "lineage": {
     "id": "60fe82f0-f26f-4580-b513-85229a3b5368",
     "createdAt": 1786827924344,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930510117,
+      "origin": "manual",
+      "codeHash": "fcbee3726e9757e1",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "c7d69dd6f5cd29ad"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930510117,
+      "prompt": "Make this much more useful: add a scanner tab ranking every USDT perpetual by funding, OI value and turnover with pins, split the OI/price move into four regimes (longs building, shorts building, short covering, long unwind) with toggles, add a funding settlement panel, a shared crosshair across all panels and a freshness indicator with auto-refresh.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "fcbee3726e9757e1"
       }
     }
   ],
