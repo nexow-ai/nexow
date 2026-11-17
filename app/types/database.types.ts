@@ -6054,6 +6054,10 @@ export interface Database {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      webhook_close_call: {
+        Args: { p_call: string, p_reason?: string }
+        Returns: undefined
+      }
       room_live_status: {
         Args: { p_room_id: string }
         Returns: {

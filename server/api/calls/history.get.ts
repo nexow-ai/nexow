@@ -3,6 +3,7 @@
 // cursor is the oldest started_at already shown.
 
 import { requestClient, requestUserId } from '../../utils/requestUser'
+import { isUuid } from '../../utils/roomLive'
 
 export default defineEventHandler(async (event) => {
   const userId = await requestUserId(event)
@@ -19,6 +20,10 @@ export default defineEventHandler(async (event) => {
     .order('started_at', { ascending: false })
     .limit(limit)
   if (before) query = query.lt('started_at', before)
+  // One conversation's calls (the thread's call rows): a person you called, or a group.
+  // RLS already limits this to calls you were on, so the filter only narrows.
+  if (isUuid(q.group)) query = query.eq('group_id', q.group)
+  else if (isUuid(q.peer)) query = query.eq('kind', 'dm').or(`peer_id.eq.${q.peer},initiator_id.eq.${q.peer}`)
   const { data, error } = await query
   if (error) {
     console.error('[calls] history failed', error.message)
