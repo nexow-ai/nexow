@@ -14,11 +14,23 @@ import { useSettings } from '~/composables/settings/useSettings'
 import { setSyncSession } from '~/sync/session'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { __resetOutbox } from '~/sync/outbox'
+import { SHARED_JOURNAL_LEASE_MS, type SharedJournalRecord } from '~/widgets/dataCollab/durableJournal'
 
 enableAutoUnmount(afterEach)
 const { rpc, fetcher, rerender, savedState, savedItem, deletedItem, record, createRecord, applyRows, flushWidget } = vi.hoisted(() => ({
   rpc: vi.fn(), fetcher: vi.fn(), rerender: vi.fn(), savedState: vi.fn(), savedItem: vi.fn(), deletedItem: vi.fn(), record: vi.fn(), createRecord: vi.fn(), applyRows: vi.fn(), flushWidget: vi.fn()
 }))
+const { journals } = vi.hoisted(() => ({ journals: new Map<string, SharedJournalRecord>() }))
+// Each UI scenario starts with its own durable store. Journal/IndexedDB storage
+// has separate integration coverage; transport and lifecycle behavior stay real.
+vi.mock('~/widgets/dataCollab/durableStorage', () => ({ sharedJournalStorage: () => ({
+  read: async (owner: string, scope: string) => structuredClone(journals.get(owner + ':' + scope) ?? null),
+  compareAndSet: async (owner: string, scope: string, sequence: number | null, next: SharedJournalRecord) => {
+    const key = owner + ':' + scope
+    if ((journals.get(key)?.sequence ?? null) !== sequence) return false
+    journals.set(key, structuredClone(next)); return true
+  }
+}) }))
 const auth = { userId: ref<string | null>('owner') }
 const syncUser = ref<{ sub: string } | null>({ sub: 'owner' })
 const friends = { friends: ref([{ id: 'friend', display_name: 'Ada', username: 'ada' }]), ensureFriendsLoaded: vi.fn(async () => {}) }
@@ -55,7 +67,7 @@ vi.mock('~/sync/outbox', async importOriginal => ({ ...await importOriginal<obje
 vi.mock('~/sync/replicator', async importOriginal => ({ ...await importOriginal<object>(), applyRemoteRows: applyRows }))
 
 const code = 'export function render() {}'
-const row = (key: string, value: unknown, kind: 'state' | 'store' = 'state', rev = 1): DataItem => ({ session_id: 's', key, value, kind, rev, deleted: false, updated_at: '2026-11-15T00:00:00Z' })
+const row = (key: string, value: unknown, kind: 'state' | 'store' = 'state', rev = 1): DataItem => ({ session_id: 's', key, value, kind, rev, deleted: false, updated_at: '2026-11-15T00:00:00Z', updated_by: 'owner' })
 let rows: DataItem[] = []
 let sessions: DataSession[] = []
 let members: DataSessionInfo['members'] = []
@@ -71,6 +83,7 @@ function button(wrapper: Awaited<ReturnType<typeof mountSuspended>>, text: strin
 }
 
 beforeEach(() => {
+  journals.clear()
   useWidgetDataCollaboration().stop()
   useWidgetDataNotices().value = {}
   auth.userId.value = 'owner'
@@ -115,7 +128,7 @@ beforeEach(() => {
         const old = rows.find(i => i.kind === change.kind && i.key === change.key)
         if ((old?.rev ?? 0) !== change.expectedRev) return { data: null, error: { code: '40001', message: 'data_conflict' } }
       }
-      const committed = changes.map(change => ({ ...row(change.key, change.value, change.kind, change.expectedRev + 1), deleted: !!change.deleted }))
+      const committed = changes.map(change => ({ ...row(change.key, change.value, change.kind, change.expectedRev + 1), deleted: !!change.deleted, updated_by: auth.userId.value! }))
       rows = [...rows.filter(i => !committed.some(c => c.kind === i.kind && c.key === i.key)), ...committed]
       return { data: committed, error: null }
     }
@@ -348,29 +361,43 @@ describe('shared todo runtime lifecycle', () => {
   })
 
   it('finishes an ordinary close save while invalidating queued saves on account change', async () => {
-    let shared!: ReturnType<typeof useWidgetDataRuntime>
-    const Widget = defineComponent({ setup() {
-      shared = useWidgetDataRuntime(() => 'shared-data:s', () => [{ path: 'index.js', code }])
-      return () => h('div')
-    } })
-    await mountSuspended(Widget)
-    shared.beginFrame()
-    await shared.state()
-    const closingSave = shared.writeState({ todos: ['Saved just before closing'] })
-    shared.dispose(closingSave)
-    await closingSave
-    expect(rows[0]?.value).toEqual(['Saved just before closing'])
-    // A second mounted frame belongs to the current actor, not to an account
-    // selected while its queued write is awaiting a microtask.
-    await mountSuspended(Widget)
-    shared.beginFrame()
-    await shared.state()
-    const writes = rpc.mock.calls.filter(([name]) => name === 'widget_data_write').length
-    const wrongAccountSave = shared.writeState({ todos: ['Wrong account'] })
-    auth.userId.value = 'another-account'
-    await expect(wrongAccountSave).rejects.toThrow('access_revoked')
-    expect(rpc.mock.calls.filter(([name]) => name === 'widget_data_write')).toHaveLength(writes)
-    shared.dispose()
+    let now = Date.now()
+    // The journal captures its clock at construction, so install the controllable
+    // wall clock before mounting either frame; leave task scheduling real.
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      let shared!: ReturnType<typeof useWidgetDataRuntime>
+      const Widget = defineComponent({ setup() {
+        shared = useWidgetDataRuntime(() => 'shared-data:s', () => [{ path: 'index.js', code }])
+        return () => h('div')
+      } })
+      await mountSuspended(Widget)
+      shared.beginFrame()
+      await shared.state()
+      const closingSave = shared.writeState({ todos: ['Saved just before closing'] })
+      const closed = shared.dispose(closingSave)
+      await closingSave
+      await closed
+      // Closing waits for local durability; the original server write may still
+      // be pending. Reopening must restore and later synchronize that same edit.
+      expect(journals.get('owner:shared-data:s')!.items.find(item => item.key === 'todos')?.value).toEqual(['Saved just before closing'])
+      // A second mounted frame belongs to the current actor, not to an account
+      // selected while its queued write is awaiting a microtask.
+      await mountSuspended(Widget)
+      shared.beginFrame()
+      expect(await shared.state()).toEqual({ todos: ['Saved just before closing'] })
+      // An attempted request keeps its original lease across teardown. Once that
+      // bounded lease expires, the reopened client safely resumes the same head.
+      now += SHARED_JOURNAL_LEASE_MS + 1
+      await shared.drain()
+      expect(rows[0]?.value).toEqual(['Saved just before closing'])
+      const writes = rpc.mock.calls.filter(([name]) => name === 'widget_data_write').length
+      const wrongAccountSave = shared.writeState({ todos: ['Wrong account'] })
+      auth.userId.value = 'another-account'
+      await expect(wrongAccountSave).rejects.toThrow('access_revoked')
+      expect(rpc.mock.calls.filter(([name]) => name === 'widget_data_write')).toHaveLength(writes)
+      await shared.dispose()
+    } finally { clock.mockRestore() }
   })
 
   it('keeps an unsaved draft across remote updates, applies only on request, detects stale writes and closes revoked access', async () => {
@@ -395,13 +422,27 @@ describe('shared todo runtime lifecycle', () => {
     await nextTick()
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('My unsaved draft')
     expect(rerender).not.toHaveBeenCalled()
-    await expect(shared.writeState({ todos: ['My unsaved draft'] })).rejects.toThrow('data_conflict')
+    // Accepted edits are saved locally even when their original remote revision
+    // conflicts. They must remain recoverable without overwriting remote data.
+    await shared.writeState({ todos: ['My unsaved draft'] })
+    await expect(shared.drain()).rejects.toThrow(/review/)
+    expect((await shared.checkpoint()).status).toBe('conflict')
+    expect(rows[0]?.value).toEqual(['New remote task'])
+    expect(journals.get('friend:shared-data:s')!.items.find(item => item.key === 'todos')?.value).toEqual(['My unsaved draft'])
     await nextTick()
     expect(wrapper.get('[role="status"]').text()).toContain('changed')
     await button(wrapper, 'Apply latest shared data (reloads this widget)').trigger('click')
     await flushPromises()
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('My unsaved draft')
+    expect((await shared.checkpoint()).status).toBe('conflict')
+    // A plain reload cannot discard an accepted durable draft. The host's
+    // explicit Use remote choice resolves it before requesting that reload.
+    await shared.resolvePersistence('remote')
+    rerender('shared-data:s')
+    await flushPromises()
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('New remote task')
     await shared.writeState({ todos: ['New remote task', 'Mine'] })
+    await shared.drain()
     expect(rows[0]).toMatchObject({ rev: 3, value: ['New remote task', 'Mine'] })
     callbacks.filter(c => c.table === 'widget_data_members').forEach(c => c.callback({ new: { profile_id: 'friend', status: 'revoked' } }))
     await nextTick()

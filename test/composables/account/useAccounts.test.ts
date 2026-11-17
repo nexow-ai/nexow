@@ -49,7 +49,7 @@ const h = vi.hoisted(() => {
   // What profiles.storage_mode the fake returns. 'local' keeps these tests on the
   // legacy bank/restore switch path they were written to lock in (the cloud path is
   // exercised by the sync-layer suites).
-  const state = { profileMode: 'local' as 'local' | 'cloud' }
+  const state = { profileMode: 'local' as 'local' | 'cloud', privacyMoving: false }
 
   const client = {
     from(_table: string) {
@@ -108,6 +108,7 @@ const h = vi.hoisted(() => {
       consumed.clear()
       openAuthCalls.length = 0
       state.profileMode = 'local'
+      state.privacyMoving = false
     }
   }
 })
@@ -141,6 +142,10 @@ vi.mock('~/composables/account/useAuthModal', () => ({
 // backup/rehydrate mocks above: these tests exercise only the token handling.
 // (cancelWorkspacesPersist is left real: it only clears a debounce timer.)
 vi.mock('~/accounts/logout', () => ({ signOutAndClean: vi.fn(async () => {}) }))
+vi.mock('~/accounts/storageMoveGuard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/accounts/storageMoveGuard')>()),
+  privacyMoveInFlight: () => h.state.privacyMoving
+}))
 
 mockNuxtImport('useSupabaseClient', () => () => h.client)
 mockNuxtImport('useSupabaseUser', () => () => h.userRef)
@@ -164,6 +169,31 @@ describe('useAccounts switch session handling', () => {
     vi.mocked(importBundle).mockClear()
     // Clear any busy flag left by a previous test's switch.
     useAccounts().busy.value = false
+  })
+
+  it('keeps the session and device account intact while widget storage is moving', async () => {
+    const target = 'move-protected-target'
+    await putAccount({ userId: target, email: 'protected@example.com', username: null, displayName: null, avatarUrl: null, lastActiveAt: 2 })
+    h.setLive('current-move-owner', { access_token: 'current-move-owner|a|0', refresh_token: 'current-move-owner|r|0' })
+    await setActiveUserId('current-move-owner')
+    const accounts = useAccounts()
+    await accounts.refresh()
+    h.state.privacyMoving = true
+    await accounts.switchTo(target)
+    await accounts.beginAddAccount()
+    await accounts.removeAccount(target)
+    const actualLogout = await vi.importActual<typeof import('~/accounts/logout')>('~/accounts/logout')
+    const signOut = vi.spyOn(h.client.auth, 'signOut')
+    try {
+      await actualLogout.signOutAndClean()
+      expect(signOut).not.toHaveBeenCalled()
+      expect(h.userRef.value).toEqual({ sub: 'current-move-owner' })
+      expect(await getActiveUserId()).toBe('current-move-owner')
+      expect(accounts.accounts.value.some(account => account.userId === target)).toBe(true)
+      expect(h.openAuthCalls).toHaveLength(0)
+      expect(exportBundle).not.toHaveBeenCalled()
+      expect(importBundle).not.toHaveBeenCalled()
+    } finally { signOut.mockRestore() }
   })
 
   it('re-seals the rotated refresh token after a silent switch (no re-auth prompt)', async () => {

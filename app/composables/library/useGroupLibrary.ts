@@ -10,9 +10,16 @@ import {
   renameGroupLibraryEntry,
   deleteGroupLibraryEntry,
   type GroupLibraryEntry,
-  type GroupLibraryMember
+  type GroupLibraryMember,
+  type ScreenResumeSource
 } from '~/widgets/db'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
+import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
+import { captureOwnedArchiveSource } from '~/widgets/db/archiveSource'
+import { versionFiles } from '~/widgets/files'
+import { isCloudMode } from '~/sync/mode'
+import { uid } from '~/sync/session'
+import { commitOutboxJournal } from '~/sync/outbox'
 
 // Registers the cross-tab group-library subscriber only once, however many
 // components use the composable (mirrors useLinks / useWidgetLibrary).
@@ -44,27 +51,44 @@ export function useGroupLibrary() {
     title: string
     layout: 'tabs' | 'mosaic' | 'group'
     members: { id: string; title: string; fx: number; fy: number; fw: number; fh: number }[]
-  }) {
+  }, opts: { resumeSources?: boolean; assertCurrent?: () => void } = {}) {
     if (!import.meta.client) return
-    const members: GroupLibraryMember[] = []
-    for (const m of input.members) {
-      const rec = await getWidgetRecord(m.id)
-      if (rec && rec.versions.length) {
-        members.push({
-          title: m.title,
-          versions: rec.versions,
-          activeVersionId: rec.activeVersionId,
-          fx: m.fx,
-          fy: m.fy,
-          fw: m.fw,
-          fh: m.fh
-        })
+    const operation = beginWidgetDataOperation(), ownerId = uid()
+    const assertCurrent = () => { operation.assert(); opts.assertCurrent?.() }
+    try {
+      assertCurrent()
+      const members: GroupLibraryMember[] = []
+      const resumeSources: ScreenResumeSource[] = []
+      for (const m of input.members) {
+        const rec = await getWidgetRecord(m.id)
+        assertCurrent()
+        if (rec && rec.versions.length) {
+          if (opts.resumeSources) {
+            const version = rec.versions.find(item => item.id === rec.activeVersionId) ?? rec.versions.at(-1)!
+            const source = await captureOwnedArchiveSource(m.id, String(members.length), versionFiles(version))
+            assertCurrent()
+            resumeSources.push(source)
+          }
+          members.push({
+            title: m.title,
+            versions: rec.versions,
+            activeVersionId: rec.activeVersionId,
+            fx: m.fx,
+            fy: m.fy,
+            fw: m.fw,
+            fh: m.fh
+          })
+        }
       }
-    }
-    if (!members.length) return
-    await saveGroupToLibrary({ title: input.title, layout: input.layout, members })
-    groupLibrary.value = await getGroupLibrary()
-    broadcastStoreChange('groups')
+      if (!members.length) return
+      await saveGroupToLibrary({ title: input.title, layout: input.layout, members, ...(opts.resumeSources ? { resumeSources } : {}) })
+      assertCurrent()
+      if (opts.resumeSources && isCloudMode()) commitOutboxJournal(ownerId)
+      assertCurrent()
+      groupLibrary.value = await getGroupLibrary()
+      assertCurrent()
+      broadcastStoreChange('groups')
+    } finally { operation.dispose() }
   }
 
   async function renameGroupLibrary(id: string, title: string) {

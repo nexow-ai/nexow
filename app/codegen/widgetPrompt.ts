@@ -4,7 +4,9 @@
 // app/utils/widgetContract.ts; ProviderSpec it references is connector-owned.)
 
 import { WIDGET_ACTION_INTERFACE_PROMPT } from './widgetActionPrompt'
+import { attachmentSummary } from './widgetChatHelpers'
 import { WIDGET_DESIGN_PROMPT } from './widgetDesign'
+import { WIDGET_PERSISTENCE_PROMPT } from './widgetPersistence'
 import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
 import {
@@ -36,6 +38,7 @@ import { MODULE_MAX_LINES, MODULE_TARGET_LINES } from './granularity'
 export const WIDGET_CONTRACT_PROMPT = `You generate the source code of a single dashboard widget.
 
 ${WIDGET_DESIGN_PROMPT}
+${WIDGET_PERSISTENCE_PROMPT}
 ${WIDGET_ACTION_INTERFACE_PROMPT}
 For native summaries with live source data, a deployed backend can opt in using app.json nativeGlance:{route:"native-summary",minIntervalSeconds:300}, where api["native-summary"] is GET. Return {glance:<valid ctx.glance payload>,sourceUpdatedAt:<actual source data timestamp in unix milliseconds>}. This route runs with strict read-only grants, no AI, notifications, wallet, writes or events; raw fetch is disabled. Use ctx.http (host-mediated GET only) or a read-only connection history call. It must finish in 3 seconds with a small result. Reuse scheduled jobs where needed; add this route and redeploy the backend to enable native refresh. Never advance sourceUpdatedAt just because the previous snapshot was read, and never use a new Date as a substitute for the source data's timestamp.
 
@@ -146,9 +149,9 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
 - ctx.onResume(cb) -> unsubscribe: while this widget's screen is off-screen the host PAUSES its live data to save load (subscriptions stop polling) but keeps the widget mounted with its DOM/state intact. cb() fires when the screen is shown again — refetch history here (e.g. re-run \`ctx.data.history(...)\` and redraw) to fill any gap that opened while paused. Live subscriptions resume automatically (the latest candle catches up on its own), so a subscribe-only widget that just updates the last bar usually doesn't need this. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.paused: boolean — true while this widget's screen is off-view (the host has paused its live data and parked its animation frames, but YOUR timers keep running unless you stop them). ctx.onPause(cb) -> unsubscribe: fires when the screen goes off-view — the mirror of ctx.onResume. Use the pair to stop and restart your own polling: clear setInterval/setTimeout loops and close sockets in onPause, restart them (and refetch any gap) in onResume, and skip periodic work while ctx.paused. Register in render(), unsubscribe in ctx.onCleanup.
-- ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, restored across page reloads (and best-effort across code edits). It is {} on first run. Read it at the start of render() to restore the last selection.
-- ctx.setState(patch): shallow-merge \`patch\` into ctx.state and persist it (debounced). Call it whenever the user changes a runtime selection you want to survive a refresh — e.g. the chosen symbol, the active timeframe, a toggled view. Keep the object small and JSON-safe (strings, numbers, plain objects/arrays). Example: on a symbol change do \`ctx.setState({ symbol })\`, and initialise from \`ctx.state.symbol || 'BTCUSDT'\`.
-- ctx.store: durable per-widget key/value storage for content the USER AUTHORS — todos, notes, journal entries, saved items. Unlike ctx.setState (ephemeral UI state, may drop the very last write), every ctx.store write is durably journalled and synced per key, so use it for anything whose loss the user would notice. API (all Promise-based): \`ctx.store.put(key, value)\`, \`ctx.store.get(key) -> value|null\`, \`ctx.store.list() -> [{ key, value, updatedAt }]\`, \`ctx.store.delete(key)\`. Values must be JSON-safe, ≤64 KB per key. Model each ITEM as its own key (e.g. \`todo:<id>\` -> { text, done }) rather than one big array under a single key — per-item keys merge cleanly across the user's devices. That rule is for items the user authors one at a time: NEVER use ctx.store for a time series, price/PnL/performance samples, logs or a cache — one key per sample plus a prune loop leaves a permanent tombstone per delete that every one of the user's devices re-downloads at every cold start (see PERFORMANCE CONTRACT). Keep such a series in ONE bounded array under one key (a few writes a minute at most) or in ctx.setState. Example: \`await ctx.store.put('todo:' + crypto.randomUUID(), { text, done: false })\`, render from \`await ctx.store.list()\`, complete with \`ctx.store.put(key, { ...item, done: true })\`, remove with \`ctx.store.delete(key)\`.
+- ctx.state: a plain JSON-safe object holding THIS widget's persisted runtime state, hydrated before render(). It is {} only when no state exists. Read it first and preserve its data across code edits and migrations.
+- ctx.setState(patch): synchronously shallow-merge \`patch\` into ctx.state and send it to the host's durable journal. Call whenever the user changes settings, progress, a selection or an input draft. Keep the object small and JSON-safe (strings, numbers, plain objects/arrays). Example: on a symbol change do \`ctx.setState({ symbol })\`, and initialise from \`ctx.state.symbol ?? 'BTCUSDT'\`. For a Save receipt use \`await ctx.persistence.flush()\`; inspect \`ctx.persistence.status()\` for pending sync or an error.
+- ctx.store: durable per-widget key/value storage for content the USER AUTHORS — todos, notes, journal entries, saved items and progress. Every write is journalled and synced per key. API (all Promise-based): \`ctx.store.put(key, value)\`, \`ctx.store.get(key) -> value|null\`, \`ctx.store.list() -> [{ key, value, updatedAt }]\`, \`ctx.store.delete(key)\`. Values must be JSON-safe, ≤64 KB per key. Model each ITEM as its own stable key (e.g. \`todo:<id>\` -> { schemaVersion: 1, text, done }) rather than one big array under a single key — per-item keys merge cleanly across devices. Await hydration and writes, and show read/write failures rather than resetting to an empty list. That rule is for items the user authors one at a time: NEVER use ctx.store for a time series, price/PnL/performance samples, logs or a cache — one key per sample plus a prune loop leaves a permanent tombstone per delete that every device re-downloads at cold start (see PERFORMANCE CONTRACT). Keep such a series in ONE bounded array under one key (a few writes a minute at most) or in ctx.setState. Example: create with \`await ctx.store.put('todo:' + crypto.randomUUID(), { schemaVersion: 1, text, done: false })\`, render from \`await ctx.store.list()\`, complete with \`await ctx.store.put(key, { ...item, done: true })\`, remove only on the user's Delete action with \`await ctx.store.delete(key)\`.
 - ctx.files: the widget's OWN uploaded files — images, video, MP3, PDF, Word (.docx) and Excel (.xlsx/.xls/.csv) the user put in it, or the widget saved. See WIDGET FILES below: \`ctx.files.list()\`, \`ctx.files.url(path)\`, \`ctx.files.read(path, { as })\`, \`ctx.files.pick({ accept, multiple })\`, \`ctx.files.save(path, data)\`, \`ctx.files.remove(path)\`, \`ctx.files.open(path, { edit })\`, \`ctx.files.onChange(cb)\`, \`ctx.files.onDrop(cb)\`.
 - ctx.glance: the summary the owner's NATIVE HOME SCREEN WIDGET (iPhone/Android, the Nexow app) shows — a phone home screen cannot run this code, so it draws a small structured payload instead. Call \`ctx.glance.set(payload)\` whenever the widget's headline data changes (after a load, a refresh tick, a user action) — calling it on every update is fine, the host keeps the last one and skips repeats. It resolves \`true\` when queued, \`false\` on a copy that does not publish (a preview, someone else's widget), and REJECTS with the reason on an invalid payload. \`ctx.glance.clear()\` removes it. Pick the ONE template that best answers "what would I want to see at a glance on my phone?": \`{ template: 'metric', title, value, unit?, delta?: { text: '+2.4%', trend: 'up'|'down'|'flat', good? }, subtitle? }\` (a price, a count, a score) · \`{ template: 'progress', title, value, goal, unit?, label?, style?: 'ring'|'bar' }\` (glasses of water, steps, a savings goal) · \`{ template: 'list', title, items: [{ label, value?, state?: 'good'|'bad'|'warn'|'neutral'|'done' }] }\` (≤5 rows: top bets, next tasks, standings) · \`{ template: 'sparkline', title, points: number[] (≤48), value?, unit?, delta? }\` (a trend) · \`{ template: 'countdown', title, target: ISO date or ms, label? }\` (the phone ticks it itself) · \`{ template: 'quote', text, author? }\`. Optional on all: \`accent\` ('blue'|'green'|'orange'|'red'|'purple'|'pink'|'teal'|'yellow'|'gray' or '#RRGGBB'), \`staleAfter\` (seconds after which the data should read as old — SET IT whenever the data moves: the host requests refreshes according to freshness, but iOS chooses the actual schedule and no exact interval is guaranteed; use ~300 for a live price or score, ~1800 for weather or a feed, ~86400 for a daily habit or goal; leave it out only for data that never goes stale, like a countdown or a quote). Short strings only (title ≤40, value ≤16, labels ≤40 chars; longer text is cut), ≤4 KB in all, and nothing secret — it is visible on the lock screen. Every widget with a headline number, a progress, a short list, a trend or a date to count down to SHOULD call ctx.glance.set; a pure game, a drawing tool or an editor need not.
 - ctx.emit(topic, payload): broadcast a semantic event so other widgets WIRED to this one can react. See INTER-WIDGET EVENTS below.
@@ -479,43 +482,7 @@ You are now in a back-and-forth conversation with the user about building and re
  *  system prefix is reused across chat turns (mirrors WIDGET_CONTRACT_PROMPT). */
 export const WIDGET_CHAT_SYSTEM = `${WIDGET_CONTRACT_PROMPT}\n\n${WIDGET_CHAT_DIRECTIVE}`
 
-// ───────────────────────────── chat compaction ────────────────────────────
-
-/** Output cap for the summariser turn. It writes prose, builds nothing, and its result
- *  is re-sent on every later turn — so a short ceiling is the point. */
-export const WIDGET_SUMMARY_MAX_TOKENS = 1500
-
-/**
- * System prompt for folding a builder conversation's older turns into one summary.
- *
- * Deliberately NOT WIDGET_CHAT_SYSTEM: that prompt's whole job is to make the model
- * write a widget, and pointing it at a transcript would produce another build. This one
- * never sees the tool surface.
- *
- * What it keeps is chosen for what a BUILDER conversation needs afterwards. The current
- * module is always re-sent in full, so the code itself never needs preserving — what
- * cannot be recovered from the code is everything the user asked for and the model
- * agreed to along the way: the rejected approaches, the stated preferences, the venue
- * decisions, the bugs already fixed once.
- */
-export const WIDGET_SUMMARY_SYSTEM = `You compress the earlier part of a conversation between a user and an AI that builds a dashboard widget for them. Your summary REPLACES those turns: from then on it is the only record of them the builder has, so anything you leave out is gone.
-
-The widget's current source code is always supplied separately and in full, so never restate or quote the code. Summarize the CONVERSATION around it.
-
-Write a compact briefing in plain prose with short headed sections. Preserve, in this order of priority:
-1. What the widget is for, and every preference or constraint the user stated — data sources and symbols, timeframes, styling, layout, wording, units, "always/never do X".
-2. Decisions and their reasons: approaches tried and rejected, why the current shape was chosen, anything the user corrected the builder on.
-3. Bugs already diagnosed and fixed, so the same mistake is not reintroduced.
-4. Anything explicitly deferred, unfinished, or asked for but not yet done.
-5. What tools and agents established — endpoints verified or found dead, response shapes, review findings not yet fixed — stated as facts, without the step-by-step activity.
-
-Drop entirely: pleasantries, restated requests, narration of what the builder was about to do, the tool and agent activity itself (keep only what it established), and code.
-
-Write only the summary. No preamble, no sign-off, no offer to continue.`
-
-/** The turn that asks for the summary, appended after the transcript being folded. */
-export const WIDGET_SUMMARY_REQUEST =
-  'Summarize the conversation above, following your instructions. This summary replaces those turns.'
+export { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM, WIDGET_SUMMARY_REQUEST } from './widgetSummary'
 
 /** What the codegen builder is told about one venue — a compact "capability card"
  *  derived from the provider registry, plus the venue's authoritative API `brief`
@@ -1077,51 +1044,7 @@ export function pinnedSummary(pinned: { id: string; name: string }[]): string {
   )
 }
 
-/** The "the user picked these backends" line for a chat turn — the widget-side
- *  counterpart to pinnedSummary(). A deployed backend already broadcasts to any widget
- *  over the widget bus (ctx.emit → widget_app_signals → `bus.broadcast(topic, …)`,
- *  see useAppSignals.ts; a converted bot keeps `bot:<id>`, an agent `agent:<id>`), but
- *  nothing tells the WIDGET-authoring model that channel exists — without this, the
- *  only way generated code ever calls `ctx.on('bot:<id>', …)` is if the model happens
- *  to already know the id. */
-export function attachmentSummary(
-  attachments: { kind: 'bot' | 'agent' | 'backend'; targetId: string; label: string; topic?: string }[]
-): string {
-  const noun = { bot: 'Bot', agent: 'Agent', backend: 'Backend' } as const
-  const list = attachments
-    .map((a) => `${noun[a.kind]} '${a.label}' — ctx.on('${a.topic ?? `${a.kind}:${a.targetId}`}', handler)`)
-    .join('; ')
-  return (
-    `Wire this widget to react to live signals from: ${list}. These are broadcast channels, not ` +
-    "request/response — register the handler once (e.g. in the widget's setup, not inside a " +
-    "render loop) and read the delivered payload's own `topic` field to see which signal fired " +
-    "(it carries the sender's configured label, not the channel name). Keep the widget's " +
-    'existing behavior for anything not listed here.'
-  )
-}
-
-/** Split a trailing "Options: A · B · C" line off an assistant chat reply into
- *  quick-reply buttons. Returns the visible message (line removed) and the parsed
- *  options. Requires ≥2 options; otherwise the text is returned untouched so a
- *  stray "Options:" mention in prose is never mangled. Pure + DOM-free (tested). */
-export function parseAssistantOptions(reply: string): { content: string; options: string[] } {
-  const text = reply ?? ''
-  const lines = text.split('\n')
-  let last = -1
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (lines[i]!.trim()) { last = i; break }
-  }
-  if (last < 0) return { content: text, options: [] }
-  const m = lines[last]!.match(/^\s*Options?\s*:\s*(.+?)\s*$/i)
-  if (!m) return { content: text, options: [] }
-  const options = m[1]!
-    .split(/\s*(?:·|•|\||\/|,)\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 4)
-  if (options.length < 2) return { content: text, options: [] }
-  return { content: lines.slice(0, last).join('\n').trimEnd(), options }
-}
+export { attachmentSummary, parseAssistantOptions } from './widgetChatHelpers'
 
 /**
  * Static safety check on generated widget code, for a verify-then-repair turn.

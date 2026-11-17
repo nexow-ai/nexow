@@ -25,6 +25,8 @@ import { syncClient, uid } from '~/sync/session'
 import { deleteAccount, deleteSealedSession, deleteSnapshot, getActiveUserId, setActiveUserId } from '~/accounts/db'
 import { clearPosterCacheFor } from '~/widgets/posterCache'
 import { clearBootSnapshotFor } from '~/sync/bootSnapshot'
+import { notify } from '~/utils/notify'
+import { holdAccountTransition, privacyMoveInFlight } from '~/accounts/storageMoveGuard'
 
 export async function signOutAndClean(opts?: {
   keepLocalData?: boolean
@@ -33,60 +35,67 @@ export async function signOutAndClean(opts?: {
    *  caller passes keepSnapshot to spare it from the per-account teardown. */
   keepSnapshot?: boolean
 }): Promise<void> {
-  const client = syncClient()
-  const userId = uid()
-
-  if (isCloudMode()) {
-    // The last few seconds of edits are still in the outbox — deliver them before
-    // anything is torn down. flushOutbox reports failure by RESOLVING false (it
-    // never throws), and teardown+wipe would silently discard those edits while the
-    // sign-out copy promises they're safe in the cloud — so ask before proceeding.
-    try {
-      const flushed = await flushOutbox()
-      if (!flushed && pendingWrites() > 0) {
-        const proceed =
-          typeof window === 'undefined'
-          || window.confirm(
-            'Some recent changes could not reach the cloud and will be lost if you sign out now. Sign out anyway?'
-          )
-        if (!proceed) return
-      }
-    } catch {
-      /* best-effort */
-    }
-    teardownCloudReplication()
+  if (privacyMoveInFlight()) {
+    notify({ level: 'info', title: 'Widget data is moving', description: 'Wait for the storage move to finish before signing out.' })
+    return
   }
-
+  const releaseTransition = holdAccountTransition()
   try {
-    await client?.auth.signOut()
-  } catch {
-    /* the local wipe still proceeds — a dead token must not block leaving */
-  }
+    const client = syncClient()
+    const userId = uid()
 
-  if (userId) {
-    // Logging out revokes this DEVICE's standing access to the account: sealed
-    // session and banked workspace snapshot both go. The switcher keeps the account
-    // listed (identity metadata only) so re-entry prefills, but asks for credentials.
-    try {
-      await deleteSealedSession(userId)
-      // The device's copy of the account's docs goes with its standing access.
-      await clearBootSnapshotFor(userId)
-      if (!opts?.keepSnapshot) await deleteSnapshot(userId)
-    } catch {
-      /* best-effort */
+    if (isCloudMode()) {
+      // The last few seconds of edits are still in the outbox — deliver them before
+      // anything is torn down. flushOutbox reports failure by RESOLVING false (it
+      // never throws), and teardown+wipe would silently discard those edits while the
+      // sign-out copy promises they're safe in the cloud — so ask before proceeding.
+      try {
+        const flushed = await flushOutbox()
+        if (!flushed && pendingWrites() > 0) {
+          const proceed =
+            typeof window === 'undefined'
+            || window.confirm(
+              'Some recent changes could not reach the cloud and will be lost if you sign out now. Sign out anyway?'
+            )
+          if (!proceed) return
+        }
+      } catch {
+        /* best-effort */
+      }
+      teardownCloudReplication()
     }
-  }
 
-  if (!opts?.keepLocalData) {
-    await wipeLocalData()
-  }
-  // An installed widget's on-device copy leaves with the session, whatever the mode.
-  // Loaded only here: the cache module brings IndexedDB into the first-visit bundle otherwise.
-  if (isWidgetAppRoute(window.location.pathname)) {
-    await import('~/widgets/pwa/payloadCache').then((cache) => cache.clearWidgetAppCache())
-  }
+    try {
+      await client?.auth.signOut()
+    } catch {
+      /* the local wipe still proceeds — a dead token must not block leaving */
+    }
 
-  window.location.reload()
+    if (userId) {
+      // Logging out revokes this DEVICE's standing access to the account: sealed
+      // session and banked workspace snapshot both go. The switcher keeps the account
+      // listed (identity metadata only) so re-entry prefills, but asks for credentials.
+      try {
+        await deleteSealedSession(userId)
+        // The device's copy of the account's docs goes with its standing access.
+        await clearBootSnapshotFor(userId)
+        if (!opts?.keepSnapshot) await deleteSnapshot(userId)
+      } catch {
+        /* best-effort */
+      }
+    }
+
+    if (!opts?.keepLocalData) {
+      await wipeLocalData()
+    }
+    // An installed widget's on-device copy leaves with the session, whatever the mode.
+    // Loaded only here: the cache module brings IndexedDB into the first-visit bundle otherwise.
+    if (isWidgetAppRoute(window.location.pathname)) {
+      await import('~/widgets/pwa/payloadCache').then((cache) => cache.clearWidgetAppCache())
+    }
+
+    window.location.reload()
+  } finally { releaseTransition() }
 }
 
 /** Where the browser lands once an account has been deleted: the public page,

@@ -22,6 +22,7 @@ export type InboundMessage =
   | BootDone
   | BusEmit
   | StateSet
+  | PersistenceRequest
   | EmbedRequest
   | DataRequest
   | StoreRequest
@@ -66,6 +67,7 @@ export type OutboundMessage =
   | DataResponse
   | EmbedResponse
   | StoreResponse
+  | PersistenceResponse
   | GlanceResponse
   | UsageResponse
   | ScoresResponse
@@ -139,6 +141,8 @@ export type DataMethod =
   | 'venueGet'
 
 export type StoreMethod = 'delete' | 'get' | 'list' | 'put'
+
+export type PersistenceMethod = 'flush' | 'status'
 
 export type FilesMethod = 'add' | 'dropTarget' | 'list' | 'open' | 'read' | 'remove' | 'save' | 'url'
 
@@ -222,6 +226,12 @@ export interface BusEmit {
 export interface StateSet {
   type: 'state:set'
   state?: Record<string, unknown>
+}
+
+export interface PersistenceRequest {
+  type: 'persistence:request'
+  reqId: number
+  method: PersistenceMethod
 }
 
 export interface EmbedRequest {
@@ -506,6 +516,13 @@ export interface EmbedResponse {
 
 export interface StoreResponse {
   type: 'store:response'
+  reqId: number
+  result?: unknown
+  error?: string
+}
+
+export interface PersistenceResponse {
+  type: 'persistence:response'
   reqId: number
   result?: unknown
   error?: string

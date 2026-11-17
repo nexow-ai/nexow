@@ -3,7 +3,7 @@
 // transport (useAnthropicStream) so it honors private vs platform mode too.
 
 import { ref } from 'vue'
-import { sanitizeCode } from '~/composables/codegen/useWidgetAI'
+import { sanitizeCode } from '~/codegen/sanitize'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '~/codegen/linkContract'
 import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
 import { addUsage, type TokenUsage } from '~/codegen/usage'

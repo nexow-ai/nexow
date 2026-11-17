@@ -107,6 +107,34 @@ describe('WidgetRuntime', () => {
     expect(srcdoc).toContain('<!doctype html>')
   })
 
+  it('defers native cached modules until the init import map instead of resolving CDN preloads first', async () => {
+    const url = 'https://esm.sh/chart.js@4.4.8'
+    const imports = { [url]: 'data:text/javascript;base64,ZXhwb3J0IHt9Ow==' }
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: `import { Chart } from '${url}'; export function render(){}`, widgetId: 'native-cached', mobileModuleImports: imports }
+    })
+    try {
+      const srcdoc = wrapper.find('iframe').attributes('srcdoc')!
+      expect(srcdoc).not.toContain('rel="modulepreload"')
+      expect(srcdoc).not.toContain('rel="preconnect"')
+      expect(wrapper.find('iframe').attributes('sandbox')).toBe('allow-scripts')
+      const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
+      expect(vi.mocked(useWidgetBridge).mock.calls.at(-1)![0].mobileModuleImports?.()).toEqual(imports)
+    } finally { wrapper.unmount() }
+  })
+
+  it.each([undefined, null, {}])('retains CDN preload hints for normal and empty-map online fallback hosts: %j', async mobileModuleImports => {
+    const url = 'https://esm.sh/chart.js@4.4.8'
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: `import { Chart } from '${url}'; export function render(){}`, widgetId: 'online-preload', mobileModuleImports }
+    })
+    try {
+      const srcdoc = wrapper.find('iframe').attributes('srcdoc')!
+      expect(srcdoc).toContain(`<link rel="modulepreload" href="${url}">`)
+      expect(srcdoc).toContain('<link rel="preconnect" href="https://esm.sh" crossorigin>')
+    } finally { wrapper.unmount() }
+  })
+
   it('wires the bridge: registers its message handler and exposes clearSubs', async () => {
     const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
     await mountSuspended(WidgetRuntime, { props: { code: 'export function render(){}', widgetId: 'w1' } })

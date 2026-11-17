@@ -26,6 +26,13 @@ const id = computed(() => String(route.params.id ?? ''))
 
 const launch = useWidgetAppLaunch(id)
 const { view, widget, runKey, token, writeGate, fromCache, offline, peek, confirming } = launch
+const persistenceSeed = computed(() => widget.value?.persistenceLoaded === true && launch.ownerId.value ? {
+  ownerId: launch.ownerId.value,
+  persistenceLoaded: true as const,
+  stateRevision: widget.value.stateRevision ?? null,
+  storeRevisions: widget.value.storeRevisions ?? {},
+  readAt: widget.value.readAt
+} : null)
 const installPrompt = useWidgetAppInstallPrompt(id)
 const { prompt, installing, installed, failed: installFailed, showMenuHint } = installPrompt
 
@@ -259,6 +266,7 @@ function openNexow(): void {
         lineage-owned
         :initial-state="widget.state"
         :initial-store-items="widget.storeItems"
+        :mobile-persistence-seed="persistenceSeed"
         :mobile-auth-token="token"
         :write-gate="writeGate"
         :scores-game-key="widget.gameKey ?? null"

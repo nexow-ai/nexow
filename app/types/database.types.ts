@@ -387,6 +387,7 @@ export interface Database {
           body: string
           // A widget attached to the comment (0174), sanitized at rest.
           artifact: Json | null
+          media: Json
           like_count: number
           created_at: string
           updated_at: string
@@ -398,6 +399,7 @@ export interface Database {
           parent_id?: string | null
           body: string
           artifact?: Json | null
+          media?: Json
           like_count?: number
           created_at?: string
           updated_at?: string
@@ -409,6 +411,7 @@ export interface Database {
           parent_id?: string | null
           body?: string
           artifact?: Json | null
+          media?: Json
           like_count?: number
           created_at?: string
           updated_at?: string

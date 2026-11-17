@@ -58,7 +58,10 @@ export function formatAppState(s: AppStateSnapshot, max = APP_STATE_MAX_CHARS): 
   const widgets = screen?.widgets ?? []
   lines.push(
     widgets.length
-      ? `Widgets on this screen: ${widgets.map((w) => `${w.title} [${w.id}${w.at ? ` ${w.at}` : ''}]`).join(', ')}`
+      ? `Widgets on this screen: ${widgets.map((w) => {
+          const state = [w.hidden ? 'hidden' : '', w.tiled ? 'tile' : '', w.collapsed ? 'title-only' : ''].filter(Boolean).join(', ')
+          return `${w.title} [${w.id}${w.at ? ` ${w.at}` : ''}]${state ? ` (${state})` : ''}`
+        }).join(', ')}`
       : 'Widgets on this screen: none'
   )
 
@@ -71,6 +74,12 @@ export function formatAppState(s: AppStateSnapshot, max = APP_STATE_MAX_CHARS): 
     .map((w) => `${w.name}: ${w.screens.map((x) => (x.id === s.tree.activeScreenId ? `${x.name}*` : x.name)).join(', ') || '(empty)'}`)
     .join(' · ')
   lines.push(`Workspaces → screens: ${tree}`)
+  if (screen?.boardElements?.length) {
+    // Keep user-authored text/URLs out of this trusted navigation readout. The
+    // insertion result returns the exact element; look can inspect its content.
+    lines.push(`Canvas elements: ${screen.boardElements.map(el => `${el.kind} [${el.id}] at ${el.fx},${el.fy} size ${el.fw},${el.fh}${el.above ? ' above widgets' : ''}`).join('; ')}`)
+  }
+  if (screen) lines.push(`Canvas: ${screen.locked ? 'locked' : 'unlocked'}, zoom ${Math.round((screen.zoom ?? 1) * 100)}%, scrolling horizontal ${screen.allowXScroll !== false ? 'on' : 'off'}, vertical ${screen.allowYScroll !== false ? 'on' : 'off'}.`)
   if(s.tree.panels?.length)lines.push(`Custom panel widgets: ${s.tree.panels.map(panel=>`${panel.title} [panel:${panel.id}] (${panel.open ? 'open' : 'closed'}; widget ${panel.widgetId})`).join(', ')}`)
 
   const u = s.unread ?? {}

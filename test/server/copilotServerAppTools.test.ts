@@ -28,6 +28,7 @@ vi.mock('~~/server/utils/copilotLayoutOps', () => ({
   clearLayoutScreen: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Cleared.' })),
   createLayoutWorkspace: vi.fn(async (_db: unknown, _u: string, input: { name: string }) => ({ rev: 5, changed: true, summary: 'Created.', workspaceId: 'ws-new', screenId: 'sc-new', name: input.name })),
   deleteLayoutWorkspace: vi.fn(async () => ({ rev: 6, changed: true, summary: 'Deleted the workspace.' })),
+  insertLayoutCanvasElement: vi.fn(async (_db: unknown, _u: string, _screen: string, input: Record<string, unknown>) => ({ rev: 5, changed: true, summary: 'Inserted note [board-new].', element: { id: 'board-new', ...input } })),
   moveLayoutScreen: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Moved.' })),
   moveLayoutWidget: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Moved.' })),
   renameLayoutScreen: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Renamed.' })),
@@ -36,6 +37,7 @@ vi.mock('~~/server/utils/copilotLayoutOps', () => ({
   resizeLayoutWidget: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Resized.' })),
   setLayoutScreenLock: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Locked.' })),
   setLayoutScreenZoom: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Zoomed.' })),
+  setLayoutScreenScroll: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Scroll set.' })),
   setLayoutWidgetHidden: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Hid.' })),
   setLayoutWidgetLock: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Locked.' }))
 }))
@@ -94,14 +96,82 @@ beforeEach(() => {
 })
 
 describe('appTreeFromLayout', () => {
+  it('carries tile and title-only states without changing the layout', () => {
+    const blob = layout()
+    const widget = blob.workspaces[0]!.dashboards[0]!.widgets[0]!
+    widget.tiled = true
+    widget.collapsed = true
+    const before = JSON.stringify(blob)
+    expect(appTreeFromLayout(blob, null).workspaces[0]!.screens[0]!.widgets).toEqual([
+      { id: 'a', title: 'BTC Chart', tiled: true, collapsed: true }
+    ])
+    expect(JSON.stringify(blob)).toBe(before)
+  })
+
   it('maps the blob and the active pick', () => {
     const tree = appTreeFromLayout(layout(), { workspaceId: 'ws2', screenId: 's3' })
     expect(tree.activeWorkspaceId).toBe('ws2')
     expect(tree.workspaces[0]!.screens[0]!.widgets).toEqual([{ id: 'a', title: 'BTC Chart' }])
   })
+
+  it('includes hidden widgets and native board state for recovery and follow-up actions', () => {
+    const blob = layout()
+    const screen = blob.workspaces[0]!.dashboards[0]!
+    screen.widgets[0]!.hidden = true
+    screen.boardElements = [{ id: 'native-note', kind: 'note', content: 'Plan', fx: 0, fy: 0, fw: 0.2, fh: 0.2 }]
+    screen.allowXScroll = false
+    screen.zoom = 0.8
+    expect(appTreeFromLayout(blob, null).workspaces[0]!.screens[0]).toMatchObject({
+      widgets: [{ id: 'a', hidden: true }],
+      boardElements: [{ id: 'native-note', kind: 'note', content: 'Plan' }],
+      allowXScroll: false, zoom: 0.8
+    })
+  })
 })
 
 describe('makeServerAppExecutor', () => {
+  it('writes native inserts on the server, with shared input validation and no browser layout race', async () => {
+    const browser = makeBrowser()
+    const input = { kind: 'note', content: 'Plan', above: false, geometry: { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.3 } }
+    const result = await exec(browser).run('insert_canvas_element', input, 'tu-insert')
+    expect(ops.insertLayoutCanvasElement).toHaveBeenCalledWith({}, 'u1', 's1', input, expect.objectContaining({ assertCurrent: expect.any(Function) }))
+    expect(browser.ask).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ meta: { screenId: 's1', element: { id: 'board-new', content: 'Plan' } } })
+    await expect(exec(browser).run('insert_canvas_element', { kind: 'image', src: 'file:///private/photo.png' }, 'tu-bad')).rejects.toThrow(/HTTP/)
+    expect(ops.insertLayoutCanvasElement).toHaveBeenCalledOnce()
+  })
+
+  it('sets explicit canvas scroll axes through the single server writer', async () => {
+    const browser = makeBrowser()
+    await exec(browser).run('manage_screen', { op: 'scroll', screen: 'forex', allowYScroll: false }, 'tu-scroll')
+    expect(ops.setLayoutScreenScroll).toHaveBeenCalledWith({}, 'u1', 's2', { y: false }, expect.objectContaining({ assertCurrent: expect.any(Function) }))
+    expect(browser.ask).not.toHaveBeenCalled()
+  })
+
+  it('requires one scoped approval to archive a widget and never archives on no or without a tab', async () => {
+    const no = makeBrowser({ __confirm: 'declined' })
+    expect(await exec(no).run('widget_action', { op: 'close', widget: 'btc chart' }, 'tu-no')).toMatchObject({ meta: { declined: true } })
+    expect(ops.archiveLayoutWidget).not.toHaveBeenCalled()
+    expect(await exec().run('widget_action', { op: 'close', widget: 'btc chart' }, 'tu-missing')).toMatchObject({ isError: true })
+    expect(ops.archiveLayoutWidget).not.toHaveBeenCalled()
+    const yes = makeBrowser({ __confirm: 'approved' })
+    await exec(yes).run('widget_action', { op: 'close', widget: 'btc chart' }, 'tu-yes')
+    expect(yes.ask).toHaveBeenCalledOnce()
+    expect(yes.ask).toHaveBeenCalledWith('tu-yes', '__confirm', expect.objectContaining({ action: 'widgetAction', args: { widget: 'BTC Chart', action: 'close and archive' }, danger: true }))
+    expect(ops.archiveLayoutWidget).toHaveBeenCalledWith({}, 'u1', 'a', expect.objectContaining({ assertCurrent: expect.any(Function) }))
+  })
+  it.each(['collapse_to_tile', 'expand_from_tile'])('sends %s to the live window without a server layout write', async (op) => {
+    const browser = makeBrowser()
+    const input = { widget: 'btc chart', op }
+    const before = JSON.stringify(layoutRef)
+    const result = await exec(browser).run('widget_action', input, 'tu-tile')
+    expect(browser.ask).toHaveBeenCalledWith('tu-tile', 'widget_action', input, { afterRev: 4 })
+    expect(result?.content).toBe('widget_action done in the tab')
+    expect(JSON.stringify(layoutRef)).toBe(before)
+    expect(ops.resizeLayoutWidget).not.toHaveBeenCalled()
+    expect(build.queueServerWidgetTurn).not.toHaveBeenCalled()
+  })
+
   it('sends view tools to the tab with the revision to wait for', async () => {
     const browser = makeBrowser()
     const { run } = exec(browser)
@@ -146,7 +216,7 @@ describe('makeServerAppExecutor', () => {
 
     const okBrowser = makeBrowser({ __confirm: 'approved' })
     const ok = await exec(okBrowser).run('manage_workspace', { op: 'delete', workspace: 'crypto' }, 'tu2')
-    expect(ops.deleteLayoutWorkspace).toHaveBeenCalledWith({}, 'u1', 'ws2')
+    expect(ops.deleteLayoutWorkspace).toHaveBeenCalledWith({}, 'u1', 'ws2', expect.objectContaining({ assertCurrent: expect.any(Function) }))
     expect(ok?.content).toMatch(/Deleted the workspace/)
   })
 

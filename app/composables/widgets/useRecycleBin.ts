@@ -14,10 +14,14 @@ import {
   type RecycledWidget
 } from '~/widgets/db'
 import type { PersistedState } from '~/composables/widgets/useDashboards'
+import { drainWidgetData } from '~/widgets/dataCollab/persistence'
+import { beginWidgetDataOperation, widgetDataScopeKey } from '~/widgets/db/operationScope'
+import { captureWidgetDataArchiveBinding, validateWidgetDataArchiveRestore } from '~/widgets/dataCollab/archiveBinding'
+import { versionFiles } from '~/widgets/files'
 
 // A removed widget's full IDB state, captured before deletion so an undo can restore
 // the data, not just the layout box. Bounded; in-memory, session-scoped.
-const _recycleBin = new Map<string, RecycledWidget>()
+const _recycleBin = new Map<string, { scope: string, snapshot: RecycledWidget }>()
 const _MAX_RECYCLE = 100
 // In-flight recycle snapshots, keyed by widget id. A removal kicks off an async
 // snapshot-then-hard-delete; an immediate undo must wait for these so the bin is
@@ -36,37 +40,51 @@ export function useRecycleBin() {
   // hard-deletes it, so an undo restores code + runtime state + links (not just the
   // empty layout box). Best-effort — archiving still runs even if the snapshot fails.
   function recycleAndArchive(widget: { id: string; title: string }): Promise<void> {
+    const key = `${widgetDataScopeKey()}\u0000${widget.id}`
     const p = _doRecycleAndArchive(widget).finally(() => {
-      if (_inFlightRecycle.get(widget.id) === p) _inFlightRecycle.delete(widget.id)
+      if (_inFlightRecycle.get(key) === p) _inFlightRecycle.delete(key)
     })
-    _inFlightRecycle.set(widget.id, p)
+    _inFlightRecycle.set(key, p)
     return p
   }
 
   async function _doRecycleAndArchive(widget: { id: string; title: string }) {
+    const operation = beginWidgetDataOperation()
+    const scope = widgetDataScopeKey()
     try {
-      const snap = await snapshotWidgetForRecycle(widget.id)
-      if (snap) {
-        _recycleBin.set(widget.id, snap)
-        if (_recycleBin.size > _MAX_RECYCLE) {
-          const oldest = _recycleBin.keys().next().value
-          if (oldest !== undefined) _recycleBin.delete(oldest)
+      // Capture the latest input rather than the previous host debounce. A failed
+      // drain must not proceed to the destructive archive/delete cascade.
+      await drainWidgetData(widget.id)
+      operation.assert()
+      try {
+        const dataSession = await captureWidgetDataArchiveBinding(widget.id)
+        operation.assert()
+        const snap = dataSession ? await snapshotWidgetForRecycle(widget.id, dataSession) : await snapshotWidgetForRecycle(widget.id)
+        operation.assert()
+        if (snap) {
+          _recycleBin.set(widget.id, { scope, snapshot: snap })
+          if (_recycleBin.size > _MAX_RECYCLE) {
+            const oldest = _recycleBin.keys().next().value
+            if (oldest !== undefined) _recycleBin.delete(oldest)
+          }
+          // Drop log buckets for the links this removal cascades away.
+          for (const l of snap.links) {
+            const id = (l as { id?: string })?.id
+            if (id) linkLogs.remove(id)
+          }
         }
-        // Drop log buckets for the links this removal cascades away.
-        for (const l of snap.links) {
-          const id = (l as { id?: string })?.id
-          if (id) linkLogs.remove(id)
-        }
+      } catch (err) {
+        operation.assert()
+        console.warn('[nexow] could not snapshot widget for undo recovery', err)
       }
-    } catch (err) {
-      console.warn('[nexow] could not snapshot widget for undo recovery', err)
-    }
-    // Forget the removed widget's ephemeral view + generation state.
-    widgetView.clear(widget.id)
-    editorTabs.clear(widget.id)
-    clearWidgetGeneration(widget.id)
-    clearWidgetDraft(widget.id)
-    await archiveWidget(widget)
+      // Forget the removed widget's ephemeral view + generation state.
+      widgetView.clear(widget.id)
+      editorTabs.clear(widget.id)
+      clearWidgetGeneration(widget.id)
+      clearWidgetDraft(widget.id)
+      await archiveWidget(widget)
+      operation.assert()
+    } finally { operation.dispose() }
   }
 
   // Before applying a restored layout, recreate any IDB record an undo/redo brings
@@ -74,27 +92,45 @@ export function useRecycleBin() {
   // widget's box mounts against an already-restored record (no empty-flash race).
   async function restoreMissingRecords(state: PersistedState): Promise<void> {
     if (!import.meta.client) return
-    // Wait for any in-flight removal to finish snapshotting into the bin (and to
-    // finish its hard-delete) so a fast undo doesn't race it into an empty box.
-    if (_inFlightRecycle.size) await Promise.allSettled([..._inFlightRecycle.values()])
-    if (!_recycleBin.size) return
-    const ids: string[] = []
-    const seen = new Set<string>()
-    for (const ws of state.workspaces)
-      for (const d of ws.dashboards)
-        for (const w of d.widgets)
-          if (_recycleBin.has(w.id) && !seen.has(w.id)) {
-            seen.add(w.id)
-            ids.push(w.id)
+    const operation = beginWidgetDataOperation()
+    const scope = widgetDataScopeKey()
+    try {
+      // Wait for any in-flight removal to finish snapshotting into the bin (and to
+      // finish its hard-delete) so a fast undo doesn't race it into an empty box.
+      const pending = [..._inFlightRecycle].filter(([key]) => key.startsWith(`${scope}\u0000`)).map(([, promise]) => promise)
+      if (pending.length) await Promise.allSettled(pending)
+      operation.assert()
+      if (!_recycleBin.size) return
+      const ids: string[] = []
+      const seen = new Set<string>()
+      for (const ws of state.workspaces)
+        for (const d of ws.dashboards)
+          for (const w of d.widgets)
+            if (_recycleBin.get(w.id)?.scope === scope && !seen.has(w.id)) {
+              seen.add(w.id)
+              ids.push(w.id)
+            }
+      for (const id of ids) {
+        try {
+          const entry = _recycleBin.get(id)
+          if (!entry || entry.scope !== scope) continue
+          if (entry.snapshot.dataSession) {
+            const source = entry.snapshot.record.versions.find(version => version.id === entry.snapshot.record.activeVersionId)
+            await validateWidgetDataArchiveRestore(entry.snapshot.dataSession, source ? versionFiles(source) : undefined)
+            operation.assert()
           }
-    for (const id of ids) {
-      try {
-        if (await getWidgetRecord(id)) continue
-        await restoreWidgetFromRecycle(_recycleBin.get(id)!)
-      } catch (err) {
-        console.warn('[nexow] could not restore widget data on undo/redo', err)
+          const record = await getWidgetRecord(id)
+          operation.assert()
+          if (record) continue
+          await restoreWidgetFromRecycle(entry.snapshot)
+          operation.assert()
+        } catch (err) {
+          operation.assert()
+          if (_recycleBin.get(id)?.snapshot.dataSession) throw err
+          console.warn('[nexow] could not restore widget data on undo/redo', err)
+        }
       }
-    }
+    } finally { operation.dispose() }
   }
 
   return { recycleAndArchive, restoreMissingRecords }

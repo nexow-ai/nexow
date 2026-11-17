@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { copilotAppToolDefs, makeAppToolExecutor, type AppPerson, type CopilotAppDeps } from '~/copilot/copilotAppTools'
 import type { AppTree } from '~/copilot/appActions'
 import type { CopilotToolDeps } from '~/copilot/copilotTools'
+import { createCanvasElement } from '~/copilot/canvasElement'
 
 const tree: AppTree = {
   activeWorkspaceId: 'w1',
@@ -46,8 +47,10 @@ function makeDeps(over: Partial<CopilotAppDeps> = {}) {
       setLock: vi.fn(),
       clear: vi.fn(),
       tidy: vi.fn(() => ({ moved: 2, skipped: false })),
-      setZoom: vi.fn((_id: string, z: number) => z)
+      setZoom: vi.fn((_id: string, z: number) => z),
+      setScroll: vi.fn()
     },
+    insertCanvasElement: vi.fn((_id, input) => createCanvasElement(input, 'element-new', { w: 1200, h: 800 })),
     widget: {
       view: vi.fn(async (_hit, op) => `did ${op}`),
       rename: vi.fn(),
@@ -107,12 +110,23 @@ function makeDeps(over: Partial<CopilotAppDeps> = {}) {
 }
 
 describe('copilotAppToolDefs', () => {
+  it('offers explicit tile commands and describes their distinct title-only counterparts', () => {
+    const def = copilotAppToolDefs().find(tool => tool.name === 'widget_action')!
+    const schema = def.input_schema as unknown as { properties: { op: { enum: string[] } } }
+    expect(schema.properties.op.enum).toEqual(expect.arrayContaining(['collapse', 'expand', 'collapse_to_tile', 'expand_from_tile']))
+    expect(def.description).toContain('collapse_to_tile parks a canvas widget as an icon square')
+    expect(def.description).toContain('expand_from_tile restores its previous size')
+    expect(def.description).toContain('collapse/expand control the title-only strip')
+    expect(def.description).toContain('Panels do not yet support icon tiles')
+  })
+
   it('declares static schemas with unique names', () => {
     const defs = copilotAppToolDefs()
     const names = defs.map((d) => d.name)
     expect(new Set(names).size).toBe(names.length)
     expect(names).toContain('open_surface')
     expect(names).toContain('build_dashboard')
+    expect(names).toContain('insert_canvas_element')
     // Nothing per-user may leak into the cached schema.
     expect(JSON.stringify(defs)).not.toContain('Overview')
   })
@@ -183,6 +197,58 @@ describe('makeAppToolExecutor', () => {
     expect(deps.widget.view).not.toHaveBeenCalled()
   })
 
+  it('inserts a typed board element into a resolved screen and returns its id and content', async () => {
+    const deps = makeDeps()
+    const geometry = { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.25 }
+    const result = await makeAppToolExecutor(deps)('insert_canvas_element', { screen: 'second', kind: 'note', content: 'Roadmap', color: '#fef08a', geometry })
+    expect(deps.insertCanvasElement).toHaveBeenCalledWith('s2', { kind: 'note', content: 'Roadmap', color: '#fef08a', geometry })
+    expect(result).toMatchObject({ content: expect.stringContaining('element-new'), meta: { screenId: 's2', element: { kind: 'note', content: 'Roadmap', ...geometry } } })
+    expect(deps.confirm).not.toHaveBeenCalled()
+  })
+
+  it('rejects invalid native insert payloads before mutating the screen', async () => {
+    const deps = makeDeps()
+    const run = makeAppToolExecutor(deps)
+    await expect(run('insert_canvas_element', { kind: 'image', src: 'javascript:alert(1)' })).rejects.toThrow(/HTTP/)
+    await expect(run('insert_canvas_element', { kind: 'note', fontSize: 1000 })).rejects.toThrow(/fontSize/)
+    await expect(run('insert_canvas_element', { kind: 'iframe', content: '<script />' })).rejects.toThrow(/kind/)
+    expect(deps.insertCanvasElement).not.toHaveBeenCalled()
+  })
+
+  it('uses explicit scroll settings and rejects malformed axes', async () => {
+    const deps = makeDeps()
+    const run = makeAppToolExecutor(deps)
+    await run('manage_screen', { op: 'scroll', allowXScroll: false, allowYScroll: true })
+    expect(deps.screen.setScroll).toHaveBeenCalledWith('s1', { x: false, y: true })
+    await expect(run('manage_screen', { op: 'scroll', allowXScroll: 'false' })).rejects.toThrow(/true or false/)
+    await expect(run('manage_screen', { op: 'scroll' })).rejects.toThrow(/needs/)
+    expect(deps.screen.setScroll).toHaveBeenCalledOnce()
+  })
+
+  it.each([false, { text: 'different action', recipient: '' }] as const)('requires an explicit yes before close/clear/delete and treats %j as no approval', async answer => {
+    const deps = makeDeps({ confirm: vi.fn(async () => answer) })
+    const run = makeAppToolExecutor(deps)
+    for (const [name, input] of [
+      ['widget_action', { op: 'close', widget: 'btc chart' }],
+      ['manage_screen', { op: 'close' }],
+      ['manage_screen', { op: 'clear' }],
+      ['manage_workspace', { op: 'delete', workspace: 'crypto' }]
+    ] as const) expect(await run(name, input)).toMatchObject({ meta: { declined: true } })
+    expect(deps.widget.close).not.toHaveBeenCalled()
+    expect(deps.screen.close).not.toHaveBeenCalled()
+    expect(deps.screen.clear).not.toHaveBeenCalled()
+    expect(deps.workspace.remove).not.toHaveBeenCalled()
+    expect(deps.confirm).toHaveBeenCalledTimes(4)
+  })
+
+  it('checks the originating turn again after confirmation before closing a widget', async () => {
+    let cancelled = false
+    const deps = makeDeps({ assertCurrent: () => { if (cancelled) throw new Error('cancelled') }, confirm: vi.fn(async () => { cancelled = true; return true }) })
+    await expect(makeAppToolExecutor(deps)('widget_action', { op: 'close', widget: 'btc chart' })).rejects.toThrow('cancelled')
+    expect(deps.widget.close).not.toHaveBeenCalled()
+    expect(deps.confirm).toHaveBeenCalledOnce()
+  })
+
   it('routes widget view ops through view() and layout ops to their deps', async () => {
     const deps = makeDeps()
     const exec = makeAppToolExecutor(deps)
@@ -198,6 +264,22 @@ describe('makeAppToolExecutor', () => {
     const b = await exec('widget_action', { widget: 'BTC chart', op: 'pause_backend' })
     expect(deps.widget.backend).toHaveBeenCalledWith('a', 'pause')
     expect(b?.content).toBe('Paused the backend.')
+  })
+
+  it.each(['collapse_to_tile', 'expand_from_tile'] as const)('routes %s through the shared browser view commands used by voice', async (op) => {
+    const deps = makeDeps()
+    const result = await makeAppToolExecutor(deps)('widget_action', { widget: 'BTC chart', op })
+    expect(deps.widget.view).toHaveBeenCalledWith(expect.objectContaining({ widget: expect.objectContaining({ id: 'a' }) }), op, undefined)
+    expect(result).toMatchObject({ content: `did ${op}`, meta: { widgetId: 'a', op } })
+    expect(deps.confirm).not.toHaveBeenCalled()
+    expect(deps.widget.resize).not.toHaveBeenCalled()
+    expect(deps.widget.backend).not.toHaveBeenCalled()
+  })
+
+  it('rejects an unknown tile command before touching the widget', async () => {
+    const deps = makeDeps()
+    await expect(makeAppToolExecutor(deps)('widget_action', { widget: 'BTC chart', op: 'toggle_tile' })).rejects.toThrow(/widget_action needs op/)
+    expect(deps.widget.view).not.toHaveBeenCalled()
   })
 
   it('builds a dashboard: one new screen, every widget in parallel in the background', async () => {

@@ -23,8 +23,10 @@ import type { NuxtApp } from '#app'
 import { notify } from '~/utils/notify'
 import { bootState } from '~/composables/account/useAppBoot'
 import { isScreenRecorderIdle } from '~/composables/ui-chrome/useScreenRecorder'
+import { isEmbeddedWidgetPath } from '~/widgets/pwa/embedBoundary'
 
 export default defineNuxtPlugin((nuxtApp) => {
+  if (isEmbeddedWidgetPath(window.location.pathname)) return
   nuxtApp.hook('app:mounted', () => {
     // The setup argument is typed without plugin injections; $pwa is one.
     const { $pwa } = nuxtApp as NuxtApp

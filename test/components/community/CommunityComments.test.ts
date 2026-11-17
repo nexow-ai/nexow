@@ -12,6 +12,7 @@ import { nextTick, ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityComments from '~/components/community/CommunityComments.vue'
 import type { CommunityComment } from '~/types/profileFeed'
+import type { AddCommentOptions } from '~/utils/community/commentMedia'
 
 const { store, notify, nexowDb } = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -33,7 +34,8 @@ const { store, notify, nexowDb } = vi.hoisted(() => ({
     mentionHandled: false,
     load: vi.fn(async () => {}),
     loadEarlier: vi.fn(async () => {}),
-    add: vi.fn(async (_body: string, _parent: string | null) => ({ error: store.addError })),
+    add: vi.fn<(_body: string, _parent: string | null, options?: AddCommentOptions) => Promise<{ error?: string | null; id?: string }>>(async (_body, _parent, options): Promise<{ error?: string | null; id?: string }> => ({ error: store.addError, ...(options ? { id: options.commentId } : {}) })),
+    refreshMedia: vi.fn(async (_id: string) => {}),
     edit: vi.fn(async (_c: CommunityComment, _body: string) => ({ error: store.editError })),
     remove: vi.fn(async (_c: CommunityComment) => ({ error: store.removeError })),
     startRealtime: vi.fn(),
@@ -58,6 +60,7 @@ mockNuxtImport('useCommunityComments', () => () => ({
   load: store.load,
   loadEarlier: store.loadEarlier,
   add: store.add,
+  refreshMedia: store.refreshMedia,
   edit: store.edit,
   remove: store.remove,
   startRealtime: store.startRealtime
@@ -126,6 +129,12 @@ const nodes = (w: Awaited<ReturnType<typeof mount>>) => w.findAllComponents({ na
 /** A keydown on the composer textarea. */
 async function typeKey(w: Awaited<ReturnType<typeof mount>>, key: string, opts: KeyboardEventInit = {}) {
   await w.find('textarea').trigger('keydown', { key, ...opts })
+}
+
+async function pickFiles(wrapper: Awaited<ReturnType<typeof mount>>, files: File[]) {
+  const input = wrapper.get('[data-testid="comment-media-input"]')
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
+  await input.trigger('change')
 }
 
 describe('CommunityComments', () => {
@@ -210,6 +219,88 @@ describe('CommunityComments', () => {
   })
 
   describe('sending', () => {
+    it('sends media without text and clears the preview only after success', async () => {
+      const wrapper = await mount()
+      const image = new File(['photo'], 'photo.png', { type: 'image/png' })
+      await pickFiles(wrapper, [image])
+      expect(wrapper.find('[data-testid="composer-media"]').exists()).toBe(true)
+      const button = wrapper.get('button[aria-label="Add comment"]')
+      expect(button.attributes('disabled')).toBeUndefined()
+      await button.trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalledWith('', null, expect.objectContaining({ files: [image], commentId: expect.any(String) })))
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="composer-media"]').exists()).toBe(false))
+    })
+
+    it('keeps files, words and the same comment identity after a failed send', async () => {
+      store.addError = 'failed'
+      const wrapper = await mount()
+      const image = new File(['photo'], 'photo.png', { type: 'image/png' })
+      await wrapper.get('textarea').setValue('Keep my caption')
+      await pickFiles(wrapper, [image])
+      await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalledTimes(1))
+      const firstId = store.add.mock.calls[0]![2]!.commentId
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Keep my caption')
+      expect(wrapper.find('[data-testid="composer-media"]').exists()).toBe(true)
+      store.addError = null
+      await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalledTimes(2))
+      expect(store.add.mock.calls[1]![2]!.commentId).toBe(firstId)
+    })
+
+    it('keeps the draft when an upload send returns no matching publication receipt', async () => {
+      store.add.mockResolvedValueOnce({ id: 'different-comment' })
+      const wrapper = await mount()
+      await pickFiles(wrapper, [new File(['photo'], 'photo.png', { type: 'image/png' })])
+      await wrapper.get('textarea').setValue('Keep until confirmed')
+      await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+      expect(wrapper.find('[data-testid="composer-media"]').exists()).toBe(true)
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('Keep until confirmed')
+    })
+
+    it('preserves edited content as a new draft when an uncertain prior send already succeeded', async () => {
+      store.add.mockResolvedValueOnce({ error: 'alreadySent', id: 'sent-comment' })
+      const wrapper = await mount()
+      await pickFiles(wrapper, [new File(['photo'], 'photo.png', { type: 'image/png' })])
+      await wrapper.get('textarea').setValue('My revised caption')
+      await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+      const firstId = store.add.mock.calls[0]![2]!.commentId
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('My revised caption')
+      expect(wrapper.find('[data-testid="composer-media"]').exists()).toBe(true)
+      expect(store.add).toHaveBeenCalledTimes(1)
+      await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalledTimes(2))
+      expect(store.add.mock.calls[1]![2]!.commentId).not.toBe(firstId)
+    })
+
+    it('removes a picked item and rejects unsupported or oversized attachments without replacing the draft', async () => {
+      const wrapper = await mount()
+      await pickFiles(wrapper, [new File(['photo'], 'photo.png', { type: 'image/png' })])
+      await pickFiles(wrapper, [new File(['text'], 'notes.txt', { type: 'text/plain' })])
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+      expect(wrapper.findAll('[data-testid="composer-media-item"]')).toHaveLength(1)
+      const large = new File(['x'], 'large.png', { type: 'image/png' })
+      Object.defineProperty(large, 'size', { value: 9 * 1024 * 1024 })
+      await pickFiles(wrapper, [large])
+      expect(wrapper.findAll('[data-testid="composer-media-item"]')).toHaveLength(1)
+      await wrapper.get('button[aria-label="Remove photo.png"]').trigger('click')
+      expect(wrapper.find('[data-testid="composer-media"]').exists()).toBe(false)
+      expect(store.add).not.toHaveBeenCalled()
+    })
+
+    it('keeps the reply destination when sending an image', async () => {
+      store.comments = [comment({ id: 'reply-target' })]
+      const wrapper = await mount()
+      nodes(wrapper)[0]!.vm.$emit('reply', store.comments[0])
+      await nextTick()
+      const image = new File(['photo'], 'photo.png', { type: 'image/png' })
+      await pickFiles(wrapper, [image])
+      await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+      await vi.waitFor(() => expect(store.add).toHaveBeenCalledWith(expect.any(String), 'reply-target', expect.objectContaining({ files: [image] })))
+    })
+
     it('offers the same emoji picker the chat uses', async () => {
       const wrapper = await mount()
       expect(wrapper.find('button[aria-label="Emoji, stickers & GIFs"]').exists()).toBe(true)

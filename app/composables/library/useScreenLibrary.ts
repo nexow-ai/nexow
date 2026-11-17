@@ -10,6 +10,7 @@ import {
   saveScreenToLibrary,
   updateScreenLibraryEntry,
   type ScreenLibraryEntry,
+  type ScreenResumeSource,
   type WidgetMeta
 } from '~/widgets/db'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
@@ -17,6 +18,12 @@ import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { captureScreen } from '~/marketplace/capture'
 import { broadcastStoreChange, onStoreChange } from '~/utils/persistence/crossTab'
 import { useScreenPictures } from '~/composables/library/useScreenPictures'
+import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
+import { captureOwnedArchiveSource } from '~/widgets/db/archiveSource'
+import { versionFiles } from '~/widgets/files'
+import { commitOutboxJournal } from '~/sync/outbox'
+import { isCloudMode } from '~/sync/mode'
+import { uid } from '~/sync/session'
 
 // Registers the cross-tab subscriber only once, however many components use the
 // composable (mirrors useWidgetLibrary).
@@ -43,17 +50,42 @@ export function useScreenLibrary() {
    * links between them) into a publishable payload. Returns null when the screen
    * has nothing runnable on it — an empty screen is not worth an entry.
    */
-  async function saveScreen(dashboard: Dashboard): Promise<ScreenLibraryEntry | null> {
+  async function saveScreen(dashboard: Dashboard, opts: { assertCurrent?: () => void; resumeSources?: boolean } = {}): Promise<ScreenLibraryEntry | null> {
     if (!import.meta.client) return null
-    const screen = await captureScreen(dashboard)
-    if (!screen) return null
-    const entry = await saveScreenToLibrary({ title: dashboard.name, screen })
-    screenLibrary.value = await getScreenLibrary()
-    broadcastStoreChange('screen-lib')
-    // The saved card wears the live screen's picture. Detached: a screen never shot yet
-    // is shot now, which waits for its widgets — the save itself is already done.
-    void pictures?.copyToEntry(dashboard.id, entry.id).catch(() => {})
-    return entry
+    const operation = beginWidgetDataOperation()
+    const ownerId = uid()
+    const assertCurrent = () => { operation.assert(); opts.assertCurrent?.() }
+    try {
+      assertCurrent()
+      const screen = await captureScreen(dashboard)
+      // Capture reads asynchronously; its source account/turn must still own the
+      // request before the cloud driver synchronously enqueues the library write.
+      assertCurrent()
+      if (!screen) return null
+      let resumeSources: ScreenResumeSource[] | undefined
+      if (opts.resumeSources) {
+        resumeSources = []
+        for (const widget of screen.widgets) {
+          const source = await captureOwnedArchiveSource(widget.ref, widget.ref, versionFiles(widget))
+          assertCurrent()
+          resumeSources.push(source)
+        }
+      }
+      const entry = await saveScreenToLibrary({ title: dashboard.name, screen, ...(resumeSources ? { resumeSources } : {}) })
+      assertCurrent()
+      if (opts.resumeSources && isCloudMode()) commitOutboxJournal(ownerId)
+      assertCurrent()
+      const entries = await getScreenLibrary()
+      assertCurrent()
+      screenLibrary.value = entries
+      broadcastStoreChange('screen-lib')
+      // The saved card wears the live screen's picture. Detached: a screen never shot yet
+      // is shot now, which waits for its widgets — the save itself is already done.
+      // Guarded actions may end immediately after the backup. Their optional
+      // detached capture cannot outlive that scope; the card has its drawn fallback.
+      if (!opts.assertCurrent) void pictures?.copyToEntry(dashboard.id, entry.id).catch(() => {})
+      return entry
+    } finally { operation.dispose() }
   }
 
   /** Store an already-built payload (a marketplace install, or a re-capture). */

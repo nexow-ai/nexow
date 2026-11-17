@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// The stg gate runs the suite in parallel shards and only a MERGED report is
+// The main gate runs the suite in parallel shards and only a MERGED report is
 // held to the coverage floor. Three ways that silently stops being the gate,
 // pinned here: a shard count that drifts from the matrix (a slice of files that
 // never runs), a floor applied per shard (every shard fails, or someone drops
@@ -33,8 +33,10 @@ describe('the promotion suite in CI', () => {
     expect(matrix).toEqual(Array.from({ length: total }, (_, i) => i + 1))
   })
 
-  it('only runs on the stg gate, with coverage and no per-shard floor', () => {
-    expect(tests).toContain("github.base_ref == 'stg'")
+  it('runs on PRs into main and pushes to main, with coverage and no per-shard floor', () => {
+    expect(tests).toContain("github.event_name == 'pull_request' && github.base_ref == 'main'")
+    expect(tests).toContain("github.event_name == 'push' && github.ref == 'refs/heads/main'")
+    expect(tests).not.toMatch(/github\.base_ref == '(?:dev|stg)'/)
     expect(tests).toContain('--reporter=blob')
     expect(tests).toContain('--coverage')
     for (const metric of ['lines', 'functions', 'statements', 'branches']) {

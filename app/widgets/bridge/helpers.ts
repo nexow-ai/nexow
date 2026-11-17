@@ -151,6 +151,10 @@ export interface WidgetBridgeOptions {
    *  the widget-local durable state/store the sandbox expects. */
   initialState?: () => Record<string, unknown> | null
   initialStoreItems?: () => WidgetDataItem[] | null
+  mobilePersistenceSeed?: () => import('~/widgets/mobilePersistence/client').MobilePersistenceSeed | null
+  mobileSharedSnapshot?: () => import('~/widgets/dataCollab/contracts').DataSessionInfo | null
+  mobileModuleImports?: () => Record<string, string> | null
+  onPersistenceChange?: (snapshot: import('~/widgets/mobilePersistence/journal').PersistenceSnapshot) => void
   /** Access token for mobile-only state/store endpoints. It is intentionally not a
    *  refresh token; the WebView can reload to get a fresh access token from Flutter. */
   mobileAuthToken?: () => string | null

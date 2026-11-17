@@ -646,8 +646,19 @@
       "errors": {
         "failed": "无法发表评论。",
         "notSignedIn": "登录后才能评论。",
-        "expired": "评论仅可在发布后 1 小时内编辑。"
-      }
+        "expired": "评论仅可在发布后 1 小时内编辑。",
+        "tooMany": "最多添加8张照片或视频。",
+        "unsupportedType": "请选择支持的图片或视频格式。",
+        "tooLarge": "图片最大8 MB，视频最大30 MB。",
+        "videoTooLong": "视频最长60秒。",
+        "uploadFailed": "媒体上传失败。草稿已保留，请重试。",
+        "alreadySent": "之前的评论已发送。你的更改已保留为新草稿。",
+        "tooLong": "评论最多包含1,000个字符。"
+      },
+      "addMedia": "添加照片或视频",
+      "uploadingMedia": "正在上传媒体：{percent}%",
+      "mediaUnavailable": "无法加载此媒体。",
+      "retryMedia": "重新加载媒体"
     },
     "people": {
       "searchPlaceholder": "按名称或 {'@'}用户名搜索用户",

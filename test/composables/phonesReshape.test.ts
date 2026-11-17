@@ -146,7 +146,7 @@ describe('removeWidget({ archive: false })', () => {
     setCanvasSize(CANVAS.w, CANVAS.h)
     const id = addWidget(d.id)!
     expect(dashboardIdOf(id)).toBe(d.id)
-    removeWidget(d.id, id, { archive: false })
+    await removeWidget(d.id, id, { archive: false })
     expect(d.widgets.some((x) => x.id === id)).toBe(false)
     expect(dashboardIdOf(id)).toBeNull()
     // Asynchronous: it first checks whether an installed app still points at this record.

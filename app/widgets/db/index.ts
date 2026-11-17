@@ -48,6 +48,8 @@ import type { WidgetIconPending } from '~/widgets/iconChoice'
 import type { WidgetRepoLink } from '~/widgets/repo/types'
 import { titledMeta, withAuthorCategory, withKeptTitle } from './meta'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
+import { beginWidgetDataOperation } from './operationScope'
+import type { WidgetDataArchiveBinding } from '~/widgets/dataCollab/archiveBinding'
 
 export { newId, pruneVersions } from './prune'
 export { titledMeta, withAuthorCategory, withKeptTitle } from './meta'
@@ -606,6 +608,23 @@ export interface LibraryEntry {
   api?: WidgetApiSpec
   /** The archived widget's chosen icon (see WidgetRecord.icon). */
   icon?: WidgetIconSpec
+  /** Private instance that owns this archive. Equal code does not make two
+   * widgets' tasks, drafts or settings interchangeable. Never published. */
+  sourceWidgetId?: string
+  /** Owner-only runtime data restored by the library resume path. Marketplace
+   * artifacts deliberately carry code/configuration contracts only. */
+  runtimeData?: WidgetRuntimeData
+  /** An owned shared widget resumes its original session, without a private
+   * data copy. Access is verified again before the source is placed. */
+  dataSession?: WidgetDataArchiveBinding
+  /** Closed instance: reopen its current source record when it still exists.
+   * Manual saved templates continue to create independent copies. */
+  resumeSource?: true
+}
+
+export interface WidgetRuntimeData {
+  state: Record<string, unknown>
+  items: Omit<WidgetDataItem, 'widgetId'>[]
 }
 
 /** A library entry that holds a conversation but no built version yet — archived
@@ -629,6 +648,15 @@ export interface ScreenLibraryEntry {
   updatedAt: number
   meta?: WidgetMeta
   origin?: AssetOrigin
+  /** Automatic close backup only. Kept outside the publishable screen payload. */
+  resumeSources?: ScreenResumeSource[]
+}
+
+export interface ScreenResumeSource {
+  ref: string
+  sourceWidgetId: string
+  dataSession?: WidgetDataArchiveBinding
+  runtimeData?: WidgetRuntimeData
 }
 
 /** A saved WORKSPACE: several saved screens under one name (and rail icon). */
@@ -1401,41 +1429,83 @@ export interface RecycledWidget {
   state: Record<string, unknown>
   links: unknown[]
   attachments: unknown[]
+  /** Optional for snapshots from before durable items were included. */
+  data?: WidgetDataItem[]
+  dataSession?: WidgetDataArchiveBinding
 }
 
-/** Snapshot a widget's record + runtime state + links + attachments, or null if it has no record. */
-export async function snapshotWidgetForRecycle(widgetId: string): Promise<RecycledWidget | null> {
-  if (isCloudMode()) return cloud.snapshotWidgetForRecycle(widgetId)
-  const database = await db()
-  const record = (await database.get(STORE, widgetId)) as WidgetRecord | undefined
-  if (!record) return null
-  const linkStore = database.transaction(LINK_STORE).objectStore(LINK_STORE)
-  const ids = new Set<IDBValidKey>([
-    ...(await linkStore.index('sourceWidgetId').getAllKeys(widgetId)),
-    ...(await linkStore.index('targetWidgetId').getAllKeys(widgetId))
-  ])
-  const links = (await Promise.all([...ids].map((id) => database.get(LINK_STORE, id)))).filter(Boolean)
-  const attachmentStore = database.transaction(ATTACHMENT_STORE).objectStore(ATTACHMENT_STORE)
-  const attachmentIds = await attachmentStore.index('widgetId').getAllKeys(widgetId)
-  const attachments = (
-    await Promise.all(attachmentIds.map((id) => database.get(ATTACHMENT_STORE, id)))
-  ).filter(Boolean)
-  return { record, state: await getWidgetState(widgetId), links, attachments }
-}
-
-/** Restore a recycled widget (record + state + links + attachments) in one transaction. */
-export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<void> {
-  if (isCloudMode()) await cloud.restoreWidgetFromRecycle(snap)
-  else {
+/** Snapshot code, runtime state, durable items, links and attachments. */
+export async function snapshotWidgetForRecycle(widgetId: string, dataSession?: WidgetDataArchiveBinding): Promise<RecycledWidget | null> {
+  if (isCloudMode()) return cloud.snapshotWidgetForRecycle(widgetId, dataSession)
+  if (dataSession) throw new Error('Shared widget archives require the original cloud account.')
+  const operation = beginWidgetDataOperation()
+  try {
     const database = await db()
-    const tx = database.transaction([STORE, STATE_STORE, LINK_STORE, ATTACHMENT_STORE], 'readwrite')
-    await tx.objectStore(STORE).put(snap.record)
-    await tx.objectStore(STATE_STORE).put({ widgetId: snap.record.widgetId, state: snap.state })
-    for (const l of snap.links) await tx.objectStore(LINK_STORE).put(l)
-    for (const a of snap.attachments ?? []) await tx.objectStore(ATTACHMENT_STORE).put(a)
-    await tx.done
-  }
-  if (snap.links.length) wiresChangedUnderneath()
+    operation.assert()
+    const record = (await database.get(STORE, widgetId)) as WidgetRecord | undefined
+    operation.assert()
+    if (!record) return null
+    const linkStore = database.transaction(LINK_STORE).objectStore(LINK_STORE)
+    const ids = new Set<IDBValidKey>([
+      ...(await linkStore.index('sourceWidgetId').getAllKeys(widgetId)),
+      ...(await linkStore.index('targetWidgetId').getAllKeys(widgetId))
+    ])
+    operation.assert()
+    const links = (await Promise.all([...ids].map((id) => database.get(LINK_STORE, id)))).filter(Boolean)
+    operation.assert()
+    const attachmentStore = database.transaction(ATTACHMENT_STORE).objectStore(ATTACHMENT_STORE)
+    const attachmentIds = await attachmentStore.index('widgetId').getAllKeys(widgetId)
+    operation.assert()
+    const attachments = (
+      await Promise.all(attachmentIds.map((id) => database.get(ATTACHMENT_STORE, id)))
+    ).filter(Boolean)
+    operation.assert()
+    const state = await getWidgetState(widgetId)
+    operation.assert()
+    const data = await listWidgetData(widgetId)
+    operation.assert()
+    return { record, state, links, attachments, data }
+  } finally { operation.dispose() }
+}
+
+/** Restore a recycled widget including durable authored items in one transaction. */
+export async function restoreWidgetFromRecycle(snap: RecycledWidget): Promise<void> {
+  const operation = beginWidgetDataOperation()
+  try {
+    if (isCloudMode()) await cloud.restoreWidgetFromRecycle(snap)
+    else {
+      const database = await db()
+      operation.assert()
+      const tx = database.transaction([STORE, STATE_STORE, WIDGET_DATA_STORE, LINK_STORE, ATTACHMENT_STORE], 'readwrite')
+      try {
+        await tx.objectStore(STORE).put(snap.record)
+        operation.assert()
+        if (snap.dataSession) throw new Error('Shared widget archives require the original cloud account.')
+        await tx.objectStore(STATE_STORE).put({ widgetId: snap.record.widgetId, state: snap.state })
+        operation.assert()
+        for (const item of snap.data ?? []) {
+          const widgetId = snap.record.widgetId
+          await tx.objectStore(WIDGET_DATA_STORE).put({ ...item, widgetId, id: widgetDataRowId(widgetId, item.key) })
+          operation.assert()
+        }
+        for (const l of snap.links) {
+          await tx.objectStore(LINK_STORE).put(l)
+          operation.assert()
+        }
+        for (const a of snap.attachments ?? []) {
+          await tx.objectStore(ATTACHMENT_STORE).put(a)
+          operation.assert()
+        }
+        await tx.done
+      } catch (error) {
+        try { tx.abort() } catch { /* A failed transaction may already be closed. */ }
+        await tx.done.catch(() => {})
+        throw error
+      }
+    }
+    operation.assert()
+    if (snap.links.length) wiresChangedUnderneath()
+  } finally { operation.dispose() }
 }
 
 /**
@@ -1588,6 +1658,10 @@ export async function saveToLibrary(input: {
   api?: WidgetApiSpec
   /** The widget's chosen icon — see LibraryEntry.icon. */
   icon?: WidgetIconSpec
+  sourceWidgetId?: string
+  runtimeData?: WidgetRuntimeData
+  dataSession?: WidgetDataArchiveBinding
+  resumeSource?: true
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -1606,7 +1680,11 @@ export async function saveToLibrary(input: {
     ...(input.lineage ? { lineage: input.lineage } : {}),
     ...(input.ancestry?.length ? { ancestry: input.ancestry } : {}),
     ...(input.api ? { api: input.api } : {}),
-    ...(input.icon ? { icon: input.icon } : {})
+    ...(input.icon ? { icon: input.icon } : {}),
+    ...(input.sourceWidgetId ? { sourceWidgetId: input.sourceWidgetId } : {}),
+    ...(input.resumeSource ? { resumeSource: true as const } : {}),
+    ...(input.dataSession ? { dataSession: JSON.parse(JSON.stringify(input.dataSession)) as WidgetDataArchiveBinding }
+      : input.runtimeData ? { runtimeData: JSON.parse(JSON.stringify(input.runtimeData)) as WidgetRuntimeData } : {})
   }
   await (await db()).put(LIBRARY_STORE, entry)
   return entry
@@ -1764,12 +1842,15 @@ export interface GroupLibraryEntry {
   members: GroupLibraryMember[]
   createdAt: number
   updatedAt: number
+  /** Automatic close only; ref is the archived member's index string. */
+  resumeSources?: ScreenResumeSource[]
 }
 
 export async function saveGroupToLibrary(input: {
   title: string
   layout: 'tabs' | 'mosaic' | 'group'
   members: GroupLibraryMember[]
+  resumeSources?: ScreenResumeSource[]
 }): Promise<GroupLibraryEntry> {
   if (isCloudMode()) return cloud.saveGroupToLibrary(input)
   const now = Date.now()
@@ -1779,7 +1860,8 @@ export async function saveGroupToLibrary(input: {
     layout: input.layout,
     members: input.members,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
+    ...(input.resumeSources ? { resumeSources: JSON.parse(JSON.stringify(input.resumeSources)) as ScreenResumeSource[] } : {})
   }
   await (await db()).put(GROUP_LIBRARY_STORE, entry)
   return entry
@@ -1816,6 +1898,7 @@ export async function saveScreenToLibrary(input: {
   screen: ScreenPayload
   meta?: WidgetMeta
   origin?: AssetOrigin
+  resumeSources?: ScreenResumeSource[]
 }): Promise<ScreenLibraryEntry> {
   if (isCloudMode()) return cloud.saveScreenToLibrary(input)
   const now = Date.now()
@@ -1826,7 +1909,8 @@ export async function saveScreenToLibrary(input: {
     createdAt: now,
     updatedAt: now,
     ...(input.meta ? { meta: input.meta } : {}),
-    ...(input.origin ? { origin: input.origin } : {})
+    ...(input.origin ? { origin: input.origin } : {}),
+    ...(input.resumeSources ? { resumeSources: JSON.parse(JSON.stringify(input.resumeSources)) as ScreenResumeSource[] } : {})
   }
   await (await db()).put(SCREEN_LIBRARY_STORE, entry)
   return entry

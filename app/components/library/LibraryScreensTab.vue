@@ -88,7 +88,7 @@ async function addToCanvas(entry: ScreenLibraryEntry) {
   if (busy.value) return
   busy.value = `add:${entry.id}`
   try {
-    const id = await installScreen(entry.screen)
+    const id = await installScreen(entry.screen, { resumeSources: entry.resumeSources })
     notify(
       id
         ? { level: 'success', title: t('library.screens.added', { name: entry.title }) }

@@ -4,6 +4,7 @@ import { execSync } from 'node:child_process'
 import pkg from './package.json'
 import { APP_LOCALES, BUNDLED_LOCALE, localeFiles } from './i18n/locale-manifest'
 import { parseChangelogHighlights } from './app/utils/parseChangelog'
+import { guardedMobileShellHealthPrelude } from './app/widgets/mobileShellHealth'
 
 const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
 const releaseHighlights = parseChangelogHighlights(changelog, pkg.version)
@@ -193,6 +194,9 @@ export default defineNuxtConfig({
     // static runtime assets, never a private page or mobile API response.
     '/embed/**': { headers: { 'cache-control': 'private, no-store' } },
     '/api/mobile/**': { headers: { 'cache-control': 'private, no-store' } },
+    // A cached generic page must not hydrate Nuxt's SSR payload.path=__shell
+    // over the real widget URL, which native validates before every data call.
+    '/embed/mobile/__shell': { ssr: false },
     // Baseline security headers on every response the worker serves.
     //
     // FRAMING. Nothing here is meant to be embedded by another site, and almost
@@ -859,6 +863,9 @@ export default defineNuxtConfig({
       ]
     },
     client: {
+      // The wrapper keeps the workspace worker out of embedded runtimes,
+      // which prepare only their own public offline shell.
+      registerPlugin: false,
       installPrompt: true,
       periodicSyncForUpdates: 3600
     },
@@ -870,6 +877,9 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
+      // Native may probe before the CSR page loads. Mark only mobile shells as
+      // preparing, without replacing an existing ready/error lifecycle state.
+      script: [{ key: 'native-shell-health', innerHTML: guardedMobileShellHealthPrelude }],
       // Browser tab / window title. short_name in the PWA manifest is "x"; the
       // full chrome label is "X by Nexow". Pages that set their own title (docs,
       // community, profiles) override this for that route.

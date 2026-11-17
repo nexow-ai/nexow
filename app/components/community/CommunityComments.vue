@@ -7,6 +7,7 @@ import type { CommunityComment } from '~/types/profileFeed'
 import { appendEmojiPick } from '~/utils/community/emojiPick'
 import { NEXOW_REPLIES_KEY, NEXOW_WRITING_STALE_MS, nexowReplyView, useNexowReplies } from '~/composables/community/useNexowReplies'
 import { mentionsNexow } from '~/utils/community/nexowMention'
+import { COMMENT_MEDIA_ACCEPT, COMMENT_MEDIA_MAX_FILES, validateCommentMediaFiles } from '~/utils/community/commentMedia'
 
 const props = withDefaults(defineProps<{
   postId: string
@@ -34,6 +35,7 @@ const {
   edit,
   remove,
   toggleLike,
+  refreshMedia,
   startRealtime
 } = useCommunityComments(props.postId)
 
@@ -89,10 +91,58 @@ watch(nexowReplies.writing, (on) => {
 })
 
 const draft = ref('')
+const mediaFiles = shallowRef<File[]>([])
+const hasMediaDraft = ref(false)
+const mediaInput = useTemplateRef<HTMLInputElement>('mediaInput')
+const commentId = ref(crypto.randomUUID())
+const uploadProgress = ref<number | null>(null)
 const replyingTo = ref<CommunityComment | null>(null)
 const mentions = useMentionSuggestions(draft)
 const composerEl = ref<HTMLElement | null>(null)
-const canSend = computed(() => draft.value.trim().length > 0)
+const canSend = computed(() => !posting.value && (draft.value.trim().length > 0 || mediaFiles.value.length > 0))
+
+function resetDraft() {
+  draft.value = ''
+  mediaFiles.value = []
+  hasMediaDraft.value = false
+  replyingTo.value = null
+  commentId.value = crypto.randomUUID()
+  uploadProgress.value = null
+}
+watch(auth.userId, (owner, previous) => { if (previous && owner !== previous) resetDraft() })
+
+function addMedia(files: File[]) {
+  if (posting.value) return
+  const combined = [...mediaFiles.value, ...files]
+  const error = validateCommentMediaFiles(combined)
+  if (error) {
+    notify({ level: 'error', title: t(`community.comments.errors.${error}`) })
+    return
+  }
+  mediaFiles.value = combined
+  if (files.length) hasMediaDraft.value = true
+}
+function pickMedia() {
+  if (!auth.userId.value) {
+    if (!auth.isAuthenticated.value) openAuth('email')
+    return
+  }
+  mediaInput.value?.click()
+}
+function onMediaPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  addMedia(Array.from(input.files ?? []))
+  input.value = ''
+}
+function onPaste(event: ClipboardEvent) {
+  const files = Array.from(event.clipboardData?.files ?? []).filter(file => /^(image|video)\//.test(file.type))
+  if (!files.length) return
+  if (!event.clipboardData?.getData('text/plain')) event.preventDefault()
+  addMedia(files)
+}
+function removeMedia(index: number) {
+  if (!posting.value) mediaFiles.value = mediaFiles.value.filter((_, position) => position !== index)
+}
 
 function focusComposer() {
   void nextTick(() => {
@@ -140,6 +190,7 @@ function authorName(comment: CommunityComment): string {
 }
 
 function startReply(comment: CommunityComment) {
+  if (posting.value) return
   if (!auth.userId.value) {
     // Claims can lag the live session by a beat — only prompt when truly signed out.
     if (!auth.isAuthenticated.value) openAuth('email')
@@ -152,6 +203,7 @@ function startReply(comment: CommunityComment) {
 }
 
 function cancelReply() {
+  if (posting.value) return
   replyingTo.value = null
   draft.value = ''
 }
@@ -167,20 +219,40 @@ function onDraftKeydown(e: KeyboardEvent) {
 }
 
 async function send() {
+  if (posting.value) return
   if (!auth.userId.value) {
     if (!auth.isAuthenticated.value) openAuth('email')
     return
   }
+  if (!canSend.value) return
   const text = draft.value
-  const { error, id } = await add(text, replyingTo.value?.id ?? null)
+  const owner = auth.userId.value, attemptedId = commentId.value
+  let result: { error?: string; id?: string }
+  try {
+    result = hasMediaDraft.value
+      ? await add(text, replyingTo.value?.id ?? null, {
+        commentId: attemptedId, files: [...mediaFiles.value],
+        onProgress: fraction => { if (commentId.value === attemptedId && auth.userId.value === owner) uploadProgress.value = fraction }
+      })
+      : await add(text, replyingTo.value?.id ?? null)
+  } catch {
+    result = { error: 'failed' }
+  }
+  if (commentId.value !== attemptedId || auth.userId.value !== owner) return
+  uploadProgress.value = null
+  const { error, id } = result
   if (error) {
+    if (error === 'alreadySent' && id) commentId.value = crypto.randomUUID()
     if (error !== 'empty') notify({ level: 'error', title: t(`community.comments.errors.${error}`) })
+    return
+  }
+  if (hasMediaDraft.value && id !== attemptedId) {
+    notify({ level: 'error', title: t('community.comments.errors.failed') })
     return
   }
   if (id) void nexowReplies.afterSend(text, { commentId: id })
   const topLevel = !replyingTo.value
-  draft.value = ''
-  replyingTo.value = null
+  resetDraft()
   // In the rail the thread scrolls on its own: bring a new top-level comment (it
   // lands last) into view. A reply lands inside its branch, where the viewer is.
   if (rail.value && topLevel) {
@@ -215,6 +287,10 @@ async function onEdit(comment: CommunityComment, body: string) {
   if (error && error !== 'empty') {
     notify({ level: 'error', title: t(`community.comments.errors.${error}`) })
   }
+}
+async function onRefreshMedia(comment: CommunityComment) {
+  try { await refreshMedia(comment.id) }
+  catch { notify({ level: 'error', title: t('community.comments.mediaUnavailable') }) }
 }
 </script>
 
@@ -262,6 +338,7 @@ async function onEdit(comment: CommunityComment, body: string) {
             @delete="onDelete"
             @edit="onEdit"
             @like="onLike"
+            @refresh-media="onRefreshMedia"
           />
         </TransitionGroup>
       </template>
@@ -288,6 +365,7 @@ async function onEdit(comment: CommunityComment, body: string) {
           size="3xs"
           square
           :aria-label="t('community.comments.cancelReply')"
+          :disabled="posting"
           @click="cancelReply"
         />
       </div>
@@ -314,9 +392,32 @@ async function onEdit(comment: CommunityComment, body: string) {
           :placeholder="replyingTo ? t('community.comments.replyPlaceholder') : t('community.comments.placeholder')"
           :disabled="posting"
           @keydown="onDraftKeydown"
+          @paste="onPaste"
         />
+        <CommunityComposerMedia
+          v-if="mediaFiles.length"
+          class="mx-2.5 mb-2"
+          :files="mediaFiles"
+          :max="COMMENT_MEDIA_MAX_FILES"
+          :disabled="posting"
+          @remove="removeMedia"
+        />
+        <p v-if="uploadProgress !== null && posting" class="px-3 pb-2 text-xs text-muted" role="status">
+          {{ t('community.comments.uploadingMedia', { percent: Math.round(uploadProgress * 100) }) }}
+        </p>
         <div class="flex items-center justify-between gap-2 px-2.5 pb-2">
           <div class="flex min-w-0 items-center gap-1">
+            <input ref="mediaInput" type="file" :accept="COMMENT_MEDIA_ACCEPT" multiple class="hidden" data-testid="comment-media-input" :disabled="posting" @change="onMediaPicked">
+            <UButton
+              icon="i-lucide-image-plus"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              square
+              :disabled="posting || mediaFiles.length >= COMMENT_MEDIA_MAX_FILES"
+              :aria-label="t('community.comments.addMedia')"
+              @click="pickMedia"
+            />
             <AccountMessagesEmojiTrigger
               side="top"
               align="start"

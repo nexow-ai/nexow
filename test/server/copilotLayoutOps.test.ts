@@ -19,6 +19,7 @@ import {
   createLayoutWorkspace,
   deleteLayoutWorkspace,
   duplicateLayoutScreen,
+  insertLayoutCanvasElement,
   LayoutOpNeedsBrowserError,
   moveLayoutScreen,
   moveLayoutWidget,
@@ -28,6 +29,7 @@ import {
   resizeLayoutWidget,
   setLayoutScreenLock,
   setLayoutScreenZoom,
+  setLayoutScreenScroll,
   setLayoutWidgetHidden,
   setLayoutWidgetLock
 } from '~~/server/utils/copilotLayoutOps'
@@ -37,7 +39,7 @@ interface LayoutRow { user_id: string, layout: LayoutBlob, rev: number, origin: 
 interface DocWrite { collection: string, doc_id: string, data: unknown, origin: string }
 
 /** A chainable PostgREST fake over workspace_layouts + user_docs. */
-function fakeDb(row: LayoutRow, opts: { onUpdate?: (row: LayoutRow) => void, docs?: Record<string, unknown> } = {}) {
+function fakeDb(row: LayoutRow, opts: { onUpdate?: (row: LayoutRow) => void, beforeRead?: () => Promise<void>, docs?: Record<string, unknown> } = {}) {
   const state = { row: structuredClone(row), updates: 0, docWrites: [] as DocWrite[] }
   const db = {
     from(table: string) {
@@ -60,6 +62,7 @@ function fakeDb(row: LayoutRow, opts: { onUpdate?: (row: LayoutRow) => void, doc
           return q
         },
         async maybeSingle() {
+          await opts.beforeRead?.()
           if (table === 'user_docs') {
             const doc = opts.docs?.[`${filters.collection}:${filters.doc_id}`]
             return { data: doc ? { data: structuredClone(doc), deleted: false } : null, error: null }
@@ -128,6 +131,73 @@ function layout(): LayoutBlob {
 
 const screen = (l: LayoutBlob, id: string) => l.workspaces.flatMap((w) => w.dashboards).find((d) => d.id === id)!
 const widget = (l: LayoutBlob, id: string) => l.workspaces.flatMap((w) => w.dashboards).flatMap((d) => d.widgets).find((w) => w.id === id)!
+
+describe('copilotLayoutOps — native board insertion and scrolling', () => {
+  it('rechecks a confirmed destructive action after waiting behind another layout writer', async () => {
+    let unlock!: () => void
+    let started!: () => void
+    const waiting = new Promise<void>(resolve => { unlock = resolve })
+    const startedRead = new Promise<void>(resolve => { started = resolve })
+    let reads = 0
+    const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null }, { beforeRead: async () => {
+      if (reads++ === 0) { started(); await waiting }
+    } })
+    const first = renameLayoutScreen(fake.db, USER, 's1', 'First write')
+    await startedRead
+    let current = true
+    const close = archiveLayoutWidget(fake.db, USER, 'w1', { assertCurrent: () => { if (!current) throw new Error('cancelled turn') } })
+    current = false
+    unlock()
+    await first
+    await expect(close).rejects.toThrow('cancelled turn')
+    expect(widget(fake.state.row.layout, 'w1').title).toBe('BTC chart')
+    expect(screen(fake.state.row.layout, 's1').name).toBe('First write')
+    expect(fake.state.updates).toBe(1)
+  })
+  it('inserts one styled annotation in one layout write, preserving existing board content and widgets', async () => {
+    const source = layout()
+    const target = screen(source, 's1')
+    target.boardElements = [{ id: 'existing', kind: 'text', content: 'Keep', fx: 0, fy: 0, fw: 0.2, fh: 0.2 }]
+    const widgets = structuredClone(target.widgets)
+    const otherWorkspace = structuredClone(source.workspaces[1])
+    const fake = fakeDb({ user_id: USER, layout: source, rev: 7, origin: 'tab:a' })
+    const geometry = { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.4 }
+    const result = await insertLayoutCanvasElement(fake.db, USER, 's1', { kind: 'note', content: 'Plan', color: '#bbf7d0', above: false, geometry })
+    expect(fake.state.updates).toBe(1)
+    expect(result).toMatchObject({ changed: true, rev: 8, element: { kind: 'note', content: 'Plan', color: '#bbf7d0', above: false, fontSize: 16, ...geometry } })
+    expect(screen(fake.state.row.layout, 's1').boardElements).toEqual([target.boardElements[0], result.element])
+    expect(screen(fake.state.row.layout, 's1').widgets).toEqual(widgets)
+    expect(fake.state.row.layout.workspaces[1]).toEqual(otherWorkspace)
+    expect(fake.state.row.origin).toBe(COPILOT_RUN_ORIGIN)
+  })
+
+  it('uses normal centered zoom-aware defaults and paints a new annotation above occupied widgets', async () => {
+    const source = layout()
+    screen(source, 's1').zoom = 0.5
+    const fake = fakeDb({ user_id: USER, layout: source, rev: 7, origin: null })
+    const { element } = await insertLayoutCanvasElement(fake.db, USER, 's1', { kind: 'rect' })
+    expect(element).toMatchObject({ kind: 'rect', above: true, filled: true, content: '', thickness: 2 })
+    expect(element.fx + element.fw / 2).toBeCloseTo(1)
+    expect(element.fy + element.fh / 2).toBeCloseTo(1)
+  })
+
+  it.each(['s4', 's3'])('refuses insertion on locked or live shared screen %s without a layout write', async id => {
+    const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null })
+    await expect(insertLayoutCanvasElement(fake.db, USER, id, { kind: 'text', content: 'Blocked' })).rejects.toThrow(/locked|shared/)
+    expect(fake.state.updates).toBe(0)
+  })
+
+  it('sets scroll axes once on a locked screen, preserves the other axis and makes repeat calls no-ops', async () => {
+    const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null })
+    expect(await setLayoutScreenScroll(fake.db, USER, 's4', { x: false })).toMatchObject({ changed: true, rev: 8 })
+    expect(screen(fake.state.row.layout, 's4')).toMatchObject({ locked: true, allowXScroll: false })
+    expect(screen(fake.state.row.layout, 's4').allowYScroll).toBeUndefined()
+    expect(await setLayoutScreenScroll(fake.db, USER, 's4', { x: false })).toMatchObject({ changed: false, rev: 8 })
+    expect(fake.state.updates).toBe(1)
+    await expect(setLayoutScreenScroll(fake.db, USER, 's3', { y: false })).rejects.toThrow(/shared/)
+    expect(fake.state.updates).toBe(1)
+  })
+})
 
 describe('copilotLayoutOps — workspaces', () => {
   let fake: ReturnType<typeof fakeDb>

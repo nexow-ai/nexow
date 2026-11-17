@@ -1055,6 +1055,7 @@ export function copilotToolTitle(name: string): string {
     case 'close_surface': return 'app.close'
     case 'manage_workspace': return 'workspace.manage'
     case 'manage_screen': return 'screen.manage'
+    case 'insert_canvas_element': return 'screen.manage'
     case 'widget_action': return 'widget.action'
     case 'build_dashboard': return 'dashboard.build'
     case 'look': return 'screen.look'
@@ -1113,6 +1114,7 @@ export function copilotToolKind(name: string): string {
     case 'close_surface':
     case 'manage_workspace':
     case 'manage_screen':
+    case 'insert_canvas_element':
     case 'widget_action':
     case 'canvas_elements':
     case 'add_content':

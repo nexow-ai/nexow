@@ -18,6 +18,7 @@ import type { DocCollection } from '~/sync/docTypes'
 import { docsToBundle, type DocSnapshot } from '~/sync/shred'
 import {
   BOTS_STASH_KEY,
+  assertWidgetRuntimeCopy,
   handleRemoteStorageMode,
   mergeVaultSecretsIntoBundle,
   stashAndDeleteBots
@@ -57,6 +58,23 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (globalThis as Record<string, unknown>).localStorage
+})
+
+describe('private widget data verification before source deletion', () => {
+  const original = () => ({ state: [{ widgetId: 'widget', state: { input: '', enabled: false, progress: 0, timer: { endAt: 1_900_000_000_000 } } }],
+    data: [{ widgetId: 'widget', key: 'task', value: { text: 'Keep', done: true }, updatedAt: 123 }] })
+  it('verifies actual values rather than equal collection counts', () => {
+    expect(() => assertWidgetRuntimeCopy(original(), original())).not.toThrow()
+    expect(() => assertWidgetRuntimeCopy({ ...original(), state: [{ widgetId: 'widget', state: { input: 'stale' } }] }, original())).toThrow('source has been kept')
+    expect(() => assertWidgetRuntimeCopy({ ...original(), data: [{ widgetId: 'widget', key: 'task', value: { text: 'stale', done: false }, updatedAt: 123 }] }, original())).toThrow('source has been kept')
+    expect(() => assertWidgetRuntimeCopy({ ...original(), data: [] }, original())).toThrow('source has been kept')
+  })
+  it('ignores object property order without treating deleted tasks as present', () => {
+    const actual = original()
+    actual.data[0]!.value = { done: true, text: 'Keep' }
+    expect(() => assertWidgetRuntimeCopy(actual, original())).not.toThrow()
+    expect(() => assertWidgetRuntimeCopy(original(), { ...original(), data: [] })).toThrow()
+  })
 })
 
 interface BotsStubState {

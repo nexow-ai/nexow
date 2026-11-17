@@ -69,6 +69,7 @@ const emit = defineEmits<{
   requestMaximize: []
   requestFullscreen: []
   requestMinimize: []
+  requestToggleTile: []
   requestToggleCollapse: []
   focus: []
   shortcutKey: [import('~/composables/shortcuts/useAppShortcuts').ForwardedShortcutKey]
@@ -722,6 +723,9 @@ function handleShortcutAction(action: import('~/composables/widgets/useWidgetFoc
       break
     case 'toggle-collapse':
       if (!props.isLocked) emit('requestToggleCollapse')
+      break
+    case 'toggle-tile':
+      if (!props.isLocked) emit('requestToggleTile')
       break
     case 'minimize':
       if (!props.isLocked) emit('requestMinimize')

@@ -99,6 +99,67 @@ describe('DashboardWidgetBoxHeader lazy actions', () => {
   })
 })
 
+describe('DashboardWidgetBoxHeader tile action', () => {
+  it('collapses to a tile from either the icon or overflow, independently of title collapse', async () => {
+    const wrapper = await mount()
+    const header = wrapper.findComponent(Header)
+
+    await wrapper.find('[aria-label="Collapse to tile"]').trigger('click')
+    expect(header.emitted('collapseToTile')).toEqual([[]])
+    expect(header.emitted('collapseTitle')).toBeUndefined()
+
+    await wrapper.find('[aria-label="Widget actions"]').trigger('click')
+    await nextTick()
+    menuRow('Window')!.click()
+    await nextTick()
+    menuRow('Collapse to tile')!.click()
+    await nextTick()
+
+    expect(header.emitted('collapseToTile')).toEqual([[], []])
+    expect(header.emitted('collapseTitle')).toBeUndefined()
+
+    await wrapper.find('[aria-label="Collapse to title"]').trigger('click')
+    expect(header.emitted('collapseTitle')).toEqual([[]])
+    expect(header.emitted('collapseToTile')).toHaveLength(2)
+  })
+
+  it('offers no tile action on a locked widget', async () => {
+    const wrapper = await mount({ isLocked: true })
+    expect(wrapper.find('[aria-label="Collapse to tile"]').exists()).toBe(false)
+
+    await wrapper.find('[aria-label="Widget actions"]').trigger('click')
+    await nextTick()
+    menuRow('Window')!.click()
+    await nextTick()
+
+    expect(menuRow('Maximize')).toBeTruthy()
+    expect(menuRow('Collapse to tile')).toBeUndefined()
+    expect(wrapper.findComponent(Header).emitted('collapseToTile')).toBeUndefined()
+  })
+
+  it('hides the tile action from both doors when its header item is unchecked', async () => {
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Close widget"]').trigger('contextmenu')
+    menuRow('Collapse to tile')!.click()
+    await nextTick()
+    useOverlayContextMenu().close()
+    await nextTick()
+
+    expect(wrapper.find('[aria-label="Collapse to tile"]').exists()).toBe(false)
+    expect(useWidgetHeaderItems().isVisible('tile')).toBe(false)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({ tile: true })
+
+    await wrapper.find('[aria-label="Widget actions"]').trigger('click')
+    await nextTick()
+    menuRow('Window')!.click()
+    await nextTick()
+
+    expect(menuRow('Maximize')).toBeTruthy()
+    expect(menuRow('Collapse to tile')).toBeUndefined()
+    expect(wrapper.findComponent(Header).emitted('collapseToTile')).toBeUndefined()
+  })
+})
+
 describe('DashboardWidgetBoxHeader chrome menu', () => {
   it('right-clicking the controls opens the chrome menu instead of the widget menu', async () => {
     await mount()

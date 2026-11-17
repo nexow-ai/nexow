@@ -34,6 +34,8 @@ import {
   type SizePreset
 } from '~/utils/dashboard/layout'
 import { clampCanvasZoom } from '~/utils/dashboard/zoom'
+import { createCanvasElement, type CanvasElementInput } from '~/copilot/canvasElement'
+import type { BoardElement } from '~/utils/dashboard/boardElement'
 import {
   assertEditable,
   mutateLayout,
@@ -61,6 +63,8 @@ const SIZE_PRESETS: readonly SizePreset[] = ['hero', 'wide', 'tall', 'card', 'ph
 
 export interface LayoutOpOptions {
   hooks?: LayoutWriteHooks
+  /** Recheck the originating turn after queue waits, reads and CAS retries. */
+  assertCurrent?: () => void
 }
 
 export interface LayoutOpResult {
@@ -162,6 +166,7 @@ async function transact<T>(
   // plain variable to its initial null.
   const box: { value: T | null } = { value: null }
   const { rev, wrote } = await mutateLayout(db, userId, (layout) => {
+    opts?.assertCurrent?.()
     box.value = edit(layout)
     return box.value !== null
   }, opts?.hooks)
@@ -403,6 +408,47 @@ export async function setLayoutScreenZoom(
     return true
   }, opts)
   return { rev: out.rev, changed: out.changed, name, zoom: z, summary: `The screen "${name}" is drawn at ${Math.round(z * 100)}%.` }
+}
+
+/** Same explicit axis states as the canvas menu; like its toggles this is allowed
+ *  on a locked screen and changes no widget geometry. */
+export async function setLayoutScreenScroll(
+  db: Db, userId: string, screenId: string, axes: { x?: boolean, y?: boolean }, opts?: LayoutOpOptions
+): Promise<LayoutOpResult> {
+  let name = ''
+  const out = await transact(db, userId, layout => {
+    const { screen } = findScreen(layout, screenId)
+    assertEditable(screen)
+    name = screen.name
+    let changed = false
+    for (const [axis, field] of [['x', 'allowXScroll'], ['y', 'allowYScroll']] as const) {
+      const next = axes[axis]
+      if (next === undefined || (screen[field] !== false) === next) continue
+      screen[field] = next
+      changed = true
+    }
+    return changed ? true : null
+  }, opts)
+  return { rev: out.rev, changed: out.changed, summary: `Set scrolling on "${name}": ${[axes.x !== undefined ? `horizontal ${axes.x ? 'on' : 'off'}` : '', axes.y !== undefined ? `vertical ${axes.y ? 'on' : 'off'}` : ''].filter(Boolean).join(', ')}.` }
+}
+
+/** One layout transaction, with the same board factory and defaults as manual
+ *  insertion. The server is the sole writer during a platform run. */
+export async function insertLayoutCanvasElement(
+  db: Db, userId: string, screenId: string, input: CanvasElementInput, opts?: LayoutOpOptions
+): Promise<LayoutOpResult & { element: BoardElement }> {
+  const id = crypto.randomUUID()
+  const out = await transact(db, userId, layout => {
+    const { screen } = findScreen(layout, screenId)
+    assertEditable(screen)
+    assertUnlocked(screen, 'insert an element')
+    const above = input.above ?? (screen.widgets.some(w => !w.hidden && !w.groupId) || !!screen.groups?.length)
+    const element = createCanvasElement({ ...input, above }, id, SERVER_BOUNDS, typeof screen.zoom === 'number' ? screen.zoom : 1)
+    ;(screen.boardElements ??= []).push(element)
+    return { element, name: screen.name }
+  }, opts)
+  const element = out.value!.element
+  return { rev: out.rev, changed: out.changed, element, summary: `Inserted ${element.kind} [${id}] on "${out.value!.name}".` }
 }
 
 // ───────────────────────────── widgets ───────────────────────────────────
