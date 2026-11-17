@@ -1097,6 +1097,21 @@
         "name": "Experimentos",
         "blurb": "Prueba cualquier API pública, pregunta a Wikidata, compara las economías del mundo.",
         "idea": "Algo sorprendente hecho con una API pública de la que nunca haya oído hablar."
+      },
+      "space": {
+        "name": "Espacio y cielo",
+        "blurb": "Clima espacial, lanzamientos, la ISS y asteroides que pasan cerca.",
+        "idea": "¿Habrá aurora esta noche? Muestra el índice Kp y el viento solar con un veredicto de una línea."
+      },
+      "planet": {
+        "name": "Vigilancia del planeta",
+        "blurb": "Eventos naturales, la red eléctrica, los ríos y el mar, en vivo.",
+        "idea": "Muestra incendios, tormentas y volcanes activos en un mapa del mundo, filtrables por tipo."
+      },
+      "curiosity": {
+        "name": "Curiosidades",
+        "blurb": "Wikipedia mientras se edita, avistamientos de fauna, bicis y arte.",
+        "idea": "Muestra las ediciones de Wikipedia en directo, como burbujas coloreadas por idioma."
       }
     },
     "auth": {

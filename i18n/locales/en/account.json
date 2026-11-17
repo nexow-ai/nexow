@@ -1097,6 +1097,21 @@
         "name": "Experiments",
         "blurb": "Poke any public API, ask Wikidata, chart the world's economies.",
         "idea": "Something surprising built on a public API I've never heard of."
+      },
+      "space": {
+        "name": "Space & sky",
+        "blurb": "Space weather, launches, the ISS and asteroids flying past.",
+        "idea": "Is an aurora likely tonight? Show the planetary Kp index and solar wind with a one-line verdict."
+      },
+      "planet": {
+        "name": "Planet watch",
+        "blurb": "Natural events, the power grid, rivers and the sea, live.",
+        "idea": "Show open wildfires, storms and volcanoes on a world map, filterable by type."
+      },
+      "curiosity": {
+        "name": "Curiosity",
+        "blurb": "Wikipedia as it is edited, wildlife sightings, bike stations and art.",
+        "idea": "Show Wikipedia edits as they happen, as bubbles coloured by language."
       }
     },
     "auth": {
