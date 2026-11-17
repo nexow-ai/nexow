@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "4d921c36f17c362a",
+  "activeVersionId": "v4",
+  "codeHash": "17c52c7b898d6b0f",
   "lineage": {
     "id": "0b494f5b-e278-4522-892c-4e1810aad1b1",
     "createdAt": 1786237779016,
@@ -46,6 +46,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
+    },
+    {
+      "createdAt": 1794930657640,
+      "origin": "manual",
+      "codeHash": "17c52c7b898d6b0f",
+      "authorUsername": "nexow",
+      "n": 3
     }
   ],
   "versions": [
@@ -83,6 +90,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "4d921c36f17c362a"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1794930657640,
+      "prompt": "Turn the World Bank widget into a real macro workbench: compare up to four countries, more indicators, a year-range brush, index-to-100 and log views, a ranking of every country, and a sortable summary table.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "17c52c7b898d6b0f"
       }
     }
   ],
