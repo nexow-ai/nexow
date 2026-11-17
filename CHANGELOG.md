@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.73.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.8...v0.73.1-dev.9) (2026-11-17)
+
+
+### Bug Fixes
+
+* **layout:** leave privacy-mode accounts without a cloud canvas ([eec75f9](https://github.com/nexow-ai/nexow/commit/eec75f97a0b55607d575bc10f5d3f5d94f4fef9e))
+
+
+### Features
+
+* **copilot:** publish voice pricing and availability in the config ([2b591c2](https://github.com/nexow-ai/nexow/commit/2b591c2312d2a8f780960c6bcd50891b83eda358))
+* **deeplink:** open the Kwami link in the mobile app ([f2569f6](https://github.com/nexow-ai/nexow/commit/f2569f6e4fc0024751c3ecf758459eb1ac31e4a7))
+* **kwami:** add the avatar embed page for the mobile app ([ae891e8](https://github.com/nexow-ai/nexow/commit/ae891e853795e338eacadb66832a4782eb58ebf2))
+* **layout:** seed the default canvas for accounts that have none ([74b7c93](https://github.com/nexow-ai/nexow/commit/74b7c93a76202c7375dc96c85d69b2bae34bc882))
+* **messages:** let any group member rename the group ([9cd5d20](https://github.com/nexow-ai/nexow/commit/9cd5d204e3f5ac966938ecdd228f204d132a1384))
+
 ## [0.73.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.7...v0.73.1-dev.8) (2026-11-16)
 
 
