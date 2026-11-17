@@ -23,13 +23,12 @@ withDefaults(
   defineProps<{
     modelValue: string | null
     items: PanelTabItem[]
-    /** Stretch tabs equally (icon tabs collapse to icon-only when labels don't fit).
-     *  Off by default: tabs are compact and left-aligned like the header's screen tabs. */
+    /** Stretch tabs equally; icon tabs collapse to icon-only when labels don't fit. */
     fill?: boolean
     /** Does this row sit directly under the panel's title bar? See the header. */
     flush?: boolean
   }>(),
-  { fill: false, flush: true }
+  { fill: true, flush: true }
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
