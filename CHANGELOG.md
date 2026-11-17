@@ -2,6 +2,41 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.74.0...v0.74.1-dev.1) (2026-11-17)
+
+
+### Bug Fixes
+
+* **community:** keep Messages and Search tab behavior aligned after the Account move ([63f5c39](https://github.com/nexow-ai/nexow/commit/63f5c3912b8eba5e6e0bbf4b36dd177188683276))
+* **copilot:** report why a web widget's cloud browser failed to open ([d381077](https://github.com/nexow-ai/nexow/commit/d381077937e551c6dd655c6dca84c8e753792afd))
+* **copilot:** widen labelled connectors and flag accounts without web embeds ([a31f069](https://github.com/nexow-ai/nexow/commit/a31f06925fa87c065b667e7ffef5c0e07c43aead))
+* **kwami:** live view zoom opt-out, foldable exchanges, readable labels ([e2da1f7](https://github.com/nexow-ai/nexow/commit/e2da1f70483722585a81d7dd7c24c2c5e65c3a4d))
+
+
+### Features
+
+* **calls:** add LiveKit call rooms, call routes and the calls:tick sweep ([3b99c50](https://github.com/nexow-ai/nexow/commit/3b99c5082f276e8d77ccf42c40d88faeea4c8d2f))
+* **community:** move Messages, Contacts and Inbox into Community tabs ([81e73fa](https://github.com/nexow-ai/nexow/commit/81e73faf0d1d296db5cfd76ea208fde0abba9515))
+* **connections:** add Gmail and Google Calendar fast connectors with Google OAuth ([d6f6823](https://github.com/nexow-ai/nexow/commit/d6f6823790d2c91e35b80fbac2efe3c34b524bd3))
+* **connections:** add the Gmail connector and expose Google data to widgets ([a2e6a39](https://github.com/nexow-ai/nexow/commit/a2e6a39efc661959cfa13a1c02e0715952fe6661))
+* **connections:** document Gmail and Calendar, badge Fast venues, require Google sign-in ([9044205](https://github.com/nexow-ai/nexow/commit/904420516fd6bfe55d1a11edbefb9067a6c0c064))
+* **copilot:** add add_content and web_widget tools for files, downloads and cloud browsers ([1e9ab73](https://github.com/nexow-ai/nexow/commit/1e9ab7346b05fb55b693d756b38fdc1074f8941d))
+* **copilot:** add calendar and mail tools backed by the Google connectors ([679ef2d](https://github.com/nexow-ai/nexow/commit/679ef2d9207c44a22714345e3799053920e2063d))
+* **copilot:** add canvas element, arrange and diagram tools and file content builders ([6404f03](https://github.com/nexow-ai/nexow/commit/6404f034a2f00838879d2e34a3c5fa05d91e1cd2))
+* **copilot:** add screen_recording so Copilot and Kwami can record the app ([f572069](https://github.com/nexow-ai/nexow/commit/f57206937be27fbefeac88af58a6f3e5d26a8f64))
+* **db:** add DM call registry, transcripts and summaries ([6df4dff](https://github.com/nexow-ai/nexow/commit/6df4dffa5c6b6623dbf49232796022104add5b86))
+* **kwami:** add the Kwami call agent for transcripts, notes, voice and orders ([e26f115](https://github.com/nexow-ai/nexow/commit/e26f1153d82b996cb3e6f23cf38dd11c0db46ba6))
+* **kwami:** group live-view nodes by exchange and add camera travel helpers ([47aef21](https://github.com/nexow-ai/nexow/commit/47aef218feabc174fa5ebc8ffe16d19a24ee0138))
+* **kwami:** scroll-travel camera, foldable exchanges and glass hover card ([8697ccf](https://github.com/nexow-ai/nexow/commit/8697ccfedefeef1274598a87ff8f188060631f51))
+* **messages:** add voice and video calls, incoming rings and call history to DMs ([18ab104](https://github.com/nexow-ai/nexow/commit/18ab10452704299460be7456f77d0ab7b7209e1c))
+* **messages:** raise an OS notification for incoming calls and expire stale rings ([99a534d](https://github.com/nexow-ai/nexow/commit/99a534dabbd9dc9068b43392b608ea9cf9527538))
+* **widgets:** open blank spreadsheet and document editors from the Insert buttons ([1ca84d0](https://github.com/nexow-ai/nexow/commit/1ca84d09fb351c29ff06bc8d5163970a9759fa26))
+
+
+### Performance Improvements
+
+* **boot:** ease the splash bar on wall-clock time and tune the widget mount queue ([d092d8e](https://github.com/nexow-ai/nexow/commit/d092d8edf74af93fe7a0bb5ade8670aa70a9acf2))
+
 # [0.74.0](https://github.com/nexow-ai/nexow/compare/v0.73.0...v0.74.0) (2026-11-17)
 
 
