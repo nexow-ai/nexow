@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "af535275a651ec4a",
+  "activeVersionId": "v6",
+  "codeHash": "7f5ebde21a7054b1",
   "lineage": {
     "id": "80a75840-ac20-472a-8b11-3d622f322af3",
     "createdAt": 1786834372777,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930532645,
+      "origin": "manual",
+      "codeHash": "7f5ebde21a7054b1",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "af535275a651ec4a"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930532645,
+      "prompt": "Turn the API playground into a real playground: show how fast and healthy each API is, let me pin and filter tiles, explore the JSON as a tree, and let me call any URL myself.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "7f5ebde21a7054b1"
       }
     }
   ],
