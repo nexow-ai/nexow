@@ -112,6 +112,12 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("sheetTabs: (params) => request('sheetTabs', params)")
   })
 
+  it('exposes the calendar and mail reads on ctx.data (Google Fast Connectors)', () => {
+    for (const m of ['calendar', 'calendarBusy', 'mail', 'mailThread']) {
+      expect(SANDBOX_SRCDOC).toContain(`${m}: (params) => request('${m}', params)`)
+    }
+  })
+
   it('closes its inline module script tag', () => {
     expect(SANDBOX_SRCDOC).toContain('</script></body></html>')
   })
