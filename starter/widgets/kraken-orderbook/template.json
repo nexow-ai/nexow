@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "744a4e76843df2e8",
+  "activeVersionId": "v6",
+  "codeHash": "9a34a767aef038b4",
   "lineage": {
     "id": "3e1e7296-e4bf-4e78-a852-72b8dc005ea4",
     "createdAt": 1786824994525,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930360177,
+      "origin": "manual",
+      "codeHash": "9a34a767aef038b4",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "744a4e76843df2e8"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930360177,
+      "prompt": "Make the order book much more useful: add a liquidity heatmap over time, a trade-flow bubble view, a market-order slippage calculator, a pinnable price level, and keep it live with a staleness indicator.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "9a34a767aef038b4"
       }
     }
   ],
