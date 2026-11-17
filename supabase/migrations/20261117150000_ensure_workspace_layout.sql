@@ -5,7 +5,8 @@
 --
 -- The seed is the web's own first-run default (createDefaultState): Workspace 1
 -- with three empty screens, Workspace 2 with one. An existing row is never
--- touched, so a canvas built on the web always wins.
+-- touched, so a canvas built on the web always wins, and an account in privacy
+-- mode (profiles.storage_mode = 'local') is left without one.
 create or replace function public.ensure_workspace_layout(p_origin text default null)
 returns table (rev bigint, created boolean)
 language plpgsql
@@ -21,6 +22,14 @@ declare
 begin
   if v_uid is null then
     raise exception 'not authenticated';
+  end if;
+
+  -- Privacy mode keeps the canvas on the web device, on purpose: no cloud row.
+  if exists (
+    select 1 from public.profiles p where p.id = v_uid and p.storage_mode = 'local'
+  ) then
+    return query select 0::bigint, false;
+    return;
   end if;
 
   insert into public.workspace_layouts as w (user_id, layout, rev, origin)
@@ -66,7 +75,7 @@ begin
 end $$;
 
 comment on function public.ensure_workspace_layout(text) is
-  'Create the caller''s canvas layout with the first-run default when they have none. Never changes an existing layout.';
+  'Create the caller''s canvas layout with the first-run default when they have none. Never changes an existing layout; does nothing in privacy mode.';
 
 revoke all on function public.ensure_workspace_layout(text) from public, anon;
 grant execute on function public.ensure_workspace_layout(text) to authenticated;

@@ -3,6 +3,9 @@
 begin;
 create schema auth;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+create table public.profiles(id uuid primary key, storage_mode text not null default 'cloud');
+grant select on public.profiles to authenticated;
+insert into public.profiles values('00000000-0000-4000-8000-000000000001','cloud'),('00000000-0000-4000-8000-000000000002','cloud'),('00000000-0000-4000-8000-000000000003','local');
 create table public.workspace_layouts(user_id uuid primary key, layout jsonb not null, rev bigint not null default 1, updated_at timestamptz not null default now(), origin text);
 alter table public.workspace_layouts enable row level security;
 create policy own_read on public.workspace_layouts for select using (auth.uid() = user_id);
@@ -43,6 +46,15 @@ begin
  select * into r from public.ensure_workspace_layout('mobile');
  if r.created or r.rev <> 7 then raise exception 'existing layout touched: %', r; end if;
  if (select layout#>>'{workspaces,0,name}' from workspace_layouts) <> 'Mine' then raise exception 'existing layout replaced'; end if;
+end$$;
+-- Privacy mode keeps the canvas off the cloud: nothing is created.
+set request.jwt.claim.sub='00000000-0000-4000-8000-000000000003';
+do $$
+declare r record;
+begin
+ select * into r from public.ensure_workspace_layout('mobile');
+ if r.created or r.rev <> 0 then raise exception 'privacy mode seeded: %', r; end if;
+ if exists(select 1 from workspace_layouts) then raise exception 'privacy mode row'; end if;
 end$$;
 set request.jwt.claim.sub='';
 do $$begin
