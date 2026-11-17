@@ -1,0 +1,69 @@
+{
+  "slug": "wiki-live-edits",
+  "title": "Wikipedia live edits",
+  "description": "The live firehose of Wikipedia edits as a bubble field, by language.",
+  "category": "curiosity",
+  "tags": [
+    "wikipedia",
+    "stream",
+    "live"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "fcae5bf00061d8e5",
+  "lineage": {
+    "id": "bc05b77c-dd23-4a3e-b9ce-4890f347a719",
+    "createdAt": 1794939838896,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794939838896,
+      "origin": "ai",
+      "id": "19f509af8adfc2a9-1a1eac061b0",
+      "codeHash": "19f509af8adfc2a9",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794939860847,
+      "origin": "ai",
+      "id": "fcae5bf00061d8e5-1a1eac0b76f",
+      "codeHash": "fcae5bf00061d8e5",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794939838896,
+      "prompt": "Connect to the Wikimedia EventStreams recentchange stream (stream.wikimedia.org/v2/stream/recentchange) and show the live edits as bubbles that drift up and fade, coloured by language wiki, sized by byte change. Cap the on-screen count so it never janks.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "19f509af8adfc2a9"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794939860847,
+      "prompt": "Click a bubble to open its article title and editor, and add a per-minute edits counter and a pause button. Reconnect with backoff if the stream drops and say so.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "fcae5bf00061d8e5"
+      }
+    }
+  ]
+}

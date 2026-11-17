@@ -37,5 +37,17 @@
     "at": 1786238121670,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Make the notes board more than a pile of stickies: tags, pinning, due dates with overdue warnings, search and sorting, a compact list view, and a stats view showing my activity.",
+    "at": 1794937160385,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added #tags (filter chips are built from what you type), pin-to-top, due dates with an overdue badge, search, six sort orders, a Board/List/Stats switch, a quick-add box and a text export. Stats draws a 20-week activity heatmap, a colour donut, progress and top tags. Notes keep the same store keys and schema, new fields are additive, every keystroke saves, a failed save shows a Retry banner and a failed load shows an error instead of an empty board. The widget emits a 'notes' event with open/overdue/pinned counts.",
+    "at": 1794937161385,
+    "versionId": "v5"
   }
 ]

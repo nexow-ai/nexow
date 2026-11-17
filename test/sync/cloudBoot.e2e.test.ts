@@ -250,7 +250,29 @@ const client = {
     if (table === 'user_sync') return singleRowTable(() => legacyMeta)
     throw new Error(`unexpected table ${table}`)
   },
-  async rpc(fn: string) {
+  async rpc(fn: string, args?: Record<string, unknown>) {
+    if (fn === 'patch_user_doc') {
+      // The same merge as supabase/migrations/20261117190000_patch_user_doc.sql: only the named
+      // keys change, a missing row is created only from a create payload, a tombstone stays.
+      const a = args as { p_collection: string, p_doc_id: string, p_set: Record<string, unknown>, p_unset: string[], p_origin: string | null, p_create: Record<string, unknown> | null }
+      const k = docKey(a.p_collection, a.p_doc_id)
+      const row = userDocs.get(k)
+      const merge = (base: unknown) => {
+        const out: Record<string, unknown> = { ...((base as Record<string, unknown> | null) ?? {}) }
+        for (const key of a.p_unset ?? []) delete out[key]
+        return Object.assign(out, a.p_set)
+      }
+      if (row?.deleted) return { data: null, error: null }
+      const ts = nextServerTime()
+      if (!row) {
+        if (a.p_create) {
+          userDocs.set(k, { user_id: USER, collection: a.p_collection, doc_id: a.p_doc_id, data: merge(a.p_create), deleted: false, origin: a.p_origin ?? null, updated_at: ts })
+        }
+        return { data: null, error: null }
+      }
+      userDocs.set(k, { ...row, data: merge(row.data), origin: a.p_origin ?? row.origin, updated_at: ts })
+      return { data: null, error: null }
+    }
     if (fn !== 'user_docs_wipe') return { data: null, error: { message: `unknown rpc ${fn}` } }
     // security-definer wipe: the caller's docs and secrets leave together.
     userDocs.clear()

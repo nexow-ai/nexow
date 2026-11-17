@@ -63,5 +63,17 @@
     "at": 1786826440888,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Turn this into a proper reading desk: let me follow several tags at once, switch between Latest, Rising and Top (day, week, month, year), sort by hot, reactions, comments or shortest, filter by reading time and text, mark what is new since my last visit, and add an Insights tab charting reactions against reading time, topics, publishing hours and top authors.",
+    "at": 1794930695955,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Follow several tags as toggleable chips; each tag is fetched on its own, so one failing tag shows a warning chip and the others still load (the built-in DEV feed is the fallback). Added Rising and Top periods, five sort orders, reading-time and text filters, NEW badges for articles not seen on earlier visits, and a 5-minute auto-refresh with an updated/STALE indicator that keeps the last articles if a refresh fails. The Insights tab has a reactions-vs-reading-time bubble chart (click selects an article), a clickable topic bar chart that acts as a lens filter, a publish-hour histogram and top authors. The reading list gained unread/read filters, sorting and a minutes-to-clear total. Selecting an article emits a selection event. Saved articles, tags, filters and the selection persist.",
+    "at": 1794930696955,
+    "versionId": "v6"
   }
 ]

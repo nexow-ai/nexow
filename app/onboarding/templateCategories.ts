@@ -125,6 +125,28 @@ export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
     slugs: ['overpass-nearby', 'nominatim-places', 'nager-holidays', 'travel-log']
   },
 
+  {
+    id: 'space',
+    group: 'live',
+    icon: 'i-lucide-telescope',
+    hue: '#6366f1',
+    slugs: ['space-weather', 'launch-board', 'people-in-space', 'near-earth-objects']
+  },
+  {
+    id: 'planet',
+    group: 'live',
+    icon: 'i-lucide-globe',
+    hue: '#22c55e',
+    slugs: ['eonet-events', 'grid-mix', 'river-gauges', 'marine-swell']
+  },
+  {
+    id: 'curiosity',
+    group: 'live',
+    icon: 'i-lucide-sparkles',
+    hue: '#ec4899',
+    slugs: ['wiki-live-edits', 'inat-sightings', 'citybikes-live', 'art-roulette']
+  },
+
   // ---- everyday -------------------------------------------------------------
   {
     id: 'productivity',

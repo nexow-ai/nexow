@@ -163,6 +163,7 @@
         "offBody": "Cloud sync has not started yet."
       },
       "retry": "Retry now",
+      "journalUnsafe": "Your recent changes are not protected if this page closes. Keep it open until they finish syncing, or free up browser storage.",
       "local": {
         "title": "Local-only",
         "badge": "Local-only",

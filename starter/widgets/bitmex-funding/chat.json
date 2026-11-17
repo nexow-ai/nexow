@@ -63,5 +63,17 @@
     "at": 1786826975365,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the funding radar sharper: a market-wide funding heatmap, the crowded-long and crowded-short extremes, pins, and a detail view with price, funding and the cumulative carry over 3, 7 or 30 days.",
+    "at": 1794930658559,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt on plain SVG: board with sort, kind and sign filters, pins, predicted rate and a 12-settlement strip per perp; market summary (median annualised, longs vs shorts paying, extremes, distribution histogram); a perps x settlements heatmap; a detail view with price, per-settlement funding, mean line and cumulative funding on a shared time axis with hover readout and carry per 10k per day. Funding interval is read per instrument, the instrument list, history and price each fail separately, a settlement countdown and staleness flag are shown, and the selected symbol is emitted and followed.",
+    "at": 1794930659559,
+    "versionId": "v6"
   }
 ]

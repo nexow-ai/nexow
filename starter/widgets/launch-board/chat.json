@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "The next upcoming rocket launches from the free Launch Library 2 API (ll.thespacedevs.com/2.2.0/launch/upcoming) as tiles, each with a live ticking countdown, rocket, pad and mission name.",
+    "at": 1794939622573,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "I built the launch widget: a grid of tiles for the next 12 launches from Launch Library 2. Each tile has a countdown that ticks every second, the mission name, the rocket, the pad and location, and the launch status. I haven't looked at it in the panel, so the layout is untested at narrow widths. I did probe the API and it returned live data.\n\n- **Rocket name:** the API has no separate rocket field in this list view, so I take it from the part of the launch name before the \" | \".\n- **Cached data:** the last result is saved, so a reload shows it straight away while the fresh data loads. If a fetch fails, the cached tiles stay with a warning above them.\n- **Refresh and rate limit:** refreshing is manual, via the Refresh button. The free API is rate limited, so it doesn't poll.\n- **Home-screen widget:** the next launch's countdown is also sent as the native home-screen summary.\n- **README missing:** I couldn't write a `README.md` because the file tool wasn't available this turn, so it's missing.",
+    "at": 1794939646618,
+    "authorUsername": "nexowstudio",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Add agency filter chips built from the data, and let me pin a launch so it stays at the top and the choice persists. It is rate limited, so cache the response and say when it was fetched.",
+    "at": 1794939646618,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "I added agency filter chips, launch pinning and a visible fetch time. I haven't looked at it in the panel, so the narrow-width layout is untested.\n\n- **Agency chips:** they are built from each launch's agency name in the data, with a count on each chip. An \"All\" chip clears the filter, and your selected chip is saved.\n- **Pinning:** the 📌 button on each tile pins it to the top, with an accent border. Pins are saved by launch id and survive reloads. A pin only shows while that launch is in the fetched list. The home-screen countdown now prefers a pinned launch.\n- **Caching and rate limit:** the header shows when the data was fetched, for example \"Fetched 12/11/2026, 14:02 (5 min ago)\". A reload within 10 minutes reuses the saved data and makes no request. Refresh forces a new fetch, and if that fails the cached tiles stay with a warning.\n- **Fetch size:** it now fetches 20 launches instead of 12 so the chips have more agencies to show. It still makes one request per refresh.\n- **README:** there is still no `README.md`, because I didn't write one this turn.",
+    "at": 1794939671390,
+    "authorUsername": "nexowstudio",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "If the API returns a rate-limit error, show the cached launches with a clear stale badge rather than an empty tile.",
+    "at": 1794939671390,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "When the API rate-limits you, the widget now keeps the cached launches on screen. It adds an orange \"STALE · Rate limited – showing cached data\" badge above them, and the tiles are dimmed slightly. I haven't tested this against a real rate-limit response, so the 429 path is unchecked. The \"Fetched …\" time still shows the original fetch time.\n\nThe same stale badge appears for any failed refresh when cached launches exist, not just rate limits. A successful refresh clears the badge. If a rate limit hits and there is nothing cached, you see \"No cached launches available.\" instead of an empty tile. I also made the rate-limit check catch the API's throttle message in case it arrives with a different status code.\n\nThere is still no `README.md`.",
+    "at": 1794939689576,
+    "authorUsername": "nexowstudio",
+    "versionId": "v3"
+  }
+]

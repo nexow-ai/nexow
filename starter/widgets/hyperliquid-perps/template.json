@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "7932b266db6ddadb",
+  "activeVersionId": "v6",
+  "codeHash": "46363c9b2f71d83e",
   "lineage": {
     "id": "1574316d-8f09-44ae-8a7a-f68ebf0e675b",
     "createdAt": 1786829603621,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794937142970,
+      "origin": "manual",
+      "codeHash": "46363c9b2f71d83e",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "7932b266db6ddadb"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794937142970,
+      "prompt": "Make the perp desk deeper: a funding heatmap across the biggest coins over the last week, a carry map plotting funding against premium with open interest as bubble size, quick filters, and for the selected coin a stat strip, a funding carry calculator for my position size and a live order book depth chart. Show how fresh the data is and don't blank out when one source fails.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "46363c9b2f71d83e"
       }
     }
   ],

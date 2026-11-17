@@ -618,6 +618,38 @@ the REFETCH behind it is not, which is why the feeds that re-read on every event
 (bots, boards) only do so once something has actually loaded the surface. A device
 whose owner never opens the Bots panel pays for the subscription and nothing else.
 
+## Durability invariants (read before touching the outbox, the replicator or a head writer)
+
+Widgets came up empty and edits did not cross devices because these were not held. They are
+now pinned by `test/sync/outboxDurability.test.ts`, `test/sync/headPatch.test.ts`,
+`test/account/useStarterPack.test.ts` and `test/sql/patchUserDoc.sql`.
+
+1. **A flush never strands writes.** Writes enqueued while a flush is in flight are flushed
+   after it (`rearmIfPending`). Anything that must not return early (bulk installs, the
+   examples pack, mode moves) awaits `flushOutboxUntilEmpty()`, never one `flushOutbox()`.
+2. **The journal always holds.** The crash journal is localStorage (~5 MB); when it cannot
+   take the queue it spills to IndexedDB (`journalOverflow.ts`), and if neither works
+   `outboxJournalHealth()` is `'unsafe'`, the header says so and closing the tab prompts.
+   It is never swallowed silently.
+3. **Docs first, layout last.** The layout (boxes, titles) and the widget docs (code, versions,
+   chat) are different tables with different timers. Anything that creates widgets writes and
+   acknowledges the docs before the layout references them (`seedStarterPack`).
+4. **A head is patched, never re-uploaded whole.** Every head writer goes through
+   `patchHead` -> `enqueueHeadPatch` -> `patch_user_doc`, which merges only the named keys
+   server-side. A device with a stale cache can therefore only change what it changed; it can
+   no longer revert the active-version pointer, title or lineage. Whole head writes remain
+   only for creating a widget and deleting one. A patch never creates or resurrects a row
+   unless it carries a `create` payload. Deploy the migration before the client: without it
+   the client falls back to the old whole-row write for the session.
+5. **A pending patch does not shadow the remote row.** The replicator applies the incoming
+   head and lays the pending patch back on top. A pending WHOLE write still shadows, and
+   what it skipped is remembered on disk (`nexow-sync-deferred`) so a killed tab re-reads it.
+6. **The phone renders what the web renders.** `widgetEmbedFromDocs` falls back to the newest
+   version when the head is missing; only a deleted head means "gone".
+
+To check an account for lost widget docs, run `supabase/diagnostics/widget_docs_health.sql`
+(read-only).
+
 ## Tests
 
 The engine's parts are deliberately node-pure or near-pure: shredder round-trips,

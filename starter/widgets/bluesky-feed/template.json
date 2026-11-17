@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v4",
-  "codeHash": "dea9295a84131386",
+  "activeVersionId": "v5",
+  "codeHash": "6921966f0b1e91a7",
   "lineage": {
     "id": "de578bdb-0a41-4a73-816e-7566936dc1de",
     "createdAt": 1786824966934,
@@ -55,6 +55,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 3
+    },
+    {
+      "createdAt": 1794937150107,
+      "origin": "manual",
+      "codeHash": "6921966f0b1e91a7",
+      "authorUsername": "nexow",
+      "n": 4
     }
   ],
   "versions": [
@@ -104,6 +111,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "dea9295a84131386"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1794937150107,
+      "prompt": "Make this a real account explorer: add a rhythm heatmap of when they post, a topics tab, sorting and filters, pinned posts that persist, and auto-refresh.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6921966f0b1e91a7"
       }
     }
   ],

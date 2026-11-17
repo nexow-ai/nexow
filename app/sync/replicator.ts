@@ -59,10 +59,15 @@ import {
   hasPendingWrite,
   onOutboxFlushed,
   originId,
+  applyHeadPatch,
+  outboxJournalHealth,
   outboxStatus,
-  replayJournal
+  pendingHeadPatch,
+  pendingWrites,
+  replayJournal,
+  replayOverflowJournal
 } from '~/sync/outbox'
-import { syncClient, liveUid } from '~/sync/session'
+import { syncClient, liveUid, uid as sessionUid } from '~/sync/session'
 import { armDeferredHydration, releaseDeferredHydration, setDeferredHydrator } from '~/sync/hydrationGate'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
@@ -118,6 +123,33 @@ let _deferredPullUid: string | null = null
  * write clears. Bounded, because it only ever holds docs this tab wrote concurrently.
  */
 const _deferred = new Set<string>()
+
+/** The parked ids, on disk. They used to live only in memory: a tab killed while a local write
+ *  was still pending forgot which remote rows it had skipped, the watermark had already moved
+ *  past them, and the next boot never re-fetched them: a device that stayed on the old copy of
+ *  a doc for good. Per account ('nexow-sync-' prefix keeps it out of backups). */
+const DEFERRED_KEY = 'nexow-sync-deferred'
+const DEFERRED_MAX = 2_000
+
+function persistDeferred(userId: string | null): void {
+  if (typeof localStorage === 'undefined' || !userId) return
+  try {
+    if (!_deferred.size) localStorage.removeItem(DEFERRED_KEY)
+    else localStorage.setItem(DEFERRED_KEY, JSON.stringify({ uid: userId, keys: [..._deferred].slice(-DEFERRED_MAX) }))
+  } catch { /* a full quota only costs the next boot a re-read it would not have had */ }
+}
+
+/** Boot: re-park what the previous tab had parked, then go and read it (journal replay has
+ *  already re-registered any write that is still pending, and those stay parked). */
+function restoreDeferred(userId: string): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DEFERRED_KEY) ?? 'null') as { uid?: string, keys?: unknown } | null
+    if (!parsed || parsed.uid !== userId || !Array.isArray(parsed.keys)) return
+    for (const key of parsed.keys) if (typeof key === 'string' && key.includes('\0')) _deferred.add(key)
+  } catch { return }
+  if (_deferred.size) void rereadDeferred()
+}
 let _unbindFlushListener: (() => void) | null = null
 let _unbindWake: (() => void) | null = null
 
@@ -460,6 +492,7 @@ async function rereadDeferred(): Promise<void> {
   // applyRemoteRows no-ops rows identical to the cache, so a doc our own write already
   // won costs nothing here.
   if (rows.length) applyRemoteRows(rows)
+  persistDeferred(uid)
 }
 
 /**
@@ -700,6 +733,11 @@ function finishHydration(uid: string, stats: HydrationStats): HydrationStats {
   // and the docs they touch are shadowed until they land.
   const replayed = replayJournal(uid)
   if (replayed) console.info(`[nexow] recovered ${replayed} unflushed write(s) from the previous session`)
+  restoreDeferred(uid)
+  // A bulk save can overflow localStorage; its journal then lives in IndexedDB (async to read).
+  void replayOverflowJournal(uid).then((n) => {
+    if (n) console.info(`[nexow] recovered ${n} unflushed write(s) from the overflow journal`)
+  })
   // Shut the gate: from here until the deferred pull lands, "not in the cache" does not
   // mean "does not exist" (see ~/sync/hydrationGate). Armed only on the SUCCESS path —
   // a hydration that threw leaves the gate open, so a boot that failed can never leave
@@ -782,8 +820,13 @@ export function applyRemoteRows(rows: DocRow[]): void {
   if (!rows.length) return
   const touched = new Map<DocCollection, string[]>()
   let layoutTouched = false
+  let parkedAny = false
   for (const row of rows) {
-    if (hasPendingWrite(row.collection, row.docId)) {
+    // A widget head with only a field PATCH pending is not shadowed: the remote head is applied
+    // and the patch laid back on top (below). Skipping it, as a pending WHOLE write is skipped,
+    // is how a device kept an old head, and an old active-version pointer, indefinitely.
+    const pendingPatch = row.collection === 'widget' && !row.deleted ? pendingHeadPatch('widget', row.docId) : null
+    if (!pendingPatch && hasPendingWrite(row.collection, row.docId)) {
       // The local write wins for now — but REMEMBER this doc. The watermark still has to
       // advance (it is a single high-water mark; later rows in this very batch would push
       // it past this row anyway), so "skip" used to mean "never seen again": once the row
@@ -793,6 +836,7 @@ export function applyRemoteRows(rows: DocRow[]): void {
       // and the stale local content never landing. Parking it means we re-read the
       // authoritative row as soon as our own write clears.
       _deferred.add(`${row.collection}\0${row.docId}`)
+      parkedAny = true
       advanceWatermark(row.updatedAt)
       continue
     }
@@ -807,6 +851,9 @@ export function applyRemoteRows(rows: DocRow[]): void {
       continue
     }
     cacheApplyRow(row)
+    if (pendingPatch) {
+      cacheSet('widget', row.docId, applyHeadPatch(cacheGet<Record<string, unknown>>('widget', row.docId), pendingPatch))
+    }
     if (row.collection === 'workspaces' || row.collection === 'screen') {
       layoutTouched = true
     } else {
@@ -815,6 +862,8 @@ export function applyRemoteRows(rows: DocRow[]): void {
       else touched.set(row.collection, [row.docId])
     }
   }
+
+  if (parkedAny) persistDeferred(sessionUid())
 
   if (layoutTouched) {
     // Refresh the warm-boot mirror from the legacy collections, but DO NOT adopt them
@@ -1112,6 +1161,16 @@ function bindExitFlush(): void {
   })
   window.addEventListener('pagehide', () => {
     void flushOutbox()
+  })
+  // The journal (localStorage, spilling to IndexedDB) is what protects an unflushed write when
+  // the tab dies. Only when NEITHER could be written is the browser's own "leave site?" prompt
+  // the last line of defence, so ask then, and never otherwise (a prompt on every edit window
+  // would be noise).
+  window.addEventListener('beforeunload', (event) => {
+    if (outboxJournalHealth().value === 'unsafe' && pendingWrites() > 0) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
   })
 }
 

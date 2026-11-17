@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v4",
-  "codeHash": "10b25b51a0daba0c",
+  "activeVersionId": "v7",
+  "codeHash": "b661b61bd299e263",
   "lineage": {
     "id": "7e197433-a24c-4c65-aa65-76ceab0ce463",
     "createdAt": 1786237583453,
@@ -53,6 +53,27 @@
       "codeHash": "10b25b51a0daba0c",
       "authorUsername": "nexow",
       "n": 3
+    },
+    {
+      "createdAt": 1794936913793,
+      "origin": "manual",
+      "codeHash": "9a92e787ab6ee1e7",
+      "authorUsername": "nexow",
+      "n": 4
+    },
+    {
+      "createdAt": 1794937022786,
+      "origin": "manual",
+      "codeHash": "4c550a413312e84e",
+      "authorUsername": "nexow",
+      "n": 5
+    },
+    {
+      "createdAt": 1794939098902,
+      "origin": "manual",
+      "codeHash": "b661b61bd299e263",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -101,6 +122,39 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "10b25b51a0daba0c"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1794936913793,
+      "prompt": "Add a Compare venues view: take the most active yes/no questions on Polymarket and find the look-alike question on Kalshi and PredictIt (both keyless), then show each venue's probability next to Polymarket's and the gap in points, biggest gap first. Match on wording, not on resolution rules, and say so. If one venue is down, compare with the other and say which is missing.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "9a92e787ab6ee1e7"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794937022786,
+      "prompt": "Take the Polymarket board further: pull trending and closing-soon markets separately so one failing doesn't blank it, add a resolution timeline, a landscape view of how confident the crowd is, a watchlist that records the odds over time, and a staleness indicator.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "4c550a413312e84e"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1794939098902,
+      "prompt": "Add a Compare venues tab: for the Polymarket yes/no questions already loaded, find the look-alike question on Kalshi and PredictIt (both keyless) and show each venue's probability next to Polymarket's with the gap in points, biggest gap first. Match on wording, not on resolution rules, and say so. If one venue is down, compare with the other and say which is missing.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "b661b61bd299e263"
       }
     }
   ],

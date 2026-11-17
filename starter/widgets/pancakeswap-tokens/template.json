@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "657adf9d9aa927ce",
+  "activeVersionId": "v6",
+  "codeHash": "b40c24f606a7db0c",
   "lineage": {
     "id": "7477b6d9-8472-46c7-814e-cf948d8a2e12",
     "createdAt": 1786828718405,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794937109592,
+      "origin": "manual",
+      "codeHash": "b40c24f606a7db0c",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "657adf9d9aa927ce"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794937109592,
+      "prompt": "Make the PancakeSwap board richer: sparkline tiles, favourites, sort by change or volatility, a crosshair chart with line or candles, a rebased comparison with correlation, a return-correlation heatmap I can tap, auto-refresh with a stale indicator, and tell neighbouring widgets which token I picked.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "b40c24f606a7db0c"
       }
     }
   ],

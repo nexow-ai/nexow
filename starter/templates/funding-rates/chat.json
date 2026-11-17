@@ -11,5 +11,17 @@
     "at": 1792836044220,
     "authorUsername": "nexow",
     "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Show sentiment next to the funding tilt: read the Crypto Fear & Greed index (keyless) and, in the hero, flag a crowded long when longs are paying while the crowd is greedy (70 or more), a crowded short when shorts are paying while it is fearful (30 or less), and otherwise just show the reading. It must be an extra: if the index can't be loaded the board is unchanged.",
+    "at": 1794937045038,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a sentiment chip under the hero's summary line. It reads alternative.me's Fear & Greed index (keyless, refreshed at most every 30 minutes) and compares it with which side of the board is paying: longs paying at greed 70+ shows 'Crowded long' in the longs colour, shorts paying at fear 30 or less shows 'Crowded short' in the shorts colour, anything else just shows the reading. If the index is unreachable the chip simply isn't drawn and nothing else changes.",
+    "at": 1794937046038,
+    "versionId": "v2"
   }
 ]

@@ -9,8 +9,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "cf9b88b26bc7f4e5",
+  "activeVersionId": "v2",
+  "codeHash": "cbe667bb343312ee",
   "lineage": {
     "id": "c256ba7b-8185-402f-973d-43ad773b5754",
     "createdAt": 1792836044220,
@@ -23,6 +23,13 @@
       "codeHash": "cf9b88b26bc7f4e5",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1794937045038,
+      "origin": "manual",
+      "codeHash": "cbe667bb343312ee",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -35,6 +42,17 @@
         "origin": "manual",
         "authorUsername": "nexow",
         "codeHash": "cf9b88b26bc7f4e5"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794937045038,
+      "prompt": "Show sentiment next to the funding tilt: read the Crypto Fear & Greed index (keyless) and, in the hero, flag a crowded long when longs are paying while the crowd is greedy (70 or more), a crowded short when shorts are paying while it is fearful (30 or less), and otherwise just show the reading. It must be an extra: if the index can't be loaded the board is unchanged.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "cbe667bb343312ee"
       }
     }
   ],

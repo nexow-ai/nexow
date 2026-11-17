@@ -17,8 +17,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "81ed0642481c2532",
+  "activeVersionId": "v6",
+  "codeHash": "31c596142d72ec62",
   "lineage": {
     "id": "0247f03c-8c65-48e3-a36f-bcbf9a3249af",
     "createdAt": 1786833567840,
@@ -64,6 +64,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794937055613,
+      "origin": "manual",
+      "codeHash": "31c596142d72ec62",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -125,6 +132,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "81ed0642481c2532"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794937055613,
+      "prompt": "Turn the FX tape into a proper desk: sparklines and a tick-age dot on every tile, candles I can switch between 1m and 5m, a spread monitor, a correlation heatmap between the instruments, a trading-session clock, and price alerts that stay put.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "31c596142d72ec62"
       }
     }
   ],

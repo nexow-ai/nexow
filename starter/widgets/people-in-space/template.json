@@ -1,0 +1,90 @@
+{
+  "slug": "people-in-space",
+  "title": "People in space",
+  "description": "Where the ISS is right now and a ground track of its next orbit.",
+  "category": "space",
+  "tags": [
+    "space",
+    "iss",
+    "orbit"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "35b9da5c8ffdd83b",
+  "lineage": {
+    "id": "593500ac-8939-4ef3-8b05-f10fc4801788",
+    "createdAt": 1794939424663,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794939424663,
+      "origin": "ai",
+      "id": "64340637f0e9bcfa-1a1eaba0f97",
+      "codeHash": "64340637f0e9bcfa",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794939452626,
+      "origin": "ai",
+      "id": "de5852f9ec8bb095-1a1eaba7cd2",
+      "codeHash": "de5852f9ec8bb095",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    },
+    {
+      "createdAt": 1794939481227,
+      "origin": "ai",
+      "id": "35b9da5c8ffdd83b-1a1eabaec8b",
+      "codeHash": "35b9da5c8ffdd83b",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 2
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794939424663,
+      "prompt": "Show the ISS right now on the built-in map using a keyless HTTPS position source, with its ground track for the next 90 minutes and the current altitude and speed. Open Notify is HTTP-only and will be blocked as mixed content, so use an HTTPS source.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "64340637f0e9bcfa"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794939452626,
+      "prompt": "Add a \"who is overhead\" readout: the distance from a place I pick on the map to the station, and whether it is visible tonight. Persist the place.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "de5852f9ec8bb095"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1794939481227,
+      "prompt": "Handle the feed being down with a real message and the last known position.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "35b9da5c8ffdd83b"
+      }
+    }
+  ]
+}

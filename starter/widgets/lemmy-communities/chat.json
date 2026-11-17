@@ -63,5 +63,17 @@
     "at": 1786826279248,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Turn the Lemmy digest into a proper cross-instance reader: merge several instances at once, show which communities dominate, and let me follow communities and track what I have read.",
+    "at": 1794930845078,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Now merges feeds from any combination of seven instances, fetched in parallel with per-instance status dots so one dead server only shows its own error. Three views: Feed (re-sort by score, comments, comments-per-score or newest, score and title filters, read tracking with hide-read, inline post text), Communities (aggregated score bars, click to filter, star to pin to the top) and Pulse (SVG timeline of every post by age, score and comment count). Instances, sort, filters, followed communities and read posts persist; opening a post emits a selection and picking a community emits a symbol event; auto-refreshes every 2 minutes with an 'updated Ns ago' indicator.",
+    "at": 1794930846078,
+    "versionId": "v6"
   }
 ]

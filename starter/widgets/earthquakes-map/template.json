@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "ce19c871465dafaf",
+  "activeVersionId": "v9",
+  "codeHash": "76d2d27a13039bb6",
   "lineage": {
     "id": "fe42ab18-b4e2-4ec3-8892-0b5b9a238c72",
     "createdAt": 1786236789972,
@@ -46,6 +46,48 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
+    },
+    {
+      "createdAt": 1794930037647,
+      "origin": "manual",
+      "codeHash": "2d729411e5d8367c",
+      "authorUsername": "nexow",
+      "n": 3
+    },
+    {
+      "createdAt": 1794930342335,
+      "origin": "manual",
+      "codeHash": "0044ef392a0f6823",
+      "authorUsername": "nexow",
+      "n": 4
+    },
+    {
+      "createdAt": 1794930342675,
+      "origin": "manual",
+      "codeHash": "f646f8f8f2edd183",
+      "authorUsername": "nexow",
+      "n": 5
+    },
+    {
+      "createdAt": 1794930343034,
+      "origin": "manual",
+      "codeHash": "eb390c22786be818",
+      "authorUsername": "nexow",
+      "n": 6
+    },
+    {
+      "createdAt": 1794939956288,
+      "origin": "manual",
+      "codeHash": "f9c5b822f8ad51ad",
+      "authorUsername": "nexow",
+      "n": 7
+    },
+    {
+      "createdAt": 1794939982721,
+      "origin": "manual",
+      "codeHash": "76d2d27a13039bb6",
+      "authorUsername": "nexow",
+      "n": 8
     }
   ],
   "versions": [
@@ -83,6 +125,72 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "ce19c871465dafaf"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1794930037647,
+      "prompt": "Make the earthquakes map much richer: add magnitude and depth filters, colour quakes by depth or magnitude, a time-lapse replay scrubber, a magnitude histogram and activity sparkline, tap a quake for details, and a significant badge. Remember my filters.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "2d729411e5d8367c"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1794930342335,
+      "prompt": "Add a swarm view under the map: a magnitude-versus-time scatter of the quakes in the selected window. Let me drag a time range on it to filter both the map and the list, and flag clusters (several quakes within about 100 km and a few hours of each other) with a ring on the map and a swarm badge in the list.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "0044ef392a0f6823"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930342675,
+      "prompt": "When I select a quake, show a small timeline of news coverage of that place from GDELT in the detail panel. GDELT rate-limits hard and sometimes answers with an HTML page instead of JSON, so give a 429, an error page and an empty result each their own message and never fire calls in parallel. Also emit the selected quake as a place event so a wired news-map or weather widget can follow me, and fly to any place event that arrives.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f646f8f8f2edd183"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1794930343034,
+      "prompt": "Add a Listen button that plays the quakes of the current window in time order through Web Audio, started from the click: pitch from magnitude, stereo pan from longitude, with the playhead moving along the swarm view. Remember whether I muted it, and stop everything when the widget unmounts.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "eb390c22786be818"
+      }
+    },
+    {
+      "id": "v8",
+      "file": "v8.js",
+      "createdAt": 1794939956288,
+      "prompt": "Make it work in a narrow tile or on a phone: below about 520 px wide the map is squeezed to a sliver. Hide the side list there and shorten the swarm view so the map gets the room.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f9c5b822f8ad51ad"
+      }
+    },
+    {
+      "id": "v9",
+      "file": "v9.js",
+      "createdAt": 1794939982721,
+      "prompt": "Still too cramped in a narrow tile: also hide the footer's two mini charts and the colour legend below 520 px so the map gets more height.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "76d2d27a13039bb6"
       }
     }
   ],

@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "95a9debec0998487",
+  "activeVersionId": "v4",
+  "codeHash": "6541f7f1f1d9f5b3",
   "lineage": {
     "id": "316f90b6-a2d1-4681-89dd-24a05a2880d9",
     "createdAt": 1786236595259,
@@ -46,6 +46,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
+    },
+    {
+      "createdAt": 1794930515902,
+      "origin": "manual",
+      "codeHash": "6541f7f1f1d9f5b3",
+      "authorUsername": "nexow",
+      "n": 3
     }
   ],
   "versions": [
@@ -83,6 +90,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "95a9debec0998487"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1794930515902,
+      "prompt": "Make the weather widget richer: let me save favourite places, switch the chart between temperature, rain chance and wind with a scrubbable curve, click a day to chart it, show a rain-probability heatmap, air quality and UV, and keep it fresh on its own.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6541f7f1f1d9f5b3"
       }
     }
   ],

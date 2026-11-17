@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "4c2f53d78d4751de",
+  "activeVersionId": "v4",
+  "codeHash": "dd968e6727b3349b",
   "lineage": {
     "id": "2d5f35bf-16e4-4b4a-93cc-ccf4a5a34814",
     "createdAt": 1786237420831,
@@ -46,6 +46,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
+    },
+    {
+      "createdAt": 1794937150661,
+      "origin": "manual",
+      "codeHash": "dd968e6727b3349b",
+      "authorUsername": "nexow",
+      "n": 3
     }
   ],
   "versions": [
@@ -83,6 +90,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "4c2f53d78d4751de"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1794937150661,
+      "prompt": "Turn the converter into an FX desk: a watchlist with sparklines, a cross-rate matrix, a rate alert on the chart, and no external chart library.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "dd968e6727b3349b"
       }
     }
   ],

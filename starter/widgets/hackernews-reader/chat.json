@@ -63,5 +63,17 @@
     "at": 1786825873568,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the HN reader a real reading desk: Ask and Show feeds, sorting and a minimum-points filter, a Pulse view that draws the front page as a picture, threads that nest to any depth with a timeline of when the discussion happened and what is new since I last looked, and quiet auto-refresh that shows which stories are gaining points.",
+    "at": 1794937280650,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added Ask and Show tabs, a sort control, a persisted minimum-points filter and hide-read switch, and Copy as Markdown for the reading list. Pulse plots points against age with bubble size for comments (red where there is more talk than votes), ranks domains by points and lists the most debated stories. Threads now nest without a depth limit, flag the original poster, show a comment timeline and top commenters, filter by text, expand or collapse all, and say how many comments are new since the last visit. The list refreshes itself every five minutes while visible, marks point gains, and shows how old the data is. Comment text is now escaped before display, and the open story is emitted as an event.",
+    "at": 1794937281650,
+    "versionId": "v6"
   }
 ]

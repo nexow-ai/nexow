@@ -87,5 +87,17 @@
     "at": 1786834770953,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Turn the API playground into a real playground: show how fast and healthy each API is, let me pin and filter tiles, explore the JSON as a tree, and let me call any URL myself.",
+    "at": 1794930532645,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Now nine keyless APIs (added jokes, USD exchange rates and a London 48 h temperature curve). Every tile shows status, latency, size, a latency history and a staleness age; per-tile auto-refresh toggle, pin, hide (right-click), category filter and fastest-first sort. The ISS tile plots its ground track, trivia keeps a persisted score, raw JSON is a collapsible tree, and a Console tab sends any https GET with persisted history and emits the endpoint for wired neighbours. Each tile fails on its own.",
+    "at": 1794930533645,
+    "versionId": "v6"
   }
 ]

@@ -76,5 +76,17 @@
     "at": 1786830625266,
     "authorUsername": "nexow",
     "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Go beyond the dispersion line: show each exchange's premium vs the cross-venue median as its own line, add a buy-here-sell-there matrix net of fees, a route view that shows how often an arbitrage was profitable, a venue table, pinned pairs, and mark stale or failing venues individually.",
+    "at": 1794930659697,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added Binance as a fifth venue and four views: Premium (per-venue bps vs median with the min-max band and a hover readout), Matrix (buy x sell heatmap, gross or net of your fee, click a cell to open the route), Route (history of that route with the break-even line and % of time profitable) and Venues (price, range, trend, age). Each venue card shows its own error with a retry and goes stale visibly; hide/show venues, fee per leg, range, pins, view and refresh interval persist. Emits spread and route events.",
+    "at": 1794930660697,
+    "versionId": "v7"
   }
 ]

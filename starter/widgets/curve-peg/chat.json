@@ -63,5 +63,17 @@
     "at": 1786828946052,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the peg monitor deeper: a daily deviation heatmap, an overlay to compare coins, sorting, pinned coins, days-off-peg stats and an alert event.",
+    "at": 1794937150472,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a heatmap tab (coin x day), a Compare overlay of deviations, sort by worst/now/avg/days-off-peg, pinned and focused coins that persist, sigma and days-off-peg stats, a deviation histogram on the Pools tab, and a peg-alert event when the flagged set changes. Each coin and pool loads independently, with a countdown to the next refresh and a stale marker.",
+    "at": 1794937151472,
+    "versionId": "v6"
   }
 ]

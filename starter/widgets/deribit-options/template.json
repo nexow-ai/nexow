@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "8e3089bc355ccbdf",
+  "activeVersionId": "v6",
+  "codeHash": "1d58b737b01a344f",
   "lineage": {
     "id": "6091c727-4370-46f9-9318-1f0042d1cc90",
     "createdAt": 1786830248414,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930503745,
+      "origin": "manual",
+      "codeHash": "1d58b737b01a344f",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "8e3089bc355ccbdf"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930503745,
+      "prompt": "Make this a real options desk: add an implied-vol surface heatmap (expiry by moneyness), a skew view across expiries (90/110 risk reversal and butterfly), open interest by strike with max pain, expected-move and put/call tiles, a smile overlay to compare two expiries, and keep my pinned contracts with how their IV moved since I pinned them.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "1d58b737b01a344f"
       }
     }
   ],

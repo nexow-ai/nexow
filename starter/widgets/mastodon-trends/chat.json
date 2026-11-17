@@ -63,5 +63,17 @@
     "at": 1786826279766,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make this much richer: let me pick several instances at once (mastodon.social, fosstodon.org, hachyderm.io and my own), merge their trending tags, show a 7-day sparkline with a rising/falling arrow per tag, a tag cloud view, and let me star tags to keep in a Saved tab. If one instance is down the others should still show.",
+    "at": 1794930043019,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt as a multi-instance dashboard: instance chips (persisted, plus custom add), tags merged across instances with 7-day sparklines and rising/falling percentages, list or cloud view, starred tags kept in a Saved tab, links/posts merged and ranked, tag drill-down, and per-instance status chips so one failing instance never blanks the rest.",
+    "at": 1794930044019,
+    "versionId": "v6"
   }
 ]

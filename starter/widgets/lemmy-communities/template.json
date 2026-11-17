@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "2f2956558d51bfc9",
+  "activeVersionId": "v6",
+  "codeHash": "1eba2436dd1ecf12",
   "lineage": {
     "id": "afd625e8-9259-4b3d-8efc-07bd8fa96ed5",
     "createdAt": 1786825944632,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930845078,
+      "origin": "manual",
+      "codeHash": "1eba2436dd1ecf12",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "2f2956558d51bfc9"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930845078,
+      "prompt": "Turn the Lemmy digest into a proper cross-instance reader: merge several instances at once, show which communities dominate, and let me follow communities and track what I have read.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "1eba2436dd1ecf12"
       }
     }
   ],

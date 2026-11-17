@@ -26,7 +26,9 @@
 //   root — so a user who improves one and publishes it CONTINUES that lineage instead of
 //   starting a rival copy of it.
 
-import { createWidgetRecord, newId, setWidgetChat, type WidgetMeta } from '~/widgets/db'
+import { createWidgetRecord, getWidgetRecord, newId, setWidgetChat, type WidgetMeta } from '~/widgets/db'
+import { remapChatVersions } from '~/widgets/commit'
+import { flushOutboxUntilEmpty, outboxJournalHealth, rejectedOutboxWrites } from '~/sync/outbox'
 import { copiedLineage } from '~/widgets/lineage'
 import { libraryInputFromArtifact } from '~/utils/community/widgetArtifact'
 import { starterInstall, starterOrigin, type StarterScreen } from '~/onboarding/starterPack'
@@ -99,7 +101,12 @@ export function useStarterPack() {
     )
     // The conversation is the reason the pack exists; write it explicitly, the way an
     // install of a widget published WITH its chat does.
-    if (input.chat?.length) await setWidgetChat(widgetId, input.chat)
+    if (input.chat?.length) {
+      // createWidgetRecord re-mints every version id, so a turn's "Widget updated" link is
+      // re-pointed through its commit id, as every other copy path does (deployOps).
+      const copied = (await getWidgetRecord(widgetId))?.versions ?? []
+      await setWidgetChat(widgetId, remapChatVersions(input.chat, input.versions, copied))
+    }
     return {
       id: widgetId,
       title: input.title,
@@ -169,6 +176,19 @@ export function useStarterPack() {
         opts?.onProgress?.(index + 1, manifest.screens.length)
       }
       if (!boards.length) return null
+
+      // DOCS FIRST, LAYOUT LAST. The layout (boxes + titles) and the widget docs (code,
+      // versions, chat) travel on different channels with different timers. Adding the
+      // workspace before the docs were safe is how a reopened app showed every example as an
+      // empty box: the layout landed, the docs did not. Wait until the server has them. If
+      // that cannot happen right now (offline) the durable journal still holds them and
+      // replays on the next boot, so carry on; but if the server REFUSED them, or even the
+      // journal could not be written, nothing would ever arrive: say so instead of adding
+      // a workspace of empty boxes.
+      const saved = await flushOutboxUntilEmpty()
+      if (!saved && (rejectedOutboxWrites().length || outboxJournalHealth().value === 'unsafe')) {
+        throw new Error('The examples could not be saved to your account, so none were added')
+      }
 
       // One undo step for the whole pack: a user who doesn't want it presses Ctrl+Z
       // once, not once per widget.

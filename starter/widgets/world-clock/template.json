@@ -13,8 +13,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "6bae81ef00b37544",
+  "activeVersionId": "v4",
+  "codeHash": "caa20aa7f8116aeb",
   "lineage": {
     "id": "9e14d9c1-ffdc-44e0-99ac-638a30c4b405",
     "createdAt": 1786236349018,
@@ -44,6 +44,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
+    },
+    {
+      "createdAt": 1794929946069,
+      "origin": "manual",
+      "codeHash": "caa20aa7f8116aeb",
+      "authorUsername": "nexow",
+      "n": 3
     }
   ],
   "versions": [
@@ -81,6 +88,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "6bae81ef00b37544"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1794929946069,
+      "prompt": "Turn it into a meeting planner: a scrubber that moves every clock ±24h together, analog faces, a 48h DST-correct timeline per city, a 12/24h switch, a pinnable home city, and a best-slot finder for when everyone is in working hours, with a copy button.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "caa20aa7f8116aeb"
       }
     }
   ],

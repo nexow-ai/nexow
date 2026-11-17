@@ -37,5 +37,17 @@
     "at": 1786237933465,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Turn the World Bank widget into a real macro workbench: compare up to four countries, more indicators, a year-range brush, index-to-100 and log views, a ranking of every country, and a sortable summary table.",
+    "at": 1794930657640,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt on plain SVG with up to four persisted countries, ten indicators, a scrubbable trend chart with a year-range slider and absolute, index=100 and log scales, a ranking tab placing every country on the indicator (click a bar to add it), and a sortable table with latest value, change, CAGR and sparklines. Each country and the ranking load independently so one failure shows a notice rather than blanking the chart. Emits country and indicator events, listens for country, and shows the latest data year and fetch age.",
+    "at": 1794930658640,
+    "versionId": "v4"
   }
 ]
