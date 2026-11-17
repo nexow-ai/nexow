@@ -303,3 +303,103 @@ export function categoryManifest(ids: readonly string[]): StarterManifest {
   }
   return { workspace: { icon: '✨' }, screens }
 }
+
+// ---- example workspaces -----------------------------------------------------
+//
+// "Add examples" does not build one 20-screen workspace. The categories are grouped
+// into a handful of THEMED workspaces (EXAMPLE_WORKSPACES), each holding the screens of
+// the categories the user picked, so the sidebar reads like something a person arranged
+// and each workspace can be added the moment it is saved.
+
+export interface ExampleWorkspace {
+  /** i18n: `account.starterPack.workspaces.<id>`. */
+  id: string
+  icon: string
+  categories: readonly string[]
+}
+
+export const EXAMPLE_WORKSPACES: readonly ExampleWorkspace[] = [
+  { id: 'trading', icon: '📈', categories: ['trading', 'derivatives'] },
+  { id: 'crypto', icon: '🪙', categories: ['crypto', 'predictions'] },
+  { id: 'money', icon: '💰', categories: ['finance'] },
+  { id: 'world', icon: '🌍', categories: ['realtime', 'planet', 'space'] },
+  { id: 'outdoors', icon: '⛅', categories: ['weather', 'places'] },
+  { id: 'reading', icon: '📰', categories: ['news', 'social'] },
+  { id: 'focus', icon: '🎯', categories: ['productivity', 'learning', 'journal'] },
+  { id: 'body', icon: '💪', categories: ['health', 'sports'] },
+  { id: 'play', icon: '🎮', categories: ['games', 'puzzles'] },
+  { id: 'lab', icon: '🧪', categories: ['fun', 'curiosity', 'tools', 'experiments'] }
+]
+
+/** Hard limits a planned screen / workspace stays within. */
+export const MAX_WIDGETS_PER_SCREEN = 6
+export const MAX_SCREENS_PER_WORKSPACE = 8
+/** A screen's complexity budget: heavy widgets weigh 2, everything else 1. */
+const SCREEN_BUDGET = 7
+
+/** Widgets that need room to be readable (maps, dense charts, 3D, canvases). They lead
+ *  their screen — categoryGrid() gives the first slots the bigger tiles — and a screen
+ *  holds fewer of them. */
+export const HEAVY_SLUGS: ReadonlySet<string> = new Set([
+  'kraken-orderbook', 'crypto-candles', 'crypto-heatmap', 'hyperliquid-perps', 'deribit-options',
+  'earthquakes-map', 'opensky-flights', 'iss-tracker', 'gdelt-news-map', 'rain-radar', 'eonet-events',
+  'overpass-nearby', 'travel-log', 'weather-forecast', 'kanban', 'day-planner',
+  'cube-dash-3d', 'stack-3d', 'tilt-maze-3d', 'dice-3d', 'sketch-pad', 'periodic-table', 'sudoku'
+])
+
+export interface PlannedScreen {
+  /** `<categoryId>` or `<categoryId>:<n>` when the category had to be split. */
+  key: string
+  categoryId: string
+  /** 1-based part number, and how many parts the category became. */
+  part: number
+  parts: number
+  slugs: string[]
+}
+
+const weight = (slug: string) => (HEAVY_SLUGS.has(slug) ? 2 : 1)
+
+/** One category as 1..n balanced screens. Heavy widgets first, then dealt round-robin so
+ *  each part leads with its heavy ones and no part exceeds the limits. */
+function splitCategory(category: TemplateCategory): PlannedScreen[] {
+  const ordered = [...category.slugs].sort((a, b) => weight(b) - weight(a))
+  const total = ordered.reduce((n, s) => n + weight(s), 0)
+  const parts = Math.max(1, Math.ceil(ordered.length / MAX_WIDGETS_PER_SCREEN), Math.ceil(total / SCREEN_BUDGET))
+  const buckets: string[][] = Array.from({ length: parts }, () => [])
+  ordered.forEach((slug, i) => buckets[i % parts]!.push(slug))
+  return buckets.map((slugs, i) => ({
+    key: parts === 1 ? category.id : `${category.id}:${i + 1}`,
+    categoryId: category.id,
+    part: i + 1,
+    parts,
+    slugs
+  }))
+}
+
+export interface PlannedWorkspace {
+  id: string
+  icon: string
+  screens: PlannedScreen[]
+}
+
+/** The picks as themed workspaces, in catalogue order, empty themes dropped. */
+export function planExampleWorkspaces(ids: readonly string[]): PlannedWorkspace[] {
+  const picked = new Set(normalizeCategoryIds(ids))
+  const out: PlannedWorkspace[] = []
+  for (const ws of EXAMPLE_WORKSPACES) {
+    const screens = ws.categories.filter((c) => picked.has(c)).flatMap((c) => splitCategory(BY_ID.get(c)!))
+    if (screens.length) out.push({ id: ws.id, icon: ws.icon, screens })
+  }
+  return out
+}
+
+/** A planned workspace as a starter manifest (placements from categoryGrid). */
+export function workspaceManifest(ws: PlannedWorkspace): StarterManifest {
+  return {
+    workspace: { icon: ws.icon },
+    screens: ws.screens.map((screen) => {
+      const grid = categoryGrid(screen.slugs.length)
+      return { key: screen.key, widgets: screen.slugs.map((slug, i) => ({ slug, ...grid[i]! })) }
+    })
+  }
+}

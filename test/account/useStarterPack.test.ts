@@ -309,4 +309,40 @@ describe('useStarterPack', () => {
       expect(dashboards.workspaces.value.length).toBe(count + 1)
     })
   })
+
+  describe('seedExampleWorkspaces', () => {
+    it('adds one themed workspace per group as each is saved, never switching the active one', async () => {
+      pack = [
+        { key: 'predictions', widgets: [widget('a', 0), widget('b', 0.5)] },
+        { key: 'journal', widgets: [widget('c', 0, false)] }
+      ]
+      const dashboards = useDashboards()
+      const before = dashboards.activeWorkspaceId.value
+      const count = dashboards.workspaces.value.length
+
+      const { firstReady, done } = useStarterPack().seedExampleWorkspaces({ categories: ['journal', 'predictions'] })
+      await firstReady
+      // Workspaces land one at a time, docs flushed before the layout.
+      expect(dashboards.workspaces.value.length).toBeGreaterThan(count)
+      const ids = await done
+
+      expect(ids).toHaveLength(2)
+      expect(dashboards.workspaces.value).toHaveLength(count + 2)
+      expect(dashboards.activeWorkspaceId.value).toBe(before)
+      const added = dashboards.workspaces.value.slice(count)
+      // Catalogue-theme order: crypto (predictions) before focus (journal).
+      expect(added.map((w) => w.name)).toEqual([
+        'account.starterPack.workspaces.crypto',
+        'account.starterPack.workspaces.focus'
+      ])
+      expect(added[0]!.dashboards[0]!.handArranged).toBe(true)
+      expect(flushSpy).toHaveBeenCalledTimes(2)
+    })
+
+    it('rejects when nothing could be added', async () => {
+      pack = []
+      const { done } = useStarterPack().seedExampleWorkspaces({ categories: ['journal'] })
+      await expect(done).rejects.toThrow()
+    })
+  })
 })

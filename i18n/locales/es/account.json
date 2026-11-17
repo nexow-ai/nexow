@@ -1042,10 +1042,22 @@
     "starterPack": {
       "workspace": "Ejemplos",
       "settingsTitle": "Widgets de ejemplo",
-      "settingsHint": "Elige categorías y recibe una pantalla de widgets terminados para cada una, con la conversación que los construyó, en un nuevo espacio Ejemplos.",
+      "settingsHint": "Elige categorías y recibe espacios temáticos de widgets terminados, con la conversación que los construyó.",
       "settingsAction": "Ver ejemplos",
-      "added": "Espacio Ejemplos añadido",
-      "addFailed": "No se pudieron añadir los ejemplos"
+      "added": "Se añadieron todos los ejemplos",
+      "addFailed": "No se pudieron añadir los ejemplos",
+      "workspaces": {
+        "trading": "Trading",
+        "crypto": "Cripto y predicciones",
+        "money": "Dinero",
+        "world": "Mundo y espacio",
+        "outdoors": "Clima y lugares",
+        "reading": "Noticias y social",
+        "focus": "Foco y aprendizaje",
+        "body": "Salud y deporte",
+        "play": "Juegos y puzles",
+        "lab": "Laboratorio creativo"
+      }
     },
     "templateCategories": {
       "title": "¿Qué te interesa?",

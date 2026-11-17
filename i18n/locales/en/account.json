@@ -1042,10 +1042,22 @@
     "starterPack": {
       "workspace": "Examples",
       "settingsTitle": "Example widgets",
-      "settingsHint": "Pick categories and get a screen of finished widgets for each, with the conversation that built them, in a new Examples workspace.",
+      "settingsHint": "Pick categories and get themed workspaces of finished widgets, with the conversation that built them.",
       "settingsAction": "Browse examples",
-      "added": "Examples workspace added",
-      "addFailed": "Could not add the examples"
+      "added": "All examples were added",
+      "addFailed": "Could not add the examples",
+      "workspaces": {
+        "trading": "Trading",
+        "crypto": "Crypto & Predictions",
+        "money": "Money",
+        "world": "World & Space",
+        "outdoors": "Weather & Places",
+        "reading": "News & Social",
+        "focus": "Focus & Learning",
+        "body": "Health & Sports",
+        "play": "Games & Puzzles",
+        "lab": "Creative Lab"
+      }
     },
     "templateCategories": {
       "title": "What are you into?",
