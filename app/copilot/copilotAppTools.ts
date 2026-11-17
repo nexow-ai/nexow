@@ -99,6 +99,10 @@ export type AppConfirmAction =
   | 'widgetAction'
   | 'webAct'
   | 'recordStart'
+  | 'mailReply'
+  | 'calendarCreate'
+  | 'calendarUpdate'
+  | 'calendarDelete'
 
 export interface AppConfirmRequest {
   action: AppConfirmAction
