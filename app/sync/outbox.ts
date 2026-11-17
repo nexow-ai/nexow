@@ -31,7 +31,7 @@
 import { ref, type Ref } from 'vue'
 import type { DocCollection, DocWrite } from '~/sync/docTypes'
 import { FLUSH_TIER_MS, JOURNALLED_COLLECTIONS } from '~/sync/docTypes'
-import { cacheDelete, cacheSet } from '~/sync/cache'
+import { cacheDelete, cacheGet, cacheSet } from '~/sync/cache'
 import { pgSafe } from '~/sync/pgSafe'
 import { syncClient, liveUid, uid } from '~/sync/session'
 import { clearOverflow, loadOverflow, overflowAvailable, saveOverflow } from '~/sync/journalOverflow'
@@ -62,10 +62,30 @@ const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 
 export type OutboxStatus = 'idle' | 'pending' | 'flushing' | 'offline'
 
+/**
+ * A change to SOME fields of a doc, merged into the server's current row instead of replacing
+ * it. Used for widget heads, where every writer (draft, meta, icon, venues, the active-version
+ * pointer...) used to re-upload the WHOLE head from a possibly stale local copy: a device that
+ * had not yet seen another's newer pointer wrote the old one back, so edits "did not sync" and
+ * widgets reverted or came up empty. A patch can only touch the keys it names.
+ */
+export interface HeadPatch {
+  /** Fields to set (values are the new, complete value of that field). */
+  set: Record<string, unknown>
+  /** Fields to remove. */
+  unset: string[]
+  /** What to create the row with if the server has none. Absent = never create (a stale
+   *  patch must not resurrect a deleted widget as a stub). */
+  create?: Record<string, unknown>
+}
+
 interface QueuedWrite extends DocWrite {
   /** The account this write belongs to (claims uid at enqueue). */
   userId: string
   rejected?: { message: string; code: string | null; status: number | null }
+  /** Present = a field-level merge (see HeadPatch); `data` is then only the optimistic
+   *  local view, never what is sent. */
+  patch?: HeadPatch
 }
 
 let _tabId: string | null = null
@@ -83,6 +103,8 @@ const _timers = new Map<DocCollection, ReturnType<typeof setTimeout>>()
 let _flushing: Promise<boolean> | null = null
 /** The last flush found no client or no live session: do not re-arm against that (spin). */
 let _noSession = false
+/** patch_user_doc is not deployed on this database: use whole-row writes instead. */
+let _patchRpcMissing = false
 let _retryTimer: ReturnType<typeof setTimeout> | null = null
 let _retryAttempt = 0
 
@@ -291,10 +313,14 @@ function replayRows(rows: QueuedWrite[], userId: string): number {
     // writes into this session.
     if (w.userId !== userId) continue
     if (_queue.has(key)) continue
-    if (!w.rejected) _queue.set(key, { collection: w.collection, docId: w.docId, data: w.data ?? null, userId })
+    const patch = validPatch(w.patch) ? w.patch : undefined
+    if (!w.rejected) _queue.set(key, { collection: w.collection, docId: w.docId, data: w.data ?? null, userId, ...(patch ? { patch } : {}) })
     // Re-apply optimistically so the UI shows the recovered write immediately, exactly as
     // the original enqueue did. Remote rows for these docs are shadowed while queued.
-    if (w.data == null) cacheDelete(w.collection, w.docId)
+    // A patch is laid on what the cache holds NOW (just hydrated), never the stale whole
+    // doc that was current when it was journalled.
+    if (patch) cacheSet(w.collection, w.docId, applyHeadPatch(cacheGet<Record<string, unknown>>(w.collection, w.docId), patch))
+    else if (w.data == null) cacheDelete(w.collection, w.docId)
     else cacheSet(w.collection, w.docId, w.data)
     if (!w.rejected) touched.add(w.collection)
     replayed++
@@ -415,6 +441,80 @@ export function enqueueDoc(collection: DocCollection, docId: string, data: unkno
  *  queue drains fully on each flush). */
 export function enqueueDocs(writes: DocWrite[]): void {
   for (const w of writes) enqueueDoc(w.collection, w.docId, w.data)
+}
+
+/** The doc as it reads after `patch`. Pure; never mutates its inputs. */
+export function applyHeadPatch(base: Record<string, unknown> | null | undefined, patch: HeadPatch): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(base ?? patch.create ?? {}) }
+  for (const key of patch.unset) delete out[key]
+  Object.assign(out, patch.set)
+  return out
+}
+
+/** `later` applied after `earlier`, as one patch. */
+function mergePatches(earlier: HeadPatch, later: HeadPatch): HeadPatch {
+  const set: Record<string, unknown> = { ...earlier.set, ...later.set }
+  for (const key of later.unset) delete set[key]
+  const unset = new Set([...earlier.unset, ...later.unset])
+  for (const key of Object.keys(later.set)) unset.delete(key)
+  const create = earlier.create ?? later.create
+  return { set, unset: [...unset], ...(create ? { create } : {}) }
+}
+
+function validPatch(value: unknown): value is HeadPatch {
+  const p = value as HeadPatch | null
+  return !!p && typeof p === 'object' && !!p.set && typeof p.set === 'object' && !Array.isArray(p.set) && Array.isArray(p.unset)
+}
+
+/**
+ * Queue a field-level change to a doc (see HeadPatch). Applies to the cache now, like
+ * enqueueDoc. Coalescing with what is already queued for the doc:
+ *  - a queued WHOLE write absorbs it (it stays one whole write, so a brand-new widget's head
+ *    still goes up as one row);
+ *  - a queued tombstone swallows it (a stale edit must not undo a delete);
+ *  - a queued patch merges with it.
+ */
+export function enqueueHeadPatch(collection: DocCollection, docId: string, patch: HeadPatch): void {
+  if (_frozen) return
+  const userId = uid()
+  if (!userId) return
+  loadRejectedRecovery()
+  const key = queueKey(collection, docId)
+  const prev = _queue.get(key)
+  if (prev && prev.data == null && !prev.patch) return
+  _rejectedWrites.delete(ownerKey({ collection, docId, data: null, userId }))
+  const current = cacheGet<Record<string, unknown>>(collection, docId)
+  const merged = applyHeadPatch(current, patch)
+  cacheSet(collection, docId, merged)
+  if (prev && !prev.patch) {
+    _queue.set(key, { ...prev, data: applyHeadPatch(prev.data as Record<string, unknown>, patch) })
+  } else {
+    _queue.set(key, {
+      collection, docId, data: merged, userId,
+      patch: prev?.patch ? mergePatches(prev.patch, patch) : patch
+    })
+  }
+  _status.value = 'pending'
+  _lastError.value = recoveryError(rejectedWritesFor())
+  if (JOURNALLED_COLLECTIONS.has(collection)) scheduleJournalWrite()
+  scheduleFlush(collection)
+}
+
+/**
+ * The not-yet-acknowledged PATCH for a doc, when that is all that is pending for it (queued,
+ * in flight, or both). The replicator uses it to apply an incoming remote row and then lay the
+ * patch back on top, instead of skipping the remote row for as long as any local edit is
+ * pending: that skip was how a device kept a stale head forever. Null when a whole write or
+ * a refused write is involved: those keep the old "local write shadows the remote row" rule.
+ */
+export function pendingHeadPatch(collection: DocCollection, docId: string): HeadPatch | null {
+  const key = queueKey(collection, docId)
+  const queued = _queue.get(key)
+  const inFlight = _inFlightWrites.get(key)
+  if (rejectedWritesFor(w => queueKey(w.collection, w.docId) === key).length) return null
+  if ((queued && !queued.patch) || (inFlight && !inFlight.patch)) return null
+  if (inFlight?.patch && queued?.patch) return mergePatches(inFlight.patch, queued.patch)
+  return queued?.patch ?? inFlight?.patch ?? null
 }
 
 function scheduleFlush(collection: DocCollection): void {
@@ -635,19 +735,50 @@ async function upsertBatch(
   origin: string,
   batch: QueuedWrite[]
 ): Promise<UpsertError | null> {
-  const rows = batch.map((w) => ({
+  const toRow = (w: QueuedWrite) => ({
     user_id: live,
     collection: w.collection,
     doc_id: w.docId,
     data: w.data == null ? null : pgSafe(w.data),
     deleted: w.data == null,
     origin
-  }))
+  })
+  // Whole writes first (one atomic statement), then the field patches: a brand-new widget's
+  // head and any patch queued behind it must land in that order.
+  const wholes = batch.filter((w) => !w.patch)
+  const patches = batch.filter((w) => w.patch)
   try {
-    const { error, status } = await client
-      .from('user_docs')
-      .upsert(rows, { onConflict: 'user_id,collection,doc_id' })
-    return error ? { message: error.message, code: error.code, status } : null
+    if (wholes.length) {
+      const { error, status } = await client
+        .from('user_docs')
+        .upsert(wholes.map(toRow), { onConflict: 'user_id,collection,doc_id' })
+      if (error) return { message: error.message, code: error.code, status }
+    }
+    for (const w of patches) {
+      const patch = w.patch!
+      if (!_patchRpcMissing) {
+        const { error, status } = await client.rpc('patch_user_doc', {
+          p_collection: w.collection,
+          p_doc_id: w.docId,
+          p_set: pgSafe(patch.set),
+          p_unset: patch.unset,
+          p_origin: origin,
+          p_create: patch.create ? pgSafe(patch.create) : null
+        })
+        if (!error) continue
+        // The function is not on this database yet (client deployed before the migration):
+        // fall back to the old whole-row write for the rest of the session rather than leave
+        // the edit queued forever.
+        if (!(error.code === 'PGRST202' || status === 404)) return { message: error.message, code: error.code, status }
+        _patchRpcMissing = true
+      }
+      if (w.data == null) continue
+      const { error, status } = await client
+        .from('user_docs')
+        .upsert([toRow(w)], { onConflict: 'user_id,collection,doc_id' })
+      if (error) return { message: error.message, code: error.code, status }
+    }
+    return null
   } catch (e) {
     // postgrest-js returns errors rather than throwing; a throw here comes from somewhere
     // stranger (a custom fetch), so treat it like the network being away.
@@ -750,6 +881,7 @@ export function __resetOutbox(): void {
   _flushing = null
   _journalDirty = false
   _noSession = false
+  _patchRpcMissing = false
   _overflowUsed = false
   _journalHealth.value = 'ok'
   _frozen = false

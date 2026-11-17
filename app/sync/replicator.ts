@@ -59,8 +59,10 @@ import {
   hasPendingWrite,
   onOutboxFlushed,
   originId,
+  applyHeadPatch,
   outboxJournalHealth,
   outboxStatus,
+  pendingHeadPatch,
   pendingWrites,
   replayJournal,
   replayOverflowJournal
@@ -790,7 +792,11 @@ export function applyRemoteRows(rows: DocRow[]): void {
   const touched = new Map<DocCollection, string[]>()
   let layoutTouched = false
   for (const row of rows) {
-    if (hasPendingWrite(row.collection, row.docId)) {
+    // A widget head with only a field PATCH pending is not shadowed: the remote head is applied
+    // and the patch laid back on top (below). Skipping it, as a pending WHOLE write is skipped,
+    // is how a device kept an old head, and an old active-version pointer, indefinitely.
+    const pendingPatch = row.collection === 'widget' && !row.deleted ? pendingHeadPatch('widget', row.docId) : null
+    if (!pendingPatch && hasPendingWrite(row.collection, row.docId)) {
       // The local write wins for now — but REMEMBER this doc. The watermark still has to
       // advance (it is a single high-water mark; later rows in this very batch would push
       // it past this row anyway), so "skip" used to mean "never seen again": once the row
@@ -814,6 +820,9 @@ export function applyRemoteRows(rows: DocRow[]): void {
       continue
     }
     cacheApplyRow(row)
+    if (pendingPatch) {
+      cacheSet('widget', row.docId, applyHeadPatch(cacheGet<Record<string, unknown>>('widget', row.docId), pendingPatch))
+    }
     if (row.collection === 'workspaces' || row.collection === 'screen') {
       layoutTouched = true
     } else {
