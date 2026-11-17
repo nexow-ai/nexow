@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "99fd003ce77fee8f",
+  "activeVersionId": "v6",
+  "codeHash": "019ddf7e129ff06b",
   "lineage": {
     "id": "131b5941-a3ac-419b-952c-4f43d38e16cd",
     "createdAt": 1786825451565,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794937280650,
+      "origin": "manual",
+      "codeHash": "019ddf7e129ff06b",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "99fd003ce77fee8f"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794937280650,
+      "prompt": "Make the HN reader a real reading desk: Ask and Show feeds, sorting and a minimum-points filter, a Pulse view that draws the front page as a picture, threads that nest to any depth with a timeline of when the discussion happened and what is new since I last looked, and quiet auto-refresh that shows which stories are gaining points.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "019ddf7e129ff06b"
       }
     }
   ],
