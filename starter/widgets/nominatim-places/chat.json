@@ -76,5 +76,17 @@
     "at": 1786830694243,
     "authorUsername": "nexow",
     "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Make this much more capable: a distance matrix heatmap between my pins, a shortest trip through them with leg lengths, filters and sorting on pins, search history, relevance on results, and keep working if search or the map fails.",
+    "at": 1794930843401,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added Matrix (SVG heatmap of pairwise great-circle distances, tap a cell to draw the pair), Trip (nearest-neighbour + 2-opt tour with numbered stops and leg-length bars), pin kinds with filter chips and recent/name/nearest/kind sorting, persisted selection that emits a 'place' event, search history chips, result relevance bars and category filter, 1 req/s throttling with retry on rate limit or network failure, HTML escaping, a stacked layout for narrow tiles, and the panel still works if the map library fails to load.",
+    "at": 1794930844401,
+    "versionId": "v7"
   }
 ]
