@@ -68,7 +68,7 @@ export const leaveCall = (id: string) => post(`/api/calls/${id}/leave`)
 export const endCall = (id: string) => post(`/api/calls/${id}/end`)
 export const heartbeatCall = (id: string) => post<{ live: boolean }>(`/api/calls/${id}/heartbeat`)
 export const callToken = (id: string) => post<CallJoin>(`/api/calls/${id}/token`)
-export const setKwami = (id: string, mode: KwamiMode) => post(`/api/calls/${id}/kwami`, { mode })
+export const setKwami = (id: string, mode: KwamiMode, locale?: string) => post(`/api/calls/${id}/kwami`, { mode, locale })
 
 /** Best-effort leave on tab close (a beacon survives pagehide; fetch may not). */
 export function leaveCallBeacon(id: string): void {

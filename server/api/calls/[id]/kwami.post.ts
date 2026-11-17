@@ -21,6 +21,9 @@ export default defineEventHandler(async (event) => {
   const mode = typeof body.mode === 'string' ? body.mode : ''
   if (!['off', 'talk', 'notes', 'silent'].includes(mode)) throw createError({ statusCode: 400, statusMessage: 'invalid_mode' })
 
+  // The inviter's UI language, so Kwami greets in it. Only a short code ever travels.
+  const locale = typeof body.locale === 'string' && /^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$/.test(body.locale) ? body.locale.slice(0, 2).toLowerCase() : 'en'
+
   const client = await requestClient(event)
   const before = await client.rpc('call_status', { p_call: callId })
   const previous = Array.isArray(before.data) ? before.data[0]?.kwami_mode : undefined
@@ -31,8 +34,8 @@ export default defineEventHandler(async (event) => {
   const room = liveKitCallName(callId)
   const agent = (readEventEnv(event, 'NUXT_LIVEKIT_KWAMI_AGENT') ?? '').trim() || KWAMI_AGENT_DEFAULT
   const work = (previous === 'off' || !previous) && mode !== 'off'
-    ? dispatchLiveKitAgent(room, agent, JSON.stringify({ callId, mode, invokerId: userId }), cfg)
-    : sendLiveKitData(room, KWAMI_DATA_TOPIC, { mode, invokerId: userId }, cfg)
+    ? dispatchLiveKitAgent(room, agent, JSON.stringify({ callId, mode, invokerId: userId, locale }), cfg)
+    : sendLiveKitData(room, KWAMI_DATA_TOPIC, { mode, invokerId: userId, locale }, cfg)
   if (typeof event.waitUntil === 'function') event.waitUntil(work)
   else await work
   return data

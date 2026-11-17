@@ -27,6 +27,7 @@ import { SegmentBatcher } from './batcher'
 import { NexowClient } from './nexow'
 import { frames, synthesize } from './speech'
 import { SAMPLE_RATE, Transcriber } from './transcriber'
+import { greetingFor } from './greeting'
 import { forSpeech, isAddressedToKwami, modeBehavior, type KwamiMode } from './wake'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -47,7 +48,7 @@ export default defineAgent({
   entry: async (ctx: JobContext) => {
     await ctx.connect()
     const room = ctx.room
-    const meta = JSON.parse(ctx.job.metadata || '{}') as { callId?: string, mode?: KwamiMode, invokerId?: string }
+    const meta = JSON.parse(ctx.job.metadata || '{}') as { callId?: string, mode?: KwamiMode, invokerId?: string, locale?: string }
     const callId = meta.callId
     if (!callId) return ctx.shutdown('no_call')
 
@@ -64,6 +65,7 @@ export default defineAgent({
     }
     if (!state.open || state.mode === 'off') return ctx.shutdown('not_invited')
     let mode: KwamiMode = state.mode
+    let locale = meta.locale
     const names = new Map(state.participants.map((p) => [p.id, p.name]))
     const t0 = Date.now()
     let finished = false
@@ -94,6 +96,22 @@ export default defineAgent({
     function privately(to: string, text: string): void {
       const data = new TextEncoder().encode(JSON.stringify({ text }))
       void room.localParticipant?.publishData(data, { reliable: true, topic: REPLY_TOPIC, destination_identities: [to] })
+    }
+
+    // The hello: once per call, the first time Kwami is ready AND allowed to speak (talk mode).
+    // Switching to talk later in the call greets then; notes / silent never do.
+    let greeted = false
+    function greet(): void {
+      if (greeted || finished || !modeBehavior(mode).speaks) return
+      greeted = true
+      const text = greetingFor(locale)
+      queue = queue.then(async () => {
+        if (finished) return
+        batcher.push({ isKwami: true, text, tOffsetMs: Date.now() - t0 })
+        lastKwamiSpokeAt = Date.now()
+        lastReplyTo = null
+        await speak(text).catch((err) => console.error('[kwami] greeting', err))
+      })
     }
 
     // ── orders (one at a time, in the order they were said) ───────────────────────────
@@ -152,9 +170,13 @@ export default defineAgent({
     room.on(RoomEvent.DataReceived, (payload, _p, _kind, topic) => {
       if (topic !== DATA_TOPIC) return
       try {
-        const msg = JSON.parse(new TextDecoder().decode(payload)) as { mode?: KwamiMode }
+        const msg = JSON.parse(new TextDecoder().decode(payload)) as { mode?: KwamiMode, locale?: string }
+        if (typeof msg.locale === 'string') locale = msg.locale
         if (msg.mode === 'off') void finish('sent_away')
-        else if (msg.mode === 'talk' || msg.mode === 'notes' || msg.mode === 'silent') mode = msg.mode
+        else if (msg.mode === 'talk' || msg.mode === 'notes' || msg.mode === 'silent') {
+          mode = msg.mode
+          greet()
+        }
       } catch { /* ignore malformed */ }
     })
 
@@ -170,6 +192,7 @@ export default defineAgent({
       } catch (err) { console.error('[kwami] billing', err) }
     }
     await bill()
+    greet()
     const billTimer = setInterval(() => { void bill() }, 60_000)
 
     let aloneSince: number | null = null

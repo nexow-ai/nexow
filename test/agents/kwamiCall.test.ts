@@ -8,6 +8,7 @@ import { FOLLOW_UP_MS, forSpeech, isAddressedToKwami, mentionsKwami, modeBehavio
 import { MAX_BATCH, SegmentBatcher } from '../../agents/kwami-call/src/batcher'
 import { NexowApiError, NexowClient } from '../../agents/kwami-call/src/nexow'
 import { frames } from '../../agents/kwami-call/src/speech'
+import { GREETINGS, greetingFor, greetingLocale } from '../../agents/kwami-call/src/greeting'
 
 const base = { speakerId: 'u1', mode: 'talk' as const, lastKwamiSpokeAt: null, lastReplyTo: null, now: 1_000_000 }
 
@@ -102,5 +103,19 @@ describe('speech frames', () => {
   it('splits PCM into whole 10 ms frames, padding the tail', () => {
     const out = [...frames(new Int16Array(500))]
     expect(out.map((f) => f.length)).toEqual([240, 240, 240])
+  })
+})
+
+describe('greeting', () => {
+  it('speaks in the inviter\'s language, with a base-language match and an English fallback', () => {
+    expect(greetingFor('es')).toBe(GREETINGS.es)
+    expect(greetingLocale('pt-BR')).toBe('pt')
+    expect(greetingLocale('ZH_cn')).toBe('zh')
+    expect(greetingFor('xx')).toBe(GREETINGS.en)
+    expect(greetingFor(undefined)).toBe(GREETINGS.en)
+  })
+
+  it('has a hello for every language Nexow ships', () => {
+    for (const l of ['en', 'es', 'pt', 'fr', 'de', 'zh', 'ja']) expect(GREETINGS[l]).toBeTruthy()
   })
 })

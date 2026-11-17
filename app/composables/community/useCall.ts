@@ -205,6 +205,11 @@ async function connect(id: string, video: boolean): Promise<void> {
   }
 }
 
+/** The UI language, so Kwami greets in it. Never throws (no i18n in a bare test). */
+function currentLocale(): string | undefined {
+  try { return String(useNuxtApp().$i18n.locale.value) } catch { return undefined }
+}
+
 export function callsConfigured(): boolean {
   return !!useRuntimeConfig().public.livekitUrl
 }
@@ -290,7 +295,7 @@ export function useCall() {
     if (!id) return
     const prev = kwamiMode.value
     kwamiMode.value = mode
-    try { await apiSetKwami(id, mode) } catch (e) {
+    try { await apiSetKwami(id, mode, currentLocale()) } catch (e) {
       kwamiMode.value = prev
       error.value = e instanceof CallApiError ? e.code : 'failed'
     }
