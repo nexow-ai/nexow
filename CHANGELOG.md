@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.8...v0.74.1-dev.9) (2026-11-17)
+
+
+### Features
+
+* **calls:** close calls from the LiveKit webhook ([fecda54](https://github.com/nexow-ai/nexow/commit/fecda541b875034539767badc8b4b82db71a93ba))
+* **calls:** show calls as rows in direct and group message threads ([ea8f64b](https://github.com/nexow-ai/nexow/commit/ea8f64bb770bf0bf447119a31e78dfdf33dd33ae))
+* **onboarding:** build themed example workspaces in the background ([4a91e78](https://github.com/nexow-ai/nexow/commit/4a91e781a1e22756a075f3242b49529c84ecc591))
+
 ## [0.74.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.7...v0.74.1-dev.8) (2026-11-17)
 
 ## [0.74.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.6...v0.74.1-dev.7) (2026-11-17)
