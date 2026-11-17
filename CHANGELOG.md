@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.11](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.10...v0.74.1-dev.11) (2026-11-17)
+
+
+### Bug Fixes
+
+* **starter-pack:** default a failed screen load to an empty list ([59f0607](https://github.com/nexow-ai/nexow/commit/59f06075a998398f988f0cc1da12a28e228f8543))
+
 ## [0.74.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.9...v0.74.1-dev.10) (2026-11-17)
 
 
