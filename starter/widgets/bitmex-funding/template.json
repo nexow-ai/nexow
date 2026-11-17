@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "70676abc5743ef00",
+  "activeVersionId": "v6",
+  "codeHash": "f1557310a0dd751f",
   "lineage": {
     "id": "0273fef8-187c-48f2-ad68-50ba56915504",
     "createdAt": 1786826558068,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930658559,
+      "origin": "manual",
+      "codeHash": "f1557310a0dd751f",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "70676abc5743ef00"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930658559,
+      "prompt": "Make the funding radar sharper: a market-wide funding heatmap, the crowded-long and crowded-short extremes, pins, and a detail view with price, funding and the cumulative carry over 3, 7 or 30 days.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "f1557310a0dd751f"
       }
     }
   ],
