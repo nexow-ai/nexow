@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.6...v0.74.1-dev.7) (2026-11-17)
+
+
+### Bug Fixes
+
+* **test:** satisfy the typechecker in the sync head-patch and outbox durability tests ([b9fcdb0](https://github.com/nexow-ai/nexow/commit/b9fcdb05d55a9e41cd82ff14ca5d4f05d4b7204d))
+
 ## [0.74.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.5...v0.74.1-dev.6) (2026-11-17)
 
 
