@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.74.0](https://github.com/nexow-ai/nexow/compare/v0.73.0...v0.74.0) (2026-11-17)
+
+
+### Bug Fixes
+
+* **dashboard:** keep capture popover open and add update thumbnail row ([a93127d](https://github.com/nexow-ai/nexow/commit/a93127df4ebf27d35590b5bfaa497fbc46e187e7))
+* **i18n:** add the Spanish PC picker login strings ([a7e1dec](https://github.com/nexow-ai/nexow/commit/a7e1dec7070f3960e247efa78e840458dab992c1))
+* **layout:** leave privacy-mode accounts without a cloud canvas ([eec75f9](https://github.com/nexow-ai/nexow/commit/eec75f97a0b55607d575bc10f5d3f5d94f4fef9e))
+* **starters:** preserve authored data in current and installed widgets ([7d7f6bf](https://github.com/nexow-ai/nexow/commit/7d7f6bf07400b0470cbe3e8fdeef7de3ba96827b))
+* **vm:** import the launch credentials type ([1e489e4](https://github.com/nexow-ai/nexow/commit/1e489e4840deb713ff2751c8766d2de082151b19))
+* **vm:** set the chosen password before the desktop install so login works at once ([8cca9a9](https://github.com/nexow-ai/nexow/commit/8cca9a9b99bf9358b1b93cd6dfb7a2d499e212f3))
+* **widgets:** preserve runtime data in archives and restores ([4ac638e](https://github.com/nexow-ai/nexow/commit/4ac638e808219fc4646fb1599e53569d887aacdb))
+* **widgets:** retake thumbnails with the direct capture so the update button works ([12a2b86](https://github.com/nexow-ai/nexow/commit/12a2b86a3e953db84e2a186f76d26abf6427224d))
+
+
+### Features
+
+* **canvas:** add typed dashboard element and view commands ([2133b5a](https://github.com/nexow-ai/nexow/commit/2133b5a570753387c68957a8bca2b47d7924ac4d))
+* **canvas:** restore tile controls and coordinate group dragging ([0b8f694](https://github.com/nexow-ai/nexow/commit/0b8f6948ae4baba4095369d26e2f9e31064a2878))
+* **community:** attach private media to comments ([de45323](https://github.com/nexow-ai/nexow/commit/de45323d71e6a4ebda476c98d967f1480f18293f))
+* **copilot:** publish voice pricing and availability in the config ([2b591c2](https://github.com/nexow-ai/nexow/commit/2b591c2312d2a8f780960c6bcd50891b83eda358))
+* **deeplink:** open the Kwami link in the mobile app ([f2569f6](https://github.com/nexow-ai/nexow/commit/f2569f6e4fc0024751c3ecf758459eb1ac31e4a7))
+* **kwami:** add the avatar embed page for the mobile app ([ae891e8](https://github.com/nexow-ai/nexow/commit/ae891e853795e338eacadb66832a4782eb58ebf2))
+* **layout:** seed the default canvas for accounts that have none ([74b7c93](https://github.com/nexow-ai/nexow/commit/74b7c93a76202c7375dc96c85d69b2bae34bc882))
+* **messages:** let any group member rename the group ([9cd5d20](https://github.com/nexow-ai/nexow/commit/9cd5d204e3f5ac966938ecdd228f204d132a1384))
+* **native:** show validated home widget previews and setup guidance ([0df4963](https://github.com/nexow-ai/nexow/commit/0df4963e759827c7547393f0f00e5734a89ccd6a))
+* **vm:** create Linux PCs with a user-chosen login ([b787e32](https://github.com/nexow-ai/nexow/commit/b787e323aadae5102ce89711377eb5e05a57c965))
+* **widgets:** add update-thumbnail action that refreshes the version picture ([0193304](https://github.com/nexow-ai/nexow/commit/0193304be1893d4c2975163516084b072bf523f4))
+* **widgets:** ask for username and password in the PC picker ([84eafbf](https://github.com/nexow-ai/nexow/commit/84eafbfdc8e273c631441b3e1961e1d67c8e7f8a))
+* **widgets:** group image actions under a Capture image menu with copy to clipboard ([0cb758f](https://github.com/nexow-ai/nexow/commit/0cb758ff43c0cda6f7e667d93b1c58e6620af948))
+* **widgets:** journal private and shared data across restarts ([21a78c0](https://github.com/nexow-ai/nexow/commit/21a78c0ea64cd294d07fc8e11493dd6cd239ee77))
+* **widgets:** start Windows PCs on the medium size in the picker ([0ede8da](https://github.com/nexow-ai/nexow/commit/0ede8daa1b4ceb7c4e186165eebfd92ff4aad1c1))
+
 ## [0.73.1-dev.10](https://github.com/nexow-ai/nexow/compare/v0.73.1-dev.9...v0.73.1-dev.10) (2026-11-17)
 
 
