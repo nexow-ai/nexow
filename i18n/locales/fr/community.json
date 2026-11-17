@@ -644,8 +644,19 @@
       "errors": {
         "failed": "Impossible de publier votre commentaire.",
         "notSignedIn": "Connectez-vous pour commenter.",
-        "expired": "Les commentaires ne peuvent être modifiés que dans l'heure suivant leur publication."
-      }
+        "expired": "Les commentaires ne peuvent être modifiés que dans l'heure suivant leur publication.",
+        "tooMany": "Joignez au maximum 8 photos ou vidéos.",
+        "unsupportedType": "Choisissez un format d’image ou de vidéo compatible.",
+        "tooLarge": "Les images sont limitées à 8 Mo et les vidéos à 30 Mo.",
+        "videoTooLong": "Les vidéos sont limitées à 60 secondes.",
+        "uploadFailed": "L’envoi a échoué. Votre brouillon est conservé ; réessayez.",
+        "alreadySent": "Votre commentaire précédent a déjà été envoyé. Vos modifications sont conservées dans un nouveau brouillon.",
+        "tooLong": "Un commentaire peut contenir au maximum 1 000 caractères."
+      },
+      "addMedia": "Ajouter des photos ou vidéos",
+      "uploadingMedia": "Envoi des médias : {percent} %",
+      "mediaUnavailable": "Ce média ne peut pas être chargé.",
+      "retryMedia": "Recharger les médias"
     },
     "people": {
       "searchPlaceholder": "Rechercher des personnes par nom ou {'@'}pseudo",

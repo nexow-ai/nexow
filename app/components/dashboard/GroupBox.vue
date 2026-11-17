@@ -353,21 +353,31 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
         label: t('widget.removeGroup'),
         icon: 'i-lucide-x',
         color: 'error',
-        onSelect: () => removeGroup(props.group.id, props.dashboardId)
+        onSelect: closeGroup
       }
     ]
   ]
 })
+
+const closingGroup = ref(false)
+async function closeGroup() {
+  if (closingGroup.value) return
+  closingGroup.value = true
+  try { await removeGroup(props.group.id, props.dashboardId) }
+  finally { closingGroup.value = false }
+}
 
 </script>
 
 <template>
   <div
     :data-group-id="group.id"
+    :aria-busy="closingGroup || undefined"
     class="group/box absolute"
     :class="[
       interacting ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
-      isArranging ? 'group-box--arranging' : ''
+      isArranging ? 'group-box--arranging' : '',
+      closingGroup ? 'pointer-events-none opacity-60' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -432,7 +442,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderMembers"
-      @remove="removeGroup(group.id, dashboardId)"
+      @remove="closeGroup"
       @toggle-lock="toggleGroupLock(group.id, dashboardId)"
     />
 

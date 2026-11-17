@@ -18,6 +18,7 @@ import {
   resolveWorkspace,
   untrusted,
   widgetOpPlace,
+  WIDGET_VIEW_OPS,
   type AppTree
 } from '~/copilot/appActions'
 
@@ -196,12 +197,25 @@ describe('tool tables', () => {
     expect(widgetOpPlace('save_to_library')).toBe('browser')
   })
 
+  it.each(['collapse_to_tile', 'expand_from_tile'])('keeps %s in the browser as a repeatable view command', (op) => {
+    expect(WIDGET_VIEW_OPS).toContain(op)
+    expect(widgetOpPlace(op)).toBe('browser')
+    expect(needsConfirm('widget_action', { op })).toBe(false)
+    expect(isNonIdempotent('widget_action', { op })).toBe(false)
+  })
+
   it('gates consequential calls and marks them non-idempotent', () => {
     expect(needsConfirm('messages', { op: 'send' })).toBe(true)
     expect(needsConfirm('messages', { op: 'read' })).toBe(false)
     expect(needsConfirm('manage_screen', { op: 'close' })).toBe(true)
+    expect(needsConfirm('manage_screen', { op: 'clear' })).toBe(true)
+    expect(needsConfirm('widget_action', { op: 'close' })).toBe(true)
     expect(needsConfirm('manage_screen', { op: 'rename' })).toBe(false)
     expect(isNonIdempotent('build_dashboard', {})).toBe(true)
+    expect(isNonIdempotent('insert_canvas_element', {})).toBe(true)
+    expect(APP_SERIAL_TOOLS).toContain('insert_canvas_element')
+    expect(APP_TOOL_PLACE.insert_canvas_element).toBe('server')
+    expect(isNonIdempotent('manage_screen', { op: 'scroll', allowXScroll: false })).toBe(false)
     expect(isNonIdempotent('open_surface', { surface: 'settings' })).toBe(false)
     expect(browserCallTimeoutMs('messages', { op: 'send' })).toBe(180_000)
     expect(browserCallTimeoutMs('open_surface', {})).toBe(15_000)

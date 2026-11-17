@@ -46,12 +46,17 @@ import { installLocalMirrorReplication, withMirrorSuppressedAsync, WORKSPACES_KE
 import { liveUid, syncClient } from '~/sync/session'
 import { exportBundle, importBundle, wipeLocalData, type BackupBundle } from '~/backup'
 import { saveRecoverySnapshot } from '~/backup/recovery'
-import { exportWidgetDb } from '~/widgets/db'
+import { exportWidgetDb, type WidgetDbDump } from '~/widgets/db'
 import { deleteAgent, listAgentMemories, listAgents, putAgent, putAgentMemory, type AgentMemoryRecord } from '~/agents/agentDb'
 import type { Agent } from '~/agents/contract'
 import { clearAllBootSnapshots } from '~/sync/bootSnapshot'
 import { deleteConversation, listConversations, saveConversation } from '~/copilot/copilotDb'
 import type { CopilotConversation } from '~/copilot/copilotTypes'
+import type { WidgetPersistenceMove } from '~/widgets/mobilePersistence/migration'
+import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
+import { drainAllWidgetData } from '~/widgets/dataCollab/persistence'
+import { accountTransitionInFlight, privacyMoveInFlight, setPrivacyMoveInFlight } from '~/accounts/storageMoveGuard'
+export { privacyMoveInFlight } from '~/accounts/storageMoveGuard'
 
 /** Owned (nexow-) prefix ON PURPOSE: the stash must ride privacy-mode backup files,
  *  unlike `nexow-sync-*` bookkeeping which bundles exclude. */
@@ -136,16 +141,25 @@ export class BotsAlreadyRemovedError extends Error {}
 
 // Single-flight: the two moves share one busy latch — a second call while either
 // is running is a programming error surfaced loudly, not queued.
-let _busy = false
-
-export function privacyMoveInFlight(): boolean {
-  return _busy
-}
-
 /** ~1 debounce window, so any trailing layout/settings persist lands in
  *  localStorage (and, via the mirror patch, in the outbox) before we flush. */
 function settle(): Promise<void> {
   return new Promise((r) => setTimeout(r, 260))
+}
+
+/** Verify values, including explicit empty/false values and deleted store keys,
+ * before a storage move destroys its source. Collection counts are insufficient. */
+export function assertWidgetRuntimeCopy(actual: Pick<WidgetDbDump, 'state' | 'data'>, expected: Pick<WidgetDbDump, 'state' | 'data'>): void {
+  const stable = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(stable)
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, child]) => [key, stable(child)]))
+    return value
+  }
+  const image = (dump: Pick<WidgetDbDump, 'state' | 'data'>) => JSON.stringify({
+    state: (dump.state ?? []).map(item => [item.widgetId, stable(item.state)]).sort(([a], [b]) => String(a).localeCompare(String(b))),
+    data: (dump.data ?? []).map(item => [item.widgetId + '\u0000' + item.key, stable(item.value), item.updatedAt]).sort(([a], [b]) => String(a).localeCompare(String(b)))
+  })
+  if (image(actual) !== image(expected)) throw new Error('Widget inputs or saved items changed during the move or did not copy completely. The source has been kept; please retry.')
 }
 
 // ---------------------------------------------------------------------------------
@@ -247,21 +261,41 @@ export function handleRemoteStorageMode(
 // Activation: cloud → this device only
 // ---------------------------------------------------------------------------------
 
-export async function activatePrivacyMode(onProgress?: PrivacyProgress): Promise<ActivatePrivacySummary> {
-  if (_busy) throw new Error('A storage move is already running')
-  _busy = true
+async function prepareWidgetPersistenceMove(): Promise<WidgetPersistenceMove> {
+  const operation = beginWidgetDataOperation()
+  let move: WidgetPersistenceMove | null = null
   try {
-    return await doActivate(onProgress)
+    const { beginWidgetPersistenceMove } = await import('~/widgets/mobilePersistence/migration')
+    operation.assert()
+    move = await beginWidgetPersistenceMove()
+    operation.assert()
+    return move
+  } catch (error) {
+    await move?.release()
+    throw error
+  } finally { operation.dispose() }
+}
+
+export async function activatePrivacyMode(onProgress?: PrivacyProgress): Promise<ActivatePrivacySummary> {
+  if (accountTransitionInFlight()) throw new Error('Wait for the account change to finish before moving storage.')
+  if (privacyMoveInFlight()) throw new Error('A storage move is already running')
+  if (!isCloudMode()) throw new Error('Privacy mode is already active')
+  setPrivacyMoveInFlight(true)
+  let move: WidgetPersistenceMove | null = null
+  try {
+    move = await prepareWidgetPersistenceMove()
+    return await doActivate(onProgress, move)
   } finally {
-    _busy = false
+    try { await move?.release() } finally { setPrivacyMoveInFlight(false) }
   }
 }
 
-async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacySummary> {
+async function doActivate(onProgress: PrivacyProgress | undefined, move: WidgetPersistenceMove): Promise<ActivatePrivacySummary> {
   if (!isCloudMode()) throw new Error('Privacy mode is already active')
   const client = syncClient()
   if (!client) throw new Error('Not connected — reload and try again')
   const userId = await liveUid()
+  move.assertCurrent()
   if (!userId) throw new Error('Your session expired — sign in again to change storage')
 
   // 0. LIVE SHARED SCREENS COME DOWN FIRST.
@@ -274,11 +308,13 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   //    work is still readable by other people.
   onProgress?.('collab')
   await endLiveCollabSessions(client, userId)
+  move.assertCurrent()
 
   //    Phones are PAID provider resources (a rented number, a cloud device) that a
   //    cloud wipe cannot release — and `user_docs_wipe()` refuses while one is
   //    provisioned (0170). Refuse here first, with a reason the person can act on.
   const { count: phoneCount } = await client.from('phones').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+  move.assertCurrent()
   if ((phoneCount ?? 0) > 0) {
     throw new Error('Delete your phones before turning on privacy mode')
   }
@@ -287,6 +323,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   //    them as the source of truth.
   onProgress?.('flush')
   await settle()
+  move.assertCurrent()
   if (!(await flushOutbox())) {
     throw new Error('Could not deliver your latest changes to the cloud — check your connection and try again')
   }
@@ -295,6 +332,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   //    would wipe the only decryptable copy of every credential.
   onProgress?.('secrets')
   const { secrets, undecryptable } = await listVaultSecrets()
+  move.assertCurrent()
 
   // 3. Assemble the whole-account bundle from the doc cache + vault.
   //
@@ -306,7 +344,16 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   //
   //    JSON round-trip: the cache holds the canonical objects and the snapshot/import
   //    below must never see a reactive proxy or share references with it.
+  // Journal/API acknowledgments may precede realtime. Read an authoritative
+  // server baseline after every private journal is synced and sealed; cache-only
+  // export could otherwise migrate yesterday's inputs and then wipe today's.
+  await hydrateFromCloud({ offlineSnapshot: false, stillCurrent: () => {
+    try { move.assertCurrent(); return true } catch { return false }
+  } })
+  move.assertCurrent()
+  await hydrateDeferredCollections()
   await whenDeferredHydrated()
+  await move.assertSealed()
   const bundle = mergeVaultSecretsIntoBundle(
     JSON.parse(
       JSON.stringify(
@@ -320,6 +367,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   //    failed safety copy aborts the move — the invariant.
   onProgress?.('snapshot')
   const snap = await saveRecoverySnapshot(bundle, 'import')
+  move.assertCurrent()
   if (!snap) {
     throw new Error('Could not save a recovery snapshot on this device — nothing was moved')
   }
@@ -327,29 +375,38 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   // 5-8. The device-write phase. Mode flips FIRST so every store write below
   // dispatches to IndexedDB; the cloud stays intact until step 9, so any failure
   // here reverts to cloud mode with nothing lost.
-  setStorageMode('local')
+  await move.assertSealed()
+  move.setMode('local')
   let botsStashed = 0
   try {
     onProgress?.('import')
     await withMirrorSuppressedAsync(() => importBundle(bundle))
+    move.assertCurrent()
 
     // Agents + Copilot history live outside the bundle: clean-replace their local
     // stores from the cloud docs. Themes need no step of their own — they are
     // per-key settings docs ('nexow-appearance-theme-<id>') and rode the bundle's
     // localStorage map.
-    for (const a of await listAgents()) await deleteAgent(a.id)
+    const deviceAgents = await listAgents()
+    move.assertCurrent()
+    for (const a of deviceAgents) { await deleteAgent(a.id); move.assertCurrent() }
     for (const agent of cacheGetAll<Agent>('agent')) {
       if (!(await putAgent(agent))) throw new Error('Could not store your agents on this device')
+      move.assertCurrent()
     }
     // Their persistent memory rides the same hand-carry (doc → IDB memory store).
     for (const mem of cacheGetAll<AgentMemoryRecord>('agent-memory')) {
       if (!(await putAgentMemory(mem))) throw new Error('Could not store your agent memory on this device')
+      move.assertCurrent()
     }
-    for (const c of await listConversations()) await deleteConversation(c.id)
+    const deviceConversations = await listConversations()
+    move.assertCurrent()
+    for (const c of deviceConversations) { await deleteConversation(c.id); move.assertCurrent() }
     for (const conv of cacheGetAll<CopilotConversation>('copilot')) {
       if (!(await saveConversation(conv))) {
         throw new Error('Could not store your Copilot history on this device')
       }
+      move.assertCurrent()
     }
 
     // The images, videos and documents in widgets (~/widgets/assetStore): their bytes are
@@ -357,10 +414,13 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
     // file that fails to land here aborts the move, like any other store.
     onProgress?.('files')
     await copyCloudFilesToDevice(userId)
+    move.assertCurrent()
 
     // 6. Verify the read-back before anything cloud-side is touched.
     onProgress?.('verify')
     const dump = await exportWidgetDb() // mode is 'local' → reads IndexedDB
+    move.assertCurrent()
+    assertWidgetRuntimeCopy(dump, bundle.widgets)
     // Widgets, and the wiring that only makes sense alongside them: a Link or an
     // Attachment that fails to land is invisible (the widget still renders, it just
     // stops reacting), so counting widgets alone would call a lossy move a success.
@@ -380,8 +440,11 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
     //    credentials cannot be recovered — stated in the UX. Agent deployments are
     //    stashed the same way; their rows fall with user_docs_wipe() in step 9.
     onProgress?.('bots')
+    await move.assertSealed()
     botsStashed = await stashAndDeleteBots(client, userId)
+    move.assertCurrent()
     await stashAgentDeployments(client)
+    move.assertCurrent()
 
     // 8. The profile now says this account boots local everywhere.
     onProgress?.('profile')
@@ -389,6 +452,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
       .from('profiles')
       .update({ storage_mode: 'local' })
       .eq('id', userId)
+    move.assertCurrent()
     if (profileError) {
       // Past step 7: the bots and their cloud credentials are already gone from
       // the cloud (unrecoverable by design) — surface that honestly instead of the
@@ -399,7 +463,7 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
     }
   } catch (e) {
     // The cloud rows are still authoritative — put the running app back on them.
-    setStorageMode('cloud')
+    move.setMode('cloud')
     throw e
   }
 
@@ -407,15 +471,19 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
   //    best-effort the legacy `sync` bucket objects. The feed is torn down first so
   //    nothing re-applies half-deleted cloud state onto the fresh local mirrors.
   onProgress?.('wipe-cloud')
+  await move.assertSealed()
   teardownCloudReplication()
   await clearAllBootSnapshots()
+  move.assertCurrent()
   const { error: wipeError } = await client.rpc('user_docs_wipe')
+  move.assertCurrent()
   // The mode sentinel — written AFTER the wipe so it survives it. The account's
   // OTHER live devices still run cloud replication and would silently re-upload
   // rows after the wipe; their doc feed applies this row and tears down (see
   // handleRemoteStorageMode). One bookkeeping row, no user data. Best-effort:
   // devices that miss it learn the mode from the profile at next boot.
   try {
+    move.assertCurrent()
     await client.from('user_docs').upsert(
       {
         user_id: userId,
@@ -427,18 +495,29 @@ async function doActivate(onProgress?: PrivacyProgress): Promise<ActivatePrivacy
       },
       { onConflict: 'user_id,collection,doc_id' }
     )
+    move.assertCurrent()
   } catch {
+    move.assertCurrent()
     /* best-effort */
   }
   await removeCloudFiles(userId)
+  move.assertCurrent()
   try {
     const { data: objects } = await client.storage.from('sync').list(userId)
+    move.assertCurrent()
     const paths = (objects ?? []).map((o) => `${userId}/${o.name}`)
     if (paths.length) await client.storage.from('sync').remove(paths)
   } catch {
+    move.assertCurrent()
     /* legacy leftovers — best-effort */
   }
 
+  // Storage mode invalidates old widget frames. Remount against the verified
+  // local copy so they can accept new edits after the move releases its gate.
+  const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')
+  move.assertCurrent()
+  await rehydrateWorkspace()
+  move.assertCurrent()
   return {
     undecryptable,
     botsStashed,
@@ -462,28 +541,40 @@ export async function retryCloudWipe(): Promise<void> {
 // ---------------------------------------------------------------------------------
 
 export async function deactivatePrivacyMode(onProgress?: PrivacyProgress): Promise<DeactivatePrivacySummary> {
-  if (_busy) throw new Error('A storage move is already running')
-  _busy = true
+  if (accountTransitionInFlight()) throw new Error('Wait for the account change to finish before moving storage.')
+  if (privacyMoveInFlight()) throw new Error('A storage move is already running')
+  if (isCloudMode()) throw new Error('Cloud storage is already active')
+  setPrivacyMoveInFlight(true)
+  let move: WidgetPersistenceMove | null = null
   try {
-    return await doDeactivate(onProgress)
+    move = await prepareWidgetPersistenceMove()
+    return await doDeactivate(onProgress, move)
   } finally {
-    _busy = false
+    try { await move?.release() } finally { setPrivacyMoveInFlight(false) }
   }
 }
 
-async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePrivacySummary> {
+async function doDeactivate(onProgress: PrivacyProgress | undefined, move: WidgetPersistenceMove): Promise<DeactivatePrivacySummary> {
   if (isCloudMode()) throw new Error('Cloud storage is already active')
   const client = syncClient()
   if (!client) throw new Error('Not connected — reload and try again')
   const userId = await liveUid()
+  move.assertCurrent()
   if (!userId) throw new Error('Your session expired — sign in again to change storage')
 
   // 1. Snapshot the device while it is still the source of truth.
   onProgress?.('export')
+  await drainAllWidgetData()
+  move.assertCurrent()
   await settle()
   const bundle = await exportBundle({ includeSecrets: true })
+  move.assertCurrent()
   const agents = await listAgents()
+  move.assertCurrent()
   const conversations = await listConversations()
+  move.assertCurrent()
+  const memories = await listAgentMemories()
+  move.assertCurrent()
   // Themes ride bundle.local as per-key settings docs — nothing extra to collect.
 
   // 2. Shred into doc writes; credentials split off for the encrypted vault.
@@ -491,7 +582,7 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   const docWrites: DocWrite[] = [
     ...writes,
     ...agents.map((a): DocWrite => ({ collection: 'agent', docId: a.id, data: a })),
-    ...(await listAgentMemories()).map((m): DocWrite => ({ collection: 'agent-memory', docId: m.id, data: m })),
+    ...memories.map((m): DocWrite => ({ collection: 'agent-memory', docId: m.id, data: m })),
     ...conversations.map((c): DocWrite => ({ collection: 'copilot', docId: c.id, data: c })),
     // The account is cloud again. Re-establish the migration marker (the activation
     // wipe deleted it; without it the next boot would re-union the legacy snapshot
@@ -518,6 +609,7 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     })),
     ...byokSecrets
   ])
+  move.assertCurrent()
 
   // Tell the account's other devices the vault moved: setVaultSecrets writes rows
   // directly (not through vaultCacheSet), so nothing has bumped the marker they
@@ -529,6 +621,7 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   // a pointer whose bytes aren't there yet. A failure aborts with the device copy intact.
   onProgress?.('files')
   await uploadDeviceFilesToCloud(userId)
+  move.assertCurrent()
 
   // 4. Upload. A failed flush aborts with the local copy untouched.
   onProgress?.('upload')
@@ -536,6 +629,11 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   if (!(await flushOutbox())) {
     throw new Error('Could not upload your data to the cloud — nothing on this device was changed')
   }
+  await move.assertSealed()
+  // A second device-local read catches an already-started legacy write from
+  // before the acceptance gate. Never wipe a source that changed after export.
+  assertWidgetRuntimeCopy(await exportWidgetDb(), bundle.widgets)
+  move.assertCurrent()
 
   // 5. (Gone.) Stashed bots and agent deployments used to be re-created here, paused.
   //    The migration runner converts the stash into widget records while still in
@@ -548,20 +646,26 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
     .from('profiles')
     .update({ storage_mode: 'cloud' })
     .eq('id', userId)
+  move.assertCurrent()
   if (profileError) {
     throw new Error(`Could not switch your account to cloud storage: ${profileError.message}`)
   }
 
   // 7. The device copy leaves; the cloud takes over live, without a reload.
   onProgress?.('wipe-local')
+  await move.assertSealed()
   await withMirrorSuppressedAsync(() => wipeLocalData())
-  setStorageMode('cloud')
+  move.assertCurrent()
+  move.setMode('cloud')
   installLocalMirrorReplication()
 
   onProgress?.('hydrate')
   // No offline snapshot: the copy on disk is the pre-privacy cloud, and opening
   // it here would throw away the device-only workspace this move just uploaded.
-  await hydrateFromCloud({ offlineSnapshot: false })
+  await hydrateFromCloud({ offlineSnapshot: false, stillCurrent: () => {
+    try { move.assertCurrent(); return true } catch { return false }
+  } })
+  move.assertCurrent()
   startDocFeed(userId)
   // The other half (previews, usage, notices, widget history). hydrateFromCloud closes
   // the hydration gate; only this reopens it, and every whole-record read waits on it —
@@ -615,6 +719,7 @@ async function doDeactivate(onProgress?: PrivacyProgress): Promise<DeactivatePri
   // which node-env tests of this module's pure halves must not load.
   const { rehydrateWorkspace } = await import('~/composables/account/rehydrateWorkspace')
   await rehydrateWorkspace()
+  move.assertCurrent()
 
   return {}
 }

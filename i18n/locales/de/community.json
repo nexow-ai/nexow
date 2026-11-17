@@ -644,8 +644,19 @@
       "errors": {
         "failed": "Dein Kommentar konnte nicht gepostet werden.",
         "notSignedIn": "Melde dich an, um zu kommentieren.",
-        "expired": "Kommentare können nur innerhalb von 1 Stunde nach dem Posten bearbeitet werden."
-      }
+        "expired": "Kommentare können nur innerhalb von 1 Stunde nach dem Posten bearbeitet werden.",
+        "tooMany": "Hänge höchstens 8 Fotos oder Videos an.",
+        "unsupportedType": "Wähle ein unterstütztes Bild- oder Videoformat.",
+        "tooLarge": "Bilder dürfen höchstens 8 MB und Videos 30 MB groß sein.",
+        "videoTooLong": "Videos dürfen höchstens 60 Sekunden lang sein.",
+        "uploadFailed": "Die Medien konnten nicht hochgeladen werden. Dein Entwurf bleibt erhalten; versuche es erneut.",
+        "alreadySent": "Dein vorheriger Kommentar wurde bereits gesendet. Deine Änderungen bleiben als neuer Entwurf erhalten.",
+        "tooLong": "Kommentare dürfen höchstens 1.000 Zeichen enthalten."
+      },
+      "addMedia": "Fotos oder Videos hinzufügen",
+      "uploadingMedia": "Medien werden hochgeladen: {percent} %",
+      "mediaUnavailable": "Dieses Medium konnte nicht geladen werden.",
+      "retryMedia": "Medien neu laden"
     },
     "people": {
       "searchPlaceholder": "Personen nach Name oder {'@'}Handle suchen",

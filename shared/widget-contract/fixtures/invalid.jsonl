@@ -14,3 +14,5 @@
 {"dir":"out","level":"payload","why":"unknown frame mode","msg":{"__nexow":true,"type":"init","mode":"admin","theme":null}}
 {"dir":"out","level":"payload","why":"ok-envelope reply without ok","msg":{"__nexow":true,"type":"backend:response","reqId":1,"result":null}}
 {"dir":"link-in","level":"payload","why":"link:out to an end that does not exist","msg":{"__nexow":true,"type":"link:out","to":"C","topic":"x"}}
+{"dir":"in","level":"payload","why":"persistence has no implicit destructive reset method","msg":{"__nexow":true,"type":"persistence:request","reqId":61,"method":"reset"}}
+{"dir":"in","level":"payload","why":"persistence request requires a correlation id","msg":{"__nexow":true,"type":"persistence:request","method":"flush"}}

@@ -26,6 +26,8 @@ import { DEVICE_KEY_STORAGE } from '~/devices/deviceIdentity'
 import { CAMERA_ROLL_DB_NAME } from '~/capture/cameraRoll'
 import { WIDGET_FILES_DB_NAME } from '~/widgets/assets'
 import { VERSION_PICTURES_DB_NAME } from '~/widgets/versionPictures'
+import { isActiveWidgetDataMoveStorageKey } from '~/widgets/dataCollab/persistence'
+import { hasRejectedOutboxRecovery } from '~/sync/outbox'
 
 export const BUNDLE_FORMAT = 'nexow-backup'
 export const BUNDLE_VERSION = 1
@@ -319,7 +321,8 @@ export async function wipeLocalData(): Promise<void> {
     const toRemove: string[] = []
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)
-      if (k && k.startsWith(SYNC_STATE_PREFIX) && k !== DEVICE_KEY_STORAGE) toRemove.push(k)
+      if (k && k.startsWith(SYNC_STATE_PREFIX) && k !== DEVICE_KEY_STORAGE && !isActiveWidgetDataMoveStorageKey(k)
+        && !(k === 'nexow-sync-outbox' && hasRejectedOutboxRecovery())) toRemove.push(k)
     }
     for (const k of toRemove) localStorage.removeItem(k)
   }

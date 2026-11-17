@@ -14,7 +14,8 @@
 // The paths mirror the deep-link contract the mobile app implements
 // (nexow-mobile lib/src/core/route_policy.dart): public post permalinks and
 // public profiles, which are exactly the links worth sharing — plus /ws/<id>,
-// a widget sent privately, whose link travels in a DM to the one person it is for. NOT `*`: every
+// a widget sent privately, whose link travels in a DM to the one person it is for — and
+// `/?copilot=kwami`, the Kwami tab, matched on its query. NOT `*`: every
 // other path — the canvas, the panels, OAuth callbacks — must stay in the
 // browser, and `NOT ` entries are how you say so.
 
@@ -40,7 +41,11 @@ export default defineEventHandler((event) => {
         // Not public, but a link to one person: the mobile app's "Send privately"
         // messages `/ws/<share-id>`, and the app has a screen for it
         // (WidgetShareScreen). Without this, the recipient's tap opened Safari.
-        { '/': '/ws/*', comment: 'widgets sent privately to one person' }
+        { '/': '/ws/*', comment: 'widgets sent privately to one person' },
+        // The one panel link the app has a screen for (docs/deep-links.md): the home
+        // page ONLY when it carries this exact query. `/` with any other query, or
+        // none, is still the website.
+        { '/': '/', '?': { copilot: 'kwami' }, comment: 'the Copilot\'s Kwami tab' }
       ]
     }
   ]

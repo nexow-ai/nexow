@@ -12,6 +12,7 @@ import {
   specifierFor
 } from '~/widgets/moduleGraph'
 import { ENTRY_PATH, versionFiles } from '~/widgets/files'
+import { STARTER_PERSISTENCE_PATCHES } from '~/widgets/starterPersistencePatches'
 
 const f = (path: string, code: string) => ({ path, code })
 const decode = (url: string) => {
@@ -241,9 +242,10 @@ describe('linkWidgetFiles', () => {
     expect(r.error).toMatch(/no code yet/)
   })
 
-  it('round-trips every real starter widget byte-for-byte', () => {
-    // None of them has a relative import, so linking must be a pure identity on their
-    // source. This is the assertion that would catch a scanner that mangles a string.
+  it('round-trips real starters byte-for-byte except the explicitly audited legacy persistence fixes', () => {
+    // Exact older starters now execute their verified fixed program; their
+    // stored historical source stays intact. All other source remains a byte
+    // identity, which still catches a scanner that mangles a string.
     const root = join(process.cwd(), 'starter', 'widgets')
     let checked = 0
     for (const slug of readdirSync(root)) {
@@ -253,7 +255,9 @@ describe('linkWidgetFiles', () => {
         const r = linkWidgetFiles(versionFiles({ code }))
         expect(r.ok, `${slug}/${file}`).toBe(true)
         if (!r.ok) continue
-        expect(decode(r.linked.entryUrl), `${slug}/${file}`).toBe(code)
+        const patch = STARTER_PERSISTENCE_PATCHES.find(item => item.form === 'raw' && item.source === `starter/widgets/${slug}/${file}`)
+        const expected = patch ? readFileSync(join(process.cwd(), patch.target), 'utf8') : code
+        expect(decode(r.linked.entryUrl), `${slug}/${file}`).toBe(expected)
         checked++
       }
     }

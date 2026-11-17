@@ -23,8 +23,15 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { setSyncSession } from '~/sync/session'
 import {
   enqueueDoc,
+  commitOutboxJournal,
+  freezeOutbox,
+  unfreezeOutbox,
   flushOutbox,
+  flushWidgetOutbox,
+  clearOutbox,
   hasPendingWrite,
+  hasRejectedOutboxRecovery,
+  rejectedOutboxWrites,
   journalledWrites,
   onOutboxFlushed,
   pendingWrites,
@@ -37,6 +44,8 @@ const USER = 'journal-user'
 const JOURNAL_KEY = 'nexow-sync-outbox'
 
 let upsertOk = true
+let upsertGate: Promise<void> | null = null
+let rejectInvalid = false
 const upserted: Record<string, unknown>[][] = []
 
 const client = {
@@ -56,6 +65,8 @@ const client = {
   from: () => ({
     upsert: async (rows: Record<string, unknown>[]) => {
       upserted.push(rows)
+      if (upsertGate) await upsertGate
+      if (rejectInvalid && rows.some(row => (row.data as { invalid?: boolean } | undefined)?.invalid)) return { error: { code: '23514', message: 'Invalid saved document' }, status: 400 }
       return upsertOk ? { error: null } : { error: { message: 'offline' } }
     }
   })
@@ -67,11 +78,14 @@ beforeEach(() => {
   __resetDocCache()
   __resetOutbox()
   upsertOk = true
+  upsertGate = null
+  rejectInvalid = false
   upserted.length = 0
   setSyncSession(client, ref({ sub: USER }))
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -79,6 +93,83 @@ afterEach(() => {
 const journalSettled = (): Promise<void> => Promise.resolve()
 
 describe('the outbox journal', () => {
+  it('keeps an acknowledged local payload after definitive400 and reboot, without automatically retrying it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const payload = { invalid: true, state: { draft: 'Accepted local input', progress: 0 } }
+    enqueueDoc('state', 'saved-widget', payload)
+    commitOutboxJournal(USER)
+    rejectInvalid = true
+    await expect(flushOutbox()).resolves.toBe(false)
+    expect(pendingWrites()).toBe(1)
+    expect(hasPendingWrite('state', 'saved-widget')).toBe(true)
+    const disk = localStorage.getItem(JOURNAL_KEY)!
+    expect(JSON.parse(disk)[0]).toMatchObject({ userId: USER, data: payload, rejected: { code: '23514', status: 400 } })
+    __resetOutbox()
+    __resetDocCache()
+    localStorage.setItem(JOURNAL_KEY, disk)
+    upserted.length = 0
+    expect(replayJournal(USER)).toBe(1)
+    expect(cacheGet('state', 'saved-widget')).toEqual(payload)
+    expect(rejectedOutboxWrites()).toMatchObject([{ docId: 'saved-widget', data: payload }])
+    expect(() => commitOutboxJournal(USER)).toThrow('Invalid saved document')
+    await expect(flushOutbox()).resolves.toBe(false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(upserted).toEqual([])
+    expect(journalledWrites()).toBe(1)
+  })
+
+  it('lets an explicit edit replace only its rejected key while unrelated payloads remain recoverable', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    rejectInvalid = true
+    enqueueDoc('state', 'first', { invalid: true, draft: 'first preserved' })
+    enqueueDoc('state', 'second', { invalid: true, draft: 'second preserved' })
+    commitOutboxJournal(USER)
+    await expect(flushOutbox()).resolves.toBe(false)
+    enqueueDoc('state', 'first', { draft: 'explicitly corrected' })
+    await expect(flushWidgetOutbox('first', USER)).resolves.toBe(true)
+    expect(rejectedOutboxWrites()).toMatchObject([{ docId: 'second', data: { draft: 'second preserved' } }])
+    expect(journalledWrites()).toBe(1)
+    expect(() => commitOutboxJournal(USER)).toThrow('second')
+    await expect(flushOutbox()).resolves.toBe(false)
+    enqueueDoc('state', 'second', { draft: 'second corrected' })
+    commitOutboxJournal(USER)
+    await expect(flushOutbox()).resolves.toBe(true)
+    expect(rejectedOutboxWrites()).toEqual([])
+    expect(journalledWrites()).toBe(0)
+  })
+
+  it('preserves same-key foreign terminal payloads through explicit edits and ordinary teardown', async () => {
+    const terminal = (owner: string, draft: string) => ({ userId: owner, collection: 'state', docId: 'same-widget', data: { draft }, rejected: { code: '23514', status: 400, message: 'Needs review' } })
+    localStorage.setItem(JOURNAL_KEY, JSON.stringify([terminal(USER, 'Owner A private input'), terminal('other-owner', 'Owner B private input')]))
+    expect(replayJournal(USER)).toBe(1)
+    expect(cacheGet('state', 'same-widget')).toEqual({ draft: 'Owner A private input' })
+    expect(rejectedOutboxWrites()).toMatchObject([{ userId: USER }])
+    enqueueDoc('state', 'same-widget', { draft: 'Owner A corrected' })
+    commitOutboxJournal(USER)
+    await expect(flushOutbox()).resolves.toBe(true)
+    expect(upserted.flat().every(row => row.user_id === USER)).toBe(true)
+    expect(rejectedOutboxWrites()).toEqual([])
+    expect(hasPendingWrite('state', 'same-widget')).toBe(false)
+    clearOutbox()
+    expect(JSON.parse(localStorage.getItem(JOURNAL_KEY)!)).toMatchObject([{ userId: 'other-owner', data: { draft: 'Owner B private input' } }])
+    expect(hasRejectedOutboxRecovery()).toBe(true)
+    setSyncSession(client, ref({ sub: 'other-owner' }))
+    __resetDocCache()
+    expect(replayJournal('other-owner')).toBe(1)
+    expect(cacheGet('state', 'same-widget')).toEqual({ draft: 'Owner B private input' })
+    expect(rejectedOutboxWrites()).toMatchObject([{ userId: 'other-owner' }])
+    expect(pendingWrites()).toBe(1)
+  })
+
+  it('ordinary teardown keeps terminal recovery but clears discarded queued rows', () => {
+    localStorage.setItem(JOURNAL_KEY, JSON.stringify([{ userId: USER, collection: 'state', docId: 'refused', data: { draft: 'Keep accepted data' }, rejected: { message: 'Invalid', code: '23514', status: 400 } }]))
+    enqueueDoc('state', 'discarded', { draft: 'Ordinary queue' })
+    clearOutbox()
+    expect(JSON.parse(localStorage.getItem(JOURNAL_KEY)!)).toMatchObject([{ docId: 'refused', data: { draft: 'Keep accepted data' } }])
+    expect(hasPendingWrite('state', 'discarded')).toBe(false)
+    expect(hasPendingWrite('state', 'refused')).toBe(true)
+  })
+
   it('writes an authored write to disk by the end of the turn, before any flush', async () => {
     enqueueDoc('widget', 'w1', { widgetId: 'w1', chat: [{ id: 'm1', role: 'user', content: 'hi' }] })
     await journalSettled()
@@ -91,14 +182,72 @@ describe('the outbox journal', () => {
   })
 
   it('does NOT journal the telemetry tiers', async () => {
-    // Re-serializing base64 thumbnails and ctx.state blobs several times a second, for
-    // data nobody misses, would cost far more than it protects.
+    // Thumbnails and usage remain derived/telemetry data. User state now contains
+    // authored inputs and must be journalled even with a slow network tier.
     enqueueDoc('thumbnail', 'w1', { id: 'w1', dataUrl: 'data:image/jpeg;base64,AAA' })
-    enqueueDoc('state', 'w1', { ticker: 'BTC' })
     enqueueDoc('usage', 'u1', { id: 'u1' })
     await journalSettled()
     expect(journalledWrites()).toBe(0)
-    expect(pendingWrites()).toBe(3)
+    expect(pendingWrites()).toBe(2)
+  })
+
+  it('durably commits private state and store rows before returning an explicit Save receipt', () => {
+    enqueueDoc('state', 'w1', { widgetId: 'w1', state: { draft: 'Last input', progress: 0 } })
+    enqueueDoc('widget-data', 'w1:task', { value: { done: false } })
+    commitOutboxJournal(USER)
+    const rows = JSON.parse(localStorage.getItem(JOURNAL_KEY)!)
+    expect(rows.map((row: { collection: string }) => row.collection)).toEqual(['state', 'widget-data'])
+    expect(rows[0].data.state).toEqual({ draft: 'Last input', progress: 0 })
+    expect(upserted).toEqual([])
+  })
+
+  it('throws on local journal failure and retains the queue for an explicit retry', () => {
+    enqueueDoc('state', 'w1', { draft: 'Keep me' })
+    const storage = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError') })
+    expect(() => commitOutboxJournal()).toThrow('Full')
+    expect(hasPendingWrite('state', 'w1')).toBe(true)
+    storage.mockRestore()
+    expect(() => commitOutboxJournal()).not.toThrow()
+    expect(journalledWrites()).toBe(1)
+  })
+
+  it('refuses a receipt without the expected account or while account writes are frozen', () => {
+    expect(() => commitOutboxJournal('other-account')).toThrow('account changed')
+    freezeOutbox()
+    expect(() => commitOutboxJournal()).toThrow('paused')
+    unfreezeOutbox()
+    setSyncSession(client, ref(null))
+    expect(() => commitOutboxJournal()).toThrow('account changed')
+  })
+
+  it('keeps unacknowledged in-flight rows in the journal when a new edit commits', async () => {
+    let finish!: () => void
+    upsertGate = new Promise(resolve => { finish = resolve })
+    enqueueDoc('state', 'first', { draft: 'Waiting for server' })
+    await journalSettled()
+    const network = flushOutbox()
+    await vi.waitFor(() => expect(upserted).toHaveLength(1))
+    enqueueDoc('widget-data', 'second:task', { value: 'New task' })
+    commitOutboxJournal()
+    expect(JSON.parse(localStorage.getItem(JOURNAL_KEY)!).map((row: { docId: string }) => row.docId)).toEqual(['first', 'second:task'])
+    finish()
+    await network
+    expect(JSON.parse(localStorage.getItem(JOURNAL_KEY)!).map((row: { docId: string }) => row.docId)).toEqual(['second:task'])
+  })
+
+  it('journals the latest queued value when that same row is already in flight', async () => {
+    let finish!: () => void
+    upsertGate = new Promise(resolve => { finish = resolve })
+    enqueueDoc('state', 'w1', { draft: 'Before' })
+    const network = flushOutbox()
+    await vi.waitFor(() => expect(upserted).toHaveLength(1))
+    enqueueDoc('state', 'w1', { draft: 'Latest input' })
+    commitOutboxJournal()
+    expect(JSON.parse(localStorage.getItem(JOURNAL_KEY)!)).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem(JOURNAL_KEY)!)[0].data.draft).toBe('Latest input')
+    finish()
+    await network
+    expect(JSON.parse(localStorage.getItem(JOURNAL_KEY)!)[0].data.draft).toBe('Latest input')
   })
 
   it('clears journal entries once they are durable server-side', async () => {

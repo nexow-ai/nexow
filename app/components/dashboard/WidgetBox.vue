@@ -493,7 +493,10 @@ onBeforeUnmount(cancelPlaceFrame)
 // transform: travelled → none), which share a timing function and so cancel to a
 // straight run from where it was dropped to where it belongs.
 const dragOrigin = ref<{ x: number; y: number } | null>(null)
-watch(dragging, (on) => {
+const selectionDragging = computed(() => canvas.groupDragIds?.value.includes(props.widget.id) ?? false)
+const trackingPointer = computed(() => dragging.value || selectionDragging.value)
+const liveInteracting = computed(() => interacting.value || selectionDragging.value)
+watch(trackingPointer, (on) => {
   // `dragging` turns on at the first move, before that move's frame has been applied,
   // so the box is still at its starting rect here.
   dragOrigin.value = on && !dragOffset.value ? { x: box.value.x, y: box.value.y } : null
@@ -505,8 +508,8 @@ watch(dragging, (on) => {
 // silently re-shuffles. Both marks expire on their own; a live drag/resize wins
 // over either (the gesture must never fight an animation).
 const { arriving, arranging, landing, settling } = useLayoutChoreography()
-const isArriving = computed(() => !interacting.value && arriving.value.includes(props.widget.id))
-const isArranging = computed(() => !interacting.value && arranging.value.includes(props.widget.id))
+const isArriving = computed(() => !liveInteracting.value && arriving.value.includes(props.widget.id))
+const isArranging = computed(() => !liveInteracting.value && arranging.value.includes(props.widget.id))
 // Landing/settling belong to the link-opens-a-website flight (useSiteLaunch): the
 // box is real and already loading its page, but stays unpainted until the card
 // travelling toward it lands. Not gated on `interacting` — a landing box cannot be
@@ -740,6 +743,23 @@ function rerenderWidget() {
 // "Download image": rasterize the running widget to a PNG at the current zoom
 // (the capture happens inside the sandboxed iframe — see useWidgetCapture).
 const capture = useWidgetCapture()
+const { updateThumbnailFor } = useWidgetThumbnails()
+async function updateThumbnail() {
+  const ok = await updateThumbnailFor(props.widget.id).catch(() => false)
+  notify(ok
+    ? { level: 'success', title: t('widget.updateThumbnail') }
+    : { level: 'error', title: t('widget.downloadImageError') })
+}
+async function copyImage() {
+  try {
+    const { dataUrl } = await capture.snapshotWidget({ id: props.widget.id })
+    const blob = await (await fetch(dataUrl)).blob()
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+    notify({ level: 'success', title: t('widget.copyImageDone') })
+  } catch {
+    notify({ level: 'error', title: t('widget.downloadImageError') })
+  }
+}
 async function downloadImage() {
   try {
     await capture.downloadWidget({ id: props.widget.id, title: props.widget.title })
@@ -973,6 +993,9 @@ function withBody(action: () => void) {
 // Collapse/Open (and the other withBody actions) still work from the keyboard.
 function handleTiledShortcut(action: WidgetAction) {
   switch (action) {
+    case 'toggle-tile':
+      if (!isLocked.value) toggleTile()
+      break
     case 'toggle-collapse':
       if (!isLocked.value) toggleCollapse()
       break
@@ -1004,7 +1027,7 @@ watch(
     if (tiled) registerHandler(props.widget.id, handleTiledShortcut)
     // Untile: WidgetsView remounts and reclaims the handler in onMounted.
   },
-  { flush: 'post' }
+  { flush: 'post', immediate: true }
 )
 
 onBeforeUnmount(() => {
@@ -1040,6 +1063,12 @@ const viewSection = computed<ContextMenuItem>(() => {
     ...(isLocked.value
       ? []
       : [
+          {
+            label: isTiled.value ? t('widget.openTile') : t('widget.collapseToTile'),
+            icon: isTiled.value ? 'i-lucide-expand' : 'i-lucide-minimize',
+            kbds: kbdsFor('toggle-tile'),
+            onSelect: toggleTile
+          },
           {
             label: t('widget.minimize'),
             icon: 'i-lucide-minimize-2',
@@ -1267,7 +1296,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     :aria-describedby="keysHintId"
     class="group absolute outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     :class="[
-      interacting || !placed ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
+      liveInteracting || !placed ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'widget-box--arranging' : '',
       isArriving ? 'widget-box--arriving' : '',
       isLanding ? 'widget-box--landing' : '',
@@ -1295,11 +1324,11 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       // A box in transit is slightly see-through — on the free canvas it travels
       // straight over its neighbours, and you have to be able to see what is
       // underneath to aim a swap.
-      opacity: dragOffset ? 0.85 : dragging ? 0.9 : undefined,
+      opacity: dragOffset ? 0.85 : trackingPointer ? 0.9 : undefined,
       // Same scale as groups/joins (see canvasBoxZIndex): a raised overlay
       // covers every other canvas box, including a join rendered later in the DOM.
       zIndex: fullscreen ? 86 : canvasBoxZIndex({
-        dragging: !!(dragOffset || dragging),
+        dragging: !!(dragOffset || trackingPointer),
         raised,
         active,
         othersRaised,
@@ -1402,6 +1431,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @pointerdown="onHeaderPointerDown"
       @rename="emit('update', { title: $event })"
       @minimize="minimize"
+      @collapse-to-tile="toggleTile"
       @collapse-title="toggleCollapse"
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
@@ -1411,7 +1441,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @send-privately="sendWidgetPrivately"
       @install-app="installAsApp"
       @screenshot="downloadImage"
+      @copy-image="copyImage"
       @share-image="sendImageToPost"
+      @update-thumbnail="updateThumbnail"
       @remove="requestRemove"
       @toggle-lock="emit('toggleLock')"
       @jump-off-screen="jumpToLink"
@@ -1434,6 +1466,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @request-maximize="toggleMaximize"
       @request-fullscreen="toggleFullscreen"
       @request-minimize="minimize"
+      @request-toggle-tile="toggleTile"
       @request-toggle-collapse="toggleCollapse"
       @focus="onWidgetFocus"
       @shortcut-key="onWidgetShortcutKey"

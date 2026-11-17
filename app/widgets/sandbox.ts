@@ -20,6 +20,8 @@ import { BRIDGE_LISTENERS_SRC } from '~/widgets/sandbox/bridgeListeners'
 
 export type {
   WidgetUser,
+  WidgetPersistenceStatus,
+  WidgetPersistenceFlushResult,
   WidgetUsageEntry,
   WidgetRoomItem,
   WidgetRoomMember,

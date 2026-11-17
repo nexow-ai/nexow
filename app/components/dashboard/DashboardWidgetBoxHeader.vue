@@ -41,6 +41,7 @@ const emit = defineEmits<{
   pointerdown: [e: PointerEvent]
   rename: [title: string]
   minimize: []
+  collapseToTile: []
   collapseTitle: []
   toggleMaximize: []
   toggleFullscreen: []
@@ -50,6 +51,7 @@ const emit = defineEmits<{
   /** The marketplace icon: list it for a price. */
   sell: []
   sendPrivately: []
+  updateThumbnail: []
   installApp: []
   remove: []
   toggleLock: []
@@ -116,6 +118,7 @@ const trailingEmpty = computed(() => {
     !recordingHere.value && shows('capture'),
     shows('publish'),
     shows('rerender'),
+    editable && shows('tile'),
     editable && shows('minimize'),
     shows('maximize'),
     shows('fullscreen'),
@@ -125,6 +128,9 @@ const trailingEmpty = computed(() => {
 
 const offScreenMenuOpen = ref(false)
 const overflowOpen = ref(false)
+// The capture popover is teleported out of the box, so the pointer leaves `group` while it
+// is used; keep the hover cluster (its trigger) mounted-visible or the popover dies.
+const captureOpen = ref(false)
 
 function jumpToLink(entry: OffScreenLinkEntry) {
   offScreenMenuOpen.value = false
@@ -239,6 +245,15 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
   if (actions.length) groups.push({ id: 'actions', items: actions })
 
   const windowItems = [
+    ...(editable && shows('tile')
+      ? [{
+          id: 'tile',
+          icon: 'i-lucide-minimize',
+          label: t('widget.collapseToTile'),
+          kbds: kbdsFor('toggle-tile'),
+          onSelect: () => emit('collapseToTile')
+        }]
+      : []),
     ...(editable && shows('minimize')
       ? [{
           id: 'minimize',
@@ -408,6 +423,7 @@ function onDblClick(e: MouseEvent) {
         :title="title"
         @screenshot="emit('screenshot')"
         @share-image="emit('shareImage')"
+          @update-thumbnail="emit('updateThumbnail')"
       />
 
       <DashboardWidgetHeaderMenu
@@ -427,12 +443,14 @@ function onDblClick(e: MouseEvent) {
             :disabled="isPrompt"
             @screenshot="emit('screenshot')"
             @share-image="emit('shareImage')"
+          @update-thumbnail="emit('updateThumbnail')"
           />
         </template>
       </DashboardWidgetHeaderMenu>
 
       <div
         class="header-hover-actions hidden items-center gap-1 group-hover:flex focus-within:flex pointer-coarse:flex"
+        :class="{ '!flex': captureOpen }"
       >
         <template v-if="actionsArmed">
         <!-- chat → capture → publish → re-boot → collapse / minimize / maximize /
@@ -457,11 +475,13 @@ function onDblClick(e: MouseEvent) {
         </UTooltip>
         <DashboardWidgetCaptureButton
           v-if="!recordingHere && shows('capture')"
+          v-model:open="captureOpen"
           :widget-id="widgetId"
           :title="title"
           :disabled="isPrompt"
           @screenshot="emit('screenshot')"
           @share-image="emit('shareImage')"
+          @update-thumbnail="emit('updateThumbnail')"
         />
         <!-- The two publish doors: post it to the community for free, or sell it on
              the Marketplace. Each opens its own modal, straight away. -->
@@ -506,6 +526,18 @@ function onDblClick(e: MouseEvent) {
             :aria-label="$t('widget.rerenderWidget')"
             @pointerdown.stop
             @click="onRerender"
+          />
+        </UTooltip>
+        <UTooltip v-if="!isLocked && shows('tile')" :text="t('widget.collapseToTile')" :kbds="kbdsFor('toggle-tile')">
+          <UButton
+            icon="i-lucide-minimize"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            :aria-label="t('widget.collapseToTile')"
+            @pointerdown.stop
+            @click="emit('collapseToTile')"
           />
         </UTooltip>
         <UTooltip v-if="!isLocked && shows('minimize')" :text="$t('widget.minimize')" :kbds="kbdsFor('minimize-widget')">

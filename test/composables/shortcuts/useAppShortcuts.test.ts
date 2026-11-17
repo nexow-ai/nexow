@@ -166,6 +166,7 @@ async function assertShortcutFired(
     case 'add-widget': expect(dash.addWidget, id).toHaveBeenCalledTimes(1); break
     case 'toggle-edit': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-edit'); break
     case 'toggle-widget-lock': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-lock'); break
+    case 'toggle-tile': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-tile'); break
     case 'minimize-widget': expect(widgetHandler, id).toHaveBeenCalledWith('minimize'); break
     case 'toggle-maximize': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-maximize'); break
     case 'toggle-widget-fullscreen': expect(widgetHandler, id).toHaveBeenCalledWith('toggle-fullscreen'); break
@@ -310,6 +311,7 @@ describe('useAppShortcuts', () => {
 
       press({ key: 'E', shiftKey: true })
       press({ key: 'l', altKey: true })
+      press({ key: 'O', shiftKey: true })
       press({ key: 's', altKey: true })
       press({ key: 'f', ctrlKey: true })
       press({ key: 'F', shiftKey: true })
@@ -317,11 +319,30 @@ describe('useAppShortcuts', () => {
       press({ key: 'Backspace' })
 
       expect(handler.mock.calls.map(c => c[0])).toEqual([
-        'toggle-edit', 'toggle-lock', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'
+        'toggle-edit', 'toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'
       ])
 
       press({ key: 'Escape' })
       expect(focus.focusedWidgetId.value).toBeNull()
+      focus.unregisterHandler('w1')
+    })
+
+    // Restoring tile controls must keep the modifier-based defaults: bare K must
+    // remain available inside widgets; Shift+K and Ctrl+K already have owners.
+    it('uses Shift+O for tiles and leaves bare K available', async () => {
+      await mountShortcuts()
+      const handler = vi.fn()
+      const focus = useWidgetFocus()
+      focus.registerHandler('w1', handler)
+      focus.focusedWidgetId.value = 'w1'
+
+      expect(press({ key: 'k' }).defaultPrevented).toBe(false)
+      expect(handler).not.toHaveBeenCalled()
+      expect(press({ key: 'o' }).defaultPrevented).toBe(false)
+      expect(handler).not.toHaveBeenCalled()
+
+      expect(press({ key: 'O', shiftKey: true }).defaultPrevented).toBe(true)
+      expect(handler).toHaveBeenCalledExactlyOnceWith('toggle-tile')
       focus.unregisterHandler('w1')
     })
 
@@ -680,6 +701,7 @@ describe('handleWidgetShortcutKey', () => {
     focus.registerHandler('w9', handler)
 
     handleWidgetShortcutKey(key({ key: 'l', keyCode: 76, shiftKey: false, altKey: true }), 'w9')
+    handleWidgetShortcutKey(key({ key: 'O', code: 'KeyO', keyCode: 79 }), 'w9')
     handleWidgetShortcutKey(key({ key: 's', keyCode: 83, shiftKey: false, altKey: true }), 'w9')
     handleWidgetShortcutKey(key({ key: 'f', keyCode: 70, shiftKey: false, ctrlKey: true }), 'w9')
     handleWidgetShortcutKey(key({ key: 'F', keyCode: 70 }), 'w9')
@@ -687,12 +709,24 @@ describe('handleWidgetShortcutKey', () => {
     handleWidgetShortcutKey(key({ key: 'Backspace', keyCode: 8, shiftKey: false }), 'w9')
 
     expect(handler.mock.calls.map(c => c[0]))
-      .toEqual(['toggle-lock', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'])
+      .toEqual(['toggle-lock', 'toggle-tile', 'minimize', 'toggle-maximize', 'toggle-fullscreen', 'toggle-header', 'remove'])
     focus.unregisterHandler('w9')
   })
 
   it('reports an unhandled key so the iframe can keep it', () => {
     expect(handleWidgetShortcutKey(key({ key: 'q', keyCode: 81 }), 'w9')).toBe(false)
+  })
+
+  it('leaves bare K and O inside the widget iframe', () => {
+    const focus = useWidgetFocus()
+    const handler = vi.fn()
+    focus.registerHandler('w9', handler)
+
+    expect(handleWidgetShortcutKey(key({ key: 'k', code: 'KeyK', keyCode: 75, shiftKey: false }), 'w9')).toBe(false)
+    expect(handleWidgetShortcutKey(key({ key: 'o', code: 'KeyO', keyCode: 79, shiftKey: false }), 'w9')).toBe(false)
+    expect(handler).not.toHaveBeenCalled()
+    expect(focus.focusedWidgetId.value).toBeNull()
+    focus.unregisterHandler('w9')
   })
 
   it('declines while a panel is open, without stealing focus', () => {

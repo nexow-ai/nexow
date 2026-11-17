@@ -23,6 +23,7 @@
         { "$ref": "#/definitions/BootDone" },
         { "$ref": "#/definitions/BusEmit" },
         { "$ref": "#/definitions/StateSet" },
+        { "$ref": "#/definitions/PersistenceRequest" },
         { "$ref": "#/definitions/EmbedRequest" },
         { "$ref": "#/definitions/DataRequest" },
         { "$ref": "#/definitions/StoreRequest" },
@@ -69,6 +70,7 @@
         { "$ref": "#/definitions/DataResponse" },
         { "$ref": "#/definitions/EmbedResponse" },
         { "$ref": "#/definitions/StoreResponse" },
+        { "$ref": "#/definitions/PersistenceResponse" },
         { "$ref": "#/definitions/GlanceResponse" },
         { "$ref": "#/definitions/UsageResponse" },
         { "$ref": "#/definitions/ScoresResponse" },
@@ -144,6 +146,7 @@
       ]
     },
     "StoreMethod": { "type": "string", "enum": ["delete", "get", "list", "put"] },
+    "PersistenceMethod": { "type": "string", "enum": ["flush", "status"] },
     "FilesMethod": { "type": "string", "enum": ["add", "dropTarget", "list", "open", "read", "remove", "save", "url"] },
     "GlanceMethod": { "type": "string", "enum": ["clear", "set"] },
     "UsageMethod": { "type": "string", "enum": ["list", "record"] },
@@ -227,6 +230,15 @@
       "type": "object",
       "required": ["type"],
       "properties": { "type": { "enum": ["state:set"] }, "state": { "type": "object" } }
+    },
+    "PersistenceRequest": {
+      "type": "object",
+      "required": ["type", "reqId", "method"],
+      "properties": {
+        "type": { "enum": ["persistence:request"] },
+        "reqId": { "type": "integer" },
+        "method": { "$ref": "#/definitions/PersistenceMethod" }
+      }
     },
     "EmbedRequest": {
       "type": "object",
@@ -548,6 +560,11 @@
       "type": "object",
       "required": ["type", "reqId"],
       "properties": { "type": { "enum": ["store:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
+    },
+    "PersistenceResponse": {
+      "type": "object",
+      "required": ["type", "reqId"],
+      "properties": { "type": { "enum": ["persistence:response"] }, "reqId": { "type": "integer" }, "result": {}, "error": { "type": "string" } }
     },
     "GlanceResponse": {
       "type": "object",

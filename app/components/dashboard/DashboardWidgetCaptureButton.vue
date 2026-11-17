@@ -31,15 +31,20 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   /** Download a PNG of this widget. */
   screenshot: []
+  /** Copy a PNG of this widget to the clipboard. */
+  copyImage: []
   /** Open the Community composer with a PNG of this widget attached. */
   shareImage: []
+  /** Retake this widget's thumbnail (Community / Marketplace picture). */
+  updateThumbnail: []
 }>()
 
 const recorder = useScreenRecorder()
 const { isSupported } = useNativeCapabilities()
 const { t } = useI18n({ useScope: 'global' })
 
-const open = ref(false)
+// Mirrored to the parent: the header's hover cluster must stay shown while this is open.
+const open = defineModel<boolean>('open', { default: false })
 
 /**
  * Region Capture is what makes "record THIS widget" possible; without it the
@@ -57,14 +62,28 @@ const busyElsewhere = computed(() => !recordingThis.value && (recorder.recording
 
 const elapsed = computed(() => formatElapsed(recorder.elapsedMs.value))
 
+// "Capture image" expands into its three actions instead of acting on click.
+const imageOpen = ref(false)
+watch(open, (v) => { if (!v) imageOpen.value = false })
+
 function shoot() {
   open.value = false
   emit('screenshot')
 }
 
+function copyImage() {
+  open.value = false
+  emit('copyImage')
+}
+
 function shareImage() {
   open.value = false
   emit('shareImage')
+}
+
+function updateThumbnail() {
+  open.value = false
+  emit('updateThumbnail')
 }
 
 function startRecording() {
@@ -137,14 +156,51 @@ function stopRecording() {
         <button
           type="button"
           class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated"
-          @click="shoot"
+          :aria-expanded="imageOpen"
+          @click="imageOpen = !imageOpen"
         >
           <UIcon name="i-lucide-image-down" class="mt-0.5 size-4 shrink-0" />
           <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate">{{ t('widget.downloadImage') }}</span>
-            <span class="text-xs text-dimmed">{{ t('widget.downloadImageHint') }}</span>
+            <span class="truncate">{{ t('widget.captureImage') }}</span>
+            <span class="text-xs text-dimmed">{{ t('widget.captureImageHint') }}</span>
           </span>
+          <UIcon :name="imageOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="mt-0.5 size-3.5 shrink-0 text-dimmed" />
         </button>
+        <div v-if="imageOpen" class="ml-4 flex flex-col border-l border-default pl-1">
+          <button
+            type="button"
+            class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated"
+            @click="copyImage"
+          >
+            <UIcon name="i-lucide-copy" class="mt-0.5 size-4 shrink-0" />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate">{{ t('widget.copyImage') }}</span>
+              <span class="text-xs text-dimmed">{{ t('widget.copyImageHint') }}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated"
+            @click="shoot"
+          >
+            <UIcon name="i-lucide-download" class="mt-0.5 size-4 shrink-0" />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate">{{ t('widget.downloadImage') }}</span>
+              <span class="text-xs text-dimmed">{{ t('widget.downloadImageHint') }}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="flex items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm text-default transition-colors hover:bg-elevated"
+            @click="updateThumbnail"
+          >
+            <UIcon name="i-lucide-refresh-cw" class="mt-0.5 size-4 shrink-0" />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate">{{ t('widget.updateThumbnail') }}</span>
+              <span class="text-xs text-dimmed">{{ t('widget.updateThumbnailHint') }}</span>
+            </span>
+          </button>
+        </div>
 
         <button
           type="button"

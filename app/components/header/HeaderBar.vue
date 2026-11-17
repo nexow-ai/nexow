@@ -178,8 +178,8 @@ onBeforeUnmount(() => {
 
 // Clean-dashboard confirmation (the toolbar's clear action is destructive).
 const confirmClearOpen = ref(false)
-function confirmClear() {
-  clearWidgets()
+async function confirmClear() {
+  await clearWidgets()
 }
 </script>
 

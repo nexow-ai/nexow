@@ -28,6 +28,7 @@ import {
   WORKSPACE_OPS,
   enumArg,
   isAppTool,
+  parseCanvasScroll,
   resolveScreen,
   resolveWidget,
   resolveWorkspace,
@@ -38,6 +39,7 @@ import {
 } from '~/copilot/appActions'
 import type { AppConfirmRequest } from '~/copilot/copilotAppTools'
 import type { CopilotSizePreset } from '~/copilot/copilotTools'
+import { parseCanvasElementInput } from '~/copilot/canvasElement'
 import type { BrowserCallBroker } from './copilotBrowserCalls'
 import { NO_APP_WINDOW } from './copilotBrowserCalls'
 import {
@@ -53,6 +55,7 @@ import {
   clearLayoutScreen,
   createLayoutWorkspace,
   deleteLayoutWorkspace,
+  insertLayoutCanvasElement,
   moveLayoutScreen,
   moveLayoutWidget,
   renameLayoutScreen,
@@ -61,6 +64,7 @@ import {
   resizeLayoutWidget,
   setLayoutScreenLock,
   setLayoutScreenZoom,
+  setLayoutScreenScroll,
   setLayoutWidgetHidden,
   setLayoutWidgetLock
 } from './copilotLayoutOps'
@@ -92,7 +96,11 @@ export function appTreeFromLayout(layout: LayoutBlob, active: ActiveScreenPick |
         id: d.id,
         name: d.name,
         locked: !!d.locked,
-        widgets: (Array.isArray(d.widgets) ? d.widgets : []).map((w) => ({ id: w.id, title: w.title }))
+        widgets: (Array.isArray(d.widgets) ? d.widgets : []).map((w) => ({ id: w.id, title: w.title, ...(w.tiled ? { tiled: true } : {}), ...(w.collapsed ? { collapsed: true } : {}), ...(w.hidden ? { hidden: true } : {}) })),
+        ...(d.boardElements?.length ? { boardElements: d.boardElements.map(el => ({ ...el })) } : {}),
+        ...(typeof d.zoom === 'number' ? { zoom: d.zoom } : {}),
+        ...(typeof d.allowXScroll === 'boolean' ? { allowXScroll: d.allowXScroll } : {}),
+        ...(typeof d.allowYScroll === 'boolean' ? { allowYScroll: d.allowYScroll } : {})
       }))
   }))
   const ws = workspaces.find((w) => w.id === active?.workspaceId) ?? workspaces[0]
@@ -111,6 +119,7 @@ const NEEDS_APP = (what: string): ToolResult => ({ content: `${what} ${NO_APP_WI
  */
 export function makeServerAppExecutor(ctx: ServerAppToolContext) {
   const { db, userId } = ctx
+  const layoutGuard = { assertCurrent: () => ctx.signal?.throwIfAborted() }
 
   async function tree(): Promise<{ tree: AppTree, rev: number }> {
     const row = await readLayout(db, userId)
@@ -191,8 +200,12 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
             if (!title) throw new Error('Say the new title.')
             return { content: (await renameLayoutWidget(db, userId, id, title)).summary }
           }
-          case 'close':
-            return { content: `${(await archiveLayoutWidget(db, userId, id)).summary} revert_last_change can put it back.` }
+          case 'close': {
+            if (!ctx.browser?.available()) return NEEDS_APP('Closing a widget needs the user\'s yes.')
+            const ok = await confirm(toolUseId, { action: 'widgetAction', args: { widget: r.value.widget.title, action: 'close and archive' }, danger: true })
+            if (!ok) return declined(`close "${r.value.widget.title}"`)
+            return { content: `${(await archiveLayoutWidget(db, userId, id, layoutGuard)).summary} revert_last_change can put it back.` }
+          }
           case 'move_to_screen': {
             const s = resolveScreen({ screen: strArg(input, 'screen', 80) ?? '', workspace: strArg(input, 'workspace', 80) }, t)
             if (!s.ok) throw new Error(s.error)
@@ -235,7 +248,7 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
         if (!ctx.browser?.available()) return NEEDS_APP('Deleting a workspace needs the user\'s yes.')
         const ok = await confirm(toolUseId, { action: 'deleteWorkspace', args: { workspace: r.value.name, screens: String(r.value.screens.length) }, danger: true })
         if (!ok) return declined(`delete the workspace "${r.value.name}"`)
-        const res = await deleteLayoutWorkspace(db, userId, r.value.id)
+        const res = await deleteLayoutWorkspace(db, userId, r.value.id, layoutGuard)
         // The tab may have been ON the deleted workspace: put it somewhere real.
         const after = await tree()
         const home = after.tree.workspaces[0]
@@ -275,7 +288,7 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
             if (!ctx.browser?.available()) return NEEDS_APP('Clearing a screen needs the user\'s yes.')
             const ok = await confirm(toolUseId, { action: 'clearScreen', args: { screen: screenPath(hit), count: String(count) }, danger: true })
             if (!ok) return declined(`clear "${screenPath(hit)}"`)
-            return { content: (await clearLayoutScreen(db, userId, hit.screen.id)).summary }
+            return { content: (await clearLayoutScreen(db, userId, hit.screen.id, layoutGuard)).summary }
           }
           case 'tidy': {
             const style = enumArg(input, 'style', TIDY_STYLES)
@@ -287,8 +300,19 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
             if (!Number.isFinite(z) || z <= 0) throw new Error('Give a zoom like 0.8 or 1.25 (1 = 100%).')
             return { content: (await setLayoutScreenZoom(db, userId, hit.screen.id, z)).summary }
           }
+          case 'scroll':
+            return { content: (await setLayoutScreenScroll(db, userId, hit.screen.id, parseCanvasScroll(input), layoutGuard)).summary }
         }
         return null
+      }
+
+      case 'insert_canvas_element': {
+        const element = parseCanvasElementInput(input)
+        const { tree: t } = await tree()
+        const r = resolveScreen({ screen: strArg(input, 'screen', 80) ?? t.activeScreenId, workspace: strArg(input, 'workspace', 80) }, t)
+        if (!r.ok) throw new Error(r.error)
+        const res = await insertLayoutCanvasElement(db, userId, r.value.screen.id, element, layoutGuard)
+        return { content: res.summary, meta: { screenId: r.value.screen.id, element: res.element } }
       }
 
       case 'build_dashboard':

@@ -16,6 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import { decryptSecret } from './secretBox'
 import type { OpenedConnection } from './widgetApps/ownerConnections'
+import type { BoardElement } from '~/utils/dashboard/boardElement'
 
 // STRUCTURAL leaf copies of the client's Widget / Dashboard / WorkspaceTreeDoc / Link
 // shapes (useDashboards.ts, sync/shred.ts, widgets/db/linkDb.ts). Deliberately NOT
@@ -43,7 +44,7 @@ export interface Dashboard {
   name: string
   widgets: Widget[]
   groups?: { id: string, fx: number, fy: number, fw: number, fh: number, locked?: boolean, [k: string]: unknown }[]
-  boardElements?: { id: string, fx: number, fy: number, fw: number, fh: number, locked?: boolean, [k: string]: unknown }[]
+  boardElements?: BoardElement[]
   locked?: boolean
   handArranged?: boolean
   [k: string]: unknown

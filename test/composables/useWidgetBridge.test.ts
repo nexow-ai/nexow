@@ -1,15 +1,31 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { nextTick, ref } from 'vue'
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { widgetTheme } from '~/widgets/theme'
 import { setPremiumTier } from '~/billing/entitlements'
+import { mobileTokenOwner } from '~/widgets/dataCollab/mobile'
+import { indexedDbJournalStorage } from '~/widgets/mobilePersistence/indexedDb'
+import { getWidgetState } from '~/widgets/db'
+import type { PersistenceSnapshot } from '~/widgets/mobilePersistence/journal'
 
-const { sharedRuntime } = vi.hoisted(() => ({ sharedRuntime: { bound: false, writeState: vi.fn(async (_state: Record<string, unknown>) => {}) } }))
+const sharedStatus = ref<PersistenceSnapshot>({ status: 'pending' })
+
+const { persistenceLoader } = vi.hoisted(() => ({ persistenceLoader: vi.fn() }))
+vi.mock('~/widgets/loadPersistence', () => ({ loadPrivateWidgetPersistence: persistenceLoader }))
+
+const { sharedRuntime } = vi.hoisted(() => ({ sharedRuntime: {
+  bound: false,
+  writeState: vi.fn(async (_state: Record<string, unknown>) => {}),
+  store: vi.fn(async (_method: string, _key: string, _value?: unknown): Promise<unknown> => true),
+  beginFrame: vi.fn()
+} }))
 vi.mock('~/composables/collab/useWidgetDataRuntime', () => ({
   useWidgetDataRuntime: () => ({
-    beginFrame() {}, isBound: () => sharedRuntime.bound, usesSharedFrame: () => sharedRuntime.bound, isGuest: () => false,
-    state: async () => ({}), writeState: sharedRuntime.writeState, store: vi.fn(),
-    drain: async () => {}, dispose: () => {}, setPaused: () => {}
+    beginFrame: sharedRuntime.beginFrame, isBound: () => sharedRuntime.bound, usesSharedFrame: () => sharedRuntime.bound, isGuest: () => false,
+    state: async () => ({}), writeState: sharedRuntime.writeState, store: sharedRuntime.store,
+    drain: async () => {}, dispose: () => {}, setPaused: () => {},
+    checkpoint: async () => ({ durable: true, status: 'saved' }), persistenceStatus: () => ({ ...sharedStatus.value }),
+    retryPersistence: async () => {}, resolvePersistence: async () => {}
   })
 }))
 
@@ -84,7 +100,9 @@ vi.mock('~/composables/links/useWidgetBus', () => ({
   })
 }))
 
-function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: boolean; mode?: 'widget' | 'repl'; mobileToken?: () => string | null; mobileWriteGate?: () => Promise<void> | null } = {}) {
+function makeBridge(extra: { onOpenSite?: (p: unknown) => void; onPersistenceChange?: (snapshot: PersistenceSnapshot) => void; inertEmbeds?: boolean; mode?: 'widget' | 'repl'; widgetId?: () => string; mobileToken?: () => string | null; mobileOwnerId?: string; mobileWriteGate?: () => Promise<void> | null } = {}) {
+  const initialWidgetId = extra.mobileToken ? crypto.randomUUID() : 'w1'
+  const widgetId = extra.widgetId ?? (() => initialWidgetId)
   const win = { postMessage: vi.fn() }
   const iframe = {
     contentWindow: win,
@@ -99,32 +117,103 @@ function makeBridge(extra: { onOpenSite?: (p: unknown) => void; inertEmbeds?: bo
   }
   const bridge = useWidgetBridge({
     iframe: () => iframe,
-    widgetId: () => 'w1',
+    widgetId,
     files: () => [{ path: 'index.js', code: 'CODE' }],
     theme: () => widgetTheme(false),
     ...cb,
-    ...(extra.mobileToken ? { mobileAuthToken: extra.mobileToken } : {}),
+    ...(extra.onPersistenceChange ? { onPersistenceChange: extra.onPersistenceChange } : {}),
+    ...(extra.mobileToken ? {
+      mobileAuthToken: extra.mobileToken,
+      initialState: () => ({}), initialStoreItems: () => [],
+      mobilePersistenceSeed: () => ({ ownerId: extra.mobileOwnerId ?? mobileTokenOwner(extra.mobileToken!()) ?? '', persistenceLoaded: true as const, stateRevision: null, storeRevisions: {} })
+    } : {}),
     ...(extra.mobileWriteGate ? { mobileWriteGate: extra.mobileWriteGate } : {}),
     ...(extra.onOpenSite ? { onOpenSite: extra.onOpenSite as never } : {}),
     ...(extra.inertEmbeds ? { inertEmbeds: () => true } : {}),
     ...(extra.mode ? { mode: () => extra.mode as 'widget' | 'repl' } : {})
   })
   const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
-  return { bridge, win, cb, evt }
+  return { bridge, win, cb, evt, get widgetId() { return widgetId() } }
+}
+const tokenFor = (owner: string, generation = 1) => `header.${btoa(JSON.stringify({ sub: owner, generation }))}.signature`
+async function hydrate(current: ReturnType<typeof makeBridge>) {
+  current.bridge.onMessage(current.evt({ __nexow: true, type: 'ready' }))
+  await vi.waitFor(() => expect(current.win.postMessage.mock.calls.some(([message]) => message.type === 'init' && !message.linkError)).toBe(true))
 }
 
 describe('useWidgetBridge', () => {
+  it.each(['put', 'delete'] as const)('durably finishes an accepted %s for its original widget before hydrating another identity', async method => {
+    const originalWidgetId = crypto.randomUUID(), nextWidgetId = crypto.randomUUID()
+    const widgetId = ref(originalWidgetId)
+    const current = makeBridge({ widgetId: () => widgetId.value, mobileToken: () => tokenFor('owner-a') })
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let held = false
+    let restoreWrite: (() => void) | undefined
+    try {
+      await hydrate(current)
+      if (method === 'delete') {
+        current.bridge.onMessage(current.evt({ __nexow: true, type: 'store:request', reqId: 1, method: 'put', key: 'task', value: { text: 'before deletion' } }))
+        await current.bridge.checkpoint()
+      }
+      const compareAndSet = indexedDbJournalStorage.compareAndSet.bind(indexedDbJournalStorage)
+      const write = vi.spyOn(indexedDbJournalStorage, 'compareAndSet').mockImplementation(async (owner, id, sequence, record) => {
+        if (id === originalWidgetId && record.documents['store:task']?.pending.length && !held) {
+          held = true
+          await gate
+        }
+        return compareAndSet(owner, id, sequence, record)
+      })
+      restoreWrite = () => { write.mockRestore() }
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'store:request', reqId: 2, method, key: 'task', value: { text: 'accepted for original widget' } }))
+      widgetId.value = nextWidgetId
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'ready' }))
+      await vi.waitFor(() => expect(held).toBe(true))
+      expect(current.win.postMessage.mock.calls.filter(([message]) => message.type === 'init')).toHaveLength(1)
+      expect(await indexedDbJournalStorage.read('owner-a', nextWidgetId)).toBeNull()
+      release()
+      await vi.waitFor(() => expect(current.win.postMessage.mock.calls.filter(([message]) => message.type === 'init' && !message.linkError)).toHaveLength(2))
+      await current.bridge.checkpoint()
+      const original = await indexedDbJournalStorage.read('owner-a', originalWidgetId)
+      expect(original?.documents['store:task']).toMatchObject(method === 'put'
+        ? { deleted: false, value: { text: 'accepted for original widget' } }
+        : { deleted: true, value: null })
+      expect((await indexedDbJournalStorage.read('owner-a', nextWidgetId))?.documents).not.toHaveProperty('store:task')
+      expect(current.win.postMessage.mock.calls.some(([message]) => message.type === 'store:response' && message.reqId === 2)).toBe(false)
+    } finally { release(); restoreWrite?.(); current.bridge.dispose() }
+  })
+
+  it('finishes an accepted shared store write before a new document resets its runtime', async () => {
+    sharedRuntime.bound = true
+    const current = makeBridge()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    sharedRuntime.store.mockImplementationOnce(async () => { await gate; return true })
+    try {
+      await hydrate(current)
+      expect(sharedRuntime.beginFrame).toHaveBeenCalledTimes(1)
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'store:request', reqId: 1, method: 'put', key: 'task', value: { done: true } }))
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'ready' }))
+      await vi.waitFor(() => expect(sharedRuntime.store).toHaveBeenCalledWith('put', 'task', { done: true }))
+      expect(sharedRuntime.beginFrame).toHaveBeenCalledTimes(1)
+      release()
+      await vi.waitFor(() => expect(sharedRuntime.beginFrame).toHaveBeenCalledTimes(2))
+      expect(current.win.postMessage.mock.calls.some(([message]) => message.type === 'store:response' && message.reqId === 1)).toBe(false)
+    } finally { release(); current.bridge.dispose() }
+  })
+
   it('includes store writes waiting behind the native resume gate in its sharing barrier', async () => {
     let release!: () => void
     const gate = new Promise<void>(resolve => { release = resolve })
-    const fetcher = vi.fn(async () => ({ result: true }))
+    const fetcher = vi.fn(async (_path: string, options: { body: { operationId: string } }) => ({ result: true, operationId: options.body.operationId, revision: '2026-11-16T12:00:00.000001Z' }))
     vi.stubGlobal('$fetch', fetcher)
-    const current = makeBridge({ mobileToken: () => 'mobile-token', mobileWriteGate: () => gate })
+    const current = makeBridge({ mobileToken: () => tokenFor('owner-a'), mobileWriteGate: () => gate })
     try {
+      await hydrate(current)
       current.bridge.onMessage(current.evt({ __nexow: true, type: 'store:request', reqId: 1, method: 'put', key: 'todo', value: {done: false} }))
       let complete = false
       const barrier = current.bridge.flushPending().then(() => { complete = true })
-      await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+      await current.bridge.checkpoint()
       expect(fetcher).not.toHaveBeenCalled(); expect(complete).toBe(false)
       release(); await barrier
       expect(fetcher).toHaveBeenCalledTimes(1); expect(complete).toBe(true)
@@ -132,15 +221,22 @@ describe('useWidgetBridge', () => {
   })
 
   it('retains a failed key across an unrelated successful save, until that key is retried', async () => {
-    const fetcher = vi.fn().mockRejectedValueOnce(new Error('save a failed')).mockResolvedValue({ result: true })
+    // A network failure is retried automatically by the durable outbox. A
+    // definitive validation refusal stays visible until that key is retried.
+    let sent = 0
+    const fetcher = vi.fn(async (_path: string, options: { body: { operationId: string } }) => {
+      if (++sent === 1) throw { statusCode: 400 }
+      return { result: true, operationId: options.body.operationId, revision: `2026-11-16T12:00:00.00000${sent}Z` }
+    })
     vi.stubGlobal('$fetch', fetcher)
-    const current = makeBridge({ mobileToken: () => 'mobile-token' })
+    const current = makeBridge({ mobileToken: () => tokenFor('owner-a') })
     const put = (key: string, reqId: number) => current.bridge.onMessage(current.evt({ __nexow: true, type: 'store:request', reqId, method:'put',key,value:{text:key} }))
     try {
+      await hydrate(current)
       put('a',1)
-      await expect(current.bridge.flushPending()).rejects.toThrow('save a failed')
+      await expect(current.bridge.flushPending()).rejects.toThrow('could not accept')
       put('b',2)
-      await expect(current.bridge.flushPending()).rejects.toThrow('save a failed')
+      await expect(current.bridge.flushPending()).rejects.toThrow('could not accept')
       put('a',3)
       await expect(current.bridge.flushPending()).resolves.toBeUndefined()
       expect(fetcher).toHaveBeenCalledTimes(3)
@@ -148,42 +244,191 @@ describe('useWidgetBridge', () => {
   })
 
   it('does not send a gated private write under the account that replaced its caller', async () => {
-    let token: string | null = 'owner-a', release!: () => void
-    const gate = new Promise<void>(resolve => { release = resolve })
-    const fetcher = vi.fn(async () => ({ result: true })); vi.stubGlobal('$fetch', fetcher)
-    const current = makeBridge({mobileToken:()=>token,mobileWriteGate:()=>gate})
-    try {
-      current.bridge.onMessage(current.evt({__nexow:true,type:'store:request',reqId:1,method:'put',key:'a',value:'private'}))
-      const barrier = current.bridge.flushPending()
-      await Promise.resolve(); await Promise.resolve()
-      token='owner-b'; release()
-      await expect(barrier).rejects.toThrow('Mobile widget session expired')
-      expect(fetcher).not.toHaveBeenCalled()
-    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
-  })
-  it('invalidates gated writes across A to B to A without treating a token refresh as an account switch', async () => {
-    const token = ref('owner-a'); let release!: () => void
+    const token = ref<string | null>(tokenFor('owner-a')); let release!: () => void
     const gate = new Promise<void>(resolve => { release = resolve })
     const fetcher = vi.fn(async () => ({ result: true })); vi.stubGlobal('$fetch', fetcher)
     const current = makeBridge({mobileToken:()=>token.value,mobileWriteGate:()=>gate})
     try {
+      await hydrate(current)
       current.bridge.onMessage(current.evt({__nexow:true,type:'store:request',reqId:1,method:'put',key:'a',value:'private'}))
       const barrier = current.bridge.flushPending()
-      await Promise.resolve(); await Promise.resolve()
-      token.value='owner-b'; token.value='owner-a'; release()
-      await expect(barrier).rejects.toThrow('Mobile widget session expired')
+      const rejected = expect(barrier).rejects.toThrow('account changed')
+      await current.bridge.checkpoint()
+      token.value=tokenFor('owner-b'); release()
+      await rejected
       expect(fetcher).not.toHaveBeenCalled()
+    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
+  })
+  it('invalidates gated writes across A to B to A without treating a token refresh as an account switch', async () => {
+    const token = ref(tokenFor('owner-a')); let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const fetcher = vi.fn(async () => ({ result: true })); vi.stubGlobal('$fetch', fetcher)
+    const current = makeBridge({mobileToken:()=>token.value,mobileWriteGate:()=>gate})
+    try {
+      await hydrate(current)
+      current.bridge.onMessage(current.evt({__nexow:true,type:'store:request',reqId:1,method:'put',key:'a',value:'private'}))
+      const barrier = current.bridge.flushPending()
+      const rejected = expect(barrier).rejects.toThrow('account changed')
+      await current.bridge.checkpoint()
+      token.value=tokenFor('owner-b'); token.value=tokenFor('owner-a',2); release()
+      await rejected
+      expect(fetcher).not.toHaveBeenCalled()
+    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
+  })
+  it('uses a refreshed token for the same owner without dropping saved changes', async () => {
+    const token = ref(tokenFor('owner-a')); let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const fetcher = vi.fn(async (_path: string, options: { body: { operationId: string }; headers: { authorization: string } }) => {
+      expect(options.headers.authorization).toBe(`Bearer ${tokenFor('owner-a', 2)}`)
+      return { operationId: options.body.operationId, revision: '2026-11-16T12:00:00.000001Z' }
+    })
+    vi.stubGlobal('$fetch', fetcher)
+    const current = makeBridge({ mobileToken: () => token.value, mobileWriteGate: () => gate })
+    try {
+      await hydrate(current)
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'state:set', state: { draft: 'still here' } }))
+      await current.bridge.checkpoint()
+      const syncing = current.bridge.flushPending()
+      token.value = tokenFor('owner-a', 2)
+      release()
+      await syncing
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
+  })
+
+  it('blocks a replaced account’s still-mounted iframe until a new document is hydrated', async () => {
+    const token = ref(tokenFor('owner-a'))
+    const current = makeBridge({ mobileToken: () => token.value })
+    try {
+      await hydrate(current)
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'state:set', state: { draft: 'private A' } }))
+      await current.bridge.checkpoint()
+      token.value = tokenFor('owner-b')
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'state:set', state: { draft: 'A must not enter B' } }))
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'ready' }))
+      await Promise.resolve()
+      expect(await indexedDbJournalStorage.read('owner-b', current.widgetId)).toBeNull()
+      expect((await indexedDbJournalStorage.read('owner-a', current.widgetId))?.documents.state?.value).toEqual({ draft: 'private A' })
+      expect(current.win.postMessage.mock.calls.filter(([message]) => message.type === 'init')).toHaveLength(1)
+    } finally { current.bridge.dispose() }
+  })
+
+  it('keeps an offline native frame writable when the same owner reconnects with a token', async () => {
+    const token = ref<string | null>(null)
+    const fetcher = vi.fn(async (_path: string, options: { body: { operationId: string; state: unknown }; headers: { authorization: string } }) => {
+      expect(options.headers.authorization).toBe(`Bearer ${tokenFor('owner-a')}`)
+      expect(options.body.state).toEqual({ draft: 'edited after reconnect' })
+      return { operationId: options.body.operationId, revision: '2026-11-16T12:00:00.000001Z' }
+    })
+    vi.stubGlobal('$fetch', fetcher)
+    const current = makeBridge({ mobileToken: () => token.value, mobileOwnerId: 'owner-a' })
+    try {
+      await hydrate(current)
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'state:set', state: { draft: 'edited offline' } }))
+      expect(await current.bridge.checkpoint()).toMatchObject({ durable: true, status: 'pending' })
+      token.value = tokenFor('owner-a')
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'state:set', state: { draft: 'edited after reconnect' } }))
+      await current.bridge.flushPending()
+      expect(fetcher).toHaveBeenCalledTimes(1)
     } finally { current.bridge.dispose(); vi.unstubAllGlobals() }
   })
   let h: ReturnType<typeof makeBridge>
   beforeEach(() => {
+    persistenceLoader.mockReset().mockImplementation(() => import('~/widgets/mobilePersistence/client'))
     sharedRuntime.bound = false
+    sharedStatus.value = { status: 'pending', message: 'Loading shared data' }
     sharedRuntime.writeState.mockClear()
+    sharedRuntime.store.mockReset().mockResolvedValue(true)
+    sharedRuntime.beginFrame.mockClear()
     widgetStates.clear()
     // Web embeds are a paid rung; most cases here are about message dispatch, not
     // the paywall, so start entitled. The gate has its own test below.
     setPremiumTier('supporter')
     h = makeBridge()
+  })
+  afterEach(() => h.bridge.dispose())
+
+  it('forwards shared conflicts to the recovery UI and releases its status observer on disposal', async () => {
+    sharedRuntime.bound = true
+    const changed = vi.fn()
+    const current = makeBridge({ onPersistenceChange: changed })
+    try {
+      await hydrate(current)
+      sharedStatus.value = { status: 'conflict', message: 'Your shared edits are kept locally' }
+      await nextTick()
+      expect(changed).toHaveBeenLastCalledWith({ status: 'conflict', message: 'Your shared edits are kept locally' })
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'state:set', state: { sharedDraft: 'preserved' } }))
+      await current.bridge.flushPending()
+      expect(sharedRuntime.writeState).toHaveBeenCalledWith({ sharedDraft: 'preserved' })
+      expect(widgetStates.size).toBe(0)
+      current.bridge.dispose()
+      changed.mockClear()
+      sharedStatus.value = { status: 'saved' }
+      await nextTick()
+      expect(changed).not.toHaveBeenCalled()
+    } finally { current.bridge.dispose() }
+  })
+
+  it('keeps unrelated shared loading or conflict state out of a private widget recovery UI', async () => {
+    const changed = vi.fn()
+    const current = makeBridge({ mobileToken: () => tokenFor('private-status-owner'), onPersistenceChange: changed })
+    try {
+      await hydrate(current)
+      changed.mockClear()
+      sharedStatus.value = { status: 'conflict', message: 'Another session changed' }
+      await nextTick()
+      expect(changed).not.toHaveBeenCalled()
+      expect(await current.bridge.checkpoint()).toMatchObject({ durable: true, status: 'saved' })
+    } finally { current.bridge.dispose() }
+  })
+
+  it('waits for the private persistence module before boot or a durable checkpoint, then saves through its captured client', async () => {
+    let finish!: (value: typeof import('~/widgets/mobilePersistence/client')) => void
+    persistenceLoader.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const id = crypto.randomUUID()
+    const delayed = makeBridge({ widgetId: () => id, mobileToken: () => tokenFor('owner-lazy') })
+    try {
+      delayed.bridge.onMessage(delayed.evt({ __nexow: true, type: 'ready' }))
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+      expect(delayed.win.postMessage.mock.calls.some(([message]) => message.type === 'init')).toBe(false)
+      await expect(delayed.bridge.checkpoint()).rejects.toThrow('still loading')
+      finish(await import('~/widgets/mobilePersistence/client'))
+      await vi.waitFor(() => expect(delayed.win.postMessage.mock.calls.some(([message]) => message.type === 'init' && !message.linkError)).toBe(true))
+      delayed.bridge.onMessage(delayed.evt({ __nexow: true, type: 'state:set', state: { input: 'accepted after hydration', enabled: false } }))
+      expect(await delayed.bridge.checkpoint()).toMatchObject({ durable: true, status: 'pending' })
+      expect((await indexedDbJournalStorage.read('owner-lazy', id))!.documents.state!.value).toEqual({ input: 'accepted after hydration', enabled: false })
+    } finally { delayed.bridge.dispose() }
+  })
+
+  it('discards a delayed private module result across widget and owner A → B → A transitions', async () => {
+    let finish!: (value: typeof import('~/widgets/mobilePersistence/client')) => void
+    persistenceLoader.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const id = crypto.randomUUID(), widgetId = ref<string>(id), token = ref(tokenFor('owner-lazy-a'))
+    const current = makeBridge({ widgetId: () => widgetId.value, mobileToken: () => token.value })
+    try {
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'ready' }))
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+      widgetId.value = 'other-widget'; widgetId.value = id
+      token.value = tokenFor('owner-lazy-b'); token.value = tokenFor('owner-lazy-a', 2)
+      finish(await import('~/widgets/mobilePersistence/client'))
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(current.win.postMessage.mock.calls.some(([message]) => message.type === 'init')).toBe(false)
+      expect(await indexedDbJournalStorage.read('owner-lazy-a', id)).toBeNull()
+      expect(await indexedDbJournalStorage.read('owner-lazy-b', id)).toBeNull()
+    } finally { current.bridge.dispose() }
+  })
+
+  it('retries a failed private module import without booting defaults or claiming a saved checkpoint', async () => {
+    persistenceLoader.mockRejectedValueOnce(new Error('Persistence chunk unavailable'))
+    const current = makeBridge({ mobileToken: () => tokenFor('owner-lazy-retry') })
+    try {
+      current.bridge.onMessage(current.evt({ __nexow: true, type: 'ready' }))
+      await vi.waitFor(() => expect(current.win.postMessage.mock.calls.some(([message]) => message.type === 'init' && String(message.linkError).includes('Persistence chunk unavailable'))).toBe(true))
+      await expect(current.bridge.checkpoint()).rejects.toThrow('Persistence chunk unavailable')
+      await hydrate(current)
+      expect(persistenceLoader).toHaveBeenCalledTimes(2)
+      expect(await current.bridge.checkpoint()).toMatchObject({ durable: true, status: 'saved' })
+    } finally { current.bridge.dispose() }
   })
 
   it('audits the live iframe without confusing audit options with bridge options', async () => {
@@ -224,6 +469,28 @@ describe('useWidgetBridge', () => {
         '*'
       )
     )
+  })
+
+  it('does not acknowledge a checkpoint while the initial host state read is pending', async () => {
+    let finish!: (state: Record<string, unknown>) => void
+    vi.mocked(getWidgetState).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    await expect(h.bridge.checkpoint()).rejects.toThrow('still loading')
+    expect(h.win.postMessage.mock.calls.some(([message]) => message.type === 'init')).toBe(false)
+    finish({ draft: 'saved before this launch' })
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'init', state: { draft: 'saved before this launch' } }), '*'))
+    expect(await h.bridge.checkpoint()).toMatchObject({ durable: true, status: 'saved' })
+  })
+
+  it('reports a failed state read without booting empty defaults', async () => {
+    vi.mocked(getWidgetState).mockRejectedValueOnce(new Error('State unavailable'))
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'init', linkError: expect.stringContaining('State unavailable') }), '*'))
+    const message = h.win.postMessage.mock.calls.find(([value]) => value.type === 'init')![0]
+    expect(message).not.toHaveProperty('state')
+    expect(message).not.toHaveProperty('entryUrl')
+    expect(widgetStates.size).toBe(0)
   })
 
   it('seeds ctx.user (null when signed out) and an absolute appOrigin on init', async () => {

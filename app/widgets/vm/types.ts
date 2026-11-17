@@ -42,12 +42,24 @@ export type VmConsole =
   | { kind: 'vnc'; wssUrl: string; password: string }
   | { kind: 'iframe'; url: string }
 
+export interface VmCredentials {
+  username: string
+  password: string
+}
+
+/** Linux username rule shared by the picker and the server. */
+export const VM_USERNAME_RE = /^[a-z_][a-z0-9_-]{0,31}$/
+export const VM_PASSWORD_MIN = 8
+export const VM_PASSWORD_MAX = 128
+
 export interface VmCreateOpts {
   os: VmOs
   size: VmSize
   region: string
   /** Restore from this snapshot id instead of a fresh OS image (resume from hibernate). */
   fromSnapshot?: string | null
+  /** Linux login the user chose in the picker (fresh builds only; a snapshot keeps its disk). */
+  credentials?: VmCredentials
   /** Human label stamped on the provider resource (e.g. "nexow-pc-<vmKey>"). */
   label?: string
 }

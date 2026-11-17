@@ -66,9 +66,9 @@ export function readVmConfig(env?: Bag): VmRuntimeConfig {
     token: readRaw(env, 'NEXOW_HETZNER_TOKEN'),
     location: readRaw(env, 'NEXOW_HETZNER_LOCATION') || 'nbg1',
     types: {
-      small: readRaw(env, 'NEXOW_HETZNER_TYPE_SMALL') || 'cpx11',
-      medium: readRaw(env, 'NEXOW_HETZNER_TYPE_MEDIUM') || 'cpx21',
-      large: readRaw(env, 'NEXOW_HETZNER_TYPE_LARGE') || 'cpx31'
+      small: readRaw(env, 'NEXOW_HETZNER_TYPE_SMALL') || 'cpx12',
+      medium: readRaw(env, 'NEXOW_HETZNER_TYPE_MEDIUM') || 'cpx22',
+      large: readRaw(env, 'NEXOW_HETZNER_TYPE_LARGE') || 'cpx32'
     },
     ubuntuImage: readRaw(env, 'NEXOW_HETZNER_UBUNTU_IMAGE') || 'ubuntu-24.04',
     kaliImage: readRaw(env, 'NEXOW_HETZNER_KALI_IMAGE') || ''

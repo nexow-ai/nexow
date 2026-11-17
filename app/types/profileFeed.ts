@@ -275,10 +275,15 @@ export type CommentAuthor = Pick<PublicProfile, 'username' | 'display_name' | 'a
   is_official?: boolean
 }
 
-export interface CommunityComment extends Omit<ProfileFeedComment, 'artifact'> {
+export interface CommunityComment extends Omit<ProfileFeedComment, 'artifact' | 'media'> {
   /** A widget the comment answered with (0174): raw jsonb, parsed client-side
    *  like a post's artifact. Absent until 0174 is applied. */
   artifact?: unknown
+  /** Gallery rows with expiring, authorized Storage URLs. */
+  media?: ProfileFeedMedia[]
+  /** Canonical descriptors survive an unavailable/expired signed URL. */
+  mediaAttachments?: import('~/utils/community/commentMedia').CommentMediaAttachment[]
+  mediaError?: boolean
   author: CommentAuthor | null
   /** Whether the signed-in viewer likes this comment. Merged in by the thread
    *  (one lookup per loaded window), the way community_feed does for posts —

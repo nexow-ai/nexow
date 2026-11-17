@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
-import type { VmOs, VmProvider, VmSize, VmSuspendMode, VmRef, VmConsole } from '~/widgets/vm/types'
+import type { VmOs, VmProvider, VmSize, VmSuspendMode, VmRef, VmConsole, VmCredentials } from '~/widgets/vm/types'
 import { VmProviderError } from '~/widgets/vm/types'
 import { creditsForVmMinutes, creditsForVmStorageMinutes } from '~/codegen/credits'
 import { zeroUsage } from '~/codegen/usage'
@@ -84,6 +84,8 @@ export interface LaunchInput {
   size: VmSize
   suspendMode: VmSuspendMode
   region?: string
+  /** Linux login for a fresh build; never persisted, only forwarded to the provider. */
+  credentials?: VmCredentials
 }
 
 /** Provision a new PC. Caller has already checked engine/terms/tier. Inserts the row,
@@ -124,7 +126,7 @@ export async function launchVm(deps: VmServiceDeps, input: LaunchInput): Promise
   const row = inserted as VmRow
 
   try {
-    const ref = await prov.create({ os: input.os, size: input.size, region, label: `nexow-pc-${input.vmKey}` })
+    const ref = await prov.create({ os: input.os, size: input.size, region, credentials: input.credentials, label: `nexow-pc-${input.vmKey}` })
     return await patch(deps, row.id, {
       status: 'running',
       server_id: ref.serverId,

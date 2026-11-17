@@ -49,6 +49,9 @@ export interface CanvasMenuDeps {
   dashboards: Dashboards['dashboards']
   activeWorkspace: Dashboards['activeWorkspace']
   addWidget: Dashboards['addWidget']
+  showHiddenWidgets: Dashboards['showHiddenWidgets']
+  focusWidget: Dashboards['focusWidget']
+  setGroupActiveTab: Dashboards['setGroupActiveTab']
   toggleLock: Dashboards['toggleLock']
   zoomCanvas: Dashboards['zoomCanvas']
   resetCanvasZoom: Dashboards['resetCanvasZoom']
@@ -91,6 +94,9 @@ export function createCanvasMenuItems({
   dashboards,
   activeWorkspace,
   addWidget,
+  showHiddenWidgets,
+  focusWidget,
+  setGroupActiveTab,
   toggleLock,
   zoomCanvas,
   resetCanvasZoom,
@@ -123,6 +129,31 @@ export function createCanvasMenuItems({
             icon: 'i-lucide-wand-sparkles',
             onSelect: () => openHiggsfield()
           }
+        ]
+      },
+      {
+        label: t('widget.hiddenWidgets.menu', { count: dashboard().widgets.filter((w) => w.hidden).length }),
+        icon: 'i-lucide-eye-off',
+        disabled: !dashboard().widgets.some((w) => w.hidden),
+        children: [
+          {
+            label: t('widget.hiddenWidgets.showAll'),
+            icon: 'i-lucide-eye',
+            onSelect: () => { showHiddenWidgets(dashboard().id) }
+          },
+          ...dashboard().widgets.filter((w) => w.hidden).map((widget) => ({
+            label: t('widget.hiddenWidgets.show', { title: widget.title }),
+            icon: 'i-lucide-eye',
+            onSelect: () => {
+              const screen = dashboard()
+              const current = screen.widgets.find((w) => w.id === widget.id)
+              if (!current) return
+              showHiddenWidgets(screen.id, [widget.id])
+              // A tabbed member can still be covered by a different active tab.
+              if (current.groupId) setGroupActiveTab(current.groupId, widget.id, screen.id)
+              focusWidget(screen.id, widget.id)
+            }
+          }))
         ]
       },
       {

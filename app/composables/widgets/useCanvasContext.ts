@@ -21,6 +21,8 @@ export interface CanvasView {
 
 export interface CanvasContext {
   startGroupDrag?: (event: PointerEvent, id: string) => boolean
+  /** Captured multi-drag cohort; each member paints with direct pointer tracking. */
+  groupDragIds?: Ref<readonly string[]>
   /** Live viewport pixel size; fractions are always relative to this. */
   size: Ref<{ w: number; h: number }>
   /** Scrollable content layer size (≥ viewport on enabled axes). */

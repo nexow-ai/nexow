@@ -19,6 +19,7 @@ export function useCanvasSelection(d: {
 }) {
   const marquee = ref<Marquee | null>(null)
   const moving = ref(false)
+  const movingIds = ref<readonly string[]>([])
   let cleanup = () => {}
   function startRectangle(e: PointerEvent): boolean {
     if (!d.enabled() || e.button !== 0 || e.pointerType === 'touch') return false
@@ -61,20 +62,30 @@ export function useCanvasSelection(d: {
     if (!origin) return true
     const before = selected.map(w => ({ ...w }))
     const { w: cw, h: ch } = d.size.value
+    if (!cw || !ch) return true
+    const cohort = new Set(before.map(w => w.id))
     const left = Math.min(...before.map(w => w.fx)), right = Math.max(...before.map(w => w.fx + w.fw))
     const top = Math.min(...before.map(w => w.fy)), bottom = Math.max(...before.map(w => w.fy + w.fh))
     let dx = 0, dy = 0
-    d.beginGesture(); moving.value = true
-    function apply(x: number, y: number) { for (const w of before) d.update(w.id, { fx: w.fx + x, fy: w.fy + y }) }
-    function move(ev: PointerEvent) {
-      if (ev.pointerId !== e.pointerId) return
-      d.edgeAutoScroll(ev.clientX, ev.clientY)
-      const p = d.point(ev.clientX, ev.clientY)
-      if (!p || !cw || !ch) return
+    let frame: number | null = null
+    let latest = { x: e.clientX, y: e.clientY }
+    let finished = false
+    d.beginGesture(); movingIds.value = before.map(w => w.id); moving.value = true
+    function apply(x: number, y: number) {
+      for (const w of before) {
+        const current = d.dashboard().widgets.find(item => item.id === w.id)
+        const fx = w.fx + x, fy = w.fy + y
+        if (current && (Math.abs(current.fx - fx) > 1e-8 || Math.abs(current.fy - fy) > 1e-8)) d.update(w.id, { fx, fy })
+      }
+    }
+    function track(x: number, y: number, pan: boolean): boolean {
+      const panned = pan && d.edgeAutoScroll(x, y)
+      const p = d.point(x, y)
+      if (!p) return false
       dx = Math.max(-left, Math.min((p.x - origin!.x) / cw, (d.dashboard().allowXScroll ? SCROLL_AXIS_MAX / cw : 1) - right))
       dy = Math.max(-top, Math.min((p.y - origin!.y) / ch, (d.dashboard().allowYScroll ? SCROLL_AXIS_MAX / ch : 1) - bottom))
       const threshold = 3 / (d.zoom?.() || 1)
-      const others = d.dashboard().widgets.filter(w => !w.groupId && !w.hidden && !d.selection.has(w.id))
+      const others = d.dashboard().widgets.filter(w => !w.groupId && !w.hidden && !cohort.has(w.id))
       let bestX = threshold, bestY = threshold
       for (const w of others) {
         for (const edge of [w.fx, w.fx + w.fw]) for (const own of [left, right]) {
@@ -89,43 +100,73 @@ export function useCanvasSelection(d: {
       dx = Math.max(-left, Math.min(dx, (d.dashboard().allowXScroll ? SCROLL_AXIS_MAX / cw : 1) - right))
       dy = Math.max(-top, Math.min(dy, (d.dashboard().allowYScroll ? SCROLL_AXIS_MAX / ch : 1) - bottom))
       apply(dx, dy)
+      return panned
+    }
+    function paint() {
+      frame = null
+      // A held pointer still pans at the edge. Read content coordinates after
+      // scrolling, so the entire cohort stays under the same pointer anchor.
+      if (track(latest.x, latest.y, true)) schedule()
+    }
+    function schedule() { if (frame === null) frame = requestAnimationFrame(paint) }
+    function move(ev: PointerEvent) {
+      if (ev.pointerId !== e.pointerId) return
+      latest = { x: ev.clientX, y: ev.clientY }
+      schedule()
+    }
+    function scrolled() { schedule() }
+    const stopZoom = watch(() => d.zoom?.() ?? 1, schedule, { flush: 'sync' })
+    function stopFrame() {
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
     }
     function end(ev: PointerEvent) {
       if (ev.pointerId !== e.pointerId) return
+      stopFrame()
       if (ev.type === 'pointercancel') apply(0, 0)
-      else if (dx || dy) {
-        // Move neighbours around one rigid envelope, never around each selected member.
-        const envelope = { id: '__selection', x: (left + dx) * cw, y: (top + dy) * ch, w: (right - left) * cw, h: (bottom - top) * ch }
-        const others = [...d.dashboard().widgets.filter(w => !w.groupId && !d.selection.has(w.id) && !w.floating), ...(d.dashboard().groups ?? [])]
-        const rects = [envelope, ...others.map(w => ({ id: w.id, x: w.fx * cw, y: w.fy * ch, w: w.fw * cw, h: w.fh * ch }))]
-        const bounds = { w: (d.dashboard().allowXScroll ? SCROLL_AXIS_MAX : cw), h: (d.dashboard().allowYScroll ? SCROLL_AXIS_MAX : ch) }
-        const result = makeRoom(rects, envelope.id, bounds, { immovable: others.filter(w => w.locked).map(w => w.id), prefer: Math.abs(dx) > Math.abs(dy) ? 'x' : 'y' })
-        if (result) {
-          for (const w of others) {
-            const r = result.get(w.id)
-            if (!r) continue
-            const patch = { fx: r.x / cw, fy: r.y / ch }
-            if (d.dashboard().groups?.some(g => g.id === w.id)) d.updateGroup(w.id, patch)
-            else d.update(w.id, patch)
+      else {
+        // Pointerup can arrive before the next animation frame or at a newer
+        // coordinate than the last move. Commit that exact final preview.
+        track(ev.clientX, ev.clientY, false)
+        if (dx || dy) {
+          // Move neighbours around one rigid envelope, never around each selected member.
+          const envelope = { id: '__selection', x: (left + dx) * cw, y: (top + dy) * ch, w: (right - left) * cw, h: (bottom - top) * ch }
+          const others = [...d.dashboard().widgets.filter(w => !w.groupId && !cohort.has(w.id) && !w.floating), ...(d.dashboard().groups ?? [])]
+          const rects = [envelope, ...others.map(w => ({ id: w.id, x: w.fx * cw, y: w.fy * ch, w: w.fw * cw, h: w.fh * ch }))]
+          const bounds = { w: (d.dashboard().allowXScroll ? SCROLL_AXIS_MAX : cw), h: (d.dashboard().allowYScroll ? SCROLL_AXIS_MAX : ch) }
+          const result = makeRoom(rects, envelope.id, bounds, { immovable: others.filter(w => w.locked).map(w => w.id), prefer: Math.abs(dx) > Math.abs(dy) ? 'x' : 'y' })
+          if (result) {
+            for (const w of others) {
+              const r = result.get(w.id)
+              if (!r) continue
+              const patch = { fx: r.x / cw, fy: r.y / ch }
+              if (d.dashboard().groups?.some(g => g.id === w.id)) d.updateGroup(w.id, patch)
+              else d.update(w.id, patch)
+            }
+          } else {
+            const free = nearestFreeRect(rects, envelope.id, bounds)
+            apply(free ? free.x / cw - left : 0, free ? free.y / ch - top : 0)
           }
-        } else {
-          const free = nearestFreeRect(rects, envelope.id, bounds)
-          apply(free ? free.x / cw - left : 0, free ? free.y / ch - top : 0)
         }
       }
+      finished = true
       cleanup()
     }
     function key(ev: KeyboardEvent) { if (ev.key === 'Escape') { apply(0, 0); cleanup() } }
     window.addEventListener('keydown', key)
+    window.addEventListener('scroll', scrolled, true)
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end)
     cleanup = () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end)
       window.removeEventListener('keydown', key)
-      moving.value = false; d.endGesture(); cleanup = () => {}
+      window.removeEventListener('scroll', scrolled, true)
+      stopZoom(); stopFrame()
+      if (!finished) apply(0, 0)
+      movingIds.value = []; moving.value = false; d.endGesture(); cleanup = () => {}
     }
     return true
   }
   watch(() => d.enabled(), on => { if (!on) cleanup() })
   onBeforeUnmount(() => cleanup())
-  return { marquee, moving, startRectangle, startGroupDrag }
+  return { marquee, moving, movingIds, startRectangle, startGroupDrag }
 }

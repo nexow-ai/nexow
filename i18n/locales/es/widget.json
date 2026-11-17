@@ -24,6 +24,9 @@
       "modeKeepAliveHint": "Mantiene el servidor para reanudar al instante. Cuesta la tarifa completa aunque esté en reposo.",
       "estimate": "Unos {n} créditos por hora mientras funciona.",
       "perHour": "{n}/h",
+      "username": "Usuario (p. ej. alex)",
+      "password": "Contraseña (mín. {n} caracteres)",
+      "loginHint": "Usarás este acceso en el PC. Solo minúsculas, dígitos, - y _.",
       "termsAccept": "Usaré este PC de forma lícita y acepto que el uso se cobra de mis créditos.",
       "needCredits": "No tienes créditos suficientes para lanzar un PC.",
       "launch": "Lanzar PC",
@@ -47,6 +50,7 @@
     "maximize": "Maximizar",
     "fullscreen": "Pantalla completa",
     "minimize": "Minimizar",
+    "collapseToTile": "Contraer a icono",
     "openTile": "Abrir widget",
     "resetMobileHeight": "Restablecer altura",
     "restoreWidget": "Restaurar widget",
@@ -135,6 +139,7 @@
       "capture": "Captura",
       "publish": "Publicar",
       "rerender": "Volver a renderizar",
+      "tile": "Contraer a icono",
       "minimize": "Minimizar",
       "maximize": "Maximizar",
       "fullscreen": "Pantalla completa",
@@ -1523,7 +1528,14 @@
     "captureWidget": "Capturar widget",
     "captureWidgetAria": "Capturar este widget",
     "downloadImageHint": "Guarda un PNG de este widget.",
+    "captureImage": "Capturar imagen",
+    "captureImageHint": "Copia, guarda o retoma la imagen de este widget.",
+    "copyImage": "Copiar imagen",
+    "copyImageHint": "Copia un PNG al portapapeles.",
+    "copyImageDone": "Imagen copiada",
     "sendImageToPostHint": "Abre el editor con la imagen adjunta.",
+    "updateThumbnail": "Actualizar miniatura",
+    "updateThumbnailHint": "Vuelve a tomar la imagen que se muestra en Comunidad y Marketplace.",
     "version": {
       "readingOlder": "Mostrando v{n} — no es la última compilación",
       "readingOlderUnknown": "Mostrando una compilación anterior",
@@ -1932,17 +1944,27 @@
     "homeWidget": {
       "menu": "Widget de pantalla de inicio",
       "title": "En la pantalla de inicio de tu teléfono",
-      "description": "Cómo se verá {title} como widget en tu iPhone o Android, y cómo añadirlo.",
+      "description": "Revisa el resumen nativo de {title} y prepáralo en Nexow móvil antes de añadirlo a tu teléfono.",
       "small": "Pequeño",
       "medium": "Mediano",
       "large": "Grande",
-      "live": "Con sus datos en vivo",
-      "picture": "Su imagen, hasta que comparta datos en vivo",
-      "step1": "Abre la app Nexow en tu teléfono e inicia sesión con esta cuenta.",
-      "step2": "Mantén pulsado un espacio vacío de tu pantalla de inicio y toca + (Editar → Añadir widget en iPhone).",
-      "step3": "Elige Nexow, selecciona este widget y colócalo.",
-      "liveNote": "Se actualiza solo, al ritmo al que cambian sus datos.",
-      "pictureNote": "Pide a Nexow que añada datos en vivo a este widget y el teléfono mostrará sus cifras en lugar de una imagen."
+      "live": "Vista previa de los datos publicados",
+      "step1": "Abre Nexow móvil con esta cuenta. Mantén pulsado este widget dentro de Nexow y abre sus opciones de widget de pantalla de inicio.",
+      "step2": "Comprueba la vista previa nativa y sus datos reales, elige los ajustes y guarda. Solo los widgets preparados aparecen en el selector del sistema.",
+      "step3": "En iPhone, mantén pulsada una zona vacía de la pantalla de inicio, elige Editar → Añadir widget y busca Nexow.",
+      "liveNote": "Es un resumen nativo, no el widget interactivo completo. Tu teléfono controla la actualización en segundo plano, por lo que los nuevos datos pueden tardar en aparecer.",
+      "notReady": "Los datos nativos aún no están listos",
+      "loading": "Cargando datos nativos…",
+      "localUnavailable": "La vista previa de datos nativos no está disponible en el modo de almacenamiento local.",
+      "signInRequired": "Inicia sesión para ver tus datos nativos.",
+      "readError": "No se pudieron cargar los datos nativos. Cierra este panel e inténtalo de nuevo.",
+      "step4": "Añade Nexow en el tamaño que quieras, edita el widget de la pantalla de inicio y selecciona el widget que preparaste.",
+      "notReadyNote": "Este widget aún no tiene un resumen nativo válido. Ábrelo en Nexow para publicar datos o pide a Nexow que añada datos nativos antes de prepararlo."
+    },
+    "hiddenWidgets": {
+      "menu": "Widgets ocultos ({count})",
+      "showAll": "Mostrar todos los widgets ocultos",
+      "show": "Mostrar {title}"
     },
     "a11y": {
       "box": "Widget {title}",
@@ -2001,6 +2023,24 @@
       "openBackup": "Abrir copia compartida",
       "requiresCloud": "Para compartir datos privados se necesita almacenamiento en la nube. Este dispositivo usa almacenamiento local; no se ha cambiado ninguna preferencia ni dato.",
       "storageSettings": "Revisar almacenamiento"
+    },
+    "persistence": {
+      "loadFailed": "No se pudieron restaurar los datos guardados del widget.",
+      "retry": "Reintentar",
+      "conflict": "Tus cambios están guardados en este dispositivo. Elige cómo resolver el conflicto.",
+      "keepLocal": "Conservar mis cambios",
+      "useRemote": "Usar versión de la nube",
+      "confirmRemote": "¿Reemplazar los cambios de este dispositivo con la versión de la nube?",
+      "cancel": "Cancelar"
+    },
+    "mobile": {
+      "preparing": "Preparando acceso sin conexión…",
+      "notReady": "El acceso sin conexión aún no está listo. Tus datos guardados se conservan. Reintenta con conexión.",
+      "offline": "Sin conexión · Tus datos guardados están disponibles. Los servicios en vivo pueden necesitar conexión.",
+      "opening": "Abriendo widget guardado…",
+      "openFailed": "No se pudo abrir este widget",
+      "external": "Una biblioteca necesaria no está disponible sin conexión. Tu información guardada se conserva.",
+      "openInApp": "Abre este widget en la app móvil de Nexow."
     }
   }
 }

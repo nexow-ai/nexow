@@ -4,6 +4,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 // touches IndexedDB and so we can keep the state mutations deterministic.
 vi.mock('~/widgets/db', () => ({
   getWidgetRecord: vi.fn(async () => null),
+  getWidgetState: vi.fn(async () => ({})),
+  listWidgetData: vi.fn(async () => []),
   deleteWidgetRecord: vi.fn(async () => {}),
   saveToLibrary: vi.fn(async () => {}),
   getLibrary: vi.fn(async () => []),
@@ -20,6 +22,7 @@ import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, 
 import { createWidgetRecord } from '~/widgets/db'
 import { presetAspect } from '~/utils/dashboard/layout'
 import { useLayoutChoreography } from '~/composables/widgets/useLayoutChoreography'
+import { registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
 
 // useState is module-global within this file, so tests assert deltas / target a
 // freshly-added screen rather than relying on a pristine global store.
@@ -46,6 +49,38 @@ describe('useDashboards', () => {
     // Blank/whitespace-only falls back to the previous name.
     renameDashboard(d.id, '   ')
     expect(d.name).toBe('My Screen')
+  })
+
+  it('restores hidden placements on a locked screen in one undo step without changing geometry', async () => {
+    const { addDashboard, dashboards, showHiddenWidgets, undo } = useDashboards()
+    const screen = addDashboard()
+    screen.widgets.push(
+      { id: 'hidden-a', title: 'A', fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.4, hidden: true, locked: true },
+      { id: 'hidden-b', title: 'B', fx: 0.5, fy: 0.6, fw: 0.2, fh: 0.3, hidden: true, groupId: 'group' },
+      { id: 'visible', title: 'Visible', fx: 0, fy: 0, fw: 0.1, fh: 0.1 }
+    )
+    screen.locked = true
+    const before = structuredClone(screen.widgets.map(w => ({ ...w })))
+    expect(showHiddenWidgets(screen.id)).toBe(2)
+    expect(screen.widgets).toEqual(before.map(w => w.hidden ? { ...w, hidden: false } : w))
+    // Repeated recovery must neither hide a widget again nor add an undo entry.
+    expect(showHiddenWidgets(screen.id)).toBe(0)
+    expect(await undo()).toBe(true)
+    expect(dashboards.value.find(d => d.id === screen.id)?.widgets).toEqual(before)
+  })
+
+  it('restores only explicitly requested placements on the target screen', () => {
+    const { addDashboard, showHiddenWidgets } = useDashboards()
+    const first = addDashboard()
+    const second = addDashboard()
+    const placement = { id: 'same', title: 'Widget', fx: 0, fy: 0, fw: 0.3, fh: 0.3, hidden: true }
+    first.widgets.push({ ...placement }, { ...placement, id: 'other' })
+    second.widgets.push({ ...placement })
+    expect(showHiddenWidgets(first.id, ['same', 'missing'])).toBe(1)
+    expect(first.widgets.map(w => w.hidden)).toEqual([false, true])
+    expect(second.widgets[0]!.hidden).toBe(true)
+    expect(showHiddenWidgets(first.id, [])).toBe(0)
+    expect(showHiddenWidgets('missing')).toBe(0)
   })
 
   it('updateDashboard sets name and tab icon, and clears the icon override', () => {
@@ -80,7 +115,7 @@ describe('useDashboards', () => {
     expect(w.title).toBe('Widget 1')
   })
 
-  it('addWidget numbers the placeholder from the highest existing one, not the count', () => {
+  it('addWidget numbers the placeholder from the highest existing one, not the count', async () => {
     const { addDashboard, addWidget, removeWidget, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
@@ -90,7 +125,7 @@ describe('useDashboards', () => {
     expect(d.widgets.map((w) => w.title)).toEqual(['Widget 1', 'Widget 2', 'Widget 3'])
 
     // Deleting from the middle used to make the count hand out "Widget 3" twice.
-    removeWidget(d.id, second)
+    await removeWidget(d.id, second)
     addWidget(d.id)
     expect(d.widgets.map((w) => w.title)).toEqual(['Widget 1', 'Widget 3', 'Widget 4'])
   })
@@ -829,18 +864,65 @@ describe('useDashboards', () => {
     expect(w.fx).toBe(0.5)
   })
 
-  it('removeWidget removes the widget from the screen', () => {
+  it('removeWidget removes the widget from the screen after its backup completes', async () => {
     const { addDashboard, addWidget, setCanvasSize, removeWidget } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
     addWidget()
     const w = d.widgets[0]!
     expect(d.widgets.length).toBe(1)
-    removeWidget(d.id, w.id)
+    expect(await removeWidget(d.id, w.id)).toBe(true)
     expect(d.widgets.length).toBe(0)
   })
 
-  it('toggleLock flips the dashboard lock and blocks mutations while locked', () => {
+  it('keeps a placement when a confirmed action is cancelled while its durability barrier is pending', async () => {
+    const api = useDashboards()
+    const d = api.addDashboard()
+    const id = api.addWidget(d.id)!
+    let finish!: () => void
+    const gate = new Promise<void>(resolve => { finish = resolve })
+    const unregister = registerWidgetDataFlush(id, () => gate)
+    let current = true
+    try {
+      const closing = api.removeWidget(d.id, id, { assertCurrent() { if (!current) throw new Error('Action cancelled') } })
+      expect(d.widgets.map(widget => widget.id)).toEqual([id])
+      current = false
+      finish()
+      expect(await closing).toBe(false)
+      expect(d.widgets.map(widget => widget.id)).toEqual([id])
+    } finally { unregister() }
+  })
+
+  it('keeps every placement when any clear-screen backup fails', async () => {
+    const api = useDashboards()
+    const d = api.addDashboard()
+    const ids = [api.addWidget(d.id)!, api.addWidget(d.id)!]
+    const unregister = registerWidgetDataFlush(ids[0]!, async () => { throw new Error('Disk unavailable') })
+    try {
+      expect(await api.clearWidgets(d.id)).toBe(false)
+      expect(d.widgets.map(widget => widget.id)).toEqual(ids)
+    } finally { unregister() }
+  })
+
+  it('checks cancellation after every clear-screen backup settles before touching the layout', async () => {
+    const api = useDashboards()
+    const d = api.addDashboard()
+    const id = api.addWidget(d.id)!
+    let finish!: () => void
+    const gate = new Promise<void>(resolve => { finish = resolve })
+    const unregister = registerWidgetDataFlush(id, () => gate)
+    let current = true
+    try {
+      const clearing = api.clearWidgets(d.id, { assertCurrent() { if (!current) throw new Error('Action cancelled') } })
+      expect(d.widgets).toHaveLength(1)
+      current = false
+      finish()
+      expect(await clearing).toBe(false)
+      expect(d.widgets.map(widget => widget.id)).toEqual([id])
+    } finally { unregister() }
+  })
+
+  it('toggleLock flips the dashboard lock and blocks mutations while locked', async () => {
     const { addDashboard, addWidget, setCanvasSize, toggleLock, clearWidgets } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
@@ -851,7 +933,7 @@ describe('useDashboards', () => {
     expect(d.locked).toBe(true)
     // Locked: addWidget refuses (null, not an id) and clearWidgets is a no-op.
     expect(addWidget(d.id)).toBeNull()
-    clearWidgets(d.id)
+    expect(await clearWidgets(d.id)).toBe(false)
     expect(d.widgets.length).toBe(1)
 
     toggleLock(d.id)
@@ -975,14 +1057,14 @@ describe('useDashboards', () => {
     expect(d.zoom).toBe(1.1)
   })
 
-  it('clearWidgets empties an unlocked screen', () => {
+  it('clearWidgets empties an unlocked screen after its backups complete', async () => {
     const { addDashboard, addWidget, setCanvasSize, clearWidgets } = useDashboards()
     setCanvasSize(1000, 800)
     const d = addDashboard()
     addWidget()
     addWidget()
     expect(d.widgets.length).toBe(2)
-    clearWidgets(d.id)
+    expect(await clearWidgets(d.id)).toBe(true)
     expect(d.widgets.length).toBe(0)
   })
 })
@@ -1090,22 +1172,22 @@ describe('useDashboards — groups', () => {
     expect(d.groups![0]!.layout).toBe('mosaic')
   })
 
-  it('removeGroup drops the group and its member widgets', () => {
+  it('removeGroup drops the group and its member widgets after their backups complete', async () => {
     const { api, d } = screenWithWidgets(2)
     const gid = api.createGroup(d.widgets.map((w) => w.id), d.id)!
-    api.removeGroup(gid, d.id)
+    expect(await api.removeGroup(gid, d.id)).toBe(true)
     expect(d.groups?.length ?? 0).toBe(0)
     expect(d.widgets.length).toBe(0)
   })
 
-  it('removeWidget on a member updates the group (auto-ungroup at one)', () => {
+  it('removeWidget on a member updates the group (auto-ungroup at one)', async () => {
     const { api, d } = screenWithWidgets(3)
     const ids = d.widgets.map((w) => w.id)
     const gid = api.createGroup(ids, d.id)!
-    api.removeWidget(d.id, ids[0]!)
+    await api.removeWidget(d.id, ids[0]!)
     expect(d.groups![0]!.memberIds).toEqual([ids[1], ids[2]])
     // Down to two members → remove another → auto-ungroup.
-    api.removeWidget(d.id, ids[1]!)
+    await api.removeWidget(d.id, ids[1]!)
     expect(d.groups?.length ?? 0).toBe(0)
   })
 })
