@@ -151,7 +151,7 @@ describe('a stale device can only change what it changed', () => {
     seedStaleLocalHead()
     await setWidgetDraft('w1', 'a')
     await setWidgetDraft('w1', 'ab')
-    await setWidgetMeta('w1', { title: 'Renamed here' })
+    await setWidgetMeta('w1', { title: 'Renamed here', description: '', category: '', tags: [] })
     expect(await flushOutboxUntilEmpty()).toBe(true)
     expect(calls.filter((c) => c.collection === 'widget')).toHaveLength(1)
     expect(head('w1')).toMatchObject({ draft: 'ab', meta: { title: 'Renamed here' }, activeVersionId: 'v-new' })

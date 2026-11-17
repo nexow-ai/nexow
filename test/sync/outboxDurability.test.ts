@@ -136,10 +136,11 @@ describe('B. a journal that does not fit localStorage still survives the tab', (
     // the tab dies before any flush: memory and localStorage are gone, the IndexedDB rows are
     // not. (__resetOutbox runs an ordinary teardown that also empties the overflow store, which a
     // real kill never gets to do, so put back what was on disk at the moment of death.)
-    const onDisk = await loadOverflow<{ userId: string, collection: string, docId: string }>()
+    type Row = { userId: string, collection: string, docId: string }
+    const onDisk = await loadOverflow<Row>()
     __resetOutbox()
     __resetDocCache()
-    await saveOverflow(onDisk, (w) => `${w.userId}\0${w.collection}\0${w.docId}`)
+    await saveOverflow(onDisk, (w: Row) => `${w.userId}\0${w.collection}\0${w.docId}`)
     expect(pendingWrites()).toBe(0)
     expect(await replayOverflowJournal(USER)).toBe(2)
     expect(pendingWrites()).toBe(2)
