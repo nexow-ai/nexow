@@ -76,5 +76,17 @@
     "at": 1786834324469,
     "authorUsername": "nexow",
     "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Turn the token desk into a proper execution desk: let me flip the impact curve between selling and buying, drag a trade-size slider to get an exact quote with the route split, show a token-by-size price-impact heatmap, sparklines and a staleness indicator on the cards, a crosshair on the chart, sorting, and removable custom tokens.",
+    "at": 1794937040580,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a Sell/Buy switch for the impact curve, a log-scale trade size slider that quotes that exact size (amount out, effective price, impact and the AMM route split), and a Heatmap tab quoting every token at four sizes, four at a time. Cards now carry session sparklines and can be sorted; custom tokens can be removed. Prices keep the last good values when Jupiter has a bad moment and show how old they are. Quotes try the current lite endpoint first and fall back to v6. The chart has a hover crosshair, and side, tab, sort and size are remembered.",
+    "at": 1794937041580,
+    "versionId": "v7"
   }
 ]
