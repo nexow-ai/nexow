@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.74.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.5...v0.74.1-dev.6) (2026-11-17)
+
+
+### Performance Improvements
+
+* **db:** add text_pattern_ops index for user_docs doc_id prefix lookups ([6cb4472](https://github.com/nexow-ai/nexow/commit/6cb4472064b1ca87d1a6542c41e03fb369db9af4))
+
 ## [0.74.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.74.1-dev.4...v0.74.1-dev.5) (2026-11-17)
 
 
