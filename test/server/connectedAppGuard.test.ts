@@ -174,6 +174,7 @@ const OPEN = {
   marketplace: 'Browsing, installing and listing. Paying takes the user\'s wallet signature, which a token cannot give.',
   widgets: 'The user\'s own widgets (shares, builds, usage, rooms, published APIs and feeds): what the connector exists to drive.',
   collab: 'Live screen sessions the user owns or was invited to.',
+  calls: 'Direct-message calls: ringing, answering and ending. Media runs client-side through LiveKit, which a token cannot join.',
   games: 'Game scores and boards.',
   themes: 'Installing and removing shared themes.',
   reads: 'Read-only answers about the caller (can they DM, can they see a post, their own MFA level and marketplace identity).',
@@ -193,6 +194,16 @@ const RPC_LEDGER: Record<string, Exposure> = {
   create_widget_api_token: 'guarded',
   revoke_widget_api_token: 'guarded',
   user_docs_wipe: 'guarded',
+
+  answer_call: 'calls',
+  call_status: 'calls',
+  close_stale_calls: 'calls',
+  decline_call: 'calls',
+  end_call: 'calls',
+  heartbeat_call: 'calls',
+  leave_call: 'calls',
+  set_call_kwami: 'calls',
+  start_call: 'calls',
 
   accept_widget_share: 'widgets',
   ack_widget_build: 'widgets',
@@ -347,6 +358,7 @@ const BEARER_EXEMPT: Record<string, string> = {
   'server/utils/mcp/auth.ts': 'The MCP endpoint itself: the one place connected-app tokens are accepted.',
   'server/routes/[username]/api/widgets/[slug]/[controller]/[endpoint].ts': 'Accepts nxw_ API tokens only; any other Bearer falls back to the cookie session (serverSupabaseUser reads cookies), so a JWT is never an identity here.',
   'server/routes/[username]/apps/[slug]/[...path].ts': 'Accepts nxw_ API tokens only; any other Bearer falls back to the cookie session (serverSupabaseUser reads cookies), so a JWT is never an identity here.',
+  'server/api/calls/livekit-webhook.post.ts': 'Machine endpoint: the Bearer is LiveKit\'s signed webhook JWT (verified against the API secret and body hash), not a user token.',
   'server/api/account/delete.post.ts': 'Reads the header only to label the surface (web or mobile); the caller is resolved through requestUser, which is guarded.'
 }
 
