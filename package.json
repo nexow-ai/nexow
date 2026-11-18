@@ -80,9 +80,9 @@
     "typecheck": "nuxt typecheck",
     "release": "semantic-release",
     "prepare": "husky",
-    "deploy:dev": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env dev && wrangler deploy --env dev --keep-vars",
-    "deploy:stg": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env stg && wrangler deploy --env stg --keep-vars",
-    "deploy:prod": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env '' && wrangler deploy --env '' --keep-vars"
+    "deploy:dev": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env dev && wrangler deploy -c workers/sandbox-host/wrangler.jsonc --env dev && wrangler deploy --env dev --keep-vars",
+    "deploy:stg": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env stg && wrangler deploy -c workers/sandbox-host/wrangler.jsonc --env stg && wrangler deploy --env stg --keep-vars",
+    "deploy:prod": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env '' && wrangler deploy -c workers/sandbox-host/wrangler.jsonc --env '' && wrangler deploy --env '' --keep-vars"
   },
   "trustedDependencies": [
     "@parcel/watcher",
