@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.75.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.4...v0.75.1-dev.5) (2026-11-18)
+
+
+### Bug Fixes
+
+* **db:** revoke anon execute on widget_room_put ([6a27cbd](https://github.com/nexow-ai/nexow/commit/6a27cbdc62a19a0183a52dab32fb29eda7c20c74))
+
+## [0.75.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.3...v0.75.1-dev.4) (2026-11-18)
+
+
+### Bug Fixes
+
+* **sandbox:** serve the frame bridge from one shared host per environment ([a6b3f57](https://github.com/nexow-ai/nexow/commit/a6b3f57e10d1360c158a60c17e033f4c66e538d7))
+
+## [0.75.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.2...v0.75.1-dev.3) (2026-11-18)
+
+
+### Bug Fixes
+
+* **db:** revoke anon execute on signed-in-only rpcs ([54fde62](https://github.com/nexow-ai/nexow/commit/54fde6213751f0ae5af2ded30599696cf455d612))
+
+## [0.75.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.1...v0.75.1-dev.2) (2026-11-18)
+
+
+### Features
+
+* **sandbox:** add static widget frame host worker ([0986ea8](https://github.com/nexow-ai/nexow/commit/0986ea8a45c12eabad04772d72010b88a3571467))
+* **widgets:** load widget frames from a dedicated sandbox origin ([716d05e](https://github.com/nexow-ai/nexow/commit/716d05ec1460d360ca3f0f6578eb40a9c9135c03))
+
+## [0.75.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.75.0...v0.75.1-dev.1) (2026-11-18)
+
+
+### Bug Fixes
+
+* **db:** resolve supabase advisor warnings ([54b91ba](https://github.com/nexow-ai/nexow/commit/54b91baf3e44a1c8a348bf0b92b41da57a5f13b2))
+
 # [0.75.0](https://github.com/nexow-ai/nexow/compare/v0.74.0...v0.75.0) (2026-11-18)
 
 

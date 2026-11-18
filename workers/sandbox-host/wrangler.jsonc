@@ -1,0 +1,35 @@
+{
+  // The origin widget frames are served from (docs/sandbox-origin-plan.md). A SEPARATE
+  // registrable domain from nexow.ai on purpose: a `*.nexow.ai` frame would be same-site with
+  // the app and send the user's session cookie on its requests. Static output, no bindings,
+  // no secrets, no cookies.
+  //
+  // One Worker per environment, like the widget-apps outbound Worker: the bridge it serves is
+  // built from app/ source, so a dev app must be paired with a dev bridge. Hosts are
+  // `<label>.nexowsandbox.com` (prod), `<label>-stg.…`, `<label>-dev.…` — one first-level
+  // wildcard DNS record (`*`, proxied) covers all three under Universal SSL, and the more
+  // specific `*-dev` / `*-stg` routes win over the prod `*` route.
+  //
+  //   wrangler deploy -c workers/sandbox-host/wrangler.jsonc --env <dev|stg|''>
+  "name": "nexow-sandbox-host",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-07-15",
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "routes": [{ "pattern": "*.nexowsandbox.com/*", "zone_name": "nexowsandbox.com" }],
+  "vars": { "APP_ORIGINS": "https://x.nexow.ai,https://apps.nexow.ai" },
+  "env": {
+    "stg": {
+      "name": "nexow-sandbox-host-stg",
+      "workers_dev": false,
+      "routes": [{ "pattern": "*-stg.nexowsandbox.com/*", "zone_name": "nexowsandbox.com" }],
+      "vars": { "APP_ORIGINS": "https://x-stg.nexow.ai,https://apps-stg.nexow.ai" }
+    },
+    "dev": {
+      "name": "nexow-sandbox-host-dev",
+      "workers_dev": false,
+      "routes": [{ "pattern": "*-dev.nexowsandbox.com/*", "zone_name": "nexowsandbox.com" }],
+      "vars": { "APP_ORIGINS": "https://x-dev.nexow.ai,https://apps-dev.nexow.ai,http://localhost:3000" }
+    }
+  }
+}

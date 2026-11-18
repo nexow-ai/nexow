@@ -10,6 +10,7 @@ import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { ENTRY_PATH, versionFiles, type WidgetFile } from '~/widgets/files'
 import { cdnPreloadUrls } from '~/widgets/preload'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import { remoteFrame, frameOrigin } from '~/widgets/sandbox/origin'
 import { requestWidgetMount, settleWidgetMount } from '~/widgets/mountQueue'
 import { trackBootWidget } from '~/widgets/bootGate'
 import type { WidgetDataItem, WidgetLogEntry } from '~/widgets/db'
@@ -190,6 +191,13 @@ const srcdoc = computed(() => sandboxSrcdoc({
   fillRootChild: !!props.fillViewport,
   entryCode: files.value.find((f) => f.path === ENTRY_PATH)?.code ?? props.code,
   preloads: Object.keys(props.mobileModuleImports ?? {}).length ? [] : cdnPreloadUrls(files.value)
+}))
+
+// Its own origin on the sandbox host (shared HTTP cache, external cacheable bridge) when that
+// is on and reachable; null = the srcdoc above. The mobile embed and prepared native graphs
+// keep srcdoc: they depend on the per-document preload/rescue-stylesheet edits it carries.
+const remote = computed(() => remoteFrame(props.widgetId, {
+  allow: !props.fillViewport && !Object.keys(props.mobileModuleImports ?? {}).length
 }))
 
 // Interior zoom: scale the iframe from its top-left and shrink its element to
@@ -572,6 +580,7 @@ let unregisterMsg: (() => void) | null = null
 if (import.meta.client) {
   unregisterMsg = registerFrameHandler({
     matches: (w) => w === iframeEl.value?.contentWindow,
+    origin: () => frameOrigin(iframeEl.value),
     handle: bridge.onMessage
   })
 }
@@ -841,10 +850,11 @@ onBeforeUnmount(() => {
     </div>
     <iframe
       v-if="mounted && !sharedDataRevoked"
-      :key="frameKey"
+      :key="remote ? `${frameKey}:r` : frameKey"
       ref="iframeEl"
-      :srcdoc="srcdoc"
-      sandbox="allow-scripts"
+      :src="remote?.src"
+      :srcdoc="remote ? undefined : srcdoc"
+      :sandbox="remote ? remote.sandbox : 'allow-scripts'"
       class="h-full w-full border-0 bg-transparent"
       :class="embeddedMedia ? 'pointer-events-none opacity-0' : ''"
       :style="zoomStyle"

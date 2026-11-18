@@ -39,6 +39,7 @@ import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useAuth } from '~/composables/account/useAuth'
 import type { WidgetUser } from '~/widgets/sandbox'
+import { frameTarget } from '~/widgets/sandbox/origin'
 import type { Json } from '~/types/database.types'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { roughByteSize } from '~/widgets/stats/size'
@@ -589,8 +590,11 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     // `transfer` hands ArrayBuffers over instead of copying them (ctx.files bytes): a 40 MB
     // video read is one move, not a structured-clone copy.
     const win = opts.iframe()?.contentWindow
-    if (transfer?.length) win?.postMessage({ __nexow: true, ...msg }, '*', transfer)
-    else win?.postMessage({ __nexow: true, ...msg }, '*')
+    // The frame's exact origin on the sandbox host; '*' only for an opaque srcdoc frame, which
+    // has no addressable origin.
+    const target = frameTarget(opts.iframe())
+    if (transfer?.length) win?.postMessage({ __nexow: true, ...msg }, target, transfer)
+    else win?.postMessage({ __nexow: true, ...msg }, target)
   }
 
   // Push the current theme into the live iframe so a recolor re-skins the running

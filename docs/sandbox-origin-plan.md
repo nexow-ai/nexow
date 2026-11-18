@@ -1,6 +1,28 @@
 # Plan: run widget sandboxes on their own origin
 
-**Status:** proposal, nothing built. Decision needed from the owner: a domain, and a go/no-go.
+**Status:** implemented behind `runtimeConfig.public.sandboxHost` (empty = off). Domain: `nexowsandbox.com`.
+Code: `workers/sandbox-host/` (the Worker), `app/widgets/sandbox/document.ts` (srcdoc split into
+shell + bridge), `app/widgets/sandbox/origin.ts` (host-side loader, probe, fallback, cleanup).
+Remaining before default-on: DNS + deploy of the Worker, then the measurement below.
+
+**Differences from the proposal below**
+- The frame label is a random 128-bit value kept per device in localStorage (`nexow-sandbox-labels`),
+  not an HMAC of the widget id: it cannot collide (a collision would merge two widgets' origins).
+- Hosts are `<label>.nexowsandbox.com` (prod), `<label>-stg.…`, `<label>-dev.…`, one Worker per
+  environment: a route wildcard may only lead the pattern (`*-dev.nexowsandbox.com/*`).
+- Frame types done together: widget (`Runtime.vue`), wire runtime (`LinksRuntime.vue`), terminal
+  (`Terminal.vue`). The mobile `/embed/w/<id>` embed, `MediaEmbed.vue` and prepared native graphs stay on srcdoc.
+- Rollout: `sandboxRollout` (% of devices, per-device bucket); `localStorage['nexow-sandbox-origin']`
+  = `1`/`0` forces it on/off for testing. A one-shot `no-cors` fetch of `/health` (4 s) decides
+  per session; unreachable means every frame uses srcdoc.
+- **The bridge is served from ONE host per environment** (`bridge[-stg|-dev].nexowsandbox.com`), not
+  from each frame's own host. Measured in Chrome: the HTTP cache partition is shared across
+  `<label>.…` hosts (libraries from `esm.sh` came from cache in every frame), but the cache KEY
+  includes the full URL, so a bridge at `<label>.…/b/…` was downloaded again per widget. The
+  frame's CSP names that exact URL in `script-src`; the script is loaded `crossorigin="anonymous"`.
+- Per-widget storage: accepted. `clearSandboxStorage(id)` runs when a widget is removed
+  (`/clear` answers `Clear-Site-Data: "cookies", "storage"`; not available in Safari). An undo of the
+  removal restores `ctx.store`, not the frame-local storage.
 **Why now:** it is the largest structural widget cost left after the 2026-10 perf passes.
 
 ## The problem, as measured and as read in the code

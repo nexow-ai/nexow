@@ -131,6 +131,23 @@ jobs:
           sudo swapon "$target"
           free -h
 
+      # Where widget frames load from (workers/sandbox-host). The host is the same for every
+      # branch; the suffix picks the per-env Worker (`<label>-dev.…`, `<label>-stg.…`, `<label>.…`).
+      # Baked into the client at build, like the other NUXT_PUBLIC_* values.
+      - name: Select the widget sandbox host
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in
+            dev) suffix=-dev ;;
+            stg) suffix=-stg ;;
+            main) suffix= ;;
+            *) echo "Unexpected branch: $BRANCH" >&2; exit 1 ;;
+          esac
+          {
+            echo "NUXT_PUBLIC_SANDBOX_HOST=nexowsandbox.com"
+            echo "NUXT_PUBLIC_SANDBOX_SUFFIX=${suffix}"
+          } >> "$GITHUB_ENV"
+
       - name: Build (Cloudflare Workers)
         run: bun run build
 
@@ -195,6 +212,21 @@ jobs:
               exit 1
               ;;
           esac
+
+      # The widget frame host. Deployed before the app so the bridge a new app expects is
+      # already being served when it goes live (a frame loaded from the old bridge would speak
+      # an older init contract). Static, no bindings or secrets.
+      - name: Deploy widget sandbox host Worker for branch
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in
+            dev) env=dev ;;
+            stg) env=stg ;;
+            main) env= ;;
+            *) echo "Unexpected branch: $BRANCH" >&2; exit 1 ;;
+          esac
+          echo "Deploying nexow-sandbox-host (env='${env}')"
+          bunx wrangler deploy -c workers/sandbox-host/wrangler.jsonc --env "$env"
 
       - name: Deploy Worker for branch
         run: |

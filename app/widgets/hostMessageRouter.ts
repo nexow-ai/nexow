@@ -14,6 +14,9 @@
 export interface FrameConsumer {
   /** True when `w` is this consumer's current iframe contentWindow. */
   matches: (w: Window) => boolean
+  /** The origin this frame's messages must carry: its real origin on the sandbox host, or
+   *  'null' for an opaque srcdoc frame. Omitted = unchecked (legacy consumers). */
+  origin?: () => string
   /** Handle a message already known to originate from this consumer's frame. */
   handle: (e: MessageEvent) => void
 }
@@ -44,6 +47,9 @@ export function dispatch(e: MessageEvent): void {
       }
     }
   }
+  // A frame that navigated away from the origin it was created on (or a window that merely
+  // shares our `source` mapping) must not keep speaking for it.
+  if (owner?.origin && e.origin !== owner.origin()) return
   owner?.handle(e)
 }
 
