@@ -63,5 +63,17 @@
     "at": 1786826874189,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the nearby-places map smarter: more categories (groceries, food, bus stops, toilets), a walk score with nearest-of-each walking times and a distance histogram, saved places that persist, a radius slider with distance rings, a backup Overpass server, and emit the chosen place for neighbouring widgets (and re-centre when another widget sends one).",
+    "at": 1794937197842,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Eight categories from one Overpass query, an Insights tab (walk score, nearest-of-each in walking minutes, stacked distance histogram), starred places stored per widget, a radius slider with half-radius ring, failover to a second Overpass server with a clear message if both fail, and place/poi events plus listening for incoming place events.",
+    "at": 1794937198842,
+    "versionId": "v6"
   }
 ]

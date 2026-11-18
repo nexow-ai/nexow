@@ -174,8 +174,16 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
           <slot v-if="index === Math.min(interstitialAfter, items.length) - 1" name="interstitial" />
         </template>
         <div ref="sentinel" class="h-px" />
-        <div v-if="loadingMore" class="flex justify-center py-4">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        <div v-if="loadingMore" class="feed-ghost rounded-2xl border border-default bg-elevated/20 p-3.5" aria-busy="true">
+          <div class="flex items-center gap-2.5">
+            <USkeleton class="size-9 rounded-full" />
+            <div class="flex flex-1 flex-col gap-1.5">
+              <USkeleton class="h-3 w-28 rounded-full" />
+              <USkeleton class="h-2.5 w-20 rounded-full" />
+            </div>
+          </div>
+          <USkeleton class="mt-3 h-3 w-[92%] rounded-full" />
+          <USkeleton class="mt-2 h-3 w-[70%] rounded-full" />
         </div>
         <div v-else-if="done" class="flex flex-col items-center gap-1 py-6 text-center">
           <span class="flex size-9 items-center justify-center rounded-full bg-elevated text-primary">

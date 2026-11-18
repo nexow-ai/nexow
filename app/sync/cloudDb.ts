@@ -64,7 +64,7 @@ import { titledMeta, withAuthorCategory, withKeptTitle } from '~/widgets/db/meta
 import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
 import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
-import { enqueueDoc } from '~/sync/outbox'
+import { enqueueDoc, enqueueHeadPatch } from '~/sync/outbox'
 import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { clone, widgetCodec, type DocStore, type WidgetChatDoc, type WidgetVersionDoc } from '~/sync/docStore'
 import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
@@ -78,6 +78,10 @@ const accountStore: DocStore = {
   get: cacheGet,
   entries: cacheEntries,
   put: enqueueDoc,
+  // Create-if-missing, never replace: the blank head a chat-only widget starts with must not
+  // overwrite the real one when this device has not pulled it yet.
+  ensure: (collection, docId, initial) =>
+    enqueueHeadPatch(collection, docId, { set: { widgetId: docId }, unset: [], create: initial as Record<string, unknown> }),
   // The cache keeps an owner index for the child collections; handing the codec these
   // keeps a widget read off the whole-bucket scan (see ~/sync/cache).
   childEntries: cacheChildEntries,
@@ -149,6 +153,29 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
   return clone(activeVersionOf(widgetId) ?? null)
 }
 
+/**
+ * Field-level head write (see HeadPatch in ~/sync/outbox). Every head writer goes through
+ * here: re-uploading the WHOLE head from this device's cache let a stale copy overwrite the
+ * active-version pointer, title and lineage another device had just written, which is how
+ * widgets came up empty or "lost" edits across devices. A patch names only what changed.
+ *
+ * `create` = the row may be created if the server has none (a widget's first write);
+ * without it a patch never creates or resurrects anything.
+ */
+function patchHead(widgetId: string, changes: Partial<Record<keyof WidgetRecord, unknown>>, create = false): void {
+  const set: Record<string, unknown> = {}
+  const unset: string[] = []
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) unset.push(key)
+    else set[key] = value
+  }
+  enqueueHeadPatch('widget', widgetId, {
+    set,
+    unset,
+    ...(create ? { create: { widgetId, versions: [], activeVersionId: null } } : {})
+  })
+}
+
 export async function addVersion(
   widgetId: string,
   input: AddVersionInput
@@ -181,16 +208,9 @@ export async function addVersion(
   // the whole point of the split: `versions` is an append-only list and per-doc LWW is the
   // wrong merge for one.
   putVersionDoc(widgetId, version)
-  // The head carries only the active pointer (+ meta + lineage), so it stays tiny.
-  // Spread what is there: fields not enumerated here must survive.
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  enqueueDoc('widget', widgetId, {
-    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    widgetId,
-    versions: [],
-    activeVersionId: version.id,
-    lineage
-  } satisfies WidgetRecord)
+  // The head takes only the active pointer and lineage, as a patch: whatever else it holds
+  // (meta, icon, app state...) is another device's to change, and must survive this commit.
+  patchHead(widgetId, { activeVersionId: version.id, lineage: clone(lineage) }, true)
   return version
 }
 
@@ -211,7 +231,7 @@ export async function setActiveVersion(widgetId: string, versionId: string): Pro
   decomposeLegacy(widgetId)
   const rec = assembleRecord(widgetId)
   if (!rec || !rec.versions.some((v) => v.id === versionId)) return
-  enqueueDoc('widget', widgetId, { ...headOnly(rec), activeVersionId: versionId })
+  patchHead(widgetId, { activeVersionId: versionId })
 }
 
 export async function setWidgetChat(
@@ -225,79 +245,54 @@ export async function setWidgetChat(
 /** Replace the venue ids this widget's runtime has requested. Head-only. */
 export async function setWidgetVenues(widgetId: string, venues: string[]): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
   const list = [...new Set(venues)].slice(0, 24)
-  enqueueDoc('widget', widgetId, {
-    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    venues: list.length ? list : undefined
-  } satisfies WidgetRecord)
+  patchHead(widgetId, { venues: list.length ? list : undefined }, true)
 }
 
 /** Replace the recorded ctx.data calls (see WidgetRecord.dataCalls). Head-only. */
 export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall[]): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
   const list = calls.slice(0, MAX_WIDGET_DATA_CALLS)
-  enqueueDoc('widget', widgetId, {
-    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    dataCalls: list.length ? list : undefined
-  } satisfies WidgetRecord)
+  patchHead(widgetId, { dataCalls: list.length ? list : undefined }, true)
 }
 
 /** Replace the widget's declared API spec. Head-only, like dataCalls. */
 export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | null): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  enqueueDoc('widget', widgetId, {
-    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    api: spec && spec.controllers?.length ? spec : undefined
-  } satisfies WidgetRecord)
+  patchHead(widgetId, { api: spec && spec.controllers?.length ? spec : undefined }, true)
 }
 
 /** Replace (or clear) this copy's app state — see WidgetRecord.app. Head-only. */
 export async function setWidgetApp(widgetId: string, state: WidgetAppState | null): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  enqueueDoc('widget', widgetId, {
-    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    app: normalizeWidgetAppState(state) ?? undefined
-  } satisfies WidgetRecord)
+  patchHead(widgetId, { app: normalizeWidgetAppState(state) ?? undefined }, true)
 }
 
 /** Replace (or clear) this widget's installed-app identity — see WidgetRecord.pwa. Head-only. */
 export async function setWidgetPwa(widgetId: string, identity: WidgetPwaIdentity | null): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  if (!head) return
-  enqueueDoc('widget', widgetId, { ...headOnly({ ...head, widgetId }), pwa: identity ?? undefined } satisfies WidgetRecord)
+  if (!cacheGet<WidgetRecord>('widget', widgetId)) return
+  patchHead(widgetId, { pwa: identity ?? undefined })
 }
 
 /** Replace (or clear) the icon the owner chose — see WidgetRecord.icon. Head-only. */
 export async function setWidgetIcon(widgetId: string, icon: WidgetIconSpec | null): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  if (!head) return
-  enqueueDoc('widget', widgetId, { ...headOnly({ ...head, widgetId }), icon: icon ?? undefined } satisfies WidgetRecord)
+  if (!cacheGet<WidgetRecord>('widget', widgetId)) return
+  patchHead(widgetId, { icon: icon ?? undefined })
 }
 
 /** Store (or clear) the unsent composer text. Head-only, so it costs one small doc. */
 export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
   const text = draft.slice(0, MAX_DRAFT_CHARS)
-  enqueueDoc('widget', widgetId, {
-    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    draft: text || undefined
-  } satisfies WidgetRecord)
+  patchHead(widgetId, { draft: text || undefined }, true)
 }
 
 export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise<void> {
   decomposeLegacy(widgetId)
   const head = cacheGet<WidgetRecord>('widget', widgetId)
-  enqueueDoc('widget', widgetId, {
-    ...(head ? headOnly({ ...head, widgetId }) : { widgetId, versions: [], activeVersionId: null }),
-    meta: clone(withKeptTitle(meta, head?.meta))
-  } satisfies WidgetRecord)
+  patchHead(widgetId, { meta: clone(withKeptTitle(meta, head?.meta)) }, true)
 }
 
 /** Name the widget on its head (`meta.title`), where the phone and the server read it. */
@@ -305,10 +300,7 @@ export async function setWidgetTitle(widgetId: string, title: string): Promise<v
   decomposeLegacy(widgetId)
   const head = cacheGet<WidgetRecord>('widget', widgetId)
   if (!head || (head.meta?.title ?? '') === title) return
-  enqueueDoc('widget', widgetId, {
-    ...headOnly({ ...head, widgetId }),
-    meta: clone(titledMeta(head.meta, title))
-  } satisfies WidgetRecord)
+  patchHead(widgetId, { meta: clone(titledMeta(head.meta, title)) })
 }
 
 /** See the IndexedDB twin: an inherited commit's code, held here without committing. */
@@ -327,40 +319,28 @@ export async function addCheckedOutVersion(widgetId: string, version: WidgetVers
   // One new version doc (append-only, like a commit), and the head's ancestry without it.
   putVersionDoc(widgetId, stored)
   const ancestry = (head.ancestry ?? []).filter((c) => publicCommitIdOf(c) !== commitId)
-  const next: WidgetRecord = { ...headOnly({ ...head, widgetId }), ancestry: ancestry.length ? ancestry : undefined }
-  if (!ancestry.length) delete next.ancestry
-  enqueueDoc('widget', widgetId, next)
+  patchHead(widgetId, { ancestry: ancestry.length ? ancestry : undefined })
   return clone(stored)
 }
 
 /** Record (or clear) this copy's place in the registry — see WidgetRecord.repo. */
 export async function setWidgetRepo(widgetId: string, link: WidgetRepoLink | null): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  if (!head) return
-  const next: WidgetRecord = { ...headOnly({ ...head, widgetId }), repo: link ? clone(link) : undefined }
-  if (!link) delete next.repo
-  enqueueDoc('widget', widgetId, next)
+  if (!cacheGet<WidgetRecord>('widget', widgetId)) return
+  patchHead(widgetId, { repo: link ? clone(link) : undefined })
 }
 
 /** Park (or clear) an undrawn icon choice — see WidgetRecord.iconPending. */
 export async function setWidgetIconPending(widgetId: string, pending: WidgetIconPending | null): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  if (!head) return
-  const next: WidgetRecord = { ...headOnly({ ...head, widgetId }), iconPending: pending ? clone(pending) : undefined }
-  if (!pending) delete next.iconPending
-  enqueueDoc('widget', widgetId, next)
+  if (!cacheGet<WidgetRecord>('widget', widgetId)) return
+  patchHead(widgetId, { iconPending: pending ? clone(pending) : undefined })
 }
 
 export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOrigin): Promise<void> {
   decomposeLegacy(widgetId)
-  const head = cacheGet<WidgetRecord>('widget', widgetId)
-  if (!head) return
-  enqueueDoc('widget', widgetId, {
-    ...headOnly({ ...head, widgetId }),
-    origin: clone(origin)
-  } satisfies WidgetRecord)
+  if (!cacheGet<WidgetRecord>('widget', widgetId)) return
+  patchHead(widgetId, { origin: clone(origin) })
 }
 
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {

@@ -1,0 +1,28 @@
+[
+  {
+    "role": "user",
+    "content": "Live river gauge height from the USGS water services (waterservices.usgs.gov/nwis/iv) for gauges near a point I drop on the map, each with a 3-day sparkline.",
+    "at": 1794938834236,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget is built, but I haven't looked at it running. I did one probe of the USGS endpoint, which returned gage-height data.\n\nClick the map or drag the pin to drop a point. The widget then lists up to 15 active gauges inside the search box around it, nearest first. You can pick the box size (~5, ~15 or ~30 km).\n\n- **Each gauge:** name, distance, USGS site ID, the latest gage height in feet, the change over 3 days and a 3-day sparkline.\n- **Data:** USGS `waterservices.usgs.gov/nwis/iv`, parameter 00065 (gage height). It refreshes every 5 minutes.\n- **Saved between loads:** your point, the radius and the last results, so a reload shows the previous numbers straight away.\n- **Errors:** if a refresh fails, you still see the last data with its original timestamp.\n- **No gauges:** if nothing is in range, it says so.\n\nThe default point is Washington DC until you drop your own. I didn't write a README.",
+    "at": 1794938880346,
+    "authorUsername": "nexowstudio",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Let me brush a time range on one sparkline and have the others zoom to match. Persist my pin. If a gauge returns no data show \"no recent reading\", not a blank.",
+    "at": 1794938880346,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "I rewrote the widget with all three changes. I haven't run it, and I couldn't read the old files first, so this is a full rewrite of `index.js`. It may still carry the previous version's other files unused.\n\n- **Brush to zoom:** drag across any sparkline to select a time range. Every gauge's sparkline zooms to that range, and the range is saved. \"Reset zoom\" clears it. A click or a very short drag is ignored.\n- **Pin saved:** your pin is saved each time you click the map or drag it, and it is restored on reload. The radius is saved too. A new pin clears the cached results, so the old pin's gauges never show for the new point.\n- **No reading:** a gauge with no data shows \"no recent reading\". If a gauge has data but none inside the zoomed range, it shows \"no readings in selected range\".\n\nI did not write a README.",
+    "at": 1794938916389,
+    "authorUsername": "nexowstudio",
+    "versionId": "v2"
+  }
+]

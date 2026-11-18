@@ -311,3 +311,43 @@ describe('revert_last_change', () => {
     expect(res?.content).toMatch(/no layout change/)
   })
 })
+
+describe('arrange_canvas', () => {
+  const screen = () => ({
+    id: 's1', name: 'Overview', locked: false,
+    widgets: [{ id: 'a', title: 'Chart', fx: 0, fy: 0, fw: 0.5, fh: 0.5 }],
+    boardElements: [{ id: 'n1', kind: 'note', fx: 0.6, fy: 0.1, fw: 0.2, fh: 0.2 }, { id: 'n2', kind: 'note', fx: 0.7, fy: 0.6, fw: 0.2, fh: 0.2 }]
+  })
+
+  it('plans and writes inside the single layout transaction, never asking the tab', async () => {
+    const s: Record<string, unknown> = screen()
+    vi.mocked(userData.updateScreen).mockImplementationOnce((async (_db: unknown, _u: string, id: string, edit: (x: unknown) => unknown) => {
+      expect(id).toBe('s1')
+      return { screen: s, result: edit(s), rev: 7 }
+    }) as never)
+    const browser = makeBrowser()
+    const { run } = exec(browser)
+    const res = await run('arrange_canvas', { op: 'align', ids: ['n1', 'n2'], edge: 'left' }, 'tu9')
+    expect(res?.content).toMatch(/Moved 1 box/)
+    expect((s.boardElements as Array<{ id: string, fx: number }>)[1]!.fx).toBeCloseTo(0.6)
+    expect(s.handArranged).toBe(true)
+    expect(browser.ask).not.toHaveBeenCalled()
+  })
+
+  it('refuses a locked screen and writes nothing', async () => {
+    const s: Record<string, unknown> = { ...screen(), locked: true }
+    vi.mocked(userData.updateScreen).mockImplementationOnce((async (_db: unknown, _u: string, _id: string, edit: (x: unknown) => unknown) => ({ screen: s, result: edit(s), rev: 7 })) as never)
+    const { run } = exec(makeBrowser())
+    await expect(run('arrange_canvas', { op: 'align', ids: ['n1', 'n2'], edge: 'left' }, 'tu9')).rejects.toThrow(/locked/)
+    expect(s.handArranged).toBeUndefined()
+  })
+
+  it('reports a bad op as an error result without marking the screen', async () => {
+    const s: Record<string, unknown> = screen()
+    vi.mocked(userData.updateScreen).mockImplementationOnce((async (_db: unknown, _u: string, _id: string, edit: (x: unknown) => unknown) => ({ screen: s, result: edit(s), rev: 7 })) as never)
+    const { run } = exec(makeBrowser())
+    const res = await run('arrange_canvas', { op: 'wobble' }, 'tu9')
+    expect(res?.isError).toBe(true)
+    expect(s.handArranged).toBeUndefined()
+  })
+})

@@ -63,5 +63,17 @@
     "at": 1786828439917,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make this much more useful: add a scanner tab ranking every USDT perpetual by funding, OI value and turnover with pins, split the OI/price move into four regimes (longs building, shorts building, short covering, long unwind) with toggles, add a funding settlement panel, a shared crosshair across all panels and a freshness indicator with auto-refresh.",
+    "at": 1794930510117,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt the chart as linked SVG panels (price, open interest, long/short, funding) with one crosshair and a live readout. Added four-regime tagging you can toggle, a Scanner tab (sortable, filterable, hot-funding filter, pinned symbols, click to open), source status chips so one failing endpoint no longer blanks the chart, a refresh interval picker with an updated-Ns-ago indicator, and an oi event for wired neighbours. Symbol, window, tab, pins, sort and regime toggles persist.",
+    "at": 1794930511117,
+    "versionId": "v6"
   }
 ]

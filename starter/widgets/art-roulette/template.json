@@ -1,0 +1,69 @@
+{
+  "slug": "art-roulette",
+  "title": "Art roulette",
+  "description": "A random artwork from two open museum collections, with a gallery you build.",
+  "category": "curiosity",
+  "tags": [
+    "art",
+    "museum",
+    "random"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "38be838702ef2dfd",
+  "lineage": {
+    "id": "b9d37402-ddb9-4098-a111-925af4dfb54d",
+    "createdAt": 1794940108266,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794940108266,
+      "origin": "ai",
+      "id": "7ff8b614e6857286-1a1eac47dea",
+      "codeHash": "7ff8b614e6857286",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794940159046,
+      "origin": "ai",
+      "id": "38be838702ef2dfd-1a1eac54446",
+      "codeHash": "38be838702ef2dfd",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794940108266,
+      "prompt": "A random public-domain artwork with an image from the Met Museum open API (collectionapi.metmuseum.org) or the Art Institute of Chicago API (api.artic.edu/api/v1/artworks), with title, artist, year and the museum.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "7ff8b614e6857286"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794940159046,
+      "prompt": "Add a \"more like this\" button (same department or style), and a save-to-gallery heart that stores a grid of saved works with ctx.store. Some Met objects have no image, so skip them silently.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "38be838702ef2dfd"
+      }
+    }
+  ]
+}

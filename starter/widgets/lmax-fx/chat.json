@@ -75,5 +75,17 @@
     "at": 1786834156707,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Turn the FX tape into a proper desk: sparklines and a tick-age dot on every tile, candles I can switch between 1m and 5m, a spread monitor, a correlation heatmap between the instruments, a trading-session clock, and price alerts that stay put.",
+    "at": 1794937055613,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt it on plain SVG so no chart library can break it. Each tile shows a sparkline and how stale its last tick is; the chart builds 1m/5m candles from live ticks with a hover readout; the Correlation tab shows a heatmap of 1-minute returns plus each spread against its own average; the Sessions tab works even when the market is closed and counts down to the next open. Alerts persist, draw as lines on the chart and emit an 'alert' event, and picking a tile emits 'symbol'. Each instrument's quote request fails on its own.",
+    "at": 1794937056613,
+    "versionId": "v6"
   }
 ]

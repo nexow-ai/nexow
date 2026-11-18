@@ -8697,6 +8697,109 @@
           }
         ]
       }
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "kind": "social",
+      "venue_type": "messaging",
+      "fast": "qr",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "websocket"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Link your WhatsApp by scanning a QR code (like WhatsApp Web), then read chats and send messages from widgets, agents and Copilot. Unofficial multi-device link: Meta may limit linked numbers.",
+      "status": "available",
+      "logo": "whatsapp/whatsapp-icon.svg",
+      "bannerLogo": "whatsapp/whatsapp-banner.svg",
+      "logoFit": "cover",
+      "docs": [
+        "whatsapp/WHATSAPP.md"
+      ],
+      "keywords": [
+        "whatsapp",
+        "chat",
+        "message",
+        "wa"
+      ],
+      "links": {},
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "kind": "social",
+      "venue_type": "messaging",
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read mail threads and send replies from widgets, agents and Copilot.",
+      "status": "available",
+      "logo": "gmail/gmail-icon.svg",
+      "bannerLogo": "gmail/gmail-banner.svg",
+      "logoFit": "cover",
+      "docs": [
+        "gmail/GMAIL.md"
+      ],
+      "keywords": [
+        "gmail",
+        "email",
+        "mail",
+        "inbox",
+        "google"
+      ],
+      "links": {},
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "google_calendar",
+      "name": "Google Calendar",
+      "kind": "service",
+      "venue_type": "data_service",
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read and create calendar events and find free slots from widgets, agents and Copilot.",
+      "status": "available",
+      "logo": "google_calendar/google_calendar-icon.svg",
+      "bannerLogo": "google_calendar/google_calendar-banner.svg",
+      "logoFit": "cover",
+      "docs": [
+        "google_calendar/GOOGLE_CALENDAR.md"
+      ],
+      "keywords": [
+        "calendar",
+        "google calendar",
+        "events",
+        "schedule",
+        "meeting"
+      ],
+      "links": {},
+      "auth": {
+        "fields": []
+      }
     }
   ]
 }

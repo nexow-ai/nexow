@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "51e378bd3aeb77e8",
+  "activeVersionId": "v6",
+  "codeHash": "1be60a7924ac03c7",
   "lineage": {
     "id": "b7a46753-10f3-486d-aeaa-c95426aabae4",
     "createdAt": 1786825958480,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930695955,
+      "origin": "manual",
+      "codeHash": "1be60a7924ac03c7",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "51e378bd3aeb77e8"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930695955,
+      "prompt": "Turn this into a proper reading desk: let me follow several tags at once, switch between Latest, Rising and Top (day, week, month, year), sort by hot, reactions, comments or shortest, filter by reading time and text, mark what is new since my last visit, and add an Insights tab charting reactions against reading time, topics, publishing hours and top authors.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "1be60a7924ac03c7"
       }
     }
   ],

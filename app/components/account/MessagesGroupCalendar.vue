@@ -258,7 +258,7 @@ onMounted(async () => {
 
     <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-2">
       <div v-if="cal.loading.value && !cal.events.value.length" class="flex justify-center py-8">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+        <UiLoadingSkeleton />
       </div>
 
       <div v-else-if="cal.error.value" class="flex flex-col items-center gap-2 p-8 text-center">

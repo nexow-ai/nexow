@@ -94,7 +94,7 @@ const originAuthor = computed(() => (nodes.value.length ? nodes.value[0] : null)
   >
     <template #body>
       <div v-if="loading" class="flex justify-center py-8">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        <UiLoadingSkeleton />
       </div>
 
       <div v-else-if="!nodes.length" class="flex flex-col items-center gap-2 py-8 text-center">

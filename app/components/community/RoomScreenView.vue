@@ -44,7 +44,7 @@ const collapsed = ref(false)
     </div>
     <div v-if="!collapsed" class="relative aspect-video max-h-[44vh] w-full overflow-hidden bg-default">
       <div v-if="screen.loading.value && !screen.widgets.value.length" class="absolute inset-0 flex items-center justify-center">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+        <UiLoadingSkeleton />
       </div>
       <p v-else-if="!screen.widgets.value.length" class="absolute inset-0 flex items-center justify-center text-xs text-dimmed">
         {{ t('community.chat.screen.empty') }}

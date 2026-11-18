@@ -113,7 +113,7 @@ function onScroll(event: Event) {
 
     <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto p-2" @scroll.passive="onScroll">
       <div v-if="loading && !rooms.length" class="flex justify-center py-6">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+        <UiLoadingSkeleton />
       </div>
       <p v-else-if="!rooms.length" class="p-6 text-center text-sm text-dimmed">
         {{ t('community.chat.directory.empty') }}
@@ -147,7 +147,7 @@ function onScroll(event: Event) {
         </li>
       </ul>
       <div v-if="loadingMore" class="flex justify-center py-2">
-        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+        <UiLoadingSkeleton />
       </div>
     </div>
   </div>

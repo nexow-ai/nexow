@@ -310,7 +310,7 @@ export default defineNuxtConfig({
         // nexow:replies answers @nexow mentions no client kicked (server/tasks/nexow/replies.ts).
         // rooms:tick sends room-live reminders, lapses schedules and closes quiet sessions
         // (server/tasks/rooms/tick.ts).
-        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies', 'rooms:tick', 'notifications:push'],
+        '* * * * *': ['bots:tick', 'widgets:build', 'widgets:apps', 'agents:tick', 'copilot:run', 'phones:tick', 'vms:meter', 'nexow:replies', 'rooms:tick', 'calls:tick', 'notifications:push'],
         // Credit reconciliation: finish crashed holds, expire lapsed lots, check the
         // balance/held invariant. Every 5 min (cron also declared in wrangler.jsonc).
         // dao:sync mirrors DAO proposals from chain, finalizes/executes closed ones,
@@ -417,6 +417,17 @@ export default defineNuxtConfig({
     // Server-only; set NUXT_SECRETS_KEY to a strong random string. When empty, the
     // cloud-broker routes fail closed (503). On Workers set it as a runtime secret.
     secretsKey: '',
+    // Nexow-owned Google OAuth client for the Gmail / Google Calendar Fast Connectors
+    // (server/utils/googleOAuth.ts). Server-only; NUXT_GOOGLE_CLIENT_ID /
+    // NUXT_GOOGLE_CLIENT_SECRET. Empty = the connect routes answer 503. The redirect URI
+    // `<origin>/api/google/callback` must be registered exactly in the Google Cloud client.
+    googleClientId: '',
+    googleClientSecret: '',
+    // WhatsApp (QR link) socket host (workers/whatsapp): its Worker URL and the shared secret
+    // the Nexow server sends as x-worker-secret. Server-only; NUXT_WHATSAPP_WORKER_URL /
+    // NUXT_WHATSAPP_WORKER_SECRET. Empty = the WhatsApp link routes answer 503.
+    whatsappWorkerUrl: '',
+    whatsappWorkerSecret: '',
     // Widget apps on Workers for Platforms (server/utils/widgetApps/wfpEngine.ts).
     // Server-only. NUXT_CF_ACCOUNT_ID + NUXT_CF_API_TOKEN (token scoped to the dispatch
     // namespace) upload/delete the user Workers; NUXT_WIDGET_APPS_SIGNING_KEY signs the

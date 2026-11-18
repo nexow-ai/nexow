@@ -198,6 +198,158 @@ export interface SheetTable {
   range?: string
 }
 
+/** A calendar event, normalized across calendar venues (Google Calendar). */
+export interface CalendarEvent {
+  id: string
+  title: string
+  description?: string
+  location?: string
+  /** ISO datetime (timed) or YYYY-MM-DD (all day). */
+  start: string
+  /** ISO datetime, or YYYY-MM-DD EXCLUSIVE for all-day events. */
+  end: string
+  allDay: boolean
+  url?: string
+}
+
+/** Which events to list: an explicit ISO window, or the next `days` (default 7). */
+export interface CalendarListParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  from?: string
+  to?: string
+  days?: number
+  limit?: number
+}
+
+/** An event to create/update. All-day: start/end are YYYY-MM-DD (end exclusive).
+ *  Timed: ISO datetimes WITH a UTC offset. */
+export interface CalendarEventInput {
+  title: string
+  description?: string
+  location?: string
+  allDay: boolean
+  start: string
+  end: string
+}
+
+export interface CalendarWriteParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Event id — required for update/delete. */
+  id?: string
+  event?: CalendarEventInput
+}
+
+/** A busy interval. */
+export interface CalendarBusy {
+  start: string
+  end: string
+  allDay: boolean
+}
+
+/** A mail thread summary (Gmail). */
+export interface MailThread {
+  id: string
+  subject: string
+  /** Display name (or address) of the other party. */
+  counterpart: string
+  counterpartEmail: string
+  snippet: string
+  /** ISO datetime of the newest message. */
+  date: string
+  messageCount: number
+  unread: boolean
+  lastDirection: 'inbound' | 'outbound'
+}
+
+/** One message of a thread (plain text; attachments listed by name only). */
+export interface MailMessage {
+  id: string
+  threadId: string
+  direction: 'inbound' | 'outbound'
+  fromName: string
+  fromEmail: string
+  to: string[]
+  cc: string[]
+  subject: string
+  text: string
+  date: string
+  read: boolean
+  attachments: { filename: string; contentType: string; size: number }[]
+}
+
+/** Which threads to list: the inbox, or a Gmail search (`q`, Gmail search syntax). */
+export interface MailListParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  q?: string
+  limit?: number
+  pageToken?: string
+}
+
+export interface MailThreadParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Thread id from a MailThread. */
+  id?: string
+  /** Reply text (mailReply only). */
+  text?: string
+  cc?: string[]
+}
+
+/** A chat of a connected messaging venue (WhatsApp). */
+export interface ChatSummary {
+  /** Chat key: a phone number (people) or a group id, no '+'. */
+  id: string
+  name: string
+  isGroup: boolean
+  /** ISO datetime of the newest message, when any. */
+  lastMessageAt: string | null
+  lastPreview: string
+}
+
+/** One message of a chat. */
+export interface ChatMessage {
+  id: string
+  chatId: string
+  fromMe: boolean
+  /** Group sender's number (empty in direct chats and for own messages). */
+  author: string
+  authorName: string
+  type: string
+  text: string
+  status: string | null
+  /** ISO datetime. */
+  sentAt: string
+}
+
+export interface ChatListParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Filter by name or number. */
+  q?: string
+  limit?: number
+}
+
+export interface ChatMessagesParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Chat id from a ChatSummary. */
+  chat?: string
+  limit?: number
+  /** ISO datetime: only messages BEFORE it (paging back). */
+  before?: string
+  /** Message text (send only). */
+  text?: string
+}
+
 /** Which spreadsheet a tab listing targets. */
 export interface SheetTabsParams {
   provider?: string
@@ -596,6 +748,19 @@ export interface WidgetDataApi {
   sheet(params: SheetParams): Promise<SheetTable>
   /** List the tabs of a spreadsheet, so a widget can read one by name. */
   sheetTabs(params?: SheetTabsParams): Promise<SheetTab[]>
+  /** List events of a connected CALENDAR venue (Google Calendar). READ-ONLY here:
+   *  creating/changing events is not available to widgets. */
+  calendar(params?: CalendarListParams): Promise<CalendarEvent[]>
+  /** Busy intervals in a window (free/busy) for scheduling. */
+  calendarBusy(params?: CalendarListParams): Promise<CalendarBusy[]>
+  /** List mail threads of a connected MAIL venue (Gmail): the inbox, or a search. READ-ONLY. */
+  mail(params?: MailListParams): Promise<{ threads: MailThread[]; nextPageToken: string | null }>
+  /** Every message of one mail thread, oldest first (plain text). READ-ONLY. */
+  mailThread(params: MailThreadParams): Promise<MailMessage[]>
+  /** List chats of a connected CHAT venue (WhatsApp), newest first. READ-ONLY. */
+  chats(params?: ChatListParams): Promise<ChatSummary[]>
+  /** Messages of one chat, oldest first. READ-ONLY. */
+  chatMessages(params: ChatMessagesParams): Promise<ChatMessage[]>
   /** List collections on a connected vector database (e.g. Qdrant). */
   collections(params?: DbSelector): Promise<CollectionInfo[]>
   /** Describe one collection (size, dimensionality, metric). */

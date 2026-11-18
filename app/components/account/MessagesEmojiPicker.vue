@@ -336,7 +336,7 @@ const klipyGrid = computed(() => mediaOpen.value && (mediaTab.value === 'animate
         <div class="min-h-0 flex-1 overflow-y-auto p-1.5" @scroll.passive="onMediaScroll">
           <template v-if="klipyGrid">
             <div v-if="media.loading.value && !media.results.value.length" class="flex h-full items-center justify-center">
-              <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+              <UiLoadingSkeleton />
             </div>
             <p v-else-if="media.error.value" class="p-3 text-center text-xs text-dimmed">
               {{ t('community.chat.gif.error') }}
@@ -371,7 +371,7 @@ const klipyGrid = computed(() => mediaOpen.value && (mediaTab.value === 'animate
               </button>
             </div>
             <div v-if="media.loadingMore.value" class="flex justify-center py-2">
-              <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+              <UiLoadingSkeleton />
             </div>
           </template>
 
@@ -467,7 +467,7 @@ const klipyGrid = computed(() => mediaOpen.value && (mediaTab.value === 'animate
 
           <template v-else-if="onLogos">
             <div v-if="logosLoading && !visibleLogos.length" class="flex h-full items-center justify-center">
-              <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+              <UiLoadingSkeleton />
             </div>
             <p v-else-if="!visibleLogos.length" class="p-3 text-center text-xs text-dimmed">
               {{ t('account.messages.emoji.logosEmpty') }}

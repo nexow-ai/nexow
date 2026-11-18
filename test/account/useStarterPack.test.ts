@@ -47,6 +47,17 @@ vi.mock('~/widgets/db', async (importOriginal) => ({
   setWidgetChat: vi.fn(async () => {})
 }))
 
+// The save barrier, controllable: docs must be acknowledged BEFORE the layout is touched.
+const { flushSpy, rejectedSpy } = vi.hoisted(() => ({
+  flushSpy: vi.fn(async () => true),
+  rejectedSpy: vi.fn(() => [] as unknown[])
+}))
+vi.mock('~/sync/outbox', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/sync/outbox')>()),
+  flushOutboxUntilEmpty: flushSpy,
+  rejectedOutboxWrites: rejectedSpy
+}))
+
 const { screensSpy } = vi.hoisted(() => ({ screensSpy: vi.fn() }))
 
 // Answers like the real loader: the screens of the manifest it was handed, minus any
@@ -91,6 +102,8 @@ describe('useStarterPack', () => {
     mockedCreate.mockClear()
     mockedChat.mockClear()
     screensSpy.mockClear()
+    flushSpy.mockReset().mockResolvedValue(true)
+    rejectedSpy.mockReset().mockReturnValue([])
     rowsResult.value = null
     pack = [
       { key: 'trading', widgets: [widget('a', 0), widget('b', 0.5)] },
@@ -252,5 +265,84 @@ describe('useStarterPack', () => {
 
     expect(await useStarterPack().seedStarterPack()).toBeNull()
     expect(dashboards.workspaces.value).toHaveLength(count)
+  })
+  describe('saving: docs first, layout last', () => {
+    // A reopened app showed every example as an empty box because the layout (boxes and
+    // titles) landed while the widget docs (code, versions, chat) never reached the server.
+    it('waits for every widget doc to be acknowledged before the workspace appears', async () => {
+      const dashboards = useDashboards()
+      const count = dashboards.workspaces.value.length
+      let seenAtBarrier = -1
+      flushSpy.mockImplementationOnce(async () => {
+        seenAtBarrier = dashboards.workspaces.value.length
+        return true
+      })
+
+      const id = await useStarterPack().seedStarterPack({ force: true, categories: ['trading'] })
+
+      expect(id).toBeTruthy()
+      expect(flushSpy).toHaveBeenCalledTimes(1)
+      expect(seenAtBarrier).toBe(count) // the layout had NOT been touched yet
+      expect(dashboards.workspaces.value.length).toBe(count + 1)
+    })
+
+    it('adds nothing and fails loudly when the server refused the examples', async () => {
+      const dashboards = useDashboards()
+      const count = dashboards.workspaces.value.length
+      flushSpy.mockResolvedValue(false)
+      rejectedSpy.mockReturnValue([{ docId: 'w1' }])
+
+      await expect(useStarterPack().seedStarterPack({ force: true, categories: ['trading'] })).rejects.toThrow(/could not be saved/)
+
+      expect(dashboards.workspaces.value.length).toBe(count)
+      expect(useStarterPack().seeded.value).toBe(false)
+    })
+
+    it('still adds the workspace when only offline, because the durable journal will deliver the docs', async () => {
+      const dashboards = useDashboards()
+      const count = dashboards.workspaces.value.length
+      flushSpy.mockResolvedValue(false) // offline, nothing refused, journal healthy
+
+      const id = await useStarterPack().seedStarterPack({ force: true, categories: ['trading'] })
+
+      expect(id).toBeTruthy()
+      expect(dashboards.workspaces.value.length).toBe(count + 1)
+    })
+  })
+
+  describe('seedExampleWorkspaces', () => {
+    it('adds one themed workspace per group as each is saved, never switching the active one', async () => {
+      pack = [
+        { key: 'predictions', widgets: [widget('a', 0), widget('b', 0.5)] },
+        { key: 'journal', widgets: [widget('c', 0, false)] }
+      ]
+      const dashboards = useDashboards()
+      const before = dashboards.activeWorkspaceId.value
+      const count = dashboards.workspaces.value.length
+
+      const { firstReady, done } = useStarterPack().seedExampleWorkspaces({ categories: ['journal', 'predictions'] })
+      await firstReady
+      // Workspaces land one at a time, docs flushed before the layout.
+      expect(dashboards.workspaces.value.length).toBeGreaterThan(count)
+      const ids = await done
+
+      expect(ids).toHaveLength(2)
+      expect(dashboards.workspaces.value).toHaveLength(count + 2)
+      expect(dashboards.activeWorkspaceId.value).toBe(before)
+      const added = dashboards.workspaces.value.slice(count)
+      // Catalogue-theme order: crypto (predictions) before focus (journal).
+      expect(added.map((w) => w.name)).toEqual([
+        'account.starterPack.workspaces.crypto',
+        'account.starterPack.workspaces.focus'
+      ])
+      expect(added[0]!.dashboards[0]!.handArranged).toBe(true)
+      expect(flushSpy).toHaveBeenCalledTimes(2)
+    })
+
+    it('rejects when nothing could be added', async () => {
+      pack = []
+      const { done } = useStarterPack().seedExampleWorkspaces({ categories: ['journal'] })
+      await expect(done).rejects.toThrow()
+    })
   })
 })

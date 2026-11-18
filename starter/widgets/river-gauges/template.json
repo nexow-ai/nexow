@@ -1,0 +1,69 @@
+{
+  "slug": "river-gauges",
+  "title": "River gauges",
+  "description": "Live river levels from USGS gauges near a pin, against flood stage.",
+  "category": "planet",
+  "tags": [
+    "water",
+    "usgs",
+    "map"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "d70db01242ccc021",
+  "lineage": {
+    "id": "b86602f0-7147-4c7c-a735-b8ba89d38228",
+    "createdAt": 1794938880346,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794938880346,
+      "origin": "ai",
+      "id": "adb8210601e2b497-1a1eab1c15a",
+      "codeHash": "adb8210601e2b497",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794938916389,
+      "origin": "ai",
+      "id": "d70db01242ccc021-1a1eab24e25",
+      "codeHash": "d70db01242ccc021",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794938880346,
+      "prompt": "Live river gauge height from the USGS water services (waterservices.usgs.gov/nwis/iv) for gauges near a point I drop on the map, each with a 3-day sparkline.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "adb8210601e2b497"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794938916389,
+      "prompt": "Let me brush a time range on one sparkline and have the others zoom to match. Persist my pin. If a gauge returns no data show \"no recent reading\", not a blank.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "d70db01242ccc021"
+      }
+    }
+  ]
+}

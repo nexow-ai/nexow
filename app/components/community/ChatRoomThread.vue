@@ -572,7 +572,7 @@ watch(() => chat.messages.value.length, () => {
       >
         <div class="relative z-[2]">
           <div v-if="chat.loading.value && !chat.messages.value.length" class="flex justify-center py-8">
-            <UIcon name="i-lucide-loader-circle" class="dm-glow size-5 animate-spin text-primary" />
+            <UiLoadingSkeleton />
           </div>
 
           <div

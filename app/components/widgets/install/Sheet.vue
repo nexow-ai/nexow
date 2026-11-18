@@ -233,7 +233,7 @@ const iosNote = computed(() => isIos())
   >
     <template #body>
       <div v-if="loading" class="flex h-72 items-center justify-center" role="status">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-muted" :aria-label="t('common.loading')" />
+        <UiLoadingSkeleton />
       </div>
 
       <div v-else-if="block" class="flex flex-col items-center gap-3 px-4 py-10 text-center">

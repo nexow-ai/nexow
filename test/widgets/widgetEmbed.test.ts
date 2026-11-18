@@ -122,4 +122,20 @@ describe('widgetEmbedFromDocs', () => {
     expect(widgetEmbedFromDocs('widget-1', { data: {}, deleted: true }, [])).toBeNull()
     expect(widgetEmbedFromDocs('widget-1', { data: { activeVersionId: null }, deleted: false }, [])).toBeNull()
   })
+  it('renders a widget whose head row is missing from its newest version (as the web client does)', () => {
+    const version = { id: 'v2', prompt: 'p', code: 'newest()', createdAt: 20 }
+    const older = { id: 'v1', prompt: 'p', code: 'old()', createdAt: 10 }
+    const payload = widgetEmbedFromDocs('widget-1', null, [{ data: { version: older }, deleted: false }, { data: { version }, deleted: false }])
+    expect(payload?.code).toBe('newest()')
+    expect(payload?.versionId).toBe('v2')
+  })
+
+  it('still treats a deleted head as a deleted widget', () => {
+    const version = { id: 'v1', prompt: 'p', code: 'x()', createdAt: 1 }
+    expect(widgetEmbedFromDocs('widget-1', { data: null, deleted: true }, [{ data: { version }, deleted: false }])).toBeNull()
+  })
+
+  it('shows nothing when there is neither a head nor a version to show', () => {
+    expect(widgetEmbedFromDocs('widget-1', null, [])).toBeNull()
+  })
 })

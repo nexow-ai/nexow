@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "dade362553040747",
+  "activeVersionId": "v6",
+  "codeHash": "6cc3dd7a2a832f73",
   "lineage": {
     "id": "e43629d6-55a3-4f5a-a970-9b75e1f2bb4d",
     "createdAt": 1786828500796,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794937150472,
+      "origin": "manual",
+      "codeHash": "6cc3dd7a2a832f73",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "dade362553040747"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794937150472,
+      "prompt": "Make the peg monitor deeper: a daily deviation heatmap, an overlay to compare coins, sorting, pinned coins, days-off-peg stats and an alert event.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6cc3dd7a2a832f73"
       }
     }
   ],

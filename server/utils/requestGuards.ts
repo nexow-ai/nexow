@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao' | 'copilotRuns' | 'roomLive' | 'widgetActivity'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao' | 'copilotRuns' | 'roomLive' | 'calls' | 'widgetActivity'
 
 export interface RateRule {
   limit: number
@@ -111,6 +111,8 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // Room live sessions: start / end (rare), the host's 30 s heartbeat, a viewer's join
   // token. No media passes through here — LiveKit carries it — so a modest budget.
   roomLive: { limit: 120, windowMs: 60_000 },
+  // DM calls: start / answer / token / heartbeat (every 30 s per joined tab) / Kwami mode.
+  calls: { limit: 120, windowMs: 60_000 },
   // The Stats tab's network report: each open widget's host batches its data calls and
   // posts them every ~15 s. No tokens; carved out of codegen's 20/min so a busy screen
   // cannot spend the builder's budget.
@@ -176,6 +178,7 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   // see copilotBrowserCalls.ts); everything else here is a few ids.
   copilotRuns: 3 * 1024 * 1024,
   roomLive: 8 * 1024,
+  calls: 8 * 1024,
   // ≤200 network events of a few hundred bytes each.
   widgetActivity: 128 * 1024
 }
@@ -376,6 +379,11 @@ export function guardScope(path: string): GuardScope | null {
   if (p.startsWith('/api/copilot/runs/')) return 'copilotRuns'
   // Live sessions in community rooms (server/api/rooms/[id]/live/*).
   if (p.startsWith('/api/rooms/')) return 'roomLive'
+  // DM calls. The LiveKit webhook and the Kwami agent's routes arrive from LiveKit's / the
+  // agent host's egress and authenticate by signature / shared secret — unguarded, like the
+  // Stripe webhook (a per-IP budget would throttle a transcript stream).
+  if (p === '/api/calls/livekit-webhook' || p.startsWith('/api/calls/agent/')) return null
+  if (p.startsWith('/api/calls/')) return 'calls'
   // The Copilot stream spends the operator key (platform mode), so it shares the
   // codegen scope — inheriting the platform-mode off-switch, per-IP budget and body
   // cap. Its loop runs client-side; each round is one operator-keyed Anthropic turn.

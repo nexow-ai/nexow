@@ -1,7 +1,7 @@
 [
   {
     "role": "user",
-    "content": "Live aircraft over an area: a map with every plane currently in the air inside the visible box, each drawn as an arrow rotated to its heading, from OpenSky's keyless state vectors.",
+    "content": "Live aircraft over an area: a map with every plane currently in the air inside the visible box, each drawn as an arrow rotated to its heading, from OpenSky's keyless state vectors. It should also show a keyless Open-Meteo wind overlay on the map, with an Off/Ground/Cruise control, head/tailwind in the aircraft popup, and the choice remembered.",
     "at": 1786822877311,
     "authorUsername": "nexow"
   },
@@ -63,5 +63,29 @@
     "at": 1786823274853,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Add a wind overlay from Open-Meteo (keyless): a small Wind control with Off, Ground and Cruise, drawing a grid of arrows with speeds over the visible map and refetching when I pan or zoom. In an aircraft's popup show whether it has a headwind or tailwind and how many knots. Keep the planes working if the wind call fails.",
+    "at": 1794936989417,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a Wind control (Off / Ground 10 m / Cruise 250 hPa, about 34,000 ft). It draws a 4x3 grid of arrows over the visible map, pointing where the wind is going and coloured by speed, from one Open-Meteo call (keyless); it refetches 1.2 seconds after you stop panning and every 10 minutes, and remembers the setting. Each aircraft popup now shows head- or tailwind in knots from the nearest grid point, with a note when the aircraft is far from the wind's altitude. A failed or rate-limited wind call only changes a status line; planes keep working and the last arrows stay.",
+    "at": 1794936990417,
+    "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Make the flights widget richer: colour aircraft by altitude, show trails, let me filter by altitude band, airborne/ground and callsign or country, save places I fly over often, and add a stats tab. It should still work when OpenSky rate-limits me.",
+    "at": 1794937268478,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Markers and the legend now share seven altitude bands (tap one to filter). Trails, the follow target, the saved places, filters and the Aircraft/Stats tab all persist. Stats adds an altitude histogram, a speed-vs-altitude scatter, a climb/level/descend split and a country breakdown. The HUD shows data age and a countdown to the next refresh; a 429 backs off and keeps the last picture marked stale. The map, OpenSky and place search fail independently, and if the map library cannot load you still get the full aircraft list. Selecting a plane emits an 'aircraft' event and a place search emits 'location'.",
+    "at": 1794937269478,
+    "versionId": "v7"
   }
 ]

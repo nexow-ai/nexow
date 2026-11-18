@@ -75,5 +75,17 @@
     "at": 1786830931040,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make this a real options desk: add an implied-vol surface heatmap (expiry by moneyness), a skew view across expiries (90/110 risk reversal and butterfly), open interest by strike with max pain, expected-move and put/call tiles, a smile overlay to compare two expiries, and keep my pinned contracts with how their IV moved since I pinned them.",
+    "at": 1794930503745,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt on SVG with four tabs (Smile, Surface, Skew, OI and pain). The smile can be switched to moneyness, OTM-only, range-limited and overlaid with a second expiry; clicking a dot pins a contract and the pin strip shows IV change since pinning. Tiles show spot, DVOL with 24h change, ATM IV, 1-sigma expected move, skew, max pain and put/call OI. Each source (chain, index, DVOL) fails on its own: a missing index falls back to the chain's underlying price and a missing DVOL only blanks its tile. It refreshes every 30 s with a live/STALE age, keeps the last data if a refresh fails, and emits a selection event (currency, expiry, ATM IV, max pain) for wired widgets.",
+    "at": 1794930504745,
+    "versionId": "v6"
   }
 ]

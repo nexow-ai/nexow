@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v4",
-  "codeHash": "c0ba950c2adcf30e",
+  "activeVersionId": "v5",
+  "codeHash": "d570ede9c900ff31",
   "lineage": {
     "id": "ce9de1db-64a5-4d2c-a220-183861ba6a3a",
     "createdAt": 1786829596525,
@@ -55,6 +55,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 3
+    },
+    {
+      "createdAt": 1794936927857,
+      "origin": "manual",
+      "codeHash": "d570ede9c900ff31",
+      "authorUsername": "nexow",
+      "n": 4
     }
   ],
   "versions": [
@@ -104,6 +111,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "c0ba950c2adcf30e"
+      }
+    },
+    {
+      "id": "v5",
+      "file": "v5.js",
+      "createdAt": 1794936927857,
+      "prompt": "Make the event contracts widget deeper: a probability distribution I can click to filter, a watchlist I can pin markets to, a closing-soon timeline, a hover-able price chart with a 1d/7d/30d range, and a freshness indicator that tells me when the data is stale.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "d570ede9c900ff31"
       }
     }
   ],

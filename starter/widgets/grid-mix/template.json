@@ -1,0 +1,69 @@
+{
+  "slug": "grid-mix",
+  "title": "Grid mix",
+  "description": "How green the power grid is right now and the greenest hour to run something heavy.",
+  "category": "planet",
+  "tags": [
+    "energy",
+    "carbon",
+    "grid"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "e58e3e93bfb6b3e8",
+  "lineage": {
+    "id": "b3c7aa1c-ebc7-4672-a092-b8564c58d35f",
+    "createdAt": 1794938787723,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794938787723,
+      "origin": "ai",
+      "id": "8005d3d67046471c-1a1eab0578b",
+      "codeHash": "8005d3d67046471c",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794938833928,
+      "origin": "ai",
+      "id": "e58e3e93bfb6b3e8-1a1eab10c08",
+      "codeHash": "e58e3e93bfb6b3e8",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794938787723,
+      "prompt": "The UK grid from the keyless Carbon Intensity API (api.carbonintensity.org.uk): current intensity, the generation mix as a stacked bar, and the next 48 hours forecast as a line.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "8005d3d67046471c"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794938833928,
+      "prompt": "Add a \"greenest hour to run the dishwasher\" bar that highlights the lowest forecast window. Then add Germany’s mix from api.energy-charts.info/public_power as a second tab, and let me compare the two. Persist the tab.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "e58e3e93bfb6b3e8"
+      }
+    }
+  ]
+}

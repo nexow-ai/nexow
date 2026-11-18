@@ -4,6 +4,7 @@
     "close": "Fermer le compte",
     "moreActions": "Options du compte",
     "tabProfile": "Profil",
+    "tabMessages": "Messages",
     "tabInbox": "Boîte de réception",
     "tabContacts": "Contacts",
     "tabReputation": "Réputation",
@@ -480,6 +481,10 @@
         "followers": "Abonnés",
         "following": "Abonnements"
       },
+      "hubTabs": {
+        "people": "Personnes",
+        "activity": "Activité"
+      },
       "online": "En ligne",
       "offline": "Hors ligne",
       "typing": "écrit…",
@@ -594,7 +599,71 @@
       "attachmentPhoto": "Photo",
       "attachmentVideo": "Vidéo {duration}",
       "attachmentUnavailable": "Indisponible",
-      "widgetShareCard": "Widget · envoyé en privé"
+      "widgetShareCard": "Widget · envoyé en privé",
+      "calls": {
+        "incoming": "Appel entrant",
+        "incomingAudio": "Vous appelle…",
+        "incomingVideo": "Appel vidéo entrant…",
+        "incomingGroup": "Appel de groupe démarré",
+        "answer": "Répondre",
+        "answerVideo": "Répondre en vidéo",
+        "decline": "Refuser",
+        "hangup": "Raccrocher",
+        "close": "Fermer",
+        "ringing": "Ça sonne…",
+        "connecting": "Connexion…",
+        "ended": "Appel terminé",
+        "you": "Vous",
+        "mic": "Micro",
+        "camera": "Caméra",
+        "screen": "Partager l’écran",
+        "startAudio": "Appel vocal",
+        "startVideo": "Appel vidéo",
+        "kwami": "Kwami",
+        "kwamiMenu": "Kwami",
+        "kwamiModes": {
+          "talk": "Kwami : rejoindre et parler",
+          "notes": "Kwami : prendre des notes",
+          "silent": "Kwami : écouter en silence",
+          "off": "Renvoyer Kwami"
+        },
+        "kwamiBanner": {
+          "talk": "Kwami est dans cet appel et peut parler. Tout le monde l’entend.",
+          "notes": "Kwami prend des notes — cet appel est transcrit.",
+          "silent": "Kwami écoute en silence et transcrit cet appel."
+        },
+        "errors": {
+          "unavailable": "Les appels ne sont pas disponibles pour le moment.",
+          "notSignedIn": "Connectez-vous pour passer des appels.",
+          "cannotCall": "Vous ne pouvez pas appeler cette personne.",
+          "notMember": "Vous ne faites pas partie de ce groupe.",
+          "notParticipant": "Vous ne faites pas partie de cet appel.",
+          "ended": "Cet appel est terminé.",
+          "rateLimited": "Trop d’appels. Réessayez dans une minute.",
+          "unsupported": "Votre navigateur ne peut pas passer d’appels.",
+          "mediaDenied": "Micro ou caméra bloqués — vous pouvez écouter mais pas être entendu.",
+          "connectFailed": "Impossible de connecter l’appel.",
+          "failed": "Un problème est survenu pendant l’appel."
+        },
+        "history": {
+          "title": "Appels",
+          "empty": "Aucun appel pour l’instant",
+          "missed": "Manqué",
+          "declined": "Refusé",
+          "cancelled": "Annulé",
+          "ended": "Terminé",
+          "incoming": "Entrant",
+          "outgoing": "Sortant",
+          "group": "Appel de groupe",
+          "withKwami": "Kwami était présent",
+          "summary": "Résumé",
+          "actionItems": "Actions à suivre",
+          "callBack": "Rappeler",
+          "loadMore": "Charger plus",
+          "duration": "{m} min {s} s"
+        },
+        "kwamiPrivate": "visible uniquement par vous"
+      }
     },
     "signIn": "Se connecter",
     "signedInAs": "Connecté en tant que",

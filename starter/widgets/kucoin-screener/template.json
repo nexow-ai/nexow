@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v6",
-  "codeHash": "b6e5532adeed95ae",
+  "activeVersionId": "v7",
+  "codeHash": "9d67c3ae9f29f343",
   "lineage": {
     "id": "55d8d19b-3c6a-42e8-93ca-fb33b10f9bc7",
     "createdAt": 1786829172754,
@@ -71,6 +71,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 5
+    },
+    {
+      "createdAt": 1794930575427,
+      "origin": "manual",
+      "codeHash": "9d67c3ae9f29f343",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -144,6 +151,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "b6e5532adeed95ae"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1794930575427,
+      "prompt": "Make the screener deeper: add a volume-weighted market map, a 24h-move distribution I can click to filter, a detail panel with candles for the selected market, and keep the pins, sorting and filters.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "9d67c3ae9f29f343"
       }
     }
   ],

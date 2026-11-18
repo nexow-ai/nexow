@@ -284,13 +284,17 @@ onBeforeUnmount(() => {
       </UTooltip>
     </div>
 
-    <div v-if="!entries.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
-      <UIcon
-        :name="loaded ? 'i-lucide-bell-off' : 'i-lucide-loader-circle'"
-        class="size-8 text-dimmed"
-        :class="{ 'animate-spin': !loaded }"
-      />
-      <p class="text-sm text-muted">{{ loaded ? t('account.notices.empty') : t('account.notices.loading') }}</p>
+    <div v-if="!entries.length && !loaded" class="flex flex-col gap-3 p-2" aria-busy="true">
+      <div class="grid grid-cols-4 gap-1.5">
+        <USkeleton v-for="n in 4" :key="n" class="h-12 rounded-md" />
+      </div>
+      <USkeleton class="h-24 w-full rounded-lg" />
+      <UiLoadingSkeleton :rows="4" />
+    </div>
+
+    <div v-else-if="!entries.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
+      <UIcon name="i-lucide-bell-off" class="size-8 text-dimmed" />
+      <p class="text-sm text-muted">{{ t('account.notices.empty') }}</p>
     </div>
 
     <template v-else>

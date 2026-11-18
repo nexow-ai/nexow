@@ -66,7 +66,7 @@ describe('EmptyHero — Insert website', () => {
     wrapper = null
   })
 
-  it('opens this widget’s chat from Insert Spreadsheet, and enables Phone and Insert PC', async () => {
+  it('offers Insert Spreadsheet and Insert Document (no chat prompt), and enables Phone and Insert PC', async () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
 
@@ -76,16 +76,18 @@ describe('EmptyHero — Insert website', () => {
     expect(wrapper.find('input[type="file"]').attributes('accept')).toContain('application/pdf')
     expect(wrapper.find('input[type="file"]').attributes('accept')).toContain('.mp3')
 
-    await clickButton(wrapper, 'Insert Spreadsheet')
-    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
-    expect(useWidgetDraft(() => widgetId).draft.value).toBe('Insert a spreadsheet')
+    // Both open their editor on a blank file instead of drafting a chat prompt.
+    const labels = wrapper.findAll('button').map((b) => b.text().trim())
+    expect(labels).toContain('Insert Spreadsheet')
+    expect(labels).toContain('Insert Document')
+    expect(useWidgetDraft(() => widgetId).draft.value).toBe('')
 
     const phone = wrapper.findAll('button').find((b) => b.text().includes('Add a phone'))
     const pc = wrapper.findAll('button').find((b) => b.text().includes('Insert PC'))
     expect(phone?.attributes('disabled')).toBeUndefined()
     expect(pc?.attributes('disabled')).toBeUndefined()
     await phone?.trigger('click')
-    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
+    expect(wrapper.emitted('create-prompt')).toBeUndefined()
   })
 
   it('keeps the blank widget quiet — no rolled ambient chart behind the tiles', async () => {

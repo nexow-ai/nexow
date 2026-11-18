@@ -202,3 +202,127 @@ export function layoutChatTree(nodes: readonly ChatTreeNode[]): Map<string, Vec3
   }
   return out
 }
+
+// ---- Exchanges (groups) -----------------------------------------------------------------
+//
+// The live view folds each EXCHANGE — a user turn, the answer to it and every action that
+// answer took — into one node, so a long conversation reads as a short chain you can open one
+// link at a time. Groups are a VIEW over the tree: they add nothing to `buildChatTree` /
+// `layoutChatTree`, and a group sits at the spine position of its FIRST turn, so a live
+// update (the answer arriving, an action streaming in) never moves it.
+
+export interface ChatGroup {
+  id: string
+  /** A normal back-and-forth, or a compacted-history summary standing alone. */
+  kind: 'exchange' | 'summary'
+  /** The spine turn the group is anchored at (its first). */
+  turn: number
+  userId?: string
+  assistantId?: string
+  /** Every node folded in, spine first then actions, in order. */
+  nodeIds: string[]
+  actionIds: string[]
+  counts: { action: number; search: number; error: number }
+  status: ChatNodeStatus
+  voice: boolean
+  at?: number
+  durationMs: number
+  /** What was asked (or the summary). */
+  label: string
+  /** The start of the answer. */
+  preview: string
+}
+
+const PREVIEW_MAX = 240
+
+/** One group per exchange. Pure in the order: a group never changes its id or anchor. */
+export function groupChatTree(nodes: readonly ChatTreeNode[]): ChatGroup[] {
+  const groups: ChatGroup[] = []
+  let open: ChatGroup | null = null
+  const byAssistant = new Map<string, ChatGroup>()
+
+  const start = (n: ChatTreeNode): ChatGroup => {
+    const g: ChatGroup = {
+      id: `g:${n.id}`,
+      kind: n.kind === 'summary' ? 'summary' : 'exchange',
+      turn: n.turn,
+      nodeIds: [n.id],
+      actionIds: [],
+      counts: { action: 0, search: 0, error: 0 },
+      status: 'done',
+      voice: false,
+      durationMs: 0,
+      label: '',
+      preview: ''
+    }
+    groups.push(g)
+    return g
+  }
+
+  for (const n of nodes) {
+    if (n.kind === 'user' || n.kind === 'summary') {
+      open = start(n)
+      open.label = n.label
+      if (n.kind === 'user') open.userId = n.id
+      if (n.voice) open.voice = true
+      open.at = n.at
+      if (n.kind === 'summary') open.preview = clip(n.text, PREVIEW_MAX)
+    } else if (n.kind === 'assistant') {
+      // An answer joins the exchange that asked it; one with no question stands alone.
+      const g: ChatGroup = open && !open.assistantId && open.kind === 'exchange' && open.userId ? open : start(n)
+      if (g !== open) g.at = n.at
+      g.assistantId = n.id
+      if (g.nodeIds[0] !== n.id) g.nodeIds.push(n.id)
+      g.preview = clip(n.text, PREVIEW_MAX)
+      if (!g.label) g.label = n.label
+      if (n.status === 'running') g.status = 'running'
+      else if (n.status === 'error') g.status = 'error'
+      byAssistant.set(n.id, g)
+      open = g
+    } else {
+      const g = n.parentId ? byAssistant.get(n.parentId) : undefined
+      if (!g) continue
+      g.nodeIds.push(n.id)
+      g.actionIds.push(n.id)
+      g.counts[n.kind === 'search' ? 'search' : n.kind === 'error' ? 'error' : 'action']++
+      g.durationMs += n.detail?.durationMs ?? 0
+      if (n.status === 'error' || n.kind === 'error') g.status = 'error'
+      else if (n.status === 'running' && g.status !== 'error') g.status = 'running'
+    }
+  }
+  return groups
+}
+
+/** Where a collapsed group sits: the spine position of its first turn. */
+export function groupAnchor(g: Pick<ChatGroup, 'turn'>): Vec3 {
+  return spinePosition(g.turn)
+}
+
+/** How far one pixel of wheel travels, in exchanges. */
+export const SCROLL_PER_PX = 1 / 220
+
+/** A wheel delta in pixels, whatever unit the device reports it in. */
+export function wheelPixels(e: { deltaY: number; deltaMode?: number }): number {
+  if (e.deltaMode === 1) return e.deltaY * 16
+  if (e.deltaMode === 2) return e.deltaY * 400
+  return e.deltaY
+}
+
+export function clampScroll(scroll: number, count: number): number {
+  return Math.min(Math.max(0, count - 1), Math.max(0, scroll))
+}
+
+/**
+ * The point the camera aims at for a fractional position `scroll` along the exchanges
+ * (0 = the first, count-1 = the newest). Linear between neighbouring anchors, so travelling
+ * slides the camera down the helix — the view angle and distance are not touched here.
+ */
+export function travelAim(scroll: number, groups: readonly Pick<ChatGroup, 'turn'>[]): Vec3 | null {
+  if (!groups.length) return null
+  const s = clampScroll(scroll, groups.length)
+  const i = Math.floor(s)
+  const a = groupAnchor(groups[i]!)
+  const b = groupAnchor(groups[Math.min(groups.length - 1, i + 1)]!)
+  const f = s - i
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }
+}

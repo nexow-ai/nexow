@@ -1,0 +1,28 @@
+[
+  {
+    "role": "user",
+    "content": "Latest research-grade observations from the iNaturalist API (api.inaturalist.org/v1/observations) near a point I pick on the built-in map, each as a photo pin with the species name.",
+    "at": 1794939861145,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "The widget is built, but I haven't opened it to check the render. I also didn't write a README, because the file-write tool wasn't available this turn.\n\nClick anywhere on the map to pick a point. It then pulls the 60 newest research-grade observations with photos within 5 km from `api.inaturalist.org/v1/observations`. Each one shows as a round photo pin. Tapping a pin opens a popup with the species name (common name first, scientific name underneath), the date, the observer and a link to the observation on iNaturalist.\n\n- **Start point:** it opens on Paris until you click somewhere else.\n- **Saved point:** the point you pick is saved and reused next time.\n- **Radius:** it is fixed at 5 km; I didn't add a control for it.\n- **Status line:** a line at the bottom shows loading, the count of observations found, an empty result, or an error message.\n\nThe code is all in `index.js`.",
+    "at": 1794939888876,
+    "authorUsername": "nexowstudio",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Filter by iconic taxon (birds, plants, insects...) with chips, click a pin for the photo and common name, and remember my place and filter.",
+    "at": 1794939888876,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "I added a row of filter chips across the top of the map: All, Birds, Plants, Insects, Mammals, Reptiles, Amphibians, Fungi, Arachnids, Molluscs and Fish. I haven't opened the widget to check how it renders. Picking a chip reloads the pins for the point you've chosen. Tapping a pin opens a popup with the photo, the common name (scientific name underneath), the date, the observer and a link to iNaturalist.\n\nYour picked point and your chosen filter are both saved and restored next time you open it. I didn't write a README this turn.",
+    "at": 1794939902865,
+    "authorUsername": "nexowstudio",
+    "versionId": "v2"
+  }
+]

@@ -98,6 +98,17 @@ export async function runFastPath(intent: VoiceIntent, env: FastPathEnv): Promis
       // local undo stack doesn't hold changes adopted from a server run.
       if (!env.undo()) return null
       return { say: t('kwami.voice.fast.undone'), record: 'undid the last change' }
+    case 'tidy': {
+      // Re-composes the active screen (one undo step). A locked screen, or one with
+      // nothing to move, goes to the Copilot, which can explain or ask.
+      const app = env.app()
+      const tree = app.tree()
+      const screen = tree.workspaces.find((w) => w.id === tree.activeWorkspaceId)?.screens.find((s) => s.id === tree.activeScreenId)
+      if (!screen || screen.locked || !(screen.widgets?.length)) return null
+      const res = app.screen.tidy(screen.id)
+      if (!res.moved) return null
+      return { say: t('kwami.voice.fast.tidied'), record: `tidied the screen ${screen.name}` }
+    }
     case 'mode': {
       await env.app().applySettings({ mode: intent.mode })
       return { say: intent.mode === 'dark' ? t('kwami.voice.fast.dark') : t('kwami.voice.fast.light'), record: `switched to ${intent.mode} mode` }

@@ -29,6 +29,10 @@ import {
 import { shortAddress } from '~/connections/providers/lib/wallet'
 import { isAddConnectionError, useConnections } from '~/composables/connections/useConnections'
 import { useConnectionDirect } from '~/composables/connections/useConnectionDirect'
+import { connectGoogle, disconnectGoogle } from '~/connections/providers/lib/googleConnect'
+import { unlinkWhatsapp } from '~/connections/providers/lib/whatsappLink'
+import { GOOGLE_OAUTH_MARKER } from '~/connections/providers/google-calendar'
+import { WHATSAPP_LINK_MARKER } from '~/connections/providers/whatsapp'
 
 // Parent re-keys this component per venue, so a fresh mount initialises the form
 // from the selected venue — no per-venue reset logic needed here.
@@ -62,7 +66,9 @@ const needsApiKey = fields.some((f) => f.key === 'apiKey')
 // A venue that collects ANY field shows the form: keyless social venues (Reddit,
 // Bluesky, Mastodon, StockTwits) have no apiKey but take optional defaults (a
 // subreddit, a handle, an instance) that only a stored connection can carry.
-const showConnectForm = fields.length > 0
+// Fast Connectors (one-click OAuth) have no fields but still need the connect UI.
+const fastAuth = provider?.fastAuth
+const showConnectForm = fields.length > 0 || !!fastAuth
 const environments = props.venue.auth?.environments ?? []
 const scopes = provider?.scopes ?? (['both'] as ConnectionScope[])
 const showConnectionLabel = computed(() => props.venue.kind !== 'service')
@@ -212,6 +218,60 @@ async function onOAuthAuthorize() {
   }
 }
 
+// Fast Connectors (Google sign-in, WhatsApp QR): the SERVER holds the credential, so the saved
+// connection carries only a non-secret marker. Reconnecting (consent redone, QR scanned again)
+// finds the connection already saved — the credential lives server-side, so that is success.
+async function finishFast(marker: string, quiet = false) {
+  const existing = connectionsForVenue(props.venue.id)
+  // Opening the panel while already linked and connected is not news.
+  if (quiet && existing.length > 0) return
+  if (existing.length === 0) {
+    credentials.apiKey = marker
+    await onAdd()
+    if (error.value) return
+  }
+  toast.add({
+    title: t('connections.detail.oauthToastConnected', { name: props.venue.name }),
+    icon: 'i-lucide-check',
+    color: 'primary'
+  })
+}
+
+// Removing a Fast connection also drops the SERVER-side credential: WhatsApp is unlinked; the
+// Google grant is revoked only when no other Google service (Gmail / Calendar) still uses it.
+async function onRemove(id: string) {
+  await removeConnection(id)
+  try {
+    if (fastAuth?.kind === 'qr') await unlinkWhatsapp()
+    else if (fastAuth?.kind === 'google') {
+      const others = ['gmail', 'google_calendar'].filter((v) => v !== props.venue.id)
+      if (!others.some((v) => connectionsForVenue(v).length > 0)) await disconnectGoogle()
+    }
+  } catch {
+    toast.add({ title: t('connections.detail.fastRemoveFailed'), color: 'warning', icon: 'i-lucide-triangle-alert' })
+  }
+}
+
+async function onFastGoogle() {
+  if (fastAuth?.kind !== 'google') return
+  busy.value = true
+  error.value = ''
+  try {
+    await connectGoogle(fastAuth.service)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+    busy.value = false
+    return
+  }
+  busy.value = false
+  await finishFast(GOOGLE_OAUTH_MARKER)
+}
+
+async function onWhatsappLinked(_phone: string, fresh: boolean) {
+  error.value = ''
+  await finishFast(WHATSAPP_LINK_MARKER, !fresh)
+}
+
 async function onAdd() {
   if (needsApiKey && !(credentials.apiKey ?? '').trim()) {
     error.value = t('connections.apiKeyRequired')
@@ -323,6 +383,11 @@ async function onAdd() {
       </div>
 
       <div class="flex flex-wrap items-center gap-1">
+        <span
+          v-if="venue.fast"
+          class="inline-flex items-center gap-0.5 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary"
+          :title="$t('connections.catalog.fastHint')"
+        ><UIcon name="i-lucide-zap" class="size-2.5" />{{ $t('connections.catalog.fast') }}</span>
         <ConnectionsCatalogFacetHint
           :label="$t(venueTypeLabelKey(venue.venue_type))"
           :description="$t(venueTypeDescriptionKey(venue.venue_type))"
@@ -500,7 +565,7 @@ async function onAdd() {
             size="xs"
             square
             :aria-label="$t('connections.detail.remove')"
-            @click="removeConnection(c.id)"
+            @click="onRemove(c.id)"
           />
         </div>
       </div>
@@ -558,6 +623,29 @@ async function onAdd() {
           />
         </template>
 
+        <template v-if="fastAuth?.kind === 'google'">
+          <UButton
+            icon="i-simple-icons-google"
+            color="primary"
+            size="xs"
+            block
+            :loading="busy"
+            @click="onFastGoogle"
+          >
+            {{ t('connections.detail.fastGoogleConnect') }}
+          </UButton>
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.fastGoogleHint', { name: venue.name }) }}
+          </p>
+        </template>
+
+        <template v-if="fastAuth?.kind === 'qr'">
+          <ConnectionsWhatsappLink @linked="onWhatsappLinked" />
+          <p class="text-[10px] leading-4 text-dimmed">
+            {{ t('connections.detail.whatsappHint') }}
+          </p>
+        </template>
+
         <template v-if="canOAuth">
           <UButton
             icon="i-lucide-shield-check"
@@ -600,7 +688,7 @@ async function onAdd() {
           class="w-full"
         />
         <UInput
-          v-if="showConnectionLabel"
+          v-if="showConnectionLabel && !fastAuth"
           v-model="label"
           :placeholder="$t('connections.detail.labelPlaceholder')"
           size="xs"
@@ -608,6 +696,7 @@ async function onAdd() {
         />
 
         <UButton
+          v-if="!fastAuth"
           :label="$t('connections.detail.addConnection')"
           icon="i-lucide-plus"
           color="primary"

@@ -37,5 +37,17 @@
     "at": 1786236753779,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Make the weather widget richer: let me save favourite places, switch the chart between temperature, rain chance and wind with a scrubbable curve, click a day to chart it, show a rain-probability heatmap, air quality and UV, and keep it fresh on its own.",
+    "at": 1794930515902,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt on plain SVG: smooth day/night-shaded hourly curve (temperature, rain chance or wind) you can scrub, 7-day range bars where a tap charts that day, an hour-by-day rain heatmap, wind direction, pressure, UV, sunrise/sunset and an air-quality pill fetched independently so it can fail alone. Saved places and the chosen metric persist, it refreshes every 10 minutes with an updated-N-min-ago marker, emits weather and location events and follows a location event from a neighbour.",
+    "at": 1794930516902,
+    "versionId": "v4"
   }
 ]

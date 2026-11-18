@@ -1,0 +1,90 @@
+{
+  "slug": "space-weather",
+  "title": "Space weather",
+  "description": "NOAA space weather live: planetary Kp, solar wind speed and Bz, and a plain-English aurora verdict.",
+  "category": "space",
+  "tags": [
+    "space",
+    "aurora",
+    "noaa"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "c48b94e6ca30dd47",
+  "lineage": {
+    "id": "7050b2d1-582c-4d9b-a20b-a2686fe1a09b",
+    "createdAt": 1794939560382,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794939560382,
+      "origin": "ai",
+      "id": "b2faccb88f56f238-1a1eabc21be",
+      "codeHash": "b2faccb88f56f238",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794939587391,
+      "origin": "ai",
+      "id": "ff019e343263237d-1a1eabc8b3f",
+      "codeHash": "ff019e343263237d",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    },
+    {
+      "createdAt": 1794939622269,
+      "origin": "ai",
+      "id": "c48b94e6ca30dd47-1a1eabd137d",
+      "codeHash": "c48b94e6ca30dd47",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 2
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794939560382,
+      "prompt": "A space-weather dashboard from the free NOAA SWPC JSON feeds (services.swpc.noaa.gov/products): the planetary Kp index as a gauge, plus solar wind speed and the Bz component as two sparklines over the last day.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "b2faccb88f56f238"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794939587391,
+      "prompt": "Add a one-line verdict in plain English: how likely is an aurora tonight, and how far south. Colour it by Kp. If any feed fails, show which one and keep the others.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "ff019e343263237d"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1794939622269,
+      "prompt": "Let me click the Kp gauge to pin a threshold I care about, remember it, and emit a widget-bus event with the current Kp so a neighbouring widget can react.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "c48b94e6ca30dd47"
+      }
+    }
+  ]
+}

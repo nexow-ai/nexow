@@ -1,0 +1,90 @@
+{
+  "slug": "launch-board",
+  "title": "Launch board",
+  "description": "The next rocket launches as live countdown tiles, filterable by agency, from Launch Library 2.",
+  "category": "space",
+  "tags": [
+    "space",
+    "launches",
+    "countdown"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "db93bb27bff5eef9",
+  "lineage": {
+    "id": "79645e52-4ca7-4c6a-86b8-c7cbe5cde9b5",
+    "createdAt": 1794939646618,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794939646618,
+      "origin": "ai",
+      "id": "40fb055145f06094-1a1eabd729a",
+      "codeHash": "40fb055145f06094",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794939671390,
+      "origin": "ai",
+      "id": "3b37f766026f71e4-1a1eabdd35e",
+      "codeHash": "3b37f766026f71e4",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    },
+    {
+      "createdAt": 1794939689576,
+      "origin": "ai",
+      "id": "db93bb27bff5eef9-1a1eabe1a68",
+      "codeHash": "db93bb27bff5eef9",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 2
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794939646618,
+      "prompt": "The next upcoming rocket launches from the free Launch Library 2 API (ll.thespacedevs.com/2.2.0/launch/upcoming) as tiles, each with a live ticking countdown, rocket, pad and mission name.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "40fb055145f06094"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794939671390,
+      "prompt": "Add agency filter chips built from the data, and let me pin a launch so it stays at the top and the choice persists. It is rate limited, so cache the response and say when it was fetched.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "3b37f766026f71e4"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1794939689576,
+      "prompt": "If the API returns a rate-limit error, show the cached launches with a clear stale badge rather than an empty tile.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "db93bb27bff5eef9"
+      }
+    }
+  ]
+}

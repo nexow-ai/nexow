@@ -95,7 +95,7 @@ function openStorageSettings() {
         <h2 class="text-lg font-medium">{{ t('widget.dataCollab.inviteTitle') }} · {{ collaboration.invite.value?.title }}</h2>
         <p class="text-sm text-muted">{{ t('widget.dataCollab.permission') }}</p>
         <p class="text-xs text-muted">{{ t('widget.dataCollab.snapshot') }}</p>
-        <p v-if="loading" role="status">{{ t('widget.dataCollab.loading') }}</p>
+        <UiLoadingSkeleton v-if="loading" :rows="3" class="!px-0" />
         <p v-if="failed" role="alert" class="text-sm text-error">{{ t(requiresCloud ? 'widget.dataCollab.requiresCloud' : initialConflict ? 'widget.dataCollab.initialConflict' : unsupportedSource ? 'widget.dataCollab.unsupportedSource' : 'widget.dataCollab.failed') }}</p>
         <button v-if="requiresCloud" type="button" class="self-start rounded border border-default px-3 py-2 text-sm text-primary" @click="openStorageSettings">{{ t('widget.dataCollab.storageSettings') }}</button>
         <div v-if="info" class="flex flex-col gap-2">
@@ -122,7 +122,7 @@ function openStorageSettings() {
     <template #content>
       <section class="flex h-[100dvh] flex-col bg-default">
         <header class="flex shrink-0 items-center justify-between gap-3 border-b border-default p-3"><h2 class="min-w-0 truncate">{{ viewing?.title || t('widget.dataCollab.sharedWidgets') }}</h2><button type="button" class="rounded border border-default px-3 py-1" @click="collaboration.viewing.value = null">{{ t('widget.dataCollab.close') }}</button></header>
-        <p v-if="loading" role="status" class="p-4">{{ t('widget.dataCollab.loading') }}</p>
+        <div v-if="loading" class="p-4"><USkeleton class="h-40 w-full rounded-xl" /></div>
         <p v-else-if="failed" role="alert" class="p-4 text-error">{{ t('widget.dataCollab.failed') }}</p>
         <div v-else-if="viewing" class="min-h-0 flex-1"><WidgetsRuntime :key="viewing.id" :widget-id="'shared-data:' + viewing.id" :code="viewing.source.code" :files="viewing.source.files" :title="viewing.title" stats="off" /></div>
       </section>

@@ -33,6 +33,13 @@ export interface DocStore {
   /** Write, or tombstone when `data` is null. */
   put: (collection: DocCollection, docId: string, data: unknown | null) => void
   /**
+   * OPTIONAL: make sure a doc EXISTS with `initial`, without ever replacing one that does.
+   * The account store supplies a create-if-missing patch. Without it `put` is used, which is
+   * only safe for a store that cannot be stale (a live shared projection): on the account
+   * store a blind put of a blank head overwrote a real one another device had written.
+   */
+  ensure?: (collection: DocCollection, docId: string, initial: unknown) => void
+  /**
    * OPTIONAL fast path: one widget's child docs without materializing the whole
    * collection. A store that keeps an owner index (the account cache does) supplies
    * this; anything else is served by the prefix scan below, unchanged.
@@ -340,7 +347,9 @@ export function widgetCodec(store: DocStore): WidgetCodec {
     // build) is a real, assemblable record — the durability-from-first-input
     // guarantee.
     if (!store.get<WidgetRecord>('widget', widgetId)) {
-      store.put('widget', widgetId, { widgetId, versions: [], activeVersionId: null } satisfies WidgetRecord)
+      const blank = { widgetId, versions: [], activeVersionId: null } satisfies WidgetRecord
+      if (store.ensure) store.ensure('widget', widgetId, blank)
+      else store.put('widget', widgetId, blank)
     }
   }
 

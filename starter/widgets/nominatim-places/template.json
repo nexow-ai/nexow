@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v6",
-  "codeHash": "781699a4b982381e",
+  "activeVersionId": "v7",
+  "codeHash": "a633a7e6da803887",
   "lineage": {
     "id": "c6efd04e-666e-4b93-83ac-0977ec9d226e",
     "createdAt": 1786830180753,
@@ -71,6 +71,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 5
+    },
+    {
+      "createdAt": 1794930843401,
+      "origin": "manual",
+      "codeHash": "a633a7e6da803887",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -144,6 +151,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "781699a4b982381e"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1794930843401,
+      "prompt": "Make this much more capable: a distance matrix heatmap between my pins, a shortest trip through them with leg lengths, filters and sorting on pins, search history, relevance on results, and keep working if search or the map fails.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "a633a7e6da803887"
       }
     }
   ],

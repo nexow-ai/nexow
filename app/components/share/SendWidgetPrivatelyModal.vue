@@ -124,9 +124,11 @@ async function sendTo(person: RelationPerson) {
             autofocus
           />
 
-          <div v-if="loading && !people.length" class="flex items-center justify-center gap-2 py-8 text-sm text-dimmed">
-            <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-            {{ t('widget.sendPrivately.loading') }}
+          <div v-if="loading && !people.length" class="flex flex-col gap-2 py-4" aria-busy="true">
+            <div v-for="n in 4" :key="n" class="flex items-center gap-2.5">
+              <USkeleton class="size-8 shrink-0 rounded-full" />
+              <USkeleton class="h-3 w-36 rounded-full" />
+            </div>
           </div>
 
           <div v-else-if="!people.length" class="flex flex-col items-center gap-1 py-8 text-center">

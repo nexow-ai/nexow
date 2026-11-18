@@ -318,8 +318,8 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
       </button>
     </div>
 
-    <div v-if="loading && !reelItems.length" class="flex h-full items-center justify-center">
-      <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-white/60" />
+    <div v-if="loading && !reelItems.length" class="flex h-full items-center justify-center p-2" aria-busy="true">
+      <USkeleton class="h-full w-full rounded-2xl" />
     </div>
 
     <div v-else-if="!reelItems.length && done" class="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
@@ -496,12 +496,12 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
         </div>
       </section>
 
-      <div v-if="!reelItems.length" class="flex h-full items-center justify-center">
-        <UIcon name="i-lucide-loader-circle" class="size-8 animate-spin text-white/60" />
+      <div v-if="!reelItems.length" class="flex h-full items-center justify-center p-2" aria-busy="true">
+        <USkeleton class="h-full w-full rounded-2xl" />
       </div>
       <div ref="sentinel" class="h-px" />
-      <div v-if="loadingMore" class="flex h-24 items-center justify-center">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-white/60" />
+      <div v-if="loadingMore" class="flex h-24 items-center justify-center p-2" aria-busy="true">
+        <USkeleton class="h-full w-full rounded-2xl" />
       </div>
     </div>
   </div>

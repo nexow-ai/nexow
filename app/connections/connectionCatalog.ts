@@ -113,6 +113,9 @@ export interface RawVenue {
    *  is one point in the catalog, so it still appears once — e.g. Telegram is
    *  primarily `messaging` but also shows under `community`). */
   extraVenueTypes?: string[]
+  /** "Fast Connector": connects in one step instead of pasting API keys — `oauth`
+   *  (provider consent popup) or `qr` (scan a code, e.g. WhatsApp). Drives the Fast chip. */
+  fast?: 'oauth' | 'qr'
   /** Order execution supported (true) or data-only feed (false). Default false for market venues. */
   trading?: boolean
   /** Headlines, sentiment, or news-wire feeds (in addition to market/economic data). */

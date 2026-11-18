@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "1962ff968f5ac8fa",
+  "activeVersionId": "v4",
+  "codeHash": "4aa1bd7e3a7b995c",
   "lineage": {
     "id": "6b17681d-58ae-43dd-8958-06f92541f6e7",
     "createdAt": 1786238161535,
@@ -46,6 +46,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
+    },
+    {
+      "createdAt": 1794930034884,
+      "origin": "manual",
+      "codeHash": "4aa1bd7e3a7b995c",
+      "authorUsername": "nexow",
+      "n": 3
     }
   ],
   "versions": [
@@ -83,6 +90,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "1962ff968f5ac8fa"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1794930034884,
+      "prompt": "Make it much cooler: add a timeline scatter of every entry that I can hover or tap for details, tabs for events, births, deaths and holidays, previous/next/random day buttons, saved favourites, and a way to highlight the year I was born.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "4aa1bd7e3a7b995c"
       }
     }
   ],

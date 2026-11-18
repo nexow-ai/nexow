@@ -68,9 +68,7 @@ function when(value: string): string {
       <div class="flex flex-col gap-3">
         <p class="text-[11.5px] leading-relaxed text-muted">{{ t('marketplace.lineage.blurb') }}</p>
 
-        <div v-if="loading" class="py-4 text-center text-xs text-dimmed">
-          {{ t('marketplace.lineage.loading') }}
-        </div>
+        <UiLoadingSkeleton v-if="loading" :rows="4" class="py-2" />
 
         <template v-else>
           <section v-if="versions.length">

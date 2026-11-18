@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "c4426f8123d95d32",
+  "activeVersionId": "v6",
+  "codeHash": "e573785616a85de7",
   "lineage": {
     "id": "3dcdcb00-f53f-4242-b52e-f1813c70601c",
     "createdAt": 1786832534716,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930332202,
+      "origin": "manual",
+      "codeHash": "e573785616a85de7",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "c4426f8123d95d32"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930332202,
+      "prompt": "Make the Wikidata explorer deeper: let me sort the result columns, pin favourite items and keep them, see the distribution of the numbers as a clickable histogram, and tell me how fresh the data is. It should not die if the map library fails to load.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "e573785616a85de7"
       }
     }
   ],

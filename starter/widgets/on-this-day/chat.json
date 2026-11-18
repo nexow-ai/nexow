@@ -37,5 +37,17 @@
     "at": 1786238254608,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Make it much cooler: add a timeline scatter of every entry that I can hover or tap for details, tabs for events, births, deaths and holidays, previous/next/random day buttons, saved favourites, and a way to highlight the year I was born.",
+    "at": 1794930034884,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt it around Wikipedia's single all-in-one feed: a century timeline scatter (hover or tap a dot for a detail card with thumbnail and links), Events/Births/Deaths/Holidays tabs, a date picker with prev/next/random/today, a persisted Saved tab with star toggles, and a birth-year marker on the timeline and list. Thumbnails fall back to an icon, and a failed feed shows a message with a retry button.",
+    "at": 1794930035884,
+    "versionId": "v4"
   }
 ]

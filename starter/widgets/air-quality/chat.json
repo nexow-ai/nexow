@@ -63,5 +63,17 @@
     "at": 1786240378285,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the air quality widget deeper: chart the next 48 hours too, let me pick which pollutant to chart, add a day-by-hour heatmap, let me pin several cities and compare them, and tell me the best window to go outside.",
+    "at": 1794930367446,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a 72-hour chart (24 h back, 48 h ahead) with AQI bands and hover readout, tap any pollutant tile to chart it, a day x hour heatmap, pinned-city comparison with sparklines (each city fails on its own), a best-3-hour outdoor window, EU/US AQI toggle, 10-minute auto-refresh with a stale warning, and location events for wired neighbours. Geolocation is now an opt-in button instead of automatic.",
+    "at": 1794930368446,
+    "versionId": "v6"
   }
 ]

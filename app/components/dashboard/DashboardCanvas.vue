@@ -347,7 +347,7 @@ const {
   startFromPalette
 } = createCanvasBoardInsert({
   dashboard: getDashboard, auth, openAuth, uploadDashboardImage, imageDropUploading, selectedBoardId,
-  autoEditBoardId, canvasPoint, visibleFreeWidgets, groups, addWidget, addBoardElement, updateBoardElement, t
+  autoEditBoardId, canvasPoint, visibleFreeWidgets, groups, addWidget, addFileWidget, addBoardElement, updateBoardElement, t
 })
 
 const {

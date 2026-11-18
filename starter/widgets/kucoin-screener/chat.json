@@ -76,5 +76,17 @@
     "at": 1786829557269,
     "authorUsername": "nexow",
     "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Make the screener deeper: add a volume-weighted market map, a 24h-move distribution I can click to filter, a detail panel with candles for the selected market, and keep the pins, sorting and filters.",
+    "at": 1794930575427,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added three views: the screener table (now with a 24h range bar, spread in bp and lazy sparklines), a treemap market map (area = USD volume, colour = 24h move) and a click-to-filter histogram of 24h moves. Selecting a market opens a candlestick and stats panel and emits symbol and selection events; selection, pins, filters and view persist. Volumes are normalised to USD across quote currencies, the page auto-refreshes every 30s with a staleness dot, and a failed refresh keeps the last snapshot with a visible error.",
+    "at": 1794930576427,
+    "versionId": "v7"
   }
 ]
