@@ -142,7 +142,7 @@ async function bundleReport(root) {
 }
 
 function parseArgs(argv) {
-  const a = { url: 'http://localhost:3000', label: '', runs: 3, throttle: 'none', out: '.perf', compare: null, settle: 12000, profile: null, login: false, bundle: null }
+  const a = { url: 'http://localhost:3000', label: '', runs: 3, throttle: 'none', out: '.perf', compare: null, settle: 12000, profile: null, login: false, bundle: null, cache: false, sandbox: null }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
     if (k === '--url') a.url = argv[++i]
@@ -154,6 +154,8 @@ function parseArgs(argv) {
     else if (k === '--bundle') a.bundle = argv[++i]
     else if (k === '--profile') a.profile = argv[++i]
     else if (k === '--login') a.login = true
+    else if (k === '--cache') a.cache = true
+    else if (k === '--sandbox') a.sandbox = argv[++i]
     else if (k === '--compare') a.compare = argv.slice(i + 1)
   }
   a.label ||= new URL(a.url).port || 'run'
@@ -319,7 +321,7 @@ try {
 })();
 `
 
-async function measureOnce(url, throttle, settleMs, profile) {
+async function measureOnce(url, throttle, settleMs, profile, opts = {}) {
   // A throwaway profile unless one is supplied: a signed-in session is the only way to
   // get past the auth wall, and it has to persist between runs to be worth having.
   const profileDir = profile ?? await mkdtemp(join(tmpdir(), 'perf-audit-'))
@@ -340,8 +342,27 @@ async function measureOnce(url, throttle, settleMs, profile) {
     await S('Page.enable')
     await S('Runtime.enable')
     await S('Network.enable')
-    await S('Network.setCacheDisabled', { cacheDisabled: true })
-    await S('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT })
+    // --cache keeps the HTTP cache ON for the run: the sandbox-origin gain IS the shared
+    // cache across widget frames, which a cache-disabled run cannot show. The profile is
+    // still fresh per run unless --profile is given, so "cold" still means a cold cache.
+    await S('Network.setCacheDisabled', { cacheDisabled: !opts.cache })
+    // --sandbox 1|0 forces the sandbox origin on/off (the app's own localStorage override).
+    const force = opts.sandbox === '1' || opts.sandbox === '0' ? `try{localStorage.setItem('nexow-sandbox-origin','${opts.sandbox}')}catch{};` : ''
+    await S('Page.addScriptToEvaluateOnNewDocument', { source: force + INSTRUMENT })
+    // Widget frames on the sandbox host are cross-site, so they are separate targets with
+    // their own network session. Attach to them to count CDN library traffic across frames.
+    const CDN = /^https:\/\/(esm\.sh|cdn\.jsdelivr\.net|unpkg\.com|cdn\.skypack\.dev|ga\.jspm\.io|esm\.run|cdn\.esm\.sh|cdnjs\.cloudflare\.com)\//
+    const cdn = { requests: 0, fromCache: 0 }
+    cdp.on('Target.attachedToTarget', (p) => {
+      cdp.send('Network.enable', {}, p.sessionId).catch(() => {})
+      cdp.send('Network.setCacheDisabled', { cacheDisabled: !opts.cache }, p.sessionId).catch(() => {})
+    })
+    cdp.on('Network.responseReceived', (p) => {
+      if (!CDN.test(p.response.url)) return
+      cdn.requests++
+      if (p.response.fromDiskCache || p.response.fromPrefetchCache) cdn.fromCache++
+    })
+    await S('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })
 
     const t = THROTTLE[throttle]
     if (t) {
@@ -368,6 +389,9 @@ async function measureOnce(url, throttle, settleMs, profile) {
     const metrics = result.value
     metrics.wireKb = Math.round([...wire.values()].reduce((a, b) => a + b, 0) / 1024)
     metrics.wallMs = Date.now() - started
+    metrics.cdnRequests = cdn.requests
+    metrics.cdnNetwork = cdn.requests - cdn.fromCache
+    metrics.sandboxForced = opts.sandbox ?? null
     metrics.console = consoleLines.filter((l) => /\[nexow\]|error|warn/i.test(l)).slice(0, 40)
     // WHICH APP DID WE MEASURE? The dashboard is behind an auth wall, so an
     // unauthenticated profile measures the sign-in shell — the client bundle still
@@ -468,7 +492,7 @@ function compare(a, b) {
     const arrow = d === 0 ? '  ' : d < 0 ? '↓' : '↑'
     L.push(`  ${ICON[rate(k, y, B)]} ${B[k].label.padEnd(12)} ${String(x).padStart(9)} ${String(y).padStart(11)}   ${arrow} ${pct > 0 ? '+' : ''}${pct}%`)
   }
-  for (const k of ['requests', 'wireKb', 'decodedKb']) {
+  for (const k of ['requests', 'wireKb', 'decodedKb', 'cdnRequests', 'cdnNetwork']) {
     const x = a.median[k]; const y = b.median[k]
     if (x == null || y == null) continue
     const pct = x ? Math.round(((y - x) / x) * 100) : 0
@@ -511,7 +535,7 @@ async function main() {
   for (let i = 0; i < args.runs; i++) {
     process.stderr.write(`  run ${i + 1}/${args.runs}… `)
     try {
-      const m = await measureOnce(args.url, args.throttle, args.settle, args.profile)
+      const m = await measureOnce(args.url, args.throttle, args.settle, args.profile, { cache: args.cache, sandbox: args.sandbox })
       runs.push(m)
       process.stderr.write(`fcp ${m.fcp}ms lcp ${m.lcp}ms tbt ${m.tbt}ms\n`)
     } catch (err) {
@@ -524,7 +548,7 @@ async function main() {
   }
 
   const keys = ['ttfb', 'fcp', 'lcp', 'cls', 'tbt', 'interactive', 'requests', 'wireKb', 'decodedKb',
-    'longTasks', 'longestTask', 'heapMb', 'domNodes', 'load', 'domContentLoaded']
+    'cdnRequests', 'cdnNetwork', 'longTasks', 'longestTask', 'heapMb', 'domNodes', 'load', 'domContentLoaded']
   const summary = {
     label: args.label,
     url: args.url,
