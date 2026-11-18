@@ -1,7 +1,7 @@
 // The sandbox-host Worker: serves widget frames from their own origin.
 //
 //   https://<label>[-stg|-dev].nexowsandbox.com/f.html?app=<app origin>[&sb=<storage origin>]
-//   https://<label>….nexowsandbox.com/b/sandbox.<hash>.js   (immutable)
+//   https://bridge[-stg|-dev].nexowsandbox.com/b/sandbox.<hash>.js   (immutable, ONE shared URL)
 //   https://<label>….nexowsandbox.com/clear                   (Clear-Site-Data for one label)
 //   https://<label>….nexowsandbox.com/health                  (204; the app's reachability probe)
 //
@@ -51,6 +51,16 @@ function storageOrigin(raw: string | null, env: Env): string | null {
   return SUPABASE_HOST.test(u.hostname) || list(env.ASSET_ORIGINS).includes(o) ? o : null
 }
 
+/** The bridge's host: the same for every frame of an environment (`bridge`, `bridge-stg`,
+ *  `bridge-dev`). The HTTP cache key includes the URL, so serving it from each frame's own
+ *  `<label>.…` host would make every widget download it again; libraries share across labels
+ *  because their URL does. Labels are base32 (no hyphen), so the suffix is unambiguous. */
+function bridgeHost(hostname: string): string {
+  const [first = '', ...rest] = hostname.split('.')
+  const suffix = /-(stg|dev)$/.exec(first)?.[0] ?? ''
+  return [`bridge${suffix}`, ...rest].join('.')
+}
+
 const COMMON: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -75,7 +85,13 @@ export default {
     const file = await bridgeFile()
     if (url.pathname === `/b/${file}`) {
       return new Response(req.method === 'HEAD' ? null : script, {
-        headers: { ...COMMON, 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=31536000, immutable' }
+        headers: {
+          ...COMMON,
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          // Loaded cross-origin (from a frame's own host) with crossorigin="anonymous".
+          'Access-Control-Allow-Origin': '*'
+        }
       })
     }
 
@@ -85,8 +101,12 @@ export default {
       if (!app || !allowed.includes(app)) return new Response('Unknown app origin', { status: 400, headers: COMMON })
       const sb = storageOrigin(url.searchParams.get('sb'), env)
       const assets = ` ${app}${sb ? ` ${sb}` : ''}`
-      const csp = `${sandboxCsp(assets, ` ${app}`)}; frame-ancestors ${allowed.join(' ')}; base-uri 'none'; form-action 'none'`
-      return new Response(req.method === 'HEAD' ? null : frameHtml(`/b/${file}`, shell), {
+      const bridgeUrl = `https://${bridgeHost(url.hostname)}/b/${file}`
+      // The external bridge needs its own script-src entry (the srcdoc form was inline). Exactly its
+      // hashed URL, not 'self': nothing else on this origin is executable.
+      const base = sandboxCsp(assets, ` ${app}`).replace("script-src 'unsafe-inline'", `script-src ${bridgeUrl} 'unsafe-inline'`)
+      const csp = `${base}; frame-ancestors ${allowed.join(' ')}; base-uri 'none'; form-action 'none'`
+      return new Response(req.method === 'HEAD' ? null : frameHtml(bridgeUrl, shell), {
         headers: {
           ...COMMON,
           'Content-Type': 'text/html; charset=utf-8',

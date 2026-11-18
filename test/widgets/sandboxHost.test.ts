@@ -21,7 +21,7 @@ describe('sandbox document split', () => {
   it('drops the CSP meta so it cannot intersect with the header policy', () => {
     expect(SANDBOX_SRCDOC).toContain('Content-Security-Policy')
     expect(frameHtml('/b/x.js')).not.toContain('Content-Security-Policy')
-    expect(frameHtml('/b/x.js')).toContain('<script src="/b/x.js"></script>')
+    expect(frameHtml('https://bridge.nexowsandbox.com/b/x.js')).toContain('<script src="https://bridge.nexowsandbox.com/b/x.js" crossorigin="anonymous"></script>')
   })
 })
 
@@ -33,10 +33,24 @@ describe('sandbox-host worker', () => {
     const csp = res.headers.get('content-security-policy')!
     expect(csp).toContain('connect-src blob:')
     expect(csp).toContain('https://x.nexow.ai')
+    // The bridge is external, so its exact hashed path must be allowed (and only that path).
+    expect(csp).toMatch(/script-src https:\/\/bridge\.nexowsandbox\.com\/b\/sandbox\.[0-9a-f]{16}\.js 'unsafe-inline'/)
     expect(csp).toContain('frame-ancestors https://x.nexow.ai https://apps.nexow.ai')
     const html = await res.text()
     expect(html).not.toContain('Content-Security-Policy')
-    expect(html).toMatch(/<script src="\/b\/sandbox\.[0-9a-f]{16}\.js"><\/script>/)
+    // One shared bridge URL for every label, so the HTTP cache keeps a single copy.
+    expect(html).toMatch(/<script src="https:\/\/bridge\.nexowsandbox\.com\/b\/sandbox\.[0-9a-f]{16}\.js" crossorigin="anonymous"><\/script>/)
+  })
+
+  it('points every label of an environment at the same bridge host', async () => {
+    const bridgeOf = async (host: string) => {
+      const res = await worker.fetch(new Request(`https://${host}/f.html?app=${encodeURIComponent('https://x.nexow.ai')}`), env)
+      return new URL(/src="([^"]+)"/.exec(await res.text())![1]!).host
+    }
+    expect(await bridgeOf('aaaa.nexowsandbox.com')).toBe('bridge.nexowsandbox.com')
+    expect(await bridgeOf('bbbb.nexowsandbox.com')).toBe('bridge.nexowsandbox.com')
+    expect(await bridgeOf('cccc-dev.nexowsandbox.com')).toBe('bridge-dev.nexowsandbox.com')
+    expect(await bridgeOf('dddd-stg.nexowsandbox.com')).toBe('bridge-stg.nexowsandbox.com')
   })
 
   it('rejects an app origin that is not allow-listed', async () => {
@@ -53,9 +67,10 @@ describe('sandbox-host worker', () => {
 
   it('serves the bridge immutably under its content hash, and 404s a stale hash', async () => {
     const html = await (await call('/f.html?app=' + encodeURIComponent('https://x.nexow.ai'))).text()
-    const path = /src="([^"]+)"/.exec(html)![1]!
+    const path = new URL(/src="([^"]+)"/.exec(html)![1]!).pathname
     const res = await call(path)
     expect(res.headers.get('cache-control')).toContain('immutable')
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
     expect(await res.text()).toBe(splitSandboxDocument().script)
     expect((await call('/b/sandbox.0000000000000000.js')).status).toBe(404)
   })

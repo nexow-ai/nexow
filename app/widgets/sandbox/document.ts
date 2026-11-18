@@ -35,9 +35,12 @@ export function splitSandboxDocument(srcdoc: string = SANDBOX_SRCDOC): { shell: 
 }
 
 /** `f.html`: the shell with the bridge as an external classic script (same position the
- *  inline one had: after `#root`, so it runs once the mount point exists). */
-export function frameHtml(bridgePath: string, shell: string = splitSandboxDocument().shell): string {
-  return `${shell}<script src="${bridgePath}"></script></body></html>`
+ *  inline one had: after `#root`, so it runs once the mount point exists). `bridgeUrl` is
+ *  ABSOLUTE and the same for every frame of an environment: the HTTP cache key includes the
+ *  URL, so a per-widget host would re-download the bridge once per widget. `crossorigin` so a
+ *  runtime error in it keeps its message instead of the opaque "Script error." */
+export function frameHtml(bridgeUrl: string, shell: string = splitSandboxDocument().shell): string {
+  return `${shell}<script src="${bridgeUrl}" crossorigin="anonymous"></script></body></html>`
 }
 
 /** Content hash for the bridge's file name — the name changes iff the bytes do, so it can be
