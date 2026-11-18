@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.75.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.3...v0.75.1-dev.4) (2026-11-18)
+
+
+### Bug Fixes
+
+* **sandbox:** serve the frame bridge from one shared host per environment ([a6b3f57](https://github.com/nexow-ai/nexow/commit/a6b3f57e10d1360c158a60c17e033f4c66e538d7))
+
 ## [0.75.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.2...v0.75.1-dev.3) (2026-11-18)
 
 
