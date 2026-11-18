@@ -279,7 +279,7 @@ useHead(() => ({
 
       <div v-else-if="loading && !share" data-state="loading" class="flex flex-col items-center gap-3 py-16 text-center">
         <div class="flex size-11 items-center justify-center rounded-full border border-default bg-muted/40">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+          <UiLoadingSkeleton />
         </div>
         <p class="text-sm font-medium text-muted">{{ t('community.widgetSharePage.loading') }}</p>
       </div>

@@ -299,6 +299,8 @@ export async function startRememberedRemoteBrowser(input: {
   ownKey: boolean
 }): Promise<RememberedBrowserResult> {
   const url = input.url.toString()
+  // Stamp the session with its account so the drive route can tell whose it is.
+  input = { ...input, config: { ...input.config, owner: input.userId } }
   if (!usesBrowserbase(input.config)) return await startRemoteBrowserEmbed(url, input.config)
 
   const host = siteHost(input.url)

@@ -17,6 +17,9 @@ import { useDmPresence } from '~/composables/community/useDmPresence'
 import { useChatScroll } from '~/composables/community/useChatScroll'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { QUICK_REACTIONS } from '~/utils/community/chatEmoji'
+import { callsConfigured, useCall } from '~/composables/community/useCall'
+import { mergeCallRows } from '~/utils/community/threadCalls'
+import { useThreadCalls } from '~/composables/community/useThreadCalls'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { parseDmAttachments } from '~/utils/community/dmMedia'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
@@ -48,6 +51,10 @@ const pickerFor = ref<string | null>(null)
 const menuFor = ref<string | null>(null)
 
 const allowed = computed(() => canDm(props.peer))
+const call = useCall()
+function startCall(media: 'audio' | 'video'): void {
+  void call.start({ peerId: props.peer.id }, media, [{ id: props.peer.id, name: peerName(), avatarUrl: props.peer.avatar_url }])
+}
 const online = computed(() => isOnline(props.peer.id))
 const peerPath = computed(() => (props.peer.username ? `/${props.peer.username}` : ''))
 
@@ -73,6 +80,9 @@ const rows = computed(() => buildChatRows<DirectMessage>(
   }),
   { viewerId: uid.value, openedAt }
 ))
+
+const threadCalls = useThreadCalls(() => ({ peer: props.peer.id }))
+const timeline = computed(() => mergeCallRows(rows.value, threadCalls.calls.value))
 
 function dayLabel(iso: string): string {
   const d = new Date(iso)
@@ -256,6 +266,30 @@ onBeforeUnmount(stopRealtime)
           {{ statusText }}
         </span>
       </div>
+      <template v-if="allowed && callsConfigured()">
+        <UButton
+          icon="i-lucide-phone"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="call.busy.value"
+          :aria-label="t('account.messages.calls.startAudio')"
+          data-testid="dm-call-audio"
+          @click="startCall('audio')"
+        />
+        <UButton
+          icon="i-lucide-video"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          :disabled="call.busy.value"
+          :aria-label="t('account.messages.calls.startVideo')"
+          data-testid="dm-call-video"
+          @click="startCall('video')"
+        />
+      </template>
       <NuxtLink v-if="peerPath" :to="peerPath" class="shrink-0">
         <UButton icon="i-lucide-user" color="neutral" variant="ghost" size="xs" square :aria-label="t('account.messages.viewProfile')" />
       </NuxtLink>
@@ -275,7 +309,7 @@ onBeforeUnmount(stopRealtime)
           </p>
 
           <div v-if="loading && !messages.length" class="flex justify-center py-6">
-            <UIcon name="i-lucide-loader-circle" class="dm-glow size-5 animate-spin text-primary" />
+            <UiLoadingSkeleton />
           </div>
 
           <div v-else-if="!messages.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
@@ -299,13 +333,15 @@ onBeforeUnmount(stopRealtime)
             </div>
 
             <ul class="flex flex-col gap-0.5">
-              <template v-for="row in rows" :key="row.id">
+              <template v-for="row in timeline" :key="row.id">
                 <!-- Day separator -->
                 <li v-if="row.kind === 'date'" class="my-2 flex items-center gap-2">
                   <span class="h-px flex-1 bg-border" />
                   <span class="dm-divider shrink-0">{{ dayLabel(row.at) }}</span>
                   <span class="h-px flex-1 bg-border" />
                 </li>
+
+                <AccountCallEventRow v-else-if="row.kind === 'call'" :call="row.call" />
 
                 <!-- Message -->
                 <li

@@ -57,22 +57,6 @@ describe('AccountPanel', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('No AI usage yet'))
   })
 
-  it('switches to the Inbox tab and offers its Requests and Saved subtabs', async () => {
-    const wrapper = await openPanel()
-    await tabButton(wrapper, 'Inbox').trigger('click')
-    expect(wrapper.find('button[aria-label="Requests"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Saved"]').exists()).toBe(true)
-    // Default subtab is the answer inbox.
-    expect(wrapper.text()).toContain('Comments, replies and mentions land here')
-  })
-
-  it('switches to the Contacts tab and shows the empty invite surface', async () => {
-    const wrapper = await openPanel()
-    await tabButton(wrapper, 'Contacts').trigger('click')
-    expect(wrapper.text()).toContain('Your circle starts here')
-    expect(wrapper.text()).toContain('Add contact')
-  })
-
   it('keeps Requests and Saved out of the default Profile tab — they live in Inbox now', async () => {
     // accountTab is shared state — an earlier test may have left it on Inbox.
     useAccount().accountTab.value = 'profile'
@@ -81,9 +65,11 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Saved"]').exists()).toBe(false)
   })
 
-  it('has no Messages tab — DMs moved to Community → Messages', async () => {
+  it('has no Inbox, Messages or Contacts tab — they live in Community', async () => {
     const wrapper = await openPanel()
-    expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
+    for (const label of ['Inbox', 'Messages', 'Contacts']) {
+      expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
+    }
   })
 
   it('has a Reputation tab but no Store tab — Store lives in the Marketplace', async () => {
@@ -123,7 +109,7 @@ describe('AccountPanel', () => {
     it('openReputation opens Account on the wall — a badge toast, the profile strip', () => {
       const { accountOpen, accountTab } = useAccount()
       accountOpen.value = false
-      accountTab.value = 'inbox'
+      accountTab.value = 'usage'
       const { reputationOpen, reputationTab, openReputation } = useReputationPanel()
       openReputation('history')
       expect(accountOpen.value).toBe(true)
@@ -141,7 +127,7 @@ describe('AccountPanel', () => {
       const { accountOpen, accountTab } = useAccount()
       const { reputationOpen } = useReputationPanel()
       accountOpen.value = true
-      accountTab.value = 'inbox'
+      accountTab.value = 'usage'
       reputationOpen.value = false
       expect(accountOpen.value).toBe(true)
 

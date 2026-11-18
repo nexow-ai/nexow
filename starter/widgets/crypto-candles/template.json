@@ -15,8 +15,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v3",
-  "codeHash": "ccf4176af7ceec91",
+  "activeVersionId": "v4",
+  "codeHash": "21ce14fe13a2abb9",
   "lineage": {
     "id": "b08c92a4-75ac-4dce-ab23-4d9006d03f8b",
     "createdAt": 1786237119917,
@@ -46,6 +46,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 2
+    },
+    {
+      "createdAt": 1794937150288,
+      "origin": "manual",
+      "codeHash": "21ce14fe13a2abb9",
+      "authorUsername": "nexow",
+      "n": 3
     }
   ],
   "versions": [
@@ -83,6 +90,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "ccf4176af7ceec91"
+      }
+    },
+    {
+      "id": "v4",
+      "file": "v4.js",
+      "createdAt": 1794937150288,
+      "prompt": "Upgrade the candles chart: indicators, a watchlist I can pin symbols to, line or candle mode, zoom, and show when the data is stale.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "21ce14fe13a2abb9"
       }
     }
   ],

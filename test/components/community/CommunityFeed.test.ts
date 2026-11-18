@@ -184,13 +184,13 @@ describe('CommunityFeed', () => {
       expect(cards(wrapper)[0]!.props('following')).toBe(true)
     })
 
-    it('spins at the foot while paging, and says so at the end', async () => {
+    it('shows a skeleton at the foot while paging, and says so at the end', async () => {
       const paging = await mount({ items: [post()], loadingMore: true })
-      expect(paging.find('.animate-spin').exists()).toBe(true)
+      expect(paging.find('[aria-busy="true"]').exists()).toBe(true)
 
       const ended = await mount({ items: [post()], done: true })
       expect(ended.text()).toContain("You're all caught up.")
-      expect(ended.find('.animate-spin').exists()).toBe(false)
+      expect(ended.find('[aria-busy="true"]').exists()).toBe(false)
     })
 
     it('highlights the focused row', async () => {

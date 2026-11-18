@@ -27,20 +27,32 @@ import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { usePanelSettled } from '~/composables/ui-chrome/usePanelLife'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import type { FeedMode, FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
+import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { NO_FEED_FILTER, feedFilterFromQuery, isFeedFilterActive, type FeedFilter } from '~/utils/community/feedFilter'
 import { categoryLabelKey } from '~/widgets/categoryStyle'
 import type { WidgetCategory } from '~/codegen/metaContract'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
 
-type CommunityTab = 'discover' | 'chat' | 'dao' | 'search'
+type CommunityTab = 'discover' | 'chat' | 'dao' | 'search' | 'inbox'
 
 const { communityOpen, communityActiveTab, communityUrlTab, composeRequested, targetTabRequest, closeCommunity, profilePeekHandle, closeProfilePeek, openCommunityProfile } = useCommunity()
-// DMs and notifications live in the floating dock popups now — old
-// ?tab=messages / ?tab=inbox deep links (and openCommunityTab callers) are
-// routed there.
-const { openMessages } = useMessagesPopup()
-const { openNotifications } = useNotificationsPopup()
+// Inbox is the one real tab for messages, people and activity (it moved over from Account).
+// Unread DMs: loaded when the panel opens; realtime only runs while a DM surface is mounted.
+const dmFriends = useCommunityFriends()
+onMounted(() => { void dmFriends.loadUnread() })
+watch(communityOpen, (open) => { if (open) void dmFriends.loadUnread() })
+// Inbox tab badge: answerable notifications or a pending connection request —
+// both read the shared singleton stores the dock already loads/subscribes.
+const notifications = useCommunityNotifications()
+const connectionRequests = useConnectionRequests()
+onMounted(() => { void connectionRequests.ensureLoaded() })
+const inboxBadge = computed(() =>
+  connectionRequests.incomingCount.value > 0
+  || notifications.items.value.some(
+    (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
+  )
+)
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
 const panelInfo = usePanelInfoMenu('community')
@@ -148,14 +160,12 @@ const requestedInvite = computed(() => (tab.value === 'chat' && route.query.invi
 // /?community=dao&proposal=<id> (the link committed into every on-chain proposal's
 // descriptionLink) opens that proposal's detail. DaoTab owns clearing it.
 const requestedProposalId = computed(() => (tab.value === 'dao' && route.query.proposal) ? String(route.query.proposal) : null)
-const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao', 'search']
+const URL_TABS: readonly CommunityTab[] = ['discover', 'chat', 'dao', 'search', 'inbox']
 const URL_VIEWS: readonly FeedView[] = ['explore', 'reels']
 
 // 'following' is no longer a tab — old links (and the URL writer below) encode
 // the following scope of the Discover feed under the same `tab` param. 'people'
 // stopped being a standalone tab: those links land on the Search tab, on people.
-// 'contacts' is what the friends scope was called before mutual follows were
-// named friends: links already out there still land where they meant to.
 function applyRequestedTab(requested: string) {
   closeProfilePeek()
   // Legacy: Community → You moved to Account → Profile.
@@ -169,18 +179,17 @@ function applyRequestedTab(requested: string) {
   } else if (requested === 'following' || requested === 'friends') {
     tab.value = 'discover'
     scope.value = requested
-  } else if (requested === 'contacts') {
-    tab.value = 'discover'
-    scope.value = 'friends'
   } else if (requested === 'people') {
     tab.value = 'search'
     void nextTick(() => searchPanel.value?.showPeople())
+  } else if (requested === 'contacts') {
+    // Contacts folded into Inbox → People → Friends.
+    tab.value = 'inbox'
+  } else if (requested === 'messages') {
+    // Messages and the old Inbox are one Inbox now.
+    tab.value = 'inbox'
   } else if (requested === 'marketplace') {
     tab.value = 'discover'
-  } else if (requested === 'messages') {
-    openMessages()
-  } else if (requested === 'inbox') {
-    openNotifications()
   }
 }
 
@@ -291,7 +300,8 @@ const tabItems = computed(() => {
       chip: { show: chatRooms.unreadRoomCount.value > 0 }
     },
     { value: 'dao', label: t('community.tabs.dao'), icon: 'i-lucide-landmark' },
-    { value: 'search', label: t('community.tabs.search'), icon: 'i-lucide-search' }
+    { value: 'search', label: t('community.tabs.search'), icon: 'i-lucide-search' },
+    { value: 'inbox', label: t('community.tabs.inbox'), icon: 'i-lucide-inbox', chip: { show: inboxBadge.value || dmFriends.totalUnread.value > 0 } }
   ]
   return items
 })
@@ -666,8 +676,12 @@ watch(
           :active="panelSettled"
           @open-post="openPost"
           @browse-category="onBrowseCategory"
+          @open-room="openLiveRoom"
         />
         <CommunityChatTab v-else-if="tab === 'chat'" :initial-room-id="requestedRoomId" :initial-invite="requestedInvite" />
+        <div v-else-if="tab === 'inbox'" class="h-full">
+          <AccountMessagesTab hub />
+        </div>
         <CommunityDaoTab v-else :initial-proposal-id="requestedProposalId" />
         </div>
         </Transition>

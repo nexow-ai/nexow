@@ -55,4 +55,20 @@ describe('useUiZoom wheel throttle', () => {
     vi.advanceTimersByTime(300)
     expect(zoom.value).toBeCloseTo(start, 5)
   })
+
+  it('leaves Ctrl+wheel alone on a surface that zooms itself', () => {
+    const { zoom } = useUiZoom()
+    const start = zoom.value
+    const stage = document.createElement('div')
+    stage.setAttribute('data-no-ui-zoom', '')
+    const inner = document.createElement('canvas')
+    stage.appendChild(inner)
+    document.body.appendChild(stage)
+    const ev = new WheelEvent('wheel', { deltaY: -120, cancelable: true, bubbles: true })
+    Object.defineProperty(ev, 'ctrlKey', { value: true })
+    inner.dispatchEvent(ev)
+    vi.advanceTimersByTime(500)
+    expect(zoom.value).toBe(start)
+    stage.remove()
+  })
 })

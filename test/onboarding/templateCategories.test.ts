@@ -13,6 +13,10 @@ import { resolve } from 'node:path'
 import {
   CATEGORY_GROUPS,
   DEFAULT_CATEGORY_IDS,
+  EXAMPLE_WORKSPACES,
+  MAX_SCREENS_PER_WORKSPACE,
+  MAX_WIDGETS_PER_SCREEN,
+  planExampleWorkspaces,
   MAX_PER_SCREEN,
   TEMPLATE_CATEGORIES,
   categoryById,
@@ -144,5 +148,35 @@ describe('categoryGrid', () => {
     const five = categoryGrid(5)
     expect(five.filter((b) => b.fy === 0)).toHaveLength(3)
     expect(five[0]!.fw).toBeLessThan(five[4]!.fw)
+  })
+})
+
+describe('example workspaces', () => {
+  it('files every category in exactly one of 8-10 themed workspaces', () => {
+    expect(EXAMPLE_WORKSPACES.length).toBeGreaterThanOrEqual(8)
+    expect(EXAMPLE_WORKSPACES.length).toBeLessThanOrEqual(10)
+    const filed = EXAMPLE_WORKSPACES.flatMap((w) => w.categories).sort()
+    expect(filed).toEqual(TEMPLATE_CATEGORIES.map((c) => c.id).sort())
+  })
+
+  it('plans 1-8 screens of 1-6 widgets, covering every example once', () => {
+    const plan = planExampleWorkspaces(TEMPLATE_CATEGORIES.map((c) => c.id))
+    expect(plan.length).toBeGreaterThanOrEqual(8)
+    for (const ws of plan) {
+      expect(ws.screens.length).toBeGreaterThanOrEqual(1)
+      expect(ws.screens.length).toBeLessThanOrEqual(MAX_SCREENS_PER_WORKSPACE)
+      for (const s of ws.screens) {
+        expect(s.slugs.length).toBeGreaterThanOrEqual(1)
+        expect(s.slugs.length).toBeLessThanOrEqual(MAX_WIDGETS_PER_SCREEN)
+      }
+    }
+    const all = plan.flatMap((w) => w.screens.flatMap((s) => s.slugs))
+    expect(all.sort()).toEqual(TEMPLATE_CATEGORIES.flatMap((c) => [...c.slugs]).sort())
+  })
+
+  it('only plans the picked categories and drops empty workspaces', () => {
+    const plan = planExampleWorkspaces(['games'])
+    expect(plan.map((w) => w.id)).toEqual(['play'])
+    expect(plan[0]!.screens.every((s) => s.categoryId === 'games')).toBe(true)
   })
 })

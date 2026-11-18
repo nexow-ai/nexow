@@ -138,7 +138,6 @@ export function assertSafeWidgetId(value: string): string {
 }
 
 export async function readWidgetEmbed(db: Db, userId: string, widgetId: string, captureSourceRevision = false): Promise<WidgetEmbedPayload | null> {
-  const childPrefix = `${widgetId}${WIDGET_CHILD_SEP}`
   const [head, versions, state, storeItems] = await Promise.all([
     db
       .from('user_docs')
@@ -147,12 +146,7 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string, 
       .eq('collection', 'widget')
       .eq('doc_id', widgetId)
       .maybeSingle(),
-    db
-      .from('user_docs')
-      .select('collection, doc_id, data, deleted, updated_at')
-      .eq('user_id', userId)
-      .eq('collection', 'widget-version')
-      .like('doc_id', `${escapeDocPrefix(childPrefix)}%`),
+    readChildRows(db, userId, 'widget-version', widgetId, false),
     db
       .from('user_docs')
       .select('data, deleted, updated_at')
@@ -164,11 +158,11 @@ export async function readWidgetEmbed(db: Db, userId: string, widgetId: string, 
   ])
 
   if (head.error) throw createError({ statusCode: 500, statusMessage: `Widget read failed: ${head.error.message}` })
-  if (versions.error) {
-    throw createError({ statusCode: 500, statusMessage: `Widget version read failed: ${versions.error.message}` })
+  if (versions.error || !versions.safe) {
+    throw createError({ statusCode: 500, statusMessage: `Widget version read failed: ${versions.error?.message ?? 'incomplete'}` })
   }
   if (state.error) throw createError({ statusCode: 500, statusMessage: `Widget state read failed: ${state.error.message}` })
-  return widgetEmbedFromDocs(widgetId, head.data, versions.data ?? [], state.data, storeItems, captureSourceRevision)
+  return widgetEmbedFromDocs(widgetId, head.data, versions.rows, state.data, storeItems, captureSourceRevision)
 }
 
 export function widgetEmbedFromDocs(
@@ -179,7 +173,11 @@ export function widgetEmbedFromDocs(
   dataRows: UserDocRow[] = [],
   captureSourceRevision = false
 ): WidgetEmbedPayload | null {
-  if (!headRow || headRow.deleted) return null
+  // A deleted widget is gone. A MISSING head is not: the head and the version docs travel as
+  // separate rows, so a phone can see the versions before (or without) the head, and the web
+  // client already renders from the newest version in that case. Refusing here is what showed
+  // such a widget as a title only on the phone while the desktop rendered it.
+  if (headRow?.deleted) return null
 
   const head = objectValue(headRow?.data)
   const childVersions = versionRows
@@ -283,7 +281,7 @@ export async function runWidgetStoreMethod(
   value?: unknown
 ): Promise<unknown> {
   if (method === 'list') {
-    return storeItemsFromRows(widgetId, await readWidgetStoreRows(db, userId, widgetId))
+    return storeItemsFromRows(widgetId, await readWidgetStoreRows(db, userId, widgetId, true))
   }
 
   const safeKey = assertSafeStoreKey(key)
@@ -389,34 +387,38 @@ export function assertSafeStoreKey(value: unknown): string {
   return key
 }
 
-function escapeDocPrefix(value: string): string {
-  return value.replace(/[\\%_]/g, '\\$&')
-}
-
-/** PostgREST caps one response. A partial list must never become a widget's
- *  supposedly complete store, especially when the next page failed. */
-export async function readWidgetStoreRows(db: Db, userId: string, widgetId: string): Promise<UserDocRow[]> {
+/** Every row of one widget in a child collection, read through the prefix
+ *  index (user_docs_by_prefix): filtering `doc_id like 'id:%'` on the table
+ *  walked the account's whole collection on every call.
+ *
+ *  PostgREST caps one response. A partial list must never become a widget's
+ *  supposedly complete store, especially when the next page failed: the walk
+ *  ends on a page that comes back empty, never on a short one. */
+async function readChildRows(db: Db, userId: string, collection: 'widget-data' | 'widget-version', widgetId: string, liveOnly: boolean): Promise<{ rows: UserDocRow[], error: { message: string } | null, safe: boolean }> {
   const rows: UserDocRow[] = []
-  const pageSize = 1000
   let after: string | null = null
   for (;;) {
-    let query = db.from('user_docs')
-      .select('collection, doc_id, data, deleted, updated_at', { count: 'exact' })
-      .eq('user_id', userId).eq('collection', 'widget-data')
-      .like('doc_id', `${escapeDocPrefix(widgetId + WIDGET_CHILD_SEP)}%`)
-      .order('doc_id').limit(pageSize)
-    if (after !== null) query = query.gt('doc_id', after)
-    const { data, error, count } = await query
-    if (error) throw createError({ statusCode: 503, statusMessage: 'Widget data temporarily unavailable' })
-    if (!Array.isArray(data)) throw createError({ statusCode: 503, statusMessage: 'Widget data could not be loaded safely' })
+    const { data, error }: { data: UserDocRow[] | null, error: { message: string } | null } = await db.rpc('user_docs_by_prefix', {
+      p_user: userId, p_collection: collection, p_prefix: widgetId + WIDGET_CHILD_SEP,
+      p_after: after ?? undefined, p_limit: 1000, p_live_only: liveOnly
+    })
+    if (error) return { rows, error, safe: false }
+    if (!Array.isArray(data)) return { rows, error: null, safe: false }
+    if (!data.length) return { rows, error: null, safe: true }
     rows.push(...data)
-    // Respect projects with a smaller server row cap too. Without a count,
-    // continue to a genuinely empty page instead of trusting a short response.
-    if (!data.length || (count !== null && count !== undefined && data.length >= count)) return rows
-    const next = data.at(-1)?.doc_id
-    if (typeof next !== 'string' || next === after) throw createError({ statusCode: 503, statusMessage: 'Widget data pagination unavailable' })
+    const next: unknown = data.at(-1)?.doc_id
+    if (typeof next !== 'string' || next === after) return { rows, error: null, safe: false }
     after = next
   }
+}
+
+/** `liveOnly` leaves tombstones in the database for callers that only list
+ *  items; revisions still need them, so it is off by default. */
+export async function readWidgetStoreRows(db: Db, userId: string, widgetId: string, liveOnly = false): Promise<UserDocRow[]> {
+  const { rows, error, safe } = await readChildRows(db, userId, 'widget-data', widgetId, liveOnly)
+  if (error) throw createError({ statusCode: 503, statusMessage: 'Widget data temporarily unavailable' })
+  if (!safe) throw createError({ statusCode: 503, statusMessage: 'Widget data could not be loaded safely' })
+  return rows
 }
 
 /** Null is reserved for a known absent row, never a failed/malformed read. */

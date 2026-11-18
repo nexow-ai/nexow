@@ -70,6 +70,10 @@ export interface RemoteBrowserConfig {
   resumeUrl?: string
   /** Session lifetime in seconds, clamped to what Browserbase accepts. */
   sessionTimeout?: number
+  /** The account the session is opened for. Stamped on the Browserbase session
+   *  (userMetadata) so the drive route can refuse a session that is not the caller's.
+   *  Set by the server from the signed-in user, never from the body. */
+  owner?: string
 }
 
 const CHECK_TIMEOUT_MS = 8000
@@ -77,6 +81,8 @@ const SERVER_FETCH_TIMEOUT_MS = 10000
 const REMOTE_BROWSER_TIMEOUT_MS = 15000
 const BROWSERBASE_TIMEOUT_MS = 30000
 const BROWSERBASE_API_BASE = 'https://api.browserbase.com/v1'
+/** The userMetadata key that names the account a session was opened for. */
+export const BROWSERBASE_OWNER_KEY = 'nexowOwner'
 /** An hour: long enough that a widget left open is not cut off mid-read, and the
  *  client renews a visible one before it lapses (see useCloudBrowser). */
 const DEFAULT_BROWSERBASE_SESSION_TIMEOUT_S = 3600
@@ -769,6 +775,7 @@ interface BrowserbaseSessionOptions {
   contextId?: string
   proxies: boolean
   timeout: number
+  owner?: string
 }
 
 async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSessionOptions): Promise<BrowserbaseSession> {
@@ -779,6 +786,7 @@ async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSession
   // site already known to need it): proxied bandwidth is billed by the gigabyte.
   if (opts.proxies) body.proxies = true
   if (opts.projectId) body.projectId = opts.projectId
+  if (opts.owner) body.userMetadata = { [BROWSERBASE_OWNER_KEY]: opts.owner }
 
   const shorter: number[] = SESSION_TIMEOUT_FALLBACKS_S.filter((t) => t < opts.timeout)
   let busyWaits = 0
@@ -997,6 +1005,7 @@ interface BrowserbaseEmbedOptions {
   contextId?: string
   preferProxy: boolean
   timeout: number
+  owner?: string
 }
 
 /**
@@ -1029,7 +1038,8 @@ async function startBrowserbaseEmbed(
         viewport: opts.viewport,
         contextId: opts.contextId,
         proxies,
-        timeout: opts.timeout
+        timeout: opts.timeout,
+        owner: opts.owner
       })
       const wd = await openWebDriver(session)
       let reached = true
@@ -1097,7 +1107,8 @@ export async function startRemoteBrowserEmbed(
       viewport,
       contextId: optionalString(config.contextId),
       preferProxy: config.preferProxy === true,
-      timeout: sessionTimeoutSeconds(config.sessionTimeout)
+      timeout: sessionTimeoutSeconds(config.sessionTimeout),
+      owner: optionalString(config.owner)
     })
   }
   if (!endpoint || !apiKey) throw safeError('Remote browser is not configured')
@@ -1228,3 +1239,20 @@ export async function remoteBrowserPageUrl(rawSessionId: unknown, config: Remote
     return null
   }
 }
+
+// What the page-driving module (./webBrowserDriver) builds on. Exported by name rather
+// than by moving the code: the WebDriver plumbing stays next to the session lifecycle
+// that creates it.
+export {
+  appendUrlPath,
+  assertOkJson,
+  browserbaseApiUrl,
+  openWebDriver,
+  optionalString,
+  parseBrowserbaseSession,
+  readJson,
+  safeError,
+  timeoutSignal,
+  BROWSERBASE_TIMEOUT_MS
+}
+export type { BrowserbaseSession, WebDriverHandle }

@@ -466,13 +466,18 @@ const shapePad = computed(() => Math.max(8, thickness.value))
 const linePts = computed(() => {
   const { w, h } = box.value
   const pad = Math.max(10, thickness.value * 3)
+  let p: { x1: number, y1: number, x2: number, y2: number }
   switch (props.element.dir ?? 'h') {
-    case 'v': return { x1: w / 2, y1: pad, x2: w / 2, y2: h - pad }
-    case 'dd': return { x1: pad, y1: pad, x2: w - pad, y2: h - pad }
-    case 'du': return { x1: pad, y1: h - pad, x2: w - pad, y2: pad }
-    default: return { x1: pad, y1: h / 2, x2: w - pad, y2: h / 2 }
+    case 'v': p = { x1: w / 2, y1: pad, x2: w / 2, y2: h - pad }; break
+    case 'dd': p = { x1: pad, y1: pad, x2: w - pad, y2: h - pad }; break
+    case 'du': p = { x1: pad, y1: h - pad, x2: w - pad, y2: pad }; break
+    default: p = { x1: pad, y1: h / 2, x2: w - pad, y2: h / 2 }
   }
+  // `reverse` puts the arrowhead on the other end.
+  return props.element.reverse ? { x1: p.x2, y1: p.y2, x2: p.x1, y2: p.y1 } : p
 })
+// A note's picture/clip sits on the paper above the text.
+const noteMedia = computed(() => (props.element.kind === 'note' ? props.element.media : undefined))
 const markerId = computed(() => `bd-ah-${props.element.id}`)
 </script>
 
@@ -648,10 +653,32 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     </svg>
 
     <!-- Text: fills the box (text / note), or a centred label (shapes / lines) -->
+    <!-- Note media: picture or clip on the paper, text below it -->
+    <div
+      v-if="noteMedia"
+      class="pointer-events-none absolute inset-x-2 top-2 h-[52%] overflow-hidden rounded-md bg-black/5"
+    >
+      <img
+        v-if="noteMedia.kind === 'image'"
+        :src="noteMedia.src"
+        alt=""
+        class="h-full w-full object-cover"
+        draggable="false"
+      >
+      <video
+        v-else
+        :src="noteMedia.src"
+        class="h-full w-full object-cover"
+        muted
+        loop
+        autoplay
+        playsinline
+      />
+    </div>
     <div
       v-if="isText"
-      class="absolute inset-0"
-      :class="element.kind === 'note' ? 'p-3' : 'p-2.5'"
+      class="absolute inset-x-0 bottom-0"
+      :class="[element.kind === 'note' ? 'p-3' : 'p-2.5', noteMedia ? 'top-[54%]' : 'top-0']"
     >
       <div
         ref="textEl"

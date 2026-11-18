@@ -1,0 +1,90 @@
+{
+  "slug": "near-earth-objects",
+  "title": "Near-earth objects",
+  "description": "This week’s asteroid flybys as a radial chart of distance measured in Moons.",
+  "category": "space",
+  "tags": [
+    "space",
+    "asteroids",
+    "nasa"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v3",
+  "codeHash": "bc10c9180c4b09d8",
+  "lineage": {
+    "id": "262d5706-ac0d-4cd7-85b2-7235780d66fc",
+    "createdAt": 1794939335415,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794939335415,
+      "origin": "ai",
+      "id": "da2303070cc16d0f-1a1eab8b2f7",
+      "codeHash": "da2303070cc16d0f",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794939354550,
+      "origin": "ai",
+      "id": "5cd4df1fc306ed2a-1a1eab8fdb6",
+      "codeHash": "5cd4df1fc306ed2a",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    },
+    {
+      "createdAt": 1794939392245,
+      "origin": "ai",
+      "id": "bc10c9180c4b09d8-1a1eab990f5",
+      "codeHash": "bc10c9180c4b09d8",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 2
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794939335415,
+      "prompt": "NASA NeoWs asteroid feed (api.nasa.gov/neo/rest/v1/feed) using api_key=DEMO_KEY: this week’s close approaches as a radial chart, distance from Earth in lunar distances, dot size by estimated diameter, hazardous ones in red.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "da2303070cc16d0f"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794939354550,
+      "prompt": "Click an asteroid for its speed, size and approach time. Add a toggle to sort by distance or by size and remember it. DEMO_KEY is rate limited, so cache and show a friendly message on a 429.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "5cd4df1fc306ed2a"
+      }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1794939392245,
+      "prompt": "The smoke run flagged an unhandled promise rejection (\"Unavailable\"). ctx.glance.set returns a promise that can reject, for example when the user is signed out, and a try/catch around it does not catch that. Make sure the rejection is caught so it can never surface, and keep everything else as it is.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "bc10c9180c4b09d8"
+      }
+    }
+  ]
+}

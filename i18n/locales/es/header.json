@@ -163,6 +163,7 @@
         "offBody": "La sincronización en la nube aún no ha comenzado."
       },
       "retry": "Reintentar ahora",
+      "journalUnsafe": "Tus cambios recientes no están protegidos si esta página se cierra. Mantenla abierta hasta que terminen de sincronizarse o libera almacenamiento del navegador.",
       "local": {
         "title": "Solo local",
         "badge": "Solo local",

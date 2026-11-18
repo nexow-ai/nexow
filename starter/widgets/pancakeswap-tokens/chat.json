@@ -63,5 +63,17 @@
     "at": 1786829148967,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the PancakeSwap board richer: sparkline tiles, favourites, sort by change or volatility, a crosshair chart with line or candles, a rebased comparison with correlation, a return-correlation heatmap I can tap, auto-refresh with a stale indicator, and tell neighbouring widgets which token I picked.",
+    "at": 1794937109592,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rewrote the chart as dependency-free SVG (line/candles, crosshair, drawdown, volatility, high/low), per-token failure isolation so one unindexed token never blanks the board, favourites and sort persisted, a tappable correlation heatmap that sets the comparison pair, a 60s refresh with age and STALE badge and a token event.",
+    "at": 1794937110592,
+    "versionId": "v6"
   }
 ]

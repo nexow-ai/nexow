@@ -666,7 +666,7 @@ onBeforeUnmount(() => observer?.disconnect())
   <div ref="surfaceEl" class="flex flex-col" :style="themeVars">
     <div v-if="loading" class="flex flex-col items-center gap-3 py-24 text-center">
       <div class="flex size-11 items-center justify-center rounded-full border border-default bg-muted/40">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
+        <UiLoadingSkeleton />
       </div>
       <p class="text-sm font-medium text-muted">{{ t('community.navigation.openingProfile') }}</p>
     </div>
@@ -793,7 +793,7 @@ onBeforeUnmount(() => observer?.disconnect())
           @open="openMarketItem"
         />
         <div v-if="activity.loading.value && !activity.items.value.length" class="flex justify-center py-6">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+          <UiLoadingSkeleton />
         </div>
         <template v-else-if="activity.items.value.length">
           <AccountProfileActivityTile
@@ -809,7 +809,7 @@ onBeforeUnmount(() => observer?.disconnect())
         </template>
         <div ref="activitySentinel" class="h-px" />
         <div v-if="activity.loadingMore.value" class="flex justify-center py-3">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+          <UiLoadingSkeleton />
         </div>
       </div>
 

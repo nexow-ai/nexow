@@ -216,7 +216,7 @@ const pendingWeight = computed(() => (m.value?.linked && m.value.targetWeight !=
         <UButton block size="lg" class="dao-cta" icon="i-lucide-log-in" :label="t('dao.onboard.signIn')" @click="openAuth('email')" />
       </template>
       <div v-else-if="!m" class="flex justify-center py-1.5">
-        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+        <UiLoadingSkeleton />
       </div>
       <template v-else-if="dao.linkPending.value">
         <UButton block size="lg" class="dao-cta" icon="i-lucide-pen-line" :loading="joining" :label="t('dao.onboard.finishSign')" @click="join" />

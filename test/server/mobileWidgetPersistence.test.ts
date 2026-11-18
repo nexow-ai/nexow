@@ -81,6 +81,16 @@ function database(initial: Row[], opts: { failRead?: (collection: string | undef
         then(resolve: (value: unknown) => void, reject?: (reason: unknown) => void) { return Promise.resolve(result(false)).then(resolve, reject) }
       }
       return query
+    },
+    /** user_docs_by_prefix: one widget's child rows in byte order, a page at a time. */
+    async rpc(name: string, args: { p_user: string, p_collection: string, p_prefix: string, p_after?: string, p_limit?: number, p_live_only?: boolean }) {
+      if (name !== 'user_docs_by_prefix') throw new Error('Unexpected rpc')
+      calls.push({ filters: { user_id: args.p_user, collection: args.p_collection, prefix: args.p_prefix }, kind: 'read' })
+      if (opts.failRead?.(args.p_collection, args.p_after ?? null)) return { data: null, error: { code: 'unavailable', message: 'offline' } }
+      const found = rows.filter(row => row.user_id === args.p_user && row.collection === args.p_collection && row.doc_id.startsWith(args.p_prefix))
+        .filter(row => args.p_after === undefined || row.doc_id > args.p_after).filter(row => !args.p_live_only || !row.deleted)
+        .sort((a, b) => a.doc_id < b.doc_id ? -1 : a.doc_id > b.doc_id ? 1 : 0).slice(0, Math.min(args.p_limit ?? 1000, 1000))
+      return { data: structuredClone(found), error: null }
     }
   }
   return { db: db as never, rows, calls, get writes() { return writes } }

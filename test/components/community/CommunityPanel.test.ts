@@ -26,18 +26,17 @@ describe('CommunityPanel', () => {
     // Width is an inline style (resizable panels), not a fixed Tailwind class.
     expect(wrapper.find('aside').attributes('style')).toContain('width: 380px')
     expect(wrapper.text()).toContain('Community')
-    // The real tabs: Discover / Chat / DAO / Search. Profile moved to Account.
-    for (const label of ['Discover', 'Rooms', 'DAO', 'Search']) {
+    // The real tabs: Discover / Rooms / DAO / Search / Inbox.
+    // Profile moved to Account; Inbox (messages, people, activity) moved here from it.
+    for (const label of ['Discover', 'Rooms', 'DAO', 'Search', 'Inbox']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(true)
     }
     expect(wrapper.find('button[aria-label="You"]').exists()).toBe(false)
-    // People collapsed into the search popover; Marketplace moved to Widgets;
-    // Messages moved to the floating dock.
+    // People collapsed into the search popover; Marketplace moved to Widgets.
     expect(wrapper.find('button[aria-label="People"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Marketplace"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Friends"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Following"]').exists()).toBe(false)
-    expect(wrapper.find('button[aria-label="Messages"]').exists()).toBe(false)
     // Search is a tab of its own now — the cramped tab-row popover is gone.
     expect(wrapper.find('button[aria-label="Search people and posts"]').exists()).toBe(false)
   })

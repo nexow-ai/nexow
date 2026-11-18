@@ -59,6 +59,9 @@ const toaster = { position: 'bottom-left' as const }
          answer forever. Renders in host chrome, never inside an iframe. -->
     <WidgetsOrderConfirmHost />
     <UiDock />
+    <!-- DM calls: incoming rings + the floating call panel. At the root so a call
+         survives navigation and the Messages surface unmounting. -->
+    <AccountCallHost />
     <CommunityProfileNavigationOverlay />
     <CopilotTransferFly />
     <WidgetsGhostFly />

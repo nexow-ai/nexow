@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
 
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div v-if="loading && !items.length" class="flex justify-center py-6">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        <UiLoadingSkeleton />
       </div>
 
       <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">

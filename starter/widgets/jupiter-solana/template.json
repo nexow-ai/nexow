@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v6",
-  "codeHash": "833cbdac8dee2eb6",
+  "activeVersionId": "v7",
+  "codeHash": "6ebdb17f8b7787be",
   "lineage": {
     "id": "6374e1c4-3ad4-49a6-9025-0a20886e95e2",
     "createdAt": 1786833661171,
@@ -71,6 +71,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 5
+    },
+    {
+      "createdAt": 1794937040580,
+      "origin": "manual",
+      "codeHash": "6ebdb17f8b7787be",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -144,6 +151,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "833cbdac8dee2eb6"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1794937040580,
+      "prompt": "Turn the token desk into a proper execution desk: let me flip the impact curve between selling and buying, drag a trade-size slider to get an exact quote with the route split, show a token-by-size price-impact heatmap, sparklines and a staleness indicator on the cards, a crosshair on the chart, sorting, and removable custom tokens.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6ebdb17f8b7787be"
       }
     }
   ],

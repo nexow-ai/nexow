@@ -4,6 +4,7 @@
     "close": "Close account",
     "moreActions": "Account options",
     "tabProfile": "Profile",
+    "tabMessages": "Messages",
     "tabInbox": "Inbox",
     "tabContacts": "Contacts",
     "tabReputation": "Reputation",
@@ -480,6 +481,10 @@
         "followers": "Followers",
         "following": "Following"
       },
+      "hubTabs": {
+        "people": "People",
+        "activity": "Activity"
+      },
       "online": "Online",
       "offline": "Offline",
       "typing": "typing…",
@@ -594,7 +599,71 @@
       "attachmentPhoto": "Photo",
       "attachmentVideo": "Video {duration}",
       "attachmentUnavailable": "Not available",
-      "widgetShareCard": "Widget · sent privately"
+      "widgetShareCard": "Widget · sent privately",
+      "calls": {
+        "incoming": "Incoming call",
+        "incomingAudio": "Calling you…",
+        "incomingVideo": "Video calling you…",
+        "incomingGroup": "Group call started",
+        "answer": "Answer",
+        "answerVideo": "Answer with video",
+        "decline": "Decline",
+        "hangup": "Hang up",
+        "close": "Close",
+        "ringing": "Ringing…",
+        "connecting": "Connecting…",
+        "ended": "Call ended",
+        "you": "You",
+        "mic": "Microphone",
+        "camera": "Camera",
+        "screen": "Share screen",
+        "startAudio": "Voice call",
+        "startVideo": "Video call",
+        "kwami": "Kwami",
+        "kwamiMenu": "Kwami",
+        "kwamiModes": {
+          "talk": "Kwami: join and talk",
+          "notes": "Kwami: take notes",
+          "silent": "Kwami: listen silently",
+          "off": "Send Kwami away"
+        },
+        "kwamiBanner": {
+          "talk": "Kwami is in this call and can speak. Everyone can hear it.",
+          "notes": "Kwami is taking notes — this call is being transcribed.",
+          "silent": "Kwami is listening silently and transcribing this call."
+        },
+        "errors": {
+          "unavailable": "Calls aren't available right now.",
+          "notSignedIn": "Sign in to make calls.",
+          "cannotCall": "You can't call this person.",
+          "notMember": "You're not in this group.",
+          "notParticipant": "You're not part of this call.",
+          "ended": "This call has ended.",
+          "rateLimited": "Too many calls. Try again in a minute.",
+          "unsupported": "Your browser can't make calls.",
+          "mediaDenied": "Mic or camera blocked — you can listen but not be heard.",
+          "connectFailed": "Couldn't connect the call.",
+          "failed": "Something went wrong with the call."
+        },
+        "history": {
+          "title": "Calls",
+          "empty": "No calls yet",
+          "missed": "Missed",
+          "declined": "Declined",
+          "cancelled": "Cancelled",
+          "ended": "Ended",
+          "incoming": "Incoming",
+          "outgoing": "Outgoing",
+          "group": "Group call",
+          "withKwami": "Kwami was there",
+          "summary": "Summary",
+          "actionItems": "Action items",
+          "callBack": "Call back",
+          "loadMore": "Load more",
+          "duration": "{m}m {s}s"
+        },
+        "kwamiPrivate": "only you see this"
+      }
     },
     "signIn": "Sign in",
     "signedInAs": "Signed in as",
@@ -973,10 +1042,22 @@
     "starterPack": {
       "workspace": "Examples",
       "settingsTitle": "Example widgets",
-      "settingsHint": "Pick categories and get a screen of finished widgets for each, with the conversation that built them, in a new Examples workspace.",
+      "settingsHint": "Pick categories and get themed workspaces of finished widgets, with the conversation that built them.",
       "settingsAction": "Browse examples",
-      "added": "Examples workspace added",
-      "addFailed": "Could not add the examples"
+      "added": "All examples were added",
+      "addFailed": "Could not add the examples",
+      "workspaces": {
+        "trading": "Trading",
+        "crypto": "Crypto & Predictions",
+        "money": "Money",
+        "world": "World & Space",
+        "outdoors": "Weather & Places",
+        "reading": "News & Social",
+        "focus": "Focus & Learning",
+        "body": "Health & Sports",
+        "play": "Games & Puzzles",
+        "lab": "Creative Lab"
+      }
     },
     "templateCategories": {
       "title": "What are you into?",
@@ -1097,6 +1178,21 @@
         "name": "Experiments",
         "blurb": "Poke any public API, ask Wikidata, chart the world's economies.",
         "idea": "Something surprising built on a public API I've never heard of."
+      },
+      "space": {
+        "name": "Space & sky",
+        "blurb": "Space weather, launches, the ISS and asteroids flying past.",
+        "idea": "Is an aurora likely tonight? Show the planetary Kp index and solar wind with a one-line verdict."
+      },
+      "planet": {
+        "name": "Planet watch",
+        "blurb": "Natural events, the power grid, rivers and the sea, live.",
+        "idea": "Show open wildfires, storms and volcanoes on a world map, filterable by type."
+      },
+      "curiosity": {
+        "name": "Curiosity",
+        "blurb": "Wikipedia as it is edited, wildlife sightings, bike stations and art.",
+        "idea": "Show Wikipedia edits as they happen, as bubbles coloured by language."
       }
     },
     "auth": {

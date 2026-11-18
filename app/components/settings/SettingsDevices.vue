@@ -126,9 +126,8 @@ function blockFrom(d: DeviceRecord): void {
       <p class="min-w-0 text-xs text-dimmed">{{ t('settings.devices.intro') }}</p>
     </section>
 
-    <div v-if="loading && !loaded" class="flex items-center gap-2 px-1 py-4 text-xs text-dimmed">
-      <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-      {{ t('settings.devices.loading') }}
+    <div v-if="loading && !loaded" class="flex flex-col gap-2 py-2" aria-busy="true">
+      <USkeleton v-for="n in 3" :key="n" class="h-14 w-full rounded-lg" />
     </div>
 
     <div

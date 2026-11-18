@@ -59,7 +59,7 @@ function compose(kind?: DaoProposalKind) {
     </div>
 
     <div v-if="dao.loading.value && !dao.live.value.length" class="flex flex-col gap-2" aria-busy="true">
-      <div v-for="i in 2" :key="i" class="dao-skeleton h-[118px] rounded-xl" />
+      <USkeleton v-for="i in 2" :key="i" class="h-[118px] rounded-xl" />
     </div>
 
     <!-- Empty ballot: start one -->
@@ -152,17 +152,6 @@ function compose(kind?: DaoProposalKind) {
   background: color-mix(in oklch, var(--dao-tone) 14%, transparent);
 }
 
-.dao-skeleton {
-  background: linear-gradient(90deg, var(--ui-bg-elevated) 0%, color-mix(in oklch, var(--ui-bg-elevated) 40%, transparent) 50%, var(--ui-bg-elevated) 100%);
-  background-size: 200% 100%;
-  animation: dao-shimmer 1.4s ease-in-out infinite;
-  opacity: 0.6;
-}
-
-@keyframes dao-shimmer {
-  to { background-position: -200% 0; }
-}
-
 .dao-list-enter-active,
 .dao-list-leave-active {
   transition: opacity 0.25s ease, transform 0.25s ease;
@@ -172,10 +161,6 @@ function compose(kind?: DaoProposalKind) {
 .dao-list-leave-to {
   opacity: 0;
   transform: translateY(6px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dao-skeleton { animation: none; }
 }
 
 </style>

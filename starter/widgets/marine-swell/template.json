@@ -1,0 +1,69 @@
+{
+  "slug": "marine-swell",
+  "title": "Marine swell",
+  "description": "Wave height, period and direction as a compass, with a surf or sail go/no-go score.",
+  "category": "planet",
+  "tags": [
+    "ocean",
+    "waves",
+    "weather"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v2",
+  "codeHash": "582219d82908f695",
+  "lineage": {
+    "id": "cd7a553f-ecd6-457b-9d06-66627eb8c169",
+    "createdAt": 1794939725763,
+    "originAuthorUsername": "nexowstudio"
+  },
+  "history": [
+    {
+      "createdAt": 1794939725763,
+      "origin": "ai",
+      "id": "a39e403c2d0be6f1-1a1eabea7c3",
+      "codeHash": "a39e403c2d0be6f1",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 0
+    },
+    {
+      "createdAt": 1794939770542,
+      "origin": "ai",
+      "id": "582219d82908f695-1a1eabf56ae",
+      "codeHash": "582219d82908f695",
+      "authorUsername": "nexowstudio",
+      "model": "claude-sonnet-5-5",
+      "n": 1
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1794939725763,
+      "prompt": "Open-Meteo Marine API (marine-api.open-meteo.com): current wave height, period and direction for a coast I pick, drawn as a compass with the swell arrow, plus a 5-day hourly wave chart.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "a39e403c2d0be6f1"
+      }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1794939770542,
+      "prompt": "Add a go/no-go score for surfing and for sailing with the reasoning shown, and let me save several coasts and flip between them.",
+      "provenance": {
+        "origin": "ai",
+        "authorUsername": "nexowstudio",
+        "model": "claude-sonnet-5-5",
+        "codeHash": "582219d82908f695"
+      }
+    }
+  ]
+}

@@ -313,7 +313,7 @@ async function onRefreshMedia(comment: CommunityComment) {
         @retry="retryNexow(null)"
       />
       <div v-if="loading && !comments.length" class="flex justify-center py-3">
-        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+        <UiLoadingSkeleton />
       </div>
 
       <template v-else-if="commentBranches.length">

@@ -74,5 +74,17 @@
     "at": 1786830005748,
     "authorUsername": "nexow",
     "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Make the event contracts widget deeper: a probability distribution I can click to filter, a watchlist I can pin markets to, a closing-soon timeline, a hover-able price chart with a 1d/7d/30d range, and a freshness indicator that tells me when the data is stale.",
+    "at": 1794936927857,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt it around four tabs (All, Movers, Closing soon, Watchlist). The implied-probability histogram filters by band, pins and the chosen range persist, the detail pane draws an SVG history with volume and a hover readout, and the market list and chart fail independently: a bad refresh keeps the last good data and flags it as stale. Selecting a market emits a 'market' event for wired neighbours.",
+    "at": 1794936928857,
+    "versionId": "v5"
   }
 ]

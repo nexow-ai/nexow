@@ -12,7 +12,7 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ added: [workspaceId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
-const { seedStarterPack, seeding } = useStarterPack()
+const { seedExampleWorkspaces, seeding } = useStarterPack()
 const { setActiveWorkspace } = useDashboards()
 const toast = useToast()
 
@@ -21,18 +21,28 @@ watch(open, (now) => { if (now) picks.value = [] })
 
 const widgetCount = computed(() => countExamples(picks.value))
 
+/** How long the modal holds on its loading state before getting out of the way. */
+const MODAL_HOLD_MS = 3000
+
 async function add() {
-  const workspaceId = await seedStarterPack({ force: true, categories: picks.value }).catch(() => null)
-  if (!workspaceId) {
-    toast.add({ title: t('account.starterPack.addFailed'), icon: 'i-lucide-triangle-alert', color: 'error' })
-    return
-  }
+  // Themed workspaces are built in the background, each appearing as soon as it is
+  // saved. The modal only waits for the first one (or MODAL_HOLD_MS), then closes.
+  const { firstReady, done } = seedExampleWorkspaces({ categories: picks.value })
+  const failed = () => toast.add({ title: t('account.starterPack.addFailed'), icon: 'i-lucide-triangle-alert', color: 'error' })
+  let ids: string[] | null = null
+  done.then((r) => { ids = r }, () => { ids = [] })
+  await Promise.race([firstReady, new Promise<void>((resolve) => setTimeout(resolve, MODAL_HOLD_MS))])
+  if (ids && !(ids as string[]).length) { failed(); return }
   open.value = false
-  // Land them on it: widgets added somewhere they can't see are indistinguishable
-  // from nothing happening.
-  setActiveWorkspace(workspaceId)
-  toast.add({ title: t('account.starterPack.added'), icon: 'i-lucide-check', color: 'primary' })
-  emit('added', workspaceId)
+  emit('added', '')
+  done.then(
+    (all) => {
+      // Land them on the first new workspace only now, once everything exists.
+      setActiveWorkspace(all[0]!)
+      toast.add({ title: t('account.starterPack.added'), icon: 'i-lucide-check', color: 'primary' })
+    },
+    failed
+  )
 }
 </script>
 

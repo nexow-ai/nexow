@@ -1,0 +1,30 @@
+// The WhatsApp (QR link) socket host: ONE always-on Cloudflare Container running
+// service/server.ts, behind worker/index.ts. Deployed on its own — it is NOT part of the
+// Nuxt Worker build or deploy.yml:
+//   cd workers/whatsapp && bun install && bunx wrangler deploy
+// Secrets (wrangler secret put): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, WHATSAPP_WORKER_SECRET.
+// The Nuxt app then needs NUXT_WHATSAPP_WORKER_URL (this Worker's URL) and
+// NUXT_WHATSAPP_WORKER_SECRET (the same value). Apply migration
+// 20261117100000_whatsapp_connector.sql BEFORE the first run.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexow-whatsapp",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-21",
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "WhatsappWorker",
+      "image": "./Dockerfile",
+      // 1 GiB: Baileys + a tiny HTTP server. Move to "standard-1" if memory runs short.
+      "instance_type": "basic",
+      // One process holds the sockets (the lease in public.whatsapp_web_leases backs this up).
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "WHATSAPP", "class_name": "WhatsappWorker" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WhatsappWorker"] }],
+  "triggers": { "crons": ["* * * * *"] }
+}

@@ -237,10 +237,10 @@ describe('CommunityPostFocusPanel — the fetch fallback', () => {
     hold()
     const wrapper = await mount({ postId: 'p-1' })
     await nextTick()
-    expect(wrapper.find('.animate-spin').exists()).toBe(true)
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
     release()
     await settle()
-    expect(wrapper.find('.animate-spin').exists()).toBe(false)
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('fetched by id')
   })
 

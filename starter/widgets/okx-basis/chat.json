@@ -89,5 +89,17 @@
     "at": 1786834235928,
     "authorUsername": "nexow",
     "versionId": "v7"
+  },
+  {
+    "role": "user",
+    "content": "Rebuild the OKX basis widget as a full term-structure dashboard: an SVG curve of annualised basis per expiry with the perp funding rate as a reference line, a contango/backwardation verdict, a spot vs perp vs quarterlies table, and a cash-and-carry calculator with a size I can type in and that is remembered. Keep it fresh on its own and show how stale it is.",
+    "at": 1794930042933,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rewrote it as a single scrollable dashboard. The SVG curve plots annualised basis per expiry against the perp funding line; click a dot or table row to pick the contract the cash-and-carry calculator prices (size is persisted, fees assumed at 15 bps). A verdict banner calls contango, backwardation or mixed and whether the curve steepens or flattens. It refreshes every 30s with a live/STALE age indicator, keeps the last good data if a refresh fails, shows a clear message if nothing loads, emits basis and symbol events for wired neighbours, and switches coin on an incoming symbol.",
+    "at": 1794930043933,
+    "versionId": "v8"
   }
 ]

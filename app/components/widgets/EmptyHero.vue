@@ -15,6 +15,8 @@ import { ANDROID_WIDGET_TITLE, phoneWidgetCode, phoneWidgetTitle } from '~/utils
 import { usePhones } from '~/composables/phones/usePhones'
 import { ASSET_ACCEPT, assetKindOf } from '~/widgets/assets'
 import { AssetStoreError, putAsset } from '~/widgets/assetStore'
+import { blankSheetFile } from '~/files/blankSheet'
+import { blankDocFile } from '~/files/blankDoc'
 import { assetErrorMessage, fileWidgetTree } from '~/files/fileWidgetTree'
 import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 import { notify } from '~/utils/notify'
@@ -68,12 +70,29 @@ function onCreate() {
   emit('create-prompt')
 }
 
-// Spreadsheet matches the empty-screen chip: this widget's chat opens with a
-// one-line draft, instead of applying code or an embed form.
-function onSpreadsheet() {
+// Spreadsheet / Document open their editor on a blank file (stored like any uploaded
+// file) — no chat prompt.
+async function onBlankFile(kind: 'sheet' | 'doc') {
   if (interactionsDisabled.value) return
-  useWidgetDraft(() => props.widgetId).set(t('widget.paletteStarter.prompt.spreadsheet'))
-  emit('create-prompt')
+  busy.value = true
+  try {
+    const file = kind === 'sheet'
+      ? await blankSheetFile(t('widget.paletteStarter.sheetName'))
+      : await blankDocFile(t('widget.paletteStarter.docName'))
+    const pointer = await putAsset(file, { name: file.name })
+    const ok = await applyStarterCode(props.widgetId, fileWidgetTree(pointer))
+    if (ok) emit('applied')
+    else notify({ level: 'error', title: t('widget.imageDropUploadError'), force: true })
+  } catch (err) {
+    if (err instanceof AssetStoreError && err.code === 'signed-out') {
+      if (!auth.isAuthenticated.value) openAuth('email')
+      notify({ level: 'info', title: t('widget.imageDropSignIn'), force: true })
+      return
+    }
+    notify({ level: 'error', title: assetErrorMessage(err, t, kind === 'sheet' ? 'xlsx' : 'docx'), force: true })
+  } finally {
+    busy.value = false
+  }
 }
 
 // ---- Media tile: hidden file input. The file becomes one of THIS widget's own files
@@ -664,10 +683,20 @@ const ctaGradient = {
           type="button"
           class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
           :disabled="interactionsDisabled"
-          @click="onSpreadsheet"
+          @click="onBlankFile('sheet')"
         >
           <UIcon name="i-lucide-table" class="size-4" />
           <span class="text-[11px] font-medium leading-tight">{{ $t('widget.paletteStarter.spreadsheet') }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="empty-hero-tile empty-hero-tile--secondary flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-40"
+          :disabled="interactionsDisabled"
+          @click="onBlankFile('doc')"
+        >
+          <UIcon name="i-lucide-file-text" class="size-4" />
+          <span class="text-[11px] font-medium leading-tight">{{ $t('widget.paletteStarter.document') }}</span>
         </button>
 
         <button

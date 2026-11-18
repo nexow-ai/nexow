@@ -63,5 +63,17 @@
     "at": 1786829553893,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the PredictIt board deeper: add a bid/ask ladder per contract, a movers scatter, an Edges tab that checks whether buying every Yes or every No ever beats par, pins that start recording my own price history, a live staleness indicator, and emit the opened market for wired widgets.",
+    "at": 1794936926162,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a bid-to-ask ladder per contract, a price-vs-move scatter, an Edges tab (all-Yes / all-No gross edge before fees), persisted filters and sort, pins that now also build a stored price history charted on the card, a ticking snapshot age with a STALE badge and a market event for neighbours.",
+    "at": 1794936927162,
+    "versionId": "v6"
   }
 ]

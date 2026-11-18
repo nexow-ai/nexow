@@ -106,6 +106,8 @@ const connectedOnly = ref(false)
 const publicOnly = ref(false)
 /** Hide coming-soon / unwired venues. */
 const availableOnly = ref(false)
+/** Fast Connectors: one-step OAuth / QR connections (no API keys). */
+const fastOnly = ref(false)
 /** The facet groups are a lot of chrome for a first open — collapsed behind one
  *  "Filters" row until asked for. */
 const filtersOpen = ref(false)
@@ -128,6 +130,12 @@ const quickFilters = computed(() => [
     active: availableOnly.value,
     icon: 'i-lucide-circle-check',
     labelKey: 'connections.catalog.availableOnly'
+  },
+  {
+    key: 'fast' as const,
+    active: fastOnly.value,
+    icon: 'i-lucide-zap',
+    labelKey: 'connections.catalog.fastOnly'
   }
 ])
 
@@ -217,6 +225,7 @@ function hasSavedConnection(venueId: string): boolean {
 /** Quick chips: Available ANDs; Connected/Public OR when both are on. */
 function matchesQuickFilters(venue: CatalogVenue): boolean {
   if (availableOnly.value && !venue.available) return false
+  if (fastOnly.value && !venue.fast) return false
   const wantConnected = connectedOnly.value
   const wantPublic = publicOnly.value
   if (!wantConnected && !wantPublic) return true
@@ -226,7 +235,7 @@ function matchesQuickFilters(venue: CatalogVenue): boolean {
 }
 
 function hasQuickFilters(): boolean {
-  return connectedOnly.value || publicOnly.value || availableOnly.value
+  return connectedOnly.value || publicOnly.value || availableOnly.value || fastOnly.value
 }
 
 function narrowByQuickFilters<T extends string>(ids: Set<T>, matches: (id: T) => boolean): Set<T> {
@@ -390,6 +399,7 @@ function clearFilters() {
   connectedOnly.value = false
   publicOnly.value = false
   availableOnly.value = false
+  fastOnly.value = false
   connectionsSearch.value = ''
   selectedCapabilities.value = []
   selectedAssetClasses.value = []
@@ -401,9 +411,10 @@ function clearFilters() {
   selectedWalletTypes.value = []
 }
 
-function toggleQuickFilter(key: 'connected' | 'public' | 'available') {
+function toggleQuickFilter(key: 'connected' | 'public' | 'available' | 'fast') {
   if (key === 'connected') connectedOnly.value = !connectedOnly.value
   else if (key === 'public') publicOnly.value = !publicOnly.value
+  else if (key === 'fast') fastOnly.value = !fastOnly.value
   else availableOnly.value = !availableOnly.value
   pruneSelections()
 }

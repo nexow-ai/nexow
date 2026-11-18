@@ -133,3 +133,17 @@ describe('removeLiveKitParticipant', () => {
     expect(payload.video).toEqual({ roomAdmin: true, room: 'nexow-room-a-b' })
   })
 })
+
+describe('call rooms', () => {
+  it('names one room per call and can dispatch an agent through the token', async () => {
+    const { liveKitCallName } = await import('~~/server/utils/livekit')
+    expect(liveKitCallName('abc')).toBe('nexow-call-abc')
+    const claims = liveKitClaims({ identity: 'u1', room: 'r', canPublish: true, canPublishData: true, dispatchAgent: { name: 'kwami', metadata: '{}' }, ttlSeconds: 60 }) as any
+    expect(claims.video.canPublishData).toBe(true)
+    expect(claims.roomConfig).toEqual({ agents: [{ agentName: 'kwami', metadata: '{}' }] })
+    // The default is unchanged: no data channel, no dispatch.
+    const plain = liveKitClaims({ identity: 'u1', room: 'r', canPublish: false, ttlSeconds: 60 }) as any
+    expect(plain.video.canPublishData).toBe(false)
+    expect(plain.roomConfig).toBeUndefined()
+  })
+})

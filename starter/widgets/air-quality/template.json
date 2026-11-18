@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "16eeaeb8c9ec737a",
+  "activeVersionId": "v6",
+  "codeHash": "6814d9c2b9326731",
   "lineage": {
     "id": "9168f678-8167-414d-b41a-409c37140874",
     "createdAt": 1786239997760,
@@ -63,6 +63,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794930367446,
+      "origin": "manual",
+      "codeHash": "6814d9c2b9326731",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -124,6 +131,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "16eeaeb8c9ec737a"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794930367446,
+      "prompt": "Make the air quality widget deeper: chart the next 48 hours too, let me pick which pollutant to chart, add a day-by-hour heatmap, let me pin several cities and compare them, and tell me the best window to go outside.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "6814d9c2b9326731"
       }
     }
   ],

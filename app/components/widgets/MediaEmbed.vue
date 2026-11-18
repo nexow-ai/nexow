@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
 import { youtubeWatchUrl } from '~/widgets/embedMedia'
 import { isPlanRefusal, postEmbedJson } from '~/widgets/webEmbedRoutes'
+import { registerCloudBrowser } from '~/widgets/cloudBrowserRegistry'
 import { hostOf, isKnownBlocked, rememberHostVerdict, type HostVerdict } from '~/widgets/knownBlockedSites'
 import { notify } from '~/utils/notify'
 
@@ -101,6 +102,25 @@ const cloud = useCloudBrowser({
   }
 })
 const remoteUrl = cloud.viewerUrl
+// Let the Copilot's web_widget tool find this widget's cloud browser by id (and ask it to
+// open through the same gates a press would). Only a real widget has an id.
+let unregisterCloud: (() => void) | null = null
+watch(
+  () => props.widgetId,
+  (id) => {
+    unregisterCloud?.()
+    unregisterCloud = id
+      ? registerCloudBrowser(id, {
+        sessionId: () => cloud.currentSessionId(),
+        keyBody: () => cloud.keyBody(),
+        open: () => openCloudBrowser({ auto: true }),
+        lastError: () => failureDetail.value
+      })
+      : null
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => { unregisterCloud?.(); unregisterCloud = null })
 const remoteLoading = cloud.loading
 const needsOwnKey = cloud.needsOwnKey
 

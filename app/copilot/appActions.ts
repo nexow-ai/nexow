@@ -39,10 +39,10 @@ export type AppSurface = (typeof APP_SURFACES)[number]
  * against the app's own tab guards so the two cannot drift.
  */
 export const SURFACE_TABS: Readonly<Record<AppSurface, readonly string[]>> = {
-  copilot: ['chat', 'history', 'skills', 'kwami'],
+  copilot: ['kwami', 'chat', 'history', 'skills'],
   kwami: [],
-  account: ['profile', 'reputation', 'inbox', 'contacts', 'usage', 'notices', 'plans'],
-  community: ['discover', 'chat', 'dao', 'following', 'people', 'search', 'messages', 'inbox'],
+  account: ['profile', 'reputation', 'usage', 'plans'],
+  community: ['discover', 'chat', 'dao', 'following', 'people', 'search', 'messages', 'contacts', 'inbox'],
   marketplace: ['widget', 'screen', 'workspace', 'bot', 'agent', 'theme', 'store', 'purchases', 'royalties'],
   library: ['on-canvas', 'library', 'apps', 'groups', 'screens', 'workspaces'],
   connectors: ['finance', 'ai', 'wallets', 'services', 'socials', 'data', 'apis'],
@@ -73,6 +73,11 @@ export const APP_TOOL_NAMES = [
   'widget_readout',
   'widget_invoke',
   'app_settings',
+  'canvas_elements',
+  'add_content',
+  'web_widget',
+  'screen_recording',
+  'arrange_canvas',
   'revert_last_change',
   'find_people',
   'messages',
@@ -122,6 +127,11 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   widget_readout: 'browser',
   widget_invoke: 'browser',
   app_settings: 'browser',
+  canvas_elements: 'browser',
+  add_content: 'browser',
+  web_widget: 'browser',
+  screen_recording: 'browser',
+  arrange_canvas: 'server',
   revert_last_change: 'server',
   find_people: 'browser',
   messages: 'browser',
@@ -174,6 +184,11 @@ export function needsConfirm(name: string, input: Record<string, unknown>): bool
     case 'messages': return op === 'send'
     case 'community_post':
     case 'widget_invoke': return true
+    // May ask the user's yes mid-call (a button that pays/sends, typing with submit), and
+    // acts on a live page — so it is claimed, not replayed, and waits as long as a confirm.
+    case 'web_widget': return op === 'click' || op === 'type'
+    // Raises the click-only "Start recording" card: claimed, not replayed, and it waits for a tap.
+    case 'screen_recording': return op === 'start'
     case 'marketplace': return op === 'install'
     default: return false
   }
@@ -189,6 +204,11 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
   if (needsConfirm(name, input)) return true
   switch (name) {
     case 'build_dashboard': return true
+    // A replayed batch would draw every note and shape twice.
+    // Every op makes a new file/widget or edits one; a replayed round must not do it twice.
+    case 'add_content': return true
+    case 'web_widget': return op === 'open'
+    case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram'].includes((o as { op?: string })?.op ?? ''))
     case 'insert_canvas_element': return true
     case 'manage_workspace': return op === 'create'
     case 'manage_screen': return op === 'duplicate'
@@ -203,6 +223,12 @@ export function browserCallTimeoutMs(name: string, input: Record<string, unknown
   if (name === '__confirm' || needsConfirm(name, input)) return 180_000
   if (name === 'widget_invoke') return 180_000
   if (name === 'look') return 45_000
+  // Downloads a file, builds a document, uploads the bytes.
+  if (name === 'add_content') return 90_000
+  // Opens a cloud browser (up to ~45 s) and drives a page.
+  if (name === 'web_widget') return 120_000
+  // Writes wait for the user's confirmation; reads are one Google round trip.
+  if (name === 'calendar' || name === 'mail' || name === 'whatsapp') return ['create', 'update', 'delete', 'reply', 'send'].includes(String(input.action)) ? 180_000 : 45_000
   if (name === 'read_sheet' || name === 'social_feed' || name === 'vector_search' || name === 'read_widget_data') return 45_000
   if (name === 'link_widgets' || name === 'marketplace' || name === 'library') return 90_000
   return 15_000
@@ -377,6 +403,8 @@ export interface AppTreeWidget {
   hidden?: boolean
   /** Present only for the independent widget hosted by a custom panel. */
   panelId?: string
+  /** Coarse place on the canvas ("top-left", "centre"…), active screen only. */
+  at?: string
 }
 export interface AppTreePanel {id:string;widgetId:string;title:string;open?:boolean}
 
@@ -642,4 +670,15 @@ export function enumArg<T extends string>(input: Record<string, unknown>, key: s
 export function untrusted(text: string): string {
   const clean = String(text ?? '').replace(/<\/?untrusted>/gi, '')
   return `<untrusted>\n${clean}\n</untrusted>`
+}
+
+/** A coarse, speakable place for a box centred at (cx, cy) in canvas fractions — what
+ *  lets the model resolve "the note on the right" without being told coordinates. */
+export function coarsePlace(cx: number, cy: number): string {
+  const col = cx < 1 / 3 ? 'left' : cx < 2 / 3 ? 'centre' : 'right'
+  const row = cy < 1 / 3 ? 'top' : cy < 2 / 3 ? 'middle' : 'bottom'
+  if (row === 'middle' && col === 'centre') return 'centre'
+  if (row === 'middle') return col
+  if (col === 'centre') return row
+  return `${row}-${col}`
 }

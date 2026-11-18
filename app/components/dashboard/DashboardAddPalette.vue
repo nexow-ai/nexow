@@ -13,13 +13,14 @@ import { pickRandom, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 
 /** A blank widget whose chat opens immediately — the shape chips insert a board
  *  element instead, and "Add a widget" lands on the welcome hero. */
-export type PaletteStarter = 'camera' | 'website' | 'app' | 'spreadsheet'
+export type PaletteStarter = 'camera' | 'website' | 'app' | 'spreadsheet' | 'document'
 
 const STARTERS: { kind: PaletteStarter; icon: string }[] = [
   { kind: 'camera', icon: 'i-lucide-camera' },
   { kind: 'website', icon: 'i-lucide-globe' },
   { kind: 'app', icon: 'i-lucide-app-window' },
-  { kind: 'spreadsheet', icon: 'i-lucide-table' }
+  { kind: 'spreadsheet', icon: 'i-lucide-table' },
+  { kind: 'document', icon: 'i-lucide-file-text' }
 ]
 
 withDefaults(defineProps<{

@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v7",
-  "codeHash": "d87c74aa358053cd",
+  "activeVersionId": "v8",
+  "codeHash": "131f5983450821aa",
   "lineage": {
     "id": "033e4ec3-d915-495a-b196-08f3ec55bac4",
     "createdAt": 1786833536089,
@@ -79,6 +79,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 6
+    },
+    {
+      "createdAt": 1794930042933,
+      "origin": "manual",
+      "codeHash": "131f5983450821aa",
+      "authorUsername": "nexow",
+      "n": 7
     }
   ],
   "versions": [
@@ -164,6 +171,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "d87c74aa358053cd"
+      }
+    },
+    {
+      "id": "v8",
+      "file": "v8.js",
+      "createdAt": 1794930042933,
+      "prompt": "Rebuild the OKX basis widget as a full term-structure dashboard: an SVG curve of annualised basis per expiry with the perp funding rate as a reference line, a contango/backwardation verdict, a spot vs perp vs quarterlies table, and a cash-and-carry calculator with a size I can type in and that is remembered. Keep it fresh on its own and show how stale it is.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "131f5983450821aa"
       }
     }
   ],

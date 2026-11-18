@@ -21,7 +21,7 @@ import { appManifestOf } from '~/widgets/apps/tree'
 import { formatWidgetReadout } from '~/copilot/widgetReadout'
 import { formatAppState, formatWhere, type AppStateSnapshot } from '~/copilot/appStateSummary'
 import { requestWidgetAction } from '~/widgets/widgetActions'
-import { APP_SURFACES, matchByName, type AppSurface, type AppTree, type AppTreeWidget, type ScreenHit } from '~/copilot/appActions'
+import { APP_SURFACES, coarsePlace, matchByName, type AppSurface, type AppTree, type AppTreeWidget, type ScreenHit } from '~/copilot/appActions'
 import type {
   AppConfirmRequest,
   AppPerson,
@@ -76,6 +76,14 @@ import { useAssetInstall } from '~/composables/marketplace/useAssetInstall'
 import { PRESETS, applyPreset } from '~/utils/appearance/appearancePresets'
 import type { PostArtifact } from '~/types/profileFeed'
 import type { Dashboard, Workspace } from '~/widgets/dashboards/types'
+import { screenBoxes } from '~/copilot/canvasArrange'
+import { putAsset, assetBytes } from '~/widgets/assetStore'
+import { commitAssetChange } from '~/widgets/assetCommit'
+import { fileWidgetTree } from '~/files/fileWidgetTree'
+import { downloadMedia } from '~/widgets/mediaDownload'
+import { cloudBrowserFor } from '~/widgets/cloudBrowserRegistry'
+import { recorderControl } from '~/capture/recorderControl'
+import { assetFiles } from '~/widgets/assets'
 
 /** The interface languages the app ships (nuxt.config i18n.locales). */
 export const APP_LOCALES = ['en', 'es', 'pt', 'fr', 'de', 'zh', 'ja'] as const
@@ -302,7 +310,9 @@ export function useCopilotAppDeps() {
       dmGroups: useDmGroups(),
       notifications: useCommunityNotifications(),
       marketplaceAssets: useMarketplaceAssets(),
-      assetInstall: useAssetInstall()
+      assetInstall: useAssetInstall(),
+      webAccess: useWebEmbedAccess(),
+      imageUpload: useDashboardImageUpload()
     }
   }
 
@@ -397,8 +407,18 @@ export function useCopilotAppDeps() {
       panels.push({ surface: s, tab, expanded: z.panelExpand.isPanelExpanded(s) })
     }
     for(const panel of z.customPanels.panels.value)if(z.customPanels.isOpen(panel.id))panels.push({surface:`panel:${panel.id}`,expanded:z.panelExpand.isPanelExpanded(panel.id)})
+    const t = tree()
+    const d = dashboards.activeDashboard.value
+    const at = (b: { fx: number, fy: number, fw: number, fh: number }) => coarsePlace(b.fx + b.fw / 2, b.fy + b.fh / 2)
+    if (d) {
+      const places = new Map(d.widgets.map((w) => [w.id, at(w)]))
+      const active = t.workspaces.flatMap((ws) => ws.screens).find((x) => x.id === d.id)
+      if (active) active.widgets = (active.widgets ?? []).map((w) => ({ ...w, at: places.get(w.id) }))
+    }
     return {
-      tree: tree(),
+      tree: t,
+      recording: (() => { const rc = recorderControl(); return rc && rc.state() !== 'idle' ? { state: rc.state(), elapsedMs: rc.elapsedMs() } : undefined })(),
+      board: (d?.boardElements ?? []).map((e) => ({ id: e.id, kind: e.kind, text: e.content || undefined, at: at(e) })),
       panels,
       unread: {
         notifications: z.notifications.unreadCount.value,
@@ -825,6 +845,100 @@ export function useCopilotAppDeps() {
         }
       },
 
+      recorder: () => {
+        const control = recorderControl()
+        if (!control) return null
+        // The browser's screen picker needs a click from a moment ago. If that moment has
+        // passed (a slow claim, a stale card), say so instead of opening a picker that fails.
+        return {
+          ...control,
+          start: async () => {
+            const ua = (typeof navigator !== 'undefined' ? navigator : undefined)?.userActivation
+            if (ua && !ua.isActive) throw new Error('The browser needs a direct click to start a screen recording and it has been too long since the tap. Ask the user to press Record in the toolbar\'s capture menu, or to try again.')
+            // The confirmation card is still fading out (and, while it does, shows its generic
+            // "Confirm order" copy). Let it finish so the first seconds of the take are the
+            // app, not a dialog. Bounded, and well inside the click's activation window.
+            if (typeof document !== 'undefined') {
+              for (let i = 0; i < 24 && document.querySelector('[role="dialog"]'); i++) await new Promise((r) => setTimeout(r, 50))
+            }
+            await control.start()
+          }
+        }
+      },
+
+      web: {
+        handle: (widgetId) => {
+          const h = cloudBrowserFor(widgetId)
+          return h ? { sessionId: h.sessionId, open: h.open, lastError: h.lastError } : null
+        },
+        drive: async (widgetId, sessionId, action) => {
+          const h = cloudBrowserFor(widgetId)
+          const res = await fetch('/api/embeds/web/drive', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, action, ...(h?.keyBody() ?? {}) }),
+            signal: opts.signal
+          })
+          if (!res.ok) {
+            const data = await res.json().catch(() => null) as { statusMessage?: string, message?: string } | null
+            throw new Error(data?.statusMessage || data?.message || res.statusText || `HTTP ${res.status}`)
+          }
+          return await res.json()
+        },
+        addSite: (url, title) => dashboards.addSiteWidget({ url, title }),
+        allowed: () => c().webAccess.allows('remoteBrowser')
+      },
+
+      content: {
+        addFile: async (blob, name) => {
+          const d = dashboards.activeDashboard.value
+          if (!d || d.locked) return null
+          const pointer = await putAsset(blob, { name })
+          const tree = fileWidgetTree(pointer)
+          if (!(await dashboards.addFileWidget({ tree }, d.id))) return null
+          // addFileWidget pushes the new box last.
+          return { widgetId: d.widgets[d.widgets.length - 1]?.id ?? null, title: tree.title }
+        },
+        download: (url) => downloadMedia(url, { signal: opts.signal }),
+        publish: async (blob, name) => {
+          const userId = c().auth.userId.value
+          if (!userId) throw new Error('Sign in to add pictures and videos to the canvas.')
+          return c().imageUpload.uploadDashboardImage(new File([blob], name, { type: blob.type }), userId)
+        },
+        addSite: (url, title) => dashboards.addSiteWidget({ url, title }),
+        webEmbedAllowed: () => c().webAccess.allows('insert'),
+        readSheet: async (widgetId) => {
+          const record = await getWidgetRecord(widgetId)
+          const version = record?.versions.find((v) => v.id === record.activeVersionId) ?? null
+          const hit = assetFiles(versionFiles(version)).find((a) => a.pointer.kind === 'excel')
+          if (!hit) return null
+          return { bytes: await assetBytes(hit.pointer), name: hit.pointer.name, path: hit.path, ext: hit.pointer.ext }
+        },
+        replaceFile: async (widgetId, path, blob, name) => {
+          const pointer = await putAsset(blob, { name })
+          const res = await commitAssetChange(widgetId, { put: [{ path, pointer }] })
+          return res.error
+        }
+      },
+
+      canvas: {
+        boxes: () => {
+          const d = dashboards.activeDashboard.value
+          return d ? screenBoxes(d) : []
+        },
+        arrange: (plan) => {
+          const d = dashboards.activeDashboard.value
+          if (!d || d.locked) return null
+          return dashboards.applyArrangeMoves(plan.moves, d.id)
+        }
+      },
+
+      elements: {
+        list: () => dashboards.activeDashboard.value?.boardElements ?? [],
+        canvas: () => (import.meta.client ? { w: window.innerWidth, h: Math.max(200, window.innerHeight - 40) } : { w: 1280, h: 720 }),
+        apply: (plan) => dashboards.applyBoardPlan(plan)
+      },
+
       look: async (widgetIds) => {
         const z = c()
         const all = tree()
@@ -1084,7 +1198,7 @@ export function useCopilotAppDeps() {
           const z = c()
           if (source === 'social') z.notificationsPopup.openNotifications()
           else if (source === 'inbox') z.account.openInboxSection('inbox')
-          else z.account.openAccountTab('notices')
+          else z.account.openInboxSection('notices')
         }
       },
 
@@ -1173,7 +1287,8 @@ export function useCopilotAppDeps() {
               editable: req.editable,
               danger: req.danger,
               origin: 'copilot',
-              voiceConfirmable: true
+              // A step the browser only allows right after a click can't be answered by voice.
+              voiceConfirmable: req.clickOnly !== true
             },
             { signal: controller.signal }
           )

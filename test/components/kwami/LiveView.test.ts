@@ -46,8 +46,10 @@ describe('KwamiLiveView', () => {
     state.threads = { k1: thread, other: [] }
     const wrapper = await mountSuspended(LiveView)
     await flushPromises()
+    // The newest exchange is open: its question, answer and action each get a label.
     const labels = wrapper.findAll('.kwami-live-label').map((l) => l.text())
     expect(labels).toEqual(['Open my BTC screen', 'Done — BTC is open.', 'app.open'])
+    expect(wrapper.find('[data-testid="kwami-live-rail"]').exists()).toBe(false)
   })
 
   it('falls back to the thread on screen before Kwami has one', async () => {
@@ -55,6 +57,16 @@ describe('KwamiLiveView', () => {
     state.threads = { screen: thread }
     const wrapper = await mountSuspended(LiveView)
     expect(wrapper.findAll('.kwami-live-label')).toHaveLength(3)
+  })
+
+  it('folds older exchanges into one labelled node with an action count', async () => {
+    state.kwamiThread = 'k1'
+    state.threads = { k1: [...thread, { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'And ETH?' }] }] }
+    const wrapper = await mountSuspended(LiveView)
+    await flushPromises()
+    const labels = wrapper.findAll('.kwami-live-label').map((l) => l.text())
+    expect(labels).toEqual(['Open my BTC screen+1', 'And ETH?'])
+    expect(wrapper.find('[data-testid="kwami-live-rail"]').exists()).toBe(true)
   })
 
   it('says what will appear when there is nothing yet', async () => {

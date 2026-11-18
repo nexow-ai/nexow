@@ -20,8 +20,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v6",
-  "codeHash": "e08b251c94045288",
+  "activeVersionId": "v7",
+  "codeHash": "874c8946afb757d4",
   "lineage": {
     "id": "a2ec73fa-a200-42c4-92d9-b604548cdf2f",
     "createdAt": 1786830225193,
@@ -75,6 +75,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 5
+    },
+    {
+      "createdAt": 1794930659697,
+      "origin": "manual",
+      "codeHash": "874c8946afb757d4",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -148,6 +155,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "e08b251c94045288"
+      }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1794930659697,
+      "prompt": "Go beyond the dispersion line: show each exchange's premium vs the cross-venue median as its own line, add a buy-here-sell-there matrix net of fees, a route view that shows how often an arbitrage was profitable, a venue table, pinned pairs, and mark stale or failing venues individually.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "874c8946afb757d4"
       }
     }
   ],

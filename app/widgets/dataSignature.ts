@@ -66,6 +66,14 @@ export const BLOCKED_DATA_METHODS = [
   'delete',
   'scrape',
   'http',
+  // The owner's calendar and mailbox: PRIVATE personal data. A published endpoint would
+  // serve it to strangers from the author's own Google token.
+  'calendar',
+  'calendarBusy',
+  'mail',
+  'mailThread',
+  'chats',
+  'chatMessages',
   // Same reason as `http`, which it is built on: already credential-free, so a
   // published `asset` endpoint would be a pure open proxy — and a BINARY one, which
   // makes it a more attractive host for someone else's payload than the JSON path.

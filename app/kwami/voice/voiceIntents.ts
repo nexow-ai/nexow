@@ -39,6 +39,7 @@ export type VoiceIntent =
   | { kind: 'close', surface: VoiceSurface | 'all' }
   | { kind: 'undo' }
   | { kind: 'mode', mode: 'dark' | 'light' }
+  | { kind: 'tidy' }
 
 // ───────────────────────────── normalisation ─────────────────────────────
 
@@ -267,6 +268,7 @@ const EN: Pattern[] = [
     re: /^(?:(?:switch to|turn on|enable|use|set|change to|activate|go to) )?(?:the )?(?<m>dark|night|light|day) (?:mode|theme)$/,
     build: (g) => ({ kind: 'mode', mode: g.m === 'dark' || g.m === 'night' ? 'dark' : 'light' })
   },
+  { re: /^(?:tidy|clean|organi[sz]e|arrange|sort|straighten) (?:up )?(?:the |this |my )?(?:screen|canvas|board|layout|dashboard|everything)(?: up)?$|^(?:tidy|clean) (?:it |this |everything )?up$/, build: fixed({ kind: 'tidy' }) },
   { re: new RegExp(`^(?:${EN_GO} )?(?:the )?next screen$`), build: fixed({ kind: 'screen', ref: 'next' }) },
   {
     re: new RegExp(`^(?:(?:${EN_GO} )?(?:the )?previous screen|(?:go )?back (?:a|one) screen|(?:${EN_GO} )?the screen before)$`),
@@ -299,6 +301,7 @@ const ES: Pattern[] = [
     re: /^(?:(?:pon|ponme|activa|usa|usar|cambia a|cambia al|cambiar a|cambiar al) )?(?:el )?(?:modo|tema) (?<m>oscuro|nocturno|noche|claro|dia)$/,
     build: (g) => ({ kind: 'mode', mode: g.m === 'claro' || g.m === 'dia' ? 'light' : 'dark' })
   },
+  { re: /^(?:ordena|ordenar|organiza|organizar|acomoda|acomodar|arregla|limpia|alinea)(?: (?:la|el|mi|esta))? (?:pantalla|lienzo|canvas|tablero|diseno|escritorio)$|^(?:ordena|organiza|acomoda|limpia)(?:lo)?(?: todo)?$/, build: fixed({ kind: 'tidy' }) },
   { re: new RegExp(`^(?:${ES_PREFIX} )?(?:la )?(?:siguiente pantalla|pantalla siguiente|proxima pantalla|pantalla proxima)$`), build: fixed({ kind: 'screen', ref: 'next' }) },
   { re: new RegExp(`^(?:${ES_PREFIX} )?(?:la )?(?:pantalla anterior|anterior pantalla)$`), build: fixed({ kind: 'screen', ref: 'previous' }) },
   { re: /^(?:cierra|cerrar|oculta|quita|esconde)(?:lo)? todo$|^cierra(?:los)? todos(?: los paneles)?$|^(?:cierra|cerrar|oculta) (?:todos )?los paneles$/, build: fixed({ kind: 'close', surface: 'all' }) },

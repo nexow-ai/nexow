@@ -15,7 +15,7 @@ async function act(id: string, action: 'accept' | 'leave') {
       <h3 class="text-sm font-medium">{{ t('widget.dataCollab.sharedWidgets') }}</h3>
       <button type="button" class="rounded p-1 text-xs text-primary" @click="collaboration.load">{{ t('widget.dataCollab.refresh') }}</button>
     </div>
-    <p v-if="collaboration.loading.value" class="text-xs text-muted">{{ t('widget.dataCollab.loading') }}</p>
+    <UiLoadingSkeleton v-if="collaboration.loading.value" :rows="2" class="!px-0" />
     <p v-else-if="collaboration.error.value || error" role="alert" class="text-xs text-error">{{ t('widget.dataCollab.failed') }}</p>
     <p v-else-if="!collaboration.sessions.value.length" class="text-xs text-muted">{{ t('widget.dataCollab.noInvites') }}</p>
     <div v-for="session in collaboration.sessions.value" :key="session.id" class="flex flex-wrap items-center gap-2 rounded-lg border border-default p-2 text-xs">

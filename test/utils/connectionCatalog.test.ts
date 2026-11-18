@@ -312,6 +312,7 @@ describe('connectionCatalog', () => {
         'bluesky',
         'devto',
         'discord',
+        'gmail',
         'hackernews',
         'lemmy',
         'mastodon',
@@ -321,6 +322,7 @@ describe('connectionCatalog', () => {
         'strava',
         'telegram',
         'twitter',
+        'whatsapp',
         'youtube'
       ])
       const search = filterCatalog({ capabilities: ['social_search'], tab: 'socials' })
@@ -364,7 +366,7 @@ describe('connectionCatalog', () => {
         'telegram',
         'twitter'
       ])
-      expect(byType('messaging')).toEqual(['discord', 'slack', 'telegram'])
+      expect(byType('messaging')).toEqual(['discord', 'gmail', 'slack', 'telegram', 'whatsapp'])
     })
 
     it('does not double-list a venue matching several selected types', () => {
@@ -375,13 +377,15 @@ describe('connectionCatalog', () => {
         'bluesky',
         'devto',
         'discord',
+        'gmail',
         'hackernews',
         'lemmy',
         'mastodon',
         'reddit',
         'slack',
         'telegram',
-        'twitter'
+        'twitter',
+        'whatsapp'
       ])
       expect(new Set(ids).size).toBe(ids.length)
     })

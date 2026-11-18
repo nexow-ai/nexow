@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { SPINE_STEP, buildChatTree, layoutChatTree, spinePosition } from '~/kwami/chatTree'
+import { SPINE_STEP, buildChatTree, clampScroll, groupAnchor, groupChatTree, layoutChatTree, spinePosition, travelAim, wheelPixels } from '~/kwami/chatTree'
 import type { CopilotMessage } from '~/copilot/copilotTypes'
 
 const conversation: CopilotMessage[] = [
@@ -81,5 +81,58 @@ describe('layoutChatTree — a tree you can orbit', () => {
   it('never moves a node when the conversation grows', () => {
     const grown = layoutChatTree(buildChatTree([...conversation, { id: 'u3', role: 'user', parts: [{ type: 'text', text: 'more' }] }]))
     for (const [id, p] of pos) expect(grown.get(id)).toEqual(p)
+  })
+})
+
+describe('groupChatTree — one node per exchange', () => {
+  const nodes = buildChatTree(conversation)
+  const groups = groupChatTree(nodes)
+
+  it('folds a question, its answer and every action into one group', () => {
+    expect(groups.map((g) => g.id)).toEqual(['g:u1', 'g:u2'])
+    expect(groups[0]).toMatchObject({ userId: 'u1', assistantId: 'a1', voice: true, label: 'Open the BTC dashboard and build me a funding c…', preview: 'Opened BTC and started the chart.' })
+    expect(groups[0]!.nodeIds).toEqual(['u1', 'a1', 'a1:t1', 'a1:s1', 'a1:t2'])
+    expect(groups[0]!.counts).toEqual({ action: 2, search: 1, error: 0 })
+    expect(groups[0]!.durationMs).toBe(120)
+  })
+
+  it('rolls the status up: error beats running beats done', () => {
+    expect(groups[0]!.status).toBe('running')
+    expect(groups[1]!.status).toBe('error')
+    expect(groups[1]!.counts.error).toBe(1)
+  })
+
+  it('keeps summaries and unanswered / unasked turns as their own groups', () => {
+    const g = groupChatTree(buildChatTree([
+      { id: 's', role: 'user', summary: { text: 'Earlier', droppedMessages: 1, tokensBefore: 1, tokensAfter: 1, at: 1 } },
+      { id: 'a', role: 'assistant', status: 'done', events: [{ id: 'x', type: 'text', text: 'hi' }] },
+      { id: 'u', role: 'user', parts: [{ type: 'text', text: 'q' }] }
+    ]))
+    expect(g.map((x) => [x.id, x.kind, x.assistantId ?? null])).toEqual([['g:s', 'summary', null], ['g:a', 'exchange', 'a'], ['g:u', 'exchange', null]])
+  })
+
+  it('never moves a group when the conversation grows', () => {
+    const grown = groupChatTree(buildChatTree([...conversation, { id: 'u3', role: 'user', parts: [{ type: 'text', text: 'more' }] }]))
+    groups.forEach((g, i) => expect(groupAnchor(grown[i]!)).toEqual(groupAnchor(g)))
+  })
+})
+
+describe('travelAim — scrolling slides the camera down the helix', () => {
+  const groups = groupChatTree(buildChatTree(conversation))
+  it('lands on an anchor at whole positions and blends between them', () => {
+    expect(travelAim(0, groups)).toEqual(groupAnchor(groups[0]!))
+    expect(travelAim(1, groups)).toEqual(groupAnchor(groups[1]!))
+    const mid = travelAim(0.5, groups)!
+    expect(mid.y).toBeCloseTo((groupAnchor(groups[0]!).y + groupAnchor(groups[1]!).y) / 2)
+  })
+  it('clamps, and has nothing to aim at when empty', () => {
+    expect(travelAim(99, groups)).toEqual(groupAnchor(groups[1]!))
+    expect(travelAim(-3, groups)).toEqual(groupAnchor(groups[0]!))
+    expect(travelAim(0, [])).toBeNull()
+  })
+  it('reads wheel deltas in pixels whatever the unit', () => {
+    expect(wheelPixels({ deltaY: 3, deltaMode: 1 })).toBe(48)
+    expect(wheelPixels({ deltaY: 10 })).toBe(10)
+    expect(clampScroll(5, 3)).toBe(2)
   })
 })

@@ -161,7 +161,7 @@ function onFollow() {
 
     <div class="min-h-0 flex-1 overflow-y-auto">
       <div v-if="loading && !post" class="flex justify-center py-16">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+        <UiLoadingSkeleton />
       </div>
       <CommunityPostCard
         v-else-if="post"

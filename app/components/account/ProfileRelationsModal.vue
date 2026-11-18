@@ -75,7 +75,7 @@ onBeforeUnmount(() => observer?.disconnect())
     <template #body>
       <div ref="scrollEl" class="max-h-[60vh] overflow-y-auto p-2">
         <div v-if="loading" class="flex justify-center py-10">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+          <UiLoadingSkeleton />
         </div>
 
         <p v-else-if="failed" class="py-10 text-center text-sm text-dimmed">
@@ -130,7 +130,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
         <div ref="sentinel" class="h-px" />
         <div v-if="loadingMore" class="flex justify-center py-3">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-dimmed" />
+          <UiLoadingSkeleton />
         </div>
       </div>
     </template>

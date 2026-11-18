@@ -1,0 +1,41 @@
+[
+  {
+    "role": "user",
+    "content": "Show the ISS right now on the built-in map using a keyless HTTPS position source, with its ground track for the next 90 minutes and the current altitude and speed. Open Notify is HTTP-only and will be blocked as mixed content, so use an HTTPS source.",
+    "at": 1794939392543,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "I built the ISS tracker, but I haven't seen it render, so it's untested in the panel. It shows the ISS's current position on the built-in map and a dashed ground track for the next 90 minutes. The header shows altitude and speed in km/h and km/s.\n\n- **Source:** it uses the keyless HTTPS API `api.wheretheiss.at`. I probed the position and the multi-timestamp track endpoint, and both returned data.\n- **Refresh:** the position refreshes every 10 seconds and the track every 2 minutes. Polling pauses when the widget is off-screen.\n- **Track:** it is 10 points at 10-minute steps, split where it crosses the antimeridian so no line is drawn across the whole map.\n- **Failures:** if a fetch fails, the last good reading stays visible with a \"STALE\" label.\n- **Map behaviour:** the map follows the ISS until you drag it.\n- **README:** I couldn't write the README. The `write_file` tool wasn't available, so the widget has no README yet.",
+    "at": 1794939424663,
+    "authorUsername": "nexowstudio",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Add a \"who is overhead\" readout: the distance from a place I pick on the map to the station, and whether it is visible tonight. Persist the place.",
+    "at": 1794939424663,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "I added a \"who is overhead\" readout under the header. I haven't seen it render, so it's untested in the panel.\n\n- **Picking a place:** click the map to drop a blue pin. The place is saved in `ctx.state.place` and comes back after a reload.\n- **Distance:** the readout shows the ground distance and the straight-line distance to the station, plus its elevation angle above your horizon.\n- **Visibility:** the station counts as visible when all of these hold:\n  - it is above your horizon, and above 10° for a clean \"Visible now\";\n  - the sun at your place is more than 6° below the horizon;\n  - the station is in sunlight.\n- **Limit:** the verdict is for right now only. It is not a forecast of tonight's passes, and the readout says so. A real pass prediction would need orbit propagation, which I haven't added.\n- **README:** I didn't write one this time either.",
+    "at": 1794939452626,
+    "authorUsername": "nexowstudio",
+    "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "Handle the feed being down with a real message and the last known position.",
+    "at": 1794939452626,
+    "authorUsername": "nexowstudio"
+  },
+  {
+    "role": "assistant",
+    "content": "I added a \"Feed down\" banner for when the position feed fails. I haven't seen it render, so it's untested in the panel.\n\n- **Message:** the banner says whether you appear to be offline or `api.wheretheiss.at` isn't responding, and gives the error. It has a \"Retry now\" button, and the widget retries automatically every 10 seconds. It also retries when the browser comes back online.\n- **Last known position:** the header and map keep the last good reading, labelled \"STALE · last known\". The time shown is when the reading was taken, not when the feed failed. The map marker's tooltip says \"last known if feed is down\".\n- **Overhead readout:** while the feed is down, the distance to the station is labelled last-known. The visible-or-not verdict reads \"unknown — live position unavailable\" instead of a stale answer.\n- **No saved position:** if the feed is down and nothing is saved, you get \"ISS position unavailable\" and the banner.\n- **Track:** a failed ground-track fetch no longer marks the position as stale. The track fetch is simply retried on the next refresh.\n\nI still haven't written a README.",
+    "at": 1794939481227,
+    "authorUsername": "nexowstudio",
+    "versionId": "v3"
+  }
+]

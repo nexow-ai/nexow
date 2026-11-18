@@ -37,5 +37,41 @@
     "at": 1786237688075,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Add a Compare venues view: take the most active yes/no questions on Polymarket and find the look-alike question on Kalshi and PredictIt (both keyless), then show each venue's probability next to Polymarket's and the gap in points, biggest gap first. Match on wording, not on resolution rules, and say so. If one venue is down, compare with the other and say which is missing.",
+    "at": 1794936913793,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a Markets / Compare venues switch. Compare takes the 100 most active Polymarket questions, keeps the yes/no ones, and looks for a look-alike among open Kalshi markets and PredictIt contracts: the same year and numbers, and every capitalised word of the question (names, places) must appear in the candidate, because a wrong match is worse than a missing one. Each match shows both probabilities on a small track and the gap in points, amber from 5 and red from 10. The three venues are fetched independently, so one being down only adds a note. Matching is by wording, not by resolution rules, and the widget says so; most questions will have no match, which is also stated.",
+    "at": 1794936914793,
+    "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Take the Polymarket board further: pull trending and closing-soon markets separately so one failing doesn't blank it, add a resolution timeline, a landscape view of how confident the crowd is, a watchlist that records the odds over time, and a staleness indicator.",
+    "at": 1794937022786,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Two isolated feeds (trending + closing soon) merged, a resolution-timeline scatter, a Landscape tab (leader-probability histogram, volume by resolution month, median spread), starred markets that record their own odds history in the store, persisted tab/sort/date window/selection, a live age badge and a market event for wired neighbours.",
+    "at": 1794937023786,
+    "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Add a Compare venues tab: for the Polymarket yes/no questions already loaded, find the look-alike question on Kalshi and PredictIt (both keyless) and show each venue's probability next to Polymarket's with the gap in points, biggest gap first. Match on wording, not on resolution rules, and say so. If one venue is down, compare with the other and say which is missing.",
+    "at": 1794939098902,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added a Compare venues tab. It reuses the Polymarket markets the board has already loaded, fetches open Kalshi markets and PredictIt contracts independently, and looks for look-alikes: same year and numbers, and every capitalised word of the question (names, places) must appear in the candidate, since a wrong match is worse than a missing one. Each match shows both probabilities on a small track and the gap in points, amber from 5 and red from 10. One venue being down only adds a note. Matching is by wording, not by resolution rules, and the tab says so; most questions have no match, which it also says.",
+    "at": 1794939099902,
+    "versionId": "v7"
   }
 ]

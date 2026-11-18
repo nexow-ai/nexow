@@ -62,5 +62,17 @@
     "at": 1786825221210,
     "authorUsername": "nexow",
     "versionId": "v4"
+  },
+  {
+    "role": "user",
+    "content": "Make this a real account explorer: add a rhythm heatmap of when they post, a topics tab, sorting and filters, pinned posts that persist, and auto-refresh.",
+    "at": 1794937150107,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added Rhythm (weekday x hour SVG heatmap with best-slot readout), Topics (hashtags and frequent words), sort/media/min-likes/search filters, a log-scale engagement scatter with median line, persisted pinned posts and recent handles, a profile header, and 2-minute auto-refresh with a staleness label. Feed and profile load independently, and the handle and pinned events are emitted for wired widgets.",
+    "at": 1794937151107,
+    "versionId": "v5"
   }
 ]

@@ -63,5 +63,17 @@
     "at": 1786830135525,
     "authorUsername": "nexow",
     "versionId": "v5"
+  },
+  {
+    "role": "user",
+    "content": "Make the perp desk deeper: a funding heatmap across the biggest coins over the last week, a carry map plotting funding against premium with open interest as bubble size, quick filters, and for the selected coin a stat strip, a funding carry calculator for my position size and a live order book depth chart. Show how fresh the data is and don't blank out when one source fails.",
+    "at": 1794937142970,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added Markets / Funding heatmap / Carry map views (the heatmap pulls seven days of funding for the top coins, four requests at a time, each isolated so one failure leaves a grey row). The detail pane gets stat tiles with a session OI sparkline, a persisted carry calculator (what longs pay per day and year) and an order book depth chart with spread and skew from l2Book. Filters for pinned, gainers, losers and hot funding; the selected coin is emitted as a symbol event. Candles, funding and book each show their own message if they fail, the chart library failing no longer kills the pane, and the header ticks how old the data is.",
+    "at": 1794937143970,
+    "versionId": "v6"
   }
 ]

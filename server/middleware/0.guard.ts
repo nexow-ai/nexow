@@ -76,6 +76,7 @@ const RPM_ENV: Record<GuardScope, string> = {
   phone: 'NEXOW_PHONE_RPM',
   copilotRuns: 'NEXOW_COPILOT_RUNS_RPM',
   roomLive: 'NEXOW_ROOM_LIVE_RPM',
+  calls: 'NEXOW_CALLS_RPM',
   widgetActivity: 'NEXOW_WIDGET_ACTIVITY_RPM'
 }
 

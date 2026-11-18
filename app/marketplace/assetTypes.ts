@@ -32,7 +32,7 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import { normalizeFiles, type WidgetFile } from '~/widgets/files'
-import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, type BoardElement, type BoardElementKind, type BoardElementDir } from '~/utils/dashboard/boardElement'
+import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, parseNoteMedia, type BoardElement, type BoardElementKind, type BoardElementDir } from '~/utils/dashboard/boardElement'
 
 export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
@@ -682,7 +682,9 @@ export function parseBoardElements(value: unknown): BoardElement[] {
       ...(typeof raw.fontSize === 'number' && Number.isFinite(raw.fontSize) ? { fontSize: raw.fontSize } : {}),
       ...(typeof raw.thickness === 'number' && Number.isFinite(raw.thickness) ? { thickness: raw.thickness } : {}),
       ...(typeof raw.filled === 'boolean' ? { filled: raw.filled } : {}),
-      ...(BOARD_ELEMENT_DIRS.includes(raw.dir as BoardElementDir) ? { dir: raw.dir as BoardElementDir } : {})
+      ...(BOARD_ELEMENT_DIRS.includes(raw.dir as BoardElementDir) ? { dir: raw.dir as BoardElementDir } : {}),
+      ...(raw.reverse === true ? { reverse: true } : {}),
+      ...(raw.kind === 'note' && parseNoteMedia(raw.media) ? { media: parseNoteMedia(raw.media) } : {})
     })
   }
   return out

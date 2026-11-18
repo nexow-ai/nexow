@@ -5,11 +5,16 @@
 // the Messages tab owns the active thread. Rows show a live online dot and an
 // unread pip so the list doubles as a people-first way into a conversation.
 //
+// The old Contacts tab lives here now: Friends is the tag-grouped address book
+// (filter chips + one section per tag) and every non-blocked list carries the
+// add / invite / share bar on top.
+//
 // DM availability follows the server rule (public.can_dm): you can message people
 // who follow you. The Following tab therefore shows a hinted-disabled DM control.
 import { notify } from '~/utils/notify'
 import { canDm, type RelationPerson } from '~/composables/community/useCommunityFriends'
 import { useDmPresence } from '~/composables/community/useDmPresence'
+import { FRIEND_TAGS, friendTagIcon, friendTagLabel, friendTagStyle } from '~/utils/community/friendTags'
 
 const props = defineProps<{ kind: 'friends' | 'followers' | 'following' | 'blocked' }>()
 const emit = defineEmits<{ open: [person: RelationPerson] }>()
@@ -26,6 +31,82 @@ const list = computed<RelationPerson[]>(() => {
   if (props.kind === 'followers') return followers.value
   if (props.kind === 'following') return following.value
   return blocked.value
+})
+
+// --- Friends: tag-grouped address book (was Account → Contacts) -----------------
+interface RelationGroup {
+  key: string
+  label: string | null
+  icon: string
+  tint: string
+  text: string
+  people: RelationPerson[]
+}
+
+const friendTags = useFriendTags()
+const filterTag = ref<string | null>(null)
+const isFriends = computed(() => props.kind === 'friends')
+
+onMounted(async () => {
+  if (!isFriends.value) return
+  await friendTags.ensureLoaded()
+  // Tags are refcounted; the friends realtime itself is owned by the Messages host.
+  friendTags.startRealtime()
+})
+onBeforeUnmount(() => { if (isFriends.value) friendTags.stopRealtime() })
+
+const groups = computed<RelationGroup[]>(() => {
+  const all = list.value
+  if (!isFriends.value) {
+    return [{ key: 'all', label: null, icon: '', tint: '', text: '', people: all }]
+  }
+  if (!all.length) return []
+
+  const byId = new Map(all.map((p) => [p.id, p]))
+  const claimed = new Set<string>()
+  const out: RelationGroup[] = []
+  const tags = [
+    ...FRIEND_TAGS as readonly string[],
+    ...friendTags.usedTags.value.filter((tag) => !(FRIEND_TAGS as readonly string[]).includes(tag))
+  ]
+  for (const tag of tags) {
+    const inTag = friendTags.friendIdsWithTag(tag)
+      .map((id) => byId.get(id))
+      .filter((p): p is RelationPerson => !!p)
+    if (!inTag.length) continue
+    for (const p of inTag) claimed.add(p.id)
+    const style = friendTagStyle(tag)
+    out.push({ key: tag, label: friendTagLabel(tag, t), icon: friendTagIcon(tag), tint: style.tint, text: style.text, people: inTag })
+  }
+  const untagged = all.filter((p) => !claimed.has(p.id))
+  if (untagged.length) {
+    // Nobody tagged yet → this IS the whole book, so no header at all.
+    const tagged = out.length > 0
+    out.push({
+      key: 'untagged',
+      label: tagged ? t('account.contacts.untagged') : null,
+      icon: 'i-lucide-users',
+      tint: 'bg-neutral-500/15 text-neutral-600 dark:text-neutral-300',
+      text: 'text-muted',
+      people: untagged
+    })
+  }
+  return filterTag.value ? out.filter((g) => g.key === filterTag.value) : out
+})
+
+const filterChips = computed(() => {
+  if (!isFriends.value) return []
+  const chips: { value: string | null, label: string, icon: string, count: number, tint: string }[] = [
+    { value: null, label: t('community.friendTags.allFriends'), icon: 'i-lucide-layout-grid', count: list.value.length, tint: 'bg-primary/15 text-primary' }
+  ]
+  for (const tag of friendTags.usedTags.value) {
+    chips.push({ value: tag, label: friendTagLabel(tag, t), icon: friendTagIcon(tag), count: friendTags.countsByTag.value[tag] ?? 0, tint: friendTagStyle(tag).tint })
+  }
+  const untaggedCount = list.value.filter((p) => !friendTags.tagsFor(p.id).length).length
+  if (untaggedCount > 0 && chips.length > 1) {
+    chips.push({ value: 'untagged', label: t('account.contacts.untagged'), icon: 'i-lucide-users', count: untaggedCount, tint: 'bg-neutral-500/15 text-neutral-600 dark:text-neutral-300' })
+  }
+  return chips
 })
 
 const emptyText = computed(() => {
@@ -90,11 +171,53 @@ function openChat(person: RelationPerson) {
 
 <template>
   <div class="min-h-0 flex-1 overflow-y-auto">
-    <p v-if="!list.length" class="p-6 text-center text-sm text-dimmed">{{ emptyText }}</p>
+    <AccountContactsAddBar v-if="kind !== 'blocked'" />
 
-    <ul v-else class="flex flex-col">
+    <!-- Friends: filter by tag -->
+    <div
+      v-if="filterChips.length > 1"
+      class="flex flex-wrap gap-1.5 border-b border-default px-3 py-2"
+      role="toolbar"
+      :aria-label="t('community.friendTags.filterLabel')"
+    >
+      <button
+        v-for="chip in filterChips"
+        :key="String(chip.value)"
+        type="button"
+        class="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition"
+        :class="filterTag === chip.value
+          ? chip.tint + ' ring-1 ring-inset ring-current/20'
+          : 'bg-elevated text-muted hover:text-highlighted'"
+        :aria-pressed="filterTag === chip.value"
+        @click="filterTag = chip.value"
+      >
+        <UIcon :name="chip.icon" class="size-3" />
+        <span>{{ chip.label }}</span>
+        <span class="opacity-70">{{ chip.count }}</span>
+      </button>
+    </div>
+
+    <div v-if="!list.length && isFriends" class="flex flex-col items-center gap-3 px-4 py-6 text-center">
+      <AccountContactsEmptyArt />
+      <div class="space-y-1">
+        <h2 class="text-sm font-semibold text-highlighted">{{ t('account.contacts.emptyTitle') }}</h2>
+        <p class="mx-auto max-w-[16rem] text-xs leading-relaxed text-muted">{{ emptyText }}</p>
+      </div>
+    </div>
+    <p v-else-if="!list.length" class="p-6 text-center text-sm text-dimmed">{{ emptyText }}</p>
+
+    <template v-else>
+      <section v-for="group in groups" :key="group.key" class="min-w-0">
+        <header v-if="group.label" class="flex items-center gap-2 border-b border-default bg-elevated/30 px-3 py-1.5">
+          <span class="inline-flex size-5 items-center justify-center rounded-md" :class="group.tint">
+            <UIcon :name="group.icon" class="size-3" />
+          </span>
+          <h3 class="text-[11px] font-semibold uppercase tracking-wide" :class="group.text">{{ group.label }}</h3>
+          <span class="text-[11px] text-dimmed">{{ group.people.length }}</span>
+        </header>
+        <ul class="flex flex-col">
       <li
-        v-for="person in list"
+        v-for="person in group.people"
         :key="person.id"
         class="flex items-center gap-2.5 border-b border-default px-3 py-2.5"
       >
@@ -206,5 +329,7 @@ function openChat(person: RelationPerson) {
         </template>
       </li>
     </ul>
+      </section>
+    </template>
   </div>
 </template>

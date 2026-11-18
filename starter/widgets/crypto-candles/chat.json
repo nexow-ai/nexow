@@ -37,5 +37,17 @@
     "at": 1786237372027,
     "authorUsername": "nexow",
     "versionId": "v3"
+  },
+  {
+    "role": "user",
+    "content": "Upgrade the candles chart: indicators, a watchlist I can pin symbols to, line or candle mode, zoom, and show when the data is stale.",
+    "at": 1794937150288,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Rebuilt the chart in SVG with SMA 20, EMA 50, Bollinger bands, volume, candle/line modes and zoom. Added a persisted pinned watchlist with live 24h change per symbol (each ticker fails on its own), a staleness indicator, and clear messages when history is unavailable. Symbol and timeframe events still wire to neighbours.",
+    "at": 1794937151288,
+    "versionId": "v4"
   }
 ]

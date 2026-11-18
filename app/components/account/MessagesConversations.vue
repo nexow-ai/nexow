@@ -32,7 +32,7 @@ function preview(c: Conversation): string {
 <template>
   <div class="min-h-0 flex-1 overflow-y-auto">
     <div v-if="loading && !conversations.length" class="flex justify-center py-8">
-      <UIcon name="i-lucide-loader-circle" class="dm-glow size-5 animate-spin text-primary" />
+      <UiLoadingSkeleton />
     </div>
 
     <div v-else-if="!conversations.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">

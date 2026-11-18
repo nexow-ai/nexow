@@ -163,7 +163,7 @@ function onActorClick(n: CommunityNotification) {
 <template>
   <div class="overflow-y-auto">
     <div v-if="store.loading.value && !rows.length" class="flex justify-center py-8">
-      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+      <UiLoadingSkeleton />
     </div>
 
     <div v-else-if="!rows.length" class="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">

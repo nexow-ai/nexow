@@ -177,7 +177,11 @@ async function build(brief: StarterBrief, client: Anthropic): Promise<PackWidget
     // typed, because the loop replays the whole thread.
     const content = turn === 0
       ? buildGenerationPrompt({ prompt: text, docIndex: index })
-      : text
+      // No file tools here, so a follow-up would otherwise have nothing to edit: hand it the
+      // current module and let it rewrite via write_widget. (The recorded chat keeps `text`.)
+      : previousCode
+        ? `${text}\n\nThe widget's current code (index.js), rewrite it whole with write_widget:\n\`\`\`js\n${previousCode}\n\`\`\``
+        : text
     history.push({ role: 'user', content })
     const at = Date.now()
     chat.push({ role: 'user', content: text, at, authorUsername: OFFICIAL_USERNAME })
@@ -191,7 +195,10 @@ async function build(brief: StarterBrief, client: Anthropic): Promise<PackWidget
       system: WIDGET_CHAT_SYSTEM,
       userContent: content,
       history,
-      tools: WIDGET_CHAT_TOOLS,
+      // ponytail: the executor serves no file tools (list/read/edit/write/delete/move_file,
+      // added with multi-file editing), so offer only what it can answer — follow-up turns
+      // then rewrite via write_widget. Implement the file tools here if multi-file examples are wanted.
+      tools: WIDGET_CHAT_TOOLS.filter((t) => !/_file$/.test(t.name)),
       executeTool: makeExecutor(allowed, (code) => { captured = code }),
       // The same in-turn verifier the app runs: lint the module and probe its
       // endpoints while the model is still writing, then spend a repair round on

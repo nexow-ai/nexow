@@ -209,10 +209,17 @@
       "closeScreen": "¿Cerrar la pantalla \"{screen}\"? Antes se guarda en tu biblioteca.",
       "clearScreen": "¿Quitar todos los widgets de \"{screen}\"?",
       "sendMessage": "¿Enviar este mensaje a {person}?",
+      "whatsappSend": "¿Enviar este mensaje de WhatsApp a {to}?",
+      "mailReply": "¿Enviar esta respuesta a {to}?",
+      "calendarCreate": "¿Añadir \"{title}\" a tu Google Calendar?",
+      "calendarUpdate": "¿Cambiar \"{title}\" en tu Google Calendar?",
+      "calendarDelete": "¿Eliminar \"{title}\" de tu Google Calendar?",
       "sendGroupMessage": "¿Enviar este mensaje al grupo \"{group}\"?",
       "communityPost": "¿Publicar esta entrada en la comunidad?",
       "installAsset": "¿Instalar este anuncio del marketplace ({target})?",
-      "widgetAction": "¿Ejecutar {action} en {widget}?"
+      "widgetAction": "¿Ejecutar {action} en {widget}?",
+      "recordStart": "¿Empezar a grabar {scope}, con {audio}? Pulsa Confirmar y elige qué compartir en tu navegador.",
+      "webAct": "En {site}: ¿{what}?"
     },
     "stopRun": "Detener acción",
     "refreshRun": "Actualizar estado",

@@ -375,7 +375,8 @@
         "closed": "{name} closed.",
         "undone": "Undone.",
         "dark": "Dark mode.",
-        "light": "Light mode."
+        "light": "Light mode.",
+        "tidied": "Tidied up."
       },
       "orb": {
         "label": "Kwami",
@@ -498,6 +499,7 @@
       "input": "Input",
       "spoken": "spoken",
       "kind": {
+        "group": "Exchange",
         "user": "You",
         "assistant": "Kwami",
         "action": "Action",
@@ -509,7 +511,20 @@
         "running": "Running",
         "done": "Done",
         "error": "Failed"
-      }
+      },
+      "group": {
+        "actions": "{n} action | {n} actions",
+        "searches": "{n} search | {n} searches",
+        "errors": "{n} error | {n} errors",
+        "expand": "Click to open this exchange",
+        "collapse": "Click to fold this exchange",
+        "you": "You asked",
+        "answer": "Kwami",
+        "took": "Took {seconds} s",
+        "fold": "Fold this exchange"
+      },
+      "hint": "Scroll to travel · Ctrl+scroll or pinch to zoom · drag to orbit",
+      "scrub": "Travel through the conversation"
     }
   }
 }

@@ -17,8 +17,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v5",
-  "codeHash": "c53bfa5dc79fa28d",
+  "activeVersionId": "v6",
+  "codeHash": "dc3aafd96f9e51e9",
   "lineage": {
     "id": "cb4d7f04-1872-4c93-9049-e1eeeac7779d",
     "createdAt": 1786826527033,
@@ -64,6 +64,13 @@
       "authorUsername": "nexow",
       "model": "claude-sonnet-4-6",
       "n": 4
+    },
+    {
+      "createdAt": 1794937197842,
+      "origin": "manual",
+      "codeHash": "dc3aafd96f9e51e9",
+      "authorUsername": "nexow",
+      "n": 5
     }
   ],
   "versions": [
@@ -125,6 +132,17 @@
         "authorUsername": "nexow",
         "model": "claude-sonnet-4-6",
         "codeHash": "c53bfa5dc79fa28d"
+      }
+    },
+    {
+      "id": "v6",
+      "file": "v6.js",
+      "createdAt": 1794937197842,
+      "prompt": "Make the nearby-places map smarter: more categories (groceries, food, bus stops, toilets), a walk score with nearest-of-each walking times and a distance histogram, saved places that persist, a radius slider with distance rings, a backup Overpass server, and emit the chosen place for neighbouring widgets (and re-centre when another widget sends one).",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "dc3aafd96f9e51e9"
       }
     }
   ],
