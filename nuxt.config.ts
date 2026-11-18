@@ -574,6 +574,14 @@ export default defineNuxtConfig({
       androidCertSha256: ''
     },
     public: {
+      // Widget frames on their own origin (workers/sandbox-host, docs/sandbox-origin-plan.md).
+      // Empty host = off: frames keep the inline srcdoc (opaque origin). Frames live on
+      // `<label><suffix>.<host>`: suffix '' (prod), '-stg', '-dev'. Rollout is the % of devices
+      // that use it (a per-device bucket); localStorage `nexow-sandbox-origin` = 1/0 forces it.
+      // NUXT_PUBLIC_SANDBOX_HOST / _SUFFIX / _ROLLOUT, inlined at build.
+      sandboxHost: '',
+      sandboxSuffix: '',
+      sandboxRollout: 100,
       // Room live sessions (LiveKit Cloud): the project's wss:// URL. Empty = the feature
       // is off on this deploy (no "Go live"). The API key/secret are server-only and read
       // from the request env (server/utils/livekit.ts).

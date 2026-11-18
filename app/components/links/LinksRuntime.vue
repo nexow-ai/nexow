@@ -9,6 +9,7 @@ import { SANDBOX_VERSION, sandboxSrcdoc, hash } from '~/widgets/sandbox'
 import { ENTRY_PATH } from '~/widgets/files'
 import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import { remoteFrame, frameOrigin, frameTarget } from '~/widgets/sandbox/origin'
 import { useWidgetBus } from '~/composables/links/useWidgetBus'
 import { useLinkLogs } from '~/composables/links/useLinkLogs'
 
@@ -26,10 +27,11 @@ const iframeEl = ref<HTMLIFrameElement | null>(null)
 // recreate ALREADY-MOUNTED frames, even when the Link's code is untouched. Without
 // it a long-lived session kept running old glue against a new init contract, and
 // only a full reload fixed it.
+const remote = computed(() => remoteFrame(`link:${props.linkId}`))
 const frameKey = computed(() => `${SANDBOX_VERSION}:${props.code.length}.${hash(props.code)}`)
 
 function post(msg: Record<string, unknown>) {
-  iframeEl.value?.contentWindow?.postMessage({ __nexow: true, ...msg }, '*')
+  iframeEl.value?.contentWindow?.postMessage({ __nexow: true, ...msg }, frameTarget(iframeEl.value))
 }
 
 // A wire's iframe is not usable the moment it exists. Until the srcdoc document loads,
@@ -101,6 +103,7 @@ let unregisterMsg: (() => void) | null = null
 if (import.meta.client) {
   unregisterMsg = registerFrameHandler({
     matches: (w) => w === iframeEl.value?.contentWindow,
+    origin: () => frameOrigin(iframeEl.value),
     handle: onMessage
   })
 }
@@ -121,10 +124,11 @@ onBeforeUnmount(() => {
 
 <template>
   <iframe
-    :key="frameKey"
+    :key="remote ? `${frameKey}:r` : frameKey"
     ref="iframeEl"
-    :srcdoc="sandboxSrcdoc()"
-    sandbox="allow-scripts"
+    :src="remote?.src"
+    :srcdoc="remote ? undefined : sandboxSrcdoc()"
+    :sandbox="remote ? remote.sandbox : 'allow-scripts'"
     class="hidden"
     :title="$t('links.iframeTitle')"
   />

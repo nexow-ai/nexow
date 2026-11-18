@@ -18,6 +18,7 @@ import { drainWidgetData } from '~/widgets/dataCollab/persistence'
 import { beginWidgetDataOperation, widgetDataScopeKey } from '~/widgets/db/operationScope'
 import { captureWidgetDataArchiveBinding, validateWidgetDataArchiveRestore } from '~/widgets/dataCollab/archiveBinding'
 import { versionFiles } from '~/widgets/files'
+import { clearSandboxStorage } from '~/widgets/sandbox/origin'
 
 // A removed widget's full IDB state, captured before deletion so an undo can restore
 // the data, not just the layout box. Bounded; in-memory, session-scoped.
@@ -84,6 +85,9 @@ export function useRecycleBin() {
       clearWidgetDraft(widget.id)
       await archiveWidget(widget)
       operation.assert()
+      // The widget's own origin (localStorage/IndexedDB/cookies on the sandbox host) goes with
+      // it. An undo restores ctx.store, which lives in the app, not that frame-local storage.
+      clearSandboxStorage(widget.id)
     } finally { operation.dispose() }
   }
 

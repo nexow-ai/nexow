@@ -6,8 +6,8 @@
 // The template literal below is emitted VERBATIM into the iframe: keep it byte-for-byte,
 // and escape any backtick or `${` the emitted code itself needs.
 
-import { REPL_RUNTIME_SRC } from '~/widgets/replRuntime'
-import { SANDBOX_CSP } from '~/widgets/sandbox/csp'
+import { REPL_RUNTIME_SRC } from '../replRuntime'
+import { SANDBOX_CSP } from './csp'
 
 export const BRIDGE_PROLOGUE_SRC = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}"><style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden}
