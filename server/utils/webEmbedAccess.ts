@@ -50,6 +50,17 @@ function sentenceCase(value: string): string {
 }
 
 /**
+ * Assert the caller is signed in — and nothing more. For the routes that only hand
+ * back or look at what the caller already has (release, history): those spend
+ * nothing, and gating them on the plan would leak a session a lapsed plan opened.
+ */
+export async function requireEmbedUser(event: H3Event, feature: WebEmbedFeature = 'remoteBrowser'): Promise<string> {
+  const user = await serverSupabaseUser(event)
+  if (!user) throw createError({ statusCode: 401, statusMessage: `Sign in to use ${FEATURE_NAME[feature]}` })
+  return authUserId(user)
+}
+
+/**
  * Assert the caller is signed in AND entitled to `feature`. Returns their id and
  * tier so the handler doesn't re-read either.
  */
@@ -57,9 +68,7 @@ export async function requireWebEmbedTier(
   event: H3Event,
   feature: WebEmbedFeature
 ): Promise<{ userId: string; tier: AppearanceTier }> {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: `Sign in to use ${FEATURE_NAME[feature]}` })
-  const userId = authUserId(user)
+  const userId = await requireEmbedUser(event, feature)
   const tier = await readAccountTier(serviceRoleClient(), userId)
   if (!webEmbedEntitled(tier, feature)) {
     const required = webEmbedTier(feature)
