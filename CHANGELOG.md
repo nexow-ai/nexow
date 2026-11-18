@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.76.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.76.1-dev.1...v0.76.1-dev.2) (2026-11-18)
+
+
+### Features
+
+* **perf:** add --cache and --sandbox options to the perf audit ([1743354](https://github.com/nexow-ai/nexow/commit/1743354ca93e3ff5f26e91158168346ec08f2e29))
+
 ## [0.76.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.76.0...v0.76.1-dev.1) (2026-11-18)
 
 
