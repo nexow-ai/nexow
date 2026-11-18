@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.75.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.75.0...v0.75.1-dev.1) (2026-11-18)
+
+
+### Bug Fixes
+
+* **db:** resolve supabase advisor warnings ([54b91ba](https://github.com/nexow-ai/nexow/commit/54b91baf3e44a1c8a348bf0b92b41da57a5f13b2))
+
 # [0.75.0](https://github.com/nexow-ai/nexow/compare/v0.74.0...v0.75.0) (2026-11-18)
 
 
