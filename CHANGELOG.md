@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.75.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.4...v0.75.1-dev.5) (2026-11-18)
+
+
+### Bug Fixes
+
+* **db:** revoke anon execute on widget_room_put ([6a27cbd](https://github.com/nexow-ai/nexow/commit/6a27cbdc62a19a0183a52dab32fb29eda7c20c74))
+
 ## [0.75.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.3...v0.75.1-dev.4) (2026-11-18)
 
 
