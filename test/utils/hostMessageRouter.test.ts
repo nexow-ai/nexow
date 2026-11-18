@@ -68,3 +68,19 @@ describe('hostMessageRouter', () => {
     expect(h).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('origin check', () => {
+  it('drops a message whose origin is not the frame’s own', () => {
+    const win = {} as Window
+    const handled: string[] = []
+    const off = registerFrameHandler({
+      matches: (w) => w === win,
+      origin: () => 'https://abc.nexowsandbox.com',
+      handle: (e) => handled.push(e.origin)
+    })
+    dispatch({ data: { __nexow: true }, source: win, origin: 'https://other.nexowsandbox.com' } as unknown as MessageEvent)
+    dispatch({ data: { __nexow: true }, source: win, origin: 'https://abc.nexowsandbox.com' } as unknown as MessageEvent)
+    expect(handled).toEqual(['https://abc.nexowsandbox.com'])
+    off()
+  })
+})

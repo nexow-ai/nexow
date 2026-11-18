@@ -12,11 +12,7 @@
 
 import { MODULE_CDN_ORIGINS, SANDBOX_CSP, sandboxCsp } from '~/widgets/sandbox/csp'
 import { MOBILE_READY_DIRECTIVE, isMobileReady, withMobileFillRoot } from '~/widgets/sandbox/mobile'
-import { BRIDGE_PROLOGUE_SRC } from '~/widgets/sandbox/bridgePrologue'
-import { BRIDGE_SCORES_SRC } from '~/widgets/sandbox/bridgeScores'
-import { BRIDGE_SERVICES_SRC } from '~/widgets/sandbox/bridgeServices'
-import { BRIDGE_BOOT_SRC } from '~/widgets/sandbox/bridgeBoot'
-import { BRIDGE_LISTENERS_SRC } from '~/widgets/sandbox/bridgeListeners'
+import { SANDBOX_SRCDOC } from '~/widgets/sandbox/document'
 
 export type {
   WidgetUser,
@@ -51,7 +47,7 @@ export { MODULE_CDN_ORIGINS, sandboxCsp, MOBILE_READY_DIRECTIVE, isMobileReady }
 // Runtime consumers should prefer sandboxSrcdoc() below, which additionally
 // whitelists the app's own Supabase storage origin in img-src. This static doc
 // (no runtime config involved) is kept for tests and non-Nuxt contexts.
-export const SANDBOX_SRCDOC = BRIDGE_PROLOGUE_SRC + BRIDGE_SCORES_SRC + BRIDGE_SERVICES_SRC + BRIDGE_BOOT_SRC + BRIDGE_LISTENERS_SRC
+export { SANDBOX_SRCDOC }
 
 // Cached: the srcdoc string keys iframe identity in the runtimes, so it must be
 // stable across calls within a session.

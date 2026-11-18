@@ -21,6 +21,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
 import { sandboxSrcdoc, replFrameKey } from '~/widgets/sandbox'
 import { registerFrameHandler } from '~/widgets/hostMessageRouter'
+import { remoteFrame, frameOrigin } from '~/widgets/sandbox/origin'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { useWidgetBridge, type WidgetEvalResult } from '~/composables/widgets/useWidgetBridge'
 
@@ -48,6 +49,9 @@ const iframeEl = ref<HTMLIFrameElement | null>(null)
 // Bumping this swaps the document, which is the only way back from a wedged
 // session — a typed `while(true)` cannot be cancelled, only thrown away.
 const restarts = ref(0)
+// Own origin on the sandbox host when on + reachable; null = srcdoc. Distinct label from the
+// widget's own frame: a terminal is a separate document with its own storage.
+const remote = computed(() => remoteFrame(`repl:${props.widgetId}`))
 const frameKey = computed(() => replFrameKey(props.widgetId, restarts.value))
 
 const bridge = useWidgetBridge({
@@ -76,6 +80,7 @@ let unregisterMsg: (() => void) | null = null
 if (import.meta.client) {
   unregisterMsg = registerFrameHandler({
     matches: (w) => w === iframeEl.value?.contentWindow,
+    origin: () => frameOrigin(iframeEl.value),
     handle: (e) => {
       bridge.onMessage(e)
       // 'ready' fires before init, but the terminal only needs to know a document
@@ -111,10 +116,11 @@ defineExpose({ run, restart })
        #root, and a zero-sized document makes getBoundingClientRect() and any
        layout maths a pasted snippet does return nonsense. -->
   <iframe
-    :key="frameKey"
+    :key="remote ? `${frameKey}:r` : frameKey"
     ref="iframeEl"
-    :srcdoc="sandboxSrcdoc()"
-    sandbox="allow-scripts"
+    :src="remote?.src"
+    :srcdoc="remote ? undefined : sandboxSrcdoc()"
+    :sandbox="remote ? remote.sandbox : 'allow-scripts'"
     aria-hidden="true"
     tabindex="-1"
     class="pointer-events-none fixed left-0 top-0 h-[360px] w-[480px] -translate-x-full border-0 opacity-0"
