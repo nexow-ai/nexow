@@ -247,6 +247,8 @@ function openEmbedForm() {
   showEmbedForm.value = true
   embedUrl.value = ''
   embedError.value = ''
+  // The form shows the plan lock until the plan is known; make sure it is asked for.
+  void webAccess.ready()
   void nextTick(() => embedInputEl.value?.focus())
 }
 
@@ -312,6 +314,7 @@ function cancelEmbedForm() {
 
 async function confirmEmbedForm() {
   if (busy.value) return
+  if (!webAccess.canInsert.value) await webAccess.ready()
   if (!webAccess.canInsert.value) {
     webAccess.promptUpgrade()
     return
