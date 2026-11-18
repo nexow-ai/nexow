@@ -2,13 +2,7 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.76.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.76.0...v0.76.1-dev.1) (2026-11-18)
-
-
-### Bug Fixes
-
-* **devices:** do not register scripted dev browsers as new devices ([a919d63](https://github.com/nexow-ai/nexow/commit/a919d63ec66572d555c9aa30402dedb707fc66ee))
-* **library:** stop cloning the whole library on every load ([6a6edf1](https://github.com/nexow-ai/nexow/commit/6a6edf13a1529782f0f5c3473de6931a990c48ca))
+# [0.77.0](https://github.com/nexow-ai/nexow/compare/v0.76.0...v0.77.0) (2026-11-18)
 
 
 ### Performance Improvements
