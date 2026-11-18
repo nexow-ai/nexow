@@ -11,8 +11,11 @@ export interface CloudBrowserHandle {
   sessionId: () => string
   /** The user's own Browserbase key, in the body shape the embed routes take. */
   keyBody: () => Record<string, unknown>
-  /** Open the widget's cloud browser through the widget's own access gates. */
+  /** Open the widget's cloud browser through the widget's own access gates. A no-op
+   *  while it is already open or opening. */
   open: () => Promise<void>
+  /** Someone is using the browser (the Copilot driving it counts): hold off the idle pause. */
+  touch: () => void
   /** Why the last open failed, in the widget's own words ('' when it did not fail). */
   lastError: () => string
 }

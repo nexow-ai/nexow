@@ -873,6 +873,8 @@ export function useCopilotAppDeps() {
         },
         drive: async (widgetId, sessionId, action) => {
           const h = cloudBrowserFor(widgetId)
+          // Driving it is using it: the idle pause must not pull the browser away mid-task.
+          h?.touch()
           const res = await fetch('/api/embeds/web/drive', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },

@@ -393,6 +393,8 @@
       "widgetViewport": "Viewport in Widget-Größe verwenden",
       "reloadRemote": "Remote-Browser neu laden",
       "openOriginal": "Original öffnen",
+      "paused": "Pausiert, um Browserzeit zu sparen. Deine Seite und Anmeldungen bleiben erhalten.",
+      "resume": "Fortsetzen",
       "youtube": {
         "blocked": "YouTube spielt dieses Video hier nicht ab.",
         "badId": "Dieser Link zeigt nicht auf ein YouTube-Video.",

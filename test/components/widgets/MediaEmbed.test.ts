@@ -20,6 +20,7 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import MediaEmbed from '~/components/widgets/MediaEmbed.vue'
+import { cloudBrowserFor } from '~/widgets/cloudBrowserRegistry'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import { resolveMediaEmbed } from '~/widgets/embedMedia'
 import { setPremiumTier } from '~/billing/entitlements'
@@ -86,7 +87,9 @@ function mp4Media(url = MP4_URL): EmbeddedMedia {
  *  exact tick count, and vitest's default 30s test timeout leaves plenty of
  *  room even under load. */
 async function flush(): Promise<void> {
-  for (let i = 0; i < 8; i++) {
+  // 12 × 30 ms outlasts MediaEmbed's 250 ms wait for the viewport observer's first
+  // report before a website widget opens its cloud browser on its own.
+  for (let i = 0; i < 12; i++) {
     await nextTick()
     await new Promise((r) => setTimeout(r, 30))
   }
@@ -561,21 +564,45 @@ describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
     expect(release?.body).toEqual({ sessionId: 'sess-1', widgetId: 'w-1' })
   })
 
-  it('offers the cloud browser on a page that frames fine, and closes back to the iframe', async () => {
+  it('opens a page that frames fine in the cloud browser too, and Close goes back to the iframe for good', async () => {
+    // Every website widget is a cloud browser — its sign-ins kept server-side — not only
+    // the ones a site refuses to frame. The plain iframe is the fallback.
     setPremiumTier('supporter')
     const calls = stubEmbedRoutes({ check: { ok: true, body: { embeddable: true, hostVerdict: 'framable' } } })
     const wrapper = await mountWeb({ blocked: false })
     await flush()
-    expect(urls(calls)).toEqual(['/api/embeds/web/check'])
-
-    const open = wrapper.findAll('button').find((b) => b.text() === 'Cloud browser')!
-    await open.trigger('click')
-    await flush()
+    expect(urls(calls)).toEqual(['/api/embeds/web/check', '/api/embeds/web/remote-browser'])
     expect(wrapper.find(`iframe[src="${VIEWER}"]`).exists()).toBe(true)
 
     await wrapper.find('button[aria-label="Close cloud browser"]').trigger('click')
     await flush()
     expect(wrapper.find(`iframe[src="${BLOCKED_URL}"]`).exists()).toBe(true)
     expect(urls(calls)).toContain('/api/embeds/web/release')
+    // Closed means closed: the automatic open does not come back for the same page.
+    await flush()
+    expect(urls(calls).filter((u) => u.endsWith('remote-browser'))).toHaveLength(1)
+  })
+
+  it('a Copilot open while the automatic one is in flight starts no second browser', async () => {
+    setPremiumTier('supporter')
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const opens: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('remote-browser')) {
+        opens.push(url)
+        await gate
+        return { ok: true, status: 200, json: async () => ({ viewerUrl: VIEWER, sessionId: 'sess-1' }) }
+      }
+      return { ok: true, status: 200, json: async () => ({ embeddable: false, hostVerdict: 'blocked' }) }
+    }) as unknown as typeof fetch)
+    await mountWeb()
+    await flush()
+    expect(opens).toHaveLength(1)
+
+    await cloudBrowserFor('w-1')!.open()
+    release()
+    await flush()
+    expect(opens).toHaveLength(1)
   })
 })
