@@ -29,7 +29,6 @@
 //   * the queue always drains: releasing runs the next grant on an idle slice with its
 //     own deadline, so a tab that never goes idle still makes progress.
 import { whenIdle, deviceConcurrency } from '~/utils/idle'
-import { bootGateState } from '~/widgets/bootGate'
 
 /** How long a widget may hold a slot without reporting that it painted. */
 const BOOT_HOLD_MS = 1_500
@@ -59,23 +58,9 @@ const _holding = new Map<number, { widgetId: string, timer: ReturnType<typeof se
 let _draining = false
 let _cancelDrain: (() => void) | null = null
 
-/**
- * BOOT BOOST. While the first screen's boot gate is open the page is a loading screen:
- * nobody is scrolling or typing, so the "leave gaps for input" reason for admitting one
- * widget at a time does not apply yet — but the cost of serialising does. A sandbox
- * spends most of its boot WAITING (CDN imports, first data), and holding a slot through
- * that wait made N widgets cost N x the wait. Admit up to twice the steady-state budget
- * (2..4) while the gate is open, and drain on the next macrotask instead of an idle
- * slice. The gate closes within CAP_MS whatever happens, so the boost is always bounded
- * and the steady-state (jank-free) budget is back for everything after the boot.
- */
-function booting(): boolean {
-  return bootGateState().phase === 'open'
-}
-
 function limit(): number {
   if (!_limit) _limit = deviceConcurrency()
-  return booting() ? Math.min(4, Math.max(2, _limit * 2)) : _limit
+  return _limit
 }
 
 /**
@@ -135,11 +120,6 @@ function scheduleDrain(): void {
     _draining = false
     _cancelDrain = null
     pump()
-  }
-  if (booting()) {
-    const t = setTimeout(run, 0)
-    _cancelDrain = () => clearTimeout(t)
-    return
   }
   _cancelDrain = whenIdle(run, NEXT_SLICE_MS)
 }

@@ -43,6 +43,7 @@ import { uid } from '~/sync/session'
 // Registers the cross-tab library subscriber only once, however many components
 // use the composable (mirrors useLinks).
 let _libraryCrossTabBound = false
+let inflight: Promise<void> | null = null
 
 /** Tabs of the widgets side panel (LibraryPanel). There is deliberately no 'links'
  *  tab: a Link belongs to the two widgets it wires, so it is managed from the widget
@@ -92,17 +93,23 @@ export function useWidgetLibrary() {
   const signature = (entries: LibraryEntry[]) =>
     entries.map((e) => `${e.id}\u0000${e.updatedAt}\u0000${e.activeVersionId ?? ''}\u0000${e.title}`).join('\u0001')
 
+  // getLibrary() deep-clones every entry (inline versions + chat: tens of MB on a long-lived
+  // account) and several components call loadLibrary() on the same boot tick. Share one load.
   async function loadLibrary() {
     if (!import.meta.client) return
-    const operation = beginWidgetDataOperation()
-    try {
-      const next = await getLibrary()
-      operation.assert()
-      // Reloaded on every panel open and cross-tab change; most of those bring back the
-      // list that is already on screen, and a fresh array would re-render every row for it.
-      if (signature(next) === signature(library.value)) return
-      library.value = next
-    } finally { operation.dispose() }
+    if (inflight) return inflight
+    inflight = (async () => {
+      const operation = beginWidgetDataOperation()
+      try {
+        const next = await getLibrary()
+        operation.assert()
+        // Reloaded on every panel open and cross-tab change; most of those bring back the
+        // list that is already on screen, and a fresh array would re-render every row for it.
+        if (signature(next) === signature(library.value)) return
+        library.value = next
+      } finally { operation.dispose() }
+    })().finally(() => { inflight = null })
+    return inflight
   }
 
   // Another tab mutated the library → reload ours from IndexedDB. Bound once; the

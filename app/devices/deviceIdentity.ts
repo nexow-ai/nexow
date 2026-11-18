@@ -37,6 +37,12 @@ let _cached: string | null = null
 export function deviceKey(): string | null {
   if (_cached) return _cached
   if (!import.meta.client) return null
+  // A scripted browser on the dev server (puppeteer/playwright: throwaway profile plus an
+  // injected session) is a brand-new profile on every launch, so each run landed in the
+  // account's real ledger as another device and toasted "New sign-in on a device you have
+  // not used before" in every open tab. Dev only: in production an automated client
+  // holding someone's session is exactly what the ledger has to show.
+  if (import.meta.dev && navigator.webdriver) return null
   try {
     const existing = localStorage.getItem(DEVICE_KEY_STORAGE)
     if (existing) {

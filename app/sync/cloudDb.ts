@@ -593,7 +593,11 @@ export async function mergeLibraryEntryHistory(id: string, patch: LibraryHistory
 }
 
 export async function getLibrary(): Promise<LibraryEntry[]> {
-  return clone(cacheGetAll<LibraryEntry>('library')).sort((a, b) => b.updatedAt - a.updatedAt)
+  // Shallow copy: a deep clone duplicated every entry's inline versions + chat (48 MB on a long-lived
+  // account) on each of ~20 callers, which is what blew the tab's memory at boot. Nothing mutates
+  // those nested fields; writers go through enqueueDoc with their own clone.
+  // ponytail: nested fields are shared with the cache, so do not mutate them in place.
+  return cacheGetAll<LibraryEntry>('library').map((entry) => ({ ...entry })).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function renameLibraryEntry(id: string, title: string): Promise<void> {
