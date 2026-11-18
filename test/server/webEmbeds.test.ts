@@ -562,7 +562,7 @@ describe('the Browserbase cloud browser: contexts, proxy retry, block detection'
     const refusal = () => json({ message: 'timeout too long' }, 400)
     fakeBrowserbase({ create: [refusal(), refusal(), refusal()] })
     await expect(startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb' }))
-      .rejects.toThrow('Browserbase session creation failed with HTTP 400: timeout too long')
+      .rejects.toMatchObject({ name: 'WebEmbedError', status: 400, message: 'The cloud browser could not start' })
   })
 
   it('reports a context Browserbase no longer has, so the caller can make a new one', async () => {
@@ -574,7 +574,7 @@ describe('the Browserbase cloud browser: contexts, proxy retry, block detection'
   it('treats a 404 with no context in play as an ordinary failure', async () => {
     fakeBrowserbase({ create: [json({ message: 'Not found' }, 404)] })
     await expect(startRemoteBrowserEmbed('https://news.example.com/', { browserbaseApiKey: 'bb' }))
-      .rejects.toThrow('Browserbase session creation failed with HTTP 404')
+      .rejects.toMatchObject({ status: 404, message: 'The cloud browser could not start' })
   })
 
   it('opens on the resume page when it passes the URL guard, and on the URL when it does not', async () => {

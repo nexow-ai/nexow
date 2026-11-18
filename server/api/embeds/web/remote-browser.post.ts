@@ -12,7 +12,7 @@
 // server-side, never taken from the body (server/utils/webBrowserMemory.ts).
 
 import { createError, defineEventHandler, readBody, setResponseHeader } from 'h3'
-import { normalizeWebEmbedUrl } from '../../../utils/webEmbeds'
+import { BrowserbaseRefusedError, normalizeWebEmbedUrl } from '../../../utils/webEmbeds'
 import { callerBrowserbaseKey, remoteBrowserConfig, requireWebEmbedTier } from '../../../utils/webEmbedAccess'
 import { normalizeWidgetKey, startRememberedRemoteBrowser } from '../../../utils/webBrowserMemory'
 
@@ -46,6 +46,16 @@ export default defineEventHandler(async (event) => {
       ownKey: callerBrowserbaseKey(body)
     })
   } catch (err) {
+    // Browserbase said no: its quota is spent or every concurrent browser is taken
+    // (402/429) — a wait fixes that, so say so — or something else of its own.
+    // Never its words: they name the platform's account and plan.
+    if (err instanceof BrowserbaseRefusedError) {
+      const busy = err.status === 402 || err.status === 429
+      throw createError({
+        statusCode: busy ? 429 : 502,
+        statusMessage: busy ? 'The cloud browser is at capacity — try again in a minute' : 'The cloud browser could not start'
+      })
+    }
     const message = err instanceof Error ? err.message : 'Remote browser failed'
     throw createError({
       statusCode: message === 'Remote browser is not configured' ? 503 : 400,

@@ -878,7 +878,8 @@ describe('POST /api/embeds/web/remote-browser', () => {
     respond = async () => new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } })
 
     await expect(remoteBrowser(event())).rejects.toMatchObject({
-      statusMessage: expect.stringContaining('Browserbase session creation failed')
+      statusCode: 502,
+      statusMessage: 'The cloud browser could not start'
     })
     expect(netCalls.map((c) => c.url)).toEqual(['https://api.browserbase.com/v1/sessions'])
   })
@@ -1229,22 +1230,17 @@ describe('POST /api/embeds/web/remote-browser', () => {
       }
     })
 
-    it('KNOWN GAP: echoes the message field of a Browserbase rejection', async () => {
-      // `assertOkJson` appends the provider's own `message` to the thrown error, and the
-      // route uses that as the statusMessage. The provider's text is not ours to relay —
-      // here it names the operator's billing org to any signed-in caller.
-      //
-      // Pinned as the current contract; when the message stops being appended, the
-      // `toContain('acct_9f2')` below is the assertion to invert. What must NOT change
-      // is the line under it: the key is never part of that text.
+    it('says "at capacity" for a spent quota or a full house, never the provider\'s own words', async () => {
+      // The provider's text is not ours to relay — here it names the operator's billing
+      // org to any signed-in caller. A 402/429 from Browserbase is a wait-and-retry, so
+      // it reaches the client as our 429; it must never read as OUR plan refusal (402).
       cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
       respond = async () => json({ message: 'quota exceeded for org acct_9f2 (billing-internal)' }, 402)
       h3State.body = { url: 'https://news.example.test/markets' }
 
       const err = await caught(() => remoteBrowser(event()))
-      expect(err).toMatchObject({ statusCode: 400 })
-      expect(String(err.statusMessage)).toContain('HTTP 402')
-      expect(String(err.statusMessage)).toContain('acct_9f2')
+      expect(err).toMatchObject({ statusCode: 429, statusMessage: 'The cloud browser is at capacity — try again in a minute' })
+      expect(errText(err)).not.toContain('acct_9f2')
       expect(errText(err)).not.toContain('operator-key')
       // No session was created, so nothing to release.
       expect(netCalls).toHaveLength(1)
@@ -1302,7 +1298,7 @@ describe('POST /api/embeds/web/remote-browser', () => {
         respond = r
         h3State.body = body
         const err = await caught(() => remoteBrowser(event()))
-        expect(err, label).toMatchObject({ statusCode: 400 })
+        expect([400, 502], label).toContain(err.statusCode)
         expect(errText(err), label).toContain(String(err.statusMessage))
         expect(errText(err), label).not.toContain('caller-key')
         expect(errText(err), label).not.toContain('sign-1')
