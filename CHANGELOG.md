@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.78.0...v0.78.1-dev.1) (2026-11-18)
+
+
+### Bug Fixes
+
+* **embeds:** keep the direct page when the proxied retry fails ([779905a](https://github.com/nexow-ai/nexow/commit/779905a1a2318a69d9d85430bd9296992fb28e42))
+* **embeds:** never relay Browserbase's own refusal text to the client ([55a8e73](https://github.com/nexow-ai/nexow/commit/55a8e7335a0aeaff750078f271f9c2ef5deb1151))
+* **embeds:** release only the caller's own cloud browser, without a plan gate ([f48ec33](https://github.com/nexow-ai/nexow/commit/f48ec33265f067d3b5f88b27faf24dc0f2d1ed6f))
+* **widgets:** wait for the plan to load before refusing a website embed ([f48218d](https://github.com/nexow-ai/nexow/commit/f48218d7470033f7ecab568e27c76e417ebddfdc))
+
+
+### Features
+
+* **dashboard:** open the Website palette chip straight on its URL form ([8eb3a97](https://github.com/nexow-ai/nexow/commit/8eb3a970239164c9f00200664bda4946e5c4f32c))
+* **widgets:** open every on-screen website widget in a cloud browser ([ec2396d](https://github.com/nexow-ai/nexow/commit/ec2396d985201d3f5230d29c55ffedf2b4aaca25))
+
 # [0.78.0](https://github.com/nexow-ai/nexow/compare/v0.77.0...v0.78.0) (2026-11-18)
 
 
