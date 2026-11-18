@@ -170,16 +170,18 @@ describe('authored starter persistence', () => {
   })
 
   it.each([
-    [{ volField: 'liquidity', custom: false }, 'liquidity'],
+    // v7 reads sort/sortKey only; the older volField is no longer restored.
+    [{ volField: 'liquidity', custom: false }, 'volume24hr'],
     [{ sortKey: 'volume', volField: 'liquidity', custom: false }, 'volume'],
-    [{ sortKey: 'invalid', volField: 'liquidity', custom: false }, 'liquidity'],
+    [{ sort: 'move', sortKey: 'volume', custom: false }, 'move'],
+    [{ sortKey: 'invalid', volField: 'liquidity', custom: false }, 'volume24hr'],
     [{ sortKey: 'invalid', volField: 'invalid', custom: false }, 'volume24hr']
   ] as const)('restores prediction-market sort preferences without writing or dropping legacy fields: %j', (saved, expected) => {
     const { code } = active('widgets', 'prediction-markets')
     const ctx = stateContext(saved), before = structuredClone(ctx.state)
-    const source = section(code, '  let allMarkets = [];', '  let loading = false;')
-    const restored = new Function('ctx', 'searchEl', 'sortBtns', `${source}; return { sortKey, searchQuery };`)(ctx, { value: '' }, []) as { sortKey: string, searchQuery: string }
-    expect(restored.sortKey).toBe(expected)
+    const source = section(code, '  const S = ctx.state || {};', '  const save = ')
+    const restored = new Function('ctx', `${source}; return pref;`)(ctx) as { sort: string }
+    expect(restored.sort).toBe(expected)
     expect(ctx.state).toEqual(before)
     expect(ctx.state.custom).toBe(false)
     expect(ctx.setState).not.toHaveBeenCalled()
