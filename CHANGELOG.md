@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.75.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.1...v0.75.1-dev.2) (2026-11-18)
+
+
+### Features
+
+* **sandbox:** add static widget frame host worker ([0986ea8](https://github.com/nexow-ai/nexow/commit/0986ea8a45c12eabad04772d72010b88a3571467))
+* **widgets:** load widget frames from a dedicated sandbox origin ([716d05e](https://github.com/nexow-ai/nexow/commit/716d05ec1460d360ca3f0f6578eb40a9c9135c03))
+
 ## [0.75.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.75.0...v0.75.1-dev.1) (2026-11-18)
 
 
