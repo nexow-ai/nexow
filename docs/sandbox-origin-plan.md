@@ -15,6 +15,11 @@ Remaining before default-on: DNS + deploy of the Worker, then the measurement be
 - Rollout: `sandboxRollout` (% of devices, per-device bucket); `localStorage['nexow-sandbox-origin']`
   = `1`/`0` forces it on/off for testing. A one-shot `no-cors` fetch of `/health` (4 s) decides
   per session; unreachable means every frame uses srcdoc.
+- **The bridge is served from ONE host per environment** (`bridge[-stg|-dev].nexowsandbox.com`), not
+  from each frame's own host. Measured in Chrome: the HTTP cache partition is shared across
+  `<label>.…` hosts (libraries from `esm.sh` came from cache in every frame), but the cache KEY
+  includes the full URL, so a bridge at `<label>.…/b/…` was downloaded again per widget. The
+  frame's CSP names that exact URL in `script-src`; the script is loaded `crossorigin="anonymous"`.
 - Per-widget storage: accepted. `clearSandboxStorage(id)` runs when a widget is removed
   (`/clear` answers `Clear-Site-Data: "cookies", "storage"`; not available in Safari). An undo of the
   removal restores `ctx.store`, not the frame-local storage.
