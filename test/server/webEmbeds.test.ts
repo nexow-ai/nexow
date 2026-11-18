@@ -484,10 +484,21 @@ describe('the Browserbase cloud browser: contexts, proxy retry, block detection'
     const [direct, proxied] = creates(calls)
     expect(direct!.body).not.toHaveProperty('proxies')
     expect(proxied!.body).toMatchObject({ proxies: true, browserSettings: { context: { id: 'ctx-1', persist: true } } })
-    // One widget, one browser: the refused session is handed back before the next opens.
+    // The refused page is handed back only once the proxied one is up: until then it
+    // is the fallback, so a proxied attempt that fails never leaves the widget empty.
     expect(releases(calls).map((c) => c.url)).toEqual(['https://api.browserbase.com/v1/sessions/bb-1'])
     const releaseAt = calls.findIndex((c) => releases([c]).length === 1)
-    expect(releaseAt).toBeLessThan(calls.indexOf(proxied!))
+    expect(releaseAt).toBeGreaterThan(calls.indexOf(proxied!))
+  })
+
+  it('keeps the direct page when the proxied session cannot even be created', async () => {
+    const calls = fakeBrowserbase({
+      probes: [{ status: 403, title: 'Access Denied', text: '', textLength: 0 }],
+      create: [undefined as unknown as Response, json({ message: 'Proxies are not available on your plan' }, 403)]
+    })
+    await expect(startRemoteBrowserEmbed('https://shop.example.com/', { browserbaseApiKey: 'bb' }))
+      .resolves.toMatchObject({ sessionId: 'bb-1', proxied: false })
+    expect(releases(calls)).toHaveLength(0)
   })
 
   it('retries through the proxy when navigation itself fails', async () => {
