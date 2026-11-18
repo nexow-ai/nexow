@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.75.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.6...v0.75.1-dev.7) (2026-11-18)
+
+
+### Performance Improvements
+
+* **db:** speed up is_collab_member with indexed block lookups ([d31b42d](https://github.com/nexow-ai/nexow/commit/d31b42dc8e3ffbebd7cc8a638f53c821d9c931ac))
+
 ## [0.75.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.5...v0.75.1-dev.6) (2026-11-18)
 
 ## [0.75.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.75.1-dev.4...v0.75.1-dev.5) (2026-11-18)
