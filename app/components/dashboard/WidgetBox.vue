@@ -331,6 +331,15 @@ const { box, maximized, fullscreen, expanded, raised, othersRaised, toggleMaximi
 // (`interacting`) never pins either — that one tracks the pointer by design.
 const boxEl = ref<HTMLElement | null>(null)
 useAppFullscreenSurface(boxEl, fullscreen, () => { fullscreen.value = false })
+// Full screen fills the app, but the user can shrink it by its edges into a centred
+// window (UiSheetResizeGrips; the size is remembered for the session — useSheetSize).
+// Like full screen itself this is geometry only: the box stays where it is in the DOM.
+const sheetSizes = useSheetSize()
+const sheetKey = computed(() => `widget:${props.widget.id}`)
+const sheetSize = computed(() => (fullscreen.value ? sheetSizes.sizeFor(sheetKey.value) : null))
+/** A grip is being dragged: the box follows the pointer, so no geometry glide. */
+const sheetResizing = ref(false)
+watch(fullscreen, (on) => { if (!on) sheetResizing.value = false })
 watch(parentVisible, visible => { if (!visible) fullscreen.value = false })
 function revealInViewport() { if (highlighting.value) void nextTick(() => boxEl.value?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })) }
 watch(highlighting, revealInViewport)
@@ -1296,7 +1305,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     :aria-describedby="keysHintId"
     class="group absolute outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     :class="[
-      liveInteracting || !placed ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
+      liveInteracting || sheetResizing || !placed ? '' : 'transition-[left,top,width,height,transform] duration-300 ease-in-out',
       isArranging ? 'widget-box--arranging' : '',
       isArriving ? 'widget-box--arriving' : '',
       isLanding ? 'widget-box--landing' : '',
@@ -1312,8 +1321,13 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       top: fullscreen ? '0' : `${dragOrigin ? dragOrigin.y : box.y}px`,
       right: fullscreen ? '0' : undefined,
       bottom: fullscreen ? '0' : undefined,
-      width: fullscreen ? 'auto' : `${box.w}px`,
-      height: fullscreen ? 'auto' : `${box.h}px`,
+      // Full screen shrunk by its grips: that size, capped at the viewport, centred
+      // by `margin: auto` between the four zero insets above.
+      width: fullscreen ? (sheetSize?.w != null ? `${sheetSize.w}px` : 'auto') : `${box.w}px`,
+      height: fullscreen ? (sheetSize?.h != null ? `${sheetSize.h}px` : 'auto') : `${box.h}px`,
+      maxWidth: sheetSize ? '100%' : undefined,
+      maxHeight: sheetSize ? '100%' : undefined,
+      margin: sheetSize ? 'auto' : undefined,
       // Reflow swap drag: float the box over the stack, following the pointer.
       transform: fullscreen ? 'none' : dragOffset
         ? `translate(${dragOffset.x}px, ${dragOffset.y}px)`
@@ -1345,6 +1359,17 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     @contextmenu.prevent.stop="onContextMenu"
     @transitionend.self="onBoxSettled"
   >
+    <!-- Full screen shrunk into a window: dim the app behind it, the way a maximized
+         panel does. Inside the box (its own stacking context), under the shell — a
+         click on it leaves full screen, like the panel sheet's backdrop. -->
+    <div
+      v-if="fullscreen && sheetSize"
+      class="widget-sheet-backdrop fixed inset-0 -z-10 bg-black/50 backdrop-blur-sm"
+      aria-hidden="true"
+      @pointerdown.stop
+      @contextmenu.prevent.stop
+      @click.stop="toggleFullscreen"
+    />
     <!-- Clipping shell: rounded corners + border clip the header/body. The link
          port (below) lives OUTSIDE this so it can straddle the bottom edge. -->
     <div
@@ -1495,6 +1520,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Screen-reader hint for the focused box (aria-describedby on the root). -->
     <span :id="keysHintId" class="sr-only">{{ pickTargetable ? t('widget.a11y.pickHint', { title: widget.title }) : t('widget.a11y.keys') }}</span>
 
+    <!-- Full screen: the grips that shrink it into a centred window (and grow it back).
+         View-only geometry, so a locked widget has them too. -->
+    <UiSheetResizeGrips
+      v-if="fullscreen && !isTiled"
+      :size-key="sheetKey"
+      @resizing="sheetResizing = $event"
+    />
+
     <!-- Border resize grips — hidden while reflowing (sizes come from the
          flex-wrap layout, not a manual resize).
 
@@ -1505,7 +1538,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
          while every edge advertises that it can be dragged. -->
     <!-- No grips on a tile: it's a fixed-size icon, and dragging an edge would
          leave it "tiled" at an arbitrary rect. It can still be moved. -->
-    <template v-if="!isLocked && !widget.collapsed && !expanded && !isTiled && !canvas.reflow.value">
+    <!-- A maximized box keeps them too: taking one docks it at its maximized rect
+         and resizes from there (useCanvasBox.releaseMaximize). Full screen has its
+         own centred-sheet grips instead (UiSheetResizeGrips). -->
+    <template v-if="!isLocked && !widget.collapsed && !fullscreen && !isTiled && !canvas.reflow.value">
       <div
         class="grip grip-h absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"

@@ -59,7 +59,9 @@ function stack(wrapper: Awaited<ReturnType<typeof mount>>) {
  *  not a panel, so it never counts towards the strip order. */
 function order(el: Element): string[] {
   return [...el.children]
-    .filter(c => !c.classList.contains('chrome-panel-backdrop'))
+    // …and so does the frame its resize grips ride (same reason: one layer above
+    // the sheet, inside the stack's stacking context).
+    .filter(c => !c.classList.contains('chrome-panel-backdrop') && !c.classList.contains('chrome-panel-sheet-frame'))
     .map(c => c.tagName.toLowerCase())
 }
 
@@ -215,6 +217,83 @@ describe('PanelStack', () => {
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       expect(usePanelExpand().expandedPanelId.value).toBe(null)
+    })
+
+    // The sheet can be shrunk by its edges. The stack carries the size as custom
+    // properties its panels' sheet columns inherit — no panel is told, moved or
+    // remounted — and the grips ride a frame beside the backdrop.
+    describe('resized', () => {
+      const sizes = () => useState<Record<string, { w: number | null, h: number | null }>>('nexow-sheet-sizes')
+
+      beforeEach(() => { sizes().value = {} })
+
+      it('offers the resize grips only while a panel is expanded', async () => {
+        const wrapper = await warmed()
+        expect(stack(wrapper).find('.chrome-panel-sheet-frame').exists()).toBe(false)
+
+        usePanelBehavior().setPanelOpen('library', true)
+        usePanelExpand().togglePanelExpanded('library')
+        await nextTick()
+        expect(stack(wrapper).findAll('.chrome-panel-sheet-frame [role="separator"]')).toHaveLength(8)
+
+        usePanelExpand().collapsePanel()
+        await nextTick()
+        expect(stack(wrapper).find('.chrome-panel-sheet-frame').exists()).toBe(false)
+      })
+
+      it('fills the viewport until a size is set, then hands it to the sheet', async () => {
+        const wrapper = await warmed()
+        usePanelBehavior().setPanelOpen('library', true)
+        usePanelExpand().togglePanelExpanded('library')
+        await nextTick()
+        expect(stack(wrapper).attributes('style') ?? '').not.toContain('--nexow-sheet-w')
+        expect(stack(wrapper).classes()).not.toContain('chrome-panel-stack--sheet-sized')
+
+        sizes().value = { 'panel:library': { w: 900, h: 600 } }
+        await nextTick()
+        const style = stack(wrapper).attributes('style') ?? ''
+        expect(style).toContain('--nexow-sheet-w: 900px')
+        expect(style).toContain('--nexow-sheet-h: 600px')
+        expect(stack(wrapper).classes()).toContain('chrome-panel-stack--sheet-sized')
+        // Resizing is a style change: every panel still there, still in order.
+        expect(order(stack(wrapper).element)).toEqual(EXPECTED_ORDER)
+      })
+
+      it('remembers the size across a restore, and keeps it to its own panel', async () => {
+        const wrapper = await warmed()
+        sizes().value = { 'panel:library': { w: 900, h: 600 } }
+        usePanelBehavior().setPanelOpen('library', true)
+        usePanelBehavior().setPanelOpen('settings', true)
+
+        // Restored: the strip is untouched by a remembered sheet size.
+        await nextTick()
+        expect(stack(wrapper).attributes('style') ?? '').not.toContain('--nexow-sheet-w')
+
+        usePanelExpand().togglePanelExpanded('library')
+        await nextTick()
+        expect(stack(wrapper).attributes('style') ?? '').toContain('--nexow-sheet-w: 900px')
+
+        usePanelExpand().togglePanelExpanded('settings')
+        await nextTick()
+        expect(stack(wrapper).attributes('style') ?? '').not.toContain('--nexow-sheet-w')
+      })
+
+      it('still restores on Escape and on a backdrop click once shrunk', async () => {
+        const wrapper = await warmed()
+        sizes().value = { 'panel:library': { w: 900, h: 600 } }
+        usePanelBehavior().setPanelOpen('library', true)
+        usePanelExpand().togglePanelExpanded('library')
+        await nextTick()
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        expect(usePanelExpand().expandedPanelId.value).toBe(null)
+
+        usePanelExpand().togglePanelExpanded('library')
+        await nextTick()
+        await stack(wrapper).find('.chrome-panel-backdrop').trigger('click')
+        expect(usePanelExpand().expandedPanelId.value).toBe(null)
+        expect(sizes().value['panel:library']).toEqual({ w: 900, h: 600 })
+      })
     })
 
     // Closing a maximized panel must not leave the expansion armed, or reopening
