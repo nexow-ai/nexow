@@ -7,12 +7,13 @@
 // gets first claim on Enter (it picks a suggestion); only an unconsumed plain
 // Enter sends, and Shift+Enter always means newline.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { nextTick, ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityComments from '~/components/community/CommunityComments.vue'
 import type { CommunityComment } from '~/types/profileFeed'
 import type { AddCommentOptions } from '~/utils/community/commentMedia'
+import { __injectLivePayloadForTests, __resetCommunityLiveForTests } from '~/composables/community/useCommunityLive'
 
 const { store, notify, nexowDb } = vi.hoisted(() => ({
   notify: vi.fn(),
@@ -649,7 +650,13 @@ describe('CommunityComments — rail layout', () => {
     expect(wrapper.attributes('data-layout')).toBe('rail')
     const thread = wrapper.find('[data-testid="comments-thread"]')
     const composer = wrapper.find('[data-testid="comments-composer"]')
-    expect(thread.classes()).toEqual(expect.arrayContaining(['flex-1', 'min-h-0', 'overflow-y-auto']))
+    // Was a bare `overflow-y-auto` (+ `overscroll-contain`). The thread is its own
+    // scroller only BESIDE the post (lg+): under it the column is not height-bound, so
+    // it was a scroll container that could not scroll but still contained overscroll,
+    // which swallowed the wheel instead of scrolling the overlay.
+    expect(thread.classes()).toEqual(expect.arrayContaining(['flex-1', 'min-h-0', 'lg:overflow-y-auto', 'lg:overscroll-contain']))
+    expect(thread.classes()).not.toContain('overflow-y-auto')
+    expect(thread.classes()).not.toContain('overscroll-contain')
     expect(composer.classes()).toContain('shrink-0')
     expect(composer.find('textarea').exists()).toBe(true)
     expect(thread.find('textarea').exists()).toBe(false)
@@ -659,7 +666,9 @@ describe('CommunityComments — rail layout', () => {
   it('stays a plain block under a post by default', async () => {
     const wrapper = await mount()
     expect(wrapper.attributes('data-layout')).toBe('inline')
-    expect(wrapper.find('[data-testid="comments-thread"]').classes()).not.toContain('overflow-y-auto')
+    const classes = wrapper.find('[data-testid="comments-thread"]').classes()
+    expect(classes).not.toContain('overflow-y-auto')
+    expect(classes).not.toContain('lg:overflow-y-auto')
   })
 
   it('lets the host land in the composer', async () => {
@@ -671,5 +680,140 @@ describe('CommunityComments — rail layout', () => {
     await nextTick()
 
     expect(focus).toHaveBeenCalled()
+  })
+})
+
+// Comments landing while the thread is open. Where the reader is comes from an
+// IntersectionObserver (the end-of-thread marker, and each unread comment), which
+// the test DOM does not run — this stand-in is driven by hand.
+describe('CommunityComments — comments arriving live', () => {
+  const POST = '11111111-1111-4111-8111-111111111111'
+  const OTHER = '22222222-2222-4222-8222-222222222222'
+
+  class FakeObserver {
+    static last: FakeObserver | null = null
+    observed = new Set<Element>()
+    constructor(private readonly callback: (entries: Array<{ target: Element, isIntersecting: boolean }>) => void) {
+      FakeObserver.last = this
+    }
+
+    observe(el: Element) { this.observed.add(el) }
+    unobserve(el: Element) { this.observed.delete(el) }
+    disconnect() { this.observed.clear() }
+    report(target: Element, isIntersecting: boolean) { this.callback([{ target, isIntersecting }]) }
+  }
+
+  const original = (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver
+  beforeEach(() => {
+    FakeObserver.last = null
+    ;(globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = FakeObserver
+    __resetCommunityLiveForTests()
+  })
+  afterEach(() => {
+    ;(globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = original
+    __resetCommunityLiveForTests()
+  })
+
+  async function mountOpen(layout: 'inline' | 'rail' = 'rail') {
+    store.comments = [comment({ id: 'c1' })]
+    const wrapper = await mountSuspended(CommunityComments, { props: { postId: POST, layout } })
+    // load() has settled: from here a comment that shows up is an arrival.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    return wrapper
+  }
+  const pill = (w: Awaited<ReturnType<typeof mountOpen>>) => w.find('[data-testid="new-comments-pill"]')
+  const end = (w: Awaited<ReturnType<typeof mountOpen>>) => w.find('[data-testid="comments-end"]').element
+  async function scrollAway(w: Awaited<ReturnType<typeof mountOpen>>) {
+    FakeObserver.last!.report(end(w), false)
+    await nextTick()
+  }
+  async function arrive(...extra: CommunityComment[]) {
+    store.commentsRef!.value = [...store.commentsRef!.value, ...extra]
+    await nextTick()
+    await nextTick()
+  }
+  const later = (minute: number) => `2026-08-01T10:${String(minute).padStart(2, '0')}:00.000Z`
+
+  it('counts them on a pill when the reader is not at the bottom', async () => {
+    const wrapper = await mountOpen()
+    expect(pill(wrapper).exists()).toBe(false)
+    await scrollAway(wrapper)
+
+    await arrive(comment({ id: 'c2', created_at: later(1) }))
+    expect(pill(wrapper).text()).toBe('1 new comment')
+
+    await arrive(comment({ id: 'c3', created_at: later(2) }))
+    expect(pill(wrapper).text()).toBe('2 new comments')
+  })
+
+  it('shows no pill when the reader is at the bottom: the comment just appears', async () => {
+    const wrapper = await mountOpen()
+    const thread = wrapper.find('[data-testid="comments-thread"]').element as HTMLElement
+    const scrollTo = vi.fn()
+    thread.scrollTo = scrollTo as unknown as typeof thread.scrollTo
+
+    await arrive(comment({ id: 'c2', created_at: later(1) }))
+
+    expect(pill(wrapper).exists()).toBe(false)
+    expect(nodes(wrapper)).toHaveLength(2)
+    // The rail scrolls on its own, so it stays with the newest.
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not count the viewer\'s own comments', async () => {
+    const wrapper = await mountOpen()
+    await scrollAway(wrapper)
+
+    await arrive(comment({ id: 'mine', profile_id: 'me', created_at: later(1) }))
+
+    expect(pill(wrapper).exists()).toBe(false)
+  })
+
+  it('goes to the first unread comment on click, and clears once the bottom is reached', async () => {
+    const wrapper = await mountOpen()
+    await scrollAway(wrapper)
+    await arrive(comment({ id: 'c2', created_at: later(1) }), comment({ id: 'c3', created_at: later(2) }))
+
+    const first = wrapper.find('[data-comment-id="c2"]').element as HTMLElement
+    const scrollIntoView = vi.fn()
+    first.scrollIntoView = scrollIntoView as unknown as typeof first.scrollIntoView
+    await pill(wrapper).trigger('click')
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'center' }))
+
+    // It came on screen: one fewer to read.
+    expect(FakeObserver.last!.observed.has(first)).toBe(true)
+    FakeObserver.last!.report(first, true)
+    await nextTick()
+    expect(pill(wrapper).text()).toBe('1 new comment')
+
+    FakeObserver.last!.report(end(wrapper), true)
+    await nextTick()
+    expect(pill(wrapper).exists()).toBe(false)
+  })
+
+  it('works the same under a post (inline), where something else scrolls', async () => {
+    const wrapper = await mountOpen('inline')
+    await scrollAway(wrapper)
+
+    await arrive(comment({ id: 'c2', created_at: later(1) }))
+
+    expect(pill(wrapper).text()).toBe('1 new comment')
+  })
+
+  // The "…" bubble used to be a 💬 floating over the post (CommunityReactionBurst).
+  // It now sits on the composer, and only for someone else's comment.
+  it('shows the "…" bubble on the composer while someone else\'s comment comes in', async () => {
+    const wrapper = await mountOpen()
+    const bubble = () => wrapper.find('[data-testid="comments-composer"] [data-testid="comment-incoming"]')
+    const counts = { rev: 2, like: 0, comment: 2, view: 0, install: 0, rt: 0, rc: {} }
+    expect(bubble().exists()).toBe(false)
+
+    __injectLivePayloadForTests({ v: 1, t: 'comment', p: POST, a: OTHER, at: 1, c: OTHER, n: counts })
+    await nextTick()
+
+    expect(bubble().exists()).toBe(true)
+    expect(bubble().attributes('role')).toBe('status')
+    expect(bubble().text()).toContain('A new comment is coming in')
+    expect(wrapper.find('[data-testid="comments-thread"] [data-testid="comment-incoming"]').exists()).toBe(false)
   })
 })
