@@ -859,8 +859,11 @@ export default defineNuxtConfig({
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy
       // whose old service worker keeps serving the previous bundle. Raise the cap so
       // the big chunk is precached and the build completes. (Longer term: code-split
-      // Supabase out of the entry chunk to shrink this.)
-      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+      // Supabase out of the entry chunk to shrink this.) Raised from 4 to 5 MiB on
+      // 2026-11-19: the entry reached 4.20 MB raw (1.32 MB gzip, still inside the
+      // perf-budget.json ceiling) with the day's merges into dev, and SW generation
+      // failed every build, the dev Deploy included.
+      maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       // The non-English UI languages (modules/remote-locales.ts) are content-hashed JSON
       // fetched on first use. Cache-first keeps a chosen language working offline
       // without precaching all six for every install.
