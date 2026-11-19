@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import HeaderPanels from '~/components/header/HeaderPanels.vue'
@@ -78,5 +78,90 @@ describe('HeaderPanels — the Account toggle', () => {
     await wrapper.find('[data-panel-toggle="account"] button').trigger('click')
     expect(accountOpen.value).toBe(true)
     accountOpen.value = false
+  })
+})
+
+// Widget panels ("Turn into panel") are the only rows the user can REMOVE from the
+// panels menu: a cross at the right of the row, on its own button so it never
+// toggles the panel. Built-in panels can be hidden, never removed.
+describe('HeaderPanels — removing a widget panel from the menu', () => {
+  const PANEL = { id: 'custom:p1', widgetId: 'fork-1', sourceWidgetId: 'src-1', title: 'Race finder', icon: 'i-lucide-gauge', createdAt: 1, updatedAt: 1 }
+  type Def = typeof PANEL & { removed?: boolean }
+  const catalog = () => useState<Def[]>('nexow-custom-panels')
+  const openMap = () => useState<Record<string, boolean>>('nexow-custom-panels-open')
+  const rows = () => [...document.body.querySelectorAll<HTMLElement>('[data-panel-row]')]
+  const cross = (id: string) => document.body.querySelector<HTMLButtonElement>(`[data-panel-row="${id}"] .panel-row-remove`)
+
+  beforeEach(() => {
+    localStorage.clear()
+    document.body.querySelectorAll('[data-panel-row]').forEach(n => n.remove())
+    useState<string[]>('nexow-panels-order').value = []
+    catalog().value = [{ ...PANEL }]
+    openMap().value = {}
+    // Every button hidden: the strip is one trigger whose popover lists all panels.
+    useState<Record<string, boolean>>('nexow-panels-hidden').value = Object.fromEntries(
+      ['copilot', 'account', 'community', 'marketplace', 'library', 'connectors', 'settings', PANEL.id].map(id => [id, true])
+    )
+  })
+
+  async function openList() {
+    const wrapper = await mountSuspended(HeaderPanels, { attachTo: document.body })
+    await wrapper.find('button').trigger('click')
+    await nextTick()
+    await vi.waitFor(() => expect(rows().length).toBeGreaterThan(0))
+    return wrapper
+  }
+
+  it('offers the cross on widget panels only, with a translated name', async () => {
+    const wrapper = await openList()
+    expect(rows().length).toBe(8)
+    expect(document.body.querySelectorAll('.panel-row-remove')).toHaveLength(1)
+    expect(cross(PANEL.id)!.getAttribute('aria-label')).toBe('Remove panel: Race finder')
+    expect(cross('settings')).toBeNull()
+    // A real, focusable button beside the row (not nested in it): keyboard reaches it.
+    expect(cross(PANEL.id)!.tagName).toBe('BUTTON')
+    expect(cross(PANEL.id)!.closest('button button')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('removes the panel from the list, closes it, and keeps the widget', async () => {
+    openMap().value = { [PANEL.id]: true }
+    const wrapper = await openList()
+    cross(PANEL.id)!.click()
+    await nextTick()
+
+    expect(rows().some(r => r.dataset.panelRow === PANEL.id)).toBe(false)
+    expect(openMap().value[PANEL.id]).toBeFalsy()
+    // Flagged, not deleted: the fork record is kept and the panel can be restored.
+    expect(catalog().value).toEqual([expect.objectContaining({ id: PANEL.id, widgetId: 'fork-1', removed: true })])
+    expect(JSON.parse(localStorage.getItem('nexow-custom-panel-p1')!).removed).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('does not run the row\'s own click', async () => {
+    const wrapper = await openList()
+    cross(PANEL.id)!.click()
+    await nextTick()
+    // The row toggles the panel open; the cross must not have.
+    expect(openMap().value[PANEL.id]).toBeFalsy()
+    wrapper.unmount()
+  })
+
+  it('offers the same cross in the right-click menu, on the widget panel\'s row', async () => {
+    const wrapper = await mountSuspended(HeaderPanels, { attachTo: document.body })
+    await wrapper.find('button').trigger('contextmenu')
+    await nextTick()
+    const actions = [...document.body.querySelectorAll<HTMLButtonElement>('[data-row-action]')]
+    // The menu's open state is shared by scope, so strips left mounted by the cases
+    // above each render it too: one cross per menu, always on the widget panel's row.
+    const menus = document.body.querySelectorAll('[role="menu"]').length
+    expect(actions.length).toBeGreaterThan(0)
+    expect(actions).toHaveLength(menus)
+    for (const a of actions) expect(a.getAttribute('aria-label')).toBe('Remove panel: Race finder')
+    actions.at(-1)!.click()
+    await nextTick()
+    expect(catalog().value[0]!.removed).toBe(true)
+    useScopedOverlayContextMenu('header-panels').close()
+    wrapper.unmount()
   })
 })

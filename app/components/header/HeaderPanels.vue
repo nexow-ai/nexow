@@ -66,6 +66,10 @@ interface PanelDesc {
    *  picture yet → initials from `avatarAlt`). null/undefined = use the icon. */
   avatar?: string | null
   avatarAlt?: string
+  /** Custom (widget) panels only: take the panel off the strip. Absent on the
+   *  built-in panels, which can be hidden but never removed. */
+  remove?: () => void
+  removeLabel?: string
 }
 
 function panelButton(id: string): PanelDesc | null {
@@ -147,10 +151,20 @@ function panelButton(id: string): PanelDesc | null {
       label: custom.title,
       kbds: [],
       isOpen: () => openRef.value,
-      toggle: () => { openRef.value = !openRef.value }
+      toggle: () => { openRef.value = !openRef.value },
+      remove: () => removeCustomPanel(custom.id),
+      removeLabel: t('widget.toPanel.removePanel', { title: custom.title })
     }
   }
   return null
+}
+
+/** Take a custom panel off the strip and out of these lists. `removePanel` closes
+ *  it first and only flags the record: the forked widget, its history and the
+ *  canvas original are untouched, and the right-click menu offers it back
+ *  ("Restore panel: …"). Reversible, hence no confirmation. */
+function removeCustomPanel(id: string) {
+  void customPanelCatalog.removePanel(id)
 }
 
 const panels = computed(() =>
@@ -232,7 +246,17 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
     icon: a.icon,
     type: 'checkbox' as const,
     checked: isVisible(a.id),
-    onSelect: () => toggle(a.id)
+    onSelect: () => toggle(a.id),
+    // Widget panels only: a cross at the row's right end (see UiContextMenu's rowAction).
+    ...(customPanelCatalog.isCustomPanelId(a.id)
+      ? {
+          rowAction: {
+            icon: 'i-lucide-x',
+            label: t('widget.toPanel.removePanel', { title: a.label ?? '' }),
+            onSelect: () => removeCustomPanel(a.id)
+          }
+        }
+      : {})
   })),
   behaviorItems.value
 ])
@@ -252,6 +276,13 @@ watch(popoverOpen, (open) => {
     for (const p of allPanels.value) preloadPanelChunk(p.id)
   }
   else unlock()
+})
+
+// Removing a panel from inside the popover can leave nothing to merge (one button
+// left) — the popover then unmounts while still flagged open, and the lock above
+// would never be released.
+watch(() => merged.value || panelsEmpty.value, (hasPopover) => {
+  if (!hasPopover) popoverOpen.value = false
 })
 
 function selectPanel(p: PanelDesc) {
@@ -401,23 +432,44 @@ onBeforeUnmount(() => {
 
       <template #content>
         <div class="flex w-52 flex-col p-1">
-          <button
+          <!-- A row is its toggle plus, on a widget panel only, a cross that removes
+               the panel. Two sibling buttons (a button cannot nest one), so the cross
+               never runs the row's click and Tab reaches it right after its row. -->
+          <div
             v-for="p in panels"
             :key="p.id"
-            type="button"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
-            :class="p.isOpen()
-              ? 'border border-primary/50 bg-elevated text-highlighted'
-              : 'border border-transparent text-default hover:bg-elevated'"
-            @click="selectPanel(p)"
+            class="group/row relative"
+            :data-panel-row="p.id"
           >
-            <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
-            <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
-            <span class="flex-1 truncate">{{ p.label }}</span>
-            <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
-              <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
-            </span>
-          </button>
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+              :class="[
+                p.isOpen()
+                  ? 'border border-primary/50 bg-elevated text-highlighted'
+                  : 'border border-transparent text-default hover:bg-elevated',
+                p.remove ? 'pr-8' : ''
+              ]"
+              @click="selectPanel(p)"
+            >
+              <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
+              <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
+              <span class="flex-1 truncate">{{ p.label }}</span>
+              <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
+                <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
+              </span>
+            </button>
+            <button
+              v-if="p.remove"
+              type="button"
+              class="panel-row-remove"
+              :aria-label="p.removeLabel"
+              :title="p.removeLabel"
+              @click.stop="p.remove()"
+            >
+              <UIcon name="i-lucide-x" class="size-3.5 shrink-0" />
+            </button>
+          </div>
         </div>
       </template>
     </UPopover>
@@ -487,23 +539,44 @@ onBeforeUnmount(() => {
 
       <template #content>
         <div class="flex w-52 flex-col p-1">
-          <button
+          <!-- A row is its toggle plus, on a widget panel only, a cross that removes
+               the panel. Two sibling buttons (a button cannot nest one), so the cross
+               never runs the row's click and Tab reaches it right after its row. -->
+          <div
             v-for="p in allPanels"
             :key="p.id"
-            type="button"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
-            :class="p.isOpen()
-              ? 'border border-primary/50 bg-elevated text-highlighted'
-              : 'border border-transparent text-default hover:bg-elevated'"
-            @click="selectPanel(p)"
+            class="group/row relative"
+            :data-panel-row="p.id"
           >
-            <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
-            <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
-            <span class="flex-1 truncate">{{ p.label }}</span>
-            <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
-              <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
-            </span>
-          </button>
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+              :class="[
+                p.isOpen()
+                  ? 'border border-primary/50 bg-elevated text-highlighted'
+                  : 'border border-transparent text-default hover:bg-elevated',
+                p.remove ? 'pr-8' : ''
+              ]"
+              @click="selectPanel(p)"
+            >
+              <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
+              <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
+              <span class="flex-1 truncate">{{ p.label }}</span>
+              <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
+                <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
+              </span>
+            </button>
+            <button
+              v-if="p.remove"
+              type="button"
+              class="panel-row-remove"
+              :aria-label="p.removeLabel"
+              :title="p.removeLabel"
+              @click.stop="p.remove()"
+            >
+              <UIcon name="i-lucide-x" class="size-3.5 shrink-0" />
+            </button>
+          </div>
         </div>
       </template>
     </UPopover>
@@ -569,6 +642,47 @@ onBeforeUnmount(() => {
 .panel-labeled-button:hover,
 .panel-labeled-button:focus-visible {
   color: var(--ui-text-highlighted);
+}
+
+/* The cross on a widget panel's row in the panels popover: out of sight until the
+   row is hovered or holds keyboard focus (its own included); always there on touch. */
+.panel-row-remove {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  display: flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  transform: translateY(-50%);
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.25rem;
+  color: var(--ui-text-dimmed);
+  opacity: 0;
+  outline: none;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+[data-panel-row]:hover .panel-row-remove,
+[data-panel-row]:focus-within .panel-row-remove,
+.panel-row-remove:focus-visible {
+  opacity: 1;
+}
+
+.panel-row-remove:hover,
+.panel-row-remove:focus-visible {
+  background-color: var(--ui-bg-accented);
+  color: var(--ui-text-highlighted);
+}
+
+.panel-row-remove:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 60%, transparent);
+}
+
+@media (pointer: coarse) {
+  .panel-row-remove {
+    opacity: 1;
+  }
 }
 
 .panel-button-label {

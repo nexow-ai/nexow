@@ -185,7 +185,8 @@
       "deleteConfirm": "Quitar panel",
       "hideSuggestion": "Ocultar sugerencia de panel",
       "showSuggestion": "Mostrar sugerencia de panel",
-      "restorePanel": "Restaurar panel: {title}"
+      "restorePanel": "Restaurar panel: {title}",
+      "removePanel": "Quitar panel: {title}"
     },
     "resizeTop": "Redimensionar desde el borde superior",
     "resizeRight": "Redimensionar desde el borde derecho",
