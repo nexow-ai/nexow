@@ -1245,7 +1245,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     if (combineSection.value) main.push(combineSection.value)
   }
 
-  main.push({ label: t(props.widget.collapsed ? 'widget.expandTitle' : 'widget.collapseTitle'), icon: 'i-lucide-panel-top', disabled: isLocked.value, onSelect: toggleCollapse })
+  // No "Collapse to title" in the menu any more — the View section's "Collapse to
+  // tile" is the one kept (the toggle-collapse shortcut still works). A box that IS
+  // collapsed still gets its way back out.
+  if (props.widget.collapsed) main.push({ label: t('widget.expandTitle'), icon: 'i-lucide-panel-top', disabled: isLocked.value, onSelect: toggleCollapse })
   main.push({ label: t('widget.dataCollab.inviteTitle'), icon: 'i-lucide-user-round-plus', onSelect: () => { dataCollaboration.invite.value = { widgetId: props.widget.id, title: props.widget.title } } })
   main.push(viewSection.value)
   if (phoneSection.value) main.push(phoneSection.value)
@@ -1457,7 +1460,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       @rename="emit('update', { title: $event })"
       @minimize="minimize"
       @collapse-to-tile="toggleTile"
-      @collapse-title="toggleCollapse"
+      @expand-title="toggleCollapse"
       @toggle-maximize="toggleMaximize"
       @toggle-fullscreen="toggleFullscreen"
       @rerender="rerenderWidget"

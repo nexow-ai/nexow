@@ -106,7 +106,7 @@ describe('DashboardWidgetBoxHeader tile action', () => {
 
     await wrapper.find('[aria-label="Collapse to tile"]').trigger('click')
     expect(header.emitted('collapseToTile')).toEqual([[]])
-    expect(header.emitted('collapseTitle')).toBeUndefined()
+    expect(header.emitted('expandTitle')).toBeUndefined()
 
     await wrapper.find('[aria-label="Widget actions"]').trigger('click')
     await nextTick()
@@ -116,11 +116,33 @@ describe('DashboardWidgetBoxHeader tile action', () => {
     await nextTick()
 
     expect(header.emitted('collapseToTile')).toEqual([[], []])
-    expect(header.emitted('collapseTitle')).toBeUndefined()
+    expect(header.emitted('expandTitle')).toBeUndefined()
+  })
 
-    await wrapper.find('[aria-label="Collapse to title"]').trigger('click')
-    expect(header.emitted('collapseTitle')).toEqual([[]])
-    expect(header.emitted('collapseToTile')).toHaveLength(2)
+  // The bar used to carry a "Collapse to title" toggle here. It was removed on
+  // purpose: collapsing now lives only in the widget's right-click menu (and the
+  // toggle-collapse action), so the bar no longer offers it on an open widget.
+  it('offers no collapse-to-title button on an open widget', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('[aria-label="Collapse to title"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Expand widget"]').exists()).toBe(false)
+  })
+
+  // A widget that is already collapsed is only its title bar, so the bar has to
+  // keep the way back out.
+  it('keeps the expand button on a widget collapsed to its title', async () => {
+    const wrapper = await mount({ collapsed: true })
+    const header = wrapper.findComponent(Header)
+    expect(wrapper.find('[aria-label="Collapse to title"]').exists()).toBe(false)
+
+    await wrapper.find('[aria-label="Expand widget"]').trigger('click')
+    expect(header.emitted('expandTitle')).toEqual([[]])
+    expect(header.emitted('collapseToTile')).toBeUndefined()
+  })
+
+  it('offers no expand button on a locked collapsed widget', async () => {
+    const wrapper = await mount({ collapsed: true, isLocked: true })
+    expect(wrapper.find('[aria-label="Expand widget"]').exists()).toBe(false)
   })
 
   it('offers no tile action on a locked widget', async () => {
