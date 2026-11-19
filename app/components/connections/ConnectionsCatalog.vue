@@ -74,13 +74,28 @@ onMounted(ensureLoaded)
 // The list's cards are display:none while the panel is closed (see the template); the
 // open flag flips synchronously with the open, so the first frame of the open has them.
 const { isPanelOpen } = usePanelBehavior()
-const panelOpen = computed(() => isPanelOpen('connectors'))
+// As the /connectors page (usePanelPage) the catalogue is always on screen, and its
+// width is the page's, not the side panel's.
+const panelPage = usePanelPage()
+const panelOpen = computed(() => panelPage.page || isPanelOpen('connectors'))
+const root = ref<HTMLElement | null>(null)
+const rootWidth = ref(0)
+if (import.meta.client && panelPage.page) {
+  let observer: ResizeObserver | null = null
+  onMounted(() => {
+    if (!root.value) return
+    observer = new ResizeObserver(([entry]) => { rootWidth.value = entry?.contentRect.width ?? 0 })
+    observer.observe(root.value)
+  })
+  onBeforeUnmount(() => observer?.disconnect())
+}
 
 
 // Multi-column card grid once the connectors panel is wide enough to breathe.
 // Thresholds leave ~240px per card after padding/filters chrome.
-const panelWidth = computed(() => widthFor('connectors'))
+const panelWidth = computed(() => (panelPage.page ? rootWidth.value : widthFor('connectors')))
 const venueGridCols = computed(() => {
+  if (panelPage.page && panelWidth.value >= 1080) return 4
   if (panelWidth.value >= 820) return 3
   if (panelWidth.value >= 540) return 2
   return 1
@@ -592,7 +607,7 @@ function filterChipClass(active: boolean) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div ref="root" class="flex flex-col gap-2">
     <div class="flex flex-col gap-1 rounded-lg border border-default bg-elevated/25 p-1">
       <div class="flex items-center gap-1">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
@@ -1047,7 +1062,7 @@ function filterChipClass(active: boolean) {
       :class="venueGridCols > 1
         ? [
             'grid items-stretch',
-            venueGridCols === 3 ? 'grid-cols-3' : 'grid-cols-2',
+            venueGridCols === 4 ? 'grid-cols-4' : venueGridCols === 3 ? 'grid-cols-3' : 'grid-cols-2',
             'venue-list-grid'
           ]
         : 'flex flex-col venue-list-stack'"
