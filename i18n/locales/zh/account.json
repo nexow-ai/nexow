@@ -600,6 +600,7 @@
       "attachmentVideo": "视频 {duration}",
       "attachmentUnavailable": "不可用",
       "widgetShareCard": "小组件 · 私密发送",
+      "widgetSharePreview": "小组件：{title}",
       "calls": {
         "incoming": "来电",
         "incomingAudio": "正在呼叫你…",
