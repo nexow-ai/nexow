@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.1...v0.78.1-dev.2) (2026-11-19)
+
+
+### Features
+
+* **deploy:** bind the widget apps dispatch namespace ([862fe41](https://github.com/nexow-ai/nexow/commit/862fe416f36e15310bbd250a38241fcfb22de188))
+
 ## [0.78.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.78.0...v0.78.1-dev.1) (2026-11-18)
 
 
