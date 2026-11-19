@@ -1468,3 +1468,57 @@ button.phone-badge:hover {
     animation: none;
   }
 }
+
+/* A panel rendered as a page of the app shell (usePanelPage, ShellPanelPage): the
+ * same column, laid out for a page. The title bar breathes, the tab row sits on
+ * its own rule, and a long-form panel (Settings, Account) puts its tabs in a list
+ * beside the content. */
+.panel-page-column .chrome-panel-header {
+  height: 3.5rem;
+  padding-inline: 1.25rem;
+}
+
+.panel-page-column .panel-page-tabs {
+  padding-inline: 1rem;
+}
+
+.panel-page-column--sidenav {
+  /* The tabs stand in a column of their own on the left; everything else the panel
+   * stacks (an accounts strip, a sub-header, the content) keeps its own flow in the
+   * remaining width — the panel's column is unchanged, only offset. */
+  position: relative;
+  padding-left: 14rem;
+}
+
+.panel-page-column--sidenav > .chrome-panel-header {
+  margin-left: -14rem;
+}
+
+.panel-page-column--sidenav > .panel-page-sidenav {
+  position: absolute;
+  top: 3.5rem;
+  bottom: 0;
+  left: 0;
+  width: 14rem;
+  border-right: 1px solid var(--ui-border);
+  overflow-y: auto;
+}
+
+@media (max-width: 767px) {
+  .panel-page-column--sidenav {
+    padding-left: 0;
+  }
+
+  .panel-page-column--sidenav > .chrome-panel-header {
+    margin-left: 0;
+  }
+
+  .panel-page-column--sidenav > .panel-page-sidenav {
+    position: static;
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+}

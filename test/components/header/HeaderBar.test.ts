@@ -16,6 +16,28 @@ describe('HeaderBar', () => {
     expect(wrapper.text()).toContain('Screen 1')
   })
 
+  // The way from the canvas to the app shell: a Pages menu that lists the shell's
+  // own navigation, every entry a link to the panel's page.
+  it('offers the pages of the app shell from the header', async () => {
+    const wrapper = await mountSuspended(HeaderBar)
+    const trigger = wrapper.find('[data-header-pages]')
+    expect(trigger.exists()).toBe(true)
+    expect(trigger.attributes('aria-label')).toBe('Pages')
+    await trigger.trigger('click')
+    await nextTick()
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-shell-nav]')]
+    const byId = Object.fromEntries(links.map(a => [a.dataset.shellNav, a.getAttribute('href')]))
+    expect(byId).toMatchObject({
+      copilot: '/copilot',
+      marketplace: '/marketplace',
+      library: '/widgets',
+      connectors: '/connectors',
+      settings: '/settings',
+      account: '/account'
+    })
+    wrapper.unmount()
+  })
+
   it('toggles the shared libraryOpen state via the library button', async () => {
     const { libraryOpen } = useWidgetLibrary()
     libraryOpen.value = false

@@ -34,8 +34,13 @@ const PHONE_COLS_CLASS: Record<number, string> = {
   3: 'grid-cols-3',
   4: 'grid-cols-4',
   5: 'grid-cols-5',
-  6: 'grid-cols-6'
+  6: 'grid-cols-6',
+  7: 'grid-cols-7',
+  8: 'grid-cols-8'
 }
+/** The side panel stops at six; the /widgets page (usePanelPage) is wider. */
+const PANEL_MAX_PHONE_COLS = 6
+const PAGE_MAX_PHONE_COLS = 8
 const PHONE_CARD_PX = 140
 const PHONE_GAP_PX = 8
 /** The panel's own horizontal padding (p-2 on both sides). */
@@ -43,8 +48,10 @@ const PANEL_PAD_PX = 16
 
 export function useLibraryLayout() {
   const { widthFor } = usePanelBehavior()
+  // As the /widgets page the width is the page's, not the side panel's.
+  const panelPage = usePanelPage()
 
-  const panelWidth = computed(() => widthFor('library'))
+  const panelWidth = computed(() => (panelPage.page && panelPage.width.value > 0 ? panelPage.width.value : widthFor('library')))
 
   const cols = computed(() => {
     const w = panelWidth.value
@@ -77,7 +84,8 @@ export function useLibraryLayout() {
   /** Columns of phone cards: as many ~140px cards as fit, never fewer than two. */
   const phoneCols = computed(() => {
     const room = panelWidth.value - PANEL_PAD_PX + PHONE_GAP_PX
-    return Math.min(6, Math.max(2, Math.floor(room / (PHONE_CARD_PX + PHONE_GAP_PX))))
+    const max = panelPage.page ? PAGE_MAX_PHONE_COLS : PANEL_MAX_PHONE_COLS
+    return Math.min(max, Math.max(2, Math.floor(room / (PHONE_CARD_PX + PHONE_GAP_PX))))
   })
 
   /** Container for a list of widgets: a grid of phone cards at every panel width. */

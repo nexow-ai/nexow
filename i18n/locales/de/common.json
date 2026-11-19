@@ -25,6 +25,7 @@
       "privacy": "Datenschutzerklärung",
       "accept": "Akzeptieren"
     },
-    "skipToCanvas": "Zu den Widgets springen"
+    "skipToCanvas": "Zu den Widgets springen",
+    "openAsPage": "Als Seite öffnen"
   }
 }

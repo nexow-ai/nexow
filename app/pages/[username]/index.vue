@@ -7,15 +7,12 @@
 // (?tab= / ?board=) mirror, and the live room (floating reactions, cursors,
 // presence) overlaying it all.
 import { notify } from '~/utils/notify'
-import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { publicProfileBoardsUrl, publicProfilePath, publicProfileUrl, publicShareOrigin } from '~/utils/profile/publicUrl'
 import { asProfileTab, type ProfileTab } from '~/utils/profile/tabs'
 import type { PublicProfileSnapshot } from '~/types/profileFeed'
 
 const route = useRoute()
 const { t } = useI18n({ useScope: 'global' })
-const auth = useAuth()
-const { openAuth } = useAuthModal()
 const username = computed(() => String(route.params.username ?? '').replace(/^@/, '').toLowerCase())
 const profileSnapshot = import.meta.server
   ? await useAsyncData(
@@ -170,6 +167,17 @@ const {
 // here, at the boundary, rather than in either of the two things being joined.
 const liveCursors = computed(() => remoteCursors.value.map((c) => ({ ...c, id: c.userId })))
 
+/** The shell's own chrome is not part of the profile: no reaction is dropped on the
+ *  navigation or in an open panel, and their right-click menus stay theirs. */
+function inShellChrome(event: Event): boolean {
+  const el = event.target instanceof Element ? event.target : null
+  return !!el?.closest('[data-shell="nav"], .chrome-panel-stack')
+}
+
+function openPeopleProfile(handle: string) {
+  void navigateTo(`/${encodeURIComponent(handle)}`)
+}
+
 function onPagePointerMove(event: PointerEvent) {
   if (!profile.value?.id) return
   const target = event.currentTarget as HTMLElement
@@ -198,7 +206,7 @@ const dropX = ref(0.5)
 const dropY = ref(0.5)
 
 function onPageContextMenu(event: MouseEvent) {
-  if (!profile.value?.id) return
+  if (!profile.value?.id || inShellChrome(event)) return
   const target = event.currentTarget as HTMLElement
   const rect = target.getBoundingClientRect()
   if (!rect.width || !rect.height) return
@@ -281,77 +289,48 @@ useHead(() => ({
 </script>
 
 <template>
-  <main
+  <!-- The live room spans the whole page: cursors and dropped reactions are placed
+       as fractions of this element, the same box every other client measures. -->
+  <div
     id="public-profile-page"
-    class="relative flex h-dvh flex-col bg-default text-default"
+    class="relative"
     @pointermove="onPagePointerMove"
     @contextmenu="onPageContextMenu"
   >
-    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
-      <div class="flex min-w-0 items-center gap-3">
-        <UButton
-          to="/"
-          icon="i-lucide-layout-dashboard"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          class="shrink-0 font-medium"
-          :aria-label="t('community.publicPage.dashboard')"
-        >
-          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
-        </UButton>
-        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
-        <div class="flex min-w-0 items-center gap-2">
-          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
-          <h1 class="truncate text-sm font-semibold text-highlighted">{{ headerTitle }}</h1>
-        </div>
-      </div>
-
-      <div class="hidden min-w-0 justify-center md:flex">
-        <div class="w-full max-w-2xl">
+    <!-- The page chrome — navigation, panels, the phone's bar — is the app shell's. -->
+    <ShellFrame :title="headerTitle">
+      <!-- Medium widths have no context column: the people search rides the page. -->
+      <div class="hidden shrink-0 border-b border-default bg-default/90 px-3 py-2 md:block xl:hidden">
+        <div class="mx-auto w-full max-w-2xl">
           <CommunityPeopleQuickSearch />
         </div>
       </div>
-
-      <div class="ml-auto flex shrink-0 items-center gap-2">
-        <UButton
-          to="/community"
-          :icon="COMMUNITY_ICON"
-          color="neutral"
-          variant="soft"
-          size="xs"
-        >
-          <span class="hidden sm:inline">{{ t('community.publicPage.title') }}</span>
-        </UButton>
-        <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
-        <UButton
-          v-else
-          icon="i-lucide-user-plus"
-          color="primary"
-          variant="solid"
-          size="xs"
-          @click="openAuth('email')"
-        >
-          {{ t('account.profile.signUp') }}
-        </UButton>
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <div class="mx-auto w-full max-w-2xl pb-24">
+          <AccountProfileSurface
+            :username="username"
+            :profile="profile"
+            :snapshot="data"
+            managed
+            :loading="profileLoading"
+            :tab="tab"
+            :board-id="activeBoardId"
+            @update:tab="tab = $event"
+            @update:board-id="activeBoardId = $event"
+          />
+        </div>
       </div>
-    </header>
 
-    <div class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto w-full max-w-2xl pb-24">
-        <AccountProfileSurface
-          :username="username"
-          :profile="profile"
-          :snapshot="data"
-          managed
-          :loading="profileLoading"
-          :tab="tab"
-          :board-id="activeBoardId"
-          @update:tab="tab = $event"
-          @update:board-id="activeBoardId = $event"
-        />
-      </div>
-    </div>
+      <template #aside>
+        <!-- Find someone else, and who to follow next. -->
+        <div class="flex h-full w-80 flex-col gap-4 overflow-y-auto bg-default/60 py-4">
+          <div class="px-3">
+            <CommunityPeopleQuickSearch />
+          </div>
+          <CommunityPeopleRail @open-profile="openPeopleProfile" />
+        </div>
+      </template>
+    </ShellFrame>
 
     <AccountProfileLiveReactions :events="floatingEvents" />
     <UiLiveCursors :cursors="liveCursors" />
@@ -378,5 +357,5 @@ useHead(() => ({
     <CommunityBoardPickerModal />
 
     <AccountAuthModal />
-  </main>
+  </div>
 </template>

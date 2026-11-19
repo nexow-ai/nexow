@@ -23,6 +23,7 @@ const { sharePerformance } = useSharePerformance()
 const { openThemes } = useThemesPanel()
 const { restart: replayOnboarding } = useOnboarding()
 const { settingsOpen } = useSettings()
+const settingsPage = usePanelPage()
 const { tipsEnabled } = useTips()
 const linkOpensWidget = useLinkOpensWidget()
 const { seeding: seedingExamples } = useStarterPack()
@@ -31,7 +32,9 @@ const { seeding: seedingExamples } = useStarterPack()
  *  panels as it goes, and it would immediately close this one anyway. */
 function replayTour() {
   settingsOpen.value = false
-  replayOnboarding()
+  // The tour walks the canvas: from the /settings page, go there first.
+  if (settingsPage.page) void Promise.resolve(navigateTo('/')).then(() => replayOnboarding())
+  else replayOnboarding()
 }
 
 /** The built-in examples on demand — for accounts that predate the pack, for anyone
@@ -46,6 +49,8 @@ function openExamples() {
 }
 function onExamplesAdded() {
   settingsOpen.value = false
+  // The examples land on the canvas: from the /settings page, show them there.
+  if (settingsPage.page) void navigateTo('/')
 }
 
 // --- color mode ---

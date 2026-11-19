@@ -183,7 +183,10 @@ function shortcutAllowedWhileOverlay(id: string): boolean {
  * Used by the document listener and by keys forwarded out of a widget iframe
  * (the parent never sees those keydowns otherwise).
  */
-export function tryDispatchShortcut(e: ForwardedShortcutKey, opts?: { widgetId?: string }): boolean {
+export function tryDispatchShortcut(
+  e: ForwardedShortcutKey,
+  opts?: { widgetId?: string; panelsOnly?: boolean; onPanelToggle?: (id: string) => void }
+): boolean {
   if (e.isComposing || e.keyCode === 229) return false
 
   const { getCombo } = useShortcutConfig()
@@ -196,7 +199,14 @@ export function tryDispatchShortcut(e: ForwardedShortcutKey, opts?: { widgetId?:
   for (const def of SHORTCUT_DEFS) {
     const combo = getCombo(def.id)
     if (!combo || !matchesEvent(combo, ev)) continue
+    // Off the canvas (the app shell) only the panel toggles and the lock mean anything.
+    if (opts?.panelsOnly && !PANEL_TOGGLES.has(def.id) && def.id !== 'lock-app') return false
     if (overlayOpen && !shortcutAllowedWhileOverlay(def.id)) return false
+    // The app shell has no side panels: a panel toggle leads to the panel's page.
+    if (opts?.onPanelToggle && PANEL_TOGGLES.has(def.id)) {
+      opts.onPanelToggle(def.id)
+      return true
+    }
     if (opts?.widgetId && WIDGET_SHORTCUT_ID_SET.has(def.id)) {
       focusedWidgetId.value = opts.widgetId
     }
@@ -204,7 +214,7 @@ export function tryDispatchShortcut(e: ForwardedShortcutKey, opts?: { widgetId?:
     return true
   }
 
-  if (overlayOpen) return false
+  if (overlayOpen || opts?.panelsOnly) return false
 
   if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
     const digit = parseInt(e.key)
@@ -220,7 +230,14 @@ export function handleWidgetShortcutKey(e: ForwardedShortcutKey, widgetId: strin
   return tryDispatchShortcut(e, { widgetId })
 }
 
-export function useAppShortcuts() {
+/**
+ * Wire the app's keyboard shortcuts for as long as the caller is mounted.
+ * `panelsOnly`: the app shell of the full-page views — the panel toggles, the Copilot
+ * chat controls and shortcut recording work there; the canvas actions do not.
+ * `onPanelToggle`: called with the shortcut id instead of toggling the panel's flag
+ * (the shell sends it to the panel's page).
+ */
+export function useAppShortcuts(options: { panelsOnly?: boolean; onPanelToggle?: (id: string) => void } = {}) {
   const { activeId } = useDashboards()
   const { focusedWidgetId } = useWidgetFocus()
   const { copilotOpen } = useCopilotPanel()
@@ -272,7 +289,7 @@ export function useAppShortcuts() {
 
     if (isInputFocused()) return
 
-    if (tryDispatchShortcut(e)) e.preventDefault()
+    if (tryDispatchShortcut(e, { panelsOnly: options.panelsOnly, onPanelToggle: options.onPanelToggle })) e.preventDefault()
   }
 
   onMounted(() => {
