@@ -200,6 +200,9 @@ describe('WidgetRuntime', () => {
     // A page that frames fine stays in its iframe; the cloud browser is one press away
     // for when it misbehaves (a bot check, a sign-in that won't stick).
     expect(wrapper.findAll('button').some((button) => button.text() === 'Cloud browser')).toBe(true)
+    // Left mounted, the runtime goes on to open its cloud browser after the case ends —
+    // into the next case's fetch stub, which then counts a call it never made.
+    wrapper.unmount()
   })
 
   const VIEWER = 'https://viewer.example.com/s/1'
