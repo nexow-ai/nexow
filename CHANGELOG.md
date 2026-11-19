@@ -2,6 +2,8 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.6...v0.78.1-dev.7) (2026-11-19)
+
 ## [0.78.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.5...v0.78.1-dev.6) (2026-11-19)
 
 
