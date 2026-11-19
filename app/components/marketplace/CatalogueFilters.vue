@@ -28,14 +28,33 @@ export interface ConnectorFacet {
 }
 
 const query = defineModel<string>('query', { required: true })
-const sort = defineModel<'installs' | 'recent'>('sort', { required: true })
-const price = defineModel<'free' | 'paid' | null>('price', { required: true })
+// Sort, price and connector belong to the widget shelf. A shelf with none of them
+// (`plain` — the Templates tab) leaves them unbound.
+const sort = defineModel<'installs' | 'recent'>('sort', { default: 'installs' })
+const price = defineModel<'free' | 'paid' | null>('price', { default: null })
 const category = defineModel<string | null>('category', { required: true })
-const connector = defineModel<string | null>('connector', { required: true })
+const connector = defineModel<string | null>('connector', { default: null })
 
-const props = defineProps<{
-  connectors: ConnectorFacet[]
-}>()
+/** A chip of the category rail. `hue` is an OKLCH hue (`--chip-hue`). */
+export interface FilterCategory {
+  slug: string
+  label: string
+  icon: string
+  hue: number
+}
+
+const props = withDefaults(
+  defineProps<{
+    connectors?: ConnectorFacet[]
+    /** The category rail's chips. Defaults to the widget categories. */
+    categoryItems?: FilterCategory[]
+    /** Search and categories only: no Popular / New switch, no Free / Paid chips. */
+    plain?: boolean
+    /** The search box's placeholder, when the shelf is not the widget catalogue. */
+    searchPlaceholder?: string
+  }>(),
+  { connectors: () => [], categoryItems: undefined, plain: false, searchPlaceholder: undefined }
+)
 
 const emit = defineEmits<{ clear: [] }>()
 
@@ -62,8 +81,8 @@ const sortItems = computed(() => [
 
 // ---- Quick filters ---------------------------------------------------------------
 
-const categories = computed(() =>
-  WIDGET_CATEGORIES.map((slug) => ({
+const categories = computed<FilterCategory[]>(() =>
+  props.categoryItems ?? WIDGET_CATEGORIES.map((slug) => ({
     slug,
     label: t(`widget.categories.${slug}`, slug),
     icon: CATEGORY_STYLE[slug].icon,
@@ -171,7 +190,7 @@ onBeforeUnmount(() => {
         icon="i-lucide-search"
         size="sm"
         class="min-w-28 flex-1"
-        :placeholder="t('marketplace.filters.search')"
+        :placeholder="props.searchPlaceholder ?? t('marketplace.filters.search')"
         :ui="{ trailing: 'pe-1' }"
       >
         <template v-if="query" #trailing>
@@ -188,6 +207,7 @@ onBeforeUnmount(() => {
 
       <!-- Popular / New: a two-position switch with a sliding thumb. -->
       <div
+        v-if="!props.plain"
         class="sort-switch"
         role="radiogroup"
         :aria-label="t('marketplace.sortLabel')"
@@ -232,20 +252,22 @@ onBeforeUnmount(() => {
       @scroll.passive="onRailScroll"
       @wheel="onRailWheel"
     >
-      <button
-        v-for="item in priceItems"
-        :key="item.value"
-        type="button"
-        class="filter-chip"
-        :style="hueStyle(item.hue)"
-        :aria-pressed="price === item.value"
-        @click="togglePrice(item.value)"
-      >
-        <UIcon :name="item.icon" class="filter-chip-icon size-3.5" />
-        {{ item.label }}
-      </button>
+      <template v-if="!props.plain">
+        <button
+          v-for="item in priceItems"
+          :key="item.value"
+          type="button"
+          class="filter-chip"
+          :style="hueStyle(item.hue)"
+          :aria-pressed="price === item.value"
+          @click="togglePrice(item.value)"
+        >
+          <UIcon :name="item.icon" class="filter-chip-icon size-3.5" />
+          {{ item.label }}
+        </button>
 
-      <span class="filter-rail-divider" aria-hidden="true" />
+        <span class="filter-rail-divider" aria-hidden="true" />
+      </template>
 
       <button
         v-for="c in categories"
