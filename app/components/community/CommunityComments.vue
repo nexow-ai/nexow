@@ -8,6 +8,8 @@ import { appendEmojiPick } from '~/utils/community/emojiPick'
 import { NEXOW_REPLIES_KEY, NEXOW_WRITING_STALE_MS, nexowReplyView, useNexowReplies } from '~/composables/community/useNexowReplies'
 import { mentionsNexow } from '~/utils/community/nexowMention'
 import { COMMENT_MEDIA_ACCEPT, COMMENT_MEDIA_MAX_FILES, validateCommentMediaFiles } from '~/utils/community/commentMedia'
+import { useIncomingComment, useUnreadComments } from '~/composables/community/useCommentArrivals'
+import { useCommunityLive } from '~/composables/community/useCommunityLive'
 
 const props = withDefaults(defineProps<{
   postId: string
@@ -17,6 +19,10 @@ const props = withDefaults(defineProps<{
   layout?: 'inline' | 'rail'
 }>(), { layout: 'inline' })
 
+// The rail's thread is its own scroller only BESIDE the post (lg+, where the hosts
+// bound the column's height — see the `lg:` classes on the thread). Under the post
+// it never scrolls, the overlay does; a scroll container that cannot scroll but
+// still says overscroll-contain swallows the wheel instead of handing it on.
 const rail = computed(() => props.layout === 'rail')
 const threadEl = ref<HTMLElement | null>(null)
 
@@ -38,6 +44,119 @@ const {
   refreshMedia,
   startRealtime
 } = useCommunityComments(props.postId)
+
+// ---- Comments that arrive while the thread is open ------------------------------
+// Someone else's comment landing live: the composer shows a "…" bubble for the beat
+// before the row is here, then the comment fades in. If the reader is at the end of
+// the thread it simply appears (the rail keeps them at the bottom); further up, it
+// is counted on the "new comments" pill instead, and nothing moves under them.
+const endEl = ref<HTMLElement | null>(null)
+// True until the observer says otherwise: without one (SSR, a test DOM) every
+// comment "simply appears", which is the safe reading.
+const atBottom = ref(true)
+const reducedMotion = () => import.meta.client && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+
+const live = useCommunityLive()
+const incoming = useIncomingComment({
+  viewerId: auth.userId,
+  subscribe: listener => live.onActivity(props.postId, listener)
+})
+const unread = useUnreadComments({
+  comments,
+  viewerId: auth.userId,
+  atBottom,
+  onArrive: (_arrived, read) => {
+    incoming.settle()
+    // The rail scrolls on its own: stay with the newest, as a chat would.
+    if (read && rail.value) {
+      void nextTick(() => {
+        const el = threadEl.value
+        if (el) el.scrollTo({ top: el.scrollHeight })
+      })
+    }
+  }
+})
+
+// One observer for "the end of the thread is on screen" and "this unread comment
+// has been on screen". Against the viewport, not the thread: inline, and under the
+// post on a narrow modal, the thread does not scroll — something above it does —
+// and the viewport root accounts for every clip in between.
+let seenObserver: IntersectionObserver | null = null
+const watchedUnread = new Map<string, Element>()
+function onSeen(entries: IntersectionObserverEntry[]) {
+  for (const entry of entries) {
+    if (entry.target === endEl.value) {
+      atBottom.value = entry.isIntersecting
+      continue
+    }
+    const id = (entry.target as HTMLElement).dataset.commentId
+    if (entry.isIntersecting && id) unread.markRead(id)
+  }
+}
+function unreadElements(): HTMLElement[] {
+  const ids = new Set(unread.unreadIds.value)
+  if (!ids.size) return []
+  return [...(threadEl.value?.querySelectorAll<HTMLElement>('[data-comment-id]') ?? [])]
+    .filter(el => ids.has(el.dataset.commentId ?? ''))
+}
+watch(unread.unreadIds, (ids) => {
+  const wanted = new Set(ids)
+  for (const [id, el] of watchedUnread) {
+    if (wanted.has(id)) continue
+    seenObserver?.unobserve(el)
+    watchedUnread.delete(id)
+  }
+  if (!seenObserver) return
+  for (const el of unreadElements()) {
+    const id = el.dataset.commentId!
+    if (watchedUnread.has(id)) continue
+    watchedUnread.set(id, el)
+    seenObserver.observe(el)
+  }
+}, { flush: 'post' })
+
+/** The pill: go to the first comment not seen yet (document order — a reply can
+ *  be unread in the middle of the thread). */
+function jumpToUnread() {
+  const target = unreadElements()[0] ?? endEl.value
+  target?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' })
+}
+
+// A reply can land ABOVE what the reader is looking at. Browsers with scroll
+// anchoring hold the view by themselves; where it is missing, hold it by hand:
+// remember where the first on-screen comment sits before the list changes, and put
+// it back after.
+function scrollHost(): HTMLElement | null {
+  let el: HTMLElement | null = threadEl.value
+  while (el && el !== document.body) {
+    if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el
+    el = el.parentElement
+  }
+  return document.scrollingElement as HTMLElement | null
+}
+const nativeAnchoring = import.meta.client && typeof CSS !== 'undefined' && CSS.supports?.('overflow-anchor', 'auto') === true
+let held: { host: HTMLElement, el: HTMLElement, top: number } | null = null
+watch(comments, () => {
+  held = null
+  if (!import.meta.client || nativeAnchoring || !threadEl.value) return
+  const host = scrollHost()
+  if (!host) return
+  const edge = host === document.scrollingElement ? 0 : host.getBoundingClientRect().top
+  for (const el of threadEl.value.querySelectorAll<HTMLElement>('[data-comment-id]')) {
+    const box = el.getBoundingClientRect()
+    if (box.bottom <= edge) continue
+    held = { host, el, top: box.top }
+    break
+  }
+}, { flush: 'pre' })
+watch(comments, () => {
+  if (!held) return
+  const { host, el, top } = held
+  held = null
+  if (!el.isConnected) return
+  const shift = el.getBoundingClientRect().top - top
+  if (Math.abs(shift) >= 1) host.scrollTop += shift
+}, { flush: 'post' })
 
 // @nexow: "writing…" under the message that asked, the requester's failure line,
 // and the kick after a send that called it (useNexowReplies).
@@ -177,13 +296,26 @@ const commentBranches = computed<CommentBranch[]>(() => {
 })
 
 onMounted(() => {
-  void load()
+  // Whatever the first window holds was already there; only what lands after it
+  // is an arrival.
+  void load().finally(unread.prime)
   startRealtime()
   void nexowReplies.load()
   nexowReplies.start()
+  if (typeof IntersectionObserver !== 'undefined') {
+    seenObserver = new IntersectionObserver(onSeen)
+    watch(endEl, (el, previous) => {
+      if (previous) seenObserver?.unobserve(previous)
+      if (el) seenObserver?.observe(el)
+    }, { immediate: true })
+  }
 })
 
-onBeforeUnmount(stopNexowClock)
+onBeforeUnmount(() => {
+  stopNexowClock()
+  seenObserver?.disconnect()
+  seenObserver = null
+})
 
 function authorName(comment: CommunityComment): string {
   return comment.author?.display_name || comment.author?.username || t('community.post.unnamed')
@@ -303,7 +435,7 @@ async function onRefreshMedia(comment: CommunityComment) {
   >
     <div
       ref="threadEl"
-      :class="rail ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3' : ''"
+      :class="rail ? 'min-h-0 flex-1 px-3 py-3 lg:overflow-y-auto lg:overscroll-contain' : ''"
       data-testid="comments-thread"
     >
       <CommunityNexowReplyStatus
@@ -348,6 +480,13 @@ async function onRefreshMedia(comment: CommunityComment) {
         {{ t('community.comments.empty') }}
       </p>
       <p v-else class="py-1 text-center text-[11px] text-dimmed">{{ t('community.comments.empty') }}</p>
+
+      <CommunityNewCommentsPill :count="unread.unreadCount.value" @jump="jumpToUnread" />
+      <!-- "At the bottom" = within reach of the end: the marker reaches 6rem up
+           from it, takes no room and is never painted. -->
+      <div class="pointer-events-none relative h-0" aria-hidden="true">
+        <div ref="endEl" class="absolute bottom-0 left-0 h-24 w-px" data-testid="comments-end" />
+      </div>
     </div>
 
     <!-- The composer: flows after the thread inline, pinned under it in the rail. -->
@@ -379,8 +518,21 @@ async function onRefreshMedia(comment: CommunityComment) {
       />
       <div
         ref="composerEl"
-        class="comment-composer mt-2 rounded-xl border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/35 transition-colors focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/25"
+        class="comment-composer relative mt-2 rounded-xl border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/35 transition-colors focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/25"
       >
+        <!-- Someone's comment is on its way in: a "…" bubble riding the top edge of
+             the box (out of flow, so the composer never shifts). -->
+        <Transition name="comment-incoming">
+          <span
+            v-if="incoming.incoming.value"
+            class="comment-incoming absolute -top-2.5 left-3 z-10 flex h-5 items-center gap-[3px] rounded-full rounded-bl-sm border border-primary/30 bg-default px-2 shadow-sm"
+            role="status"
+            data-testid="comment-incoming"
+          >
+            <span class="sr-only">{{ t('community.comments.incoming') }}</span>
+            <span v-for="n in 3" :key="n" class="comment-incoming-dot" aria-hidden="true" />
+          </span>
+        </Transition>
         <UTextarea
           v-model="draft"
           autoresize
@@ -459,5 +611,66 @@ async function onRefreshMedia(comment: CommunityComment) {
 .comment-branch-leave-to {
   opacity: 0;
   transform: translateY(6px) scale(0.98);
+}
+
+.comment-incoming-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--ui-primary);
+  animation: comment-incoming-dot 1.1s ease-in-out infinite;
+}
+
+.comment-incoming-dot:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.comment-incoming-dot:nth-child(4) {
+  animation-delay: 280ms;
+}
+
+@keyframes comment-incoming-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+.comment-incoming-enter-active,
+.comment-incoming-leave-active {
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.comment-incoming-enter-from,
+.comment-incoming-leave-to {
+  opacity: 0;
+  transform: translateY(3px) scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-branch-enter-active,
+  .comment-branch-leave-active,
+  .comment-incoming-enter-active,
+  .comment-incoming-leave-active {
+    transition: opacity 120ms linear;
+  }
+
+  .comment-branch-enter-from,
+  .comment-branch-leave-to,
+  .comment-incoming-enter-from,
+  .comment-incoming-leave-to {
+    transform: none;
+  }
+
+  .comment-incoming-dot {
+    animation: none;
+    opacity: 0.8;
+  }
 }
 </style>

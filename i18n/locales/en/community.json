@@ -680,7 +680,9 @@
       "addMedia": "Add photos or videos",
       "uploadingMedia": "Uploading media: {percent}%",
       "mediaUnavailable": "This media could not be loaded.",
-      "retryMedia": "Reload media"
+      "retryMedia": "Reload media",
+      "newComments": "New comments | {n} new comment | {n} new comments",
+      "incoming": "A new comment is coming in"
     },
     "people": {
       "searchPlaceholder": "Search people by name or {'@'}handle",

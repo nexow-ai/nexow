@@ -773,6 +773,7 @@ onBeforeUnmount(() => observer?.disconnect())
             :loading="postSearch.active.value ? postSearch.loading.value : feed.loading.value"
             :loading-more="false"
             done
+            embedded
             :from="null"
             :editable="isSelf"
             :empty-text="postsEmptyText"

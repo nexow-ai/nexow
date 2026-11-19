@@ -39,12 +39,19 @@ const props = withDefaults(defineProps<{
   /** Every post here is the viewer's own and the parent owns the feed store (a
    *  profile's own Posts tab): the open post offers pin, and delete is handed up. */
   editable?: boolean
+  /** The host scrolls, not the grid (a profile's Posts tab):
+   *  the mosaic lays out at its full height inside the host's own scroller. Without
+   *  this the root stays a scroll container that never scrolls (`h-full` resolves to
+   *  auto there) yet still carries `overscroll-contain` — and a wheel or a swipe
+   *  over the cards is then swallowed instead of scrolling the host. */
+  embedded?: boolean
 }>(), {
   emptyActionLabel: undefined,
   freshIds: null,
   bandAfter: 12,
   from: 'discover',
-  editable: false
+  editable: false,
+  embedded: false
 })
 
 const slots = useSlots()
@@ -196,9 +203,16 @@ const ghostCount = computed(() => columns.value * 2)
 
 <template>
   <!-- Mosaic -->
-  <div ref="scroller" class="explore-scroller h-full overflow-y-auto overscroll-contain" data-explore-scroller>
-    <!-- Glassy phone / desktop tabs, pinned to the top right while the grid scrolls. -->
-    <div class="sticky top-0 z-30 h-0">
+  <div
+    ref="scroller"
+    class="explore-scroller"
+    :class="embedded ? '' : 'h-full overflow-y-auto overscroll-contain'"
+    :data-explore-scroller="embedded ? undefined : ''"
+    :data-embedded="embedded ? '' : undefined"
+  >
+    <!-- Glassy phone / desktop tabs, pinned to the top right while the grid scrolls
+         (embedded they sit at the top of the mosaic: the host has its own sticky bar). -->
+    <div class="z-30 h-0" :class="embedded ? 'relative' : 'sticky top-0'">
       <div
         class="shape-tabs absolute right-2 top-2 flex items-center gap-0.5 rounded-full p-0.5"
         role="tablist"

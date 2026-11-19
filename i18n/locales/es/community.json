@@ -680,7 +680,9 @@
       "addMedia": "Añadir fotos o vídeos",
       "uploadingMedia": "Subiendo archivos: {percent} %",
       "mediaUnavailable": "No se pudo cargar este archivo.",
-      "retryMedia": "Volver a cargar"
+      "retryMedia": "Volver a cargar",
+      "newComments": "Comentarios nuevos | {n} comentario nuevo | {n} comentarios nuevos",
+      "incoming": "Está llegando un comentario nuevo"
     },
     "people": {
       "searchPlaceholder": "Busca personas por nombre o {'@'}usuario",
