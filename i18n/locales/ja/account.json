@@ -600,6 +600,7 @@
       "attachmentVideo": "動画 {duration}",
       "attachmentUnavailable": "利用できません",
       "widgetShareCard": "ウィジェット · 非公開で送信",
+      "widgetSharePreview": "ウィジェット: {title}",
       "calls": {
         "incoming": "着信",
         "incomingAudio": "あなたに発信中…",

@@ -600,6 +600,7 @@
       "attachmentVideo": "Vídeo {duration}",
       "attachmentUnavailable": "Indisponível",
       "widgetShareCard": "Widget · enviado em particular",
+      "widgetSharePreview": "Widget: {title}",
       "calls": {
         "incoming": "Chamada recebida",
         "incomingAudio": "Está a ligar-lhe…",

@@ -600,6 +600,7 @@
       "attachmentVideo": "Video {duration}",
       "attachmentUnavailable": "Nicht verfügbar",
       "widgetShareCard": "Widget · privat gesendet",
+      "widgetSharePreview": "Widget: {title}",
       "calls": {
         "incoming": "Eingehender Anruf",
         "incomingAudio": "Ruft dich an…",

@@ -22,7 +22,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import { isWidgetShareId } from '~/utils/community/widgetShareUrl'
 import { isCloudMode } from '~/sync/mode'
-import { getWidgetRecord } from '~/widgets/db'
+import { createWidgetRecord, getWidgetRecord } from '~/widgets/db'
 
 export interface WidgetShareSender {
   id: string
@@ -138,6 +138,29 @@ export function shareFromRow(
     sender,
     recipient
   }
+}
+
+/**
+ * Privacy (local-storage) mode keeps this device's widgets out of user_docs, so
+ * the copy accept_widget_share filed server-side would never reach it. File the
+ * same copy locally, under the id the server chose, so the canvas finds it.
+ */
+export async function fileShareLocally(
+  widgetId: string,
+  from: Pick<WidgetDirectShare, 'code' | 'files' | 'senderId'>
+): Promise<void> {
+  if (isCloudMode()) return
+  if (await getWidgetRecord(widgetId)) return
+  const versionId = crypto.randomUUID()
+  await createWidgetRecord(widgetId, [{
+    id: versionId,
+    // Never the sender's prompt — the server-side copy has none either (0158).
+    prompt: '',
+    code: from.code,
+    ...(from.files.length ? { files: from.files as { path: string, code: string }[] } : {}),
+    createdAt: Date.now(),
+    provenance: { origin: 'import', authorId: from.senderId }
+  }], versionId)
 }
 
 export function useWidgetDirectShare() {

@@ -33,11 +33,12 @@ const auth = useAuth()
 const { t } = useI18n({ useScope: 'global' })
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { messagesOpen, toggleMessages } = useMessagesPopup()
-const { notificationsOpen, toggleNotifications } = useNotificationsPopup()
+const { notificationsOpen, toggleNotifications, openNotifications } = useNotificationsPopup()
 const friends = useCommunityFriends()
 const friendTags = useFriendTags()
 const dmGroups = useDmGroups()
 const notifications = useCommunityNotifications()
+const widgetInvites = useWidgetShareInvites()
 const reputation = useReputation()
 const dock = useDock()
 const { dockVisible } = useDockVisibility()
@@ -132,6 +133,8 @@ watch(
       dmGroups.startRealtime()
       void notifications.load()
       notifications.startRealtime()
+      void widgetInvites.loadIncoming()
+      widgetInvites.startRealtime()
       // Badge unlocks earned since the last session announce at boot, not
       // only when a reputation surface happens to load (see useReputation).
       loadReputationWhenReady()
@@ -139,6 +142,7 @@ watch(
       friends.stopRealtime()
       dmGroups.stopRealtime()
       notifications.stopRealtime()
+      widgetInvites.stopRealtime()
       messagesOpen.value = false
       notificationsOpen.value = false
       if (reputationTimer) {
@@ -209,6 +213,31 @@ watch(notifications.items, (list, prev) => {
   }
   scheduleReputationCheck()
 })
+
+// A widget sent privately just landed (heard through the DM that carries its link).
+// The toast names who and what, and the whole of it — or its button — opens the
+// inbox on that invitation, where it can be added or declined on the spot.
+watch(widgetInvites.arrival, (landed) => {
+  if (!landed) return
+  const invite = widgetInvites.entries.value[landed.shareId]?.invite
+  if (!invite) return
+  const name = invite.sender?.display_name || invite.sender?.username || t('community.post.unnamed')
+  const widget = invite.title || t('community.widgetSharePage.title')
+  notify({
+    level: 'info',
+    source: 'share',
+    title: t('community.widgetInvite.toastTitle'),
+    description: t('community.widgetInvite.toastBody', { name, widget }),
+    // Something to ACT on: it should not vanish before it has been read.
+    duration: 12_000,
+    force: true,
+    onClick: openNotifications,
+    actions: [{ label: t('community.widgetInvite.toastAction'), onClick: openNotifications }]
+  })
+})
+
+// Bell badge: unread notifications plus invitations not looked at yet.
+const bellCount = computed(() => notifications.unreadCount.value + widgetInvites.unseenCount.value)
 
 function openCopilot() {
   haptic('tap')
@@ -602,10 +631,10 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
 
       <UTooltip v-if="dock.isItemVisible('notifications')" :text="t('community.notifications.title')">
         <UChip
-          :show="notifications.unreadCount.value > 0"
+          :show="bellCount > 0"
           color="primary"
           inset
-          :text="notifications.unreadCount.value > 9 ? '9+' : String(notifications.unreadCount.value)"
+          :text="bellCount > 9 ? '9+' : String(bellCount)"
           :ui="dockChipUi"
         >
           <button
