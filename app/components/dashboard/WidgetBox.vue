@@ -335,6 +335,10 @@ watch(parentVisible, visible => { if (!visible) fullscreen.value = false })
 function revealInViewport() { if (highlighting.value) void nextTick(() => boxEl.value?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })) }
 watch(highlighting, revealInViewport)
 onMounted(revealInViewport)
+// An example added by "Add screens" keeps a skeleton at its slot until its box is really
+// here (DashboardSeedSkeletons). A no-op for every other widget.
+const { markMounted: markSeedMounted } = useExampleSeedProgress()
+onMounted(() => markSeedMounted(props.widget.id))
 const frozenBody = ref<{ w: number; h: number } | null>(null)
 const frozenBodyStyle = computed(() =>
   frozenBody.value ? { width: `${frozenBody.value.w}px`, height: `${frozenBody.value.h}px`, flex: 'none' } : undefined
