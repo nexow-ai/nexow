@@ -10,6 +10,12 @@
 // Clicking a row also marks it read on the way, including the paths that navigate
 // away — a row that stayed unread after being opened would keep the badge lit.
 //
+// Widgets sent privately to the viewer sit on top as invitations answered in
+// place. They are the pending shares themselves, not notification rows, so they
+// keep the inbox from reading "empty", count toward mark-all-read, and survive
+// clear-all (an invitation goes away by being answered). The row itself is
+// ShareWidgetInviteNotification's promise (test/components/share).
+//
 // Clear-all is destructive and has no modal; it is a two-step button that reverts
 // itself after three seconds, so a stale "Sure?" can never be hit by accident.
 
@@ -35,7 +41,12 @@ const { store } = vi.hoisted(() => ({
     clearAll: vi.fn(async () => {}),
     toggleOs: vi.fn(),
     openCommunityProfile: vi.fn(),
-    openInboxSection: vi.fn()
+    openInboxSection: vi.fn(),
+    inviteIds: [] as string[],
+    invitesUnseen: 0,
+    inviteArrival: null as { shareId: string, nonce: number } | null,
+    loadIncoming: vi.fn(async () => {}),
+    markAllSeen: vi.fn()
   }
 }))
 
@@ -50,6 +61,13 @@ mockNuxtImport('useCommunityNotifications', () => () => ({
   markOneRead: store.markOneRead,
   removeOne: store.removeOne,
   clearAll: store.clearAll
+}))
+mockNuxtImport('useWidgetShareInvites', () => () => ({
+  incomingIds: ref(store.inviteIds),
+  unseenCount: ref(store.invitesUnseen),
+  arrival: ref(store.inviteArrival),
+  loadIncoming: store.loadIncoming,
+  markAllSeen: store.markAllSeen
 }))
 mockNuxtImport('useOsNotifications', () => () => ({
   supported: store.osSupported,
@@ -83,6 +101,9 @@ beforeEach(() => {
   store.unreadCount = 0
   store.osSupported = true
   store.osEnabled = false
+  store.inviteIds = []
+  store.invitesUnseen = 0
+  store.inviteArrival = null
   vi.clearAllMocks()
 })
 
@@ -90,8 +111,17 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const InviteRowStub = {
+  props: ['shareId', 'highlighted'],
+  emits: ['close'],
+  template: '<li data-invite :data-share="shareId" :data-highlighted="String(!!highlighted)" @click="$emit(\'close\')" />'
+}
+
 const mount = (props: Record<string, unknown> = {}) =>
-  mountSuspended(CommunityNotifications, { props })
+  mountSuspended(CommunityNotifications, {
+    props,
+    global: { stubs: { ShareWidgetInviteNotification: InviteRowStub } }
+  })
 
 const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAll('li.group\\/notif')
 
@@ -247,6 +277,50 @@ describe('CommunityNotifications', () => {
       expect(store.removeOne).toHaveBeenCalledWith(n)
       expect(store.markOneRead).not.toHaveBeenCalled()
       expect(wrapper.findComponent({ name: 'CommunityPostModal' }).props('postId')).toBeNull()
+    })
+  })
+
+  describe('widget invitations', () => {
+    it('lists them above the notifications, and re-reads them when the inbox opens', async () => {
+      store.inviteIds = ['s1', 's2']
+      store.items = [notif()]
+      const wrapper = await mount()
+      const items = wrapper.findAll('ul > li')
+      expect(items[0]!.attributes('data-share')).toBe('s1')
+      expect(items[1]!.attributes('data-share')).toBe('s2')
+      expect(rows(wrapper)).toHaveLength(1)
+      expect(store.loadIncoming).toHaveBeenCalledTimes(1)
+    })
+
+    it('is not an empty inbox when an invitation is all there is', async () => {
+      store.inviteIds = ['s1']
+      const wrapper = await mount()
+      expect(wrapper.text()).not.toContain('No notifications yet.')
+      expect(wrapper.findAll('[data-invite]')).toHaveLength(1)
+    })
+
+    it('points at the invitation the arrival toast was about', async () => {
+      store.inviteIds = ['s1', 's2']
+      store.inviteArrival = { shareId: 's2', nonce: 1 }
+      const wrapper = await mount()
+      expect(wrapper.find('[data-share="s1"]').attributes('data-highlighted')).toBe('false')
+      expect(wrapper.find('[data-share="s2"]').attributes('data-highlighted')).toBe('true')
+    })
+
+    it('marks invitations looked at with mark-all-read, even with no unread notification', async () => {
+      store.inviteIds = ['s1']
+      store.invitesUnseen = 1
+      const wrapper = await mount()
+      await wrapper.find('button[aria-label="Mark all read"]').trigger('click')
+      expect(store.markAllSeen).toHaveBeenCalled()
+      expect(store.markAllRead).toHaveBeenCalled()
+    })
+
+    it('closes the popup when a row asks to (the widget is now on the canvas behind it)', async () => {
+      store.inviteIds = ['s1']
+      const wrapper = await mount({ closable: true })
+      await wrapper.find('[data-invite]').trigger('click')
+      expect(wrapper.emitted('close')).toHaveLength(1)
     })
   })
 
