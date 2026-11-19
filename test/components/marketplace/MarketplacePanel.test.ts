@@ -11,7 +11,8 @@ import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedSt
 const stubs = {
   MarketplaceCatalogue: true,
   MarketplaceActivityFeed: true,
-  MarketplaceMyListings: true
+  MarketplaceMyListings: true,
+  MarketplaceTemplatesShelf: true
 }
 
 const mount = () => mountSuspended(MarketplacePanel, { global: { stubs } })
@@ -103,6 +104,55 @@ describe('MarketplacePanel', () => {
     expect(wrapper.find('button[aria-expanded]').attributes('aria-expanded')).toBe('true')
   })
 
+  // Templates — the official ready-made widgets — is the phone app's marketplace tab.
+  // The shelf itself is its own suite; this protects how the panel hosts it.
+  describe('Templates tab', () => {
+    const tab = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
+      wrapper.find(`[data-testid="marketplace-tabs"] button[aria-label="${label}"]`)
+
+    it('switches between the catalogue and the templates', async () => {
+      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
+      marketplaceOpen.value = true
+      const wrapper = await mount()
+      expect(wrapper.find('marketplace-templates-shelf-stub').exists()).toBe(false)
+
+      await tab(wrapper, 'Templates').trigger('click')
+      expect(marketplaceView.value).toBe('templates')
+      expect(wrapper.find('marketplace-templates-shelf-stub').exists()).toBe(true)
+      expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(false)
+      // The live strip is about the community's shelf.
+      expect(wrapper.find('.marketplace-live-slot').exists()).toBe(false)
+      // The Store is still a press away.
+      expect(wrapper.find('header button[aria-label="Store"]').exists()).toBe(true)
+
+      await tab(wrapper, 'Browse').trigger('click')
+      expect(marketplaceView.value).toBe('browse')
+      expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(true)
+    })
+
+    it('gives way to the Store, which has shelf tabs of its own', async () => {
+      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
+      marketplaceOpen.value = true
+      marketplaceView.value = 'store'
+      const wrapper = await mount()
+      expect(wrapper.find('[data-testid="marketplace-tabs"]').exists()).toBe(false)
+    })
+
+    it('mounts no templates while the panel is closed', async () => {
+      useMarketplacePanel().marketplaceView.value = 'templates'
+      const wrapper = await mount()
+      expect(wrapper.find('marketplace-templates-shelf-stub').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="marketplace-tabs"]').exists()).toBe(false)
+    })
+
+    it('openMarketplaceTemplates opens the panel on the tab', () => {
+      const { marketplaceOpen, marketplaceView, openMarketplaceTemplates } = useMarketplacePanel()
+      openMarketplaceTemplates()
+      expect(marketplaceOpen.value).toBe(true)
+      expect(marketplaceView.value).toBe('templates')
+    })
+  })
+
   // Store — YOUR side of the marketplace — was a panel of its own until 2026-11-01.
   // The ledger is MarketplaceMyListings (its own suite, and a stack of Supabase
   // calls), so it is stubbed: this protects how the Marketplace HOSTS it.
@@ -113,7 +163,9 @@ describe('MarketplacePanel', () => {
       const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
       marketplaceOpen.value = true
       const wrapper = await mount()
-      expect(wrapper.find('button[aria-label="Browse"]').exists()).toBe(false)
+      // Scoped to the title bar since the Templates tab arrived: the row under it
+      // now has a "Browse" tab (catalogue / templates), which is not this arrow.
+      expect(wrapper.find('header button[aria-label="Browse"]').exists()).toBe(false)
       expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(false)
 
       await wrapper.find('header button[aria-label="Store"]').trigger('click')

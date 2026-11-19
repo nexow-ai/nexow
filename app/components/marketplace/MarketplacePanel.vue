@@ -7,12 +7,17 @@
 //
 // Store — YOUR side of the marketplace: listings, purchases, royalties — was a
 // top-level panel of its own until 2026-11-01; it is the second view here now, so
-// the shop and your ledger share one place in the header strip. There is NO tab row
-// for the two (2026-11-02): browsing is the panel's job, so the Store is a bag
-// button in the title bar, and while it is showing the title bar wears a back
-// arrow to the shelf instead.
+// the shop and your ledger share one place in the header strip. There is NO tab for
+// it (2026-11-02): browsing is the panel's job, so the Store is a bag button in the
+// title bar, and while it is showing the title bar wears a back arrow to the shelf
+// instead.
 //
-// Both bodies are mounted only while the panel is open, so browsing costs its RPCs
+// The tab row under the title bar is for the two things there are to BROWSE: the
+// community's catalogue, and Templates — the official ready-made widgets, the same
+// tab the phone app's marketplace has (MarketplaceTemplatesShelf). It gives way to
+// the Store like the rest of the shop does.
+//
+// Every body is mounted only while the panel is open, so browsing costs its RPCs
 // on open (as the tab did on tab switch) instead of on every app boot, and the
 // ledger's three queries (listings, orders, royalty receipts) likewise. Reopening
 // reloads, which is also what keeps a ledger from showing yesterday's sales count.
@@ -28,6 +33,14 @@ const marketplaceOpenShown = computed(() => pagePanel || marketplaceOpen.value)
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 const expanded = computed(() => !pagePanel && marketplaceOpen.value && isPanelExpanded('marketplace'))
 const panelInfo = usePanelInfoMenu('marketplace')
+
+const browseTabs = computed(() => [
+  { value: 'browse', label: t('marketplace.views.browse'), icon: 'i-lucide-store' },
+  { value: 'templates', label: t('marketplace.views.templates'), icon: 'i-lucide-layout-template' }
+])
+function pickTab(next: string | null) {
+  if (next === 'browse' || next === 'templates') view.value = next
+}
 
 // The Store body exposes its refresh, which the title bar wears while that view
 // is showing — chrome, not content.
@@ -89,7 +102,7 @@ function onCatalogueScroll(event: Event) {
           <span class="text-sm font-semibold text-highlighted">{{ $t('marketplace.title') }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <UTooltip v-if="view === 'browse'" :text="t('marketplace.views.openStore')">
+          <UTooltip v-if="view !== 'store'" :text="t('marketplace.views.openStore')">
             <UButton
               icon="i-lucide-shopping-bag"
               color="neutral"
@@ -125,6 +138,16 @@ function onCatalogueScroll(event: Event) {
           />
         </div>
       </header>
+
+      <!-- Catalogue / Templates. Not while the Store is showing: that view has its
+           own shelf tabs, and the arrow in the title bar is the way back. -->
+      <UiPanelTabs
+        v-if="marketplaceOpen && view !== 'store'"
+        :model-value="view"
+        :items="browseTabs"
+        data-testid="marketplace-tabs"
+        @update:model-value="pickTab"
+      />
 
       <!-- What is happening in the marketplace right now: publications, installs and
            forks, streaming in. Mounted only while the panel is open, like the
@@ -172,6 +195,7 @@ function onCatalogueScroll(event: Event) {
       <div class="min-h-0 flex-1 overflow-hidden">
         <template v-if="marketplaceOpenShown">
           <MarketplaceCatalogue v-if="view === 'browse'" @scroll="onCatalogueScroll" />
+          <MarketplaceTemplatesShelf v-else-if="view === 'templates'" />
           <!-- The ledger is a full-height column of its own (shelf tabs, then one
                scroller per shelf), so the panel hands it the height and stays out. -->
           <MarketplaceMyListings v-else ref="ledger" class="h-full" />

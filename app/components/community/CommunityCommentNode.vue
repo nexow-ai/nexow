@@ -90,7 +90,7 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
 </script>
 
 <template>
-  <li class="comment-node">
+  <li class="comment-node" :data-comment-id="comment.id">
     <div
       class="comment-card grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-[color-mix(in_oklch,gray_40%,transparent)] p-2.5"
       :class="depth ? 'bg-default/70' : 'bg-elevated/35'"
@@ -324,5 +324,17 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
 .comment-branch-leave-to {
   opacity: 0;
   transform: translateY(6px) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-branch-enter-active,
+  .comment-branch-leave-active {
+    transition: opacity 120ms linear;
+  }
+
+  .comment-branch-enter-from,
+  .comment-branch-leave-to {
+    transform: none;
+  }
 }
 </style>

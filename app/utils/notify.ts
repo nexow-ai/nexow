@@ -40,6 +40,9 @@ export interface AppNotice {
    *  vanish before they've read it. */
   duration?: number
   actions?: AppNoticeAction[]
+  /** Makes the whole toast a button (its actions keep their own clicks). For a notice
+   *  that IS a doorway — an invitation that just arrived — rather than a report. */
+  onClick?: () => void
   /** Bypass the identical-title throttle. For notices the user's own action just triggered,
    *  where swallowing the second one would look like the app ignored them. */
   force?: boolean

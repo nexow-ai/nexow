@@ -152,6 +152,63 @@ describe('useCustomPanels', () => {
     expect(p.suggestionHidden('src-1')).toBe(false)
   })
 
+  // Panels created before `sourceWidgetId` existed know only their fork. Promoting
+  // the same canvas widget again used to miss them and fork a second panel with the
+  // same title (two "UTMB Race Finder" rows on the strip). The fork's lineage id is
+  // the link that is left.
+  describe('a legacy panel (no sourceWidgetId)', () => {
+    const LEGACY: CustomPanelDef = {
+      id: 'custom:legacy-1', widgetId: 'fork-legacy', title: 'Race finder',
+      icon: 'i-lucide-gauge', createdAt: 1, updatedAt: 1
+    }
+    const records: Record<string, unknown> = {
+      'src-1': RECORD,
+      'fork-legacy': { ...RECORD, widgetId: 'fork-legacy' },
+      'src-other': { ...RECORD, widgetId: 'src-other', lineage: { id: 'lin-2', createdAt: 2 } }
+    }
+
+    beforeEach(() => {
+      setPremiumTier('supporter')
+      db.getWidgetRecord.mockImplementation(async (id: string) => records[id] ?? null)
+    })
+
+    it('is reopened instead of forking the same widget a second time', async () => {
+      putStoredCustomPanel(LEGACY)
+      const p = await mountPanels()
+      p.reload()
+
+      expect(await p.createFromWidget({ id: 'src-1', title: 'Race finder' })).toBe('created')
+
+      expect(db.createWidgetRecord).not.toHaveBeenCalled()
+      expect(p.panels.value.map(d => d.id)).toEqual([LEGACY.id])
+      expect(p.isOpen(LEGACY.id)).toBe(true)
+      // Stamped, so the next promotion finds it without reading any widget.
+      expect(p.panels.value[0]!.sourceWidgetId).toBe('src-1')
+      expect(JSON.parse(localStorage.getItem(`${CUSTOM_PANEL_KEY_PREFIX}legacy-1`)!).sourceWidgetId).toBe('src-1')
+    })
+
+    it('is brought back when it had been removed', async () => {
+      putStoredCustomPanel({ ...LEGACY, removed: true })
+      const p = await mountPanels()
+      p.reload()
+
+      expect(await p.createFromWidget({ id: 'src-1', title: 'Race finder' })).toBe('created')
+      expect(db.createWidgetRecord).not.toHaveBeenCalled()
+      expect(p.panels.value.map(d => d.id)).toEqual([LEGACY.id])
+      expect(p.removedPanels.value).toHaveLength(0)
+    })
+
+    it('does not swallow a different widget', async () => {
+      putStoredCustomPanel(LEGACY)
+      const p = await mountPanels()
+      p.reload()
+
+      expect(await p.createFromWidget({ id: 'src-other', title: 'Other' })).toBe('created')
+      expect(db.createWidgetRecord).toHaveBeenCalledTimes(1)
+      expect(p.panels.value).toHaveLength(2)
+    })
+  })
+
   it('renames in place and persists the new title', async () => {
     const p = await mountPanels()
     await p.createFromWidget({ id: 'src-1', title: 'Old name' })

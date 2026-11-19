@@ -145,9 +145,12 @@ onBeforeUnmount(() => {
       @click.self="close"
     >
       <!-- Same shell as MarketplaceAssetPage. With the comments column it widens
-           and, beside the post (lg+), fits the viewport so each side scrolls. -->
+           and, beside the post (lg+), fits the viewport so each side scrolls.
+           Clipped with `clip` where supported: `hidden` would make the shell a
+           scroll container and pin the thread's sticky "new comments" pill to it
+           instead of to the overlay when the comments sit under the post. -->
       <div
-        class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl"
+        class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border supports-[overflow:clip]:overflow-clip border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl"
         :class="showThread ? 'lg:max-h-[calc(100dvh-3rem)] lg:max-w-6xl' : ''"
       >
         <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,var(--ui-color-neutral-500)_30%,transparent)] px-3 py-2">

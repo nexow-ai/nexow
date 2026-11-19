@@ -315,6 +315,33 @@ describe('CommunityExploreGrid', () => {
   })
 })
 
+// Where the HOST scrolls (a profile's Posts tab), the grid must not be a scroll
+// container of its own. It never scrolled there (`h-full` has nothing to resolve
+// against), but it still said `overscroll-contain` — and Chrome then stops the wheel
+// at the grid instead of scrolling the profile (reproduced in Chrome 145: the wheel
+// over the cards moved nothing, the wheel over the hero scrolled).
+describe('CommunityExploreGrid scrolling', () => {
+  const mountGrid = (embedded?: boolean) => mountSuspended(ExploreGrid, {
+    props: { items: [item('a')], loading: false, loadingMore: false, done: true, emptyText: 'none', embedded }
+  })
+
+  it('is its own scroller by default (the Community panel)', async () => {
+    const root = (await mountGrid()).find('.explore-scroller')
+    expect(root.classes()).toEqual(expect.arrayContaining(['h-full', 'overflow-y-auto', 'overscroll-contain']))
+    expect(root.attributes('data-explore-scroller')).toBeDefined()
+  })
+
+  it('leaves the scrolling to the host when embedded', async () => {
+    const wrapper = await mountGrid(true)
+    const root = wrapper.find('.explore-scroller')
+    expect(root.classes()).not.toContain('overflow-y-auto')
+    expect(root.classes()).not.toContain('overscroll-contain')
+    expect(root.attributes('data-explore-scroller')).toBeUndefined()
+    // The shape tabs stay with the mosaic rather than pinning under the host's own bar.
+    expect(wrapper.find('[data-testid="mosaic-shape-tabs"]').element.parentElement!.classList.contains('sticky')).toBe(false)
+  })
+})
+
 describe('CommunityExploreGrid post shape tabs', () => {
   beforeEach(() => {
     try { localStorage.removeItem('nexow-community-post-shape') } catch { /* */ }

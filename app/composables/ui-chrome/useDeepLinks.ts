@@ -202,7 +202,8 @@ export function useDeepLinks() {
       readSub: () => community.communityUrlTab.value
     },
 
-    // Two views. Browse is addressed by its shelf (`?marketplace=theme`); the
+    // Three views. Browse is addressed by its shelf (`?marketplace=theme`);
+    // Templates by `?marketplace=templates` (the phone app's `?tab=templates`); the
     // Store view by `?marketplace=store`, or by the shelf it is on when that is not
     // the first one (`?marketplace=purchases`) — Store shelves and asset kinds are
     // disjoint words, so one key carries both without a grammar. `mine` is the
@@ -213,6 +214,7 @@ export function useDeepLinks() {
         if (!open) return void (marketplace.marketplaceOpen.value = false)
         if (sub === 'mine' || sub === 'store') return store.openStore()
         if (isStoreTab(sub)) return store.openStore(sub)
+        if (sub === 'templates') return marketplace.openMarketplaceTemplates()
         const shelf = (ASSET_KINDS as readonly string[]).includes(sub) ? sub : ''
         // A bare `?marketplace` (or a shelf this build doesn't know) opens the panel
         // on whichever view it was; only a named shelf means "browse".
@@ -220,6 +222,7 @@ export function useDeepLinks() {
         else marketplace.marketplaceOpen.value = true
       },
       readSub: () => {
+        if (marketplace.marketplaceView.value === 'templates') return 'templates'
         if (marketplace.marketplaceView.value !== 'store') return marketplace.marketplaceKind.value
         return store.storeTab.value === 'listings' ? 'store' : store.storeTab.value
       }

@@ -643,8 +643,9 @@ html.dark .shiki span,
  * never remounted, which is what keeps its iframes, scroll positions and
  * streaming chats alive across the toggle. See usePanelExpand.
  *
- * Full-bleed on every breakpoint — expand is a fullscreen takeover, not a
- * centred card over the dashboard. PanelStack raises the stack's z-index
+ * Full-bleed on every breakpoint when it opens — expand is a fullscreen takeover.
+ * The user can then shrink it by its edges (UiSheetResizeGrips), which turns it
+ * into a centred window over the backdrop. PanelStack raises the stack's z-index
  * while a panel is expanded and paints the backdrop just under it, so the
  * numbers here are read inside the stack's own stacking context.
  *
@@ -652,14 +653,37 @@ html.dark .shiki span,
  * block for every `position: fixed` child a panel owns (the drag-capture overlays,
  * the panel-info card). */
 .chrome-panel-expanded,
-.chrome-panel-expanded--full {
+.chrome-panel-expanded--full,
+.chrome-panel-sheet-frame {
   position: fixed;
   inset: 0;
   z-index: 86;
-  width: auto;
-  height: auto;
+  /* Fills the viewport until the user shrinks it (useSheetSize, set on the panel
+     stack): then it takes that size and `margin: auto` centres it over the
+     backdrop. Capped at 100% so a remembered size never outgrows a smaller window. */
+  width: min(var(--nexow-sheet-w, 100%), 100%);
+  height: min(var(--nexow-sheet-h, 100%), 100%);
+  margin: auto;
+}
+
+.chrome-panel-expanded,
+.chrome-panel-expanded--full {
   overflow: hidden;
   background-color: var(--ui-bg);
+}
+
+/* The frame the sheet's resize grips ride (PanelStack): the sheet's exact box, one
+   layer up, letting every pointer through except on the grips themselves. */
+.chrome-panel-sheet-frame {
+  z-index: 87;
+  pointer-events: none;
+}
+
+/* A sheet shrunk from the full viewport reads as a window over the backdrop. */
+.chrome-panel-stack--sheet-sized .chrome-panel-expanded {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--nexow-widget-radius, 0.75rem);
+  box-shadow: 0 24px 60px -12px rgb(0 0 0 / 0.45);
 }
 
 /* The maximized panel's backdrop. Fades itself in rather than riding a

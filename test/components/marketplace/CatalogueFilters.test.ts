@@ -110,4 +110,31 @@ describe('MarketplaceCatalogueFilters', () => {
     await wrapper.find('button[aria-label="Clear search"]').trigger('click')
     expect(values.query).toBe('')
   })
+
+  // The Templates tab wears the same deck with its own shelves: search and category
+  // chips only, since a template has no popularity to sort by and no price to filter.
+  it('plain: shows the given categories and neither the sort switch nor the price chips', async () => {
+    let category: string | null = null
+    const wrapper = await mountSuspended(CatalogueFilters, {
+      props: {
+        query: '',
+        category,
+        plain: true,
+        searchPlaceholder: 'Search templates…',
+        categoryItems: [
+          { slug: 'games', label: 'Games', icon: 'i-lucide-gamepad-2', hue: 130 },
+          { slug: 'sport', label: 'Sport', icon: 'i-lucide-trophy', hue: 50 }
+        ],
+        'onUpdate:category': (v: string | null) => { category = v; void wrapper.setProps({ category: v }) }
+      }
+    })
+
+    expect(wrapper.find('.sort-switch').exists()).toBe(false)
+    expect(wrapper.findAll('button.filter-chip').map((b) => b.text().trim())).toEqual(['Games', 'Sport'])
+    expect(wrapper.find('input').attributes('placeholder')).toBe('Search templates…')
+
+    await button(wrapper, 'Sport').trigger('click')
+    expect(category).toBe('sport')
+    expect(button(wrapper, 'Sport').attributes('aria-pressed')).toBe('true')
+  })
 })

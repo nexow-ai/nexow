@@ -22,6 +22,10 @@ export interface PanelButton {
    *  picture yet → initials from `avatarAlt`). null/undefined = use the icon. */
   avatar?: string | null
   avatarAlt?: string
+  /** Custom (widget) panels only: take the panel off the strip. Absent on the
+   *  built-in panels, which can be hidden but never removed. */
+  remove?: () => void
+  removeLabel?: string
 }
 
 export function usePanelButtons() {
@@ -35,7 +39,8 @@ export function usePanelButtons() {
   const { kbdsFor } = useShortcutConfig()
   const { t } = useI18n({ useScope: 'global' })
   const { orderedPanels, visiblePanels } = usePanels()
-  const { defFor: customPanelDef, openRefFor: customPanelOpenRef } = useCustomPanels()
+  const customPanels = useCustomPanels()
+  const { defFor: customPanelDef, openRefFor: customPanelOpenRef } = customPanels
 
   // The Account toggle wears the signed-in account's picture instead of its icon —
   // the avatar IS the "which account am I" readout, so it belongs on the button
@@ -127,7 +132,12 @@ export function usePanelButtons() {
         label: custom.title,
         kbds: [],
         isOpen: () => openRef.value,
-        toggle: () => { openRef.value = !openRef.value }
+        toggle: () => { openRef.value = !openRef.value },
+        // `removePanel` closes the panel first and only flags the record: the forked
+        // widget, its history and the canvas original are untouched, and the header's
+        // right-click menu offers it back. Reversible, hence no confirmation.
+        remove: () => { void customPanels.removePanel(custom.id) },
+        removeLabel: t('widget.toPanel.removePanel', { title: custom.title })
       }
     }
     return null

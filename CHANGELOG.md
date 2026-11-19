@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.5...v0.78.1-dev.6) (2026-11-19)
+
+
+### Features
+
+* **messages:** show a widget sent privately as an actionable card ([0dd3f99](https://github.com/nexow-ai/nexow/commit/0dd3f996a30a29b8fc9dc282e4d20634a5ebeda8))
+* **notifications:** lead the inbox with pending widget invitations ([c2f60e3](https://github.com/nexow-ai/nexow/commit/c2f60e35df414d2df9cbbadd5a63f804814a7649))
+* **notify:** let a toast act as a doorway with an onClick ([558b3fb](https://github.com/nexow-ai/nexow/commit/558b3fb981bcd6f3cc8eaae713dba857dca5f5a3))
+* **panels:** remove a widget panel from the panels menu ([aeba7db](https://github.com/nexow-ai/nexow/commit/aeba7dbcc7392a0fab5e2a146bf0071ebc3702d8))
+* **share:** decline a widget invitation from its page ([78dffbf](https://github.com/nexow-ai/nexow/commit/78dffbf9148200d1fa31c1b7defff52a4ea31a85))
+* **share:** keep one store of widget invitations with add and decline ([cb3cfbc](https://github.com/nexow-ai/nexow/commit/cb3cfbcd940fcf04bc8f7a0e7203d6076b69bf24))
+* **widget:** drop "Collapse to title" from the header and the menu ([b8edbbd](https://github.com/nexow-ai/nexow/commit/b8edbbd79ce6bc8be19fff5ea271f6f1d0176973))
+* **widget:** resize a maximized or full-screen window ([7801401](https://github.com/nexow-ai/nexow/commit/780140169fe0cf66d0405b0df07b05e4e374b254))
+
+## [0.78.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.4...v0.78.1-dev.5) (2026-11-19)
+
+
+### Features
+
+* **marketplace:** add a Templates tab, as on mobile ([2449357](https://github.com/nexow-ai/nexow/commit/244935769afc92ef4c25dd72f960371b5bfd4fab))
+* **marketplace:** let the catalogue filters drive other lists ([9288198](https://github.com/nexow-ai/nexow/commit/928819856223e1a45a6fd08b3499ea4a312b88e7))
+
+## [0.78.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.3...v0.78.1-dev.4) (2026-11-19)
+
+
+### Bug Fixes
+
+* **profile:** let the wheel scroll the posts list on a profile ([f8d2ecc](https://github.com/nexow-ai/nexow/commit/f8d2eccbd77ab44b782a01cc36f9dd23de69839d))
+
+
+### Features
+
+* **canvas:** show a loader and widget skeletons while example screens are added ([a05b016](https://github.com/nexow-ai/nexow/commit/a05b0163d15a2dd433ea7980269a99f12770ca06))
+* **comments:** announce new comments in an open post ([f66b5a5](https://github.com/nexow-ai/nexow/commit/f66b5a50423922250561041a22fa9cead51ef2d9))
+* **onboarding:** track example seeding and lock the add button while it runs ([e69b9b8](https://github.com/nexow-ai/nexow/commit/e69b9b8a64ffb7a98db09d74e849687f00576368))
+
 ## [0.78.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.2...v0.78.1-dev.3) (2026-11-19)
 
 
