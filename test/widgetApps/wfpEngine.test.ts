@@ -96,7 +96,6 @@ describe('wfpEngine.deploy', () => {
       compatibility_date: '2025-07-15',
       compatibility_flags: [],
       bindings: [
-        { type: 'service', name: 'NEXOW', service: 'nexow-stg' },
         { type: 'plain_text', name: 'WA_DEPLOYMENT_ID', text: 'dep-wfp-1' },
         { type: 'plain_text', name: 'WA_MANIFEST', text: JSON.stringify(MANIFEST) },
         { type: 'secret_text', name: 'TOKEN', text: 'shh' }
@@ -267,8 +266,8 @@ describe('wfp helpers', () => {
   })
 
   it('metadata and error formatting', () => {
-    const meta = buildMetadata({ deployment, serviceName: 'nexow', secrets: {}, tags: undefined })
-    expect(meta.bindings.map((b) => b.name)).toEqual(['NEXOW', 'WA_DEPLOYMENT_ID', 'WA_MANIFEST'])
+    const meta = buildMetadata({ deployment, secrets: {}, tags: undefined })
+    expect(meta.bindings.map((b) => b.name)).toEqual(['WA_DEPLOYMENT_ID', 'WA_MANIFEST'])
     expect(meta.tags).toEqual([])
     expect(cfErrorMessage(500, null, '   oops\n\n')).toBe('Cloudflare API answered HTTP 500: oops')
     expect(cfErrorMessage(400, { errors: [{ message: 'm' }] })).toBe('m')

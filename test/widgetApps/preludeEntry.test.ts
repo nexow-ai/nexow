@@ -145,6 +145,27 @@ describe('prelude entry: job / event / tool', () => {
     ])
   })
 
+  it('without a NEXOW binding (Workers for Platforms) the same calls leave through the global fetch', async () => {
+    const realFetch = globalThis.fetch
+    const calls: NexowCall[] = []
+    globalThis.fetch = (async (req: Request) => {
+      calls.push({ url: req.url, method: req.method, token: req.headers.get('x-wa-token'), body: JSON.parse(await req.text()) })
+      return new Response(JSON.stringify({ ok: true, result: { id: 'r-1' } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as typeof globalThis.fetch
+    try {
+      const { NEXOW: _binding, ...env } = fakeEnv([])
+      const handler = createHandler({ loadBackend: async () => backend() })
+      const res = await handler(invocation('/job/poll', { call: { name: 'poll' } }), env)
+      expect(await res.json()).toMatchObject({ ok: true, result: { inserted: 'r-1', app: 'dep-7' } })
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    expect(calls.map((c) => [c.url, c.token])).toEqual([
+      ['https://nexow.internal/_wa/db', 'tok.sig'],
+      ['https://nexow.internal/_wa/notify', 'tok.sig']
+    ])
+  })
+
   it('event: handler(evt, ctx) with evt = body.input', async () => {
     const { envelope } = await run('/event/member.joined', { input: { userId: 'u-9' } })
     expect(envelope).toMatchObject({ ok: true, result: { got: { userId: 'u-9' }, name: 'Hello' } })
