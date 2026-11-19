@@ -1046,6 +1046,8 @@
       "settingsAction": "Ver ejemplos",
       "added": "Se añadieron todos los ejemplos",
       "addFailed": "No se pudieron añadir los ejemplos",
+      "addPartial": "No se pudo añadir {n} pantalla | No se pudieron añadir {n} pantallas",
+      "adding": "Añadiendo {screens} pantalla · {widgets} widgets… | Añadiendo {screens} pantallas · {widgets} widgets…",
       "workspaces": {
         "trading": "Trading",
         "crypto": "Cripto y predicciones",

@@ -1037,7 +1037,9 @@
       "settingsHint": "选择类别，在新的“示例”工作区中为每个类别获得一个包含成品小组件及其构建对话的屏幕。",
       "settingsAction": "浏览示例",
       "added": "已添加示例工作区",
-      "addFailed": "无法添加示例"
+      "addFailed": "无法添加示例",
+      "addPartial": "有 {n} 个屏幕无法添加 | 有 {n} 个屏幕无法添加",
+      "adding": "正在添加 {screens} 个屏幕 · {widgets} 个小组件… | 正在添加 {screens} 个屏幕 · {widgets} 个小组件…"
     },
     "templateCategories": {
       "title": "你喜欢什么？",

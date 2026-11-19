@@ -1037,7 +1037,9 @@
       "settingsHint": "カテゴリを選ぶと、完成済みウィジェットが並んだスクリーンが、それを作った会話と一緒に、新しい Examples ワークスペースに追加されます。",
       "settingsAction": "サンプルを見る",
       "added": "Examples ワークスペースを追加しました",
-      "addFailed": "サンプルを追加できませんでした"
+      "addFailed": "サンプルを追加できませんでした",
+      "addPartial": "{n} 件のスクリーンを追加できませんでした | {n} 件のスクリーンを追加できませんでした",
+      "adding": "{screens} スクリーン · {widgets} ウィジェットを追加中… | {screens} スクリーン · {widgets} ウィジェットを追加中…"
     },
     "templateCategories": {
       "title": "何に興味がありますか？",
