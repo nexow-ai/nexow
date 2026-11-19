@@ -22,7 +22,9 @@ mockNuxtImport('useAuthModal', () => () => ({ openAuth }))
 const navigateTo = vi.fn()
 mockNuxtImport('navigateTo', () => (...args: unknown[]) => navigateTo(...args))
 
-type Wrapper = Awaited<ReturnType<typeof mountSuspended>>
+interface Wrapper {
+  findAll: (selector: string) => Array<{ attributes: (name: string) => string | undefined }>
+}
 
 function navIds(wrapper: Wrapper): string[] {
   return wrapper.findAll('[data-shell-nav]').map(el => el.attributes('data-shell-nav') ?? '')
