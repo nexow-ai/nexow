@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.4...v0.78.1-dev.5) (2026-11-19)
+
+
+### Features
+
+* **marketplace:** add a Templates tab, as on mobile ([2449357](https://github.com/nexow-ai/nexow/commit/244935769afc92ef4c25dd72f960371b5bfd4fab))
+* **marketplace:** let the catalogue filters drive other lists ([9288198](https://github.com/nexow-ai/nexow/commit/928819856223e1a45a6fd08b3499ea4a312b88e7))
+
 ## [0.78.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.3...v0.78.1-dev.4) (2026-11-19)
 
 
