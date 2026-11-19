@@ -230,7 +230,9 @@
         "savedBody": "Tus cambios están sincronizados."
       }
     },
-    "findWidget": "Buscar un widget"
+    "findWidget": "Buscar un widget",
+    "pages": "Páginas",
+    "pageSignIn": "Inicia sesión para usar {name}."
   },
   "screenshot": {
     "toast": {

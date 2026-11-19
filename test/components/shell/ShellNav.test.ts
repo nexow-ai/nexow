@@ -19,8 +19,6 @@ mockNuxtImport('useAuth', () => () => ({ isAuthenticated, profile, userId: ref('
 const openAuth = vi.fn()
 mockNuxtImport('useAuthModal', () => () => ({ openAuth }))
 
-const navigateTo = vi.fn()
-mockNuxtImport('navigateTo', () => (...args: unknown[]) => navigateTo(...args))
 
 interface Wrapper {
   findAll: (selector: string) => Array<{ attributes: (name: string) => string | undefined }>
@@ -50,7 +48,6 @@ describe('ShellNav — the canvas panel strip, as a navigation column', () => {
     isAuthenticated.value = true
     profile.value = null
     openAuth.mockReset()
-    navigateTo.mockReset()
     closeEverything()
   })
 
@@ -93,44 +90,30 @@ describe('ShellNav — the canvas panel strip, as a navigation column', () => {
     }
   })
 
-  it('opens and closes the real panel: the same flag the canvas reads', async () => {
+  it('in the shell an entry is the panel’s page, never its side panel', async () => {
     const nav = await mountSuspended(ShellNav)
-    const { copilotOpen } = useCopilotPanel()
-    const { isPanelOpen } = usePanelBehavior()
-    expect(copilotOpen.value).toBe(false)
-
-    await nav.find('[data-shell-nav="copilot"]').trigger('click')
-    expect(copilotOpen.value).toBe(true)
-    expect(isPanelOpen('copilot')).toBe(true)
-    expect(nav.find('[data-shell-nav="copilot"]').attributes('aria-pressed')).toBe('true')
-
-    await nav.find('[data-shell-nav="copilot"]').trigger('click')
-    expect(copilotOpen.value).toBe(false)
-    expect(nav.find('[data-shell-nav="copilot"]').attributes('aria-pressed')).toBe('false')
-    expect(openAuth).not.toHaveBeenCalled()
-  })
-
-  it('signed out, a panel entry opens the sign-in dialog and opens nothing', async () => {
-    isAuthenticated.value = false
-    const nav = await mountSuspended(ShellNav)
-    for (const id of ['copilot', 'marketplace', 'connectors', 'settings', 'account']) {
-      await nav.find(`[data-shell-nav="${id}"]`).trigger('click')
-      expect(usePanelBehavior().isPanelOpen(id), id).toBe(false)
+    for (const a of PANEL_ACTIONS.filter(a => a.path)) {
+      const link = nav.find(`[data-shell-nav="${a.id}"]`)
+      expect(link.element.tagName, a.id).toBe('A')
+      expect(link.attributes('href'), a.id).toBe(a.path)
     }
-    expect(openAuth).toHaveBeenCalledTimes(5)
-    expect(openAuth).toHaveBeenCalledWith('email')
+    await nav.find('[data-shell-nav="copilot"]').trigger('click')
+    expect(usePanelBehavior().isPanelOpen('copilot')).toBe(false)
+    expect(openAuth).not.toHaveBeenCalled()
   })
 
-  it('Community is a page here: the entry is a link, signed in or not, and opens no panel', async () => {
+  it('signed out, the entries still lead to the pages (each one invites to sign in)', async () => {
     isAuthenticated.value = false
     const nav = await mountSuspended(ShellNav)
-    const community = nav.find('[data-shell-nav="community"]')
-    expect(community.element.tagName).toBe('A')
-    expect(community.attributes('href')).toBe('/community')
-    await community.trigger('click')
-    expect(navigateTo).toHaveBeenCalledWith('/community')
-    expect(usePanelBehavior().isPanelOpen('community')).toBe(false)
+    expect(nav.find('[data-shell-nav="settings"]').attributes('href')).toBe('/settings')
+    await nav.find('[data-shell-nav="settings"]').trigger('click')
     expect(openAuth).not.toHaveBeenCalled()
+  })
+
+  it('a panel without a page (a custom panel) is left to the canvas', async () => {
+    const nav = await mountSuspended(ShellNav)
+    const ids = navIds(nav)
+    for (const id of ids) expect(PANEL_ACTIONS.find(a => a.id === id)?.path, id).toBeTruthy()
   })
 
   it('tells the page it was used, so the phone menu can close', async () => {

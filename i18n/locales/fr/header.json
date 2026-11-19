@@ -226,7 +226,9 @@
         "savedTitle": "Enregistré dans le cloud",
         "savedBody": "Vos modifications sont synchronisées."
       }
-    }
+    },
+    "pages": "Pages",
+    "pageSignIn": "Connectez-vous pour utiliser {name}."
   },
   "screenshot": {
     "toast": {

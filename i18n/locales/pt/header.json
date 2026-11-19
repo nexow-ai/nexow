@@ -226,7 +226,9 @@
         "savedTitle": "Salvo na nuvem",
         "savedBody": "Suas mudanças estão sincronizadas."
       }
-    }
+    },
+    "pages": "Páginas",
+    "pageSignIn": "Entre para usar {name}."
   },
   "screenshot": {
     "toast": {

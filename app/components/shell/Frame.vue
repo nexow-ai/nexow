@@ -11,10 +11,9 @@
 //   └────────────┴──────────────────────────┴─────────────┘
 //
 // The navigation is the canvas's panel strip, not a second menu: ShellNav reads the
-// same catalogue (usePanelButtons), and the panels it opens are the canvas's own
-// components in the canvas's own stack (UiPanelStack) — docked beside the page, or
-// floating over it when the user set panels to overlay. A docked panel takes the
-// context column's place rather than squeezing the page between two side columns.
+// same catalogue (usePanelButtons). In the shell each entry is a page (/copilot,
+// /settings… — ShellPanelPage), so there is no side-panel stack here: the canvas,
+// at /, keeps its panels.
 //
 // A component, not a Nuxt layout: each page hands the shell a context column whose
 // content depends on page state (the open post, the feed's tags), and a layout has
@@ -25,36 +24,33 @@
 //   ≥ xl   three columns, named navigation
 //   md–xl  icon rail, no context column (its content is repeated in the page)
 //   < md   a top bar; the navigation is a menu
+import { SHORTCUT_PAGES } from '~/composables/ui-chrome/panelPages'
+
 const props = defineProps<{
   /** The page's name: the phone bar's title, and its <h1> everywhere. */
   title: string
   /** The context column holds something the reader asked for (an open post), not
-   *  just suggestions: keep it at every width above the phone's, and beside a
-   *  docked panel. */
+   *  just suggestions: keep it at every width above the phone's. */
   asidePinned?: boolean
 }>()
 defineSlots<{
   default: () => unknown
-  /** The right-hand context column (≥ xl and no docked panel, unless pinned). */
+  /** The right-hand context column (≥ xl, or ≥ md when pinned). */
   aside?: () => unknown
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-const { bootState } = useAppBoot()
-const { overlayActive, openPanelsWidth } = usePanelBehavior()
-
-// Panels are account surfaces: they mount once the account has booted, exactly the
-// condition the canvas mounts under (pages/index.vue). The stack is a lazy chunk
-// here: a signed-out visitor — every crawler, every shared link — never fetches it.
-const panelsReady = computed(() => bootState.value === 'ready')
-// A docked panel stands where the context column was.
-const panelDocked = computed(() => panelsReady.value && !overlayActive.value && openPanelsWidth.value > 0)
-
-// The panel shortcuts (Shift+I for Copilot, …) work here as on the canvas; the
+// The panel shortcuts (Shift+I for Copilot, …) lead to the panel's page here; the
 // canvas-only ones (add a widget, switch screen) do not exist on these pages.
-useAppShortcuts({ panelsOnly: true })
+useAppShortcuts({
+  panelsOnly: true,
+  onPanelToggle: (id) => {
+    const path = SHORTCUT_PAGES[id]
+    if (path) void navigateTo(path)
+  }
+})
 
 const menuOpen = ref(false)
 </script>
@@ -134,7 +130,7 @@ const menuOpen = ref(false)
               variant="ghost"
               size="sm"
               square
-              :aria-label="t('header.panels')"
+              :aria-label="t('header.pages')"
             />
             <template #content>
               <div class="flex w-56 flex-col p-1.5">
@@ -151,7 +147,7 @@ const menuOpen = ref(false)
           <slot />
         </div>
         <aside
-          v-if="$slots.aside && (props.asidePinned || !panelDocked)"
+          v-if="$slots.aside"
           class="hidden shrink-0 flex-col border-l border-default"
           :class="props.asidePinned ? 'md:flex' : 'xl:flex'"
           data-shell="aside"
@@ -161,10 +157,5 @@ const menuOpen = ref(false)
       </div>
     </main>
 
-    <!-- The canvas's own panel stack. Floating, it hangs from the top of the window:
-         there is no header bar above it on these pages. -->
-    <div v-if="panelsReady" class="contents [&>.chrome-panel-stack--overlay]:top-0">
-      <LazyUiPanelStack :overlay="overlayActive" />
-    </div>
   </div>
 </template>
