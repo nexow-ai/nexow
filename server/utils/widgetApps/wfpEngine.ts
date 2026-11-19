@@ -7,7 +7,6 @@
 //                       (Web APIs only — a `node:*` import is refused by Cloudflare at
 //                       upload time and that refusal lands on the deployment row, which
 //                       is exactly the legible failure we want), bindings:
-//                         NEXOW            service binding → this Worker (`_wa/*` routes)
 //                         WA_DEPLOYMENT_ID plain_text
 //                         WA_MANIFEST      plain_text, the app.json the prelude reads grants from
 //                         <SECRET>…        secret_text, one per declared secret
@@ -32,8 +31,11 @@
 // so every caller persists one thing. `remove` treats 404 as done.
 //
 // Egress: the dispatcher hands the outbound Worker (workers/widget-apps-outbound)
-// the declared hosts as a comma-separated parameter; service bindings bypass it,
-// so `env.NEXOW` is unaffected.
+// the declared hosts as a comma-separated parameter. The prelude's calls back into
+// Nexow (`_wa/*`) leave through it too, and it forwards them to this Worker over
+// its own service binding. The user Worker gets NO service binding: a Worker reached
+// through one runs inside the user Worker's outbound context, and this Worker's
+// requests to Supabase were then refused as undeclared egress.
 
 import { ctx as PRELUDE_CTX, index as PRELUDE_INDEX, processors as PRELUDE_PROCESSORS } from '#nexow-widget-apps-prelude'
 import type { DeployInput, DeployResult, EngineDeployment, InvokeInput, WidgetAppEngine } from './engine'
@@ -73,7 +75,8 @@ export interface WfpConfig {
   apiToken: string
   /** Dispatch namespace the scripts live in (`nexow-widgets[-stg|-dev]`). */
   namespace: string
-  /** This Worker's name — the target of each user Worker's `NEXOW` service binding. */
+  /** This Worker's name. Read from configuration; no longer bound to the scripts (their
+   *  callbacks enter through the outbound Worker's own binding). */
   serviceName: string
   /** Injectable for tests; defaults to the global fetch. */
   fetch?: FetchLike
@@ -102,9 +105,9 @@ export interface WfpEnv {
  * One dispatch namespace for every environment, unless ops says otherwise. Development,
  * staging and production share one database and only production runs crons, so a job deployed
  * from x-dev is run by production's sweep: per-environment namespaces would have it look in
- * the wrong one and report the backend as not deployed. A script's callback still reaches the
- * environment that deployed it, through its own service binding: the Worker name, a secret
- * each environment holds (NUXT_WIDGET_APPS_SERVICE_NAME).
+ * the wrong one and report the backend as not deployed. A script's callback reaches the
+ * environment that invoked it, through that environment's outbound Worker, so the service
+ * name is no longer bound to the script.
  */
 export function resolveWfpNames(i: { namespace?: string | null; serviceName?: string | null }): { namespace: string; serviceName: string } {
   return {
@@ -114,9 +117,8 @@ export function resolveWfpNames(i: { namespace?: string | null; serviceName?: st
 }
 
 export interface WfpBinding {
-  type: 'service' | 'plain_text' | 'secret_text'
+  type: 'plain_text' | 'secret_text'
   name: string
-  service?: string
   text?: string
 }
 
@@ -129,13 +131,12 @@ export interface WfpMetadata {
 }
 
 /** The `metadata` part of the upload. Pure, so tests can assert it without the wire. */
-export function buildMetadata(i: { deployment: EngineDeployment; serviceName: string; secrets: Record<string, string>; tags?: string[] }): WfpMetadata {
+export function buildMetadata(i: { deployment: EngineDeployment; secrets: Record<string, string>; tags?: string[] }): WfpMetadata {
   return {
     main_module: PRELUDE_MAIN_MODULE,
     compatibility_date: COMPATIBILITY_DATE,
     compatibility_flags: [],
     bindings: [
-      { type: 'service', name: 'NEXOW', service: i.serviceName },
       { type: 'plain_text', name: 'WA_DEPLOYMENT_ID', text: i.deployment.id },
       { type: 'plain_text', name: 'WA_MANIFEST', text: JSON.stringify(i.deployment.manifest ?? {}) },
       ...Object.entries(i.secrets).map(([name, text]): WfpBinding => ({ type: 'secret_text', name, text }))
@@ -238,7 +239,7 @@ export function wfpEngine(env: WfpEnv | null | undefined, config: WfpConfig): Wi
     if (invalid) return { ok: false, error: invalid }
 
     const form = new FormData()
-    const metadata = buildMetadata({ deployment: input.deployment, serviceName: config.serviceName, secrets: input.secrets ?? {}, tags: input.tags })
+    const metadata = buildMetadata({ deployment: input.deployment, secrets: input.secrets ?? {}, tags: input.tags })
     form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }), 'metadata.json')
     const addModule = (path: string, source: string) => {
       form.append(path, new Blob([source], { type: MODULE_CONTENT_TYPE }), path)
