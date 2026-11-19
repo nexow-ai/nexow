@@ -33,7 +33,20 @@ useHead(() => ({ title: title.value }))
 
 // Page mode for the panel inside, and its data loads released at once: a page is
 // on screen from the moment it mounts (there is no slide-in to wait for).
-providePanelPage({ sidenav: def.sidenav })
+// The content width, for the bodies that size their grids on it (see usePanelPage).
+const content = ref<HTMLElement | null>(null)
+const contentWidth = ref(0)
+providePanelPage({ sidenav: def.sidenav, width: contentWidth })
+if (import.meta.client) {
+  let observer: ResizeObserver | null = null
+  watch(content, (el) => {
+    observer?.disconnect()
+    if (!el) return
+    observer = new ResizeObserver(([entry]) => { contentWidth.value = Math.round(entry?.contentRect.width ?? 0) })
+    observer.observe(el)
+  })
+  onBeforeUnmount(() => observer?.disconnect())
+}
 providePanelLife({ settled: ref(true), activated: ref(true) })
 
 const panel: ShallowRef<Component | undefined> = shallowRef()
@@ -79,7 +92,7 @@ const widthClass = computed(() => {
       <!-- Client-only: what shows depends on the session, which the server render
            cannot know (it would always draw the busy state and mismatch). -->
       <ClientOnly>
-      <div class="flex h-full min-h-0 w-full" :class="widthClass">
+      <div ref="content" class="flex h-full min-h-0 w-full" :class="widthClass">
         <component :is="panel" v-if="ready && panel" class="h-full" />
 
         <!-- Signed out: what this page is, and the way in. -->

@@ -78,22 +78,11 @@ const { isPanelOpen } = usePanelBehavior()
 // width is the page's, not the side panel's.
 const panelPage = usePanelPage()
 const panelOpen = computed(() => panelPage.page || isPanelOpen('connectors'))
-const root = ref<HTMLElement | null>(null)
-const rootWidth = ref(0)
-if (import.meta.client && panelPage.page) {
-  let observer: ResizeObserver | null = null
-  onMounted(() => {
-    if (!root.value) return
-    observer = new ResizeObserver(([entry]) => { rootWidth.value = entry?.contentRect.width ?? 0 })
-    observer.observe(root.value)
-  })
-  onBeforeUnmount(() => observer?.disconnect())
-}
 
 
 // Multi-column card grid once the connectors panel is wide enough to breathe.
 // Thresholds leave ~240px per card after padding/filters chrome.
-const panelWidth = computed(() => (panelPage.page ? rootWidth.value : widthFor('connectors')))
+const panelWidth = computed(() => (panelPage.page && panelPage.width.value > 0 ? panelPage.width.value : widthFor('connectors')))
 const venueGridCols = computed(() => {
   if (panelPage.page && panelWidth.value >= 1080) return 4
   if (panelWidth.value >= 820) return 3
@@ -607,7 +596,7 @@ function filterChipClass(active: boolean) {
 </script>
 
 <template>
-  <div ref="root" class="flex flex-col gap-2">
+  <div class="flex flex-col gap-2">
     <div class="flex flex-col gap-1 rounded-lg border border-default bg-elevated/25 p-1">
       <div class="flex items-center gap-1">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">

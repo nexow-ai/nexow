@@ -50,7 +50,7 @@ const stubs = {
 function asPage(panel: Component, sidenav: boolean) {
   return defineComponent({
     setup() {
-      providePanelPage({ sidenav })
+      providePanelPage({ sidenav, width: ref(1200) })
       providePanelLife({ settled: ref(true), activated: ref(true) })
       return () => h(panel)
     }
