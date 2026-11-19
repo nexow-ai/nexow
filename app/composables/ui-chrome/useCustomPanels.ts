@@ -126,20 +126,22 @@ export function useCustomPanels() {
   async function createPanel(source: { id: string; title: string }): Promise<CreateCustomPanelResult> {
     const owner = accountId.value
     const existing = catalog.value.find(p => p.sourceWidgetId === source.id || p.widgetId === source.id)
-    if (existing) {
-      if (existing.removed && atLimit.value) return 'limit'
-      const restored = { ...existing, removed: false, updatedAt: Date.now() }
-      putStoredCustomPanel(restored)
-      catalog.value = catalog.value.map(p => p.id === existing.id ? restored : p)
-      showSuggestion(source.id)
-      setOpen(existing.id, true)
-      return 'created'
-    }
-    if (atLimit.value) return 'limit'
+    if (existing) return reuse(existing, source.id)
+    // A LEGACY panel has no sourceWidgetId to be found by (see legacyPanelFor), and
+    // missing it here is how the same widget ended up on the strip twice. Only then
+    // is a widget read needed before the cap can answer.
+    const hasLegacy = catalog.value.some(p => !p.sourceWidgetId)
+    if (!hasLegacy && atLimit.value) return 'limit'
     try {
       const rec = await getWidgetRecord(source.id)
-      // Nothing built yet — a panel would render an empty box with no way to fix it.
       if (owner !== accountId.value) return 'error'
+      if (hasLegacy) {
+        const legacy = await legacyPanelFor(rec?.lineage?.id)
+        if (owner !== accountId.value) return 'error'
+        if (legacy) return reuse(legacy, source.id)
+        if (atLimit.value) return 'limit'
+      }
+      // Nothing built yet — a panel would render an empty box with no way to fix it.
       if (!rec?.versions.length) return 'empty'
       const widgetId = crypto.randomUUID()
       await createWidgetRecord(
@@ -170,6 +172,44 @@ export function useCustomPanels() {
       console.warn('[nexow] turn-into-panel failed', err)
       return 'error'
     }
+  }
+
+  /** The widget already has a panel (possibly a removed one): bring THAT one back
+   *  and open it, rather than forking a second. Also stamps the source on a legacy
+   *  record, so the next lookup finds it without reading any widget. */
+  function reuse(existing: CustomPanelDef, sourceId: string): CreateCustomPanelResult {
+    if (existing.removed && atLimit.value) return 'limit'
+    const restored: CustomPanelDef = { ...existing, removed: false, updatedAt: Date.now() }
+    if (!restored.sourceWidgetId && restored.widgetId !== sourceId) restored.sourceWidgetId = sourceId
+    putStoredCustomPanel(restored)
+    catalog.value = catalog.value.map(p => p.id === existing.id ? restored : p)
+    showSuggestion(sourceId)
+    setOpen(existing.id, true)
+    return 'created'
+  }
+
+  /**
+   * Panels created before `sourceWidgetId` existed remember only their FORK, so the
+   * by-id lookup can never tie them back to the canvas widget they came from — and
+   * "Turn into panel" on that widget forked it again, leaving two panels with the
+   * same name on the strip. The fork keeps its source's lineage id (createPanel
+   * passes `rec.lineage` through), which is the one link left: a legacy panel whose
+   * fork shares the source's lineage IS this widget's panel. A live one wins over a
+   * removed one. Records without a lineage simply don't match.
+   */
+  async function legacyPanelFor(lineageId: string | undefined): Promise<CustomPanelDef | null> {
+    if (!lineageId) return null
+    const legacy = catalog.value.filter(p => !p.sourceWidgetId)
+    let removedMatch: CustomPanelDef | null = null
+    for (const def of legacy) {
+      let fork: Awaited<ReturnType<typeof getWidgetRecord>> | null = null
+      try { fork = await getWidgetRecord(def.widgetId) }
+      catch { continue }
+      if (fork?.lineage?.id !== lineageId) continue
+      if (!def.removed) return def
+      removedMatch ??= def
+    }
+    return removedMatch
   }
 
   /** Remove the strip reference while retaining the fork's state and history. */
