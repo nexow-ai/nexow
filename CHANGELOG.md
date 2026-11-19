@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.2...v0.78.1-dev.3) (2026-11-19)
+
+
+### Bug Fixes
+
+* **widget-apps:** route backend callbacks through the outbound Worker ([8037df9](https://github.com/nexow-ai/nexow/commit/8037df961b0ddba1b0c6009b9a470e45209674c4))
+
 ## [0.78.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.1...v0.78.1-dev.2) (2026-11-19)
 
 
