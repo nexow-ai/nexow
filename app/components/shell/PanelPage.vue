@@ -122,5 +122,9 @@ const widthClass = computed(() => {
         </template>
       </ClientOnly>
     </div>
+
+    <!-- What the panel hands its requests to (a listing page, share, send
+         privately, install, seller terms), as the canvas does. -->
+    <ShellPanelHosts v-if="ready" />
   </ShellFrame>
 </template>
