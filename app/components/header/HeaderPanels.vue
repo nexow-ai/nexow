@@ -11,8 +11,7 @@
 // toggle resizes the app column, header included, unless overlay mode floats the
 // panels over the canvas instead).
 import type { ContextMenuItem } from '@nuxt/ui'
-import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
-import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
+import type { PanelButton } from '~/composables/ui-chrome/usePanelButtons'
 import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 
 // `vertical` = the column at the bottom of the workspace sidebar (see
@@ -21,31 +20,16 @@ import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 // labels (the rail is one icon wide), and reorders along Y.
 const props = defineProps<{ vertical?: boolean }>()
 
-const { connectionsOpen } = useConnectionsPanel()
-const { libraryOpen } = useWidgetLibrary()
 // Pulses the Library toggle when a widget's thumbnail lands in it (ghost fly / a
 // re-generated preview while the panel is closed).
 const { landing: libraryLanding } = useWidgetFly()
-const { copilotOpen } = useCopilotPanel()
-const { accountOpen } = useAccount()
-const { communityOpen } = useCommunity()
-const { marketplaceOpen } = useMarketplacePanel()
-const { settingsOpen } = useSettings()
-const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
-const { isVisible, toggle, orderedPanels, visiblePanels, customOrder, movePanel, isPinned, resetOrder } = usePanels()
-// The Account toggle wears the signed-in account's picture instead of its icon —
-// the avatar IS the "which account am I" readout, so it belongs on the button
-// that opens that account. Signed out, the generic icon stays.
-const auth = useAuth()
-const accountAvatar = computed(() => (auth.isAuthenticated.value ? (auth.profile.value?.avatar_url ?? '') : null))
-const accountAvatarAlt = computed(() =>
-  auth.profile.value?.display_name
-  || auth.profile.value?.username
-  || t('header.account')
-)
-const { defFor: customPanelDef, openRefFor: customPanelOpenRef } = useCustomPanels()
+const { isVisible, toggle, orderedPanels, movePanel, isPinned, customOrder, resetOrder } = usePanels()
+// What each button says and does — shared with the app shell's navigation column
+// (ShellNav), so the two can never list different panels.
+const { panels, allPanels } = usePanelButtons()
+type PanelDesc = PanelButton
 const { behaviorItems } = usePanelBehaviorMenuItems()
 const { sidebarCollapsed, reportChromeEls, lock, unlock } = useHeaderResponsive()
 const labelsPref = usePersistedBooleanState('nexow-panel-button-labels', false)
@@ -54,117 +38,6 @@ const showPanelLabels = computed({
   set: (v: boolean) => { labelsPref.value = v }
 })
 const { inSidebar, canUseSidebar, moveToSidebar, moveToHeader } = usePanelButtonsPlacement()
-
-interface PanelDesc {
-  id: string
-  icon: string
-  label: string
-  kbds: string[]
-  isOpen: () => boolean
-  toggle: () => void
-  /** Drawn in place of `icon` when set: the signed-in account's picture ('' = no
-   *  picture yet → initials from `avatarAlt`). null/undefined = use the icon. */
-  avatar?: string | null
-  avatarAlt?: string
-}
-
-function panelButton(id: string): PanelDesc | null {
-  switch (id) {
-    case 'connectors':
-      return {
-        id,
-        icon: 'i-lucide-plug',
-        label: t('header.connectors'),
-        kbds: kbdsFor('toggle-connectors'),
-        isOpen: () => connectionsOpen.value,
-        toggle: () => { connectionsOpen.value = !connectionsOpen.value }
-      }
-    case 'library':
-      return {
-        id,
-        icon: 'i-lucide-box',
-        label: t('header.library'),
-        kbds: kbdsFor('toggle-library'),
-        isOpen: () => libraryOpen.value,
-        toggle: () => { libraryOpen.value = !libraryOpen.value }
-      }
-    case 'copilot':
-      return {
-        id,
-        icon: COPILOT_ICON,
-        label: t('header.copilot'),
-        kbds: kbdsFor('toggle-copilot'),
-        isOpen: () => copilotOpen.value,
-        toggle: () => { copilotOpen.value = !copilotOpen.value }
-      }
-    case 'account':
-      return {
-        id,
-        icon: 'i-lucide-circle-user',
-        label: t('header.account'),
-        kbds: kbdsFor('toggle-account'),
-        isOpen: () => accountOpen.value,
-        toggle: () => { accountOpen.value = !accountOpen.value },
-        avatar: accountAvatar.value,
-        avatarAlt: accountAvatarAlt.value
-      }
-    case 'community':
-      return {
-        id,
-        icon: COMMUNITY_ICON,
-        label: t('header.community'),
-        kbds: kbdsFor('toggle-community'),
-        isOpen: () => communityOpen.value,
-        toggle: () => { communityOpen.value = !communityOpen.value }
-      }
-    case 'marketplace':
-      return {
-        id,
-        icon: 'i-lucide-store',
-        label: t('header.marketplace'),
-        kbds: kbdsFor('toggle-marketplace'),
-        isOpen: () => marketplaceOpen.value,
-        toggle: () => { marketplaceOpen.value = !marketplaceOpen.value }
-      }
-    case 'settings':
-      return {
-        id,
-        icon: 'i-lucide-settings',
-        label: t('header.settings'),
-        kbds: kbdsFor('toggle-settings'),
-        isOpen: () => settingsOpen.value,
-        toggle: () => { settingsOpen.value = !settingsOpen.value }
-      }
-  }
-  // User-created custom panels: the label is the user's own title (no i18n key
-  // can know it) and there is no shortcut — combos are a finite resource.
-  const custom = customPanelDef(id)
-  if (custom) {
-    const openRef = customPanelOpenRef(custom.id)
-    return {
-      id,
-      icon: custom.icon,
-      label: custom.title,
-      kbds: [],
-      isOpen: () => openRef.value,
-      toggle: () => { openRef.value = !openRef.value }
-    }
-  }
-  return null
-}
-
-const panels = computed(() =>
-  visiblePanels.value
-    .map(a => panelButton(a.id))
-    .filter((p): p is PanelDesc => p !== null)
-)
-
-// Every panel toggle, including hidden ones — used by the empty-state popover.
-const allPanels = computed(() =>
-  orderedPanels.value
-    .map(a => panelButton(a.id))
-    .filter((p): p is PanelDesc => p !== null)
-)
 
 const panelsEmpty = computed(() => panels.value.length === 0)
 
