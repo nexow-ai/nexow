@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.3...v0.78.1-dev.4) (2026-11-19)
+
+
+### Bug Fixes
+
+* **profile:** let the wheel scroll the posts list on a profile ([f8d2ecc](https://github.com/nexow-ai/nexow/commit/f8d2eccbd77ab44b782a01cc36f9dd23de69839d))
+
+
+### Features
+
+* **canvas:** show a loader and widget skeletons while example screens are added ([a05b016](https://github.com/nexow-ai/nexow/commit/a05b0163d15a2dd433ea7980269a99f12770ca06))
+* **comments:** announce new comments in an open post ([f66b5a5](https://github.com/nexow-ai/nexow/commit/f66b5a50423922250561041a22fa9cead51ef2d9))
+* **onboarding:** track example seeding and lock the add button while it runs ([e69b9b8](https://github.com/nexow-ai/nexow/commit/e69b9b8a64ffb7a98db09d74e849687f00576368))
+
 ## [0.78.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.2...v0.78.1-dev.3) (2026-11-19)
 
 
