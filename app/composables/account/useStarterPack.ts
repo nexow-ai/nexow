@@ -41,6 +41,7 @@ import {
   workspaceManifest
 } from '~/onboarding/templateCategories'
 import { uniqueName } from '~/marketplace/install'
+import { fetchTemplateRefs } from '~/marketplace/widgetTemplates'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import type { Database } from '~/types/database.types'
 import type { Dashboard, Widget, Workspace } from '~/composables/widgets/useDashboards'
@@ -70,15 +71,10 @@ export function useStarterPack() {
    */
   async function resolveRows() {
     try {
-      const supabase = useSupabaseClient<Database>()
       // Every enabled row, not only `starter`: the categories draw on the template
-      // library too, and those are registered with starter = false.
-      const { data } = await supabase
-        .from('widget_templates')
-        .select('slug, asset_id, root_id, version')
-        .eq('enabled', true)
-      if (!data?.length) return undefined
-      return new Map(data.map((row) => [row.slug, row]))
+      // library too, and those are registered with starter = false. The registry
+      // read is shared with the Marketplace's Templates tab (widgetTemplates.ts).
+      return await fetchTemplateRefs(useSupabaseClient<Database>())
     } catch {
       return undefined
     }
