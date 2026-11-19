@@ -33,7 +33,7 @@ const { seeding: seedingExamples } = useStarterPack()
 function replayTour() {
   settingsOpen.value = false
   // The tour walks the canvas: from the /settings page, go there first.
-  if (settingsPage.page) void navigateTo('/').then(() => replayOnboarding())
+  if (settingsPage.page) void Promise.resolve(navigateTo('/')).then(() => replayOnboarding())
   else replayOnboarding()
 }
 

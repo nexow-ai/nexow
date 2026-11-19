@@ -14,7 +14,7 @@ import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 import { PANEL_PAGES, resolvePageTab } from '~/composables/ui-chrome/panelPages'
 import { loadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 import { providePanelLife } from '~/composables/ui-chrome/usePanelLife'
-import type { Component } from 'vue'
+import type { Component, ShallowRef } from 'vue'
 
 const props = defineProps<{ panelId: string }>()
 
@@ -36,7 +36,7 @@ useHead(() => ({ title: title.value }))
 providePanelPage({ sidenav: def.sidenav })
 providePanelLife({ settled: ref(true), activated: ref(true) })
 
-const panel = shallowRef<Component | null>(null)
+const panel: ShallowRef<Component | undefined> = shallowRef()
 const ready = computed(() => bootState.value === 'ready')
 watch(ready, (on) => {
   if (on && !panel.value) void loadPanelChunk(props.panelId).then((c) => { panel.value = c })
