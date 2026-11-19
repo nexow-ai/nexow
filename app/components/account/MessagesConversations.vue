@@ -8,6 +8,7 @@ import type { Conversation } from '~/composables/community/useDirectConversation
 import { useDirectConversations } from '~/composables/community/useDirectConversations'
 import { useDmPresence } from '~/composables/community/useDmPresence'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
+import { widgetShareHosts, widgetShareIn } from '~/utils/community/widgetShareUrl'
 
 const emit = defineEmits<{ open: [peer: Conversation['peer']] }>()
 
@@ -22,7 +23,12 @@ function peerName(c: Conversation): string {
 }
 
 function preview(c: Conversation): string {
-  const body = (c.lastMessageBody ?? '').replace(/\s+/g, ' ').trim()
+  // A widget sent privately travels as `<title>\n<link>`: name it, rather than
+  // show the raw link.
+  const share = widgetShareIn(c.lastMessageBody, widgetShareHosts())
+  const body = share
+    ? t('account.messages.widgetSharePreview', { title: share.rest || t('community.widgetSharePage.title') })
+    : (c.lastMessageBody ?? '').replace(/\s+/g, ' ').trim()
   if (!body) return t('account.messages.noPreview')
   return c.lastMessageMine ? t('account.messages.youPrefix', { text: body }) : body
 }

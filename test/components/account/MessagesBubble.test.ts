@@ -6,9 +6,23 @@
 // when they land (the list grows after layout has settled).
 
 import { describe, it, expect } from 'vitest'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { ref } from 'vue'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import MessagesBubble from '~/components/account/MessagesBubble.vue'
 import type { BubbleContent } from '~/utils/community/chatRows'
+
+// The share itself is not read here: the store is held at "not known yet", the
+// state every card starts in.
+mockNuxtImport('useWidgetShareInvites', () => () => ({
+  entries: ref({}),
+  declinedIds: ref([]),
+  seenIds: ref([]),
+  statusOf: () => 'loading',
+  ensure: async () => {},
+  accept: async () => ({ ok: false }),
+  decline: async () => ({ ok: false }),
+  markSeen: () => {}
+}))
 
 function content(over: Partial<BubbleContent> = {}): BubbleContent {
   return { jumbo: null, segments: [], images: [], ...over }
@@ -20,6 +34,10 @@ function text(value: string): BubbleContent {
 
 describe('AccountMessagesBubble', () => {
   it('draws a widget sent privately as a card that opens its page', async () => {
+    // The card's own states and answers are ShareWidgetInviteCard's promise
+    // (test/components/share/WidgetInviteCard.test.ts); the bubble's is to hand
+    // it the share and the title the message carries, and to stay a working
+    // link to the share before anything about it is known.
     const id = '11111111-2222-4333-8444-555555555555'
     const wrapper = await mountSuspended(MessagesBubble, {
       props: { content: content({ widgetShare: { shareId: id, title: 'Revenue monitor' } }), mine: false, tail: true, mid: false }
@@ -28,7 +46,6 @@ describe('AccountMessagesBubble', () => {
     expect(card.exists()).toBe(true)
     expect(card.attributes('href')).toBe(`/ws/${id}`)
     expect(card.text()).toContain('Revenue monitor')
-    expect(card.text()).toContain('Widget · sent privately')
   })
 
   it('paints emoji art bare — no bubble slab around it', async () => {
