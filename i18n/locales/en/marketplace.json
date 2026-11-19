@@ -4,6 +4,7 @@
     "close": "Close marketplace",
     "views": {
       "browse": "Browse",
+      "templates": "Templates",
       "store": "Store",
       "openStore": "Your store — listings, purchases, royalties",
       "backToBrowse": "Back to the marketplace"
@@ -19,6 +20,34 @@
     "filtersLabel": "Filters",
     "card": {
       "published": "Published · {time}"
+    },
+    "templates": {
+      "search": "Search templates…",
+      "loading": "Loading templates",
+      "open": "Open {title}",
+      "add": "Add to screen",
+      "adding": "Adding…",
+      "added": "{title} added to this screen",
+      "addFailed": "Couldn’t add {title} to this screen.",
+      "loadFailed": "Couldn’t load the templates",
+      "loadFailedBody": "Check your connection and try again.",
+      "retry": "Try again",
+      "empty": "No templates yet",
+      "emptyBody": "Ready-made widgets will show up here.",
+      "categories": {
+        "productivity": "Productivity",
+        "habits-health": "Habits & Health",
+        "journal": "Journal",
+        "money": "Money",
+        "markets": "Markets",
+        "games": "Games",
+        "sport": "Sport",
+        "news": "News",
+        "weather-world": "Weather & World",
+        "learning": "Learning",
+        "tools": "Tools",
+        "fun": "Fun"
+      }
     },
     "filters": {
       "search": "Search widgets, tags, creators…",
