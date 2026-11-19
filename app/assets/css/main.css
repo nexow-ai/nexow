@@ -1444,3 +1444,52 @@ button.phone-badge:hover {
     animation: none;
   }
 }
+
+/* A panel rendered as a page of the app shell (usePanelPage, ShellPanelPage): the
+ * same column, laid out for a page. The title bar breathes, the tab row sits on
+ * its own rule, and a long-form panel (Settings, Account) puts its tabs in a list
+ * beside the content. */
+.panel-page-column .chrome-panel-header {
+  height: 3.5rem;
+  padding-inline: 1.25rem;
+}
+
+.panel-page-column .panel-page-tabs {
+  padding-inline: 1rem;
+}
+
+.panel-page-column--sidenav {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.panel-page-column--sidenav > * {
+  grid-column: 2;
+  min-height: 0;
+}
+
+.panel-page-column--sidenav > .chrome-panel-header {
+  grid-column: 1 / -1;
+}
+
+.panel-page-column--sidenav > .panel-page-sidenav {
+  grid-column: 1;
+  grid-row: 2 / span 20;
+  border-right: 1px solid var(--ui-border);
+  overflow-y: auto;
+}
+
+@media (max-width: 767px) {
+  .panel-page-column--sidenav {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel-page-column--sidenav > .panel-page-sidenav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+}
