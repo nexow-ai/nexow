@@ -16,6 +16,7 @@ import { MARKETPLACE_VIEWS } from './useMarketplacePanel'
 import { isSettingsTab } from '~/composables/settings/useSettings'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { CONNECTIONS_TABS } from '~/connections/connectionCatalog'
+import { PANEL_KEYS, readDeepLink, stripDeepLink, type DeepLinkQuery } from '~/deeplink/params'
 
 export interface PanelPageDef {
   /** The panel id, as in PANEL_ACTIONS. */
@@ -103,3 +104,28 @@ export function resolvePageTab(def: PanelPageDef, basePath: string, param: strin
   if (param && def.isTab(param)) return { tab: param, path: `${basePath}/${param}` }
   return { tab: null, path: def.isTab(current) ? `${basePath}/${current}` : basePath }
 }
+
+/**
+ * The page an old panel link names, for a link that lands in the app shell.
+ *
+ * The canvas keeps its own links (`/?copilot=kwami`, `/?settings=themes`, the legacy
+ * `/?panel=settings&tab=themes` and `/?kwami`…): there they still open the side
+ * panel, as before. But the same query on a shell page (`/community/feed?settings`)
+ * has no side panel to open, so it goes to the panel's page, on the tab the link
+ * names when it is one. Read through the canvas's own parser, so every legacy form
+ * it understands is understood here too. Null when the query names no panel page;
+ * `query` is what is left of it once the panel keys are taken out.
+ */
+export function pagePathForDeepLink(query: DeepLinkQuery): { path: string, query: DeepLinkQuery } | null {
+  const { surfaces } = readDeepLink(query)
+  for (const key of PANEL_KEYS) {
+    const sub = surfaces[key]
+    if (sub === undefined) continue
+    const def = PANEL_PAGES[key]
+    const base = panelPagePath(key)
+    if (!def || !base) continue
+    return { path: sub && def.isTab(sub) ? `${base}/${sub}` : base, query: stripDeepLink(query) }
+  }
+  return null
+}
+

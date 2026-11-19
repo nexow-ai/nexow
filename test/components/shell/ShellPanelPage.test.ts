@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
-import { PANEL_PAGES, SHORTCUT_PAGES, panelPagePath, resolvePageTab } from '~/composables/ui-chrome/panelPages'
+import { PANEL_PAGES, SHORTCUT_PAGES, pagePathForDeepLink, panelPagePath, resolvePageTab } from '~/composables/ui-chrome/panelPages'
 import { SHORTCUT_DEFS } from '~/composables/shortcuts/useShortcutConfig'
 
 // The panels as pages of the app shell. What is pinned here: every page is named by
@@ -84,4 +84,32 @@ describe('panel pages — one state with the side panel', () => {
     expect(useSettings().settingsTab.value).toBe('themes')
   })
 
+})
+
+describe('panel pages — the old panel links, landing in the shell', () => {
+  it('a panel key goes to the panel’s page, on the tab it names', () => {
+    expect(pagePathForDeepLink({ copilot: 'kwami' })?.path).toBe('/copilot/kwami')
+    expect(pagePathForDeepLink({ settings: 'themes' })?.path).toBe('/settings/themes')
+    expect(pagePathForDeepLink({ account: 'plans' })?.path).toBe('/account/plans')
+    expect(pagePathForDeepLink({ library: 'screens' })?.path).toBe('/widgets/screens')
+    expect(pagePathForDeepLink({ marketplace: '' })?.path).toBe('/marketplace')
+    expect(pagePathForDeepLink({ connectors: 'ai' })?.path).toBe('/connectors/ai')
+  })
+
+  it('the legacy forms are read by the canvas’s own parser', () => {
+    expect(pagePathForDeepLink({ panel: 'settings', tab: 'themes' })?.path).toBe('/settings/themes')
+    expect(pagePathForDeepLink({ kwami: '' })?.path).toBe('/copilot/kwami')
+    expect(pagePathForDeepLink({ themes: '' })?.path).toBe('/settings/themes')
+  })
+
+  it('a sub-view that is not a tab (a venue, a search) lands on the bare page', () => {
+    expect(pagePathForDeepLink({ connectors: 'binance' })?.path).toBe('/connectors')
+  })
+
+  it('keeps the rest of the query, and ignores what is not a panel page', () => {
+    expect(pagePathForDeepLink({ settings: 'themes', utm: 'mail' })?.query).toEqual({ utm: 'mail' })
+    expect(pagePathForDeepLink({ community: '' })).toBeNull()
+    expect(pagePathForDeepLink({ post: 'abc' })).toBeNull()
+    expect(pagePathForDeepLink({})).toBeNull()
+  })
 })

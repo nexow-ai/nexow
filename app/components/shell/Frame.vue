@@ -24,7 +24,8 @@
 //   ≥ xl   three columns, named navigation
 //   md–xl  icon rail, no context column (its content is repeated in the page)
 //   < md   a top bar; the navigation is a menu
-import { SHORTCUT_PAGES } from '~/composables/ui-chrome/panelPages'
+import { SHORTCUT_PAGES, pagePathForDeepLink } from '~/composables/ui-chrome/panelPages'
+import type { DeepLinkQuery } from '~/deeplink/params'
 
 const props = defineProps<{
   /** The page's name: the phone bar's title, and its <h1> everywhere. */
@@ -51,6 +52,16 @@ useAppShortcuts({
     if (path) void navigateTo(path)
   }
 })
+
+// An old panel link (`?copilot=kwami`, `?panel=settings&tab=themes`) that lands here
+// has no side panel to open in the shell: it goes to the panel's page instead.
+const route = useRoute()
+if (import.meta.client) {
+  watch(() => route.query, (query) => {
+    const target = pagePathForDeepLink(query as DeepLinkQuery)
+    if (target) void navigateTo({ path: target.path, query: target.query as Record<string, string> }, { replace: true })
+  }, { immediate: true })
+}
 
 const menuOpen = ref(false)
 </script>
