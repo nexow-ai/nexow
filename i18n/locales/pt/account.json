@@ -1037,7 +1037,9 @@
       "settingsHint": "Escolha categorias e ganhe uma tela de widgets prontos para cada uma, com a conversa que os criou, em um novo espaço de trabalho Exemplos.",
       "settingsAction": "Ver exemplos",
       "added": "Espaço de trabalho Exemplos adicionado",
-      "addFailed": "Não foi possível adicionar os exemplos"
+      "addFailed": "Não foi possível adicionar os exemplos",
+      "addPartial": "Não foi possível adicionar {n} tela | Não foi possível adicionar {n} telas",
+      "adding": "Adicionando {screens} tela · {widgets} widgets… | Adicionando {screens} telas · {widgets} widgets…"
     },
     "templateCategories": {
       "title": "Do que você gosta?",

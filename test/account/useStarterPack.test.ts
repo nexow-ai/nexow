@@ -18,6 +18,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { createWidgetRecord, setWidgetChat } from '~/widgets/db'
 import { useStarterPack } from '~/composables/account/useStarterPack'
+import { useExampleSeedProgress } from '~/composables/account/useExampleSeedProgress'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import type { StarterManifest, StarterScreen } from '~/onboarding/starterPack'
 import { categoryById, DEFAULT_CATEGORY_IDS } from '~/onboarding/templateCategories'
@@ -343,6 +344,74 @@ describe('useStarterPack', () => {
       pack = []
       const { done } = useStarterPack().seedExampleWorkspaces({ categories: ['journal'] })
       await expect(done).rejects.toThrow()
+    })
+
+    // ---- what the canvas loader is drawn from (useExampleSeedProgress) ----
+
+    it('is busy from the call itself, for every caller, and refuses a second run meanwhile', async () => {
+      pack = [{ key: 'journal', widgets: [widget('c', 0, false)] }]
+      const dashboards = useDashboards()
+      const count = dashboards.workspaces.value.length
+
+      const first = useStarterPack().seedExampleWorkspaces({ categories: ['journal'] })
+      // Synchronously, and on ANOTHER instance: the modal that started the run closes
+      // while it is still going, and a fresh one must not be able to add the picks again.
+      expect(useStarterPack().seeding.value).toBe(true)
+      expect(useExampleSeedProgress().progress.value).toMatchObject({ running: true, screens: 1 })
+      const second = useStarterPack().seedExampleWorkspaces({ categories: ['journal'] })
+
+      expect(await second.done).toEqual([])
+      expect(await first.done).toHaveLength(1)
+      expect(dashboards.workspaces.value).toHaveLength(count + 1)
+      expect(useStarterPack().seeding.value).toBe(false)
+    })
+
+    it('hands the landed widgets to the loader and ends the run with nothing still to come', async () => {
+      pack = [
+        { key: 'predictions', widgets: [widget('a', 0), widget('b', 0.5)] },
+        { key: 'journal', widgets: [widget('c', 0, false)] }
+      ]
+      const dashboards = useDashboards()
+      const count = dashboards.workspaces.value.length
+
+      await useStarterPack().seedExampleWorkspaces({ categories: ['journal', 'predictions'] }).done
+
+      const progress = useExampleSeedProgress().progress.value
+      expect(progress).toMatchObject({ running: false, screens: 0, widgets: 0, failedScreens: 0 })
+      // Exactly the widgets now on the layout wait for their box — no more, no fewer.
+      const onLayout = dashboards.workspaces.value.slice(count).flatMap((w) => w.dashboards.flatMap((d) => d.widgets.map((x) => x.id)))
+      expect([...progress.pendingWidgetIds].sort()).toEqual([...onLayout].sort())
+      expect(onLayout).toHaveLength(3)
+    })
+
+    it('counts the screens of a workspace that could not be read, and queues nothing for it', async () => {
+      // `journal` is in the fixture pack, `predictions` is not: one lands, one is skipped.
+      pack = [{ key: 'journal', widgets: [widget('c', 0, false)] }]
+      const dashboards = useDashboards()
+      const count = dashboards.workspaces.value.length
+
+      const ids = await useStarterPack().seedExampleWorkspaces({ categories: ['journal', 'predictions'] }).done
+
+      expect(ids).toHaveLength(1)
+      const progress = useExampleSeedProgress().progress.value
+      expect(progress.running).toBe(false)
+      expect(progress.failedScreens).toBeGreaterThan(0)
+      const onLayout = dashboards.workspaces.value.slice(count).flatMap((w) => w.dashboards.flatMap((d) => d.widgets.map((x) => x.id)))
+      expect(progress.pendingWidgetIds).toEqual(onLayout)
+    })
+
+    it('counts a workspace the save refused as failed, with no widget left waiting', async () => {
+      pack = [{ key: 'journal', widgets: [widget('c', 0, false)] }]
+      flushSpy.mockResolvedValue(false)
+      rejectedSpy.mockReturnValue([{}])
+
+      await expect(useStarterPack().seedExampleWorkspaces({ categories: ['journal'] }).done).rejects.toThrow()
+
+      const progress = useExampleSeedProgress().progress.value
+      expect(progress).toMatchObject({ running: false, screens: 0, widgets: 0 })
+      expect(progress.failedScreens).toBeGreaterThan(0)
+      expect(progress.pendingWidgetIds).toEqual([])
+      expect(useStarterPack().seeding.value).toBe(false)
     })
   })
 })
