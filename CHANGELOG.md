@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.78.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.7...v0.78.1-dev.8) (2026-11-19)
+
+
+### Bug Fixes
+
+* **panels:** keep a page's side list of tabs clear of the panel's own blocks ([c7ae516](https://github.com/nexow-ai/nexow/commit/c7ae5169d8354571dcc83f5f88515d918c704714))
+* **panels:** keep the panel bodies live on their page ([90321e5](https://github.com/nexow-ai/nexow/commit/90321e57dfed8bf37564a2b1c198694c4cb70faa))
+* **panels:** size the library cards and connector grid on the page's width ([eb0b990](https://github.com/nexow-ai/nexow/commit/eb0b990fb9e330db75b64282e508b1e9cfe49521))
+* **shell:** mount the panels' dialogs on their pages too ([277269a](https://github.com/nexow-ai/nexow/commit/277269af25db7a02fff917488e251272f8eb3a2a))
+* **shell:** satisfy the type checker in the page host and the tour hop ([817b258](https://github.com/nexow-ai/nexow/commit/817b258a219a8783f804d999dcf0d90343ba36b5))
+* **starter:** match art-roulette v1 to its stamped hash ([0104333](https://github.com/nexow-ai/nexow/commit/0104333c1fc7e4fbd17a4496f1dc1f83e940c8f5))
+* **starter:** match grid-mix v1 to its stamped hash ([2602954](https://github.com/nexow-ai/nexow/commit/26029548cdc42e6ed66a266d0d6177a881f966ff))
+
+
+### Features
+
+* **community:** put the feed and the Community page on the app shell ([f7638f2](https://github.com/nexow-ai/nexow/commit/f7638f236146e01854db41e6c8251e610e4545e7))
+* **header:** a Pages menu from the canvas to the app shell ([b19855d](https://github.com/nexow-ai/nexow/commit/b19855dc7895214286c2291dfd02101a478058f9))
+* **panels:** let a side panel render as a full page ([9100d61](https://github.com/nexow-ai/nexow/commit/9100d61b1a3936a72950307a0da931c9b2ba25c4))
+* **profile:** put the public profile page on the app shell ([6397aa8](https://github.com/nexow-ai/nexow/commit/6397aa8f67a73f75844cf83441d04439c3a3af1d))
+* **shell:** an app shell with the canvas panel strip as its navigation ([771ba00](https://github.com/nexow-ai/nexow/commit/771ba000a20ae76c2c8580c51a3c7afaf07af8a6))
+* **shell:** open the panels as pages of the app shell ([0ca4f00](https://github.com/nexow-ai/nexow/commit/0ca4f009efc5a592ea67ad33b0c6e7d052372cb6))
+* **shell:** send old panel links that land in the shell to the page ([6fb15b2](https://github.com/nexow-ai/nexow/commit/6fb15b2660f2d15afaf61eec2f4bc1c2d1242ca4))
+* **shortcuts:** a panels-only mode for pages without a canvas ([bf81362](https://github.com/nexow-ai/nexow/commit/bf813628757b32e38e28ecbd28bedcef20698c07))
+
 ## [0.78.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.6...v0.78.1-dev.7) (2026-11-19)
 
 ## [0.78.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.5...v0.78.1-dev.6) (2026-11-19)
