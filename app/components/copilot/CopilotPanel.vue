@@ -8,9 +8,13 @@ import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
+// A page of the app shell (/copilot) instead of a side panel — see usePanelPage.
+const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+/** On screen: open as a side panel, or always as a page. */
+const copilotOpenShown = computed(() => pagePanel || copilotOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => copilotOpen.value && isPanelExpanded('copilot'))
+const expanded = computed(() => !pagePanel && copilotOpen.value && isPanelExpanded('copilot'))
 const panelInfo = usePanelInfoMenu('copilot')
 // anyStreaming (not just the visible thread) so the pulse stays lit while a
 // backgrounded conversation is still building.
@@ -31,21 +35,21 @@ const tabItems = computed(() => [
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="[
+    :class="pagePanel ? 'w-full bg-default' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       copilotOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="{ width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
+    :style="pagePanel ? undefined : { width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'copilot'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'copilot'" />
     <UiPanelInfoMenu :panel-id="'copilot'" />
     <div
       class="flex min-h-0 flex-col overflow-hidden"
-      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
-      :style="expanded ? undefined : { width: widthFor('copilot') + 'px' }"
+      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      :style="expanded || pagePanel ? undefined : { width: widthFor('copilot') + 'px' }"
     >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
@@ -73,6 +77,7 @@ const tabItems = computed(() => [
           <McpConnectButton />
           <UiPanelExpandButton :panel-id="'copilot'" />
           <UButton
+            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"
@@ -98,7 +103,7 @@ const tabItems = computed(() => [
                  one must not hold a GL context or paint frames. Same DOM when
                  maximized (never a remount), which matters here: a remount would
                  drop the GL context. -->
-            <KwamiBody v-else-if="copilotOpen" class="h-full" :expanded="expanded" />
+            <KwamiBody v-else-if="copilotOpenShown" class="h-full" :expanded="expanded" />
           </div>
         </Transition>
       </div>

@@ -25,6 +25,7 @@
       "privacy": "隐私政策",
       "accept": "接受"
     },
-    "skipToCanvas": "跳到小组件"
+    "skipToCanvas": "跳到小组件",
+    "openAsPage": "以页面打开"
   }
 }

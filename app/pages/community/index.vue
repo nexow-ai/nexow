@@ -117,8 +117,7 @@ const reelsActive = computed(() => view.value === 'reels' && !searchActive.value
 // it on phones) and only one is displayed at a time; focus() on the hidden one
 // is a no-op, so asking both lands the caret in whichever is on screen. Plain
 // refs rather than useTemplateRef — the latter breaks under mountSuspended.
-const headerSearch = ref<{ focus: () => void } | null>(null)
-const stickySearch = ref<{ focus: () => void } | null>(null)
+const pageSearch = ref<{ focus: () => void } | null>(null)
 
 async function onEmptyAction() {
   // Reels is a full-screen takeover: neither field is mounted behind it, so step
@@ -127,8 +126,7 @@ async function onEmptyAction() {
     onViewChange('explore')
     await nextTick()
   }
-  headerSearch.value?.focus()
-  stickySearch.value?.focus()
+  pageSearch.value?.focus()
 }
 
 /** Reels holds no modal/permalink opinion of its own — comment taps always
@@ -232,7 +230,7 @@ useHead(() => ({
 </script>
 
 <template>
-  <main class="flex h-dvh flex-col bg-default text-default">
+  <div class="flex h-dvh flex-col bg-default text-default">
     <!-- Reels is a full-screen takeover, same as the platforms it echoes — no
          header/column chrome while it's up. Its own back button (top-left)
          is the way out. -->
@@ -252,145 +250,101 @@ useHead(() => ({
       @close="onViewChange('explore')"
       @empty-action="onEmptyAction"
     />
-    <template v-else>
-    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
-      <div class="flex min-w-0 items-center gap-3">
-        <UButton
-          to="/"
-          icon="i-lucide-layout-dashboard"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          class="shrink-0 font-medium"
-          :aria-label="t('community.publicPage.dashboard')"
-        >
-          <span class="hidden sm:inline">{{ t('community.publicPage.dashboard') }}</span>
-        </UButton>
-        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
-        <div class="flex min-w-0 items-center gap-2">
-          <UiNexowMarkIcon size="sm" class="shrink-0 text-highlighted" />
-          <h1 class="truncate text-sm font-semibold text-highlighted">{{ t('community.publicPage.title') }}</h1>
-        </div>
-      </div>
-
-      <div class="hidden min-w-0 justify-center md:flex">
-        <CommunityPublicSearchInput
-          ref="headerSearch"
-          v-model="search.query.value"
-          :placeholder="t('community.search.placeholder')"
-          :clear-label="t('community.search.clear')"
-          @clear="search.clear()"
-        />
-      </div>
-
-      <div class="ml-auto flex shrink-0 items-center gap-2">
-        <UButton
-          to="/community/feed"
-          icon="i-lucide-layout-list"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          class="hidden sm:inline-flex"
-        >
-          {{ t('community.navigation.openFeedDiscover') }}
-        </UButton>
-        <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
-        <UButton
-          v-else
-          icon="i-lucide-user-plus"
-          color="primary"
-          variant="solid"
-          size="xs"
-          @click="openAuth('email')"
-        >
-          {{ t('account.profile.signUp') }}
-        </UButton>
-      </div>
-    </header>
-
-    <!-- One full-width scroller (like the profile page) so the wheel works
-         from the side margins too, with the column centered inside it. -->
-    <div ref="pageScroller" class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto w-full max-w-6xl pb-16">
-        <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
-          <div class="flex items-center gap-1.5 px-3 py-2 md:hidden">
-            <CommunityPublicSearchInput
-              ref="stickySearch"
-              v-model="search.query.value"
-              input-class="flex-1"
-              :placeholder="t('community.search.placeholder')"
-              :clear-label="t('community.search.clear')"
-              @clear="search.clear()"
-            />
-          </div>
-          <template v-if="!searchActive">
-            <CommunityDiscoverToolbar
-              :view="view"
-              :scope="scope"
-              :authed="auth.isAuthenticated.value"
-              @update:view="onViewChange"
-              @update:scope="(next: FeedScope) => { scope = next }"
-              @compose="openCompose"
-            />
-            <CommunityFriendTagFilter
-              v-if="auth.isAuthenticated.value && scope === 'friends'"
-              class="!pt-0 pb-2"
-              :model-value="feed.friendTag.value"
-              @update:model-value="onFriendTagChange"
-            />
-            <CommunityFeedFilterRail
-              :model-value="feedFilter"
-              :tag="feed.tag.value"
-              @update:model-value="onFeedFilterChange"
-              @clear-tag="onClearTag"
-            />
-            <CommunityLiveStrip :posts="feed.items.value" @open="(id: string) => { exploreFocus = id }" />
-          </template>
-          <div class="relative h-0">
-            <CommunityNewPostsPill v-if="!searchActive" :pending="feed.pending.value" @reveal="revealPending" />
-          </div>
-        </div>
-        <CommunityExploreGrid
-          v-if="!searchActive"
-          v-model:focused="exploreFocus"
-          :items="feed.items.value"
-          :loading="feed.loading.value"
-          :loading-more="feed.loadingMore.value"
-          :done="feed.done.value"
-          :empty-text="emptyText"
-          :empty-action-label="emptyActionLabel"
-          :fresh-ids="feed.freshIds.value"
-          @load-more="feed.loadMore()"
-          @follow="onFollow"
-          @empty-action="onEmptyAction"
-        >
-          <template v-if="showDiscovery" #top>
-            <div class="flex flex-col gap-1 pb-1 pt-2">
-              <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
-              <CommunityTrendingRail size="md" @open="openTrendingPost" />
+    <!-- The page chrome — navigation, panels, the phone's bar — is the app shell's. -->
+    <ShellFrame v-else :title="t('community.publicPage.title')" class="min-h-0 flex-1">
+      <!-- One full-width scroller (like the profile page) so the wheel works
+           from the side margins too, with the column centered inside it. -->
+      <div ref="pageScroller" class="min-h-0 flex-1 overflow-y-auto">
+        <div class="mx-auto w-full max-w-6xl pb-16">
+          <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
+            <div class="flex items-center gap-1.5 px-3 py-2">
+              <CommunityPublicSearchInput
+                ref="pageSearch"
+                v-model="search.query.value"
+                input-class="flex-1"
+                :placeholder="t('community.search.placeholder')"
+                :clear-label="t('community.search.clear')"
+                @clear="search.clear()"
+              />
+              <UButton
+                to="/community/feed"
+                icon="i-lucide-layout-list"
+                color="neutral"
+                variant="soft"
+                size="xs"
+                class="hidden shrink-0 sm:inline-flex"
+              >
+                {{ t('community.navigation.openFeedDiscover') }}
+              </UButton>
             </div>
-          </template>
-          <template v-if="showDiscovery && auth.isAuthenticated.value" #band>
-            <CommunityPeopleRail @open-profile="openPeopleProfile" />
-          </template>
-        </CommunityExploreGrid>
-        <CommunitySearchResults
-          v-else
-          class="mx-auto max-w-2xl"
-          :people="search.peopleResults.value"
-          :posts="search.results.value"
-          :loading="search.loading.value"
-          :empty-text="emptyText"
-          @follow-post="onFollow"
-          @follow-person="onFollowPerson"
-        />
+            <template v-if="!searchActive">
+              <CommunityDiscoverToolbar
+                :view="view"
+                :scope="scope"
+                :authed="auth.isAuthenticated.value"
+                @update:view="onViewChange"
+                @update:scope="(next: FeedScope) => { scope = next }"
+                @compose="openCompose"
+              />
+              <CommunityFriendTagFilter
+                v-if="auth.isAuthenticated.value && scope === 'friends'"
+                class="!pt-0 pb-2"
+                :model-value="feed.friendTag.value"
+                @update:model-value="onFriendTagChange"
+              />
+              <CommunityFeedFilterRail
+                :model-value="feedFilter"
+                :tag="feed.tag.value"
+                @update:model-value="onFeedFilterChange"
+                @clear-tag="onClearTag"
+              />
+              <CommunityLiveStrip :posts="feed.items.value" @open="(id: string) => { exploreFocus = id }" />
+            </template>
+            <div class="relative h-0">
+              <CommunityNewPostsPill v-if="!searchActive" :pending="feed.pending.value" @reveal="revealPending" />
+            </div>
+          </div>
+          <CommunityExploreGrid
+            v-if="!searchActive"
+            v-model:focused="exploreFocus"
+            :items="feed.items.value"
+            :loading="feed.loading.value"
+            :loading-more="feed.loadingMore.value"
+            :done="feed.done.value"
+            :empty-text="emptyText"
+            :empty-action-label="emptyActionLabel"
+            :fresh-ids="feed.freshIds.value"
+            @load-more="feed.loadMore()"
+            @follow="onFollow"
+            @empty-action="onEmptyAction"
+          >
+            <template v-if="showDiscovery" #top>
+              <div class="flex flex-col gap-1 pb-1 pt-2">
+                <CommunityTrendingTags :active-tag="feed.tag.value" @select="onTagSelect" />
+                <CommunityTrendingRail size="md" @open="openTrendingPost" />
+              </div>
+            </template>
+            <template v-if="showDiscovery && auth.isAuthenticated.value" #band>
+              <CommunityPeopleRail @open-profile="openPeopleProfile" />
+            </template>
+          </CommunityExploreGrid>
+          <CommunitySearchResults
+            v-else
+            class="mx-auto max-w-2xl"
+            :people="search.peopleResults.value"
+            :posts="search.results.value"
+            :loading="search.loading.value"
+            :empty-text="emptyText"
+            @follow-post="onFollow"
+            @follow-person="onFollowPerson"
+          />
+        </div>
       </div>
-    </div>
-    </template>
+    </ShellFrame>
 
     <!-- "Save to board" flow for the post cards' overflow menus. -->
     <CommunityBoardPickerModal />
     <CommunityComposeModal v-model:open="composeOpen" @posted="feed.refreshNewest()" />
     <AccountAuthModal />
-  </main>
+  </div>
 </template>

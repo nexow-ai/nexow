@@ -37,9 +37,6 @@ useAppShortcuts()
 // outlives this page's unmounts.
 startScreenPictures()
 
-// "Send privately" (0156): one dialog for every widget box, mounted below.
-const { target: sendPrivatelyTarget } = sendPrivatelyState()
-const { target: widgetInstallTarget } = useWidgetInstall()
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const kwamiTabVisible = computed(() => copilotOpen.value && copilotTab.value === 'kwami')
 // "Hey Kwami" re-arms on every visit where the user turned it on (and the mic is granted).
@@ -138,8 +135,6 @@ watch(
          panels. Fixed-positioned off the viewport, so it lives here at the root. -->
     <HeaderToolbarDock />
 
-    <!-- A widget's phone home screen widget, previewed (widget menu → Share). -->
-    <NativeHomeWidgetModal />
     <!-- ⌘K / Ctrl+K: find any widget on any screen and go to it. -->
     <LibraryWidgetFinder />
     <CollabWidgetDataHost />
@@ -172,31 +167,14 @@ watch(
 
   </div>
 
-  <!-- The share dialog for things that live on the canvas rather than in a panel:
-       a widget box, a screen tab, a workspace square. Mounted once — those surfaces
-       are transient and numerous, so they hand a request to this host instead of
-       each carrying a modal. -->
-  <MarketplaceShareHost />
-
-  <!-- "Send privately": a widget to one person, as a DM — same hoisting as the
-       share host. Lazy and gated on a request, so its chunk loads on first use. -->
-  <LazyShareSendWidgetPrivatelyModal v-if="sendPrivatelyTarget" />
-
-  <!-- "Install as app": same hoisting, and the same reason its chunk waits for first use. -->
-  <LazyWidgetsInstallSheet v-if="widgetInstallTarget" />
+  <!-- The dialogs the canvas and its panels hand requests to (share, send
+       privately, install, a listing page, seller terms): one list, shared with the
+       panels' pages in the app shell. -->
+  <ShellPanelHosts />
 
   <!-- Kwami's floating orb: the voice session's face while the Kwami tab isn't on
        screen (hands-free control opens and closes panels under the conversation).
        Gated on the leaf flag, so the voice stack loads only once a session starts. -->
   <LazyKwamiOrb v-if="kwamiVoiceLive && !kwamiTabVisible" />
 
-  <!-- One listing as its own page (`/?market=<asset-id>`). Mounted at the root,
-       not inside the Marketplace panel: the link has to open over whatever you
-       were doing — including a closed panel, and a signed-out visit. -->
-  <MarketplaceAssetPage />
-
-  <!-- The seller terms, signed once with the wallet that will be paid. Also at the
-       root: several surfaces open it, and it has to outlive the dialog that did
-       (a wallet popup takes as long as it takes). -->
-  <MarketplaceSellerSetupModal />
 </template>

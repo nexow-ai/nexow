@@ -820,3 +820,43 @@ describe('handleWidgetShortcutKey', () => {
     expect(dash.goTo).toHaveBeenCalledWith(2)
   })
 })
+
+// The app shell of the full-page views (community feed, public profile) wires the
+// shortcuts with `panelsOnly`: there is no canvas there, so nothing but the panel
+// toggles (and the lock) may fire.
+describe('tryDispatchShortcut — panelsOnly (the app shell)', () => {
+  beforeEach(() => {
+    useShortcutConfig().resetAll()
+    for (const flag of panelFlags()) flag.value = false
+    dash.goTo.mockClear()
+  })
+
+  it('toggles every panel by its own combo', () => {
+    const cfg = useShortcutConfig()
+    const toggles: Array<[string, { value: boolean }]> = [
+      ['toggle-copilot', useCopilotPanel().copilotOpen],
+      ['toggle-marketplace', useMarketplacePanel().marketplaceOpen],
+      ['toggle-connectors', useConnectionsPanel().connectionsOpen],
+      ['toggle-settings', useSettings().settingsOpen],
+      ['toggle-account', useAccount().accountOpen]
+    ]
+    for (const [id, flag] of toggles) {
+      for (const other of panelFlags()) other.value = false
+      const combo = cfg.getCombo(id)
+      expect(combo, id).toBeTruthy()
+      expect(tryDispatchShortcut(forwardedFromCombo(combo!), { panelsOnly: true }), id).toBe(true)
+      expect(flag.value, id).toBe(true)
+    }
+  })
+
+  it('leaves the canvas shortcuts alone: no widget is added, no screen is switched', () => {
+    const cfg = useShortcutConfig()
+    for (const id of ['add-widget', 'add-screen', 'next-screen', 'find-widget', 'toggle-toolbar']) {
+      const combo = cfg.getCombo(id)
+      if (!combo) continue
+      expect(tryDispatchShortcut(forwardedFromCombo(combo), { panelsOnly: true }), id).toBe(false)
+    }
+    expect(tryDispatchShortcut(forwardedFromCombo('3'), { panelsOnly: true })).toBe(false)
+    expect(dash.goTo).not.toHaveBeenCalled()
+  })
+})

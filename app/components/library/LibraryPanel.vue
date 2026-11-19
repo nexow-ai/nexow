@@ -14,9 +14,13 @@ const { libraryOpen, loadLibrary, libraryTab, libraryTabRequest } = useWidgetLib
 const { recoverOrphanWidgets } = useDashboards()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
+// A page of the app shell (/widgets) instead of a side panel — see usePanelPage.
+const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+/** On screen: open as a side panel, or always as a page. */
+const libraryOpenShown = computed(() => pagePanel || libraryOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => libraryOpen.value && isPanelExpanded('library'))
+const expanded = computed(() => !pagePanel && libraryOpen.value && isPanelExpanded('library'))
 const panelInfo = usePanelInfoMenu('library')
 const { loadGroupLibrary } = useGroupLibrary()
 const { loadScreenLibrary } = useScreenLibrary()
@@ -42,10 +46,10 @@ const tabItems = computed(() => [
 
 // Refresh every persisted store whenever the panel is opened.
 const { phase: onboardingPhase } = useOnboarding()
-watch(libraryOpen, (v) => {
+function onLibraryShown(v: boolean) {
   if (!v) return
   const refresh = () => {
-    if (!libraryOpen.value) return
+    if (!libraryOpenShown.value) return
     // First, rescue any widget record no screen references any more, so it appears in the
     // library rather than being unreachable. Orphans arise when the layout push is lost while
     // the widget's own record lands (the two have separate durability windows), or when the
@@ -74,27 +78,30 @@ watch(libraryOpen, (v) => {
   // single largest cost of the open on a production build.
   if (onboardingPhase.value === 'tour') setTimeout(refresh, 900)
   else whenIdle(refresh, 400)
-})
+}
+watch(libraryOpen, onLibraryShown)
+// A page is shown from the moment it mounts: no open flag ever flips for it.
+if (pagePanel) onMounted(() => onLibraryShown(true))
 </script>
 
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="[
+    :class="pagePanel ? 'w-full bg-default' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       libraryOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="{ width: libraryOpen ? widthFor('library') + 'px' : '0px' }"
+    :style="pagePanel ? undefined : { width: libraryOpen ? widthFor('library') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'library'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'library'" />
     <UiPanelInfoMenu :panel-id="'library'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
-      :style="expanded ? undefined : { width: widthFor('library') + 'px' }"
+      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      :style="expanded || pagePanel ? undefined : { width: widthFor('library') + 'px' }"
     >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
@@ -104,6 +111,7 @@ watch(libraryOpen, (v) => {
         <div class="flex items-center gap-1">
           <UiPanelExpandButton :panel-id="'library'" />
           <UButton
+            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"

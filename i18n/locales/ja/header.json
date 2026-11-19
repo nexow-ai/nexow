@@ -226,7 +226,9 @@
         "savedTitle": "クラウドに保存しました",
         "savedBody": "変更が同期されました。"
       }
-    }
+    },
+    "pages": "ページ",
+    "pageSignIn": "{name}を使うにはサインインしてください。"
   },
   "screenshot": {
     "toast": {

@@ -480,7 +480,9 @@ let clockTimer: ReturnType<typeof setInterval> | undefined
 // panel is actually OPEN. This tab is mounted from boot — PanelStack keeps every panel
 // mounted for the session and warms Copilot second — so an unconditional 1 Hz timer
 // re-rendered the whole chat tab every second for users who never opened it.
-watch(copilotOpen, (open) => {
+// As the /copilot page (usePanelPage) the tab is on screen whatever the panel flag says.
+const copilotPage = usePanelPage()
+watch(() => copilotPage.page || copilotOpen.value, (open) => {
   if (clockTimer) { clearInterval(clockTimer); clockTimer = undefined }
   if (!open) return
   now.value = Date.now()

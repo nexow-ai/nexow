@@ -226,7 +226,9 @@
         "savedTitle": "已保存到云端",
         "savedBody": "你的更改已同步。"
       }
-    }
+    },
+    "pages": "页面",
+    "pageSignIn": "登录以使用{name}。"
   },
   "screenshot": {
     "toast": {
