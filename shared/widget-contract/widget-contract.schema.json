@@ -148,7 +148,7 @@
     },
     "StoreMethod": { "type": "string", "enum": ["delete", "get", "list", "put"] },
     "PersistenceMethod": { "type": "string", "enum": ["flush", "status"] },
-    "FilesMethod": { "type": "string", "enum": ["add", "dropTarget", "list", "open", "read", "remove", "save", "url"] },
+    "FilesMethod": { "type": "string", "enum": ["add", "download", "dropTarget", "list", "open", "read", "remove", "save", "url"] },
     "GlanceMethod": { "type": "string", "enum": ["clear", "set"] },
     "UsageMethod": { "type": "string", "enum": ["list", "record"] },
     "ScoresMethod": { "type": "string", "enum": ["board", "submit"] },
