@@ -283,6 +283,11 @@
         "chars": "Nomes de planilha não podem conter os caracteres : / ? * [ ] nem barra invertida, nem começar ou terminar com apóstrofo.",
         "taken": "Já existe uma planilha chamada “{name}”."
       }
+    },
+    "widgetDownload": {
+      "ready": "{name} está pronto",
+      "readyBody": "O seu widget preparou um ficheiro para guardar neste dispositivo.",
+      "save": "Guardar"
     }
   }
 }

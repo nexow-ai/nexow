@@ -283,6 +283,11 @@
         "chars": "Les noms de feuille ne peuvent pas contenir les caractères : / ? * [ ] ou une barre oblique inverse, ni commencer ou finir par une apostrophe.",
         "taken": "Il existe déjà une feuille nommée « {name} »."
       }
+    },
+    "widgetDownload": {
+      "ready": "{name} est prêt",
+      "readyBody": "Votre widget a préparé un fichier à enregistrer sur cet appareil.",
+      "save": "Enregistrer"
     }
   }
 }

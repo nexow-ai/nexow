@@ -2,6 +2,7 @@
 // deploying copies (library entry, community artifact, an open widget), moving one
 // to another screen/workspace, rescuing orphaned records, and placing one of the
 // account's own records by id. Built by createDeployOps(ctx) inside useDashboards().
+import { titleFromPrompt } from '~/codegen/titleContract'
 import type { ComputedRef, Ref } from 'vue'
 import {
   getLibrary,
@@ -531,7 +532,9 @@ export function createDeployOps(ctx: DeployOpsCtx) {
     // WidgetMeta does not declare it, so it is read loosely.
     const headTitle = (rec as { meta?: { title?: unknown } }).meta?.title
     const title = (typeof headTitle === 'string' && headTitle.trim())
-      || rec.versions.find((v) => v.id === rec.activeVersionId)?.prompt?.trim().slice(0, 60)
+      // The original request, as a title — the active version's prompt is the latest
+      // chat message, not a name.
+      || titleFromPrompt(rec.versions[0]?.prompt ?? '')
       || 'Widget'
     snapshot()
     const geom = placeOnScreen(d, (items, b) => nextSlotGeometry(items, b, { avoidTiny: avoidTinySlot() }))

@@ -283,6 +283,11 @@
         "chars": "Blattnamen dürfen die Zeichen : / ? * [ ] oder einen Backslash nicht enthalten und nicht mit einem Apostroph beginnen oder enden.",
         "taken": "Es gibt bereits ein Blatt namens „{name}“."
       }
+    },
+    "widgetDownload": {
+      "ready": "{name} ist bereit",
+      "readyBody": "Dein Widget hat eine Datei zum Speichern auf diesem Gerät vorbereitet.",
+      "save": "Speichern"
     }
   }
 }

@@ -246,7 +246,7 @@ const embed = {
 // ctx.files (v44) — the widget's own uploaded files. Same postMessage-RPC shape as store;
 // the host resolves paths against the tree it is running and does every write.
 // Surface: ctx.files.list, ctx.files.url, ctx.files.read, ctx.files.pick, ctx.files.save,
-// ctx.files.remove, ctx.files.open, ctx.files.onChange, ctx.files.onDrop — and
+// ctx.files.download, ctx.files.remove, ctx.files.open, ctx.files.onChange, ctx.files.onDrop — and
 // ctx.embed.file (above) to show one in the host's viewer.
 function filesRequest(method, params){
   return new Promise((resolve, reject) => {
@@ -307,6 +307,20 @@ const files = {
     else if (typeof data === 'string') blob = new Blob([data], { type: 'text/plain' });
     else blob = new Blob([data]);
     return filesRequest('save', { path: String(path || ''), blob: blob, name: opts && opts.name ? String(opts.name) : '' });
+  },
+  // Save a file on the VIEWER's device (owner or not; nothing is written to the widget).
+  // This frame cannot download anything itself — no allow-downloads — so the bytes go
+  // up and the host saves them (~/widgets/fileDownload). Call it from a click handler:
+  // when the work after the click outlasts the browser's patience, the host shows a
+  // "Save" button instead. Resolves { saved, offered }.
+  download: (name, data, opts) => {
+    const type = opts && opts.type ? String(opts.type) : '';
+    let blob;
+    if (data instanceof Blob) blob = type && !data.type ? new Blob([data], { type: type }) : data;
+    else if (typeof data === 'string') blob = new Blob([data], { type: type || 'text/plain;charset=utf-8' });
+    else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) blob = new Blob([data], { type: type || 'application/octet-stream' });
+    else return Promise.reject(new Error('ctx.files.download(name, data): data must be a Blob, ArrayBuffer, typed array or string.'));
+    return filesRequest('download', { name: String(name || 'download'), blob: blob });
   },
   remove: (path) => filesRequest('remove', { path: String(path || '') }),
   open: (path, opts) => filesRequest('open', { path: String(path || ''), edit: !!(opts && opts.edit) }),

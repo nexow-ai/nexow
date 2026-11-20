@@ -16,6 +16,7 @@ import {
 } from '~/widgets/assets'
 import { AssetStoreError, assetBytes, assetUrl, isFrameLoadableUrl, putAsset } from '~/widgets/assetStore'
 import { commitAssetChange } from '~/widgets/assetCommit'
+import { deliverDownload } from '~/widgets/fileDownload'
 import type { useWebEmbedAccess } from '~/composables/widgets/useWebEmbedAccess'
 import type { useSiteLaunchQuota } from '~/composables/widgets/useSiteLaunchQuota'
 import {
@@ -40,6 +41,15 @@ export function createBridgeFilesEmbed(ctx: BridgeContext, deps: {
 }) {
   const { opts, post } = ctx
   const { webAccess, siteQuota } = deps
+  // The toast ctx.files.download may raise, in the app's language. Read once, here in
+  // setup; tests without a Nuxt app fall back to English.
+  const i18n = (() => {
+    try {
+      return tryUseNuxtApp()?.$i18n as { t: (key: string, named?: Record<string, unknown>) => string } | undefined
+    } catch {
+      return undefined
+    }
+  })()
 
   // ---- ctx.files (sandbox v44) --------------------------------------------------------
   // The widget's own uploaded files (~/widgets/assets). Paths are resolved against the tree
@@ -134,6 +144,19 @@ export function createBridgeFilesEmbed(ctx: BridgeContext, deps: {
             if (!result.files && !result.error?.includes('nothing to save')) throw new Error(result.error ?? 'ctx.files.save failed.')
             const a = findAsset(result.files ?? opts.files(), pointerPath)
             return reply(a ? fileEntry(a) : { path: display, name, kind: pointer.kind, mime: pointer.mime, size: pointer.size })
+          }
+          case 'download': {
+            // Anyone running the widget may save what it made — owner or not: the file
+            // goes to THEIR device, nothing is written to the widget (~/widgets/fileDownload).
+            const blob = params.blob instanceof Blob ? params.blob : null
+            if (!blob) throw new Error('ctx.files.download needs the file contents (a Blob, ArrayBuffer, typed array or string).')
+            // The builder's run_js console (repl): nothing is on screen and nobody
+            // clicked, so check the file and say what WOULD be saved, without saving it.
+            if (opts.mode?.() === 'repl') {
+              return reply({ saved: false, offered: false, dryRun: true, name: typeof params.name === 'string' ? params.name : '', size: blob.size, type: blob.type })
+            }
+            const how = await deliverDownload(blob, params.name, { t: i18n ? (k, n) => i18n.t(k, n ?? {}) : undefined })
+            return reply({ saved: how === 'saved', offered: how === 'offered' })
           }
           case 'remove': {
             const refusal = filesWriteRefusal()
