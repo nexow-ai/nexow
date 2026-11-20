@@ -600,6 +600,7 @@
       "attachmentVideo": "Video {duration}",
       "attachmentUnavailable": "Not available",
       "widgetShareCard": "Widget · sent privately",
+      "widgetSharePreview": "Widget: {title}",
       "calls": {
         "incoming": "Incoming call",
         "incomingAudio": "Calling you…",
@@ -1046,6 +1047,8 @@
       "settingsAction": "Browse examples",
       "added": "All examples were added",
       "addFailed": "Could not add the examples",
+      "addPartial": "{n} screen could not be added | {n} screens could not be added",
+      "adding": "Adding {screens} screen · {widgets} widgets… | Adding {screens} screens · {widgets} widgets…",
       "workspaces": {
         "trading": "Trading",
         "crypto": "Crypto & Predictions",

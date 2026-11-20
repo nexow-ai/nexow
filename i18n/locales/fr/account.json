@@ -600,6 +600,7 @@
       "attachmentVideo": "Vidéo {duration}",
       "attachmentUnavailable": "Indisponible",
       "widgetShareCard": "Widget · envoyé en privé",
+      "widgetSharePreview": "Widget : {title}",
       "calls": {
         "incoming": "Appel entrant",
         "incomingAudio": "Vous appelle…",
@@ -1037,7 +1038,9 @@
       "settingsHint": "Choisissez des catégories et obtenez pour chacune un écran de widgets terminés, avec la conversation qui les a construits, dans un nouvel espace de travail Exemples.",
       "settingsAction": "Parcourir les exemples",
       "added": "Espace de travail Exemples ajouté",
-      "addFailed": "Impossible d'ajouter les exemples"
+      "addFailed": "Impossible d'ajouter les exemples",
+      "addPartial": "{n} écran n'a pas pu être ajouté | {n} écrans n'ont pas pu être ajoutés",
+      "adding": "Ajout de {screens} écran · {widgets} widgets… | Ajout de {screens} écrans · {widgets} widgets…"
     },
     "templateCategories": {
       "title": "Qu'est-ce qui vous passionne ?",

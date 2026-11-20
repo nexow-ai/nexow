@@ -10,7 +10,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { cameraWidgetCode } from '~/utils/dashboard/cameraWidget'
 import { pcWidgetCode } from '~/utils/dashboard/pcWidget'
 import type { VmOs } from '~/widgets/vm/types'
-import { embedWidgetCode, embedWidgetTitle, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
+import { embedWidgetCode, embedWidgetTitle, openEmbedFormFor, parseEmbedUrl } from '~/utils/dashboard/embedWidget'
 import { ANDROID_WIDGET_TITLE, phoneWidgetCode, phoneWidgetTitle } from '~/utils/dashboard/phoneWidget'
 import { usePhones } from '~/composables/phones/usePhones'
 import { ASSET_ACCEPT, assetKindOf } from '~/widgets/assets'
@@ -171,6 +171,8 @@ const libraryWidgets = computed(() => (
 const hasLibraryWidgets = computed(() => libraryWidgets.value.length > 0)
 
 onMounted(() => {
+  // Made by the add palette's Website chip: start on the URL form, not the tiles.
+  if (openEmbedFormFor.delete(props.widgetId)) openEmbedForm()
   libraryLoading.value = true
   void loadLibrary()
     .then(() => { void loadThumbnails() })
@@ -247,6 +249,8 @@ function openEmbedForm() {
   showEmbedForm.value = true
   embedUrl.value = ''
   embedError.value = ''
+  // The form shows the plan lock until the plan is known; make sure it is asked for.
+  void webAccess.ready()
   void nextTick(() => embedInputEl.value?.focus())
 }
 
@@ -312,6 +316,7 @@ function cancelEmbedForm() {
 
 async function confirmEmbedForm() {
   if (busy.value) return
+  if (!webAccess.canInsert.value) await webAccess.ready()
   if (!webAccess.canInsert.value) {
     webAccess.promptUpgrade()
     return

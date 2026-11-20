@@ -29,6 +29,8 @@ const _periodEnd = ref<string | null>(null)
 const _cancelAtPeriodEnd = ref(false)
 const _loaded = ref(false)
 let _inflight: Promise<void> | null = null
+/** A load has finished at least once (either way) since the last reset. */
+let _attempted = false
 let _reconcileQueued = false
 
 export function useCredits() {
@@ -65,9 +67,17 @@ export function useCredits() {
         // 401 (signed out) / 500 (billing off) — keep defaults, stay "unknown".
       } finally {
         _inflight = null
+        _attempted = true
       }
     })()
     return _inflight
+  }
+
+  /** Resolves once the plan is known — or once asking has failed (signed out, billing
+   *  off), which is as known as it gets. For a gate that would otherwise read the boot
+   *  default 'free' and refuse a paying account for good. */
+  function ready(): Promise<void> {
+    return _loaded.value || _attempted ? Promise.resolve() : load()
   }
 
   /** Re-fetch after a platform generation settles (fire-and-forget). */
@@ -95,6 +105,7 @@ export function useCredits() {
     _periodEnd.value = null
     _cancelAtPeriodEnd.value = false
     _loaded.value = false
+    _attempted = false
     _reconcileQueued = false
     setPremiumTier('free')
   }
@@ -109,6 +120,7 @@ export function useCredits() {
     cancelAtPeriodEnd,
     loaded,
     load,
+    ready,
     refresh,
     reset
   }

@@ -194,6 +194,16 @@ describe('URL → state: surfaces', () => {
     expect(marketplace().marketplaceTab.value).toBe('theme')
   })
 
+  it('opens the Marketplace on its Templates tab', () => {
+    links.applyQuery({ marketplace: 'templates' })
+    expect(marketplace().marketplaceOpen.value).toBe(true)
+    expect(marketplace().marketplaceView.value).toBe('templates')
+
+    // A named shelf still means the catalogue.
+    links.applyQuery({ marketplace: 'widget' })
+    expect(marketplace().marketplaceView.value).toBe('browse')
+  })
+
   it('routes every spelling of Mine / Store to the Marketplace Store view', () => {
     links.applyQuery({ marketplace: 'store' })
     expect(store().storeOpen.value).toBe(true)

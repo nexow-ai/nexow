@@ -6,9 +6,14 @@
 // expiresAt, an hour out — so it is pinned here with fake timers.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick } from 'vue'
+import { defineComponent, nextTick, ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { CLOUD_BROWSER_RENEW_LEAD_MS, useCloudBrowser } from '~/composables/widgets/useCloudBrowser'
+import {
+  CLOUD_BROWSER_IDLE_MS,
+  CLOUD_BROWSER_OFFSCREEN_MS,
+  CLOUD_BROWSER_RENEW_LEAD_MS,
+  useCloudBrowser
+} from '~/composables/widgets/useCloudBrowser'
 
 type Calls = Array<{ url: string, body: Record<string, any>, keepalive?: boolean }>
 
@@ -34,10 +39,10 @@ function stubFetch() {
   }))
 }
 
-let visibility: DocumentVisibilityState = 'visible'
-function setVisibility(state: DocumentVisibilityState) {
-  visibility = state
-  document.dispatchEvent(new Event('visibilitychange'))
+/** On screen in a foregrounded tab — what MediaEmbed feeds in from useInViewport. */
+const visible = ref(true)
+function setVisible(value: boolean) {
+  visible.value = value
 }
 
 function harness(opts: { widgetId?: string | null, ownKey?: { apiKey: string, projectId?: string } | null } = {}) {
@@ -48,7 +53,9 @@ function harness(opts: { widgetId?: string | null, ownKey?: { apiKey: string, pr
         url: () => 'https://news.example.com/',
         widgetId: () => (opts.widgetId === undefined ? 'w-1' : opts.widgetId),
         viewport: () => ({ width: 1280, height: 900 }),
-        ownKey: () => opts.ownKey ?? null
+        ownKey: () => opts.ownKey ?? null,
+        visible,
+        reopen: () => api.open()
       })
       return () => null
     }
@@ -71,8 +78,7 @@ let wrappers: VueWrapper[] = []
 beforeEach(() => {
   sessions = 0
   expiresInMs = 60 * 60 * 1000
-  visibility = 'visible'
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+  visible.value = true
   stubFetch()
 })
 
@@ -165,6 +171,8 @@ describe('useCloudBrowser', () => {
 
   it('renews a visible widget\'s browser shortly before it times out', async () => {
     vi.useFakeTimers()
+    // Inside the idle window: a session left untouched longer is paused, not renewed.
+    expiresInMs = CLOUD_BROWSER_IDLE_MS - 5 * 60 * 1000
     const { api } = track(harness())
     await api.open()
     expect(opens()).toHaveLength(1)
@@ -178,34 +186,108 @@ describe('useCloudBrowser', () => {
     expect(api.viewerUrl.value).toBe('https://viewer.example.com/2')
   })
 
-  it('lets a hidden tab\'s browser go, and reopens it the moment the tab is looked at', async () => {
+  it('lets go a minute after the widget leaves the screen, and reopens the moment it is back', async () => {
     vi.useFakeTimers()
     const { api } = track(harness())
     await api.open()
-    setVisibility('hidden')
-
-    await vi.advanceTimersByTimeAsync(expiresInMs)
+    setVisible(false)
     await settle()
-    // Handed back rather than renewed: nobody is looking.
+
+    // A quick look elsewhere costs nothing: still the same browser.
+    await vi.advanceTimersByTimeAsync(CLOUD_BROWSER_OFFSCREEN_MS - 1000)
+    expect(releases()).toHaveLength(0)
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await settle()
+    // Handed back rather than kept: nobody is looking.
     expect(opens()).toHaveLength(1)
     expect(releases().map((c) => c.body.sessionId)).toEqual(['sess-1'])
     expect(api.viewerUrl.value).toBe('')
 
-    setVisibility('visible')
+    setVisible(true)
     await settle()
     expect(opens()).toHaveLength(2)
     await settle()
     expect(api.viewerUrl.value).toBe('https://viewer.example.com/2')
   })
 
-  it('does not reopen on visibility after an ordinary close', async () => {
+  it('keeps the browser when the widget comes back within the minute', async () => {
+    vi.useFakeTimers()
+    const { api } = track(harness())
+    await api.open()
+    setVisible(false)
+    await settle()
+    await vi.advanceTimersByTimeAsync(CLOUD_BROWSER_OFFSCREEN_MS / 2)
+    setVisible(true)
+    await settle()
+    await vi.advanceTimersByTimeAsync(CLOUD_BROWSER_OFFSCREEN_MS)
+    expect(releases()).toHaveLength(0)
+    expect(api.viewerUrl.value).toBe('https://viewer.example.com/1')
+  })
+
+  it('does not reopen on coming back after an ordinary close', async () => {
     const { api } = track(harness())
     await api.open()
     await api.close()
-    setVisibility('hidden')
-    setVisibility('visible')
+    setVisible(false)
+    await settle()
+    setVisible(true)
     await settle()
     expect(opens()).toHaveLength(1)
+  })
+
+  it('pauses after a long stretch untouched, and only a press resumes it', async () => {
+    vi.useFakeTimers()
+    const { api } = track(harness())
+    await api.open()
+
+    await vi.advanceTimersByTimeAsync(CLOUD_BROWSER_IDLE_MS / 2)
+    api.touch()
+    await vi.advanceTimersByTimeAsync(CLOUD_BROWSER_IDLE_MS - 1000)
+    // Touched halfway: the clock started over.
+    expect(releases()).toHaveLength(0)
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await settle()
+    expect(releases().map((c) => c.body.sessionId)).toEqual(['sess-1'])
+    expect(api.paused.value).toBe(true)
+
+    // Coming back on screen is not a press.
+    setVisible(false)
+    await settle()
+    setVisible(true)
+    await settle()
+    expect(opens()).toHaveLength(1)
+
+    await api.resume()
+    await settle()
+    expect(opens()).toHaveLength(2)
+    expect(api.paused.value).toBe(false)
+  })
+
+  it('hands the browser back on pagehide, with keepalive', async () => {
+    const { api } = track(harness())
+    await api.open()
+    window.dispatchEvent(new Event('pagehide'))
+    await settle()
+    expect(releases()).toEqual([{ url: '/api/embeds/web/release', body: { sessionId: 'sess-1', widgetId: 'w-1' }, keepalive: true }])
+    expect(api.viewerUrl.value).toBe('')
+  })
+
+  it('renews off screen by letting go, not by buying a fresh browser', async () => {
+    vi.useFakeTimers()
+    // A short-lived session: its renewal (no sooner than 30 s) falls due before the
+    // off-screen minute is up.
+    expiresInMs = 100_000
+    const { api } = track(harness())
+    await api.open()
+    setVisible(false)
+    await settle()
+    await vi.advanceTimersByTimeAsync(31_000)
+    await settle()
+    expect(opens()).toHaveLength(1)
+    expect(releases().map((c) => c.body.sessionId)).toEqual(['sess-1'])
+    expect(api.viewerUrl.value).toBe('')
   })
 
   it('hands the browser back when the widget unmounts', async () => {

@@ -53,6 +53,10 @@ function embedWidgetPayload(input: EmbedWidgetInput): Required<EmbedWidgetInput>
   }
 }
 
+/** Empty widgets that should mount straight onto their "Insert website" URL form —
+ *  the add palette's Website chip puts the id here, EmptyHero takes it out. */
+export const openEmbedFormFor = new Set<string>()
+
 /** The `const embed = {…};` line embedWidgetCode writes, on its own line. */
 const EMBED_PAYLOAD_RE = /^ {2}const embed = (\{.*\});$/m
 

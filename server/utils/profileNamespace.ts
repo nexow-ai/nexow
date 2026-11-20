@@ -21,7 +21,8 @@ export const USERNAME_RE = /^[a-z0-9_]{3,24}$/
  *
  * Sourced from the real route table (app/pages/**) plus the Nuxt/Nitro prefixes:
  * `/`, `/community`, `/docs/*`, `/embed/{w,p}/[id]`, `/m/[id]`, `/oauth/[venue]`, `/p/[id]`,
- * `/r/[id]`, `/share`, `/ws/[id]`, `/[username]`, `/[username]/d/[slug]`. Add to this when a
+ * `/r/[id]`, `/share`, `/ws/[id]`, `/copilot`, `/marketplace`, `/connectors`, `/settings`,
+ * `/account`, `/widgets`, `/[username]`, `/[username]/d/[slug]`. Add to this when a
  * top-level page route is added — test/server/profileNamespace.test.ts checks the two stay in step.
  */
 export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
@@ -35,6 +36,13 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'widget-app',
   'widget-install',
   'community',
+  // The panels as pages of the app shell (PANEL_ACTIONS[].path).
+  'copilot',
+  'marketplace',
+  'connectors',
+  'settings',
+  'account',
+  'widgets',
   'embed',
   'oauth',
   'mcp',

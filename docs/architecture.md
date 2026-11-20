@@ -624,7 +624,8 @@ flowchart TB
     Tab --> Deploy
     Call -->|"DISPATCHER.fetch + invocation token"| UW
     Sweep -->|"job"| UW
-    UW -->|"service binding NEXOW"| WA
+    UW -->|"ctx.* callback"| OB
+    OB -->|"service binding HOST"| WA
     UW -->|"ctx.http"| OB
     WA --> SB[("Supabase<br/>widget_app_* · user_docs")]
 ```

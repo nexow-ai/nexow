@@ -86,6 +86,18 @@ describe('AccountMessagesConversations', () => {
     expect(rows[2]!.text()).toContain('Unnamed')
   })
 
+  it('names a widget sent privately instead of showing its raw link', async () => {
+    conversations.value = [
+      conversation({ id: 'c1', lastMessageBody: 'Revenue monitor\nhttps://x.nexow.ai/ws/11111111-2222-4333-8444-555555555555' }),
+      conversation({ id: 'c2', lastMessageMine: true, lastMessageBody: 'https://x.nexow.ai/ws/11111111-2222-4333-8444-555555555555' })
+    ]
+    const wrapper = await mountSuspended(MessagesConversations)
+    const rows = wrapper.findAll('li')
+    expect(rows[0]!.text()).toContain('Widget: Revenue monitor')
+    expect(rows[0]!.text()).not.toContain('/ws/')
+    expect(rows[1]!.text()).toContain('You: Widget: Shared widget')
+  })
+
   it('marks the viewer own last message, collapses whitespace and admits an empty thread', async () => {
     conversations.value = [
       conversation({ id: 'c1', lastMessageMine: true, lastMessageBody: 'on my way' }),

@@ -257,6 +257,42 @@ describe('WidgetBox', () => {
     expect(style).toContain('height: auto')
   })
 
+  // Full screen can be shrunk by its edges into a centred window. Geometry only:
+  // the same root element, restyled — the widget body is never remounted.
+  it('full screen shrinks to a remembered, centred size without remounting the body', async () => {
+    const sizes = useState<Record<string, { w: number | null, h: number | null }>>('nexow-sheet-sizes')
+    sizes.value = {}
+    const wrapper = await mount()
+    expect(wrapper.find('[data-sheet-grip]').exists()).toBe(false)
+    const body = wrapper.get('[data-widget-body="w1"]').element
+
+    await wrapper.find('button[aria-label="Full screen widget"]').trigger('click')
+    await nextTick()
+    expect(wrapper.findAll('[data-sheet-grip]')).toHaveLength(8)
+    expect(boxStyle(wrapper)).toContain('width: auto')
+    expect(wrapper.find('.widget-sheet-backdrop').exists()).toBe(false)
+
+    sizes.value = { 'widget:w1': { w: 900, h: 600 } }
+    await nextTick()
+    const style = boxStyle(wrapper)
+    expect(style).toContain('width: 900px')
+    expect(style).toContain('height: 600px')
+    // Never larger than a window that has shrunk since.
+    expect(style).toContain('max-width: 100%')
+    expect(style).toContain('margin: auto')
+    expect(style).toContain('left: 0px')
+    expect(wrapper.find('.widget-sheet-backdrop').exists()).toBe(true)
+    expect(wrapper.get('[data-widget-body="w1"]').element === body).toBe(true)
+
+    // Escape still leaves full screen; the size is kept for the next time.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.find('[data-sheet-grip]').exists()).toBe(false)
+    expect(boxStyle(wrapper)).not.toContain('margin: auto')
+    expect(sizes.value['widget:w1']).toEqual({ w: 900, h: 600 })
+    sizes.value = {}
+  })
+
   it('maximize grows to the corners of the zoomed-out screen', async () => {
     const wrapper = await mount({ zoom: 0.5, view: { x: 0, y: 0, w: 2000, h: 1600 } })
     await wrapper.find('[data-widget-header], .no-callout').trigger('dblclick')
@@ -268,13 +304,44 @@ describe('WidgetBox', () => {
     expect(style).toContain('height: 1600px')
   })
 
+  it('a maximized box keeps its grips; taking one docks it at the maximized rect and resizes from there', async () => {
+    const wrapper = await mount({ zoom: 1, view: { x: 0, y: 0, w: 2000, h: 1600 } })
+    await wrapper.find('[data-widget-header], .no-callout').trigger('dblclick')
+    await nextTick()
+    expect(boxStyle(wrapper)).toContain('width: 2000px')
+    const grip = wrapper.find('.grip-corner')
+    expect(grip.exists()).toBe(true)
+    await grip.trigger('pointerdown', { clientX: 2000, clientY: 1600, button: 0, pointerId: 1 })
+    // No longer maximized: docked at exactly the rect it had on screen.
+    const docked = (wrapper.emitted('update')!.at(-1) as [Partial<Widget>])[0]
+    expect(docked.fx).toBeCloseTo(0)
+    expect(docked.fy).toBeCloseTo(0)
+    expect(docked.fw! * 1000).toBeCloseTo(2000)
+    expect(docked.fh! * 800).toBeCloseTo(1600)
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 2000, clientY: 1600, pointerId: 1 }))
+    await nextTick()
+    wrapper.unmount()
+  })
+
   it('collapse to title preserves the mounted body and restores its exact height', async () => {
     // happy-dom calculates ancestor display only for a connected tree.
     const wrapper = await mount({ attachTo: document.body })
     // View has a fragment root (including modal siblings), whose comment node
     // VTU reports as visible. Check the actual widget document and its wrapper.
     const body = wrapper.get('[data-widget-body="w1"]').element
-    await wrapper.find('button[aria-label="Collapse to title"]').trigger('click')
+    // Neither the header bar nor the right-click menu offers "Collapse to title" any
+    // more (removed on purpose; the View section keeps "Collapse to tile"). The
+    // toggle-collapse shortcut is what still collapses.
+    expect(wrapper.find('button[aria-label="Collapse to title"]').exists()).toBe(false)
+    await wrapper.find('div.absolute').trigger('contextmenu')
+    await nextTick()
+    expect(menuRow('Collapse to title')).toBeFalsy()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    const focus = useWidgetFocus()
+    focus.focusedWidgetId.value = 'w1'
+    focus.dispatchAction('toggle-collapse')
+    focus.focusedWidgetId.value = null
+    await nextTick()
     const patch = (wrapper.emitted('update')!.at(-1) as [Partial<Widget>])[0]
     expect(patch).toMatchObject({ collapsed: true, headerHidden: false, collapseRestore: { fh: .3 } })
     await wrapper.setProps({ widget: { ...widget, ...patch } })

@@ -58,6 +58,8 @@ const webPhase = ref<'idle' | 'opening' | 'failed'>('idle')
 const knownBlocked = ref(false)
 const localBlock = ref<WebEmbedBlock | null>(null)
 const embedFrameEl = ref<HTMLIFrameElement | null>(null)
+/** The cloud browser's live view. */
+const remoteFrameEl = ref<HTMLIFrameElement | null>(null)
 const youtubeErrorCode = ref<number | null>(null)
 /** Bumped to force a fresh iframe when the viewer retries a refused video. */
 const youtubeAttempt = ref(0)
@@ -92,6 +94,10 @@ const browserbaseConnection = computed(() => {
 })
 const hasBrowserbaseConnection = computed(() => !!browserbaseConnection.value)
 
+// On screen in a foregrounded tab: a cloud browser is billed while it runs, so it is
+// only held while someone could be looking at it (see useCloudBrowser).
+const onScreen = useInViewport(rootEl)
+
 const cloud = useCloudBrowser({
   url: () => (isWebPage.value ? props.media.url : null),
   widgetId: () => props.widgetId ?? null,
@@ -99,9 +105,13 @@ const cloud = useCloudBrowser({
   ownKey: () => {
     const conn = browserbaseConnection.value
     return conn ? { apiKey: conn.apiKey!, projectId: conn.meta?.projectId as string | undefined } : null
-  }
+  },
+  visible: onScreen,
+  // Never through a press's gates: a reopen nobody clicked must not pop the plans page.
+  reopen: () => (canRemoteBrowser.value ? openCloudBrowser({ auto: true }) : cloud.close())
 })
 const remoteUrl = cloud.viewerUrl
+const cloudPaused = cloud.paused
 // Let the Copilot's web_widget tool find this widget's cloud browser by id (and ask it to
 // open through the same gates a press would). Only a real widget has an id.
 let unregisterCloud: (() => void) | null = null
@@ -113,7 +123,12 @@ watch(
       ? registerCloudBrowser(id, {
         sessionId: () => cloud.currentSessionId(),
         keyBody: () => cloud.keyBody(),
-        open: () => openCloudBrowser({ auto: true }),
+        // Already open, or on its way: nothing to do. Opening again would supersede the
+        // open in flight — a whole billed session thrown away for the same page.
+        open: () => (webPhase.value === 'opening' || remoteLoading.value || cloud.currentSessionId()
+          ? Promise.resolve()
+          : openCloudBrowser({ auto: true })),
+        touch: () => cloud.touch(),
         lastError: () => failureDetail.value
       })
       : null
@@ -352,7 +367,24 @@ function watchYoutubeFrame(): void {
   youtubeHandshakeStopper = setTimeout(stopYoutubeHandshake, YOUTUBE_HANDSHAKE_TIMEOUT)
 }
 
+/** When the live view last reopened itself after a disconnect — at most once a minute,
+ *  so a session that dies on arrival lands on Try again instead of a loop. */
+let lastDisconnectReopen = 0
+
 function onFrameMessage(event: MessageEvent): void {
+  // The live view says its session is over (timed out, released elsewhere, the
+  // provider's doing). The page it shows is a dead "disconnected" notice: reopen on
+  // the same page and sign-ins if anyone is looking, otherwise just let it go.
+  if (event.data === 'browserbase-disconnected' && remoteFrameEl.value && event.source === remoteFrameEl.value.contentWindow) {
+    cloud.ended()
+    if (onScreen.value && !cloudPaused.value && Date.now() - lastDisconnectReopen > 60_000) {
+      lastDisconnectReopen = Date.now()
+      void openCloudBrowser({ auto: true })
+    } else if (blockedWeb.value) {
+      webPhase.value = 'failed'
+    }
+    return
+  }
   const frame = embedFrameEl.value
   if (!frame || event.source !== frame.contentWindow) return
   if (!YOUTUBE_ORIGIN_RE.test(event.origin)) return
@@ -488,10 +520,11 @@ async function openCloudBrowser(opts: { auto?: boolean } = {}): Promise<void> {
   // their own — an automatic open must not throw a panel at someone just reading.
   if (outcome === 'unconfigured' && !hasBrowserbaseConnection.value && !opts.auto) openBrowserbaseConnector()
   if (!blockedWeb.value) {
-    // A page that frames fine is still on screen in its iframe; say why the press
-    // did nothing rather than leave it unexplained.
+    // A page that frames fine is still on screen in its iframe — the fallback. A press
+    // that did nothing says why; an automatic open says nothing (every website widget
+    // opens this way, and one toast per widget when the provider is down is noise).
     webPhase.value = 'idle'
-    notify({ level: 'warn', title: t('widget.web.cloudFailed'), description: failureDetail.value || undefined, source: 'web-embed', force: true })
+    if (!opts.auto) notify({ level: 'warn', title: t('widget.web.cloudFailed'), description: failureDetail.value || undefined, source: 'web-embed', force: true })
     return
   }
   if (!serverHtml.value && await useServerService()) {
@@ -590,30 +623,44 @@ watch(
 let autoOpenedUrl = ''
 
 /**
- * A page that refuses to be framed is the whole reason the cloud browser exists, so
- * a paid account gets the page instead of a panel: the moment the block is known —
- * from this device's copy of the shared site list before anything mounts, or from
- * the live check after — the widget opens its cloud browser, which retries through
- * the residential proxy on the server, and falls back to the server copy last.
+ * Every website widget is a cloud browser — its own sign-ins, kept server-side — so a
+ * paid account gets the page in one as soon as the widget is on screen. A page that
+ * frames fine keeps its plain iframe meanwhile, and as the fallback when the cloud
+ * browser can't open; a blocked one climbs to the server copy last.
  *
  * Registered AFTER the media watcher above, which resets everything on every media
  * change: reversed, this one's immediate run would start a session the reset then
- * releases. It watches the entitlement and the sign-in as well as the block because
- * both resolve asynchronously — a widget usually learns the site is blocked before
- * it learns what the account may do about it.
+ * releases. It watches the entitlement and the sign-in because both resolve
+ * asynchronously, and `onScreen` because a widget on a screen nobody is looking at
+ * must not start a billed browser at boot.
  */
+let autoOpenTimer: ReturnType<typeof setTimeout> | null = null
 watch(
-  [blockedWeb, canRemoteBrowser, isSignedIn],
-  ([blocked, entitled, signedIn]) => {
-    if (!blocked || !entitled || !signedIn || !props.autoBrowser) return
-    if (!isWebPage.value) return
-    if (remoteUrl.value || remoteLoading.value || serverHtml.value || serverLoading.value) return
-    if (autoOpenedUrl === props.media.url) return
-    autoOpenedUrl = props.media.url
-    void openCloudBrowser({ auto: true })
+  [canRemoteBrowser, isSignedIn, onScreen],
+  ([entitled, signedIn, visible]) => {
+    if (autoOpenTimer) clearTimeout(autoOpenTimer)
+    autoOpenTimer = null
+    if (!entitled || !signedIn || !visible || !props.autoBrowser) return
+    // ponytail: useInViewport says `true` until the shared observer's first report, so
+    // every mounted widget would open at boot. A short wait lets that report land; a
+    // per-target "reported" flag in useInViewport is the exact fix if this ever misfires.
+    autoOpenTimer = setTimeout(() => {
+      autoOpenTimer = null
+      if (!onScreen.value || !isWebPage.value) return
+      if (remoteUrl.value || remoteLoading.value || serverHtml.value || serverLoading.value || cloudPaused.value) return
+      if (autoOpenedUrl === props.media.url) return
+      autoOpenedUrl = props.media.url
+      void openCloudBrowser({ auto: true })
+    }, 250)
   },
   { immediate: true }
 )
+
+// A press inside the live view moves focus into its iframe — the one sign of use a
+// cross-origin frame gives the page around it. It keeps the browser from pausing.
+function onWindowBlur(): void {
+  if (remoteFrameEl.value && document.activeElement === remoteFrameEl.value) cloud.touch()
+}
 
 watch([nexowExt.present, () => props.media.url], () => {
   if (props.media.kind !== 'iframe' || props.media.provider !== 'web') return
@@ -632,12 +679,15 @@ onMounted(() => {
     resizeObserver.observe(rootEl.value)
   }
   window.addEventListener('message', onFrameMessage)
+  window.addEventListener('blur', onWindowBlur)
   isMounted = true
   if (props.media.kind === 'video') void setupDirectVideo(false)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('message', onFrameMessage)
+  window.removeEventListener('blur', onWindowBlur)
+  if (autoOpenTimer) clearTimeout(autoOpenTimer)
   stopYoutubeHandshake()
   teardownDirectVideo()
   // The cloud browser releases itself (useCloudBrowser's own unmount hook).
@@ -670,6 +720,7 @@ onBeforeUnmount(() => {
         <div class="web-embed-scaled">
           <iframe
             :key="`remote:${remoteUrl}`"
+            ref="remoteFrameEl"
             class="web-embed-frame border-0 bg-black"
             :src="remoteUrl"
             :title="`${media.title} cloud browser`"
@@ -1000,6 +1051,27 @@ onBeforeUnmount(() => {
             <span>{{ t('widget.video.retry') }}</span>
           </button>
         </template>
+      </div>
+    </div>
+
+    <!-- Paused for want of use: the browser was handed back to stop billing, and comes
+         back — same page, same sign-ins — on one press. Covers whatever is under it. -->
+    <div
+      v-if="isWebPage && cloudPaused"
+      class="absolute inset-0 flex items-center justify-center bg-default px-5 text-center text-default"
+      data-state="paused"
+    >
+      <div class="web-embed-state max-w-[22rem] space-y-3">
+        <UIcon name="i-lucide-pause-circle" class="mx-auto size-6 text-muted" />
+        <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.paused') }}</p>
+        <button
+          type="button"
+          class="web-embed-action-btn web-embed-action-btn--primary"
+          @click="cloud.resume()"
+        >
+          <UIcon name="i-lucide-play" class="size-3.5 shrink-0" />
+          <span>{{ t('widget.web.resume') }}</span>
+        </button>
       </div>
     </div>
   </div>

@@ -8,17 +8,21 @@
 // of that is keyed server-side by the widget id sent here. Nothing about the session
 // is kept in the browser beyond what is on screen.
 //
-// Lifetime. A session is billed while it runs, so:
+// Lifetime. A session is billed while it runs — and every website widget runs in one —
+// so a browser is held only while someone could be using it:
 //   - one widget holds at most one — opening again releases the old one first;
 //   - it is released on close, on unmount and when the widget is pointed elsewhere,
-//     with `keepalive` so the release survives the tab closing;
+//     with `keepalive` so the release survives the tab closing — and on `pagehide`,
+//     which is the only teardown a closed tab or a reload ever runs;
+//   - a widget off screen (another screen, scrolled away, a hidden tab: `visible`)
+//     lets go after CLOUD_BROWSER_OFFSCREEN_MS and reopens — same page, same sign-ins,
+//     through `reopen` — the moment it is back;
+//   - a widget nobody has touched for CLOUD_BROWSER_IDLE_MS is paused, and only a
+//     click resumes it: an open screen left overnight does not bill all night;
 //   - a visible widget is renewed shortly before its session times out (the server
-//     resumes the same page with the same sign-ins), so "unlimited" really is;
-//   - a hidden tab is not renewed: at that point the session is released instead,
-//     and reopened the moment the tab is looked at again. A forgotten background tab
-//     never keeps a browser running past one session lifetime.
+//     resumes the same page with the same sign-ins), so "unlimited" really is.
 
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { isPlanRefusal, isUnconfigured, postEmbedJson } from '~/widgets/webEmbedRoutes'
 
 export interface CloudBrowserKey {
@@ -35,6 +39,11 @@ export interface CloudBrowserOptions {
   viewport: () => { width: number; height: number }
   /** The user's own Browserbase key, when they have connected one. */
   ownKey: () => CloudBrowserKey | null
+  /** Whether the widget is on screen in a foregrounded tab (useInViewport). */
+  visible: Ref<boolean>
+  /** Open again through the widget's own gates and outcome handling — renewal and
+   *  coming back on screen go through here, so a failure there shows like any other. */
+  reopen: () => Promise<unknown>
 }
 
 export type CloudBrowserOutcome = 'ok' | 'plan' | 'unconfigured' | 'failed' | 'superseded'
@@ -51,6 +60,11 @@ interface RemoteBrowserResponse {
 export const CLOUD_BROWSER_RENEW_LEAD_MS = 90_000
 /** Never schedule a renewal sooner than this, whatever expiresAt says. */
 const MIN_RENEW_DELAY_MS = 30_000
+/** How long a widget may be off screen before its browser is handed back. Long enough
+ *  that flicking to another screen and back doesn't cost a reopen. */
+export const CLOUD_BROWSER_OFFSCREEN_MS = 60_000
+/** No interaction for this long pauses the browser until a click resumes it. */
+export const CLOUD_BROWSER_IDLE_MS = 15 * 60_000
 
 export function useCloudBrowser(opts: CloudBrowserOptions) {
   /** The live view to put in the iframe; empty while closed or opening. */
@@ -65,10 +79,14 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
   const proxied = ref(false)
   /** The open session came back on the page the widget was last on. */
   const resumed = ref(false)
+  /** Handed back for want of use: shown as paused, resumed only by a click. */
+  const paused = ref(false)
 
   let sessionId = ''
   let renewTimer: ReturnType<typeof setTimeout> | null = null
-  /** Released for a hidden tab: reopen as soon as the tab is visible again. */
+  let offscreenTimer: ReturnType<typeof setTimeout> | null = null
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+  /** Handed back while off screen: reopen as soon as the widget is visible again. */
   let lapsed = false
   /** Bumped by every open and close, so a slow answer for an earlier request can
    *  never paint over a later one (or reopen a browser the widget already closed). */
@@ -84,16 +102,69 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
     renewTimer = null
   }
 
+  function clearTimers(): void {
+    clearRenewal()
+    if (offscreenTimer) clearTimeout(offscreenTimer)
+    if (idleTimer) clearTimeout(idleTimer)
+    offscreenTimer = null
+    idleTimer = null
+  }
+
+  function armOffscreen(): void {
+    if (offscreenTimer || !sessionId) return
+    offscreenTimer = setTimeout(() => {
+      offscreenTimer = null
+      if (!opts.visible.value) void lapse()
+    }, CLOUD_BROWSER_OFFSCREEN_MS)
+  }
+
+  /** The user did something with the browser (or the Copilot did on their behalf):
+   *  push the idle pause back. */
+  function touch(): void {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = null
+    if (!sessionId) return
+    idleTimer = setTimeout(() => {
+      idleTimer = null
+      paused.value = true
+      void lapse()
+    }, CLOUD_BROWSER_IDLE_MS)
+  }
+
+  /** Hand the browser back but keep the widget's place: what is on screen goes, the
+   *  next `reopen` resumes the same page with the same sign-ins. */
+  async function lapse(): Promise<void> {
+    if (!sessionId && !loading.value) return
+    generation++
+    viewerUrl.value = ''
+    loading.value = false
+    lapsed = true
+    clearTimers()
+    await release()
+  }
+
+  /** The session ended under us (the live view said so): forget it, release nothing. */
+  function ended(): void {
+    generation++
+    clearTimers()
+    sessionId = ''
+    viewerUrl.value = ''
+    loading.value = false
+  }
+
+  /** Paused → running again: the click that says someone is here. */
+  async function resume(): Promise<void> {
+    paused.value = false
+    lapsed = false
+    await opts.reopen()
+  }
+
   function scheduleRenewal(expiresAt: string | undefined): void {
     clearRenewal()
     const at = expiresAt ? Date.parse(expiresAt) : Number.NaN
     if (!Number.isFinite(at)) return
     const delay = Math.max(MIN_RENEW_DELAY_MS, at - Date.now() - CLOUD_BROWSER_RENEW_LEAD_MS)
     renewTimer = setTimeout(() => void renew(), delay)
-  }
-
-  function tabVisible(): boolean {
-    return typeof document === 'undefined' || document.visibilityState !== 'hidden'
   }
 
   /**
@@ -127,6 +198,8 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
     if (!url) return 'failed'
     const mine = ++generation
     lapsed = false
+    paused.value = false
+    clearTimers()
     // The old viewer goes first: a released session paints a disconnect notice, and
     // a stale "disconnected" frame is worse to look at than the loading state.
     viewerUrl.value = ''
@@ -156,6 +229,8 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
       proxied.value = res.proxied === true
       resumed.value = res.resumed === true
       scheduleRenewal(res.expiresAt)
+      touch()
+      if (!opts.visible.value) armOffscreen()
       return 'ok'
     } catch (err) {
       if (mine !== generation) return 'superseded'
@@ -177,6 +252,8 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
   async function close(): Promise<void> {
     generation++
     lapsed = false
+    paused.value = false
+    clearTimers()
     viewerUrl.value = ''
     loading.value = false
     error.value = null
@@ -194,33 +271,44 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
   async function renew(): Promise<void> {
     renewTimer = null
     if (!viewerUrl.value) return
-    if (tabVisible()) {
-      await open()
+    // Nobody is looking: hand it back now (which also records the page it is on)
+    // rather than buy a fresh browser for a widget off screen.
+    if (opts.visible.value) await opts.reopen()
+    else await lapse()
+  }
+
+  const stopVisible = watch(opts.visible, (visible) => {
+    if (!visible) {
+      armOffscreen()
       return
     }
-    // Nobody is looking: hand it back now (which also records the page it is on)
-    // rather than keep a browser running for a tab in the background.
-    generation++
-    viewerUrl.value = ''
-    lapsed = true
-    await release()
-  }
+    if (offscreenTimer) clearTimeout(offscreenTimer)
+    offscreenTimer = null
+    if (lapsed && !paused.value) {
+      lapsed = false
+      void opts.reopen()
+    }
+  })
 
-  function onVisibility(): void {
-    if (lapsed && tabVisible()) void open()
+  // The one teardown a closed tab, a reload or a navigation away actually runs: Vue's
+  // unmount hooks never fire for those. `keepalive` carries the release past it, and a
+  // page restored from the back-forward cache reopens through `visible` like any return.
+  function onPageHide(): void {
+    if (sessionId) void lapse()
   }
-
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide)
 
   onBeforeUnmount(() => {
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility)
+    stopVisible()
+    if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide)
     generation++
     lapsed = false
+    clearTimers()
     void release()
   })
 
   return {
-    viewerUrl, loading, error, needsOwnKey, proxied, resumed, open, close, release, reset,
+    viewerUrl, loading, error, needsOwnKey, proxied, resumed, paused, open, close, release, reset, touch, resume, ended,
     /** The live session id ('' when none) and the key body — for whoever drives the page. */
     currentSessionId: () => sessionId,
     keyBody

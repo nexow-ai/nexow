@@ -14,6 +14,7 @@
 import { computed, getCurrentInstance } from 'vue'
 import { useI18n } from '#imports'
 import { webEmbedEntitled, webEmbedTier, type WebEmbedFeature } from '~/billing/webEmbedTiers'
+import { useCredits } from '~/composables/account/useCredits'
 
 export function useWebEmbedAccess() {
   // Instance-safe translator, the useCopilot pattern: this is reached through
@@ -59,6 +60,9 @@ export function useWebEmbedAccess() {
     lockedHint,
     lockedMessage,
     /** Open the plans page. Paired with every refusal, never used alone. */
-    promptUpgrade
+    promptUpgrade,
+    /** Resolves once the account's plan has loaded. A refusal read before that is the
+     *  boot default talking, not the account: check again after this. */
+    ready: () => useCredits().ready()
   }
 }

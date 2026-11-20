@@ -6,6 +6,11 @@
 // Inbox → Requests, where the note and the Accept/Decline buttons live. Each
 // row deletes on hover; the header can mark-all-read or clear the whole inbox
 // (two-step confirm, no modal).
+//
+// Widgets sent privately to the viewer sit on top as invitations that are answered
+// in place (ShareWidgetInviteNotification). They are not `profile_notifications`
+// rows — the inbox reads the pending shares themselves — so clear-all leaves them:
+// an invitation goes away by being answered.
 import type { CommunityNotification } from '~/types/profileFeed'
 import { publicPostPath } from '~/utils/community/postUrl'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
@@ -17,6 +22,18 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
+const widgetInvites = useWidgetShareInvites()
+const inviteIds = widgetInvites.incomingIds
+const unreadTotal = computed(() => unreadCount.value + widgetInvites.unseenCount.value)
+/** The invitation the arrival toast pointed at, while it is still unanswered. */
+const highlightedInvite = computed(() => widgetInvites.arrival.value?.shareId ?? null)
+function onMarkAllRead() {
+  widgetInvites.markAllSeen()
+  void markAllRead()
+}
+// The popup opening is the moment to re-read: an invitation answered on another
+// device, or taken back, is not announced live.
+onMounted(() => { void widgetInvites.loadIncoming() })
 const osNotify = useOsNotifications()
 const { openCommunityProfile, openCommunityTab } = useCommunity()
 const router = useRouter()
@@ -146,7 +163,7 @@ onBeforeUnmount(() => {
             @click="osNotify.toggle()"
           />
         </UTooltip>
-        <UTooltip v-if="unreadCount > 0" :text="$t('community.notifications.markAllRead')">
+        <UTooltip v-if="unreadTotal > 0" :text="$t('community.notifications.markAllRead')">
           <UButton
             icon="i-lucide-check-check"
             color="neutral"
@@ -154,7 +171,7 @@ onBeforeUnmount(() => {
             size="3xs"
             square
             :aria-label="$t('community.notifications.markAllRead')"
-            @click="markAllRead"
+            @click="onMarkAllRead"
           />
         </UTooltip>
         <UTooltip v-if="items.length" :text="$t('community.notifications.clearAll')">
@@ -183,16 +200,23 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="min-h-0 flex-1 overflow-y-auto">
-      <div v-if="loading && !items.length" class="flex justify-center py-6">
+      <div v-if="loading && !items.length && !inviteIds.length" class="flex justify-center py-6">
         <UiLoadingSkeleton />
       </div>
 
-      <div v-else-if="!items.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
+      <div v-else-if="!items.length && !inviteIds.length" class="flex flex-col items-center justify-center gap-2 p-8 text-center">
         <UIcon name="i-lucide-bell" class="size-8 text-dimmed" />
         <p class="text-sm text-muted">{{ $t('community.notifications.empty') }}</p>
       </div>
 
       <ul v-else class="flex flex-col">
+        <ShareWidgetInviteNotification
+          v-for="id in inviteIds"
+          :key="`invite-${id}`"
+          :share-id="id"
+          :highlighted="highlightedInvite === id"
+          @close="emit('close')"
+        />
         <li
           v-for="n in items"
           :key="n.id"

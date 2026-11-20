@@ -180,9 +180,12 @@ export function createBridgeFilesEmbed(ctx: BridgeContext, deps: {
     // ...except for a widget holding the one free link-launch grant. That taste is
     // minted before creation (useSiteLaunchQuota) precisely so it can be honoured
     // here instead of landing the user a widget that only says "upgrade".
-    if (!webAccess.allows('insert') && !siteQuota.granted(opts.widgetId())) {
-      throw new Error(webAccess.lockedMessage('insert'))
-    }
+    // A refusal read before the plan has loaded is the boot default ('free') talking:
+    // wait for the real plan once, then decide. Without this a paying account's web
+    // widgets render "needs Lite" at boot and keep saying it.
+    const entitled = () => webAccess.allows('insert') || siteQuota.granted(opts.widgetId())
+    if (!entitled()) await webAccess.ready?.()
+    if (!entitled()) throw new Error(webAccess.lockedMessage('insert'))
     const media = resolveWebEmbed(params.url, params)
     try {
       if (typeof window === 'undefined' || typeof fetch !== 'function') return media

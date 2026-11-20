@@ -680,7 +680,9 @@
       "addMedia": "Añadir fotos o vídeos",
       "uploadingMedia": "Subiendo archivos: {percent} %",
       "mediaUnavailable": "No se pudo cargar este archivo.",
-      "retryMedia": "Volver a cargar"
+      "retryMedia": "Volver a cargar",
+      "newComments": "Comentarios nuevos | {n} comentario nuevo | {n} comentarios nuevos",
+      "incoming": "Está llegando un comentario nuevo"
     },
     "people": {
       "searchPlaceholder": "Busca personas por nombre o {'@'}usuario",
@@ -1354,6 +1356,30 @@
       "error": "Algo salió mal al abrir este widget.",
       "retry": "Reintentar",
       "openApp": "Abrir Nexow"
+    },
+    "widgetInvite": {
+      "sentence": "{name} te ha invitado al widget {widget}",
+      "from": "Enviado en privado por {name}",
+      "sentTo": "Enviado a {name} · aún no añadido",
+      "added": "Añadido a tus widgets",
+      "addedBy": "{name} lo ha añadido",
+      "declined": "Has rechazado esta invitación",
+      "unavailable": "Ya no está disponible",
+      "loading": "Abriendo la invitación…",
+      "error": "No se pudo cargar esta invitación",
+      "add": "Añadir a mi pantalla",
+      "open": "Ver en mi pantalla",
+      "preview": "Abrir",
+      "decline": "Rechazar",
+      "declineFailed": "No se pudo rechazar esta invitación.",
+      "addedToast": "{title} está en tu pantalla",
+      "notPlaced": "Añadido a tus widgets",
+      "notPlacedHint": "No se pudo colocar en esta pantalla. Cambia a una pantalla que puedas editar y ábrelo de nuevo desde la invitación.",
+      "toastTitle": "Invitación a un widget",
+      "toastBody": "{name} te ha invitado al widget {widget}",
+      "toastAction": "Ver la invitación",
+      "declinedTitle": "Has rechazado este widget",
+      "declinedBody": "No se ha añadido nada a tu cuenta. Pide a quien lo envió que te lo mande de nuevo si cambias de opinión."
     },
     "notifications": {
       "title": "Notificaciones",

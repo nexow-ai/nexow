@@ -30,6 +30,7 @@
       "confirm": "Confirmar",
       "listening": "Escuchando sí / no",
       "intro": "El Copilot está a punto de hacer esto por ti. Confirma solo si es lo que pediste."
-    }
+    },
+    "openAsPage": "Abrir como página"
   }
 }

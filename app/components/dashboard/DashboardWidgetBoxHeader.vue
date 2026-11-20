@@ -42,7 +42,7 @@ const emit = defineEmits<{
   rename: [title: string]
   minimize: []
   collapseToTile: []
-  collapseTitle: []
+  expandTitle: []
   toggleMaximize: []
   toggleFullscreen: []
   rerender: []
@@ -511,8 +511,11 @@ function onDblClick(e: MouseEvent) {
             />
           </UTooltip>
         </template>
-        <UTooltip v-if="!isLocked" :text="t(collapsed ? 'widget.expandTitle' : 'widget.collapseTitle')">
-          <UButton icon="i-lucide-panel-top" color="neutral" variant="ghost" size="xs" square :aria-label="t(collapsed ? 'widget.expandTitle' : 'widget.collapseTitle')" @pointerdown.stop @click="emit('collapseTitle')" />
+        <!-- Only on a widget that IS collapsed to its title: the way back out. Collapsing
+             to the title is no longer offered from the chrome (the toggle-collapse
+             shortcut remains); the View menu keeps "Collapse to tile". -->
+        <UTooltip v-if="!isLocked && collapsed" :text="t('widget.expandTitle')">
+          <UButton icon="i-lucide-panel-top" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.expandTitle')" @pointerdown.stop @click="emit('expandTitle')" />
         </UTooltip>
         <UTooltip v-if="shows('rerender')" :text="$t('widget.rerender')">
           <UButton

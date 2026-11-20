@@ -600,6 +600,7 @@
       "attachmentVideo": "Video {duration}",
       "attachmentUnavailable": "Nicht verfügbar",
       "widgetShareCard": "Widget · privat gesendet",
+      "widgetSharePreview": "Widget: {title}",
       "calls": {
         "incoming": "Eingehender Anruf",
         "incomingAudio": "Ruft dich an…",
@@ -1037,7 +1038,9 @@
       "settingsHint": "Wähle Kategorien und erhalte für jede einen Bildschirm mit fertigen Widgets samt der Unterhaltung, die sie gebaut hat, in einem neuen Arbeitsbereich „Beispiele“.",
       "settingsAction": "Beispiele durchsuchen",
       "added": "Arbeitsbereich „Beispiele“ hinzugefügt",
-      "addFailed": "Die Beispiele konnten nicht hinzugefügt werden"
+      "addFailed": "Die Beispiele konnten nicht hinzugefügt werden",
+      "addPartial": "{n} Bildschirm konnte nicht hinzugefügt werden | {n} Bildschirme konnten nicht hinzugefügt werden",
+      "adding": "{screens} Bildschirm · {widgets} Widgets werden hinzugefügt… | {screens} Bildschirme · {widgets} Widgets werden hinzugefügt…"
     },
     "templateCategories": {
       "title": "Was interessiert dich?",

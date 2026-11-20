@@ -3,13 +3,13 @@
 // same chat. Handles the shapes a body can take: emoji-art stickers
 // (painted large, no chrome), picked stickers (the picture alone, no chrome),
 // linkified text, inline image previews, and a widget sent privately (a card
-// that opens /ws/<id>).
+// with its picture, its state and — for the recipient — the answers themselves:
+// ShareWidgetInviteCard).
 //
 // Corner shaping is driven by the caller's run flags rather than baked into the
 // colour classes — `tail` is the last line of a run, `mid` continues one — so a
 // burst of messages reads as one column instead of four identical slabs.
 import type { BubbleContent } from '~/utils/community/chatRows'
-import { widgetSharePath } from '~/utils/community/widgetShareUrl'
 import { extractFirstLink } from '~/utils/community/textTokens'
 import { parseDay } from '~/utils/community/groupEvents'
 
@@ -90,21 +90,13 @@ function eventDates(from: string, to: string): string {
     <p v-if="authorName" class="mb-0.5 text-[10px] font-semibold text-primary">
       {{ authorName }}
     </p>
-    <NuxtLink
+    <ShareWidgetInviteCard
       v-if="content.widgetShare"
-      :to="widgetSharePath(content.widgetShare.shareId)"
-      class="flex min-h-11 items-center gap-2 rounded-lg px-2.5 py-2 transition"
-      :class="mine ? 'bg-white/15 hover:bg-white/25' : 'bg-primary/10 hover:bg-primary/15'"
-      :aria-label="`${content.widgetShare.title || t('community.widgetSharePage.title')}. ${t('account.messages.widgetShareCard')}`"
-      data-testid="widget-share-card"
-    >
-      <UIcon name="i-lucide-box" class="size-4.5 shrink-0" :class="mine ? '' : 'text-primary'" />
-      <span class="flex min-w-0 flex-col">
-        <span class="truncate text-[13px] font-semibold">{{ content.widgetShare.title || t('community.widgetSharePage.title') }}</span>
-        <span class="text-[11px] opacity-75">{{ t('account.messages.widgetShareCard') }}</span>
-      </span>
-      <UIcon name="i-lucide-chevron-right" class="ml-auto size-4 shrink-0" />
-    </NuxtLink>
+      :share-id="content.widgetShare.shareId"
+      :title="content.widgetShare.title"
+      :mine="mine"
+      @resize="emit('media-load')"
+    />
     <button
       v-if="content.groupEvent"
       type="button"

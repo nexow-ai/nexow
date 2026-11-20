@@ -26,6 +26,9 @@ const m = vi.hoisted(() => ({
   openAuth: vi.fn(),
   navigateTo: vi.fn(),
   notify: vi.fn(),
+  ensure: vi.fn(async () => {}),
+  decline: vi.fn(),
+  declined: [] as string[],
   viewer: { value: 'me' as string | null },
   cloud: true
 }))
@@ -34,6 +37,11 @@ mockNuxtImport('useRoute', () => () => ({ path: `/ws/${ID}`, params: { id: ID },
 mockNuxtImport('useAuth', () => () => ({
   userId: ref(m.viewer.value),
   isAuthenticated: ref(!!m.viewer.value)
+}))
+mockNuxtImport('useWidgetShareInvites', () => () => ({
+  declinedIds: ref(m.declined),
+  ensure: m.ensure,
+  decline: m.decline
 }))
 mockNuxtImport('useAuthModal', () => () => ({ openAuth: m.openAuth }))
 mockNuxtImport('navigateTo', () => m.navigateTo)
@@ -107,6 +115,8 @@ describe('/ws/[id]', () => {
     m.accept.mockResolvedValue('widget-9')
     m.hasOwnWidget.mockResolvedValue(false)
     m.navigateTo.mockResolvedValue(undefined)
+    m.declined = []
+    m.decline.mockResolvedValue({ ok: true })
   })
 
   it('asks a signed-out visitor to sign in, and reads nothing', async () => {
@@ -227,6 +237,42 @@ describe('/ws/[id]', () => {
     const wrapper = await mountPage()
     expect(stateOf(wrapper)).toBe('not-found')
     expect(wrapper.text()).toContain('This widget is not available')
+  })
+
+  it('lets the recipient decline, through the store the inbox and the messages read', async () => {
+    const wrapper = await mountPage()
+    await button(wrapper, 'Decline').trigger('click')
+    await settle(wrapper)
+    expect(m.decline).toHaveBeenCalledWith(ID)
+    expect(m.accept).not.toHaveBeenCalled()
+    expect(stateOf(wrapper)).toBe('not-found')
+  })
+
+  it('tells a share the viewer declined apart from one that was taken back', async () => {
+    m.declined = [ID]
+    m.load.mockResolvedValue(null)
+    const wrapper = await mountPage()
+    expect(stateOf(wrapper)).toBe('not-found')
+    expect(wrapper.text()).toContain('You declined this widget')
+    expect(wrapper.text()).not.toContain('This widget is not available')
+  })
+
+  it('keeps the offer when declining fails, and offers no Decline to the sender or once added', async () => {
+    m.decline.mockResolvedValue({ ok: false, problem: 'network' })
+    const wrapper = await mountPage()
+    await button(wrapper, 'Decline').trigger('click')
+    await settle(wrapper)
+    expect(stateOf(wrapper)).toBe('ready')
+    expect(m.notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
+
+    m.load.mockResolvedValue(share({ acceptedWidgetId: 'widget-9', acceptedAt: '2026-09-28T11:00:00Z' }))
+    const added = await mountPage()
+    expect(added.findAll('button').some((b) => b.text().includes('Decline'))).toBe(false)
+
+    m.viewer.value = 'alice'
+    m.load.mockResolvedValue(share({ recipient: { id: 'me', username: 'me', display_name: 'Me', avatar_url: null } }))
+    const mine = await mountPage()
+    expect(mine.findAll('button').some((b) => b.text().includes('Decline'))).toBe(false)
   })
 
   it('says so plainly when the backend does not have private shares yet', async () => {

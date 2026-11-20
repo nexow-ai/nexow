@@ -530,6 +530,10 @@ function onSwapBoxes(sourceId: string, targetId: string) {
         @toggle-floating="toggleWidgetFloating(props.dashboard.id, w.id)"
       />
 
+      <!-- "Add screens": a skeleton at the slot of each example widget on this screen
+           whose box has not mounted yet (batched reveal, a screen not yet shown). -->
+      <DashboardSeedSkeletons :widgets="visibleFreeWidgets" />
+
       <!-- Whiteboard annotation layer: native freeform elements that overlap
            widgets and each other. Each box picks its own z-index (under or above
            the widgets). Reflowing, fraction geometry is meaningless, so only the
@@ -615,6 +619,13 @@ function onSwapBoxes(sourceId: string, targetId: string) {
          drift out of the recorded region as soon as the canvas scrolled. -->
     <CaptureCameraBubble v-if="recordingThisScreen" />
   </div>
+
+  <!-- "Add screens" is still building: the centred loader with what is on its way.
+       Only the screen on display, like the quick insert below, so one run draws one. -->
+  <DashboardSeedProgress
+    v-if="active && workspaceActive"
+    :raised="!props.dashboard.widgets.length && !boardElements.length"
+  />
 
   <!-- Toolbar "Quick insert": the same add composition, flashed over this screen
        for a few seconds. Only the screen you are looking at renders it — every

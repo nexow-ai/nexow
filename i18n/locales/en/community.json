@@ -680,7 +680,9 @@
       "addMedia": "Add photos or videos",
       "uploadingMedia": "Uploading media: {percent}%",
       "mediaUnavailable": "This media could not be loaded.",
-      "retryMedia": "Reload media"
+      "retryMedia": "Reload media",
+      "newComments": "New comments | {n} new comment | {n} new comments",
+      "incoming": "A new comment is coming in"
     },
     "people": {
       "searchPlaceholder": "Search people by name or {'@'}handle",
@@ -1354,6 +1356,30 @@
       "error": "Something went wrong while opening this widget.",
       "retry": "Try again",
       "openApp": "Open Nexow"
+    },
+    "widgetInvite": {
+      "sentence": "{name} invited you to the widget {widget}",
+      "from": "Sent privately by {name}",
+      "sentTo": "Sent to {name} · not added yet",
+      "added": "Added to your widgets",
+      "addedBy": "{name} added it",
+      "declined": "You declined this invitation",
+      "unavailable": "No longer available",
+      "loading": "Opening the invitation…",
+      "error": "Couldn't load this invitation",
+      "add": "Add to my screen",
+      "open": "Show on my screen",
+      "preview": "Open",
+      "decline": "Decline",
+      "declineFailed": "Couldn't decline this invitation.",
+      "addedToast": "{title} is on your screen",
+      "notPlaced": "Added to your widgets",
+      "notPlacedHint": "It couldn't be placed on this screen. Switch to a screen you can edit and open it again from the invitation.",
+      "toastTitle": "Widget invitation",
+      "toastBody": "{name} invited you to the widget {widget}",
+      "toastAction": "View invitation",
+      "declinedTitle": "You declined this widget",
+      "declinedBody": "Nothing was added to your account. Ask the sender to send it again if you change your mind."
     },
     "notifications": {
       "title": "Notifications",

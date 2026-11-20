@@ -7,6 +7,7 @@ import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.
 import { isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { DASHBOARD_IMAGE_ACCEPT, DASHBOARD_VIDEO_ACCEPT, isDashboardImageFile, isDashboardVideoFile } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import { openEmbedFormFor } from '~/utils/dashboard/embedWidget'
 import { AssetStoreError, putAsset } from '~/widgets/assetStore'
 import { assetErrorMessage, fileWidgetSize, fileWidgetTree } from '~/files/fileWidgetTree'
 import { blankSheetFile } from '~/files/blankSheet'
@@ -201,6 +202,12 @@ export function createCanvasBoardInsert({
     if (kind === 'spreadsheet' || kind === 'document') { void insertBlankFile(kind); return }
     const id = addWidget(dashboard().id)
     if (!id) return
+    // A website needs a URL, not a prompt: open the empty widget on its URL form
+    // (and its session history) instead of spending an AI turn on "Insert a website".
+    if (kind === 'website') {
+      openEmbedFormFor.add(id)
+      return
+    }
     useWidgetDraft(() => id).set(t(`widget.paletteStarter.prompt.${kind}`))
     useWidgetView().set(id, 'prompt')
   }

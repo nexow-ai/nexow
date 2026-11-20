@@ -185,7 +185,8 @@
       "deleteConfirm": "Remove panel",
       "hideSuggestion": "Hide panel suggestion",
       "showSuggestion": "Show panel suggestion",
-      "restorePanel": "Restore panel: {title}"
+      "restorePanel": "Restore panel: {title}",
+      "removePanel": "Remove panel: {title}"
     },
     "resizeTop": "Resize from the top edge",
     "resizeRight": "Resize from the right edge",
@@ -415,6 +416,8 @@
       "widgetViewport": "Use widget-sized viewport",
       "reloadRemote": "Reload cloud browser",
       "openOriginal": "Open original",
+      "paused": "Paused to save browser time. Your page and sign-ins are kept.",
+      "resume": "Resume",
       "youtube": {
         "blocked": "YouTube won't play this video here.",
         "badId": "That link doesn't point at a YouTube video.",

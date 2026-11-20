@@ -197,106 +197,73 @@ useHead(() => ({
 </script>
 
 <template>
-  <main class="flex h-dvh flex-col bg-default text-default">
-    <header class="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-default bg-default/95 px-3 sm:px-6">
-      <div class="flex min-w-0 items-center gap-3">
-        <UButton
-          to="/community"
-          icon="i-lucide-arrow-left"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          class="shrink-0 font-medium"
-          :aria-label="t('community.feedDiscover.back')"
+  <!-- The page chrome — navigation, panels, the phone's bar — is the app shell's. -->
+  <ShellFrame :title="t('community.feedDiscover.title')" :aside-pinned="sidebarOpen">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 backdrop-blur">
+        <div class="mx-auto w-full max-w-2xl">
+          <!-- A timeline only: the mosaic and reels live on /community. -->
+          <CommunityDiscoverToolbar
+            view="explore"
+            hide-views
+            hide-compose
+            :scope="scope"
+            :authed="auth.isAuthenticated.value"
+            @update:scope="(next: FeedScope) => { scope = next }"
+          />
+          <CommunityFriendTagFilter
+            v-if="auth.isAuthenticated.value && scope === 'friends'"
+            class="!pt-0 pb-2"
+            :model-value="feed.friendTag.value"
+            @update:model-value="onFriendTagChange"
+          />
+          <CommunityFeedFilterRail
+            :model-value="feedFilter"
+            :tag="feed.tag.value"
+            @update:model-value="onFeedFilterChange"
+            @clear-tag="clearTag"
+          />
+          <CommunityTrendingTags v-if="!feed.tag.value" :active-tag="feed.tag.value" @select="onTagSelect" />
+        </div>
+      </div>
+      <div class="relative min-h-0 flex-1">
+        <CommunityNewPostsPill :pending="feed.pending.value" @reveal="revealPending" />
+        <CommunityFeed
+          ref="feedList"
+          :items="feed.items.value"
+          :loading="feed.loading.value"
+          :loading-more="feed.loadingMore.value"
+          :done="feed.done.value"
+          :error="feed.error.value"
+          :empty-text="emptyText"
+          :empty-action-label="emptyActionLabel"
+          :focused-id="focusedPost"
+          :fresh-ids="feed.freshIds.value"
+          selectable
+          @load-more="feed.loadMore()"
+          @follow="onFollow"
+          @open-post="onOpenPost"
+          @empty-action="onEmptyAction"
         >
-          <span class="hidden sm:inline">{{ t('community.feedDiscover.back') }}</span>
-        </UButton>
-        <div class="hidden h-5 w-px shrink-0 bg-border sm:block" />
-        <div class="flex min-w-0 items-center gap-2">
-          <UIcon name="i-lucide-layout-list" class="size-4 shrink-0 text-primary" />
-          <h1 class="truncate text-sm font-semibold text-highlighted">{{ t('community.feedDiscover.title') }}</h1>
-        </div>
+          <template #top>
+            <div v-if="showDiscovery" class="pb-2 pt-3">
+              <CommunityTrendingRail size="md" @open="openTrendingPost" />
+            </div>
+          </template>
+          <template #interstitial>
+            <div v-if="showDiscovery" class="-mx-3">
+              <CommunityPeopleRail @open-profile="openPeopleProfile" />
+            </div>
+          </template>
+        </CommunityFeed>
       </div>
-      <div class="ml-auto flex shrink-0 items-center gap-2">
-        <AccountProfileHeaderMenu v-if="auth.isAuthenticated.value" />
-        <UButton
-          v-else
-          icon="i-lucide-user-plus"
-          color="primary"
-          variant="solid"
-          size="xs"
-          @click="openAuth('email')"
-        >
-          {{ t('account.profile.signUp') }}
-        </UButton>
-      </div>
-    </header>
+    </div>
 
-    <div class="flex min-h-0 flex-1">
-      <div class="flex min-w-0 flex-1 flex-col">
-        <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 backdrop-blur">
-          <div class="mx-auto w-full max-w-2xl">
-            <!-- A timeline only: the mosaic and reels live on /community. -->
-            <CommunityDiscoverToolbar
-              view="explore"
-              hide-views
-              hide-compose
-              :scope="scope"
-              :authed="auth.isAuthenticated.value"
-              @update:scope="(next: FeedScope) => { scope = next }"
-            />
-            <CommunityFriendTagFilter
-              v-if="auth.isAuthenticated.value && scope === 'friends'"
-              class="!pt-0 pb-2"
-              :model-value="feed.friendTag.value"
-              @update:model-value="onFriendTagChange"
-            />
-            <CommunityFeedFilterRail
-              :model-value="feedFilter"
-              :tag="feed.tag.value"
-              @update:model-value="onFeedFilterChange"
-              @clear-tag="clearTag"
-            />
-            <CommunityTrendingTags v-if="!feed.tag.value" :active-tag="feed.tag.value" @select="onTagSelect" />
-          </div>
-        </div>
-        <div class="relative min-h-0 flex-1">
-          <CommunityNewPostsPill :pending="feed.pending.value" @reveal="revealPending" />
-          <CommunityFeed
-            ref="feedList"
-            :items="feed.items.value"
-            :loading="feed.loading.value"
-            :loading-more="feed.loadingMore.value"
-            :done="feed.done.value"
-            :error="feed.error.value"
-            :empty-text="emptyText"
-            :empty-action-label="emptyActionLabel"
-            :focused-id="focusedPost"
-            :fresh-ids="feed.freshIds.value"
-            selectable
-            @load-more="feed.loadMore()"
-            @follow="onFollow"
-            @open-post="onOpenPost"
-            @empty-action="onEmptyAction"
-          >
-            <template #top>
-              <div v-if="showDiscovery" class="pb-2 pt-3">
-                <CommunityTrendingRail size="md" @open="openTrendingPost" />
-              </div>
-            </template>
-            <template #interstitial>
-              <div v-if="showDiscovery" class="-mx-3">
-                <CommunityPeopleRail @open-profile="openPeopleProfile" />
-              </div>
-            </template>
-          </CommunityFeed>
-        </div>
-      </div>
-
+    <template #aside>
       <!-- No post open: the discovery column (wide screens). -->
-      <aside
+      <div
         v-if="!sidebarOpen"
-        class="hidden w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-default bg-default/60 py-4 xl:flex"
+        class="flex h-full w-80 flex-col gap-4 overflow-y-auto bg-default/60 py-4"
       >
         <CommunityLiveStrip :posts="feed.items.value" @open="(id: string) => { focusedPost = id }" />
         <div v-if="trending.tags.value.length" class="px-3">
@@ -319,11 +286,12 @@ useHead(() => ({
           </div>
         </div>
         <CommunityPeopleRail @open-profile="openPeopleProfile" />
-      </aside>
+      </div>
 
-      <aside
-        v-if="sidebarOpen"
-        class="flex w-[min(28rem,42vw)] shrink-0 flex-col border-l border-default bg-default shadow-xl"
+      <!-- A post open: it takes the column, at every width above the phone's. -->
+      <div
+        v-else
+        class="flex h-full w-[min(28rem,42vw)] flex-col bg-default shadow-xl"
       >
         <CommunityPostFocusPanel
           :post-id="focusedPost!"
@@ -332,10 +300,10 @@ useHead(() => ({
           @close="focusedPost = null"
           @follow="onFollow"
         />
-      </aside>
-    </div>
+      </div>
+    </template>
+  </ShellFrame>
 
-    <CommunityBoardPickerModal />
-    <AccountAuthModal />
-  </main>
+  <CommunityBoardPickerModal />
+  <AccountAuthModal />
 </template>

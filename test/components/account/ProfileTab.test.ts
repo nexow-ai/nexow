@@ -245,6 +245,8 @@ describe('AccountProfileTab', () => {
     // (covered in ExploreGrid.test.ts). This pins what the profile does with it.
     const grid = wrapper.findComponent(ExploreGrid)
     expect(grid.props('editable')).toBe(true)
+    // The profile panel scrolls; the mosaic must not be a second scroller inside it.
+    expect(grid.props('embedded')).toBe(true)
     const card = (grid.props('items') as Array<{ id: string }>).find((item) => item.id === 'post-1')
     expect(card).toBeTruthy()
     grid.vm.$emit('delete', card)

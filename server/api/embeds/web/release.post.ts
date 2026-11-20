@@ -14,10 +14,16 @@
 // session timeout is the backstop, and turning teardown into an error path would
 // only produce noise while a widget is being destroyed. The one thing it does still
 // refuse is a session id that isn't one — the id is interpolated into a provider URL.
+//
+// Sign-in only, no plan: releasing spends nothing, and a lapsed (or misread) plan must
+// not leave a browser billing until its timeout. And only the caller's own session —
+// a session id is not a secret, and the release notes the page it is on into the
+// caller's memory.
 
 import { defineEventHandler, readBody, setResponseHeader } from 'h3'
-import { callerBrowserbaseKey, remoteBrowserConfig, requireWebEmbedTier } from '../../../utils/webEmbedAccess'
+import { callerBrowserbaseKey, remoteBrowserConfig, requireEmbedUser } from '../../../utils/webEmbedAccess'
 import { normalizeWidgetKey, releaseRememberedRemoteBrowser } from '../../../utils/webBrowserMemory'
+import { forgetDriveHandle, readOwnedSession } from '../../../utils/webBrowserDriver'
 
 interface Body {
   sessionId?: string
@@ -29,20 +35,22 @@ interface Body {
 }
 
 export default defineEventHandler(async (event): Promise<{ released: boolean }> => {
-  const { userId } = await requireWebEmbedTier(event, 'remoteBrowser')
+  const userId = await requireEmbedUser(event)
 
   const body = await readBody<Body>(event)
   setResponseHeader(event, 'cache-control', 'no-store')
   try {
-    return {
-      released: await releaseRememberedRemoteBrowser({
-        userId,
-        sessionId: body?.sessionId,
-        widgetId: normalizeWidgetKey(body?.widgetId),
-        config: remoteBrowserConfig(event, body),
-        ownKey: callerBrowserbaseKey(body)
-      })
-    }
+    const config = remoteBrowserConfig(event, body)
+    const { sessionId } = await readOwnedSession(body?.sessionId, config, userId)
+    const released = await releaseRememberedRemoteBrowser({
+      userId,
+      sessionId,
+      widgetId: normalizeWidgetKey(body?.widgetId),
+      config,
+      ownKey: callerBrowserbaseKey(body)
+    })
+    forgetDriveHandle(sessionId)
+    return { released }
   } catch {
     return { released: false }
   }

@@ -393,6 +393,8 @@
       "widgetViewport": "使用小组件大小的视口",
       "reloadRemote": "重新加载远程浏览器",
       "openOriginal": "打开原网站",
+      "paused": "已暂停以节省浏览器时长。你的页面和登录状态会保留。",
+      "resume": "继续",
       "youtube": {
         "blocked": "YouTube 不允许在此处播放此视频。",
         "badId": "该链接未指向 YouTube 视频。",
