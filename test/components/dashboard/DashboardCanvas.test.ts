@@ -13,6 +13,7 @@ import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 import { useState } from '#app'
 import { makeAssetPointer } from '~/widgets/assets'
+import { openEmbedFormFor } from '~/utils/dashboard/embedWidget'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 
@@ -200,8 +201,11 @@ describe('DashboardCanvas', () => {
     expect(quick.visible.value).toBe(false)
     expect(dashboard.widgets).toHaveLength(2)
     const websiteId = dashboard.widgets[1]!.id
-    expect(useWidgetView().get(websiteId)).toBe('prompt')
-    expect(useWidgetDraft(() => websiteId).draft.value).toBe('Insert a website')
+    // A website needs a URL, not a prompt (8eb3a970): the box opens on its URL form
+    // and no AI turn is drafted.
+    expect(useWidgetView().get(websiteId)).toBe('ui')
+    expect(openEmbedFormFor.has(websiteId)).toBe(true)
+    expect(useWidgetDraft(() => websiteId).draft.value).toBe('')
 
     const fresh = addDashboard()
     const again = await mountSuspended(DashboardCanvas, {

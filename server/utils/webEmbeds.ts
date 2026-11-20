@@ -694,6 +694,18 @@ export class BrowserbaseContextGoneError extends Error {
   }
 }
 
+/**
+ * Browserbase refused to start a session (quota spent, every concurrent slot taken,
+ * a plan limit). Carries the status for the route to map; the provider's own words
+ * stay in the server log — they name accounts and plans the user has nothing to do with.
+ */
+export class BrowserbaseRefusedError extends Error {
+  constructor(readonly status: number) {
+    super('The cloud browser could not start')
+    this.name = 'WebEmbedError'
+  }
+}
+
 let sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Test seam: the context backoff and the challenge wait are real seconds. */
@@ -752,9 +764,11 @@ function contextBusy(status: number, message: string): boolean {
   return /context/i.test(message) && /in use|busy|locked|already|being (?:used|synced|saved)|concurren/i.test(message)
 }
 
-/** Browserbase's refusal of the session lifetime asked for — over the plan's cap. */
-function timeoutRefused(status: number, message: string): boolean {
-  return (status === 400 || status === 422) && /timeout|duration/i.test(message)
+/** Browserbase's refusal of the session lifetime asked for — over the plan's cap.
+ *  Any 400/422 counts: the wording of that refusal is undocumented, and a shorter
+ *  retry for some other bad request costs one more refusal, nothing else. */
+function timeoutRefused(status: number): boolean {
+  return status === 400 || status === 422
 }
 
 /** Browserbase's refusal of a context it does not have (any more, or under this key). */
@@ -810,11 +824,12 @@ async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSession
       if (contextGone(res.status, message)) throw new BrowserbaseContextGoneError()
     }
     const next = shorter.shift()
-    if (next !== undefined && timeoutRefused(res.status, message)) {
+    if (next !== undefined && timeoutRefused(res.status)) {
       body.timeout = next
       continue
     }
-    throw safeError(`Browserbase session creation failed with HTTP ${res.status}${message ? `: ${message}` : ''}`)
+    console.warn(`[web-embed] Browserbase session creation failed with HTTP ${res.status}${message ? `: ${message}` : ''}`)
+    throw new BrowserbaseRefusedError(res.status)
   }
 }
 
@@ -1027,7 +1042,23 @@ async function startBrowserbaseEmbed(
   opts: BrowserbaseEmbedOptions
 ): Promise<WebEmbedRemoteBrowserResult> {
   const plan = opts.preferProxy ? [true] : [false, true]
+  const shown = async (session: BrowserbaseSession, proxied: boolean): Promise<WebEmbedRemoteBrowserResult> => ({
+    url: url.toString(),
+    viewerUrl: browserbaseViewerUrl(await getBrowserbaseViewerUrl(session.id, apiKey)),
+    provider: 'browserbase',
+    expiresAt: session.expiresAt,
+    sessionId: session.id,
+    proxied
+  })
   let lastError: unknown = null
+  /** A direct attempt that reached a page the probe called a refusal. Kept running
+   *  until the proxied attempt has a page of its own: if that one fails, this is
+   *  what the user sees ("the last attempt is shown") instead of nothing. */
+  let fallback: BrowserbaseSession | null = null
+  const dropFallback = async () => {
+    if (fallback) await releaseBrowserbaseSession(fallback.id, apiKey)
+    fallback = null
+  }
   for (let i = 0; i < plan.length; i++) {
     const proxies = plan[i]!
     const last = i === plan.length - 1
@@ -1046,27 +1077,36 @@ async function startBrowserbaseEmbed(
       try {
         await navigateWebDriver(wd, navigateTo)
       } catch (err) {
-        if (last) throw err
+        if (last && !fallback) throw err
         reached = false
         lastError = err
       }
       if (reached && (last || await settledVerdict(wd) === 'ok')) {
-        const viewerUrl = await getBrowserbaseViewerUrl(session.id, apiKey)
-        return {
-          url: url.toString(),
-          viewerUrl: browserbaseViewerUrl(viewerUrl),
-          provider: 'browserbase',
-          expiresAt: session.expiresAt,
-          sessionId: session.id,
-          proxied: proxies
-        }
+        const result = await shown(session, proxies)
+        await dropFallback()
+        return result
       }
-      if (reached) lastError = safeError('This site blocked the cloud browser')
+      if (reached) {
+        lastError = safeError('This site blocked the cloud browser')
+        fallback = session
+        session = null
+        continue
+      }
       const released = session.id
       session = null
       await releaseBrowserbaseSession(released, apiKey)
     } catch (err) {
       if (session?.id) await releaseBrowserbaseSession(session.id, apiKey)
+      if (!fallback) throw err
+      lastError = err
+    }
+  }
+  if (fallback) {
+    const kept: BrowserbaseSession = fallback
+    try {
+      return await shown(kept, false)
+    } catch (err) {
+      await dropFallback()
       throw err
     }
   }

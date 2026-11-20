@@ -200,6 +200,30 @@ export interface OwnedSession {
  * are not stored anywhere on our side).
  */
 export async function attachOwnedSession(rawSessionId: unknown, config: RemoteBrowserConfig, userId: string): Promise<OwnedSession> {
+  const { sessionId, rec } = await readOwnedSession(rawSessionId, config, userId)
+  const cached = handles.get(sessionId)
+  if (cached && Date.now() - cached.at < HANDLE_TTL_MS) return { sessionId, wd: cached.wd }
+  let session
+  try {
+    session = parseBrowserbaseSession(rec)
+  } catch {
+    throw new DriveError('The cloud browser did not hand over a way to control it.', 502)
+  }
+  const wd = await openWebDriver(session)
+  handles.set(sessionId, { wd, at: Date.now() })
+  if (handles.size > 200) for (const [k, v] of handles) if (Date.now() - v.at > HANDLE_TTL_MS) handles.delete(k)
+  return { sessionId, wd }
+}
+
+/**
+ * The session's provider record, after checking it is RUNNING and was opened for
+ * `userId` — the ownership check every route that acts on a session id runs first.
+ */
+export async function readOwnedSession(
+  rawSessionId: unknown,
+  config: RemoteBrowserConfig,
+  userId: string
+): Promise<{ sessionId: string, rec: Record<string, unknown> }> {
   const sessionId = typeof rawSessionId === 'string' ? rawSessionId.trim() : ''
   if (!SESSION_ID_RE.test(sessionId)) throw new DriveError('Invalid browser session id')
   const apiKey = optionalString(config.browserbaseApiKey)
@@ -219,19 +243,7 @@ export async function attachOwnedSession(rawSessionId: unknown, config: RemoteBr
   // before sessions were stamped (the user reopens the page and it is).
   if (!userId || owner !== userId) throw new DriveError('That browser session is not yours to drive.', 403)
   if (typeof rec.status === 'string' && rec.status !== 'RUNNING') throw new DriveError('That browser session has ended — open the page again.', 410)
-
-  const cached = handles.get(sessionId)
-  if (cached && Date.now() - cached.at < HANDLE_TTL_MS) return { sessionId, wd: cached.wd }
-  let session
-  try {
-    session = parseBrowserbaseSession(rec)
-  } catch {
-    throw new DriveError('The cloud browser did not hand over a way to control it.', 502)
-  }
-  const wd = await openWebDriver(session)
-  handles.set(sessionId, { wd, at: Date.now() })
-  if (handles.size > 200) for (const [k, v] of handles) if (Date.now() - v.at > HANDLE_TTL_MS) handles.delete(k)
-  return { sessionId, wd }
+  return { sessionId, rec }
 }
 
 export function forgetDriveHandle(sessionId: string): void {

@@ -82,6 +82,9 @@ describe('guardScope', () => {
   it('maps web embed routes to the embed scope', () => {
     expect(guardScope('/api/embeds/web/check')).toBe('embed')
     expect(guardScope('/api/embeds/web/server?x=1')).toBe('embed')
+    // Session bookkeeping has its own bucket: a release refused for budget leaves a browser billing.
+    expect(guardScope('/api/embeds/web/release')).toBe('embedSession')
+    expect(guardScope('/api/embeds/web/remote-browser')).toBe('embed')
   })
   it('maps community routes to the community scope', () => {
     expect(guardScope('/api/community/report')).toBe('community')

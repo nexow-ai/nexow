@@ -17,6 +17,7 @@ import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
 import { getWidgetRecord } from '~/widgets/db'
 import { setPremiumTier } from '~/billing/entitlements'
+import { openEmbedFormFor } from '~/utils/dashboard/embedWidget'
 
 const account = vi.hoisted(() => ({ openAccountTab: vi.fn() }))
 vi.mock('~/composables/ui-chrome/useAccount', () => ({ useAccount: () => account }))
@@ -64,6 +65,15 @@ describe('EmptyHero — Insert website', () => {
   afterEach(() => {
     wrapper?.unmount()
     wrapper = null
+  })
+
+  it('opens straight on the URL form for a widget the add palette\'s Website chip made', async () => {
+    const widgetId = makeEmptyWidget()
+    openEmbedFormFor.add(widgetId)
+    wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
+    expect(wrapper.find('input[type="url"]').exists()).toBe(true)
+    // Once: the next mount of the same widget is the ordinary tile grid.
+    expect(openEmbedFormFor.has(widgetId)).toBe(false)
   })
 
   it('offers Insert Spreadsheet and Insert Document (no chat prompt), and enables Phone and Insert PC', async () => {

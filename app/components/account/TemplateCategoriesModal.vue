@@ -13,6 +13,7 @@ const emit = defineEmits<{ added: [workspaceId: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { seedExampleWorkspaces, seeding } = useStarterPack()
+const { progress } = useExampleSeedProgress()
 const { setActiveWorkspace } = useDashboards()
 const toast = useToast()
 
@@ -25,6 +26,10 @@ const widgetCount = computed(() => countExamples(picks.value))
 const MODAL_HOLD_MS = 3000
 
 async function add() {
+  // `seeding` is shared and set synchronously by the seeder, so the button is already
+  // loading and disabled when this returns to the event loop; a second click (or a
+  // second instance of this modal) while a run is in flight adds nothing.
+  if (seeding.value || !picks.value.length) return
   // Themed workspaces are built in the background, each appearing as soon as it is
   // saved. The modal only waits for the first one (or MODAL_HOLD_MS), then closes.
   const { firstReady, done } = seedExampleWorkspaces({ categories: picks.value })
@@ -39,6 +44,13 @@ async function add() {
     (all) => {
       // Land them on the first new workspace only now, once everything exists.
       setActiveWorkspace(all[0]!)
+      // Some of the picked screens did not make it (unreadable, or the save refused
+      // them): say how many instead of claiming everything was added.
+      const missing = progress.value.failedScreens
+      if (missing) {
+        toast.add({ title: t('account.starterPack.addPartial', { n: missing }, missing), icon: 'i-lucide-triangle-alert', color: 'error' })
+        return
+      }
       toast.add({ title: t('account.starterPack.added'), icon: 'i-lucide-check', color: 'primary' })
     },
     failed

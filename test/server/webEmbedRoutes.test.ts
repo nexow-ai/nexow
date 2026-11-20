@@ -878,7 +878,8 @@ describe('POST /api/embeds/web/remote-browser', () => {
     respond = async () => new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } })
 
     await expect(remoteBrowser(event())).rejects.toMatchObject({
-      statusMessage: expect.stringContaining('Browserbase session creation failed')
+      statusCode: 502,
+      statusMessage: 'The cloud browser could not start'
     })
     expect(netCalls.map((c) => c.url)).toEqual(['https://api.browserbase.com/v1/sessions'])
   })
@@ -1229,22 +1230,17 @@ describe('POST /api/embeds/web/remote-browser', () => {
       }
     })
 
-    it('KNOWN GAP: echoes the message field of a Browserbase rejection', async () => {
-      // `assertOkJson` appends the provider's own `message` to the thrown error, and the
-      // route uses that as the statusMessage. The provider's text is not ours to relay —
-      // here it names the operator's billing org to any signed-in caller.
-      //
-      // Pinned as the current contract; when the message stops being appended, the
-      // `toContain('acct_9f2')` below is the assertion to invert. What must NOT change
-      // is the line under it: the key is never part of that text.
+    it('says "at capacity" for a spent quota or a full house, never the provider\'s own words', async () => {
+      // The provider's text is not ours to relay — here it names the operator's billing
+      // org to any signed-in caller. A 402/429 from Browserbase is a wait-and-retry, so
+      // it reaches the client as our 429; it must never read as OUR plan refusal (402).
       cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
       respond = async () => json({ message: 'quota exceeded for org acct_9f2 (billing-internal)' }, 402)
       h3State.body = { url: 'https://news.example.test/markets' }
 
       const err = await caught(() => remoteBrowser(event()))
-      expect(err).toMatchObject({ statusCode: 400 })
-      expect(String(err.statusMessage)).toContain('HTTP 402')
-      expect(String(err.statusMessage)).toContain('acct_9f2')
+      expect(err).toMatchObject({ statusCode: 429, statusMessage: 'The cloud browser is at capacity — try again in a minute' })
+      expect(errText(err)).not.toContain('acct_9f2')
       expect(errText(err)).not.toContain('operator-key')
       // No session was created, so nothing to release.
       expect(netCalls).toHaveLength(1)
@@ -1302,7 +1298,7 @@ describe('POST /api/embeds/web/remote-browser', () => {
         respond = r
         h3State.body = body
         const err = await caught(() => remoteBrowser(event()))
-        expect(err, label).toMatchObject({ statusCode: 400 })
+        expect([400, 502], label).toContain(err.statusCode)
         expect(errText(err), label).toContain(String(err.statusMessage))
         expect(errText(err), label).not.toContain('caller-key')
         expect(errText(err), label).not.toContain('sign-1')
@@ -1323,15 +1319,30 @@ describe('POST /api/embeds/web/remote-browser', () => {
 // path would aim the release POST somewhere else entirely.
 
 describe('POST /api/embeds/web/release', () => {
+  /** The provider's record of a session: RUNNING, and opened for `owner`. */
+  const ownedBy = (owner: string): Respond => async (_url, init) =>
+    new Response(JSON.stringify(init?.method === 'GET' ? { status: 'RUNNING', userMetadata: { nexowOwner: owner } } : {}), { status: 200 })
+
   it('asks the provider to release the session and reports it', async () => {
     cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
-    respond = async () => new Response('{}', { status: 200 })
+    respond = ownedBy('user-1')
     h3State.body = { sessionId: 'bb-session-1' }
 
     await expect(release(event())).resolves.toEqual({ released: true })
-    expect(netCalls).toHaveLength(1)
-    expect(netCalls[0]!.url).toBe('https://api.browserbase.com/v1/sessions/bb-session-1')
-    expect(JSON.parse(String(netCalls[0]!.init!.body))).toEqual({ status: 'REQUEST_RELEASE' })
+    // Whose it is first, then the hang-up.
+    expect(netCalls.map((c) => c.init?.method)).toEqual(['GET', 'POST'])
+    expect(netCalls[1]!.url).toBe('https://api.browserbase.com/v1/sessions/bb-session-1')
+    expect(JSON.parse(String(netCalls[1]!.init!.body))).toEqual({ status: 'REQUEST_RELEASE' })
+  })
+
+  it('refuses to release a session that is not the caller\'s', async () => {
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+    respond = ownedBy('someone-else')
+    h3State.body = { sessionId: 'bb-session-1', widgetId: 'w-1' }
+
+    await expect(release(event())).resolves.toEqual({ released: false })
+    // Looked up, never released, and nothing of theirs noted into our memory.
+    expect(netCalls.map((c) => c.init?.method)).toEqual(['GET'])
   })
 
   it('answers rather than throws when the provider is unreachable', async () => {
@@ -1370,20 +1381,18 @@ describe('POST /api/embeds/web/release', () => {
     expect(netCalls).toHaveLength(0)
   })
 
-  it('is gated exactly like the session it releases', async () => {
+  it('needs a sign-in, but no plan: a lapsed plan must not leave a browser billing', async () => {
     cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
     h3State.body = { sessionId: 'bb-session-1' }
 
     authState.user = null
     await expect(release(event())).rejects.toMatchObject({ statusCode: 401 })
+    expect(netCalls).toHaveLength(0)
 
     authState.user = { sub: 'user-1' }
     tierState.tier = 'free'
-    await expect(release(event())).rejects.toMatchObject({
-      statusCode: 402,
-      statusMessage: 'Remote browser needs the Lite plan'
-    })
-    expect(netCalls).toHaveLength(0)
+    respond = ownedBy('user-1')
+    await expect(release(event())).resolves.toEqual({ released: true })
   })
 
   it('never hands the operator key back, down any branch', async () => {
@@ -1557,7 +1566,7 @@ describe('a widget\'s remembered cloud browser', () => {
   function browserbase(opts: { probe?: (n: number) => unknown, create?: (n: number) => Response | null, page?: string } = {}): Respond {
     let sessions = 0
     let creates = 0
-    return async (url) => {
+    return async (url, init) => {
       if (url === BB_CONTEXTS) return json({ id: `ctx-${netCalls.filter((c) => c.url === BB_CONTEXTS).length}` })
       if (url === BB_CREATE) {
         const scripted = opts.create?.(++creates)
@@ -1574,7 +1583,9 @@ describe('a widget\'s remembered cloud browser', () => {
       if (url.endsWith('/debug')) {
         return json({ debuggerFullscreenUrl: 'https://www.browserbase.com/devtools/live', pages: [{ url: opts.page ?? 'https://news.example.test/' }] })
       }
-      if (/\/sessions\/bb-session-\d+$/.test(url)) return json({ ok: true })
+      if (/\/sessions\/bb-session-\d+$/.test(url)) {
+        return json(init?.method === 'GET' ? { status: 'RUNNING', userMetadata: { nexowOwner: 'user-1' } } : { ok: true })
+      }
       throw new Error(`unexpected fetch to ${url}`)
     }
   }

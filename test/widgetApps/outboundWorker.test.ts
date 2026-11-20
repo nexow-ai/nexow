@@ -6,7 +6,7 @@
 // and that an allowed request is forwarded as-is to the platform fetch.
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import worker, { checkOutbound, parseAllowedHosts } from '~~/workers/widget-apps-outbound/src/index.mjs'
+import worker, { checkOutbound, isHostCallback, parseAllowedHosts } from '~~/workers/widget-apps-outbound/src/index.mjs'
 
 const ALLOWED = parseAllowedHosts('api.exchange.com, Feeds.Example.org,,')
 
@@ -91,5 +91,63 @@ describe('outbound worker: fetch handler', () => {
     const bare = await worker.fetch(new Request('https://api.exchange.com/'), {})
     expect(bare.status).toBe(403)
     vi.restoreAllMocks()
+  })
+})
+
+describe('outbound worker: calls back into Nexow', () => {
+  const realFetch = globalThis.fetch
+  afterEach(() => { globalThis.fetch = realFetch })
+
+  it('recognises only https://nexow.internal/_wa/*', () => {
+    expect(isHostCallback('https://nexow.internal/_wa/db')).toBe(true)
+    expect(isHostCallback('https://nexow.internal/_wa/ai/chat?x=1')).toBe(true)
+    for (const url of [
+      'https://nexow.internal/',
+      'https://nexow.internal/_wa',
+      'https://nexow.internal/api/widgets/apps/call',
+      'https://nexow.internal/x/../_wax/db',
+      'http://nexow.internal/_wa/db',
+      'https://nexow.internal:8443/_wa/db',
+      'https://nexow.internal.evil.example.com/_wa/db',
+      'https://x.nexow.ai/_wa/db',
+      'not a url',
+      ''
+    ]) {
+      expect(isHostCallback(url), url).toBe(false)
+    }
+    expect(isHostCallback(undefined as unknown as string)).toBe(false)
+  })
+
+  it('hands a callback to the HOST binding untouched, never to the open internet', async () => {
+    const open = vi.fn(async () => new Response('internet'))
+    globalThis.fetch = open as unknown as typeof globalThis.fetch
+    const received: Request[] = []
+    const env = {
+      allowedHosts: '',
+      deploymentId: 'dep-1',
+      HOST: { fetch: async (req: Request) => { received.push(req); return new Response('{"ok":true}', { status: 200 }) } }
+    }
+    const req = new Request('https://nexow.internal/_wa/db', { method: 'POST', body: '{"op":"find"}', headers: { 'x-wa-token': 'tok.sig' } })
+    const res = await worker.fetch(req, env)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('{"ok":true}')
+    expect(received).toHaveLength(1)
+    expect(received[0]).toBe(req)
+    expect(open).not.toHaveBeenCalled()
+
+    // Any other path on that name stays what it was: a private-suffix host, refused.
+    const other = await worker.fetch(new Request('https://nexow.internal/api/widgets/apps/call'), env)
+    expect(other.status).toBe(403)
+    expect(received).toHaveLength(1)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('answers a legible 403 when the HOST binding is missing', async () => {
+    const open = vi.fn(async () => new Response('internet'))
+    globalThis.fetch = open as unknown as typeof globalThis.fetch
+    const res = await worker.fetch(new Request('https://nexow.internal/_wa/db', { method: 'POST', body: '{}' }), { deploymentId: 'dep-1' })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'Nexow is unreachable from this backend: the outbound Worker has no HOST binding', deploymentId: 'dep-1' })
+    expect(open).not.toHaveBeenCalled()
   })
 })

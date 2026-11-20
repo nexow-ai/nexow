@@ -12,14 +12,22 @@
 // URL parser already normalises 0x7f000001 / 2130706433 to dotted decimal); never
 // localhost, single-label names or private-suffix names (.local, .internal, .lan,
 // .home.arpa …); never our own surfaces (*.nexow.ai, *.workers.dev) or the
-// Supabase project (*.supabase.co / *.supabase.in) — a backend reaches Nexow only
-// through its NEXOW service binding, which bypasses outbound Workers; and finally
-// the host must be in the allow-list (case-insensitive, exact match, no wildcards).
+// Supabase project (*.supabase.co / *.supabase.in); and finally the host must be in
+// the allow-list (case-insensitive, exact match, no wildcards).
+//
+// One address is not egress at all: `https://nexow.internal/_wa/*` is the prelude
+// calling back into Nexow (`ctx.db`, `ctx.ai`, …). It is handed to the platform
+// Worker over this Worker's `HOST` service binding. The callback has to enter the
+// platform from HERE rather than from a binding on the user Worker: a Worker called
+// through a user Worker's binding runs inside that user Worker's outbound context,
+// so the platform's own requests to Supabase came back through this file and were
+// refused. Each environment's outbound Worker binds its own platform Worker, so a
+// callback reaches the environment that made the invocation and signed its token.
 //
 // Refused → 403 with a JSON `{ error }` the prelude surfaces verbatim in the run
 // log. Allowed → `fetch(request)` as-is: no header rewriting, no credentials, no
-// bindings, no secrets — this file must stay pure so it can be unit-tested by
-// importing it (test/widgetApps/outboundWorker.test.ts) and reviewed at a glance.
+// secrets, and no binding but `HOST` — this file must stay pure so it can be
+// unit-tested by importing it (test/widgetApps/outboundWorker.test.ts) and reviewed at a glance.
 //
 // Why both here AND in the prelude's checkEgress (ctx.mjs): the prelude's check
 // gives the author a legible error before the request is made, but it only covers
@@ -36,6 +44,26 @@ const PRIVATE_SUFFIXES = Object.freeze([
 
 /** Our own and our provider's surfaces. A backend never fetches these directly. */
 const OWN_SUFFIXES = Object.freeze(['nexow.ai', 'workers.dev', 'supabase.co', 'supabase.in'])
+
+/** Where the prelude addresses its calls back into Nexow (prelude/index.mjs). */
+const HOST_CALLBACK_ORIGIN = 'https://nexow.internal'
+const HOST_CALLBACK_PATH = '/_wa/'
+
+/**
+ * Whether a request is the prelude calling back into Nexow. Pure, never throws. Only
+ * the `_wa/*` routes qualify: they are the ones guarded by the invocation token.
+ * @param {string} url
+ * @returns {boolean}
+ */
+export function isHostCallback(url) {
+  let parsed
+  try {
+    parsed = new URL(String(url))
+  } catch {
+    return false
+  }
+  return parsed.origin === HOST_CALLBACK_ORIGIN && parsed.pathname.startsWith(HOST_CALLBACK_PATH)
+}
 
 function matchesSuffix(host, suffixes) {
   return suffixes.some((s) => host === s || host.endsWith('.' + s))
@@ -99,9 +127,15 @@ function refuse(reason, deploymentId) {
 export default {
   /**
    * @param {Request} request
-   * @param {{ allowedHosts?: string, deploymentId?: string }} env
+   * @param {{ allowedHosts?: string, deploymentId?: string, HOST?: { fetch: (request: Request) => Promise<Response> } }} env
    */
   async fetch(request, env) {
+    if (isHostCallback(request.url)) {
+      if (!env?.HOST || typeof env.HOST.fetch !== 'function') {
+        return refuse('Nexow is unreachable from this backend: the outbound Worker has no HOST binding', env?.deploymentId)
+      }
+      return env.HOST.fetch(request)
+    }
     const verdict = checkOutbound(request.url, parseAllowedHosts(env?.allowedHosts))
     if (!verdict.ok) return refuse(verdict.reason, env?.deploymentId)
     return fetch(request)

@@ -4,18 +4,20 @@
 // in-flow panel stay in sync. Browsing is public — the catalogue reads
 // `browse_widget_posts`, so signed-out users can open it too.
 //
-// The panel has two views: Browse (the catalogue) and Store (YOUR side of the
+// The panel has three views: Browse (the catalogue), Templates (the official
+// ready-made widgets — the phone app's Templates tab) and Store (YOUR side of the
 // marketplace — listings, purchases, royalties; see useStorePanel). Store was a
 // top-level panel of its own until 2026-11-01.
 
-export const MARKETPLACE_VIEWS = ['browse', 'store'] as const
+export const MARKETPLACE_VIEWS = ['browse', 'templates', 'store'] as const
 
 export type MarketplaceView = (typeof MARKETPLACE_VIEWS)[number]
 
 export function useMarketplacePanel() {
   const marketplaceOpen = usePersistedBooleanState('nexow-marketplace-open')
-  // Browse or Store. Not persisted, like the account tab: the URL mirrors it
-  // (`/?marketplace=store`), which is what brings it back on a reload.
+  // Browse, Templates or Store. Not persisted, like the account tab: the URL mirrors
+  // it (`/?marketplace=templates`, `/?marketplace=store`), which is what brings it
+  // back on a reload.
   const marketplaceView = useState<MarketplaceView>('nexow-marketplace-view', () => 'browse')
   // Which tab the catalogue should show. Not persisted — it exists so another
   // surface can send someone to the RIGHT shelf ("browse themes") instead of
@@ -44,6 +46,12 @@ export function useMarketplacePanel() {
 
   /** Open one listing's page. Does NOT open the catalogue panel behind it: a
    *  `?market=…` link is about that one thing. */
+  /** Open the panel on the Templates tab — the official ready-made widgets. */
+  function openMarketplaceTemplates() {
+    marketplaceView.value = 'templates'
+    marketplaceOpen.value = true
+  }
+
   function openMarketItem(assetId: string) {
     marketItemId.value = assetId || null
   }
@@ -60,6 +68,7 @@ export function useMarketplacePanel() {
     marketplaceQuery,
     marketItemId,
     openMarketplace,
+    openMarketplaceTemplates,
     openMarketItem,
     closeMarketItem
   }

@@ -79,6 +79,50 @@ describe('WidgetContextMenu', () => {
     expect(wrapper.emitted('close')).toBeFalsy()
   })
 
+  // A row can carry one small trailing control (the "remove this widget panel"
+  // cross in the header's panels menu). It is a button of its own beside the row.
+  describe('rowAction', () => {
+    function rowItems() {
+      const toggle = vi.fn()
+      const remove = vi.fn()
+      const items = [[
+        { label: 'Settings', type: 'checkbox', checked: true, onSelect: vi.fn() },
+        { label: 'Race finder', type: 'checkbox', checked: true, onSelect: toggle, rowAction: { icon: 'i-lucide-x', label: 'Remove panel: Race finder', onSelect: remove } }
+      ]] as unknown as ContextMenuItem[][]
+      return { items, toggle, remove }
+    }
+    const actions = () => [...document.body.querySelectorAll<HTMLButtonElement>('[data-row-action]')]
+
+    it('renders only on the rows that declare one, named for assistive tech', async () => {
+      const { items } = rowItems()
+      await mountMenu({ open: true, x: 0, y: 0, items })
+      expect(actions()).toHaveLength(1)
+      expect(actions()[0]!.getAttribute('aria-label')).toBe('Remove panel: Race finder')
+      // Reachable with the menu's own arrow keys.
+      expect(actions()[0]!.getAttribute('role')).toBe('menuitem')
+    })
+
+    it('runs its own handler, not the row\'s, and keeps the menu open', async () => {
+      const { items, toggle, remove } = rowItems()
+      const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })
+      actions()[0]!.click()
+      await wrapper.vm.$nextTick()
+
+      expect(remove).toHaveBeenCalledTimes(1)
+      expect(toggle).not.toHaveBeenCalled()
+      expect(wrapper.emitted('close')).toBeFalsy()
+    })
+
+    it('leaves the row itself working', async () => {
+      const { items, toggle, remove } = rowItems()
+      await mountMenu({ open: true, x: 0, y: 0, items })
+      const row = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')].find(b => b.textContent?.includes('Race finder'))!
+      row.click()
+      expect(toggle).toHaveBeenCalledTimes(1)
+      expect(remove).not.toHaveBeenCalled()
+    })
+  })
+
   it('emits close on a backdrop pointerdown', async () => {
     const items = makeItems()
     const wrapper = await mountMenu({ open: true, x: 0, y: 0, items })

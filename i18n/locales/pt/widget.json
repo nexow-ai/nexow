@@ -393,6 +393,8 @@
       "widgetViewport": "Usar viewport do tamanho do widget",
       "reloadRemote": "Recarregar navegador remoto",
       "openOriginal": "Abrir original",
+      "paused": "Pausado para poupar tempo de navegador. A sua página e os seus logins são mantidos.",
+      "resume": "Retomar",
       "youtube": {
         "blocked": "O YouTube não reproduz este vídeo aqui.",
         "badId": "Esse link não aponta para um vídeo do YouTube.",

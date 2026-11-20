@@ -1343,10 +1343,13 @@ defineExpose({
     </Transition>
 
     <!-- Everyone's reactions, live, over the post (and the viewer's own taps). -->
+    <!-- With the thread open (under the card or in the modal's column) a new comment
+         is announced in the composer instead of floating a 💬 over the post. -->
     <CommunityReactionBurst
       v-if="showInteractions"
       :post-id="post.id"
       :origin="isFocus ? 'center' : 'bar'"
+      :show-comments="!(showComments || externalComments)"
     />
   </article>
 </template>
@@ -1359,8 +1362,12 @@ defineExpose({
     0 18px 40px -18px rgb(0 0 0 / 0.55);
 }
 
+/* Clips the height transition. `clip`, not `hidden`: hidden makes the panel a
+   scroll container, which pins the thread's sticky "new comments" pill to the
+   panel (where it never sticks) instead of to whatever really scrolls the post. */
 .comments-panel {
   overflow: hidden;
+  overflow: clip;
 }
 
 /* Revealed from the "new posts" pill: a short accent glow that settles. */

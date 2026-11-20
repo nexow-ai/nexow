@@ -4,6 +4,7 @@
     "close": "Cerrar mercado",
     "views": {
       "browse": "Explorar",
+      "templates": "Plantillas",
       "store": "Tienda",
       "openStore": "Tu tienda — publicaciones, compras, regalías",
       "backToBrowse": "Volver al marketplace"
@@ -19,6 +20,34 @@
     "filtersLabel": "Filtros",
     "card": {
       "published": "Publicado · {time}"
+    },
+    "templates": {
+      "search": "Buscar plantillas…",
+      "loading": "Cargando plantillas",
+      "open": "Abrir {title}",
+      "add": "Añadir a la pantalla",
+      "adding": "Añadiendo…",
+      "added": "{title} se añadió a esta pantalla",
+      "addFailed": "No se pudo añadir {title} a esta pantalla.",
+      "loadFailed": "No se pudieron cargar las plantillas",
+      "loadFailedBody": "Comprueba tu conexión e inténtalo de nuevo.",
+      "retry": "Reintentar",
+      "empty": "Aún no hay plantillas",
+      "emptyBody": "Los widgets listos para usar aparecerán aquí.",
+      "categories": {
+        "productivity": "Productividad",
+        "habits-health": "Hábitos y salud",
+        "journal": "Diario",
+        "money": "Dinero",
+        "markets": "Mercados",
+        "games": "Juegos",
+        "sport": "Deporte",
+        "news": "Noticias",
+        "weather-world": "Tiempo y mundo",
+        "learning": "Aprender",
+        "tools": "Herramientas",
+        "fun": "Diversión"
+      }
     },
     "filters": {
       "search": "Busca widgets, etiquetas, creadores…",

@@ -393,6 +393,8 @@
       "widgetViewport": "ウィジェットサイズのビューポートを使う",
       "reloadRemote": "リモートブラウザを再読み込み",
       "openOriginal": "元のページを開く",
+      "paused": "ブラウザ時間を節約するため一時停止しました。ページとログイン状態は保持されます。",
+      "resume": "再開",
       "youtube": {
         "blocked": "YouTubeはこの動画をここで再生しません。",
         "badId": "そのリンクはYouTube動画を指していません。",

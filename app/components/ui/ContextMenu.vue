@@ -306,6 +306,26 @@ function runItem(item: ContextMenuItem) {
   if (item.type !== 'checkbox' && !(item as { keepOpen?: boolean }).keepOpen) emit('close')
 }
 
+// A small secondary control at the right end of a top-level row (the "remove this
+// custom panel" cross in the header's panels menu). It is its own menu item — the
+// arrows walk onto it after its row — and it never runs the row's onSelect. The
+// menu stays open: the row it belongs to usually disappears, and the list is the
+// feedback.
+interface RowAction { icon: string, label: string, onSelect: () => void }
+
+function rowAction(item: ContextMenuItem): RowAction | null {
+  return (item as { rowAction?: RowAction }).rowAction ?? null
+}
+
+function runRowAction(item: ContextMenuItem) {
+  rowAction(item)?.onSelect()
+  // The button that had focus may have just left the DOM with its row.
+  void nextTick().then(() => {
+    const el = panel.value
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true })
+  })
+}
+
 function onReportBug() {
   showReportBugModal()
   emit('close')
@@ -586,15 +606,21 @@ onBeforeUnmount(() => {
                 role="separator"
                 class="-mx-1 my-1 h-px bg-border"
               />
-              <button
+              <!-- `contents` unless the row carries a rowAction: then this is the box
+                   its trailing button is placed against. -->
+              <div
                 v-else
+                :class="rowAction(item) ? 'group/row relative' : 'contents'"
+              >
+              <button
                 type="button"
                 class="group relative flex w-full touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors focus-visible:before:bg-elevated/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 before:absolute before:inset-px before:-z-10 before:rounded-md disabled:cursor-not-allowed disabled:opacity-75 pointer-coarse:py-2.5"
                 :class="[
                   item.color === 'error'
                     ? 'text-error hover:before:bg-error/10'
                     : 'text-highlighted hover:before:bg-elevated/50',
-                  openSubKey === `${groupIndex}-${index}` && 'before:bg-elevated/50'
+                  openSubKey === `${groupIndex}-${index}` && 'before:bg-elevated/50',
+                  rowAction(item) && 'pr-9'
                 ]"
                 :role="item.type === 'checkbox' ? 'menuitemcheckbox' : 'menuitem'"
                 :aria-checked="item.type === 'checkbox' ? !!item.checked : undefined"
@@ -633,6 +659,21 @@ onBeforeUnmount(() => {
                   />
                 </span>
               </button>
+              <!-- Shown on row hover and on keyboard focus (its own or its row's);
+                   always on touch, which has no hover. -->
+              <button
+                v-if="rowAction(item)"
+                type="button"
+                role="menuitem"
+                class="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-dimmed opacity-0 outline-none transition-opacity hover:bg-elevated hover:text-highlighted focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
+                :aria-label="rowAction(item)!.label"
+                :title="rowAction(item)!.label"
+                data-row-action
+                @click.stop="runRowAction(item)"
+              >
+                <UIcon :name="rowAction(item)!.icon" class="size-3.5 shrink-0" />
+              </button>
+              </div>
             </template>
           </div>
           </template>

@@ -19,7 +19,7 @@ interface PanelTabItem {
   chip?: { show?: boolean, color?: ButtonProps['color'] }
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue: string | null
     items: PanelTabItem[]
@@ -32,14 +32,39 @@ withDefaults(
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
+
+// As a page of the app shell (usePanelPage) the row stops stretching across the
+// width, and a page whose tabs are long forms (Settings, Account) gets them as a
+// list beside the content instead.
+const panelPage = usePanelPage()
 </script>
 
 <template>
-  <UiPanelSubheader :class="flush ? 'chrome-panel-subheader--flush' : ''">
+  <nav
+    v-if="panelPage.sidenav"
+    class="panel-page-sidenav flex flex-col gap-0.5 p-3"
+    data-panel-page-tabs
+  >
+    <button
+      v-for="item in props.items"
+      :key="String(item.value)"
+      type="button"
+      class="flex h-9 items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary"
+      :class="item.value === modelValue ? 'bg-primary/10 text-primary' : 'text-muted hover:bg-elevated hover:text-highlighted'"
+      :aria-current="item.value === modelValue ? 'page' : undefined"
+      @click="emit('update:modelValue', item.value)"
+    >
+      <UIcon v-if="item.icon" :name="item.icon" class="size-4 shrink-0" />
+      <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+      <span v-if="item.chip?.show" class="size-2 shrink-0 rounded-full bg-primary" />
+    </button>
+    <slot name="trailing" />
+  </nav>
+  <UiPanelSubheader v-else :class="[flush && !panelPage.page ? 'chrome-panel-subheader--flush' : '', panelPage.page ? 'panel-page-tabs' : '']" data-panel-page-tabs>
     <div class="flex w-full min-w-0 items-end gap-2">
       <UiSegmentedControl
         variant="tabs"
-        :fill="fill"
+        :fill="fill && !panelPage.page"
         :model-value="modelValue"
         :items="items"
         class="min-w-0 flex-1"

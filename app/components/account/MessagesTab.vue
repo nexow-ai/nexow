@@ -42,14 +42,30 @@ const activityKind = ref<ActivityKind>('notifications')
 const notifications = props.hub ? useCommunityNotifications() : null
 const connectionRequests = props.hub ? useConnectionRequests() : null
 if (props.hub) useConnectionRequestsLive()
+// Widgets sent privately to the viewer: pending invitations lead the hub's
+// notifications, answerable in place — the same rows as the bell popup
+// (CommunityNotifications), on the surface the desktop inbox actually shows.
+const widgetInvites = props.hub ? useWidgetShareInvites() : null
+const widgetInviteIds = computed(() => widgetInvites?.incomingIds.value ?? [])
+const highlightedInvite = computed(() => widgetInvites?.arrival.value?.shareId ?? null)
+const invitesUnseen = computed(() => (widgetInvites?.unseenCount.value ?? 0) > 0)
+// Opening the notifications is the moment to re-read (as the bell popup does): an
+// invitation answered on another device, or taken back, is not announced live.
+if (widgetInvites) {
+  watch(() => subtab.value === 'activity' && activityKind.value === 'notifications', (shown) => {
+    if (shown) void widgetInvites.loadIncoming()
+  }, { immediate: true })
+}
 const activityUnread = computed(() =>
-  (connectionRequests?.incomingCount.value ?? 0) > 0
+  invitesUnseen.value
+  || (connectionRequests?.incomingCount.value ?? 0) > 0
   || !!notifications?.items.value.some(
     (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
   )
 )
 const notificationsUnread = computed(() =>
-  !!notifications?.items.value.some(
+  invitesUnseen.value
+  || !!notifications?.items.value.some(
     (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
   )
 )
@@ -272,6 +288,14 @@ function closeChat() {
       <AccountMessagesRelations v-else-if="hub && subtab === 'people'" :kind="peopleKind" @open="openChat" />
       <div v-else-if="hub && subtab === 'activity'" class="min-h-0 flex-1 overflow-y-auto p-2">
         <template v-if="activityKind === 'notifications'">
+          <ul v-if="widgetInviteIds.length" class="mb-2 flex flex-col overflow-hidden rounded-lg border border-default" data-testid="hub-widget-invites">
+            <ShareWidgetInviteNotification
+              v-for="id in widgetInviteIds"
+              :key="`invite-${id}`"
+              :share-id="id"
+              :highlighted="highlightedInvite === id"
+            />
+          </ul>
           <CollabWidgetDataInbox class="mb-2" />
           <CommunityYouInbox />
         </template>

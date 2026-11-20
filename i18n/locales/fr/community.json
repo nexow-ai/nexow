@@ -658,7 +658,9 @@
       "addMedia": "Ajouter des photos ou vidéos",
       "uploadingMedia": "Envoi des médias : {percent} %",
       "mediaUnavailable": "Ce média ne peut pas être chargé.",
-      "retryMedia": "Recharger les médias"
+      "retryMedia": "Recharger les médias",
+      "newComments": "Nouveaux commentaires | {n} nouveau commentaire | {n} nouveaux commentaires",
+      "incoming": "Un nouveau commentaire arrive"
     },
     "people": {
       "searchPlaceholder": "Rechercher des personnes par nom ou {'@'}pseudo",
@@ -1332,6 +1334,30 @@
       "error": "Une erreur s'est produite à l'ouverture de ce widget.",
       "retry": "Réessayer",
       "openApp": "Ouvrir Nexow"
+    },
+    "widgetInvite": {
+      "sentence": "{name} vous a invité sur le widget {widget}",
+      "from": "Envoyé en privé par {name}",
+      "sentTo": "Envoyé à {name} · pas encore ajouté",
+      "added": "Ajouté à vos widgets",
+      "addedBy": "{name} l'a ajouté",
+      "declined": "Vous avez refusé cette invitation",
+      "unavailable": "N'est plus disponible",
+      "loading": "Ouverture de l'invitation…",
+      "error": "Impossible de charger cette invitation",
+      "add": "Ajouter à mon écran",
+      "open": "Voir sur mon écran",
+      "preview": "Ouvrir",
+      "decline": "Refuser",
+      "declineFailed": "Impossible de refuser cette invitation.",
+      "addedToast": "{title} est sur votre écran",
+      "notPlaced": "Ajouté à vos widgets",
+      "notPlacedHint": "Impossible de le placer sur cet écran. Passez sur un écran modifiable et rouvrez-le depuis l'invitation.",
+      "toastTitle": "Invitation à un widget",
+      "toastBody": "{name} vous a invité sur le widget {widget}",
+      "toastAction": "Voir l'invitation",
+      "declinedTitle": "Vous avez refusé ce widget",
+      "declinedBody": "Rien n'a été ajouté à votre compte. Demandez à l'expéditeur de vous le renvoyer si vous changez d'avis."
     },
     "notifications": {
       "title": "Notifications",

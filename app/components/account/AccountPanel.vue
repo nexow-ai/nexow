@@ -13,9 +13,13 @@ import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
 const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
+// A page of the app shell (/account) instead of a side panel — see usePanelPage.
+const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+/** On screen: open as a side panel, or always as a page. */
+const accountOpenShown = computed(() => pagePanel || accountOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => accountOpen.value && isPanelExpanded('account'))
+const expanded = computed(() => !pagePanel && accountOpen.value && isPanelExpanded('account'))
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -113,21 +117,21 @@ const tabItems = computed(() => [
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="[
+    :class="pagePanel ? 'w-full bg-default' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       accountOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="{ width: accountOpen ? widthFor('account') + 'px' : '0px' }"
+    :style="pagePanel ? undefined : { width: accountOpen ? widthFor('account') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'account'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'account'" />
     <UiPanelInfoMenu :panel-id="'account'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
-      :style="expanded ? undefined : { width: widthFor('account') + 'px' }"
+      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      :style="expanded || pagePanel ? undefined : { width: widthFor('account') + 'px' }"
     >
       <header class="chrome-panel-header">
         <!-- Identity: open public profile in a new tab + copy its link. Kept at
@@ -211,6 +215,7 @@ const tabItems = computed(() => [
           </UTooltip>
           <UiPanelExpandButton :panel-id="'account'" />
           <UButton
+            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"
@@ -237,7 +242,7 @@ const tabItems = computed(() => [
       >
         <AccountProfileTab v-if="tab === 'profile'" />
         <template v-else-if="tab === 'reputation'">
-          <AccountReputationTab v-if="accountOpen" ref="wall" />
+          <AccountReputationTab v-if="accountOpenShown" ref="wall" />
         </template>
         <AccountUsageTab v-else-if="tab === 'usage'" />
         <AccountPlansTab v-else />

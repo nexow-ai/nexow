@@ -13,8 +13,9 @@ Everything a widget could do server-side was declarative: bot *processors* confi
 spec, widget-API *steps* over a closed set of operations. Both exist because the Cloudflare
 Workers runtime blocks `eval`, so authored code could not run inside our Worker. Workers for
 Platforms removes that constraint without weakening it: each deployment is its *own* Worker
-in a dispatch namespace, invoked by ours, with nothing bound to it but a service binding
-back to us, its declared secrets and its manifest.
+in a dispatch namespace, invoked by ours, with nothing bound to it but its declared secrets
+and its manifest. Its calls back to us leave through the outbound Worker, which alone holds
+a service binding to our Worker.
 
 ## The shape
 
@@ -66,8 +67,9 @@ iframe ──postMessage──▶ host bridge ──▶ Nitro
    widgets:apps sweep  (jobs, re-drives, retention, plan floors)
                        ▼ env.DISPATCHER.get('w-<id>', {}, { limits, outbound }).fetch(Request + token)
       user Worker = prelude (server/widgetApps/prelude) + backend/* modules
-                       ▼ env.NEXOW.fetch('/_wa/<op>')  — db, state, connection, ai, notify, emit, realtime, members, wallet
-      outbound Worker  — egress allow-list (permissions.egress), no private ranges, never our hosts
+                       ▼ fetch('https://nexow.internal/_wa/<op>')  — db, state, connection, ai, notify, emit, realtime, members, wallet
+      outbound Worker  — forwards _wa/* to our Worker (its HOST binding); for the rest, egress allow-list
+                         (permissions.egress), no private ranges, never our hosts
 ```
 
 `invokeDeployment` (`server/utils/widgetApps/deployments.ts`) is the one way to run a

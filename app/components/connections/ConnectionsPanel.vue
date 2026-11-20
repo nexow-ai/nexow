@@ -5,9 +5,11 @@ import { getVenue } from '~/connections/connectionCatalog'
 const { connectionsOpen, selectedVenueId, connectionsTab, connectionsSearch } = useConnectionsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
+// A page of the app shell (/connectors) instead of a side panel — see usePanelPage.
+const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => connectionsOpen.value && isPanelExpanded('connectors'))
+const expanded = computed(() => !pagePanel && connectionsOpen.value && isPanelExpanded('connectors'))
 const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n({ useScope: 'global' })
 
@@ -35,21 +37,21 @@ watch(connectionsSearch, (q) => {
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="[
+    :class="pagePanel ? 'w-full bg-default' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       connectionsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
+    :style="pagePanel ? undefined : { width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'connectors'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'connectors'" />
     <UiPanelInfoMenu :panel-id="'connectors'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
-      :style="expanded ? undefined : { width: widthFor('connectors') + 'px' }"
+      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      :style="expanded || pagePanel ? undefined : { width: widthFor('connectors') + 'px' }"
     >
       <header class="chrome-panel-header">
         <div class="flex items-center gap-2">
@@ -59,6 +61,7 @@ watch(connectionsSearch, (q) => {
         <div class="flex items-center gap-1">
           <UiPanelExpandButton :panel-id="'connectors'" />
           <UButton
+            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"

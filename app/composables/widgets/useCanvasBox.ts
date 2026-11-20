@@ -395,6 +395,30 @@ export function useCanvasBox(opts: {
     onFocus: opts.onFocus
   })
 
+  // A maximized box keeps its grips. Taking one ends the maximize: the box is
+  // docked at exactly the rect it had on screen (so nothing jumps) and the gesture
+  // carries on from there as an ordinary resize — it is no longer "maximized",
+  // just that size, and Restore has nothing left to undo.
+  function releaseMaximize(): void {
+    if (!maximized.value || fullscreen.value || opts.locked() || opts.reflow?.()) return
+    const cw = opts.canvasW()
+    const ch = opts.canvasH()
+    if (!cw || !ch) return
+    const r = availablePx()
+    opts.onUpdate({ fx: r.x / cw, fy: r.y / ch, fw: r.w / cw, fh: r.h / ch })
+    maximized.value = false
+  }
+
+  function startGesture(e: PointerEvent, mode: 'drag' | 'resize', edge?: WidgetResizeEdge): void {
+    if (mode === 'resize') releaseMaximize()
+    start(e, mode, edge)
+  }
+
+  function nudgeGesture(mode: 'drag' | 'resize', dx: number, dy: number, edge?: WidgetResizeEdge): boolean {
+    if (mode === 'resize') releaseMaximize()
+    return nudge(mode, dx, dy, edge)
+  }
+
   return {
     px,
     box,
@@ -414,8 +438,8 @@ export function useCanvasBox(opts: {
     dragging,
     cursor,
     dragOffset,
-    start,
+    start: startGesture,
     cancelGesture: cancel,
-    nudge
+    nudge: nudgeGesture
   }
 }

@@ -66,6 +66,13 @@ mockNuxtImport('useCommunityFriends', () => () => ({
 mockNuxtImport('useCommunityNotifications', () => () => ({ items: ref([]) }))
 mockNuxtImport('useConnectionRequests', () => () => ({ incomingCount: ref(0) }))
 mockNuxtImport('useAuth', () => () => ({ isAuthenticated: ref(true) }))
+const invites = vi.hoisted(() => ({ ids: [] as string[], loadIncoming: vi.fn(async () => {}) }))
+mockNuxtImport('useWidgetShareInvites', () => () => ({
+  incomingIds: ref(invites.ids),
+  unseenCount: ref(invites.ids.length),
+  arrival: ref(null),
+  loadIncoming: invites.loadIncoming
+}))
 mockNuxtImport('useConnectionRequestsLive', () => () => {})
 vi.mock('~/composables/community/useDirectConversations', () => ({
   useDirectConversations: () => ({ load: state.loadConversations, startRealtime: state.startRealtime, stopRealtime: state.stopRealtime })
@@ -98,6 +105,7 @@ const STUBS = {
   CommunityConnectionRequests: true,
   CommunitySavedLinksGrid: true,
   CollabWidgetDataInbox: true,
+  ShareWidgetInviteNotification: true,
   AccountNoticesTab: true
 }
 
@@ -378,6 +386,24 @@ describe('MessagesTab — hub mode (Community → Inbox)', () => {
     const items = levels(wrapper)[1]!.props('items') as Array<{ value: string }>
     expect(items.map((i) => i.value)).toEqual(['notifications', 'requests', 'notices'])
     expect(wrapper.findComponent({ name: 'CommunityYouInbox' }).exists()).toBe(true)
+  })
+
+  it('leads the notifications with the pending widget invitations, re-read on open', async () => {
+    invites.ids.splice(0, invites.ids.length, 's1', 's2')
+    invites.loadIncoming.mockClear()
+    try {
+      const wrapper = await mountHub()
+      // Unseen invitations light the Activity section.
+      const sections = levels(wrapper)[0]!.props('items') as Array<{ value: string, chip?: { show: boolean } }>
+      expect(sections.find((i) => i.value === 'activity')!.chip!.show).toBe(true)
+      levels(wrapper)[0]!.vm.$emit('update:modelValue', 'activity')
+      await wrapper.vm.$nextTick()
+      expect(invites.loadIncoming).toHaveBeenCalled()
+      const rows = wrapper.findAllComponents({ name: 'ShareWidgetInviteNotification' })
+      expect(rows.map((r) => r.props('shareId'))).toEqual(['s1', 's2'])
+    } finally {
+      invites.ids.splice(0)
+    }
   })
 
   it('wires the DM singletons itself, since no dock popup is open to do it', async () => {

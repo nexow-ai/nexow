@@ -32,10 +32,9 @@
 // docs/deep-links.md). That navigation is a full page load on purpose: the
 // deep-link engine binds when the app boots on `/`, not on a client-side hop.
 import { notify } from '~/utils/notify'
-import { isCloudMode } from '~/sync/mode'
-import { createWidgetRecord, getWidgetRecord } from '~/widgets/db'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 import {
+  fileShareLocally,
   useWidgetDirectShare,
   WidgetShareError,
   type WidgetDirectShare,
@@ -48,6 +47,9 @@ const { t, locale } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { load, accept, hasOwnWidget } = useWidgetDirectShare()
+// The same store the notification row and the message card read, so a refusal
+// given here is what they show too.
+const invites = useWidgetShareInvites()
 
 const shareId = computed(() => String(route.params.id ?? ''))
 const signedIn = computed(() => auth.isAuthenticated.value && !!auth.userId.value)
@@ -58,6 +60,9 @@ const loading = ref(false)
 const missing = ref(false)
 const problem = ref<WidgetShareProblem | null>(null)
 const adding = ref(false)
+const declining = ref(false)
+/** Declined from this device: the row is gone, but it was the viewer's doing. */
+const declined = computed(() => invites.declinedIds.value.includes(shareId.value))
 const codeOpen = ref(false)
 /** The share's snapshot is running inline. */
 const running = ref(false)
@@ -166,33 +171,13 @@ const problemText = computed(() => {
   }
 })
 
-/**
- * Privacy (local-storage) mode keeps this device's widgets out of user_docs, so
- * the copy accept_widget_share filed server-side would never reach it. File the
- * same copy locally, under the id the server chose, so the canvas link finds it.
- */
-async function fileLocally(widgetId: string, from: WidgetDirectShare) {
-  if (isCloudMode()) return
-  if (await getWidgetRecord(widgetId)) return
-  const versionId = crypto.randomUUID()
-  await createWidgetRecord(widgetId, [{
-    id: versionId,
-    // Never the sender's prompt — the server-side copy has none either (0158).
-    prompt: '',
-    code: from.code,
-    ...(from.files.length ? { files: from.files as { path: string, code: string }[] } : {}),
-    createdAt: Date.now(),
-    provenance: { origin: 'import', authorId: from.senderId }
-  }], versionId)
-}
-
 async function onAdd() {
   const current = share.value
   if (!current || adding.value) return
   adding.value = true
   try {
     const widgetId = await accept(current.id)
-    await fileLocally(widgetId, current)
+    await fileShareLocally(widgetId, current)
     await navigateTo(`/?widget=${encodeURIComponent(widgetId)}`, { external: true })
   } catch (error) {
     const kind = error instanceof WidgetShareError ? error.problem : 'other'
@@ -213,6 +198,29 @@ async function onAdd() {
     }
   } finally {
     adding.value = false
+  }
+}
+
+/** Decline: the recipient deletes the share (the parties' delete policy). */
+async function onDecline() {
+  const current = share.value
+  if (!current || declining.value || adding.value) return
+  declining.value = true
+  try {
+    await invites.ensure(current.id)
+    const answer = await invites.decline(current.id)
+    if (answer.ok || answer.problem === 'notFound') {
+      share.value = null
+      missing.value = true
+      return
+    }
+    notify({
+      level: 'error',
+      title: t('community.widgetInvite.declineFailed'),
+      ...(answer.problem === 'network' ? { description: t('community.widgetSharePage.network') } : {})
+    })
+  } finally {
+    declining.value = false
   }
 }
 
@@ -307,8 +315,12 @@ useHead(() => ({
 
       <div v-else-if="missing || !share" data-state="not-found" class="flex flex-col items-center gap-3 py-16 text-center">
         <UIcon name="i-lucide-package-x" class="size-8 text-dimmed" />
-        <p class="text-base font-semibold text-highlighted">{{ t('community.widgetSharePage.notFoundTitle') }}</p>
-        <p class="max-w-sm text-sm text-muted">{{ t('community.widgetSharePage.notFound') }}</p>
+        <p class="text-base font-semibold text-highlighted">
+          {{ declined ? t('community.widgetInvite.declinedTitle') : t('community.widgetSharePage.notFoundTitle') }}
+        </p>
+        <p class="max-w-sm text-sm text-muted">
+          {{ declined ? t('community.widgetInvite.declinedBody') : t('community.widgetSharePage.notFound') }}
+        </p>
         <UButton to="/" color="primary" variant="soft" size="sm">
           {{ t('community.widgetSharePage.openApp') }}
         </UButton>
@@ -411,7 +423,7 @@ useHead(() => ({
                 color="primary"
                 :icon="accepted ? 'i-lucide-play' : 'i-lucide-plus'"
                 :loading="adding"
-                :disabled="adding"
+                :disabled="adding || declining"
                 @click="onAdd"
               >
                 {{ accepted ? t('community.widgetSharePage.open') : t('community.widgetSharePage.add') }}
@@ -419,6 +431,19 @@ useHead(() => ({
               <p v-if="accepted" class="text-center text-xs text-dimmed">
                 {{ t('community.widgetSharePage.alreadyAdded') }}
               </p>
+              <UButton
+                v-else
+                block
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                :loading="declining"
+                :disabled="declining || adding"
+                data-action="decline"
+                @click="onDecline"
+              >
+                {{ t('community.widgetInvite.decline') }}
+              </UButton>
             </div>
           </template>
         </div>

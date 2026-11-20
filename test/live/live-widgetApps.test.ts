@@ -55,7 +55,7 @@ describe.runIf(ENABLED)('live: widget apps on Workers for Platforms (the shared 
     try { await engine.remove(deployment) } catch { /* already gone or never uploaded */ }
   })
 
-  it(`deploys a hello-world into ${names.namespace} bound to ${names.serviceName}, lists it, then removes it`, async () => {
+  it(`deploys a hello-world into ${names.namespace}, lists it, then removes it`, async () => {
     const result = await engine.deploy({ deployment, modules: MODULES, secrets: { TOKEN: 'live-secret' }, tags: ['deployer:live', 'lineage:live', 'plan:free'] })
     expect(result, JSON.stringify(result)).toEqual({ ok: true })
 
@@ -66,8 +66,9 @@ describe.runIf(ENABLED)('live: widget apps on Workers for Platforms (the shared 
 
     const settings = await cfGet(scriptUrl(CONFIG, deployment.scriptName) + '/settings')
     if (settings.status === 200 && Array.isArray(settings.body?.result?.bindings)) {
-      const bindings = settings.body.result.bindings as Array<{ type: string; name: string; service?: string }>
-      expect(bindings.find((b) => b.name === 'NEXOW')).toMatchObject({ type: 'service', service: names.serviceName })
+      const bindings = settings.body.result.bindings as Array<{ type: string; name: string }>
+      // No service binding: calls back into Nexow leave through the outbound Worker.
+      expect(bindings.filter((b) => b.type === 'service')).toEqual([])
       expect(bindings.map((b) => b.name)).toEqual(expect.arrayContaining(['WA_DEPLOYMENT_ID', 'WA_MANIFEST', 'TOKEN']))
       expect(settings.body.result.compatibility_flags ?? []).not.toContain('nodejs_compat')
     }

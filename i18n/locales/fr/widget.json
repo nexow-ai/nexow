@@ -393,6 +393,8 @@
       "widgetViewport": "Utiliser une fenêtre à la taille du widget",
       "reloadRemote": "Recharger le navigateur distant",
       "openOriginal": "Ouvrir l'original",
+      "paused": "En pause pour économiser du temps de navigateur. Ta page et tes connexions sont conservées.",
+      "resume": "Reprendre",
       "youtube": {
         "blocked": "YouTube ne lira pas cette vidéo ici.",
         "badId": "Ce lien ne pointe pas vers une vidéo YouTube.",

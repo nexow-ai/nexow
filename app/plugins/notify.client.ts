@@ -50,6 +50,7 @@ export default defineNuxtPlugin(() => {
       description: n.description,
       color: COLOR[n.level],
       ...(n.duration != null ? { duration: n.duration } : {}),
+      ...(n.onClick ? { onClick: n.onClick, class: 'cursor-pointer' } : {}),
       ...(n.actions?.length
         ? {
             actions: n.actions.map((a) => ({

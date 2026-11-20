@@ -50,6 +50,7 @@ export function useAppBadge() {
 
     const notices = useNoticeHistory()
     const notifications = useCommunityNotifications()
+    const widgetInvites = useWidgetShareInvites()
     const friends = useCommunityFriends()
     const dmGroups = useDmGroups()
 
@@ -60,6 +61,7 @@ export function useAppBadge() {
     const total = computed(() =>
       notices.unreadAlerts.value
       + notifications.unreadCount.value
+      + widgetInvites.unseenCount.value
       + friends.totalUnread.value
       + dmGroups.unreadGroupCount.value
     )

@@ -59,6 +59,15 @@ const { panels: customPanels } = useCustomPanels()
 // Derived, never stored: the sheet exists only while its panel is actually open.
 const expandedVisible = computed(() => !!expandedPanelId.value && isPanelOpen(expandedPanelId.value))
 
+// The sheet can be shrunk from the full viewport (UiSheetResizeGrips, below). Its
+// size reaches it as custom properties on the stack root, which every panel's
+// `.chrome-panel-expanded` column inherits — so no panel component is involved,
+// and resizing is a style change on a box that never moves in the DOM.
+const { sizeFor: sheetSizeFor, styleFor: sheetStyleFor } = useSheetSize()
+const sheetKey = computed(() => `panel:${expandedPanelId.value ?? ''}`)
+const sheetSized = computed(() => expandedVisible.value && !!sheetSizeFor(sheetKey.value))
+const sheetStyle = computed(() => (expandedVisible.value ? sheetStyleFor(sheetKey.value) : undefined))
+
 // Closing a maximized panel (the X, the switcher, the overflow guard) restores
 // it, so reopening it later lands on the normal column rather than on a sheet.
 watch(
@@ -522,8 +531,10 @@ watch(
       overlay
         ? 'chrome-panel-stack--overlay fixed top-(--nexow-chrome-bar-size) bottom-0 right-0 h-auto'
         : 'chrome-panel-stack--docked relative h-full',
-      expandedVisible ? 'z-[85]' : 'z-[70]'
+      expandedVisible ? 'z-[85]' : 'z-[70]',
+      sheetSized ? 'chrome-panel-stack--sheet-sized' : ''
     ]"
+    :style="sheetStyle"
   >
     <!-- Backdrop for the maximized panel. One for the stack, not one per panel: it
          has to sit under the sheet (z-86, from .chrome-panel-expanded) and over
@@ -537,6 +548,12 @@ watch(
       aria-hidden="true"
       @click="collapsePanel()"
     />
+    <!-- The sheet's resize grips. They cannot live inside the sheet (it is each
+         panel's own column, nine components), so they ride a frame with the SAME
+         geometry rule one layer above it: pointer-transparent except for the grips. -->
+    <div v-if="expandedVisible" class="chrome-panel-sheet-frame">
+      <UiSheetResizeGrips :size-key="sheetKey" />
+    </div>
 
     <!-- Same order as PANEL_ACTIONS (the strip's default left → right). v-if gates the FIRST
          mount only (see the header) — Vue keeps the template's order as each

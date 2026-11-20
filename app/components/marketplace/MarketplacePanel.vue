@@ -7,12 +7,17 @@
 //
 // Store — YOUR side of the marketplace: listings, purchases, royalties — was a
 // top-level panel of its own until 2026-11-01; it is the second view here now, so
-// the shop and your ledger share one place in the header strip. There is NO tab row
-// for the two (2026-11-02): browsing is the panel's job, so the Store is a bag
-// button in the title bar, and while it is showing the title bar wears a back
-// arrow to the shelf instead.
+// the shop and your ledger share one place in the header strip. There is NO tab for
+// it (2026-11-02): browsing is the panel's job, so the Store is a bag button in the
+// title bar, and while it is showing the title bar wears a back arrow to the shelf
+// instead.
 //
-// Both bodies are mounted only while the panel is open, so browsing costs its RPCs
+// The tab row under the title bar is for the two things there are to BROWSE: the
+// community's catalogue, and Templates — the official ready-made widgets, the same
+// tab the phone app's marketplace has (MarketplaceTemplatesShelf). It gives way to
+// the Store like the rest of the shop does.
+//
+// Every body is mounted only while the panel is open, so browsing costs its RPCs
 // on open (as the tab did on tab switch) instead of on every app boot, and the
 // ledger's three queries (listings, orders, royalty receipts) likewise. Reopening
 // reloads, which is also what keeps a ledger from showing yesterday's sales count.
@@ -20,10 +25,22 @@ const { marketplaceOpen, marketplaceView: view, openMarketItem } = useMarketplac
 const { t } = useI18n({ useScope: 'global' })
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
+// A page of the app shell (/marketplace) instead of a side panel — see usePanelPage.
+const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+/** On screen: open as a side panel, or always as a page. */
+const marketplaceOpenShown = computed(() => pagePanel || marketplaceOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => marketplaceOpen.value && isPanelExpanded('marketplace'))
+const expanded = computed(() => !pagePanel && marketplaceOpen.value && isPanelExpanded('marketplace'))
 const panelInfo = usePanelInfoMenu('marketplace')
+
+const browseTabs = computed(() => [
+  { value: 'browse', label: t('marketplace.views.browse'), icon: 'i-lucide-store' },
+  { value: 'templates', label: t('marketplace.views.templates'), icon: 'i-lucide-layout-template' }
+])
+function pickTab(next: string | null) {
+  if (next === 'browse' || next === 'templates') view.value = next
+}
 
 // The Store body exposes its refresh, which the title bar wears while that view
 // is showing — chrome, not content.
@@ -48,21 +65,21 @@ function onCatalogueScroll(event: Event) {
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="[
+    :class="pagePanel ? 'w-full bg-default' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       marketplaceOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="{ width: marketplaceOpen ? widthFor('marketplace') + 'px' : '0px' }"
+    :style="pagePanel ? undefined : { width: marketplaceOpen ? widthFor('marketplace') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'marketplace'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'marketplace'" />
     <UiPanelInfoMenu :panel-id="'marketplace'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : 'h-full'"
-      :style="expanded ? undefined : { width: widthFor('marketplace') + 'px' }"
+      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      :style="expanded || pagePanel ? undefined : { width: widthFor('marketplace') + 'px' }"
     >
       <header class="chrome-panel-header">
         <div v-if="view === 'store'" class="flex min-w-0 items-center gap-1">
@@ -85,7 +102,7 @@ function onCatalogueScroll(event: Event) {
           <span class="text-sm font-semibold text-highlighted">{{ $t('marketplace.title') }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <UTooltip v-if="view === 'browse'" :text="t('marketplace.views.openStore')">
+          <UTooltip v-if="view !== 'store'" :text="t('marketplace.views.openStore')">
             <UButton
               icon="i-lucide-shopping-bag"
               color="neutral"
@@ -110,6 +127,7 @@ function onCatalogueScroll(event: Event) {
           </UTooltip>
           <UiPanelExpandButton :panel-id="'marketplace'" />
           <UButton
+            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"
@@ -121,11 +139,21 @@ function onCatalogueScroll(event: Event) {
         </div>
       </header>
 
+      <!-- Catalogue / Templates. Not while the Store is showing: that view has its
+           own shelf tabs, and the arrow in the title bar is the way back. -->
+      <UiPanelTabs
+        v-if="marketplaceOpen && view !== 'store'"
+        :model-value="view"
+        :items="browseTabs"
+        data-testid="marketplace-tabs"
+        @update:model-value="pickTab"
+      />
+
       <!-- What is happening in the marketplace right now: publications, installs and
            forks, streaming in. Mounted only while the panel is open, like the
            catalogue, so it costs nothing on boot. Browse only — it is about the
            shop, not your ledger. -->
-      <section v-if="marketplaceOpen && view === 'browse'" class="flex shrink-0 flex-col">
+      <section v-if="marketplaceOpenShown && view === 'browse'" class="flex shrink-0 flex-col">
         <!-- Same disclosure as the Account panel's switcher and the Connectors panel's
              connected shelf: a subheader row, a small uppercase title with a turning
              chevron, and the live dot where those put their count. -->
@@ -165,8 +193,9 @@ function onCatalogueScroll(event: Event) {
       </section>
 
       <div class="min-h-0 flex-1 overflow-hidden">
-        <template v-if="marketplaceOpen">
+        <template v-if="marketplaceOpenShown">
           <MarketplaceCatalogue v-if="view === 'browse'" @scroll="onCatalogueScroll" />
+          <MarketplaceTemplatesShelf v-else-if="view === 'templates'" />
           <!-- The ledger is a full-height column of its own (shelf tabs, then one
                scroller per shelf), so the panel hands it the height and stays out. -->
           <MarketplaceMyListings v-else ref="ledger" class="h-full" />

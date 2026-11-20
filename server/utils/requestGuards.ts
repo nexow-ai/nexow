@@ -8,7 +8,7 @@
 // adds the coarse per-IP rate limit and the body byte cap on top.
 // See SCALABILITY_FINDINGS.md #1-4.
 
-export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao' | 'copilotRuns' | 'roomLive' | 'calls' | 'widgetActivity'
+export type GuardScope = 'codegen' | 'title' | 'connection' | 'community' | 'auth' | 'bot' | 'embed' | 'embedSession' | 'billing' | 'vault' | 'market' | 'device' | 'security' | 'buildReport' | 'buildLike' | 'scrape' | 'rum' | 'errors' | 'widgetApp' | 'widgetAppTicket' | 'vm' | 'phone' | 'dao' | 'copilotRuns' | 'roomLive' | 'calls' | 'widgetActivity'
 
 export interface RateRule {
   limit: number
@@ -37,6 +37,10 @@ export const RATE_RULES: Record<GuardScope, RateRule> = {
   // Web embed checks/previews perform server-side egress to arbitrary public HTTPS
   // pages. Keep them separate from connector BYOK budgets.
   embed: { limit: 60, windowMs: 60_000 },
+  // Cloud-browser bookkeeping — release, the tab poll, the session history. No egress
+  // to arbitrary pages, and a release refused for budget leaves a browser billing, so
+  // it gets its own, looser bucket instead of competing with the checks above.
+  embedSession: { limit: 120, windowMs: 60_000 },
   // Billing (checkout/portal) — auth-gated, each creates a Stripe object, so a modest
   // per-IP budget. The webhook is exempt (returns null from guardScope): it's inbound
   // from Stripe's egress IPs and is protected by signature verification instead.
@@ -138,6 +142,8 @@ export const MAX_BODY_BYTES: Record<GuardScope, number> = {
   bot: 32 * 1024,
   // A web embed body carries only the target URL.
   embed: 8 * 1024,
+  // Session ids, widget ids and a short list of pages.
+  embedSession: 8 * 1024,
   // A checkout/portal body is a tiny { plan, interval }.
   billing: 8 * 1024,
   // A vault body is one secret value (≤ 32KB per-field cap) plus JSON envelope,
@@ -391,6 +397,7 @@ export function guardScope(path: string): GuardScope | null {
   // The Agents run stream also spends the operator key in platform mode (one turn per
   // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
   if (p.startsWith('/api/agents/')) return 'codegen'
+  if (p === '/api/embeds/web/release' || p === '/api/embeds/web/pages' || p === '/api/embeds/web/sessions') return 'embedSession'
   if (p.startsWith('/api/embeds/')) return 'embed'
   // Virtual machines: launch/console/power/remove/terms — provisions paid infra.
   if (p.startsWith('/api/vms/')) return 'vm'

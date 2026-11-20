@@ -93,11 +93,16 @@ export function createHandler(options = {}) {
     }
     return backendPromise
   }
+  // On Workers for Platforms the call leaves through the global fetch: the outbound Worker
+  // recognises `https://nexow.internal/_wa/*` and hands it to the platform Worker over ITS
+  // service binding. A binding on the user Worker itself would run the platform's handler
+  // inside this Worker's outbound context, where the platform's own requests (Supabase, AI
+  // providers) are refused as undeclared egress. The node host has no outbound Worker and
+  // supplies `env.NEXOW` instead.
   const makeNexowFetch = options.nexowFetch ?? ((env) => (path, init) => {
-    if (!env?.NEXOW || typeof env.NEXOW.fetch !== 'function') {
-      return Promise.reject(new Error('NEXOW service binding is missing'))
-    }
-    return env.NEXOW.fetch(new Request('https://nexow.internal' + path, init))
+    const request = new Request('https://nexow.internal' + path, init)
+    if (env?.NEXOW && typeof env.NEXOW.fetch === 'function') return env.NEXOW.fetch(request)
+    return fetch(request)
   })
 
   return async function fetch(request, env) {

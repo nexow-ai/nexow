@@ -41,6 +41,7 @@ import {
   workspaceManifest
 } from '~/onboarding/templateCategories'
 import { uniqueName } from '~/marketplace/install'
+import { fetchTemplateRefs } from '~/marketplace/widgetTemplates'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 import type { Database } from '~/types/database.types'
 import type { Dashboard, Widget, Workspace } from '~/composables/widgets/useDashboards'
@@ -54,7 +55,12 @@ export function useStarterPack() {
   const { t } = useI18n({ useScope: 'global' })
   const dashboards = useDashboards()
   const seeded = usePersistedBooleanState(STARTER_SEEDED_KEY)
-  const seeding = ref(false)
+  // Shared across every caller, not one flag per component: the run outlives the modal
+  // that started it (it closes after a moment and the build carries on), so a second
+  // modal instance, or the Settings row that opens it, has to see the same "busy" or
+  // the same picks could be added twice.
+  const seeding = useState('nexow-starter-seeding', () => false)
+  const seedProgress = useExampleSeedProgress()
 
   /**
    * Which asset each slug means IN THIS DATABASE.
@@ -70,15 +76,10 @@ export function useStarterPack() {
    */
   async function resolveRows() {
     try {
-      const supabase = useSupabaseClient<Database>()
       // Every enabled row, not only `starter`: the categories draw on the template
-      // library too, and those are registered with starter = false.
-      const { data } = await supabase
-        .from('widget_templates')
-        .select('slug, asset_id, root_id, version')
-        .eq('enabled', true)
-      if (!data?.length) return undefined
-      return new Map(data.map((row) => [row.slug, row]))
+      // library too, and those are registered with starter = false. The registry
+      // read is shared with the Marketplace's Templates tab (widgetTemplates.ts).
+      return await fetchTemplateRefs(useSupabaseClient<Database>())
     } catch {
       return undefined
     }
@@ -228,6 +229,10 @@ export function useStarterPack() {
    * one is saved. It never switches the active workspace — the caller decides.
    * A workspace whose examples cannot be read or saved is skipped; `done` rejects only
    * when nothing at all could be added.
+   *
+   * The run is mirrored into useExampleSeedProgress as it goes, which is what the canvas
+   * draws its loader and skeletons from, and where the caller reads `failedScreens` to
+   * tell a complete run from a partial one.
    */
   function seedExampleWorkspaces(opts: { categories: readonly string[] }): {
     firstReady: Promise<void>
@@ -236,6 +241,7 @@ export function useStarterPack() {
     const plan = planExampleWorkspaces(opts.categories)
     if (seeding.value || !plan.length) return { firstReady: Promise.resolve(), done: Promise.resolve([]) }
     seeding.value = true
+    seedProgress.begin(plan)
 
     let markFirst!: () => void
     const firstReady = new Promise<void>((resolve) => { markFirst = resolve })
@@ -258,6 +264,9 @@ export function useStarterPack() {
         for (const [index, ws] of plan.entries()) {
           const screens = (await pending) ?? []
           pending = load(index + 1)
+          // What of this workspace actually reached the layout: stays empty on every
+          // way out below that skips it, so it is settled as failed exactly once.
+          let landed: Dashboard[] = []
           try {
             const boards: Dashboard[] = []
             for (const screen of screens) {
@@ -291,16 +300,20 @@ export function useStarterPack() {
               icon: ws.icon
             }
             dashboards.workspaces.value.push(workspace)
+            landed = boards
             seeded.value = true
             added.push(workspace.id)
             if (added.length === 1) markFirst()
           } catch {
             // This workspace's examples are lost; carry on with the rest.
+          } finally {
+            seedProgress.settleWorkspace(ws, landed)
           }
         }
         if (!added.length) throw new Error('No examples could be added')
         return added
       } finally {
+        seedProgress.end()
         seeding.value = false
         markFirst()
       }
