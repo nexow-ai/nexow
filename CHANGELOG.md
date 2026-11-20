@@ -2,6 +2,53 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.79.0](https://github.com/nexow-ai/nexow/compare/v0.78.0...v0.79.0) (2026-11-20)
+
+
+### Bug Fixes
+
+* **embeds:** keep the direct page when the proxied retry fails ([779905a](https://github.com/nexow-ai/nexow/commit/779905a1a2318a69d9d85430bd9296992fb28e42))
+* **embeds:** never relay Browserbase's own refusal text to the client ([55a8e73](https://github.com/nexow-ai/nexow/commit/55a8e7335a0aeaff750078f271f9c2ef5deb1151))
+* **embeds:** release only the caller's own cloud browser, without a plan gate ([f48ec33](https://github.com/nexow-ai/nexow/commit/f48ec33265f067d3b5f88b27faf24dc0f2d1ed6f))
+* **panels:** keep a page's side list of tabs clear of the panel's own blocks ([c7ae516](https://github.com/nexow-ai/nexow/commit/c7ae5169d8354571dcc83f5f88515d918c704714))
+* **panels:** keep the panel bodies live on their page ([90321e5](https://github.com/nexow-ai/nexow/commit/90321e57dfed8bf37564a2b1c198694c4cb70faa))
+* **panels:** size the library cards and connector grid on the page's width ([eb0b990](https://github.com/nexow-ai/nexow/commit/eb0b990fb9e330db75b64282e508b1e9cfe49521))
+* **profile:** let the wheel scroll the posts list on a profile ([f8d2ecc](https://github.com/nexow-ai/nexow/commit/f8d2eccbd77ab44b782a01cc36f9dd23de69839d))
+* **shell:** mount the panels' dialogs on their pages too ([277269a](https://github.com/nexow-ai/nexow/commit/277269af25db7a02fff917488e251272f8eb3a2a))
+* **shell:** satisfy the type checker in the page host and the tour hop ([817b258](https://github.com/nexow-ai/nexow/commit/817b258a219a8783f804d999dcf0d90343ba36b5))
+* **starter:** match art-roulette v1 to its stamped hash ([0104333](https://github.com/nexow-ai/nexow/commit/0104333c1fc7e4fbd17a4496f1dc1f83e940c8f5))
+* **starter:** match grid-mix v1 to its stamped hash ([2602954](https://github.com/nexow-ai/nexow/commit/26029548cdc42e6ed66a266d0d6177a881f966ff))
+* **widget-apps:** route backend callbacks through the outbound Worker ([8037df9](https://github.com/nexow-ai/nexow/commit/8037df961b0ddba1b0c6009b9a470e45209674c4))
+* **widgets:** wait for the plan to load before refusing a website embed ([f48218d](https://github.com/nexow-ai/nexow/commit/f48218d7470033f7ecab568e27c76e417ebddfdc))
+
+
+### Features
+
+* **canvas:** show a loader and widget skeletons while example screens are added ([a05b016](https://github.com/nexow-ai/nexow/commit/a05b0163d15a2dd433ea7980269a99f12770ca06))
+* **comments:** announce new comments in an open post ([f66b5a5](https://github.com/nexow-ai/nexow/commit/f66b5a50423922250561041a22fa9cead51ef2d9))
+* **community:** put the feed and the Community page on the app shell ([f7638f2](https://github.com/nexow-ai/nexow/commit/f7638f236146e01854db41e6c8251e610e4545e7))
+* **dashboard:** open the Website palette chip straight on its URL form ([8eb3a97](https://github.com/nexow-ai/nexow/commit/8eb3a970239164c9f00200664bda4946e5c4f32c))
+* **deploy:** bind the widget apps dispatch namespace ([862fe41](https://github.com/nexow-ai/nexow/commit/862fe416f36e15310bbd250a38241fcfb22de188))
+* **header:** a Pages menu from the canvas to the app shell ([b19855d](https://github.com/nexow-ai/nexow/commit/b19855dc7895214286c2291dfd02101a478058f9))
+* **marketplace:** add a Templates tab, as on mobile ([2449357](https://github.com/nexow-ai/nexow/commit/244935769afc92ef4c25dd72f960371b5bfd4fab))
+* **marketplace:** let the catalogue filters drive other lists ([9288198](https://github.com/nexow-ai/nexow/commit/928819856223e1a45a6fd08b3499ea4a312b88e7))
+* **messages:** show a widget sent privately as an actionable card ([0dd3f99](https://github.com/nexow-ai/nexow/commit/0dd3f996a30a29b8fc9dc282e4d20634a5ebeda8))
+* **notifications:** lead the inbox with pending widget invitations ([c2f60e3](https://github.com/nexow-ai/nexow/commit/c2f60e35df414d2df9cbbadd5a63f804814a7649))
+* **notify:** let a toast act as a doorway with an onClick ([558b3fb](https://github.com/nexow-ai/nexow/commit/558b3fb981bcd6f3cc8eaae713dba857dca5f5a3))
+* **onboarding:** track example seeding and lock the add button while it runs ([e69b9b8](https://github.com/nexow-ai/nexow/commit/e69b9b8a64ffb7a98db09d74e849687f00576368))
+* **panels:** let a side panel render as a full page ([9100d61](https://github.com/nexow-ai/nexow/commit/9100d61b1a3936a72950307a0da931c9b2ba25c4))
+* **panels:** remove a widget panel from the panels menu ([aeba7db](https://github.com/nexow-ai/nexow/commit/aeba7dbcc7392a0fab5e2a146bf0071ebc3702d8))
+* **profile:** put the public profile page on the app shell ([6397aa8](https://github.com/nexow-ai/nexow/commit/6397aa8f67a73f75844cf83441d04439c3a3af1d))
+* **share:** decline a widget invitation from its page ([78dffbf](https://github.com/nexow-ai/nexow/commit/78dffbf9148200d1fa31c1b7defff52a4ea31a85))
+* **share:** keep one store of widget invitations with add and decline ([cb3cfbc](https://github.com/nexow-ai/nexow/commit/cb3cfbcd940fcf04bc8f7a0e7203d6076b69bf24))
+* **shell:** an app shell with the canvas panel strip as its navigation ([771ba00](https://github.com/nexow-ai/nexow/commit/771ba000a20ae76c2c8580c51a3c7afaf07af8a6))
+* **shell:** open the panels as pages of the app shell ([0ca4f00](https://github.com/nexow-ai/nexow/commit/0ca4f009efc5a592ea67ad33b0c6e7d052372cb6))
+* **shell:** send old panel links that land in the shell to the page ([6fb15b2](https://github.com/nexow-ai/nexow/commit/6fb15b2660f2d15afaf61eec2f4bc1c2d1242ca4))
+* **shortcuts:** a panels-only mode for pages without a canvas ([bf81362](https://github.com/nexow-ai/nexow/commit/bf813628757b32e38e28ecbd28bedcef20698c07))
+* **widget:** drop "Collapse to title" from the header and the menu ([b8edbbd](https://github.com/nexow-ai/nexow/commit/b8edbbd79ce6bc8be19fff5ea271f6f1d0176973))
+* **widget:** resize a maximized or full-screen window ([7801401](https://github.com/nexow-ai/nexow/commit/780140169fe0cf66d0405b0df07b05e4e374b254))
+* **widgets:** open every on-screen website widget in a cloud browser ([ec2396d](https://github.com/nexow-ai/nexow/commit/ec2396d985201d3f5230d29c55ffedf2b4aaca25))
+
 ## [0.78.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.78.1-dev.7...v0.78.1-dev.8) (2026-11-19)
 
 
