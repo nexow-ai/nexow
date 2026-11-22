@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.79.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.79.0...v0.79.1-dev.1) (2026-11-20)
+
+
+### Bug Fixes
+
+* **widgets:** stop naming a widget after its latest chat message ([8c11bc9](https://github.com/nexow-ai/nexow/commit/8c11bc9636dbee0e4c00d81fb2d0ff3307a8a30a))
+
+
+### Features
+
+* **widgets:** let a widget save a file on the viewer's device ([2f39f98](https://github.com/nexow-ai/nexow/commit/2f39f98cb3ae8596d862903f0bba6ac81a833e7b))
+
 # [0.79.0](https://github.com/nexow-ai/nexow/compare/v0.78.0...v0.79.0) (2026-11-20)
 
 

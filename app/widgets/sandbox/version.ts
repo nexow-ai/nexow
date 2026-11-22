@@ -241,7 +241,11 @@ export function hash(s: string): string {
 // v47: added ctx.data.calendar()/calendarBusy() (Google Calendar) and ctx.data.mail()/
 // mailThread() (Gmail) — read-only, reuse the data:request RPC; no CSP change.
 // v48: added ctx.data.chats()/chatMessages() (WhatsApp) — read-only, same RPC; no CSP change.
-export const SANDBOX_VERSION = 'sandbox-v48'
+// v49: ctx.files.download(name, data, { type }) — saves a file on the viewer's device,
+// owner or not, through the host (files:request 'download'); a click on
+// <a download href="blob:|data:"> is routed to it. The frame still has no
+// allow-downloads. No CSP change.
+export const SANDBOX_VERSION = 'sandbox-v49'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are

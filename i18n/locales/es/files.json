@@ -283,6 +283,11 @@
         "chars": "Los nombres de hoja no pueden contener los caracteres : / ? * [ ] ni una barra invertida, ni empezar o terminar con un apóstrofo.",
         "taken": "Ya hay una hoja llamada «{name}»."
       }
+    },
+    "widgetDownload": {
+      "ready": "{name} está listo",
+      "readyBody": "Tu widget ha preparado un archivo para guardar en este dispositivo.",
+      "save": "Guardar"
     }
   }
 }

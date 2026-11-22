@@ -137,6 +137,26 @@ function nexowReportSiteOpen(e){
     alt: e.button === 1 || !!(e.metaKey || e.ctrlKey || e.shiftKey)
       || hit.a.getAttribute('data-nexow-open') === 'tab' }, '*');
 }
+// <a download href="blob:…|data:…"> — the way every tutorial saves a generated file —
+// is dropped by the browser here (no allow-downloads). Hand the click's file to
+// ctx.files.download instead, so the obvious code works. Same bubble-phase,
+// defaultPrevented opt-out as links above.
+function nexowSaveDownloadLink(e){
+  if (e.button !== 0 || e.defaultPrevented || !e.isTrusted) return;
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  const node = path[0] || e.target;
+  const a = node && node.closest ? node.closest('a[href]') : null;
+  if (!a) return;
+  const raw = (a.getAttribute('href') || '').trim();
+  if (!/^(blob|data):/i.test(raw)) return;
+  if (!a.hasAttribute('download') && !/^blob:/i.test(raw)) return;
+  e.preventDefault();
+  const name = a.getAttribute('download') || 'download';
+  fetch(raw).then(function(r){ return r.blob(); })
+    .then(function(b){ return files.download(name, b); })
+    .catch(function(err){ console.error('[nexow] download failed:', err && err.message ? err.message : err); });
+}
+window.addEventListener('click', nexowSaveDownloadLink);
 window.addEventListener('click', nexowReportSiteOpen);
 window.addEventListener('auxclick', nexowReportSiteOpen);
 // A <form> in here can only ever navigate: this frame is sandbox="allow-scripts"

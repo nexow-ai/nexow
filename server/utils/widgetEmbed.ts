@@ -7,6 +7,7 @@ import { parseWidgetIcon, type WidgetIconSpec } from '~/widgets/widgetIcon'
 import { parseWidgetPwa, type WidgetPwaIdentity } from '~/widgets/pwa/identity'
 import { WIDGET_CHILD_SEP, widgetChildId } from '~/sync/docTypes'
 import { gameKeyFor } from '~/widgets/scores'
+import { titleFromPrompt } from '~/codegen/titleContract'
 import type { MobileWidgetPersistenceSnapshot } from '~/widgets/mobilePersistenceContract'
 
 type Db = SupabaseClient<Database>
@@ -212,7 +213,7 @@ export function widgetEmbedFromDocs(
       versionDocId: versionRow?.doc_id ?? null,
       versionUpdatedAt: versionRow?.updated_at ?? null
     } } : {}),
-    title: pwa?.name ?? titleFromHead(head, version),
+    title: pwa?.name ?? titleFromHead(head, versions[0] ?? null),
     ...(parseWidgetIcon(head?.icon) ? { icon: parseWidgetIcon(head?.icon)! } : {}),
     ...(pwa ? { pwa } : {}),
     ...(lineageId ? { lineageId } : {}),
@@ -331,12 +332,16 @@ export async function runWidgetStoreMethod(
   return true
 }
 
-function titleFromHead(head: Record<string, unknown> | null, version: WidgetVersion | null): string {
+/** The widget's name. Without one on the head, the ORIGINAL request names it
+ *  ([first] is the oldest version), shaped like a title: the active version's prompt
+ *  is the latest chat message ("it still doesn't download…"), never a name. */
+function titleFromHead(head: Record<string, unknown> | null, first: WidgetVersion | null): string {
   const meta = objectValue(head?.meta)
+  const prompt = stringValue(first?.prompt)
   return stringValue(head?.title)
     ?? stringValue(meta?.title)
     ?? stringValue(meta?.name)
-    ?? stringValue(version?.prompt)?.slice(0, 72)
+    ?? (prompt && prompt !== '(chat edit)' ? titleFromPrompt(prompt) || undefined : undefined)
     ?? 'Widget'
 }
 

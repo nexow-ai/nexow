@@ -283,6 +283,11 @@
         "chars": "Sheet names can't contain the characters : / ? * [ ] or a backslash, or start or end with an apostrophe.",
         "taken": "There's already a sheet called “{name}”."
       }
+    },
+    "widgetDownload": {
+      "ready": "{name} is ready",
+      "readyBody": "Your widget prepared a file to save on this device.",
+      "save": "Save"
     }
   }
 }
