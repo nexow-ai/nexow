@@ -17,7 +17,7 @@ export const PLOT_MAX_POINTS = 2_000
 export const RUN_JS_TOOL: ToolDef = {
   name: 'run_js',
   description:
-    "Run JavaScript in this widget's own console (an async function body; `return` a value) to fetch, inspect or compute data without changing the widget. The same `ctx` the widget gets is in scope: ctx.data.history/subscribe/query/feed/http(), connected venues, ctx.state. console.log output and the returned value come back as text (6000 chars max; return small summaries, not raw dumps). Use it to answer questions, check a live value, test a call before building, or prepare numbers for plot_data. 20 s timeout. Needs the user's browser open.",
+    "Run JavaScript in this widget's own console (an async function body; `return` a value) to fetch, inspect or compute data without changing the widget. The same `ctx` the widget gets is in scope: ctx.data.history/subscribe/query/feed/http(), connected venues, ctx.state. console.log output and the returned value come back as text (6000 chars max; return small summaries, not raw dumps). Use it to answer questions, check a live value, test a call before building, or prepare numbers for plot_data. 20 s timeout. Needs the user's browser open. This console is NOT the running widget: ctx.files writes (save/pick/remove) are refused here even for the owner, and ctx.files.download does not save — it answers { dryRun: true, size } — so test the bytes here, never conclude from this console that a file API fails in the widget.",
   input_schema: {
     type: 'object',
     properties: {
