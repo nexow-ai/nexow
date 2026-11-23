@@ -112,6 +112,11 @@ const draft = ref('')
 const saving = ref(false)
 
 const isSelf = computed(() => !!auth.userId.value && auth.userId.value === props.post.profile_id)
+/** The viewer's own widget post with no picture yet: its first live render repairs it
+ *  for every reader (see CommunityWidgetPreview / useThumbnailBackfill). */
+const ownWidgetBackfillId = computed(() =>
+  isSelf.value && widgetArtifact.value && !widgetArtifact.value.thumbnail ? props.post.id : null
+)
 const isPinned = computed(() => !!props.post.pinned_at)
 const wasEdited = computed(() => !!props.post.updated_at && props.post.updated_at !== props.post.created_at)
 
@@ -1099,13 +1104,13 @@ defineExpose({
 
     <div
       v-else-if="widgetArtifact"
-      class="post-widget mt-3 overflow-hidden rounded-xl border border-default bg-elevated/30"
+      class="post-widget mt-3 overflow-hidden rounded-2xl"
     >
-      <!-- The widget on a PHONE-SHAPED (9:16) stage, like every widget card, centred
-           on a blurred wash of its own picture (generated art without one), so the
-           post keeps its width. -->
+      <!-- The widget is the post: a PHONE-SHAPED (9:16) stage as tall as the viewport
+           allows, on a blurred wash of its own picture (generated art without one), with
+           only a thin caption under it — no frame, no box around the box. -->
       <div
-        class="post-widget-stage relative flex justify-center overflow-hidden p-3"
+        class="post-widget-stage relative flex justify-center overflow-hidden px-2 py-3 sm:py-4"
         :style="widgetArtifact.thumbnail ? undefined : { background: textTileBackground(post.id, authorAccentColor) }"
         data-testid="post-widget-stage"
       >
@@ -1116,7 +1121,7 @@ defineExpose({
           aria-hidden="true"
           class="phone-backdrop pointer-events-none absolute inset-0 size-full object-cover"
         >
-        <div class="post-widget-phone relative aspect-[9/16] h-[min(440px,62vh)] max-w-full overflow-hidden rounded-2xl bg-default">
+        <div class="post-widget-phone relative aspect-[9/16] h-[min(600px,72vh)] max-w-full overflow-hidden rounded-2xl bg-default">
           <!-- Locked: the pitch, and nothing that could be reassembled into the widget.
                There is no sandbox here because there is no code here — the preview the
                server sent for an unpaid viewer carries none. -->
@@ -1139,6 +1144,7 @@ defineExpose({
             <CommunityWidgetPreview
               :post-id="post.id"
               :artifact="widgetArtifact"
+              :backfill-post-id="ownWidgetBackfillId"
               class="size-full"
             />
             <UTooltip v-if="canExpand" :text="t('community.artifact.openBigger')">
@@ -1155,13 +1161,11 @@ defineExpose({
           </div>
         </div>
       </div>
-      <!-- One footer band: what it is, what it talks to, and Save / Fork. -->
-      <div class="flex items-center gap-2 border-t border-default px-3 py-2">
-        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
-          <UIcon name="i-lucide-box" class="size-4" />
-        </span>
+      <!-- One quiet caption: what it is, what it talks to, and Save / Fork. The post's
+           header already names the author, so the widget's own name stays small. -->
+      <div class="flex items-center gap-2 px-1 pb-0.5 pt-2">
         <div class="min-w-0 flex-1">
-          <p class="truncate text-[13px] font-semibold text-highlighted">{{ widgetArtifact.title }}</p>
+          <p class="truncate text-xs font-medium text-default">{{ widgetArtifact.title }}</p>
           <p class="flex min-w-0 items-center gap-1 truncate text-[11px] text-dimmed">
             <span>{{ t('community.artifact.versions', { n: widgetVersionCount }) }}</span>
             <template v-if="installCount"><span aria-hidden="true">·</span><span>{{ t('community.artifact.installs', { n: installCount }) }}</span></template>
