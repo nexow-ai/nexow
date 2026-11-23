@@ -34,6 +34,9 @@ export interface CopilotRunScope {
   /** The `app` group. Only ever true for a client that sent `browserTools` — the app
    *  tools are carried out by that tab, and an older tab could never answer them. */
   app?: boolean
+  /** The server's own `messages` tool (Nexow DMs and groups), for a client without
+   *  the app group — the mobile app asks for it. Never set together with `app`. */
+  messages?: boolean
 }
 
 /** The app as the user saw it when they sent (appStateSummary) — the user turn's
@@ -113,16 +116,24 @@ export interface CopilotRunProgress {
  */
 export interface CopilotRunConfirm {
   toolUseId: string
-  request: {
-    kind: 'order' | 'closePosition'
-    venue: string
-    account?: string
-    symbol: string
-    side?: 'buy' | 'sell' | 'long' | 'short'
-    units?: number
-    type?: 'market' | 'limit'
-    price?: number
-  }
+  request:
+    | {
+        kind: 'order' | 'closePosition'
+        venue: string
+        account?: string
+        symbol: string
+        side?: 'buy' | 'sell' | 'long' | 'short'
+        units?: number
+        type?: 'market' | 'limit'
+        price?: number
+      }
+    | {
+        /** A Nexow message (the server `messages` tool's send). */
+        kind: 'message'
+        to: string
+        group?: boolean
+        text: string
+      }
   askedAt: number
   decision?: 'approved' | 'declined'
   decidedAt?: number
@@ -207,7 +218,8 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
     connectors: scopeIn.connectors !== false,
     widgets: scopeIn.widgets !== false,
     trading: scopeIn.trading === true,
-    ...(originTab && scopeIn.app === true ? { app: true } : {})
+    ...(originTab && scopeIn.app === true ? { app: true } : {}),
+    ...(!(originTab && scopeIn.app === true) && scopeIn.messages === true ? { messages: true } : {})
   }
   const context = typeof body.context === 'string' && body.context.trim()
     ? body.context.slice(0, COPILOT_RUN_CONTEXT_MAX)
