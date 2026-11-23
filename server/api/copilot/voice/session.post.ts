@@ -51,6 +51,7 @@ export default defineEventHandler(async (event) => {
         speed: req.speed,
         delivery: req.delivery,
         language: req.language,
+        uiLanguage: req.uiLanguage,
         mode: req.mode
       })
     })

@@ -18,6 +18,8 @@ export interface VoiceSessionRequest {
   speed: number
   delivery: string
   language: VoiceLanguage
+  /** The app's language: the accent the voice defaults to when `language` is 'auto'. */
+  uiLanguage?: Exclude<VoiceLanguage, 'auto'>
   mode: VoiceMode
 }
 
@@ -34,7 +36,11 @@ export function validateVoiceSessionBody(body: unknown): Parsed<VoiceSessionRequ
   const language = typeof o.language === 'string' && (VOICE_LANGUAGES as readonly string[]).includes(o.language) ? (o.language as VoiceLanguage) : 'auto'
   const mode: VoiceMode = o.mode === 'pushToTalk' ? 'pushToTalk' : 'handsFree'
   const delivery = typeof o.delivery === 'string' ? o.delivery.replace(/\s+/g, ' ').trim().slice(0, VOICE_DELIVERY_MAX) : ''
-  return { ok: true, value: { sessionId, voice: o.voice, speed: clampSpeed(o.speed), delivery, language, mode } }
+  // Optional and dropped when unknown: an older client never sends it.
+  const uiLanguage = typeof o.uiLanguage === 'string' && o.uiLanguage !== 'auto' && (VOICE_LANGUAGES as readonly string[]).includes(o.uiLanguage)
+    ? (o.uiLanguage as Exclude<VoiceLanguage, 'auto'>)
+    : undefined
+  return { ok: true, value: { sessionId, voice: o.voice, speed: clampSpeed(o.speed), delivery, language, ...(uiLanguage ? { uiLanguage } : {}), mode } }
 }
 
 export interface VoiceTickRequest {
