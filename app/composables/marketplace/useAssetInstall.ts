@@ -50,6 +50,11 @@ import { commitOutboxJournal } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
 import { uid } from '~/sync/session'
 
+/** Where a canvas install goes. Without a screen, the one in front of the reader. */
+export interface InstallTargetOptions {
+  screenId?: string
+}
+
 export function useAssetInstall() {
   const { workspaces, activeWorkspace, setActive, setActiveWorkspace, snapshot, deployWidgetArtifact } = useDashboards()
   const rerender = useWidgetRerender()
@@ -314,13 +319,32 @@ export function useAssetInstall() {
    */
   async function installOrPrice(
     assetId: string,
-    target: 'canvas' | 'library'
+    target: 'canvas' | 'library',
+    opts?: InstallTargetOptions
   ): Promise<{ kind?: AssetKind; payment?: PaymentRequired }> {
+    // A widget lands on the ACTIVE screen. When the caller named one (the store's
+    // Install asks which), go there first — before anything is fetched or counted — so
+    // the widget appears in front of the reader, on the screen they chose, through the
+    // same placement every install uses.
+    if (target === 'canvas' && opts?.screenId && !openScreen(opts.screenId)) {
+      throw new Error('The chosen screen is gone or locked.')
+    }
     const { result, payment } = await fetchForInstallOrPrice(assetId)
     if (payment) return { payment }
     if (!result) return {}
     const kind = await materializeInstall(result, target)
     return kind ? { kind } : {}
+  }
+
+  /** Make [screenId] the screen in front of the reader. False when no workspace has it,
+   *  or it is locked (an install would be refused there). */
+  function openScreen(screenId: string): boolean {
+    const workspace = workspaces.value.find((w) => w.dashboards.some((d) => d.id === screenId))
+    const screen = workspace?.dashboards.find((d) => d.id === screenId)
+    if (!workspace || !screen || screen.locked) return false
+    if (workspace.id !== activeWorkspace.value.id) setActiveWorkspace(workspace.id)
+    setActive(screenId)
+    return true
   }
 
   /** Install a widget release through the registry (0193) at the commit it published.

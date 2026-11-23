@@ -41,6 +41,8 @@
 {"dir":"out","msg":{"__nexow":true,"type":"theme:update","theme":{"dark":true,"colors":{"background":"#0a0a0a","text":"#e5e5e5","grid":"#262626","up":"#22c55e","down":"#ef4444","accent":"#3b82f6"}}}}
 {"dir":"out","msg":{"__nexow":true,"type":"data:pause"}}
 {"dir":"out","msg":{"__nexow":true,"type":"data:resume"}}
+{"dir":"out","msg":{"__nexow":true,"type":"frame:hold"}}
+{"dir":"out","msg":{"__nexow":true,"type":"frame:release"}}
 {"dir":"out","msg":{"__nexow":true,"type":"files:changed","files":[{"path":"notes.txt","size":12}]}}
 {"dir":"out","msg":{"__nexow":true,"type":"files:dropped","files":[]}}
 {"dir":"out","msg":{"__nexow":true,"type":"files:response","reqId":4,"result":[]}}

@@ -82,6 +82,9 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   retryPersistence(): Promise<void>
   resolvePersistence(choice: 'local' | 'remote'): Promise<void>
   resumeData(): void
+  /** Mounted ahead of being seen: the frame parks its animation, timers and sound but
+   *  keeps its data live (the sandbox's 'frame:hold'). False brings it on screen. */
+  holdFrame(held: boolean): void
   postTheme(): void
   capture(req: { pixelRatio: number; backgroundColor?: string }): Promise<{ dataUrl: string; width: number; height: number }>
   evaluate(source: string): Promise<WidgetEvalResult>
@@ -392,6 +395,14 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
   const data = createBridgeData(ctx, { connections: connectionStore, widgetConn, orderConfirm, rpc, room, apps })
   const files = createBridgeFilesEmbed(ctx, { webAccess, siteQuota })
   const { pendingDataCalls, settleDataCall, hostSubs, diagTicked, clearSubs, resumeData } = data
+  // Held = mounted ahead of being seen (see holdFrame). Remembered so a document that
+  // boots later, or rebuilds, is held from its first line too.
+  let frameHeld = false
+  function holdFrame(held: boolean): void {
+    if (held === frameHeld) return
+    frameHeld = held
+    post({ type: held ? 'frame:hold' : 'frame:release' })
+  }
   function pauseData(): void {
     void checkpoint().catch(error => persistenceChanged({ status: 'error', message: error instanceof Error ? error.message : 'Widget changes could not be saved.' }))
     sharedData.setPaused(true)
@@ -689,6 +700,8 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
       // screen's widgets) missed the 'data:pause' sent before its document
       // existed — replay it so the fresh sandbox parks animation immediately.
       if (data.isDataPaused()) post({ type: 'data:pause' })
+      // Same for a frame mounted ahead of being seen: held before its code runs.
+      if (frameHeld) post({ type: 'frame:hold' })
       // The fresh document's handler registries start empty, so its first
       // room handler will re-send room:subscribe — mirror that by leaving.
       room.leaveRoom()
@@ -1175,6 +1188,7 @@ export function useWidgetBridge(opts: WidgetBridgeOptions): {
     clearSubs,
     pauseData,
     resumeData: () => { sharedData.setPaused(false); resumeData(); durableClient?.wake() },
+    holdFrame,
     flushPending: flushEverything,
     checkpoint,
     persistenceStatus: () => sharedData.usesSharedFrame() ? sharedData.persistenceStatus() : durableClient?.snapshot() ?? lastPersistenceStatus,

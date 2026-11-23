@@ -808,6 +808,28 @@ describe('useWidgetBridge', () => {
       expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
     })
 
+    // Mounted ahead of being seen: the frame waits, the data does not.
+    it('a held frame opens its upstream now and is released without a resume', async () => {
+      h.bridge.holdFrame(true)
+      expect(h.win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ __nexow: true, type: 'frame:hold' }), '*')
+      await subscribe(1)
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
+      h.win.postMessage.mockClear()
+      h.bridge.holdFrame(false)
+      expect(h.win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ __nexow: true, type: 'frame:release' }), '*')
+      expect(h.win.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'data:resume' }), '*')
+      expect(hubSubscribeSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('holds a document that boots after the hold, before its code runs', () => {
+      h.bridge.holdFrame(true)
+      h.win.postMessage.mockClear()
+      h.bridge.onMessage(h.evt({ __nexow: true, type: 'ready' }))
+      const types = h.win.postMessage.mock.calls.map(([m]) => (m as { type: string }).type)
+      expect(types).toContain('frame:hold')
+      expect(types.indexOf('frame:hold')).toBeLessThan(types.indexOf('init') === -1 ? Infinity : types.indexOf('init'))
+    })
+
     it('a double pause/resume is idempotent', async () => {
       await subscribe(1)
       h.bridge.pauseData()

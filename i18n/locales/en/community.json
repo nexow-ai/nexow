@@ -507,7 +507,8 @@
       "onlyWidgets": "Only widgets",
       "clearTag": "Stop filtering by #{tag}",
       "emptyCategory": "No widgets in {category} yet.",
-      "emptyWidgets": "No widgets here yet."
+      "emptyWidgets": "No widgets here yet.",
+      "clearAll": "Clear filters"
     },
     "explore": {
       "resizeTile": "Resize tile",
@@ -1508,6 +1509,15 @@
       "openMedia": "Open media",
       "opening": "Opening…",
       "unavailable": "This content is no longer available to you."
+    },
+    "sections": {
+      "label": "Community views",
+      "explore": "Explore",
+      "feed": "Feed"
+    },
+    "join": {
+      "title": "Join the community",
+      "body": "Follow people, react to posts and add their widgets to your dashboard."
     }
   }
 }

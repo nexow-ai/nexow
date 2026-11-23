@@ -120,6 +120,33 @@ export async function readCommentEmbed(event: H3Event, commentId: string): Promi
   return commentEmbedFromRow(data)
 }
 
+interface AssetDetailRow {
+  asset_id?: string | null
+  kind?: string | null
+  preview?: unknown
+  published_at?: string | null
+}
+
+/** A store listing to TRY (/embed/try/<asset>): the public preview
+ *  `marketplace_asset_detail` already serves its page — the runnable artifact of a
+ *  free listing, or the locked pitch of a priced one the caller has not bought,
+ *  which has no code and answers null here. Reading it counts no install and writes
+ *  nothing: trying is not installing. */
+export function assetTryEmbedFromRow(row: AssetDetailRow | null): PostEmbedPayload | null {
+  if (!row || row.kind !== 'widget') return null
+  const preview = objectValue(row.preview)
+  if (!preview || preview.locked === true) return null
+  return postEmbedFromRow({ id: row.asset_id, kind: 'widget', artifact: preview, updated_at: row.published_at })
+}
+
+export async function readAssetTryEmbed(event: H3Event, assetId: string): Promise<PostEmbedPayload | null> {
+  const db = await scopedClient(event)
+  const { data, error } = await db.rpc('marketplace_asset_detail', { p_asset_id: assetId })
+  if (error) throw createError({ statusCode: 500, statusMessage: `Listing read failed: ${error.message}` })
+  const row = (Array.isArray(data) ? data[0] : data) as AssetDetailRow | undefined
+  return assetTryEmbedFromRow(row ?? null)
+}
+
 async function scopedClient(event: H3Event): Promise<Db> {
   const token = bearerTokenFromAuthorization(getRequestHeader(event, 'authorization'))
   if (!token) return await serverSupabaseClient<Database>(event)

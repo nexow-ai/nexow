@@ -492,7 +492,8 @@
     "filters": {
       "mosaic": "Mosaïque",
       "reels": "Reels",
-      "views": "Vues Découvrir"
+      "views": "Vues Découvrir",
+      "clearAll": "Effacer les filtres"
     },
     "explore": {
       "resizeTile": "Redimensionner la vignette",
@@ -1458,6 +1459,15 @@
       "window": "3 derniers jours",
       "tagsLabel": "Hashtags tendance",
       "people": "Personnes à suivre"
+    },
+    "sections": {
+      "label": "Vues de la communauté",
+      "explore": "Explorer",
+      "feed": "Fil"
+    },
+    "join": {
+      "title": "Rejoindre la communauté",
+      "body": "Suis des gens, réagis aux posts et ajoute leurs widgets à ton tableau de bord."
     }
   }
 }

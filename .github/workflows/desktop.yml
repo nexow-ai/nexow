@@ -5,8 +5,10 @@ name: Desktop
 # Runs on PRs that touch it, the wire contract it shares with the web app, or the
 # sandbox runtime it embeds; releases on `desktop-v*` tags.
 #
-# Every run builds and packages all three platforms, so a packaging break shows up on
-# the PR, not at release time:
+# Pull requests build and package Linux only. macOS minutes bill at 10x and Windows at
+# 2x on a private repo, and building all three on every PR cost more than the rest of CI
+# combined. Tags and manual runs (Actions → Desktop → Run workflow, on any branch) build
+# all three, so run it by hand before tagging when a change touches packaging:
 #   Linux    Nexow-x86_64.AppImage      self-contained (Qt + WebEngine bundled)
 #   macOS    Nexow-macos-arm64.dmg      UNSIGNED: first launch needs right-click -> Open
 #   Windows  Nexow-windows-x64.zip      UNSIGNED: SmartScreen warns on first run
@@ -53,16 +55,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: linux
-            os: ubuntu-latest
-            package: desktop/target/appimage/Nexow-x86_64.AppImage
-          - target: macos
-            os: macos-latest
-            package: desktop/target/macos/Nexow-macos-arm64.dmg
-          - target: windows
-            os: windows-latest
-            package: desktop/target/windows/Nexow-windows-x64.zip
+        # Linux only on pull requests; all three on tags and manual runs (see top).
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"target":"linux","os":"ubuntu-latest","package":"desktop/target/appimage/Nexow-x86_64.AppImage"}]' || '[{"target":"linux","os":"ubuntu-latest","package":"desktop/target/appimage/Nexow-x86_64.AppImage"},{"target":"macos","os":"macos-latest","package":"desktop/target/macos/Nexow-macos-arm64.dmg"},{"target":"windows","os":"windows-latest","package":"desktop/target/windows/Nexow-windows-x64.zip"}]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -104,8 +98,12 @@ jobs:
         if: matrix.target == 'linux'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # On the dev → stg promotion (the last gate before main, as in ci.yml), tags
+      # and manual runs. It used to target main only, which no PR reaches.
       - name: Test
-        if: matrix.target == 'linux' && (github.base_ref == 'main' || github.ref == 'refs/heads/main')
+        if: >
+          matrix.target == 'linux'
+          && (github.event_name != 'pull_request' || github.base_ref == 'stg' || github.base_ref == 'main')
         run: cargo test --workspace
 
       - name: Build release

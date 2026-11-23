@@ -2,13 +2,15 @@
 //
 // What is protected: the tab shows the registry's templates in the registry's order,
 // each card with its picture, name and shelf; search and the shelf chips narrow it
-// locally; Add goes through the ONE install path every listing takes, onto the canvas,
-// with the button busy and every other one disabled until it lands; a failure says so
+// locally; opening a card adds nothing; Install asks which screen and only then goes
+// through the ONE install path every listing takes, onto THAT screen, with the button
+// busy and every other one disabled until it lands; a failure says so
 // in a toast; and loading, an unreadable registry, an empty one and a search with no
 // match are four different views, not one grey line.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { defineComponent, h, ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import TemplatesShelf from '~/components/marketplace/TemplatesShelf.vue'
 
@@ -28,6 +30,11 @@ mockNuxtImport('useSupabaseClient', () => () => {
   return { from: () => builder }
 })
 mockNuxtImport('useAssetInstall', () => () => ({ installOrPrice }))
+mockNuxtImport('useDashboards', () => () => ({
+  workspaces: ref([
+    { id: 'ws-1', name: 'Home', dashboards: [{ id: 'screen-a', name: 'Main' }, { id: 'screen-b', name: 'Charts' }] }
+  ])
+}))
 mockNuxtImport('useMarketplacePanel', () => () => ({ openMarketItem }))
 vi.mock('~/utils/notify', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/utils/notify')>()),
@@ -56,8 +63,25 @@ const answerWith = (data: unknown, error: unknown = null) => {
   registry.answer = () => Promise.resolve({ data, error })
 }
 
+// The screen picker has its own suite (InstallTargetModal.test.ts): here it only has to
+// be asked, and to answer with a screen.
+const PickerStub = defineComponent({
+  props: { open: Boolean, title: String, busy: Boolean },
+  emits: ['update:open', 'confirm'],
+  setup(props, { emit }) {
+    const pick = ref('')
+    return () => props.open
+      ? h('div', { 'data-testid': 'install-target-stub', 'data-title': props.title }, [
+          h('input', { 'data-screen': '', onInput: (e: Event) => { pick.value = (e.target as HTMLInputElement).value } }),
+          h('button', { 'data-action': 'confirm-install', onClick: () => emit('confirm', pick.value) }),
+          h('button', { 'data-action': 'cancel-install', onClick: () => emit('update:open', false) })
+        ])
+      : null
+  }
+})
+
 async function mount() {
-  const wrapper = await mountSuspended(TemplatesShelf)
+  const wrapper = await mountSuspended(TemplatesShelf, { global: { stubs: { MarketplaceInstallTargetModal: PickerStub } } })
   await flushPromises()
   return wrapper
 }
@@ -67,6 +91,11 @@ const cards = (wrapper: Wrapper) => wrapper.findAll('[data-testid="template-card
 const slugs = (wrapper: Wrapper) => cards(wrapper).map((c) => c.attributes('data-template'))
 const addButton = (wrapper: Wrapper, slug: string) =>
   wrapper.find(`[data-template="${slug}"] [data-action="add-template"]`)
+const picker = (wrapper: Wrapper) => wrapper.find('[data-testid="install-target-stub"]')
+async function confirmOn(wrapper: Wrapper, screenId: string) {
+  await picker(wrapper).find('input[data-screen]').setValue(screenId)
+  await picker(wrapper).find('[data-action="confirm-install"]').trigger('click')
+}
 const chip = (wrapper: Wrapper, label: string) =>
   wrapper.findAll('button.filter-chip').find((b) => b.text().trim() === label)!
 
@@ -186,18 +215,31 @@ describe('MarketplaceTemplatesShelf', () => {
     expect(wrapper.text()).not.toContain('Clear filters')
   })
 
-  it('Add installs the listing onto the canvas, busy until it lands', async () => {
+  it('Install asks which screen first, and adds nothing until one is confirmed', async () => {
+    const wrapper = await mount()
+    expect(addButton(wrapper, 'snake-game').text()).toContain('Install')
+    await addButton(wrapper, 'snake-game').trigger('click')
+    expect(picker(wrapper).exists()).toBe(true)
+    expect(picker(wrapper).attributes('data-title')).toBe('Snake')
+    expect(installOrPrice).not.toHaveBeenCalled()
+    // Backing out installs nothing.
+    await picker(wrapper).find('[data-action="cancel-install"]').trigger('click')
+    expect(picker(wrapper).exists()).toBe(false)
+    expect(installOrPrice).not.toHaveBeenCalled()
+  })
+
+  it('installs onto the chosen screen, busy until it lands', async () => {
     let land!: (value: { kind?: string }) => void
     installOrPrice.mockImplementation(() => new Promise((resolve) => { land = resolve }))
     const wrapper = await mount()
 
     await addButton(wrapper, 'snake-game').trigger('click')
-    expect(installOrPrice).toHaveBeenCalledExactlyOnceWith('asset-snake-game', 'canvas')
+    await confirmOn(wrapper, 'screen-b')
+    expect(installOrPrice).toHaveBeenCalledExactlyOnceWith('asset-snake-game', 'canvas', { screenId: 'screen-b' })
     // This card's button is working; every button waits its turn.
-    expect(addButton(wrapper, 'snake-game').text()).toContain('Adding…')
+    expect(addButton(wrapper, 'snake-game').text()).toContain('Installing…')
     expect(addButton(wrapper, 'snake-game').attributes('disabled')).toBeDefined()
     expect(addButton(wrapper, 'task-list').attributes('disabled')).toBeDefined()
-    expect(addButton(wrapper, 'task-list').text()).toContain('Add to screen')
 
     // A second press while it is out starts nothing.
     await addButton(wrapper, 'task-list').trigger('click')
@@ -206,18 +248,19 @@ describe('MarketplaceTemplatesShelf', () => {
     land({ kind: 'widget' })
     await flushPromises()
     expect(addButton(wrapper, 'snake-game').attributes('disabled')).toBeUndefined()
-    expect(addButton(wrapper, 'snake-game').text()).toContain('Add to screen')
-    expect(notify).toHaveBeenCalledExactlyOnceWith({ level: 'success', title: 'Snake added to this screen' })
+    expect(picker(wrapper).exists()).toBe(false)
+    expect(notify).toHaveBeenCalledExactlyOnceWith({ level: 'success', title: 'Snake installed on Charts' })
   })
 
-  it('a failed add says so in a toast and frees the buttons', async () => {
+  it('a failed install says so in a toast and frees the buttons', async () => {
     installOrPrice.mockRejectedValue(new Error('boom'))
     const wrapper = await mount()
     await addButton(wrapper, 'task-list').trigger('click')
+    await confirmOn(wrapper, 'screen-a')
     await flushPromises()
     expect(notify).toHaveBeenCalledExactlyOnceWith({
       level: 'error',
-      title: 'Couldn’t add Task list to this screen.'
+      title: 'Couldn’t install Task list.'
     })
     expect(addButton(wrapper, 'task-list').attributes('disabled')).toBeUndefined()
   })
@@ -226,6 +269,7 @@ describe('MarketplaceTemplatesShelf', () => {
     installOrPrice.mockResolvedValue({})
     const wrapper = await mount()
     await addButton(wrapper, 'task-list').trigger('click')
+    await confirmOn(wrapper, 'screen-a')
     await flushPromises()
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }))
   })
@@ -234,12 +278,13 @@ describe('MarketplaceTemplatesShelf', () => {
     installOrPrice.mockResolvedValue({ payment: { priceUsdc: 5 } })
     const wrapper = await mount()
     await addButton(wrapper, 'fx-board').trigger('click')
+    await confirmOn(wrapper, 'screen-a')
     await flushPromises()
     expect(openMarketItem).toHaveBeenCalledExactlyOnceWith('asset-fx-board')
     expect(notify).not.toHaveBeenCalled()
   })
 
-  it('the card itself opens the listing’s page', async () => {
+  it('opening a card (to look at it or try it) adds nothing', async () => {
     const wrapper = await mount()
     await wrapper.find('[data-template="snake-game"] button[aria-label="Open Snake"]').trigger('click')
     expect(openMarketItem).toHaveBeenCalledExactlyOnceWith('asset-snake-game')

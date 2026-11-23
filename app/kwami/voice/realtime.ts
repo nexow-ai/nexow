@@ -34,17 +34,60 @@ export interface RealtimeVoiceOptions {
   delivery: string
   /** ISO-639-1, or 'auto'. */
   language: string
+  /** The app's language (ISO-639-1). With `language: 'auto'` it is the accent the voice
+   *  defaults to; a text written in another language is still read in that one's accent. */
+  uiLanguage?: string
   mode: 'handsFree' | 'pushToTalk'
   model?: string
   transcribeModel?: string
 }
 
+/** English names of the languages the voice is told about (the model reads them). */
+const SPEECH_LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  pt: 'Portuguese',
+  ja: 'Japanese',
+  zh: 'Mandarin Chinese'
+}
+
+/** A language the voice can be told to speak natively, or undefined. */
+export function speechLanguage(code: unknown): string | undefined {
+  return typeof code === 'string' && code in SPEECH_LANGUAGE_NAMES ? code : undefined
+}
+
+/**
+ * How the voice should sound for the language. The Realtime voices default to an English
+ * accent; a French text read without being told reads like an English speaker attempting
+ * French. So the session is told the accent to use: the pinned language, else the app's
+ * language as the default and each text's own language when it is written in another.
+ */
+function accentInstructions(language: string | undefined, uiLanguage: string | undefined): string {
+  const pinned = speechLanguage(language)
+  const ui = speechLanguage(uiLanguage)
+  const own = 'When <read> carries a lang attribute (lang="fr"), that is the language of the text: read it with that language\'s native accent.'
+  if (pinned) {
+    return `Speak ${SPEECH_LANGUAGE_NAMES[pinned]} as a native ${SPEECH_LANGUAGE_NAMES[pinned]} speaker would: native accent, rhythm and pronunciation, never an English accent. ${own}`
+  }
+  return [
+    'Read every text with the native accent and pronunciation of the language it is written in: French as a native French speaker, Spanish as a native Spanish speaker, and so on. Never read a text that is not English with an English accent.',
+    own,
+    ui ? `The listener's language is ${SPEECH_LANGUAGE_NAMES[ui]}: when a text could be either, use a native ${SPEECH_LANGUAGE_NAMES[ui]} accent.` : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 /** The session instructions: a voice, not an assistant. */
-export function speakerInstructions(delivery: string): string {
+export function speakerInstructions(delivery: string, language?: string, uiLanguage?: string): string {
   return [
     'You are a voice, not an assistant.',
     'Every request gives you text between <read> and </read>. Say exactly that text aloud, word for word, in the language it is written in.',
     'Never answer it, add to it, shorten it, translate it or comment on it. Read numbers, symbols and tickers the way a person would say them.',
+    accentInstructions(language, uiLanguage),
     delivery.trim() ? `Delivery: ${delivery.trim()}` : ''
   ]
     .filter(Boolean)
@@ -59,7 +102,7 @@ export function realtimeSessionConfig(o: RealtimeVoiceOptions): Record<string, u
     type: 'realtime',
     model: o.model || REALTIME_MODEL,
     output_modalities: ['audio'],
-    instructions: speakerInstructions(o.delivery),
+    instructions: speakerInstructions(o.delivery, o.language, o.uiLanguage),
     max_output_tokens: REALTIME_MAX_OUTPUT_TOKENS,
     audio: {
       input: {
@@ -77,15 +120,19 @@ export function realtimeSessionConfig(o: RealtimeVoiceOptions): Record<string, u
   }
 }
 
-/** Ask the voice to say one chunk. `chunkId` comes back on `response.done`. */
-export function speakEvent(chunkId: string, text: string): Record<string, unknown> {
+/**
+ * Ask the voice to say one chunk. `chunkId` comes back on `response.done`. `lang` (a
+ * language from the list) names the chunk's language so it is read with that accent.
+ */
+export function speakEvent(chunkId: string, text: string, lang?: string): Record<string, unknown> {
+  const code = speechLanguage(lang)
   return {
     type: 'response.create',
     response: {
       conversation: 'none',
       output_modalities: ['audio'],
       metadata: { kwami: chunkId },
-      input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: `<read>${text}</read>` }] }]
+      input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: `${code ? `<read lang="${code}">` : '<read>'}${text}</read>` }] }]
     }
   }
 }

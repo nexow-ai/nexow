@@ -7,6 +7,7 @@
 // Tap opens the lightbox (where the photo appears whole); a DOUBLE tap likes the
 // post instead (the single tap waits a beat so the two can't both fire).
 import type { ProfileFeedMedia } from '~/types/profileFeed'
+import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
 
 const props = defineProps<{
   media: ProfileFeedMedia[]
@@ -70,9 +71,10 @@ function alt(item: ProfileFeedMedia, index: number): string {
   return `${props.authorName} media ${index + 1}: ${item.media_type}`
 }
 
-/** A first-frame poster for videos that have none (a black tile reads as broken). */
-function videoSrc(url: string): string {
-  return url.includes('#') ? url : `${url}#t=0.1`
+/** With a stored poster the plain URL; without, the first-frame fragment (a black
+ *  tile reads as broken). */
+function videoSrc(item: ProfileFeedMedia): string {
+  return mediaPosterUrl(item) ? item.url : firstFrameSrc(item.url)
 }
 </script>
 
@@ -105,7 +107,8 @@ function videoSrc(url: string): string {
       </button>
       <video
         v-else
-        :src="videoSrc(item.url)"
+        :src="videoSrc(item)"
+        :poster="mediaPosterUrl(item)"
         class="size-full bg-black object-cover"
         :class="count === 1 ? 'max-h-[30rem]' : ''"
         controls

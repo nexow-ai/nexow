@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
   emptyText: string
   /** When set, the empty state offers this as a call to action (see `empty-action`). */
   emptyActionLabel?: string
+  /** The empty state's action icon. */
+  emptyActionIcon?: string
   /** When set, the matching row is highlighted (Feed Discover sidebar). */
   focusedId?: string | null
   /** Click a row to open the post in-place instead of navigating away. */
@@ -26,6 +28,7 @@ const props = withDefaults(defineProps<{
   interstitialAfter?: number
 }>(), {
   emptyActionLabel: undefined,
+  emptyActionIcon: 'i-lucide-user-search',
   focusedId: null,
   selectable: false,
   freshIds: null,
@@ -132,7 +135,7 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
         <p class="max-w-64 text-sm text-muted">{{ emptyText }}</p>
         <UButton
           v-if="emptyActionLabel"
-          icon="i-lucide-user-search"
+          :icon="emptyActionIcon"
           color="primary"
           variant="soft"
           size="xs"

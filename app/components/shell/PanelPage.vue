@@ -110,14 +110,13 @@ const widthClass = computed(() => {
           </div>
         </div>
 
-        <!-- Booting (or the panel's code on its way). -->
-        <div v-else class="flex flex-1 items-center justify-center" aria-busy="true">
-          <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
-        </div>
+        <!-- Booting (or the panel's code on its way): the page's own outline, so
+             the layout is already where it will be when the panel lands. -->
+        <ShellPageSkeleton v-else :title="title" :icon="action.icon" :sidenav="def.sidenav" :grid="def.width === 'full'" />
       </div>
         <template #fallback>
-          <div class="flex flex-1 items-center justify-center" aria-busy="true">
-            <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-dimmed" />
+          <div class="flex h-full min-h-0 w-full" :class="widthClass">
+            <ShellPageSkeleton :title="title" :icon="action.icon" :sidenav="def.sidenav" :grid="def.width === 'full'" />
           </div>
         </template>
       </ClientOnly>

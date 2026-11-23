@@ -39,6 +39,27 @@ export function useDmGroups() {
     if (!uid) { groups.value = []; return }
     loading.value = true
     try {
+      // The inbox as the viewer may see it (dm_inbox_groups): the preview and
+      // unread count come from their own reading window, so a member added
+      // today never sees the line said before they arrived. Groups they left
+      // stay readable on mobile, which has the read-only thread; here the
+      // list keeps the groups they are in. Before the function is deployed,
+      // the two-table read below.
+      const inbox = await supabase.rpc('dm_inbox_groups')
+      if (!inbox.error && Array.isArray(inbox.data)) {
+        groups.value = inbox.data
+          .filter((row) => !row.left_at)
+          .map((row) => ({
+            id: row.id,
+            title: row.title,
+            creatorId: row.creator_id,
+            lastMessageAt: row.last_message_at ?? row.joined_at,
+            lastMessagePreview: row.last_message_preview,
+            lastMessageMine: row.last_message_sender_id === uid,
+            unread: row.unread_count > 0
+          }))
+        return
+      }
       // RLS already scopes both queries to the viewer's memberships.
       const [{ data: rows }, { data: memberships }] = await Promise.all([
         supabase

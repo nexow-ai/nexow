@@ -23,6 +23,7 @@ import { parseAssetPreview } from '~/marketplace/assetTypes'
 import { formatUsdc } from '~/marketplace/usdc'
 import { compactCount } from '~/marketplace/cardStats'
 import { notify } from '~/utils/notify'
+import { mediaPosterUrl } from '~/utils/community/postVideoPoster'
 import {
   PROFILE_POST_INTERACTIONS_KEY,
   useProfilePostInteractions
@@ -621,6 +622,7 @@ useHead(() => ({
                 v-else
                 :ref="(el) => setVideoRef(index, el)"
                 :src="item.url"
+                :poster="mediaPosterUrl(item)"
                 class="max-h-full max-w-full"
                 controls
                 playsinline

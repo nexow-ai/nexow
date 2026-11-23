@@ -2,6 +2,61 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.80.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.80.1-dev.3...v0.80.1-dev.4) (2026-11-23)
+
+
+### Bug Fixes
+
+* **community:** scope the dark-mode veil to the widget card ([06f35cf](https://github.com/nexow-ai/nexow/commit/06f35cfee3ca464163a64cfa30ecdfc495cecabf))
+* **widgets:** add frame:hold and frame:release to the widget contract ([bbf95a6](https://github.com/nexow-ai/nexow/commit/bbf95a6b5b65d4000a9516eb42e18470c235abdd))
+
+## [0.80.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.80.1-dev.2...v0.80.1-dev.3) (2026-11-23)
+
+
+### Bug Fixes
+
+* **community:** start the feed in its loading state ([e7c5ead](https://github.com/nexow-ai/nexow/commit/e7c5eade61c1d224f4f28b3498617112daaffd36))
+
+
+### Features
+
+* **community:** every empty feed offers the action that fills it ([814f9ad](https://github.com/nexow-ai/nexow/commit/814f9ad0e4f22abce0c2c91fafcf647eff4a5d62))
+* **community:** widget cards open on a picture and swap to the live widget in place ([9c37d6f](https://github.com/nexow-ai/nexow/commit/9c37d6fb31f27b6831d1b731f3bd3b58c8c7de38))
+* **shell:** one page header, a clear active state and skeletons for every shell page ([16817b5](https://github.com/nexow-ai/nexow/commit/16817b5ab57c582e58922fe4233235ec3aa513a1))
+
+## [0.80.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.80.1-dev.1...v0.80.1-dev.2) (2026-11-23)
+
+
+### Bug Fixes
+
+* **messages:** read the web group inbox from the viewer's own window ([7bf1667](https://github.com/nexow-ai/nexow/commit/7bf166726dc8a205d81344ac42ae9be2804277ba))
+* **types:** make poster_url optional on media rows ([64bcc60](https://github.com/nexow-ai/nexow/commit/64bcc6089f6b7a3a1aeb6f8b706e4d9611c933ad))
+
+
+### Features
+
+* **community:** give every post video a poster ([fb73fd2](https://github.com/nexow-ai/nexow/commit/fb73fd25b82fdf44e6b012cbc96a6ed113cb4544))
+* **community:** show my own posts in the friends feed ([06d0b2d](https://github.com/nexow-ai/nexow/commit/06d0b2dce5f7a1af4de843bf41eb8c2f33bd0050))
+* **copilot:** answer a phone's pending message confirmation from the web ([9147878](https://github.com/nexow-ai/nexow/commit/9147878092f0bdea66876f705a2b78ec37989001))
+* **copilot:** let a server run send Nexow messages after a confirmation ([41e416f](https://github.com/nexow-ai/nexow/commit/41e416f452221371e8ac7cdc155f946bf007df50))
+* **embed:** let the host pause an embedded widget ([0f4b467](https://github.com/nexow-ai/nexow/commit/0f4b4671e353f80493dcf0c1a8f63408435e5ba3))
+* **kwami:** give the voice the accent of the language it reads ([3d1f477](https://github.com/nexow-ai/nexow/commit/3d1f477a5640054e8bcbd6c8c151ceb37f78f9cc))
+* **marketplace:** make Install the only action that adds a template ([14b7940](https://github.com/nexow-ai/nexow/commit/14b79402ed0d0899c8419f1ce770071a66bbfd94))
+* **marketplace:** run a store listing in an isolated try preview ([9c7ac14](https://github.com/nexow-ai/nexow/commit/9c7ac14ff675138d4ab989ee65122c387cecdacc))
+* **marketplace:** share the widget store catalogue, installs and ratings ([35d7730](https://github.com/nexow-ai/nexow/commit/35d773033e461505b93a4606beac26fdcdc364a4))
+* **messages:** archive and delete conversations and groups for oneself ([50c7ffd](https://github.com/nexow-ai/nexow/commit/50c7ffd380f73bd20fc6652419b4ba4b0efaf0a7))
+* **messages:** make group membership a reading window any member manages ([75336f0](https://github.com/nexow-ai/nexow/commit/75336f0cc819997b5ab25d144cedccb3e1029575))
+* **scripts:** backfill posters for already-published videos ([01020a0](https://github.com/nexow-ai/nexow/commit/01020a04fd7ec050ae763f07d34093cc6724316e))
+* **widgets:** hold a frame mounted ahead of being seen ([283c7c7](https://github.com/nexow-ai/nexow/commit/283c7c7bdc1d241cfd632f1be10d3f630ffd1a74))
+
+
+### Performance Improvements
+
+* **community:** load the next two reels' widgets with their data ([25933ab](https://github.com/nexow-ai/nexow/commit/25933abf45b15ad8747411ed597733be773b3bc1))
+* **community:** preload the next reels and drop the far ones ([bb78a50](https://github.com/nexow-ai/nexow/commit/bb78a5061410ee462edf19d6b8a8c2a84009de4f))
+
+## [0.80.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.80.0...v0.80.1-dev.1) (2026-11-23)
+
 # [0.80.0](https://github.com/nexow-ai/nexow/compare/v0.79.0...v0.80.0) (2026-11-22)
 
 

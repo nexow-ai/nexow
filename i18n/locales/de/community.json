@@ -492,7 +492,8 @@
     "filters": {
       "mosaic": "Mosaik",
       "reels": "Reels",
-      "views": "Entdecken-Ansichten"
+      "views": "Entdecken-Ansichten",
+      "clearAll": "Filter zurücksetzen"
     },
     "explore": {
       "resizeTile": "Kachelgröße ändern",
@@ -1456,6 +1457,15 @@
       "window": "letzte 3 Tage",
       "tagsLabel": "Trend-Hashtags",
       "people": "Personen zum Folgen"
+    },
+    "sections": {
+      "label": "Community-Ansichten",
+      "explore": "Entdecken",
+      "feed": "Feed"
+    },
+    "join": {
+      "title": "Werde Teil der Community",
+      "body": "Folge Leuten, reagiere auf Beiträge und füge ihre Widgets deinem Dashboard hinzu."
     }
   }
 }
