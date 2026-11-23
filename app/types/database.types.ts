@@ -578,7 +578,8 @@ export interface Database {
           url: string
           storage_path: string
           media_type: 'image' | 'video'
-          poster_url: string | null
+          /** Missing on a database that predates 20261122120000. */
+          poster_url?: string | null
           position: number
           created_at: string
         }

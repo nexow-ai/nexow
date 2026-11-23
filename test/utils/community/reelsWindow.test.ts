@@ -20,7 +20,7 @@ const photo = (id: string): Item => ({ kind: 'text', artifact: null, media: [med
 const video = (id: string, poster: string | null): Item => ({ kind: 'text', artifact: null, media: [media(id, 'video', poster)] })
 const widget = (thumb: string | null): Item => ({
   kind: 'widget',
-  artifact: { kind: 'widget', title: 'W', versions: [{ id: 'v', code: 'x' }], activeVersionId: 'v', ...(thumb ? { thumbnail: thumb } : {}) },
+  artifact: { kind: 'widget', title: 'W', versions: [{ id: 'v', code: 'x', prompt: '', createdAt: 0 }], activeVersionId: 'v', ...(thumb ? { thumbnail: thumb } : {}) },
   media: []
 })
 
