@@ -507,7 +507,8 @@
       "onlyWidgets": "Solo widgets",
       "clearTag": "Dejar de filtrar por #{tag}",
       "emptyCategory": "Todavía no hay widgets en {category}.",
-      "emptyWidgets": "Todavía no hay widgets aquí."
+      "emptyWidgets": "Todavía no hay widgets aquí.",
+      "clearAll": "Quitar filtros"
     },
     "explore": {
       "resizeTile": "Cambiar tamaño",
@@ -1508,6 +1509,15 @@
       "openMedia": "Abrir contenido",
       "opening": "Abriendo…",
       "unavailable": "Este contenido ya no está disponible para ti."
+    },
+    "sections": {
+      "label": "Vistas de la comunidad",
+      "explore": "Explorar",
+      "feed": "Feed"
+    },
+    "join": {
+      "title": "Únete a la comunidad",
+      "body": "Sigue a otras personas, reacciona a sus posts y añade sus widgets a tu panel."
     }
   }
 }

@@ -23,6 +23,7 @@ const route = useRoute()
 const router = useRouter()
 
 const feed = useCommunityFeed()
+const { sections, label: sectionsLabel } = useCommunitySections()
 const trending = useCommunityTrending()
 const { activeTag, openTag, clearTag } = useCommunityHashtag()
 const scope = ref<FeedScope>('discover')
@@ -202,6 +203,12 @@ useHead(() => ({
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 backdrop-blur">
         <div class="mx-auto w-full max-w-2xl">
+          <ShellPageHeader
+            :title="t('header.community')"
+            icon="i-lucide-users"
+            :sections="sections"
+            :sections-label="sectionsLabel"
+          />
           <!-- A timeline only: the mosaic and reels live on /community. -->
           <CommunityDiscoverToolbar
             view="explore"

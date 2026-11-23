@@ -492,7 +492,8 @@
     "filters": {
       "mosaic": "Mosaico",
       "reels": "Reels",
-      "views": "Visualizações de Descobrir"
+      "views": "Visualizações de Descobrir",
+      "clearAll": "Limpar filtros"
     },
     "explore": {
       "resizeTile": "Redimensionar bloco",
@@ -1456,6 +1457,15 @@
       "window": "últimos 3 dias",
       "tagsLabel": "Hashtags em alta",
       "people": "Pessoas para seguir"
+    },
+    "sections": {
+      "label": "Vistas da comunidade",
+      "explore": "Explorar",
+      "feed": "Feed"
+    },
+    "join": {
+      "title": "Junte-se à comunidade",
+      "body": "Siga pessoas, reaja a posts e adicione os widgets delas ao seu painel."
     }
   }
 }

@@ -33,6 +33,10 @@ const props = defineProps<{
   /** The context column holds something the reader asked for (an open post), not
    *  just suggestions: keep it at every width above the phone's. */
   asidePinned?: boolean
+  /** The page sits under another (a profile under the community): the phone bar
+   *  leads with a back button — to the page the reader came from when there is
+   *  one in this tab's history, else to this path. */
+  back?: string
 }>()
 defineSlots<{
   default: () => unknown
@@ -64,6 +68,13 @@ if (import.meta.client) {
 }
 
 const menuOpen = ref(false)
+
+const router = useRouter()
+function goBack() {
+  const state = import.meta.client ? window.history.state as { back?: unknown } | null : null
+  if (state?.back) router.back()
+  else if (props.back) void navigateTo(props.back)
+}
 </script>
 
 <template>
@@ -113,6 +124,18 @@ const menuOpen = ref(false)
     <main class="flex min-w-0 flex-1 flex-col">
       <header class="flex h-12 shrink-0 items-center gap-2 border-b border-default bg-default/95 px-2 md:hidden">
         <UButton
+          v-if="props.back"
+          icon="i-lucide-chevron-left"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="t('common.back')"
+          data-shell="back"
+          @click="goBack"
+        />
+        <UButton
+          v-else
           to="/"
           color="neutral"
           variant="ghost"

@@ -298,7 +298,7 @@ useHead(() => ({
     @contextmenu="onPageContextMenu"
   >
     <!-- The page chrome — navigation, panels, the phone's bar — is the app shell's. -->
-    <ShellFrame :title="headerTitle">
+    <ShellFrame :title="headerTitle" back="/community">
       <!-- Medium widths have no context column: the people search rides the page. -->
       <div class="hidden shrink-0 border-b border-default bg-default/90 px-3 py-2 md:block xl:hidden">
         <div class="mx-auto w-full max-w-2xl">
