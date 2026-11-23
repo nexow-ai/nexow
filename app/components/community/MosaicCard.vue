@@ -22,6 +22,7 @@ import { parseAssetPreview, type ScreenAssetPreview, type WorkspaceAssetPreview 
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import type { CommunityFeedItem } from '~/types/profileFeed'
+import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
 
 const props = withDefaults(defineProps<{
   item: CommunityFeedItem
@@ -116,10 +117,6 @@ const fitMedia = computed(() => props.shape === 'desktop' && portrait.value)
 
 // --- Video: a real first frame, a muted preview while pointed at, the duration. ---
 const duration = ref<number | null>(null)
-
-function videoSrc(url: string): string {
-  return url.includes('#') ? url : `${url}#t=0.1`
-}
 
 function onVideoMeta(event: Event) {
   const video = event.target as HTMLVideoElement
@@ -227,7 +224,8 @@ function onClick(event: MouseEvent) {
       <video
         v-else
         ref="videoEl"
-        :src="videoSrc(cover.url)"
+        :src="mediaPosterUrl(cover) ? cover.url : firstFrameSrc(cover.url)"
+        :poster="mediaPosterUrl(cover)"
         class="absolute inset-0 h-full w-full bg-black"
         :class="fitMedia ? 'object-contain' : 'object-cover'"
         muted

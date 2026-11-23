@@ -578,6 +578,7 @@ export interface Database {
           url: string
           storage_path: string
           media_type: 'image' | 'video'
+          poster_url: string | null
           position: number
           created_at: string
         }
@@ -588,6 +589,7 @@ export interface Database {
           url: string
           storage_path: string
           media_type: 'image' | 'video'
+          poster_url?: string | null
           position?: number
           created_at?: string
         }
@@ -598,6 +600,7 @@ export interface Database {
           url?: string
           storage_path?: string
           media_type?: 'image' | 'video'
+          poster_url?: string | null
           position?: number
           created_at?: string
         }
