@@ -130,7 +130,10 @@ export function useCommunityFeed() {
    *  and cleared on the way out of it — see loadInitial. */
   const friendTag = ref<string | null>(null)
   const items = ref<CommunityFeedItem[]>([])
-  const loading = ref(false)
+  // True until the first page lands: every host loads on mount, and a feed that
+  // starts "not loading, no items" paints its EMPTY state (server render, first
+  // client frame) before the skeleton — "No posts yet" flashing over a busy feed.
+  const loading = ref(true)
   const loadingMore = ref(false)
   const error = ref<string | null>(null)
   /** No older pages left for the current mode. */
