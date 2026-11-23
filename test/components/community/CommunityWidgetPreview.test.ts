@@ -27,6 +27,7 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 
 const pauseData = vi.fn()
 const resumeData = vi.fn()
+const holdFrame = vi.fn()
 
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
   useWidgetBridge: vi.fn(() => ({
@@ -34,6 +35,7 @@ vi.mock('~/composables/widgets/useWidgetBridge', () => ({
     clearSubs: vi.fn(),
     pauseData,
     resumeData,
+    holdFrame,
     postTheme: vi.fn(),
     capture: vi.fn(),
     dispose: vi.fn()

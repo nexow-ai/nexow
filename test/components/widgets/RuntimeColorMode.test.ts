@@ -24,6 +24,7 @@ vi.mock('~/composables/widgets/useWidgetBridge', () => ({
     clearSubs,
     pauseData: vi.fn(),
     resumeData: vi.fn(),
+    holdFrame: vi.fn(),
     postTheme,
     capture: vi.fn(),
     perfProbe: vi.fn(() => Promise.reject(new Error('not running'))),

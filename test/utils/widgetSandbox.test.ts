@@ -162,6 +162,22 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain('finally { replayPause();')
   })
 
+  it('wires the held channel: frame:hold parks frames, timers and sound without telling the widget', () => {
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'frame:hold'){ setFrameHeld(true); }")
+    expect(SANDBOX_SRCDOC).toContain("m.type === 'frame:release'){ setFrameHeld(false); }")
+    // Held is not paused: ctx.paused and the onPause/onResume callbacks are untouched,
+    // so the release triggers no refetch.
+    const held = SANDBOX_SRCDOC.slice(SANDBOX_SRCDOC.indexOf('setFrameHeld = function'))
+    expect(held.slice(0, held.indexOf('};'))).not.toMatch(/screenPaused|pauseCbs|resumeCbs/)
+    // Animation frames park while either flag is up.
+    expect(SANDBOX_SRCDOC).toContain('if (rafPaused || rafHeld) {')
+    expect(SANDBOX_SRCDOC).toContain('HELD_INTERVAL_MS')
+    expect(SANDBOX_SRCDOC).toContain('HTMLMediaElement.prototype.play = function()')
+    // A scrollIntoView/focus inside the frame would scroll the host page to it.
+    expect(SANDBOX_SRCDOC).toContain('Element.prototype.scrollIntoView = function()')
+    expect(SANDBOX_SRCDOC).toContain('HTMLElement.prototype.focus = function()')
+  })
+
   it('wires the capture channel for Download image (request in, result out)', () => {
     expect(SANDBOX_SRCDOC).toContain("m.type === 'capture:request'") // host asks for a PNG
     expect(SANDBOX_SRCDOC).toContain("type:'capture:result'") // pixels posted back
