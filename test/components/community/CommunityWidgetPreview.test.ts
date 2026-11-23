@@ -7,7 +7,8 @@
 // - a tile that scrolls away RELEASES its budget slot (the runtime unmounts) so
 //   the slots rotate with the viewport;
 // - a tile that can't run live still shows something truthful — the captured
-//   thumbnail when the payload carries one, a static placeholder otherwise;
+//   thumbnail when the payload carries one, a static placeholder otherwise —
+//   and that picture stays on screen until the live widget has painted under it;
 // - a post whose published payload carries no runnable code says so rather than
 //   sitting on a blank tile forever.
 //
@@ -27,6 +28,7 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 
 const pauseData = vi.fn()
 const resumeData = vi.fn()
+const holdFrame = vi.fn()
 
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
   useWidgetBridge: vi.fn(() => ({
@@ -34,6 +36,7 @@ vi.mock('~/composables/widgets/useWidgetBridge', () => ({
     clearSubs: vi.fn(),
     pauseData,
     resumeData,
+    holdFrame,
     postTheme: vi.fn(),
     capture: vi.fn(),
     dispose: vi.fn()
@@ -77,6 +80,7 @@ beforeEach(() => {
   globals.IntersectionObserver = FakeIntersectionObserver
   pauseData.mockClear()
   resumeData.mockClear()
+  holdFrame.mockClear()
   __resetLivePreviewBudget()
   // What this suite measures is the LIVE-PREVIEW budget. WidgetRuntime also queues
   // its own mount behind the shared render queue (~/widgets/mountQueue, one or two
@@ -117,6 +121,9 @@ const mount = async (props: {
   compact?: boolean
   eager?: boolean
   fitPicture?: boolean
+  preload?: boolean
+  preloadData?: boolean
+  release?: boolean
 }): Promise<VueWrapper> => {
   const wrapper = await (mountSuspended(CommunityWidgetPreview, { props }) as unknown as Promise<VueWrapper>)
   mountedWrappers.push(wrapper)
@@ -217,22 +224,53 @@ describe('CommunityWidgetPreview', () => {
     expect(img.attributes('src')).toBe('data:image/png;base64,abc')
   })
 
-  it('fits the capture over a blurred copy of itself when the host asks (moodboard phone tiles)', async () => {
+  it('fits the capture whole over a blurred copy of itself, so nothing useful is cropped', async () => {
     // Off-screen, so no slot: the capture is what shows.
     const thumbnail = 'data:image/png;base64,abc'
-    const fitted = await mount({ postId: 'fit', artifact: artifact({ thumbnail }), fitPicture: true })
+    const fitted = await mount({ postId: 'fit', artifact: artifact({ thumbnail }) })
     const [backdrop, picture] = fitted.findAll(`img[src="${thumbnail}"]`)
     expect(backdrop!.classes()).toContain('phone-backdrop')
     expect(backdrop!.attributes('aria-hidden')).toBe('true')
     expect(picture!.classes()).toContain('object-contain')
     expect(picture!.attributes('alt')).toBe('Price ticker')
 
-    // Every other host keeps the cropped capture.
-    const cropped = await mount({ postId: 'crop', artifact: artifact({ thumbnail }) })
+    // A host that wants a full-bleed texture opts out and gets the cropped capture.
+    const cropped = await mount({ postId: 'crop', artifact: artifact({ thumbnail }), fitPicture: false })
     const pictures = cropped.findAll(`img[src="${thumbnail}"]`)
     expect(pictures).toHaveLength(1)
     expect(pictures[0]!.classes()).toContain('object-cover')
     expect(cropped.find('img.phone-backdrop').exists()).toBe(false)
+  })
+
+  it('keeps the picture on screen while the live widget boots under it, then hands over in place', async () => {
+    const thumbnail = 'data:image/png;base64,abc'
+    const wrapper = await mount({ postId: 'swap', artifact: artifact({ thumbnail }) })
+    expect(wrapper.attributes('data-card-state')).toBe('picture')
+    observer().fire(true)
+    await nextTick()
+    // The sandbox is mounted, but the picture is still what the reader sees.
+    expect(wrapper.find('iframe').exists()).toBe(true)
+    const picture = wrapper.find('[data-card-picture]')
+    expect(picture.classes()).toContain('opacity-100')
+    expect(wrapper.attributes('data-card-state')).toBe('picture')
+
+    // The runtime says the widget has painted: the live layer takes over in the same box.
+    wrapper.findComponent(WidgetRuntime).vm.$emit('revealed')
+    await nextTick()
+    expect(wrapper.attributes('data-card-state')).toBe('live')
+    expect(wrapper.find('[data-card-picture]').classes()).toContain('opacity-0')
+    // The live layer is laid over the picture by a wrapper of its own: the runtime's
+    // root is `relative`, so `absolute` handed to it would lose and push it below.
+    const layer = wrapper.find('[data-card-live]')
+    expect(layer.classes()).toEqual(expect.arrayContaining(['absolute', 'inset-0', 'opacity-100']))
+    expect(layer.find('iframe').exists()).toBe(true)
+
+    // Scrolled away: the slot goes back and the picture is what shows again.
+    observer().fire(false)
+    await nextTick()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.attributes('data-card-state')).toBe('picture')
+    expect(wrapper.find('[data-card-picture]').classes()).toContain('opacity-100')
   })
 
   it('renders immediately where there is no IntersectionObserver', async () => {
@@ -396,5 +434,44 @@ describe('CommunityWidgetPreview', () => {
     observer(1).fire(true)
     await nextTick()
     expect(next.find('iframe').exists()).toBe(true)
+  })
+
+  // The vertical feed mounts its next slides before they are seen.
+  it('mounts ahead held, data live, and shows it without a pause/resume round trip', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), preload: true, preloadData: true })
+    await nextTick()
+    const runtime = wrapper.findComponent(WidgetRuntime)
+    expect(runtime.exists()).toBe(true)
+    expect(runtime.props('paused')).toBe(false)
+    expect(runtime.props('held')).toBe(true)
+    expect(holdFrame).toHaveBeenLastCalledWith(true)
+    expect(pauseData).not.toHaveBeenCalled()
+
+    observer().fire(true)
+    await nextTick()
+    expect(runtime.props('held')).toBe(false)
+    expect(runtime.props('paused')).toBe(false)
+    expect(holdFrame).toHaveBeenLastCalledWith(false)
+    // Its data was never paused, so landing does not pause or re-fetch anything.
+    expect(pauseData).not.toHaveBeenCalled()
+  })
+
+  it('lets go of a tile the host says is behind the reader, even while it touches the screen', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact() })
+    observer().fire(true)
+    await nextTick()
+    expect(wrapper.find('iframe').exists()).toBe(true)
+    await wrapper.setProps({ release: true })
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('mounts ahead held and paused when the host does not allow its data yet', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), preload: true })
+    await nextTick()
+    const runtime = wrapper.findComponent(WidgetRuntime)
+    expect(runtime.props('paused')).toBe(true)
+    // Still held: off screen, nothing animates, sounds or scrolls the page.
+    expect(runtime.props('held')).toBe(true)
+    expect(pauseData).toHaveBeenCalled()
   })
 })

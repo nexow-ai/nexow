@@ -58,12 +58,12 @@ const column = computed(() => props.mode === 'column')
           :data-shell-nav="p.id"
           :aria-label="p.label"
           :aria-current="isActive(p) ? 'page' : undefined"
-          class="group flex shrink-0 items-center gap-3 rounded-lg text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary"
+          class="shell-nav-item group relative flex shrink-0 items-center gap-3 rounded-lg text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary"
           :class="[
-            column ? 'size-10 justify-center xl:w-full xl:justify-start xl:px-3' : 'h-10 w-full px-3',
+            column ? 'shell-nav-item--column size-10 justify-center xl:w-full xl:justify-start xl:px-3' : 'h-10 w-full px-3',
             isActive(p)
-              ? 'bg-primary/10 text-primary'
-              : 'text-muted hover:bg-elevated hover:text-highlighted'
+              ? 'shell-nav-item--active bg-primary/10 font-semibold text-primary'
+              : 'font-medium text-muted hover:bg-elevated hover:text-highlighted'
           ]"
           @click="emit('select')"
         >
@@ -81,3 +81,24 @@ const column = computed(() => props.mode === 'column')
     </template>
   </nav>
 </template>
+
+<style scoped>
+/* The current page carries a bar on its leading edge as well as its tint, so it reads
+   at a glance in the icon rail too, where the tint alone is a faint square. */
+/* (Column mode only: the phone's menu list has no edge to hang it from.) */
+.shell-nav-item--column.shell-nav-item--active::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.5rem;
+  left: -0.5rem;
+  width: 3px;
+  border-radius: 9999px;
+  background: var(--ui-primary);
+}
+
+@media (min-width: 80rem) {
+  .shell-nav-item--column.shell-nav-item--active::before {
+    left: -0.75rem;
+  }
+}
+</style>

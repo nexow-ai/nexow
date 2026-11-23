@@ -6,6 +6,7 @@
 // pointerdown is stopped at the root so Reka's outside-click dismiss doesn't
 // also close the modal underneath.
 import type { ProfileFeedMedia } from '~/types/profileFeed'
+import { mediaPosterUrl } from '~/utils/community/postVideoPoster'
 
 const props = defineProps<{
   media: ProfileFeedMedia[]
@@ -105,6 +106,7 @@ onBeforeUnmount(() => {
         ref="player"
         :key="current.id"
         :src="current.url"
+        :poster="mediaPosterUrl(current)"
         class="max-h-[94vh] max-w-[94vw]"
         controls
         autoplay

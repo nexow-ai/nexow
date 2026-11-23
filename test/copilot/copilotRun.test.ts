@@ -55,6 +55,16 @@ describe('validateCopilotRunBody', () => {
     expect(r.payload.webSearch).toBe(true)
   })
 
+  it('admits the server messages tool only for a client without the app group', () => {
+    const plain = validateCopilotRunBody({ ...good(), scope: { messages: true } })
+    expect(plain.ok && plain.payload.scope.messages).toBe(true)
+    const app = validateCopilotRunBody({ ...good(), scope: { messages: true, app: true }, browserTools: true, originTab: 'tab-1' })
+    expect(app.ok && app.payload.scope).toMatchObject({ app: true })
+    expect(app.ok && 'messages' in app.payload.scope).toBe(false)
+    const truthy = validateCopilotRunBody({ ...good(), scope: { messages: 'yes' } })
+    expect(truthy.ok && 'messages' in truthy.payload.scope).toBe(false)
+  })
+
   it('refuses a body without the user message the settle needs', () => {
     const r = validateCopilotRunBody({ ...good(), userMessage: undefined })
     expect(r).toMatchObject({ ok: false, message: 'Missing userMessage' })

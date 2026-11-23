@@ -245,7 +245,13 @@ export function hash(s: string): string {
 // owner or not, through the host (files:request 'download'); a click on
 // <a download href="blob:|data:"> is routed to it. The frame still has no
 // allow-downloads. No CSP change.
-export const SANDBOX_VERSION = 'sandbox-v49'
+// v50: 'frame:hold' / 'frame:release' — a widget mounted ahead of being seen (the
+// vertical feed's next slides) loads its data but parks its animation frames, runs a
+// repeating timer at most once a second, keeps quiet (media and AudioContext wait) and
+// defers scrollIntoView()/focus(), which would scroll the HOST page to the frame.
+// The widget is not told: ctx.paused stays false and no onPause/onResume fires, so the
+// release does not trigger a refetch. No CSP change.
+export const SANDBOX_VERSION = 'sandbox-v50'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are

@@ -64,6 +64,8 @@
         { "$ref": "#/definitions/ThemeUpdate" },
         { "$ref": "#/definitions/DataPause" },
         { "$ref": "#/definitions/DataResume" },
+        { "$ref": "#/definitions/FrameHold" },
+        { "$ref": "#/definitions/FrameRelease" },
         { "$ref": "#/definitions/FilesChanged" },
         { "$ref": "#/definitions/FilesDropped" },
         { "$ref": "#/definitions/FilesResponse" },
@@ -526,6 +528,16 @@
       "type": "object",
       "required": ["type"],
       "properties": { "type": { "enum": ["data:resume"] } }
+    },
+    "FrameHold": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["frame:hold"] } }
+    },
+    "FrameRelease": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["frame:release"] } }
     },
     "FilesChanged": {
       "type": "object",

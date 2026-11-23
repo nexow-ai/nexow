@@ -12,10 +12,13 @@
 // toggle chips — so, as there, no "All" chip: pressing the active shelf lifts it), the
 // same ghost cards while it loads, the same animated empty shelf.
 //
-// ADD is the catalogue's Fork: `installOrPrice(assetId, 'canvas')`, the one install
-// path every listing takes, landing the copy on the active screen. A template is a
-// free listing; should one ever be priced, its page — where buying happens — opens
-// instead of an error.
+// The store's two rules hold here: OPENING a card (its page, where the widget runs
+// live in a throwaway preview) adds nothing, and INSTALL is the only action that puts
+// a template on a screen — after asking which one (MarketplaceInstallTargetModal, the
+// screen in front of you preselected). The install itself is the catalogue's Fork:
+// `installOrPrice(assetId, 'canvas', { screenId })`, the one install path every
+// listing takes. A template is a free listing; should one ever be priced, its page —
+// where buying happens — opens instead of an error.
 import { onPanelActivated } from '~/composables/ui-chrome/usePanelLife'
 import { notify } from '~/utils/notify'
 import {
@@ -104,26 +107,54 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 
 // ---- Adding -----------------------------------------------------------------------
 
+/** The template whose screen is being chosen. */
+const choosing = ref<WidgetTemplate | null>(null)
+const pickerOpen = computed({
+  get: () => choosing.value !== null,
+  set: (open: boolean) => {
+    if (!open && !adding.value) choosing.value = null
+  }
+})
+
 /** The asset whose copy is being made. One at a time: every other card's button is
  *  disabled until it lands or fails. */
 const adding = ref<string | null>(null)
 
-async function add(template: WidgetTemplate) {
+function askInstall(template: WidgetTemplate) {
   if (adding.value) return
+  choosing.value = template
+}
+
+async function install(screenId: string) {
+  const template = choosing.value
+  if (!template || adding.value) return
   adding.value = template.assetId
   try {
-    const { kind, payment } = await installOrPrice(template.assetId, 'canvas')
+    const { kind, payment } = await installOrPrice(template.assetId, 'canvas', { screenId })
     if (payment) {
       openMarketItem(template.assetId)
       return
     }
     if (!kind) throw new Error('unavailable')
-    notify({ level: 'success', title: t('marketplace.templates.added', { title: template.title }) })
+    notify({
+      level: 'success',
+      title: t('marketplace.templates.installed', { title: template.title, screen: screenName(screenId) })
+    })
   } catch {
-    notify({ level: 'error', title: t('marketplace.templates.addFailed', { title: template.title }) })
+    notify({ level: 'error', title: t('marketplace.templates.installFailed', { title: template.title }) })
   } finally {
     adding.value = null
+    choosing.value = null
   }
+}
+
+const { workspaces } = useDashboards()
+function screenName(screenId: string): string {
+  for (const w of workspaces.value) {
+    const d = w.dashboards.find((x) => x.id === screenId)
+    if (d) return d.name
+  }
+  return ''
 }
 </script>
 
@@ -224,10 +255,17 @@ async function add(template: WidgetTemplate) {
           :adding="adding === template.assetId"
           :disabled="adding !== null"
           @open="openMarketItem(template.assetId)"
-          @add="add(template)"
+          @add="askInstall(template)"
         />
       </div>
     </div>
+
+    <MarketplaceInstallTargetModal
+      v-model:open="pickerOpen"
+      :title="choosing?.title ?? ''"
+      :busy="adding !== null"
+      @confirm="install"
+    />
   </div>
 </template>
 

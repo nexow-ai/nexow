@@ -55,6 +55,9 @@ let cleanups = [];
 // share of the main-thread cost of keeping non-active screens mounted. Parked
 // callbacks replay on 'data:resume', so loops pick back up where they left off.
 var setRafPaused = function(){};
+// The same parking for a HELD frame (see setFrameHeld below). Kept apart from the pause
+// flag so a widget both paused and held only replays its frames once both are lifted.
+var setRafHeld = function(){};
 // Reassigned inside the rAF IIFE (same pattern as setRafPaused) so perfReply below can
 // read the accumulator without hanging it off the global object.
 var perfSnapshot = function(){ return null; };
@@ -66,6 +69,7 @@ var perfSnapshot = function(){ return null; };
   const parked = [];
   let parkSeq = 0;
   let rafPaused = false;
+  let rafHeld = false;
   let warned = false;
   function overBudget(){
     if (live.size + parked.length < MAX_PENDING_RAF) return false;
@@ -115,7 +119,7 @@ var perfSnapshot = function(){ return null; };
   }
   window.requestAnimationFrame = function(cb){
     if (overBudget()) return 0;
-    if (rafPaused) {
+    if (rafPaused || rafHeld) {
       // Negative ids so cancelAnimationFrame can tell a parked callback from a
       // native one without a lookup table.
       const pid = -(++parkSeq);
@@ -136,11 +140,125 @@ var perfSnapshot = function(){ return null; };
     live.delete(id);
     nativeCancel(id);
   };
-  setRafPaused = function(p){
-    rafPaused = !!p;
-    if (rafPaused) return;
+  function replayParked(){
+    if (rafPaused || rafHeld) return;
     const batch = parked.splice(0);
     batch.forEach((e) => { window.requestAnimationFrame(e.cb); });
+  }
+  setRafPaused = function(p){ rafPaused = !!p; replayParked(); };
+  setRafHeld = function(h){ rafHeld = !!h; replayParked(); };
+})();
+// HELD ('frame:hold' / 'frame:release'). The host mounts some widgets AHEAD of being
+// seen — the vertical feed's next slides — so that their data is already in when the
+// reader lands on them. Until then the frame must not cost what a visible widget
+// costs: animation frames park (as for a pause), a repeating timer fires at most once
+// a second, and nothing makes a sound. Nor may it reach OUT of the frame: a
+// scrollIntoView() or focus() inside a frame scrolls the host page to it, so a widget
+// doing that at boot pulled the reader one slide ahead; both wait for the release.
+// Unlike 'data:pause' the WIDGET IS NOT TOLD:
+// ctx.paused stays false and no onPause/onResume fires, so its first fetches and
+// subscriptions go out now, and 'frame:release' brings it on screen without the
+// refetch an onResume would trigger.
+var setFrameHeld = function(){};
+(function(){
+  const HELD_INTERVAL_MS = 1000;
+  let held = false;
+  const nativeSetInterval = window.setInterval.bind(window);
+  window.setInterval = function(fn, ms){
+    if (typeof fn !== 'function') return nativeSetInterval.apply(null, arguments);
+    const args = Array.prototype.slice.call(arguments, 2);
+    let last = 0;
+    return nativeSetInterval(function(){
+      if (held) {
+        const now = Date.now();
+        if (now - last < HELD_INTERVAL_MS) return;
+        last = now;
+      }
+      return fn.apply(this, args);
+    }, ms);
+  };
+  // Sound: media that would play audibly waits for the release, and so does an
+  // AudioContext — kept suspended, its resume() deferred.
+  const waitingMedia = new Set();
+  const nativePlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function(){
+    if (held && !this.muted) { waitingMedia.add(this); return Promise.resolve(); }
+    return nativePlay.apply(this, arguments);
+  };
+  // An autoplay element never calls play(); catch it as it starts (media events do not
+  // bubble, but they do go through the capture phase).
+  document.addEventListener('play', (e) => {
+    const el = e.target;
+    if (!held || !el || el.muted || typeof el.pause !== 'function') return;
+    el.pause(); waitingMedia.add(el);
+  }, true);
+  const contexts = new Set();
+  const heldContexts = new Set();
+  let nativeResume = null;
+  function holdContext(ac){
+    if (ac.state === 'closed') return;
+    heldContexts.add(ac);
+    if (ac.state === 'running') { try { const p = ac.suspend(); if (p && p.catch) p.catch(() => {}); } catch(e){} }
+  }
+  ['AudioContext', 'webkitAudioContext'].forEach((name) => {
+    const Native = window[name];
+    if (typeof Native !== 'function') return;
+    if (!nativeResume && Native.prototype && typeof Native.prototype.resume === 'function') {
+      nativeResume = Native.prototype.resume;
+      Native.prototype.resume = function(){
+        if (held) { heldContexts.add(this); return Promise.resolve(); }
+        return nativeResume.apply(this, arguments);
+      };
+    }
+    const Wrapped = function(){
+      const ac = Reflect.construct(Native, arguments, new.target || Wrapped);
+      contexts.add(ac);
+      try { ac.addEventListener('statechange', () => { if (ac.state === 'closed') { contexts.delete(ac); heldContexts.delete(ac); } }); } catch(e){}
+      if (held) holdContext(ac);
+      return ac;
+    };
+    Wrapped.prototype = Native.prototype;
+    Object.setPrototypeOf(Wrapped, Native);
+    window[name] = Wrapped;
+  });
+  // Reaching out of the frame: the last scrollIntoView per element, and the last focus.
+  const waitingScroll = new Map();
+  let waitingFocus = null;
+  const nativeScrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function(){
+    if (held) { waitingScroll.set(this, arguments); return; }
+    return nativeScrollIntoView.apply(this, arguments);
+  };
+  const nativeScrollIfNeeded = Element.prototype.scrollIntoViewIfNeeded;
+  if (typeof nativeScrollIfNeeded === 'function') {
+    Element.prototype.scrollIntoViewIfNeeded = function(){
+      if (held) { waitingScroll.set(this, [{ block: 'nearest', inline: 'nearest' }]); return; }
+      return nativeScrollIfNeeded.apply(this, arguments);
+    };
+  }
+  const nativeFocus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function(){
+    if (held) { waitingFocus = { el: this, args: arguments }; return; }
+    return nativeFocus.apply(this, arguments);
+  };
+  setFrameHeld = function(h){
+    h = !!h;
+    if (h === held) return;
+    held = h;
+    setRafHeld(h);
+    if (held) {
+      document.querySelectorAll('audio,video').forEach((el) => { if (!el.paused && !el.muted) { el.pause(); waitingMedia.add(el); } });
+      contexts.forEach(holdContext);
+      return;
+    }
+    waitingMedia.forEach((el) => { try { const p = nativePlay.call(el); if (p && p.catch) p.catch(() => {}); } catch(e){} });
+    waitingMedia.clear();
+    if (nativeResume) heldContexts.forEach((ac) => { try { const p = nativeResume.call(ac); if (p && p.catch) p.catch(() => {}); } catch(e){} });
+    heldContexts.clear();
+    waitingScroll.forEach((args, el) => { if (el.isConnected) { try { nativeScrollIntoView.apply(el, args); } catch(e){} } });
+    waitingScroll.clear();
+    const f = waitingFocus; waitingFocus = null;
+    if (f && f.el.isConnected) { try { nativeFocus.apply(f.el, f.args); } catch(e){} }
   };
 })();
 ${REPL_RUNTIME_SRC}

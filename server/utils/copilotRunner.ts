@@ -24,7 +24,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import { pendingToolUses, runCopilotAgentLoop, type AnthropicLike, type LoopEvent, type MessageParam, type ToolExecutor } from '~/copilot/copilotAgentLoop'
-import { COPILOT_SERVER_TOOLS, copilotClientTools, copilotCrewTool, crewLaneClientTools, RUN_AGENTS_TOOL, type OrderConfirmRequest } from '~/copilot/copilotTools'
+import { COPILOT_SERVER_TOOLS, copilotClientTools, copilotCrewTool, crewLaneClientTools, RUN_AGENTS_TOOL, type CopilotConfirmRequest } from '~/copilot/copilotTools'
 import {
   buildCopilotSystemPrompt,
   buildCrewLanePrompt,
@@ -538,7 +538,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     tradingEnabled: payload.scope.connectors && payload.scope.trading,
     serverRun: true,
     crew: true,
-    app: appScope
+    app: appScope,
+    messages: !appScope && payload.scope.messages === true
   })
   const tuning = copilotTuningFor(model, payload.reasoningLevel)
   const fixedThinkingBudget = typeof tuning.thinking?.budget_tokens === 'number' ? tuning.thinking.budget_tokens : 0
@@ -600,7 +601,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
    * has open shows the dialog (the runs mirror) and answers through the confirm
    * route; this polls the row. A timeout is a decline — never an execution.
    */
-  const waitForConfirm = async (toolUseId: string, request: OrderConfirmRequest): Promise<boolean> => {
+  const waitForConfirm = async (toolUseId: string, request: CopilotConfirmRequest): Promise<boolean> => {
     const ask: CopilotRunConfirm = { toolUseId, request, askedAt: Date.now() }
     await markRun(db, run.id, { pending_confirm: ask as unknown as Json })
     const deadline = Date.now() + CONFIRM_TIMEOUT_MS
@@ -645,7 +646,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     inFlight,
     onProgress,
     waitForConfirm,
-    browser
+    browser,
+    userDb: exec.layoutDb
   }
   if (appScope) {
     // The app tools share the screen pointer with the rest of the executor: a
@@ -786,7 +788,8 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
           connectors: payload.scope.connectors,
           widgets: payload.scope.widgets,
           trading: payload.scope.trading,
-          app: appScope
+          app: appScope,
+          messages: payload.scope.messages === true
         }),
         copilotCrewTool()
       ],

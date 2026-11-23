@@ -19,6 +19,7 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 
 const feed = useCommunityFeed()
+const { sections, label: sectionsLabel } = useCommunitySections()
 const trending = useCommunityTrending()
 const { activeTag, openTag, clearTag } = useCommunityHashtag()
 const search = useCommunitySearch()
@@ -199,6 +200,8 @@ onMounted(() => {
   // Arriving from Feed Discover's empty state (?focus=search) — put the caret in
   // the search field so the next keystroke is already a query.
   if (route.query.focus === 'search') void onEmptyAction()
+  // Arriving from an empty feed's "New post" (?compose=1): the composer, open.
+  if (route.query.compose === '1') openCompose()
 })
 
 // Scope switches reload the feed; signing in (or out) changes the per-viewer
@@ -257,6 +260,12 @@ useHead(() => ({
       <div ref="pageScroller" class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto w-full max-w-6xl pb-16">
           <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
+            <ShellPageHeader
+              :title="t('header.community')"
+              icon="i-lucide-users"
+              :sections="sections"
+              :sections-label="sectionsLabel"
+            />
             <div class="flex items-center gap-1.5 px-3 py-2">
               <CommunityPublicSearchInput
                 ref="pageSearch"
@@ -266,16 +275,6 @@ useHead(() => ({
                 :clear-label="t('community.search.clear')"
                 @clear="search.clear()"
               />
-              <UButton
-                to="/community/feed"
-                icon="i-lucide-layout-list"
-                color="neutral"
-                variant="soft"
-                size="xs"
-                class="hidden shrink-0 sm:inline-flex"
-              >
-                {{ t('community.navigation.openFeedDiscover') }}
-              </UButton>
             </div>
             <template v-if="!searchActive">
               <CommunityDiscoverToolbar

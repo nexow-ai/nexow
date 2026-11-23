@@ -33,7 +33,7 @@ import { notify } from '~/utils/notify'
 import type { CopilotEvent, CopilotMessage } from '~/copilot/copilotTypes'
 import { browserSpeechSupport, openBrowserConnection, openRealtimeConnection, type VoiceConnection, type VoiceConnectionHandlers } from '~/kwami/voice/connections'
 import { pickVoiceEngine, type VoiceEngineId } from '~/kwami/voice/engines'
-import { realtimeSessionConfig } from '~/kwami/voice/realtime'
+import { realtimeSessionConfig, speechLanguage } from '~/kwami/voice/realtime'
 import { soulAddendum, soulTtsStyle } from '~/kwami/voice/soul'
 import { createSpeechChunker, textDelta, type SpeechChunker } from '~/kwami/voice/speech'
 import { INITIAL_VOICE_STATE, voicePhase, voiceReducer, type VoiceAction, type VoiceErrorCode, type VoiceState } from '~/kwami/voice/voiceMachine'
@@ -766,7 +766,10 @@ export function useKwamiVoice() {
         micStream.value = mic
         attachMeter(mic, 'mic')
         const delivery = ttsInstructions(s, soulTtsStyle(s.soul))
-        const voiceOpts = { voice: s.voice, speed: s.speed, delivery, language: s.language, mode: s.mode }
+        // The app's language is the voice's default accent ('auto' still reads each text
+        // in its own language's accent).
+        const uiLanguage = speechLanguage(locale.value.slice(0, 2).toLowerCase())
+        const voiceOpts = { voice: s.voice, speed: s.speed, delivery, language: s.language, ...(uiLanguage ? { uiLanguage } : {}), mode: s.mode }
         if (pick.engine === 'platform') {
           sessionId = uid()
           const minted = await $fetch<{ value: string, prepaidMinutes: number }>('/api/copilot/voice/session', {

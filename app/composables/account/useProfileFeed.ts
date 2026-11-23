@@ -3,6 +3,7 @@ import { PROFILE_PUBLIC_COLUMNS } from '~/account/profileColumns'
 import { asPostVisibility } from '~/utils/community/postVisibility'
 import type { Database } from '~/types/database.types'
 import type { ProfileFeedMedia, ProfileFeedPost, ProfileFeedPostRow, PublicProfile } from '~/types/profileFeed'
+import { usePostVideoPosters, withinPosterWait } from '~/composables/community/usePostVideoPosters'
 
 type MediaKind = ProfileFeedMedia['media_type']
 
@@ -82,6 +83,7 @@ function mediaKind(file: File): MediaKind | null {
 
 export function useProfileFeed() {
   const supabase = useSupabaseClient<Database>()
+  const posters = usePostVideoPosters()
 
   const profile = ref<PublicProfile | null>(null)
   const posts = ref<ProfileFeedPost[]>([])
@@ -250,6 +252,7 @@ export function useProfileFeed() {
       if (postErr || !post) return { error: message(postErr, 'Could not create post') }
 
       const mediaRows: Database['public']['Tables']['profile_post_media']['Insert'][] = []
+      const sources = new Map<string, Blob>()
       for (const [index, file] of mediaFiles.entries()) {
         const kind = mediaKinds[index]!
         const ext = (file.name.split('.').pop() || kind).toLowerCase().replace(/[^a-z0-9]/g, '') || kind
@@ -259,6 +262,7 @@ export function useProfileFeed() {
           .upload(path, file, { cacheControl: '3600', contentType: file.type || undefined })
         if (uploadErr) return { error: message(uploadErr, 'Could not upload media') }
         const { data } = supabase.storage.from('profile-posts').getPublicUrl(path)
+        sources.set(path, file)
         mediaRows.push({
           post_id: post.id,
           profile_id: owner.id,
@@ -270,8 +274,13 @@ export function useProfileFeed() {
       }
 
       if (mediaRows.length) {
-        const { error: mediaErr } = await supabase.from('profile_post_media').insert(mediaRows)
+        const { data: inserted, error: mediaErr } = await supabase
+          .from('profile_post_media')
+          .insert(mediaRows)
+          .select('id, storage_path, media_type')
         if (mediaErr) return { error: message(mediaErr, 'Could not attach media') }
+        // Each video's still, read from the picked file, before the reload below.
+        await withinPosterWait(posters.attachPosters(inserted ?? [], sources))
       }
 
       await reloadPost(post.id)

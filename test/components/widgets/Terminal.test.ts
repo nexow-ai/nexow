@@ -13,6 +13,7 @@ vi.mock('~/composables/widgets/useWidgetBridge', () => ({
     clearSubs: vi.fn(),
     pauseData: vi.fn(),
     resumeData: vi.fn(),
+    holdFrame: vi.fn(),
     postTheme: vi.fn(),
     capture: vi.fn(),
     evaluate,

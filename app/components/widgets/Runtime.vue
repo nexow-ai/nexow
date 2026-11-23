@@ -39,6 +39,15 @@ const props = defineProps<{
   widgetId: string
   zoom?: number
   paused?: boolean
+  /**
+   * Mounted AHEAD of being seen (the vertical feed's next slides): its data stays live —
+   * first fetches, subscriptions, room — so it is already filled in when it lands, but
+   * the frame parks its animation frames, slows its repeating timers to once a second,
+   * keeps quiet and does not scroll the page (the sandbox's 'frame:hold'). Dropping it shows the widget without
+   * the pause/resume round trip, so nothing is fetched twice. With `paused` too (a host
+   * saving the reader's data) the data waits as well and the frame stays held.
+   */
+  held?: boolean
   /** Published lineage id, for hosts whose widgetId is synthetic (marketplace /
    *  community previews) — lets ctx.room find the live room without a record. */
   lineageId?: string | null
@@ -275,7 +284,7 @@ const covering = ref(true)
  *  hand-over starts. Parked widgets (their screen is off-view) get none: nobody is
  *  looking, and one decoded bitmap per widget per screen is the cost of pretending
  *  otherwise. */
-const hasPoster = computed(() => !!props.poster && !props.paused && !embeddedMedia.value)
+const hasPoster = computed(() => !!props.poster && !props.paused && !props.held && !embeddedMedia.value)
 /** ...and we are still standing in for it. */
 const posterUp = computed(() => hasPoster.value && covering.value)
 
@@ -424,7 +433,7 @@ function geometryPriority(): number {
   })
   return _geometryPriority
 }
-const mountPriority = () => (props.paused ? 1_000_000 : geometryPriority())
+const mountPriority = () => (props.paused || props.held ? 1_000_000 : geometryPriority())
 
 /** While the boot splash is still up, this box is one of the things it is waiting for
  *  (see ~/widgets/bootGate). Null for a parked widget — its screen is off-view, so
@@ -436,7 +445,7 @@ onMounted(() => {
   // Register BEFORE asking for a mount slot: a widget queued behind two others is
   // precisely the one the splash must keep waiting for, and it has no runtime to
   // report with until its turn comes.
-  if (!props.paused) settleBootGate = trackBootWidget()
+  if (!props.paused && !props.held) settleBootGate = trackBootWidget()
   // `requestWidgetMount` grants synchronously when the queue has room, which is the
   // common case (a screen with a couple of widgets) — that path must behave exactly as
   // it did before the queue existed, loader delay included.
@@ -718,6 +727,13 @@ watch(
   },
   { immediate: true }
 )
+// Held (mounted ahead of being seen): the data above stays live, only the frame waits.
+// Immediate for the same reason — a widget mounted held must never animate or sound.
+watch(
+  () => !!props.held,
+  (held) => bridge.holdFrame(held),
+  { immediate: true }
+)
 
 // Browser/PWA lifecycle. Native embeds wait for Flutter to supply fresh auth.
 const browserRecoveryError = ref(false)
@@ -779,7 +795,7 @@ function startStatsSampler() {
     // A parked widget samples nothing (the gap in the history says "not running"),
     // and neither does a backgrounded tab: every probe is a postMessage round trip
     // into a sandbox the user cannot see, and there is one of these per widget.
-    if (props.paused || !mounted.value) return
+    if (props.paused || props.held || !mounted.value) return
     if (typeof document !== 'undefined' && document.hidden) return
     bridge.perfProbe()
       .then((probe) => statsStore.recordProbe(props.widgetId, probe))

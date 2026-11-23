@@ -152,16 +152,14 @@ describe('holdWidgetMounts', () => {
     expect(a.state.granted).toBe(true)
   })
 
-  it('doubles the budget and drains on the next macrotask while the boot gate is open', async () => {
+  // The boot-time boost (twice the budget, macrotask drains while the boot gate was
+  // open) was removed in 3d60b93f: the steady-state budget applies from the first frame.
+  it('keeps the steady-state budget while the boot gate is open', async () => {
     trackBootWidget() // opens the gate: the first screen is booting
     const all = ['a', 'b', 'c', 'd', 'e'].map((k) => ask(k))
     expect(all.filter((x) => x.state.granted)).toHaveLength(1)
-    // 1ms of fake time, far under the 50ms idle slice the steady state would wait for
-    await vi.advanceTimersByTimeAsync(1)
-    await vi.advanceTimersByTimeAsync(1)
-    await vi.advanceTimersByTimeAsync(1)
-    // limit 2 -> boosted to 4, and nothing needs an idle slice to get there
-    expect(all.filter((x) => x.state.granted)).toHaveLength(4)
-    expect(pendingWidgetMounts()).toBe(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(all.filter((x) => x.state.granted)).toHaveLength(2)
+    expect(pendingWidgetMounts()).toBe(3)
   })
 })

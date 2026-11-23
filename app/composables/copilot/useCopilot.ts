@@ -16,6 +16,7 @@
 import { getCurrentInstance } from 'vue'
 import { getWidgetState } from '~/widgets/db'
 import { useWidgetCapture } from '~/composables/widgets/useWidgetCapture'
+import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { useCopilotToolDeps } from '~/composables/copilot/useCopilotToolDeps'
 import { beginLayoutCheckpoint, drainVoiceActions, endLayoutCheckpoint, useCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
 import { abortAllBrowserCalls, abortRunBrowserCalls, useCopilotBrowserCalls } from '~/composables/copilot/useCopilotBrowserCalls'
@@ -542,15 +543,24 @@ export function useCopilot() {
     void persistSession(s)
   }
 
-  /** Put a parked trade confirmation in front of the user, once per ask, on
-   *  whichever device is awake; the first answer wins server-side. */
+  /** Put a parked confirmation (a trade, or a Nexow message a phone's Kwami is about
+   *  to send) in front of the user, once per ask, on whichever device is awake; the
+   *  first answer wins server-side. */
   function offerConfirm(run: MirroredCopilotRun): void {
     const ask = run.pendingConfirm
     if (!ask || ask.decision || confirmsAsked.has(ask.toolUseId)) return
     confirmsAsked.add(ask.toolUseId)
-    void toolDeps
-      .buildDeps()
-      .requestOrderConfirm(ask.request)
+    const req = ask.request
+    const decision = req.kind === 'message'
+      ? useOrderConfirm().requestOrderConfirm({
+          kind: 'copilotAction',
+          title: req.group ? t('copilot.confirm.sendGroupMessage', { group: req.to }) : t('copilot.confirm.sendMessage', { person: req.to }),
+          detail: req.text,
+          origin: 'copilot',
+          voiceConfirmable: true
+        })
+      : toolDeps.buildDeps().requestOrderConfirm(req)
+    void decision
       .then((ok) => confirmCopilotRun(run.id, ask.toolUseId, ok))
       .catch(() => confirmCopilotRun(run.id, ask.toolUseId, false))
   }

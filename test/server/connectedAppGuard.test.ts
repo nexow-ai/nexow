@@ -303,6 +303,9 @@ const RPC_LEDGER: Record<string, Exposure> = {
   marketplace_has_asset_access: 'marketplace',
   marketplace_royalties_earned: 'marketplace',
   marketplace_royalties_total: 'marketplace',
+  // Widget store (20261122130000): rating an installed listing, and the catalogue read.
+  rate_marketplace_asset: 'marketplace',
+  widget_store_catalogue: 'marketplace',
   marketplace_royalty_chain: 'marketplace',
   publish_marketplace_asset: 'marketplace',
   record_asset_view: 'marketplace',
