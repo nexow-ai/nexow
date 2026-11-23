@@ -22,6 +22,28 @@ const demoData = computed(() => parseWidgetDemoData(embed.value?.demo))
 const statusCode = computed(() => Number(error.value?.statusCode ?? 500))
 const statusMessage = computed(() => error.value?.statusMessage || error.value?.message || 'Unable to load widget')
 
+// The phone's full-screen feed boots the NEXT post's widget ahead of the swipe and
+// holds it paused until it lands (WidgetFrame.paused). It calls
+// `window.__nexowEmbed.setPaused(bool)`, and leaves `window.__nexowEmbedPaused` for a
+// page that hydrates after its call.
+declare global {
+  interface Window {
+    __nexowEmbedPaused?: boolean
+    __nexowEmbed?: { setPaused?: (value: boolean) => void }
+  }
+}
+const paused = ref(false)
+onMounted(() => {
+  paused.value = window.__nexowEmbedPaused === true
+  window.__nexowEmbed = {
+    ...window.__nexowEmbed,
+    setPaused: (value: boolean) => { paused.value = value === true }
+  }
+})
+onBeforeUnmount(() => {
+  if (window.__nexowEmbed) delete window.__nexowEmbed.setPaused
+})
+
 useHead(() => ({
   title: embed.value?.title ? `${embed.value.title} - Nexow` : 'Widget - Nexow',
   meta: [
@@ -44,6 +66,7 @@ useHead(() => ({
           :title="embed.title"
           :demo-data="demoData"
           :lineage-id="embed.lineageId"
+          :paused="paused"
           fill-viewport
           stats="off"
         />
