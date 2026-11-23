@@ -1,0 +1,180 @@
+{
+  "summary": {
+    "label": "before-2",
+    "slides": 15,
+    "blankAtLanding": 2,
+    "meanMsToUseful": 367,
+    "maxMsToUseful": 5184,
+    "liveAtLanding": 13,
+    "meanMsToLive": 367,
+    "maxIframes": 2,
+    "maxVideosInDom": 2
+  },
+  "rows": [
+    {
+      "i": 0,
+      "id": "05d3e563-a84e-4f58-b0e8-311b96cb6c45",
+      "kind": "image",
+      "useful": true,
+      "live": true,
+      "frames": 0,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 1,
+      "id": "5acfc370-1f02-4ade-9a2e-5347706b7ee8",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 1,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 2,
+      "id": "68ec7ded-44f0-4a9b-bb6b-c43c61ed7b4e",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 3,
+      "id": "ae3e4adf-f592-41ca-99fd-d4550117ca2e",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 4,
+      "id": "7b6da01a-946e-4087-a610-9a75d52ea94a",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 5,
+      "id": "0917dd11-48a9-4c4c-8f2d-ead161a04940",
+      "kind": "widget",
+      "useful": false,
+      "live": false,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 314,
+      "msToLive": 314
+    },
+    {
+      "i": 6,
+      "id": "a1ba606b-d4e7-4eb3-9c75-87355c4fce6c",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 7,
+      "id": "45e50c7f-bac6-45f7-a3ae-b315cfb91d3b",
+      "kind": "video",
+      "useful": true,
+      "live": true,
+      "frames": 1,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 8,
+      "id": "dddfe258-668f-46db-81ac-5b56208d8164",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 1,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 9,
+      "id": "80d390c4-51f1-4f3b-a2a0-747b1522ca36",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 10,
+      "id": "d7c42cfa-2a6d-4a43-b7f9-0d9e0a93f1ed",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 11,
+      "id": "370aa96b-4c84-4f1b-a32d-1966b4ca4507",
+      "kind": "widget",
+      "useful": false,
+      "live": false,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 5184,
+      "msToLive": 5184
+    },
+    {
+      "i": 12,
+      "id": "2565f7f7-740d-45ca-b6fa-2aec80a201d5",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 13,
+      "id": "a07dd3e0-750a-434a-b946-36bf1bfcd713",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    },
+    {
+      "i": 14,
+      "id": "87d5ca1f-e4d1-4566-a59c-f437cb025880",
+      "kind": "widget",
+      "useful": true,
+      "live": true,
+      "frames": 2,
+      "videosInDom": 2,
+      "msToUseful": 0,
+      "msToLive": 0
+    }
+  ]
+}
