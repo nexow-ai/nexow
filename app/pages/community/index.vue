@@ -200,6 +200,8 @@ onMounted(() => {
   // Arriving from Feed Discover's empty state (?focus=search) — put the caret in
   // the search field so the next keystroke is already a query.
   if (route.query.focus === 'search') void onEmptyAction()
+  // Arriving from an empty feed's "New post" (?compose=1): the composer, open.
+  if (route.query.compose === '1') openCompose()
 })
 
 // Scope switches reload the feed; signing in (or out) changes the per-viewer

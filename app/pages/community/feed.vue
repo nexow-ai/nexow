@@ -52,20 +52,54 @@ const emptyText = computed(() => {
   return t('community.feed.emptyDiscover')
 })
 
-// Friends / Following run dry for one reason only: you don't follow anyone (back)
-// yet. Withheld when the feed merely *looks* empty — a friend-tag or widget filter
-// narrowing it.
+// Every empty state offers the one action that fills it:
+//  - a filter (widget category, hashtag, friend tag) narrowed it: clear the filters;
+//  - Friends / Following run dry because you don't follow anyone (back) yet: the
+//    public Community page's search, with the caret already in it;
+//  - Discover is empty: write the first post (or sign up to).
+type EmptyAction = 'clear' | 'people' | 'compose' | 'signup'
+const emptyAction = computed<EmptyAction | null>(() => {
+  if (feed.items.value.length) return null
+  if (feed.friendTag.value || feed.tag.value || isFeedFilterActive(feedFilter.value)) return 'clear'
+  if (!auth.isAuthenticated.value) return 'signup'
+  if (feed.mode.value === 'friends' || feed.mode.value === 'following') return 'people'
+  return 'compose'
+})
 const emptyActionLabel = computed(() => {
-  if (!auth.isAuthenticated.value || feed.friendTag.value || isFeedFilterActive(feedFilter.value)) return undefined
-  if (feed.items.value.length) return undefined
-  if (feed.mode.value !== 'friends' && feed.mode.value !== 'following') return undefined
-  return t('community.feed.findPeople')
+  switch (emptyAction.value) {
+    case 'clear': return t('community.filters.clearAll')
+    case 'people': return t('community.feed.findPeople')
+    case 'compose': return t('community.toolbar.newPost')
+    case 'signup': return t('account.profile.signUp')
+    default: return undefined
+  }
+})
+const emptyActionIcon = computed(() => {
+  switch (emptyAction.value) {
+    case 'clear': return 'i-lucide-filter-x'
+    case 'compose': return 'i-lucide-square-pen'
+    case 'signup': return 'i-lucide-user-plus'
+    default: return 'i-lucide-user-search'
+  }
 })
 
-// This page carries no search field of its own; the public Community page does,
-// and ?focus=search lands there with the caret already in it.
 function onEmptyAction() {
-  void navigateTo({ path: '/community', query: { focus: 'search' } })
+  switch (emptyAction.value) {
+    case 'clear':
+      if (feed.tag.value) clearTag()
+      if (feed.friendTag.value) onFriendTagChange(null)
+      if (isFeedFilterActive(feedFilter.value)) onFeedFilterChange({ ...NO_FEED_FILTER })
+      return
+    case 'signup':
+      openAuth('email')
+      return
+    case 'compose':
+      // The composer lives on the Community page; ?compose opens it on arrival.
+      void navigateTo({ path: '/community', query: { compose: '1' } })
+      return
+    default:
+      void navigateTo({ path: '/community', query: { focus: 'search' } })
+  }
 }
 
 const focusedItem = computed(() =>
@@ -244,6 +278,7 @@ useHead(() => ({
           :error="feed.error.value"
           :empty-text="emptyText"
           :empty-action-label="emptyActionLabel"
+          :empty-action-icon="emptyActionIcon"
           :focused-id="focusedPost"
           :fresh-ids="feed.freshIds.value"
           selectable
@@ -272,6 +307,7 @@ useHead(() => ({
         v-if="!sidebarOpen"
         class="flex h-full w-80 flex-col gap-4 overflow-y-auto bg-default/60 py-4"
       >
+        <CommunityJoinCard />
         <CommunityLiveStrip :posts="feed.items.value" @open="(id: string) => { focusedPost = id }" />
         <div v-if="trending.tags.value.length" class="px-3">
           <p class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-highlighted">

@@ -327,6 +327,7 @@ useHead(() => ({
           <div class="px-3">
             <CommunityPeopleQuickSearch />
           </div>
+          <CommunityJoinCard />
           <CommunityPeopleRail @open-profile="openPeopleProfile" />
         </div>
       </template>
