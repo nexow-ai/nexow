@@ -1478,6 +1478,13 @@ button.phone-badge:hover {
   padding-inline: 1.25rem;
 }
 
+/* ...and its title reads as a page title: the size ShellPageHeader gives the pages
+ * the shell draws itself, so Settings and the community feed share one head. */
+.panel-page-column .chrome-panel-header > :first-child .text-sm.font-semibold {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
 .panel-page-column .panel-page-tabs {
   padding-inline: 1rem;
 }

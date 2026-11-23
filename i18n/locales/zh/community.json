@@ -492,7 +492,8 @@
     "filters": {
       "mosaic": "马赛克",
       "reels": "Reels",
-      "views": "发现视图"
+      "views": "发现视图",
+      "clearAll": "清除筛选"
     },
     "explore": {
       "resizeTile": "调整图块大小",
@@ -1456,6 +1457,15 @@
       "window": "近 3 天",
       "tagsLabel": "热门话题标签",
       "people": "推荐关注"
+    },
+    "sections": {
+      "label": "社区视图",
+      "explore": "探索",
+      "feed": "动态"
+    },
+    "join": {
+      "title": "加入社区",
+      "body": "关注他人、回应帖子，并把他们的小组件添加到你的仪表盘。"
     }
   }
 }
