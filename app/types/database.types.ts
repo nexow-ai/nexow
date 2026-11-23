@@ -2550,6 +2550,36 @@ export interface Database {
         }
         Relationships: []
       }
+      dm_thread_states: {
+        Row: {
+          id: string
+          profile_id: string
+          conversation_id: string | null
+          group_id: string | null
+          archived_at: string | null
+          cleared_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          conversation_id?: string | null
+          group_id?: string | null
+          archived_at?: string | null
+          cleared_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          conversation_id?: string | null
+          group_id?: string | null
+          archived_at?: string | null
+          cleared_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       dm_message_reactions: {
         Row: {
           message_id: string
@@ -2727,6 +2757,8 @@ export interface Database {
           added_by: string | null
           joined_at: string
           last_read_at: string | null
+          left_at: string | null
+          removed_by: string | null
         }
         Insert: {
           group_id: string
@@ -2734,6 +2766,8 @@ export interface Database {
           added_by?: string | null
           joined_at?: string
           last_read_at?: string | null
+          left_at?: string | null
+          removed_by?: string | null
         }
         Update: {
           group_id?: string
@@ -2741,6 +2775,8 @@ export interface Database {
           added_by?: string | null
           joined_at?: string
           last_read_at?: string | null
+          left_at?: string | null
+          removed_by?: string | null
         }
         Relationships: []
       }
@@ -5913,6 +5949,35 @@ export interface Database {
       delete_dm_group_message: {
         Args: { p_message: string; p_for_everyone?: boolean }
         Returns: Json
+      }
+      leave_dm_group: {
+        Args: { p_group: string }
+        Returns: undefined
+      }
+      set_dm_thread_archived: {
+        Args: { p_conversation?: string | null; p_group?: string | null; p_archived?: boolean }
+        Returns: undefined
+      }
+      delete_dm_thread_for_me: {
+        Args: { p_conversation?: string | null; p_group?: string | null }
+        Returns: undefined
+      }
+      dm_inbox_groups: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          creator_id: string
+          title: string
+          last_message_at: string | null
+          last_message_preview: string | null
+          last_message_sender_id: string | null
+          joined_at: string
+          left_at: string | null
+          removed: boolean
+          last_read_at: string | null
+          unread_count: number
+          archived_at: string | null
+        }[]
       }
       send_dm_group_message_media: {
         Args: { p_group: string; p_body: string; p_attachments: Json }

@@ -30,6 +30,21 @@ interface GroupRow {
 
 interface MemberRow { group_id: string, last_read_at: string | null }
 
+interface InboxRow {
+  id: string
+  creator_id: string
+  title: string
+  last_message_at: string | null
+  last_message_preview: string | null
+  last_message_sender_id: string | null
+  joined_at: string
+  left_at: string | null
+  removed: boolean
+  last_read_at: string | null
+  unread_count: number
+  archived_at: string | null
+}
+
 type Handler = (payload: { new?: unknown }) => void
 
 const { authMock } = vi.hoisted(() => ({
@@ -42,6 +57,8 @@ const state = {
   selects: [] as string[],
   updates: [] as Array<{ table: string, values: Record<string, unknown>, filters: Record<string, unknown> }>,
   rpcCalls: [] as Array<{ fn: string, args: Record<string, unknown> }>,
+  inboxRows: null as InboxRow[] | null,
+  inboxCalls: 0,
   rpcData: 'grp-new' as string | null,
   rpcError: null as { message: string } | null,
   topics: [] as string[],
@@ -90,6 +107,13 @@ const client = {
     update: (values: Record<string, unknown>) => updateChain(table, values)
   })),
   rpc: vi.fn((fn: string, args: Record<string, unknown>) => {
+    // The inbox read: missing (PGRST202) unless a case gives it rows.
+    if (fn === 'dm_inbox_groups') {
+      state.inboxCalls++
+      return Promise.resolve(state.inboxRows
+        ? { data: state.inboxRows, error: null }
+        : { data: null, error: { code: 'PGRST202', message: 'not found' } })
+    }
     state.rpcCalls.push({ fn, args })
     return Promise.resolve({ data: state.rpcError ? null : state.rpcData, error: state.rpcError })
   }),
@@ -134,6 +158,8 @@ describe('useDmGroups', () => {
     state.selects = []
     state.updates = []
     state.rpcCalls = []
+    state.inboxRows = null
+    state.inboxCalls = 0
     state.rpcData = 'grp-new'
     state.rpcError = null
     state.topics = []
@@ -191,6 +217,44 @@ describe('useDmGroups', () => {
       creatorId: 'peer-a',
       lastMessagePreview: 'hello',
       lastMessageAt: '2026-07-30T12:00:00.000Z'
+    })
+  })
+
+  it('reads the inbox from the viewer own window once dm_inbox_groups exists, without the groups they left', async () => {
+    const row = (over: Partial<InboxRow>): InboxRow => ({
+      id: 'g1',
+      creator_id: 'peer-a',
+      title: 'Desk',
+      last_message_at: '2026-07-30T12:00:00.000Z',
+      last_message_preview: 'after you joined',
+      last_message_sender_id: 'peer-a',
+      joined_at: '2026-07-30T11:00:00.000Z',
+      left_at: null,
+      removed: false,
+      last_read_at: null,
+      unread_count: 2,
+      archived_at: null,
+      ...over
+    })
+    state.inboxRows = [
+      row({ id: 'g-new' }),
+      // Added a moment ago, nothing said since: no backlog line, no badge.
+      row({ id: 'g-quiet', last_message_at: null, last_message_preview: null, last_message_sender_id: null, unread_count: 0 }),
+      row({ id: 'g-left', left_at: '2026-07-30T12:30:00.000Z' })
+    ]
+    state.groupRows = [group({ id: 'legacy' })]
+
+    const store = useDmGroups()
+    await store.load()
+
+    expect(state.inboxCalls).toBe(1)
+    expect(state.selects).toEqual([])
+    expect(store.groups.value.map((g) => g.id)).toEqual(['g-new', 'g-quiet'])
+    expect(store.groups.value[0]).toMatchObject({ unread: true, lastMessagePreview: 'after you joined' })
+    expect(store.groups.value[1]).toMatchObject({
+      unread: false,
+      lastMessagePreview: null,
+      lastMessageAt: '2026-07-30T11:00:00.000Z'
     })
   })
 
