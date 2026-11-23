@@ -6,8 +6,11 @@
 // its distance from the active one:
 //
 //   live  the slide on screen: video plays, widget runs.
-//   next  the one below: its widget is mounted (paused) and its video buffers, so
-//         the swipe lands on something already running.
+//   next  the one(s) below: the widget is mounted and its video buffers, so the
+//         swipe lands on something already running. On a normal connection the
+//         next REEL_MOUNT_AHEAD slides are 'next' and their widgets load their DATA
+//         too, held (no animation, no sound) until they land; with Data Saver or on
+//         2G only the slide right below is, with its data paused.
 //   near  a couple behind, a few ahead: real elements, but videos fetch nothing
 //         past their poster.
 //   far   everything else: just the still (a lazy <img>), no <video>, no sandbox.
@@ -22,12 +25,22 @@ import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 export const REEL_PRELOAD_AHEAD = 3
 export const REEL_KEEP_BEHIND = 2
 export const REEL_KEEP_AHEAD = 3
+/**
+ * Slides mounted ahead, widgets and data included, when the connection allows it.
+ * Two, measured: at a normal pace (1.5 s a slide, simulated 4G) a widget mounted one
+ * slide ahead has 1.5 s to fetch its modules and data, and the slow ones in the test
+ * feed (a three.js game, a chart.js forecast, a video) did not make it — two slides
+ * ahead gives them 3 s. Three would not fit the live-preview budget (3 sandboxes:
+ * the slide on screen plus these two) and would buy little: the only widgets still
+ * late at two ahead need ~10 s of modules on 4G.
+ */
+export const REEL_MOUNT_AHEAD = 2
 
 export type ReelStage = 'live' | 'next' | 'near' | 'far'
 
-export function reelStage(index: number, active: number): ReelStage {
+export function reelStage(index: number, active: number, ahead = 1): ReelStage {
   if (index === active) return 'live'
-  if (index === active + 1) return 'next'
+  if (index > active && index <= active + ahead) return 'next'
   if (index >= active - REEL_KEEP_BEHIND && index <= active + REEL_KEEP_AHEAD) return 'near'
   return 'far'
 }

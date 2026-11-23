@@ -46,6 +46,19 @@ const props = withDefaults(defineProps<{
    */
   preload?: boolean
   /**
+   * With `preload`: let the not-yet-seen widget load its data now (fetches,
+   * subscriptions), held — no animation, no sound — instead of paused, so it lands
+   * already filled in. The host decides (connection allowing, see canPrefetchAhead).
+   */
+  preloadData?: boolean
+  /**
+   * The host knows this tile is behind the reader (the vertical feed's slide just
+   * swiped past): give the sandbox and its budget slot back even though the observer
+   * may still count it as intersecting — a full-screen reel left exactly at the edge
+   * of the screen does, for as long as nobody scrolls.
+   */
+  release?: boolean
+  /**
    * This post is the VIEWER'S OWN and carries no thumbnail: once the preview has
    * rendered, photograph it and hand the picture to the server so every later
    * reader gets a static tile instead of a live sandbox. Hosts pass the post's
@@ -65,6 +78,8 @@ const props = withDefaults(defineProps<{
   eager: false,
   paused: false,
   preload: false,
+  preloadData: false,
+  release: false,
   backfillPostId: null,
   docsToggle: true,
   fitPicture: false
@@ -105,6 +120,12 @@ let observer: IntersectionObserver | null = null
 
 const budget = useLivePreviewBudget()
 
+/** Mounted ahead of being seen: the frame is HELD (no animation, no sound, nothing that
+ *  scrolls the page) until the tile really is on screen... */
+const ahead = computed(() => !visible.value && props.preload)
+/** ...and, when the host allows it, its data is live meanwhile instead of paused. */
+const prefetching = computed(() => ahead.value && props.preloadData)
+
 // Claim/release the budget slot as the tile enters/leaves the viewport. Also
 // re-runs when another preview releases its slot (activeCount drops), or when
 // an eager detail surface opens/closes (detailHeld), so feed mosaics park for
@@ -121,7 +142,7 @@ function syncSlot() {
     }
     return
   }
-  const wanted = visible.value || props.preload
+  const wanted = (visible.value && !props.release) || props.preload
   if (wanted && !holdsSlot) {
     if (budget.tryAcquire()) {
       holdsSlot = true
@@ -134,7 +155,7 @@ function syncSlot() {
   }
 }
 
-watch([visible, () => props.preload, budget.activeCount, budget.detailHeld], syncSlot)
+watch([visible, () => props.preload, () => props.release, budget.activeCount, budget.detailHeld], syncSlot)
 
 // Going live is the only moment a picture can be taken. Gated on the host having
 // asked (their post, no thumbnail yet) — useThumbnailBackfill itself is one-shot
@@ -167,6 +188,9 @@ onMounted(() => {
     { rootMargin: '160px' }
   )
   observer.observe(root.value)
+  // A tile mounted ahead (`preload` already true) claims its slot now: the watcher
+  // only sees later changes, so the slide below the first one used to wait for it.
+  if (props.preload) syncSlot()
 })
 
 onBeforeUnmount(() => {
@@ -194,7 +218,8 @@ onBeforeUnmount(() => {
       :code="code"
       :files="files"
       :widget-id="widgetId"
-      :paused="!visible || paused || showDocs"
+      :paused="(!visible && !prefetching) || paused || showDocs"
+      :held="ahead"
       :embeds-inert="!eager"
       :demo-data="demoData"
       stats="off"

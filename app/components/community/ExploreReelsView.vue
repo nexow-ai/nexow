@@ -19,9 +19,11 @@
 // the arrow / Page keys — all three land on the same one-post step.
 //
 // Preloading (utils/community/reelsWindow): the stills of the next three slides are
-// fetched and decoded while the reader looks at this one, the next slide's widget
-// is mounted paused and its video buffers, and slides far behind or ahead drop to a
-// bare still — no <video>, no sandbox — so a long session stays light.
+// fetched and decoded while the reader looks at this one, the next two slides'
+// widgets are mounted and load their data (held: no animation, no sound) and their
+// videos buffer, and slides far behind or ahead drop to a bare still — no <video>, no
+// sandbox — so a long session stays light. With Data Saver or on 2G only the next
+// slide is mounted, its data paused (usePrefetchAhead).
 import { notify } from '~/utils/notify'
 import { publicPostUrl } from '~/utils/community/postUrl'
 import { compactCount } from '~/marketplace/cardStats'
@@ -31,7 +33,8 @@ import { postCategory } from '~/utils/community/feedFilter'
 import { categoryLabelKey, categoryStyle } from '~/widgets/categoryStyle'
 import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
 import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
-import { reelStage, reelStill, reelsToWarm, reelVideoPreload, type ReelStage } from '~/utils/community/reelsWindow'
+import { REEL_MOUNT_AHEAD, reelStage, reelStill, reelsToWarm, reelVideoPreload, type ReelStage } from '~/utils/community/reelsWindow'
+import { usePrefetchAhead } from '~/composables/network/usePrefetchAhead'
 import { usePostVideoPosters } from '~/composables/community/usePostVideoPosters'
 
 const props = withDefaults(defineProps<{
@@ -142,9 +145,11 @@ const activeIndex = computed(() => {
 })
 const canGoBack = computed(() => activeIndex.value > 0)
 
+const prefetch = usePrefetchAhead()
 const stages = computed(() => {
   const active = activeIndex.value
-  return new Map(reelItems.value.map((item, index) => [item.id, reelStage(index, active)]))
+  const ahead = prefetch.value ? REEL_MOUNT_AHEAD : 1
+  return new Map(reelItems.value.map((item, index) => [item.id, reelStage(index, active, ahead)]))
 })
 function stageOf(id: string): ReelStage {
   return stages.value.get(id) ?? 'far'
@@ -502,6 +507,8 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
             :post-id="item.id"
             :artifact="item.artifact!"
             :preload="stageOf(item.id) === 'next'"
+            :preload-data="prefetch"
+            :release="stageOf(item.id) === 'near' || stageOf(item.id) === 'far'"
             class="pointer-events-none h-full w-full"
           />
           <div class="absolute left-3 right-14 top-14 z-10 flex items-center gap-1.5">

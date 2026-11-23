@@ -31,6 +31,12 @@ describe('reels window', () => {
     ])
   })
 
+  it('mounts more than one slide ahead when asked to', () => {
+    expect([2, 3, 4, 5, 6, 7].map((i) => reelStage(i, 3, 2))).toEqual([
+      'near', 'live', 'next', 'next', 'near', 'far'
+    ])
+  })
+
   it('picks the still a slide paints first', () => {
     expect(reelStill(photo('a'))).toBe('https://cdn.test/a.jpg')
     expect(reelStill(video('v', 'https://cdn.test/v-poster.jpg'))).toBe('https://cdn.test/v-poster.jpg')
