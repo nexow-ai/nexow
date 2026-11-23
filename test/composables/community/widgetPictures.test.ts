@@ -1,6 +1,6 @@
 // Where a widget card's picture comes from before its live sandbox is up:
 // payload thumbnail, the version's hosted picture, then this device's own capture.
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   __resetWidgetPictures,
   hostedWidgetPictureUrl,
@@ -25,7 +25,17 @@ function artifact(over: Partial<WidgetArtifact> = {}): WidgetArtifact {
   }
 }
 
-beforeEach(() => __resetWidgetPictures())
+beforeEach(() => {
+  __resetWidgetPictures()
+  // Node's URL.createObjectURL only takes Node's own Blob. When this file shares a
+  // worker with another Nuxt-environment file, the Blob it gets is the DOM shim's and
+  // the real call throws (swallowed: "no picture"). What is under test is the cache,
+  // not object URLs, so give it a stand-in.
+  let n = 0
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:test/${++n}`)
+})
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('widgetPictures', () => {
   it('keys a picture on the post and the exact version it runs', () => {

@@ -61,6 +61,8 @@ export type OutboundMessage =
   | ThemeUpdate
   | DataPause
   | DataResume
+  | FrameHold
+  | FrameRelease
   | FilesChanged
   | FilesDropped
   | FilesResponse
@@ -486,6 +488,14 @@ export interface DataPause {
 
 export interface DataResume {
   type: 'data:resume'
+}
+
+export interface FrameHold {
+  type: 'frame:hold'
+}
+
+export interface FrameRelease {
+  type: 'frame:release'
 }
 
 export interface FilesChanged {
