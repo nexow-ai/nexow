@@ -14,7 +14,7 @@ create table public.marketplace_assets(
 create table public.marketplace_asset_installs(asset_id uuid, installer_id uuid, created_at timestamptz default now(), primary key(asset_id, installer_id));
 create table public.widget_templates(slug text primary key, asset_id uuid, root_id uuid, version int default 1, sort int default 0, starter boolean default true, enabled boolean default true);
 grant select on public.profiles, public.widget_templates to anon, authenticated;
-\ir ../../supabase/migrations/20261122120000_widget_store.sql
+\ir ../../supabase/migrations/20261122130000_widget_store.sql
 
 -- Official author, two templates. Snake was republished: v1 and v2 share a root.
 insert into profiles values
