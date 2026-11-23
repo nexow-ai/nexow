@@ -26,6 +26,7 @@ import { compactCount } from '~/marketplace/cardStats'
 import type { Database } from '~/types/database.types'
 import type { ProfileActivityItem, ProfileFeedMedia } from '~/types/profileFeed'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
+import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
 
 const props = withDefaults(defineProps<{
   item: ProfileActivityItem
@@ -395,7 +396,7 @@ const showPostQuote = computed(() =>
           loading="lazy"
         >
         <span v-else class="relative block">
-          <video :src="cover.url" class="max-h-72 w-full bg-black object-cover" preload="metadata" muted playsinline />
+          <video :src="mediaPosterUrl(cover) ? cover.url : firstFrameSrc(cover.url)" :poster="mediaPosterUrl(cover)" class="max-h-72 w-full bg-black object-cover" preload="metadata" muted playsinline />
           <span class="absolute inset-0 flex items-center justify-center">
             <UIcon name="i-lucide-play" class="size-8 text-white/90 drop-shadow" />
           </span>

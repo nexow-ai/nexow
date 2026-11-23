@@ -74,6 +74,7 @@
     "starter:smoke": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/smoke.ts",
     "review:account": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/store-review-account.ts",
     "nexow:account": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/nexow-official-account.ts",
+    "media:posters": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/backfill-video-posters.ts",
     "db:push": "supabase db push --remote",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "pnpm stripe:push",

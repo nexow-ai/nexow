@@ -4,6 +4,7 @@
 // same widget id scheme as the in-app CommunityWidgetPreview, so a reader's
 // ctx.state / ctx.store for this post are one thing on both surfaces.
 import { parseWidgetDemoData } from '~/widgets/demoData'
+import { usePrefetchAhead } from '~/composables/network/usePrefetchAhead'
 import type { PostEmbedPayload } from '~~/server/utils/postEmbed'
 
 definePageMeta({ layout: false })
@@ -21,6 +22,43 @@ const { data: embed, error } = await useAsyncData(
 const demoData = computed(() => parseWidgetDemoData(embed.value?.demo))
 const statusCode = computed(() => Number(error.value?.statusCode ?? 500))
 const statusMessage = computed(() => error.value?.statusMessage || error.value?.message || 'Unable to load widget')
+
+// The phone's full-screen feed boots the NEXT post's widget ahead of the swipe and
+// holds it until it lands (WidgetFrame.paused). It calls
+// `window.__nexowEmbed.setPaused(bool, { preload })`, and leaves
+// `window.__nexowEmbedPaused` / `window.__nexowEmbedPreload` for a page that hydrates
+// after its call. `preload: true` means "ahead of the swipe": the widget loads its data
+// now and only its animation and sound wait (Runtime `held`), unless the connection
+// says to save data (canPrefetchAhead), where its data is paused as well. A plain
+// setPaused(true) (an older app, or the page behind another screen) is a full pause.
+declare global {
+  interface Window {
+    __nexowEmbedPaused?: boolean
+    __nexowEmbedPreload?: boolean
+    __nexowEmbed?: { setPaused?: (value: boolean, options?: { preload?: boolean }) => void }
+  }
+}
+const paused = ref(false)
+const pausedAhead = ref(false)
+const prefetch = usePrefetchAhead()
+// Ahead of the swipe the frame is always held (no animation, no sound, nothing that
+// scrolls the page); its data is live too unless the connection says to save data.
+const held = computed(() => paused.value && pausedAhead.value)
+const dataPaused = computed(() => paused.value && !(pausedAhead.value && prefetch.value))
+onMounted(() => {
+  paused.value = window.__nexowEmbedPaused === true
+  pausedAhead.value = window.__nexowEmbedPreload === true
+  window.__nexowEmbed = {
+    ...window.__nexowEmbed,
+    setPaused: (value: boolean, options?: { preload?: boolean }) => {
+      paused.value = value === true
+      pausedAhead.value = options?.preload === true
+    }
+  }
+})
+onBeforeUnmount(() => {
+  if (window.__nexowEmbed) delete window.__nexowEmbed.setPaused
+})
 
 useHead(() => ({
   title: embed.value?.title ? `${embed.value.title} - Nexow` : 'Widget - Nexow',
@@ -44,6 +82,8 @@ useHead(() => ({
           :title="embed.title"
           :demo-data="demoData"
           :lineage-id="embed.lineageId"
+          :paused="dataPaused"
+          :held="held"
           fill-viewport
           stats="off"
         />

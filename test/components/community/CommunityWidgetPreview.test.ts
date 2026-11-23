@@ -27,6 +27,7 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 
 const pauseData = vi.fn()
 const resumeData = vi.fn()
+const holdFrame = vi.fn()
 
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
   useWidgetBridge: vi.fn(() => ({
@@ -34,6 +35,7 @@ vi.mock('~/composables/widgets/useWidgetBridge', () => ({
     clearSubs: vi.fn(),
     pauseData,
     resumeData,
+    holdFrame,
     postTheme: vi.fn(),
     capture: vi.fn(),
     dispose: vi.fn()
@@ -77,6 +79,7 @@ beforeEach(() => {
   globals.IntersectionObserver = FakeIntersectionObserver
   pauseData.mockClear()
   resumeData.mockClear()
+  holdFrame.mockClear()
   __resetLivePreviewBudget()
   // What this suite measures is the LIVE-PREVIEW budget. WidgetRuntime also queues
   // its own mount behind the shared render queue (~/widgets/mountQueue, one or two
@@ -117,6 +120,9 @@ const mount = async (props: {
   compact?: boolean
   eager?: boolean
   fitPicture?: boolean
+  preload?: boolean
+  preloadData?: boolean
+  release?: boolean
 }): Promise<VueWrapper> => {
   const wrapper = await (mountSuspended(CommunityWidgetPreview, { props }) as unknown as Promise<VueWrapper>)
   mountedWrappers.push(wrapper)
@@ -396,5 +402,44 @@ describe('CommunityWidgetPreview', () => {
     observer(1).fire(true)
     await nextTick()
     expect(next.find('iframe').exists()).toBe(true)
+  })
+
+  // The vertical feed mounts its next slides before they are seen.
+  it('mounts ahead held, data live, and shows it without a pause/resume round trip', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), preload: true, preloadData: true })
+    await nextTick()
+    const runtime = wrapper.findComponent(WidgetRuntime)
+    expect(runtime.exists()).toBe(true)
+    expect(runtime.props('paused')).toBe(false)
+    expect(runtime.props('held')).toBe(true)
+    expect(holdFrame).toHaveBeenLastCalledWith(true)
+    expect(pauseData).not.toHaveBeenCalled()
+
+    observer().fire(true)
+    await nextTick()
+    expect(runtime.props('held')).toBe(false)
+    expect(runtime.props('paused')).toBe(false)
+    expect(holdFrame).toHaveBeenLastCalledWith(false)
+    // Its data was never paused, so landing does not pause or re-fetch anything.
+    expect(pauseData).not.toHaveBeenCalled()
+  })
+
+  it('lets go of a tile the host says is behind the reader, even while it touches the screen', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact() })
+    observer().fire(true)
+    await nextTick()
+    expect(wrapper.find('iframe').exists()).toBe(true)
+    await wrapper.setProps({ release: true })
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('mounts ahead held and paused when the host does not allow its data yet', async () => {
+    const wrapper = await mount({ postId: 'p1', artifact: artifact(), preload: true })
+    await nextTick()
+    const runtime = wrapper.findComponent(WidgetRuntime)
+    expect(runtime.props('paused')).toBe(true)
+    // Still held: off screen, nothing animates, sounds or scrolls the page.
+    expect(runtime.props('held')).toBe(true)
+    expect(pauseData).toHaveBeenCalled()
   })
 })

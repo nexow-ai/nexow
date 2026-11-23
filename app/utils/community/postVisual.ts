@@ -7,6 +7,7 @@ import type { CommunityFeedItem } from '~/types/profileFeed'
 import { parsePostLinkArtifact } from '~/utils/community/postLink'
 import { parseWidgetArtifact } from '~/utils/community/widgetArtifact'
 import { listingPicture } from '~/marketplace/assetTypes'
+import { mediaPosterUrl } from '~/utils/community/postVideoPoster'
 
 export interface PostCover {
   kind: 'image' | 'video' | 'none'
@@ -18,7 +19,13 @@ type VisualPost = Pick<CommunityFeedItem, 'id' | 'kind' | 'body' | 'artifact' | 
 /** The picture that best stands for the post. */
 export function postCover(post: VisualPost): PostCover {
   const media = post.media?.[0]
-  if (media?.url) return { kind: media.media_type === 'video' ? 'video' : 'image', url: media.url }
+  if (media?.url) {
+    // A video with a stored still is summarised by the still: a small JPEG paints at
+    // once, where a <video> tile waits on the network for a frame.
+    const poster = mediaPosterUrl(media)
+    if (poster) return { kind: 'image', url: poster }
+    return { kind: media.media_type === 'video' ? 'video' : 'image', url: media.url }
+  }
   if (post.kind === 'widget') {
     const thumb = parseWidgetArtifact(post.artifact)?.thumbnail
     if (typeof thumb === 'string' && thumb) return { kind: 'image', url: thumb }

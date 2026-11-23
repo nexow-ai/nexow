@@ -24,6 +24,8 @@ export const BRIDGE_LISTENERS_SRC = `window.addEventListener('message', (e) => {
   else if (m.type === 'theme:update'){ setTheme(m.theme); themeCbs.forEach(cb => { try{ cb(currentTheme); }catch(e){ console.error(e); } }); }
   else if (m.type === 'data:pause'){ const was = screenPaused; screenPaused = true; setRafPaused(true); if (!was) { pauseNotified = true; pauseCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); } }
   else if (m.type === 'data:resume'){ screenPaused = false; pauseNotified = false; setRafPaused(false); resumeCbs.forEach(cb => { try{ cb(); }catch(e){ console.error(e); } }); }
+  else if (m.type === 'frame:hold'){ setFrameHeld(true); }
+  else if (m.type === 'frame:release'){ setFrameHeld(false); }
   else if (m.type === 'files:changed'){ fanout(fileChangeCbs, m.files || []); }
   else if (m.type === 'files:dropped'){ fanout(fileDropCbs, m.files || []); }
   else if (m.type === 'files:response' || m.type === 'data:response' || m.type === 'embed:response' || m.type === 'store:response' || m.type === 'persistence:response' || m.type === 'glance:response' || m.type === 'usage:response' || m.type === 'scores:response' || m.type === 'api:response' || m.type === 'room:response' || m.type === 'wallet:response'){ const p = pending.get(m.reqId); if(!p) return; pending.delete(m.reqId); m.error ? p.reject(new Error(m.error)) : p.resolve(m.result); }
