@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.80.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.80.1-dev.3...v0.80.1-dev.4) (2026-11-23)
+
+
+### Bug Fixes
+
+* **community:** scope the dark-mode veil to the widget card ([06f35cf](https://github.com/nexow-ai/nexow/commit/06f35cfee3ca464163a64cfa30ecdfc495cecabf))
+* **widgets:** add frame:hold and frame:release to the widget contract ([bbf95a6](https://github.com/nexow-ai/nexow/commit/bbf95a6b5b65d4000a9516eb42e18470c235abdd))
+
 ## [0.80.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.80.1-dev.2...v0.80.1-dev.3) (2026-11-23)
 
 
