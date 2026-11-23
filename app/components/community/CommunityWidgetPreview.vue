@@ -40,6 +40,12 @@ const props = withDefaults(defineProps<{
    */
   paused?: boolean
   /**
+   * Mount the sandbox before the tile is seen — the vertical feed's next slide — so
+   * the swipe lands on a widget already booted. It claims a budget slot like a
+   * visible tile but stays paused until it really is on screen.
+   */
+  preload?: boolean
+  /**
    * This post is the VIEWER'S OWN and carries no thumbnail: once the preview has
    * rendered, photograph it and hand the picture to the server so every later
    * reader gets a static tile instead of a live sandbox. Hosts pass the post's
@@ -58,6 +64,7 @@ const props = withDefaults(defineProps<{
   compact: false,
   eager: false,
   paused: false,
+  preload: false,
   backfillPostId: null,
   docsToggle: true,
   fitPicture: false
@@ -114,19 +121,20 @@ function syncSlot() {
     }
     return
   }
-  if (visible.value && !holdsSlot) {
+  const wanted = visible.value || props.preload
+  if (wanted && !holdsSlot) {
     if (budget.tryAcquire()) {
       holdsSlot = true
       live.value = true
     }
-  } else if (!visible.value && holdsSlot) {
+  } else if (!wanted && holdsSlot) {
     budget.release()
     holdsSlot = false
     live.value = false
   }
 }
 
-watch([visible, budget.activeCount, budget.detailHeld], syncSlot)
+watch([visible, () => props.preload, budget.activeCount, budget.detailHeld], syncSlot)
 
 // Going live is the only moment a picture can be taken. Gated on the host having
 // asked (their post, no thumbnail yet) — useThumbnailBackfill itself is one-shot

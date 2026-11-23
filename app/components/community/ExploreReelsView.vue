@@ -17,6 +17,11 @@
 //
 // Moving between posts: swipe/scroll (snap), the ↑/↓ buttons on the right edge, or
 // the arrow / Page keys — all three land on the same one-post step.
+//
+// Preloading (utils/community/reelsWindow): the stills of the next three slides are
+// fetched and decoded while the reader looks at this one, the next slide's widget
+// is mounted paused and its video buffers, and slides far behind or ahead drop to a
+// bare still — no <video>, no sandbox — so a long session stays light.
 import { notify } from '~/utils/notify'
 import { publicPostUrl } from '~/utils/community/postUrl'
 import { compactCount } from '~/marketplace/cardStats'
@@ -24,7 +29,10 @@ import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfileP
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import { postCategory } from '~/utils/community/feedFilter'
 import { categoryLabelKey, categoryStyle } from '~/widgets/categoryStyle'
-import type { CommunityFeedItem } from '~/types/profileFeed'
+import type { CommunityFeedItem, ProfileFeedMedia } from '~/types/profileFeed'
+import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
+import { reelStage, reelStill, reelsToWarm, reelVideoPreload, type ReelStage } from '~/utils/community/reelsWindow'
+import { usePostVideoPosters } from '~/composables/community/usePostVideoPosters'
 
 const props = withDefaults(defineProps<{
   items: CommunityFeedItem[]
@@ -133,6 +141,45 @@ const activeIndex = computed(() => {
   return Math.max(0, index)
 })
 const canGoBack = computed(() => activeIndex.value > 0)
+
+const stages = computed(() => {
+  const active = activeIndex.value
+  return new Map(reelItems.value.map((item, index) => [item.id, reelStage(index, active)]))
+})
+function stageOf(id: string): ReelStage {
+  return stages.value.get(id) ?? 'far'
+}
+
+function videoSrc(media: ProfileFeedMedia): string {
+  return mediaPosterUrl(media) ? media.url : firstFrameSrc(media.url)
+}
+function videoPreload(id: string, media: ProfileFeedMedia) {
+  return reelVideoPreload(stageOf(id), !!mediaPosterUrl(media))
+}
+
+// Fetch + decode the next slides' stills ahead of the swipe. Once per URL: the
+// browser cache holds them after that.
+const warmed = new Set<string>()
+function warm(urls: string[]) {
+  if (!import.meta.client || typeof Image === 'undefined') return
+  for (const url of urls) {
+    if (warmed.has(url)) continue
+    warmed.add(url)
+    const img = new Image()
+    img.decoding = 'async'
+    img.src = url
+    void img.decode?.().catch(() => {})
+  }
+}
+watch([activeIndex, reelItems], () => warm(reelsToWarm(reelItems.value, activeIndex.value)), { immediate: true })
+
+// The viewer's own older videos get their poster made the first time they come up.
+const auth = useAuth()
+const posters = usePostVideoPosters()
+watch([activeIndex, reelItems], () => {
+  const item = reelItems.value[activeIndex.value]
+  if (item) posters.repairPosters(item.media, item.profile_id, auth.userId.value)
+}, { immediate: true })
 const canGoForward = computed(() => activeIndex.value < reelItems.value.length - 1)
 
 /** One post up (-1) or down (+1). */
@@ -174,33 +221,51 @@ function slideCategory(item: CommunityFeedItem) {
   return { icon: style.icon, hue: style.hue, label: t(categoryLabelKey(slug), slug) }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', onKeydown)
-  if (!scroller.value || typeof IntersectionObserver === 'undefined') return
+// The observers hang off the scroller, which only exists once there is something
+// to scroll: on /community the feed usually arrives AFTER this mounts, so they are
+// (re)attached whenever the scroller element appears — attaching them once in
+// onMounted left a late feed with no active slide (no playback, no preloading).
+function disconnectObservers() {
+  slideObserver?.disconnect()
+  sentinelObserver?.disconnect()
+  slideObserver = null
+  sentinelObserver = null
+}
 
+function connectObservers(root: HTMLElement) {
+  disconnectObservers()
+  if (typeof IntersectionObserver === 'undefined') return
   slideObserver = new IntersectionObserver((entries) => {
     const mostVisible = entries
       .filter((entry) => entry.isIntersecting)
       .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
     if (mostVisible) activeId.value = (mostVisible.target as HTMLElement).dataset.postId ?? null
-  }, { root: scroller.value, threshold: [0.6] })
+  }, { root, threshold: [0.6] })
   for (const el of slideEls.values()) slideObserver.observe(el)
 
   sentinelObserver = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting) && !props.loading && !props.loadingMore && !props.done) {
       emit('load-more')
     }
-  }, { root: scroller.value, rootMargin: '400px' })
+  }, { root, rootMargin: '400px' })
+  if (sentinel.value) sentinelObserver.observe(sentinel.value)
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  watch(scroller, (el) => {
+    if (el) connectObservers(el)
+    else disconnectObservers()
+  }, { immediate: true, flush: 'post' })
   watch(sentinel, (el, prev) => {
     if (prev) sentinelObserver?.unobserve(prev)
     if (el) sentinelObserver?.observe(el)
-  }, { immediate: true })
+  }, { flush: 'post' })
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
-  slideObserver?.disconnect()
-  sentinelObserver?.disconnect()
+  disconnectObservers()
   for (const timer of carouselScrollTimers.values()) window.clearTimeout(timer)
   for (const video of videoEls.values()) video.pause()
 })
@@ -344,11 +409,24 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
         :key="item.id"
         :ref="(el) => setSlideRef(item.id, el as Element | null)"
         :data-post-id="item.id"
+        :data-reel-stage="stageOf(item.id)"
         class="relative flex h-full w-full snap-start snap-always items-center justify-center"
         @click="onReelTap(item, $event)"
       >
-        <!-- Photo / video cover, or a horizontal carousel when there's more than one -->
-        <template v-if="item.media.length">
+        <!-- Photo / video cover, or a horizontal carousel when there's more than one.
+             Far from the reader: the still alone. -->
+        <template v-if="item.media.length && stageOf(item.id) === 'far'">
+          <img
+            v-if="reelStill(item)"
+            :src="reelStill(item)!"
+            alt=""
+            class="absolute inset-0 h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+            data-testid="reels-still"
+          >
+        </template>
+        <template v-else-if="item.media.length">
           <div
             v-if="item.media.length > 1"
             class="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto"
@@ -360,16 +438,18 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
                 :src="m.url"
                 :alt="excerpt(item.body) || authorName(item)"
                 class="h-full w-full object-cover"
+                decoding="async"
               >
               <video
                 v-else
                 :ref="(el) => setVideoRef(mediaKey(item.id, mIndex), el as Element | null)"
-                :src="m.url"
+                :src="videoSrc(m)"
+                :poster="mediaPosterUrl(m)"
                 class="h-full w-full bg-black object-cover"
                 :muted="muted"
                 loop
                 playsinline
-                preload="metadata"
+                :preload="videoPreload(item.id, m)"
                 @click="toggleMuted"
               />
             </div>
@@ -380,16 +460,18 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
               :src="item.media[0]!.url"
               :alt="excerpt(item.body) || authorName(item)"
               class="absolute inset-0 h-full w-full object-cover"
+              decoding="async"
             >
             <video
               v-else
               :ref="(el) => setVideoRef(mediaKey(item.id, 0), el as Element | null)"
-              :src="item.media[0]!.url"
+              :src="videoSrc(item.media[0]!)"
+              :poster="mediaPosterUrl(item.media[0]!)"
               class="absolute inset-0 h-full w-full bg-black object-cover"
               :muted="muted"
               loop
               playsinline
-              preload="metadata"
+              :preload="videoPreload(item.id, item.media[0]!)"
               @click="toggleMuted"
             />
           </template>
@@ -406,7 +488,22 @@ async function onReelTap(item: CommunityFeedItem, event: MouseEvent) {
         <!-- Widget tile: live (non-interactive) preview, title banner up top
              (the bottom is already the author/caption overlay). -->
         <div v-else class="absolute inset-0">
-          <CommunityWidgetPreview :post-id="item.id" :artifact="item.artifact!" class="pointer-events-none h-full w-full" />
+          <img
+            v-if="stageOf(item.id) === 'far' && reelStill(item)"
+            :src="reelStill(item)!"
+            :alt="item.artifact!.title"
+            class="h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+            data-testid="reels-still"
+          >
+          <CommunityWidgetPreview
+            v-else
+            :post-id="item.id"
+            :artifact="item.artifact!"
+            :preload="stageOf(item.id) === 'next'"
+            class="pointer-events-none h-full w-full"
+          />
           <div class="absolute left-3 right-14 top-14 z-10 flex items-center gap-1.5">
             <div class="flex min-w-0 items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 backdrop-blur-sm">
               <UIcon name="i-lucide-box" class="size-3.5 shrink-0 text-white" />
