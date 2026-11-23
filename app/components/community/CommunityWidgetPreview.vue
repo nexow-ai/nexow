@@ -435,7 +435,9 @@ onBeforeUnmount(() => {
   background: color-mix(in oklch, var(--ui-bg) 22%, transparent);
 }
 
-:global(.dark) .widget-card__veil {
+/* Plain descendant form on purpose: wrapping .dark in the scoped-CSS global helper
+   compiles to a bare `.dark` rule that tints the whole app (scopedGlobalSelector.test). */
+.dark .widget-card__veil {
   background: color-mix(in oklch, var(--ui-bg) 45%, transparent);
 }
 
