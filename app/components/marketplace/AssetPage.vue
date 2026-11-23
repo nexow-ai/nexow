@@ -193,7 +193,7 @@ const publishedOn = computed(() => {
 
 // ---- Actions -----------------------------------------------------------------
 
-async function install(target: 'canvas' | 'library') {
+async function install(target: 'canvas' | 'library', screenId?: string) {
   const current = item.value
   if (!current || busy.value) return
   if (!userId.value) {
@@ -202,7 +202,7 @@ async function install(target: 'canvas' | 'library') {
   }
   busy.value = true
   try {
-    const { kind: installed, payment } = await installOrPrice(current.assetId, target)
+    const { kind: installed, payment } = await installOrPrice(current.assetId, target, screenId ? { screenId } : undefined)
     // The server says this one has to be bought — warning gate, then checkout.
     if (payment) {
       openPurchaseGate(target)
@@ -255,7 +255,21 @@ function continueToCheckout() {
 
 function onAction(target: 'canvas' | 'library') {
   if (locked.value) openPurchaseGate(target)
-  else void install(target)
+  // Putting a widget on a screen says WHICH screen first (the store's Install rule);
+  // the live preview above runs under a throwaway id and adds nothing.
+  else if (target === 'canvas' && item.value?.kind === 'widget') {
+    if (!userId.value) {
+      notify({ level: 'info', title: t('marketplace.buy.errors.notSignedIn') })
+      return
+    }
+    targetOpen.value = true
+  } else void install(target)
+}
+
+const targetOpen = ref(false)
+async function installOn(screenId: string) {
+  await install('canvas', screenId)
+  targetOpen.value = false
 }
 
 // Coming back from the Phantom app on a phone.
@@ -831,6 +845,13 @@ onBeforeUnmount(() => {
     :asset-id="item?.assetId ?? null"
     :kind="item?.kind ?? 'widget'"
     :current-asset-id="item?.assetId ?? null"
+  />
+
+  <MarketplaceInstallTargetModal
+    v-model:open="targetOpen"
+    :title="item?.title ?? ''"
+    :busy="busy"
+    @confirm="installOn"
   />
 
   <MarketplacePurchaseGateModal
