@@ -3,9 +3,11 @@
 //
 // Not MarketplaceAssetCard: that one is a catalogue row (author, counters, lineage,
 // price, Save / Fork, a live preview) and the registry sends none of it. A template is
-// a picture, a name, the shelf it is on, and one thing to do with it — a copy on the
-// screen in front of you. Same shape as the phone app's card: a landscape cover, then
-// the text under it.
+// a picture, a name, the shelf it is on, and one thing to do with it — Install.
+// Same shape as the phone app's card: a landscape cover, then the text under it.
+//
+// The card itself only OPENS the listing (where it can be tried, adding nothing);
+// Install asks which screen before anything lands (TemplatesShelf).
 //
 // The picture is the listing's cover; failing that the cover bundled with the pack
 // (same slug); failing that generated art keyed on the slug, with the shelf's glyph.
@@ -89,8 +91,8 @@ const generatedArt = computed(() => textTileBackground(props.template.slug))
         </p>
       </div>
       <UButton
-        :label="adding ? t('marketplace.templates.adding') : t('marketplace.templates.add')"
-        icon="i-lucide-copy-plus"
+        :label="adding ? t('marketplace.templates.installing') : t('marketplace.templates.install')"
+        icon="i-lucide-download"
         color="primary"
         variant="soft"
         size="xs"

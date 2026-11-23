@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest'
-import { assertSafePostId, commentEmbedFromRow, postEmbedFromRow } from '~~/server/utils/postEmbed'
+import { assertSafePostId, assetTryEmbedFromRow, commentEmbedFromRow, postEmbedFromRow } from '~~/server/utils/postEmbed'
 
 const row = (artifact: unknown, kind = 'widget') => ({
   id: 'post-1',
@@ -78,5 +78,20 @@ describe('commentEmbedFromRow (0174)', () => {
     expect(commentEmbedFromRow(null)).toBeNull()
     expect(commentEmbedFromRow({ id: 'c1', artifact: null })).toBeNull()
     expect(commentEmbedFromRow({ id: 'c1', artifact: { kind: 'widget', versions: [{ id: 'v1', code: ' ' }] } })).toBeNull()
+  })
+})
+
+describe('assetTryEmbedFromRow', () => {
+  const artifact = { kind: 'widget', title: 'Snake', versions: [{ id: 'v1', code: 'play()' }], lineage: { id: 'lin-s' } }
+
+  it('runs a free listing’s public preview, keyed by the listing', () => {
+    const embed = assetTryEmbedFromRow({ asset_id: 'asset-1', kind: 'widget', preview: artifact, published_at: null })
+    expect(embed).toMatchObject({ id: 'asset-1', title: 'Snake', code: 'play()', lineageId: 'lin-s' })
+  })
+
+  it('has nothing to run for a locked preview or another kind', () => {
+    expect(assetTryEmbedFromRow({ asset_id: 'a', kind: 'widget', preview: { ...artifact, locked: true, versions: [] } })).toBeNull()
+    expect(assetTryEmbedFromRow({ asset_id: 'a', kind: 'screen', preview: artifact })).toBeNull()
+    expect(assetTryEmbedFromRow(null)).toBeNull()
   })
 })

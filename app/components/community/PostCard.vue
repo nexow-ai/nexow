@@ -36,6 +36,7 @@ import type { ReportReason } from '~/composables/community/useCommunityReport'
 import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
+import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
 
 const props = withDefaults(defineProps<{
   post: PostCardPost
@@ -890,7 +891,9 @@ defineExpose({
         </button>
         <video
           v-else
-          :src="item.url"
+          :src="mediaPosterUrl(item) ? item.url : firstFrameSrc(item.url)"
+          :poster="mediaPosterUrl(item)"
+          preload="metadata"
           class="w-full bg-black"
           :class="isFocus ? 'max-h-[min(28rem,70vw)]' : 'max-h-[520px]'"
           controls

@@ -418,6 +418,38 @@ describe('useAssetInstall', () => {
       })
     })
 
+    // The store's Install names the screen: the widget lands on THAT screen — opened
+    // first, so the ordinary placement puts it there — and nothing is fetched (or
+    // counted) for a screen that cannot take it.
+    it('installs a widget onto the screen the reader chose, in another workspace too', async () => {
+      const home = workspace('ws-1', 'Home')
+      home.dashboards = [{ id: 's-main', name: 'Main', widgets: [] } as unknown as Dashboard]
+      const trading = workspace('ws-2', 'Trading')
+      trading.dashboards = [
+        { id: 's-desk', name: 'Desk', widgets: [] } as unknown as Dashboard,
+        { id: 's-frozen', name: 'Frozen', widgets: [], locked: true } as unknown as Dashboard
+      ]
+      dash.workspaces.value = [home, trading]
+      dash.activeWorkspace.value = home
+      const order: string[] = []
+      dash.setActiveWorkspace.mockImplementation((id: string) => { order.push(`workspace:${id}`) })
+      dash.setActive.mockImplementation((id: string) => { order.push(`screen:${id}`) })
+      dash.deployWidgetArtifact.mockImplementation(async () => { order.push('deploy'); return 'widget-1' })
+      market.fetchForInstallOrPrice.mockResolvedValue({ result: installResult() })
+
+      expect(await useAssetInstall().installOrPrice('asset-1', 'canvas', { screenId: 's-desk' })).toEqual({ kind: 'widget' })
+      expect(order).toEqual(['workspace:ws-2', 'screen:s-desk', 'deploy'])
+
+      // A locked (or vanished) screen refuses before anything is read or counted.
+      market.fetchForInstallOrPrice.mockClear()
+      await expect(useAssetInstall().installOrPrice('asset-1', 'canvas', { screenId: 's-frozen' })).rejects.toThrow()
+      await expect(useAssetInstall().installOrPrice('asset-1', 'canvas', { screenId: 'gone' })).rejects.toThrow()
+      expect(market.fetchForInstallOrPrice).not.toHaveBeenCalled()
+      dash.setActive.mockReset()
+      dash.setActiveWorkspace.mockReset()
+      dash.deployWidgetArtifact.mockReset().mockResolvedValue('widget-1')
+    })
+
     it('files a widget in the library instead, and reloads it', async () => {
       market.fetchForInstallOrPrice.mockResolvedValue({
         result: installResult({

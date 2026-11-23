@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.80.1-dev.1",
+  "version": "0.80.1-dev.2",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -74,6 +74,7 @@
     "starter:smoke": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti starter/scripts/smoke.ts",
     "review:account": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/store-review-account.ts",
     "nexow:account": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/nexow-official-account.ts",
+    "media:posters": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/backfill-video-posters.ts",
     "db:push": "supabase db push --remote",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "pnpm stripe:push",

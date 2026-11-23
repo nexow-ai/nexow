@@ -118,6 +118,20 @@ export interface OrderConfirmRequest {
   price?: number
 }
 
+/** A Nexow message waiting on the user's yes (the server `messages` tool's send). */
+export interface MessageConfirmRequest {
+  kind: 'message'
+  /** The recipient as the user knows them: "Ana (@ana)" or the group's title. */
+  to: string
+  /** The recipient is a group chat. */
+  group?: boolean
+  /** Exactly what will be sent. */
+  text: string
+}
+
+/** Anything a server run can park on a human decision. */
+export type CopilotConfirmRequest = OrderConfirmRequest | MessageConfirmRequest
+
 /** How create_widget places and runs a build. */
 export interface CreateWidgetOptions {
   /** Build on this screen instead of the active one — parallel builds must not land
@@ -208,6 +222,27 @@ export interface CopilotToolScope {
    *  OPT-IN (=== true): a server run only offers it to a client that can answer the
    *  browser calls these tools need, and an old client never says so. */
   app?: boolean
+  /** Nexow messages (DMs and group chats) carried out by the server itself, for a
+   *  client without the app group (the mobile app's Kwami). OPT-IN (=== true), and
+   *  never alongside `app`, whose `messages` tool does the same in the live app. */
+  messages?: boolean
+}
+
+/** The server-side `messages` tool: the app group's surface minus `open`. */
+export const SERVER_MESSAGES_TOOL: ToolDef = {
+  name: 'messages',
+  description: "Nexow messages — the user's direct messages and group chats inside Nexow. conversations = the inbox with the latest message of each; read = recent messages with one person or group; send = send a Nexow message (it always asks the user for a yes first, reading back the exact text and recipient, and sends nothing if they decline). Name the person by \"@username\" or name (their friends and conversations are searched), or a group by its title. This is how to message a friend: use it rather than WhatsApp or mail unless the user explicitly asks for those.",
+  input_schema: {
+    type: 'object',
+    properties: {
+      op: { type: 'string', enum: ['conversations', 'read', 'send'] },
+      peer: { type: 'string', description: '"@username" or a name.' },
+      group: { type: 'string', description: 'A group chat title (instead of peer).' },
+      text: { type: 'string', description: 'send: the message, exactly as the user wants it.' },
+      limit: { type: 'number' }
+    },
+    required: ['op']
+  }
 }
 
 /** The client tool defs offered to the model. Groups can be toggled off in prefs. */
@@ -491,6 +526,7 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
   }
 
   if (app) tools.push(...copilotAppToolDefs())
+  else if (scope.messages === true) tools.push(SERVER_MESSAGES_TOOL)
 
   if (trading) {
     tools.push(

@@ -20,7 +20,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { ToolExecutor, ToolResult } from '~/copilot/copilotAgentLoop'
 import type { CopilotToolProgress, CopilotEvent } from '~/copilot/copilotTypes'
-import { WIDGET_SIZE_PRESETS, type CopilotSizePreset, type OrderConfirmRequest } from '~/copilot/copilotTools'
+import { WIDGET_SIZE_PRESETS, type CopilotConfirmRequest, type CopilotSizePreset } from '~/copilot/copilotTools'
 import type { CopilotRunPayload } from '~/copilot/copilotRun'
 import { KEYLESS_PROVIDER_IDS } from '~/connections/keylessProviders'
 import { formatWidgetReadout } from '~/copilot/widgetReadout'
@@ -43,6 +43,7 @@ import {
   type ConnectionMetaDoc
 } from './copilotUserData'
 import type { BrowserCallBroker } from './copilotBrowserCalls'
+import { runServerMessagesTool, supabaseMessagesDeps } from './copilotServerMessages'
 import {
   addWidgetToScreen,
   adoptInFlightBuild,
@@ -89,7 +90,10 @@ export interface CopilotServerExecutorContext {
   inFlight: CopilotEvent[]
   onProgress: (toolUseId: string, patch: CopilotToolProgress) => void
   /** Park the run on a human decision (see copilotRunner.waitForConfirm). */
-  waitForConfirm: (toolUseId: string, request: OrderConfirmRequest) => Promise<boolean>
+  waitForConfirm: (toolUseId: string, request: CopilotConfirmRequest) => Promise<boolean>
+  /** The user's own client (the request's session, RLS scoped) — what the `messages`
+   *  tool sends with. Unset once the request is gone (a run the sweep resumed). */
+  userDb?: Db
   /** The executor serves a crew lane: its widget builds run without a planned team. */
   solo?: boolean
   /** The tab that sent the turn, for tools that need the live app (the app group and
@@ -194,6 +198,15 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
           // The live connection is in the app: ask the tab that sent the turn.
           if (ctx.browser?.available()) return await ctx.browser.ask(toolUseId, name, input)
           return { content: BROWSER_ONLY, isError: true }
+
+        case 'messages': {
+          // Reached only without the app group (whose own `messages` runs in the tab).
+          if (!payload.scope.messages) return { content: `Unknown tool: ${name}`, isError: true }
+          if (!ctx.userDb) {
+            return { content: 'Nexow messages need the app open: this turn continued in the background after the app disconnected. Tell the user to ask again.', isError: true }
+          }
+          return await runServerMessagesTool(supabaseMessagesDeps(ctx.userDb, userId, ctx.waitForConfirm), input, toolUseId)
+        }
 
         case 'list_widgets': {
           const screen = await activeScreen()

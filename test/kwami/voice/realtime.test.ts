@@ -27,6 +27,27 @@ describe('realtimeSessionConfig', () => {
   it('instructs a verbatim reader with the delivery', () => {
     expect(speakerInstructions('Warm.')).toMatch(/word for word[\s\S]*Delivery: Warm\./)
   })
+
+  it('tells the voice to read each language with its native accent', () => {
+    const auto = speakerInstructions('', 'auto')
+    expect(auto).toMatch(/native accent/)
+    expect(auto).toMatch(/Never read a text that is not English with an English accent/)
+    expect(auto).not.toMatch(/listener's language/)
+  })
+
+  it('defaults the accent to the app language under auto, and to the pinned one otherwise', () => {
+    const c = realtimeSessionConfig({ ...base, uiLanguage: 'fr' }) as { instructions: string, audio: { input: { transcription: Record<string, unknown> } } }
+    expect(c.instructions).toMatch(/listener's language is French/)
+    // The ears still detect: someone may speak English to a French app.
+    expect(c.audio.input.transcription).not.toHaveProperty('language')
+    const pinned = realtimeSessionConfig({ ...base, language: 'es', uiLanguage: 'fr' }) as { instructions: string }
+    expect(pinned.instructions).toMatch(/Speak Spanish as a native Spanish speaker/)
+    expect(pinned.instructions).not.toMatch(/French/)
+  })
+
+  it('ignores a language it does not know', () => {
+    expect(speakerInstructions('', 'xx', 'yy')).not.toMatch(/listener's language|Speak .* as a native/)
+  })
 })
 
 describe('speakEvent / silenceEvents', () => {
@@ -34,6 +55,11 @@ describe('speakEvent / silenceEvents', () => {
     const e = speakEvent('c1', 'Hello.') as { response: Record<string, unknown> }
     expect(e.response).toMatchObject({ conversation: 'none', metadata: { kwami: 'c1' } })
     expect(JSON.stringify(e)).toContain('<read>Hello.</read>')
+  })
+
+  it('names the chunk language when it is known', () => {
+    expect(JSON.stringify(speakEvent('c1', 'Bonjour.', 'fr'))).toContain('<read lang=\\"fr\\">Bonjour.</read>')
+    expect(JSON.stringify(speakEvent('c1', 'Hi.', 'x" onload="'))).toContain('<read>Hi.</read>')
   })
 
   it('cancels before clearing the buffer', () => {
@@ -64,6 +90,16 @@ describe('voice route bodies', () => {
   it('accepts a clean session body and clamps the rest', () => {
     const r = validateVoiceSessionBody({ sessionId: 'abc12345', voice: 'marin', speed: 3, delivery: ' a  b ', language: 'xx', mode: 'pushToTalk' })
     expect(r).toEqual({ ok: true, value: { sessionId: 'abc12345', voice: 'marin', speed: 1.5, delivery: 'a b', language: 'auto', mode: 'pushToTalk' } })
+  })
+
+  it('takes the app language as an optional accent hint', () => {
+    const body = { sessionId: 'abc12345', voice: 'marin', language: 'auto' }
+    const ok = validateVoiceSessionBody({ ...body, uiLanguage: 'fr' })
+    expect(ok.ok && ok.value.uiLanguage).toBe('fr')
+    for (const uiLanguage of ['auto', 'xx', 3, undefined]) {
+      const r = validateVoiceSessionBody({ ...body, uiLanguage })
+      expect(r.ok && 'uiLanguage' in r.value).toBe(false)
+    }
   })
 
   it('refuses unknown voices and unsafe ids', () => {

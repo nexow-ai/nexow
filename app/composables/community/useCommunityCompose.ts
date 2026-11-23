@@ -31,6 +31,7 @@ import { mentionsNexow } from '~/utils/community/nexowMention'
 import { extractFirstLink } from '~/utils/community/textTokens'
 import type { PostLinkArtifact } from '~/utils/community/postLink'
 import { notify } from '~/utils/notify'
+import { usePostVideoPosters, withinPosterWait } from '~/composables/community/usePostVideoPosters'
 
 type MediaKind = 'image' | 'video'
 
@@ -62,6 +63,7 @@ export function useCommunityCompose() {
     : (useNuxtApp().$i18n as unknown as { t: (key: string, named?: Record<string, unknown>) => string })
   const t = i18n.t as (key: string, named?: Record<string, unknown>) => string
   const supabase = useSupabaseClient<Database>()
+  const posters = usePostVideoPosters()
   const auth = useAuth()
   const { requestCompose } = useCommunity()
   const capture = useWidgetCapture()
@@ -401,6 +403,7 @@ export function useCommunityCompose() {
       if (postErr || !post) return { error: 'failed' }
 
       const rows: Database['public']['Tables']['profile_post_media']['Insert'][] = []
+      const sources = new Map<string, Blob>()
       for (const [index, file] of media.entries()) {
         const kind = kinds[index]!
         const ext = (file.name.split('.').pop() || kind).toLowerCase().replace(/[^a-z0-9]/g, '') || kind
@@ -410,6 +413,7 @@ export function useCommunityCompose() {
           .upload(path, file, { cacheControl: '3600', contentType: file.type || undefined })
         if (upErr) return { error: 'failed' }
         const { data } = supabase.storage.from('profile-posts').getPublicUrl(path)
+        sources.set(path, file)
         rows.push({
           post_id: post.id,
           profile_id: uid,
@@ -420,8 +424,13 @@ export function useCommunityCompose() {
         })
       }
       if (rows.length) {
-        const { error: mediaErr } = await supabase.from('profile_post_media').insert(rows)
+        const { data: inserted, error: mediaErr } = await supabase
+          .from('profile_post_media')
+          .insert(rows)
+          .select('id, storage_path, media_type')
         if (mediaErr) return { error: 'failed' }
+        // Each video's still, read from the picked file, before the feed refetches.
+        await withinPosterWait(posters.attachPosters(inserted ?? [], sources))
       }
       // "@nexow …" in the post body: start the reply now, with the photos already
       // attached (best effort — the per-minute sweep runs it otherwise).

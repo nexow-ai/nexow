@@ -17,6 +17,7 @@ const onMessage = vi.fn()
 const clearSubs = vi.fn()
 const pauseData = vi.fn()
 const resumeData = vi.fn()
+const holdFrame = vi.fn()
 const postTheme = vi.fn()
 const dispose = vi.fn()
 const capture = vi.fn()
@@ -36,7 +37,7 @@ const authMock = vi.hoisted(() => ({
   openAuth: vi.fn()
 }))
 vi.mock('~/composables/widgets/useWidgetBridge', () => ({
-  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, postTheme, capture, perfProbe, dispose, awaitingContent }))
+  useWidgetBridge: vi.fn(() => ({ onMessage, clearSubs, pauseData, resumeData, holdFrame, postTheme, capture, perfProbe, dispose, awaitingContent }))
 }))
 
 // Keep the connectors side effect (onMounted(ensureLoaded)) a no-op so the test
@@ -89,6 +90,24 @@ describe('WidgetRuntime', () => {
     } finally {
       wrapper.unmount()
       window.history.replaceState({}, '', previous)
+    }
+  })
+
+  // Mounted ahead of being seen (the vertical feed's next slides): data live, frame held.
+  it('holds a frame mounted ahead without pausing its data, and releases it in place', async () => {
+    pauseData.mockClear()
+    holdFrame.mockClear()
+    const wrapper = await mountSuspended(WidgetRuntime, {
+      props: { code: 'export function render(){}', widgetId: 'w-held', held: true }
+    })
+    try {
+      expect(holdFrame).toHaveBeenLastCalledWith(true)
+      expect(pauseData).not.toHaveBeenCalled()
+      await wrapper.setProps({ held: false })
+      expect(holdFrame).toHaveBeenLastCalledWith(false)
+      expect(pauseData).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
     }
   })
 
