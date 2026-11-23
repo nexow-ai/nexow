@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.80.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.80.1-dev.2...v0.80.1-dev.3) (2026-11-23)
+
+
+### Bug Fixes
+
+* **community:** start the feed in its loading state ([e7c5ead](https://github.com/nexow-ai/nexow/commit/e7c5eade61c1d224f4f28b3498617112daaffd36))
+
+
+### Features
+
+* **community:** every empty feed offers the action that fills it ([814f9ad](https://github.com/nexow-ai/nexow/commit/814f9ad0e4f22abce0c2c91fafcf647eff4a5d62))
+* **community:** widget cards open on a picture and swap to the live widget in place ([9c37d6f](https://github.com/nexow-ai/nexow/commit/9c37d6fb31f27b6831d1b731f3bd3b58c8c7de38))
+* **shell:** one page header, a clear active state and skeletons for every shell page ([16817b5](https://github.com/nexow-ai/nexow/commit/16817b5ab57c582e58922fe4233235ec3aa513a1))
+
 ## [0.80.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.80.1-dev.1...v0.80.1-dev.2) (2026-11-23)
 
 
