@@ -59,4 +59,20 @@ describe('a widget with an installed app', () => {
     await useWidgetLibrary().recoverOrphans([])
     expect(state.saved).toHaveLength(1)
   })
+
+  it('releases a closed source whose archive has been untouched for the retention window', async () => {
+    const { useWidgetLibrary, CLOSED_SOURCE_RETENTION_MS } = await import('~/composables/library/useWidgetLibrary')
+    state.saved.push({ id: 'old', sourceWidgetId: 'plain-1', resumeSource: true, updatedAt: Date.now() - CLOSED_SOURCE_RETENTION_MS - 1000 })
+    await useWidgetLibrary().recoverOrphans([])
+    expect(state.deleted).toEqual(['plain-1'])
+    expect(state.saved).toHaveLength(1)
+  })
+
+  it('keeps a recently closed source, and one placed on a screen', async () => {
+    const { useWidgetLibrary } = await import('~/composables/library/useWidgetLibrary')
+    state.saved.push({ id: 'recent', sourceWidgetId: 'plain-1', resumeSource: true, updatedAt: Date.now() })
+    await useWidgetLibrary().recoverOrphans([])
+    await useWidgetLibrary().recoverOrphans(['plain-1'])
+    expect(state.deleted).toEqual([])
+  })
 })
