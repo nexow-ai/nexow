@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.81.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.81.1-dev.2...v0.81.1-dev.3) (2026-11-24)
+
+
+### Bug Fixes
+
+* **sync:** load a widget's versions, chat and data on demand instead of at boot ([8135838](https://github.com/nexow-ai/nexow/commit/813583826294fa2ded1229e745e95fb06c997f64))
+
+
+### Features
+
+* **embed:** web-session history and new tabs as widgets on the same cloud browser ([60721b7](https://github.com/nexow-ai/nexow/commit/60721b7d9587da2fe65f2497cdad2873a7c8fb6c))
+
 ## [0.81.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.81.1-dev.1...v0.81.1-dev.2) (2026-11-24)
 
 
