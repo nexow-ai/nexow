@@ -7,13 +7,13 @@ import UiConfirmModal from '~/components/ui/ConfirmModal.vue'
 import { useDashboards, type Dashboard } from '~/composables/widgets/useDashboards'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
+import { openEmbedFormFor } from '~/utils/dashboard/embedWidget'
 import { provideWidgetsActive } from '~/composables/widgets/useWidgetsActive'
 import { usePhoneLayout } from '~/composables/ui-chrome/usePhoneLayout'
 import { useQuickInsert } from '~/composables/ui-chrome/useQuickInsert'
 import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 import { useState } from '#app'
 import { makeAssetPointer } from '~/widgets/assets'
-import { openEmbedFormFor } from '~/utils/dashboard/embedWidget'
 import { CANVAS_CONTEXT_KEY } from '~/composables/widgets/useCanvasContext'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 
@@ -206,6 +206,7 @@ describe('DashboardCanvas', () => {
     expect(useWidgetView().get(websiteId)).toBe('ui')
     expect(openEmbedFormFor.has(websiteId)).toBe(true)
     expect(useWidgetDraft(() => websiteId).draft.value).toBe('')
+    openEmbedFormFor.delete(websiteId)
 
     const fresh = addDashboard()
     const again = await mountSuspended(DashboardCanvas, {
