@@ -22,6 +22,11 @@ import { pickRandom, randomBetween, SCENE_COLORS } from '~/utils/dashboard/chart
 import { notify } from '~/utils/notify'
 import { textTileBackground } from '~/utils/community/postVisual'
 import { isDraftEntry, type LibraryEntry } from '~/widgets/db'
+import { postEmbedJson } from '~/widgets/webEmbedRoutes'
+import { finderEntries } from '~/widgets/widgetFinder'
+import { COLLAB_WORKSPACE_ID } from '~/widgets/dashboards/types'
+import { siteHost } from '~/utils/dashboard/embedTarget'
+import { formatRelativeTime } from '~/utils/relativeTime'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 
 const props = defineProps<{ widgetId: string; disabled?: boolean }>()
@@ -41,7 +46,7 @@ const { t } = useI18n({ useScope: 'global' })
 // kept animating them. Plain ref, not useTemplateRef — the latter breaks mountSuspended.
 const rootEl = ref<HTMLElement | null>(null)
 const onScreen = useInViewport(rootEl)
-const { applyStarterCode, reshapeWidgetToPreset } = useDashboards()
+const { applyStarterCode, reshapeWidgetToPreset, workspaces, placeOwnWidget } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const webAccess = useWebEmbedAccess()
@@ -251,7 +256,87 @@ function openEmbedForm() {
   embedError.value = ''
   // The form shows the plan lock until the plan is known; make sure it is asked for.
   void webAccess.ready()
+  void loadWebSessions()
   void nextTick(() => embedInputEl.value?.focus())
+}
+
+// ---- Web-session history: every cloud browser this account's website widgets have
+// had, under the URL field. One still on a canvas is Located (jump to it); a closed
+// one is Reopened INTO this widget — same sign-ins, same last page — or removed. ----
+interface WebSessionEntry {
+  widgetId: string
+  startUrl: string | null
+  lastUrl: string | null
+  title: string | null
+  updatedAt: string
+}
+const webSessions = ref<WebSessionEntry[]>([])
+const { ensureLoaded: ensureConnections, runtimeConnFor } = useConnections()
+
+/** The user's own Browserbase key, when connected: it picks THEIR history, not ours. */
+function browserbaseKeyBody(): Record<string, unknown> {
+  const conn = runtimeConnFor('browserbase')
+  return conn?.apiKey?.trim() ? { browserbase: { apiKey: conn.apiKey, projectId: conn.meta?.projectId } } : {}
+}
+
+function sessionsOp<T>(body: Record<string, unknown>): Promise<T> {
+  return postEmbedJson<T>('/api/embeds/web/sessions', { ...body, ...browserbaseKeyBody() })
+}
+
+async function loadWebSessions() {
+  // Signed out answers 401, which lands below as an empty list.
+  try {
+    await ensureConnections()
+    webSessions.value = (await sessionsOp<{ sessions?: WebSessionEntry[] }>({ op: 'list' })).sessions ?? []
+  } catch {
+    // No history is an empty list, not an error: the URL field still works.
+    webSessions.value = []
+  }
+}
+
+/** Widgets on one of this account's canvases right now. */
+const onCanvas = computed(() => new Set(
+  finderEntries(workspaces.value.filter((ws) => ws.id !== COLLAB_WORKSPACE_ID)).map((e) => e.widgetId)
+))
+
+const sessionRows = computed(() => webSessions.value
+  .filter((s) => s.widgetId !== props.widgetId && (s.lastUrl || s.startUrl))
+  .map((s) => ({ ...s, url: (s.lastUrl || s.startUrl)!, open: onCanvas.value.has(s.widgetId) })))
+
+function sessionAge(at: string): string {
+  return formatRelativeTime(at, Date.now(), { now: t('widget.app.data.justNow') })
+}
+
+async function locateSession(widgetId: string) {
+  await placeOwnWidget(widgetId)
+}
+
+async function reopenSession(entry: WebSessionEntry) {
+  if (busy.value || !entry.startUrl) return
+  // Hand the closed widget's browser to THIS one first, so its very first open runs in
+  // that context (the sign-ins) and resumes on the page it was left on.
+  let moved = false
+  try {
+    moved = (await sessionsOp<{ moved?: boolean }>({ op: 'reopen', from: entry.widgetId, to: props.widgetId })).moved === true
+  } catch {
+    moved = false
+  }
+  if (!moved) {
+    notify({ level: 'error', title: t('widget.emptyHeroHistoryReopenFailed'), force: true })
+    return
+  }
+  const title = embedWidgetTitle(entry.startUrl)
+  await runApply({ code: embedWidgetCode({ url: entry.startUrl, title }), prompt: `Embed: ${entry.startUrl}`, title })
+  showEmbedForm.value = false
+}
+
+async function forgetSession(widgetId: string) {
+  webSessions.value = webSessions.value.filter((s) => s.widgetId !== widgetId)
+  try {
+    await sessionsOp({ op: 'forget', widgetId })
+  } catch {
+    void loadWebSessions()
+  }
 }
 
 // ---- Phone tile: swaps the grid for the create form (a number from a country,
@@ -483,6 +568,42 @@ const ctaGradient = {
           >
             {{ $t('widget.emptyHeroEmbedConfirm') }}
           </button>
+        </div>
+
+        <!-- Recent web sessions: Locate one still on a canvas, Reopen a closed one here. -->
+        <div v-if="sessionRows.length" class="mt-1 flex flex-col gap-1 border-t border-default pt-1.5 text-left" data-testid="web-history">
+          <p class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('widget.emptyHeroHistoryTitle') }}</p>
+          <ul class="max-h-40 space-y-0.5 overflow-y-auto">
+            <li
+              v-for="s in sessionRows"
+              :key="s.widgetId"
+              class="flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-elevated/60"
+            >
+              <LibrarySiteIcon :url="s.url" size="xs" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-[11px] text-highlighted">{{ s.title || siteHost(s.url) }}</p>
+                <p class="truncate text-[10px] text-muted">{{ siteHost(s.url) }} · {{ sessionAge(s.updatedAt) }}</p>
+              </div>
+              <button
+                type="button"
+                class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium text-primary transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50"
+                :disabled="busy"
+                @click="s.open ? locateSession(s.widgetId) : reopenSession(s)"
+              >
+                {{ s.open ? $t('widget.emptyHeroHistoryLocate') : $t('widget.emptyHeroHistoryReopen') }}
+              </button>
+              <button
+                v-if="!s.open"
+                type="button"
+                class="shrink-0 rounded-full p-0.5 text-muted transition-colors hover:bg-elevated hover:text-highlighted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                :aria-label="$t('widget.emptyHeroHistoryRemove')"
+                :title="$t('widget.emptyHeroHistoryRemove')"
+                @click="forgetSession(s.widgetId)"
+              >
+                <UIcon name="i-lucide-x" class="size-3" />
+              </button>
+            </li>
+          </ul>
         </div>
       </template>
 

@@ -14,6 +14,7 @@ import {
   CLOUD_BROWSER_RENEW_LEAD_MS,
   useCloudBrowser
 } from '~/composables/widgets/useCloudBrowser'
+import { liveByGroup, setGroup } from '~/widgets/cloudBrowserRegistry'
 
 type Calls = Array<{ url: string, body: Record<string, any>, keepalive?: boolean }>
 
@@ -296,5 +297,48 @@ describe('useCloudBrowser', () => {
     wrapper.unmount()
     await settle()
     expect(releases().map((c) => c.body.sessionId)).toEqual(['sess-1'])
+  })
+
+  it('two widgets of one group share one browser: one create, one join, one release naming both tabs', async () => {
+    localStorage.removeItem('nexow-web-group:tab-1')
+    setGroup('tab-1', 'root-1')
+    let gate!: () => void
+    const firstOpen = new Promise<void>((resolve) => { gate = resolve })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      calls.push({ url, body, keepalive: init?.keepalive })
+      let answer: unknown = { released: true }
+      if (url.endsWith('/remote-browser')) {
+        if (body.join) answer = { viewerUrl: 'https://viewer.example.com/tab', sessionId: body.join.sessionId, pageId: 'PAGE-2' }
+        else {
+          await firstOpen
+          answer = { viewerUrl: 'https://viewer.example.com/root', sessionId: 'sess-shared', pageId: 'PAGE-1' }
+        }
+      }
+      return { ok: true, status: 200, statusText: 'OK', json: async () => answer }
+    }))
+    const root = track(harness({ widgetId: 'root-1' }))
+    const tab = track(harness({ widgetId: 'tab-1' }))
+
+    // Both ask at once; the tab waits for the root's browser instead of starting its own.
+    const opening = [root.api.open(), tab.api.open()]
+    await settle()
+    expect(opens()).toHaveLength(1)
+    gate()
+    await expect(Promise.all(opening)).resolves.toEqual(['ok', 'ok'])
+    expect(opens().map((c) => c.body.join ?? null)).toEqual([null, { sessionId: 'sess-shared' }])
+    expect(tab.api.viewerUrl.value).toBe('https://viewer.example.com/tab')
+
+    // Letting go is per widget; the browser goes back with the last, naming every tab.
+    await root.api.close()
+    expect(releases()).toHaveLength(0)
+    await tab.api.close()
+    expect(releases().map((c) => c.body)).toEqual([{
+      sessionId: 'sess-shared',
+      widgetId: 'tab-1',
+      pages: [{ widgetId: 'root-1', pageId: 'PAGE-1' }, { widgetId: 'tab-1', pageId: 'PAGE-2' }]
+    }])
+    expect(liveByGroup.has('root-1')).toBe(false)
+    localStorage.removeItem('nexow-web-group:tab-1')
   })
 })

@@ -878,7 +878,8 @@ export function useCopilotAppDeps() {
           const res = await fetch('/api/embeds/web/drive', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ sessionId, action, ...(h?.keyBody() ?? {}) }),
+            // The widget's own tab: a browser may hold several (a link's new tab is a widget).
+            body: JSON.stringify({ sessionId, action, ...(h?.pageId() ? { pageId: h.pageId() } : {}), ...(h?.keyBody() ?? {}) }),
             signal: opts.signal
           })
           if (!res.ok) {

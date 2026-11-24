@@ -76,6 +76,41 @@ describe('EmptyHero — Insert website', () => {
     expect(openEmbedFormFor.has(widgetId)).toBe(false)
   })
 
+  it('lists past web sessions: Locate one still on a canvas, Reopen a closed one into this widget', async () => {
+    const openId = makeEmptyWidget()
+    const widgetId = makeEmptyWidget()
+    const calls: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      if (url === '/api/embeds/web/sessions') calls.push(body)
+      const answer = body.op === 'list'
+        ? { sessions: [
+            { widgetId: openId, startUrl: 'https://open.example.com/', lastUrl: null, title: 'Still open', updatedAt: new Date().toISOString() },
+            { widgetId: 'closed-1', startUrl: 'https://mail.example.com/', lastUrl: 'https://mail.example.com/inbox', title: 'Inbox', updatedAt: new Date().toISOString() }
+          ] }
+        : body.op === 'reopen' ? { moved: true } : {}
+      return { ok: true, status: 200, statusText: 'OK', json: async () => answer }
+    }))
+    try {
+      openEmbedFormFor.add(widgetId)
+      wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
+      for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 20))
+
+      const rows = wrapper.findAll('[data-testid="web-history"] li')
+      expect(rows.map((r) => r.find('button').text())).toEqual(['Locate', 'Reopen'])
+
+      await rows[1]!.find('button').trigger('click')
+      for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 20))
+      // The closed widget's browser (its sign-ins) moves to THIS widget before it opens…
+      expect(calls).toContainEqual({ op: 'reopen', from: 'closed-1', to: widgetId })
+      // …and this widget becomes that site, resuming server-side at the last page.
+      const rec = await getWidgetRecord(widgetId)
+      expect(rec?.versions.at(-1)?.code).toContain('https://mail.example.com/')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('offers Insert Spreadsheet and Insert Document (no chat prompt), and enables Phone and Insert PC', async () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })

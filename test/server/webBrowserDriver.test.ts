@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ACT_SCRIPT, READ_SCRIPT, DriveError, attachOwnedSession, forgetDriveHandle, runDriveAction } from '~~/server/utils/webBrowserDriver'
+import { ACT_SCRIPT, READ_SCRIPT, DriveError, attachOwnedSession, forgetDriveHandle, openTab, runDriveAction, samePage, switchToPage } from '~~/server/utils/webBrowserDriver'
 import { BROWSERBASE_OWNER_KEY } from '~~/server/utils/webEmbeds'
 
 const CONFIG = { browserbaseApiKey: 'bb-key' }
@@ -209,5 +209,43 @@ describe('page scripts', () => {
   it('reports a stale element instead of clicking something else', () => {
     page('<a href="#">A</a>')
     expect(act('click', 7)).toMatchObject({ error: 'stale' })
+  })
+})
+
+describe('tabs', () => {
+  it('names the same tab whether WebDriver prefixes its handle or not', () => {
+    expect(samePage('CDwindow-6A1F0B2C', '6A1F0B2C')).toBe(true)
+    expect(samePage('6a1f0b2c', '6A1F0B2C')).toBe(true)
+    expect(samePage('6A1F0B2D', '6A1F0B2C')).toBe(false)
+    expect(samePage('', '')).toBe(false)
+  })
+
+  it('opens a tab, switches to it, THEN navigates — so the old tab keeps its page', async () => {
+    const { calls, f } = fakeNet()
+    const s = await attachOwnedSession(SESSION, CONFIG, 'u1')
+    f.mockImplementationOnce(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? 'GET', url: String(input), body: JSON.parse(String(init?.body)) })
+      return new Response(JSON.stringify({ value: { handle: 'TAB-2' } }), { status: 200 })
+    })
+    calls.length = 0
+    await expect(openTab(s.wd, new URL('https://example.com/next'))).resolves.toBe('TAB-2')
+    expect(calls.map((c) => [c.url.replace('https://wd.example/wd/hub/session/wd1', ''), c.body])).toEqual([
+      ['/window/new', { type: 'tab' }],
+      ['/window', { handle: 'TAB-2' }],
+      ['/url', { url: 'https://example.com/next' }]
+    ])
+  })
+
+  it('switches to the tab a page id names, and says so when it is gone', async () => {
+    const { calls, f } = fakeNet()
+    const s = await attachOwnedSession(SESSION, CONFIG, 'u1')
+    const handles = () => new Response(JSON.stringify({ value: ['CDwindow-AAAA1111', 'BBBB2222'] }), { status: 200 })
+    f.mockImplementationOnce(async () => handles())
+    calls.length = 0
+    await switchToPage(s.wd, 'AAAA1111')
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', body: { handle: 'CDwindow-AAAA1111' } })
+
+    f.mockImplementationOnce(async () => handles())
+    await expect(switchToPage(s.wd, 'CCCC3333')).rejects.toMatchObject({ statusCode: 409 })
   })
 })

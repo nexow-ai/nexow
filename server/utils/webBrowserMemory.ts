@@ -23,14 +23,17 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
 import type { Database, Json } from '~/types/database.types'
 import { serviceRoleClient } from './supabaseService'
+import { DriveError, attachOwnedSession, openTab, readOwnedSession, samePage } from './webBrowserDriver'
 import {
   BrowserbaseContextGoneError,
+  browserbasePages,
   createRemoteBrowserContext,
   deleteRemoteBrowserContext,
   normalizeRemoteBrowserSessionId,
   normalizeWebEmbedUrl,
   releaseRemoteBrowser,
-  remoteBrowserPageUrl,
+  remoteBrowserPage,
+  safeError,
   startRemoteBrowserEmbed,
   usesBrowserbase,
   type RemoteBrowserConfig,
@@ -255,7 +258,8 @@ export async function saveLastUrl(
   userId: string,
   widgetId: string,
   scope: BrowserKeyScope,
-  lastUrl: string
+  lastUrl: string,
+  lastTitle: string | null = null
 ): Promise<void> {
   if (!rememberableUrl(lastUrl)) return
   await softWrite((db) =>
@@ -265,6 +269,112 @@ export async function saveLastUrl(
       .eq('widget_id', widgetId)
       .eq('scope', scope)
   )
+  // Its own write: the title column is newer than the row (20261124100000), and a
+  // deploy that outruns it must still remember the page.
+  if (lastTitle) {
+    await softWrite((db) =>
+      db.from('web_browser_sessions')
+        .update({ last_title: lastTitle })
+        .eq('user_id', userId)
+        .eq('widget_id', widgetId)
+        .eq('scope', scope)
+    )
+  }
+}
+
+// ---- the history: list, reopen elsewhere, forget ----------------------------------------
+
+/** One past (or present) cloud browser, as the client may see it — never its context. */
+export interface BrowserHistoryEntry {
+  widgetId: string
+  /** The URL the widget was opened for; reopening it resumes at the last page. */
+  startUrl: string | null
+  lastUrl: string | null
+  title: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** How many entries the history shows. */
+export const BROWSER_HISTORY_LIMIT = 30
+
+export async function listBrowserMemory(userId: string, scope: BrowserKeyScope): Promise<BrowserHistoryEntry[]> {
+  // `*` rather than a column list: a deploy ahead of the last_title migration still lists.
+  const rows = await softRead((db) =>
+    db.from('web_browser_sessions')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('scope', scope)
+      .order('updated_at', { ascending: false })
+      .limit(BROWSER_HISTORY_LIMIT)
+  )
+  return (rows ?? []).map((row) => ({
+    widgetId: row.widget_id,
+    startUrl: row.start_url ?? null,
+    lastUrl: row.last_url ?? null,
+    title: row.last_title ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }))
+}
+
+/**
+ * Hand a widget's browser — its context (the sign-ins) and last page — to another
+ * widget: "Reopen" from the history turns an empty widget into that browser. Refuses
+ * (false) when the target already has a browser of its own: that is someone's logins
+ * too, and is never overwritten.
+ */
+export async function moveBrowserMemory(
+  userId: string,
+  scope: BrowserKeyScope,
+  from: string,
+  to: string
+): Promise<boolean> {
+  if (from === to || await readBrowserMemory(userId, to, scope)) return false
+  const moved = await softRead((db) =>
+    db.from('web_browser_sessions')
+      .update({ widget_id: to, updated_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .eq('widget_id', from)
+      .eq('scope', scope)
+      .select('widget_id')
+  )
+  return !!moved?.length
+}
+
+/**
+ * Take a browser out of the history. Its context — the sign-ins — is deleted at
+ * Browserbase too, unless another of the user's widgets still runs in it (a tab
+ * opened from it). True when the entry is gone.
+ */
+export async function forgetBrowserMemory(
+  userId: string,
+  scope: BrowserKeyScope,
+  widgetId: string,
+  apiKey: string
+): Promise<boolean> {
+  const memory = await readBrowserMemory(userId, widgetId, scope)
+  if (!memory) return false
+  const deleted = await softRead((db) =>
+    db.from('web_browser_sessions')
+      .delete()
+      .eq('user_id', userId)
+      .eq('widget_id', widgetId)
+      .eq('scope', scope)
+      .select('widget_id')
+  )
+  if (!deleted?.length) return false
+  const sharing = await softRead((db) =>
+    db.from('web_browser_sessions')
+      .select('widget_id')
+      .eq('user_id', userId)
+      .eq('context_id', memory.contextId)
+      .limit(1)
+  )
+  // ponytail: a context nobody references any more but Browserbase refused to delete
+  // stays at Browserbase (its row is already gone). A retry queue if that ever matters.
+  if (sharing && !sharing.length && apiKey) await deleteRemoteBrowserContext(apiKey, memory.contextId)
+  return true
 }
 
 // ---- the two flows the routes run ------------------------------------------------------
@@ -291,12 +401,67 @@ function resumableUrl(memory: BrowserMemory | null, url: string): string | null 
  * `widgetId` null (a surface with no real widget) opens a plain, forgetful session.
  * The self-hosted agent provider has no contexts or proxy, so it is passed through.
  */
+/** Show a widget in a session that is already running — another widget's browser —
+ *  instead of starting one: on the tab `pageId` names, or a new tab when there is none. */
+export interface BrowserJoin {
+  sessionId: string
+  pageId?: string
+}
+
+/**
+ * Attach to the caller's running session: the tab named, or a new tab at `navigateTo`.
+ * Null when that session has ended — the caller opens a fresh one instead.
+ */
+async function joinRemoteBrowser(
+  userId: string,
+  url: URL,
+  navigateTo: URL,
+  config: RemoteBrowserConfig,
+  join: BrowserJoin
+): Promise<RememberedBrowserResult | null> {
+  const apiKey = config.browserbaseApiKey ?? ''
+  let rec: Record<string, unknown>
+  try {
+    ;({ rec } = await readOwnedSession(join.sessionId, config, userId))
+  } catch (err) {
+    if (err instanceof DriveError && err.statusCode === 410) return null
+    throw err
+  }
+  const before = await browserbasePages(join.sessionId, apiKey)
+  let page = join.pageId ? before.find((p) => p.id === join.pageId) : undefined
+  let opened = false
+  if (!page) {
+    // No tab named, or it was closed: open one. Matched by handle when WebDriver names
+    // tabs by page id, else as the one page that wasn't there before.
+    const { wd } = await attachOwnedSession(join.sessionId, config, userId)
+    const handle = await openTab(wd, navigateTo)
+    const known = new Set(before.map((p) => p.id))
+    const after = await browserbasePages(join.sessionId, apiKey)
+    page = after.find((p) => samePage(handle, p.id)) ?? after.find((p) => !known.has(p.id))
+    if (!page) throw safeError('The cloud browser did not open the tab')
+    opened = true
+  }
+  return {
+    url: url.toString(),
+    viewerUrl: page.viewerUrl,
+    provider: 'browserbase',
+    sessionId: join.sessionId,
+    pageId: page.id,
+    ...(typeof rec.expiresAt === 'string' ? { expiresAt: rec.expiresAt } : {}),
+    ...(opened && navigateTo.toString() !== url.toString() ? { resumed: true } : {})
+  }
+}
+
 export async function startRememberedRemoteBrowser(input: {
   userId: string
   url: URL
   widgetId: string | null
   config: RemoteBrowserConfig
   ownKey: boolean
+  /** The widget this one was opened from (a link's new tab): a widget with no browser
+   *  of its own yet shares that one's context — its sign-ins. */
+  parentWidgetId?: string | null
+  join?: BrowserJoin | null
 }): Promise<RememberedBrowserResult> {
   const url = input.url.toString()
   // Stamp the session with its account so the drive route can tell whose it is.
@@ -311,8 +476,21 @@ export async function startRememberedRemoteBrowser(input: {
   ])
 
   let contextId = memory?.contextId ?? null
-  if (!contextId && input.widgetId) contextId = await createRemoteBrowserContext(input.config)
+  if (!memory && input.widgetId && input.parentWidgetId && input.parentWidgetId !== input.widgetId) {
+    const parent = await readBrowserMemory(input.userId, input.parentWidgetId, scope)
+    if (parent) {
+      contextId = parent.contextId
+      await saveBrowserMemory(input.userId, input.widgetId, scope, { contextId, startUrl: url }, null)
+    }
+  }
   const resumeUrl = resumableUrl(memory, url)
+
+  if (input.join) {
+    const joined = await joinRemoteBrowser(input.userId, input.url, new URL(resumeUrl ?? url), input.config, input.join)
+    if (joined) return joined
+  }
+
+  if (!contextId && input.widgetId) contextId = await createRemoteBrowserContext(input.config)
   const open = (context: string | null) => startRemoteBrowserEmbed(url, {
     ...input.config,
     ...(context ? { contextId: context } : {}),
@@ -348,11 +526,20 @@ export async function releaseRememberedRemoteBrowser(input: {
   widgetId: string | null
   config: RemoteBrowserConfig
   ownKey: boolean
+  /** Every widget the session showed, with its tab: each notes its own last page. */
+  pages?: Array<{ widgetId: string, pageId: string }>
 }): Promise<boolean> {
   const sessionId = normalizeRemoteBrowserSessionId(input.sessionId)
-  if (input.widgetId) {
-    const page = await remoteBrowserPageUrl(sessionId, input.config)
-    if (page) await saveLastUrl(input.userId, input.widgetId, input.ownKey ? 'own' : 'platform', page)
+  const scope: BrowserKeyScope = input.ownKey ? 'own' : 'platform'
+  if (input.pages?.length && input.config.browserbaseApiKey) {
+    const live = await browserbasePages(sessionId, input.config.browserbaseApiKey).catch(() => [])
+    for (const { widgetId, pageId } of input.pages) {
+      const page = live.find((p) => p.id === pageId)
+      if (page?.url) await saveLastUrl(input.userId, widgetId, scope, page.url, page.title)
+    }
+  } else if (input.widgetId) {
+    const page = await remoteBrowserPage(sessionId, input.config)
+    if (page) await saveLastUrl(input.userId, input.widgetId, input.ownKey ? 'own' : 'platform', page.url, page.title)
   }
   return await releaseRemoteBrowser(sessionId, input.config)
 }
@@ -373,112 +560,3 @@ export function afterResponse(event: H3Event, work: () => Promise<unknown>): Pro
   }
   return task
 }
-
-// ---- forgetting the browsers of deleted widgets ---------------------------------------
-//
-// A widget's context outlives the widget unless something deletes it, and it holds that
-// widget's sign-ins — so once the widget is really gone, its context goes too. Run daily
-// from docs:purge.
-//
-// "Really gone" needs POSITIVE evidence: the widget's head in user_docs is a tombstone,
-// and has been for a week (an undo, or a restore from the recycle bin under the same id,
-// happens well inside that). A widget whose head is simply absent proves nothing — a
-// privacy-mode account keeps its widgets on the device, never in user_docs — so it is
-// left alone. Tombstones are purged after 30 days, so a daily run always sees them.
-
-/** A tombstone has to be at least this old before the widget's browser is forgotten. */
-export const FORGET_BROWSER_AFTER_MS = 7 * 24 * 60 * 60 * 1000
-/** Rows looked at per run — the sweep catches up over a few nights if it ever must. */
-const FORGET_BATCH = 200
-
-export interface ForgetSummary {
-  checked: number
-  forgotten: number
-  contextsDeleted: number
-  /** Platform contexts Browserbase would not delete; their rows stay for tomorrow. */
-  retried: number
-  error?: string
-}
-
-interface SweepRow {
-  user_id: string
-  widget_id: string
-  scope: BrowserKeyScope
-  context_id: string
-}
-
-/** The platform Browserbase key, for a task with no request event: runtimeConfig, then
- *  the raw secret name (Workers populate process.env at this compatibility date). */
-export function platformBrowserbaseKey(): string {
-  let fromConfig = ''
-  try {
-    fromConfig = String((useRuntimeConfig() as unknown as { browserbaseApiKey?: string }).browserbaseApiKey ?? '')
-  } catch {
-    // No Nitro context (a plain node test).
-  }
-  return fromConfig.trim() || (process.env.BROWSERBASE_API_KEY ?? '').trim()
-}
-
-export async function forgetDeletedWidgetBrowsers(opts: {
-  db?: MemoryDb | null
-  apiKey?: string
-  now?: number
-  limit?: number
-} = {}): Promise<ForgetSummary> {
-  const summary: ForgetSummary = { checked: 0, forgotten: 0, contextsDeleted: 0, retried: 0 }
-  const db = opts.db ?? memoryDb()
-  if (!db) return { ...summary, error: 'no database' }
-  const apiKey = opts.apiKey ?? platformBrowserbaseKey()
-  const cutoff = new Date((opts.now ?? Date.now()) - FORGET_BROWSER_AFTER_MS).toISOString()
-  try {
-    const { data: rows, error } = await db.from('web_browser_sessions')
-      .select('user_id, widget_id, scope, context_id')
-      .lt('updated_at', cutoff)
-      .order('updated_at', { ascending: true })
-      .limit(opts.limit ?? FORGET_BATCH)
-    if (error) throw new Error(error.message)
-    const candidates: SweepRow[] = rows ?? []
-    summary.checked = candidates.length
-
-    const byUser = new Map<string, SweepRow[]>()
-    for (const row of candidates) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row])
-
-    for (const [userId, userRows] of byUser) {
-      const ids = [...new Set(userRows.map((r) => r.widget_id))]
-      const { data: tombs, error: tombError } = await db.from('user_docs')
-        .select('doc_id')
-        .eq('user_id', userId)
-        .eq('collection', 'widget')
-        .eq('deleted', true)
-        .lt('updated_at', cutoff)
-        .in('doc_id', ids)
-      if (tombError) throw new Error(tombError.message)
-      const gone = new Set((tombs ?? []).map((t) => t.doc_id))
-
-      for (const row of userRows) {
-        if (!gone.has(row.widget_id)) continue
-        // A platform context is ours to delete. One made with the user's own key lives in
-        // their Browserbase project, which this task holds no key for — the row is
-        // dropped, and the context is theirs to clear.
-        if (row.scope === 'platform') {
-          if (!apiKey || !await deleteRemoteBrowserContext(apiKey, row.context_id)) {
-            summary.retried++
-            continue
-          }
-          summary.contextsDeleted++
-        }
-        const { error: delError } = await db.from('web_browser_sessions')
-          .delete()
-          .eq('user_id', row.user_id)
-          .eq('widget_id', row.widget_id)
-          .eq('scope', row.scope)
-        if (delError) throw new Error(delError.message)
-        summary.forgotten++
-      }
-    }
-  } catch (err) {
-    summary.error = err instanceof Error ? err.message : String(err)
-  }
-  return summary
-}
-

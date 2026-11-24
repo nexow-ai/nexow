@@ -116,6 +116,29 @@ const dbState = vi.hoisted(() => {
               filters.push([k, v])
               return builder
             },
+            order: () => builder,
+            limit: () => builder,
+            // A list read (`select(...).eq(...)…` awaited without maybeSingle).
+            then(resolve: (v: { data: Row[] | null, error: unknown }) => void) {
+              if (state.missing) return resolve({ data: null, error: missingError })
+              resolve({ data: rows().filter(matches).map((r) => ({ ...r })), error: null })
+            },
+            delete() {
+              const chain = {
+                eq(k: string, v: unknown) {
+                  filters.push([k, v])
+                  return chain
+                },
+                select: () => chain,
+                then(resolve: (v: { data: Row[] | null, error: unknown }) => void) {
+                  if (state.missing) return resolve({ data: null, error: missingError })
+                  const gone = rows().filter(matches)
+                  state.tables[table] = rows().filter((r) => !matches(r))
+                  resolve({ data: gone, error: null })
+                }
+              }
+              return chain
+            },
             async maybeSingle() {
               if (state.missing) return { data: null, error: missingError }
               return { data: rows().find(matches) ?? null, error: null }
@@ -134,10 +157,12 @@ const dbState = vi.hoisted(() => {
                   filters.push([k, v])
                   return chain
                 },
-                then(resolve: (v: { error: unknown }) => void) {
-                  if (state.missing) return resolve({ error: missingError })
-                  for (const r of rows()) if (matches(r)) Object.assign(r, patch)
-                  resolve({ error: null })
+                select: () => chain,
+                then(resolve: (v: { data: Row[] | null, error: unknown }) => void) {
+                  if (state.missing) return resolve({ data: null, error: missingError })
+                  const hit = rows().filter(matches)
+                  for (const r of hit) Object.assign(r, patch)
+                  resolve({ data: hit, error: null })
                 }
               }
               return chain
@@ -225,12 +250,16 @@ let check: Handler
 let serverEmbed: Handler
 let remoteBrowser: Handler
 let release: Handler
+let sessions: Handler
+let pagesRoute: Handler
 
 beforeAll(async () => {
   check = (await import('~~/server/api/embeds/web/check.post')).default as unknown as Handler
   serverEmbed = (await import('~~/server/api/embeds/web/server.post')).default as unknown as Handler
   remoteBrowser = (await import('~~/server/api/embeds/web/remote-browser.post')).default as unknown as Handler
   release = (await import('~~/server/api/embeds/web/release.post')).default as unknown as Handler
+  sessions = (await import('~~/server/api/embeds/web/sessions.post')).default as unknown as Handler
+  pagesRoute = (await import('~~/server/api/embeds/web/pages.post')).default as unknown as Handler
 })
 
 /** The error a handler threw, for assertions richer than `.rejects.toMatchObject`. */
@@ -1581,7 +1610,7 @@ describe('a widget\'s remembered cloud browser', () => {
         if (wd[2]!.endsWith('/execute/sync')) return json({ value: opts.probe?.(Number(wd[1])) ?? { status: 200, title: 'ok', text: 'ok', textLength: 2 } })
       }
       if (url.endsWith('/debug')) {
-        return json({ debuggerFullscreenUrl: 'https://www.browserbase.com/devtools/live', pages: [{ url: opts.page ?? 'https://news.example.test/' }] })
+        return json({ debuggerFullscreenUrl: 'https://www.browserbase.com/devtools/live', pages: [{ url: opts.page ?? 'https://news.example.test/', title: 'News — front page' }] })
       }
       if (/\/sessions\/bb-session-\d+$/.test(url)) {
         return json(init?.method === 'GET' ? { status: 'RUNNING', userMetadata: { nexowOwner: 'user-1' } } : { ok: true })
@@ -1714,5 +1743,176 @@ describe('a widget\'s remembered cloud browser', () => {
     await expect(remoteBrowser(event())).rejects.toMatchObject({ statusCode: 402 })
     expect(netCalls).toHaveLength(0)
     expect(dbState.tables[SESSIONS] ?? []).toEqual([])
+  })
+
+  // ---- tabs: a link's new tab is a widget of its own, on the same browser ----
+
+  const LIVE = 'sess-live-0001'
+  /** A running session of user-1's with two tabs, in front of the ordinary fake. */
+  const liveSession = (opts: { status?: string, owner?: string } = {}): Respond => async (url, init) => {
+    if (url.endsWith(`/sessions/${LIVE}`)) {
+      if (init?.method !== 'GET') return json({ id: LIVE })
+      return json({ status: opts.status ?? 'RUNNING', expiresAt: '2026-11-18T20:00:00Z', userMetadata: { nexowOwner: opts.owner ?? 'user-1' } })
+    }
+    if (url.endsWith(`/sessions/${LIVE}/debug`)) {
+      return json({ pages: [
+        { id: 'PAGE1', url: 'https://news.example.test/', title: 'News', debuggerFullscreenUrl: 'https://www.browserbase.com/devtools/p1' },
+        { id: 'PAGE2', url: 'https://news.example.test/story', title: 'Story', debuggerFullscreenUrl: 'https://www.browserbase.com/devtools/p2' }
+      ] })
+    }
+    return browserbase()(url, init)
+  }
+
+  it('shows a link\'s new tab in its own widget, on the running browser, with the opener\'s sign-ins', async () => {
+    dbState.tables[SESSIONS] = [{ user_id: 'user-1', widget_id: 'w-root', scope: 'platform', context_id: 'ctx-root', start_url: 'https://news.example.test/' }]
+    respond = liveSession()
+    h3State.body = { url: 'https://news.example.test/story', widgetId: 'w-tab', parentWidgetId: 'w-root', join: { sessionId: LIVE, pageId: 'PAGE2' } }
+
+    const res = await remoteBrowser(event()) as Record<string, unknown>
+    expect(res).toMatchObject({ sessionId: LIVE, pageId: 'PAGE2' })
+    expect(String(res.viewerUrl)).toContain('/devtools/p2')
+    expect(String(res.viewerUrl)).toContain('navbar=false')
+    // No second browser…
+    expect(netCalls.filter((c) => c.url === BB_CREATE)).toHaveLength(0)
+    // …and next time, alone, it opens in the opener's context: the same sign-ins.
+    expect(dbState.tables[SESSIONS]).toContainEqual(expect.objectContaining({ widget_id: 'w-tab', context_id: 'ctx-root' }))
+  })
+
+  it('opens a browser of its own when the one it was to join has ended', async () => {
+    respond = liveSession({ status: 'COMPLETED' })
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1', join: { sessionId: LIVE, pageId: 'PAGE1' } }
+    await expect(remoteBrowser(event())).resolves.toMatchObject({ sessionId: 'bb-session-1' })
+    expect(netCalls.filter((c) => c.url === BB_CREATE)).toHaveLength(1)
+  })
+
+  it('never joins someone else\'s browser', async () => {
+    respond = liveSession({ owner: 'someone-else' })
+    h3State.body = { url: 'https://news.example.test/', widgetId: 'w-1', join: { sessionId: LIVE, pageId: 'PAGE1' } }
+    await expect(remoteBrowser(event())).rejects.toMatchObject({ statusCode: 400 })
+    expect(netCalls.filter((c) => c.url === BB_CREATE)).toHaveLength(0)
+  })
+
+  it('lists the tabs of the caller\'s own browser only, checking the owner once', async () => {
+    respond = liveSession({ owner: 'someone-else' })
+    h3State.body = { sessionId: LIVE }
+    await expect(pagesRoute(event())).rejects.toMatchObject({ statusCode: 403 })
+
+    respond = liveSession()
+    const res = await pagesRoute(event()) as { pages: Array<Record<string, unknown>> }
+    expect(res.pages.map((p) => [p.id, p.url, p.title])).toEqual([
+      ['PAGE1', 'https://news.example.test/', 'News'],
+      ['PAGE2', 'https://news.example.test/story', 'Story']
+    ])
+    netCalls.length = 0
+    await pagesRoute(event())
+    // Polled every few seconds: the ownership answer is remembered.
+    expect(netCalls.map((c) => c.url)).toEqual([`https://api.browserbase.com/v1/sessions/${LIVE}/debug`])
+  })
+
+  it('notes every widget\'s own tab when the browser they shared is handed back', async () => {
+    dbState.tables[SESSIONS] = [
+      { user_id: 'user-1', widget_id: 'w-root', scope: 'platform', context_id: 'ctx-root', start_url: 'https://news.example.test/' },
+      { user_id: 'user-1', widget_id: 'w-tab', scope: 'platform', context_id: 'ctx-root', start_url: 'https://news.example.test/story' }
+    ]
+    respond = liveSession()
+    h3State.body = { sessionId: LIVE, pages: [{ widgetId: 'w-root', pageId: 'PAGE1' }, { widgetId: 'w-tab', pageId: 'PAGE2' }] }
+    await expect(release(event())).resolves.toEqual({ released: true })
+    const last = Object.fromEntries(dbState.tables[SESSIONS]!.map((r) => [r.widget_id, r.last_url]))
+    expect(last).toEqual({ 'w-root': 'https://news.example.test/', 'w-tab': 'https://news.example.test/story' })
+  })
+})
+
+// ---- the web-session history ----------------------------------------------------------
+//
+// What the "Insert website" form lists, reopens and forgets. The one rule that must never
+// bend: a context id (a key to someone's signed-in sessions) never leaves the server.
+
+describe('POST /api/embeds/web/sessions', () => {
+  const SESSIONS = 'web_browser_sessions'
+  const CTX_DELETE = (id: string) => `https://api.browserbase.com/v1/contexts/${id}`
+
+  const row = (widgetId: string, contextId: string, extra: Record<string, unknown> = {}) => ({
+    user_id: 'user-1',
+    widget_id: widgetId,
+    scope: 'platform',
+    context_id: contextId,
+    start_url: `https://${widgetId}.example.test/`,
+    last_url: null,
+    last_title: null,
+    created_at: '2026-11-18T10:00:00Z',
+    updated_at: '2026-11-18T10:00:00Z',
+    ...extra
+  })
+
+  beforeEach(() => {
+    dbState.enabled = true
+    cfgState.runtimeConfig = { browserbaseApiKey: 'operator-key' }
+    respond = async () => new Response(null, { status: 204 })
+  })
+
+  it('lists the caller\'s browsers with their last page and title — never a context id', async () => {
+    dbState.tables[SESSIONS] = [
+      row('w-1', 'ctx-secret-1111', { last_url: 'https://w-1.example.test/inbox', last_title: 'Inbox' }),
+      { ...row('w-2', 'ctx-secret-2222'), user_id: 'someone-else' }
+    ]
+    h3State.body = { op: 'list' }
+    const res = await sessions(event()) as { sessions: unknown[] }
+    expect(res.sessions).toEqual([expect.objectContaining({
+      widgetId: 'w-1', startUrl: 'https://w-1.example.test/', lastUrl: 'https://w-1.example.test/inbox', title: 'Inbox'
+    })])
+    expect(JSON.stringify(res)).not.toContain('ctx-secret')
+  })
+
+  it('hands a browser to another widget, but never over one that has its own', async () => {
+    dbState.tables[SESSIONS] = [row('w-old', 'ctx-old-1111'), row('w-taken', 'ctx-taken-1111')]
+
+    h3State.body = { op: 'reopen', from: 'w-old', to: 'w-taken' }
+    await expect(sessions(event())).resolves.toEqual({ moved: false })
+    h3State.body = { op: 'reopen', from: 'w-old', to: 'w-new' }
+    await expect(sessions(event())).resolves.toEqual({ moved: true })
+
+    const byWidget = Object.fromEntries(dbState.tables[SESSIONS]!.map((r) => [r.widget_id, r.context_id]))
+    expect(byWidget).toEqual({ 'w-new': 'ctx-old-1111', 'w-taken': 'ctx-taken-1111' })
+  })
+
+  it('forgets an entry, deleting its sign-ins only once nothing else runs in them', async () => {
+    dbState.tables[SESSIONS] = [row('w-1', 'ctx-shared-1111'), row('w-2', 'ctx-shared-1111'), row('w-3', 'ctx-alone-1111')]
+
+    h3State.body = { op: 'forget', widgetId: 'w-1' }
+    await expect(sessions(event())).resolves.toEqual({ forgotten: true })
+    // w-2 (a tab opened from w-1) still runs in that context.
+    expect(netCalls).toHaveLength(0)
+
+    h3State.body = { op: 'forget', widgetId: 'w-2' }
+    await sessions(event())
+    h3State.body = { op: 'forget', widgetId: 'w-3' }
+    await sessions(event())
+    expect(netCalls.map((c) => [c.init?.method, c.url])).toEqual([
+      ['DELETE', CTX_DELETE('ctx-shared-1111')],
+      ['DELETE', CTX_DELETE('ctx-alone-1111')]
+    ])
+    expect(dbState.tables[SESSIONS]).toEqual([])
+  })
+
+  it('needs a sign-in, and a real widget id', async () => {
+    authState.user = null
+    h3State.body = { op: 'list' }
+    await expect(sessions(event())).rejects.toMatchObject({ statusCode: 401 })
+
+    authState.user = { sub: 'user-1' }
+    h3State.body = { op: 'forget', widgetId: '../../contexts/x' }
+    await expect(sessions(event())).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('remembers the title of the page a widget was on when it closed', async () => {
+    dbState.tables[SESSIONS] = [row('w-1', 'ctx-1-11111111')]
+    respond = async (url, init) => new Response(JSON.stringify(
+      url.endsWith('/debug')
+        ? { pages: [{ url: 'https://w-1.example.test/inbox', title: 'Inbox (3)' }] }
+        : init?.method === 'GET' ? { status: 'RUNNING', userMetadata: { nexowOwner: 'user-1' } } : {}
+    ), { status: 200 })
+    h3State.body = { sessionId: 'bb-session-1', widgetId: 'w-1' }
+    await expect(release(event())).resolves.toEqual({ released: true })
+    expect(dbState.tables[SESSIONS]![0]).toMatchObject({ last_url: 'https://w-1.example.test/inbox', last_title: 'Inbox (3)' })
   })
 })

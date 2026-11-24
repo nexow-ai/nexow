@@ -10,10 +10,12 @@
 
 import { createError, defineEventHandler, readBody, setResponseHeader } from 'h3'
 import { remoteBrowserConfig, requireWebEmbedTier } from '../../../utils/webEmbedAccess'
-import { DRIVE_OPS, DriveError, attachOwnedSession, forgetDriveHandle, runDriveAction, type DriveAction, type DriveOp, type DriveResult } from '../../../utils/webBrowserDriver'
+import { DRIVE_OPS, DriveError, attachOwnedSession, forgetDriveHandle, runDriveAction, switchToPage, type DriveAction, type DriveOp, type DriveResult } from '../../../utils/webBrowserDriver'
 
 interface Body {
   sessionId?: string
+  /** The tab to act on — a session can hold several (a link's new tab is a widget). */
+  pageId?: string
   action?: Partial<DriveAction>
   browserbase?: { apiKey?: string, projectId?: string }
 }
@@ -42,6 +44,7 @@ export default defineEventHandler(async (event): Promise<DriveResult> => {
   try {
     const session = await attachOwnedSession(body?.sessionId, remoteBrowserConfig(event, body), userId)
     sessionId = session.sessionId
+    if (typeof body?.pageId === 'string' && body.pageId.trim()) await switchToPage(session.wd, body.pageId.trim())
     return await runDriveAction(session.wd, action)
   } catch (err) {
     if (err instanceof DriveError) {

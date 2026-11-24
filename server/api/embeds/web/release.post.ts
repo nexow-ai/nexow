@@ -28,6 +28,8 @@ import { forgetDriveHandle, readOwnedSession } from '../../../utils/webBrowserDr
 interface Body {
   sessionId?: string
   widgetId?: string
+  /** Every widget the session showed, and its tab — each notes its own last page. */
+  pages?: Array<{ widgetId?: string, pageId?: string }>
   browserbase?: {
     apiKey?: string
     projectId?: string
@@ -46,6 +48,11 @@ export default defineEventHandler(async (event): Promise<{ released: boolean }> 
       userId,
       sessionId,
       widgetId: normalizeWidgetKey(body?.widgetId),
+      pages: (Array.isArray(body?.pages) ? body.pages : []).slice(0, 20).flatMap((p) => {
+        const widgetId = normalizeWidgetKey(p?.widgetId)
+        const pageId = normalizeWidgetKey(p?.pageId)
+        return widgetId && pageId ? [{ widgetId, pageId }] : []
+      }),
       config,
       ownKey: callerBrowserbaseKey(body)
     })

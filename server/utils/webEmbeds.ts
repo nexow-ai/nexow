@@ -42,6 +42,21 @@ export interface WebEmbedRemoteBrowserResult {
    * only; the route uses it to remember the site needs the proxy from the start.
    */
   proxied?: boolean
+  /**
+   * The tab this viewer shows (Browserbase's page id). A session can hold several —
+   * a link that opens a new tab becomes a widget of its own on the same browser —
+   * and each has its own live view.
+   */
+  pageId?: string
+}
+
+/** One tab of a live Browserbase session, as the client may see it. */
+export interface RemoteBrowserPageInfo {
+  id: string
+  /** Null until the tab is on a page the URL gate accepts (about:blank, a private host…). */
+  url: string | null
+  title: string | null
+  viewerUrl: string
 }
 
 export interface RemoteBrowserViewport {
@@ -103,6 +118,8 @@ const DEFAULT_REMOTE_BROWSER_VIEWPORT: RemoteBrowserViewport = { width: 960, hei
 const MIN_REMOTE_BROWSER_VIEWPORT: RemoteBrowserViewport = { width: 480, height: 320 }
 const MAX_REMOTE_BROWSER_VIEWPORT: RemoteBrowserViewport = { width: 1600, height: 1200 }
 export const SERVER_EMBED_MAX_BYTES = 500_000
+/** Longest page title remembered (the column's limit). */
+const MAX_PAGE_TITLE = 300
 
 function safeError(message: string): Error {
   const err = new Error(message)
@@ -995,7 +1012,7 @@ async function settledVerdict(wd: WebDriverHandle): Promise<RemotePageVerdict> {
   return second === 'ok' ? 'ok' : 'blocked'
 }
 
-async function getBrowserbaseViewerUrl(sessionId: string, apiKey: string): Promise<string> {
+async function getBrowserbaseDebug(sessionId: string, apiKey: string): Promise<unknown> {
   const res = await fetch(browserbaseApiUrl(`/sessions/${encodeURIComponent(sessionId)}/debug`), {
     method: 'GET',
     signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS),
@@ -1004,14 +1021,49 @@ async function getBrowserbaseViewerUrl(sessionId: string, apiKey: string): Promi
       'x-bb-api-key': apiKey
     }
   })
-  const data = await assertOkJson(res, 'Browserbase live view')
+  return await assertOkJson(res, 'Browserbase live view')
+}
+
+/** The session's first tab — the page it was opened on. Its OWN live view, not the
+ *  session's: that one follows whichever tab is in front, and a link opening a new
+ *  tab would pull the widget's view away to it. */
+async function getBrowserbaseViewerUrl(sessionId: string, apiKey: string): Promise<{ viewerUrl: string, pageId?: string }> {
+  const data = await getBrowserbaseDebug(sessionId, apiKey)
   const viewerUrl =
+    nestedString(data, ['pages', '0', 'debuggerFullscreenUrl']) ??
     optionalString((data as Record<string, unknown> | null)?.debuggerFullscreenUrl) ??
     optionalString((data as Record<string, unknown> | null)?.debuggerUrl) ??
-    nestedString(data, ['pages', '0', 'debuggerFullscreenUrl']) ??
     nestedString(data, ['pages', '0', 'debuggerUrl'])
   if (!viewerUrl) throw safeError('Browserbase did not return a live view URL')
-  return viewerUrl
+  return { viewerUrl, pageId: nestedString(data, ['pages', '0', 'id']) }
+}
+
+/** Every tab of a live session, each with its own live view. Tabs whose live view
+ *  fails the viewer guard are left out; a URL the page gate refuses reads as null. */
+export async function browserbasePages(sessionId: string, apiKey: string): Promise<RemoteBrowserPageInfo[]> {
+  const data = await getBrowserbaseDebug(normalizeRemoteBrowserSessionId(sessionId), apiKey)
+  const pages = (data as { pages?: unknown } | null)?.pages
+  if (!Array.isArray(pages)) return []
+  const out: RemoteBrowserPageInfo[] = []
+  for (const raw of pages) {
+    const page = (raw ?? {}) as Record<string, unknown>
+    const id = optionalString(page.id)
+    const live = optionalString(page.debuggerFullscreenUrl) ?? optionalString(page.debuggerUrl)
+    if (!id || !live) continue
+    let viewerUrl: string
+    try {
+      viewerUrl = browserbaseViewerUrl(live)
+    } catch {
+      continue
+    }
+    out.push({
+      id,
+      url: optionalResumeUrl(optionalString(page.url))?.toString() ?? null,
+      title: optionalString(page.title)?.trim().slice(0, MAX_PAGE_TITLE) || null,
+      viewerUrl
+    })
+  }
+  return out
 }
 
 interface BrowserbaseEmbedOptions {
@@ -1042,14 +1094,18 @@ async function startBrowserbaseEmbed(
   opts: BrowserbaseEmbedOptions
 ): Promise<WebEmbedRemoteBrowserResult> {
   const plan = opts.preferProxy ? [true] : [false, true]
-  const shown = async (session: BrowserbaseSession, proxied: boolean): Promise<WebEmbedRemoteBrowserResult> => ({
-    url: url.toString(),
-    viewerUrl: browserbaseViewerUrl(await getBrowserbaseViewerUrl(session.id, apiKey)),
-    provider: 'browserbase',
-    expiresAt: session.expiresAt,
-    sessionId: session.id,
-    proxied
-  })
+  const shown = async (session: BrowserbaseSession, proxied: boolean): Promise<WebEmbedRemoteBrowserResult> => {
+    const live = await getBrowserbaseViewerUrl(session.id, apiKey)
+    return {
+      url: url.toString(),
+      viewerUrl: browserbaseViewerUrl(live.viewerUrl),
+      provider: 'browserbase',
+      expiresAt: session.expiresAt,
+      sessionId: session.id,
+      proxied,
+      ...(live.pageId ? { pageId: live.pageId } : {})
+    }
+  }
   let lastError: unknown = null
   /** A direct attempt that reached a page the probe called a refusal. Kept running
    *  until the proxied attempt has a page of its own: if that one fails, this is
@@ -1258,11 +1314,15 @@ export function browserbasePageUrl(debug: unknown): string | null {
 }
 
 /**
- * Where a session is right now — read just before it is released, so the widget
- * reopens on that page next time. Best-effort and guarded: a page the URL gate would
- * refuse (a private host, a non-HTTPS one) is not remembered.
+ * Where a session is right now, and what that page calls itself — read just before it
+ * is released, so the widget reopens on that page next time and the history can name
+ * it. Best-effort and guarded: a page the URL gate would refuse (a private host, a
+ * non-HTTPS one) is not remembered.
  */
-export async function remoteBrowserPageUrl(rawSessionId: unknown, config: RemoteBrowserConfig): Promise<string | null> {
+export async function remoteBrowserPage(
+  rawSessionId: unknown,
+  config: RemoteBrowserConfig
+): Promise<{ url: string, title: string | null } | null> {
   const apiKey = optionalString(config.browserbaseApiKey)
   if (!apiKey) return null
   try {
@@ -1273,8 +1333,11 @@ export async function remoteBrowserPageUrl(rawSessionId: unknown, config: Remote
       headers: { accept: 'application/json', 'x-bb-api-key': apiKey }
     })
     if (!res.ok) return null
-    const page = browserbasePageUrl(await readJson(res))
-    return optionalResumeUrl(page)?.toString() ?? null
+    const debug = await readJson(res)
+    const url = optionalResumeUrl(browserbasePageUrl(debug))?.toString()
+    if (!url) return null
+    const title = nestedString(debug, ['pages', '0', 'title'])?.trim().slice(0, MAX_PAGE_TITLE) || null
+    return { url, title }
   } catch {
     return null
   }
@@ -1287,6 +1350,7 @@ export {
   appendUrlPath,
   assertOkJson,
   browserbaseApiUrl,
+  optionalResumeUrl,
   openWebDriver,
   optionalString,
   parseBrowserbaseSession,
