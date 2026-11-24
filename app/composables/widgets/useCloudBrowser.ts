@@ -21,9 +21,15 @@
 //     click resumes it: an open screen left overnight does not bill all night;
 //   - a visible widget is renewed shortly before its session times out (the server
 //     resumes the same page with the same sign-ins), so "unlimited" really is.
+//
+// Tabs. A link that opens a new tab becomes a widget of its own on the SAME browser
+// (cloudBrowserRegistry's groups). Widgets of one group open one at a time: the first
+// starts the session, the rest join it — each showing its own tab — and "release" is
+// per widget: the session itself is handed back with the last one, naming every tab.
 
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { isPlanRefusal, isUnconfigured, postEmbedJson } from '~/widgets/webEmbedRoutes'
+import { EmbedRouteError, isPlanRefusal, isUnconfigured, postEmbedJson } from '~/widgets/webEmbedRoutes'
+import { groupOf, groupOpening, liveByGroup, pendingJoin, type LiveGroupSession } from '~/widgets/cloudBrowserRegistry'
 
 export interface CloudBrowserKey {
   apiKey: string
@@ -51,9 +57,18 @@ export type CloudBrowserOutcome = 'ok' | 'plan' | 'unconfigured' | 'failed' | 's
 interface RemoteBrowserResponse {
   viewerUrl?: string
   sessionId?: string
+  pageId?: string
   expiresAt?: string
   proxied?: boolean
   resumed?: boolean
+}
+
+/** One tab of the running session (server/api/embeds/web/pages.post.ts). */
+export interface CloudBrowserPage {
+  id: string
+  url: string | null
+  title: string | null
+  viewerUrl: string
 }
 
 /** Renew this long before the session's own timeout. */
@@ -83,6 +98,8 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
   const paused = ref(false)
 
   let sessionId = ''
+  /** The tab this widget shows in that session. */
+  let pageId = ''
   let renewTimer: ReturnType<typeof setTimeout> | null = null
   let offscreenTimer: ReturnType<typeof setTimeout> | null = null
   let idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -143,13 +160,44 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
     await release()
   }
 
-  /** The session ended under us (the live view said so): forget it, release nothing. */
-  function ended(): void {
+  /** This widget's group and its running session, when it is the one we hold. */
+  function liveMine(): { group: string, live: LiveGroupSession } | null {
+    const id = opts.widgetId()
+    if (!id || !sessionId) return null
+    const group = groupOf(id)
+    const live = liveByGroup.get(group)
+    return live && live.sessionId === sessionId ? { group, live } : null
+  }
+
+  /**
+   * The browser went away under us — release nothing. `'session'`: the whole browser
+   * ended, for every widget of the group. `'tab'`: only this widget's tab was closed
+   * (the page closed itself); the rest of the group carries on.
+   */
+  function ended(what: 'session' | 'tab' = 'session'): void {
+    const mine = liveMine()
+    if (mine && what === 'session') liveByGroup.delete(mine.group)
+    // Its tab stays named in `pages`: rejoining asks for it, and the server opens a new
+    // tab at the widget's page when it is gone.
+    if (mine && what === 'tab') mine.live.holders.delete(opts.widgetId()!)
     generation++
     clearTimers()
     sessionId = ''
+    pageId = ''
     viewerUrl.value = ''
     loading.value = false
+    // Off screen, it comes back the moment it is looked at; on screen, the caller decides.
+    lapsed = true
+  }
+
+  /** The tabs of the running session; null once it has ended, undefined when unknown. */
+  async function pages(): Promise<CloudBrowserPage[] | null | undefined> {
+    if (!sessionId) return undefined
+    try {
+      return (await postEmbedJson<{ pages?: CloudBrowserPage[] }>('/api/embeds/web/pages', { sessionId, ...keyBody() })).pages ?? []
+    } catch (err) {
+      return err instanceof EmbedRouteError && err.status === 410 ? null : undefined
+    }
   }
 
   /** Paused → running again: the click that says someone is here. */
@@ -174,17 +222,34 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
    */
   async function release(): Promise<void> {
     clearRenewal()
+    const mine = liveMine()
     const id = sessionId
+    const page = pageId
     sessionId = ''
-    await releaseId(id)
+    pageId = ''
+    const widgetId = opts.widgetId()
+    if (mine && widgetId) {
+      mine.live.holders.delete(widgetId)
+      // The rest of the group still uses this browser: let go of it, nothing more.
+      if (mine.live.holders.size) return
+      liveByGroup.delete(mine.group)
+      await releaseId(id, [...mine.live.pages].map(([w, p]) => ({ widgetId: w, pageId: p })))
+      return
+    }
+    await releaseId(id, widgetId && page ? [{ widgetId, pageId: page }] : [])
   }
 
-  async function releaseId(id: string): Promise<void> {
+  async function releaseId(id: string, pages: Array<{ widgetId: string, pageId: string }> = []): Promise<void> {
     if (!id || typeof fetch !== 'function') return
     try {
       await postEmbedJson<{ released: boolean }>(
         '/api/embeds/web/release',
-        { sessionId: id, ...(opts.widgetId() ? { widgetId: opts.widgetId() } : {}), ...keyBody() },
+        {
+          sessionId: id,
+          ...(opts.widgetId() ? { widgetId: opts.widgetId() } : {}),
+          ...(pages.length ? { pages } : {}),
+          ...keyBody()
+        },
         { keepalive: true }
       )
     } catch {
@@ -207,25 +272,60 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
     if (mine !== generation) return 'superseded'
     loading.value = true
     error.value = null
+    const widgetId = opts.widgetId()
+    const group = widgetId ? groupOf(widgetId) : null
+    let creator = false
+    let finishCreating = () => {}
+    let joinedLive: LiveGroupSession | undefined
     try {
       if (typeof fetch !== 'function') throw new Error('Cloud browser is unavailable')
-      const widgetId = opts.widgetId()
+      // One open per group at a time: the first starts the browser, the rest join it.
+      while (group && groupOpening.has(group)) await groupOpening.get(group)
+      if (mine !== generation) return 'superseded'
+      const pending = widgetId ? pendingJoin.get(widgetId) : undefined
+      const live = group ? liveByGroup.get(group) : undefined
+      const knownPage = live && widgetId ? live.pages.get(widgetId) : undefined
+      const join = pending
+        ? { sessionId: pending.sessionId, pageId: pending.pageId }
+        : live ? { sessionId: live.sessionId, ...(knownPage ? { pageId: knownPage } : {}) } : null
+      if (group && !join) {
+        creator = true
+        groupOpening.set(group, new Promise<void>((resolve) => { finishCreating = resolve }))
+      }
+      if (join && live) {
+        joinedLive = live
+        live.joining++
+      }
       const res = await postEmbedJson<RemoteBrowserResponse>('/api/embeds/web/remote-browser', {
         url,
         ...(widgetId ? { widgetId } : {}),
+        ...(pending ? { parentWidgetId: pending.parentWidgetId } : {}),
+        ...(join ? { join } : {}),
         viewport: opts.viewport(),
         ...keyBody()
       })
+      if (widgetId) pendingJoin.delete(widgetId)
       if (mine !== generation) {
-        // Closed or reopened while this was in flight: this session is nobody's.
+        // Closed or reopened while this was in flight: this session is nobody's —
+        // unless it is the group's running one, which the others are using.
         // Released by its own id: `sessionId` may already name the newer one.
-        await releaseId(res.sessionId ?? '')
+        if (!join || res.sessionId !== join.sessionId) await releaseId(res.sessionId ?? '')
         return 'superseded'
       }
       if (!res.viewerUrl) throw new Error('Cloud browser returned an empty viewer URL')
       needsOwnKey.value = false
       viewerUrl.value = res.viewerUrl
       sessionId = res.sessionId ?? ''
+      pageId = res.pageId ?? ''
+      if (group && widgetId && sessionId) {
+        let entry = liveByGroup.get(group)
+        if (!entry || entry.sessionId !== sessionId) {
+          entry = { sessionId, pages: new Map(), holders: new Set(), joining: 0 }
+          liveByGroup.set(group, entry)
+        }
+        if (pageId) entry.pages.set(widgetId, pageId)
+        entry.holders.add(widgetId)
+      }
       proxied.value = res.proxied === true
       resumed.value = res.resumed === true
       scheduleRenewal(res.expiresAt)
@@ -243,6 +343,11 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
       error.value = err instanceof Error ? err.message : String(err)
       return 'failed'
     } finally {
+      if (joinedLive) joinedLive.joining--
+      if (creator && group) {
+        groupOpening.delete(group)
+        finishCreating()
+      }
       if (mine === generation) loading.value = false
     }
   }
@@ -273,8 +378,15 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
     if (!viewerUrl.value) return
     // Nobody is looking: hand it back now (which also records the page it is on)
     // rather than buy a fresh browser for a widget off screen.
-    if (opts.visible.value) await opts.reopen()
-    else await lapse()
+    if (!opts.visible.value) {
+      await lapse()
+      return
+    }
+    // A session can't be extended, so renewing ends it for the WHOLE group (the others'
+    // live views say so and they rejoin) and this widget opens the next one.
+    liveMine()?.live.holders.clear()
+    await release()
+    await opts.reopen()
   }
 
   const stopVisible = watch(opts.visible, (visible) => {
@@ -309,8 +421,11 @@ export function useCloudBrowser(opts: CloudBrowserOptions) {
 
   return {
     viewerUrl, loading, error, needsOwnKey, proxied, resumed, paused, open, close, release, reset, touch, resume, ended,
+    pages,
     /** The live session id ('' when none) and the key body — for whoever drives the page. */
     currentSessionId: () => sessionId,
+    /** The tab this widget shows ('' when unknown). */
+    currentPageId: () => pageId,
     keyBody
   }
 }

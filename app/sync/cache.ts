@@ -84,6 +84,12 @@ export interface CacheObserver {
   reset(): void
 }
 let _observer: CacheObserver | null = null
+/** Called whenever the whole working set is replaced or dropped — the lazy-residency
+ *  bookkeeping (~/sync/residency) forgets which widgets it had loaded. */
+let _onCleared: (() => void) | null = null
+export function onCacheCleared(fn: () => void): void {
+  _onCleared = fn
+}
 let _silenced = false
 export function setCacheObserver(o: CacheObserver | null): void {
   _observer = o
@@ -169,6 +175,7 @@ export function cacheApplyRow(row: DocRow): void {
 
 /** Clean-replace the whole working set (boot hydration / account switch). */
 export function cacheReplaceAll(rows: DocRow[]): void {
+  _onCleared?.()
   _docs.clear()
   _childIndex.clear()
   _watermark = ''
@@ -183,6 +190,7 @@ export function cacheReplaceAll(rows: DocRow[]): void {
  * only for what changed since it was cut.
  */
 export function cacheLoadSnapshot(entries: [DocCollection, string, unknown][], mark: string): void {
+  _onCleared?.()
   _docs.clear()
   _childIndex.clear()
   _watermark = ''
@@ -197,6 +205,7 @@ export function cacheLoadSnapshot(entries: [DocCollection, string, unknown][], m
 
 /** Drop everything (logout wipe / teardown). */
 export function cacheClear(): void {
+  _onCleared?.()
   _docs.clear()
   _childIndex.clear()
   _watermark = ''

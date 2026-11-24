@@ -20,7 +20,8 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { nextTick } from 'vue'
 import MediaEmbed from '~/components/widgets/MediaEmbed.vue'
-import { cloudBrowserFor } from '~/widgets/cloudBrowserRegistry'
+import { cloudBrowserFor, liveByGroup, pendingJoin } from '~/widgets/cloudBrowserRegistry'
+import { useDashboards } from '~/composables/widgets/useDashboards'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import { resolveMediaEmbed } from '~/widgets/embedMedia'
 import { setPremiumTier } from '~/billing/entitlements'
@@ -374,7 +375,7 @@ describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
   type Answer = { ok: boolean, status?: number, body?: unknown }
   /** Answers each embed route from `routes` (default: a working browser and copy),
    *  recording every call with its JSON body. */
-  function stubEmbedRoutes(routes: Partial<Record<'check' | 'server' | 'remote-browser' | 'release', Answer | (() => Answer)>> = {}) {
+  function stubEmbedRoutes(routes: Partial<Record<'check' | 'server' | 'remote-browser' | 'release' | 'pages', Answer | (() => Answer)>> = {}) {
     const calls: Array<{ url: string, body: Record<string, any> }> = []
     const defaults: Record<string, Answer> = {
       check: { ok: true, body: { embeddable: false, block: { reason: 'x-frame-options', message: 'x' }, hostVerdict: 'blocked' } },
@@ -581,6 +582,43 @@ describe('WidgetsMediaEmbed — a page that refuses to be framed', () => {
     // Closed means closed: the automatic open does not come back for the same page.
     await flush()
     expect(urls(calls).filter((u) => u.endsWith('remote-browser'))).toHaveLength(1)
+  })
+
+  it('gives a link\'s new tab a widget of its own beside this one, on the same browser', async () => {
+    setPremiumTier('supporter')
+    const NEXT = 'https://news.example.com/next'
+    const calls = stubEmbedRoutes({
+      'remote-browser': { ok: true, body: { viewerUrl: VIEWER, sessionId: 'sess-1', pageId: 'PAGE-1' } },
+      pages: { ok: true, body: { pages: [
+        { id: 'PAGE-1', url: BLOCKED_URL, title: 'Story', viewerUrl: VIEWER },
+        { id: 'PAGE-2', url: NEXT, title: 'Next', viewerUrl: 'https://viewer.example.com/s/2' }
+      ] } }
+    })
+    const before = new Set(useDashboards().activeDashboard.value!.widgets.map((w) => w.id))
+    const wrapper = await mountWeb()
+    await flush()
+    const frame = wrapper.find(`iframe[src="${VIEWER}"]`).element
+
+    // Someone presses inside the live view: focus leaves the app for the frame.
+    Object.defineProperty(document, 'activeElement', { configurable: true, get: () => frame })
+    try {
+      window.dispatchEvent(new Event('blur'))
+      await flush()
+    } finally {
+      // Back to the DOM's own getter.
+      delete (document as unknown as Record<string, unknown>).activeElement
+    }
+
+    expect(calls.filter((c) => c.url.endsWith('/pages'))[0]!.body).toMatchObject({ sessionId: 'sess-1' })
+    const added = useDashboards().activeDashboard.value!.widgets.filter((w) => !before.has(w.id))
+    expect(added).toHaveLength(1)
+    const child = added[0]!.id
+    // It will show PAGE-2 of the SAME session, with the opener's sign-ins…
+    expect(pendingJoin.get(child)).toEqual({ sessionId: 'sess-1', pageId: 'PAGE-2', parentWidgetId: 'w-1' })
+    // …and the tab is known now: the next poll does not place it twice.
+    expect(liveByGroup.get('w-1')!.pages.get(child)).toBe('PAGE-2')
+    pendingJoin.delete(child)
+    useDashboards().removeWidget(useDashboards().activeDashboard.value!.id, child, { archive: false })
   })
 
   it('a Copilot open while the automatic one is in flight starts no second browser', async () => {

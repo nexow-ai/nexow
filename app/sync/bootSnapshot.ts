@@ -46,7 +46,8 @@ const DB_VERSION = 2
 const DOCS = 'docs'
 const META = 'meta'
 /** Bump when the stored shape changes: an older snapshot is then ignored, not migrated. */
-const SNAPSHOT_SCHEMA = 1
+// 2: widget versions/chat/data left the snapshot (they load per widget, see ~/sync/residency).
+const SNAPSHOT_SCHEMA = 2
 /** A snapshot older than this is rebuilt from a full pull (see the header). */
 export const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 3600 * 1000
 const WRITE_BATCH = 1500
@@ -138,7 +139,7 @@ export async function readBootSnapshot(uid: string, now = Date.now()): Promise<L
     let range: IDBKeyRange = uidRange(uid)
     for (;;) {
       const batch = (await d.getAll(DOCS, range, READ_BATCH)) as DocRowStored[]
-      for (const r of batch) entries.push([r.collection, r.docId, r.data])
+      for (const r of batch) if (!_excluded.has(r.collection)) entries.push([r.collection, r.docId, r.data])
       if (batch.length < READ_BATCH) break
       range = IDBKeyRange.bound(batch[batch.length - 1]!.key, `${uid}${KEY_SEP}￿`, true, false)
       await yieldToMain()

@@ -68,6 +68,7 @@ import {
   replayOverflowJournal
 } from '~/sync/outbox'
 import { syncClient, liveUid, uid as sessionUid } from '~/sync/session'
+import { LAZY_CHILD_COLLECTIONS, isLazyCollection, setLazyResidency, shouldApplyLazyRow } from '~/sync/residency'
 import { armDeferredHydration, releaseDeferredHydration, setDeferredHydrator } from '~/sync/hydrationGate'
 import { assembleWorkspacesBlob, type WorkspacesBlob, type WorkspaceTreeDoc } from '~/sync/shred'
 import { withMirrorSuppressed, WORKSPACES_KEY } from '~/sync/localMirror'
@@ -307,6 +308,9 @@ async function fetchRowsSince(
      *  The live feed's delta leaves this unset (it has its own backoff), so one
      *  failure there still means "not settled". */
     attempts?: number
+    /** Hand each page to the caller and keep nothing: for a scan whose rows are mostly
+     *  discarded (the lazy collections), memory stays one page deep. Returns [] when set. */
+    onRows?: (rows: DocRow[]) => void
   }
 ): Promise<DocRow[] | null> {
   const byKey = new Map<string, DocRow>()
@@ -316,9 +320,12 @@ async function fetchRowsSince(
   for (;;) {
     const page = await fetchPage(client, uid, cursor, inclusive, scope, attempts)
     if (!page) return null
-    for (const r of page) {
-      const row = rowFromRecord(r)
-      byKey.set(`${row.collection}\0${row.docId}`, row)
+    if (scope?.onRows) scope.onRows(page.map((r) => rowFromRecord(r)))
+    else {
+      for (const r of page) {
+        const row = rowFromRecord(r)
+        byKey.set(`${row.collection}\0${row.docId}`, row)
+      }
     }
     scope?.onPage?.(page.length)
     if (page.length < PAGE_SIZE) return [...byKey.values()]
@@ -579,20 +586,20 @@ export class HydrationSuperseded extends Error {
  * one is the same complete, tie-safe keyset scan it was before, no key can appear in
  * two of them, and the watermark is the max over the union either way.
  */
-const HEAVY_BOOT_COLLECTIONS: readonly DocCollection[] = ['widget-version', 'widget-chat']
+// No longer a boot stream: widget versions, chat and data load per widget (see ~/sync/residency).
 
 /** Every collection the boot pulls (and the snapshot holds), heavy or not. */
 function bootCollections(): DocCollection[] {
-  return (Object.keys(FLUSH_TIER_MS) as DocCollection[]).filter((c) => !DEFERRED_HYDRATION_COLLECTIONS.includes(c))
+  return (Object.keys(FLUSH_TIER_MS) as DocCollection[]).filter(
+    (c) => !DEFERRED_HYDRATION_COLLECTIONS.includes(c) && !isLazyCollection(c)
+  )
 }
 
 /** Everything the boot pulls that isn't one of the two heavy streams. FLUSH_TIER_MS
  *  is the registry of every collection, so a new one joins this stream by default —
  *  the conservative side: it is pulled, not silently skipped. */
 function lightBootCollections(): DocCollection[] {
-  return (Object.keys(FLUSH_TIER_MS) as DocCollection[]).filter(
-    (c) => !DEFERRED_HYDRATION_COLLECTIONS.includes(c) && !HEAVY_BOOT_COLLECTIONS.includes(c)
-  )
+  return bootCollections()
 }
 
 /**
@@ -622,6 +629,9 @@ export async function hydrateFromCloud(opts?: {
 
   _hydrated.value = false
   _deferredHydrated = false
+  // From here on this cache holds the small collections only; a widget's versions, chat and
+  // data are fetched when it is first touched (~/sync/residency).
+  setLazyResidency(true)
   // Every page of every stream feeds one running total, which is what the splash's
   // progress bar reads (against the previous boot's count — see ~/sync/bootProgress).
   let pulled = 0
@@ -635,7 +645,7 @@ export async function hydrateFromCloud(opts?: {
   // rebuilds it. A failed delta falls through to the full pull. If that fails too
   // and a snapshot is on hand, the boot opens from it rather than the error screen.
   bindBootSnapshot(uid, {
-    excluded: DEFERRED_HYDRATION_COLLECTIONS,
+    excluded: [...DEFERRED_HYDRATION_COLLECTIONS, ...LAZY_CHILD_COLLECTIONS],
     watermark
   })
   // Held until the seed is in the cache: a flush during the pull would write edits
@@ -680,10 +690,7 @@ export async function hydrateFromCloud(opts?: {
     // parallel time slices, so the cold boot is no longer the length of the biggest
     // collection's serial page chain (~150 round trips on a 74k-doc account).
     const pull = { limiter: createLimiter(BOOT_PULL_CONCURRENCY), onPage, attempts: BOOT_PAGE_ATTEMPTS }
-    const streams = await Promise.all([
-      pullAllRows(client, uid, lightBootCollections(), pull),
-      ...HEAVY_BOOT_COLLECTIONS.map((c) => pullAllRows(client, uid, [c], pull))
-    ])
+    const streams = await Promise.all([pullAllRows(client, uid, lightBootCollections(), pull)])
     ensureCurrent()
     // One failed stream fails the hydration, exactly as one failed page always has: a
     // half-hydrated cache is never left behind — unless this device already has a
@@ -822,6 +829,12 @@ export function applyRemoteRows(rows: DocRow[]): void {
   let layoutTouched = false
   let parkedAny = false
   for (const row of rows) {
+    // A version / message / data row of a widget that is not in memory: nothing to update, the
+    // widget is read fresh from the server when it is opened (see ~/sync/residency).
+    if (!shouldApplyLazyRow(row.collection, row.docId, row.deleted)) {
+      advanceWatermark(row.updatedAt)
+      continue
+    }
     // A widget head with only a field PATCH pending is not shadowed: the remote head is applied
     // and the patch laid back on top (below). Skipping it, as a pending WHOLE write is skipped,
     // is how a device kept an old head, and an old active-version pointer, indefinitely.
@@ -932,7 +945,8 @@ async function pullOnce(): Promise<boolean> {
   const uid = await liveUid()
   if (!uid || uid !== _channelUserId) return true
   const mark = watermark()
-  const rows = await fetchRowsSince(client, uid, mark ? skewedSince(mark) : '')
+  const since = mark ? skewedSince(mark) : ''
+  const rows = await fetchRowsSince(client, uid, since, { except: LAZY_CHILD_COLLECTIONS })
   // A failed fetch is NOT settled: the event that scheduled this pull announced a row
   // we have not seen, and without a retry that row stays invisible until the next
   // foreign event happens along (which on a quiet account can be never).
@@ -943,7 +957,10 @@ async function pullOnce(): Promise<boolean> {
   // screen-less tree back to the cloud — permanently orphaning the screens on every
   // device. Buffering the pull means the cache is complete before anything fans out.
   applyRemoteRows(rows)
-  return true
+  // The lazy collections (versions, chat, data) are streamed page by page: only the widgets
+  // held in memory keep a row, so a long absence can't stage the whole account's backlog.
+  const lazy = await fetchRowsSince(client, uid, since, { only: LAZY_CHILD_COLLECTIONS, onRows: applyRemoteRows })
+  return !!lazy
 }
 
 /** Pull rows newer than the watermark (minus skew) and apply them. Single-flight;
@@ -1182,6 +1199,7 @@ export function teardownCloudReplication(): void {
   clearOutbox()
   unbindBootSnapshot()
   cacheClear()
+  setLazyResidency(false)
   _hydrated.value = false
   // The next account hydrates its own deferred half (and an in-flight pull for the
   // outgoing one bails on its uid check). Open the gate on the way out: the cache is

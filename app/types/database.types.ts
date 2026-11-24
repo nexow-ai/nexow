@@ -1267,6 +1267,8 @@ export interface Database {
           context_id: string
           start_url: string | null
           last_url: string | null
+          /** Title of the page it was last on (20261124100000), for the history list. */
+          last_title: string | null
           created_at: string
           updated_at: string
         }
@@ -1277,6 +1279,7 @@ export interface Database {
           context_id: string
           start_url?: string | null
           last_url?: string | null
+          last_title?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1287,6 +1290,7 @@ export interface Database {
           context_id?: string
           start_url?: string | null
           last_url?: string | null
+          last_title?: string | null
           created_at?: string
           updated_at?: string
         }

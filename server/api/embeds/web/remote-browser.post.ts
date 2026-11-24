@@ -20,6 +20,11 @@ interface Body {
   url?: string
   /** The widget the browser belongs to. Optional: without it the session forgets. */
   widgetId?: string
+  /** The widget this one was opened from (a link's new tab): shares its sign-ins. */
+  parentWidgetId?: string
+  /** Show this widget in the caller's running session (another widget's browser):
+   *  on the tab named, or a new tab. Owner-checked; an ended session opens fresh. */
+  join?: { sessionId?: string, pageId?: string }
   viewport?: {
     width?: number
     height?: number
@@ -42,6 +47,10 @@ export default defineEventHandler(async (event) => {
       userId,
       url,
       widgetId: normalizeWidgetKey(body?.widgetId),
+      parentWidgetId: normalizeWidgetKey(body?.parentWidgetId),
+      join: typeof body?.join?.sessionId === 'string'
+        ? { sessionId: body.join.sessionId, ...(normalizeWidgetKey(body.join.pageId) ? { pageId: body.join.pageId!.trim() } : {}) }
+        : null,
       config: remoteBrowserConfig(event, body),
       ownKey: callerBrowserbaseKey(body)
     })

@@ -250,6 +250,41 @@ export function forgetDriveHandle(sessionId: string): void {
   handles.delete(sessionId)
 }
 
+// ───────────────────────────── tabs ──────────────────────────────
+//
+// A session can hold several tabs — a link that opens a new one becomes a widget of its
+// own, streaming that tab — and WebDriver acts on its CURRENT window, so every act on a
+// tab first switches to it.
+
+/** Whether a WebDriver window handle and a Browserbase page id name the same tab.
+ *  chromedriver derives handles from the DevTools target id — bare in current builds,
+ *  `CDwindow-`-prefixed in older ones — and Browserbase's page id is that target id. */
+export function samePage(handle: string, pageId: string): boolean {
+  const norm = (v: string) => v.replace(/^CDwindow-/i, '').toUpperCase()
+  return !!handle && !!pageId && norm(handle) === norm(pageId)
+}
+
+/** Open `url` in a new tab of the session; returns the new window's handle. */
+export async function openTab(wd: WebDriverHandle, url: URL): Promise<string> {
+  const data = await wdPost(wd, '/window/new', { type: 'tab' }, 'New tab')
+  const handle = (data as { value?: { handle?: unknown } } | null)?.value?.handle
+  if (typeof handle !== 'string' || !handle) throw new DriveError('The cloud browser did not open a tab.', 502)
+  await wdPost(wd, '/window', { handle }, 'Switch tab')
+  await wdPost(wd, '/url', { url: url.toString() }, 'Navigation')
+  return handle
+}
+
+/** Point WebDriver at the tab `pageId` names. */
+export async function switchToPage(wd: WebDriverHandle, pageId: string): Promise<void> {
+  const res = await fetch(path(wd, '/window/handles'), { method: 'GET', signal: timeoutSignal(BROWSERBASE_TIMEOUT_MS), headers: wd.headers })
+  const handles = ((await assertOkJson(res, 'Tabs')) as { value?: unknown } | null)?.value
+  const handle = Array.isArray(handles) ? handles.find((h): h is string => typeof h === 'string' && samePage(h, pageId)) : undefined
+  // ponytail: assumes handle ≙ page id (samePage). If Browserbase's WebDriver ever names
+  // tabs differently, match by URL through /debug instead.
+  if (!handle) throw new DriveError('That tab is no longer open in the cloud browser.', 409)
+  await wdPost(wd, '/window', { handle }, 'Switch tab')
+}
+
 // ───────────────────────────── commands ──────────────────────────────
 
 function path(wd: WebDriverHandle, rest: string): string {
