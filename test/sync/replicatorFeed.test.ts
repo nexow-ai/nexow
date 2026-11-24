@@ -296,7 +296,7 @@ describe('split boot hydration', () => {
       // The delta re-reads a 30s window behind the watermark (the newest row, v1, is always
       // in it); w1 is older than that window and must NOT come down again.
       serverRows.push(rec('widget', 'w1', { widgetId: 'w1' }, t(-200)))
-      serverRows.push(rec('widget-version', 'w1:v1', { widgetId: 'w1', version: { id: 'v1', code: 'old' } }, t(-90)))
+      serverRows.push(rec('library', 'w1:v1', { widgetId: 'w1', version: { id: 'v1', code: 'old' } }, t(-90)))
       const first = await hydrateFromCloud()
       expect(first.delta).toBeUndefined()
       await reload()
@@ -306,7 +306,7 @@ describe('split boot hydration', () => {
 
       expect(second.delta).toBe(2) // v1 (inside the skew window) + w2 (new)
       expect(cacheHas('widget', 'w1')).toBe(true)
-      expect(cacheHas('widget-version', 'w1:v1')).toBe(true)
+      expect(cacheHas('library', 'w1:v1')).toBe(true)
       expect(cacheHas('widget', 'w2')).toBe(true)
       // One delta query, not the three parallel full streams.
       expect(selectCount).toBe(1)
@@ -358,10 +358,10 @@ describe('split boot hydration', () => {
       /** An account that is mostly tombstones — pruned samples, deleted widgets — as a long-lived one is. */
       function seedMostlyTombstones(live: number, dead: number) {
         for (let i = 0; i < live; i++) {
-          serverRows.push(rec('widget-data', `w1:live-${i}`, { widgetId: 'w1', key: `live-${i}`, i }, new Date(BASE - (400 - i) * 3_600_000).toISOString()))
+          serverRows.push(rec('library', `w1:live-${i}`, { widgetId: 'w1', key: `live-${i}`, i }, new Date(BASE - (400 - i) * 3_600_000).toISOString()))
         }
         for (let i = 0; i < dead; i++) {
-          const r = rec('widget-data', `w1:dead-${i}`, null, new Date(BASE - (900 - i) * 1_000_000).toISOString())
+          const r = rec('library', `w1:dead-${i}`, null, new Date(BASE - (900 - i) * 1_000_000).toISOString())
           r.deleted = true
           serverRows.push(r)
         }
@@ -371,8 +371,8 @@ describe('split boot hydration', () => {
         seedMostlyTombstones(300, 2400)
         const stats = await hydrateFromCloud()
         expect(stats.rows).toBe(300)
-        expect(cacheHas('widget-data', 'w1:live-0')).toBe(true)
-        expect(cacheHas('widget-data', 'w1:dead-0')).toBe(false)
+        expect(cacheHas('library', 'w1:live-0')).toBe(true)
+        expect(cacheHas('library', 'w1:dead-0')).toBe(false)
         // Probes and the catch-up window may carry a handful; the 2,400 stay on the server.
         expect(tombstonesSent).toBeLessThan(40)
       })
@@ -409,8 +409,8 @@ describe('split boot hydration', () => {
       it('boots an empty account without a catch-up read', async () => {
         const stats = await hydrateFromCloud()
         expect(stats.rows).toBe(0)
-        // Three streams, two one-row probes each — and nothing after them.
-        expect(selectCount).toBe(6)
+        // One stream (the lazy widget collections are not pulled), two one-row probes — and nothing after them.
+        expect(selectCount).toBe(2)
       })
 
       it('a failed catch-up falls back to the unfiltered scan and still loses nothing', async () => {
@@ -422,7 +422,7 @@ describe('split boot hydration', () => {
         }
         const stats = await hydrateFromCloud()
         expect(stats.rows).toBe(60)
-        expect(cacheHas('widget-data', 'w1:live-59')).toBe(true)
+        expect(cacheHas('library', 'w1:live-59')).toBe(true)
       })
     })
 
@@ -430,7 +430,7 @@ describe('split boot hydration', () => {
       // Far more rows than one page (PAGE_SIZE 500) so the scan has to split, spread over
       // weeks so there is a span to cut, with timestamp ties thrown in.
       const N = 3200
-      const colOf = (i: number) => ['widget', 'widget-version', 'widget-chat', 'library'][i % 4]!
+      const colOf = (i: number) => ['widget', 'screen-lib', 'link', 'library'][i % 4]!
       for (let i = 0; i < N; i++) {
         const ts = new Date(BASE + ((i * 7) % 40) * 86_400_000 + (i % 13) * 1000).toISOString()
         serverRows.push(rec(colOf(i), `big-${i}`, { widgetId: `big-${i}`, i }, ts))
@@ -448,15 +448,15 @@ describe('split boot hydration', () => {
       const N = 1500
       for (let i = 0; i < N; i++) {
         const ts = new Date(BASE + (i % 30) * 86_400_000 + i).toISOString()
-        serverRows.push(rec('widget-version', `fb-${i}`, { widgetId: `fb-${i}` }, ts))
+        serverRows.push(rec('library', `fb-${i}`, { widgetId: `fb-${i}` }, ts))
       }
       // Enough consecutive failures that some stream's probes exhaust their retry and the
       // serial scan has to take over.
       failSelects = 4
       const stats = await hydrateFromCloud()
       expect(stats.rows).toBe(N)
-      expect(cacheHas('widget-version', 'fb-0')).toBe(true)
-      expect(cacheHas('widget-version', `fb-${N - 1}`)).toBe(true)
+      expect(cacheHas('library', 'fb-0')).toBe(true)
+      expect(cacheHas('library', `fb-${N - 1}`)).toBe(true)
     })
 
     it('retries one dropped page and still boots from the snapshot', async () => {
@@ -573,7 +573,7 @@ describe('split boot hydration', () => {
     })
   })
 
-  it('boots with widget versions and chats, not only the active one', async () => {
+  it('leaves widget versions and chats out of the boot (they load per widget)', async () => {
     serverRows.push(rec('widget', 'w1', { widgetId: 'w1', activeVersionId: 'v2' }, t(1)))
     serverRows.push(rec('widget-version', 'w1:v1', { widgetId: 'w1', version: { id: 'v1', code: 'old' } }, t(2)))
     serverRows.push(rec('widget-version', 'w1:v2', { widgetId: 'w1', version: { id: 'v2', code: 'live' } }, t(3)))
@@ -582,9 +582,10 @@ describe('split boot hydration', () => {
 
     await hydrateFromCloud()
 
-    expect(cacheHas('widget-version', 'w1:v2')).toBe(true)
-    expect(cacheHas('widget-version', 'w1:v1')).toBe(true)
-    expect(cacheHas('widget-chat', 'w1:m1')).toBe(true)
+    // Versions, chat and data are not part of the boot: they load per widget (~/sync/residency).
+    expect(cacheHas('widget-version', 'w1:v2')).toBe(false)
+    expect(cacheHas('widget-version', 'w1:v1')).toBe(false)
+    expect(cacheHas('widget-chat', 'w1:m1')).toBe(false)
     expect(cacheHas('thumbnail', 'w1')).toBe(false)
   })
 

@@ -13,8 +13,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v2",
-  "codeHash": "752ab80fde318b5e",
+  "activeVersionId": "v3",
+  "codeHash": "a8215b4db5d75b98",
   "lineage": {
     "id": "2ba11cda-e16f-4991-810c-e5cd9c3f4481",
     "createdAt": 1794938733191,
@@ -38,6 +38,13 @@
       "authorUsername": "nexowstudio",
       "model": "claude-sonnet-5-5",
       "n": 1
+    },
+    {
+      "createdAt": 1795478672658,
+      "origin": "manual",
+      "codeHash": "a8215b4db5d75b98",
+      "authorUsername": "nexow",
+      "n": 2
     }
   ],
   "versions": [
@@ -64,14 +71,25 @@
         "model": "claude-sonnet-5-5",
         "codeHash": "752ab80fde318b5e"
       }
+    },
+    {
+      "id": "v3",
+      "file": "v3.js",
+      "createdAt": 1795478672658,
+      "prompt": "The map stays empty: EONET now returns more than 5 MB of open events.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "a8215b4db5d75b98"
+      }
     }
   ],
   "asset": {
-    "id": "1b4e3ec3-6c1d-45d8-bcc4-149007bf6463",
+    "id": "0c750232-3917-4260-8278-e217f98890b6",
     "rootId": "1b4e3ec3-6c1d-45d8-bcc4-149007bf6463",
-    "version": 1,
+    "version": 2,
     "authorUsername": "nexowstudio",
     "originAuthorUsername": "nexowstudio",
-    "publishedAt": "2026-11-18T14:06:31.956802+00:00"
+    "publishedAt": "2026-11-24T00:26:42.23981+00:00"
   }
 }

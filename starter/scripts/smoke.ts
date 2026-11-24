@@ -181,22 +181,31 @@ async function runInPage(input: {
   // The adapters reach their proxies through Nuxt's `$fetch` global. This page loaded
   // the app, so it normally exists — but the harness must not depend on the app's boot
   // having got that far, so back it with an ofetch-shaped shim.
-  const w = window as unknown as { $fetch?: (url: string, opts?: any) => Promise<unknown> }
-  if (typeof w.$fetch !== 'function') {
-    w.$fetch = async (url: string, opts: any = {}) => {
+  // `.raw` too: some adapters read the status code (LMAX tells a closed session, a 204,
+  // from a parse miss that way), and a shim without it failed every such widget here
+  // with "$fetch.raw is not a function" while the widget ran fine in the app.
+  type FetchShim = ((url: string, opts?: any) => Promise<unknown>) & { raw?: (url: string, opts?: any) => Promise<unknown> }
+  const w = window as unknown as { $fetch?: FetchShim }
+  if (typeof w.$fetch !== 'function' || typeof w.$fetch.raw !== 'function') {
+    const raw = async (url: string, opts: any = {}) => {
       const res = await fetch(url, {
         method: opts.method ?? 'GET',
         headers: { ...(opts.body == null ? {} : { 'content-type': 'application/json' }), ...(opts.headers ?? {}) },
         body: opts.body == null ? undefined : typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body)
       })
       const text = await res.text()
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`)
+      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}: ${text.slice(0, 200)}`), { status: res.status })
+      let data: unknown = text
       try {
-        return JSON.parse(text)
+        data = text ? JSON.parse(text) : undefined
       } catch {
-        return text
+        // Not JSON: keep the text.
       }
+      return { status: res.status, headers: res.headers, _data: data }
     }
+    const shim: FetchShim = async (url, opts) => ((await raw(url, opts)) as { _data: unknown })._data
+    shim.raw = raw
+    w.$fetch = shim
   }
 
   const iframe = document.createElement('iframe')

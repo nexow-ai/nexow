@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.81.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.81.1-dev.2...v0.81.1-dev.3) (2026-11-24)
+
+
+### Bug Fixes
+
+* **sync:** load a widget's versions, chat and data on demand instead of at boot ([8135838](https://github.com/nexow-ai/nexow/commit/813583826294fa2ded1229e745e95fb06c997f64))
+
+
+### Features
+
+* **embed:** web-session history and new tabs as widgets on the same cloud browser ([60721b7](https://github.com/nexow-ai/nexow/commit/60721b7d9587da2fe65f2497cdad2873a7c8fb6c))
+
+## [0.81.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.81.1-dev.1...v0.81.1-dev.2) (2026-11-24)
+
+
+### Bug Fixes
+
+* **library:** release a closed widget's record 30 days after it was archived ([7808b3e](https://github.com/nexow-ai/nexow/commit/7808b3ee22165e2fccc2f3955d9e19aab029cc8c))
+* **starter:** give the smoke harness fetch shim a raw method ([11bd50d](https://github.com/nexow-ai/nexow/commit/11bd50d20b574230b143a8f1cb4557ff4552cb22))
+* **starter:** limit Natural events to events open in the last 60 days ([5470b5e](https://github.com/nexow-ai/nexow/commit/5470b5ecded5b794e739982cbde4bc511da6e2cf))
+
+## [0.81.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.81.0...v0.81.1-dev.1) (2026-11-23)
+
 # [0.81.0](https://github.com/nexow-ai/nexow/compare/v0.80.0...v0.81.0) (2026-11-23)
 
 

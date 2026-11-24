@@ -64,6 +64,7 @@ import {
 } from '~/sync/replicator'
 import { replicateLocalWrite, WORKSPACES_KEY, __resetLocalMirror } from '~/sync/localMirror'
 import { __resetCloudDb } from '~/sync/cloudDb'
+import { LAZY_CHILD_COLLECTIONS } from '~/sync/residency'
 import { migrateLegacyIfNeeded } from '~/sync/migrateLegacy'
 
 // ---- the in-memory Supabase double -------------------------------------------------
@@ -272,6 +273,16 @@ const client = {
       }
       userDocs.set(k, { ...row, data: merge(row.data), origin: a.p_origin ?? row.origin, updated_at: ts })
       return { data: null, error: null }
+    }
+    if (fn === 'user_docs_by_prefix') {
+      // supabase/migrations/20261117210000_user_docs_prefix_read.sql: one widget's child rows by id prefix.
+      const a = args as { p_collection: string, p_prefix: string, p_after?: string, p_limit?: number, p_live_only?: boolean }
+      const rows = [...userDocs.values()]
+        .filter((r) => r.collection === a.p_collection && r.doc_id.startsWith(a.p_prefix)
+          && (a.p_after == null || r.doc_id > a.p_after) && (!a.p_live_only || !r.deleted))
+        .sort((x, y) => (x.doc_id < y.doc_id ? -1 : 1))
+        .slice(0, Math.min(a.p_limit ?? 1000, 1000))
+      return { data: rows, error: null }
     }
     if (fn !== 'user_docs_wipe') return { data: null, error: { message: `unknown rpc ${fn}` } }
     // security-definer wipe: the caller's docs and secrets leave together.
@@ -817,8 +828,7 @@ describe('cloud-default end to end', () => {
   })
 
   // The boot pull runs as several CONCURRENT keyset scans, partitioned by collection
-  // (the two unbounded widget child collections get a stream each; everything else
-  // shares the third). The hazard that buys is silent: a collection that falls
+  // (everything but the lazy widget child collections). The hazard that buys is silent: a collection that falls
   // through the partition is not an error, it is a boot that quietly comes up
   // missing those docs — and 'meta' alone holds the migration marker, so losing it
   // would re-run the legacy migration on every boot. This asserts the partition is
@@ -831,7 +841,8 @@ describe('cloud-default end to end', () => {
 
     const { rows } = await hydrateFromCloud()
 
-    const deferred = all.filter((c) => DEFERRED_HYDRATION_COLLECTIONS.includes(c))
+    // Lazy = versions/chat/data: not pulled at boot, fetched per widget (~/sync/residency).
+    const deferred = all.filter((c) => DEFERRED_HYDRATION_COLLECTIONS.includes(c) || LAZY_CHILD_COLLECTIONS.includes(c))
     const eager = all.filter((c) => !deferred.includes(c))
     expect(eager.length).toBeGreaterThan(15) // the registry, not a hand-written list
     for (const c of eager) expect([c, cacheHas(c, `probe-${c}`)]).toEqual([c, true])

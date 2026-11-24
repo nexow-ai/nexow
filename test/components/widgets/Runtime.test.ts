@@ -216,8 +216,8 @@ describe('WidgetRuntime', () => {
     const fallback = wrapper.find('a[href="https://tvgd.roundshot.com/bretaye/#/"]')
     expect(fallback.exists()).toBe(true)
     expect(fallback.text()).toBe('Open original')
-    // A page that frames fine stays in its iframe; the cloud browser is one press away
-    // for when it misbehaves (a bot check, a sign-in that won't stick).
+    // A page that frames fine shows in its iframe while its cloud browser opens (every
+    // website widget is one) — and stays there if it can't.
     expect(wrapper.findAll('button').some((button) => button.text() === 'Cloud browser')).toBe(true)
     // Left mounted, the runtime goes on to open its cloud browser after the case ends —
     // into the next case's fetch stub, which then counts a call it never made.

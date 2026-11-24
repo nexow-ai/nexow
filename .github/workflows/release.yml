@@ -115,10 +115,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Deploy skips a [release-commit] head (and a GITHUB_TOKEN push triggers no
-      # workflow), so dispatch it explicitly for every host. sync-dev-with-main
-      # already back-merged main → `dev`; fast-forward `stg` the same way so
-      # x.nexow.ai / x-stg / x-dev all ship the released build.
-      - name: Deploy the released Workers
+      # workflow), so dispatch it explicitly for production. sync-dev-with-main
+      # already back-merged main → `dev`; fast-forward `stg` the same way so the
+      # branches share the release commit.
+      #
+      # Only main is redeployed. x-stg and x-dev already run this code (stg was
+      # deployed by the promotion itself, dev by every merge); the release commit
+      # only bumps CHANGELOG.md and package.json. Redeploying them cost two more
+      # 4-core builds per promotion for a version string. They pick it up on
+      # their next push.
+      - name: Deploy the released Worker
         if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -131,6 +137,4 @@ jobs:
           else
             echo "::warning::stg has diverged from main — skip fast-forward; deploy tip as-is"
           fi
-          for env in main stg dev; do
-            gh workflow run Deploy --ref "$env" -f environment="$env"
-          done
+          gh workflow run Deploy --ref main -f environment=main
