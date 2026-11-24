@@ -24,5 +24,17 @@
     "at": 1794938767507,
     "authorUsername": "nexowstudio",
     "versionId": "v2"
+  },
+  {
+    "role": "user",
+    "content": "The map stays empty: EONET now returns more than 5 MB of open events.",
+    "at": 1795478672658,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Limited to events open in the last 60 days (about 160 KB instead of 5 MB), so the map loads again in a second or two.",
+    "at": 1795478673658,
+    "versionId": "v3"
   }
 ]

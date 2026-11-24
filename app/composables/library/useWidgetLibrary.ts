@@ -59,6 +59,9 @@ export function isLibraryTab(value: string): value is LibraryPanelTab {
   return (LIBRARY_TABS as readonly string[]).includes(value)
 }
 
+/** How long a closed widget's own record outlives it (see recoverOrphans). */
+export const CLOSED_SOURCE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+
 export function useWidgetLibrary() {
   // Taken here because archiving runs after awaits, where the Nuxt context is gone. Going
   // through $i18n keeps this composable from needing an i18n context (see recoverOrphans).
@@ -346,7 +349,21 @@ export function useWidgetLibrary() {
         if (rec.pwa) continue
         const existing = await getLibrary()
         operation.assert()
-        if (existing.some(entry => entry.resumeSource && entry.sourceWidgetId === id)) continue
+        const archived = existing.find(entry => entry.resumeSource && entry.sourceWidgetId === id)
+        if (archived) {
+          // A closed source is kept so reopening it from the Library resumes the widget
+          // itself, with its live data. Kept FOREVER, those records were the account's
+          // ghost widgets: on no screen, reachable from nowhere but that entry, yet every
+          // one of them (head, versions, chat, data, thumbnail) hydrated on every boot —
+          // one account had 134. After CLOSED_SOURCE_RETENTION_MS untouched the entry
+          // alone carries it: deployFromLibrary restores the archived copy (with the data
+          // captured at close) when the source is gone, and says so.
+          if (Date.now() - (archived.updatedAt ?? 0) > CLOSED_SOURCE_RETENTION_MS && !archived.dataSession) {
+            await deleteWidgetRecord(id)
+            operation.assert()
+          }
+          continue
+        }
         // Name it from what the widget itself knows, NOT from an i18n string: this composable
         // is instantiated inside useDashboards, so taking an i18n dependency here would force
         // an i18n context on every consumer of the dashboard store. The first user message is
