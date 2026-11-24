@@ -66,6 +66,7 @@ import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
 import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc, enqueueHeadPatch } from '~/sync/outbox'
 import { whenDeferredHydrated } from '~/sync/hydrationGate'
+import { ensureAllResident, ensureResident, markResident } from '~/sync/residency'
 import { clone, widgetCodec, type DocStore, type WidgetChatDoc, type WidgetVersionDoc } from '~/sync/docStore'
 import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
 import { readWidgetRuntimeSnapshot } from '~/widgets/mobilePersistence/snapshot'
@@ -102,6 +103,18 @@ const {
   activeVersionOf
 } = codec
 
+/**
+ * Before anything reads or rewrites a widget's version/chat/data docs: they live on the
+ * server until a widget is first touched (see ~/sync/residency). Head-only writers pass
+ * through `prep(id)` too — decomposeLegacy reads the children only when the head still
+ * carries pre-split inline copies, so only then is the load worth its round trip.
+ */
+async function prep(widgetId: string, children = false): Promise<void> {
+  const head = cacheGet<WidgetRecord>('widget', widgetId)
+  if (children || head?.versions?.length || head?.chat?.length) await ensureResident(widgetId)
+  decomposeLegacy(widgetId)
+}
+
 // ---------------------------------------------------------------------------------
 // Widget records — assembled from THREE collections
 //
@@ -117,6 +130,7 @@ const {
 // ---------------------------------------------------------------------------------
 
 export async function getWidgetRecord(widgetId: string): Promise<WidgetRecord | undefined> {
+  await ensureResident(widgetId)
   return clone(assembleRecord(widgetId))
 }
 
@@ -150,6 +164,7 @@ export async function getActiveVersion(widgetId: string): Promise<WidgetVersion 
   // made a screenful of widgets cost O(everything the account has ever generated).
   // activeVersionOf keeps assembleRecord for the cases that need it (a missing or
   // stale head, a legacy inline row), so the answer is identical either way.
+  await ensureResident(widgetId)
   return clone(activeVersionOf(widgetId) ?? null)
 }
 
@@ -197,7 +212,7 @@ export async function addVersion(
       codeHash: hashWidgetFiles(versionFiles(stored))
     }
   }
-  decomposeLegacy(widgetId)
+  await prep(widgetId, true)
   // Resolved BEFORE the version doc is written: resolveCommitLineage stamps
   // `provenance.fork` on the version when this commit forks someone else's widget,
   // and the doc has to carry that mark. Same helper as the IndexedDB writer, so both
@@ -215,7 +230,7 @@ export async function addVersion(
 }
 
 export async function updateVersionCode(widgetId: string, versionId: string, code: string): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId, true)
   const docId = widgetChildId(widgetId, versionId)
   const existing = cacheGet<WidgetVersionDoc>('widget-version', docId)
   if (!existing?.version) return
@@ -228,7 +243,7 @@ export async function updateVersionCode(widgetId: string, versionId: string, cod
 }
 
 export async function setActiveVersion(widgetId: string, versionId: string): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId, true)
   const rec = assembleRecord(widgetId)
   if (!rec || !rec.versions.some((v) => v.id === versionId)) return
   patchHead(widgetId, { activeVersionId: versionId })
@@ -239,65 +254,66 @@ export async function setWidgetChat(
   chat: WidgetChatMessage[],
   opts?: { replace?: boolean }
 ): Promise<void> {
+  await prep(widgetId, true)
   codec.setChat(widgetId, chat, opts)
 }
 
 /** Replace the venue ids this widget's runtime has requested. Head-only. */
 export async function setWidgetVenues(widgetId: string, venues: string[]): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   const list = [...new Set(venues)].slice(0, 24)
   patchHead(widgetId, { venues: list.length ? list : undefined }, true)
 }
 
 /** Replace the recorded ctx.data calls (see WidgetRecord.dataCalls). Head-only. */
 export async function setWidgetDataCalls(widgetId: string, calls: WidgetDataCall[]): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   const list = calls.slice(0, MAX_WIDGET_DATA_CALLS)
   patchHead(widgetId, { dataCalls: list.length ? list : undefined }, true)
 }
 
 /** Replace the widget's declared API spec. Head-only, like dataCalls. */
 export async function setWidgetApiSpec(widgetId: string, spec: WidgetApiSpec | null): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   patchHead(widgetId, { api: spec && spec.controllers?.length ? spec : undefined }, true)
 }
 
 /** Replace (or clear) this copy's app state — see WidgetRecord.app. Head-only. */
 export async function setWidgetApp(widgetId: string, state: WidgetAppState | null): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   patchHead(widgetId, { app: normalizeWidgetAppState(state) ?? undefined }, true)
 }
 
 /** Replace (or clear) this widget's installed-app identity — see WidgetRecord.pwa. Head-only. */
 export async function setWidgetPwa(widgetId: string, identity: WidgetPwaIdentity | null): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   if (!cacheGet<WidgetRecord>('widget', widgetId)) return
   patchHead(widgetId, { pwa: identity ?? undefined })
 }
 
 /** Replace (or clear) the icon the owner chose — see WidgetRecord.icon. Head-only. */
 export async function setWidgetIcon(widgetId: string, icon: WidgetIconSpec | null): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   if (!cacheGet<WidgetRecord>('widget', widgetId)) return
   patchHead(widgetId, { icon: icon ?? undefined })
 }
 
 /** Store (or clear) the unsent composer text. Head-only, so it costs one small doc. */
 export async function setWidgetDraft(widgetId: string, draft: string): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   const text = draft.slice(0, MAX_DRAFT_CHARS)
   patchHead(widgetId, { draft: text || undefined }, true)
 }
 
 export async function setWidgetMeta(widgetId: string, meta: WidgetMeta): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   const head = cacheGet<WidgetRecord>('widget', widgetId)
   patchHead(widgetId, { meta: clone(withKeptTitle(meta, head?.meta)) }, true)
 }
 
 /** Name the widget on its head (`meta.title`), where the phone and the server read it. */
 export async function setWidgetTitle(widgetId: string, title: string): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   const head = cacheGet<WidgetRecord>('widget', widgetId)
   if (!head || (head.meta?.title ?? '') === title) return
   patchHead(widgetId, { meta: clone(titledMeta(head.meta, title)) })
@@ -305,7 +321,7 @@ export async function setWidgetTitle(widgetId: string, title: string): Promise<v
 
 /** See the IndexedDB twin: an inherited commit's code, held here without committing. */
 export async function addCheckedOutVersion(widgetId: string, version: WidgetVersion): Promise<WidgetVersion | null> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId, true)
   const record = assembleRecord(widgetId)
   const head = cacheGet<WidgetRecord>('widget', widgetId)
   if (!record || !head) return null
@@ -325,25 +341,26 @@ export async function addCheckedOutVersion(widgetId: string, version: WidgetVers
 
 /** Record (or clear) this copy's place in the registry — see WidgetRecord.repo. */
 export async function setWidgetRepo(widgetId: string, link: WidgetRepoLink | null): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   if (!cacheGet<WidgetRecord>('widget', widgetId)) return
   patchHead(widgetId, { repo: link ? clone(link) : undefined })
 }
 
 /** Park (or clear) an undrawn icon choice — see WidgetRecord.iconPending. */
 export async function setWidgetIconPending(widgetId: string, pending: WidgetIconPending | null): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   if (!cacheGet<WidgetRecord>('widget', widgetId)) return
   patchHead(widgetId, { iconPending: pending ? clone(pending) : undefined })
 }
 
 export async function stampWidgetRecordOrigin(widgetId: string, origin: AssetOrigin): Promise<void> {
-  decomposeLegacy(widgetId)
+  await prep(widgetId)
   if (!cacheGet<WidgetRecord>('widget', widgetId)) return
   patchHead(widgetId, { origin: clone(origin) })
 }
 
 export async function deleteWidgetRecord(widgetId: string): Promise<void> {
+  await ensureResident(widgetId)
   const record = assembleRecord(widgetId)
   // Tombstone the whole cascade together — the queue drains in one upsert batch, so
   // the removal applies atomically (mirrors the original single IDB transaction).
@@ -364,6 +381,8 @@ export async function deleteWidgetRecord(widgetId: string): Promise<void> {
 /** Write a full WidgetRecord as head + child docs (the decomposed form). Used by the
  *  paths that materialise a record wholesale: copy/deploy, recycle restore, import. */
 function writeRecord(rec: WidgetRecord): void {
+  // Written whole from this device: nothing on the server to fetch for it.
+  markResident(rec.widgetId)
   enqueueDoc('widget', rec.widgetId, headOnly(rec))
   for (const v of rec.versions) putVersionDoc(rec.widgetId, v)
   ;(rec.chat ?? []).forEach((m, i) => putChatDoc(rec.widgetId, m, i))
@@ -415,6 +434,7 @@ export async function createWidgetRecord(
 export async function snapshotWidgetForRecycle(widgetId: string, dataSession?: WidgetDataArchiveBinding): Promise<RecycledWidget | null> {
   const operation = beginWidgetDataOperation()
   try {
+    await ensureResident(widgetId)
     const record = assembleRecord(widgetId)
     if (!record) return null
     const canonical = dataSession ? null : await readWidgetRuntimeSnapshot(widgetId)
@@ -497,6 +517,7 @@ export async function deleteWidgetState(widgetId: string): Promise<void> {
 // ---------------------------------------------------------------------------------
 
 export async function listWidgetData(widgetId: string): Promise<WidgetDataItem[]> {
+  await ensureResident(widgetId)
   return childEntries<WidgetDataItem>('widget-data', widgetId)
     .map(([, d]) => d)
     .filter((d): d is WidgetDataItem => !!d && typeof d.key === 'string')
@@ -505,6 +526,7 @@ export async function listWidgetData(widgetId: string): Promise<WidgetDataItem[]
 }
 
 export async function getWidgetDataItem(widgetId: string, key: string): Promise<WidgetDataItem | null> {
+  await ensureResident(widgetId)
   const doc = cacheGet<WidgetDataItem>('widget-data', widgetChildId(widgetId, key))
   return doc && typeof doc.key === 'string' ? clone(doc) : null
 }
@@ -997,6 +1019,9 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
   // (DEFERRED_HYDRATION_COLLECTIONS) — exporting before they land would write a
   // truthful-looking backup with those three silently empty.
   await whenDeferredHydrated()
+  // A bundle holds every widget's children at once: bring them all in and keep them until it is built.
+  const release = await ensureAllResident(allWidgetIds())
+  try {
   return {
     // ASSEMBLED records, not raw heads: a bundle is the portable, backend-independent
     // shape (it restores into IndexedDB too), so the split must not leak into it. Every
@@ -1016,11 +1041,20 @@ export async function exportWidgetDb(): Promise<WidgetDbDump> {
     workspaceLibrary: clone(cacheGetAll<WorkspaceLibraryEntry>('workspace-lib')),
     notices: clone(cacheGetAll<NoticeEvent>('notice'))
   }
+  } finally { release() }
 }
 
 /** Replace-semantics import (restoring a backup file INTO the cloud account):
  *  tombstone every doc the dump doesn't contain, upsert everything it does. */
 export async function importWidgetDb(dump: Partial<WidgetDbDump>): Promise<void> {
+  // The replace sweep below diffs against every existing child doc.
+  const release = await ensureAllResident(allWidgetIds())
+  try {
+    importResident(dump)
+  } finally { release() }
+}
+
+function importResident(dump: Partial<WidgetDbDump>): void {
   const replace = (
     collection: 'library' | 'link' | 'attachment' | 'state' | 'widget-data' | 'group' | 'usage' | 'notice' | 'thumbnail' | 'screen-lib' | 'workspace-lib',
     rows: { id: string; data: unknown }[]

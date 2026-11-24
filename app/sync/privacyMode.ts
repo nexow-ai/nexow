@@ -23,6 +23,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { copyCloudFilesToDevice, removeCloudFiles, uploadDeviceFilesToCloud } from '~/widgets/assetStore'
 import { isCloudMode, setStorageMode } from '~/sync/mode'
 import { cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
+import { ensureAllResident } from '~/sync/residency'
 import { enqueueDocs, flushOutbox } from '~/sync/outbox'
 import {
   hydrateDeferredCollections,
@@ -354,14 +355,19 @@ async function doActivate(onProgress: PrivacyProgress | undefined, move: WidgetP
   await hydrateDeferredCollections()
   await whenDeferredHydrated()
   await move.assertSealed()
-  const bundle = mergeVaultSecretsIntoBundle(
-    JSON.parse(
-      JSON.stringify(
-        docsToBundle({ get: cacheGet, getAll: cacheGetAll, entries: cacheEntries }, Date.now())
-      )
-    ) as BackupBundle,
-    secrets
-  )
+  // Versions, chat and data load per widget (~/sync/residency); the bundle needs all of them at once.
+  const release = await ensureAllResident(cacheEntries('widget').map(([id]) => id))
+  let bundle: BackupBundle
+  try {
+    bundle = mergeVaultSecretsIntoBundle(
+      JSON.parse(
+        JSON.stringify(
+          docsToBundle({ get: cacheGet, getAll: cacheGetAll, entries: cacheEntries }, Date.now())
+        )
+      ) as BackupBundle,
+      secrets
+    )
+  } finally { release() }
 
   // 4. Safety copy on the DEVICE (the cloud copy is about to stop existing). A
   //    failed safety copy aborts the move — the invariant.

@@ -22,6 +22,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { Dashboard } from '~/widgets/dashboards/types'
 import { cacheChildEntries, cacheGet } from '~/sync/cache'
+import { ensureAllResident } from '~/sync/residency'
 import { collabNodeOf } from '~/sync/collabLayoutSync'
 import { COLLAB_BATCH_MAX, type CollabCollection, type CollabDoc } from '~/sync/collabTypes'
 import { originId } from '~/sync/outbox'
@@ -99,9 +100,13 @@ export function collabSeedBatches(docs: CollabDoc[], maxBytes = SEED_BATCH_BYTES
  * session rather than join it.
  */
 export async function seedCollabSession(client: Client, sessionId: string, screen: Dashboard): Promise<boolean> {
+  const ids = screen.widgets.map((w) => w.id)
+  // A screen's widgets are bounded, but their children load per widget (see ~/sync/residency).
+  const release = await ensureAllResident(ids).catch(() => null)
+  if (!release) return false
   try {
     const origin = originId()
-    for (const batch of collabSeedBatches(collabSeedDocs(screen.widgets.map((w) => w.id)))) {
+    for (const batch of collabSeedBatches(collabSeedDocs(ids))) {
       const { error } = await client.rpc('collab_docs_put', {
         p_session: sessionId,
         p_rows: batch.map((d) => ({
@@ -128,5 +133,5 @@ export async function seedCollabSession(client: Client, sessionId: string, scree
   } catch (err) {
     console.warn('[nexow] could not fill the live session', err)
     return false
-  }
+  } finally { release() }
 }
