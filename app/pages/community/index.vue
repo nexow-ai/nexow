@@ -303,9 +303,14 @@ useHead(() => ({
               <CommunityNewPostsPill v-if="!searchActive" :pending="feed.pending.value" @reveal="revealPending" />
             </div>
           </div>
+          <!-- `embedded`: this page's own column scrolls, not the grid. Without it the grid
+               stays a scroll container that never scrolls (`h-full` resolves to auto
+               here) yet carries `overscroll-contain`, which swallowed every wheel and
+               swipe over the cards — the page could not be scrolled. -->
           <CommunityExploreGrid
             v-if="!searchActive"
             v-model:focused="exploreFocus"
+            embedded
             :items="feed.items.value"
             :loading="feed.loading.value"
             :loading-more="feed.loadingMore.value"
