@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.82.0...v0.82.1-dev.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **starter:** replace the dead joke API and add a working Overpass mirror ([911a0b5](https://github.com/nexow-ai/nexow/commit/911a0b50bcee7bf8acbac45a0a815059a3bb55a4))
+* **widgets:** retry ctx.data.http from the browser when upstream refuses the proxy ([379f938](https://github.com/nexow-ai/nexow/commit/379f938019d95d92986026a4fd6658bb7a6de73b))
+
 # [0.82.0](https://github.com/nexow-ai/nexow/compare/v0.81.0...v0.82.0) (2026-11-24)
 
 
