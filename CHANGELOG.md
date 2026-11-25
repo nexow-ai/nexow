@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.2...v0.82.1-dev.3) (2026-11-25)
+
+
+### Bug Fixes
+
+* **reputation:** unlock badges while the app is open, not at the next sign-in ([57a830d](https://github.com/nexow-ai/nexow/commit/57a830d5eb8e9e689a2ec3ae8878d09864d3c66f))
+
 ## [0.82.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.1...v0.82.1-dev.2) (2026-11-25)
 
 
