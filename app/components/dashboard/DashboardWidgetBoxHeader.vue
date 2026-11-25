@@ -17,6 +17,7 @@ import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
@@ -64,7 +65,18 @@ const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
 // Per-piece show/hide, app-wide. `shows()` gates every optional bit of the bar.
-const { isVisible: shows } = useWidgetHeaderItems()
+const { isVisible: isShown } = useWidgetHeaderItems()
+// A brand-new (empty) widget has nothing to capture, publish or re-run — the welcome
+// hero is all it shows, so those buttons stay away until it has content.
+const EMPTY_HIDDEN = new Set(['capture', 'publish', 'rerender'])
+const contentKindsForShows = useWidgetContentKinds()
+function shows(id: Parameters<typeof isShown>[0]): boolean {
+  if (EMPTY_HIDDEN.has(id) && contentKindsForShows.kindOf(props.widgetId) === 'empty') return false
+  // Publishing (community / marketplace / send) is for real widgets only — not a
+  // website, phone, PC, sheet, doc, photo, camera or media starter.
+  if (id === 'publish' && contentKindsForShows.kindOf(props.widgetId) !== 'code') return false
+  return isShown(id)
+}
 
 const { headerItemGroups } = useWidgetHeaderMenuItems()
 
@@ -89,6 +101,7 @@ const recordingHere = computed(() => isRecordingWidget(props.widgetId))
 // that view is open: then it stays, as the way back.
 const editorTabs = useWidgetEditorTab()
 const contentKinds = useWidgetContentKinds()
+const generation = useWidgetGeneration(props.widgetId)
 const chat = computed(() => {
   switch (contentKinds.editorOf(props.widgetId)) {
     case 'phone': return { icon: 'i-lucide-smartphone', label: t('phones.editor.open') }
@@ -99,7 +112,10 @@ const chat = computed(() => {
 })
 const chatOpen = computed(() => props.isPrompt && editorTabs.get(props.widgetId) === 'prompt')
 /** The button is worth showing: the widget has an editor, or its edit view is open. */
-const hasChat = computed(() => !props.isLocked && shows('chat') && (!!contentKinds.editorOf(props.widgetId) || chatOpen.value))
+// No way "back" to a widget that does not exist yet: while the first version is being
+// built the chat/edit toggle stays away too.
+const firstBuild = computed(() => generation.generating.value && contentKinds.kindOf(props.widgetId) === 'empty')
+const hasChat = computed(() => !props.isLocked && !firstBuild.value && shows('chat') && (!!contentKinds.editorOf(props.widgetId) || chatOpen.value))
 
 function openChat() {
   editorTabs.open(props.widgetId, 'prompt')

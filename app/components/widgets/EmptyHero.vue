@@ -512,7 +512,7 @@ const ctaGradient = {
     />
 
     <div class="empty-hero-copy relative flex max-w-[20rem] flex-col items-center gap-1">
-      <h3 class="empty-hero-title text-sm font-semibold tracking-tight text-highlighted sm:text-base">
+      <h3 class="empty-hero-title text-base font-bold tracking-tight sm:text-xl">
         {{ $t('widget.emptyHeroTitle') }}
       </h3>
       <p class="text-[11px] leading-relaxed text-muted sm:text-xs">
@@ -1021,9 +1021,148 @@ const ctaGradient = {
     linear-gradient(135deg, var(--empty-hero-cta-from), var(--empty-hero-cta-to)) border-box;
 }
 
+
+/* ── Polish pass: gradient title, glass tiles with a per-tile accent, shimmering CTA ── */
+.empty-hero-title {
+  background: linear-gradient(100deg, var(--ui-text-highlighted) 30%, var(--empty-hero-cta-from, var(--ui-primary)), var(--empty-hero-cta-to, var(--ui-primary)));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: copy-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both, empty-hero-title-pan 8s ease-in-out infinite alternate;
+}
+
+@keyframes empty-hero-title-pan {
+  to { background-position: 100% 0; }
+}
+
+.empty-hero-tile {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.empty-hero-tile--secondary {
+  --tile-hue: var(--ui-primary);
+  border-radius: 0.9rem;
+  border-color: color-mix(in oklch, white 10%, transparent);
+  background:
+    linear-gradient(160deg, color-mix(in oklch, white 9%, transparent), transparent 55%),
+    color-mix(in oklch, var(--ui-bg-elevated) 55%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, white 12%, transparent), 0 4px 14px -6px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.2s ease;
+  animation: copy-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) calc(0.28s + var(--i, 0) * 45ms) both;
+}
+
+/* The accent glow that rises from under the tile on hover. */
+.empty-hero-tile--secondary::before {
+  content: '';
+  position: absolute;
+  inset: auto -20% -70% -20%;
+  height: 90%;
+  z-index: -1;
+  background: radial-gradient(closest-side, var(--tile-hue), transparent);
+  opacity: 0;
+  transform: translateY(20%);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.empty-hero-tile--secondary:not(:disabled):hover,
+.empty-hero-tile--secondary:not(:disabled):focus-visible {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklch, var(--tile-hue) 60%, transparent);
+  background-color: transparent;
+  box-shadow: inset 0 1px 0 color-mix(in oklch, white 18%, transparent), 0 10px 24px -10px var(--tile-hue);
+}
+
+.empty-hero-tile--secondary:not(:disabled):hover::before,
+.empty-hero-tile--secondary:not(:disabled):focus-visible::before {
+  opacity: 0.35;
+  transform: none;
+}
+
+.empty-hero-tile--secondary:not(:disabled):active {
+  transform: translateY(0) scale(0.97);
+}
+
+/* Icons sit in a tinted chip that pops on hover. */
+.empty-hero-tile--secondary > span:first-child {
+  box-sizing: content-box;
+  padding: 0.3rem;
+  border-radius: 0.6rem;
+  color: var(--tile-hue);
+  background: color-mix(in oklch, var(--tile-hue) 16%, transparent);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+}
+
+.empty-hero-tile--secondary:not(:disabled):hover > span:first-child {
+  transform: scale(1.14) rotate(-6deg);
+  background: color-mix(in oklch, var(--tile-hue) 28%, transparent);
+}
+
+/* One hue per tile, in DOM order of the secondary grids. */
+.empty-hero-tiles > div:nth-of-type(1) > .empty-hero-tile:nth-child(1) { --tile-hue: #a78bfa; --i: 0; }
+.empty-hero-tiles > div:nth-of-type(1) > .empty-hero-tile:nth-child(2) { --tile-hue: #34d399; --i: 1; }
+.empty-hero-tiles > div:nth-of-type(2) > .empty-hero-tile:nth-child(1) { --tile-hue: #fb923c; --i: 2; }
+.empty-hero-tiles > div:nth-of-type(2) > .empty-hero-tile:nth-child(2) { --tile-hue: #f472b6; --i: 3; }
+.empty-hero-tiles > div:nth-of-type(2) > .empty-hero-tile:nth-child(3) { --tile-hue: #38bdf8; --i: 4; }
+.empty-hero-tiles > div:nth-of-type(2) > .empty-hero-tile:nth-child(4) { --tile-hue: #4ade80; --i: 5; }
+.empty-hero-tiles > div:nth-of-type(2) > .empty-hero-tile:nth-child(5) { --tile-hue: #facc15; --i: 6; }
+.empty-hero-tiles > div:nth-of-type(2) > .empty-hero-tile:nth-child(6) { --tile-hue: #c084fc; --i: 7; }
+
+/* CTA: bigger, glowing, with a light sweep. */
+.empty-hero-tile--cta {
+  padding-block: 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-radius: 0.9rem;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.empty-hero-tile--cta-live {
+  background:
+    linear-gradient(135deg, var(--empty-hero-cta-from), var(--empty-hero-cta-to)) padding-box,
+    linear-gradient(135deg, var(--empty-hero-cta-from), var(--empty-hero-cta-to)) border-box;
+  box-shadow: 0 8px 28px -8px var(--empty-hero-cta-to), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+.empty-hero-tile--cta-live::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.35) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: empty-hero-sheen 3.6s ease-in-out 1s infinite;
+}
+
+@keyframes empty-hero-sheen {
+  0%, 55% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+.empty-hero-tile--cta-live:not(:disabled):hover,
+.empty-hero-tile--cta-live:not(:disabled):focus-visible {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: 0 14px 36px -8px var(--empty-hero-cta-to), inset 0 1px 0 rgb(255 255 255 / 0.45);
+}
+
+.empty-hero-tile--cta-live:hover .empty-hero-cta-icon {
+  animation: empty-hero-wiggle 0.6s ease;
+}
+
+@keyframes empty-hero-wiggle {
+  25% { transform: rotate(-14deg) scale(1.15); }
+  60% { transform: rotate(10deg) scale(1.1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .empty-hero,
   .empty-hero-title,
+  .empty-hero-tile,
+  .empty-hero-tile--cta-live::after,
   .empty-hero-copy p,
   .empty-hero-tiles,
   .empty-hero-embed-form,

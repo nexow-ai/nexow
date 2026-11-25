@@ -50,7 +50,8 @@ const onScreen = useInViewport(root)
   <!-- Always rendered, so the viewport observer has something to watch from mount. -->
   <span ref="root" class="inline-flex">
     <Transition name="active-now">
-      <UTooltip v-if="faces.length" :text="t('community.pulse.activeNow')">
+      <span v-if="faces.length" class="inline-flex">
+        <UTooltip :text="t('community.pulse.activeNow')">
         <span
           class="flex items-center gap-1.5 rounded-full bg-success/10 py-0.5 pl-1.5 pr-1 ring-1 ring-inset ring-success/25"
           :class="{ 'is-resting': !onScreen }"
@@ -70,7 +71,8 @@ const onScreen = useInViewport(root)
             />
           </span>
         </span>
-      </UTooltip>
+        </UTooltip>
+      </span>
     </Transition>
   </span>
 </template>
