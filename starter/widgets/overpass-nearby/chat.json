@@ -75,5 +75,17 @@
     "content": "Eight categories from one Overpass query, an Insights tab (walk score, nearest-of-each in walking minutes, stacked distance histogram), starred places stored per widget, a radius slider with half-radius ring, failover to a second Overpass server with a clear message if both fail, and place/poi events plus listening for incoming place events.",
     "at": 1794937198842,
     "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "Overpass is not answering: the main server returns 521 and the backup times out.",
+    "at": 1795608201873,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Added the maps.mail.ru Overpass mirror as the second server, ahead of kumi.systems. It answers from the proxy, so nearby places load again when overpass-api.de is down.",
+    "at": 1795608202873,
+    "versionId": "v7"
   }
 ]

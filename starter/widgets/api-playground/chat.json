@@ -99,5 +99,17 @@
     "content": "Now nine keyless APIs (added jokes, USD exchange rates and a London 48 h temperature curve). Every tile shows status, latency, size, a latency history and a staleness age; per-tile auto-refresh toggle, pin, hide (right-click), category filter and fastest-first sort. The ISS tile plots its ground track, trivia keeps a persisted score, raw JSON is a collapsible tree, and a Console tab sends any https GET with persisted history and emits the endpoint for wired neighbours. Each tile fails on its own.",
     "at": 1794930533645,
     "versionId": "v6"
+  },
+  {
+    "role": "user",
+    "content": "The random joke card is stuck on an error: the joke API answers 503.",
+    "at": 1795608176342,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Switched the joke card to JokeAPI (two-part, safe mode). Same setup and punchline, it answers again.",
+    "at": 1795608177342,
+    "versionId": "v7"
   }
 ]
