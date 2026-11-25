@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.3...v0.82.1-dev.4) (2026-11-25)
+
+
+### Bug Fixes
+
+* **community:** let the community page scroll over the explore grid ([f4d5839](https://github.com/nexow-ai/nexow/commit/f4d58393b03f2519c0fece24f9f0298611e8ad93))
+
 ## [0.82.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.2...v0.82.1-dev.3) (2026-11-25)
 
 
