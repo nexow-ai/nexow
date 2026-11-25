@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.4...v0.82.1-dev.5) (2026-11-25)
+
+
+### Bug Fixes
+
+* **community:** wrap tooltip so Transition has an element root ([1dce0cb](https://github.com/nexow-ai/nexow/commit/1dce0cbc1b19ac32e6e6140cd93efdc9138f31b1))
+* **shell:** clip root overflow and reset stray shell scroll ([fba4c2a](https://github.com/nexow-ai/nexow/commit/fba4c2a127327f174376249b8bf7d0828880b33f))
+* **web-embed:** retry Browserbase session creation when at capacity ([52a1675](https://github.com/nexow-ai/nexow/commit/52a1675c9d61d6f4033f56480a7a0a7605de66fb))
+
+
+### Features
+
+* **canvas:** hold space and drag to pan the canvas ([aba3ee5](https://github.com/nexow-ai/nexow/commit/aba3ee56e4562d3bc2fc0924dc2a0e57a2906db3))
+* **web-embed:** redesign the failed cloud browser panel ([a4f443c](https://github.com/nexow-ai/nexow/commit/a4f443c568615b598db78de67844b5e41e68f981))
+* **widgets:** hide the widget, docs and code tabs while the first version builds ([aebe0f8](https://github.com/nexow-ai/nexow/commit/aebe0f831c15550df2a300bb93385d247f4e156a))
+* **widgets:** polish empty widget hero and hide publish actions on empty widgets ([c146c54](https://github.com/nexow-ai/nexow/commit/c146c54df3add3d8de9bd133be3f4de3cf0843a5))
+* **widgets:** show live widget preview beside the chat on wide panels ([80be1c8](https://github.com/nexow-ai/nexow/commit/80be1c89defb40ee860d4cca33cac5cde32aa58e))
+
 ## [0.82.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.3...v0.82.1-dev.4) (2026-11-25)
 
 
