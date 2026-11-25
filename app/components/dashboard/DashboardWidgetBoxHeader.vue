@@ -64,7 +64,18 @@ const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
 
 // Per-piece show/hide, app-wide. `shows()` gates every optional bit of the bar.
-const { isVisible: shows } = useWidgetHeaderItems()
+const { isVisible: isShown } = useWidgetHeaderItems()
+// A brand-new (empty) widget has nothing to capture, publish or re-run — the welcome
+// hero is all it shows, so those buttons stay away until it has content.
+const EMPTY_HIDDEN = new Set(['capture', 'publish', 'rerender'])
+const contentKindsForShows = useWidgetContentKinds()
+function shows(id: Parameters<typeof isShown>[0]): boolean {
+  if (EMPTY_HIDDEN.has(id) && contentKindsForShows.kindOf(props.widgetId) === 'empty') return false
+  // Publishing (community / marketplace / send) is for real widgets only — not a
+  // website, phone, PC, sheet, doc, photo, camera or media starter.
+  if (id === 'publish' && contentKindsForShows.kindOf(props.widgetId) !== 'code') return false
+  return isShown(id)
+}
 
 const { headerItemGroups } = useWidgetHeaderMenuItems()
 
