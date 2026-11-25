@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   CATEGORY_GROUPS,
+  seededSlugs,
   DEFAULT_CATEGORY_IDS,
   EXAMPLE_WORKSPACES,
   MAX_SCREENS_PER_WORKSPACE,
@@ -97,10 +98,10 @@ describe('picks', () => {
   it('counts the examples the picks would add', () => {
     expect(countExamples([])).toBe(0)
     expect(countExamples(['games', 'trading'])).toBe(
-      categoryById('games')!.slugs.length + categoryById('trading')!.slugs.length
+      seededSlugs(categoryById('games')!).length + seededSlugs(categoryById('trading')!).length
     )
     expect(countExamples(TEMPLATE_CATEGORIES.map((c) => c.id))).toBe(
-      TEMPLATE_CATEGORIES.reduce((n, c) => n + c.slugs.length, 0)
+      TEMPLATE_CATEGORIES.reduce((n, c) => n + seededSlugs(c).length, 0)
     )
   })
 
@@ -171,12 +172,26 @@ describe('example workspaces', () => {
       }
     }
     const all = plan.flatMap((w) => w.screens.flatMap((s) => s.slugs))
-    expect(all.sort()).toEqual(TEMPLATE_CATEGORIES.flatMap((c) => [...c.slugs]).sort())
+    expect(all.sort()).toEqual(TEMPLATE_CATEGORIES.flatMap((c) => seededSlugs(c)).sort())
   })
 
   it('only plans the picked categories and drops empty workspaces', () => {
     const plan = planExampleWorkspaces(['games'])
     expect(plan.map((w) => w.id)).toEqual(['play'])
     expect(plan[0]!.screens.every((s) => s.categoryId === 'games')).toBe(true)
+  })
+})
+
+describe('examples whose source refuses the proxy', () => {
+  it('stay filed for the store but are never installed on a new account', async () => {
+    const { NOT_SEEDED, TEMPLATE_CATEGORIES: all, categoryManifest: manifestFor, planExampleWorkspaces: plan } = await import('~/onboarding/templateCategories')
+    const ids = all.map((c) => c.id)
+    const placed = manifestFor(ids).screens.flatMap((s) => s.widgets.map((w) => w.slug))
+    const planned = plan(ids).flatMap((w) => w.screens.flatMap((s) => s.slugs))
+    for (const slug of NOT_SEEDED) {
+      expect(all.some((c) => c.slugs.includes(slug)), `${slug} is still filed`).toBe(true)
+      expect(placed, slug).not.toContain(slug)
+      expect(planned, slug).not.toContain(slug)
+    }
   })
 })

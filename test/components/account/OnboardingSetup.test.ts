@@ -17,7 +17,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import OnboardingSetup from '~/components/account/OnboardingSetup.vue'
 import { emptyAnswers, type OnboardingAnswers } from '~/onboarding/script'
 import { useAuth } from '~/composables/account/useAuth'
-import { categoryById, DEFAULT_CATEGORY_IDS, TEMPLATE_CATEGORIES } from '~/onboarding/templateCategories'
+import { categoryById, seededSlugs, DEFAULT_CATEGORY_IDS, TEMPLATE_CATEGORIES } from '~/onboarding/templateCategories'
 
 const answers = ref<OnboardingAnswers>(emptyAnswers())
 const setAnswer = vi.fn(<K extends keyof OnboardingAnswers>(key: K, value: OnboardingAnswers[K]) => {
@@ -38,7 +38,7 @@ const seedStarterPack = vi.fn(async (opts?: { categories?: readonly string[], on
   // Pretend one example of the first category failed to load: the ready step must
   // report what landed, not what was asked for.
   const dashboards = picks.map((id, i) => ({
-    widgets: Array.from({ length: categoryById(id)!.slugs.length - (i === 0 ? 1 : 0) }, () => ({}))
+    widgets: Array.from({ length: seededSlugs(categoryById(id)!).length - (i === 0 ? 1 : 0) }, () => ({}))
   }))
   workspaces.value = [...workspaces.value, { id: 'examples', dashboards }]
   return 'examples'
@@ -134,7 +134,7 @@ describe('OnboardingSetup — interests', () => {
     // Catalogue order, whatever the click order: productivity sits before health.
     expect(pickedCards(wrapper)).toEqual(['realtime', 'productivity', 'health', 'games'])
     const widgets = ['realtime', 'health', 'productivity', 'games']
-      .reduce((n, id) => n + categoryById(id)!.slugs.length, 0)
+      .reduce((n, id) => n + seededSlugs(categoryById(id)!).length, 0)
     expect(wrapper.find('.obs-summary').text()).toBe(`4 screens · ${widgets} widgets`)
   })
 
@@ -161,7 +161,7 @@ describe('OnboardingSetup — build', () => {
     expect(setActiveWorkspace).toHaveBeenCalledWith('examples')
 
     // One example of the first category "failed": the count is what landed.
-    const landed = picks.reduce((n, id) => n + categoryById(id)!.slugs.length, 0) - 1
+    const landed = picks.reduce((n, id) => n + seededSlugs(categoryById(id)!).length, 0) - 1
     expect(wrapper.text()).toContain(`3 screens and ${landed} working widgets`)
   })
 
