@@ -8,6 +8,7 @@ import { preloadPanelChunk } from '~/composables/ui-chrome/panelChunks'
 import { useFollowPanelSlide } from '~/composables/ui-chrome/useFollowPanelSlide'
 import type { CommunityNotification } from '~/types/profileFeed'
 import { notify } from '~/utils/notify'
+import { onReputationActivity } from '~/utils/reputationActivity'
 import { kwamiVoiceLive, kwamiWakeArmed, toggleKwamiVoice } from '~/kwami/voice/voiceLive'
 
 // The bottom dock: a glassy, draggable pill hosting Copilot (dashboard only),
@@ -80,7 +81,13 @@ const messagesUnread = computed(() => friends.totalUnread.value + dmGroups.unrea
 // moves a badge stat. Re-snapshot shortly after an arrival — one pending
 // check at a time, spaced by a cooldown so a like burst costs one snapshot.
 const REPUTATION_RECHECK_DELAY = 4_000
-const REPUTATION_RECHECK_COOLDOWN = 60_000
+const REPUTATION_RECHECK_COOLDOWN = 20_000
+// The user's OWN actions (a post, a comment, a like given, a follow, a board, a publish)
+// move the stats behind most badges too. They are observed at the Supabase client
+// (plugins/reputation-activity.client.ts) and land here. A periodic look while the tab
+// is visible catches what no write announces: the local widget count (architect), the
+// account's age (pioneer).
+const REPUTATION_PERIODIC_MS = 5 * 60_000
 let reputationTimer: ReturnType<typeof setTimeout> | null = null
 let lastReputationCheck = 0
 
@@ -96,6 +103,28 @@ function scheduleReputationCheck() {
     void reputation.load()
   }, wait)
 }
+
+let stopReputationActivity: (() => void) | null = null
+let reputationPeriodic: ReturnType<typeof setInterval> | null = null
+function onVisibleForReputation() {
+  if (document.visibilityState === 'visible') scheduleReputationCheck()
+}
+function startReputationLive() {
+  stopReputationLive()
+  stopReputationActivity = onReputationActivity(() => scheduleReputationCheck())
+  reputationPeriodic = setInterval(() => {
+    if (document.visibilityState === 'visible') scheduleReputationCheck()
+  }, REPUTATION_PERIODIC_MS)
+  document.addEventListener('visibilitychange', onVisibleForReputation)
+}
+function stopReputationLive() {
+  stopReputationActivity?.()
+  stopReputationActivity = null
+  if (reputationPeriodic) clearInterval(reputationPeriodic)
+  reputationPeriodic = null
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibleForReputation)
+}
+onBeforeUnmount(stopReputationLive)
 
 // The boot snapshot must wait for hydration: widgetsBuilt counts the local
 // widget library, and reading it mid-hydrate sees an empty store — which once
@@ -138,7 +167,9 @@ watch(
       // Badge unlocks earned since the last session announce at boot, not
       // only when a reputation surface happens to load (see useReputation).
       loadReputationWhenReady()
+      startReputationLive()
     } else {
+      stopReputationLive()
       friends.stopRealtime()
       dmGroups.stopRealtime()
       notifications.stopRealtime()
