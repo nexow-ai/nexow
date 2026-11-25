@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.1...v0.82.1-dev.2) (2026-11-25)
+
+
+### Bug Fixes
+
+* **onboarding:** stop installing examples whose source refuses the proxy ([eb6d937](https://github.com/nexow-ai/nexow/commit/eb6d9374a3bbd50c0bcfad556ffbee2f2d5a9e57))
+
 ## [0.82.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.82.0...v0.82.1-dev.1) (2026-11-25)
 
 
