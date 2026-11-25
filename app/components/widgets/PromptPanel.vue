@@ -176,16 +176,22 @@ const WIDGET_TAB = '__widget__'
 // Selecting it doesn't change `tab`; it flips the widget's view mode, which
 // unmounts this panel. `tab` therefore keeps its value for the next visit.
 const tabItems = computed((): PromptTabItem[] => {
+  // While the very first version is still being built there is no running widget to go
+  // back to, so the Widget tab stays away until it lands.
+  const firstBuild = generating.value && !hasCode.value
   const items: PromptTabItem[] = [
-    { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
+    ...(firstBuild ? [] : [{ value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' }]),
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-message-square' }
   ]
   // Docs before Code, and unconditional like Code: the README is what the widget says
   // about itself, and for an installed or forked widget it is the cheapest way to find out
   // what it does. Shown even when empty — the empty state says the next build writes it,
   // which is truer than hiding the tab and leaving the user to wonder where docs live.
-  items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
-  items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
+  // Both wait for the first build, like the Widget tab: nothing to read until it lands.
+  if (!firstBuild) {
+    items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
+    items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
+  }
   // Wires right before Backend (the footer's order, WIDGET_EDITOR_TABS): both are how
   // this widget meets the world around it — other widgets, then the outside. Kept
   // visible when the header (or a link gesture) already opened it, even before the first

@@ -17,6 +17,7 @@ import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useWidgetHeaderItems, useWidgetHeaderMenuItems } from '~/composables/widgets/useWidgetHeaderItems'
 import { useWidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKinds'
 import type { WidgetHeaderMenuGroup } from '~/components/dashboard/DashboardWidgetHeaderMenu.vue'
 
@@ -100,6 +101,7 @@ const recordingHere = computed(() => isRecordingWidget(props.widgetId))
 // that view is open: then it stays, as the way back.
 const editorTabs = useWidgetEditorTab()
 const contentKinds = useWidgetContentKinds()
+const generation = useWidgetGeneration(props.widgetId)
 const chat = computed(() => {
   switch (contentKinds.editorOf(props.widgetId)) {
     case 'phone': return { icon: 'i-lucide-smartphone', label: t('phones.editor.open') }
@@ -110,7 +112,10 @@ const chat = computed(() => {
 })
 const chatOpen = computed(() => props.isPrompt && editorTabs.get(props.widgetId) === 'prompt')
 /** The button is worth showing: the widget has an editor, or its edit view is open. */
-const hasChat = computed(() => !props.isLocked && shows('chat') && (!!contentKinds.editorOf(props.widgetId) || chatOpen.value))
+// No way "back" to a widget that does not exist yet: while the first version is being
+// built the chat/edit toggle stays away too.
+const firstBuild = computed(() => generation.generating.value && contentKinds.kindOf(props.widgetId) === 'empty')
+const hasChat = computed(() => !props.isLocked && !firstBuild.value && shows('chat') && (!!contentKinds.editorOf(props.widgetId) || chatOpen.value))
 
 function openChat() {
   editorTabs.open(props.widgetId, 'prompt')

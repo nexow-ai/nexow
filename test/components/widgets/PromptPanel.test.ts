@@ -46,6 +46,7 @@ vi.mock('~/composables/widgets/useWidgetVersions', () => ({
     }),
     history: computed(() => (record.value?.versions ?? []).slice().reverse()),
     select,
+    generating: ref(false),
     isModified,
     refresh,
     saveCode,
