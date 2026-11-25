@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
@@ -110,6 +110,25 @@ const tab = computed({
   set: (value: WidgetEditorTab) => editorTabs.set(props.widgetId, value)
 })
 const codeDraft = ref('')
+
+// Live preview beside the chat, only when the panel is wide enough to afford it. Width is
+// read from the observer (a hidden box reads 0 on mount); mount/unmount rather than hide
+// so the iframe costs nothing when narrow.
+const PREVIEW_MIN_WIDTH = 900
+const { isPhone } = usePanelBehavior()
+const panelRoot = ref<HTMLElement | null>(null)
+const panelWidth = ref(0)
+let panelObserver: ResizeObserver | null = null
+onMounted(() => {
+  if (!panelRoot.value || typeof ResizeObserver === 'undefined') return
+  panelObserver = new ResizeObserver((entries) => {
+    panelWidth.value = entries[0]?.contentRect.width ?? panelRoot.value?.clientWidth ?? 0
+  })
+  panelObserver.observe(panelRoot.value)
+})
+onBeforeUnmount(() => panelObserver?.disconnect())
+const showPreview = computed(() => tab.value === 'prompt' && !isPhone.value && panelWidth.value >= PREVIEW_MIN_WIDTH)
+const previewCode = computed(() => selectedVersion.value?.code ?? '')
 
 // Jump straight to the Links tab when the canvas requests a link to a target.
 watch(
@@ -437,7 +456,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
   <!-- Two elements on purpose: the outer one is the size CONTAINER (an element cannot
        answer its own container query, so the chrome that shrinks has to be inside
        it), the inner one is the panel. -->
-  <div class="widget-panel h-full min-h-0">
+  <div ref="panelRoot" class="widget-panel h-full min-h-0">
     <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
       <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
            to the running widget is always visible and never hidden behind a
@@ -626,6 +645,23 @@ async function onUploadFiles(uploads: UploadedFile[]) {
               </div>
             </div>
           </Transition>
+        </div>
+        <div v-if="showPreview" class="preview-pane relative min-h-0 w-[45%] shrink-0 overflow-hidden rounded-lg border border-default bg-default">
+          <WidgetsRuntime
+            v-if="previewCode"
+            :key="selectedVersion?.id"
+            :code="previewCode"
+            :files="selectedFiles"
+            :widget-id="widgetId"
+            :title="widgetTitle"
+            @log="emit('log', $event)"
+          />
+          <div v-else class="flex h-full items-center justify-center px-4 text-center text-xs text-dimmed">
+            {{ t('widget.livePreview.empty') }}
+          </div>
+          <div v-if="generating" class="pointer-events-none absolute right-2 top-2 rounded-full bg-default/80 px-2 py-0.5 text-[10px] font-medium text-muted backdrop-blur">
+            {{ t('widget.livePreview.building') }}
+          </div>
         </div>
 
         <WidgetsVersionRail

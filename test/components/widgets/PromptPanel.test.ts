@@ -141,6 +141,7 @@ const stubs = {
     props: ['widgetId', 'files', 'lineageId', 'loading', 'apiSpec'],
     template: '<div class="data-stub" :data-spec="String(!!apiSpec)" :data-paths="(files || []).map(f => f.path).join(\',\')">data</div>'
   },
+  WidgetsRuntime: { template: '<div class="preview-stub">runtime</div>' },
   WidgetsAiGateBanner: { template: '<div class="ai-gate-banner">gate</div>' },
   // One commit rail, owned by the panel so Chat / Wires / Code share the same
   // instance. Stubbed so the assertions are about what the PANEL hands it and
@@ -617,5 +618,47 @@ describe('WidgetPromptPanel app tabs', () => {
     await selectTab(wrapper, 'data')
     expect(wrapper.find('.data-stub').attributes('data-paths')).toBe('index.js,app.json,backend/index.js')
     expect((wrapper.find('.rail-stub').element as HTMLElement).style.display).toBe('none')
+  })
+})
+
+describe('WidgetPromptPanel live preview', () => {
+  // happy-dom has no layout, so drive the panel's ResizeObserver by hand.
+  function withWidth(width: number) {
+    const cbs: ResizeObserverCallback[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(c: ResizeObserverCallback) { cbs.push(c) }
+      observe() {}
+      disconnect() {}
+    })
+    return () => cbs.forEach(cb => cb([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver))
+  }
+
+  it('shows the preview beside the chat when the panel is wide', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'p', code: 'x', createdAt: 9 }
+    const fire = withWidth(1200)
+    const wrapper = await mount()
+    await selectTab(wrapper, 'prompt') // tab state is shared across tests
+    fire()
+    await nextTick()
+    expect(wrapper.find('.preview-stub').exists()).toBe(true)
+  })
+
+  it('hides it when narrow', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'p', code: 'x', createdAt: 9 }
+    const fire = withWidth(600)
+    const wrapper = await mount()
+    await selectTab(wrapper, 'prompt') // tab state is shared across tests
+    fire()
+    await nextTick()
+    expect(wrapper.find('.preview-stub').exists()).toBe(false)
+  })
+
+  it('hides it off the prompt tab even when wide', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'p', code: 'x', createdAt: 9 }
+    const fire = withWidth(1200)
+    const wrapper = await mount()
+    fire()
+    await selectTab(wrapper, 'code')
+    expect(wrapper.find('.preview-stub').exists()).toBe(false)
   })
 })

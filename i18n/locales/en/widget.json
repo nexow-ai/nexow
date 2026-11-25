@@ -1101,6 +1101,10 @@
       "backend": "Backend",
       "data": "Data"
     },
+    "livePreview": {
+      "empty": "Your widget appears here as it's built.",
+      "building": "Building…"
+    },
     "stats": {
       "preview": "Live preview",
       "paused": "Paused",
