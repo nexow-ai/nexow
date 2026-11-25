@@ -45,8 +45,16 @@ body,
   }
 }
 
+/* `clip`, not `hidden`: a hidden box is still programmatically scrollable, so a
+   focus()/scrollIntoView() inside a panel could shove the whole shell up with no
+   scrollbar to bring it back. */
+html,
+body,
+#__nuxt {
+  overflow: clip;
+}
+
 body {
-  overflow: hidden;
   /* The app owns every scroller it has; letting a swipe that runs off the end of
      one chain up to the document invites pull-to-refresh to reload the page (and
      drop unsaved canvas state) mid-gesture. */
