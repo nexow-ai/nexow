@@ -16,8 +16,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v6",
-  "codeHash": "7f5ebde21a7054b1",
+  "activeVersionId": "v7",
+  "codeHash": "80b63a053fc9730a",
   "lineage": {
     "id": "80a75840-ac20-472a-8b11-3d622f322af3",
     "createdAt": 1786834372777,
@@ -70,6 +70,13 @@
       "codeHash": "7f5ebde21a7054b1",
       "authorUsername": "nexow",
       "n": 5
+    },
+    {
+      "createdAt": 1795608176342,
+      "origin": "manual",
+      "codeHash": "80b63a053fc9730a",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -143,14 +150,25 @@
         "authorUsername": "nexow",
         "codeHash": "7f5ebde21a7054b1"
       }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1795608176342,
+      "prompt": "The random joke card is stuck on an error: the joke API answers 503.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "80b63a053fc9730a"
+      }
     }
   ],
   "asset": {
-    "id": "da65e508-2160-454b-bb97-f5e8147ca371",
+    "id": "1ccd617e-0c3a-4b7b-827a-a7c6694c42be",
     "rootId": "ce6f94ba-9b35-4f5f-8082-ea88f14e3335",
-    "version": 2,
+    "version": 3,
     "authorUsername": "nexowstudio",
     "originAuthorUsername": "nexowstudio",
-    "publishedAt": "2026-11-18T14:03:08.847124+00:00"
+    "publishedAt": "2026-11-25T12:06:31.56937+00:00"
   }
 }
