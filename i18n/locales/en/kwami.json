@@ -376,7 +376,10 @@
         "undone": "Undone.",
         "dark": "Dark mode.",
         "light": "Light mode.",
-        "tidied": "Tidied up."
+        "tidied": "Tidied up.",
+        "zoomFit": "Zoomed to fit.",
+        "zoomIn": "Zoomed in.",
+        "zoomOut": "Zoomed out."
       },
       "orb": {
         "label": "Kwami",
